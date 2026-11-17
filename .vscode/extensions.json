@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "esbenp.prettier-vscode", // Prettier
+    "dbaeumer.vscode-eslint", // ESLint
+    "bradlc.vscode-tailwindcss", // TailwindCSS
+    "Vue.volar", // Vue3
+    "rust-lang.rust-analyzer", // Rust-lang
+    "tamasfe.even-better-toml", // Rust-TOML
+    "vadimcn.vscode-lldb" // Rust-LLDB
+  ]
+}
