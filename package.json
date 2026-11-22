@@ -2,6 +2,8 @@
   "name": "cogx",
   "private": true,
   "version": "0.1.0",
+  "description": "CogX —— 万物皆插件、数据皆本地的桌面扩展坞。",
+  "author": "墨七(mo7cc@outlook.com)",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {
