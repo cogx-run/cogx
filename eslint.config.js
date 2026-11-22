@@ -1,32 +1,26 @@
-import globals from 'globals';
-import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
-import pluginVue from 'eslint-plugin-vue';
-import eslintConfigPrettier from 'eslint-config-prettier';
-import js from '@eslint/js';
+import js from "@eslint/js";
+import pluginVue from "eslint-plugin-vue";
+import { defineConfigWithVueTs, vueTsConfigs } from "@vue/eslint-config-typescript";
+import eslintConfigPrettier from "eslint-config-prettier";
+import globals from "globals";
 
 export default defineConfigWithVueTs(
-  // 1. 原生全局忽略（只有 ignores 没有 files 即为全局忽略）
+  // 1. 忽略构建产物与 Tauri(Rust) 侧，由各自的工具链负责
   {
-    ignores: [
-      '**/dist/**',
-      '**/*.min.js',
-      'src-tauri/gen/**',
-      'src-tauri/target/**',
-      'node_modules/**',
-      '*.toml',
-      '*.lock',
-      // 忽略文件
-    ],
+    name: "cogx/ignores",
+    ignores: ["**/dist/**", "**/dist-ssr/**", "**/src-tauri/**", "**/*.min.js"],
   },
 
-  // 2. 基础 JS 推荐配置（必须放在 TS / Vue 前面）
+  // 2. 基础 JS 规则（仅处理语法与潜在错误）
   js.configs.recommended,
-  // 3. Vue 3 推荐规则（建议使用 flat/recommended 获取完整模板校验）
-  pluginVue.configs['flat/recommended'],
-  // 4. Vue + TS 推荐规则（覆盖 JS 冲突项）
+  // 3. Vue 3 推荐规则
+  pluginVue.configs["flat/recommended"],
+  // 4. TS + Vue 推荐规则
   vueTsConfigs.recommended,
-  // 5. 语言环境与自定义业务规则
+
+  // 5. 运行环境与项目约定（只保留代码质量规则，样式全部交给 Prettier）
   {
+    name: "cogx/rules",
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -34,42 +28,43 @@ export default defineConfigWithVueTs(
       },
     },
     rules: {
-      // 必须关闭原生 unused-vars，开启 TS 专用版本
-      'no-unused-vars': 'off',
-      '@typescript-eslint/no-unused-vars': [
-        'warn',
+      // 未使用变量统一由 TS 版本接管
+      "no-unused-vars": "off",
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
         {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_',
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
         },
       ],
+      "@typescript-eslint/no-this-alias": "off",
 
-      '@typescript-eslint/no-this-alias': 'off',
-
-      'no-console': [
-        'warn',
+      "no-console": [
+        "warn",
         {
-          allow: ['warn', 'error', 'info', 'group', 'groupCollapsed', 'groupEnd', 'table'],
+          allow: ["warn", "error", "info", "group", "groupCollapsed", "groupEnd", "table"],
         },
       ],
-      // 禁止使用嵌套的三元表达式
-      'no-nested-ternary': 'error',
-      // 强制统一 this 别名
-      'consistent-this': ['error', '_this'],
-      // 强制对象字面量中的属性和方法使用 ES6 简写语法
-      'object-shorthand': 'error',
-      // 禁止省略花括号的单行写法
-      curly: 'error',
-      // 强制 switch 必须包含 default 分支
-      'default-case': 'error',
-      // 声明后从未被重新赋值的变量，必须强制使用 const
-      'prefer-const': 'error',
-      'no-var': 'error',
-      // 强制使用模板字符串代替复杂的字符串拼接
-      'prefer-template': 'error',
+      // 代码语义约束（Prettier 不负责这些）
+      // 禁止嵌套三元表达式，可读性差
+      "no-nested-ternary": "error",
+      // this 别名统一命名为 _this，便于检索
+      "consistent-this": ["error", "_this"],
+      // 对象属性/方法使用 ES6 简写
+      "object-shorthand": "error",
+      // if/else/for/while 等分支必须带花括号
+      curly: "error",
+      // switch 必须包含 default 分支
+      "default-case": "error",
+      // 未被重新赋值的变量必须用 const
+      "prefer-const": "error",
+      // 禁止使用 var，统一 let/const
+      "no-var": "error",
+      // 优先使用模板字符串，禁止复杂字符串拼接
+      "prefer-template": "error",
     },
   },
 
-  // 6. 解决与 Prettier 的冲突（必须作为数组最后一项生效）
+  // 6. 关闭所有与 Prettier 冲突的格式规则（必须置于最后）
   eslintConfigPrettier,
 );

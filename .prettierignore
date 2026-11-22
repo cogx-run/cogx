@@ -1,7 +1,14 @@
+# 依赖与构建产物
 node_modules
 dist
+dist-ssr
+
+# Tauri / Rust 侧由 rustfmt 与 Tauri CLI 管理，Prettier 不介入
+src-tauri
+
+# 生成物与锁文件
+pnpm-lock.yaml
 *.min.js
-.obsidian
-.stfolder
-*.go
-go.mod
+
+# 编辑器配置（JSONC，含注释）
+.vscode

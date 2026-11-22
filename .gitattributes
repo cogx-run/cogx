@@ -1,13 +1,16 @@
-# 全局兜底：文本文件自动统一为 LF，标准二进制文件自动跳过
+# 默认：由 Git 自动识别文本文件，统一使用 LF，保证跨平台一致
 * text=auto eol=lf
 
-# 3. 强制二进制文件（图片、字体、压缩包、Tauri 编译产物等）不被 Git 做换行符处理
+# Windows 批处理脚本必须保持 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制文件：禁止换行符转换与文本合并
 *.png binary
 *.jpg binary
 *.jpeg binary
 *.gif binary
 *.ico binary
-*.svg binary
 *.woff binary
 *.woff2 binary
 *.ttf binary

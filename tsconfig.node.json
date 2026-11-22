@@ -1,10 +1,11 @@
 {
+  "extends": "@vue/tsconfig/tsconfig.json",
+  "include": ["vite.config.ts"],
   "compilerOptions": {
-    "composite": true,
-    "skipLibCheck": true,
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "allowSyntheticDefaultImports": true
-  },
-  "include": ["vite.config.ts"]
+    /* 仅 Node 侧工具链需要：Vite 配置、脚本 */
+    "lib": ["ES2023"],
+    "types": ["node"],
+    /* vue-tsc --build 的增量缓存，避免在根目录生成 .tsbuildinfo */
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
+  }
 }
