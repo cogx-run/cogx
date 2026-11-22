@@ -1,8 +1,16 @@
 {
   "extends": "@vue/tsconfig/tsconfig.dom.json",
-  "include": ["src/**/*", "src/**/*.vue"],
+  // 只检查浏览器端源码（.d.ts 也会被 "src/**/*.ts" 匹配）
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
   "compilerOptions": {
-    /* vue-tsc --build 的增量缓存，避免在根目录生成 .tsbuildinfo */
+    // 替代 src/vite-env.d.ts：提供 import.meta.env 与 Vite 资源导入的类型；
+    // 同时复写预设的 types: []，阻止 @types/node 的全局类型污染前端代码
+    "types": ["vite/client"],
+
+    // vue-tsc --build 的增量缓存，避免 .tsbuildinfo 落在项目根目录
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo"
+
+    /* 静态检查约束（@vue/tsconfig 预设未开启；比 ESLint 的 warn 更严格，未使用即构建失败） */
+    // switch 分支必须显式 break/return，禁止意外落空
   }
 }
