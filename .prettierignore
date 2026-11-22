@@ -4,11 +4,12 @@ dist
 dist-ssr
 
 # Tauri / Rust 侧由 rustfmt 与 Tauri CLI 管理，Prettier 不介入
-src-tauri
+src-tauri/target
+src-tauri/gen
+*.rs
+*.toml
+*.lock
 
 # 生成物与锁文件
 pnpm-lock.yaml
 *.min.js
-
-# 编辑器配置（JSONC，含注释）
-.vscode
