@@ -8,7 +8,7 @@ export default defineConfigWithVueTs(
   // 1. 忽略构建产物与 Tauri(Rust) 侧，由各自的工具链负责
   {
     name: "cogx/ignores",
-    ignores: ["**/dist/**", "**/dist-ssr/**", "**/src-tauri/**", "**/*.min.js"],
+    ignores: ["**/dist/**", "**/*.min.js", "**/src-tauri/**", "node_modules/**", "**/dist-ssr/**"],
   },
 
   // 2. 基础 JS 规则（仅处理语法与潜在错误）
@@ -64,7 +64,6 @@ export default defineConfigWithVueTs(
       "prefer-template": "error",
     },
   },
-
   // 6. 关闭所有与 Prettier 冲突的格式规则（必须置于最后）
   eslintConfigPrettier,
 );
