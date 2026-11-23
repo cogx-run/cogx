@@ -19,7 +19,8 @@
     "preview": "vite preview",
     "typecheck": "vue-tsc --build",
     "tauri": "tauri",
-    "fix": "eslint . --fix && prettier --write ."
+    "fix": "eslint . --fix && prettier --write .",
+    "clear-dir": "git clean -fdX"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
