@@ -1,15 +1,15 @@
-# 依赖与构建产物
+# 依赖和构建产物
 node_modules
 dist
 dist-ssr
 
-# Tauri / Rust 侧由 rustfmt 与 Tauri CLI 管理，Prettier 不介入
+# Rust/Tauri 文件由各自工具管理
 src-tauri/target
 src-tauri/gen
 *.rs
 *.toml
 *.lock
 
-# 生成物与锁文件
+# 锁文件和压缩文件
 pnpm-lock.yaml
 *.min.js

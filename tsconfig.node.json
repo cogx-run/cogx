@@ -1,17 +1,14 @@
 {
   "extends": "@vue/tsconfig/tsconfig.json",
-  // Vite 配置运行在 Node 侧，单独检查，避免 DOM 类型混入
+  // 单独检查运行于 Node 的 Vite 配置。
   "include": ["vite.config.ts"],
   "compilerOptions": {
-    // 排除预设 target 默认带出的 DOM；
-    // 运行时最低 Node 26（见 package.json 的 engines），标准库直接对齐 ESNext
+    // 使用现代标准库类型，不引入 DOM 类型。
     "lib": ["ESNext"],
-    // process 等 Node 全局类型
+    // Node 全局类型。
     "types": ["node"],
 
-    // vue-tsc --build 的增量缓存，避免 .tsbuildinfo 落在项目根目录
+    // 将增量缓存放在 node_modules。
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
-
-    /* 静态检查约束 */
   }
 }

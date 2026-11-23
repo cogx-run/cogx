@@ -1,5 +1,5 @@
 {
-  // 解决方案式入口：vue-tsc --build 会分别增量检查浏览器端与 Node 端
+  // 分别检查前端和 Node 项目。
   "files": [],
   "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.app.json" }]
 }
