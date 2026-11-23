@@ -54,6 +54,11 @@ pnpm tauri dev
 
 # 3. 构建发布包
 pnpm tauri build
+
+# 按 manifest 版本范围更新到最新兼容版本
+shx rm -rf pnpm-lock.yaml node_modules src-tauri/Cargo.lock
+pnpm update
+cargo update --manifest-path src-tauri/Cargo.toml
 ```
 
 编译产物位于在 `src-tauri/target/release` 目录下。
