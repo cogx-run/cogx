@@ -18,11 +18,8 @@
     "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --build",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "fix": "eslint . --fix && prettier --write ."
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
