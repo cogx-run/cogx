@@ -7,8 +7,7 @@
 - Vue >= 3.5
 - TypeScript >= 6.0
 - Tailwind CSS >= 4.3
-- node >= 26
-- pnpm >= 12
+- bun >= 1.4
 
 ## 核心哲学
 

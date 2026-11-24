@@ -30,11 +30,8 @@ CogX 基于 **Rust + 系统 WebView** 开发，是《莫尔：桌面旅人》的
 rustc --version
 # >= 1.100.0
 
-node -v
-# >= v26.x
-
-pnpm -v
-# >= 12.x
+bun --version
+# >= 1.4.x
 ```
 
 > **操作系统依赖**：详见 [Tauri 2](https://v2.tauri.app/) 官方前置指引
@@ -47,13 +44,13 @@ pnpm -v
 # 1.获取源码与安装依赖
 git clone https://github.com/cogx-run/cogx.git
 cd cogx
-pnpm install
+bun install
 
 # 2. 启动桌面端调试
-pnpm tauri dev
+bun run tauri dev
 
 # 3. 构建发布包
-pnpm tauri build
+bun run tauri build
 ```
 
 编译产物位于在 `src-tauri/target/release` 目录下。

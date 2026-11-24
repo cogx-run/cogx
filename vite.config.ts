@@ -16,7 +16,7 @@ export default defineConfig({
 
   server: {
     // 使用 Tauri 配置的固定端口。
-    port: 9998,
+    port: 5173,
     strictPort: true,
     // Tauri 为移动设备调试注入局域网地址。
     host: host || false,

@@ -4,7 +4,7 @@
   "explorer.fileNesting.patterns": {
     ".gitignore": ".gitattributes, .gitmodules, .stignore, .nomedia",
     "README.md": "*.md",
-    "package.json": "*.json, *.yaml, *.yml, *.toml, .env, *config.ts, eslint*, .prettier*"
+    "package.json": "*.json, *.lock, *.toml, .env, *config.ts, eslint*, .prettier*"
   },
 
   // 隐藏文件
