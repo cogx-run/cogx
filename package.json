@@ -5,7 +5,6 @@
   "description": "CogX —— 万物皆插件、数据皆本地的桌面扩展坞。",
   "author": "墨七(mo7cc@outlook.com)",
   "type": "module",
-  "packageManager": "bun@1.4.5",
   "engines": {
     "bun": ">=1.4"
   },
