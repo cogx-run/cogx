@@ -5,8 +5,8 @@
   "compilerOptions": {
     // 使用现代标准库类型，不引入 DOM 类型。
     "lib": ["ESNext"],
-    // Node 全局类型。
-    "types": ["node"],
+    // Bun 全局类型（含 Node 兼容层）。
+    "types": ["bun"],
 
     // 将增量缓存放在 node_modules。
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"

@@ -14,6 +14,10 @@ node_modules
 dist
 dist-ssr
 
+# Tauri
+src-tauri/target
+src-tauri/gen/schemas
+
 # 本地环境变量与覆盖文件
 *.local
 
