@@ -1,13 +1,10 @@
 {
   "name": "cogx",
-  "private": true,
   "version": "0.1.0",
+  "private": true,
   "description": "CogX —— 万物皆插件、数据皆本地的桌面扩展坞。",
   "author": "墨七(mo7cc@outlook.com)",
   "type": "module",
-  "engines": {
-    "bun": ">=1.4"
-  },
   "scripts": {
     "dev": "vite",
     "build": "bun run typecheck && vite build",
@@ -18,12 +15,12 @@
     "clear-dir": "git clean -fdX"
   },
   "dependencies": {
-  "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "vue": "^3.5.47"
   },
   "devDependencies": {
-   "@tailwindcss/vite": "^4.3.5",
+    "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.0",
     "@types/bun": "^1.4.5",
     "@vitejs/plugin-vue": "^6.1.1",
@@ -35,5 +32,8 @@
     "vite": "^8.4.1",
     "vite-plugin-html": "^3.2.2",
     "vue-tsc": "^3.4.0"
+  },
+  "engines": {
+    "bun": ">=1.4"
   }
 }
