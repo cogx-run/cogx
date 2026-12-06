@@ -12,6 +12,7 @@
     "typecheck": "vue-tsc --build",
     "tauri": "tauri",
     "fix": "oxlint --fix && oxfmt --write .",
+    "f-update": "bun ./script/force-update-deps.js",
     "clear-dir": "git clean -fdX"
   },
   "dependencies": {

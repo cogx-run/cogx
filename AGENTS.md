@@ -3,11 +3,12 @@
 ## 技术基准
 
 - rustc >= 1.100
-- Tauri >= v2.12
-- Vue >= 3.5
+- Tauri >= v2.13
+- bun >= 1.4
+- Vue >= 3.5 (无 Router/Pinia)
 - TypeScript >= 6.0
 - Tailwind CSS >= 4.3
-- bun >= 1.4
+- shadcn-vue >= 2.9
 
 ## 核心哲学
 
