@@ -1,9 +1,9 @@
 {
   "recommendations": [
-    "esbenp.prettier-vscode", // Prettier
-    "dbaeumer.vscode-eslint", // ESLint
+    "oxc.oxc-vscode", // oxfmt 和 oxlint
     "bradlc.vscode-tailwindcss", // TailwindCSS
     "Vue.volar", // Vue3
+    "tauri-apps.tauri-vscode", // Tauri
     "rust-lang.rust-analyzer", // Rust-lang
     "tamasfe.even-better-toml", // Rust-TOML
     "vadimcn.vscode-lldb" // Rust-LLDB

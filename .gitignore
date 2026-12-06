@@ -9,6 +9,8 @@ lerna-debug.log*
 
 # 依赖
 node_modules
+bun.lock
+src-tauri/Cargo.lock
 
 # 构建产物
 dist
@@ -30,3 +32,4 @@ src-tauri/gen/schemas
 *.sln
 *.sw?
 .screenshots
+
