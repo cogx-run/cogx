@@ -6,7 +6,8 @@
 运行：bun script/sync-docs.js
 零 node_modules 依赖，仅用 Node 内置模块，跨平台（Windows / macOS / Linux）。
 任一步出错（文件缺失、git pull 失败）立即抛错停止；git pull 无变动不算错误。
- */
+*/
+
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
