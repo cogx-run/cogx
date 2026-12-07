@@ -1,12 +1,12 @@
-// 同步文档
-// 1. 到旁边的 more-lore 项目执行 git pull
-// 2. 清空本地 doc/more-lore 目录
-// 3. 从 more-lore/1.CogX 复制 4 份文件到 doc/more-lore
-//
-// 运行：bun script/sync-docs.js
-// 零 node_modules 依赖，仅用 Node 内置模块，跨平台（Windows / macOS / Linux）。
-// 任一步出错（文件缺失、git pull 失败）立即抛错停止；git pull 无变动不算错误。
+/* 脚本：同步文档
+1. 到旁边的 more-lore 项目执行 git pull
+2. 清空本地 doc/more-lore 目录
+3. 从 more-lore/1.CogX 复制 4 份文件到 doc/more-lore
 
+运行：bun script/sync-docs.js
+零 node_modules 依赖，仅用 Node 内置模块，跨平台（Windows / macOS / Linux）。
+任一步出错（文件缺失、git pull 失败）立即抛错停止；git pull 无变动不算错误。
+ */
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";

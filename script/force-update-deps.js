@@ -1,11 +1,12 @@
-// 强制依赖更到最新
-// 等价于 doc/其它命令.md 里的：
-//   rm -rf node_modules bun.lock && bun update
-//   cd src-tauri && rm -rf target Cargo.lock && cargo update && cargo build
-//
-// 运行：bun script/force-update-deps.js
-// 零 node_modules 依赖，仅用 Node 内置模块，跨平台（Windows / macOS / Linux）。
+/* 脚本：强制依赖更到最新
+等价于：
+rm -rf node_modules bun.lock && bun update
+cd src-tauri && rm -rf target Cargo.lock && cargo update && cargo build
 
+运行：bun script/force-update-deps.js
+零 node_modules 依赖，仅用 Node 内置模块，跨平台（Windows / macOS / Linux）。
+运行该脚本时建议退出 VSCode 等编辑器，避免锁文件被占用。
+ */
 import { rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
