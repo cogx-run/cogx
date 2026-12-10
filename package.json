@@ -2,36 +2,28 @@
   "name": "cogx",
   "version": "0.1.0",
   "private": true,
-  "description": "CogX —— 万物皆插件、数据皆本地的桌面扩展坞。",
+  "description": "CogX —— 万物皆插件、数据皆本地。",
   "author": "墨七(mo7cc@outlook.com)",
+  "workspaces": [
+    "packages/*"
+  ],
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vue-tsc --build && vite build",
-    "preview": "vite preview",
-    "typecheck": "vue-tsc --build",
+    "dev": "bun run --filter @cogx/view dev",
+    "build": "bun run build:runtime && bun run --filter @cogx/view build",
+    "build:runtime": "bun run --filter @cogx/runtime build",
+    "preview": "bun run --filter @cogx/view preview",
+    "typecheck": "bun ./script/typecheck.js",
     "tauri": "tauri",
     "fix": "oxlint --fix && oxfmt --write .",
-    "f-update": "bun ./script/force-update-deps.js",
-    "sync-docs": "bun ./script/sync-docs.js"
-  },
-  "dependencies": {
-    "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-opener": "^2.7.3",
-    "vue": "^3.5.47"
+    "f-update": "bun ./script/force-update-deps.js"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.0",
-    "@types/bun": "^1.4.5",
-    "@vitejs/plugin-vue": "^6.1.1",
     "@vue/tsconfig": "^0.9.1",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
-    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
-    "vite": "^8.4.2",
-    "vite-plugin-html": "^3.2.2",
     "vue-tsc": "^3.4.1"
   },
   "engines": {

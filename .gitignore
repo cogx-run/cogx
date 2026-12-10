@@ -10,7 +10,7 @@ node_modules
 .env.local
 
 # Tauri
-src-tauri/target
+target
 src-tauri/gen/schemas
 
 # 本地环境变量与覆盖文件
@@ -25,4 +25,3 @@ Thumbs.db
 # 文档
 doc/more-lore
 # bun.lock
-# src-tauri/Cargo.lock

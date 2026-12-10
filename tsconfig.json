@@ -1,5 +1,6 @@
 {
-  // 分别检查前端和 Node 项目。
+  // 工作区根引用，仅指向需要 project references 的子包。
+  // types / runtime 只跑 tsc --noEmit，不走 tsc -b，不需列入引用。
   "files": [],
-  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.app.json" }]
+  "references": [{ "path": "./packages/view" }]
 }

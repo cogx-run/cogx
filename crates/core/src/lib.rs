@@ -1,0 +1,9 @@
+pub mod error;
+
+pub use error::CogxError;
+
+/// 微内核门面结构体，所有核心模块围绕它挂载。
+///
+/// 设计约束：此类型及其所有子模块 **严禁** 依赖 Tauri / Webview / 任何平台 UI 库。
+/// 纯净微内核只做协议契约、核心算法、调度状态机与无平台绑定的安全文件 IO。
+pub struct CoreContext;

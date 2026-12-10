@@ -44,8 +44,12 @@ CogX 是专为现代 Web 开发者打造的轻量级桌面底座。无需学习�
 
 ### 依赖环境
 
-- **Rust** >= 1.80
-- **Bun** >= 1.2 或 Node.js >= 20
+- **Rust** >= 1.100
+- **Tauri** >= v2.13
+- **Bun** >= 1.4（前端工具链统一使用 Bun）
+- **TypeScript** >= 6.0
+- **Vue** >= 3.5（无 Router / Pinia）
+- **Tailwind CSS** >= 4.3
 - 操作系统对应的 WebView 运行时（Windows WebView2 / macOS WebKit / Linux WebKitGTK）
 
 ### 启动命令

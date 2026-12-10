@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "src-tauri"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+# 骨架阶段依赖均为蓝图规划，暂未在源码中引用的依赖统一抑制 unused_dependencies。
+# 后续阶段填充实现代码后，这些警告会自然消失。
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
+# Optimize release builds.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

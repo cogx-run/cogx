@@ -1,0 +1,5 @@
+{
+  // 工作区根引用，分别检查前端源码和 Node/Vite 配置。
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+}

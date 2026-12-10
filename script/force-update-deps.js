@@ -1,37 +1,32 @@
-/* 脚本：强制依赖更到最新
-等价于：
-rm -rf node_modules bun.lock && bun update
-cd src-tauri && rm -rf target Cargo.lock && cargo update && cargo build
-
-运行：bun script/force-update-deps.js
-零 node_modules 依赖，仅用 Node 内置模块，跨平台（Windows / macOS / Linux）。
-运行该脚本时建议退出 VSCode 等编辑器，避免锁文件被占用。
- wt -d ./
-
- open -a Terminal .
-*/
+/* 脚本：强制依赖更到最新 + 干净构建
+ *
+ * 做两件事：
+ *   1. 清空依赖缓存（根 node_modules + 根 target）
+ *   2. 重新安装并构建（bun install + cargo build）
+ *
+ * 锁文件（bun.lock / Cargo.lock）不手动删，交给包管理器自己判断是否需要更新。
+ * Bun workspace 和 Cargo workspace 都是根控结构，只删根目录即可，子包/子 crate 自动同步。
+ *
+ * 运行：bun run f-update
+ * 零 node_modules 依赖，仅用 Node 内置模块，跨平台。
+ */
 
 import { rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const root = join(scriptDir, "..");
-const tauriDir = join(root, "src-tauri");
+const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 
 function remove(target) {
   console.info(`rm -rf ${target}`);
   rmSync(target, { recursive: true, force: true });
 }
 
-// 用数组参数 + shell:false 直接 spawn，不经过 cmd.exe / /bin/sh，
-// 避免不同平台 shell 的解析差异；Windows 下 Node 会自动按 PATHEXT 找到 *.exe。
-function run(command, args, cwd) {
+function run(command, args) {
   const display = [command, ...args].join(" ");
-  const tag = cwd ? `  (cwd: ${cwd})` : "";
-  console.info(`> ${display}${tag}`);
-  const result = spawnSync(command, args, { cwd, stdio: "inherit" });
+  console.info(`> ${display}`);
+  const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
   if (result.error) {
     throw result.error;
   }
@@ -40,15 +35,12 @@ function run(command, args, cwd) {
   }
 }
 
-// 前端：清依赖和锁文件，再更新
-remove(join(root, "node_modules"));
-remove(join(root, "bun.lock"));
-run("bun", ["update"], root);
+// === 清理 ===
+remove(join(root, "node_modules")); // 根删了，workspace 所有子包的依赖都没了
+remove(join(root, "target")); // Cargo workspace 产物统一在根
 
-// Rust：清 target 和 Cargo.lock，再更新并构建
-remove(join(tauriDir, "target"));
-remove(join(tauriDir, "Cargo.lock"));
-run("cargo", ["update"], tauriDir);
-run("cargo", ["build"], tauriDir);
+// === 重建 ===
+run("bun", ["install"]); // 恢复前端依赖，锁文件有变动时自动更新
+run("cargo", ["build"]); // Rust 干净构建
 
 console.info("完成。");

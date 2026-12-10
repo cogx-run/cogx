@@ -20,17 +20,9 @@
 - 遇到歧义或信息缺失时，立即暂停并直接追问。
 - 任何文件改动前，先罗列改动清单与摘要，明确收到“开始执行”后方可动工。
 
-## 项目文档
+## 项目工程结构
 
-- 工程架构：doc/more-lore/4.架构实现与工程蓝图.md
-- 功能结构：doc/more-lore/1.功能说明.md
-
-## Tauri & 跨端通信规范
-
-- DTO 统一挂载 `#[derive(serde::Serialize, serde::Deserialize)]`。
-- Command 必须为 `async fn`，返回值固定为 `Result<T, String>`，边界处使用 `.map_err(|e| e.to_string())` 转换错误。
-- 全局状态由 `tauri::State` 托管，获取锁后必须在独立块作用域 `{ ... }` 内就地释放，严禁持锁 `.await`。
-- 跨窗口通信统一使用 `app_handle.emit()` 广播，或在创建窗口时通过 URL Query 传参。
+待补充
 
 ## Rust 规范
 
@@ -41,13 +33,12 @@
 - 严禁通配符导入（`use xxx::*`）；业务自定义结构体必须显式初始化全部字段。
 - 不编写深层 Trait 继承与复杂泛型。
 
-## Vue 规范
+## Tauri & 跨端通信规范
 
-- 本项目为 Tauri MPA 多窗口架构，一个 HTML 即一个独立页面，严禁引入 Router 与 Pinia。
-- Vue 组件文件名与标签统一使用 PascalCase（如 `NavSidebar.vue`，`<NavSidebar />`）。
-- 组件统一使用 `<script setup lang="ts">`。
-- 响应式状态统一使用 `ref()`，严禁使用 `reactive()`。
-- 计算属性与监听器逻辑一律平铺展开，禁用晦涩单行简写。
+- DTO 统一挂载 `#[derive(serde::Serialize, serde::Deserialize)]`。
+- Command 必须为 `async fn`，返回值固定为 `Result<T, String>`，边界处使用 `.map_err(|e| e.to_string())` 转换错误。
+- 全局状态由 `tauri::State` 托管，获取锁后必须在独立块作用域 `{ ... }` 内就地释放，严禁持锁 `.await`。
+- 跨窗口通信统一使用 `app_handle.emit()` 广播，或在创建窗口时通过 URL Query 传参。
 
 ## JS / TS 规范
 
@@ -55,6 +46,14 @@
 - 前后端通信、IPC 传参、DTO 与 JSON 字段强制统一使用 snake_case。
 - 前端 TS 接口字段严格与 Rust 结构体同名，严禁做二次转换。
 - 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有 IPC 调用必须在 `@/api/` 下做强类型平铺封装。
+
+## Vue 规范
+
+- 本项目为 Tauri MPA 多窗口架构，一个 HTML 即一个独立页面，严禁引入 Router 与 Pinia。
+- Vue 组件文件名与标签统一使用 PascalCase（如 `NavSidebar.vue`，`<NavSidebar />`）。
+- 组件统一使用 `<script setup lang="ts">`。
+- 响应式状态统一使用 `ref()`，严禁使用 `reactive()`。
+- 计算属性与监听器逻辑一律平铺展开，禁用晦涩单行简写。
 
 ## 交付验证协议
 
