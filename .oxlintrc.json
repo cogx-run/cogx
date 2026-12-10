@@ -6,10 +6,12 @@
   },
   "ignorePatterns": [
     "**/dist/**",
-    "**/*.min.js",
-    "**/src-tauri/**",
-    "node_modules/**",
-    "**/dist-ssr/**"
+    "**/node_modules/**",
+    "**/target/**",
+    "**/.cache/**",
+    "**/logs/**",
+    "**/*.log",
+    "**/*.min.js"
   ],
   "rules": {
     // 强制使用大括号包裹代码块，避免分支结构含糊或遗漏。

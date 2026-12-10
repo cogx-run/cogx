@@ -22,7 +22,17 @@
 
 ## 项目工程结构
 
-待补充
+```text
+cogx/
+├── packages/          # 前端代码
+│   ├── view/          #   前端页面（Vite MPA，产物 view/dist/）
+│   └── runtime/       #   插件 runtime（纯 TS，产物 runtime/dist/）
+├── crates/core/       # Rust 纯净微内核（零 Webview 依赖）
+├── src-tauri/         # Tauri 2 宿主
+├── script/            # 运维脚本
+├── Cargo.toml         # Cargo workspace 总控
+└── package.json       # Bun workspace 总控
+```
 
 ## Rust 规范
 
