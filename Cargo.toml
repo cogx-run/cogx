@@ -3,8 +3,15 @@ resolver = "2"
 members = ["crates/core", "src-tauri"]
 
 [workspace.package]
+authors = ["mo7cc <mo7cc@outlook.com>"]
 edition = "2024"
 version = "0.1.0"
+
+# 多个 Rust crate 共用的依赖在此统一管理版本和共享 feature。
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # 骨架阶段依赖均为蓝图规划，暂未在源码中引用的依赖统一抑制 unused_dependencies。
 # 后续阶段填充实现代码后，这些警告会自然消失。
