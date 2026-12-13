@@ -1,10 +1,12 @@
-/* 脚本：强制依赖更到最新 + 干净构建
+/* 脚本：更新依赖并干净构建
  *
- * 做两件事：
- *   1. 清空依赖缓存（根 node_modules + 根 target）
- *   2. 重新安装并构建（bun install + cargo build）
+ * 做三件事：
+ *   1. 清理项目内依赖安装目录和构建产物（根 node_modules + 根 target）
+ *   2. 按 manifest 中声明的版本范围更新依赖（bun update + cargo update）
+ *   3. 干净构建（cargo build）
  *
- * 锁文件（bun.lock / Cargo.lock）不手动删，交给包管理器自己判断是否需要更新。
+ * 更新遵守 package.json 和 Cargo.toml 中声明的版本范围，不强制跨大版本升级。
+ * 锁文件由包管理器更新；不清理 Bun / Cargo 全局缓存。
  * Bun workspace 和 Cargo workspace 都是根控结构，只删根目录即可，子包/子 crate 自动同步。
  *
  * 运行：bun run f-update
@@ -40,7 +42,8 @@ remove(join(root, "node_modules")); // 根删了，workspace 所有子包的依�
 remove(join(root, "target")); // Cargo workspace 产物统一在根
 
 // === 重建 ===
-run("bun", ["install"]); // 恢复前端依赖，锁文件有变动时自动更新
+run("bun", ["update"]); // 按 package.json 版本范围更新并安装前端依赖
+run("cargo", ["update"]); // 按 Cargo.toml 版本范围更新 Cargo.lock
 run("cargo", ["build"]); // Rust 干净构建
 
 console.info("完成。");

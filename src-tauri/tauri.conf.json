@@ -33,6 +33,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../packages/runtime/dist/"]
+    "resources": ["../packages/cogx-api/dist/"]
   }
 }

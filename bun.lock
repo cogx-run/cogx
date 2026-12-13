@@ -24,8 +24,8 @@
         "vue-tsc": "^3.4.1",
       },
     },
-    "packages/runtime": {
-      "name": "@cogx/runtime",
+    "packages/cogx-api": {
+      "name": "@cogx/cogx-api",
       "version": "0.1.0",
     },
     "packages/view": {
@@ -42,7 +42,7 @@
 
     "@babel/types": ["@babel/types@7.29.18", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.17", "@babel/helper-validator-identifier": "^7.29.17" } }, "sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg=="],
 
-    "@cogx/runtime": ["@cogx/runtime@workspace:packages/runtime"],
+    "@cogx/cogx-api": ["@cogx/cogx-api@workspace:packages/cogx-api"],
 
     "@cogx/view": ["@cogx/view@workspace:packages/view"],
 

@@ -1,0 +1,10 @@
+{
+  "name": "@cogx/cogx-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CogX — 插件 API 与运行时胶水层",
+  "type": "module",
+  "scripts": {
+    "build": "bun build ./src/plugin.ts --outfile=dist/cogx-http.min.js --minify && bun build ./src/bus.ts --outfile=dist/cogx-ipc.min.js --minify"
+  }
+}
