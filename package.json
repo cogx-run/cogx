@@ -19,7 +19,7 @@
     "f-update": "bun ./script/force-update-deps.js"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@vue/tsconfig": "^0.9.1",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
