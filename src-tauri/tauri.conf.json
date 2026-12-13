@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "run.cogx.client",
   "build": {
-    "beforeDevCommand": "bun run dev",
+    "beforeDevCommand": "bun run view:dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "bun run build",
+    "beforeBuildCommand": "bun run view:build",
     "frontendDist": "../packages/view/dist"
   },
   "app": {

@@ -6,8 +6,7 @@ edition.workspace = true
 version.workspace = true
 
 [lib]
-# Keep the _lib suffix to avoid a Windows name conflict.
-name = "cogx_lib"
+name = "cogx_tauri"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
