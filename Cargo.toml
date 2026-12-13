@@ -9,19 +9,41 @@ version = "0.1.0"
 
 # 多个 Rust crate 共用的依赖在此统一管理版本和共享 feature。
 [workspace.dependencies]
+# 依赖的版本、路径和共享 feature 统一在这里管理；成员 crate 通过 workspace = true 引用。
 anyhow = "1.0.105"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["full"] }
+blake3 = "1.8.9"
+dashmap = "6.2.1"
+fastrand = "2.5.0"
+
+# 内部 crate 也在此集中声明路径，避免成员清单各自维护。
+core = { path = "crates/core" }
+
+# Tauri 宿主依赖及构建依赖。
+tauri-build = { version = "2.8.1", features = [] }
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-cli = "2.5.0"
 
 # 骨架阶段依赖均为蓝图规划，暂未在源码中引用的依赖统一抑制 unused_dependencies。
 # 后续阶段填充实现代码后，这些警告会自然消失。
 [workspace.lints.cargo]
 unused_dependencies = "allow"
 
-# Optimize release builds.
+# 仅对 `cargo build --release` 生效；日常 `cargo build` 使用 dev profile，不受这些设置影响。
+# 以下选项都是性能、体积和构建耗时之间的取舍，没有哪一项是发版硬性要求。
 [profile.release]
+# 使用单个代码生成单元，通常利于整体优化，但减少编译并行度、延长编译时间。
 codegen-units = 1
+# 开启链接时优化，可能改善运行性能或体积，但会增加 release 链接耗时。
 lto = true
+# 使用最高优化等级，适合关注运行性能的发行构建；通常会增加编译时间。
 opt-level = 3
+# panic 时直接终止进程而不展开栈；不是发版必需项，且会减少 panic 清理与诊断能力。
 panic = "abort"
+# 从产物中剥除调试符号以减小体积；需要调试/符号化崩溃时应保留符号。
 strip = true

@@ -11,19 +11,14 @@ name = "cogx_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.8.0", features = [] }
+tauri-build.workspace = true
 
 [dependencies]
-# 纯净微内核
-core = { path = "../crates/core" }
-
-# Tauri 宿主
-tauri = { version = "2.13.1", features = [] }
-tauri-plugin-opener = "2.7.3"
-tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-cli = "2.5.0"
-
-# 工作区公共依赖
+core.workspace = true
+tauri.workspace = true
+tauri-plugin-opener.workspace = true
+tauri-plugin-single-instance.workspace = true
+tauri-plugin-cli.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

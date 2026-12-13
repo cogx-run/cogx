@@ -10,13 +10,11 @@ name = "cogx_core"
 path = "src/lib.rs"
 
 [dependencies]
-thiserror = "2.0.21"
-tokio = { version = "1.54.2", features = ["full"] }
-blake3 = "1.8.9"
-dashmap = "6.2.1"
-fastrand = "2.5.0"
-
-# 工作区公共依赖
+thiserror.workspace = true
+tokio.workspace = true
+blake3.workspace = true
+dashmap.workspace = true
+fastrand.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
