@@ -4,7 +4,7 @@
   "include": ["vite.config.ts"],
   "compilerOptions": {
     // 使用现代标准库类型，不引入 DOM 类型。
-    "lib": ["ESNext"],
+    "lib": ["ES2025"],
     // Bun 全局类型（含 Node 兼容层）。
     "types": ["bun"],
 

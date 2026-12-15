@@ -3,8 +3,8 @@
   // 前端源码。
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
   "compilerOptions": {
-    // 锁定 ES2022：三端底层排版引擎（WebKit / Chromium）均已原生支持。
-    "target": "ES2022",
+    // 锁定 ES2025。
+    "target": "ES2025",
 
     // 使用 Vite 类型，不引入 Node 全局类型。
     "types": ["vite/client"],
