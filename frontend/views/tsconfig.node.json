@@ -1,0 +1,15 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.json",
+  // 单独检查运行于 Node 的 Vite 配置。
+  "include": ["vite.config.ts"],
+  "compilerOptions": {
+    // 锁定 ES2023 标准库类型，不引入 DOM 类型。
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    // Bun 全局类型（含 Node 兼容层）。
+    "types": ["bun"],
+
+    // 将增量缓存放在 node_modules。
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
+  }
+}

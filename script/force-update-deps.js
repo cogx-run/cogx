@@ -45,14 +45,14 @@ for (const path of [
   "Cargo.lock",
   "target",
   "src-tauri/target",
-  "packages/view/dist",
-  "packages/cogx-api/dist",
+  "frontend/views/dist",
+  "frontend/cogx-api/dist",
 ]) {
   remove(path);
 }
 
 run("bun", process.execPath, ["update"]);
-run("bun", process.execPath, ["run", "view:build"]);
+run("bun", process.execPath, ["run", "views:build"]);
 run("cargo", "cargo", ["update"]);
 run("cargo", "cargo", ["build"]);
 

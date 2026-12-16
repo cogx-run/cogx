@@ -43,6 +43,8 @@ cogx/
     │   └── dist/
     │       ├── cogx-http.min.js
     │       └── cogx-ipc.min.js
+    ├── shared/
+    │   └── types/                   # ts-rs 生成的共享 TS 类型，禁止手改
     └── views/                       # 单个 Vite 多页面项目，一个 HTML 一类窗口
 ```
 
@@ -94,3 +96,11 @@ bun run typecheck
 ```
 
 前后端均改动时依次执行上述两项。
+
+- 改动契约类型后执行：
+
+```bash
+bun run typegen
+```
+
+契约类型的唯一真相在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `views` 与 `cogx-api` 共用，禁止手改。

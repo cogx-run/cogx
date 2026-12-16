@@ -24,12 +24,12 @@
         "vue-tsc": "^3.4.2",
       },
     },
-    "packages/cogx-api": {
+    "frontend/cogx-api": {
       "name": "@cogx/cogx-api",
       "version": "0.1.0",
     },
-    "packages/view": {
-      "name": "@cogx/view",
+    "frontend/views": {
+      "name": "@cogx/views",
       "version": "0.1.0",
     },
   },
@@ -42,9 +42,9 @@
 
     "@babel/types": ["@babel/types@7.29.20", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.20", "@babel/helper-validator-identifier": "^7.29.20" } }, "sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg=="],
 
-    "@cogx/cogx-api": ["@cogx/cogx-api@workspace:packages/cogx-api"],
+    "@cogx/cogx-api": ["@cogx/cogx-api@workspace:frontend/cogx-api"],
 
-    "@cogx/view": ["@cogx/view@workspace:packages/view"],
+    "@cogx/views": ["@cogx/views@workspace:frontend/views"],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 
