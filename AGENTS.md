@@ -24,16 +24,26 @@
 
 ## 项目工程结构
 
+Cargo 与 bun 的双工作区。
+
 ```text
 cogx/
-├── packages/          # 前端代码
-│   ├── view/          #   前端页面（Vite MPA，产物 view/dist/）
-│   └── runtime/       #   插件 runtime（纯 TS，产物 runtime/dist/）
-├── crates/core/       # Rust 纯净微内核（零 Webview 依赖）
-├── src-tauri/         # Tauri 2 宿主
-├── script/            # 运维脚本
-├── Cargo.toml         # Cargo workspace 总控
-└── package.json       # Bun workspace 总控
+├── Cargo.toml                       # Rust 工作区清单
+├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
+├── crates/
+│   ├── core/                        # 不依赖 Tauri、WebView、HTTP 的核心服务
+│   └── cli/                         # 命令行解析与动作分发，编进主程序，不单独出二进制
+├── src-tauri/                       # 宿主适配层
+│   ├── tauri.conf.json              # 应用标识、窗口、构建与安全配置
+│   ├── capabilities/
+│   │   └── weblet.json              # Weblet 窗口：只有 cogx 那组 IPC 命令，按远程域声明
+│   └── src/
+└── frontend/
+    ├── cogx-api/                    # 注入脚本，TypeScript 写，零依赖
+    │   └── dist/
+    │       ├── cogx-http.min.js
+    │       └── cogx-ipc.min.js
+    └── views/                       # 单个 Vite 多页面项目，一个 HTML 一类窗口
 ```
 
 ## Rust 规范
