@@ -9,8 +9,15 @@
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    // 单元测试使用 Bun 内置测试运行器，需要 Bun 全局类型声明。
+    "types": ["bun"],
     "noUnusedLocals": true,
-    "noUnusedParameters": true
+    "noUnusedParameters": true,
+    // 路径别名统一使用 @+目录名：@src 指向本包源码，@shared 指向共享类型根目录。
+    "paths": {
+      "@src/*": ["./src/*"],
+      "@shared/*": ["../shared/*"]
+    }
   },
   "include": ["src/**/*.ts", "../shared/types/**/*.ts"]
 }

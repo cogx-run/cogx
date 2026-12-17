@@ -16,6 +16,7 @@
     "views:build": "bun run cogx-api:build && bun run --filter @cogx/views build",
     "cogx-api:build": "bun run --filter @cogx/cogx-api build",
     "preview": "bun run --filter @cogx/views preview",
+    "test": "bun test",
     "typecheck": "bun ./script/typecheck.js",
     "typegen": "bun ./script/typegen.js",
     "fix": "oxlint --fix && oxfmt --write .",

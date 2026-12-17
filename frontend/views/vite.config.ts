@@ -1,4 +1,5 @@
 import process from "node:process";
+import { fileURLToPath, URL } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
@@ -18,6 +19,14 @@ const entries = {
 
 export default defineConfig({
   plugins: [vue()],
+
+  // 与 tsconfig 保持一致的路径别名：@src 指向源码，@shared 指向共享类型根目录。
+  resolve: {
+    alias: {
+      "@src": fileURLToPath(new URL("./src", import.meta.url)),
+      "@shared": fileURLToPath(new URL("../shared", import.meta.url)),
+    },
+  },
 
   // 让 Tauri 环境变量可通过 import.meta.env 使用。
   envPrefix: ["VITE_", "TAURI_ENV_"],

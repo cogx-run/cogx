@@ -1,0 +1,269 @@
+// WS 通信层：负责连接、重连、请求排队与推送分发；序列化交给 codec 层。
+
+import type { PushFrame } from "@shared/types/PushFrame";
+import type { RequestFrame } from "@shared/types/RequestFrame";
+import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import { apiErrorFromPayload } from "@src/api/error";
+import type { CogxApiError } from "@src/api/error";
+import { createApiError } from "@src/api/error";
+import { decodeIncomingFrame } from "@src/transport/codec";
+import { encodeRequestFrame } from "@src/transport/codec";
+
+const CONNECT_TIMEOUT_MS = 2000;
+const RECONNECT_BASE_MS = 200;
+const RECONNECT_MAX_MS = 5000;
+
+export interface WsTransportOptions {
+  token: string;
+  ws_url: string;
+}
+
+export interface WsTransport {
+  start(): void;
+  dispose(): void;
+  request<T = JsonValue>(method: string, params: JsonValue): Promise<T>;
+  addOnOpen(callback: () => void): void;
+  setPushHandler(handler: (frame: PushFrame) => void): void;
+}
+
+interface PendingRequest {
+  resolve: (value: JsonValue) => void;
+  reject: (reason: CogxApiError) => void;
+}
+
+interface OpenWaiter {
+  resolve: () => void;
+  reject: (reason: CogxApiError) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+// 计算断线重连延迟：200ms 起步逐次翻倍，封顶 5 秒，叠加 ±20% 抖动。
+export function computeReconnectDelay(
+  attempt: number,
+  randomValue: number = Math.random(),
+): number {
+  const safeAttempt = attempt > 0 ? attempt : 0;
+  const base = Math.min(RECONNECT_BASE_MS * Math.pow(2, safeAttempt), RECONNECT_MAX_MS);
+  const finiteRandom = Number.isFinite(randomValue) ? randomValue : 0.5;
+  const clampedRandom = Math.min(Math.max(finiteRandom, 0), 1);
+  const jitter = 0.8 + clampedRandom * 0.4;
+  const delay = Math.round(base * jitter);
+  return Math.min(delay, RECONNECT_MAX_MS);
+}
+
+// 创建一条 WS 传输实例；令牌只保存在闭包里，不暴露给页面。
+export function createWsTransport(options: WsTransportOptions): WsTransport {
+  const token = options.token;
+  const wsUrl = options.ws_url;
+  let socket: WebSocket | null = null;
+  let reconnectAttempt = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let started = false;
+  let nextRequestId = 1;
+  let pushHandler: ((frame: PushFrame) => void) | null = null;
+  const pending = new Map<number, PendingRequest>();
+  const openWaiters: OpenWaiter[] = [];
+  const onOpenCallbacks: Array<() => void> = [];
+
+  function isOpen(): boolean {
+    return socket !== null && socket.readyState === WebSocket.OPEN;
+  }
+
+  function rejectAllPending(message: string): void {
+    const error = createApiError("DISCONNECTED", message, null);
+    const entries = Array.from(pending.values());
+    pending.clear();
+    for (const entry of entries) {
+      entry.reject(error);
+    }
+  }
+
+  function flushOpenWaiters(): void {
+    const waiters = openWaiters.splice(0, openWaiters.length);
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer);
+      waiter.resolve();
+    }
+  }
+
+  function scheduleReconnect(): void {
+    if (!started || reconnectTimer !== null) {
+      return;
+    }
+    const delay = computeReconnectDelay(reconnectAttempt);
+    reconnectAttempt += 1;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delay);
+  }
+
+  function handleMessage(raw: unknown): void {
+    if (typeof raw !== "string") {
+      return;
+    }
+    const frame = decodeIncomingFrame(raw);
+    if (frame === null) {
+      console.error("[cogx] dropped malformed frame from host");
+      return;
+    }
+    if ("event" in frame) {
+      if (pushHandler !== null) {
+        pushHandler(frame);
+      }
+      return;
+    }
+    const entry = pending.get(frame.id);
+    if (entry === undefined) {
+      return;
+    }
+    pending.delete(frame.id);
+    if ("result" in frame) {
+      entry.resolve(frame.result);
+      return;
+    }
+    entry.reject(apiErrorFromPayload(frame.error));
+  }
+
+  function connect(): void {
+    if (!started) {
+      return;
+    }
+    let nextSocket: WebSocket;
+    try {
+      nextSocket = new WebSocket(wsUrl);
+    } catch (error) {
+      console.error("[cogx] failed to create websocket", error);
+      scheduleReconnect();
+      return;
+    }
+    socket = nextSocket;
+    nextSocket.addEventListener("open", () => {
+      if (socket !== nextSocket) {
+        return;
+      }
+      reconnectAttempt = 0;
+      flushOpenWaiters();
+      for (const callback of onOpenCallbacks) {
+        try {
+          callback();
+        } catch (error) {
+          console.error("[cogx] onOpen callback failed", error);
+        }
+      }
+    });
+    nextSocket.addEventListener("message", (event) => {
+      handleMessage(event.data);
+    });
+    nextSocket.addEventListener("close", () => {
+      if (socket === nextSocket) {
+        socket = null;
+      }
+      rejectAllPending("connection to host lost");
+      scheduleReconnect();
+    });
+    nextSocket.addEventListener("error", () => {
+      // close 事件会统一收尾并触发重连。
+    });
+  }
+
+  function waitForOpen(): Promise<void> {
+    if (isOpen()) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve, reject) => {
+      const waiter: OpenWaiter = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          const index = openWaiters.indexOf(waiter);
+          if (index !== -1) {
+            openWaiters.splice(index, 1);
+          }
+          reject(createApiError("DISCONNECTED", "connection to host timed out", null));
+        }, CONNECT_TIMEOUT_MS),
+      };
+      openWaiters.push(waiter);
+    });
+  }
+
+  async function request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
+    const id = nextRequestId;
+    nextRequestId += 1;
+    if (!isOpen()) {
+      await waitForOpen();
+    }
+    return new Promise<T>((resolve, reject) => {
+      const current = socket;
+      if (current === null || current.readyState !== WebSocket.OPEN) {
+        reject(createApiError("DISCONNECTED", "not connected to host", null));
+        return;
+      }
+      const frame: RequestFrame = { id, token, method, params };
+      let payload: string;
+      try {
+        payload = encodeRequestFrame(frame);
+      } catch {
+        reject(createApiError("INVALID_ARGUMENT", "request frame is not serializable", null));
+        return;
+      }
+      pending.set(id, {
+        resolve: (value: JsonValue) => {
+          resolve(value as T);
+        },
+        reject: (reason: CogxApiError) => {
+          reject(reason);
+        },
+      });
+      try {
+        current.send(payload);
+      } catch {
+        pending.delete(id);
+        reject(createApiError("DISCONNECTED", "failed to send request", null));
+      }
+    });
+  }
+
+  function addOnOpen(callback: () => void): void {
+    onOpenCallbacks.push(callback);
+  }
+
+  function setPushHandler(handler: (frame: PushFrame) => void): void {
+    pushHandler = handler;
+  }
+
+  function start(): void {
+    if (started) {
+      return;
+    }
+    started = true;
+    connect();
+  }
+
+  // 停止连接并清理定时器；供页面销毁与测试收尾使用。
+  function dispose(): void {
+    started = false;
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    const current = socket;
+    socket = null;
+    if (current !== null) {
+      try {
+        current.close();
+      } catch {
+        // 已关闭或不可关闭时忽略异常。
+      }
+    }
+    const error = createApiError("DISCONNECTED", "transport disposed", null);
+    const waiters = openWaiters.splice(0, openWaiters.length);
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+    rejectAllPending("transport disposed");
+  }
+
+  return { start, dispose, request, addOnOpen, setPushHandler };
+}

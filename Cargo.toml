@@ -21,6 +21,15 @@ fastrand = "2.5.0"
 getrandom = "0.4.4"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
 
+# 本地资源服务依赖：HTTP、静态资源、HTML 注入与 WebSocket。
+axum = { version = "0.8.9", features = ["ws"] }
+lol_html = "3.0.3"
+percent-encoding = "2.3.2"
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+futures-util = "0.3.34"
+tokio-tungstenite = "0.29.0"
+
 # 内部 crate 也在此集中声明路径，避免成员清单各自维护。
 core = { path = "crates/core" }
 

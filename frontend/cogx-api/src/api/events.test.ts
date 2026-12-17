@@ -1,0 +1,347 @@
+import { describe, expect, test } from "bun:test";
+import type { PushFrame } from "@shared/types/PushFrame";
+import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import { createEventsApi } from "@src/api/events";
+import type { EventHandler } from "@src/api/events";
+import type { OnOptions } from "@src/api/events";
+import { createApiError } from "@src/api/error";
+import type { CogxApiError } from "@src/api/error";
+import type { WsTransport } from "@src/transport/ws";
+
+interface RecordedRequest {
+  method: string;
+  params: JsonValue;
+}
+
+interface FakeTransportResult {
+  transport: WsTransport;
+  requests: RecordedRequest[];
+}
+
+function readParamId(params: JsonValue): number | null {
+  if (typeof params !== "object" || params === null || Array.isArray(params)) {
+    return null;
+  }
+  const id = params["id"];
+  return typeof id === "number" ? id : null;
+}
+
+function createFakeTransport(
+  handler?: (method: string, params: JsonValue) => Promise<JsonValue>,
+): FakeTransportResult {
+  const requests: RecordedRequest[] = [];
+  const transport: WsTransport = {
+    start(): void {},
+    dispose(): void {},
+    addOnOpen(): void {},
+    setPushHandler(): void {},
+    async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
+      requests.push({ method, params });
+      if (handler) {
+        const custom = await handler(method, params);
+        return custom as unknown as T;
+      }
+      if (method === "events.on") {
+        const id = readParamId(params);
+        if (id !== null) {
+          return { id } as unknown as T;
+        }
+      }
+      return { ok: true } as unknown as T;
+    },
+  };
+  return { transport, requests };
+}
+
+async function expectApiError(promise: Promise<unknown>, code: string): Promise<void> {
+  let caught: unknown = null;
+  try {
+    await promise;
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).not.toBeNull();
+  expect(caught).toBeInstanceOf(Error);
+  expect((caught as CogxApiError).code).toBe(code);
+}
+
+function pushFrame(event: string, sender: string | null, data: JsonValue): PushFrame {
+  return { event, sender, data } as PushFrame;
+}
+
+describe("events.on", () => {
+  test("单个事件会规范化小写并登记订阅", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    const received: unknown[] = [];
+    const result = await api.on({
+      event: "Ping-Event",
+      handler: (context) => {
+        received.push(context);
+      },
+    });
+    expect(result).toEqual({ id: 1 });
+    expect(requests).toEqual([
+      { method: "events.on", params: { id: 1, callback_id: 1, events: ["ping-event"] } },
+    ]);
+    api.dispatchPush(pushFrame("ping-event", "local.beta", { n: 1 }));
+    expect(received).toEqual([{ event: "ping-event", sender: "local.beta", data: { n: 1 } }]);
+  });
+
+  test("一次订阅多个事件并各自收到推送", async () => {
+    const { transport } = createFakeTransport();
+    const api = createEventsApi(transport);
+    const received: string[] = [];
+    await api.on({
+      event: ["Show", "HIDE"],
+      handler: (context) => {
+        received.push(context.event);
+      },
+    });
+    api.dispatchPush(pushFrame("show", null, {}));
+    api.dispatchPush(pushFrame("hide", null, {}));
+    api.dispatchPush(pushFrame("other", null, {}));
+    expect(received).toEqual(["show", "hide"]);
+  });
+
+  test("拒绝非法参数且不发送请求", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    const handler: EventHandler = () => {};
+    const invalidOptions: unknown[] = [
+      { event: "ping", handler: null },
+      { event: undefined, handler },
+      { event: 123, handler },
+      { event: [], handler },
+      { event: [""], handler },
+      { event: ["ping", 1], handler },
+    ];
+    for (const options of invalidOptions) {
+      await expectApiError(api.on(options as OnOptions), "INVALID_ARGUMENT");
+    }
+    expect(requests).toHaveLength(0);
+  });
+
+  test("宿主拒绝时回滚本地订阅", async () => {
+    const { transport } = createFakeTransport(async () => {
+      throw createApiError("INVALID_ARGUMENT", "bad event", null);
+    });
+    const api = createEventsApi(transport);
+    let called = 0;
+    await expectApiError(
+      api.on({
+        event: "ping",
+        handler: () => {
+          called += 1;
+        },
+      }),
+      "INVALID_ARGUMENT",
+    );
+    api.dispatchPush(pushFrame("ping", "local.beta", null));
+    expect(called).toBe(0);
+  });
+
+  test("宿主回执到达前的推送也能送达", async () => {
+    let resolveRequest: (value: JsonValue) => void = () => {};
+    const pending = new Promise<JsonValue>((resolve) => {
+      resolveRequest = resolve;
+    });
+    const { transport } = createFakeTransport(async () => pending);
+    const api = createEventsApi(transport);
+    const received: string[] = [];
+    const onPromise = api.on({
+      event: "ping",
+      handler: (context) => {
+        received.push(context.event);
+      },
+    });
+    api.dispatchPush(pushFrame("ping", "local.beta", null));
+    expect(received).toEqual(["ping"]);
+    resolveRequest({ id: 1 });
+    expect(await onPromise).toEqual({ id: 1 });
+  });
+
+  test("宿主返回不同订阅 id 时以宿主为准并支持解绑", async () => {
+    const { transport, requests } = createFakeTransport(async () => ({ id: 7 }));
+    const api = createEventsApi(transport);
+    let called = 0;
+    const result = await api.on({
+      event: "ping",
+      handler: () => {
+        called += 1;
+      },
+    });
+    expect(result).toEqual({ id: 7 });
+    api.dispatchPush(pushFrame("ping", "local.beta", null));
+    expect(called).toBe(1);
+    expect(await api.off({ id: 7 })).toEqual({ ok: true });
+    expect(requests[1]).toEqual({ method: "events.off", params: { id: 7 } });
+    api.dispatchPush(pushFrame("ping", "local.beta", null));
+    expect(called).toBe(1);
+  });
+});
+
+describe("events.off", () => {
+  test("解绑不存在的 id 幂等返回 ok 且不发请求", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    expect(await api.off({ id: 99 })).toEqual({ ok: true });
+    expect(requests).toHaveLength(0);
+  });
+
+  test("非法 id 抛出 INVALID_ARGUMENT", async () => {
+    const { transport } = createFakeTransport();
+    const api = createEventsApi(transport);
+    await expectApiError(api.off({ id: "1" as unknown as number }), "INVALID_ARGUMENT");
+    await expectApiError(api.off({ id: Number.NaN }), "INVALID_ARGUMENT");
+  });
+
+  test("解绑已存在订阅后删除本地记录并通知宿主", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    let called = 0;
+    await api.on({
+      event: "ping",
+      handler: () => {
+        called += 1;
+      },
+    });
+    expect(await api.off({ id: 1 })).toEqual({ ok: true });
+    expect(requests[1]).toEqual({ method: "events.off", params: { id: 1 } });
+    api.dispatchPush(pushFrame("ping", null, null));
+    expect(called).toBe(0);
+    // 再解绑同 id 仍幂等
+    expect(await api.off({ id: 1 })).toEqual({ ok: true });
+    expect(requests).toHaveLength(2);
+  });
+});
+
+describe("events.emit", () => {
+  test("最小参数与完整参数", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    expect(await api.emit({ event: "ping" })).toEqual({ ok: true });
+    expect(await api.emit({ event: "ping", data: null })).toEqual({ ok: true });
+    expect(await api.emit({ event: "ping", data: { n: 1 }, targets: ["pet*", "local.a"] })).toEqual(
+      { ok: true },
+    );
+    expect(requests).toEqual([
+      { method: "events.emit", params: { event: "ping" } },
+      { method: "events.emit", params: { event: "ping", data: null } },
+      {
+        method: "events.emit",
+        params: { event: "ping", data: { n: 1 }, targets: ["pet*", "local.a"] },
+      },
+    ]);
+  });
+
+  test("非法事件名与 undefined 字段被拒", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    await expectApiError(api.emit({ event: "" }), "INVALID_ARGUMENT");
+    await expectApiError(api.emit({ event: 1 as unknown as string }), "INVALID_ARGUMENT");
+    await expectApiError(
+      api.emit({ event: "ping", data: undefined } as unknown as { event: string }),
+      "INVALID_ARGUMENT",
+    );
+    await expectApiError(
+      api.emit({ event: "ping", targets: undefined } as unknown as { event: string }),
+      "INVALID_ARGUMENT",
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  test("宿主拒绝时透传错误", async () => {
+    const { transport } = createFakeTransport(async () => {
+      throw createApiError("NOT_FOUND", "target missing", null);
+    });
+    const api = createEventsApi(transport);
+    await expectApiError(api.emit({ event: "ping", targets: ["ghost"] }), "NOT_FOUND");
+  });
+});
+
+describe("events.replaySubscriptions", () => {
+  test("按本地注册表重放全部订阅并保持 id 稳定", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    await api.on({ event: "ping", handler: () => {} });
+    await api.on({ event: ["show", "hide"], handler: () => {} });
+    requests.length = 0;
+    api.replaySubscriptions();
+    expect(requests).toEqual([
+      { method: "events.on", params: { id: 1, callback_id: 1, events: ["ping"] } },
+      { method: "events.on", params: { id: 2, callback_id: 2, events: ["show", "hide"] } },
+    ]);
+    await Promise.resolve();
+  });
+
+  test("重放失败不会抛出未捕获异常", async () => {
+    let onCalls = 0;
+    const { transport } = createFakeTransport(async (method, params): Promise<JsonValue> => {
+      if (method === "events.on") {
+        onCalls += 1;
+        if (onCalls === 1) {
+          const id = readParamId(params);
+          if (id !== null) {
+            return { id };
+          }
+        }
+        throw createApiError("DISCONNECTED", "lost", null);
+      }
+      return { ok: true };
+    });
+    const api = createEventsApi(transport);
+    await api.on({ event: "ping", handler: () => {} });
+    const original = console.error;
+    const logged: unknown[] = [];
+    console.error = (...args: unknown[]) => {
+      logged.push(args);
+    };
+    try {
+      api.replaySubscriptions();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(logged).toHaveLength(1);
+    } finally {
+      console.error = original;
+    }
+  });
+});
+
+describe("events.dispatchPush", () => {
+  test("多个匹配订阅都调用，异常处理器不影响其他处理器", async () => {
+    const { transport } = createFakeTransport();
+    const api = createEventsApi(transport);
+    const calls: string[] = [];
+    const original = console.error;
+    console.error = () => {};
+    try {
+      await api.on({
+        event: "ping",
+        handler: () => {
+          calls.push("throw");
+          throw new Error("boom");
+        },
+      });
+      await api.on({
+        event: "ping",
+        handler: async () => {
+          calls.push("reject");
+          throw new Error("async boom");
+        },
+      });
+      await api.on({
+        event: "ping",
+        handler: () => {
+          calls.push("ok");
+        },
+      });
+      api.dispatchPush(pushFrame("ping", "local.beta", { n: 2 }));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(calls).toEqual(["throw", "reject", "ok"]);
+    } finally {
+      console.error = original;
+    }
+  });
+});

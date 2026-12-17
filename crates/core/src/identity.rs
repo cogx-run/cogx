@@ -107,6 +107,20 @@ impl TokenIdentity {
     }
 }
 
+/// 拼出插件域：`<插件名>.<来源>.<短ID>.localhost`（不带端口）。
+pub fn plugin_domain(
+    plugin_name: &PluginName,
+    source: &SourceId,
+    workspace_id: &WorkspaceId,
+) -> String {
+    format!(
+        "{}.{}.{}.localhost",
+        plugin_name.as_str(),
+        source.as_str(),
+        workspace_id.as_str()
+    )
+}
+
 /// 运行实例：内存结构，不落盘、不序列化。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunningInstance {
@@ -120,6 +134,8 @@ pub struct RunningInstance {
     pub page_connections: Vec<PageConnectionId>,
     pub started_at: i64,
     pub state: InstanceState,
+    /// 是否已记录启动阶段的 `page_ready`；多页面导航不重复记启动耗时。
+    pub page_ready_recorded: bool,
 }
 
 impl RunningInstance {
@@ -145,11 +161,143 @@ impl RunningInstance {
             page_connections: Vec::new(),
             started_at,
             state: InstanceState::Loading,
+            page_ready_recorded: false,
         }
     }
 
     pub fn mark_ready(&mut self) -> anyhow::Result<()> {
         self.state.transition(InstanceState::Ready)
+    }
+
+    /// 当前实例对应的插件域，实例表以此为唯一键。
+    pub fn domain(&self) -> String {
+        plugin_domain(&self.plugin_name, &self.source, &self.workspace_id)
+    }
+}
+
+/// `mark_ready` 的结果：是否首次从 loading 切到 ready，以及实例启动时间。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarkReadyOutcome {
+    pub started_at: i64,
+    pub transitioned: bool,
+}
+
+/// 实例表：以插件域为唯一键，保证同一域只对应一个运行实例。
+#[derive(Debug, Default)]
+pub struct InstanceTable {
+    entries: HashMap<String, RunningInstance>,
+}
+
+impl InstanceTable {
+    pub fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+        }
+    }
+
+    /// 登记实例；同域已存在时直接拒绝。
+    pub fn register(&mut self, instance: RunningInstance) -> anyhow::Result<()> {
+        let domain = instance.domain();
+        if self.entries.contains_key(&domain) {
+            return Err(CogxError::new(
+                ErrorCode::InvalidArgument,
+                format!("instance domain already occupied: {domain}"),
+            )
+            .into());
+        }
+        self.entries.insert(domain, instance);
+        Ok(())
+    }
+
+    /// 按插件域查运行实例；Host 路由与令牌身份都依赖这一映射。
+    pub fn lookup_by_domain(&self, domain: &str) -> Option<&RunningInstance> {
+        self.entries.get(domain)
+    }
+
+    /// 把实例从 loading 切到 ready；重复握手保持 ready，不重复认为首次切换。
+    pub fn mark_ready(&mut self, domain: &str) -> anyhow::Result<MarkReadyOutcome> {
+        let Some(instance) = self.entries.get_mut(domain) else {
+            return Err(CogxError::new(
+                ErrorCode::NotFound,
+                format!("instance not found: {domain}"),
+            )
+            .into());
+        };
+        let was_loading = instance.state == InstanceState::Loading;
+        instance.mark_ready()?;
+        Ok(MarkReadyOutcome {
+            started_at: instance.started_at,
+            transitioned: was_loading,
+        })
+    }
+
+    /// 记录启动阶段的 `page_ready`：首次调用返回 true，重复调用返回 false。
+    pub fn mark_page_ready(&mut self, domain: &str) -> anyhow::Result<bool> {
+        let Some(instance) = self.entries.get_mut(domain) else {
+            return Err(CogxError::new(
+                ErrorCode::NotFound,
+                format!("instance not found: {domain}"),
+            )
+            .into());
+        };
+        if instance.page_ready_recorded {
+            return Ok(false);
+        }
+        instance.page_ready_recorded = true;
+        Ok(true)
+    }
+
+    pub fn remove_by_domain(&mut self, domain: &str) -> Option<RunningInstance> {
+        self.entries.remove(domain)
+    }
+
+    /// 把页面连接挂到实例上；连接已记录时不重复添加。
+    pub fn add_connection(&mut self, domain: &str, connection: PageConnectionId) -> bool {
+        let Some(instance) = self.entries.get_mut(domain) else {
+            return false;
+        };
+        if !instance.page_connections.contains(&connection) {
+            instance.page_connections.push(connection);
+        }
+        true
+    }
+
+    /// 连接断开时从所有实例的页面连接集合里移除。
+    pub fn detach_connection(&mut self, connection: PageConnectionId) {
+        for instance in self.entries.values_mut() {
+            instance.page_connections.retain(|item| item != &connection);
+        }
+    }
+
+    /// 返回某个工作区内运行中的插件标识（按字典序）。
+    pub fn running_plugin_ids(&self, workspace_id: &WorkspaceId) -> Vec<PluginId> {
+        let mut ids: Vec<PluginId> = Vec::new();
+        for instance in self.entries.values() {
+            if &instance.workspace_id != workspace_id {
+                continue;
+            }
+            ids.push(instance.plugin_id.clone());
+        }
+        ids.sort();
+        ids
+    }
+
+    /// 返回所有实例，按域名排序，便于稳定输出。
+    pub fn all(&self) -> Vec<&RunningInstance> {
+        let mut instances: Vec<&RunningInstance> = Vec::new();
+        for instance in self.entries.values() {
+            instances.push(instance);
+        }
+        instances.sort_by_key(|left| left.domain());
+        instances
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 
@@ -307,6 +455,7 @@ mod tests {
         assert_eq!(instance.plugin_name.as_str(), "my-tool");
         assert_eq!(instance.state, InstanceState::Loading);
         assert!(instance.page_connections.is_empty());
+        assert!(!instance.page_ready_recorded);
 
         instance.mark_ready()?;
         assert_eq!(instance.state, InstanceState::Ready);
@@ -398,6 +547,117 @@ mod tests {
         assert!(table.lookup(&token_b).is_some());
         assert!(table.lookup(&host_token).is_some());
         assert_eq!(table.len(), 2);
+        Ok(())
+    }
+
+    fn running_instance(
+        workspace_id: WorkspaceId,
+        plugin_name: PluginName,
+        token_text: &str,
+    ) -> anyhow::Result<RunningInstance> {
+        let token = parse_token(token_text)?;
+        Ok(RunningInstance::new(
+            workspace_id,
+            SourceId::local(),
+            plugin_name,
+            PluginMode::Dock,
+            "workspace-w-00".to_string(),
+            token,
+            1765584000123,
+        ))
+    }
+
+    #[test]
+    fn instance_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Result<()> {
+        let mut table = super::InstanceTable::new();
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let plugin_name = PluginName::parse("pet")?;
+        let instance = running_instance(
+            workspace_id.clone(),
+            plugin_name.clone(),
+            "0123456789abcdef0123456789abcdef",
+        )?;
+        assert_eq!(instance.domain(), "pet.local.w-00.localhost");
+        table.register(instance)?;
+
+        // 同域第二个实例直接拒绝
+        let duplicate = running_instance(
+            workspace_id.clone(),
+            plugin_name,
+            "fedcba9876543210fedcba9876543210",
+        )?;
+        assert!(table.register(duplicate).is_err());
+
+        let first = table.mark_ready("pet.local.w-00.localhost")?;
+        assert!(first.transitioned);
+        assert_eq!(first.started_at, 1765584000123);
+        let second = table.mark_ready("pet.local.w-00.localhost")?;
+        assert!(!second.transitioned);
+        assert_eq!(
+            table
+                .lookup_by_domain("pet.local.w-00.localhost")
+                .map(|item| item.state),
+            Some(InstanceState::Ready)
+        );
+        assert!(table.mark_ready("ghost.local.w-00.localhost").is_err());
+
+        // page_ready 只在启动阶段记一次，多页面导航不重复记录
+        assert!(table.mark_page_ready("pet.local.w-00.localhost")?);
+        assert!(!table.mark_page_ready("pet.local.w-00.localhost")?);
+        assert!(table.mark_page_ready("ghost.local.w-00.localhost").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn instance_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<()> {
+        use super::InstanceTable;
+        use crate::contract::PageConnectionId;
+
+        let mut table = InstanceTable::new();
+        let workspace_a = WorkspaceId::parse("w-00")?;
+        let workspace_b = WorkspaceId::parse("w-01")?;
+        let pet = running_instance(
+            workspace_a.clone(),
+            PluginName::parse("pet")?,
+            "0123456789abcdef0123456789abcdef",
+        )?;
+        let clock = running_instance(
+            workspace_a.clone(),
+            PluginName::parse("clock")?,
+            "11111111111111111111111111111111",
+        )?;
+        let other = running_instance(
+            workspace_b.clone(),
+            PluginName::parse("pet")?,
+            "22222222222222222222222222222222",
+        )?;
+        table.register(clock)?;
+        table.register(pet)?;
+        table.register(other)?;
+
+        let first = PageConnectionId(1);
+        let second = PageConnectionId(2);
+        assert!(table.add_connection("pet.local.w-00.localhost", first));
+        assert!(table.add_connection("pet.local.w-00.localhost", first));
+        assert!(table.add_connection("pet.local.w-00.localhost", second));
+        let connections = table
+            .lookup_by_domain("pet.local.w-00.localhost")
+            .map(|item| item.page_connections.clone());
+        assert_eq!(connections, Some(vec![first, second]));
+
+        table.detach_connection(first);
+        let connections = table
+            .lookup_by_domain("pet.local.w-00.localhost")
+            .map(|item| item.page_connections.clone());
+        assert_eq!(connections, Some(vec![second]));
+
+        let ids = table.running_plugin_ids(&workspace_a);
+        assert_eq!(
+            ids,
+            vec![PluginId::parse("local.clock")?, PluginId::parse("local.pet")?]
+        );
+        assert_eq!(table.all().len(), 3);
+        assert_eq!(table.len(), 3);
         Ok(())
     }
 }

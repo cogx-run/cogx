@@ -10,9 +10,10 @@
     // 使用 Vite 类型，不引入 Node 全局类型。
     "types": ["vite/client"],
 
-    // 路径别名：蓝图中所有 view 包内代码通过 @/ 引用。
+    // 路径别名统一使用 @+目录名：@src 指向本包源码，@shared 指向共享类型根目录。
     "paths": {
-      "@/*": ["./src/*"]
+      "@src/*": ["./src/*"],
+      "@shared/*": ["../shared/*"]
     },
 
     // 将增量缓存放在 node_modules。

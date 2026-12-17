@@ -1,0 +1,272 @@
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+use crate::contract::ErrorCode;
+use crate::contract::PluginName;
+use crate::error::CogxError;
+
+/// 扫描深度：根目录为第 0 层，最多向下两层。
+pub const MAX_SCAN_DEPTH: u8 = 2;
+
+/// 注入脚本与 API 的保留路径，插件目录里不允许出现同名项。
+pub const RESERVED_API_SEGMENT: &str = "__cogxapi";
+
+/// 扫描到的本地插件：目录名就是插件名。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScannedPlugin {
+    pub plugin_name: PluginName,
+    pub directory: PathBuf,
+}
+
+/// 扫描根目录及其下两层，返回含 `index.html` 且目录名合规的插件。
+///
+/// 规则：
+/// - 目录名即插件名，不合规直接忽略；
+/// - 目录内出现 `__cogxapi` 项时整目录拒绝；
+/// - 含 `index.html` 的目录视为插件根，不再继续向下扫描；
+/// - 同名插件只保留先扫描到的那个。
+pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
+    if !root.exists() {
+        return Ok(Vec::new());
+    }
+    if !root.is_dir() {
+        return Err(CogxError::new(
+            ErrorCode::InvalidArgument,
+            format!("plugin scan root is not a directory: {}", root.display()),
+        )
+        .into());
+    }
+    let mut found: Vec<ScannedPlugin> = Vec::new();
+    // 第 0 层：根目录本身
+    if has_index_html(root) {
+        try_push_plugin(root, &mut found);
+        found.sort_by(|left, right| left.plugin_name.cmp(&right.plugin_name));
+        return Ok(found);
+    }
+    // 按层向下扫描，保证浅层同名插件优先保留。
+    let mut current: Vec<PathBuf> = vec![root.to_path_buf()];
+    for depth in 1..=MAX_SCAN_DEPTH {
+        let mut next: Vec<PathBuf> = Vec::new();
+        for directory in &current {
+            let children = child_directories(directory);
+            for child in children {
+                if has_index_html(&child) {
+                    try_push_plugin(&child, &mut found);
+                    continue;
+                }
+                if depth < MAX_SCAN_DEPTH {
+                    next.push(child);
+                }
+            }
+        }
+        current = next;
+        if current.is_empty() {
+            break;
+        }
+    }
+    found.sort_by(|left, right| left.plugin_name.cmp(&right.plugin_name));
+    Ok(found)
+}
+
+fn child_directories(directory: &Path) -> Vec<PathBuf> {
+    let entries = match fs::read_dir(directory) {
+        Ok(value) => value,
+        Err(_) => return Vec::new(),
+    };
+    let mut child_dirs: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let file_type = match entry.file_type() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        // 符号链接不参与扫描，避免绕出扫描根或形成回环。
+        if !file_type.is_dir() {
+            continue;
+        }
+        let file_name = entry.file_name();
+        let name = match file_name.to_str() {
+            Some(value) => value,
+            None => continue,
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        child_dirs.push(entry.path());
+    }
+    child_dirs.sort();
+    child_dirs
+}
+
+fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
+    // 保留路径 __cogxapi 出现在插件目录里时整目录拒绝。
+    if has_reserved_entry(directory) {
+        return;
+    }
+    let file_name = match directory.file_name() {
+        Some(value) => value,
+        None => return,
+    };
+    let name = match file_name.to_str() {
+        Some(value) => value,
+        None => return,
+    };
+    let plugin_name = match PluginName::parse(name) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    for existing in found.iter() {
+        if existing.plugin_name == plugin_name {
+            return;
+        }
+    }
+    found.push(ScannedPlugin {
+        plugin_name,
+        directory: directory.to_path_buf(),
+    });
+}
+
+fn has_index_html(directory: &Path) -> bool {
+    match fs::metadata(directory.join("index.html")) {
+        Ok(metadata) => metadata.is_file(),
+        Err(_) => false,
+    }
+}
+
+fn has_reserved_entry(directory: &Path) -> bool {
+    fs::symlink_metadata(directory.join(RESERVED_API_SEGMENT)).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scan_plugins;
+    use super::ScannedPlugin;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::SystemTime;
+    use std::time::UNIX_EPOCH;
+
+    fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
+        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(duration) => duration.as_nanos(),
+            Err(_) => 0,
+        };
+        let root = std::env::temp_dir().join(format!(
+            "cogx-core-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root)?;
+        Ok(root)
+    }
+
+    fn write_index(directory: &PathBuf) -> anyhow::Result<()> {
+        fs::create_dir_all(directory)?;
+        fs::write(directory.join("index.html"), "<html></html>")?;
+        Ok(())
+    }
+
+    fn scan_and_cleanup(root: &PathBuf) -> anyhow::Result<Vec<ScannedPlugin>> {
+        let result = scan_plugins(root);
+        let _ = fs::remove_dir_all(root);
+        result
+    }
+
+    #[test]
+    fn scan_accepts_depth_zero_to_two_and_ignores_invalid_and_reserved() -> anyhow::Result<()> {
+        let root = create_temp_root("scan")?;
+
+        // 深度 1 与深度 2 的合法插件
+        let alpha = root.join("alpha");
+        let beta = root.join("group").join("beta");
+        write_index(&alpha)?;
+        write_index(&beta)?;
+
+        // 深度 3 超出扫描范围
+        write_index(&root.join("group").join("deep").join("gamma"))?;
+
+        // 非法目录名直接忽略
+        write_index(&root.join("Bad_Name"))?;
+
+        // 目录内含保留项 __cogxapi，整目录拒绝
+        let reserved = root.join("reserved");
+        write_index(&reserved)?;
+        fs::create_dir_all(reserved.join("__cogxapi"))?;
+        fs::write(reserved.join("__cogxapi").join("secret.txt"), "nope")?;
+
+        // 没有 index.html 的目录不是插件
+        fs::create_dir_all(root.join("plain"))?;
+        fs::write(root.join("plain").join("readme.txt"), "text")?;
+
+        let plugins = scan_and_cleanup(&root)?;
+        assert_eq!(plugins.len(), 2);
+        assert_eq!(plugins[0].plugin_name.as_str(), "alpha");
+        assert_eq!(plugins[0].directory, alpha);
+        assert_eq!(plugins[1].plugin_name.as_str(), "beta");
+        assert_eq!(plugins[1].directory, beta);
+        Ok(())
+    }
+
+    #[test]
+    fn scan_ignores_duplicate_names_keeping_shallower_one() -> anyhow::Result<()> {
+        let root = create_temp_root("duplicate")?;
+        let shallow = root.join("pet");
+        write_index(&shallow)?;
+        // 深度 2 的同名目录
+        write_index(&root.join("group").join("pet"))?;
+
+        let plugins = scan_and_cleanup(&root)?;
+        assert_eq!(plugins.len(), 1);
+        assert_eq!(plugins[0].plugin_name.as_str(), "pet");
+        assert_eq!(plugins[0].directory, shallow);
+        Ok(())
+    }
+
+    #[test]
+    fn scan_missing_root_returns_empty() -> anyhow::Result<()> {
+        let root = create_temp_root("missing")?;
+        let missing = root.join("not-exists");
+        let plugins = scan_and_cleanup(&missing)?;
+        assert!(plugins.is_empty());
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn scan_rejects_file_as_root() -> anyhow::Result<()> {
+        let root = create_temp_root("file-root")?;
+        let file = root.join("root.txt");
+        fs::write(&file, "text")?;
+        assert!(scan_plugins(&file).is_err());
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn scan_ignores_directory_named_index_html() -> anyhow::Result<()> {
+        let root = create_temp_root("dir-index")?;
+        let broken = root.join("broken");
+        fs::create_dir_all(broken.join("index.html"))?;
+        let plugins = scan_and_cleanup(&root)?;
+        assert!(plugins.is_empty());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_ignores_symlink_directories() -> anyhow::Result<()> {
+        let root = create_temp_root("symlink")?;
+        let real = root.join("real-plugin");
+        write_index(&real)?;
+        let scan_root = root.join("scan");
+        fs::create_dir_all(&scan_root)?;
+        std::os::unix::fs::symlink(&real, scan_root.join("linked"))?;
+        let plugins = scan_plugins(&scan_root)?;
+        assert!(plugins.is_empty());
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+}
