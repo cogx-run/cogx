@@ -5,7 +5,6 @@
   "description": "CogX — 插件 API 与运行时胶水层",
   "type": "module",
   "scripts": {
-    "build": "bun ../../script/build-cogx-api.js",
-    "test": "bun test"
+    "build": "bun ../../script/build-cogx-api.js"
   }
 }
