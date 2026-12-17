@@ -19,7 +19,7 @@ blake3 = "1.8.9"
 dashmap = "6.2.1"
 fastrand = "2.5.0"
 getrandom = "0.4.4"
-ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
 
 # 内部 crate 也在此集中声明路径，避免成员清单各自维护。
 core = { path = "crates/core" }

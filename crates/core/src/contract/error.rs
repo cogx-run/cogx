@@ -37,6 +37,7 @@ impl PluginError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct HostError {
     pub code: ErrorCode,

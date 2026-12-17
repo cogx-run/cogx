@@ -1,5 +1,25 @@
+pub mod auth;
+pub mod config;
 pub mod error;
+pub mod fallback;
 pub mod identifiers;
+pub mod instance;
+pub mod message;
+pub mod plugin;
+pub mod state;
+pub mod workspace;
 
+pub use auth::{AuthRecord, WorkspaceGrants};
+pub use config::PluginConfig;
 pub use error::{ErrorCode, HostError, PluginError};
+pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
+pub use instance::{InstanceState, PageConnectionId};
+pub use message::{
+    PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame, WsErrorPayload,
+};
+pub use plugin::PluginEntry;
+pub use state::{PluginState, SoloWindowState};
+pub use workspace::{
+    DockEdge, DockLayout, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
+};

@@ -1,0 +1,235 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use ts_rs::TS;
+
+use super::error::HostError;
+use super::error::PluginError;
+use super::identifiers::EventName;
+use super::identifiers::PluginId;
+
+/// WS 请求帧：每条请求都带令牌，宿主查内存表识别身份。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RequestFrame {
+    pub id: u64,
+    /// 线上传输用字符串；不落盘、不进日志。
+    pub token: String,
+    pub method: String,
+    /// 无参调用为 `null`，有参为对象。
+    pub params: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ResponseOkFrame {
+    pub id: u64,
+    pub ok: bool,
+    pub result: Value,
+}
+
+impl ResponseOkFrame {
+    pub fn new(id: u64, result: Value) -> Self {
+        Self {
+            id,
+            ok: true,
+            result,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ResponseErrorFrame {
+    pub id: u64,
+    pub ok: bool,
+    pub error: WsErrorPayload,
+}
+
+impl ResponseErrorFrame {
+    pub fn new(id: u64, error: WsErrorPayload) -> Self {
+        Self {
+            id,
+            ok: false,
+            error,
+        }
+    }
+}
+
+/// 插件错误带 `action_url`，宿主错误只有 `code` 与 `message`。
+/// Host 放前面并配合 `deny_unknown_fields`，反序列化时才能区分两者。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+#[ts(export)]
+pub enum WsErrorPayload {
+    Host(HostError),
+    Plugin(PluginError),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+#[ts(export)]
+pub enum ResponseFrame {
+    Ok(ResponseOkFrame),
+    Error(ResponseErrorFrame),
+}
+
+impl ResponseFrame {
+    pub fn ok(id: u64, result: Value) -> Self {
+        Self::Ok(ResponseOkFrame::new(id, result))
+    }
+
+    pub fn plugin_error(id: u64, error: PluginError) -> Self {
+        Self::Error(ResponseErrorFrame::new(id, WsErrorPayload::Plugin(error)))
+    }
+
+    pub fn host_error(id: u64, error: HostError) -> Self {
+        Self::Error(ResponseErrorFrame::new(id, WsErrorPayload::Host(error)))
+    }
+}
+
+/// 推送帧。`sender` 为 `None` 时序列化为 `null`，表示宿主发出。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PushFrame {
+    pub event: EventName,
+    pub sender: Option<PluginId>,
+    pub data: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PushFrame;
+    use super::RequestFrame;
+    use super::ResponseErrorFrame;
+    use super::ResponseFrame;
+    use super::WsErrorPayload;
+    use crate::contract::error::ErrorCode;
+    use crate::contract::error::HostError;
+    use crate::contract::error::PluginError;
+    use crate::contract::identifiers::EventName;
+    use crate::contract::identifiers::PluginId;
+    use serde_json::json;
+
+    #[test]
+    fn request_frame_matches_contract_shape() -> anyhow::Result<()> {
+        let frame = RequestFrame {
+            id: 1,
+            token: "0123456789abcdef0123456789abcdef".to_string(),
+            method: "storage.read".to_string(),
+            params: json!({ "path": "count" }),
+        };
+        assert_eq!(
+            serde_json::to_value(&frame)?,
+            json!({
+                "id": 1,
+                "token": "0123456789abcdef0123456789abcdef",
+                "method": "storage.read",
+                "params": { "path": "count" }
+            })
+        );
+        let reparsed: RequestFrame = serde_json::from_value(serde_json::to_value(&frame)?)?;
+        assert_eq!(reparsed, frame);
+
+        let no_args = RequestFrame {
+            id: 2,
+            token: "token".to_string(),
+            method: "plugin.exit".to_string(),
+            params: serde_json::Value::Null,
+        };
+        let value = serde_json::to_value(&no_args)?;
+        assert_eq!(value["params"], serde_json::Value::Null);
+        Ok(())
+    }
+
+    #[test]
+    fn response_ok_frame_matches_contract_shape() -> anyhow::Result<()> {
+        let frame = ResponseFrame::ok(1, json!({ "content": "42" }));
+        assert_eq!(
+            serde_json::to_value(&frame)?,
+            json!({
+                "id": 1,
+                "ok": true,
+                "result": { "content": "42" }
+            })
+        );
+        let reparsed: ResponseFrame = serde_json::from_value(serde_json::to_value(&frame)?)?;
+        assert_eq!(reparsed, frame);
+        Ok(())
+    }
+
+    #[test]
+    fn response_error_distinguishes_plugin_and_host() -> anyhow::Result<()> {
+        let plugin = ResponseFrame::plugin_error(
+            2,
+            PluginError::new(ErrorCode::PermissionDenied, "not allowed", None),
+        );
+        assert_eq!(
+            serde_json::to_value(&plugin)?,
+            json!({
+                "id": 2,
+                "ok": false,
+                "error": {
+                    "code": "PERMISSION_DENIED",
+                    "message": "not allowed",
+                    "action_url": null
+                }
+            })
+        );
+        let reparsed: ResponseFrame = serde_json::from_value(serde_json::to_value(&plugin)?)?;
+        assert_eq!(reparsed, plugin);
+
+        let host = ResponseFrame::host_error(3, HostError::new(ErrorCode::Internal, "boom"));
+        assert_eq!(
+            serde_json::to_value(&host)?,
+            json!({
+                "id": 3,
+                "ok": false,
+                "error": {
+                    "code": "INTERNAL",
+                    "message": "boom"
+                }
+            })
+        );
+        let reparsed: ResponseFrame = serde_json::from_value(serde_json::to_value(&host)?)?;
+        assert_eq!(reparsed, host);
+        Ok(())
+    }
+
+    #[test]
+    fn response_error_frame_constructor_sets_ok_false() {
+        let frame = ResponseErrorFrame::new(
+            1,
+            WsErrorPayload::Host(HostError::new(ErrorCode::Timeout, "slow")),
+        );
+        assert!(!frame.ok);
+    }
+
+    #[test]
+    fn push_frame_uses_null_sender_for_host() -> anyhow::Result<()> {
+        let frame = PushFrame {
+            event: EventName::parse("show")?,
+            sender: None,
+            data: json!({ "cause": "dock-switch" }),
+        };
+        assert_eq!(
+            serde_json::to_value(&frame)?,
+            json!({
+                "event": "show",
+                "sender": null,
+                "data": { "cause": "dock-switch" }
+            })
+        );
+        let reparsed: PushFrame = serde_json::from_value(serde_json::to_value(&frame)?)?;
+        assert_eq!(reparsed, frame);
+
+        let plugin_frame = PushFrame {
+            event: EventName::parse("Focus-Done")?,
+            sender: Some(PluginId::parse("local.my-tool")?),
+            data: json!({ "rounds": 4 }),
+        };
+        let value = serde_json::to_value(&plugin_frame)?;
+        assert_eq!(value["event"], "focus-done");
+        assert_eq!(value["sender"], "local.my-tool");
+        Ok(())
+    }
+}

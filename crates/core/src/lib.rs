@@ -1,11 +1,13 @@
 pub mod contract;
 pub mod error;
+pub mod identity;
 
 pub use contract::{
     ErrorCode, EventName, HostError, PluginError, PluginId, PluginMode, PluginName, SourceId,
     WorkspaceId,
 };
 pub use error::CogxError;
+pub use identity::{RunningInstance, Token, TokenIdentity, TokenTable};
 
 /// 微内核门面结构体，所有核心模块围绕它挂载。
 ///

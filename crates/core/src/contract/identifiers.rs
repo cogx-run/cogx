@@ -51,6 +51,7 @@ impl WorkspaceId {
         Ok(Self(value.to_string()))
     }
 
+    /// 从 `w-00` 起按 base36 顺序找最小可用值；池满直接报错，不扩位。
     pub fn allocate(used: &[WorkspaceId]) -> anyhow::Result<Self> {
         for index in 0..Self::POOL_SIZE {
             let candidate = Self::from_index(index)?;
