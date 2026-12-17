@@ -4,10 +4,9 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::sync::RwLock;
-use std::time::SystemTime;
-use std::time::UNIX_EPOCH;
 
 use cogx_core::bus::EventBus;
+use cogx_core::contract::InstanceState;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
@@ -17,6 +16,7 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin_domain;
+use cogx_core::time::now_unix_ms;
 use cogx_core::RunningInstance;
 use cogx_core::Token;
 use cogx_core::TokenTable;
@@ -27,7 +27,6 @@ use crate::log::JsonlLogger;
 /// 一条页面连接的发送句柄：WS 任务从通道读出序列化后的帧并发送。
 #[derive(Debug, Clone)]
 pub struct ConnectionHandle {
-    pub id: PageConnectionId,
     pub sender: UnboundedSender<String>,
 }
 
@@ -36,6 +35,7 @@ pub struct ConnectionHandle {
 pub struct RegisteredInstance {
     pub domain: String,
     pub started_at: i64,
+    pub token: Token,
 }
 
 /// 宿主共享状态：实例表、令牌表、页面连接表、订阅表与日志。
@@ -60,7 +60,9 @@ impl ServerState {
         PageConnectionId(value + 1)
     }
 
-    /// 登记本地插件实例：令牌进表、实例表按域占位，并记录 `token_ready`。
+    /// 登记本地插件实例：令牌进表、实例表按域占位。
+    ///
+    /// `token_ready` 是纯内存动作，任务要求足够快，不写启动日志。
     pub fn register_local_instance(
         &self,
         workspace_id: &WorkspaceId,
@@ -112,12 +114,82 @@ impl ServerState {
             tokens.revoke(&token);
             return Err(error);
         }
-        self.logger
-            .log_startup("info", workspace_id, &plugin_id, "token_ready", 0, None);
         Ok(RegisteredInstance {
             domain,
             started_at,
+            token,
         })
+    }
+
+    /// 统一的实例结束清理：先清运行时状态并落盘日志，最后吊销令牌。
+    ///
+    /// `expected_token` 为 Some 时只有当前域实例仍是该令牌代际才结束；
+    /// `require_loading` 为 true 时只在实例仍是 loading 阶段才结束（超时看护）。
+    pub fn terminate_instance<F>(
+        &self,
+        domain: &str,
+        expected_token: Option<&Token>,
+        require_loading: bool,
+        log_before_revoke: F,
+    ) -> Option<RunningInstance>
+    where
+        F: FnOnce(&RunningInstance),
+    {
+        let removed = {
+            let mut instances = match self.instances.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let matched = match instances.lookup_by_domain(domain) {
+                Some(instance) => {
+                    let token_ok = match expected_token {
+                        Some(token) => &instance.token == token,
+                        None => true,
+                    };
+                    let stage_ok = !require_loading || instance.state == InstanceState::Loading;
+                    token_ok && stage_ok
+                }
+                None => false,
+            };
+            if !matched {
+                return None;
+            }
+            instances.remove_by_domain(domain)
+        };
+        let removed = removed?;
+        {
+            let mut dirs = match self.plugin_dirs.write() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            dirs.remove(domain);
+        }
+        for connection in &removed.page_connections {
+            {
+                let mut bus = match self.bus.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                bus.remove_connection(*connection);
+            }
+            {
+                let mut connections = match self.connections.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                connections.remove(connection);
+            }
+        }
+        // 数据与日志先落盘，令牌作为身份根基最后吊销。
+        log_before_revoke(&removed);
+        {
+            let mut tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.revoke(&removed.token);
+        }
+        Some(removed)
     }
 
     /// 查内存令牌表识别请求身份；令牌缺失或格式不对都返回 None。
@@ -154,28 +226,8 @@ impl ServerState {
     }
 }
 
-/// 当前 Unix 毫秒时间戳。
-pub fn now_unix_ms() -> i64 {
-    // 时间早于 Unix 纪元或超出 i64 范围时做饱和处理，不影响业务。
-    match SystemTime::now().duration_since(UNIX_EPOCH) {
-        Ok(duration) => i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
-        Err(_) => 0,
-    }
-}
-
-/// 从启动时间算到当前经过的毫秒数。
-pub fn elapsed_ms_since(started_at: i64) -> u64 {
-    let now = now_unix_ms();
-    if now <= started_at {
-        return 0;
-    }
-    u64::try_from(now - started_at).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::elapsed_ms_since;
-    use super::now_unix_ms;
     use super::JsonlLogger;
     use super::ServerState;
     use cogx_core::bus::EventBus;
@@ -192,21 +244,6 @@ mod tests {
     use std::sync::atomic::AtomicU64;
     use std::sync::Mutex;
     use std::sync::RwLock;
-    use std::time::SystemTime;
-    use std::time::UNIX_EPOCH;
-
-    fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
-        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_nanos(),
-            Err(_) => 0,
-        };
-        let root = std::env::temp_dir().join(format!(
-            "cogx-state-{tag}-{}-{nanos}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&root)?;
-        Ok(root)
-    }
 
     fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         let host_token = Token::parse("0123456789abcdef0123456789abcdef")?;
@@ -227,7 +264,7 @@ mod tests {
 
     #[test]
     fn connection_ids_start_at_one_and_increase() -> anyhow::Result<()> {
-        let root = create_temp_root("ids")?;
+        let root = crate::test_support::create_temp_root("state-ids")?;
         let state = create_state(root.clone())?;
         assert_eq!(state.next_connection_id(), PageConnectionId(1));
         assert_eq!(state.next_connection_id(), PageConnectionId(2));
@@ -237,17 +274,8 @@ mod tests {
     }
 
     #[test]
-    fn elapsed_since_handles_future_and_past_boundaries() {
-        let now = now_unix_ms();
-        assert!(now > 0);
-        assert_eq!(elapsed_ms_since(now + 10_000), 0);
-        assert_eq!(elapsed_ms_since(i64::MAX), 0);
-        assert!(elapsed_ms_since(now - 5_000) >= 5_000);
-    }
-
-    #[test]
-    fn register_local_instance_logs_and_rejects_duplicate() -> anyhow::Result<()> {
-        let root = create_temp_root("register")?;
+    fn register_local_instance_skips_logging_and_rejects_duplicate() -> anyhow::Result<()> {
+        let root = crate::test_support::create_temp_root("state-register")?;
         let log_root = root.join("logs");
         let state = create_state(log_root.clone())?;
         let workspace_id = WorkspaceId::parse("w-00")?;
@@ -274,20 +302,129 @@ mod tests {
             Err(poisoned) => poisoned.into_inner().len(),
         };
         assert_eq!(token_count, 1);
+        // token_ready 是纯内存动作，不写启动日志
+        assert!(!log_root.join("startup").exists());
 
-        let directory = log_root.join("startup");
-        let mut found_ready = false;
-        for entry in fs::read_dir(&directory)? {
-            let entry = entry?;
-            let text = fs::read_to_string(entry.path())?;
-            for line in text.lines() {
-                let record: serde_json::Value = serde_json::from_str(line)?;
-                if record["phase"] == "token_ready" {
-                    found_ready = true;
-                }
-            }
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::Result<()> {
+        let root = crate::test_support::create_temp_root("state-terminate")?;
+        let state = create_state(root.join("logs"))?;
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let plugin_name = PluginName::parse("alpha")?;
+        let registered = state.register_local_instance(
+            &workspace_id,
+            &plugin_name,
+            PluginMode::Dock,
+            "workspace-w-00".to_string(),
+        )?;
+        let domain = registered.domain.clone();
+        let token = registered.token.clone();
+
+        // 挂一条连接与订阅，模拟运行中的页面
+        let connection = state.next_connection_id();
+        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        {
+            let mut connections = match state.connections.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            connections.insert(connection, super::ConnectionHandle { sender });
         }
-        assert!(found_ready);
+        {
+            let mut instances = match state.instances.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            assert!(instances.add_connection(&domain, connection));
+        }
+        {
+            let mut bus = match state.bus.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            bus.subscribe(
+                connection,
+                workspace_id.clone(),
+                cogx_core::contract::PluginId::from_parts(
+                    &cogx_core::contract::SourceId::local(),
+                    &plugin_name,
+                ),
+                1,
+                1,
+                vec![cogx_core::contract::EventName::parse("ping")?],
+            )?;
+        }
+        {
+            let mut dirs = match state.plugin_dirs.write() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            dirs.insert(domain.clone(), root.join("plugin-dir"));
+        }
+
+        // 令牌不匹配或非 loading 阶段都不能结束实例
+        let other_token = Token::parse("ffffffffffffffffffffffffffffffff")?;
+        assert!(
+            state
+                .terminate_instance(&domain, Some(&other_token), true, |_| {})
+                .is_none()
+        );
+        {
+            let mut instances = match state.instances.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            instances.mark_ready(&domain)?;
+        }
+        assert!(
+            state
+                .terminate_instance(&domain, Some(&token), true, |_| {})
+                .is_none()
+        );
+
+        let logged = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let logged_flag = std::sync::Arc::clone(&logged);
+        let removed = state.terminate_instance(&domain, Some(&token), false, |instance| {
+            assert_eq!(instance.domain(), domain);
+            // 令牌最后清理：日志回调执行时令牌仍然有效
+            let tokens = match state.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            assert!(tokens.lookup(&token).is_some());
+            logged_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        assert!(removed.is_some());
+        assert!(logged.load(std::sync::atomic::Ordering::SeqCst));
+        let token_count = match state.tokens.lock() {
+            Ok(table) => table.len(),
+            Err(poisoned) => poisoned.into_inner().len(),
+        };
+        assert_eq!(token_count, 0);
+        let instance_count = match state.instances.lock() {
+            Ok(table) => table.len(),
+            Err(poisoned) => poisoned.into_inner().len(),
+        };
+        assert_eq!(instance_count, 0);
+        let connection_count = match state.connections.lock() {
+            Ok(table) => table.len(),
+            Err(poisoned) => poisoned.into_inner().len(),
+        };
+        assert_eq!(connection_count, 0);
+        let subscription_count = match state.bus.lock() {
+            Ok(bus) => bus.subscription_count(),
+            Err(poisoned) => poisoned.into_inner().subscription_count(),
+        };
+        assert_eq!(subscription_count, 0);
+        let dir_count = match state.plugin_dirs.read() {
+            Ok(dirs) => dirs.len(),
+            Err(poisoned) => poisoned.into_inner().len(),
+        };
+        assert_eq!(dir_count, 0);
 
         let _ = fs::remove_dir_all(&root);
         Ok(())

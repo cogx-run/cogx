@@ -18,6 +18,21 @@ impl CogxError {
         }
     }
 
+    /// 参数非法：路径越界、非法字符、保留名、删根等。
+    pub fn invalid_argument(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::InvalidArgument, message)
+    }
+
+    /// 目标不存在或路径失效。
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::NotFound, message)
+    }
+
+    /// 宿主内部失败。
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::Internal, message)
+    }
+
     pub fn code(&self) -> ErrorCode {
         self.code
     }

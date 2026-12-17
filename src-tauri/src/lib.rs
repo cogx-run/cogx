@@ -2,44 +2,56 @@ pub mod log;
 pub mod server;
 pub mod state;
 
+#[cfg(test)]
+pub(crate) mod test_support;
+
 use std::path::PathBuf;
 
 use anyhow::Context;
 use cogx_core::contract::WorkspaceId;
 use server::ServerConfig;
 use server::ServerHandle;
+use tauri::Manager;
+
+/// 宿主后台服务句柄：随 Tauri 应用生命周期存活，退出时一并释放。
+struct BackgroundServices {
+    _runtime: tokio::runtime::Runtime,
+    _server: ServerHandle,
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // 批次 1：先起本地服务拿到端口，再创建窗口；服务起不来直接停，不降级。
-    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-        Ok(value) => value,
-        Err(error) => {
-            eprintln!("本地服务运行时创建失败，已停止启动：{error}");
-            return;
-        }
-    };
-    let server = match start_local_server(&runtime) {
-        Ok(value) => value,
-        Err(error) => {
-            eprintln!("本地服务启动失败，已停止启动：{error}");
-            return;
-        }
-    };
-    println!("CogX 本地服务: http://cogx.localhost:{}/", server.port);
-    for url in &server.plugin_urls {
-        println!("插件页面: {url}");
-    }
-
-    // 运行时与服务句柄在 Tauri 事件循环结束前保持存活。
-    if let Err(err) = tauri::Builder::default()
+    // 应用单实例是硬要求：单实例插件必须最先注册。
+    // 第二个进程在插件初始化阶段就把参数转交给已运行实例并退出，不会进入 setup，
+    // 因此在任何磁盘写入之前结束，不碰工作区文件、配置或日志。
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|_app, args, cwd| {
+            // 批次 2 只接收并输出转交参数；动作解析与执行在批次 13 接入。
+            println!("[cogx] second instance forwarded arguments: {args:?} (cwd: {cwd})");
+        }))
         .plugin(tauri_plugin_opener::init())
-        .run(tauri::generate_context!())
-    {
+        .setup(|app| {
+            // 单实例检查通过后才启动运行时与本地服务；服务起不来直接停，不降级。
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| std::io::Error::other(format!("本地服务运行时创建失败：{error}")))?;
+            let server = start_local_server(&runtime)
+                .map_err(|error| std::io::Error::other(format!("本地服务启动失败：{error}")))?;
+            println!("CogX 本地服务: http://cogx.localhost:{}/", server.port);
+            for url in &server.plugin_urls {
+                println!("插件页面: {url}");
+            }
+            let _ = app.manage(BackgroundServices {
+                _runtime: runtime,
+                _server: server,
+            });
+            Ok(())
+        });
+
+    if let Err(err) = builder.run(tauri::generate_context!()) {
         eprintln!("error while running tauri application: {err}");
     }
-    drop(server);
-    drop(runtime);
 }
 
 // 在常驻运行时上启动本地资源服务，返回已绑定端口的服务句柄。
@@ -48,7 +60,7 @@ fn start_local_server(runtime: &tokio::runtime::Runtime) -> anyhow::Result<Serve
     runtime.block_on(server::start(config))
 }
 
-/// 批次 1 的临时配置：工作区根从 `COGX_WORKSPACE` 读取，插件扫描 `<工作区>/.cogx/plugins`。
+/// 窗口层接入前的临时配置：工作区根从 `COGX_WORKSPACE` 读取，插件扫描 `<工作区>/.cogx/plugins`。
 fn batch1_config() -> anyhow::Result<ServerConfig> {
     let workspace_root = match std::env::var("COGX_WORKSPACE") {
         Ok(value) if !value.is_empty() => PathBuf::from(value),

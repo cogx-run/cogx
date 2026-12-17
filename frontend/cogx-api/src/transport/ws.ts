@@ -10,12 +10,14 @@ import { decodeIncomingFrame } from "@src/transport/codec";
 import { encodeRequestFrame } from "@src/transport/codec";
 
 const CONNECT_TIMEOUT_MS = 2000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 const RECONNECT_BASE_MS = 200;
 const RECONNECT_MAX_MS = 5000;
 
 export interface WsTransportOptions {
   token: string;
   ws_url: string;
+  request_timeout_ms?: number;
 }
 
 export interface WsTransport {
@@ -29,6 +31,7 @@ export interface WsTransport {
 interface PendingRequest {
   resolve: (value: JsonValue) => void;
   reject: (reason: CogxApiError) => void;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 interface OpenWaiter {
@@ -55,6 +58,12 @@ export function computeReconnectDelay(
 export function createWsTransport(options: WsTransportOptions): WsTransport {
   const token = options.token;
   const wsUrl = options.ws_url;
+  const requestTimeoutMs =
+    typeof options.request_timeout_ms === "number" &&
+    Number.isFinite(options.request_timeout_ms) &&
+    options.request_timeout_ms > 0
+      ? options.request_timeout_ms
+      : DEFAULT_REQUEST_TIMEOUT_MS;
   let socket: WebSocket | null = null;
   let reconnectAttempt = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -74,6 +83,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     const entries = Array.from(pending.values());
     pending.clear();
     for (const entry of entries) {
+      clearTimeout(entry.timer);
       entry.reject(error);
     }
   }
@@ -118,6 +128,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
       return;
     }
     pending.delete(frame.id);
+    clearTimeout(entry.timer);
     if ("result" in frame) {
       entry.resolve(frame.result);
       return;
@@ -153,12 +164,16 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
       }
     });
     nextSocket.addEventListener("message", (event) => {
+      if (socket !== nextSocket) {
+        return;
+      }
       handleMessage(event.data);
     });
     nextSocket.addEventListener("close", () => {
-      if (socket === nextSocket) {
-        socket = null;
+      if (socket !== nextSocket) {
+        return;
       }
+      socket = null;
       rejectAllPending("connection to host lost");
       scheduleReconnect();
     });
@@ -207,17 +222,27 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
         reject(createApiError("INVALID_ARGUMENT", "request frame is not serializable", null));
         return;
       }
-      pending.set(id, {
+      const pendingRequest: PendingRequest = {
         resolve: (value: JsonValue) => {
           resolve(value as T);
         },
         reject: (reason: CogxApiError) => {
           reject(reason);
         },
-      });
+        timer: setTimeout(() => {
+          const timedOut = pending.get(id);
+          if (timedOut === undefined) {
+            return;
+          }
+          pending.delete(id);
+          timedOut.reject(createApiError("TIMEOUT", "request to host timed out", null));
+        }, requestTimeoutMs),
+      };
+      pending.set(id, pendingRequest);
       try {
         current.send(payload);
       } catch {
+        clearTimeout(pendingRequest.timer);
         pending.delete(id);
         reject(createApiError("DISCONNECTED", "failed to send request", null));
       }

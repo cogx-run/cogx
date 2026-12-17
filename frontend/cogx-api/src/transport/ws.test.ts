@@ -271,4 +271,43 @@ describe("createWsTransport", () => {
     transport.dispose();
     await expectApiError(pending, "DISCONNECTED");
   });
+
+  test("请求超时返回 TIMEOUT 并清理 pending", async () => {
+    const transport = createWsTransport({
+      token: "t",
+      ws_url: "ws://host/ws",
+      request_timeout_ms: 20,
+    });
+    transport.start();
+    const socket = FakeWebSocket.latest();
+    socket.emitOpen();
+    const timedOut = transport.request("events.emit", { event: "x" });
+    await expectApiError(timedOut, "TIMEOUT");
+    // 超时后迟到响应被忽略，下一个请求 id 正常递增
+    socket.emitMessage(JSON.stringify({ id: 1, ok: true, result: { ok: true } }));
+    const next = transport.request("events.emit", { event: "y" });
+    socket.emitMessage(JSON.stringify({ id: 2, ok: true, result: { ok: true } }));
+    expect(await next).toEqual({ ok: true });
+    transport.dispose();
+  });
+
+  test("旧连接延迟事件不影响新连接上的在途请求", async () => {
+    const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
+    transport.start();
+    const first = FakeWebSocket.latest();
+    first.emitOpen();
+    first.emitClose();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 300);
+    });
+    const second = FakeWebSocket.latest();
+    expect(second).not.toBe(first);
+    second.emitOpen();
+    const pending = transport.request("events.emit", { event: "x" });
+    first.emitClose();
+    first.emitMessage(JSON.stringify({ id: 1, ok: true, result: { stale: true } }));
+    second.emitMessage(JSON.stringify({ id: 1, ok: true, result: { ok: true } }));
+    expect(await pending).toEqual({ ok: true });
+    transport.dispose();
+  });
 });

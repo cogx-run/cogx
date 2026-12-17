@@ -18,22 +18,19 @@ use axum::middleware;
 use axum::routing::get;
 use axum::Router;
 use cogx_core::bus::EventBus;
-use cogx_core::contract::ErrorCode;
-use cogx_core::contract::InstanceState;
-use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
-use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin::scan_plugins;
+use cogx_core::time::elapsed_ms_since;
 use cogx_core::CogxError;
+use cogx_core::Token;
 use cogx_core::TokenTable;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 use crate::log::JsonlLogger;
-use crate::state::elapsed_ms_since;
 use crate::state::ServerState;
 
 /// 本地插件 ready 握手超时时间（秒）。
@@ -70,13 +67,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let inject_script = match std::fs::read_to_string(&config.inject_script_path) {
         Ok(value) => value,
         Err(error) => {
-            return Err(CogxError::new(
-                ErrorCode::Internal,
-                format!(
-                    "failed to read inject script {}: {error}",
-                    config.inject_script_path.display()
-                ),
-            )
+            return Err(CogxError::internal(format!(
+                "failed to read inject script {}: {error}",
+                config.inject_script_path.display()
+            ))
             .into());
         }
     };
@@ -97,7 +91,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         next_connection_id: AtomicU64::new(0),
     });
 
-    // 批次 1：临时按扫描结果登记实例，完整工作区登记在批次 2。
+    // 窗口层接入前：临时按扫描结果登记实例。
     let scanned = scan_plugins(&config.plugins_root)?;
     let window_label = format!("workspace-{}", config.workspace_id.as_str());
     let mut plugin_urls: Vec<String> = Vec::new();
@@ -115,14 +109,11 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             };
             dirs.insert(registered.domain.clone(), plugin.directory);
         }
-        let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
         if config.ready_timeout_secs > 0 {
             spawn_ready_timeout(
                 state.clone(),
                 registered.domain.clone(),
-                config.workspace_id.clone(),
-                plugin_id,
-                registered.started_at,
+                registered.token.clone(),
                 config.ready_timeout_secs,
             );
         }
@@ -137,10 +128,21 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             state.clone(),
             auth::host_guard,
         ));
+    let fatal_state = Arc::clone(&state);
     let accept_task = tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app).await {
-            // 服务崩溃时先记录；窗口重载与看护在后续批次补齐。
-            eprintln!("[cogx] local server stopped: {error}");
+            let message = error.to_string();
+            fatal_state.logger.log_system(
+                "error",
+                None,
+                None,
+                "server",
+                "stopped",
+                Some(message.as_str()),
+            );
+            eprintln!("[cogx] local server stopped: {message}");
+            // 服务是唯一对外入口，无法恢复时结束进程，不留下 GUI 空壳。
+            std::process::exit(1);
         }
     });
 
@@ -151,61 +153,36 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     })
 }
 
-/// 启动阶段看护：超时仍未完成内部 ready 握手就结束实例、移除令牌并记日志。
+/// 启动阶段看护：超时仍未完成内部 ready 握手就按令牌代际精确结束实例。
 fn spawn_ready_timeout(
     state: Arc<ServerState>,
     domain: String,
-    workspace_id: WorkspaceId,
-    plugin_id: PluginId,
-    started_at: i64,
+    expected_token: Token,
     timeout_secs: u64,
 ) {
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
-        let expired = {
-            let mut instances = match state.instances.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            let still_loading = match instances.lookup_by_domain(&domain) {
-                Some(instance) => instance.state == InstanceState::Loading,
-                None => false,
-            };
-            if still_loading {
-                instances.remove_by_domain(&domain);
-                true
-            } else {
-                false
-            }
-        };
-        if !expired {
-            return;
-        }
-        {
-            let mut tokens = match state.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            tokens.revoke_instance(&workspace_id, &plugin_id);
-        }
-        {
-            let mut dirs = match state.plugin_dirs.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            dirs.remove(&domain);
-        }
-        let elapsed = elapsed_ms_since(started_at);
-        state.logger.log_startup(
-            "error",
-            &workspace_id,
-            &plugin_id,
-            "cogx_api_ready",
-            elapsed,
-            Some("ready handshake timed out"),
+        let _ = state.terminate_instance(
+            &domain,
+            Some(&expected_token),
+            true,
+            |instance| {
+                let elapsed = elapsed_ms_since(instance.started_at);
+                state.logger.log_startup(
+                    "error",
+                    &instance.workspace_id,
+                    &instance.plugin_id,
+                    "cogx_api_ready",
+                    elapsed,
+                    Some("ready handshake timed out"),
+                );
+                // 弹窗提示依赖窗口层，当前先输出终端。
+                eprintln!(
+                    "[cogx] plugin ready handshake timed out: {}",
+                    instance.plugin_id
+                );
+            },
         );
-        // 弹窗提示依赖窗口层，批次 1 先写日志并输出终端。
-        eprintln!("[cogx] plugin ready handshake timed out: {plugin_id}");
     });
 }
 
@@ -213,27 +190,12 @@ fn spawn_ready_timeout(
 mod tests {
     use super::start;
     use super::ServerConfig;
+    use crate::test_support::create_temp_root;
     use cogx_core::contract::WorkspaceId;
-    use std::path::PathBuf;
-    use std::time::SystemTime;
-    use std::time::UNIX_EPOCH;
-
-    fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
-        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_nanos(),
-            Err(_) => 0,
-        };
-        let root = std::env::temp_dir().join(format!(
-            "cogx-server-mod-{tag}-{}-{nanos}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&root)?;
-        Ok(root)
-    }
 
     #[tokio::test]
     async fn start_fails_when_inject_script_missing() -> anyhow::Result<()> {
-        let root = create_temp_root("missing-inject")?;
+        let root = create_temp_root("server-missing-inject")?;
         let config = ServerConfig {
             workspace_id: WorkspaceId::parse("w-00")?,
             plugins_root: root.join("plugins"),
@@ -255,7 +217,7 @@ mod tests {
 
     #[tokio::test]
     async fn start_fails_when_plugins_root_is_file() -> anyhow::Result<()> {
-        let root = create_temp_root("bad-plugins-root")?;
+        let root = create_temp_root("server-bad-plugins-root")?;
         let inject_path = root.join("inject.js");
         std::fs::write(&inject_path, "console.info('inject');")?;
         let plugins_file = root.join("plugins");

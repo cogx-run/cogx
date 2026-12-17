@@ -1,8 +1,8 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
-use crate::contract::ErrorCode;
 use crate::contract::PluginName;
 use crate::error::CogxError;
 
@@ -27,14 +27,30 @@ pub struct ScannedPlugin {
 /// - 含 `index.html` 的目录视为插件根，不再继续向下扫描；
 /// - 同名插件只保留先扫描到的那个。
 pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
-    if !root.exists() {
-        return Ok(Vec::new());
+    let root_metadata = match fs::symlink_metadata(root) {
+        Ok(value) => value,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(CogxError::internal(format!(
+                "failed to inspect plugin scan root {}: {error}",
+                root.display()
+            ))
+            .into());
+        }
+    };
+    // 插件只识别真实目录与真实源文件，符号链接一律拒绝。
+    if root_metadata.file_type().is_symlink() {
+        return Err(CogxError::invalid_argument(format!(
+            "plugin scan root must not be a symlink: {}",
+            root.display()
+        ))
+        .into());
     }
-    if !root.is_dir() {
-        return Err(CogxError::new(
-            ErrorCode::InvalidArgument,
-            format!("plugin scan root is not a directory: {}", root.display()),
-        )
+    if !root_metadata.is_dir() {
+        return Err(CogxError::invalid_argument(format!(
+            "plugin scan root is not a directory: {}",
+            root.display()
+        ))
         .into());
     }
     let mut found: Vec<ScannedPlugin> = Vec::new();
@@ -131,13 +147,14 @@ fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
 }
 
 fn has_index_html(directory: &Path) -> bool {
-    match fs::metadata(directory.join("index.html")) {
-        Ok(metadata) => metadata.is_file(),
+    match fs::symlink_metadata(directory.join("index.html")) {
+        Ok(metadata) => metadata.file_type().is_file(),
         Err(_) => false,
     }
 }
 
-fn has_reserved_entry(directory: &Path) -> bool {
+/// 判断目录内是否存在保留段 `__cogxapi`；目录扫描与 HTTP 路由共用。
+pub fn has_reserved_entry(directory: &Path) -> bool {
     fs::symlink_metadata(directory.join(RESERVED_API_SEGMENT)).is_ok()
 }
 
@@ -145,23 +162,9 @@ fn has_reserved_entry(directory: &Path) -> bool {
 mod tests {
     use super::scan_plugins;
     use super::ScannedPlugin;
+    use crate::test_support::create_temp_root;
     use std::fs;
     use std::path::PathBuf;
-    use std::time::SystemTime;
-    use std::time::UNIX_EPOCH;
-
-    fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
-        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_nanos(),
-            Err(_) => 0,
-        };
-        let root = std::env::temp_dir().join(format!(
-            "cogx-core-{tag}-{}-{nanos}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&root)?;
-        Ok(root)
-    }
 
     fn write_index(directory: &PathBuf) -> anyhow::Result<()> {
         fs::create_dir_all(directory)?;
@@ -266,6 +269,33 @@ mod tests {
         std::os::unix::fs::symlink(&real, scan_root.join("linked"))?;
         let plugins = scan_plugins(&scan_root)?;
         assert!(plugins.is_empty());
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_ignores_symlink_index_html() -> anyhow::Result<()> {
+        let root = create_temp_root("symlink-index")?;
+        let target = root.join("outside.html");
+        fs::write(&target, "<html></html>")?;
+        let plugin = root.join("linked-index");
+        fs::create_dir_all(&plugin)?;
+        std::os::unix::fs::symlink(&target, plugin.join("index.html"))?;
+        let plugins = scan_and_cleanup(&root)?;
+        assert!(plugins.is_empty());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_rejects_symlink_root() -> anyhow::Result<()> {
+        let root = create_temp_root("symlink-root")?;
+        let real = root.join("real");
+        write_index(&real.join("alpha"))?;
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&real, &link)?;
+        assert!(scan_plugins(&link).is_err());
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }

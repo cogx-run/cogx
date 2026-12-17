@@ -1,8 +1,14 @@
 pub mod bus;
 pub mod contract;
 pub mod error;
+pub mod file;
 pub mod identity;
 pub mod plugin;
+pub mod time;
+pub mod workspace;
+
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub use bus::EventBus;
 pub use contract::{
@@ -10,9 +16,16 @@ pub use contract::{
     WorkspaceId,
 };
 pub use error::CogxError;
+pub use file::{
+    is_file_within_root, resolve_api_path, resolve_within_root, validate_relative_path,
+    AtomicFileWriter,
+};
 pub use identity::{
     plugin_domain, InstanceTable, MarkReadyOutcome, RunningInstance, Token, TokenIdentity,
     TokenTable,
+};
+pub use workspace::{
+    ensure_workspace_layout, WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry,
 };
 
 /// 微内核门面结构体，所有核心模块围绕它挂载。

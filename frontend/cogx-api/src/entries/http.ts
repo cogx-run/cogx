@@ -56,7 +56,37 @@ function boot(): void {
     enumerable: true,
   });
 
-  // WS 打开后：先完成内部 ready 握手，再重放本地订阅。
+  // 等待页面资源加载完毕并进入下一动画帧；隐藏 iframe 的帧回调会暂停，切到可见后自然上报。
+  function waitForPageReady(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const onPainted = () => {
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => resolve());
+          return;
+        }
+        resolve();
+      };
+      if (document.readyState === "complete") {
+        onPainted();
+        return;
+      }
+      window.addEventListener("load", onPainted, { once: true });
+    });
+  }
+
+  let pageReady = false;
+  let pageReadyReported = false;
+  function flushPageReady(): void {
+    if (!pageReady || pageReadyReported) {
+      return;
+    }
+    pageReadyReported = true;
+    transport.request("internal.page_ready", {}).catch(() => {
+      // 页面加载阶段只记录，失败不阻断插件。
+    });
+  }
+
+  // WS 打开后：先完成内部 ready 握手，再重放本地订阅，页面准备好后再补报 page_ready。
   transport.addOnOpen(() => {
     transport.request("internal.ready", {}).catch((error: unknown) => {
       console.error("[cogx] ready handshake failed", error);
@@ -65,10 +95,12 @@ function boot(): void {
   transport.addOnOpen(() => {
     events.replaySubscriptions();
   });
-  window.addEventListener("load", () => {
-    transport.request("internal.page_ready", {}).catch(() => {
-      // 页面加载阶段只记录，失败不阻断插件。
-    });
+  transport.addOnOpen(() => {
+    flushPageReady();
+  });
+  waitForPageReady().then(() => {
+    pageReady = true;
+    flushPageReady();
   });
   transport.start();
 }

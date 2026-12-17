@@ -1,0 +1,379 @@
+use super::WorkspaceRegistry;
+use super::normalize_path_key;
+use crate::contract::ErrorCode;
+use crate::contract::WorkspaceId;
+use crate::contract::WorkspaceMeta;
+use crate::contract::WorkspaceRecord;
+use crate::file::write_atomic;
+use crate::test_support::create_temp_root;
+use crate::test_support::error_code;
+use crate::workspace::layout::RECOMMENDED_GITIGNORE;
+use crate::workspace::layout::WORKSPACE_SUBDIRS;
+use crate::workspace::layout::ensure_workspace_layout;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+fn create_workspace_dir(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
+    let dir = root.join(name);
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+fn registry_path(root: &Path) -> PathBuf {
+    root.join("global").join("workspaces.json")
+}
+
+#[test]
+fn register_creates_layout_allocates_ids_and_persists() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-register")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path.clone());
+    assert!(registry.records().is_empty());
+    assert!(registry.load_warning().is_none());
+
+    let first_dir = create_workspace_dir(&root, "first-workspace")?;
+    let first = registry.register(&first_dir, None, false)?;
+    assert_eq!(first.workspace_id, WorkspaceId::parse("w-00")?);
+    assert_eq!(first.name, "first-workspace");
+    let canonical_first = fs::canonicalize(&first_dir)?;
+    assert_eq!(first.path, canonical_first.to_string_lossy().to_string());
+    assert!(first.last_opened_at.is_some());
+    assert!(!first.open_on_startup);
+
+    let cogx_dir = first_dir.join(".cogx");
+    for subdir in WORKSPACE_SUBDIRS {
+        assert!(
+            cogx_dir.join(subdir).is_dir(),
+            "missing workspace subdir {subdir}"
+        );
+    }
+    let meta_raw = fs::read_to_string(cogx_dir.join("workspace.json"))?;
+    let meta: WorkspaceMeta = serde_json::from_str(&meta_raw)?;
+    assert!(meta.created_at > 0);
+    assert!(meta.theme_color.is_none());
+    assert!(meta.main_window.is_none());
+    assert!(meta.preferences.clear_auth_on_update);
+    assert_eq!(fs::read_to_string(cogx_dir.join("plugins.json"))?, "[]\n");
+    assert_eq!(fs::read_to_string(cogx_dir.join("presets.json"))?, "[]\n");
+    assert_eq!(
+        fs::read_to_string(first_dir.join(".gitignore"))?,
+        RECOMMENDED_GITIGNORE
+    );
+
+    let second_dir = create_workspace_dir(&root, "second-workspace")?;
+    let second = registry.register(&second_dir, Some("工作区二"), true)?;
+    assert_eq!(second.workspace_id, WorkspaceId::parse("w-01")?);
+    assert_eq!(second.name, "工作区二");
+    assert!(second.open_on_startup);
+    assert_eq!(registry.records().len(), 2);
+    assert_eq!(registry.records()[0], first);
+
+    let reloaded = WorkspaceRegistry::load(path);
+    assert!(reloaded.load_warning().is_none());
+    assert_eq!(reloaded.records(), registry.records());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn register_rejects_duplicate_path_name_and_invalid_inputs() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-reject")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path);
+    let dir_alpha = create_workspace_dir(&root, "alpha")?;
+    let alpha = registry.register(&dir_alpha, Some("Alpha"), false)?;
+
+    // 同一目录的等价写法命中去重校验
+    let duplicate_path = registry.register(&dir_alpha.join("."), None, false);
+    assert!(duplicate_path.is_err());
+    if let Err(error) = duplicate_path {
+        assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
+    }
+
+    let dir_beta = create_workspace_dir(&root, "beta")?;
+    let duplicate_name = registry.register(&dir_beta, Some("Alpha"), false);
+    assert!(duplicate_name.is_err());
+    if let Err(error) = duplicate_name {
+        assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
+    }
+
+    let empty_name = registry.register(&dir_beta, Some("   "), false);
+    assert!(empty_name.is_err());
+
+    let missing_dir = root.join("missing-dir");
+    let missing_result = registry.register(&missing_dir, None, false);
+    assert!(missing_result.is_err());
+    if let Err(error) = missing_result {
+        assert_eq!(error_code(&error), Some(ErrorCode::NotFound));
+    }
+
+    let file_path = root.join("not-a-dir.txt");
+    fs::write(&file_path, "x")?;
+    let file_result = registry.register(&file_path, None, false);
+    assert!(file_result.is_err());
+    if let Err(error) = file_result {
+        assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
+    }
+
+    let hidden_root = create_workspace_dir(&root, ".hidden")?;
+    let hidden_workspace = create_workspace_dir(&hidden_root, "ws")?;
+    let hidden_result = registry.register(&hidden_workspace, None, false);
+    assert!(hidden_result.is_err());
+    if let Err(error) = hidden_result {
+        assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
+    }
+
+    // 所有失败尝试都不改变内存记录
+    assert_eq!(registry.records().len(), 1);
+    assert_eq!(registry.records()[0], alpha);
+
+    let beta = registry.register(&dir_beta, None, false)?;
+    assert_eq!(beta.name, "beta");
+    assert_eq!(beta.workspace_id.as_str(), "w-01");
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn register_keeps_memory_when_persist_fails() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-persist-fail")?;
+    let path = registry_path(&root);
+    fs::create_dir_all(&path)?;
+    let mut registry = WorkspaceRegistry::load(path.clone());
+    assert!(registry.load_warning().is_some());
+    let dir = create_workspace_dir(&root, "ws")?;
+    let result = registry.register(&dir, None, false);
+    assert!(result.is_err());
+    assert!(registry.records().is_empty());
+    assert!(dir.join(".cogx").is_dir());
+
+    fs::remove_dir_all(&path)?;
+    let record = registry.register(&dir, None, false)?;
+    assert_eq!(record.workspace_id.as_str(), "w-00");
+    assert_eq!(registry.records().len(), 1);
+    let reloaded = WorkspaceRegistry::load(path);
+    assert!(reloaded.load_warning().is_none());
+    assert_eq!(reloaded.records(), registry.records());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn open_resolves_in_priority_order_and_updates_timestamp() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-open")?;
+    let path = registry_path(&root);
+    let dir_a = create_workspace_dir(&root, "dir-a")?;
+    let dir_b = create_workspace_dir(&root, "dir-b")?;
+    ensure_workspace_layout(&dir_a, 1)?;
+    ensure_workspace_layout(&dir_b, 1)?;
+    let canonical_a = fs::canonicalize(&dir_a)?.to_string_lossy().to_string();
+    let canonical_b = fs::canonicalize(&dir_b)?.to_string_lossy().to_string();
+    let records = vec![
+        WorkspaceRecord {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            name: "w-01".to_string(),
+            path: canonical_a.clone(),
+            last_opened_at: None,
+            open_on_startup: false,
+        },
+        WorkspaceRecord {
+            workspace_id: WorkspaceId::parse("w-01")?,
+            name: "第二个".to_string(),
+            path: canonical_b,
+            last_opened_at: None,
+            open_on_startup: false,
+        },
+    ];
+    write_atomic(&path, &serde_json::to_vec_pretty(&records)?)?;
+    let mut registry = WorkspaceRegistry::load(path.clone());
+    assert!(registry.load_warning().is_none());
+
+    // 短 ID 优先于名称：w-01 命中第二条记录
+    let by_id = registry.open("w-01")?;
+    assert_eq!(by_id.record.workspace_id.as_str(), "w-01");
+    assert_eq!(by_id.record.name, "第二个");
+    assert!(!by_id.layout_rebuilt);
+    assert!(by_id.record.last_opened_at.is_some());
+
+    // 按名称命中
+    let by_name = registry.open("第二个")?;
+    assert_eq!(by_name.record.workspace_id.as_str(), "w-01");
+
+    // 按绝对路径命中，尾部斜杠归一化
+    let by_path = registry.open(&format!("{canonical_a}/"))?;
+    assert_eq!(by_path.record.workspace_id.as_str(), "w-00");
+    assert!(by_path.record.last_opened_at.is_some());
+
+    let missing = registry.open("ghost");
+    assert!(missing.is_err());
+    if let Err(error) = missing {
+        assert_eq!(error_code(&error), Some(ErrorCode::NotFound));
+    }
+    let empty = registry.open("   ");
+    assert!(empty.is_err());
+
+    let reloaded = WorkspaceRegistry::load(path);
+    assert!(reloaded.records()[0].last_opened_at.is_some());
+    assert!(reloaded.records()[1].last_opened_at.is_some());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn open_rebuilds_missing_layout_and_reports_invalid_paths() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-rebuild")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path);
+    let dir = create_workspace_dir(&root, "rebuild-ws")?;
+    let record = registry.register(&dir, None, false)?;
+
+    fs::remove_dir_all(dir.join(".cogx"))?;
+    let opened = registry.open(record.workspace_id.as_str())?;
+    assert!(opened.layout_rebuilt);
+    for subdir in WORKSPACE_SUBDIRS {
+        assert!(dir.join(".cogx").join(subdir).is_dir());
+    }
+    assert!(dir.join(".cogx").join("workspace.json").is_file());
+    let second = registry.open(record.workspace_id.as_str())?;
+    assert!(!second.layout_rebuilt);
+
+    // 工作区目录被删：报路径失效，不静默重建目录
+    fs::remove_dir_all(&dir)?;
+    let invalid = registry.open(record.workspace_id.as_str());
+    assert!(invalid.is_err());
+    if let Err(error) = invalid {
+        assert_eq!(error_code(&error), Some(ErrorCode::NotFound));
+    }
+    assert!(!dir.exists());
+
+    // 手动把工作区移进点目录后，重新打开按失效处理
+    let hidden_root = create_workspace_dir(&root, ".hidden")?;
+    let hidden_dir = create_workspace_dir(&hidden_root, "ws")?;
+    let canonical_hidden = fs::canonicalize(&hidden_dir)?.to_string_lossy().to_string();
+    let hidden_path = root.join("global-hidden").join("workspaces.json");
+    let hidden_records = vec![WorkspaceRecord {
+        workspace_id: WorkspaceId::parse("w-00")?,
+        name: "hidden".to_string(),
+        path: canonical_hidden,
+        last_opened_at: None,
+        open_on_startup: false,
+    }];
+    write_atomic(&hidden_path, &serde_json::to_vec_pretty(&hidden_records)?)?;
+    let mut hidden_registry = WorkspaceRegistry::load(hidden_path);
+    let hidden_open = hidden_registry.open("hidden");
+    assert!(hidden_open.is_err());
+    if let Err(error) = hidden_open {
+        assert_eq!(error_code(&error), Some(ErrorCode::NotFound));
+    }
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn load_handles_missing_corrupt_and_partial_files() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-load")?;
+    let missing = root.join("missing.json");
+    let registry = WorkspaceRegistry::load(missing);
+    assert!(registry.records().is_empty());
+    assert!(registry.load_warning().is_none());
+
+    let corrupt = root.join("corrupt.json");
+    fs::write(&corrupt, "{not json")?;
+    let registry = WorkspaceRegistry::load(corrupt);
+    assert!(registry.records().is_empty());
+    assert!(registry.load_warning().is_some());
+
+    let wrong_shape = root.join("wrong-shape.json");
+    fs::write(&wrong_shape, "{\"workspace_id\":\"w-00\"}")?;
+    let registry = WorkspaceRegistry::load(wrong_shape);
+    assert!(registry.records().is_empty());
+    assert!(registry.load_warning().is_some());
+
+    let partial = root.join("partial.json");
+    let valid = WorkspaceRecord {
+        workspace_id: WorkspaceId::parse("w-00")?,
+        name: "ok".to_string(),
+        path: "/tmp/ok".to_string(),
+        last_opened_at: None,
+        open_on_startup: false,
+    };
+    let raw = format!(
+        "[{{\"workspace_id\":\"bad\"}},{}]",
+        serde_json::to_string(&valid)?
+    );
+    fs::write(&partial, raw)?;
+    let registry = WorkspaceRegistry::load(partial);
+    assert_eq!(registry.records(), &[valid]);
+    assert!(registry.load_warning().is_some());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-pool")?;
+    let reused_path = registry_path(&root);
+    let existing_dir = create_workspace_dir(&root, "existing")?;
+    let existing_canonical = fs::canonicalize(&existing_dir)?.to_string_lossy().to_string();
+    let records = vec![WorkspaceRecord {
+        workspace_id: WorkspaceId::parse("w-01")?,
+        name: "existing".to_string(),
+        path: existing_canonical,
+        last_opened_at: None,
+        open_on_startup: false,
+    }];
+    write_atomic(&reused_path, &serde_json::to_vec_pretty(&records)?)?;
+    let mut registry = WorkspaceRegistry::load(reused_path);
+    let new_dir = create_workspace_dir(&root, "fresh")?;
+    let record = registry.register(&new_dir, None, false)?;
+    assert_eq!(record.workspace_id, WorkspaceId::parse("w-00")?);
+
+    let alphabet = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut full_records: Vec<WorkspaceRecord> = Vec::new();
+    for high in alphabet {
+        for low in alphabet {
+            let id_text = format!("w-{}{}", *high as char, *low as char);
+            full_records.push(WorkspaceRecord {
+                workspace_id: WorkspaceId::parse(&id_text)?,
+                name: id_text.clone(),
+                path: root.join(&id_text).to_string_lossy().to_string(),
+                last_opened_at: None,
+                open_on_startup: false,
+            });
+        }
+    }
+    assert_eq!(full_records.len(), WorkspaceId::POOL_SIZE);
+    let mut full_registry = WorkspaceRegistry {
+        path: root.join("full-workspaces.json"),
+        records: full_records,
+        load_warning: None,
+    };
+    let overflow_dir = create_workspace_dir(&root, "overflow")?;
+    let result = full_registry.register(&overflow_dir, None, false);
+    assert!(result.is_err());
+    if let Err(error) = result {
+        assert_eq!(error_code(&error), Some(ErrorCode::TooMany));
+    }
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn normalize_path_key_follows_platform_case_rules() {
+    let left = normalize_path_key("/Users/Mo/Work/");
+    let right = normalize_path_key("/users/mo/work");
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
+        assert_eq!(left, right);
+    } else {
+        assert_ne!(left, right);
+    }
+    assert_eq!(normalize_path_key("/"), "/");
+    assert_eq!(normalize_path_key(""), "");
+    if cfg!(target_os = "windows") {
+        assert_eq!(
+            normalize_path_key("C:\\Users\\Mo\\Work"),
+            normalize_path_key("c:/users/mo/work")
+        );
+    }
+}

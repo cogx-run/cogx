@@ -1,4 +1,3 @@
-use std::fs;
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -8,8 +7,9 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
+use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HOST_DOMAIN;
-use cogx_core::plugin::RESERVED_API_SEGMENT;
+use cogx_core::plugin::has_reserved_entry;
 use cogx_core::RunningInstance;
 use serde_json::json;
 
@@ -43,12 +43,21 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
-    if !assets::check_file_inside(&state.host_root, &relative) {
+    if !is_file_within_root(&state.host_root, &relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
     let bootstrap = match build_host_bootstrap(state) {
         Ok(value) => value,
-        Err(_) => {
+        Err(error) => {
+            let message = error.to_string();
+            state.logger.log_system(
+                "error",
+                None,
+                None,
+                "http.host",
+                "INTERNAL",
+                Some(message.as_str()),
+            );
             return with_policy(
                 assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
                 &policy,
@@ -63,7 +72,15 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
         replace_path(&mut request, "/index.html");
     }
     let response = assets::serve_dir(&state.host_root, request).await;
-    assets::finalize_response(response, &policy, Some(&injection), raw_fetch, head_only).await
+    assets::finalize_response(
+        response,
+        &state.logger,
+        &policy,
+        Some(&injection),
+        raw_fetch,
+        head_only,
+    )
+    .await
 }
 
 // 插件域资源：先按 Host 确认实例与插件目录，再放行注入脚本或静态资源。
@@ -96,7 +113,7 @@ async fn handle_plugin(state: &Arc<ServerState>, domain: String, request: Reques
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
     // 防御：扫描阶段已拒绝，这里再挡一次目录内出现保留项的情况。
-    if fs::symlink_metadata(plugin_dir.join(RESERVED_API_SEGMENT)).is_ok() {
+    if has_reserved_entry(&plugin_dir) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
 
@@ -130,12 +147,21 @@ async fn handle_plugin(state: &Arc<ServerState>, domain: String, request: Reques
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
-    if !assets::check_file_inside(&plugin_dir, &relative) {
+    if !is_file_within_root(&plugin_dir, &relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
     let bootstrap = match build_plugin_bootstrap(state, &instance) {
         Ok(value) => value,
-        Err(_) => {
+        Err(error) => {
+            let message = error.to_string();
+            state.logger.log_system(
+                "error",
+                Some(&instance.workspace_id),
+                Some(&instance.plugin_id),
+                "http.plugin",
+                "INTERNAL",
+                Some(message.as_str()),
+            );
             return with_policy(
                 assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
                 &policy,
@@ -152,6 +178,7 @@ async fn handle_plugin(state: &Arc<ServerState>, domain: String, request: Reques
     let response = assets::serve_dir(&plugin_dir, request).await;
     assets::finalize_response(
         response,
+        &state.logger,
         &policy,
         Some(&injection),
         raw_fetch,

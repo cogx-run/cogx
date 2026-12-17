@@ -12,27 +12,41 @@ where
     value
 }
 
+/// 解析 JSON 数组并返回保留项与丢弃条数；整体无法解析时返回 `None`。
+pub fn parse_array_report<T>(raw: &str) -> Option<(Vec<T>, usize)>
+where
+    T: DeserializeOwned,
+{
+    let values = match serde_json::from_str::<Vec<Value>>(raw) {
+        Ok(value) => value,
+        Err(_) => return None,
+    };
+    let mut items = Vec::new();
+    let mut dropped = 0usize;
+    for value in values {
+        match serde_json::from_value::<T>(value) {
+            Ok(item) => items.push(item),
+            Err(_) => dropped += 1,
+        }
+    }
+    Some((items, dropped))
+}
+
 /// 数组文件整体损坏回退空数组；单条记录无效只丢该条。
 pub fn parse_array_keep_valid<T>(raw: &str) -> Vec<T>
 where
     T: DeserializeOwned,
 {
-    let Ok(values) = serde_json::from_str::<Vec<Value>>(raw) else {
-        return Vec::new();
-    };
-    let mut items = Vec::new();
-    for value in values {
-        let parsed = serde_json::from_value::<T>(value);
-        if let Ok(item) = parsed {
-            items.push(item);
-        }
+    match parse_array_report::<T>(raw) {
+        Some((items, _)) => items,
+        None => Vec::new(),
     }
-    items
 }
 
 #[cfg(test)]
 mod tests {
     use super::parse_array_keep_valid;
+    use super::parse_array_report;
     use super::parse_json_or_default;
     use crate::contract::auth::AuthRecord;
     use crate::contract::plugin::PluginEntry;
@@ -49,6 +63,24 @@ mod tests {
 
         let wrong_shape = parse_json_or_default::<AuthRecord>("[]");
         assert_eq!(wrong_shape, AuthRecord::default());
+        Ok(())
+    }
+
+    #[test]
+    fn parse_array_report_keeps_valid_entries_and_counts_dropped() -> anyhow::Result<()> {
+        let raw = r#"[
+            { "source": "local", "plugin_name": "good" },
+            { "source": "official", "plugin_name": "bad" },
+            { "source": "local" }
+        ]"#;
+        let (entries, dropped) = match parse_array_report::<PluginEntry>(raw) {
+            Some(value) => value,
+            None => return Err(anyhow::anyhow!("expected parse result")),
+        };
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].plugin_name.as_str(), "good");
+        assert_eq!(dropped, 2);
+        assert!(parse_array_report::<PluginEntry>("[oops").is_none());
         Ok(())
     }
 

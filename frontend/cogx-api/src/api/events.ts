@@ -110,14 +110,19 @@ export function createEventsApi(transport: WsTransport): EventsApi {
 
   // 解绑指定订阅；不存在的 id 幂等返回 ok。
   async function off(options: OffOptions): Promise<{ ok: true }> {
-    if (typeof options.id !== "number" || !Number.isFinite(options.id)) {
-      throw createApiError("INVALID_ARGUMENT", "id must be a finite number", null);
+    if (
+      typeof options.id !== "number" ||
+      !Number.isSafeInteger(options.id) ||
+      options.id < 0
+    ) {
+      throw createApiError("INVALID_ARGUMENT", "id must be a non-negative safe integer", null);
     }
-    const existed = subscriptions.delete(options.id);
-    if (!existed) {
+    if (!subscriptions.has(options.id)) {
       return { ok: true };
     }
+    // 先通知宿主成功后再删本地记录，失败时本地订阅保留，避免两边状态不一致。
     await transport.request("events.off", { id: options.id });
+    subscriptions.delete(options.id);
     return { ok: true };
   }
 

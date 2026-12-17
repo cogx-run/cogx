@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::Path;
 
 use axum::body::Body;
@@ -11,6 +10,8 @@ use cogx_core::plugin::RESERVED_API_SEGMENT;
 use percent_encoding::percent_decode_str;
 use tower::ServiceExt;
 use tower_http::services::ServeDir;
+
+use crate::log::JsonlLogger;
 
 /// `cogx.fetch` 本地读取使用的内部标记：带此标记的请求跳过 HTML 注入。
 pub const RAW_FETCH_HEADER: &str = "x-cogx-raw";
@@ -48,31 +49,10 @@ pub fn decode_relative_path(raw_path: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-/// 规范化后判断目标是否是允许根内的普通文件，拦住 `..`、目录与符号链接逃逸。
-pub fn check_file_inside(base_dir: &Path, relative: &str) -> bool {
-    let base = match fs::canonicalize(base_dir) {
-        Ok(value) => value,
-        Err(_) => return false,
-    };
-    let target = base.join(relative);
-    let resolved = match fs::canonicalize(&target) {
-        Ok(value) => value,
-        Err(_) => return false,
-    };
-    if !resolved.starts_with(&base) {
-        return false;
-    }
-    match fs::metadata(&resolved) {
-        Ok(metadata) => metadata.is_file(),
-        Err(_) => false,
-    }
-}
-
 /// 交给 tower-http 的 `ServeDir` 端出静态资源，自动处理 Content-Type、ETag、Range 与 304。
 pub async fn serve_dir(base_dir: &Path, request: Request<Body>) -> Response {
     let service = ServeDir::new(base_dir).append_index_html_on_directories(false);
-    let result = service.oneshot(request).await;
-    let response = match result {
+    let response = match service.oneshot(request).await {
         Ok(value) => value,
         Err(_) => return status_response(StatusCode::INTERNAL_SERVER_ERROR),
     };
@@ -87,9 +67,10 @@ pub fn status_response(status: StatusCode) -> Response {
     response
 }
 
-/// 处理静态响应：附 CSP；HTML 导航用 lol-html 注入，原始读取与静态资源原样透传。
+/// 处理静态响应：附 CSP；HTML 导航在文档开头注入，原始读取与静态资源原样透传。
 pub async fn finalize_response(
     response: Response,
+    logger: &JsonlLogger,
     policy: &str,
     injection: Option<&str>,
     raw_fetch: bool,
@@ -116,11 +97,33 @@ pub async fn finalize_response(
         let injection_html = injection.unwrap_or_default();
         let bytes = match axum::body::to_bytes(body, MAX_HTML_BYTES).await {
             Ok(value) => value,
-            Err(_) => return status_response(StatusCode::INTERNAL_SERVER_ERROR),
+            Err(error) => {
+                let message = error.to_string();
+                logger.log_system(
+                    "error",
+                    None,
+                    None,
+                    "http.inject",
+                    "INTERNAL",
+                    Some(message.as_str()),
+                );
+                return status_response(StatusCode::INTERNAL_SERVER_ERROR);
+            }
         };
         let rewritten = match super::inject::inject_html(&bytes, injection_html) {
             Ok(value) => value,
-            Err(_) => return status_response(StatusCode::INTERNAL_SERVER_ERROR),
+            Err(error) => {
+                let message = error.to_string();
+                logger.log_system(
+                    "error",
+                    None,
+                    None,
+                    "http.inject",
+                    "INTERNAL",
+                    Some(message.as_str()),
+                );
+                return status_response(StatusCode::INTERNAL_SERVER_ERROR);
+            }
         };
         // 注入后原长度与校验头失效，统一改成不缓存。
         parts.headers.remove(CONTENT_LENGTH);
@@ -154,11 +157,7 @@ const MAX_HTML_BYTES: usize = 64 * 1024 * 1024;
 
 #[cfg(test)]
 mod tests {
-    use super::check_file_inside;
     use super::decode_relative_path;
-    use std::fs;
-    use std::time::SystemTime;
-    use std::time::UNIX_EPOCH;
 
     #[test]
     fn decodes_valid_paths_and_maps_root() {
@@ -196,32 +195,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn check_file_inside_blocks_symlink_escape_and_directories() -> anyhow::Result<()> {
-        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_nanos(),
-            Err(_) => 0,
-        };
-        let root = std::env::temp_dir().join(format!("cogx-assets-{}-{nanos}", std::process::id()));
-        let base = root.join("base");
-        fs::create_dir_all(&base)?;
-        fs::write(base.join("ok.txt"), "ok")?;
-        fs::create_dir_all(base.join("dir"))?;
-        let outside = root.join("outside.txt");
-        fs::write(&outside, "secret")?;
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(&outside, base.join("escape.txt"))?;
-        }
-
-        assert!(check_file_inside(&base, "ok.txt"));
-        assert!(!check_file_inside(&base, "dir"));
-        assert!(!check_file_inside(&base, "missing.txt"));
-        assert!(!check_file_inside(&base, "../outside.txt"));
-        #[cfg(unix)]
-        assert!(!check_file_inside(&base, "escape.txt"));
-
-        let _ = fs::remove_dir_all(&root);
-        Ok(())
-    }
 }

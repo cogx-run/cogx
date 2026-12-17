@@ -9,7 +9,7 @@ use std::time::UNIX_EPOCH;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 
-/// 全局 JSONL 日志写入器；批次 1 只写启动阶段耗时。
+/// 全局 JSONL 日志写入器：启动阶段耗时与系统错误日志。
 #[derive(Debug)]
 pub struct JsonlLogger {
     root: PathBuf,
@@ -55,18 +55,60 @@ impl JsonlLogger {
                 serde_json::Value::String(text.to_string()),
             );
         }
-        let line = match serde_json::to_string(&record) {
+        self.append_record("startup", &date, &record);
+    }
+
+    /// 写入一条系统错误日志到 `logs/YYYY-MM-DD.jsonl`。
+    ///
+    /// 日志是旁路：写失败不阻断业务，只在终端提示。
+    pub fn log_system(
+        &self,
+        level: &str,
+        workspace_id: Option<&WorkspaceId>,
+        plugin_id: Option<&PluginId>,
+        event: &str,
+        result: &str,
+        message: Option<&str>,
+    ) {
+        let now = SystemTime::now();
+        let (date, timestamp) = format_timestamp(now);
+        let mut record = serde_json::json!({
+            "time": timestamp,
+            "level": level,
+            "type": "system",
+            "workspace_id": workspace_id.map(|value| value.as_str()),
+            "plugin_id": plugin_id.map(|value| value.as_str()),
+            "event": event,
+            "result": result,
+        });
+        if let Some(text) = message
+            && let Some(object) = record.as_object_mut()
+        {
+            object.insert(
+                "message".to_string(),
+                serde_json::Value::String(text.to_string()),
+            );
+        }
+        self.append_record("", &date, &record);
+    }
+
+    /// 串行写一行 JSONL；整行加换行一次性写入，避免多线程写入粘行。
+    fn append_record(&self, relative_dir: &str, date: &str, record: &serde_json::Value) {
+        let line = match serde_json::to_string(record) {
             Ok(value) => value,
             Err(_) => return,
         };
-        // 整行加换行一次性写入，并串行化本进程内的多线程写入，避免两行粘在一起。
         let mut payload = line;
         payload.push('\n');
         let _guard = match self.write_lock.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let directory = self.root.join("startup");
+        let directory = if relative_dir.is_empty() {
+            self.root.clone()
+        } else {
+            self.root.join(relative_dir)
+        };
         if let Err(error) = fs::create_dir_all(&directory) {
             eprintln!("[cogx] failed to create log directory: {error}");
             return;
@@ -74,14 +116,14 @@ impl JsonlLogger {
         let path = directory.join(format!("{date}.jsonl"));
         let file = OpenOptions::new().create(true).append(true).open(&path);
         let mut file = match file {
-            Ok(value) => value,
+            Ok(file) => file,
             Err(error) => {
-                eprintln!("[cogx] failed to open startup log: {error}");
+                eprintln!("[cogx] failed to open log file: {error}");
                 return;
             }
         };
         if let Err(error) = file.write_all(payload.as_bytes()) {
-            eprintln!("[cogx] failed to write startup log: {error}");
+            eprintln!("[cogx] failed to write log record: {error}");
         }
     }
 }
@@ -143,24 +185,9 @@ mod tests {
     use cogx_core::contract::WorkspaceId;
     use std::fs;
     use std::path::Path;
-    use std::path::PathBuf;
     use std::sync::Arc;
     use std::time::Duration;
-    use std::time::SystemTime;
     use std::time::UNIX_EPOCH;
-
-    fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
-        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_nanos(),
-            Err(_) => 0,
-        };
-        let root = std::env::temp_dir().join(format!(
-            "cogx-log-{tag}-{}-{nanos}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&root)?;
-        Ok(root)
-    }
 
     fn read_all_lines(root: &Path) -> anyhow::Result<Vec<String>> {
         let directory = root.join("startup");
@@ -214,7 +241,7 @@ mod tests {
 
     #[test]
     fn writes_startup_jsonl_records() -> anyhow::Result<()> {
-        let root = create_temp_root("write")?;
+        let root = crate::test_support::create_temp_root("log-write")?;
         let logger = JsonlLogger::new(root.clone());
         let workspace_id = WorkspaceId::parse("w-00")?;
         let plugin_id = PluginId::parse("local.alpha")?;
@@ -250,8 +277,64 @@ mod tests {
     }
 
     #[test]
+    fn writes_system_jsonl_records() -> anyhow::Result<()> {
+        let root = crate::test_support::create_temp_root("log-system")?;
+        let logger = JsonlLogger::new(root.clone());
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let plugin_id = PluginId::parse("local.alpha")?;
+        logger.log_system(
+            "error",
+            Some(&workspace_id),
+            Some(&plugin_id),
+            "events.emit",
+            "INVALID_ARGUMENT",
+            Some("invalid plugin identity"),
+        );
+        logger.log_system("error", None, None, "server", "stopped", Some("boom"));
+
+        let mut lines: Vec<String> = Vec::new();
+        for entry in fs::read_dir(&root)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let text = fs::read_to_string(&path)?;
+            for line in text.lines() {
+                lines.push(line.to_string());
+            }
+        }
+        lines.sort();
+        assert_eq!(lines.len(), 2);
+        let mut has_plugin_record = false;
+        let mut has_server_record = false;
+        for line in &lines {
+            let record: serde_json::Value = serde_json::from_str(line)?;
+            assert_eq!(record["type"], "system");
+            assert_eq!(record["level"], "error");
+            if record["event"] == "events.emit" {
+                assert_eq!(record["workspace_id"], "w-00");
+                assert_eq!(record["plugin_id"], "local.alpha");
+                assert_eq!(record["result"], "INVALID_ARGUMENT");
+                assert_eq!(record["message"], "invalid plugin identity");
+                has_plugin_record = true;
+            }
+            if record["event"] == "server" {
+                assert!(record["workspace_id"].is_null());
+                assert!(record["plugin_id"].is_null());
+                assert_eq!(record["result"], "stopped");
+                has_server_record = true;
+            }
+        }
+        assert!(has_plugin_record);
+        assert!(has_server_record);
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
     fn concurrent_writes_keep_jsonl_lines_intact() -> anyhow::Result<()> {
-        let root = create_temp_root("concurrent")?;
+        let root = crate::test_support::create_temp_root("log-concurrent")?;
         let logger = Arc::new(JsonlLogger::new(root.clone()));
         let workspace_id = WorkspaceId::parse("w-00")?;
         let plugin_id = PluginId::parse("local.alpha")?;

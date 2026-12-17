@@ -20,9 +20,9 @@ use cogx_core::contract::PluginId;
 use cogx_core::contract::PushFrame;
 use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
-use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::TokenIdentity;
+use cogx_core::time::elapsed_ms_since;
 use cogx_core::CogxError;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
@@ -36,12 +36,14 @@ use tokio::time::MissedTickBehavior;
 
 use super::auth::is_host_identity;
 use super::auth::HostRoute;
-use crate::state::elapsed_ms_since;
 use crate::state::ConnectionHandle;
 use crate::state::ServerState;
 
 /// 协议层 ping 间隔；一个周期没回 pong 就关闭连接。
 const PING_INTERVAL_SECS: u64 = 15;
+
+/// 单条 WS 消息/帧大小上限：覆盖 emit 的 1 MB 数据与信封开销，避免超大帧内存峰值。
+const MAX_WS_MESSAGE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct EventsOnParams {
@@ -72,7 +74,10 @@ pub async fn handler(
     ws: WebSocketUpgrade,
 ) -> Response {
     match route {
-        HostRoute::Host => ws.on_upgrade(move |socket| handle_socket(state, socket)),
+        HostRoute::Host => ws
+            .max_message_size(MAX_WS_MESSAGE_BYTES)
+            .max_frame_size(MAX_WS_MESSAGE_BYTES)
+            .on_upgrade(move |socket| handle_socket(state, socket)),
         HostRoute::Plugin { .. } => {
             let mut response = Response::new(Body::empty());
             *response.status_mut() = StatusCode::NOT_FOUND;
@@ -93,7 +98,6 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
         connections.insert(
             connection_id,
             ConnectionHandle {
-                id: connection_id,
                 sender: tx.clone(),
             },
         );
@@ -199,11 +203,20 @@ fn process_request(
     let frame: RequestFrame = match serde_json::from_value(value) {
         Ok(value) => value,
         Err(error) => {
+            let message = error.to_string();
+            state.logger.log_system(
+                "error",
+                None,
+                None,
+                "ws.request",
+                "INVALID_ARGUMENT",
+                Some(message.as_str()),
+            );
             send_response(
                 tx,
                 ResponseFrame::host_error(
                     id,
-                    HostError::new(ErrorCode::InvalidArgument, error.to_string()),
+                    HostError::new(ErrorCode::InvalidArgument, message),
                 ),
             );
             return;
@@ -213,6 +226,14 @@ fn process_request(
     let identity = match state.authenticate(&frame.token) {
         Some(value) => value,
         None => {
+            state.logger.log_system(
+                "warn",
+                None,
+                None,
+                "ws.auth",
+                "PERMISSION_DENIED",
+                Some("missing or invalid token"),
+            );
             send_response(
                 tx,
                 ResponseFrame::host_error(
@@ -224,14 +245,20 @@ fn process_request(
         }
     };
     if is_host_identity(&identity) {
+        let message = format!("method not supported: {}", frame.method);
+        state.logger.log_system(
+            "warn",
+            identity.workspace_id.as_ref(),
+            identity.plugin_id.as_ref(),
+            frame.method.as_str(),
+            "NOT_SUPPORTED",
+            Some(message.as_str()),
+        );
         send_response(
             tx,
             ResponseFrame::host_error(
                 frame.id,
-                HostError::new(
-                    ErrorCode::NotSupported,
-                    format!("method not supported: {}", frame.method),
-                ),
+                HostError::new(ErrorCode::NotSupported, message),
             ),
         );
         return;
@@ -254,11 +281,37 @@ fn process_request(
     let result = dispatch_plugin(state, connection_id, &identity, method.as_str(), params);
     match result {
         Ok(value) => send_response(tx, ResponseFrame::ok(id, value)),
-        Err(error) => send_response(
-            tx,
-            ResponseFrame::plugin_error(id, plugin_error_from(error)),
-        ),
+        Err(error) => {
+            let plugin_error = plugin_error_from(error);
+            log_api_error(state, &identity, method.as_str(), &plugin_error);
+            send_response(tx, ResponseFrame::plugin_error(id, plugin_error));
+        }
     }
+}
+
+// 把错误码序列化成稳定的 SCREAMING_SNAKE_CASE 文本，供日志字段使用。
+fn error_code_text(code: ErrorCode) -> String {
+    match serde_json::to_value(code) {
+        Ok(Value::String(text)) => text,
+        _ => "INTERNAL".to_string(),
+    }
+}
+
+// 每条返回给插件的错误都记系统日志，排查不依赖终端输出。
+fn log_api_error(
+    state: &ServerState,
+    identity: &TokenIdentity,
+    method: &str,
+    error: &PluginError,
+) {
+    state.logger.log_system(
+        "error",
+        identity.workspace_id.as_ref(),
+        identity.plugin_id.as_ref(),
+        method,
+        &error_code_text(error.code),
+        Some(error.message.as_str()),
+    );
 }
 
 // 插件方法表：按 method 名分派内部握手与事件相关处理。
@@ -272,21 +325,15 @@ fn dispatch_plugin(
     let workspace_id = match &identity.workspace_id {
         Some(value) => value.clone(),
         None => {
-            return Err(CogxError::new(
-                ErrorCode::InvalidArgument,
-                "plugin token missing workspace id",
-            )
-            .into());
+            return Err(
+                CogxError::invalid_argument("plugin token missing workspace id").into(),
+            );
         }
     };
     let plugin_id = match &identity.plugin_id {
         Some(value) => value.clone(),
         None => {
-            return Err(CogxError::new(
-                ErrorCode::InvalidArgument,
-                "plugin token missing plugin id",
-            )
-            .into());
+            return Err(CogxError::invalid_argument("plugin token missing plugin id").into());
         }
     };
     match method {
@@ -354,7 +401,7 @@ fn handle_page_ready(
         let started_at = match instances.lookup_by_domain(domain) {
             Some(instance) => instance.started_at,
             None => {
-                return Err(CogxError::new(ErrorCode::NotFound, "instance not found").into());
+                return Err(CogxError::not_found("instance not found").into());
             }
         };
         let first = instances.mark_page_ready(domain)?;
@@ -390,10 +437,7 @@ fn handle_events_on(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: EventsOnParams = serde_json::from_value(params).map_err(|error| {
-        CogxError::new(
-            ErrorCode::InvalidArgument,
-            format!("invalid events.on params: {error}"),
-        )
+        CogxError::invalid_argument(format!("invalid events.on params: {error}"))
     })?;
     let mut events: Vec<EventName> = Vec::new();
     for item in &parsed.events {
@@ -427,10 +471,7 @@ fn handle_events_off(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: EventsOffParams = serde_json::from_value(params).map_err(|error| {
-        CogxError::new(
-            ErrorCode::InvalidArgument,
-            format!("invalid events.off params: {error}"),
-        )
+        CogxError::invalid_argument(format!("invalid events.off params: {error}"))
     })?;
     let mut bus = match state.bus.lock() {
         Ok(guard) => guard,
@@ -448,10 +489,7 @@ fn handle_events_emit(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: EventsEmitParams = serde_json::from_value(params).map_err(|error| {
-        CogxError::new(
-            ErrorCode::InvalidArgument,
-            format!("invalid events.emit params: {error}"),
-        )
+        CogxError::invalid_argument(format!("invalid events.emit params: {error}"))
     })?;
     let event = EventName::parse_for_emit(&parsed.event)?;
     let data = match parsed.data {
@@ -475,17 +513,15 @@ fn handle_events_emit(
     };
     let recipients = match parsed.targets {
         Some(patterns) if !patterns.is_empty() => {
-            let source: SourceId = match plugin_id.source() {
-                Ok(value) => value,
-                Err(_) => SourceId::local(),
-            };
+            // 来源解析失败直接报错上抛，由分发层记录日志并返回插件错误。
+            let source = plugin_id.source()?;
             let resolution = resolve_targets(&patterns, &source, &running_ids)?;
             if !resolution.missing.is_empty() {
                 let message = format!(
                     "target plugins not running: {}",
                     resolution.missing.join(", ")
                 );
-                return Err(CogxError::new(ErrorCode::NotFound, message).into());
+                return Err(CogxError::not_found(message).into());
             }
             resolution.recipients
         }
@@ -496,7 +532,7 @@ fn handle_events_emit(
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        bus.subscribed_connections(&event, &recipients)
+        bus.subscribed_connections(&event, workspace_id, &recipients)
     };
     let push = PushFrame {
         event,

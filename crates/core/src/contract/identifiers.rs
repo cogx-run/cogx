@@ -4,13 +4,12 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::contract::ErrorCode;
 use crate::error::CogxError;
 
 const BASE36_ALPHABET: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 fn invalid(message: impl Into<String>) -> anyhow::Error {
-    CogxError::new(ErrorCode::InvalidArgument, message).into()
+    CogxError::invalid_argument(message).into()
 }
 
 fn is_lower_alnum(byte: u8) -> bool {
@@ -19,6 +18,27 @@ fn is_lower_alnum(byte: u8) -> bool {
 
 fn is_base36(byte: u8) -> bool {
     byte.is_ascii_digit() || byte.is_ascii_lowercase()
+}
+
+/// RFC 1123 子集标签校验：1–60 个字符，只含小写字母、数字和连字符，首尾必须是字母或数字。
+///
+/// 插件名、来源模式与事件目标前缀共用这同一套规则，避免各处重复实现。
+pub fn is_valid_label(value: &str) -> bool {
+    if value.is_empty() || value.len() > PluginName::MAX_LEN {
+        return false;
+    }
+    let bytes = value.as_bytes();
+    let first = bytes[0];
+    let last = bytes[bytes.len() - 1];
+    if !is_lower_alnum(first) || !is_lower_alnum(last) {
+        return false;
+    }
+    for byte in bytes {
+        if !is_lower_alnum(*byte) && *byte != b'-' {
+            return false;
+        }
+    }
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -66,7 +86,10 @@ impl WorkspaceId {
                 return Ok(candidate);
             }
         }
-        Err(CogxError::new(ErrorCode::TooMany, "workspace id pool exhausted").into())
+        Err(
+            CogxError::new(crate::contract::ErrorCode::TooMany, "workspace id pool exhausted")
+                .into(),
+        )
     }
 
     fn from_index(index: usize) -> anyhow::Result<Self> {
@@ -185,18 +208,10 @@ impl PluginName {
                 value.len()
             )));
         }
-        let bytes = value.as_bytes();
-        let first = bytes[0];
-        let last = bytes[bytes.len() - 1];
-        if !is_lower_alnum(first) || !is_lower_alnum(last) {
-            return Err(invalid("plugin name must start and end with a letter or digit"));
-        }
-        for byte in bytes {
-            if !is_lower_alnum(*byte) && *byte != b'-' {
-                return Err(invalid(
-                    "plugin name may only contain lowercase letters, digits and hyphens",
-                ));
-            }
+        if !is_valid_label(value) {
+            return Err(invalid(
+                "plugin name must contain only lowercase letters, digits and hyphens, and start and end with a letter or digit",
+            ));
         }
         Ok(Self(value.to_string()))
     }
@@ -409,6 +424,20 @@ mod tests {
     use super::PluginName;
     use super::SourceId;
     use super::WorkspaceId;
+    use super::is_valid_label;
+
+    #[test]
+    fn shared_label_validation_enforces_rfc1123_subset() {
+        assert!(is_valid_label("local"));
+        assert!(is_valid_label("a1-b2"));
+        assert!(is_valid_label(&"a".repeat(PluginName::MAX_LEN)));
+        assert!(!is_valid_label(""));
+        assert!(!is_valid_label(&"a".repeat(PluginName::MAX_LEN + 1)));
+        let invalid = ["-a", "a-", "A", "a_b", "a.b", "工具"];
+        for value in invalid {
+            assert!(!is_valid_label(value), "should reject {value}");
+        }
+    }
 
     #[test]
     fn workspace_id_accepts_valid_values() -> anyhow::Result<()> {

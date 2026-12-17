@@ -325,6 +325,25 @@ fn count_log_records(records: &[Value], plugin_id: &str, phase: &str) -> usize {
     count
 }
 
+fn read_system_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
+    let mut records: Vec<Value> = Vec::new();
+    for entry in fs::read_dir(log_root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        for line in text.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            records.push(serde_json::from_str::<Value>(line)?);
+        }
+    }
+    Ok(records)
+}
+
 fn has_error_log(records: &[Value], plugin_id: &str, phase: &str, message_part: &str) -> bool {
     for record in records {
         let same_plugin =
@@ -497,6 +516,22 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
 }
 
 #[tokio::test]
+async fn html_without_head_or_body_still_gets_injected() -> anyhow::Result<()> {
+    let env = TempEnv::create("fragment")?;
+    env.add_plugin("fragment", "<div>hi</div>")?;
+    let server = env.start().await?;
+    let host = format!("fragment.local.w-00.localhost:{}", server.port);
+    let response = http_request(server.port, "GET", Some(&host), "/", &[]).await?;
+    assert_eq!(response.status, 200);
+    let html = response.body_text()?;
+    let bootstrap_index = html.find("cogx-bootstrap").context("bootstrap missing")?;
+    let content_index = html.find("<div>hi</div>").context("content missing")?;
+    assert!(bootstrap_index < content_index);
+    assert!(html.contains("/__cogxapi/inject.js"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn plugin_directory_with_reserved_entry_is_rejected() -> anyhow::Result<()> {
     let env = TempEnv::create("reserved")?;
     let bad_dir = env.add_plugin("bad", PLUGIN_INDEX)?;
@@ -532,10 +567,8 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     let host_bootstrap = extract_bootstrap(&host_page.body_text()?)?;
     let host_token = host_bootstrap["token"].as_str().context("host token")?.to_string();
 
-    // 启动即记录 token_ready
-    let records = read_startup_logs(&env.logs)?;
-    assert!(has_log_record(&records, "local.alpha", "token_ready"));
-    assert!(has_log_record(&records, "local.beta", "token_ready"));
+    // token_ready 是纯内存动作，不写启动日志
+    assert!(!env.logs.join("startup").exists());
 
     let mut alpha = connect_ws(port, &host_host).await?;
     let mut beta = connect_ws(port, &host_host).await?;
@@ -551,6 +584,16 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     let response = request(&mut alpha, 3, "bad-token", "internal.ready", json!({})).await?;
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], "PERMISSION_DENIED");
+
+    // 鉴权失败记入系统日志
+    let system_records = read_system_logs(&env.logs)?;
+    let mut found_auth_error = false;
+    for record in &system_records {
+        if record["event"] == "ws.auth" && record["result"] == "PERMISSION_DENIED" {
+            found_auth_error = true;
+        }
+    }
+    assert!(found_auth_error);
 
     // 宿主令牌可达 WS，但批次 1 没有宿主方法
     let mut host_ws = connect_ws(port, &host_host).await?;

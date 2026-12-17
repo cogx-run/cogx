@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -8,7 +10,7 @@ use super::identifiers::EventName;
 use super::identifiers::PluginId;
 
 /// WS 请求帧：每条请求都带令牌，宿主查内存表识别身份。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RequestFrame {
     pub id: u64,
@@ -17,6 +19,18 @@ pub struct RequestFrame {
     pub method: String,
     /// 无参调用为 `null`，有参为对象。
     pub params: Value,
+}
+
+impl fmt::Debug for RequestFrame {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RequestFrame")
+            .field("id", &self.id)
+            .field("token", &"***")
+            .field("method", &self.method)
+            .field("params", &self.params)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -118,6 +132,9 @@ mod tests {
             method: "storage.read".to_string(),
             params: json!({ "path": "count" }),
         };
+        let debug_text = format!("{frame:?}");
+        assert!(debug_text.contains("token: \"***\""));
+        assert!(!debug_text.contains("0123456789abcdef"));
         assert_eq!(
             serde_json::to_value(&frame)?,
             json!({

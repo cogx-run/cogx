@@ -194,6 +194,34 @@ describe("events.off", () => {
     const api = createEventsApi(transport);
     await expectApiError(api.off({ id: "1" as unknown as number }), "INVALID_ARGUMENT");
     await expectApiError(api.off({ id: Number.NaN }), "INVALID_ARGUMENT");
+    await expectApiError(api.off({ id: 1.5 }), "INVALID_ARGUMENT");
+    await expectApiError(api.off({ id: -1 }), "INVALID_ARGUMENT");
+  });
+
+  test("宿主拒绝解绑时保留本地订阅", async () => {
+    let failOff = false;
+    const { transport } = createFakeTransport(async (method, params) => {
+      if (method === "events.on") {
+        const id = readParamId(params);
+        return { id: id ?? 0 } as JsonValue;
+      }
+      if (failOff) {
+        throw createApiError("DISCONNECTED", "lost", null);
+      }
+      return { ok: true };
+    });
+    const api = createEventsApi(transport);
+    let called = 0;
+    await api.on({
+      event: "ping",
+      handler: () => {
+        called += 1;
+      },
+    });
+    failOff = true;
+    await expectApiError(api.off({ id: 1 }), "DISCONNECTED");
+    api.dispatchPush(pushFrame("ping", null, null));
+    expect(called).toBe(1);
   });
 
   test("解绑已存在订阅后删除本地记录并通知宿主", async () => {

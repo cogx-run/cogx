@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use crate::contract::ErrorCode;
 use crate::contract::InstanceState;
 use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
@@ -27,32 +26,25 @@ impl Token {
     pub fn generate() -> anyhow::Result<Self> {
         let mut bytes = [0u8; TOKEN_BYTES];
         // 使用系统安全随机源；失败直接当内部错误上抛，不降级。
-        getrandom::fill(&mut bytes).map_err(|error| {
-            CogxError::new(
-                ErrorCode::Internal,
-                format!("failed to read system random source: {error}"),
-            )
-        })?;
+        getrandom::fill(&mut bytes)
+            .map_err(|error| CogxError::internal(format!("failed to read system random source: {error}")))?;
         Ok(Self::from_bytes(&bytes))
     }
 
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         let bytes = value.as_bytes();
         if bytes.len() != TOKEN_HEX_LEN {
-            return Err(CogxError::new(
-                ErrorCode::InvalidArgument,
-                "token must be 32 lowercase hex characters",
-            )
-            .into());
+            return Err(
+                CogxError::invalid_argument("token must be 32 lowercase hex characters").into(),
+            );
         }
         for byte in bytes {
             let valid = byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
             if !valid {
-                return Err(CogxError::new(
-                    ErrorCode::InvalidArgument,
-                    "token must be 32 lowercase hex characters",
-                )
-                .into());
+                return Err(
+                    CogxError::invalid_argument("token must be 32 lowercase hex characters")
+                        .into(),
+                );
             }
         }
         Ok(Self(value.to_string()))
@@ -199,10 +191,9 @@ impl InstanceTable {
     pub fn register(&mut self, instance: RunningInstance) -> anyhow::Result<()> {
         let domain = instance.domain();
         if self.entries.contains_key(&domain) {
-            return Err(CogxError::new(
-                ErrorCode::InvalidArgument,
-                format!("instance domain already occupied: {domain}"),
-            )
+            return Err(CogxError::invalid_argument(format!(
+                "instance domain already occupied: {domain}"
+            ))
             .into());
         }
         self.entries.insert(domain, instance);
@@ -217,11 +208,7 @@ impl InstanceTable {
     /// 把实例从 loading 切到 ready；重复握手保持 ready，不重复认为首次切换。
     pub fn mark_ready(&mut self, domain: &str) -> anyhow::Result<MarkReadyOutcome> {
         let Some(instance) = self.entries.get_mut(domain) else {
-            return Err(CogxError::new(
-                ErrorCode::NotFound,
-                format!("instance not found: {domain}"),
-            )
-            .into());
+            return Err(CogxError::not_found(format!("instance not found: {domain}")).into());
         };
         let was_loading = instance.state == InstanceState::Loading;
         instance.mark_ready()?;
@@ -234,11 +221,7 @@ impl InstanceTable {
     /// 记录启动阶段的 `page_ready`：首次调用返回 true，重复调用返回 false。
     pub fn mark_page_ready(&mut self, domain: &str) -> anyhow::Result<bool> {
         let Some(instance) = self.entries.get_mut(domain) else {
-            return Err(CogxError::new(
-                ErrorCode::NotFound,
-                format!("instance not found: {domain}"),
-            )
-            .into());
+            return Err(CogxError::not_found(format!("instance not found: {domain}")).into());
         };
         if instance.page_ready_recorded {
             return Ok(false);
@@ -324,7 +307,7 @@ impl TokenTable {
             self.entries.insert(token.clone(), identity.clone());
             return Ok(token);
         }
-        Err(CogxError::new(ErrorCode::Internal, "failed to issue unique token").into())
+        Err(CogxError::internal("failed to issue unique token").into())
     }
 
     pub fn lookup(&self, token: &Token) -> Option<&TokenIdentity> {
@@ -334,29 +317,6 @@ impl TokenTable {
     /// 移除指定令牌；返回它是否原本存在。
     pub fn revoke(&mut self, token: &Token) -> bool {
         self.entries.remove(token).is_some()
-    }
-
-    /// 实例结束或被禁用时，按工作区与插件标识清掉对应令牌。
-    pub fn revoke_instance(
-        &mut self,
-        workspace_id: &WorkspaceId,
-        plugin_id: &PluginId,
-    ) -> usize {
-        let mut targets = Vec::new();
-        for (token, identity) in &self.entries {
-            let same_workspace = identity.workspace_id.as_ref() == Some(workspace_id);
-            let same_plugin = identity.plugin_id.as_ref() == Some(plugin_id);
-            if same_workspace && same_plugin {
-                targets.push(token.clone());
-            }
-        }
-        let mut removed = 0;
-        for token in targets {
-            if self.entries.remove(&token).is_some() {
-                removed += 1;
-            }
-        }
-        removed
     }
 
     pub fn len(&self) -> usize {
@@ -514,39 +474,6 @@ mod tests {
         assert!(table.lookup(&plugin_token).is_none());
         assert!(table.lookup(&host_token).is_some());
         assert!(!table.revoke(&plugin_token));
-        Ok(())
-    }
-
-    #[test]
-    fn token_table_revoke_instance_keeps_host_and_other_plugins() -> anyhow::Result<()> {
-        let mut table = TokenTable::new();
-        let host_token = table.issue(TokenIdentity::host())?;
-
-        let workspace_id = WorkspaceId::parse("w-00")?;
-        let plugin_a = PluginName::parse("pet")?;
-        let plugin_b = PluginName::parse("clock")?;
-        let identity_a = plugin_identity(
-            workspace_id.clone(),
-            plugin_a.clone(),
-            "pet.local.w-00.localhost",
-        )?;
-        let identity_b = plugin_identity(
-            workspace_id.clone(),
-            plugin_b.clone(),
-            "clock.local.w-00.localhost",
-        )?;
-        let token_a = table.issue(identity_a)?;
-        let token_b = table.issue(identity_b)?;
-
-        let removed = table.revoke_instance(
-            &workspace_id,
-            &PluginId::from_parts(&SourceId::local(), &plugin_a),
-        );
-        assert_eq!(removed, 1);
-        assert!(table.lookup(&token_a).is_none());
-        assert!(table.lookup(&token_b).is_some());
-        assert!(table.lookup(&host_token).is_some());
-        assert_eq!(table.len(), 2);
         Ok(())
     }
 

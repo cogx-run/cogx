@@ -1,12 +1,3 @@
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
-
-use lol_html::element;
-use lol_html::html_content::ContentType;
-use lol_html::HtmlRewriter;
-use lol_html::Settings;
-
 /// 插件页注入片段：引导数据在前，同源注入脚本在后。
 pub fn build_plugin_injection(bootstrap_json: &str) -> String {
     format!(
@@ -39,33 +30,39 @@ pub fn escape_json_for_html(json: &str) -> String {
     output
 }
 
-/// 用 lol-html 把注入片段插到 `</head>` 前；页面没有显式 head 时退回插到 body 开头。
+/// 把注入片段放到文档最前面。
+///
+/// 不解析 DOM 结构，也不要求页面存在 `<head>` 或 `<body>`，任何 HTML 都一定注入；
+/// 唯一处理是跳过 UTF-8 BOM 与 `<!DOCTYPE ...>`，避免把 DOCTYPE 挤到后面进入怪癖模式。
 pub fn inject_html(html: &[u8], injection: &str) -> anyhow::Result<Vec<u8>> {
-    let injected = Arc::new(AtomicBool::new(false));
-    let head_flag = injected.clone();
-    let head_content = injection.to_string();
-    let body_flag = injected.clone();
-    let body_content = injection.to_string();
-    let mut output: Vec<u8> = Vec::with_capacity(html.len() + injection.len());
-    let mut rewriter = HtmlRewriter::new(
-        Settings::new()
-            .append_element_content_handler(element!("head", move |el| {
-                el.append(&head_content, ContentType::Html);
-                head_flag.store(true, Ordering::SeqCst);
-                Ok(())
-            }))
-            .append_element_content_handler(element!("body", move |el| {
-                if !body_flag.load(Ordering::SeqCst) {
-                    el.prepend(&body_content, ContentType::Html);
-                    body_flag.store(true, Ordering::SeqCst);
-                }
-                Ok(())
-            })),
-        |chunk: &[u8]| output.extend_from_slice(chunk),
-    );
-    rewriter.write(html)?;
-    rewriter.end()?;
+    let offset = find_insertion_offset(html);
+    let mut output = Vec::with_capacity(html.len() + injection.len());
+    output.extend_from_slice(&html[..offset]);
+    output.extend_from_slice(injection.as_bytes());
+    output.extend_from_slice(&html[offset..]);
     Ok(output)
+}
+
+fn find_insertion_offset(html: &[u8]) -> usize {
+    let mut start = 0usize;
+    if html.starts_with(&[0xef, 0xbb, 0xbf]) {
+        start = 3;
+    }
+    let mut index = start;
+    while index < html.len() && html[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    if html.len() >= index + 9 && html[index..index + 9].eq_ignore_ascii_case(b"<!doctype") {
+        let mut cursor = index + 9;
+        while cursor < html.len() {
+            if html[cursor] == b'>' {
+                return cursor + 1;
+            }
+            cursor += 1;
+        }
+        return start;
+    }
+    start
 }
 
 #[cfg(test)]
@@ -76,42 +73,57 @@ mod tests {
     use super::inject_html;
 
     #[test]
-    fn injects_bootstrap_and_script_before_head_end() -> anyhow::Result<()> {
+    fn injects_at_document_start_before_any_content() -> anyhow::Result<()> {
         let html = b"<!DOCTYPE html><html><head><title>pet</title></head><body>hi</body></html>";
         let injection = build_plugin_injection("{\"token\":\"abc\"}");
         let output = inject_html(html, &injection)?;
         let text = String::from_utf8(output)?;
+        let doctype_end = text.find("<!DOCTYPE html>").unwrap_or(usize::MAX) + 15;
         let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
         let script_index = text.find("/__cogxapi/inject.js").unwrap_or(usize::MAX);
-        let head_end = text.find("</head>").unwrap_or(usize::MAX);
+        let html_index = text.find("<html>").unwrap_or(usize::MAX);
+        assert!(doctype_end <= bootstrap_index);
         assert!(bootstrap_index < script_index);
-        assert!(script_index < head_end);
+        assert!(script_index < html_index);
         assert!(text.contains("{\"token\":\"abc\"}"));
+        assert_eq!(text.matches("cogx-bootstrap").count(), 1);
         Ok(())
     }
 
     #[test]
-    fn parser_is_not_tricked_by_head_text_inside_script() -> anyhow::Result<()> {
+    fn injects_for_fragments_without_head_or_body() -> anyhow::Result<()> {
+        let html = b"<div>hello</div>";
+        let injection = build_plugin_injection("{\"token\":\"abc\"}");
+        let output = inject_html(html, &injection)?;
+        let text = String::from_utf8(output)?;
+        let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
+        let div_index = text.find("<div>").unwrap_or(usize::MAX);
+        assert!(bootstrap_index < div_index);
+        Ok(())
+    }
+
+    #[test]
+    fn keeps_bom_and_doctype_before_injection() -> anyhow::Result<()> {
+        let mut html: Vec<u8> = vec![0xef, 0xbb, 0xbf];
+        html.extend_from_slice(b"<!doctype html><html><body>hi</body></html>");
+        let injection = build_host_injection("{\"role\":\"host\"}");
+        let output = inject_html(&html, &injection)?;
+        assert!(output.starts_with(&[0xef, 0xbb, 0xbf]));
+        let text = String::from_utf8(output[3..].to_vec())?;
+        let doctype_end = text.find("<!doctype html>").unwrap_or(usize::MAX) + 15;
+        let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
+        assert!(doctype_end <= bootstrap_index);
+        Ok(())
+    }
+
+    #[test]
+    fn script_text_containing_head_tag_is_not_mistaken_for_structure() -> anyhow::Result<()> {
         let html = b"<html><head><script>var text = \"</head>\";</script></head><body></body></html>";
         let injection = build_host_injection("{\"role\":\"host\"}");
         let output = inject_html(html, &injection)?;
         let text = String::from_utf8(output)?;
         let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
-        let real_head_end = text.rfind("</head>").unwrap_or(0);
-        assert!(bootstrap_index > text.find("var text").unwrap_or(0));
-        assert!(bootstrap_index < real_head_end);
-        Ok(())
-    }
-
-    #[test]
-    fn injects_into_body_when_head_missing() -> anyhow::Result<()> {
-        let html = b"<html><body><script>console.log(1)</script></body></html>";
-        let injection = build_plugin_injection("{\"token\":\"abc\"}");
-        let output = inject_html(html, &injection)?;
-        let text = String::from_utf8(output)?;
-        let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
-        let plugin_script_index = text.find("console.log(1)").unwrap_or(usize::MAX);
-        assert!(bootstrap_index < plugin_script_index);
+        assert!(bootstrap_index < text.find("var text").unwrap_or(usize::MAX));
         Ok(())
     }
 

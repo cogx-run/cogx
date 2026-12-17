@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use crate::contract::ErrorCode;
 use crate::contract::EventName;
 use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
+use crate::contract::identifiers::is_valid_label;
 use crate::error::CogxError;
 
 /// 每个实例允许的订阅数上限；超出返回 `TOO_MANY`。
@@ -62,11 +62,9 @@ impl EventBus {
         events: Vec<EventName>,
     ) -> anyhow::Result<()> {
         if events.is_empty() {
-            return Err(CogxError::new(
-                ErrorCode::InvalidArgument,
-                "events.on requires at least one event",
-            )
-            .into());
+            return Err(
+                CogxError::invalid_argument("events.on requires at least one event").into(),
+            );
         }
         let key = (connection, id);
         let mut instance_count = 0usize;
@@ -82,7 +80,7 @@ impl EventBus {
         }
         if instance_count >= MAX_SUBSCRIPTIONS_PER_INSTANCE {
             return Err(CogxError::new(
-                ErrorCode::TooMany,
+                crate::contract::ErrorCode::TooMany,
                 "too many event subscriptions for instance",
             )
             .into());
@@ -121,14 +119,19 @@ impl EventBus {
         removed
     }
 
-    /// 返回订阅了指定事件、且属于目标插件集合的页面连接（去重并排序）。
+    /// 返回指定工作区内、订阅了该事件且属于目标插件集合的页面连接（去重并排序）。
     pub fn subscribed_connections(
         &self,
         event: &EventName,
+        workspace_id: &WorkspaceId,
         recipients: &[PluginId],
     ) -> Vec<PageConnectionId> {
         let mut connections: Vec<PageConnectionId> = Vec::new();
         for subscription in self.subscriptions.values() {
+            // 插件标识只在单个工作区内唯一，必须按令牌身份的 workspace_id 过滤，防止跨区串事件。
+            if &subscription.workspace_id != workspace_id {
+                continue;
+            }
             if !recipients.contains(&subscription.plugin_id) {
                 continue;
             }
@@ -190,11 +193,7 @@ pub fn resolve_targets(
 
 fn parse_target_pattern(pattern: &str, sender_source: &SourceId) -> anyhow::Result<TargetPattern> {
     if pattern.is_empty() {
-        return Err(CogxError::new(
-            ErrorCode::InvalidArgument,
-            "emit target must not be empty",
-        )
-        .into());
+        return Err(CogxError::invalid_argument("emit target must not be empty").into());
     }
     if pattern == "*" {
         return Ok(TargetPattern {
@@ -207,27 +206,24 @@ fn parse_target_pattern(pattern: &str, sender_source: &SourceId) -> anyhow::Resu
     let mut name = pattern.to_string();
     if let Some((source_part, name_part)) = pattern.split_once('.') {
         if source_part.is_empty() || name_part.is_empty() || name_part.contains('.') {
-            return Err(CogxError::new(
-                ErrorCode::InvalidArgument,
-                format!("invalid emit target pattern: {pattern}"),
-            )
+            return Err(CogxError::invalid_argument(format!(
+                "invalid emit target pattern: {pattern}"
+            ))
             .into());
         }
         if !is_valid_source_pattern(source_part) {
-            return Err(CogxError::new(
-                ErrorCode::InvalidArgument,
-                format!("invalid emit target source: {pattern}"),
-            )
+            return Err(CogxError::invalid_argument(format!(
+                "invalid emit target source: {pattern}"
+            ))
             .into());
         }
         source = source_part.to_string();
         name = name_part.to_string();
     }
     if !is_valid_name_pattern(&name) {
-        return Err(CogxError::new(
-            ErrorCode::InvalidArgument,
-            format!("invalid emit target pattern: {pattern}"),
-        )
+        return Err(CogxError::invalid_argument(format!(
+            "invalid emit target pattern: {pattern}"
+        ))
         .into());
     }
     Ok(TargetPattern {
@@ -271,33 +267,9 @@ fn is_valid_name_pattern(value: &str) -> bool {
         return true;
     }
     if let Some(prefix) = value.strip_suffix('*') {
-        if prefix.is_empty() {
-            return false;
-        }
         return is_valid_label(prefix);
     }
-    crate::contract::PluginName::parse(value).is_ok()
-}
-
-fn is_valid_label(value: &str) -> bool {
-    if value.is_empty() {
-        return false;
-    }
-    let bytes = value.as_bytes();
-    let first = bytes[0];
-    let last = bytes[bytes.len() - 1];
-    let first_ok = first.is_ascii_lowercase() || first.is_ascii_digit();
-    let last_ok = last.is_ascii_lowercase() || last.is_ascii_digit();
-    if !first_ok || !last_ok {
-        return false;
-    }
-    for byte in bytes {
-        let allowed = byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-';
-        if !allowed {
-            return false;
-        }
-    }
-    true
+    is_valid_label(value)
 }
 
 #[cfg(test)]
@@ -336,11 +308,24 @@ mod tests {
         )?;
         assert_eq!(bus.subscription_count(), 1);
 
-        let matched = bus.subscribed_connections(&event("ping")?, std::slice::from_ref(&plugin_id));
+        let matched = bus.subscribed_connections(
+            &event("ping")?,
+            &workspace_id,
+            std::slice::from_ref(&plugin_id),
+        );
         assert_eq!(matched, vec![connection]);
         let other = parse_plugin_id("local.beta")?;
         assert!(bus
-            .subscribed_connections(&event("ping")?, &[other])
+            .subscribed_connections(&event("ping")?, &workspace_id, &[other])
+            .is_empty());
+        // 同插件标识在另一个工作区不能匹配到当前工作区的订阅
+        let other_workspace = WorkspaceId::parse("w-01")?;
+        assert!(bus
+            .subscribed_connections(
+                &event("ping")?,
+                &other_workspace,
+                std::slice::from_ref(&plugin_id),
+            )
             .is_empty());
 
         // 解绑幂等
@@ -351,14 +336,50 @@ mod tests {
         // 连接断开时清理名下所有订阅
         bus.subscribe(
             connection,
-            workspace_id,
-            plugin_id,
+            workspace_id.clone(),
+            plugin_id.clone(),
             2,
             2,
             vec![event("ping")?],
         )?;
         assert_eq!(bus.remove_connection(connection), 1);
         assert_eq!(bus.subscription_count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn subscriptions_are_isolated_by_workspace() -> anyhow::Result<()> {
+        let mut bus = EventBus::new();
+        let workspace_a = WorkspaceId::parse("w-00")?;
+        let workspace_b = WorkspaceId::parse("w-01")?;
+        let plugin_id = parse_plugin_id("local.alpha")?;
+        let connection_a = PageConnectionId(1);
+        let connection_b = PageConnectionId(2);
+
+        bus.subscribe(
+            connection_a,
+            workspace_a.clone(),
+            plugin_id.clone(),
+            1,
+            1,
+            vec![event("ping")?],
+        )?;
+        bus.subscribe(
+            connection_b,
+            workspace_b.clone(),
+            plugin_id.clone(),
+            1,
+            1,
+            vec![event("ping")?],
+        )?;
+
+        let ping = event("ping")?;
+        let matched_a =
+            bus.subscribed_connections(&ping, &workspace_a, std::slice::from_ref(&plugin_id));
+        let matched_b =
+            bus.subscribed_connections(&ping, &workspace_b, std::slice::from_ref(&plugin_id));
+        assert_eq!(matched_a, vec![connection_a]);
+        assert_eq!(matched_b, vec![connection_b]);
         Ok(())
     }
 
