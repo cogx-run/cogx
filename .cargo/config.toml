@@ -1,0 +1,4 @@
+[env]
+# ts-rs 生成物统一输出到前端共享目录，相对本配置所在的工作区根。
+TS_RS_EXPORT_DIR = { value = "frontend/shared/types", relative = true }
+TS_RS_LARGE_INT = "number"

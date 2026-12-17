@@ -104,3 +104,5 @@ bun run typegen
 ```
 
 契约类型的唯一真相在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `views` 与 `cogx-api` 共用，禁止手改。
+
+相关函数 方法 要保留 注释。

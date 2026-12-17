@@ -1,20 +1,30 @@
 use thiserror::Error;
 
-/// 标准错误枚举，跨 crate 统一语义。
+use crate::contract::ErrorCode;
+
+/// 标准错误结构，跨 crate 统一语义。
 #[derive(Debug, Error)]
-pub enum CogxError {
-    #[error("permission denied: {0}")]
-    PermissionDenied(String),
+#[error("{message}")]
+pub struct CogxError {
+    pub code: ErrorCode,
+    pub message: String,
+}
 
-    #[error("not found: {0}")]
-    NotFound(String),
+impl CogxError {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
 
-    #[error("not supported: {0}")]
-    NotSupported(String),
+    pub fn code(&self) -> ErrorCode {
+        self.code
+    }
+}
 
-    #[error("invalid input: {0}")]
-    InvalidInput(String),
-
-    #[error("io error: {0}")]
-    Io(#[from] std::io::Error),
+impl From<std::io::Error> for CogxError {
+    fn from(error: std::io::Error) -> Self {
+        Self::new(ErrorCode::Internal, error.to_string())
+    }
 }

@@ -18,6 +18,8 @@ fastrand.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+getrandom.workspace = true
+ts-rs.workspace = true
 
 [lints]
 workspace = true
