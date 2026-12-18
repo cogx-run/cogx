@@ -19,17 +19,22 @@ use axum::middleware;
 use axum::routing::get;
 use axum::Router;
 use cogx_core::bus::EventBus;
+use cogx_core::contract::encode_frame;
 use cogx_core::contract::EventName;
+use cogx_core::contract::FrameKind;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
+use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PushFrame;
+use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin::scan_plugins;
 use cogx_core::plugin_domain;
+use cogx_core::storage::StorageService;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
 use cogx_core::CogxError;
@@ -52,7 +57,8 @@ pub const READY_TIMEOUT_SECS: u64 = 5;
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub workspace_id: WorkspaceId,
-    pub plugins_root: PathBuf,
+    /// 工作区根目录；插件目录与数据目录都由它派生的 `.cogx/` 路径定位。
+    pub workspace_root: PathBuf,
     pub host_root: PathBuf,
     pub inject_script_path: PathBuf,
     pub log_root: PathBuf,
@@ -108,6 +114,9 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         plugin_metas: RwLock::new(HashMap::new()),
         fault_sender: Mutex::new(Some(fault_sender)),
         plugin_dirs: RwLock::new(HashMap::new()),
+        storage: StorageService::new(
+            config.workspace_root.join(".cogx").join("storage"),
+        ),
         host_root: config.host_root.clone(),
         inject_script,
         logger: JsonlLogger::new(config.log_root.clone()),
@@ -115,7 +124,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     });
 
     // 窗口层接入前：临时按扫描结果登记实例。
-    let scanned = scan_plugins(&config.plugins_root)?;
+    let plugins_root = config.workspace_root.join(".cogx").join("plugins");
+    let scanned = scan_plugins(&plugins_root)?;
     let window_label = format!("workspace-{}", config.workspace_id.as_str());
     let mut plugin_urls: Vec<String> = Vec::new();
     for plugin in scanned {
@@ -125,6 +135,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             PluginMode::Dock,
             window_label.clone(),
         )?;
+        let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
+        state.storage.initialize_usage(&plugin_id)?;
         {
             let mut dirs = match state.plugin_dirs.write() {
                 Ok(guard) => guard,
@@ -275,10 +287,13 @@ fn spawn_heartbeat(
                     sender: None,
                     data: json!({ "seq": seq }),
                 };
-                let Ok(text) = serde_json::to_string(&frame) else {
+                let Ok(header) = serde_json::to_string(&frame) else {
                     continue;
                 };
-                state.send_text(connection, text);
+                let Ok(bytes) = encode_frame(FrameKind::Push, &header, &[]) else {
+                    continue;
+                };
+                state.send_frame(connection, bytes);
             }
             let faults = {
                 let mut tracker = match state.liveness.lock() {
@@ -331,7 +346,7 @@ mod tests {
         let root = create_temp_root("server-missing-inject")?;
         let config = ServerConfig {
             workspace_id: WorkspaceId::parse("w-00")?,
-            plugins_root: root.join("plugins"),
+            workspace_root: root.join("workspace"),
             host_root: root.join("host"),
             inject_script_path: root.join("missing.js"),
             log_root: root.join("logs"),
@@ -355,11 +370,13 @@ mod tests {
         let root = create_temp_root("server-bad-plugins-root")?;
         let inject_path = root.join("inject.js");
         std::fs::write(&inject_path, "console.info('inject');")?;
-        let plugins_file = root.join("plugins");
-        std::fs::write(&plugins_file, "not a directory")?;
+        let workspace = root.join("workspace");
+        let cogx_dir = workspace.join(".cogx");
+        std::fs::create_dir_all(&cogx_dir)?;
+        std::fs::write(cogx_dir.join("plugins"), "not a directory")?;
         let config = ServerConfig {
             workspace_id: WorkspaceId::parse("w-00")?,
-            plugins_root: plugins_file,
+            workspace_root: workspace,
             host_root: root.join("host"),
             inject_script_path: inject_path,
             log_root: root.join("logs"),

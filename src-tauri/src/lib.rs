@@ -68,7 +68,6 @@ fn batch1_config() -> anyhow::Result<ServerConfig> {
             .context("failed to read current directory")?
             .join(".cogx-dev"),
     };
-    let plugins_root = workspace_root.join(".cogx").join("plugins");
     let workspace_id = WorkspaceId::parse("w-00")?;
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let host_root = manifest_dir
@@ -85,7 +84,7 @@ fn batch1_config() -> anyhow::Result<ServerConfig> {
     let log_root = global_log_root();
     Ok(ServerConfig {
         workspace_id,
-        plugins_root,
+        workspace_root,
         host_root,
         inject_script_path,
         log_root,

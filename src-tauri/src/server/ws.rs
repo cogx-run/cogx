@@ -10,6 +10,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::Extension;
 use cogx_core::contract::PageConnectionId;
+use cogx_core::contract::FRAME_MESSAGE_MAX_BYTES;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
 use tokio::sync::mpsc::unbounded_channel;
@@ -23,12 +24,9 @@ use crate::state::ServerState;
 /// 协议层 ping 间隔；一个周期没回 pong 就关闭连接。
 const PING_INTERVAL_SECS: u64 = 15;
 
-/// 单条 WS 消息/帧大小上限：覆盖 emit 的 1 MB 数据与信封开销，避免超大帧内存峰值。
-const MAX_WS_MESSAGE_BYTES: usize = 2 * 1024 * 1024;
-
 /// `/__cogxapi/ws` 入口：仅宿主域允许升级为 WebSocket。
 ///
-/// 本模块只负责传输层：升级、收发帧、连接生命周期与关闭清理；身份与业务分派交给 dispatch。
+/// 本模块只负责传输层：升级、收发二进制帧、连接生命周期与关闭清理；帧格式与业务分派交给 dispatch。
 pub async fn handler(
     State(state): State<Arc<ServerState>>,
     Extension(route): Extension<HostRoute>,
@@ -36,8 +34,8 @@ pub async fn handler(
 ) -> Response {
     match route {
         HostRoute::Host => ws
-            .max_message_size(MAX_WS_MESSAGE_BYTES)
-            .max_frame_size(MAX_WS_MESSAGE_BYTES)
+            .max_message_size(FRAME_MESSAGE_MAX_BYTES)
+            .max_frame_size(FRAME_MESSAGE_MAX_BYTES)
             .on_upgrade(move |socket| handle_socket(state, socket)),
         HostRoute::Plugin { .. } => {
             let mut response = Response::new(Body::empty());
@@ -47,10 +45,10 @@ pub async fn handler(
     }
 }
 
-// 单条页面连接的生命周期：注册连接、并发接收文本帧、发送响应/推送与协议层心跳。
+// 单条页面连接的生命周期：注册连接、并发接收二进制帧、发送响应/推送与协议层心跳。
 async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
     let connection_id = state.next_connection_id();
-    let (tx, mut rx) = unbounded_channel::<String>();
+    let (tx, mut rx) = unbounded_channel::<Vec<u8>>();
     {
         let mut connections = match state.connections.lock() {
             Ok(guard) => guard,
@@ -69,8 +67,8 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
         tokio::select! {
             outgoing = rx.recv() => {
                 match outgoing {
-                    Some(text) => {
-                        if sender.send(Message::Text(text.into())).await.is_err() {
+                    Some(bytes) => {
+                        if sender.send(Message::Binary(bytes.into())).await.is_err() {
                             break;
                         }
                     }
@@ -79,17 +77,31 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
             }
             incoming = receiver.next() => {
                 match incoming {
-                    Some(Ok(Message::Text(text))) => {
-                        let raw = text.as_str().to_string();
+                    Some(Ok(Message::Binary(bytes))) => {
+                        let raw = bytes.to_vec();
                         let task_state = state.clone();
                         let task_tx = tx.clone();
                         // 单条连接上的请求并发处理，慢调用不堵后面的快调用。
                         tokio::spawn(async move {
-                            dispatch::process_request(&task_state, connection_id, &task_tx, raw.as_str());
+                            dispatch::process_binary_message(
+                                &task_state,
+                                connection_id,
+                                &task_tx,
+                                raw,
+                            );
                         });
                     }
-                    Some(Ok(Message::Binary(_))) => {
-                        // 当前只处理文本帧。
+                    Some(Ok(Message::Text(_))) => {
+                        // 统一走二进制帧；文本帧属于协议违规，记录日志后关闭连接。
+                        state.logger.log_system(
+                            "error",
+                            None,
+                            None,
+                            "ws.frame",
+                            "INVALID_FRAME",
+                            Some("text frames are not supported"),
+                        );
+                        break;
                     }
                     Some(Ok(Message::Ping(_))) => {
                         // axum 底层自动回 pong。

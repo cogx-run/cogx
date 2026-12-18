@@ -20,6 +20,7 @@ use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::liveness::HeartbeatTracker;
 use cogx_core::plugin_domain;
+use cogx_core::storage::StorageService;
 use cogx_core::time::now_unix_ms;
 use cogx_core::RunningInstance;
 use cogx_core::Token;
@@ -28,10 +29,10 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::log::JsonlLogger;
 
-/// 一条页面连接的发送句柄：WS 任务从通道读出序列化后的帧并发送。
+/// 一条页面连接的发送句柄：WS 任务从通道读出已编码的二进制帧并发送。
 #[derive(Debug, Clone)]
 pub struct ConnectionHandle {
-    pub sender: UnboundedSender<String>,
+    pub sender: UnboundedSender<Vec<u8>>,
 }
 
 /// 本地登记实例的返回信息。
@@ -57,6 +58,8 @@ pub struct ServerState {
     /// 故障事件出口；窗口层监听后弹窗让用户选择关闭/重启。
     pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
     pub(crate) plugin_dirs: RwLock<HashMap<String, PathBuf>>,
+    /// 插件数据存储与内存配额计数。
+    pub(crate) storage: StorageService,
     pub(crate) host_root: PathBuf,
     pub(crate) inject_script: String,
     pub(crate) logger: JsonlLogger,
@@ -261,8 +264,8 @@ impl ServerState {
         }
     }
 
-    /// 向指定页面连接投递一条已序列化的帧。
-    pub fn send_text(&self, connection: PageConnectionId, text: String) -> bool {
+    /// 向指定页面连接投递一条已编码的二进制帧。
+    pub fn send_frame(&self, connection: PageConnectionId, bytes: Vec<u8>) -> bool {
         let sender = {
             let connections = match self.connections.lock() {
                 Ok(guard) => guard,
@@ -273,7 +276,7 @@ impl ServerState {
                 None => return false,
             }
         };
-        sender.send(text).is_ok()
+        sender.send(bytes).is_ok()
     }
 }
 
@@ -282,6 +285,7 @@ mod tests {
     use super::HeartbeatTracker;
     use super::JsonlLogger;
     use super::ServerState;
+    use super::StorageService;
     use cogx_core::bus::EventBus;
     use cogx_core::contract::PageConnectionId;
     use cogx_core::contract::PluginMode;
@@ -310,6 +314,7 @@ mod tests {
             plugin_metas: RwLock::new(HashMap::new()),
             fault_sender: Mutex::new(None),
             plugin_dirs: RwLock::new(HashMap::new()),
+            storage: StorageService::new(log_root.join("storage")),
             host_root: PathBuf::new(),
             inject_script: String::new(),
             logger: JsonlLogger::new(log_root),

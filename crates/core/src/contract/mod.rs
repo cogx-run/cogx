@@ -2,6 +2,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 pub mod fallback;
+pub mod frame;
 pub mod identifiers;
 pub mod instance;
 pub mod message;
@@ -13,6 +14,10 @@ pub use auth::{AuthRecord, WorkspaceGrants};
 pub use config::PluginConfig;
 pub use error::{ErrorCode, HostError, PluginError};
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
+pub use frame::{
+    encode_frame, parse_frame_layout, FrameKind, FrameLayout, FRAME_HEADER_MAX_BYTES,
+    FRAME_MESSAGE_MAX_BYTES, FRAME_PREFIX_LEN, FRAME_VERSION,
+};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use instance::{InstanceState, PageConnectionId};
 pub use message::{

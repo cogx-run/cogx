@@ -34,13 +34,13 @@ pub fn escape_json_for_html(json: &str) -> String {
 ///
 /// 不解析 DOM 结构，也不要求页面存在 `<head>` 或 `<body>`，任何 HTML 都一定注入；
 /// 唯一处理是跳过 UTF-8 BOM 与 `<!DOCTYPE ...>`，避免把 DOCTYPE 挤到后面进入怪癖模式。
-pub fn inject_html(html: &[u8], injection: &str) -> anyhow::Result<Vec<u8>> {
+pub fn inject_html(html: &[u8], injection: &str) -> Vec<u8> {
     let offset = find_insertion_offset(html);
     let mut output = Vec::with_capacity(html.len() + injection.len());
     output.extend_from_slice(&html[..offset]);
     output.extend_from_slice(injection.as_bytes());
     output.extend_from_slice(&html[offset..]);
-    Ok(output)
+    output
 }
 
 fn find_insertion_offset(html: &[u8]) -> usize {
@@ -76,7 +76,7 @@ mod tests {
     fn injects_at_document_start_before_any_content() -> anyhow::Result<()> {
         let html = b"<!DOCTYPE html><html><head><title>pet</title></head><body>hi</body></html>";
         let injection = build_plugin_injection("{\"token\":\"abc\"}");
-        let output = inject_html(html, &injection)?;
+        let output = inject_html(html, &injection);
         let text = String::from_utf8(output)?;
         let doctype_end = text.find("<!DOCTYPE html>").unwrap_or(usize::MAX) + 15;
         let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
@@ -94,7 +94,7 @@ mod tests {
     fn injects_for_fragments_without_head_or_body() -> anyhow::Result<()> {
         let html = b"<div>hello</div>";
         let injection = build_plugin_injection("{\"token\":\"abc\"}");
-        let output = inject_html(html, &injection)?;
+        let output = inject_html(html, &injection);
         let text = String::from_utf8(output)?;
         let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
         let div_index = text.find("<div>").unwrap_or(usize::MAX);
@@ -107,7 +107,7 @@ mod tests {
         let mut html: Vec<u8> = vec![0xef, 0xbb, 0xbf];
         html.extend_from_slice(b"<!doctype html><html><body>hi</body></html>");
         let injection = build_host_injection("{\"role\":\"host\"}");
-        let output = inject_html(&html, &injection)?;
+        let output = inject_html(&html, &injection);
         assert!(output.starts_with(&[0xef, 0xbb, 0xbf]));
         let text = String::from_utf8(output[3..].to_vec())?;
         let doctype_end = text.find("<!doctype html>").unwrap_or(usize::MAX) + 15;
@@ -120,7 +120,7 @@ mod tests {
     fn script_text_containing_head_tag_is_not_mistaken_for_structure() -> anyhow::Result<()> {
         let html = b"<html><head><script>var text = \"</head>\";</script></head><body></body></html>";
         let injection = build_host_injection("{\"role\":\"host\"}");
-        let output = inject_html(html, &injection)?;
+        let output = inject_html(html, &injection);
         let text = String::from_utf8(output)?;
         let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
         assert!(bootstrap_index < text.find("var text").unwrap_or(usize::MAX));

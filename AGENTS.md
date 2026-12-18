@@ -5,10 +5,10 @@
 - rustc >= 1.100
 - Tauri >= v2.13
 - bun >= 1.4
-- Vue >= 3.5 (无 Router/Pinia)
+- Vue >= 3.5 (现有骨架保留，无 Router/Pinia)
 - TypeScript >= 6.0
 - Tailwind CSS >= 4.3
-- shadcn-vue >= 2.9
+- 当前阶段 UI 用原生 TS + HTML + Tailwind 裸排，不引入 shadcn-vue
 
 ## 核心哲学
 
@@ -68,6 +68,7 @@ cogx/
 - 全局状态由 `tauri::State` 托管，获取锁后必须在独立块作用域 `{ ... }` 内就地释放，严禁持锁 `.await`。
 - 跨窗口通信统一使用 `app_handle.emit()` 广播，或在创建窗口时通过 URL Query 传参。
 - 传输与业务分离：WebSocket / IPC 层只处理连接、收发与清理，帧解析后的消费端放在独立分发模块，业务函数不得依赖传输类型细节；新方法只扩展分发与业务模块。
+- WS 统一走二进制帧：6 字节前缀（版本 u8、类型 u8、头长度 u32 大端）+ UTF-8 JSON 头 + 可选原始载荷；文本帧拒收；原始载荷不做 base64/JSON/UTF-8 转换，JS 侧转换全部收口在 `window.cogx`。
 - 本地 HTTP 与 WebSocket 服务除非进程结束否则不得停止；请求错误必须转成响应返回调用方并记录日志。
 
 ## JS / TS 规范

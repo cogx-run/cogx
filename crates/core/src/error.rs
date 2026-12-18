@@ -33,6 +33,11 @@ impl CogxError {
         Self::new(ErrorCode::Internal, message)
     }
 
+    /// 单次体积或配额超限。
+    pub fn too_large(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::TooLarge, message)
+    }
+
     pub fn code(&self) -> ErrorCode {
         self.code
     }

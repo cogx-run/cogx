@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { CogxApiError } from "@src/api/error";
-import { createWsTransport } from "@src/transport/ws";
-import { computeReconnectDelay } from "@src/transport/ws";
+import {
+  FRAME_KIND_PUSH,
+  FRAME_KIND_REQUEST,
+  FRAME_KIND_RESPONSE,
+  decodeBinaryFrame,
+  encodeBinaryFrame,
+} from "@src/transport/binary-frame";
+import { computeReconnectDelay, createWsTransport } from "@src/transport/ws";
 
 type Listener = (event: { data?: unknown }) => void;
 
@@ -16,7 +23,8 @@ class FakeWebSocket {
 
   readonly url: string;
   readyState = FakeWebSocket.CONNECTING;
-  sent: string[] = [];
+  binaryType = "blob";
+  sent: ArrayBuffer[] = [];
   failSend = false;
   private listeners: Map<string, Listener[]> = new Map();
 
@@ -34,7 +42,7 @@ class FakeWebSocket {
     this.listeners.set(type, [listener]);
   }
 
-  send(data: string): void {
+  send(data: ArrayBuffer): void {
     if (this.failSend) {
       throw new Error("send failed");
     }
@@ -106,6 +114,33 @@ async function expectApiError(promise: Promise<unknown>, code: string): Promise<
   expect((caught as CogxApiError).code).toBe(code);
 }
 
+function decodeSent(
+  socket: FakeWebSocket,
+  index: number,
+): { kind: number; header: Record<string, unknown>; payload: ArrayBuffer } {
+  const buffer = socket.sent[index];
+  if (!buffer) {
+    throw new Error(`missing sent frame ${index}`);
+  }
+  const decoded = decodeBinaryFrame(buffer);
+  if (decoded === null) {
+    throw new Error("sent frame is not a valid binary frame");
+  }
+  return {
+    kind: decoded.kind,
+    header: JSON.parse(decoded.headerText) as Record<string, unknown>,
+    payload: decoded.payload,
+  };
+}
+
+function emitResponse(socket: FakeWebSocket, frame: unknown, payload?: ArrayBuffer): void {
+  socket.emitMessage(encodeBinaryFrame(FRAME_KIND_RESPONSE, JSON.stringify(frame), payload));
+}
+
+function emitPush(socket: FakeWebSocket, frame: unknown): void {
+  socket.emitMessage(encodeBinaryFrame(FRAME_KIND_PUSH, JSON.stringify(frame)));
+}
+
 describe("computeReconnectDelay", () => {
   test("200ms 起步翻倍并叠加 ±20% 抖动", () => {
     expect(computeReconnectDelay(0, 0)).toBe(160);
@@ -138,7 +173,7 @@ describe("createWsTransport", () => {
     restoreWebSocket();
   });
 
-  test("连接打开前后的请求都能发送并匹配响应 id", async () => {
+  test("连接打开前后的请求走二进制帧并匹配响应 id", async () => {
     const transport = createWsTransport({
       token: "token-1",
       ws_url: "ws://cogx.localhost:1/__cogxapi/ws",
@@ -146,6 +181,7 @@ describe("createWsTransport", () => {
     transport.start();
     const socket = FakeWebSocket.latest();
     expect(socket.url).toBe("ws://cogx.localhost:1/__cogxapi/ws");
+    expect(socket.binaryType).toBe("arraybuffer");
     let opened = 0;
     transport.addOnOpen(() => {
       opened += 1;
@@ -155,16 +191,56 @@ describe("createWsTransport", () => {
     await flushMicrotasks();
     expect(opened).toBe(1);
     expect(socket.sent).toHaveLength(1);
-    const sent = JSON.parse(socket.sent[0]) as Record<string, unknown>;
-    expect(sent).toEqual({ id: 1, token: "token-1", method: "internal.ready", params: {} });
+    const sent = decodeSent(socket, 0);
+    expect(sent.kind).toBe(FRAME_KIND_REQUEST);
+    expect(sent.header).toEqual({
+      id: 1,
+      token: "token-1",
+      method: "internal.ready",
+      params: {},
+    });
     // 未知 id 响应被忽略
-    socket.emitMessage(JSON.stringify({ id: 99, ok: true, result: {} }));
-    socket.emitMessage(JSON.stringify({ id: 1, ok: true, result: { ok: true } }));
+    emitResponse(socket, { id: 99, ok: true, result: {} });
+    emitResponse(socket, { id: 1, ok: true, result: { ok: true } });
     expect(await pending).toEqual({ ok: true });
     const second = transport.request("events.off", { id: 2 });
     expect(socket.sent).toHaveLength(2);
-    socket.emitMessage(JSON.stringify({ id: 2, ok: true, result: { ok: true } }));
+    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
     expect(await second).toEqual({ ok: true });
+    transport.dispose();
+  });
+
+  test("二进制请求载荷与带载荷响应原样透传", async () => {
+    const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
+    transport.start();
+    const socket = FakeWebSocket.latest();
+    socket.emitOpen();
+    const payload = new Uint8Array([1, 2, 3, 255]).buffer;
+    const write = transport.requestBinary(
+      "storage.write",
+      { path: "saves/slot1", content_type: "binary" },
+      payload,
+    );
+    const sent = decodeSent(socket, 0);
+    expect(sent.kind).toBe(FRAME_KIND_REQUEST);
+    expect(sent.header.method).toBe("storage.write");
+    expect(sent.header.params).toEqual({ path: "saves/slot1", content_type: "binary" });
+    expect(Array.from(new Uint8Array(sent.payload))).toEqual([1, 2, 3, 255]);
+    emitResponse(socket, { id: 1, ok: true, result: { ok: true } });
+    expect(await write).toEqual({ ok: true });
+
+    const read = transport.requestWithPayload("storage.read", {
+      path: "saves/slot1",
+      response_type: "binary",
+    });
+    emitResponse(
+      socket,
+      { id: 2, ok: true, result: { byte_length: 2 } },
+      new Uint8Array([7, 8]).buffer,
+    );
+    const outcome = await read;
+    expect(outcome.result).toEqual({ byte_length: 2 });
+    expect(Array.from(new Uint8Array(outcome.payload ?? new ArrayBuffer(0)))).toEqual([7, 8]);
     transport.dispose();
   });
 
@@ -174,27 +250,23 @@ describe("createWsTransport", () => {
     const socket = FakeWebSocket.latest();
     socket.emitOpen();
     const pluginError = transport.request("events.emit", { event: "x" });
-    socket.emitMessage(
-      JSON.stringify({
-        id: 1,
-        ok: false,
-        error: { code: "PERMISSION_DENIED", message: "denied", action_url: "cogx://settings" },
-      }),
-    );
+    emitResponse(socket, {
+      id: 1,
+      ok: false,
+      error: { code: "PERMISSION_DENIED", message: "denied", action_url: "cogx://settings" },
+    });
     await expectApiError(pluginError, "PERMISSION_DENIED");
     const hostError = transport.request("events.emit", { event: "x" });
-    socket.emitMessage(
-      JSON.stringify({
-        id: 2,
-        ok: false,
-        error: { code: "NOT_SUPPORTED", message: "nope" },
-      }),
-    );
+    emitResponse(socket, {
+      id: 2,
+      ok: false,
+      error: { code: "NOT_SUPPORTED", message: "nope" },
+    });
     await expectApiError(hostError, "NOT_SUPPORTED");
     transport.dispose();
   });
 
-  test("推送帧交给推送处理器，非法帧被忽略", async () => {
+  test("推送帧交给推送处理器，非二进制与非法帧被忽略", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
     const socket = FakeWebSocket.latest();
@@ -209,11 +281,11 @@ describe("createWsTransport", () => {
       logged.push(args);
     };
     try {
-      socket.emitMessage(JSON.stringify({ event: "ping", sender: "local.beta", data: { n: 1 } }));
+      emitPush(socket, { event: "ping", sender: "local.beta", data: { n: 1 } });
       socket.emitMessage("{oops");
-      socket.emitMessage("null");
-      socket.emitMessage(JSON.stringify({ id: 1, ok: true }));
-      socket.emitMessage(JSON.stringify({ event: "ping" }));
+      socket.emitMessage(new ArrayBuffer(2));
+      emitResponse(socket, { id: 1, ok: true });
+      emitPush(socket, { event: "ping" });
     } finally {
       console.error = original;
     }
@@ -234,7 +306,7 @@ describe("createWsTransport", () => {
     expect(socket.sent).toHaveLength(0);
     const ok = transport.request("events.emit", { event: "y" });
     expect(socket.sent).toHaveLength(1);
-    socket.emitMessage(JSON.stringify({ id: 2, ok: true, result: { ok: true } }));
+    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
     expect(await ok).toEqual({ ok: true });
     transport.dispose();
   });
@@ -248,7 +320,7 @@ describe("createWsTransport", () => {
     await expectApiError(transport.request("events.emit", { event: "x" }), "DISCONNECTED");
     socket.failSend = false;
     const ok = transport.request("events.emit", { event: "y" });
-    socket.emitMessage(JSON.stringify({ id: 2, ok: true, result: { ok: true } }));
+    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
     expect(await ok).toEqual({ ok: true });
     transport.dispose();
   });
@@ -284,9 +356,9 @@ describe("createWsTransport", () => {
     const timedOut = transport.request("events.emit", { event: "x" });
     await expectApiError(timedOut, "TIMEOUT");
     // 超时后迟到响应被忽略，下一个请求 id 正常递增
-    socket.emitMessage(JSON.stringify({ id: 1, ok: true, result: { ok: true } }));
+    emitResponse(socket, { id: 1, ok: true, result: { ok: true } });
     const next = transport.request("events.emit", { event: "y" });
-    socket.emitMessage(JSON.stringify({ id: 2, ok: true, result: { ok: true } }));
+    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
     expect(await next).toEqual({ ok: true });
     transport.dispose();
   });
@@ -305,8 +377,8 @@ describe("createWsTransport", () => {
     second.emitOpen();
     const pending = transport.request("events.emit", { event: "x" });
     first.emitClose();
-    first.emitMessage(JSON.stringify({ id: 1, ok: true, result: { stale: true } }));
-    second.emitMessage(JSON.stringify({ id: 1, ok: true, result: { ok: true } }));
+    emitResponse(first, { id: 1, ok: true, result: { stale: true } });
+    emitResponse(second, { id: 1, ok: true, result: { ok: true } });
     expect(await pending).toEqual({ ok: true });
     transport.dispose();
   });

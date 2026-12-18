@@ -20,6 +20,12 @@ function createFakeTransport(): { transport: WsTransport; sent: SentRequest[] } 
       sent.push({ method, params });
       return Promise.resolve({ ok: true } as unknown as T);
     },
+    async requestWithPayload<T = JsonValue>() {
+      return { result: { ok: true } as unknown as T, payload: null };
+    },
+    async requestBinary<T = JsonValue>() {
+      return { ok: true } as unknown as T;
+    },
     addOnOpen() {},
     setPushHandler() {},
   };
@@ -108,6 +114,12 @@ describe("插件侧内部监听器", () => {
       start() {},
       dispose() {},
       request() {
+        return Promise.reject(createApiError("DISCONNECTED", "lost", null));
+      },
+      requestWithPayload() {
+        return Promise.reject(createApiError("DISCONNECTED", "lost", null));
+      },
+      requestBinary() {
         return Promise.reject(createApiError("DISCONNECTED", "lost", null));
       },
       addOnOpen() {},

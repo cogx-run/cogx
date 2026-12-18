@@ -13,9 +13,6 @@ use tower_http::services::ServeDir;
 
 use crate::log::JsonlLogger;
 
-/// `cogx.fetch` 本地读取使用的内部标记：带此标记的请求跳过 HTML 注入。
-pub const RAW_FETCH_HEADER: &str = "x-cogx-raw";
-
 /// 解码并校验请求路径，返回资源根内的相对路径；不合法返回 None。
 ///
 /// 规则：拒绝 `..`、`.`、空段、反斜杠、NUL 与保留段 `__cogxapi`；
@@ -67,13 +64,12 @@ pub fn status_response(status: StatusCode) -> Response {
     response
 }
 
-/// 处理静态响应：附 CSP；HTML 导航在文档开头注入，原始读取与静态资源原样透传。
+/// 处理静态响应：附 CSP；HTML 导航统一在文档开头注入，静态资源原样透传。
 pub async fn finalize_response(
     response: Response,
     logger: &JsonlLogger,
     policy: &str,
-    injection: Option<&str>,
-    raw_fetch: bool,
+    injection: &str,
     head_only: bool,
 ) -> Response {
     let (mut parts, body) = response.into_parts();
@@ -84,17 +80,10 @@ pub async fn finalize_response(
     };
     let is_html = content_type.starts_with("text/html");
     if let Ok(value) = axum::http::HeaderValue::from_str(policy) {
-        parts
-            .headers
-            .insert("content-security-policy", value);
+        parts.headers.insert("content-security-policy", value);
     }
-    let should_inject = is_html
-        && !raw_fetch
-        && !head_only
-        && parts.status == StatusCode::OK
-        && injection.is_some();
+    let should_inject = is_html && !head_only && parts.status == StatusCode::OK;
     if should_inject {
-        let injection_html = injection.unwrap_or_default();
         let bytes = match axum::body::to_bytes(body, MAX_HTML_BYTES).await {
             Ok(value) => value,
             Err(error) => {
@@ -110,21 +99,7 @@ pub async fn finalize_response(
                 return status_response(StatusCode::INTERNAL_SERVER_ERROR);
             }
         };
-        let rewritten = match super::inject::inject_html(&bytes, injection_html) {
-            Ok(value) => value,
-            Err(error) => {
-                let message = error.to_string();
-                logger.log_system(
-                    "error",
-                    None,
-                    None,
-                    "http.inject",
-                    "INTERNAL",
-                    Some(message.as_str()),
-                );
-                return status_response(StatusCode::INTERNAL_SERVER_ERROR);
-            }
-        };
+        let rewritten = super::inject::inject_html(&bytes, injection);
         // 注入后原长度与校验头失效，统一改成不缓存。
         parts.headers.remove(CONTENT_LENGTH);
         parts.headers.remove(axum::http::header::ETAG);
@@ -140,7 +115,7 @@ pub async fn finalize_response(
         );
         return Response::from_parts(parts, Body::from(rewritten));
     }
-    if is_html && !raw_fetch {
+    if is_html {
         parts.headers.insert(
             axum::http::header::CACHE_CONTROL,
             axum::http::HeaderValue::from_static("no-store"),

@@ -4,6 +4,7 @@
 import type { PushFrame } from "@shared/types/PushFrame";
 import { createEventsApi } from "@src/api/events";
 import type { EventsApi } from "@src/api/events";
+import { createStorageApi } from "@src/api/storage";
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createInternalRuntime } from "@src/internal";
@@ -56,12 +57,14 @@ function boot(): void {
   });
   const events = createEventsApi(transport);
   eventsApi = events;
+  const storage = createStorageApi(transport);
 
   const instance = Object.freeze(toCogxInstance(bootstrap));
   const meta = Object.freeze(toCogxMeta(bootstrap));
   const cogx = Object.freeze({
     instance,
     meta,
+    storage,
     on: events.on,
     off: events.off,
     emit: events.emit,

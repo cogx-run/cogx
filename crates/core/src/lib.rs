@@ -5,6 +5,7 @@ pub mod file;
 pub mod identity;
 pub mod liveness;
 pub mod plugin;
+pub mod storage;
 pub mod time;
 pub mod workspace;
 
@@ -27,6 +28,10 @@ pub use identity::{
 };
 pub use liveness::HeartbeatTracker;
 pub use plugin::meta::parse_index_meta;
+pub use storage::{
+    StorageEntry, StorageService, StorageUsage, DEFAULT_STORAGE_QUOTA_BYTES,
+    MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES,
+};
 pub use workspace::{
     ensure_workspace_layout, WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry,
 };

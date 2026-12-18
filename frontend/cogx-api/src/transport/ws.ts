@@ -6,8 +6,12 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { apiErrorFromPayload } from "@src/api/error";
 import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
+import {
+  FRAME_KIND_REQUEST,
+  decodeBinaryFrame,
+  encodeBinaryFrame,
+} from "@src/transport/binary-frame";
 import { decodeIncomingFrame } from "@src/transport/codec";
-import { encodeRequestFrame } from "@src/transport/codec";
 
 const CONNECT_TIMEOUT_MS = 2000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
@@ -24,12 +28,21 @@ export interface WsTransport {
   start(): void;
   dispose(): void;
   request<T = JsonValue>(method: string, params: JsonValue): Promise<T>;
+  requestWithPayload<T = JsonValue>(
+    method: string,
+    params: JsonValue,
+  ): Promise<{ result: T; payload: ArrayBuffer | null }>;
+  requestBinary<T = JsonValue>(
+    method: string,
+    params: JsonValue,
+    payload: ArrayBuffer,
+  ): Promise<T>;
   addOnOpen(callback: () => void): void;
   setPushHandler(handler: (frame: PushFrame) => void): void;
 }
 
 interface PendingRequest {
-  resolve: (value: JsonValue) => void;
+  resolve: (value: JsonValue, payload: ArrayBuffer | null) => void;
   reject: (reason: CogxApiError) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -109,12 +122,18 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
   }
 
   function handleMessage(raw: unknown): void {
-    if (typeof raw !== "string") {
+    if (!(raw instanceof ArrayBuffer)) {
+      console.error("[cogx] dropped non-binary frame from host");
       return;
     }
-    const frame = decodeIncomingFrame(raw);
+    const decoded = decodeBinaryFrame(raw);
+    if (decoded === null) {
+      console.error("[cogx] dropped malformed binary frame from host");
+      return;
+    }
+    const frame = decodeIncomingFrame(decoded.headerText);
     if (frame === null) {
-      console.error("[cogx] dropped malformed frame from host");
+      console.error("[cogx] dropped malformed frame header from host");
       return;
     }
     if ("event" in frame) {
@@ -130,7 +149,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     pending.delete(frame.id);
     clearTimeout(entry.timer);
     if ("result" in frame) {
-      entry.resolve(frame.result);
+      entry.resolve(frame.result, decoded.payload);
       return;
     }
     entry.reject(apiErrorFromPayload(frame.error));
@@ -149,6 +168,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
       return;
     }
     socket = nextSocket;
+    nextSocket.binaryType = "arraybuffer";
     nextSocket.addEventListener("open", () => {
       if (socket !== nextSocket) {
         return;
@@ -202,29 +222,33 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     });
   }
 
-  async function request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
+  async function sendRequest(
+    method: string,
+    params: JsonValue,
+    binaryPayload?: ArrayBuffer,
+  ): Promise<{ result: JsonValue; payload: ArrayBuffer | null }> {
     const id = nextRequestId;
     nextRequestId += 1;
     if (!isOpen()) {
       await waitForOpen();
     }
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<{ result: JsonValue; payload: ArrayBuffer | null }>((resolve, reject) => {
       const current = socket;
       if (current === null || current.readyState !== WebSocket.OPEN) {
         reject(createApiError("DISCONNECTED", "not connected to host", null));
         return;
       }
       const frame: RequestFrame = { id, token, method, params };
-      let payload: string;
+      let encoded: ArrayBuffer;
       try {
-        payload = encodeRequestFrame(frame);
+        encoded = encodeBinaryFrame(FRAME_KIND_REQUEST, JSON.stringify(frame), binaryPayload);
       } catch {
         reject(createApiError("INVALID_ARGUMENT", "request frame is not serializable", null));
         return;
       }
       const pendingRequest: PendingRequest = {
-        resolve: (value: JsonValue) => {
-          resolve(value as T);
+        resolve: (value: JsonValue, payload: ArrayBuffer | null) => {
+          resolve({ result: value, payload });
         },
         reject: (reason: CogxApiError) => {
           reject(reason);
@@ -240,13 +264,35 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
       };
       pending.set(id, pendingRequest);
       try {
-        current.send(payload);
+        current.send(encoded);
       } catch {
         clearTimeout(pendingRequest.timer);
         pending.delete(id);
         reject(createApiError("DISCONNECTED", "failed to send request", null));
       }
     });
+  }
+
+  async function request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
+    const outcome = await sendRequest(method, params);
+    return outcome.result as T;
+  }
+
+  async function requestWithPayload<T = JsonValue>(
+    method: string,
+    params: JsonValue,
+  ): Promise<{ result: T; payload: ArrayBuffer | null }> {
+    const outcome = await sendRequest(method, params);
+    return { result: outcome.result as T, payload: outcome.payload };
+  }
+
+  async function requestBinary<T = JsonValue>(
+    method: string,
+    params: JsonValue,
+    payload: ArrayBuffer,
+  ): Promise<T> {
+    const outcome = await sendRequest(method, params, payload);
+    return outcome.result as T;
   }
 
   function addOnOpen(callback: () => void): void {
@@ -290,5 +336,13 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     rejectAllPending("transport disposed");
   }
 
-  return { start, dispose, request, addOnOpen, setPushHandler };
+  return {
+    start,
+    dispose,
+    request,
+    requestWithPayload,
+    requestBinary,
+    addOnOpen,
+    setPushHandler,
+  };
 }

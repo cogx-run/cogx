@@ -65,22 +65,13 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
         }
     };
     let injection = inject::build_host_injection(&bootstrap);
-    let raw_fetch = request.headers().contains_key(assets::RAW_FETCH_HEADER);
     let head_only = request.method() == axum::http::Method::HEAD;
     let mut request = request;
     if request.uri().path() == "/" {
         replace_path(&mut request, "/index.html");
     }
     let response = assets::serve_dir(&state.host_root, request).await;
-    assets::finalize_response(
-        response,
-        &state.logger,
-        &policy,
-        Some(&injection),
-        raw_fetch,
-        head_only,
-    )
-    .await
+    assets::finalize_response(response, &state.logger, &policy, &injection, head_only).await
 }
 
 // 插件域资源：先按 Host 确认实例与插件目录，再放行注入脚本或静态资源。
@@ -169,22 +160,13 @@ async fn handle_plugin(state: &Arc<ServerState>, domain: String, request: Reques
         }
     };
     let injection = inject::build_plugin_injection(&bootstrap);
-    let raw_fetch = request.headers().contains_key(assets::RAW_FETCH_HEADER);
     let head_only = method == axum::http::Method::HEAD;
     let mut request = request;
     if request.uri().path() == "/" {
         replace_path(&mut request, "/index.html");
     }
     let response = assets::serve_dir(&plugin_dir, request).await;
-    assets::finalize_response(
-        response,
-        &state.logger,
-        &policy,
-        Some(&injection),
-        raw_fetch,
-        head_only,
-    )
-    .await
+    assets::finalize_response(response, &state.logger, &policy, &injection, head_only).await
 }
 
 // 给响应补上对应域的内容安全策略头。

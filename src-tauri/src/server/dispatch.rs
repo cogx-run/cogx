@@ -4,8 +4,11 @@ use std::sync::Arc;
 
 use cogx_core::bus::resolve_targets;
 use cogx_core::bus::MAX_EMIT_DATA_BYTES;
+use cogx_core::contract::encode_frame;
+use cogx_core::contract::parse_frame_layout;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::EventName;
+use cogx_core::contract::FrameKind;
 use cogx_core::contract::HostError;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginError;
@@ -69,14 +72,76 @@ struct PongParams {
     visible: Option<bool>,
 }
 
-/// 处理一条已解析的请求帧：校验令牌、挂接连接并分派到插件方法表。
-pub(crate) fn process_request(
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoragePathParams {
+    path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StorageReadParams {
+    path: String,
+    #[serde(default)]
+    response_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StorageWriteParams {
+    path: String,
+    #[serde(default)]
+    content_type: Option<String>,
+    #[serde(default)]
+    content: Option<String>,
+}
+
+struct DispatchOutput {
+    result: Value,
+    payload: Option<Vec<u8>>,
+}
+
+impl DispatchOutput {
+    fn json(result: Value) -> Self {
+        Self {
+            result,
+            payload: None,
+        }
+    }
+}
+
+/// 处理一条二进制 WS 消息：解析帧前缀与 JSON 头，原始载荷原样交给业务层。
+pub(crate) fn process_binary_message(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
-    tx: &UnboundedSender<String>,
-    raw: &str,
+    tx: &UnboundedSender<Vec<u8>>,
+    bytes: Vec<u8>,
 ) {
-    let frame: RequestFrame = match serde_json::from_str(raw) {
+    let layout = match parse_frame_layout(&bytes) {
+        Ok(value) => value,
+        Err(error) => {
+            let message = error.to_string();
+            state.logger.log_system(
+                "error",
+                None,
+                None,
+                "ws.frame",
+                "INVALID_FRAME",
+                Some(message.as_str()),
+            );
+            return;
+        }
+    };
+    if layout.kind != FrameKind::Request {
+        state.logger.log_system(
+            "warn",
+            None,
+            None,
+            "ws.frame",
+            "INVALID_FRAME",
+            Some("inbound frame kind must be request"),
+        );
+        return;
+    }
+    let header = &bytes[layout.header_start..layout.header_end];
+    let frame: RequestFrame = match serde_json::from_slice(header) {
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
@@ -88,7 +153,7 @@ pub(crate) fn process_request(
                 "INVALID_ARGUMENT",
                 Some(message.as_str()),
             );
-            let id = serde_json::from_str::<Value>(raw)
+            let id = serde_json::from_slice::<Value>(header)
                 .ok()
                 .and_then(|value| value.get("id").and_then(Value::as_u64));
             if let Some(id) = id {
@@ -98,11 +163,24 @@ pub(crate) fn process_request(
                         id,
                         HostError::new(ErrorCode::InvalidArgument, message),
                     ),
+                    &[],
                 );
             }
             return;
         }
     };
+    let payload = &bytes[layout.payload_start..];
+    process_request(state, connection_id, tx, frame, payload);
+}
+
+// 处理一条已解析的请求头：校验令牌、挂接连接并分派到插件方法表。
+fn process_request(
+    state: &Arc<ServerState>,
+    connection_id: PageConnectionId,
+    tx: &UnboundedSender<Vec<u8>>,
+    frame: RequestFrame,
+    payload: &[u8],
+) {
     // 第一道与第二道门：Host 已由中间件校验，这里查令牌表识别身份。
     let identity = match state.authenticate(&frame.token) {
         Some(value) => value,
@@ -121,6 +199,7 @@ pub(crate) fn process_request(
                     frame.id,
                     HostError::new(ErrorCode::PermissionDenied, "missing or invalid token"),
                 ),
+                &[],
             );
             return;
         }
@@ -143,6 +222,7 @@ pub(crate) fn process_request(
                 frame.id,
                 HostError::new(ErrorCode::NotSupported, message),
             ),
+            &[],
         );
         return;
     }
@@ -153,6 +233,7 @@ pub(crate) fn process_request(
                 frame.id,
                 HostError::new(ErrorCode::Internal, "token identity is incomplete"),
             ),
+            &[],
         );
         return;
     };
@@ -170,13 +251,19 @@ pub(crate) fn process_request(
         method,
         params,
     } = frame;
-    let result = dispatch_plugin(state, connection_id, &identity, method.as_str(), params);
+    let result = dispatch_plugin(state, connection_id, &identity, method.as_str(), params, payload);
     match result {
-        Ok(value) => send_response(tx, ResponseFrame::ok(id, value)),
+        Ok(output) => {
+            send_response(
+                tx,
+                ResponseFrame::ok(id, output.result),
+                output.payload.as_deref().unwrap_or(&[]),
+            );
+        }
         Err(error) => {
             let plugin_error = plugin_error_from(error);
             log_api_error(state, &identity, method.as_str(), &plugin_error);
-            send_response(tx, ResponseFrame::plugin_error(id, plugin_error));
+            send_response(tx, ResponseFrame::plugin_error(id, plugin_error), &[]);
         }
     }
 }
@@ -207,14 +294,15 @@ fn log_api_error(
     );
 }
 
-// 插件方法表：按 method 名分派内部握手、心跳与事件相关处理。
+// 插件方法表：按 method 名分派内部握手、心跳、事件与 storage 处理。
 fn dispatch_plugin(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
     identity: &TokenIdentity,
     method: &str,
     params: Value,
-) -> anyhow::Result<Value> {
+    payload: &[u8],
+) -> anyhow::Result<DispatchOutput> {
     let workspace_id = match &identity.workspace_id {
         Some(value) => value.clone(),
         None => {
@@ -233,33 +321,190 @@ fn dispatch_plugin(
             return Err(CogxError::invalid_argument("plugin token missing domain").into());
         }
     };
+    if !payload.is_empty() && method != "storage.write" {
+        return Err(CogxError::invalid_argument(
+            "binary payload is only supported by storage.write",
+        )
+        .into());
+    }
     match method {
-        "internal.ready" => handle_ready(
+        "internal.ready" => Ok(DispatchOutput::json(handle_ready(
             state,
             connection_id,
             &domain,
             &workspace_id,
             &plugin_id,
             params,
-        ),
-        "internal.page_ready" => handle_page_ready(state, &domain, &workspace_id, &plugin_id),
-        "internal.page_state" => handle_page_state(state, connection_id, params),
-        "internal.pong" => handle_pong(state, connection_id, params),
-        "events.on" => handle_events_on(
+        )?)),
+        "internal.page_ready" => Ok(DispatchOutput::json(handle_page_ready(
+            state,
+            &domain,
+            &workspace_id,
+            &plugin_id,
+        )?)),
+        "internal.page_state" => Ok(DispatchOutput::json(handle_page_state(
+            state,
+            connection_id,
+            params,
+        )?)),
+        "internal.pong" => Ok(DispatchOutput::json(handle_pong(
+            state,
+            connection_id,
+            params,
+        )?)),
+        "events.on" => Ok(DispatchOutput::json(handle_events_on(
             state,
             connection_id,
             &workspace_id,
             &plugin_id,
             params,
-        ),
-        "events.off" => handle_events_off(state, connection_id, params),
-        "events.emit" => handle_events_emit(state, &workspace_id, &plugin_id, params),
+        )?)),
+        "events.off" => Ok(DispatchOutput::json(handle_events_off(
+            state,
+            connection_id,
+            params,
+        )?)),
+        "events.emit" => Ok(DispatchOutput::json(handle_events_emit(
+            state,
+            &workspace_id,
+            &plugin_id,
+            params,
+        )?)),
+        "storage.read" => handle_storage_read(state, &plugin_id, params),
+        "storage.write" => handle_storage_write(state, &plugin_id, params, payload),
+        "storage.list" => handle_storage_list(state, &plugin_id, params),
+        "storage.delete" => handle_storage_delete(state, &plugin_id, params),
+        "storage.usage" => handle_storage_usage(state, &plugin_id),
         other => Err(CogxError::new(
             ErrorCode::NotSupported,
             format!("method not supported: {other}"),
         )
         .into()),
     }
+}
+
+// storage.read：默认按 UTF-8 返回文本；response_type=binary 时原始字节走二进制载荷。
+fn handle_storage_read(
+    state: &ServerState,
+    plugin_id: &PluginId,
+    params: Value,
+) -> anyhow::Result<DispatchOutput> {
+    let parsed: StorageReadParams = serde_json::from_value(params).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid storage.read params: {error}"))
+    })?;
+    let response_type = parsed.response_type.as_deref().unwrap_or("text");
+    let bytes = state.storage.read(plugin_id, &parsed.path)?;
+    match response_type {
+        "text" => {
+            let content = String::from_utf8(bytes).map_err(|_| {
+                CogxError::internal("stored file is not valid UTF-8")
+            })?;
+            Ok(DispatchOutput::json(json!({ "content": content })))
+        }
+        "binary" => Ok(DispatchOutput {
+            result: json!({ "byte_length": bytes.len() }),
+            payload: Some(bytes),
+        }),
+        other => Err(CogxError::invalid_argument(format!(
+            "unsupported storage.read response_type: {other}"
+        ))
+        .into()),
+    }
+}
+
+// storage.write：文本内容放在 params.content；二进制内容走原始载荷且 content_type=binary。
+fn handle_storage_write(
+    state: &ServerState,
+    plugin_id: &PluginId,
+    params: Value,
+    payload: &[u8],
+) -> anyhow::Result<DispatchOutput> {
+    let parsed: StorageWriteParams = serde_json::from_value(params).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid storage.write params: {error}"))
+    })?;
+    let content_type = parsed.content_type.as_deref().unwrap_or("text");
+    match content_type {
+        "binary" => {
+            if parsed.content.is_some() {
+                return Err(CogxError::invalid_argument(
+                    "storage.write binary content must use binary payload",
+                )
+                .into());
+            }
+            state.storage.write(plugin_id, &parsed.path, payload)?;
+        }
+        "text" => {
+            if !payload.is_empty() {
+                return Err(CogxError::invalid_argument(
+                    "storage.write text content must not carry binary payload",
+                )
+                .into());
+            }
+            let Some(content) = parsed.content else {
+                return Err(CogxError::invalid_argument(
+                    "storage.write requires content",
+                )
+                .into());
+            };
+            state
+                .storage
+                .write(plugin_id, &parsed.path, content.as_bytes())?;
+        }
+        other => {
+            return Err(CogxError::invalid_argument(format!(
+                "unsupported storage.write content_type: {other}"
+            ))
+            .into());
+        }
+    }
+    Ok(DispatchOutput::json(json!({ "ok": true })))
+}
+
+fn handle_storage_list(
+    state: &ServerState,
+    plugin_id: &PluginId,
+    params: Value,
+) -> anyhow::Result<DispatchOutput> {
+    let parsed: StoragePathParams = serde_json::from_value(params).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid storage.list params: {error}"))
+    })?;
+    let (entries, truncated) = state.storage.list(plugin_id, &parsed.path)?;
+    let mut output = Vec::new();
+    for entry in entries {
+        output.push(json!({
+            "path": entry.path,
+            "is_directory": entry.is_directory,
+            "size": entry.size,
+            "modified": entry.modified,
+        }));
+    }
+    Ok(DispatchOutput::json(json!({
+        "entries": output,
+        "truncated": truncated,
+    })))
+}
+
+fn handle_storage_delete(
+    state: &ServerState,
+    plugin_id: &PluginId,
+    params: Value,
+) -> anyhow::Result<DispatchOutput> {
+    let parsed: StoragePathParams = serde_json::from_value(params).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid storage.delete params: {error}"))
+    })?;
+    state.storage.delete(plugin_id, &parsed.path)?;
+    Ok(DispatchOutput::json(json!({ "ok": true })))
+}
+
+fn handle_storage_usage(
+    state: &ServerState,
+    plugin_id: &PluginId,
+) -> anyhow::Result<DispatchOutput> {
+    let usage = state.storage.usage(plugin_id)?;
+    Ok(DispatchOutput::json(json!({
+        "used": usage.used,
+        "quota": usage.quota,
+    })))
 }
 
 // 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记心跳。
@@ -489,9 +734,10 @@ fn handle_events_emit(
         sender: Some(plugin_id.clone()),
         data,
     };
-    let text = serde_json::to_string(&push)?;
+    let header = serde_json::to_string(&push)?;
+    let encoded = encode_frame(FrameKind::Push, &header, &[])?;
     for connection in connections {
-        state.send_text(connection, text.clone());
+        state.send_frame(connection, encoded.clone());
     }
     Ok(json!({ "ok": true }))
 }
@@ -504,15 +750,17 @@ fn plugin_error_from(error: anyhow::Error) -> PluginError {
     }
 }
 
-// 序列化响应帧并投递到连接发送通道；连接已断开时丢弃。
-fn send_response(tx: &UnboundedSender<String>, frame: ResponseFrame) {
-    let text = match serde_json::to_string(&frame) {
+// 把响应头与原始载荷编码成二进制帧并投递到连接发送通道；连接已断开时丢弃。
+fn send_response(tx: &UnboundedSender<Vec<u8>>, frame: ResponseFrame, payload: &[u8]) {
+    let header = match serde_json::to_string(&frame) {
         Ok(value) => value,
         Err(_) => return,
     };
-    if tx.send(text).is_err() {
-        // 连接已断开，丢弃响应。
-    }
+    let bytes = match encode_frame(FrameKind::Response, &header, payload) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let _ = tx.send(bytes);
 }
 
 #[cfg(test)]

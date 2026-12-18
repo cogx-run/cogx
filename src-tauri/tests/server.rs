@@ -6,6 +6,9 @@ use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
 use anyhow::Context;
+use cogx_core::contract::encode_frame;
+use cogx_core::contract::parse_frame_layout;
+use cogx_core::contract::FrameKind;
 use cogx_core::contract::WorkspaceId;
 use cogx_tauri::server;
 use cogx_tauri::server::ServerConfig;
@@ -23,6 +26,7 @@ const PLUGIN_INDEX: &str = "<!DOCTYPE html><html><head><title>Plugin</title></he
 
 struct TempEnv {
     root: PathBuf,
+    workspace: PathBuf,
     plugins: PathBuf,
     host: PathBuf,
     inject: PathBuf,
@@ -41,7 +45,8 @@ impl TempEnv {
             "cogx-server-test-{tag}-{}-{nanos}",
             std::process::id()
         ));
-        let plugins = root.join("plugins");
+        let workspace = root.join("workspace");
+        let plugins = workspace.join(".cogx").join("plugins");
         let host = root.join("host");
         let logs = root.join("logs");
         let inject = root.join("inject.js");
@@ -54,6 +59,7 @@ impl TempEnv {
         )?;
         Ok(Self {
             root,
+            workspace,
             plugins,
             host,
             inject,
@@ -83,7 +89,7 @@ impl TempEnv {
     async fn start_with_timeout(&self, timeout_secs: u64) -> anyhow::Result<ServerHandle> {
         let config = ServerConfig {
             workspace_id: WorkspaceId::parse("w-00")?,
-            plugins_root: self.plugins.clone(),
+            workspace_root: self.workspace.clone(),
             host_root: self.host.clone(),
             inject_script_path: self.inject.clone(),
             log_root: self.logs.clone(),
@@ -225,12 +231,18 @@ async fn connect_ws(port: u16, host: &str) -> anyhow::Result<WsStream> {
     Ok(ws_stream)
 }
 
-async fn send_json(ws: &mut WsStream, value: &Value) -> anyhow::Result<()> {
-    ws.send(Message::Text(value.to_string().into())).await?;
+async fn send_wire(
+    ws: &mut WsStream,
+    kind: FrameKind,
+    header: &Value,
+    payload: &[u8],
+) -> anyhow::Result<()> {
+    let frame = encode_frame(kind, &header.to_string(), payload)?;
+    ws.send(Message::Binary(frame.into())).await?;
     Ok(())
 }
 
-async fn recv_json(ws: &mut WsStream) -> anyhow::Result<Value> {
+async fn recv_wire(ws: &mut WsStream) -> anyhow::Result<(FrameKind, Value, Vec<u8>)> {
     loop {
         let next = tokio::time::timeout(Duration::from_secs(3), ws.next())
             .await
@@ -240,20 +252,36 @@ async fn recv_json(ws: &mut WsStream) -> anyhow::Result<Value> {
             None => return Err(anyhow::anyhow!("ws stream ended")),
         };
         match message {
-            Message::Text(text) => return Ok(serde_json::from_str(text.as_str())?),
+            Message::Binary(bytes) => {
+                let layout = parse_frame_layout(&bytes)?;
+                let header = serde_json::from_slice::<Value>(
+                    &bytes[layout.header_start..layout.header_end],
+                )?;
+                let payload = bytes[layout.payload_start..].to_vec();
+                return Ok((layout.kind, header, payload));
+            }
             Message::Ping(_) => continue,
             Message::Pong(_) => continue,
             Message::Close(_) => return Err(anyhow::anyhow!("ws closed")),
+            Message::Text(_) => return Err(anyhow::anyhow!("unexpected text frame from server")),
             other => return Err(anyhow::anyhow!("unexpected ws message: {other:?}")),
         }
     }
 }
 
+async fn recv_json(ws: &mut WsStream) -> anyhow::Result<Value> {
+    let (kind, header, _payload) = recv_wire(ws).await?;
+    if kind == FrameKind::Response || kind == FrameKind::Push {
+        return Ok(header);
+    }
+    Err(anyhow::anyhow!("unexpected inbound frame kind"))
+}
+
 async fn recv_response(ws: &mut WsStream, id: u64) -> anyhow::Result<(Value, Vec<Value>)> {
     let mut pushes: Vec<Value> = Vec::new();
     loop {
-        let frame = recv_json(ws).await?;
-        if frame.get("event").is_some() {
+        let (kind, frame, _payload) = recv_wire(ws).await?;
+        if kind == FrameKind::Push || frame.get("event").is_some() {
             pushes.push(frame);
             continue;
         }
@@ -276,7 +304,24 @@ async fn send_request(
         "method": method,
         "params": params,
     });
-    send_json(ws, &frame).await
+    send_wire(ws, FrameKind::Request, &frame, &[]).await
+}
+
+async fn send_request_binary(
+    ws: &mut WsStream,
+    id: u64,
+    token: &str,
+    method: &str,
+    params: Value,
+    payload: &[u8],
+) -> anyhow::Result<()> {
+    let frame = json!({
+        "id": id,
+        "token": token,
+        "method": method,
+        "params": params,
+    });
+    send_wire(ws, FrameKind::Request, &frame, payload).await
 }
 
 async fn request(
@@ -289,6 +334,25 @@ async fn request(
     send_request(ws, id, token, method, params).await?;
     let (frame, _pushes) = recv_response(ws, id).await?;
     Ok(frame)
+}
+
+async fn request_with_payload(
+    ws: &mut WsStream,
+    id: u64,
+    token: &str,
+    method: &str,
+    params: Value,
+) -> anyhow::Result<(Value, Vec<u8>)> {
+    send_request(ws, id, token, method, params).await?;
+    loop {
+        let (kind, frame, payload) = recv_wire(ws).await?;
+        if kind == FrameKind::Push || frame.get("event").is_some() {
+            continue;
+        }
+        if frame.get("id").and_then(|value| value.as_u64()) == Some(id) {
+            return Ok((frame, payload));
+        }
+    }
 }
 
 fn read_startup_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
@@ -488,18 +552,6 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert_eq!(response.status, 200);
     assert!(response.header("content-type").unwrap_or("").contains("javascript"));
     assert!(response.body_text()?.contains("__cogxInjected"));
-
-    // cogx.fetch 原始读取：带内部标记时跳过 HTML 注入
-    let response = http_request(
-        port,
-        "GET",
-        Some(&plugin_host),
-        "/index.html",
-        &[("x-cogx-raw", "1")],
-    )
-    .await?;
-    assert_eq!(response.status, 200);
-    assert_eq!(response.body_text()?, PLUGIN_INDEX);
 
     // 宿主页面：只注入宿主令牌引导数据，不注入插件脚本
     let response = http_request(port, "GET", Some(&host_host), "/control.html", &[]).await?;
@@ -880,5 +932,201 @@ async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Res
         }
     }
     assert!(has_fault_log);
+    Ok(())
+}
+
+#[tokio::test]
+async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> {
+    let env = TempEnv::create("storage")?;
+    env.add_plugin("alpha", PLUGIN_INDEX)?;
+    let server = env.start().await?;
+    let port = server.port;
+    let plugin_host = format!("alpha.local.w-00.localhost:{port}");
+    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(page.status, 200);
+    let bootstrap = extract_bootstrap(&page.body_text()?)?;
+    let token = bootstrap["token"].as_str().context("token")?.to_string();
+    let host_host = format!("cogx.localhost:{port}");
+    let mut ws = connect_ws(port, &host_host).await?;
+    let ready = request(&mut ws, 1, &token, "internal.ready", json!({})).await?;
+    assert_eq!(ready["ok"], true);
+
+    // 文本写入与读取
+    let write = request(
+        &mut ws,
+        2,
+        &token,
+        "storage.write",
+        json!({ "path": "notes/a", "content": "42" }),
+    )
+    .await?;
+    assert_eq!(write["ok"], true);
+    let read = request(
+        &mut ws,
+        3,
+        &token,
+        "storage.read",
+        json!({ "path": "notes/a" }),
+    )
+    .await?;
+    assert_eq!(read["result"]["content"], "42");
+
+    // 对象由前端 JSON.stringify 后按文本写入
+    let profile = "{\"name\":\"Alice\"}";
+    let write = request(
+        &mut ws,
+        4,
+        &token,
+        "storage.write",
+        json!({ "path": "profile", "content": profile }),
+    )
+    .await?;
+    assert_eq!(write["ok"], true);
+
+    // 二进制写入走二进制请求载荷
+    let binary_payload: Vec<u8> = vec![0, 1, 2, 255, 128];
+    send_request_binary(
+        &mut ws,
+        5,
+        &token,
+        "storage.write",
+        json!({ "path": "saves/slot1", "content_type": "binary" }),
+        &binary_payload,
+    )
+    .await?;
+    let (write_response, _) = recv_response(&mut ws, 5).await?;
+    assert_eq!(write_response["ok"], true);
+
+    // 二进制读取返回二进制响应帧与原始载荷
+    let (read_response, payload) = request_with_payload(
+        &mut ws,
+        6,
+        &token,
+        "storage.read",
+        json!({ "path": "saves/slot1", "response_type": "binary" }),
+    )
+    .await?;
+    assert_eq!(read_response["ok"], true);
+    assert_eq!(read_response["result"]["byte_length"], 5);
+    assert_eq!(payload, binary_payload);
+
+    // 列目录：按名称升序、目录 size/modified 为 null
+    let list = request(
+        &mut ws,
+        7,
+        &token,
+        "storage.list",
+        json!({ "path": "" }),
+    )
+    .await?;
+    let entries = list["result"]["entries"].as_array().context("entries")?;
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[0]["path"], "notes");
+    assert_eq!(entries[0]["is_directory"], true);
+    assert!(entries[0]["size"].is_null());
+    assert!(entries[0]["modified"].is_null());
+    assert_eq!(entries[1]["path"], "profile");
+    assert_eq!(entries[1]["is_directory"], false);
+    assert_eq!(entries[1]["size"], profile.len() as u64);
+    assert_eq!(entries[2]["path"], "saves");
+    assert_eq!(list["result"]["truncated"], false);
+
+    let sub_list = request(
+        &mut ws,
+        8,
+        &token,
+        "storage.list",
+        json!({ "path": "saves" }),
+    )
+    .await?;
+    assert_eq!(sub_list["result"]["entries"][0]["path"], "saves/slot1");
+    assert_eq!(sub_list["result"]["entries"][0]["size"], 5);
+
+    // usage 与写入字节一致
+    let expected_used = 2 + profile.len() as u64 + 5;
+    let usage = request(&mut ws, 9, &token, "storage.usage", json!({})).await?;
+    assert_eq!(usage["result"]["used"], expected_used);
+    assert_eq!(usage["result"]["quota"], 1024 * 1024 * 1024u64);
+
+    // 删除目录递归并扣减占用；删不存在幂等
+    let deleted = request(
+        &mut ws,
+        10,
+        &token,
+        "storage.delete",
+        json!({ "path": "saves" }),
+    )
+    .await?;
+    assert_eq!(deleted["ok"], true);
+    let deleted_again = request(
+        &mut ws,
+        11,
+        &token,
+        "storage.delete",
+        json!({ "path": "saves" }),
+    )
+    .await?;
+    assert_eq!(deleted_again["ok"], true);
+    let usage = request(&mut ws, 12, &token, "storage.usage", json!({})).await?;
+    assert_eq!(usage["result"]["used"], expected_used - 5);
+
+    // 错误码：读不存在 NOT_FOUND，越界路径与删根 INVALID_ARGUMENT
+    let missing = request(
+        &mut ws,
+        13,
+        &token,
+        "storage.read",
+        json!({ "path": "saves/slot1" }),
+    )
+    .await?;
+    assert_eq!(missing["ok"], false);
+    assert_eq!(missing["error"]["code"], "NOT_FOUND");
+
+    let escape = request(
+        &mut ws,
+        14,
+        &token,
+        "storage.write",
+        json!({ "path": "../escape", "content": "x" }),
+    )
+    .await?;
+    assert_eq!(escape["error"]["code"], "INVALID_ARGUMENT");
+
+    let root_delete = request(
+        &mut ws,
+        15,
+        &token,
+        "storage.delete",
+        json!({ "path": "" }),
+    )
+    .await?;
+    assert_eq!(root_delete["error"]["code"], "INVALID_ARGUMENT");
+    Ok(())
+}
+
+#[tokio::test]
+async fn text_ws_frames_are_rejected_and_logged() -> anyhow::Result<()> {
+    let env = TempEnv::create("text-frame")?;
+    env.add_plugin("alpha", PLUGIN_INDEX)?;
+    let server = env.start().await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let mut ws = connect_ws(port, &host_host).await?;
+    ws.send(Message::Text("{}".into())).await?;
+    let next = tokio::time::timeout(Duration::from_secs(2), ws.next()).await?;
+    match next {
+        None => {}
+        Some(Ok(Message::Close(_))) => {}
+        Some(Err(_)) => {}
+        other => return Err(anyhow::anyhow!("expected close, got {other:?}")),
+    }
+    let records = read_system_logs(&env.logs)?;
+    let mut has_invalid_frame = false;
+    for record in &records {
+        if record["event"] == "ws.frame" && record["result"] == "INVALID_FRAME" {
+            has_invalid_frame = true;
+        }
+    }
+    assert!(has_invalid_frame);
     Ok(())
 }
