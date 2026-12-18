@@ -246,8 +246,9 @@ fn ensure_notification_window(
     }
     let url = build_host_page_url(
         port,
-        "/notify.html",
+        "/dialog.html",
         &[
+            ("type", "notify"),
             ("id", notification_id),
             ("workspace_id", workspace_id.as_str()),
             ("plugin_id", plugin_id.as_str()),
@@ -326,6 +327,7 @@ fn ensure_confirm_window(
         port,
         "/dialog.html",
         &[
+            ("type", "confirm"),
             ("request_id", request_id),
             ("title", title),
             ("message", message),
@@ -844,6 +846,29 @@ mod tests {
             workspace_url(51234, &workspace_id),
             "http://cogx.localhost:51234/workspace.html?workspace=w-00"
         );
+        Ok(())
+    }
+
+    // 覆盖：通知与确认共用 dialog.html，通过 type 查询参数区分且参数正确编码。
+    #[test]
+    fn builds_dialog_urls_with_type_query() -> anyhow::Result<()> {
+        let notify = super::build_host_page_url(
+            51234,
+            "/dialog.html",
+            &[("type", "notify"), ("id", "n-1"), ("title", "a b")],
+        )?;
+        let pairs: Vec<(String, String)> = notify
+            .query_pairs()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        assert!(pairs.contains(&("type".to_string(), "notify".to_string())));
+        assert!(pairs.contains(&("title".to_string(), "a b".to_string())));
+        let confirm = super::build_host_page_url(
+            51234,
+            "/dialog.html",
+            &[("type", "confirm"), ("request_id", "n-2")],
+        )?;
+        assert!(confirm.as_str().contains("type=confirm"));
         Ok(())
     }
 

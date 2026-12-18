@@ -7,14 +7,15 @@ import { defineConfig } from "vite";
 const host = process.env.TAURI_DEV_HOST;
 const isDebug = process.env.TAURI_ENV_DEBUG === "true";
 
-// 窗口入口均声明为 Vite MPA 入口：控制中心、工作区主窗、Dock、确认浮窗、分屏预设与通知卡窗。
+// 蓝图 5 个窗口入口，全部声明为 Vite MPA 入口。
+// control.html 是全工程唯一的 Vue 3.5 重型管理台。
+// 其余 4 个用原生 TypeScript 填充；dialog.html 用 type 参数区分确认与通知。
 const entries = {
   control: "control.html",
   workspace: "workspace.html",
   dock: "dock.html",
   dialog: "dialog.html",
   presets: "presets.html",
-  notify: "notify.html",
 };
 
 export default defineConfig({
@@ -54,7 +55,7 @@ export default defineConfig({
   },
 
   build: {
-    // MPA：6 个 HTML 物理入口统一编译。
+    // MPA：5 个 HTML 物理入口统一编译。
     rollupOptions: {
       input: entries,
     },

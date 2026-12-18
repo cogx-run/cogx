@@ -1,15 +1,13 @@
-// 通知卡窗入口：展示插件标题/正文与宿主追加的来源标注，点击推送 notify-click，数秒后自动消失。
+// 通知卡窗：展示插件标题/正文与宿主追加的来源标注，点击推送 notify-click，数秒后自动消失。
 
-import "../../style/globals.css";
 import { createHostClient } from "@src/api/client";
-import { errorMessage } from "@src/api/error";
-import { createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import { createElement } from "@src/ui/dom";
 
 /// 通知卡自动消失时间（毫秒）。
 const AUTO_DISMISS_MS = 6000;
 
 // 挂载通知卡界面并绑定点击与自动消失。
-function mountNotifyCard(root: HTMLElement): void {
+export function mountNotifyCard(root: HTMLElement): void {
   const params = new URLSearchParams(window.location.search);
   const notificationId = params.get("id") ?? "";
   if (notificationId.length === 0) {
@@ -65,16 +63,4 @@ function mountNotifyCard(root: HTMLElement): void {
       await client.api.notifyDismiss(notificationId);
     });
   }, AUTO_DISMISS_MS);
-}
-
-try {
-  installContextMenuGuard();
-  const root = requireRoot();
-  mountNotifyCard(root);
-} catch (error) {
-  const root = document.getElementById("app");
-  if (root !== null) {
-    root.textContent = `CogX 通知启动失败：${errorMessage(error)}`;
-  }
-  console.error("[cogx] notify boot failed", error);
 }
