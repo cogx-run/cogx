@@ -2,12 +2,13 @@
 import type { NetworkPermission } from "./NetworkPermission";
 import type { WorkspacePermission } from "./WorkspacePermission";
 
-export type PluginPermissions = { 
-/**
- * 网络主机白名单。
- */
-network: Array<NetworkPermission>, 
-/**
- * 工作区目录权限列表。
- */
-workspace: Array<WorkspacePermission>, };
+export type PluginPermissions = {
+  /**
+   * 网络主机白名单。
+   */
+  network: Array<NetworkPermission>;
+  /**
+   * 工作区目录权限列表。
+   */
+  workspace: Array<WorkspacePermission>;
+};

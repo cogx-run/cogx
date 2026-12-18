@@ -4,12 +4,13 @@ import type { ErrorCode } from "./ErrorCode";
 /**
  * 宿主侧错误载荷：字段固定为 `code` 与 `message`，禁止扩展未知字段。
  */
-export type HostError = { 
-/**
- * 标准错误码。
- */
-code: ErrorCode, 
-/**
- * 面向插件的错误说明。
- */
-message: string, };
+export type HostError = {
+  /**
+   * 标准错误码。
+   */
+  code: ErrorCode;
+  /**
+   * 面向插件的错误说明。
+   */
+  message: string;
+};

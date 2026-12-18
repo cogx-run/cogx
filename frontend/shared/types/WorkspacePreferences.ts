@@ -3,8 +3,9 @@
 /**
  * 工作区偏好设置。
  */
-export type WorkspacePreferences = { 
-/**
- * 应用更新后是否清空工作区内的插件授权记录。
- */
-clear_auth_on_update: boolean, };
+export type WorkspacePreferences = {
+  /**
+   * 应用更新后是否清空工作区内的插件授权记录。
+   */
+  clear_auth_on_update: boolean;
+};

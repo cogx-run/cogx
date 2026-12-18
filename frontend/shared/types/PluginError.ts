@@ -4,16 +4,17 @@ import type { ErrorCode } from "./ErrorCode";
 /**
  * 插件侧错误载荷：可携带宿主设置页的跳转地址。
  */
-export type PluginError = { 
-/**
- * 标准错误码。
- */
-code: ErrorCode, 
-/**
- * 面向插件的错误说明。
- */
-message: string, 
-/**
- * 引导用户处理错误的 `cogx://` 跳转地址；没有时为 null。
- */
-action_url: string | null, };
+export type PluginError = {
+  /**
+   * 标准错误码。
+   */
+  code: ErrorCode;
+  /**
+   * 面向插件的错误说明。
+   */
+  message: string;
+  /**
+   * 引导用户处理错误的 `cogx://` 跳转地址；没有时为 null。
+   */
+  action_url: string | null;
+};

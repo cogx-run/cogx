@@ -3,16 +3,17 @@
 /**
  * Weblet 声明；存在合法 url 时进入网页小窗模式。
  */
-export type WebletMeta = { 
-/**
- * 必填的远程页面地址，仅接受 http/https。
- */
-url: string, 
-/**
- * 自定义 User-Agent，未声明时使用默认值。
- */
-user_agent: string | null, 
-/**
- * 允许在窗口内跳转的域名白名单。
- */
-stay_in_window: Array<string>, };
+export type WebletMeta = {
+  /**
+   * 必填的远程页面地址，仅接受 http/https。
+   */
+  url: string;
+  /**
+   * 自定义 User-Agent，未声明时使用默认值。
+   */
+  user_agent: string | null;
+  /**
+   * 允许在窗口内跳转的域名白名单。
+   */
+  stay_in_window: Array<string>;
+};
