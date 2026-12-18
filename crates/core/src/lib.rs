@@ -13,6 +13,7 @@ pub mod plugin;
 pub mod rate_limit;
 pub mod residual;
 pub mod settings;
+pub mod source;
 pub mod storage;
 pub mod time;
 pub mod timer;
@@ -28,9 +29,9 @@ pub use cache::{
 pub use contract::{
     CacheReportView, ErrorCode, EventName, GlobalSettings, HostError, ImportHistoryPluginView,
     ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
-    LogQueryResult, PluginDataView, PluginError, PluginId, PluginMode, PluginName,
-    ResidualEntryView, ResidualReportView, SourceId, StartupMode, StartupPhaseView,
-    WorkspaceDataView, WorkspaceId,
+    LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginError, PluginId,
+    PluginMode, PluginName, ResidualEntryView, ResidualReportView, SourceId, StartupMode,
+    StartupPhaseView, WorkspaceDataView, WorkspaceId,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use error::CogxError;
@@ -66,6 +67,7 @@ pub use residual::{
     clear_storage, scan_residuals,
 };
 pub use settings::GlobalSettingsStore;
+pub use source::{MountSourceRegistry, mount_source_id_for};
 pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
     StorageService, StorageUsage,

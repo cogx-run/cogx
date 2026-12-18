@@ -4,6 +4,7 @@ import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportSessionView } from "@shared/types/ImportSessionView";
 import type { LogEntryView } from "@shared/types/LogEntryView";
+import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { StartupMode } from "@shared/types/StartupMode";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { HostClient } from "@src/api/client";
@@ -23,7 +24,7 @@ export interface GlobalPanel {
   refresh(): Promise<void>;
 }
 
-type GlobalTab = "startup" | "logs" | "cache";
+type GlobalTab = "startup" | "logs" | "cache" | "sources";
 
 const LOG_PAGE_SIZE = 200;
 
@@ -104,6 +105,8 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   let cacheReport: CacheReportView | null = null;
   let cacheNotice: string | null = null;
   let reimportWorkspaceId = "";
+  let mountSources: MountSourceView[] = [];
+  let sourceNotice: string | null = null;
 
   const root = createElement("section", "flex min-h-0 flex-1 flex-col gap-4");
   const tabBar = createElement("div", "flex shrink-0 gap-2");
@@ -122,12 +125,19 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     "rounded border border-slate-700 px-3 py-1 text-xs",
     "缓存管理",
   );
+  const sourcesTabButton = createElement(
+    "button",
+    "rounded border border-slate-700 px-3 py-1 text-xs",
+    "挂载源",
+  );
   startupTabButton.type = "button";
   logsTabButton.type = "button";
   cacheTabButton.type = "button";
+  sourcesTabButton.type = "button";
   tabBar.appendChild(startupTabButton);
   tabBar.appendChild(logsTabButton);
   tabBar.appendChild(cacheTabButton);
+  tabBar.appendChild(sourcesTabButton);
   root.appendChild(tabBar);
 
   // ===== 启动偏好区 =====
@@ -358,9 +368,45 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   const cacheList = createElement("div", "flex flex-col gap-2");
   cacheSection.appendChild(cacheList);
 
+  // ===== 挂载源区 =====
+  const sourcesSection = createElement("section", "flex flex-col gap-3");
+  const sourceCard = createElement(
+    "div",
+    "flex flex-col gap-2 rounded border border-slate-800 bg-slate-900/40 p-3",
+  );
+  sourceCard.appendChild(createElement("h2", "text-sm font-semibold", "挂载源"));
+  sourceCard.appendChild(
+    createElement(
+      "p",
+      "text-[11px] text-slate-400",
+      "登记本地目录为挂载源：代码留在原地不复制，不合规目录直接忽略，CogX 不会写入挂载目录。",
+    ),
+  );
+  const sourceForm = createElement("div", "flex flex-wrap items-center gap-2");
+  const sourcePathInput = createElement(
+    "input",
+    "min-w-64 flex-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs",
+  );
+  sourcePathInput.placeholder = "本地目录绝对路径";
+  const registerSourceButton = createElement(
+    "button",
+    "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium hover:bg-sky-500",
+    "登记挂载源",
+  );
+  registerSourceButton.type = "button";
+  sourceForm.appendChild(sourcePathInput);
+  sourceForm.appendChild(registerSourceButton);
+  sourceCard.appendChild(sourceForm);
+  const sourceNoticeBox = createElement("p", "text-[11px] text-amber-300");
+  sourceCard.appendChild(sourceNoticeBox);
+  sourcesSection.appendChild(sourceCard);
+  const sourcesList = createElement("div", "flex flex-col gap-2");
+  sourcesSection.appendChild(sourcesList);
+
   root.appendChild(startupSection);
   root.appendChild(logsSection);
   root.appendChild(cacheSection);
+  root.appendChild(sourcesSection);
 
   function setLogNotice(message: string | null): void {
     logNotice = message;
@@ -370,6 +416,11 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   function setCacheNotice(message: string | null): void {
     cacheNotice = message;
     cacheNoticeBox.textContent = cacheNotice ?? "";
+  }
+
+  function setSourceNotice(message: string | null): void {
+    sourceNotice = message;
+    sourceNoticeBox.textContent = sourceNotice ?? "";
   }
 
   function applyTabStyles(): void {
@@ -386,9 +437,14 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       activeTab === "cache"
         ? `${base} border-sky-500 bg-sky-950/60 text-sky-200`
         : `${base} border-slate-700 text-slate-300 hover:border-slate-500`;
+    sourcesTabButton.className =
+      activeTab === "sources"
+        ? `${base} border-sky-500 bg-sky-950/60 text-sky-200`
+        : `${base} border-slate-700 text-slate-300 hover:border-slate-500`;
     startupSection.className = activeTab === "startup" ? "flex flex-col gap-3" : "hidden";
     logsSection.className = activeTab === "logs" ? "flex min-h-0 flex-1 flex-col gap-3" : "hidden";
     cacheSection.className = activeTab === "cache" ? "flex flex-col gap-3" : "hidden";
+    sourcesSection.className = activeTab === "sources" ? "flex flex-col gap-3" : "hidden";
   }
 
   function applySettingsToControls(): void {
@@ -851,6 +907,134 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     }
   }
 
+  async function loadMountSources(): Promise<void> {
+    try {
+      mountSources = await api.listMountSources();
+      setSourceNotice(null);
+    } catch (error) {
+      setSourceNotice(errorMessage(error));
+    }
+    renderMountSources();
+  }
+
+  function renderMountSources(): void {
+    clearElement(sourcesList);
+    if (mountSources.length === 0) {
+      sourcesList.appendChild(createElement("p", "text-xs text-slate-500", "还没有登记的挂载源"));
+      return;
+    }
+    for (const source of mountSources) {
+      const card = createElement(
+        "div",
+        "flex flex-col gap-1.5 rounded border border-slate-800 bg-slate-900/40 p-3",
+      );
+      const top = createElement("div", "flex flex-wrap items-center justify-between gap-2");
+      const titleBox = createElement("div", "flex min-w-0 flex-col gap-0.5");
+      titleBox.appendChild(createElement("span", "truncate text-xs font-medium", source.source_id));
+      titleBox.appendChild(
+        createElement("span", "break-all text-[10px] text-slate-500", source.path),
+      );
+      top.appendChild(titleBox);
+      top.appendChild(
+        createElement(
+          "span",
+          source.available
+            ? "rounded bg-emerald-900 px-1.5 py-0.5 text-[10px] text-emerald-200"
+            : "rounded bg-rose-900 px-1.5 py-0.5 text-[10px] text-rose-200",
+          source.available ? "目录可用" : "目录不可用",
+        ),
+      );
+      card.appendChild(top);
+      card.appendChild(
+        createElement(
+          "p",
+          "text-[10px] text-slate-500",
+          `${source.plugins.length} 个插件 · 更新 ${formatTime(source.updated_at)}`,
+        ),
+      );
+      if (source.plugins.length > 0) {
+        const pluginBox = createElement("div", "flex flex-col gap-0.5");
+        for (const plugin of source.plugins) {
+          pluginBox.appendChild(
+            createElement(
+              "span",
+              "text-[11px] text-slate-300",
+              `${plugin.plugin_name} · ${plugin.title} · v${plugin.version}`,
+            ),
+          );
+        }
+        card.appendChild(pluginBox);
+      }
+      const actions = createElement("div", "flex flex-wrap items-center gap-1.5");
+      const rescanButton = createElement(
+        "button",
+        "rounded border border-slate-700 px-2 py-0.5 text-[11px] hover:border-sky-500",
+        "重新扫描",
+      );
+      rescanButton.type = "button";
+      rescanButton.addEventListener("click", () => {
+        void (async () => {
+          try {
+            const updated = await api.rescanMountSource(source.source_id);
+            await loadMountSources();
+            setSourceNotice(`已重新扫描 ${source.source_id}：${updated.plugins.length} 个插件`);
+            hooks.onImported();
+          } catch (error) {
+            setSourceNotice(errorMessage(error));
+          }
+        })();
+      });
+      const removeButton = createElement(
+        "button",
+        "rounded border border-rose-700 px-2 py-0.5 text-[11px] text-rose-200 hover:bg-rose-950",
+        "移除挂载源",
+      );
+      removeButton.type = "button";
+      removeButton.addEventListener("click", () => {
+        if (
+          !window.confirm(
+            `确定移除挂载源“${source.path}”吗？只移除登记，不删除本地目录与工作区数据。`,
+          )
+        ) {
+          return;
+        }
+        void (async () => {
+          try {
+            await api.removeMountSource(source.source_id);
+            await loadMountSources();
+            setSourceNotice(`已移除挂载源 ${source.source_id}`);
+            hooks.onImported();
+          } catch (error) {
+            setSourceNotice(errorMessage(error));
+          }
+        })();
+      });
+      actions.appendChild(rescanButton);
+      actions.appendChild(removeButton);
+      card.appendChild(actions);
+      sourcesList.appendChild(card);
+    }
+  }
+
+  async function registerMountSource(): Promise<void> {
+    const path = sourcePathInput.value.trim();
+    if (path.length === 0) {
+      setSourceNotice("请填写本地目录绝对路径");
+      return;
+    }
+    try {
+      const source = await api.registerMountSource(path);
+      sourcePathInput.value = "";
+      await loadMountSources();
+      setSourceNotice(
+        `已登记挂载源：${source.source_id}（扫描到 ${source.plugins.length} 个插件）`,
+      );
+      hooks.onImported();
+    } catch (error) {
+      setSourceNotice(errorMessage(error));
+    }
+  }
+
   function selectTab(tab: GlobalTab): void {
     activeTab = tab;
     applyTabStyles();
@@ -858,6 +1042,8 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       void loadLogs(true);
     } else if (tab === "cache") {
       void loadCache();
+    } else if (tab === "sources") {
+      void loadMountSources();
     }
   }
 
@@ -869,6 +1055,18 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   });
   cacheTabButton.addEventListener("click", () => {
     selectTab("cache");
+  });
+  sourcesTabButton.addEventListener("click", () => {
+    selectTab("sources");
+  });
+  registerSourceButton.addEventListener("click", () => {
+    void registerMountSource();
+  });
+  sourcePathInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void registerMountSource();
+    }
   });
   restoreRadio.addEventListener("change", () => {
     void saveSettings();
@@ -923,6 +1121,8 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       await loadLogs(true);
     } else if (activeTab === "cache") {
       await loadCache();
+    } else if (activeTab === "sources") {
+      await loadMountSources();
     } else {
       renderCache();
     }
@@ -934,6 +1134,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   renderLogChrome();
   renderLogs();
   renderCache();
+  renderMountSources();
 
   return { element: root, refresh };
 }

@@ -8,6 +8,7 @@ import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
 import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
+import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginView } from "@shared/types/PluginView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
@@ -73,6 +74,11 @@ export interface HostApi {
   listPlugins(workspaceId: string): Promise<PluginView[]>;
   setPluginFavorite(workspaceId: string, pluginId: string, favorited: boolean): Promise<PluginView>;
   setPluginEnabled(workspaceId: string, pluginId: string, enabled: boolean): Promise<PluginView>;
+  setPluginAutoReload(
+    workspaceId: string,
+    pluginId: string,
+    autoReload: boolean,
+  ): Promise<PluginView>;
   openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   prepareStaging(stagingId: string): Promise<PrepareStagingResult>;
@@ -112,6 +118,10 @@ export interface HostApi {
   cleanCache(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
   getSettings(): Promise<GlobalSettings>;
   setSettings(patch: SettingsPatch): Promise<GlobalSettings>;
+  listMountSources(): Promise<MountSourceView[]>;
+  registerMountSource(path: string): Promise<MountSourceView>;
+  rescanMountSource(sourceId: string): Promise<MountSourceView>;
+  removeMountSource(sourceId: string): Promise<boolean>;
   notifyClick(notificationId: string): Promise<void>;
   notifyDismiss(notificationId: string): Promise<void>;
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
@@ -176,6 +186,18 @@ interface FreedBytesResult {
 
 interface SettingsResult {
   settings: GlobalSettings;
+}
+
+interface MountSourceListResult {
+  sources: MountSourceView[];
+}
+
+interface MountSourceResult {
+  source: MountSourceView;
+}
+
+interface MountSourceRemoveResult {
+  removed: boolean;
 }
 
 interface CacheReportResult {
@@ -270,6 +292,19 @@ export function createHostApi(transport: HostTransport): HostApi {
       workspace_id: workspaceId,
       plugin_id: pluginId,
       enabled,
+    });
+    return result.plugin;
+  }
+
+  async function setPluginAutoReload(
+    workspaceId: string,
+    pluginId: string,
+    autoReload: boolean,
+  ): Promise<PluginView> {
+    const result = await transport.request<PluginResult>("plugin.set_auto_reload", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      auto_reload: autoReload,
     });
     return result.plugin;
   }
@@ -543,6 +578,32 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.settings;
   }
 
+  async function listMountSources(): Promise<MountSourceView[]> {
+    const result = await transport.request<MountSourceListResult>("source.mount_list", {});
+    return result.sources;
+  }
+
+  async function registerMountSource(path: string): Promise<MountSourceView> {
+    const result = await transport.request<MountSourceResult>("source.mount_register", {
+      path,
+    });
+    return result.source;
+  }
+
+  async function rescanMountSource(sourceId: string): Promise<MountSourceView> {
+    const result = await transport.request<MountSourceResult>("source.mount_rescan", {
+      source_id: sourceId,
+    });
+    return result.source;
+  }
+
+  async function removeMountSource(sourceId: string): Promise<boolean> {
+    const result = await transport.request<MountSourceRemoveResult>("source.mount_remove", {
+      source_id: sourceId,
+    });
+    return result.removed;
+  }
+
   async function notifyClick(notificationId: string): Promise<void> {
     await transport.request("notify.click", { notification_id: notificationId });
   }
@@ -574,6 +635,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     listPlugins,
     setPluginFavorite,
     setPluginEnabled,
+    setPluginAutoReload,
     openPlugin,
     closePlugin,
     prepareStaging,
@@ -602,6 +664,10 @@ export function createHostApi(transport: HostTransport): HostApi {
     cleanCache,
     getSettings,
     setSettings,
+    listMountSources,
+    registerMountSource,
+    rescanMountSource,
+    removeMountSource,
     notifyClick,
     notifyDismiss,
     confirmRespond,

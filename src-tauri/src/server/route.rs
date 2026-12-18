@@ -76,6 +76,7 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
         &injection,
         request,
         head_only,
+        false,
     )
     .await
 }
@@ -181,7 +182,37 @@ async fn handle_plugin(
         inject::build_plugin_injection(&bootstrap)
     };
     let head_only = method == axum::http::Method::HEAD;
-    serve_static(state, &plugin_dir, &policy, &injection, request, head_only).await
+    // 开启自动重载的插件统一 no-store，并忽略条件请求，保证保存后刷新拿到新资源。
+    let auto_reload = plugin_auto_reload(state, &instance.workspace_id, &instance.plugin_id);
+    serve_static(
+        state,
+        &plugin_dir,
+        &policy,
+        &injection,
+        request,
+        head_only,
+        auto_reload,
+    )
+    .await
+}
+
+// 判断插件是否开启了源码变化自动重载。
+fn plugin_auto_reload(
+    state: &ServerState,
+    workspace_id: &cogx_core::contract::WorkspaceId,
+    plugin_id: &cogx_core::contract::PluginId,
+) -> bool {
+    let runtime = {
+        let workspaces = match state.workspaces.read() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        workspaces.get(workspace_id).cloned()
+    };
+    match runtime {
+        Some(runtime) => runtime.entry_auto_reload(plugin_id),
+        None => false,
+    }
 }
 
 // 公共静态资源出口：根路径改写为 index.html，交给 ServeDir 并按策略完成注入与响应头处理。
@@ -192,12 +223,27 @@ async fn serve_static(
     injection: &str,
     mut request: Request<Body>,
     head_only: bool,
+    no_store: bool,
 ) -> Response {
     if request.uri().path() == "/" {
         replace_path(&mut request, "/index.html");
     }
+    if no_store {
+        let headers = request.headers_mut();
+        headers.remove(axum::http::header::IF_NONE_MATCH);
+        headers.remove(axum::http::header::IF_MODIFIED_SINCE);
+        headers.remove(axum::http::header::IF_RANGE);
+    }
     let response = assets::serve_dir(base_dir, request).await;
-    assets::finalize_response(response, &state.logger, policy, injection, head_only).await
+    assets::finalize_response(
+        response,
+        &state.logger,
+        policy,
+        injection,
+        head_only,
+        no_store,
+    )
+    .await
 }
 
 // 给响应补上对应域的内容安全策略头。

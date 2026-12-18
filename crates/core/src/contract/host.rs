@@ -59,6 +59,8 @@ pub struct PluginView {
     pub favorited: bool,
     /// 是否已启用；只有收藏且启用的插件才会出现在 Dock 栏。
     pub enabled: bool,
+    /// 源码变化时是否自动重载页面（按插件单独开启）。
+    pub auto_reload: bool,
     /// 当前是否有运行实例。
     pub running: bool,
     /// 运行实例的状态；未运行时为空。
@@ -118,6 +120,7 @@ mod tests {
             installed: true,
             favorited: true,
             enabled: true,
+            auto_reload: false,
             running: true,
             state: Some(InstanceState::Ready),
             domain: "demo.local.w-00.localhost".to_string(),

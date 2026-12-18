@@ -42,6 +42,10 @@ export type PluginView = {
    */
   enabled: boolean;
   /**
+   * 源码变化时是否自动重载页面（按插件单独开启）。
+   */
+  auto_reload: boolean;
+  /**
    * 当前是否有运行实例。
    */
   running: boolean;

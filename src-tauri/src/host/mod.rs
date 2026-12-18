@@ -19,6 +19,7 @@ mod notify;
 mod permission;
 mod plugin;
 mod settings;
+mod source;
 mod trash;
 mod workspace;
 
@@ -53,12 +54,17 @@ pub(crate) async fn dispatch_host(
         "cache.clean" => cache::handle_cache_clean(state, params).await,
         "settings.get" => settings::handle_settings_get(state),
         "settings.set" => settings::handle_settings_set(state, params),
+        "source.mount_list" => source::handle_source_mount_list(state),
+        "source.mount_register" => source::handle_source_mount_register(state, params),
+        "source.mount_rescan" => source::handle_source_mount_rescan(state, params),
+        "source.mount_remove" => source::handle_source_mount_remove(state, params),
         "notify.click" => notify::handle_notify_click(state, params),
         "notify.dismiss" => notify::handle_notify_dismiss(state, params),
         "confirm.respond" => notify::handle_confirm_respond(state, params),
         "plugin.list" => plugin::handle_plugin_list(state, params),
         "plugin.set_favorite" => plugin::handle_plugin_set_favorite(state, params),
         "plugin.set_enabled" => plugin::handle_plugin_set_enabled(state, params),
+        "plugin.set_auto_reload" => plugin::handle_plugin_set_auto_reload(state, params),
         "plugin.open" => plugin::handle_plugin_open(state, params),
         "plugin.close" => plugin::handle_plugin_close(state, params),
         "plugin.prepare_staging" => {

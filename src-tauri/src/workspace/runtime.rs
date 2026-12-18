@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
 
+use cogx_core::MountSourceRegistry;
 use cogx_core::PermissionService;
 use cogx_core::PluginStore;
 use cogx_core::TrashService;
@@ -42,11 +43,16 @@ pub struct WorkspaceRuntime {
     pub files: WorkspaceFiles,
     /// 导入互斥锁：同一工作区的批量导入串行执行，避免插件名追号竞争。
     pub import_lock: Mutex<()>,
+    /// 全局挂载源登记表：工作区原路径扫描挂载目录插件。
+    pub mount_sources: Arc<MountSourceRegistry>,
 }
 
 impl WorkspaceRuntime {
     /// 加载工作区运行时：读取授权表与收藏清单、扫描插件并初始化存储占用与配额。
-    pub fn load(record: WorkspaceRecord) -> anyhow::Result<Arc<Self>> {
+    pub fn load(
+        record: WorkspaceRecord,
+        mount_sources: Arc<MountSourceRegistry>,
+    ) -> anyhow::Result<Arc<Self>> {
         let root = PathBuf::from(&record.path);
         let cogx_dir = root.join(COGX_DIR_NAME);
         let plugins_root = cogx_dir.join("plugins");
@@ -68,6 +74,7 @@ impl WorkspaceRuntime {
             permissions,
             files,
             import_lock: Mutex::new(()),
+            mount_sources,
         });
         runtime.rescan()?;
         for plugin_id in runtime.scanned_plugin_ids() {
@@ -76,13 +83,23 @@ impl WorkspaceRuntime {
         Ok(runtime)
     }
 
-    /// 重新扫描本地插件目录；目录变动（手写新插件）在下一次调用时可见。
+    /// 重新扫描本地插件目录与全部挂载源目录；挂载源不可用时跳过该来源。
     pub fn rescan(&self) -> anyhow::Result<()> {
-        let plugins = scan_plugins(&self.plugins_root)?;
         let mut next: HashMap<PluginId, ScannedPlugin> = HashMap::new();
+        let plugins = scan_plugins(&self.plugins_root)?;
         for plugin in plugins {
             let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
             next.insert(plugin_id, plugin);
+        }
+        for (source_id, directory) in self.mount_sources.scan_entries() {
+            let mounted = match scan_plugins(&directory) {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            for plugin in mounted {
+                let plugin_id = PluginId::from_parts(&source_id, &plugin.plugin_name);
+                next.entry(plugin_id).or_insert(plugin);
+            }
         }
         let mut scanned = match self.scanned.write() {
             Ok(guard) => guard,
@@ -90,6 +107,18 @@ impl WorkspaceRuntime {
         };
         *scanned = next;
         Ok(())
+    }
+
+    /// 判断已收藏插件是否开启了源码变化自动重载。
+    pub fn entry_auto_reload(&self, plugin_id: &PluginId) -> bool {
+        let store = match self.store.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match store.entry(plugin_id) {
+            Some(entry) => entry.auto_reload,
+            None => false,
+        }
     }
 
     /// 取指定插件标识对应的扫描结果快照。

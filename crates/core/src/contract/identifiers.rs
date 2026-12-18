@@ -141,7 +141,7 @@ impl From<WorkspaceId> for String {
     }
 }
 
-/// 插件来源标识；当前只启用本地来源 `local`。
+/// 插件来源标识；当前启用本地来源 `local` 与挂载源 `mount-<32hex>`。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
@@ -149,24 +149,53 @@ pub struct SourceId(String);
 
 impl SourceId {
     pub const LOCAL: &str = "local";
+    pub const MOUNT_PREFIX: &str = "mount-";
+    /// 挂载源标识总长度：`mount-` 加 32 位小写十六进制；作为域名标签需满足 ≤63 字节上限。
+    pub const MOUNT_LEN: usize = 38;
 
-    /// 目前仅接受 `local`，其他来源一律报未启用。
+    /// 接受 `local` 与 `mount-<32hex>`，其他来源一律报未启用。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
-        if value != Self::LOCAL {
-            return Err(invalid(format!(
-                "source id is not enabled yet: {value}; only local is supported"
-            )));
+        if value == Self::LOCAL {
+            return Ok(Self(value.to_string()));
         }
-        Ok(Self(value.to_string()))
+        if value.len() == Self::MOUNT_LEN
+            && let Some(hash) = value.strip_prefix(Self::MOUNT_PREFIX)
+            && is_lower_hex_32(hash)
+        {
+            return Ok(Self(value.to_string()));
+        }
+        Err(invalid(format!(
+            "source id is not enabled or invalid: {value}; expected local or mount-<32hex>"
+        )))
     }
 
     pub fn local() -> Self {
         Self(Self::LOCAL.to_string())
     }
 
+    /// 判断是否为挂载源标识。
+    pub fn is_mount(&self) -> bool {
+        self.0.starts_with(Self::MOUNT_PREFIX)
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+// 校验 32 位小写十六进制字符串，用于挂载源哈希后缀。
+fn is_lower_hex_32(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 32 {
+        return false;
+    }
+    for byte in bytes {
+        let valid = byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
+        if !valid {
+            return false;
+        }
+    }
+    true
 }
 
 impl fmt::Display for SourceId {

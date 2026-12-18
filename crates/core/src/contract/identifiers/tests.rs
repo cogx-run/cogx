@@ -96,14 +96,50 @@ fn workspace_id_reports_exhausted_pool() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：来源标识当前只接受 `local`。
+// 覆盖：来源标识接受 `local` 与规范 `mount-<32hex>`，其余来源与非法哈希被拒。
 #[test]
-fn source_id_only_accepts_local() -> anyhow::Result<()> {
+fn source_id_accepts_local_and_mount() -> anyhow::Result<()> {
     let source = SourceId::parse("local")?;
     assert_eq!(source.as_str(), "local");
     assert_eq!(SourceId::local(), source);
-    assert!(SourceId::parse("official").is_err());
-    assert!(SourceId::parse("local.local").is_err());
+    assert!(!source.is_mount());
+
+    let mount_text = "mount-0123456789abcdef0123456789abcdef";
+    let mount = SourceId::parse(mount_text)?;
+    assert_eq!(mount.as_str(), mount_text);
+    assert!(mount.is_mount());
+
+    let invalid = [
+        "official",
+        "local.local",
+        "mount-0123456789abcdef0123456789abcde",
+        "mount-0123456789ABCDEF0123456789abcdef",
+        "mount-0123456789abcdef0123456789abcdeg",
+        "mount-",
+    ];
+    for value in invalid {
+        assert!(SourceId::parse(value).is_err(), "should reject {value}");
+    }
+    Ok(())
+}
+
+// 覆盖：挂载源标识满足域名标签 ≤63 字节与字符约束，拼出的插件域整体 ≤255 字节。
+#[test]
+fn mount_source_label_fits_dns_limits() -> anyhow::Result<()> {
+    let mount_text = "mount-0123456789abcdef0123456789abcdef";
+    assert_eq!(SourceId::MOUNT_LEN, 38);
+    assert!(SourceId::MOUNT_LEN <= 63);
+    assert!(is_valid_label(mount_text));
+    let source = SourceId::parse(mount_text)?;
+    assert!(source.is_mount());
+
+    let workspace = WorkspaceId::parse("w-zz")?;
+    let longest_name = PluginName::parse(&"a".repeat(PluginName::MAX_LEN))?;
+    let domain = crate::identity::plugin_domain(&longest_name, &source, &workspace);
+    assert!(domain.len() <= 255);
+    for label in domain.split('.') {
+        assert!(label.len() <= 63, "label too long: {label}");
+    }
     Ok(())
 }
 

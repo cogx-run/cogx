@@ -128,6 +128,29 @@ impl PluginStore {
         Ok(())
     }
 
+    /// 设置源码变化自动重载开关；插件未收藏时返回 NOT_FOUND。
+    pub fn set_auto_reload(
+        &mut self,
+        plugin_id: &PluginId,
+        auto_reload: bool,
+    ) -> anyhow::Result<()> {
+        let Some(index) = self
+            .entries
+            .iter()
+            .position(|item| item.plugin_id() == *plugin_id)
+        else {
+            return Err(CogxError::not_found("plugin is not favorited").into());
+        };
+        if self.entries[index].auto_reload == auto_reload {
+            return Ok(());
+        }
+        let mut next = self.entries.clone();
+        next[index].auto_reload = auto_reload;
+        self.persist(&next)?;
+        self.entries = next;
+        Ok(())
+    }
+
     /// 原子写回 `plugins.json`，落盘成功后才由调用方替换内存。
     fn persist(&self, entries: &[PluginEntry]) -> anyhow::Result<()> {
         write_json_atomic(&self.path, &entries)

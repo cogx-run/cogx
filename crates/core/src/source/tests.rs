@@ -1,0 +1,135 @@
+// 挂载源登记、扫描、重扫与移除的单元测试。
+
+use super::MountSourceRegistry;
+use super::mount_source_id_for;
+use crate::test_support::create_temp_root;
+use std::fs;
+
+// 在目录里写入一个最小插件（index.html）。
+fn write_plugin(root: &std::path::Path, relative: &str, title: &str) -> anyhow::Result<()> {
+    let directory = root.join(relative);
+    fs::create_dir_all(&directory)?;
+    let html = format!(
+        "<!DOCTYPE html><html><head><title>{title}</title><script id=\"cogx-meta\" type=\"application/json\">{}</script></head><body></body></html>",
+        serde_json::json!({ "title": title, "version": "1.2.3", "description": "desc" })
+    );
+    fs::write(directory.join("index.html"), html)?;
+    Ok(())
+}
+
+// 覆盖：登记挂载源扫描 0–1 级、忽略不合规与过深目录，重复登记幂等，重扫可见新插件。
+#[test]
+fn registers_scans_and_rescans_mount_source() -> anyhow::Result<()> {
+    let root = create_temp_root("mount-source")?;
+    let sources_root = root.join("sources");
+    let mount_dir = root.join("my-mount");
+    write_plugin(&mount_dir, "alpha", "Alpha")?;
+    write_plugin(&mount_dir, "Bad_Name", "Ignored")?;
+    write_plugin(&mount_dir, "group/beta", "TooDeep")?;
+    fs::create_dir_all(mount_dir.join("plain"))?;
+    fs::write(mount_dir.join("plain/readme.txt"), b"text")?;
+
+    let registry = MountSourceRegistry::load(sources_root.clone());
+    assert!(registry.load_warning().is_none());
+    let view = registry.register(&mount_dir, 100)?;
+    assert!(view.source_id.as_str().starts_with("mount-"));
+    assert_eq!(view.source_id.as_str().len(), 38);
+    assert!(view.available);
+    assert_eq!(view.path, fs::canonicalize(&mount_dir)?.to_string_lossy());
+    assert_eq!(view.plugins.len(), 1);
+    assert_eq!(view.plugins[0].plugin_name.as_str(), "alpha");
+    assert_eq!(view.plugins[0].title, "Alpha");
+    assert_eq!(view.plugins[0].version, "1.2.3");
+    assert_eq!(view.created_at, 100);
+    assert_eq!(view.updated_at, 100);
+    // 登记文件落在全局 sources/ 下，挂载目录本身零写入
+    let record_path = sources_root.join(format!("{}.json", view.source_id.as_str()));
+    assert!(record_path.is_file());
+    assert!(!mount_dir.join("Bad_Name/README.md").exists());
+    assert!(mount_dir.join("Bad_Name/index.html").is_file());
+
+    // 重复登记同一路径保持同一来源标识与创建时间，只刷新扫描结果
+    let again = registry.register(&mount_dir, 200)?;
+    assert_eq!(again.source_id, view.source_id);
+    assert_eq!(again.created_at, 100);
+    assert_eq!(again.updated_at, 200);
+
+    // 新增插件后重扫可见
+    write_plugin(&mount_dir, "gamma", "Gamma")?;
+    let rescanned = registry.rescan(&view.source_id, 300)?;
+    assert_eq!(rescanned.plugins.len(), 2);
+    assert_eq!(rescanned.plugins[0].plugin_name.as_str(), "alpha");
+    assert_eq!(rescanned.plugins[1].plugin_name.as_str(), "gamma");
+    assert_eq!(rescanned.updated_at, 300);
+
+    // 内存列表与扫描目录入口一致
+    let list = registry.list();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].source_id, view.source_id);
+    let entries = registry.scan_entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].0, view.source_id);
+
+    // 重新加载登记表仍可读回
+    let reloaded = MountSourceRegistry::load(sources_root.clone());
+    let reloaded_list = reloaded.list();
+    assert_eq!(reloaded_list.len(), 1);
+    assert_eq!(reloaded_list[0].plugins.len(), 2);
+
+    // 移除只删登记文件，挂载目录里的文件不动
+    assert!(registry.remove(&view.source_id)?);
+    assert!(!record_path.exists());
+    assert!(registry.list().is_empty());
+    assert!(!registry.remove(&view.source_id)?);
+    assert!(mount_dir.join("alpha/index.html").is_file());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：路径哈希确定性、目录不可用回退上次结果、损坏登记文件给警告、非法输入被拒。
+#[test]
+fn handles_hash_unavailable_and_corrupted_sources() -> anyhow::Result<()> {
+    let root = create_temp_root("mount-source-edge")?;
+    let sources_root = root.join("sources");
+    let first = root.join("dir-a");
+    let second = root.join("dir-b");
+    fs::create_dir_all(&first)?;
+    fs::create_dir_all(&second)?;
+    let first_id = mount_source_id_for(&first)?;
+    let second_id = mount_source_id_for(&second)?;
+    assert_eq!(first_id, mount_source_id_for(&first)?);
+    assert_ne!(first_id, second_id);
+    assert!(first_id.is_mount());
+
+    let registry = MountSourceRegistry::load(sources_root.clone());
+    // 空目录也能登记，插件列表为空
+    let view = registry.register(&first, 10)?;
+    assert!(view.plugins.is_empty());
+    // 目录被删后列表标 unavailable 并保留上次插件列表
+    fs::remove_dir_all(&first)?;
+    let list = registry.list();
+    assert_eq!(list.len(), 1);
+    assert!(!list[0].available);
+    // 目录不可用时重扫报错
+    assert!(registry.rescan(&view.source_id, 20).is_err());
+
+    // 登记普通文件或不存在路径报错
+    let file = root.join("plain.txt");
+    fs::write(&file, b"x")?;
+    assert!(registry.register(&file, 30).is_err());
+    assert!(registry.register(&root.join("missing"), 30).is_err());
+
+    // 损坏与非法命名文件加载时跳过并给出警告
+    let corrupt_root = root.join("sources-corrupt");
+    fs::create_dir_all(&corrupt_root)?;
+    fs::write(
+        corrupt_root.join("mount-ffffffffffffffffffffffffffffffff.json"),
+        "{bad",
+    )?;
+    fs::write(corrupt_root.join("local.json"), "{}")?;
+    let corrupted = MountSourceRegistry::load(corrupt_root);
+    assert!(corrupted.load_warning().is_some());
+    assert!(corrupted.list().is_empty());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

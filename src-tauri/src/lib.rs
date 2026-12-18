@@ -3,6 +3,7 @@ pub mod host;
 pub mod log;
 pub mod metrics;
 pub mod notify;
+pub mod reload;
 pub mod server;
 pub mod state;
 pub mod timer;
@@ -123,6 +124,7 @@ fn server_config(
         import_cache_root: global_root.join("cache").join("import"),
         cache_root: global_root.join("cache"),
         settings_path: global_root.join("settings.json"),
+        sources_root: global_root.join("sources"),
         ready_timeout_secs: server::READY_TIMEOUT_SECS,
         heartbeat_interval_ms: 10_000,
         heartbeat_timeout_ms: 30_000,

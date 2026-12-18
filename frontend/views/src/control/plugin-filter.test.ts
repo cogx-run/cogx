@@ -20,6 +20,7 @@ function makePlugin(
     installed: overrides.installed ?? true,
     favorited: overrides.favorited ?? true,
     enabled: overrides.enabled ?? true,
+    auto_reload: overrides.auto_reload ?? false,
     running: overrides.running ?? false,
     state: overrides.state ?? null,
     domain: overrides.domain ?? "plugin.local.w-00.localhost",

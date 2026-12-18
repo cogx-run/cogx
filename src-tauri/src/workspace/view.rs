@@ -32,6 +32,7 @@ pub(super) fn build_plugin_view(
     let installed = scanned.is_some();
     let favorited = entry.is_some();
     let enabled = entry.map(|item| item.enabled).unwrap_or(false);
+    let auto_reload = entry.map(|item| item.auto_reload).unwrap_or(false);
     let title = match scanned {
         Some(plugin) => plugin.meta.title.clone(),
         None => plugin_name.as_str().to_string(),
@@ -59,6 +60,7 @@ pub(super) fn build_plugin_view(
         installed,
         favorited,
         enabled,
+        auto_reload,
         running: state.is_some(),
         state,
         domain,

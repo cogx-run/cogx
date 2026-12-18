@@ -72,6 +72,7 @@ pub async fn finalize_response(
     policy: &str,
     injection: &str,
     head_only: bool,
+    no_store: bool,
 ) -> Response {
     let (mut parts, body) = response.into_parts();
     let content_type = match parts
@@ -129,6 +130,16 @@ pub async fn finalize_response(
         parts.headers.insert(
             axum::http::header::REFERRER_POLICY,
             axum::http::HeaderValue::from_static("no-referrer"),
+        );
+    }
+    // 自动重载期间所有插件资源统一 no-store，去掉校验头避免命中缓存或 304。
+    if no_store {
+        parts.headers.remove(axum::http::header::ETAG);
+        parts.headers.remove(axum::http::header::LAST_MODIFIED);
+        parts.headers.remove(axum::http::header::ACCEPT_RANGES);
+        parts.headers.insert(
+            axum::http::header::CACHE_CONTROL,
+            axum::http::HeaderValue::from_static("no-store"),
         );
     }
     Response::from_parts(parts, body)

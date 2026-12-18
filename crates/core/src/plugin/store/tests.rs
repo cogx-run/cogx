@@ -106,6 +106,29 @@ fn remove_favorite_and_enable_unknown_plugin() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：自动重载开关按插件持久化，未收藏插件被拒。
+#[test]
+fn sets_auto_reload_flag_and_persists() -> anyhow::Result<()> {
+    let root = create_temp_root("plugin-store-auto-reload")?;
+    let path = store_path(&root);
+    let mut store = PluginStore::load(path.clone());
+    let plugin_id = PluginId::parse("local.demo")?;
+    store.add_favorite(SourceId::local(), plugin_name("demo")?)?;
+    store.set_auto_reload(&plugin_id, true)?;
+    let reloaded = PluginStore::load(path);
+    let entry = reloaded
+        .entry(&plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("entry missing"))?;
+    assert!(entry.auto_reload);
+    let missing = store
+        .set_auto_reload(&PluginId::parse("local.ghost")?, true)
+        .expect_err("missing plugin");
+    let code = missing.downcast_ref::<CogxError>().map(|item| item.code);
+    assert_eq!(code, Some(ErrorCode::NotFound));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：落盘失败时内存记录保持不变，修复磁盘后可继续持久化。
 #[test]
 fn failed_persist_keeps_memory_unchanged() -> anyhow::Result<()> {

@@ -101,6 +101,7 @@ describe("createHostApi", () => {
       installed: true,
       favorited: true,
       enabled: true,
+      auto_reload: false,
       running: false,
       state: null,
       domain: "demo.local.w-00.localhost",
@@ -115,6 +116,7 @@ describe("createHostApi", () => {
     expect(await api.listPlugins("w-00")).toEqual([plugin]);
     expect(await api.setPluginFavorite("w-00", "local.demo", true)).toEqual(plugin);
     expect(await api.setPluginEnabled("w-00", "local.demo", false)).toEqual(plugin);
+    expect(await api.setPluginAutoReload("w-00", "local.demo", true)).toEqual(plugin);
     expect(await api.openPlugin("w-00", "local.demo")).toEqual(plugin);
     expect(await api.closePlugin("w-00", "local.demo")).toEqual(plugin);
     expect(calls[0]).toEqual({ method: "plugin.list", params: { workspace_id: "w-00" } });
@@ -127,10 +129,14 @@ describe("createHostApi", () => {
       params: { workspace_id: "w-00", plugin_id: "local.demo", enabled: false },
     });
     expect(calls[3]).toEqual({
+      method: "plugin.set_auto_reload",
+      params: { workspace_id: "w-00", plugin_id: "local.demo", auto_reload: true },
+    });
+    expect(calls[4]).toEqual({
       method: "plugin.open",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
-    expect(calls[4]).toEqual({
+    expect(calls[5]).toEqual({
       method: "plugin.close",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
@@ -358,6 +364,14 @@ describe("createHostApi", () => {
       batch_startup_enabled: false,
     };
     const cacheReport = { cache_root: "/tmp/cache", total_bytes: 0, sessions: [] };
+    const mountSource = {
+      source_id: "mount-0123456789abcdef0123456789abcdef",
+      path: "/tmp/dev",
+      available: true,
+      plugins: [],
+      created_at: 1,
+      updated_at: 2,
+    };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "workspace.set_open_on_startup") {
         return { workspace: { workspace_id: "w-00", open_on_startup: true } };
@@ -395,6 +409,15 @@ describe("createHostApi", () => {
       }
       if (method === "settings.get" || method === "settings.set") {
         return { settings };
+      }
+      if (method === "source.mount_list") {
+        return { sources: [mountSource] };
+      }
+      if (method === "source.mount_register" || method === "source.mount_rescan") {
+        return { source: mountSource };
+      }
+      if (method === "source.mount_remove") {
+        return { removed: true };
       }
       if (method === "confirm.respond") {
         return { resolved: true };
@@ -437,6 +460,10 @@ describe("createHostApi", () => {
     expect(
       await api.setSettings({ startup_mode: "open_control_center", batch_startup_enabled: false }),
     ).toEqual(settings);
+    expect(await api.listMountSources()).toEqual([mountSource]);
+    expect(await api.registerMountSource("/tmp/dev")).toEqual(mountSource);
+    expect(await api.rescanMountSource(mountSource.source_id)).toEqual(mountSource);
+    expect(await api.removeMountSource(mountSource.source_id)).toBe(true);
     await api.notifyClick("n-1");
     await api.notifyDismiss("n-2");
     expect(await api.confirmRespond("n-3", true)).toBe(true);
@@ -481,6 +508,16 @@ describe("createHostApi", () => {
       {
         method: "settings.set",
         params: { startup_mode: "open_control_center", batch_startup_enabled: false },
+      },
+      { method: "source.mount_list", params: {} },
+      { method: "source.mount_register", params: { path: "/tmp/dev" } },
+      {
+        method: "source.mount_rescan",
+        params: { source_id: mountSource.source_id },
+      },
+      {
+        method: "source.mount_remove",
+        params: { source_id: mountSource.source_id },
       },
       { method: "notify.click", params: { notification_id: "n-1" } },
       { method: "notify.dismiss", params: { notification_id: "n-2" } },

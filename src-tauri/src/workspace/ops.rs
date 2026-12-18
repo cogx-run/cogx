@@ -152,7 +152,7 @@ impl ServerState {
                 Some("workspace .cogx layout was missing and has been rebuilt"),
             );
         }
-        let runtime = WorkspaceRuntime::load(record.clone())?;
+        let runtime = WorkspaceRuntime::load(record.clone(), Arc::clone(&self.mount_sources))?;
         let store_warning = {
             let store = match runtime.store.lock() {
                 Ok(guard) => guard,
@@ -316,18 +316,22 @@ impl ServerState {
                 &instances,
             )?);
         }
-        let mut extra: Vec<&ScannedPlugin> = Vec::new();
+        let mut extra: Vec<(&PluginId, &ScannedPlugin)> = Vec::new();
         for (plugin_id, plugin) in &scanned {
             if !seen.contains(plugin_id) {
-                extra.push(plugin);
+                extra.push((plugin_id, plugin));
             }
         }
-        extra.sort_by(|left, right| left.plugin_name.cmp(&right.plugin_name));
-        for plugin in extra {
-            let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
+        extra.sort_by(|left, right| {
+            left.1
+                .plugin_name
+                .cmp(&right.1.plugin_name)
+                .then_with(|| left.0.cmp(right.0))
+        });
+        for (plugin_id, plugin) in extra {
             views.push(build_plugin_view(
                 workspace_id,
-                &plugin_id,
+                plugin_id,
                 None,
                 Some(plugin),
                 &instances,
@@ -432,7 +436,8 @@ impl ServerState {
         if !entry.enabled {
             return Err(CogxError::new(ErrorCode::NotSupported, "plugin is disabled").into());
         }
-        let domain = plugin_domain(&scanned.plugin_name, &SourceId::local(), workspace_id);
+        let source = plugin_id.source()?;
+        let domain = plugin_domain(&scanned.plugin_name, &source, workspace_id);
         let mode = entry.default_mode.unwrap_or(scanned.meta.default_mode);
         let window_label = match mode {
             PluginMode::Dock => format!("workspace-{}", workspace_id.as_str()),
@@ -449,8 +454,9 @@ impl ServerState {
         };
         if !already_running {
             runtime.storage.initialize_usage(plugin_id)?;
-            let registered = self.register_local_instance(
+            let registered = self.register_instance(
                 workspace_id,
+                &source,
                 &scanned.plugin_name,
                 mode,
                 window_label,
@@ -492,6 +498,81 @@ impl ServerState {
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         Ok(view)
+    }
+
+    /// 设置插件的源码变化自动重载开关；不影响授权与运行实例。
+    pub fn set_plugin_auto_reload(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        auto_reload: bool,
+    ) -> anyhow::Result<PluginView> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        {
+            let mut store = match runtime.store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            store.set_auto_reload(plugin_id, auto_reload)?;
+        }
+        let view = self.plugin_view(workspace_id, plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        Ok(view)
+    }
+
+    /// 挂载源登记变化后重新扫描全部已打开工作区并通知宿主前端刷新。
+    pub(crate) fn rescan_open_workspaces(&self) {
+        let runtimes: Vec<(WorkspaceId, Arc<WorkspaceRuntime>)> = {
+            let workspaces = match self.workspaces.read() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let mut items: Vec<(WorkspaceId, Arc<WorkspaceRuntime>)> = Vec::new();
+            for (workspace_id, runtime) in workspaces.iter() {
+                items.push((workspace_id.clone(), Arc::clone(runtime)));
+            }
+            items
+        };
+        for (workspace_id, runtime) in runtimes {
+            match runtime.rescan() {
+                Ok(()) => self.notify_plugins_changed(&workspace_id),
+                Err(error) => self.logger.log_system(
+                    "warn",
+                    Some(&workspace_id),
+                    None,
+                    "workspace.plugins",
+                    "RESCAN_FAILED",
+                    Some(error.to_string().as_str()),
+                ),
+            }
+        }
+    }
+
+    /// 结束指定挂载来源在全部工作区里的运行实例（移除挂载源时使用）。
+    pub(crate) fn terminate_instances_for_source(&self, source_id: &SourceId) {
+        let mut targets: Vec<(WorkspaceId, PluginId)> = Vec::new();
+        {
+            let instances = match self.instances.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            for instance in instances.all() {
+                let matched = match instance.plugin_id.source() {
+                    Ok(source) => &source == source_id,
+                    Err(_) => false,
+                };
+                if matched {
+                    let pair = (instance.workspace_id.clone(), instance.plugin_id.clone());
+                    if !targets.contains(&pair) {
+                        targets.push(pair);
+                    }
+                }
+            }
+        }
+        for (workspace_id, plugin_id) in targets {
+            self.terminate_plugin_instance(&workspace_id, &plugin_id);
+            self.notify_plugins_changed(&workspace_id);
+        }
     }
 
     /// 关闭插件实例；插件保持启用与收藏状态，下次打开会重新登记实例。

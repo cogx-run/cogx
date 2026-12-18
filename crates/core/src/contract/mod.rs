@@ -10,6 +10,7 @@ pub mod import;
 pub mod instance;
 pub mod message;
 pub mod plugin;
+pub mod source;
 pub mod state;
 pub mod trash;
 pub mod workspace;
@@ -38,6 +39,7 @@ pub use plugin::{
     NetworkPermission, PluginEntry, PluginFault, PluginFaultKind, PluginMeta, PluginPermissions,
     SoloMeta, WebletMeta, WorkspacePermission,
 };
+pub use source::{MountPluginView, MountSourceView};
 pub use state::{PluginState, SoloWindowState};
 pub use trash::TrashEntryView;
 pub use workspace::{

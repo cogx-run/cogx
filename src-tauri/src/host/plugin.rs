@@ -52,6 +52,17 @@ struct PluginEnabledParams {
     enabled: bool,
 }
 
+/// `plugin.set_auto_reload` 入参。
+#[derive(Debug, Deserialize)]
+struct PluginAutoReloadParams {
+    /// 目标工作区短 ID。
+    workspace_id: String,
+    /// 插件标识。
+    plugin_id: String,
+    /// 是否开启源码变化自动重载。
+    auto_reload: bool,
+}
+
 /// 列出工作区插件视图（收藏在前、未收藏已安装在后）。
 pub(super) fn handle_plugin_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: PluginListParams = parse_params(params, "plugin.list")?;
@@ -81,6 +92,18 @@ pub(super) fn handle_plugin_set_enabled(
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
     let plugin_id = PluginId::parse(&parsed.plugin_id)?;
     let plugin = state.set_plugin_enabled(&workspace_id, &plugin_id, parsed.enabled)?;
+    Ok(json!({ "plugin": plugin }))
+}
+
+/// 设置插件源码变化自动重载开关；不改变授权与运行实例。
+pub(super) fn handle_plugin_set_auto_reload(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginAutoReloadParams = parse_params(params, "plugin.set_auto_reload")?;
+    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let plugin = state.set_plugin_auto_reload(&workspace_id, &plugin_id, parsed.auto_reload)?;
     Ok(json!({ "plugin": plugin }))
 }
 

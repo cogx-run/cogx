@@ -207,6 +207,7 @@ impl TempEnv {
             import_cache_root: self.import_root(),
             cache_root: self.root.join("global").join("cache"),
             settings_path: self.root.join("global").join("settings.json"),
+            sources_root: self.root.join("global").join("sources"),
             ready_timeout_secs: timeout_secs,
             heartbeat_interval_ms: self.heartbeat_interval_ms,
             heartbeat_timeout_ms: self.heartbeat_timeout_ms,

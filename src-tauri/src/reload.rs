@@ -1,0 +1,153 @@
+//! 自动重载轮询：监听开启了 `auto_reload` 的插件目录，文件变化后向运行中实例推送 `_cogx_reload`。
+//!
+//! 只读取目标目录体积与最近修改时间，不写入插件目录；插件未运行时不推送也不报错。
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cogx_core::contract::EventName;
+use cogx_core::contract::PluginId;
+use cogx_core::contract::PushFrame;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::file::directory_stats;
+use cogx_core::plugin_domain;
+use serde_json::Value;
+use tokio::task::JoinHandle;
+
+use crate::state::ServerState;
+use crate::workspace::WorkspaceRuntime;
+
+/// 自动重载目录轮询间隔（毫秒）。
+pub const AUTO_RELOAD_POLL_MS: u64 = 200;
+
+/// 监听键：工作区 + 插件标识。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ReloadKey {
+    workspace_id: WorkspaceId,
+    plugin_id: PluginId,
+}
+
+/// 一个待监听的插件目录。
+struct WatchTarget {
+    key: ReloadKey,
+    directory: PathBuf,
+}
+
+/// 目录快照：总字节数与最近修改时间，任一变化都触发刷新。
+type DirectorySignature = (u64, Option<i64>);
+
+/// 启动自动重载后台轮询任务；随服务句柄释放中止。
+pub fn spawn_auto_reload_watcher(state: Arc<ServerState>) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut snapshots: HashMap<ReloadKey, DirectorySignature> = HashMap::new();
+        let mut ticker = tokio::time::interval(Duration::from_millis(AUTO_RELOAD_POLL_MS));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            poll_once(&state, &mut snapshots);
+        }
+    })
+}
+
+// 单轮轮询：收集目标目录、比较快照并触发变化项，同时清理已关闭的监听项。
+fn poll_once(state: &ServerState, snapshots: &mut HashMap<ReloadKey, DirectorySignature>) {
+    let targets = collect_targets(state);
+    let mut next: HashMap<ReloadKey, DirectorySignature> = HashMap::new();
+    for target in targets {
+        let signature = match directory_stats(&target.directory) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let changed = match snapshots.get(&target.key) {
+            Some(previous) => *previous != signature,
+            None => false,
+        };
+        if changed {
+            trigger_reload(state, &target.key);
+        }
+        next.insert(target.key, signature);
+    }
+    *snapshots = next;
+}
+
+// 收集当前已打开工作区里开启自动重载且已安装的插件目录（本地私有与挂载源均可）。
+fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
+    let runtimes: Vec<Arc<WorkspaceRuntime>> = {
+        let workspaces = match state.workspaces.read() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        workspaces.values().cloned().collect()
+    };
+    let mut targets: Vec<WatchTarget> = Vec::new();
+    for runtime in runtimes {
+        let entries = runtime.entries_snapshot();
+        for entry in entries {
+            if !entry.auto_reload {
+                continue;
+            }
+            let plugin_id = entry.plugin_id();
+            let Some(scanned) = runtime.scanned_plugin(&plugin_id) else {
+                continue;
+            };
+            targets.push(WatchTarget {
+                key: ReloadKey {
+                    workspace_id: runtime.record.workspace_id.clone(),
+                    plugin_id,
+                },
+                directory: scanned.directory.clone(),
+            });
+        }
+    }
+    targets
+}
+
+// 向运行中实例的全部页面连接推送内部 reload 事件并写系统日志。
+fn trigger_reload(state: &ServerState, key: &ReloadKey) {
+    let source = match key.plugin_id.source() {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let plugin_name = match key.plugin_id.plugin_name() {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let domain = plugin_domain(&plugin_name, &source, &key.workspace_id);
+    let instance = {
+        let instances = match state.instances.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        instances.lookup_by_domain(&domain).cloned()
+    };
+    let Some(instance) = instance else {
+        return;
+    };
+    let event = match EventName::parse("_cogx_reload") {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let frame = PushFrame {
+        event,
+        sender: None,
+        data: Value::Null,
+    };
+    let encoded = match frame.encode_frame(&[]) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    for connection in instance.page_connections {
+        state.send_frame(connection, encoded.clone());
+    }
+    state.logger.log_system(
+        "info",
+        Some(&key.workspace_id),
+        Some(&key.plugin_id),
+        "plugin.reload",
+        "RELOADED",
+        Some("trigger=auto"),
+    );
+}

@@ -25,6 +25,7 @@ use axum::routing::post;
 use axum::routing::put;
 use cogx_core::CogxError;
 use cogx_core::GlobalSettingsStore;
+use cogx_core::MountSourceRegistry;
 use cogx_core::RateLimiter;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
@@ -72,6 +73,8 @@ pub struct ServerConfig {
     pub cache_root: PathBuf,
     /// 全局设置文件路径（`~/.cogx_global/settings.json`）。
     pub settings_path: PathBuf,
+    /// 全局挂载源登记目录（`~/.cogx_global/sources`）。
+    pub sources_root: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
     /// 插件心跳间隔毫秒；为 0 时不启动心跳。
@@ -96,6 +99,8 @@ pub struct ServerHandle {
     _heartbeat_task: Option<JoinHandle<()>>,
     /// 定时回回调分发任务句柄。
     _timer_task: JoinHandle<()>,
+    /// 自动重载目录轮询任务句柄。
+    _reload_task: JoinHandle<()>,
 }
 
 impl ServerHandle {
@@ -133,6 +138,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let registry_warning = registry.load_warning().map(|value| value.to_string());
     let settings = GlobalSettingsStore::load(config.settings_path.clone());
     let settings_warning = settings.load_warning().map(|value| value.to_string());
+    let mount_sources = Arc::new(MountSourceRegistry::load(config.sources_root.clone()));
+    let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
     let state = Arc::new(ServerState {
         port,
         host_token,
@@ -163,8 +170,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         notifications: Mutex::new(HashMap::new()),
         pending_confirms: Mutex::new(HashMap::new()),
         next_notification_id: AtomicU64::new(0),
+        mount_sources,
     });
     let timer_task = spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
+    let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
     // 启动扫描只标记被退出打断的上传会话并记日志，不删除任何缓存文件。
     upload::log_stale_sessions(&state);
     if let Some(warning) = registry_warning {
@@ -183,6 +192,16 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             None,
             None,
             "settings",
+            "LOAD_WARNING",
+            Some(warning.as_str()),
+        );
+    }
+    if let Some(warning) = mount_warning {
+        state.logger.log_system(
+            "warn",
+            None,
+            None,
+            "source.mount",
             "LOAD_WARNING",
             Some(warning.as_str()),
         );
@@ -254,6 +273,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         _accept_task: accept_task,
         _heartbeat_task: heartbeat_task,
         _timer_task: timer_task,
+        _reload_task: reload_task,
     })
 }
 
@@ -379,6 +399,7 @@ mod tests {
             import_cache_root: root.join("cache").join("import"),
             cache_root: root.join("cache"),
             settings_path: root.join("settings.json"),
+            sources_root: root.join("sources"),
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
@@ -422,6 +443,7 @@ mod tests {
             import_cache_root: root.join("cache").join("import"),
             cache_root: root.join("cache"),
             settings_path: root.join("settings.json"),
+            sources_root: root.join("sources"),
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,

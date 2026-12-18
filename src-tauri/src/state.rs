@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
 use cogx_core::GlobalSettingsStore;
+use cogx_core::MountSourceRegistry;
 use cogx_core::RateDecision;
 use cogx_core::RateKey;
 use cogx_core::RateLimiter;
@@ -129,6 +130,8 @@ pub struct ServerState {
     pub(crate) pending_confirms: Mutex<HashMap<String, PendingConfirm>>,
     /// 通知与确认窗口编号自增计数器。
     pub(crate) next_notification_id: AtomicU64,
+    /// 全局挂载源登记表。
+    pub(crate) mount_sources: Arc<MountSourceRegistry>,
 }
 
 impl ServerState {
@@ -148,8 +151,25 @@ impl ServerState {
         mode: PluginMode,
         window_label: String,
     ) -> anyhow::Result<RegisteredInstance> {
-        let source = SourceId::local();
-        let domain = plugin_domain(plugin_name, &source, workspace_id);
+        self.register_instance(
+            workspace_id,
+            &SourceId::local(),
+            plugin_name,
+            mode,
+            window_label,
+        )
+    }
+
+    /// 登记任意来源（本地或挂载源）的插件实例：令牌进表、实例表按域占位。
+    pub fn register_instance(
+        &self,
+        workspace_id: &WorkspaceId,
+        source: &SourceId,
+        plugin_name: &PluginName,
+        mode: PluginMode,
+        window_label: String,
+    ) -> anyhow::Result<RegisteredInstance> {
+        let domain = plugin_domain(plugin_name, source, workspace_id);
         let identity =
             TokenIdentity::plugin(workspace_id.clone(), source.clone(), plugin_name.clone());
         let token = {
@@ -162,7 +182,7 @@ impl ServerState {
         let started_at = now_unix_ms();
         let instance = RunningInstance::new(
             workspace_id.clone(),
-            source,
+            source.clone(),
             plugin_name.clone(),
             mode,
             window_label,
@@ -497,6 +517,7 @@ mod tests {
     use super::JsonlLogger;
     use super::ServerState;
     use cogx_core::GlobalSettingsStore;
+    use cogx_core::MountSourceRegistry;
     use cogx_core::RateLimiter;
     use cogx_core::Token;
     use cogx_core::TokenTable;
@@ -511,6 +532,7 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
     use std::path::PathBuf;
+    use std::sync::Arc;
     use std::sync::Mutex;
     use std::sync::RwLock;
     use std::sync::atomic::AtomicBool;
@@ -522,6 +544,7 @@ mod tests {
         let registry_path = log_root.join("workspaces.json");
         let settings_path = registry_path_parent(&log_root);
         let cache_root = log_root.join("cache");
+        let mount_sources = Arc::new(MountSourceRegistry::load(log_root.join("sources")));
         Ok(ServerState {
             port: 51234,
             host_token,
@@ -552,6 +575,7 @@ mod tests {
             notifications: Mutex::new(HashMap::new()),
             pending_confirms: Mutex::new(HashMap::new()),
             next_notification_id: AtomicU64::new(0),
+            mount_sources,
         })
     }
 

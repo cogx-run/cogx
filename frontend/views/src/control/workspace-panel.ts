@@ -482,6 +482,26 @@ export function createWorkspacePanel(
         ),
       );
     }
+    if (plugin.favorited && plugin.installed) {
+      const reloadLabel = createElement(
+        "label",
+        "mt-1 flex items-center gap-1.5 text-[11px] text-slate-400",
+      );
+      const reloadCheckbox = createElement("input");
+      reloadCheckbox.type = "checkbox";
+      reloadCheckbox.checked = plugin.auto_reload;
+      reloadCheckbox.title = "监听该插件目录，编辑器保存后自动刷新页面；不改变授权，默认关闭";
+      reloadCheckbox.addEventListener("change", () => {
+        const next = reloadCheckbox.checked;
+        void runAction(async () => {
+          await api.setPluginAutoReload(workspace.workspace_id, plugin.plugin_id, next);
+          setNotice(`已${next ? "开启" : "关闭"} ${plugin.title} 代码变动自动重载`);
+        });
+      });
+      reloadLabel.appendChild(reloadCheckbox);
+      reloadLabel.appendChild(document.createTextNode("代码变动后自动重载"));
+      card.appendChild(reloadLabel);
+    }
     card.appendChild(actions);
     card.appendChild(createPermissionEditor(api, workspace.workspace_id, plugin.plugin_id));
     return card;
