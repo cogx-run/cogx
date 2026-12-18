@@ -86,10 +86,11 @@ impl WorkspaceId {
                 return Ok(candidate);
             }
         }
-        Err(
-            CogxError::new(crate::contract::ErrorCode::TooMany, "workspace id pool exhausted")
-                .into(),
+        Err(CogxError::new(
+            crate::contract::ErrorCode::TooMany,
+            "workspace id pool exhausted",
         )
+        .into())
     }
 
     fn from_index(index: usize) -> anyhow::Result<Self> {
@@ -257,7 +258,9 @@ pub struct PluginId(String);
 impl PluginId {
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         let Some((source_text, plugin_name_text)) = value.split_once('.') else {
-            return Err(invalid("plugin id must be in <source>.<plugin-name> format"));
+            return Err(invalid(
+                "plugin id must be in <source>.<plugin-name> format",
+            ));
         };
         if plugin_name_text.contains('.') {
             return Err(invalid("plugin id must contain exactly one dot"));
@@ -353,10 +356,8 @@ impl EventName {
             )));
         }
         for byte in normalized.bytes() {
-            let allowed = byte.is_ascii_lowercase()
-                || byte.is_ascii_digit()
-                || byte == b'-'
-                || byte == b'_';
+            let allowed =
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_';
             if !allowed {
                 return Err(invalid(
                     "event name may only contain letters, digits, hyphens and underscores",
@@ -539,7 +540,14 @@ mod tests {
         let name = PluginName::parse("my-tool")?;
         assert_eq!(PluginId::from_parts(&source, &name), id);
 
-        let invalid = ["local", "local.", ".tool", "local.a.b", "official.pomodoro", "local.My-Tool"];
+        let invalid = [
+            "local",
+            "local.",
+            ".tool",
+            "local.a.b",
+            "official.pomodoro",
+            "local.My-Tool",
+        ];
         for value in invalid {
             assert!(PluginId::parse(value).is_err(), "should reject {value}");
         }
@@ -562,7 +570,10 @@ mod tests {
         assert_eq!(PluginMode::Dock, PluginMode::default());
         assert_eq!(serde_json::to_string(&PluginMode::Dock)?, "\"dock\"");
         assert_eq!(serde_json::to_string(&PluginMode::Solo)?, "\"solo\"");
-        assert_eq!(serde_json::from_str::<PluginMode>("\"dock\"")?, PluginMode::Dock);
+        assert_eq!(
+            serde_json::from_str::<PluginMode>("\"dock\"")?,
+            PluginMode::Dock
+        );
         assert!(serde_json::from_str::<PluginMode>("\"other\"").is_err());
         Ok(())
     }
