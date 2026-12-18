@@ -17,21 +17,30 @@ pub const MAX_EMIT_DATA_BYTES: usize = 1024 * 1024;
 /// 一条事件订阅，绑定在页面连接与实例上。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subscription {
+    /// 页面生成的订阅编号，重连重放时保持不变。
     pub id: u64,
+    /// 订阅所属的页面连接。
     pub connection: PageConnectionId,
+    /// 订阅所属工作区，用于隔离跨区广播。
     pub workspace_id: WorkspaceId,
+    /// 订阅所属插件标识。
     pub plugin_id: PluginId,
+    /// 页面侧回调编号，随订阅一起返回。
     pub callback_id: u64,
+    /// 订阅的事件名列表。
     pub events: Vec<EventName>,
 }
 
 /// 定向解析结果：命中的接收者与没有送达的原始目标写法。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetResolution {
+    /// 命中的目标插件集合（已去重）。
     pub recipients: Vec<PluginId>,
+    /// 未命中任何运行插件的原始目标写法。
     pub missing: Vec<String>,
 }
 
+/// 解析后的目标模式：来源、名称（可带前缀通配）以及是否广播。
 struct TargetPattern {
     source: String,
     name: String,
@@ -41,6 +50,7 @@ struct TargetPattern {
 /// 事件总线：按页面连接维护订阅表，按目标插件筛选出需要推送的连接。
 #[derive(Debug, Default)]
 pub struct EventBus {
+    /// 键为 `(页面连接, 订阅编号)`，连接断开时按键批量清理。
     subscriptions: HashMap<(PageConnectionId, u64), Subscription>,
 }
 
@@ -191,6 +201,7 @@ pub fn resolve_targets(
     })
 }
 
+// 解析目标写法：`*` 广播、`name*` 同源前缀、`source.name*` 指定来源；非法格式报参数错误。
 fn parse_target_pattern(pattern: &str, sender_source: &SourceId) -> anyhow::Result<TargetPattern> {
     if pattern.is_empty() {
         return Err(CogxError::invalid_argument("emit target must not be empty").into());
@@ -232,6 +243,7 @@ fn parse_target_pattern(pattern: &str, sender_source: &SourceId) -> anyhow::Resu
     })
 }
 
+// 判断候选插件是否命中目标模式：先比来源，再比全名或前缀。
 fn matches_candidate(pattern: &TargetPattern, candidate: &PluginId) -> bool {
     let source = match candidate.source() {
         Ok(value) => value,

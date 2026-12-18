@@ -23,6 +23,7 @@ pub enum FrameKind {
 }
 
 impl FrameKind {
+    /// 把前缀里的类型字节还原成枚举；未知取值直接报参数错误。
     pub fn from_byte(value: u8) -> anyhow::Result<Self> {
         match value {
             1 => Ok(Self::Request),
@@ -42,13 +43,19 @@ impl FrameKind {
 /// 解析后的帧布局；头与载荷用区间表示，避免业务层显式生命周期标注与多余拷贝。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrameLayout {
+    /// 帧类型。
     pub kind: FrameKind,
+    /// JSON 头在原始字节中的起始偏移。
     pub header_start: usize,
+    /// JSON 头结束偏移（不含）。
     pub header_end: usize,
+    /// 原始载荷起始偏移，等于 `header_end`。
     pub payload_start: usize,
 }
 
 /// 校验帧前缀并返回各段区间；载荷延伸到输入字节末尾。
+///
+/// 思路：依次检查长度上限、版本、类型与头长度，全部通过后计算偏移区间。
 pub fn parse_frame_layout(bytes: &[u8]) -> anyhow::Result<FrameLayout> {
     if bytes.len() < FRAME_PREFIX_LEN {
         return Err(CogxError::invalid_argument("frame is shorter than prefix").into());
@@ -106,6 +113,10 @@ pub fn encode_frame(kind: FrameKind, header_json: &str, payload: &[u8]) -> anyho
     Ok(output)
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::FRAME_HEADER_MAX_BYTES;
@@ -115,6 +126,7 @@ mod tests {
     use crate::contract::ErrorCode;
     use crate::error::CogxError;
 
+    // 覆盖：带二进制载荷的帧编码后能原样解析出类型、头与载荷。
     #[test]
     fn round_trips_header_and_binary_payload() -> anyhow::Result<()> {
         let payload = [0u8, 1, 2, 255, 128, 0];
@@ -129,6 +141,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：固定字节样例与前端黄金测试一致，防止跨端协议漂移。
     #[test]
     fn golden_frame_bytes_stay_stable_for_cross_language_clients() -> anyhow::Result<()> {
         let frame = encode_frame(FrameKind::Response, "{\"id\":1}", &[0, 255])?;
@@ -145,6 +158,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：无载荷帧的载荷区间为空，头结束位置等于帧长度。
     #[test]
     fn round_trips_json_only_frame_without_payload() -> anyhow::Result<()> {
         let frame = encode_frame(FrameKind::Response, "{\"id\":2,\"ok\":true}", &[])?;
@@ -155,6 +169,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：版本号、类型字节错误以及前缀/头被截断时一律拒绝。
     #[test]
     fn rejects_bad_version_kind_and_truncated_frames() -> anyhow::Result<()> {
         let mut frame = encode_frame(FrameKind::Push, "{}", &[])?;
@@ -171,6 +186,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：声明头长度超过上限时返回 INVALID_ARGUMENT。
     #[test]
     fn rejects_oversized_header_and_reports_too_large() -> anyhow::Result<()> {
         let mut frame = encode_frame(FrameKind::Response, "{}", &[])?;

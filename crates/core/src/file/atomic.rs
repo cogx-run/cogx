@@ -10,8 +10,10 @@ use std::sync::atomic::Ordering;
 
 use crate::error::CogxError;
 
+/// 目标路径到串行锁的映射表；写完后空条目会被回收。
 type PathLockTable = HashMap<PathBuf, Arc<Mutex<()>>>;
 
+/// 临时文件名自增序号，保证同进程并发写不会撞名。
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// 原子写入：同目录唯一临时文件写入并 `sync_all`，再 `rename` 替换目标。
@@ -54,6 +56,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     Ok(())
 }
 
+// 创建临时文件并完整写入字节，最后 `sync_all` 确保落盘后再重命名。
 fn write_temp_file(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let mut file = fs::File::create(path).map_err(|error| {
         CogxError::internal(format!(

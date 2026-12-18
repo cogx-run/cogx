@@ -1,3 +1,5 @@
+// WebSocket 集成测试：覆盖鉴权、内部握手、事件订阅/广播、目标解析与日志。
+
 mod common;
 use anyhow::Context;
 use cogx_core::contract::FrameKind;
@@ -9,6 +11,7 @@ use serde_json::json;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
+// 覆盖：令牌鉴权、ready/page_ready、事件 on/off/emit、定向目标、日志与限制。
 #[tokio::test]
 async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     let env = TempEnv::create("ws")?;
@@ -275,6 +278,7 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：文本帧视为协议违规，记录日志并关闭连接。
 #[tokio::test]
 async fn text_ws_frames_are_rejected_and_logged() -> anyhow::Result<()> {
     let env = TempEnv::create("text-frame")?;
@@ -302,6 +306,7 @@ async fn text_ws_frames_are_rejected_and_logged() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：畸形/非请求帧被丢弃并记日志，连接保持可用；非法请求头返回宿主错误。
 #[tokio::test]
 async fn malformed_binary_frames_are_logged_and_keep_connection_alive() -> anyhow::Result<()> {
     let env = TempEnv::create("bad-frame")?;

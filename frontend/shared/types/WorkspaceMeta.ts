@@ -3,4 +3,19 @@ import type { DockLayout } from "./DockLayout";
 import type { MainWindowState } from "./MainWindowState";
 import type { WorkspacePreferences } from "./WorkspacePreferences";
 
-export type WorkspaceMeta = { theme_color: string | null, created_at: number, dock_layout: DockLayout, preferences: WorkspacePreferences, main_window: MainWindowState | null, };
+/**
+ * 工作区 `.cogx/workspace.json` 的元数据。
+ */
+export type WorkspaceMeta = { 
+/**
+ * 工作区主题色（十六进制字符串）。
+ */
+theme_color: string | null, 
+/**
+ * 工作区首次创建时间（Unix 毫秒）。
+ */
+created_at: number, dock_layout: DockLayout, preferences: WorkspacePreferences, 
+/**
+ * 主窗口上次关闭时的状态；从未记录时为空。
+ */
+main_window: MainWindowState | null, };

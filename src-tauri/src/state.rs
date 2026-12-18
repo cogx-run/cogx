@@ -32,31 +32,43 @@ use crate::log::JsonlLogger;
 /// 一条页面连接的发送句柄：WS 任务从通道读出已编码的二进制帧并发送。
 #[derive(Debug, Clone)]
 pub struct ConnectionHandle {
+    /// 无界发送端；业务层只投递字节帧，不关心底层 socket 状态。
     pub sender: UnboundedSender<Vec<u8>>,
 }
 
 /// 本地登记实例的返回信息。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegisteredInstance {
+    /// 插件域，同时是实例表键。
     pub domain: String,
+    /// 实例启动时间（Unix 毫秒）。
     pub started_at: i64,
+    /// 本次代际的插件令牌。
     pub token: Token,
 }
 
 /// 插件域对应的静态资源目录与 `index.html` 元数据。
 #[derive(Debug, Clone)]
 pub struct PluginAsset {
+    /// 插件根目录，用于静态资源服务。
     pub directory: PathBuf,
+    /// 扫描时解析好的元数据，直接写入引导数据。
     pub meta: PluginMeta,
 }
 
 /// 宿主共享状态：实例表、令牌表、页面连接表、订阅表与日志。
 pub struct ServerState {
+    /// 本地服务实际监听端口，用于 Host 校验与引导数据地址拼接。
     pub(crate) port: u16,
+    /// 宿主页使用的固定令牌。
     pub(crate) host_token: Token,
+    /// 令牌内存表：鉴权与身份识别的唯一入口。
     pub(crate) tokens: Mutex<TokenTable>,
+    /// 运行实例表：以插件域为唯一键。
     pub(crate) instances: Mutex<InstanceTable>,
+    /// 页面连接编号到发送句柄的映射。
     pub(crate) connections: Mutex<HashMap<PageConnectionId, ConnectionHandle>>,
+    /// 事件订阅表；连接断开或实例结束时按连接清理。
     pub(crate) bus: Mutex<EventBus>,
     /// 顶层插件页面连接的心跳状态；只做纯状态计算。
     pub(crate) liveness: Mutex<HeartbeatTracker>,
@@ -66,9 +78,13 @@ pub struct ServerState {
     pub(crate) plugin_assets: RwLock<HashMap<String, PluginAsset>>,
     /// 插件数据存储与内存配额计数。
     pub(crate) storage: StorageService,
+    /// 宿主页静态资源根目录。
     pub(crate) host_root: PathBuf,
+    /// 注入脚本内容，按请求直接返回给插件域。
     pub(crate) inject_script: String,
+    /// JSONL 日志写入器。
     pub(crate) logger: JsonlLogger,
+    /// 页面连接编号自增计数器。
     pub(crate) next_connection_id: AtomicU64,
 }
 
@@ -283,6 +299,10 @@ impl ServerState {
     }
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::HeartbeatTracker;
@@ -304,6 +324,7 @@ mod tests {
     use std::sync::RwLock;
     use std::sync::atomic::AtomicU64;
 
+    // 组装最小 ServerState，避免单测启动真实网络与运行时。
     fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         let host_token = Token::parse("0123456789abcdef0123456789abcdef")?;
         Ok(ServerState {
@@ -324,6 +345,7 @@ mod tests {
         })
     }
 
+    // 覆盖：页面连接编号从 1 开始单调递增。
     #[test]
     fn connection_ids_start_at_one_and_increase() -> anyhow::Result<()> {
         let root = crate::test_support::create_temp_root("state-ids")?;
@@ -335,6 +357,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：登记本地实例不写启动日志，同域重复登记被拒并回收临时令牌。
     #[test]
     fn register_local_instance_skips_logging_and_rejects_duplicate() -> anyhow::Result<()> {
         let root = crate::test_support::create_temp_root("state-register")?;
@@ -371,6 +394,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：令牌代际/阶段不匹配时不终止；终止时清空运行时状态并最后吊销令牌。
     #[test]
     fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::Result<()> {
         let root = crate::test_support::create_temp_root("state-terminate")?;

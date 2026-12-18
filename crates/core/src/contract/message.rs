@@ -13,9 +13,11 @@ use super::identifiers::PluginId;
 #[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RequestFrame {
+    /// 页面侧自增请求编号，用于匹配响应。
     pub id: u64,
     /// 线上传输用字符串；不落盘、不进日志。
     pub token: String,
+    /// 方法名，例如 `storage.read`、`events.emit`。
     pub method: String,
     /// 无参调用为 `null`，有参为对象。
     pub params: Value,
@@ -33,11 +35,15 @@ impl fmt::Debug for RequestFrame {
     }
 }
 
+/// 成功响应帧：`ok` 固定为 true，`result` 承载方法返回值。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ResponseOkFrame {
+    /// 对应的请求编号。
     pub id: u64,
+    /// 固定为 true。
     pub ok: bool,
+    /// 方法返回的 JSON 结果。
     pub result: Value,
 }
 
@@ -51,11 +57,15 @@ impl ResponseOkFrame {
     }
 }
 
+/// 失败响应帧：`ok` 固定为 false，`error` 区分宿主错误与插件错误。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ResponseErrorFrame {
+    /// 对应的请求编号。
     pub id: u64,
+    /// 固定为 false。
     pub ok: bool,
+    /// 宿主错误或插件错误载荷。
     pub error: WsErrorPayload,
 }
 
@@ -105,8 +115,11 @@ impl ResponseFrame {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PushFrame {
+    /// 规范化后的事件名。
     pub event: EventName,
+    /// 发送方插件标识；宿主推送为 None。
     pub sender: Option<PluginId>,
+    /// 事件携带的数据。
     pub data: Value,
 }
 
@@ -122,6 +135,10 @@ impl PushFrame {
     }
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::PushFrame;
@@ -136,6 +153,7 @@ mod tests {
     use crate::contract::identifiers::PluginId;
     use serde_json::json;
 
+    // 覆盖：请求帧字段形状、JSON 往返以及 Debug 对令牌脱敏。
     #[test]
     fn request_frame_matches_contract_shape() -> anyhow::Result<()> {
         let frame = RequestFrame {
@@ -170,6 +188,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：成功响应帧固定输出 id、ok、result 三个字段。
     #[test]
     fn response_ok_frame_matches_contract_shape() -> anyhow::Result<()> {
         let frame = ResponseFrame::ok(1, json!({ "content": "42" }));
@@ -186,6 +205,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：插件错误带 action_url、宿主错误不带，二者靠字段形状区分。
     #[test]
     fn response_error_distinguishes_plugin_and_host() -> anyhow::Result<()> {
         let plugin = ResponseFrame::plugin_error(
@@ -224,6 +244,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：错误响应构造器强制把 ok 置为 false。
     #[test]
     fn response_error_frame_constructor_sets_ok_false() {
         let frame = ResponseErrorFrame::new(
@@ -233,6 +254,7 @@ mod tests {
         assert!(!frame.ok);
     }
 
+    // 覆盖：宿主推送 sender 为 null，插件推送为插件标识且事件名小写。
     #[test]
     fn push_frame_uses_null_sender_for_host() -> anyhow::Result<()> {
         let frame = PushFrame {

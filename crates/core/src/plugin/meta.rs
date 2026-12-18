@@ -21,13 +21,16 @@ use crate::contract::WebletMeta;
 use crate::contract::WorkspacePermission;
 use crate::file::validate_relative_path;
 
+/// 从 `index.html` 原始标签提取到的候选字段，供后续按优先级合并。
 #[derive(Default)]
 struct RawHtml {
+    /// `<script id="cogx-meta">` 内的 JSON 文本。
     meta_json: String,
     title: String,
     description: String,
     version: String,
     keywords: String,
+    /// 第一个图标 `<link>` 的 href 原始值。
     icon_href: Option<String>,
 }
 
@@ -91,6 +94,7 @@ pub fn parse_index_meta(plugin_name: &PluginName, html: &[u8]) -> PluginMeta {
     }
 }
 
+// 用流式 HTML 重写器提取标题、meta、图标与 cogx-meta 文本；忽略脚本正文里的伪标签。
 fn extract_html_fields(html: &[u8]) -> RawHtml {
     let raw = Rc::new(RefCell::new(RawHtml::default()));
     let result = (|| -> anyhow::Result<()> {
@@ -187,11 +191,13 @@ fn extract_html_fields(html: &[u8]) -> RawHtml {
     }
 }
 
+// 读取 JSON 对象里的非空字符串字段。
 fn read_string(object: Option<&Map<String, Value>>, key: &str) -> Option<String> {
     let value = object.and_then(|object| object.get(key))?.as_str()?;
     non_empty(value)
 }
 
+// 去空白后非空才返回，统一处理空字符串与纯空白字段。
 fn non_empty(value: &str) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -221,6 +227,7 @@ fn read_string_list(object: Option<&Map<String, Value>>, key: &str) -> Vec<Strin
     output
 }
 
+// 按逗号拆分 keywords 并去掉空项。
 fn split_keywords(raw: &str) -> Vec<String> {
     let mut output = Vec::new();
     for part in raw.split(',') {
@@ -252,6 +259,7 @@ fn sanitize_icon(raw: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
+// 解析 solo 预设：0 或非数字回退默认值，宽高最终按最小尺寸抬升。
 fn parse_solo(value: Option<&Value>) -> SoloMeta {
     let mut solo = SoloMeta::default();
     let Some(object) = value.and_then(|value| value.as_object()) else {
@@ -284,6 +292,7 @@ fn parse_solo(value: Option<&Value>) -> SoloMeta {
     solo
 }
 
+// 读取正整数配置：缺失返回 None，0 或超出 u32 回退默认值。
 fn read_u32(object: &Map<String, Value>, key: &str, fallback: u32) -> Option<u32> {
     let value = object.get(key)?.as_u64()?;
     if value == 0 {
@@ -292,6 +301,7 @@ fn read_u32(object: &Map<String, Value>, key: &str, fallback: u32) -> Option<u32
     Some(u32::try_from(value).unwrap_or(fallback))
 }
 
+// 解析 weblet 声明：只接受无空白的 http/https 地址，其余情况返回 None。
 fn parse_weblet(value: Option<&Value>) -> Option<WebletMeta> {
     let object = value?.as_object()?;
     let url = non_empty(object.get("url")?.as_str()?)?;
@@ -322,6 +332,7 @@ fn parse_weblet(value: Option<&Value>) -> Option<WebletMeta> {
     })
 }
 
+// 解析权限声明：逐条校验主机名与访问级别，非法条目直接丢弃。
 fn parse_permissions(value: Option<&Value>) -> PluginPermissions {
     let mut permissions = PluginPermissions::default();
     let Some(object) = value.and_then(|value| value.as_object()) else {
@@ -373,6 +384,7 @@ fn parse_permissions(value: Option<&Value>) -> PluginPermissions {
     permissions
 }
 
+// 主机名白名单校验：只允许小写字母、数字、点和连字符，禁止首尾点与连续点。
 fn is_valid_host(host: &str) -> bool {
     if host.is_empty() || host.len() > 253 {
         return false;

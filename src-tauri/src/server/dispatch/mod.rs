@@ -35,15 +35,16 @@ mod events;
 mod internal;
 mod storage;
 
-#[cfg(test)]
-mod tests;
-
+/// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
 struct DispatchOutput {
+    /// 写入响应帧头 `result` 字段的 JSON。
     result: Value,
+    /// 写入响应帧载荷的原始字节；纯文本方法为空。
     payload: Option<Vec<u8>>,
 }
 
 impl DispatchOutput {
+    /// 构造不带原始载荷的 JSON 输出。
     fn json(result: Value) -> Self {
         Self {
             result,
@@ -347,3 +348,10 @@ fn send_response(tx: &UnboundedSender<Vec<u8>>, frame: ResponseFrame, payload: &
     };
     let _ = tx.send(bytes);
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests;

@@ -1,3 +1,5 @@
+// 内部监听器单元测试：覆盖心跳解析、pong 回应、状态上报与保留事件消费。
+
 import { describe, expect, test } from "bun:test";
 
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -41,7 +43,9 @@ function pushFrame(event: string, data: JsonValue): PushFrame {
   return { event, sender: null, data } as unknown as PushFrame;
 }
 
+// 插件侧内部监听：只处理 `_cogx_` 前缀事件，非顶层页面不回 pong。
 describe("插件侧内部监听器", () => {
+  // 覆盖：解析心跳序号拒绝非法载荷
   test("解析心跳序号拒绝非法载荷", () => {
     expect(parsePingSeq({ seq: 3 })).toBe(3);
     expect(parsePingSeq({ seq: 0 })).toBe(0);
@@ -52,6 +56,7 @@ describe("插件侧内部监听器", () => {
     expect(parsePingSeq([1])).toBeNull();
   });
 
+  // 覆盖：收到内部 ping 立即回 pong 并带可见状态
   test("收到内部 ping 立即回 pong 并带可见状态", () => {
     const { transport, sent } = createFakeTransport();
     const runtime = createInternalRuntime({
@@ -63,6 +68,7 @@ describe("插件侧内部监听器", () => {
     expect(sent).toEqual([{ method: "internal.pong", params: { seq: 7, visible: false } }]);
   });
 
+  // 覆盖：非顶层页面不回应心跳但消费内部事件
   test("非顶层页面不回应心跳但消费内部事件", () => {
     const { transport, sent } = createFakeTransport();
     const runtime = createInternalRuntime({
@@ -75,6 +81,7 @@ describe("插件侧内部监听器", () => {
     expect(sent).toEqual([]);
   });
 
+  // 覆盖：忽略非法 ping 载荷，不返回内部事件给插件
   test("忽略非法 ping 载荷，不返回内部事件给插件", () => {
     const { transport, sent } = createFakeTransport();
     const runtime = createInternalRuntime({
@@ -87,6 +94,7 @@ describe("插件侧内部监听器", () => {
     expect(sent).toEqual([]);
   });
 
+  // 覆盖：内部 reload 事件调用重载回调
   test("内部 reload 事件调用重载回调", () => {
     const { transport } = createFakeTransport();
     let reloaded = 0;
@@ -102,6 +110,7 @@ describe("插件侧内部监听器", () => {
     expect(reloaded).toBe(1);
   });
 
+  // 覆盖：ready 参数与状态上报携带可见性
   test("ready 参数与状态上报携带可见性", () => {
     const { transport, sent } = createFakeTransport();
     const runtime = createInternalRuntime({
@@ -114,6 +123,7 @@ describe("插件侧内部监听器", () => {
     expect(sent).toEqual([{ method: "internal.page_state", params: { visible: true } }]);
   });
 
+  // 覆盖：pong 发送失败不抛出未处理异常
   test("pong 发送失败不抛出未处理异常", async () => {
     const transport: WsTransport = {
       start() {},

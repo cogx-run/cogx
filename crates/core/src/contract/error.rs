@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// 跨端统一错误码，序列化为 SCREAMING_SNAKE_CASE 文本。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 #[ts(export)]
@@ -18,11 +19,15 @@ pub enum ErrorCode {
     Internal,
 }
 
+/// 插件侧错误载荷：可携带宿主设置页的跳转地址。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginError {
+    /// 标准错误码。
     pub code: ErrorCode,
+    /// 面向插件的错误说明。
     pub message: String,
+    /// 引导用户处理错误的 `cogx://` 跳转地址；没有时为 null。
     pub action_url: Option<String>,
 }
 
@@ -36,11 +41,14 @@ impl PluginError {
     }
 }
 
+/// 宿主侧错误载荷：字段固定为 `code` 与 `message`，禁止扩展未知字段。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct HostError {
+    /// 标准错误码。
     pub code: ErrorCode,
+    /// 面向插件的错误说明。
     pub message: String,
 }
 
@@ -53,12 +61,17 @@ impl HostError {
     }
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::ErrorCode;
     use super::HostError;
     use super::PluginError;
 
+    // 覆盖：每个错误码的序列化名称与反序列化一一对应。
     #[test]
     fn error_code_serializes_to_expected_names() -> anyhow::Result<()> {
         let cases = [
@@ -82,6 +95,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：插件错误始终带 action_url 字段，空值为 null。
     #[test]
     fn plugin_error_keeps_action_url_field() -> anyhow::Result<()> {
         let error = PluginError::new(ErrorCode::NotFound, "file missing", None);
@@ -114,6 +128,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：宿主错误不输出 action_url 字段。
     #[test]
     fn host_error_has_no_action_url_field() -> anyhow::Result<()> {
         let error = HostError::new(ErrorCode::Internal, "boom");

@@ -1,3 +1,5 @@
+// 工作区目录布局初始化的单元测试。
+
 use super::RECOMMENDED_GITIGNORE;
 use super::WORKSPACE_SUBDIRS;
 use super::WorkspaceLayoutOutcome;
@@ -11,12 +13,14 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+// 在临时根下创建指定名称的工作区目录。
 fn create_workspace_dir(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
     let dir = root.join(name);
     fs::create_dir_all(&dir)?;
     Ok(dir)
 }
 
+// 覆盖：首次初始化返回 Created，再次初始化返回 Existing 且不覆盖已有元数据。
 #[test]
 fn ensure_layout_reports_created_and_existing() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout")?;
@@ -32,6 +36,7 @@ fn ensure_layout_reports_created_and_existing() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：新建布局补齐 9 个子目录、三个默认登记文件与推荐 .gitignore。
 #[test]
 fn ensure_layout_creates_default_dirs_files_and_gitignore() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout-create")?;
@@ -65,6 +70,7 @@ fn ensure_layout_creates_default_dirs_files_and_gitignore() -> anyhow::Result<()
     Ok(())
 }
 
+// 覆盖：已存在的元数据文件与根 .gitignore 一个字不动，仅补缺失项。
 #[test]
 fn ensure_layout_preserves_existing_files_and_gitignore() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout-existing")?;
@@ -99,6 +105,7 @@ fn ensure_layout_preserves_existing_files_and_gitignore() -> anyhow::Result<()> 
     Ok(())
 }
 
+// 覆盖：缺失目录、文件、被占用的 .cogx 与软链 .cogx 都按对应错误码拒绝。
 #[test]
 fn ensure_layout_rejects_invalid_workspace_roots() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout-invalid")?;
@@ -140,6 +147,7 @@ fn ensure_layout_rejects_invalid_workspace_roots() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：路径任一段以点开头即判定为隐藏组件。
 #[test]
 fn detects_hidden_path_components() {
     assert!(has_hidden_component(Path::new("/Users/mo/.hidden/work")));

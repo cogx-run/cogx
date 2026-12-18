@@ -108,11 +108,16 @@ pub fn is_host_identity(identity: &TokenIdentity) -> bool {
     identity.is_host()
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::HostRoute;
     use super::parse_host;
 
+    // 覆盖：合法宿主域与四段插件域解析成功，Host 大小写不敏感。
     #[test]
     fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
         assert_eq!(
@@ -139,6 +144,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：未知域、多余标签、端口不匹配、尾点与未启用来源都被拒。
     #[test]
     fn rejects_unknown_extra_and_mismatched_hosts() {
         let rejected = [

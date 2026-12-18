@@ -13,6 +13,7 @@ import {
 } from "@src/transport/binary-frame";
 import { decodeIncomingFrame, encodeRequestFrame } from "@src/transport/codec";
 
+// 连接/请求超时与重连退避参数（毫秒）。
 const CONNECT_TIMEOUT_MS = 2000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 const RECONNECT_BASE_MS = 200;

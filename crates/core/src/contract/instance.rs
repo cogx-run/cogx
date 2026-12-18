@@ -18,6 +18,7 @@ pub enum InstanceState {
 }
 
 impl InstanceState {
+    /// 状态只允许前进：loading 可进 ready，ready 是终态不可回退。
     pub fn can_transition_to(self, next: Self) -> bool {
         match (self, next) {
             (Self::Loading, Self::Loading) => true,
@@ -27,6 +28,7 @@ impl InstanceState {
         }
     }
 
+    /// 校验合法后原地切换状态；非法迁移返回参数错误且状态不变。
     pub fn transition(&mut self, next: Self) -> anyhow::Result<()> {
         if !self.can_transition_to(next) {
             return Err(CogxError::new(
@@ -46,11 +48,16 @@ impl InstanceState {
 #[ts(export)]
 pub struct PageConnectionId(pub u64);
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::InstanceState;
     use super::PageConnectionId;
 
+    // 覆盖：实例状态序列化为小写文本，未知值反序列化失败。
     #[test]
     fn instance_state_serializes_lowercase() -> anyhow::Result<()> {
         assert_eq!(InstanceState::default(), InstanceState::Loading);
@@ -67,6 +74,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：重复握手保持 ready，ready 回退 loading 被拒。
     #[test]
     fn instance_state_only_moves_forward() -> anyhow::Result<()> {
         let mut state = InstanceState::Loading;
@@ -85,6 +93,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：页面连接标识透明序列化为数字。
     #[test]
     fn page_connection_id_serializes_as_number() -> anyhow::Result<()> {
         let id = PageConnectionId(7);

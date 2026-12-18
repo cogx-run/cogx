@@ -1,9 +1,12 @@
+// 生命周期集成测试：覆盖 ready 超时与心跳故障只通知、不自动关闭插件。
+
 mod common;
 use anyhow::Context;
 use common::*;
 use serde_json::json;
 use std::time::Duration;
 
+// 覆盖：ready 握手超时后发出故障通知并记日志，但实例与令牌保持有效。
 #[tokio::test]
 async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> {
     let env = TempEnv::create("timeout")?;
@@ -57,6 +60,7 @@ async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> 
     Ok(())
 }
 
+// 覆盖：顶层可见页面不回 pong 时上报心跳故障，但不主动关闭插件。
 #[tokio::test]
 async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Result<()> {
     let env = TempEnv::create("heartbeat")?.with_heartbeat(20, 60);
@@ -105,6 +109,7 @@ async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Res
     Ok(())
 }
 
+// 覆盖：页面隐藏期间心跳计时暂停不报故障，恢复可见后重新计时并上报。
 #[tokio::test]
 async fn hidden_page_pauses_heartbeat_timeout_until_visible_again() -> anyhow::Result<()> {
     let env = TempEnv::create("heartbeat-hidden")?.with_heartbeat(50, 150);

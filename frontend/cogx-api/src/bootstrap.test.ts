@@ -1,3 +1,5 @@
+// 引导数据单元测试：覆盖解析校验、meta 默认值、只读快照与 camelCase 映射。
+
 import { describe, expect, test } from "bun:test";
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
@@ -15,7 +17,9 @@ const validRaw = JSON.stringify({
   },
 });
 
+// 引导数据解析：保留 wire 的 snake_case 字段，损坏或角色/字段不符返回 null。
 describe("parsePluginBootstrap", () => {
+  // 覆盖：解析合法引导数据并保留 snake_case 字段
   test("解析合法引导数据并保留 snake_case 字段", () => {
     const bootstrap = parsePluginBootstrap(validRaw);
     expect(bootstrap).not.toBeNull();
@@ -32,6 +36,7 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.instance.mode).toBe("dock");
   });
 
+  // 覆盖：拒绝损坏 JSON 与非对象输入
   test("拒绝损坏 JSON 与非对象输入", () => {
     const inputs = ["{oops", "null", '"text"', "123", "true", "[]"];
     for (const raw of inputs) {
@@ -39,6 +44,7 @@ describe("parsePluginBootstrap", () => {
     }
   });
 
+  // 覆盖：拒绝角色不符或字段缺失的引导数据
   test("拒绝角色不符或字段缺失的引导数据", () => {
     const cases: unknown[] = [
       { role: "host", token: "t", ws_url: "w", instance: {} },
@@ -71,7 +77,9 @@ describe("parsePluginBootstrap", () => {
   });
 });
 
+// 实例快照：对外 API 使用 camelCase 字段。
 describe("toCogxInstance", () => {
+  // 覆盖：映射为对外 camelCase 字段
   test("映射为对外 camelCase 字段", () => {
     const bootstrap = parsePluginBootstrap(validRaw);
     expect(bootstrap).not.toBeNull();
@@ -88,7 +96,9 @@ describe("toCogxInstance", () => {
   });
 });
 
+// 元数据快照：缺失 meta 落默认值，存在时映射为 camelCase 只读对象。
 describe("toCogxMeta", () => {
+  // 覆盖：缺失 meta 时使用兜底默认值，存在时映射为 camelCase 只读快照
   test("缺失 meta 时使用兜底默认值，存在时映射为 camelCase 只读快照", () => {
     const fallbackBootstrap = parsePluginBootstrap(validRaw);
     expect(fallbackBootstrap).not.toBeNull();

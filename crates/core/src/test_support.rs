@@ -1,3 +1,5 @@
+// 单元测试共享辅助：临时目录创建与错误码提取。
+
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
@@ -8,6 +10,7 @@ use std::time::UNIX_EPOCH;
 use crate::contract::ErrorCode;
 use crate::error::CogxError;
 
+// 同一进程内并发测试的临时目录序号。
 static TEMP_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// 测试用临时目录：按标签、进程号、时间与自增序号保证唯一。

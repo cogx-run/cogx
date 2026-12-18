@@ -43,6 +43,7 @@ pub fn inject_html(html: &[u8], injection: &str) -> Vec<u8> {
     output
 }
 
+// 计算注入偏移：跳过 UTF-8 BOM、前导空白与完整 DOCTYPE 声明，保证 HTML 解析模式不变。
 fn find_insertion_offset(html: &[u8]) -> usize {
     let mut start = 0usize;
     if html.starts_with(&[0xef, 0xbb, 0xbf]) {
@@ -65,6 +66,10 @@ fn find_insertion_offset(html: &[u8]) -> usize {
     start
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::build_host_injection;
@@ -72,6 +77,7 @@ mod tests {
     use super::escape_json_for_html;
     use super::inject_html;
 
+    // 覆盖：注入片段落在 DOCTYPE 之后、任何页面内容之前，且只注入一次。
     #[test]
     fn injects_at_document_start_before_any_content() -> anyhow::Result<()> {
         let html = b"<!DOCTYPE html><html><head><title>pet</title></head><body>hi</body></html>";
@@ -90,6 +96,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：没有 head/body 的 HTML 片段同样能在文档开头注入。
     #[test]
     fn injects_for_fragments_without_head_or_body() -> anyhow::Result<()> {
         let html = b"<div>hello</div>";
@@ -102,6 +109,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：带 BOM 与 DOCTYPE 的页面保持原顺序，注入片段插在其后。
     #[test]
     fn keeps_bom_and_doctype_before_injection() -> anyhow::Result<()> {
         let mut html: Vec<u8> = vec![0xef, 0xbb, 0xbf];
@@ -116,6 +124,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：脚本字符串里的 `</head>` 不参与结构判断，注入仍发生在开头。
     #[test]
     fn script_text_containing_head_tag_is_not_mistaken_for_structure() -> anyhow::Result<()> {
         let html =
@@ -128,6 +137,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：会破坏 script 标签的字符被转义，且转义后仍是等价 JSON。
     #[test]
     fn escapes_script_breaking_characters() -> anyhow::Result<()> {
         let escaped = escape_json_for_html("{\"value\":\"</script><>&\"}");

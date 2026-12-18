@@ -11,9 +11,12 @@ use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
 
+/// 宿主固定使用的域名。
 pub const HOST_DOMAIN: &str = "cogx.localhost";
+/// 令牌随机字节数：16 字节生成 32 位十六进制字符串。
 const TOKEN_BYTES: usize = 16;
 const TOKEN_HEX_LEN: usize = 32;
+/// 生成令牌遇到冲突时的最大重试次数。
 const TOKEN_ISSUE_ATTEMPTS: usize = 8;
 const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
@@ -33,6 +36,7 @@ impl Token {
         Ok(Self::from_bytes(&bytes))
     }
 
+    /// 解析 32 位小写十六进制令牌文本；长度或字符不合规一律参数错误。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         let bytes = value.as_bytes();
         if bytes.len() != TOKEN_HEX_LEN {
@@ -78,8 +82,11 @@ impl fmt::Debug for Token {
 /// 插件标识与插件域由这三项即时推导，运行模式、窗口标签等需要时从实例记录或文件读取。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenIdentity {
+    /// 所属工作区；宿主令牌为空。
     pub workspace_id: Option<WorkspaceId>,
+    /// 插件来源；宿主令牌为空。
     pub source: Option<SourceId>,
+    /// 插件目录名；宿主令牌为空。
     pub plugin_name: Option<PluginName>,
 }
 
@@ -135,14 +142,20 @@ pub fn plugin_domain(
 /// 运行实例：内存结构，不落盘、不序列化。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunningInstance {
+    /// 所属工作区。
     pub workspace_id: WorkspaceId,
+    /// 由来源与插件名拼出的插件标识。
     pub plugin_id: PluginId,
     pub source: SourceId,
     pub plugin_name: PluginName,
     pub mode: PluginMode,
+    /// 承载该实例的宿主窗口标签。
     pub window_label: String,
+    /// 当前代际的访问令牌。
     pub token: Token,
+    /// 挂在该实例上的页面连接编号。
     pub page_connections: Vec<PageConnectionId>,
+    /// 实例启动时间（Unix 毫秒），用于计算启动耗时。
     pub started_at: i64,
     pub state: InstanceState,
     /// 是否已记录启动阶段的 `page_ready`；多页面导航不重复记启动耗时。
@@ -317,6 +330,7 @@ pub struct TokenTable {
 }
 
 impl TokenTable {
+    /// 创建空令牌表。
     pub fn new() -> Self {
         Self {
             entries: HashMap::new(),
@@ -337,6 +351,7 @@ impl TokenTable {
         Err(CogxError::internal("failed to issue unique token").into())
     }
 
+    /// 按令牌查身份；查不到返回 None。
     pub fn lookup(&self, token: &Token) -> Option<Arc<TokenIdentity>> {
         self.entries.get(token).cloned()
     }
@@ -346,6 +361,7 @@ impl TokenTable {
         self.entries.remove(token).is_some()
     }
 
+    /// 当前有效令牌数量。
     pub fn len(&self) -> usize {
         self.entries.len()
     }

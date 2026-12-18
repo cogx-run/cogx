@@ -16,6 +16,7 @@ use serde_json::json;
 
 use crate::state::ServerState;
 
+/// `events.on` 入参：订阅 id、可选回调 id 与事件名列表。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct EventsOnParams {
     id: u64,
@@ -24,11 +25,13 @@ struct EventsOnParams {
     events: Vec<String>,
 }
 
+/// `events.off` 入参：待解绑的订阅 id。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct EventsOffParams {
     id: u64,
 }
 
+/// `events.emit` 入参：事件名、可选数据与可选目标模式列表。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct EventsEmitParams {
     event: String,

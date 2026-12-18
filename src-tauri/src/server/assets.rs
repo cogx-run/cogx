@@ -131,12 +131,18 @@ pub async fn finalize_response(
     Response::from_parts(parts, body)
 }
 
+/// 读取 HTML 做注入时的体积上限，超限按内部错误处理。
 const MAX_HTML_BYTES: usize = 64 * 1024 * 1024;
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 #[cfg(test)]
 mod tests {
     use super::decode_relative_path;
 
+    // 覆盖：合法路径百分号解码，根路径映射为 index.html。
     #[test]
     fn decodes_valid_paths_and_maps_root() {
         assert_eq!(decode_relative_path("/").as_deref(), Some("index.html"));
@@ -150,6 +156,7 @@ mod tests {
         );
     }
 
+    // 覆盖：越界、目录、点段、反斜杠、保留段与非根路径全部拒绝。
     #[test]
     fn rejects_traversal_reserved_and_directory_paths() {
         let rejected = [

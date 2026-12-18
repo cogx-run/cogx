@@ -1,3 +1,5 @@
+// events API 单元测试：覆盖订阅、解绑、广播、重放与推送分发的参数与错误边界。
+
 import { describe, expect, test } from "bun:test";
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -75,7 +77,9 @@ function pushFrame(event: string, sender: string | null, data: JsonValue): PushF
   return { event, sender, data } as PushFrame;
 }
 
+// 订阅登记：事件名小写规范化、多事件订阅、失败回滚与宿主 id 对齐。
 describe("events.on", () => {
+  // 覆盖：单个事件会规范化小写并登记订阅
   test("单个事件会规范化小写并登记订阅", async () => {
     const { transport, requests } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -94,6 +98,7 @@ describe("events.on", () => {
     expect(received).toEqual([{ event: "ping-event", sender: "local.beta", data: { n: 1 } }]);
   });
 
+  // 覆盖：一次订阅多个事件并各自收到推送
   test("一次订阅多个事件并各自收到推送", async () => {
     const { transport } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -110,6 +115,7 @@ describe("events.on", () => {
     expect(received).toEqual(["show", "hide"]);
   });
 
+  // 覆盖：拒绝非法参数且不发送请求
   test("拒绝非法参数且不发送请求", async () => {
     const { transport, requests } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -128,6 +134,7 @@ describe("events.on", () => {
     expect(requests).toHaveLength(0);
   });
 
+  // 覆盖：宿主拒绝时回滚本地订阅
   test("宿主拒绝时回滚本地订阅", async () => {
     const { transport } = createFakeTransport(async () => {
       throw createApiError("INVALID_ARGUMENT", "bad event", null);
@@ -147,6 +154,7 @@ describe("events.on", () => {
     expect(called).toBe(0);
   });
 
+  // 覆盖：宿主回执到达前的推送也能送达
   test("宿主回执到达前的推送也能送达", async () => {
     let resolveRequest: (value: JsonValue) => void = () => {};
     const pending = new Promise<JsonValue>((resolve) => {
@@ -167,6 +175,7 @@ describe("events.on", () => {
     expect(await onPromise).toEqual({ id: 1 });
   });
 
+  // 覆盖：宿主返回不同订阅 id 时以宿主为准并支持解绑
   test("宿主返回不同订阅 id 时以宿主为准并支持解绑", async () => {
     const { transport, requests } = createFakeTransport(async () => ({ id: 7 }));
     const api = createEventsApi(transport);
@@ -187,7 +196,9 @@ describe("events.on", () => {
   });
 });
 
+// 解绑订阅：不存在的 id 幂等、非法 id 拒绝、宿主拒绝时保留本地记录。
 describe("events.off", () => {
+  // 覆盖：解绑不存在的 id 幂等返回 ok 且不发请求
   test("解绑不存在的 id 幂等返回 ok 且不发请求", async () => {
     const { transport, requests } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -195,6 +206,7 @@ describe("events.off", () => {
     expect(requests).toHaveLength(0);
   });
 
+  // 覆盖：非法 id 抛出 INVALID_ARGUMENT
   test("非法 id 抛出 INVALID_ARGUMENT", async () => {
     const { transport } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -204,6 +216,7 @@ describe("events.off", () => {
     await expectApiError(api.off({ id: -1 }), "INVALID_ARGUMENT");
   });
 
+  // 覆盖：宿主拒绝解绑时保留本地订阅
   test("宿主拒绝解绑时保留本地订阅", async () => {
     let failOff = false;
     const { transport } = createFakeTransport(async (method, params) => {
@@ -230,6 +243,7 @@ describe("events.off", () => {
     expect(called).toBe(1);
   });
 
+  // 覆盖：解绑已存在订阅后删除本地记录并通知宿主
   test("解绑已存在订阅后删除本地记录并通知宿主", async () => {
     const { transport, requests } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -250,7 +264,9 @@ describe("events.off", () => {
   });
 });
 
+// 广播事件：最小/完整参数、非法事件名与 undefined 字段拒绝、宿主错误透传。
 describe("events.emit", () => {
+  // 覆盖：最小参数与完整参数
   test("最小参数与完整参数", async () => {
     const { transport, requests } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -269,6 +285,7 @@ describe("events.emit", () => {
     ]);
   });
 
+  // 覆盖：非法事件名与 undefined 字段被拒
   test("非法事件名与 undefined 字段被拒", async () => {
     const { transport, requests } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -285,6 +302,7 @@ describe("events.emit", () => {
     expect(requests).toHaveLength(0);
   });
 
+  // 覆盖：宿主拒绝时透传错误
   test("宿主拒绝时透传错误", async () => {
     const { transport } = createFakeTransport(async () => {
       throw createApiError("NOT_FOUND", "target missing", null);
@@ -294,7 +312,9 @@ describe("events.emit", () => {
   });
 });
 
+// 重连重放：保持订阅 id 稳定，重放失败只记录错误不抛出未捕获异常。
 describe("events.replaySubscriptions", () => {
+  // 覆盖：按本地注册表重放全部订阅并保持 id 稳定
   test("按本地注册表重放全部订阅并保持 id 稳定", async () => {
     const { transport, requests } = createFakeTransport();
     const api = createEventsApi(transport);
@@ -309,6 +329,7 @@ describe("events.replaySubscriptions", () => {
     await Promise.resolve();
   });
 
+  // 覆盖：重放失败不会抛出未捕获异常
   test("重放失败不会抛出未捕获异常", async () => {
     let onCalls = 0;
     const { transport } = createFakeTransport(async (method, params): Promise<JsonValue> => {
@@ -342,7 +363,9 @@ describe("events.replaySubscriptions", () => {
   });
 });
 
+// 推送分发：命中多个订阅时全部调用，同步抛错与异步拒绝不影响其他处理器。
 describe("events.dispatchPush", () => {
+  // 覆盖：多个匹配订阅都调用，异常处理器不影响其他处理器
   test("多个匹配订阅都调用，异常处理器不影响其他处理器", async () => {
     const { transport } = createFakeTransport();
     const api = createEventsApi(transport);

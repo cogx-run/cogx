@@ -12,7 +12,9 @@ use cogx_core::contract::WorkspaceId;
 /// 全局 JSONL 日志写入器：启动阶段耗时与系统错误日志。
 #[derive(Debug)]
 pub struct JsonlLogger {
+    /// 日志根目录，系统日志落在根下、启动日志落在 `startup/` 子目录。
     root: PathBuf,
+    /// 串行写锁，保证多线程追加时整行不交错。
     write_lock: Mutex<()>,
 }
 
@@ -177,6 +179,10 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (final_year, month as u32, day as u32)
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::JsonlLogger;
@@ -189,6 +195,7 @@ mod tests {
     use std::time::Duration;
     use std::time::UNIX_EPOCH;
 
+    // 读取 startup 子目录下全部 JSONL 行，供断言记录数量与内容。
     fn read_all_lines(root: &Path) -> anyhow::Result<Vec<String>> {
         let directory = root.join("startup");
         let mut lines: Vec<String> = Vec::new();
@@ -208,6 +215,7 @@ mod tests {
         Ok(lines)
     }
 
+    // 覆盖：Unix 纪元与当日最后一毫秒的 UTC 日期/时间格式。
     #[test]
     fn formats_epoch_and_end_of_day() -> anyhow::Result<()> {
         let (date, timestamp) = format_timestamp(UNIX_EPOCH);
@@ -221,6 +229,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：闰日时间正确换算，纪元之前回退 1970-01-01。
     #[test]
     fn formats_leap_day_and_pre_epoch_falls_back() -> anyhow::Result<()> {
         // 2024-02-29T12:34:56.789Z
@@ -239,6 +248,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：启动日志写入 startup 目录，字段与可选 message 正确输出。
     #[test]
     fn writes_startup_jsonl_records() -> anyhow::Result<()> {
         let root = crate::test_support::create_temp_root("log-write")?;
@@ -276,6 +286,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：系统日志写入根目录，支持带插件身份与全局无身份两种记录。
     #[test]
     fn writes_system_jsonl_records() -> anyhow::Result<()> {
         let root = crate::test_support::create_temp_root("log-system")?;
@@ -332,6 +343,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：多线程并发写日志时每条记录都是完整 JSON 行，不出现粘行。
     #[test]
     fn concurrent_writes_keep_jsonl_lines_intact() -> anyhow::Result<()> {
         let root = crate::test_support::create_temp_root("log-concurrent")?;

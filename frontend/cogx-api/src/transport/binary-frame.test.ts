@@ -1,3 +1,5 @@
+// 二进制帧编解码单元测试：覆盖往返、跨端黄金字节、边界拒绝与编码校验。
+
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -9,7 +11,9 @@ import {
   encodeBinaryFrame,
 } from "@src/transport/binary-frame";
 
+// 编解码器主流程：正常往返、固定字节样例与非法输入拦截。
 describe("二进制帧编解码", () => {
+  // 覆盖：请求头与二进制载荷原样往返
   test("请求头与二进制载荷原样往返", () => {
     const payload = new Uint8Array([0, 1, 2, 255, 128]).buffer;
     const frame = encodeBinaryFrame(
@@ -27,6 +31,7 @@ describe("二进制帧编解码", () => {
     expect(Array.from(new Uint8Array(decoded.payload))).toEqual([0, 1, 2, 255, 128]);
   });
 
+  // 覆盖：固定字节样例与 Rust 端保持完全一致
   test("固定字节样例与 Rust 端保持完全一致", () => {
     const expected = new Uint8Array([1, 2, 0, 0, 0, 8, 123, 34, 105, 100, 34, 58, 49, 125, 0, 255]);
     const frame = encodeBinaryFrame(
@@ -44,6 +49,7 @@ describe("二进制帧编解码", () => {
     }
   });
 
+  // 覆盖：无载荷响应帧载荷长度为 0
   test("无载荷响应帧载荷长度为 0", () => {
     const frame = encodeBinaryFrame(FRAME_KIND_RESPONSE, '{"id":2,"ok":true,"result":{}}');
     const decoded = decodeBinaryFrame(frame);
@@ -54,6 +60,7 @@ describe("二进制帧编解码", () => {
     }
   });
 
+  // 覆盖：中文 JSON 头按 UTF-8 往返
   test("中文 JSON 头按 UTF-8 往返", () => {
     const header = JSON.stringify({ text: "存储配额已满" });
     const frame = encodeBinaryFrame(FRAME_KIND_PUSH, header);
@@ -61,6 +68,7 @@ describe("二进制帧编解码", () => {
     expect(decoded?.headerText).toBe(header);
   });
 
+  // 覆盖：拒绝截断、错版本、错类型与超长头
   test("拒绝截断、错版本、错类型与超长头", () => {
     expect(decodeBinaryFrame(new ArrayBuffer(5))).toBeNull();
     const frame = encodeBinaryFrame(FRAME_KIND_REQUEST, "{}");
@@ -83,6 +91,7 @@ describe("二进制帧编解码", () => {
     expect(decodeBinaryFrame(headerTooLong.buffer)).toBeNull();
   });
 
+  // 覆盖：非法类型或超长头拒绝编码
   test("非法类型或超长头拒绝编码", () => {
     expect(() => encodeBinaryFrame(9, "{}")).toThrow();
     expect(() =>

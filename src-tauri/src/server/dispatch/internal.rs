@@ -13,6 +13,7 @@ use serde_json::json;
 
 use crate::state::ServerState;
 
+/// `internal.ready` 入参：是否顶层页面与当前是否可见。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct ReadyParams {
     #[serde(default)]
@@ -21,11 +22,13 @@ struct ReadyParams {
     visible: Option<bool>,
 }
 
+/// `internal.page_state` 入参：页面显隐状态。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct PageStateParams {
     visible: bool,
 }
 
+/// `internal.pong` 入参：心跳序号与页面显隐状态。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct PongParams {
     seq: u64,

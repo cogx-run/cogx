@@ -16,6 +16,7 @@ fn event(value: &str) -> anyhow::Result<EventName> {
     EventName::parse(value)
 }
 
+// 覆盖：订阅登记/匹配/幂等解绑，以及连接断开时批量清理名下订阅。
 #[test]
 fn subscription_lifecycle_and_connection_cleanup() -> anyhow::Result<()> {
     let mut bus = EventBus::new();
@@ -75,6 +76,7 @@ fn subscription_lifecycle_and_connection_cleanup() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：相同插件标识在不同工作区互不串订阅。
 #[test]
 fn subscriptions_are_isolated_by_workspace() -> anyhow::Result<()> {
     let mut bus = EventBus::new();
@@ -111,6 +113,7 @@ fn subscriptions_are_isolated_by_workspace() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：单实例订阅数达到上限后继续登记报错。
 #[test]
 fn subscription_limit_returns_too_many() -> anyhow::Result<()> {
     let mut bus = EventBus::new();
@@ -139,6 +142,7 @@ fn subscription_limit_returns_too_many() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：目标解析支持同源前缀、指定来源、来源通配、广播与未命中记录。
 #[test]
 fn resolve_targets_matches_source_prefix_and_wildcards() -> anyhow::Result<()> {
     let sender_source = SourceId::local();
@@ -183,6 +187,7 @@ fn resolve_targets_matches_source_prefix_and_wildcards() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：空目标、多段标识与非法字符在解析阶段直接报参数错误。
 #[test]
 fn resolve_targets_rejects_invalid_patterns() -> anyhow::Result<()> {
     let sender_source = SourceId::local();

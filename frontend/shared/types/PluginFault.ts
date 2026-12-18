@@ -6,4 +6,12 @@ import type { WorkspaceId } from "./WorkspaceId";
 /**
  * 发给窗口层的插件故障通知。
  */
-export type PluginFault = { kind: PluginFaultKind, workspace_id: WorkspaceId, plugin_id: PluginId, domain: string, message: string, };
+export type PluginFault = { 
+/**
+ * 故障类型，决定弹窗文案与可选操作。
+ */
+kind: PluginFaultKind, workspace_id: WorkspaceId, plugin_id: PluginId, 
+/**
+ * 出故障实例的插件域。
+ */
+domain: string, message: string, };

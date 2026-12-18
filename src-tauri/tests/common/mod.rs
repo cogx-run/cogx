@@ -1,3 +1,4 @@
+// 集成测试共享辅助：临时环境、HTTP/WS 请求与日志读取。
 #![allow(dead_code)]
 
 use std::collections::HashMap;
@@ -235,6 +236,7 @@ pub fn extract_bootstrap(html: &str) -> anyhow::Result<Value> {
 
 pub type WsStream = tokio_tungstenite::WebSocketStream<TcpStream>;
 
+// 拼出测试工作区 w-00 下指定插件的 Host。
 pub fn plugin_host(port: u16, plugin: &str) -> String {
     format!("{plugin}.local.w-00.localhost:{port}")
 }

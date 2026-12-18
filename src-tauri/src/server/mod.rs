@@ -53,11 +53,15 @@ pub const READY_TIMEOUT_SECS: u64 = 5;
 /// 启动资源服务所需的配置。
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
+    /// 当前服务所属工作区短 ID，用于插件域与引导数据。
     pub workspace_id: WorkspaceId,
     /// 工作区根目录；插件目录与数据目录都由它派生的 `.cogx/` 路径定位。
     pub workspace_root: PathBuf,
+    /// 宿主页静态资源根目录。
     pub host_root: PathBuf,
+    /// 插件注入脚本 `cogx-http.min.js` 的路径。
     pub inject_script_path: PathBuf,
+    /// JSONL 日志根目录。
     pub log_root: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
@@ -69,11 +73,15 @@ pub struct ServerConfig {
 
 /// 正在运行的服务句柄；丢弃句柄不会中止后台服务任务。
 pub struct ServerHandle {
+    /// 本地服务实际监听端口。
     pub port: u16,
+    /// 启动时登记的插件入口地址列表。
     pub plugin_urls: Vec<String>,
     /// 插件故障通知出口；窗口层通过 `take_faults` 取走并消费。
     pub faults: Option<UnboundedReceiver<PluginFault>>,
+    /// HTTP 服务接收循环任务句柄，随句柄释放。
     _accept_task: JoinHandle<()>,
+    /// 心跳调度任务句柄；未启用心跳时为空。
     _heartbeat_task: Option<JoinHandle<()>>,
 }
 
@@ -323,6 +331,10 @@ fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -
     })
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::ServerConfig;
@@ -330,6 +342,7 @@ mod tests {
     use crate::test_support::create_temp_root;
     use cogx_core::contract::WorkspaceId;
 
+    // 覆盖：注入脚本缺失时服务启动直接失败，不降级运行。
     #[tokio::test]
     async fn start_fails_when_inject_script_missing() -> anyhow::Result<()> {
         let root = create_temp_root("server-missing-inject")?;
@@ -354,6 +367,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：插件根目录被普通文件占用时启动失败。
     #[tokio::test]
     async fn start_fails_when_plugins_root_is_file() -> anyhow::Result<()> {
         let root = create_temp_root("server-bad-plugins-root")?;

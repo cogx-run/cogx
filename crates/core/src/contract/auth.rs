@@ -1,20 +1,27 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// 工作区目录授权：`read` 与 `write` 均存放相对目录列表。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
 pub struct WorkspaceGrants {
+    /// 允许只读的目录。
     pub read: Vec<String>,
+    /// 允许读写的目录。
     pub write: Vec<String>,
 }
 
+/// 插件权限落盘记录：网络白名单、工作区授权与存储配额。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
 pub struct AuthRecord {
+    /// 允许访问的网络主机名。
     pub network: Vec<String>,
+    /// 工作区目录读写授权。
     pub workspace: WorkspaceGrants,
+    /// 插件存储配额，单位 MB。
     pub quota_mb: u32,
 }
 
@@ -29,11 +36,16 @@ impl Default for AuthRecord {
     }
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::AuthRecord;
     use super::WorkspaceGrants;
 
+    // 覆盖：缺字段反序列化时全部落默认值，默认未授权且配额 1024 MB。
     #[test]
     fn auth_record_default_is_unauthorized_with_default_quota() -> anyhow::Result<()> {
         let record: AuthRecord = serde_json::from_str("{}")?;
@@ -55,6 +67,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：已提供的字段保留原值，仅缺失字段回落默认。
     #[test]
     fn auth_record_keeps_present_fields_and_defaults_rest() -> anyhow::Result<()> {
         let json = r#"{
@@ -70,6 +83,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：完整记录 JSON 往返后内容一致。
     #[test]
     fn auth_record_round_trips() -> anyhow::Result<()> {
         let record = AuthRecord {

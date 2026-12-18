@@ -2,9 +2,6 @@ pub mod log;
 pub mod server;
 pub mod state;
 
-#[cfg(test)]
-pub(crate) mod test_support;
-
 use std::path::PathBuf;
 
 use anyhow::Context;
@@ -15,7 +12,9 @@ use tauri::Manager;
 
 /// 宿主后台服务句柄：随 Tauri 应用生命周期存活，退出时一并释放。
 struct BackgroundServices {
+    /// 常驻多线程运行时，承载本地 HTTP/WS 服务与后台任务。
     _runtime: tokio::runtime::Runtime,
+    /// 本地资源服务句柄，持有端口、监听任务与心跳任务。
     _server: ServerHandle,
 }
 
@@ -127,3 +126,10 @@ fn global_log_root() -> PathBuf {
         None => std::env::temp_dir().join(".cogx_global").join("logs"),
     }
 }
+
+// ============================================================================
+// 测试辅助模块
+// ============================================================================
+
+#[cfg(test)]
+pub(crate) mod test_support;

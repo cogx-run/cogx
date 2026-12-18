@@ -24,17 +24,24 @@ pub const DEFAULT_STORAGE_QUOTA_BYTES: u64 = 1024 * 1024 * 1024;
 /// 单次列表最多返回 5000 条。
 pub const MAX_STORAGE_LIST_ENTRIES: usize = 5000;
 
+/// 插件存储用量快照。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorageUsage {
+    /// 当前已占用字节数。
     pub used: u64,
+    /// 总配额字节数。
     pub quota: u64,
 }
 
+/// 单层目录列表里的一项。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorageEntry {
+    /// 相对插件存储根的路径。
     pub path: String,
     pub is_directory: bool,
+    /// 文件字节数；目录为 None。
     pub size: Option<u64>,
+    /// 最后修改时间（Unix 毫秒）；目录为 None。
     pub modified: Option<i64>,
 }
 
@@ -43,10 +50,15 @@ pub struct StorageEntry {
 /// 写/删操作串行化，保证配额判定与目录实际占用一致；读与列目录不加写锁。
 #[derive(Debug)]
 pub struct StorageService {
+    /// 所有插件存储根目录的公共父目录。
     root: PathBuf,
+    /// 单插件总配额（字节）。
     quota_bytes: u64,
+    /// 单次目录列表返回上限。
     max_list_entries: usize,
+    /// 插件标识到内存占用字节数的映射。
     usage: Mutex<HashMap<PluginId, u64>>,
+    /// 写/删串行锁，保证配额判定与实际目录占用一致。
     operation_lock: Mutex<()>,
 }
 
@@ -124,6 +136,7 @@ impl StorageService {
         }
     }
 
+    /// 确保插件存储根存在：拒绝软链与非目录，缺失时创建真实目录。
     fn ensure_plugin_root(&self, plugin_id: &PluginId) -> anyhow::Result<PathBuf> {
         let root = self.plugin_root(plugin_id);
         match fs::symlink_metadata(&root) {

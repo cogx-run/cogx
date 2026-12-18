@@ -4,10 +4,12 @@ use super::parse_index_meta;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
 
+// 固定使用同一个合法插件名，保证标题兜底断言稳定。
 fn plugin_name() -> anyhow::Result<PluginName> {
     PluginName::parse("my-tool")
 }
 
+// 覆盖：HTML 缺失或为空时，标题兜底为插件名，其余字段落到默认值。
 #[test]
 fn falls_back_to_plugin_name_and_defaults() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -26,6 +28,7 @@ fn falls_back_to_plugin_name_and_defaults() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：没有 cogx-meta 时从 title/meta/link 标签补齐基础字段。
 #[test]
 fn html_fallbacks_fill_title_description_version_keywords_icon() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -45,6 +48,7 @@ fn html_fallbacks_fill_title_description_version_keywords_icon() -> anyhow::Resu
     Ok(())
 }
 
+// 覆盖：cogx-meta 优先于 HTML 字段，非法权限条目被丢弃，solo 按最小尺寸抬升。
 #[test]
 fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -91,6 +95,7 @@ fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：外部图标地址被拒，损坏的 cogx-meta JSON 不影响 HTML 兜底字段。
 #[test]
 fn invalid_icon_and_broken_json_fall_back() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -105,6 +110,7 @@ fn invalid_icon_and_broken_json_fall_back() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：脚本正文里的伪 cogx-meta 标签不会被当成配置解析。
 #[test]
 fn fake_meta_tag_inside_script_text_is_ignored() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -116,6 +122,7 @@ fn fake_meta_tag_inside_script_text_is_ignored() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：非 http/https、含空白或空字符串的 weblet URL 使 weblet 失效。
 #[test]
 fn rejects_weblet_with_invalid_url() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -136,6 +143,7 @@ fn rejects_weblet_with_invalid_url() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：图标只保留插件目录内相对路径，越界/绝对/外部地址一律丢弃。
 #[test]
 fn sanitizes_icon_paths_and_keeps_only_relative_inside_paths() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -158,6 +166,7 @@ fn sanitizes_icon_paths_and_keeps_only_relative_inside_paths() -> anyhow::Result
     Ok(())
 }
 
+// 覆盖：solo 宽高为 0、类型错误或超出 u32 时回退默认，并受最小尺寸约束。
 #[test]
 fn clamps_solo_dimensions_and_falls_back_on_invalid_values() -> anyhow::Result<()> {
     let name = plugin_name()?;
@@ -181,6 +190,7 @@ fn clamps_solo_dimensions_and_falls_back_on_invalid_values() -> anyhow::Result<(
     Ok(())
 }
 
+// 覆盖：非法 UTF-8 字节不会触发 panic，解析结果落到默认值。
 #[test]
 fn invalid_utf8_html_does_not_panic_and_falls_back() -> anyhow::Result<()> {
     let name = plugin_name()?;

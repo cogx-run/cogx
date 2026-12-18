@@ -12,11 +12,17 @@ use super::identifiers::WorkspaceId;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SoloMeta {
+    /// 默认窗口宽度（逻辑像素）。
     pub width: u32,
+    /// 默认窗口高度（逻辑像素）。
     pub height: u32,
+    /// 可缩放的最小宽度。
     pub min_width: u32,
+    /// 可缩放的最小高度。
     pub min_height: u32,
+    /// 是否使用系统原生的窗口边框。
     pub frame: bool,
+    /// 是否使用透明背景。
     pub transparent: bool,
 }
 
@@ -37,17 +43,22 @@ impl Default for SoloMeta {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WebletMeta {
+    /// 必填的远程页面地址，仅接受 http/https。
     pub url: String,
     #[serde(default)]
+    /// 自定义 User-Agent，未声明时使用默认值。
     pub user_agent: Option<String>,
     #[serde(default)]
+    /// 允许在窗口内跳转的域名白名单。
     pub stay_in_window: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NetworkPermission {
+    /// 允许访问的主机名（小写）。
     pub host: String,
+    /// 申请该权限的用途说明。
     #[serde(default)]
     pub reason: Option<String>,
 }
@@ -55,7 +66,9 @@ pub struct NetworkPermission {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspacePermission {
+    /// 访问级别：`read` 或 `write`。
     pub access: String,
+    /// 申请该权限的用途说明。
     #[serde(default)]
     pub reason: Option<String>,
 }
@@ -63,8 +76,10 @@ pub struct WorkspacePermission {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginPermissions {
+    /// 网络主机白名单。
     #[serde(default)]
     pub network: Vec<NetworkPermission>,
+    /// 工作区目录权限列表。
     #[serde(default)]
     pub workspace: Vec<WorkspacePermission>,
 }
@@ -73,14 +88,23 @@ pub struct PluginPermissions {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginMeta {
+    /// 展示名称，缺失时回退为插件目录名。
     pub title: String,
+    /// 一句话简介。
     pub description: String,
+    /// 语义化版本，缺失时为 `0.0.0`。
     pub version: String,
+    /// 搜索与分类关键字。
     pub keywords: Vec<String>,
+    /// 插件目录内的相对图标路径，非法地址会被丢弃。
     pub icon: Option<String>,
+    /// 默认打开形态。
     pub default_mode: PluginMode,
+    /// 是否在导航栏展示。
     pub navbar: bool,
+    /// Solo 窗口预设尺寸与外观。
     pub solo: SoloMeta,
+    /// 网页小窗声明，合法 URL 才存在。
     pub weblet: Option<WebletMeta>,
     pub permissions: PluginPermissions,
     #[ts(type = "Record<string, unknown>")]
@@ -100,26 +124,34 @@ pub enum PluginFaultKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginFault {
+    /// 故障类型，决定弹窗文案与可选操作。
     pub kind: PluginFaultKind,
     pub workspace_id: WorkspaceId,
     pub plugin_id: PluginId,
+    /// 出故障实例的插件域。
     pub domain: String,
     pub message: String,
 }
 
+/// 工作区 `plugins.json` 里的插件登记项。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginEntry {
     pub source: SourceId,
     pub plugin_name: PluginName,
+    /// 是否在插件列表中启用。
     #[serde(default)]
     pub enabled: bool,
+    /// 用户覆盖的默认模式；为空时使用元数据默认值。
     #[serde(default)]
     pub default_mode: Option<PluginMode>,
+    /// 打开工作区时是否自动启动。
     #[serde(default)]
     pub open_with_workspace: bool,
+    /// 用户覆盖的导航栏显示开关。
     #[serde(default)]
     pub navbar: Option<bool>,
+    /// 源码变化时是否自动重载。
     #[serde(default)]
     pub auto_reload: bool,
 }
@@ -131,6 +163,10 @@ impl PluginEntry {
     }
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::PluginEntry;
@@ -139,6 +175,7 @@ mod tests {
     use crate::contract::identifiers::PluginName;
     use crate::contract::identifiers::SourceId;
 
+    // 覆盖：缺省开关字段落默认值，plugin_id 由来源与插件名拼出。
     #[test]
     fn plugin_entry_defaults_missing_optional_fields() -> anyhow::Result<()> {
         let entry: PluginEntry =
@@ -168,6 +205,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：完整登记项 JSON 往返后一致。
     #[test]
     fn plugin_entry_round_trips() -> anyhow::Result<()> {
         let entry = PluginEntry {
@@ -184,6 +222,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：缺失来源、未启用来源与非法插件名在反序列化阶段被拒。
     #[test]
     fn plugin_entry_rejects_invalid_identity() {
         let missing_source = serde_json::from_str::<PluginEntry>("{\"plugin_name\":\"my-tool\"}");

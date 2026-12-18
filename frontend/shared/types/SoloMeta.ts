@@ -3,4 +3,28 @@
 /**
  * Solo 窗口首次启动的默认预设；之后由用户在控制中心调整。
  */
-export type SoloMeta = { width: number, height: number, min_width: number, min_height: number, frame: boolean, transparent: boolean, };
+export type SoloMeta = { 
+/**
+ * 默认窗口宽度（逻辑像素）。
+ */
+width: number, 
+/**
+ * 默认窗口高度（逻辑像素）。
+ */
+height: number, 
+/**
+ * 可缩放的最小宽度。
+ */
+min_width: number, 
+/**
+ * 可缩放的最小高度。
+ */
+min_height: number, 
+/**
+ * 是否使用系统原生的窗口边框。
+ */
+frame: boolean, 
+/**
+ * 是否使用透明背景。
+ */
+transparent: boolean, };

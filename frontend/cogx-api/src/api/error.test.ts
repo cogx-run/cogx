@@ -1,7 +1,11 @@
+// 错误对象单元测试：覆盖对外 ApiError 构造与线上错误载荷映射。
+
 import { describe, expect, test } from "bun:test";
 import { apiErrorFromPayload, createApiError } from "@src/api/error";
 
+// 对外 ApiError 构造：保留 code、message 与可选 actionUrl。
 describe("createApiError", () => {
+  // 覆盖：保留 code、message 与 actionUrl
   test("保留 code、message 与 actionUrl", () => {
     const error = createApiError("NOT_FOUND", "missing", "cogx://settings/open?panel=permissions");
     expect(error).toBeInstanceOf(Error);
@@ -10,6 +14,7 @@ describe("createApiError", () => {
     expect(error.actionUrl).toBe("cogx://settings/open?panel=permissions");
   });
 
+  // 覆盖：没有跳转地址时 actionUrl 为 null
   test("没有跳转地址时 actionUrl 为 null", () => {
     const error = createApiError("INTERNAL", "boom", null);
     expect(error.actionUrl).toBeNull();
@@ -17,7 +22,9 @@ describe("createApiError", () => {
   });
 });
 
+// 线上错误载荷映射：插件错误带 action_url，宿主错误没有该字段。
 describe("apiErrorFromPayload", () => {
+  // 覆盖：插件错误映射 wire 的 action_url 为 actionUrl
   test("插件错误映射 wire 的 action_url 为 actionUrl", () => {
     const error = apiErrorFromPayload({
       code: "PERMISSION_DENIED",
@@ -36,6 +43,7 @@ describe("apiErrorFromPayload", () => {
     expect(noAction.actionUrl).toBeNull();
   });
 
+  // 覆盖：宿主错误没有 action_url 字段时 actionUrl 为 null
   test("宿主错误没有 action_url 字段时 actionUrl 为 null", () => {
     const error = apiErrorFromPayload({
       code: "NOT_SUPPORTED",

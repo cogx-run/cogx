@@ -1,3 +1,5 @@
+// storage API 单元测试：覆盖内容序列化、文本/二进制通道、字段映射与错误透传。
+
 import { describe, expect, test } from "bun:test";
 
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -60,7 +62,9 @@ async function expectApiError(promise: Promise<unknown>, code: string): Promise<
   expect((caught as CogxApiError).code).toBe(code);
 }
 
+// 文本内容序列化规则：字符串原样保留，其他值转 JSON 文本。
 describe("serializeStorageContent", () => {
+  // 覆盖：字符串原样保留，其余可序列化值转 JSON 文本
   test("字符串原样保留，其余可序列化值转 JSON 文本", () => {
     expect(serializeStorageContent("42")).toBe("42");
     expect(serializeStorageContent(42)).toBe("42");
@@ -74,7 +78,9 @@ describe("serializeStorageContent", () => {
   });
 });
 
+// storage 五方法：按内容类型选择普通请求或二进制帧，并映射 snake_case 字段。
 describe("createStorageApi", () => {
+  // 覆盖：文本读取与写入走普通请求
   test("文本读取与写入走普通请求", async () => {
     const { transport, calls } = createFakeTransport(async (method): Promise<JsonValue> => {
       if (method === "storage.read") {
@@ -99,6 +105,7 @@ describe("createStorageApi", () => {
     });
   });
 
+  // 覆盖：二进制读取拿到原始载荷，二进制写入走二进制请求
   test("二进制读取拿到原始载荷，二进制写入走二进制请求", async () => {
     const { transport, calls } = createFakeTransport(async () => ({ ok: true }));
     const storage = createStorageApi(transport);
@@ -116,6 +123,7 @@ describe("createStorageApi", () => {
     expect(Array.from(new Uint8Array(calls[1]?.payload ?? new ArrayBuffer(0)))).toEqual([1, 2, 3]);
   });
 
+  // 覆盖：列表把 wire 的 is_directory 映射为 isDirectory
   test("列表把 wire 的 is_directory 映射为 isDirectory", async () => {
     const { transport } = createFakeTransport(async () => ({
       entries: [
@@ -134,6 +142,7 @@ describe("createStorageApi", () => {
     });
   });
 
+  // 覆盖：删除与用量查询
   test("删除与用量查询", async () => {
     const { transport, calls } = createFakeTransport(async (method): Promise<JsonValue> => {
       if (method === "storage.usage") {
@@ -148,6 +157,7 @@ describe("createStorageApi", () => {
     expect(calls[1]?.method).toBe("storage.usage");
   });
 
+  // 覆盖：非法路径与不可序列化内容抛 INVALID_ARGUMENT
   test("非法路径与不可序列化内容抛 INVALID_ARGUMENT", async () => {
     const { transport } = createFakeTransport(async () => ({ ok: true }));
     const storage = createStorageApi(transport);
@@ -155,6 +165,7 @@ describe("createStorageApi", () => {
     await expectApiError(storage.write({ path: "a", content: undefined }), "INVALID_ARGUMENT");
   });
 
+  // 覆盖：宿主错误原样透传，二进制响应缺载荷报 INTERNAL
   test("宿主错误原样透传，二进制响应缺载荷报 INTERNAL", async () => {
     const { transport } = createFakeTransport(async () => {
       throw createApiError("TOO_LARGE", "存储配额已满", null);

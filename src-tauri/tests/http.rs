@@ -1,8 +1,11 @@
+// HTTP 集成测试：覆盖 Host 校验、首页注入、静态资源缓存/范围与保留路径拦截。
+
 mod common;
 use anyhow::Context;
 use common::*;
 use std::fs;
 
+// 覆盖：Host 校验、插件/宿主首页注入、静态资源与 304/206、保留路径全部拦截。
 #[tokio::test]
 async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     let env = TempEnv::create("http")?;
@@ -173,6 +176,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：没有 head/body 的 HTML 片段仍能在文档开头拿到注入内容。
 #[tokio::test]
 async fn html_without_head_or_body_still_gets_injected() -> anyhow::Result<()> {
     let env = TempEnv::create("fragment")?;
@@ -189,6 +193,7 @@ async fn html_without_head_or_body_still_gets_injected() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：插件目录里出现 __cogxapi 保留项时整目录拒绝访问。
 #[tokio::test]
 async fn plugin_directory_with_reserved_entry_is_rejected() -> anyhow::Result<()> {
     let env = TempEnv::create("reserved")?;

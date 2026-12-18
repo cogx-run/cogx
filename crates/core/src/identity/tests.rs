@@ -27,6 +27,7 @@ fn parse_token(value: &str) -> anyhow::Result<Token> {
     Token::parse(value)
 }
 
+// 覆盖：生成令牌固定为 32 位小写十六进制且可被 parse 还原。
 #[test]
 fn token_generates_32_lowercase_hex_chars() -> anyhow::Result<()> {
     let token = Token::generate()?;
@@ -39,6 +40,7 @@ fn token_generates_32_lowercase_hex_chars() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：长度不符或含大写/非十六进制字符的令牌一律拒绝。
 #[test]
 fn token_rejects_malformed_values() {
     assert!(Token::parse("").is_err());
@@ -49,6 +51,7 @@ fn token_rejects_malformed_values() {
     assert!(Token::parse(&"A".repeat(32)).is_err());
 }
 
+// 覆盖：Debug 输出固定脱敏，不泄露令牌原文。
 #[test]
 fn token_debug_redacts_secret() -> anyhow::Result<()> {
     let token = parse_token("0123456789abcdef0123456789abcdef")?;
@@ -58,6 +61,7 @@ fn token_debug_redacts_secret() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：新建实例从 loading 起步，mark_ready 后转 ready 且重复调用幂等。
 #[test]
 fn running_instance_starts_loading_and_becomes_ready() -> anyhow::Result<()> {
     let workspace_id = WorkspaceId::parse("w-00")?;
@@ -89,6 +93,7 @@ fn running_instance_starts_loading_and_becomes_ready() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：令牌表区分宿主身份与插件身份，并可由身份推导插件域与标识。
 #[test]
 fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()> {
     let mut table = TokenTable::new();
@@ -129,6 +134,7 @@ fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()
     Ok(())
 }
 
+// 覆盖：吊销只移除目标令牌，其他令牌保持有效，重复吊销返回 false。
 #[test]
 fn token_table_revokes_single_token() -> anyhow::Result<()> {
     let mut table = TokenTable::new();
@@ -162,6 +168,7 @@ fn running_instance(
     ))
 }
 
+// 覆盖：同域重复登记被拒，首次 mark_ready 返回 transitioned=true，page_ready 只记一次。
 #[test]
 fn instance_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Result<()> {
     let mut table = super::InstanceTable::new();
@@ -203,6 +210,7 @@ fn instance_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Res
     Ok(())
 }
 
+// 覆盖：实例表维护页面连接去重/摘除，并按工作区过滤运行中的插件标识。
 #[test]
 fn instance_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<()> {
     use super::InstanceTable;

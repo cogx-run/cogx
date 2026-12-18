@@ -1,8 +1,11 @@
+// 存储 API 集成测试：覆盖文本/二进制读写、列表、用量、删除与错误码。
+
 mod common;
 use anyhow::Context;
 use common::*;
 use serde_json::json;
 
+// 覆盖：文本与二进制读写、列表排序、用量扣减、删除幂等与错误码。
 #[tokio::test]
 async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> {
     let env = TempEnv::create("storage")?;
@@ -158,6 +161,7 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
     Ok(())
 }
 
+// 覆盖：空载荷写入、非 UTF-8 文本读取报错、内容类型与二进制载荷的互斥校验。
 #[tokio::test]
 async fn storage_payload_validation_and_non_utf8_text_errors() -> anyhow::Result<()> {
     let env = TempEnv::create("storage-edge")?;

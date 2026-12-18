@@ -1,3 +1,5 @@
+// 工作区登记表（workspaces.json）的单元测试。
+
 use super::WorkspaceRegistry;
 use super::normalize_path_key;
 use crate::contract::ErrorCode;
@@ -14,16 +16,19 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+// 在临时根下创建指定名称的工作区目录。
 fn create_workspace_dir(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
     let dir = root.join(name);
     fs::create_dir_all(&dir)?;
     Ok(dir)
 }
 
+// 测试用全局登记表路径。
 fn registry_path(root: &Path) -> PathBuf {
     root.join("global").join("workspaces.json")
 }
 
+// 覆盖：登记时重建 .cogx 布局、顺序分配短 ID、写盘并可重新加载。
 #[test]
 fn register_creates_layout_allocates_ids_and_persists() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-register")?;
@@ -76,6 +81,7 @@ fn register_creates_layout_allocates_ids_and_persists() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：重复路径/名称、空名、缺失目录、文件与点目录路径都拒绝且不改内存。
 #[test]
 fn register_rejects_duplicate_path_name_and_invalid_inputs() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-reject")?;
@@ -135,6 +141,7 @@ fn register_rejects_duplicate_path_name_and_invalid_inputs() -> anyhow::Result<(
     Ok(())
 }
 
+// 覆盖：写盘失败时内存记录与短 ID 不被占用，修复磁盘后可重新登记。
 #[test]
 fn register_keeps_memory_when_persist_fails() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-persist-fail")?;
@@ -159,6 +166,7 @@ fn register_keeps_memory_when_persist_fails() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：打开寻址顺序为短 ID → 名称 → 绝对路径，并更新最后打开时间。
 #[test]
 fn open_resolves_in_priority_order_and_updates_timestamp() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-open")?;
@@ -220,6 +228,7 @@ fn open_resolves_in_priority_order_and_updates_timestamp() -> anyhow::Result<()>
     Ok(())
 }
 
+// 覆盖：.cogx 缺失时重建布局；工作区目录消失或落入点目录按 NOT_FOUND 处理。
 #[test]
 fn open_rebuilds_missing_layout_and_reports_invalid_paths() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-rebuild")?;
@@ -270,6 +279,7 @@ fn open_rebuilds_missing_layout_and_reports_invalid_paths() -> anyhow::Result<()
     Ok(())
 }
 
+// 覆盖：登记表缺失返回空表，损坏或部分无效时保留有效记录并给出警告。
 #[test]
 fn load_handles_missing_corrupt_and_partial_files() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-load")?;
@@ -310,6 +320,7 @@ fn load_handles_missing_corrupt_and_partial_files() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：注销释放的短 ID 优先复用，1296 个池满后返回 TOO_MANY。
 #[test]
 fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-pool")?;
@@ -361,6 +372,7 @@ fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()
     Ok(())
 }
 
+// 覆盖：路径比较键去除尾部斜杠，并按平台大小写规则归一化。
 #[test]
 fn normalize_path_key_follows_platform_case_rules() {
     let left = normalize_path_key("/Users/Mo/Work/");

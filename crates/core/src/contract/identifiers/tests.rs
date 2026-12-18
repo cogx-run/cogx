@@ -8,6 +8,7 @@ use super::SourceId;
 use super::WorkspaceId;
 use super::is_valid_label;
 
+// 覆盖：共享标签校验的长度、字符集与首尾字母数字约束。
 #[test]
 fn shared_label_validation_enforces_rfc1123_subset() {
     assert!(is_valid_label("local"));
@@ -21,6 +22,7 @@ fn shared_label_validation_enforces_rfc1123_subset() {
     }
 }
 
+// 覆盖：`_cogx_` 前缀事件可解析但禁止 emit。
 #[test]
 fn internal_event_prefix_cannot_be_emitted() -> anyhow::Result<()> {
     assert!(super::EventName::parse("_cogx_ping")?.is_internal());
@@ -29,6 +31,7 @@ fn internal_event_prefix_cannot_be_emitted() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：合法工作区短 ID 解析后保持原字符串。
 #[test]
 fn workspace_id_accepts_valid_values() -> anyhow::Result<()> {
     let values = ["w-00", "w-09", "w-0a", "w-zz"];
@@ -40,6 +43,7 @@ fn workspace_id_accepts_valid_values() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：长度、前缀、大小写与非 base36 后缀全部拒绝。
 #[test]
 fn workspace_id_rejects_invalid_values() {
     let values = ["", "w-0", "w-000", "w-0_", "W-00", "w-0A", "x-00", "ww00"];
@@ -48,6 +52,7 @@ fn workspace_id_rejects_invalid_values() {
     }
 }
 
+// 覆盖：工作区短 ID JSON 往返一致，非法值反序列化失败。
 #[test]
 fn workspace_id_round_trips_through_json() -> anyhow::Result<()> {
     let id = WorkspaceId::parse("w-0a")?;
@@ -59,6 +64,7 @@ fn workspace_id_round_trips_through_json() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：短 ID 从 w-00 起按 base36 顺序取最小可用值。
 #[test]
 fn workspace_id_allocates_smallest_available() -> anyhow::Result<()> {
     let empty: [WorkspaceId; 0] = [];
@@ -78,6 +84,7 @@ fn workspace_id_allocates_smallest_available() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：1296 个短 ID 全被占用后分配报错。
 #[test]
 fn workspace_id_reports_exhausted_pool() -> anyhow::Result<()> {
     let mut used = Vec::new();
@@ -89,6 +96,7 @@ fn workspace_id_reports_exhausted_pool() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：来源标识当前只接受 `local`。
 #[test]
 fn source_id_only_accepts_local() -> anyhow::Result<()> {
     let source = SourceId::parse("local")?;
@@ -99,6 +107,7 @@ fn source_id_only_accepts_local() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：插件名长度上限与标签字符集校验。
 #[test]
 fn plugin_name_enforces_rfc1123_subset() -> anyhow::Result<()> {
     let valid = ["a", "a-b", "my-tool-1", "0", "a1b2"];
@@ -118,6 +127,7 @@ fn plugin_name_enforces_rfc1123_subset() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：插件标识与来源/插件名互转，多段或非法写法被拒。
 #[test]
 fn plugin_id_parses_and_parts_round_trip() -> anyhow::Result<()> {
     let id = PluginId::parse("local.my-tool")?;
@@ -143,6 +153,7 @@ fn plugin_id_parses_and_parts_round_trip() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：插件标识 JSON 往返一致，非法值反序列化失败。
 #[test]
 fn plugin_id_round_trips_through_json() -> anyhow::Result<()> {
     let id = PluginId::parse("local.my-tool")?;
@@ -154,6 +165,7 @@ fn plugin_id_round_trips_through_json() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：运行形态序列化为小写文本，未知值反序列化失败。
 #[test]
 fn plugin_mode_serializes_lowercase() -> anyhow::Result<()> {
     assert_eq!(PluginMode::Dock, PluginMode::default());
@@ -167,6 +179,7 @@ fn plugin_mode_serializes_lowercase() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：事件名统一转小写，长度与允许字符集受校验。
 #[test]
 fn event_name_normalizes_and_validates() -> anyhow::Result<()> {
     let event = EventName::parse("Focus-Done_1")?;
@@ -183,6 +196,7 @@ fn event_name_normalizes_and_validates() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：保留事件名可解析但不能通过 emit 发出。
 #[test]
 fn event_name_protects_reserved_names() -> anyhow::Result<()> {
     for reserved in EventName::RESERVED {
@@ -195,6 +209,7 @@ fn event_name_protects_reserved_names() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：事件名 JSON 往返统一为小写。
 #[test]
 fn event_name_round_trips_through_json() -> anyhow::Result<()> {
     let event = EventName::parse("My-Event")?;

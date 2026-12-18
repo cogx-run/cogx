@@ -9,9 +9,6 @@ pub mod storage;
 pub mod time;
 pub mod workspace;
 
-#[cfg(test)]
-pub(crate) mod test_support;
-
 pub use bus::EventBus;
 pub use contract::{
     ErrorCode, EventName, HostError, PluginError, PluginId, PluginMode, PluginName, SourceId,
@@ -41,3 +38,10 @@ pub use workspace::{
 /// 设计约束：此类型及其所有子模块 **严禁** 依赖 Tauri / Webview / 任何平台 UI 库。
 /// 纯净微内核只做协议契约、核心算法、调度状态机与无平台绑定的安全文件 IO。
 pub struct CoreContext;
+
+// ============================================================================
+// 测试辅助模块
+// ============================================================================
+
+#[cfg(test)]
+pub(crate) mod test_support;

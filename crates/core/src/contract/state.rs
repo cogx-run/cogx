@@ -1,16 +1,24 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// Solo 窗口持久化状态：位置、尺寸与置顶/透明度/穿透选项。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
 pub struct SoloWindowState {
+    /// 窗口左上角横坐标；为空表示由宿主自动摆位。
     pub x: Option<f64>,
+    /// 窗口左上角纵坐标；为空表示由宿主自动摆位。
     pub y: Option<f64>,
+    /// 窗口宽度（逻辑像素）。
     pub w: f64,
+    /// 窗口高度（逻辑像素）。
     pub h: f64,
+    /// 是否置顶。
     pub always_on_top: bool,
+    /// 背景不透明度（0–1）。
     pub opacity: f64,
+    /// 是否开启鼠标穿透。
     pub click_through: bool,
 }
 
@@ -29,18 +37,25 @@ impl Default for SoloWindowState {
     }
 }
 
+/// 插件持久化状态，当前只记录 Solo 窗口位置与外观。
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
 pub struct PluginState {
+    /// Solo 窗口状态；从未打开过 Solo 时为空。
     pub solo_window: Option<SoloWindowState>,
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 #[cfg(test)]
 mod tests {
     use super::PluginState;
     use super::SoloWindowState;
 
+    // 覆盖：缺省插件状态没有 Solo 窗口，序列化为 null。
     #[test]
     fn plugin_state_defaults_to_no_solo_window() -> anyhow::Result<()> {
         let state: PluginState = serde_json::from_str("{}")?;
@@ -51,6 +66,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：空的 solo_window 对象补齐默认尺寸与外观字段。
     #[test]
     fn solo_window_defaults_match_contract() -> anyhow::Result<()> {
         let state: PluginState = serde_json::from_str("{\"solo_window\":{}}")?;
@@ -69,6 +85,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：已有 Solo 窗口字段完整保留并 JSON 往返一致。
     #[test]
     fn plugin_state_keeps_present_fields() -> anyhow::Result<()> {
         let json = r#"{

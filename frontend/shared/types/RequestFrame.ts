@@ -4,11 +4,19 @@ import type { JsonValue } from "./serde_json/JsonValue";
 /**
  * WS 请求帧：每条请求都带令牌，宿主查内存表识别身份。
  */
-export type RequestFrame = { id: number, 
+export type RequestFrame = { 
+/**
+ * 页面侧自增请求编号，用于匹配响应。
+ */
+id: number, 
 /**
  * 线上传输用字符串；不落盘、不进日志。
  */
-token: string, method: string, 
+token: string, 
+/**
+ * 方法名，例如 `storage.read`、`events.emit`。
+ */
+method: string, 
 /**
  * 无参调用为 `null`，有参为对象。
  */

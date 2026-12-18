@@ -12,11 +12,16 @@ pub fn host_csp(port: u16) -> String {
     )
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::host_csp;
     use super::plugin_csp;
 
+    // 覆盖：插件 CSP 覆盖各资源指令、WS 地址与允许宿主嵌入。
     #[test]
     fn plugin_policy_covers_ws_and_host_frame_ancestor() {
         let policy = plugin_csp(43123);
@@ -33,6 +38,7 @@ mod tests {
         assert!(policy.contains("frame-ancestors 'self' http://cogx.localhost:43123"));
     }
 
+    // 覆盖：宿主 CSP 放行插件 iframe 子域，但禁止被任何页面嵌入。
     #[test]
     fn host_policy_allows_plugin_frames_but_blocks_ancestors() {
         let policy = host_csp(43123);

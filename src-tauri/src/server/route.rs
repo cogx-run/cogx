@@ -242,6 +242,10 @@ fn build_host_bootstrap(state: &ServerState) -> anyhow::Result<String> {
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::replace_path;
@@ -250,6 +254,7 @@ mod tests {
     use axum::http::Request;
     use axum::response::Response;
 
+    // 覆盖：根路径重写为 index.html 并丢弃原查询串。
     #[test]
     fn replace_path_rewrites_request_uri() -> anyhow::Result<()> {
         let mut request = Request::builder().uri("/?from=test").body(Body::empty())?;
@@ -258,6 +263,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：附加 CSP 头时保留原响应状态码。
     #[test]
     fn with_policy_sets_csp_header_and_keeps_status() {
         let mut response = Response::new(Body::empty());

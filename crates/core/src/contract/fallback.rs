@@ -43,6 +43,10 @@ where
     }
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::parse_array_keep_valid;
@@ -52,6 +56,7 @@ mod tests {
     use crate::contract::plugin::PluginEntry;
     use crate::contract::workspace::WorkspaceRecord;
 
+    // 覆盖：合法 JSON 正常解析，损坏或结构不符时回退默认值。
     #[test]
     fn parse_json_or_default_falls_back_on_corruption() -> anyhow::Result<()> {
         let valid = r#"{"quota_mb": 512}"#;
@@ -66,6 +71,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：数组逐条解析，保留有效项并统计丢弃条数；整体损坏返回 None。
     #[test]
     fn parse_array_report_keeps_valid_entries_and_counts_dropped() -> anyhow::Result<()> {
         let raw = r#"[
@@ -84,6 +90,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：只丢单条无效记录，其余有效记录保持原顺序。
     #[test]
     fn parse_array_keep_valid_drops_single_invalid_entries() -> anyhow::Result<()> {
         let raw = r#"[
@@ -100,6 +107,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：文件整体不是数组或 JSON 损坏时返回空数组。
     #[test]
     fn parse_array_keep_valid_returns_empty_on_file_corruption() -> anyhow::Result<()> {
         let broken = parse_array_keep_valid::<WorkspaceRecord>("{\"workspace_id\":\"w-00\"}");

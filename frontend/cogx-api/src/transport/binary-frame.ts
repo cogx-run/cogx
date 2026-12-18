@@ -1,9 +1,11 @@
 // 统一二进制帧编解码：与 Rust `contract/frame.rs` 保持同一套字节布局。
 
+// 帧版本与类型字节，必须与 Rust 端常量保持一致。
 export const FRAME_VERSION = 1;
 export const FRAME_KIND_REQUEST = 1;
 export const FRAME_KIND_RESPONSE = 2;
 export const FRAME_KIND_PUSH = 3;
+// 固定前缀 6 字节；头上限 2 MiB，整条消息上限 34 MiB。
 export const FRAME_PREFIX_LEN = 6;
 export const FRAME_HEADER_MAX_BYTES = 2 * 1024 * 1024;
 export const FRAME_MESSAGE_MAX_BYTES = 34 * 1024 * 1024;

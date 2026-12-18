@@ -26,9 +26,13 @@ pub const WORKSPACE_SUBDIRS: [&str; 9] = [
     "plugins", "storage", "config", "sources", "auth", "state", "cache", "trash", "backups",
 ];
 
+/// `.cogx/` 下的元数据文件名。
 const WORKSPACE_META_FILE: &str = "workspace.json";
+/// `.cogx/` 下的插件登记文件名。
 const PLUGINS_FILE: &str = "plugins.json";
+/// `.cogx/` 下的预设文件名。
 const PRESETS_FILE: &str = "presets.json";
+/// 工作区根目录的忽略规则文件名。
 const GITIGNORE_FILE: &str = ".gitignore";
 
 /// `.cogx/` 目录布局初始化的结果。

@@ -10,11 +10,13 @@ use serde_json::json;
 use super::DispatchOutput;
 use crate::state::ServerState;
 
+/// 只带相对路径的 storage 入参（list/delete 共用）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoragePathParams {
     path: String,
 }
 
+/// `storage.read` 入参：路径与可选响应类型（`text` 默认 / `binary`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StorageReadParams {
     path: String,
@@ -22,6 +24,7 @@ struct StorageReadParams {
     response_type: Option<String>,
 }
 
+/// `storage.write` 入参：路径、可选内容类型（`text` 默认 / `binary`）与文本内容。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StorageWriteParams {
     path: String,

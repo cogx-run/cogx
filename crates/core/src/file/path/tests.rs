@@ -1,3 +1,5 @@
+// 路径校验与符号链接边界解析的单元测试。
+
 use super::MAX_RELATIVE_PATH_LEN;
 use super::is_file_within_root;
 use super::is_hidden_name;
@@ -10,6 +12,7 @@ use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use std::fs;
 
+// 覆盖：合法路径原样通过，空段/越界/点文件/保留名/非法字符/超长全部拒绝。
 #[test]
 fn validates_and_rejects_relative_paths() -> anyhow::Result<()> {
     let valid = [
@@ -84,6 +87,7 @@ fn validates_and_rejects_relative_paths() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：点文件判定与 Windows 保留设备名匹配（含大小写与扩展名）。
 #[test]
 fn detects_hidden_and_reserved_names() {
     assert!(is_hidden_name(".git"));
@@ -112,6 +116,7 @@ fn detects_hidden_and_reserved_names() {
     }
 }
 
+// 覆盖：根内路径正常解析，越界、软链逃逸、坏链与循环链都被拒。
 #[test]
 fn resolves_paths_inside_root_and_blocks_traversal() -> anyhow::Result<()> {
     let root = create_temp_root("file-resolve")?;

@@ -1,3 +1,5 @@
+// WS 传输层单元测试：用假 WebSocket 覆盖二进制帧收发、重连退避、超时与旧连接隔离。
+
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { PushFrame } from "@shared/types/PushFrame";
@@ -141,7 +143,9 @@ function emitPush(socket: FakeWebSocket, frame: unknown): void {
   socket.emitMessage(encodeBinaryFrame(FRAME_KIND_PUSH, JSON.stringify(frame)));
 }
 
+// 重连退避：200ms 起步翻倍、±20% 抖动、上限 5 秒，非法输入回落边界。
 describe("computeReconnectDelay", () => {
+  // 覆盖：200ms 起步翻倍并叠加 ±20% 抖动
   test("200ms 起步翻倍并叠加 ±20% 抖动", () => {
     expect(computeReconnectDelay(0, 0)).toBe(160);
     expect(computeReconnectDelay(0, 0.5)).toBe(200);
@@ -150,6 +154,7 @@ describe("computeReconnectDelay", () => {
     expect(computeReconnectDelay(2, 0.5)).toBe(800);
   });
 
+  // 覆盖：负数或非法尝试次数按首次处理，随机数夹在 0-1
   test("负数或非法尝试次数按首次处理，随机数夹在 0-1", () => {
     expect(computeReconnectDelay(-3, 0.5)).toBe(200);
     expect(computeReconnectDelay(0, -1)).toBe(160);
@@ -157,12 +162,14 @@ describe("computeReconnectDelay", () => {
     expect(computeReconnectDelay(0, Number.NaN)).toBe(200);
   });
 
+  // 覆盖：最终延迟不超过 5 秒上限
   test("最终延迟不超过 5 秒上限", () => {
     expect(computeReconnectDelay(5, 0.5)).toBe(5000);
     expect(computeReconnectDelay(100, 1)).toBe(5000);
   });
 });
 
+// 传输实例：二进制请求/响应、错误映射、推送分发、超时与重连生命周期。
 describe("createWsTransport", () => {
   beforeEach(() => {
     FakeWebSocket.instances = [];
@@ -173,6 +180,7 @@ describe("createWsTransport", () => {
     restoreWebSocket();
   });
 
+  // 覆盖：连接打开前后的请求走二进制帧并匹配响应 id
   test("连接打开前后的请求走二进制帧并匹配响应 id", async () => {
     const transport = createWsTransport({
       token: "token-1",
@@ -210,6 +218,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：二进制请求载荷与带载荷响应原样透传
   test("二进制请求载荷与带载荷响应原样透传", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
@@ -244,6 +253,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：错误响应映射 code、message 与 actionUrl
   test("错误响应映射 code、message 与 actionUrl", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
@@ -266,6 +276,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：推送帧交给推送处理器，非二进制与非法帧被忽略
   test("推送帧交给推送处理器，非二进制与非法帧被忽略", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
@@ -296,6 +307,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：序列化失败归为 INVALID_ARGUMENT 且不发送
   test("序列化失败归为 INVALID_ARGUMENT 且不发送", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
@@ -311,6 +323,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：发送失败归为 DISCONNECTED 并清理 pending
   test("发送失败归为 DISCONNECTED 并清理 pending", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
@@ -325,6 +338,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：连接断开时在途请求 rejected DISCONNECTED
   test("连接断开时在途请求 rejected DISCONNECTED", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
@@ -336,6 +350,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：dispose 拒绝等待连接的请求
   test("dispose 拒绝等待连接的请求", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
@@ -344,6 +359,7 @@ describe("createWsTransport", () => {
     await expectApiError(pending, "DISCONNECTED");
   });
 
+  // 覆盖：请求超时返回 TIMEOUT 并清理 pending
   test("请求超时返回 TIMEOUT 并清理 pending", async () => {
     const transport = createWsTransport({
       token: "t",
@@ -363,6 +379,7 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：旧连接延迟事件不影响新连接上的在途请求
   test("旧连接延迟事件不影响新连接上的在途请求", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();

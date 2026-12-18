@@ -1,3 +1,5 @@
+// 存储服务单元测试：覆盖读写、列表、配额、取消/软链边界与并发写入。
+
 use std::fs;
 
 use super::MAX_STORAGE_FILE_BYTES;
@@ -7,18 +9,22 @@ use crate::contract::PluginId;
 use crate::error::CogxError;
 use crate::test_support::create_temp_root;
 
+// 固定测试插件标识。
 fn plugin_id() -> anyhow::Result<PluginId> {
     PluginId::parse("local.alpha")
 }
 
+// 构造独立存储根，并把列表条数上限压到 3 便于验证截断。
 fn service_with_quota(root: &std::path::Path, quota: u64) -> StorageService {
     StorageService::with_limits(root.join("storage"), quota, 3)
 }
 
+// 提取错误链上的 CogxError 错误码，供断言分类。
 fn error_code(error: &anyhow::Error) -> Option<ErrorCode> {
     error.downcast_ref::<CogxError>().map(|value| value.code)
 }
 
+// 覆盖：文本与二进制写入可读回，覆盖写按差值计配额，删除递归且删不存在幂等。
 #[test]
 fn writes_reads_and_deletes_text_and_binary() -> anyhow::Result<()> {
     let root = create_temp_root("storage-basic")?;
@@ -53,6 +59,7 @@ fn writes_reads_and_deletes_text_and_binary() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：缺失返回 NOT_FOUND，目录/文件冲突与非法路径返回 INVALID_ARGUMENT。
 #[test]
 fn read_missing_and_invalid_paths_return_expected_codes() -> anyhow::Result<()> {
     let root = create_temp_root("storage-errors")?;
@@ -102,6 +109,7 @@ fn read_missing_and_invalid_paths_return_expected_codes() -> anyhow::Result<()> 
     Ok(())
 }
 
+// 覆盖：单文件 32 MB 上限与总配额同时生效，覆盖写按增量计算配额。
 #[test]
 fn enforces_file_size_and_total_quota() -> anyhow::Result<()> {
     let root = create_temp_root("storage-quota")?;
@@ -124,6 +132,7 @@ fn enforces_file_size_and_total_quota() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：列表按路径升序、目录不带 size/modified、超上限截断并标记 truncated。
 #[test]
 fn lists_sorted_entries_and_truncates() -> anyhow::Result<()> {
     let root = create_temp_root("storage-list")?;
@@ -176,6 +185,7 @@ fn lists_sorted_entries_and_truncates() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：内存计数滞后时可通过重新扫描对齐磁盘真实占用。
 #[test]
 fn rescans_usage_after_external_disk_changes() -> anyhow::Result<()> {
     let root = create_temp_root("storage-rescan")?;
@@ -194,6 +204,7 @@ fn rescans_usage_after_external_disk_changes() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：多线程并发覆盖写后占用统计与文件内容保持一致。
 #[test]
 fn concurrent_writes_keep_quota_and_content_consistent() -> anyhow::Result<()> {
     let root = create_temp_root("storage-concurrent")?;
@@ -228,6 +239,7 @@ fn concurrent_writes_keep_quota_and_content_consistent() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：根外软链读写与删除被拒、列表/扫描跳过软链、删除根内软链只删链接。
 #[cfg(unix)]
 #[test]
 fn symlink_escape_is_rejected_and_symlinks_are_skipped() -> anyhow::Result<()> {
@@ -293,6 +305,7 @@ fn symlink_escape_is_rejected_and_symlinks_are_skipped() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：插件存储根是软链时读写列删都拒绝，且不触碰根外目录。
 #[cfg(unix)]
 #[test]
 fn rejects_symlink_plugin_root() -> anyhow::Result<()> {

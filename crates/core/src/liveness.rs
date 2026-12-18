@@ -5,10 +5,15 @@ use crate::contract::PageConnectionId;
 /// 单条顶层插件页面连接的心跳状态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HeartbeatEntry {
+    /// 页面当前是否可见；隐藏/冻结时暂停计时与故障判定。
     visible: bool,
+    /// 最近一次成功 pong 或重置基线的时间（Unix 毫秒）。
     last_pong_at: i64,
+    /// 下一次下发的 ping 序号，用于忽略过期 pong。
     next_seq: u64,
+    /// 当前在途 ping 的 `(序号, 发送时间)`；没有在途时为 None。
     awaiting: Option<(u64, i64)>,
+    /// 当前故障周期是否已上报，避免重复弹窗。
     faulted: bool,
 }
 
@@ -25,7 +30,7 @@ impl HeartbeatTracker {
         Self::default()
     }
 
-    /// 登记顶层插件页面连接；`visible` 来自页面状态上报。
+    /// 登记顶层插件页面连接；覆盖旧记录并重置序号与在途状态。
     pub fn register(&mut self, connection: PageConnectionId, visible: bool, now_ms: i64) {
         self.entries.insert(
             connection,
@@ -39,10 +44,12 @@ impl HeartbeatTracker {
         );
     }
 
+    /// 连接断开时移除对应心跳状态。
     pub fn remove(&mut self, connection: PageConnectionId) {
         self.entries.remove(&connection);
     }
 
+    /// 当前登记的顶层连接数量。
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -132,11 +139,16 @@ impl HeartbeatTracker {
     }
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::HeartbeatTracker;
     use crate::contract::PageConnectionId;
 
+    // 覆盖：只给可见连接按间隔发 ping，已有在途时不重复发。
     #[test]
     fn sends_ping_only_to_visible_and_respects_interval() {
         let mut tracker = HeartbeatTracker::new();
@@ -152,6 +164,7 @@ mod tests {
         assert!(tracker.due_pings(2000, 1000).is_empty());
     }
 
+    // 覆盖：pong 清空在途状态；隐藏期间不计超时，恢复后重新起算。
     #[test]
     fn pong_clears_awaiting_and_hidden_pauses_timeout() {
         let mut tracker = HeartbeatTracker::new();
@@ -172,6 +185,7 @@ mod tests {
         assert_eq!(tracker.due_pings(12_000, 1000), vec![(connection, 3)]);
     }
 
+    // 覆盖：超时只上报一次故障；错序号 pong 不接受，隐藏再恢复开启新周期。
     #[test]
     fn timeout_reports_fault_once_until_pong_or_visibility_cycle() {
         let mut tracker = HeartbeatTracker::new();
@@ -192,6 +206,7 @@ mod tests {
         assert_eq!(tracker.due_pings(10_300, 1000), vec![(connection, 2)]);
     }
 
+    // 覆盖：连接断开移除后心跳表彻底清空该连接。
     #[test]
     fn remove_cleans_connection_state() {
         let mut tracker = HeartbeatTracker::new();

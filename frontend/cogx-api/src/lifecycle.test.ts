@@ -1,3 +1,5 @@
+// 页面生命周期单元测试：用假 DOM 覆盖显隐合并、冻结恢复、清理与首帧等待。
+
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { installPageLifecycle, waitForPageReady } from "@src/lifecycle";
 
@@ -95,7 +97,9 @@ function createPageEnv(options: {
   return { doc, win, observer };
 }
 
+// 生命周期监听：可见性只在变化时通知，卸载与卸载事件一并清理。
 describe("installPageLifecycle", () => {
+  // 覆盖：上报初始可见性并只在变化时通知
   test("上报初始可见性并只在变化时通知", () => {
     const { doc, win } = createPageEnv({ visibilityState: "hidden" });
     const visibility: boolean[] = [];
@@ -128,6 +132,7 @@ describe("installPageLifecycle", () => {
     expect(pageHideCount).toBe(2);
   });
 
+  // 覆盖：冻结、恢复与交叉观察器合并到可见性状态
   test("冻结、恢复与交叉观察器合并到可见性状态", () => {
     const { doc, observer } = createPageEnv({ observer: true });
     expect(observer).not.toBeNull();
@@ -176,7 +181,9 @@ describe("installPageLifecycle", () => {
   });
 });
 
+// 页面就绪等待：等 load 事件与下一绘制帧，缺少 rAF 时直接返回。
 describe("waitForPageReady", () => {
+  // 覆盖：页面已加载时等下一绘制帧后返回
   test("页面已加载时等下一绘制帧后返回", async () => {
     createPageEnv({ readyState: "complete" });
     let frames = 0;
@@ -193,6 +200,7 @@ describe("waitForPageReady", () => {
     expect(frames).toBe(1);
   });
 
+  // 覆盖：页面未加载完时等待 load 事件，缺少 rAF 也能返回
   test("页面未加载完时等待 load 事件，缺少 rAF 也能返回", async () => {
     const { win } = createPageEnv({ readyState: "loading" });
     Reflect.deleteProperty(globalThis, "requestAnimationFrame");

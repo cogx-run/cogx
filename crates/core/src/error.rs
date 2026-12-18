@@ -6,7 +6,9 @@ use crate::contract::ErrorCode;
 #[derive(Debug, Error)]
 #[error("{message}")]
 pub struct CogxError {
+    /// 标准错误码。
     pub code: ErrorCode,
+    /// 面向调用方的错误说明。
     pub message: String,
 }
 

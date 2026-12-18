@@ -1,3 +1,5 @@
+// 原子写入与按路径串行锁的单元测试。
+
 use super::AtomicFileWriter;
 use super::write_atomic;
 use crate::test_support::create_temp_root;
@@ -6,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 
+// 覆盖：覆盖写替换内容且不残留临时文件，失败路径同样清理临时文件。
 #[test]
 fn write_atomic_replaces_content_and_cleans_temp_files() -> anyhow::Result<()> {
     let root = create_temp_root("file-atomic")?;
@@ -49,6 +52,7 @@ fn write_atomic_replaces_content_and_cleans_temp_files() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：顺序写完后锁表条目被回收，不随写入次数增长。
 #[test]
 fn atomic_writer_tracks_and_releases_locks() -> anyhow::Result<()> {
     let root = create_temp_root("file-writer-single")?;
@@ -63,6 +67,7 @@ fn atomic_writer_tracks_and_releases_locks() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：并发读写期间只可能读到完整的 A 或 B 内容，不出现半截或混合文件。
 #[test]
 fn concurrent_writes_never_produce_partial_file() -> anyhow::Result<()> {
     let root = create_temp_root("file-writer-concurrent")?;

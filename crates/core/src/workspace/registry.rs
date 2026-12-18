@@ -54,8 +54,11 @@ pub struct WorkspaceOpenOutcome {
 /// 工作区登记表：`workspaces.json` 的内存镜像，也是短 ID 的唯一真相。
 #[derive(Debug, Clone)]
 pub struct WorkspaceRegistry {
+    /// `workspaces.json` 的落盘路径。
     path: PathBuf,
+    /// 内存镜像；写入顺序即工作区数组顺序。
     records: Vec<WorkspaceRecord>,
+    /// 加载阶段发现的损坏或无效记录提示，供上层记日志。
     load_warning: Option<String>,
 }
 
@@ -114,6 +117,8 @@ impl WorkspaceRegistry {
     }
 
     /// 登记工作区：初始化 `.cogx/`、分配短 ID、原子写盘成功后才更新内存。
+    ///
+    /// 思路：先规范化路径并完成去重校验，再分配最小可用短 ID 与落盘，最后替换内存记录。
     pub fn register(
         &mut self,
         directory: &Path,

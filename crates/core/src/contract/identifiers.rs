@@ -8,6 +8,7 @@ use crate::error::CogxError;
 
 const BASE36_ALPHABET: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
+// 构造统一的参数错误，减少各解析函数的重复写法。
 fn invalid(message: impl Into<String>) -> anyhow::Error {
     CogxError::invalid_argument(message).into()
 }
@@ -16,6 +17,7 @@ fn is_lower_alnum(byte: u8) -> bool {
     byte.is_ascii_lowercase() || byte.is_ascii_digit()
 }
 
+// 判断字符是否属于 base36 小写字母表。
 fn is_base36(byte: u8) -> bool {
     byte.is_ascii_digit() || byte.is_ascii_lowercase()
 }
@@ -41,6 +43,7 @@ pub fn is_valid_label(value: &str) -> bool {
     true
 }
 
+/// 工作区短 ID：固定 4 个字符，格式为 `w-` 加两位小写 base36。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
@@ -49,8 +52,10 @@ pub struct WorkspaceId(String);
 impl WorkspaceId {
     pub const PREFIX: &str = "w-";
     pub const LENGTH: usize = 4;
+    /// 可用短 ID 总数：36 × 36。
     pub const POOL_SIZE: usize = 36 * 36;
 
+    /// 校验固定前缀与两位 base36 后缀。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         let bytes = value.as_bytes();
         if bytes.len() != Self::LENGTH {
@@ -136,6 +141,7 @@ impl From<WorkspaceId> for String {
     }
 }
 
+/// 插件来源标识；当前只启用本地来源 `local`。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
@@ -144,6 +150,7 @@ pub struct SourceId(String);
 impl SourceId {
     pub const LOCAL: &str = "local";
 
+    /// 目前仅接受 `local`，其他来源一律报未启用。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         if value != Self::LOCAL {
             return Err(invalid(format!(
@@ -190,6 +197,7 @@ impl From<SourceId> for String {
     }
 }
 
+/// 插件名：即 `plugins/` 下的目录名，受 RFC 1123 子集约束。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
@@ -198,6 +206,7 @@ pub struct PluginName(String);
 impl PluginName {
     pub const MAX_LEN: usize = 60;
 
+    /// 校验非空、长度上限与标签字符规则。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         if value.is_empty() {
             return Err(invalid("plugin name must not be empty"));
@@ -250,12 +259,14 @@ impl From<PluginName> for String {
     }
 }
 
+/// 插件标识：`<来源>.<插件名>`，在工作区内唯一。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
 pub struct PluginId(String);
 
 impl PluginId {
+    /// 解析并规范化 `source.plugin-name`，含多个点或未规范化都拒绝。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         let Some((source_text, plugin_name_text)) = value.split_once('.') else {
             return Err(invalid(
@@ -325,6 +336,7 @@ impl From<PluginId> for String {
     }
 }
 
+/// 插件运行形态：停靠 Dock 或独立 Solo 窗口。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -334,6 +346,7 @@ pub enum PluginMode {
     Solo,
 }
 
+/// 事件名：统一小写，只允许字母、数字、连字符与下划线。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
@@ -343,6 +356,7 @@ impl EventName {
     pub const MAX_LEN: usize = 60;
     pub const RESERVED: [&str; 4] = ["show", "hide", "config", "notify-click"];
 
+    /// 统一转小写并校验长度与字符集。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         let normalized = value.to_ascii_lowercase();
         if normalized.is_empty() {
@@ -370,6 +384,7 @@ impl EventName {
     /// 内部保留前缀，不对插件事件 API 开放。
     pub const INTERNAL_PREFIX: &'static str = "_cogx_";
 
+    /// 供 `events.emit` 使用：保留事件名与内部前缀禁止发出。
     pub fn parse_for_emit(value: &str) -> anyhow::Result<Self> {
         let event_name = Self::parse(value)?;
         if event_name.is_reserved() || event_name.is_internal() {

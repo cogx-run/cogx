@@ -19,7 +19,9 @@ pub const RESERVED_API_SEGMENT: &str = "__cogxapi";
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScannedPlugin {
     pub plugin_name: PluginName,
+    /// 插件根目录的真实路径。
     pub directory: PathBuf,
+    /// 从 `index.html` 解析并合并降级后的元数据。
     pub meta: PluginMeta,
 }
 
@@ -89,6 +91,7 @@ pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
     Ok(found)
 }
 
+// 列出目录下的真实子目录，跳过隐藏目录与符号链接，并按路径排序保证扫描顺序稳定。
 fn child_directories(directory: &Path) -> Vec<PathBuf> {
     let entries = match fs::read_dir(directory) {
         Ok(value) => value,
@@ -122,6 +125,7 @@ fn child_directories(directory: &Path) -> Vec<PathBuf> {
     child_dirs
 }
 
+// 校验目录名与保留路径后读取 `index.html` 生成有效插件；同名插件只保留先到者。
 fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
     // 保留路径 __cogxapi 出现在插件目录里时整目录拒绝。
     if has_reserved_entry(directory) {
@@ -156,6 +160,7 @@ fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
     });
 }
 
+// 只认普通文件形态的 `index.html`，目录或符号链接都不算入口文件。
 fn has_index_html(directory: &Path) -> bool {
     match fs::symlink_metadata(directory.join("index.html")) {
         Ok(metadata) => metadata.file_type().is_file(),
@@ -168,6 +173,10 @@ pub fn has_reserved_entry(directory: &Path) -> bool {
     fs::symlink_metadata(directory.join(RESERVED_API_SEGMENT)).is_ok()
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::ScannedPlugin;
@@ -176,18 +185,21 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    // 在临时目录写入最小 index.html，构造一个合法插件目录。
     fn write_index(directory: &PathBuf) -> anyhow::Result<()> {
         fs::create_dir_all(directory)?;
         fs::write(directory.join("index.html"), "<html></html>")?;
         Ok(())
     }
 
+    // 执行扫描后清理临时目录，避免测试残留。
     fn scan_and_cleanup(root: &PathBuf) -> anyhow::Result<Vec<ScannedPlugin>> {
         let result = scan_plugins(root);
         let _ = fs::remove_dir_all(root);
         result
     }
 
+    // 覆盖：深度 0–2 的插件可识别，超深、非法名、含保留项与无入口目录被忽略。
     #[test]
     fn scan_accepts_depth_zero_to_two_and_ignores_invalid_and_reserved() -> anyhow::Result<()> {
         let root = create_temp_root("scan")?;
@@ -223,6 +235,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：同名插件只保留先扫到的浅层目录。
     #[test]
     fn scan_ignores_duplicate_names_keeping_shallower_one() -> anyhow::Result<()> {
         let root = create_temp_root("duplicate")?;
@@ -238,6 +251,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：扫描根不存在时返回空列表而不是报错。
     #[test]
     fn scan_missing_root_returns_empty() -> anyhow::Result<()> {
         let root = create_temp_root("missing")?;
@@ -248,6 +262,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：扫描根是普通文件时报错。
     #[test]
     fn scan_rejects_file_as_root() -> anyhow::Result<()> {
         let root = create_temp_root("file-root")?;
@@ -258,6 +273,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：名为 index.html 的目录不算入口文件。
     #[test]
     fn scan_ignores_directory_named_index_html() -> anyhow::Result<()> {
         let root = create_temp_root("dir-index")?;
@@ -268,6 +284,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：符号链接目录不参与扫描，避免绕出根目录或形成回环。
     #[cfg(unix)]
     #[test]
     fn scan_ignores_symlink_directories() -> anyhow::Result<()> {
@@ -283,6 +300,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：符号链接形态的 index.html 不被识别为插件入口。
     #[cfg(unix)]
     #[test]
     fn scan_ignores_symlink_index_html() -> anyhow::Result<()> {
@@ -297,6 +315,7 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：扫描根本身是符号链接时直接拒绝。
     #[cfg(unix)]
     #[test]
     fn scan_rejects_symlink_root() -> anyhow::Result<()> {

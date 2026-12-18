@@ -3,4 +3,27 @@ import type { PluginMode } from "./PluginMode";
 import type { PluginName } from "./PluginName";
 import type { SourceId } from "./SourceId";
 
-export type PluginEntry = { source: SourceId, plugin_name: PluginName, enabled: boolean, default_mode: PluginMode | null, open_with_workspace: boolean, navbar: boolean | null, auto_reload: boolean, };
+/**
+ * 工作区 `plugins.json` 里的插件登记项。
+ */
+export type PluginEntry = { source: SourceId, plugin_name: PluginName, 
+/**
+ * 是否在插件列表中启用。
+ */
+enabled: boolean, 
+/**
+ * 用户覆盖的默认模式；为空时使用元数据默认值。
+ */
+default_mode: PluginMode | null, 
+/**
+ * 打开工作区时是否自动启动。
+ */
+open_with_workspace: boolean, 
+/**
+ * 用户覆盖的导航栏显示开关。
+ */
+navbar: boolean | null, 
+/**
+ * 源码变化时是否自动重载。
+ */
+auto_reload: boolean, };
