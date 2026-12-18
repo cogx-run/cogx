@@ -127,8 +127,9 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
     cleanup_connection(&state, connection_id);
 }
 
-// 连接断开时清理连接句柄、该连接的全部订阅、心跳状态以及实例上的页面连接记录。
+// 连接断开时清理连接句柄、宿主连接登记、该连接的全部订阅、心跳状态以及实例上的页面连接记录。
 fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId) {
+    state.remove_host_connection(connection_id);
     {
         let mut connections = match state.connections.lock() {
             Ok(guard) => guard,

@@ -25,6 +25,7 @@ pub use identity::{
 };
 pub use liveness::HeartbeatTracker;
 pub use plugin::meta::parse_index_meta;
+pub use plugin::store::PluginStore;
 pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
     StorageService, StorageUsage,

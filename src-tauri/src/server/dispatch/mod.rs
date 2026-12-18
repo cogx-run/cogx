@@ -29,6 +29,7 @@ use self::storage::handle_storage_read;
 use self::storage::handle_storage_usage;
 use self::storage::handle_storage_write;
 use super::auth::is_host_identity;
+use crate::host;
 use crate::state::ServerState;
 
 mod events;
@@ -150,23 +151,38 @@ fn process_request(
             return;
         }
     };
-    let workspace_id = identity.workspace_id.clone();
-    let plugin_id = identity.plugin_id();
     if is_host_identity(&identity) {
-        let message = format!("method not supported: {}", frame.method);
-        state.logger.log_system(
-            "warn",
-            workspace_id.as_ref(),
-            plugin_id.as_ref(),
-            frame.method.as_str(),
-            "NOT_SUPPORTED",
-            Some(message.as_str()),
-        );
-        send_response(
-            tx,
-            ResponseFrame::host_error(frame.id, HostError::new(ErrorCode::NotSupported, message)),
-            &[],
-        );
+        // 宿主令牌直达宿主方法表，不做授权判定；宿主请求不接受原始二进制载荷。
+        state.register_host_connection(connection_id);
+        if !payload.is_empty() {
+            send_response(
+                tx,
+                ResponseFrame::host_error(
+                    frame.id,
+                    HostError::new(
+                        ErrorCode::InvalidArgument,
+                        "host method does not accept binary payload",
+                    ),
+                ),
+                &[],
+            );
+            return;
+        }
+        match host::dispatch_host(state, frame.method.as_str(), frame.params) {
+            Ok(result) => send_response(tx, ResponseFrame::ok(frame.id, result), &[]),
+            Err(error) => {
+                let host_error = host::host_error_from(error);
+                state.logger.log_system(
+                    "error",
+                    None,
+                    None,
+                    frame.method.as_str(),
+                    &error_code_text(host_error.code),
+                    Some(host_error.message.as_str()),
+                );
+                send_response(tx, ResponseFrame::host_error(frame.id, host_error), &[]);
+            }
+        }
         return;
     }
     let Some(domain) = identity.domain() else {
@@ -315,11 +331,11 @@ fn dispatch_plugin(
             &plugin_id,
             params,
         )?)),
-        "storage.read" => handle_storage_read(state, &plugin_id, params),
-        "storage.write" => handle_storage_write(state, &plugin_id, params, payload),
-        "storage.list" => handle_storage_list(state, &plugin_id, params),
-        "storage.delete" => handle_storage_delete(state, &plugin_id, params),
-        "storage.usage" => handle_storage_usage(state, &plugin_id),
+        "storage.read" => handle_storage_read(state, &workspace_id, &plugin_id, params),
+        "storage.write" => handle_storage_write(state, &workspace_id, &plugin_id, params, payload),
+        "storage.list" => handle_storage_list(state, &workspace_id, &plugin_id, params),
+        "storage.delete" => handle_storage_delete(state, &workspace_id, &plugin_id, params),
+        "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id),
         other => Err(CogxError::new(
             ErrorCode::NotSupported,
             format!("method not supported: {other}"),

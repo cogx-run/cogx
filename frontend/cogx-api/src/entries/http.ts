@@ -8,7 +8,7 @@ import { createStorageApi } from "@src/api/storage";
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createInternalRuntime } from "@src/internal";
-import { installPageLifecycle, waitForPageReady } from "@src/lifecycle";
+import { installContextMenuGuard, installPageLifecycle, waitForPageReady } from "@src/lifecycle";
 import { createWsTransport } from "@src/transport/ws";
 
 // 读取服务端注入的引导数据文本；标签缺失时返回 null。
@@ -22,6 +22,7 @@ function readBootstrapText(): string | null {
 
 // 初始化 window.cogx，连接 WS，完成内部 ready 握手并挂载插件侧监听器。
 function boot(): void {
+  installContextMenuGuard();
   const rawBootstrap = readBootstrapText();
   if (rawBootstrap === null) {
     console.error("[cogx] bootstrap data missing; window.cogx disabled");

@@ -1,5 +1,7 @@
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
@@ -8,6 +10,7 @@ use std::sync::atomic::Ordering;
 use cogx_core::RunningInstance;
 use cogx_core::Token;
 use cogx_core::TokenTable;
+use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PageConnectionId;
@@ -23,11 +26,12 @@ use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::liveness::HeartbeatTracker;
 use cogx_core::plugin_domain;
-use cogx_core::storage::StorageService;
 use cogx_core::time::now_unix_ms;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::log::JsonlLogger;
+use crate::window::WindowRequest;
+use crate::workspace::WorkspaceRuntime;
 
 /// 一条页面连接的发送句柄：WS 任务从通道读出已编码的二进制帧并发送。
 #[derive(Debug, Clone)]
@@ -56,7 +60,7 @@ pub struct PluginAsset {
     pub meta: PluginMeta,
 }
 
-/// 宿主共享状态：实例表、令牌表、页面连接表、订阅表与日志。
+/// 宿主共享状态：实例表、令牌表、页面连接表、订阅表、工作区运行时与日志。
 pub struct ServerState {
     /// 本地服务实际监听端口，用于 Host 校验与引导数据地址拼接。
     pub(crate) port: u16,
@@ -74,10 +78,18 @@ pub struct ServerState {
     pub(crate) liveness: Mutex<HeartbeatTracker>,
     /// 故障事件出口；窗口层监听后弹窗让用户选择关闭/重启。
     pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
-    /// 插件域到目录与元数据的统一映射；磁盘仍是唯一真相。
+    /// 插件域到目录与元数据的统一映射；只在实例运行期间存在。
     pub(crate) plugin_assets: RwLock<HashMap<String, PluginAsset>>,
-    /// 插件数据存储与内存配额计数。
-    pub(crate) storage: StorageService,
+    /// 全局工作区登记表的内存镜像。
+    pub(crate) workspace_registry: Mutex<WorkspaceRegistry>,
+    /// 已打开工作区的运行时；键为工作区短 ID。
+    pub(crate) workspaces: RwLock<HashMap<WorkspaceId, Arc<WorkspaceRuntime>>>,
+    /// 当前已登记的宿主页面连接编号，用于广播宿主状态变化。
+    pub(crate) host_connections: Mutex<HashSet<PageConnectionId>>,
+    /// 窗口操作请求出口；测试或无窗口环境下为空。
+    pub(crate) window_requests: Mutex<Option<UnboundedSender<WindowRequest>>>,
+    /// 新实例 ready 握手超时秒数；为 0 时不看护。
+    pub(crate) ready_timeout_secs: u64,
     /// 宿主页静态资源根目录。
     pub(crate) host_root: PathBuf,
     /// 注入脚本内容，按请求直接返回给插件域。
@@ -308,9 +320,9 @@ mod tests {
     use super::HeartbeatTracker;
     use super::JsonlLogger;
     use super::ServerState;
-    use super::StorageService;
     use cogx_core::Token;
     use cogx_core::TokenTable;
+    use cogx_core::WorkspaceRegistry;
     use cogx_core::bus::EventBus;
     use cogx_core::contract::PageConnectionId;
     use cogx_core::contract::PluginMode;
@@ -318,6 +330,7 @@ mod tests {
     use cogx_core::contract::WorkspaceId;
     use cogx_core::identity::InstanceTable;
     use std::collections::HashMap;
+    use std::collections::HashSet;
     use std::fs;
     use std::path::PathBuf;
     use std::sync::Mutex;
@@ -327,6 +340,7 @@ mod tests {
     // 组装最小 ServerState，避免单测启动真实网络与运行时。
     fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         let host_token = Token::parse("0123456789abcdef0123456789abcdef")?;
+        let registry_path = log_root.join("workspaces.json");
         Ok(ServerState {
             port: 51234,
             host_token,
@@ -337,7 +351,11 @@ mod tests {
             liveness: Mutex::new(HeartbeatTracker::new()),
             fault_sender: Mutex::new(None),
             plugin_assets: RwLock::new(HashMap::new()),
-            storage: StorageService::new(log_root.join("storage")),
+            workspace_registry: Mutex::new(WorkspaceRegistry::load(registry_path)),
+            workspaces: RwLock::new(HashMap::new()),
+            host_connections: Mutex::new(HashSet::new()),
+            window_requests: Mutex::new(None),
+            ready_timeout_secs: 0,
             host_root: PathBuf::new(),
             inject_script: String::new(),
             logger: JsonlLogger::new(log_root),

@@ -7,6 +7,7 @@ pub mod route;
 pub mod ws;
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -19,33 +20,27 @@ use axum::Router;
 use axum::middleware;
 use axum::routing::get;
 use cogx_core::CogxError;
-use cogx_core::Token;
 use cogx_core::TokenTable;
+use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
 use cogx_core::contract::EventName;
-use cogx_core::contract::InstanceState;
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
-use cogx_core::contract::PluginId;
-use cogx_core::contract::PluginMode;
 use cogx_core::contract::PushFrame;
-use cogx_core::contract::SourceId;
-use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
-use cogx_core::plugin::scan_plugins;
-use cogx_core::storage::StorageService;
-use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
 use crate::log::JsonlLogger;
 use crate::state::ServerState;
+use crate::window::WindowRequest;
 
 /// 本地插件 ready 握手超时时间（秒）。
 pub const READY_TIMEOUT_SECS: u64 = 5;
@@ -53,30 +48,28 @@ pub const READY_TIMEOUT_SECS: u64 = 5;
 /// 启动资源服务所需的配置。
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
-    /// 当前服务所属工作区短 ID，用于插件域与引导数据。
-    pub workspace_id: WorkspaceId,
-    /// 工作区根目录；插件目录与数据目录都由它派生的 `.cogx/` 路径定位。
-    pub workspace_root: PathBuf,
     /// 宿主页静态资源根目录。
     pub host_root: PathBuf,
     /// 插件注入脚本 `cogx-http.min.js` 的路径。
     pub inject_script_path: PathBuf,
     /// JSONL 日志根目录。
     pub log_root: PathBuf,
+    /// 全局工作区登记表 `workspaces.json` 的路径。
+    pub workspace_registry_path: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
     /// 插件心跳间隔毫秒；为 0 时不启动心跳。
     pub heartbeat_interval_ms: u64,
     /// 心跳超时毫秒；必须大于 0 才会启用检测。
     pub heartbeat_timeout_ms: u64,
+    /// 宿主窗口操作请求出口；测试或无窗口环境下为空。
+    pub window_requests: Option<UnboundedSender<WindowRequest>>,
 }
 
 /// 正在运行的服务句柄；丢弃句柄不会中止后台服务任务。
 pub struct ServerHandle {
     /// 本地服务实际监听端口。
     pub port: u16,
-    /// 启动时登记的插件入口地址列表。
-    pub plugin_urls: Vec<String>,
     /// 插件故障通知出口；窗口层通过 `take_faults` 取走并消费。
     pub faults: Option<UnboundedReceiver<PluginFault>>,
     /// HTTP 服务接收循环任务句柄，随句柄释放。
@@ -115,6 +108,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let mut token_table = TokenTable::new();
     let host_token = token_table.issue(TokenIdentity::host())?;
     let (fault_sender, fault_receiver) = unbounded_channel::<PluginFault>();
+    let registry = WorkspaceRegistry::load(config.workspace_registry_path.clone());
+    let registry_warning = registry.load_warning().map(|value| value.to_string());
     let state = Arc::new(ServerState {
         port,
         host_token,
@@ -125,49 +120,38 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         liveness: Mutex::new(cogx_core::liveness::HeartbeatTracker::new()),
         fault_sender: Mutex::new(Some(fault_sender)),
         plugin_assets: RwLock::new(HashMap::new()),
-        storage: StorageService::new(config.workspace_root.join(".cogx").join("storage")),
+        workspace_registry: Mutex::new(registry),
+        workspaces: RwLock::new(HashMap::new()),
+        host_connections: Mutex::new(HashSet::new()),
+        window_requests: Mutex::new(config.window_requests),
+        ready_timeout_secs: config.ready_timeout_secs,
         host_root: config.host_root.clone(),
         inject_script,
         logger: JsonlLogger::new(config.log_root.clone()),
         next_connection_id: AtomicU64::new(0),
     });
-
-    // 窗口层接入前：临时按扫描结果登记实例。
-    let plugins_root = config.workspace_root.join(".cogx").join("plugins");
-    let scanned = scan_plugins(&plugins_root)?;
-    let window_label = format!("workspace-{}", config.workspace_id.as_str());
-    let mut plugin_urls: Vec<String> = Vec::new();
-    for plugin in scanned {
-        let registered = state.register_local_instance(
-            &config.workspace_id,
-            &plugin.plugin_name,
-            PluginMode::Dock,
-            window_label.clone(),
-        )?;
-        let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
-        state.storage.initialize_usage(&plugin_id)?;
-        {
-            let mut assets = match state.plugin_assets.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            assets.insert(
-                registered.domain.clone(),
-                crate::state::PluginAsset {
-                    directory: plugin.directory.clone(),
-                    meta: plugin.meta.clone(),
-                },
+    if let Some(warning) = registry_warning {
+        state.logger.log_system(
+            "warn",
+            None,
+            None,
+            "workspace.registry",
+            "LOAD_WARNING",
+            Some(warning.as_str()),
+        );
+    }
+    // 启动时只打开勾选了“随工作区启动”的记录；单个工作区失败只记日志，不拖垮服务。
+    for workspace_id in state.startup_workspace_ids() {
+        if let Err(error) = state.open_workspace(&workspace_id) {
+            state.logger.log_system(
+                "error",
+                Some(&workspace_id),
+                None,
+                "workspace.open",
+                "INTERNAL",
+                Some(error.to_string().as_str()),
             );
         }
-        if config.ready_timeout_secs > 0 {
-            spawn_ready_timeout(
-                state.clone(),
-                registered.domain.clone(),
-                registered.token.clone(),
-                config.ready_timeout_secs,
-            );
-        }
-        plugin_urls.push(format!("http://{}:{}/", registered.domain, port));
     }
     let heartbeat_task = if config.heartbeat_interval_ms > 0 && config.heartbeat_timeout_ms > 0 {
         Some(spawn_heartbeat(
@@ -207,61 +191,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
 
     Ok(ServerHandle {
         port,
-        plugin_urls,
         faults: Some(fault_receiver),
         _accept_task: accept_task,
         _heartbeat_task: heartbeat_task,
     })
-}
-
-/// 启动阶段看护：超时未完成内部 ready 握手只记录故障并通知窗口层，不自动关闭插件。
-fn spawn_ready_timeout(
-    state: Arc<ServerState>,
-    domain: String,
-    expected_token: Token,
-    timeout_secs: u64,
-) {
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
-        let target = {
-            let instances = match state.instances.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            match instances.lookup_by_domain(&domain) {
-                Some(instance)
-                    if instance.token == expected_token
-                        && instance.state == InstanceState::Loading =>
-                {
-                    Some((
-                        instance.workspace_id.clone(),
-                        instance.plugin_id.clone(),
-                        instance.started_at,
-                    ))
-                }
-                _ => None,
-            }
-        };
-        let Some((workspace_id, plugin_id, started_at)) = target else {
-            return;
-        };
-        let elapsed = elapsed_ms_since(started_at);
-        state.logger.log_startup(
-            "error",
-            &workspace_id,
-            &plugin_id,
-            "cogx_api_ready",
-            elapsed,
-            Some("ready handshake timed out"),
-        );
-        state.report_fault(
-            PluginFaultKind::ReadyTimeout,
-            workspace_id,
-            plugin_id,
-            domain,
-            "ready handshake timed out",
-        );
-    });
 }
 
 /// 中心插件心跳调度：只对可见顶层插件连接发内部 ping，超时只报故障不关闭插件。
@@ -341,20 +274,23 @@ mod tests {
     use super::start;
     use crate::test_support::create_temp_root;
     use cogx_core::contract::WorkspaceId;
+    use cogx_core::contract::WorkspaceRecord;
+    use cogx_core::file::write_atomic;
+    use std::fs;
 
     // 覆盖：注入脚本缺失时服务启动直接失败，不降级运行。
     #[tokio::test]
     async fn start_fails_when_inject_script_missing() -> anyhow::Result<()> {
         let root = create_temp_root("server-missing-inject")?;
         let config = ServerConfig {
-            workspace_id: WorkspaceId::parse("w-00")?,
-            workspace_root: root.join("workspace"),
             host_root: root.join("host"),
             inject_script_path: root.join("missing.js"),
             log_root: root.join("logs"),
+            workspace_registry_path: root.join("workspaces.json"),
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
+            window_requests: None,
         };
         let result = start(config).await;
         match result {
@@ -367,29 +303,50 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：插件根目录被普通文件占用时启动失败。
+    // 覆盖：随启动打开的工作区初始化失败时只记日志，服务继续运行。
     #[tokio::test]
-    async fn start_fails_when_plugins_root_is_file() -> anyhow::Result<()> {
-        let root = create_temp_root("server-bad-plugins-root")?;
+    async fn start_logs_bad_workspace_and_keeps_service_running() -> anyhow::Result<()> {
+        let root = create_temp_root("server-bad-workspace")?;
         let inject_path = root.join("inject.js");
-        std::fs::write(&inject_path, "console.info('inject');")?;
+        fs::write(&inject_path, "console.info('inject');")?;
         let workspace = root.join("workspace");
         let cogx_dir = workspace.join(".cogx");
-        std::fs::create_dir_all(&cogx_dir)?;
-        std::fs::write(cogx_dir.join("plugins"), "not a directory")?;
-        let config = ServerConfig {
+        fs::create_dir_all(&cogx_dir)?;
+        fs::write(cogx_dir.join("plugins"), "not a directory")?;
+        let registry_path = root.join("workspaces.json");
+        let records = vec![WorkspaceRecord {
             workspace_id: WorkspaceId::parse("w-00")?,
-            workspace_root: workspace,
+            name: "bad".to_string(),
+            path: workspace.to_string_lossy().to_string(),
+            last_opened_at: None,
+            open_on_startup: true,
+        }];
+        write_atomic(&registry_path, &serde_json::to_vec_pretty(&records)?)?;
+        let config = ServerConfig {
             host_root: root.join("host"),
             inject_script_path: inject_path,
             log_root: root.join("logs"),
+            workspace_registry_path: registry_path,
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
+            window_requests: None,
         };
-        let result = start(config).await;
-        assert!(result.is_err());
-        let _ = std::fs::remove_dir_all(&root);
+        let handle = start(config).await?;
+        assert!(handle.port > 0);
+        let mut found = false;
+        for entry in fs::read_dir(root.join("logs"))? {
+            let entry = entry?;
+            if entry.path().extension().and_then(|value| value.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let text = fs::read_to_string(entry.path())?;
+            if text.contains("workspace.open") && text.contains("INTERNAL") {
+                found = true;
+            }
+        }
+        assert!(found);
+        let _ = fs::remove_dir_all(&root);
         Ok(())
     }
 }

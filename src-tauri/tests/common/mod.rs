@@ -11,11 +11,14 @@ use std::time::UNIX_EPOCH;
 use anyhow::Context;
 use cogx_core::contract::FrameKind;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::WorkspaceRecord;
 use cogx_core::contract::encode_frame;
 use cogx_core::contract::parse_frame_layout;
+use cogx_core::file::write_atomic;
 use cogx_tauri::server;
 use cogx_tauri::server::ServerConfig;
 use cogx_tauri::server::ServerHandle;
+use cogx_tauri::window::WindowRequest;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
 use serde_json::Value;
@@ -23,6 +26,8 @@ use serde_json::json;
 use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::unbounded_channel;
 use tokio_tungstenite::tungstenite::Message;
 
 pub const PLUGIN_INDEX: &str =
@@ -35,6 +40,7 @@ pub struct TempEnv {
     pub host: PathBuf,
     pub inject: PathBuf,
     pub logs: PathBuf,
+    pub registry: PathBuf,
     pub heartbeat_interval_ms: u64,
     pub heartbeat_timeout_ms: u64,
 }
@@ -54,6 +60,7 @@ impl TempEnv {
         let host = root.join("host");
         let logs = root.join("logs");
         let inject = root.join("inject.js");
+        let registry = root.join("global").join("workspaces.json");
         fs::create_dir_all(&plugins)?;
         fs::create_dir_all(&host)?;
         fs::write(
@@ -64,6 +71,19 @@ impl TempEnv {
             host.join("control.html"),
             "<!DOCTYPE html><html><head><title>host</title></head><body>host</body></html>",
         )?;
+        fs::write(
+            host.join("workspace.html"),
+            "<!DOCTYPE html><html><head><title>workspace</title></head><body>workspace</body></html>",
+        )?;
+        let canonical_workspace = fs::canonicalize(&workspace)?;
+        let records = vec![WorkspaceRecord {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            name: "test".to_string(),
+            path: canonical_workspace.to_string_lossy().to_string(),
+            last_opened_at: None,
+            open_on_startup: true,
+        }];
+        write_atomic(&registry, &serde_json::to_vec_pretty(&records)?)?;
         Ok(Self {
             root,
             workspace,
@@ -71,6 +91,7 @@ impl TempEnv {
             host,
             inject,
             logs,
+            registry,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
         })
@@ -82,11 +103,81 @@ impl TempEnv {
         self
     }
 
+    /// 把工作区登记项改为不随启动打开，用于验证按需 workspace.open。
+    pub fn set_open_on_startup(&self, open_on_startup: bool) -> anyhow::Result<()> {
+        let canonical_workspace = fs::canonicalize(&self.workspace)?;
+        let records = vec![WorkspaceRecord {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            name: "test".to_string(),
+            path: canonical_workspace.to_string_lossy().to_string(),
+            last_opened_at: None,
+            open_on_startup,
+        }];
+        write_atomic(&self.registry, &serde_json::to_vec_pretty(&records)?)?;
+        Ok(())
+    }
+
     pub fn add_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
         let directory = self.plugins.join(name);
         fs::create_dir_all(&directory)?;
         fs::write(directory.join("index.html"), index_html)?;
+        self.append_plugin_entry(name, true, true)?;
         Ok(directory)
+    }
+
+    /// 只写插件源码目录与 index.html，不写入 plugins.json 收藏项。
+    pub fn write_plugin_source(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
+        let directory = self.plugins.join(name);
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("index.html"), index_html)?;
+        Ok(directory)
+    }
+
+    // 向 .cogx/plugins.json 追加或更新测试插件条目。
+    fn append_plugin_entry(
+        &self,
+        name: &str,
+        enabled: bool,
+        open_with_workspace: bool,
+    ) -> anyhow::Result<()> {
+        let path = self.workspace.join(".cogx").join("plugins.json");
+        let mut entries: Vec<Value> = match fs::read_to_string(&path) {
+            Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        let mut replaced = false;
+        for entry in &mut entries {
+            if entry.get("plugin_name").and_then(Value::as_str) == Some(name) {
+                entry["enabled"] = json!(enabled);
+                entry["open_with_workspace"] = json!(open_with_workspace);
+                replaced = true;
+            }
+        }
+        if !replaced {
+            entries.push(json!({
+                "source": "local",
+                "plugin_name": name,
+                "enabled": enabled,
+                "open_with_workspace": open_with_workspace,
+            }));
+        }
+        let mut bytes = serde_json::to_vec_pretty(&entries)?;
+        bytes.push(b'\n');
+        write_atomic(&path, &bytes)?;
+        Ok(())
+    }
+
+    pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
+        ServerConfig {
+            host_root: self.host.clone(),
+            inject_script_path: self.inject.clone(),
+            log_root: self.logs.clone(),
+            workspace_registry_path: self.registry.clone(),
+            ready_timeout_secs: timeout_secs,
+            heartbeat_interval_ms: self.heartbeat_interval_ms,
+            heartbeat_timeout_ms: self.heartbeat_timeout_ms,
+            window_requests: None,
+        }
     }
 
     pub async fn start(&self) -> anyhow::Result<ServerHandle> {
@@ -94,17 +185,31 @@ impl TempEnv {
     }
 
     pub async fn start_with_timeout(&self, timeout_secs: u64) -> anyhow::Result<ServerHandle> {
-        let config = ServerConfig {
-            workspace_id: WorkspaceId::parse("w-00")?,
-            workspace_root: self.workspace.clone(),
-            host_root: self.host.clone(),
-            inject_script_path: self.inject.clone(),
-            log_root: self.logs.clone(),
-            ready_timeout_secs: timeout_secs,
-            heartbeat_interval_ms: self.heartbeat_interval_ms,
-            heartbeat_timeout_ms: self.heartbeat_timeout_ms,
-        };
+        let config = self.build_config(timeout_secs);
         server::start(config).await
+    }
+
+    /// 带窗口请求通道启动，返回服务句柄与窗口请求接收端。
+    pub async fn start_with_windows(
+        &self,
+        timeout_secs: u64,
+    ) -> anyhow::Result<(ServerHandle, UnboundedReceiver<WindowRequest>)> {
+        let (sender, receiver) = unbounded_channel();
+        let mut config = self.build_config(timeout_secs);
+        config.window_requests = Some(sender);
+        let handle = server::start(config).await?;
+        Ok((handle, receiver))
+    }
+
+    /// 读取宿主页引导数据里的宿主令牌。
+    pub async fn host_token(&self, port: u16) -> anyhow::Result<String> {
+        let host = format!("cogx.localhost:{port}");
+        let page = http_request(port, "GET", Some(&host), "/control.html", &[]).await?;
+        let bootstrap = extract_bootstrap(&page.body_text()?)?;
+        bootstrap["token"]
+            .as_str()
+            .map(|value| value.to_string())
+            .context("host token missing")
     }
 }
 

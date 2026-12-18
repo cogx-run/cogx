@@ -2,6 +2,7 @@
 
 use cogx_core::CogxError;
 use cogx_core::contract::PluginId;
+use cogx_core::contract::WorkspaceId;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -37,6 +38,7 @@ struct StorageWriteParams {
 // storage.read：默认按 UTF-8 返回文本；response_type=binary 时原始字节走二进制载荷。
 pub(super) fn handle_storage_read(
     state: &ServerState,
+    workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
@@ -50,7 +52,8 @@ pub(super) fn handle_storage_read(
         ))
         .into());
     }
-    let bytes = state.storage.read(plugin_id, &parsed.path)?;
+    let runtime = state.workspace_runtime(workspace_id)?;
+    let bytes = runtime.storage.read(plugin_id, &parsed.path)?;
     if response_type == "binary" {
         return Ok(DispatchOutput {
             result: json!({ "byte_length": bytes.len() }),
@@ -65,6 +68,7 @@ pub(super) fn handle_storage_read(
 // storage.write：文本内容放在 params.content；二进制内容走原始载荷且 content_type=binary。
 pub(super) fn handle_storage_write(
     state: &ServerState,
+    workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
     params: Value,
     payload: &[u8],
@@ -73,6 +77,7 @@ pub(super) fn handle_storage_write(
         CogxError::invalid_argument(format!("invalid storage.write params: {error}"))
     })?;
     let content_type = parsed.content_type.as_deref().unwrap_or("text");
+    let runtime = state.workspace_runtime(workspace_id)?;
     match content_type {
         "binary" => {
             if parsed.content.is_some() {
@@ -81,7 +86,7 @@ pub(super) fn handle_storage_write(
                 )
                 .into());
             }
-            state.storage.write(plugin_id, &parsed.path, payload)?;
+            runtime.storage.write(plugin_id, &parsed.path, payload)?;
         }
         "text" => {
             if !payload.is_empty() {
@@ -93,7 +98,7 @@ pub(super) fn handle_storage_write(
             let Some(content) = parsed.content else {
                 return Err(CogxError::invalid_argument("storage.write requires content").into());
             };
-            state
+            runtime
                 .storage
                 .write(plugin_id, &parsed.path, content.as_bytes())?;
         }
@@ -109,13 +114,15 @@ pub(super) fn handle_storage_write(
 
 pub(super) fn handle_storage_list(
     state: &ServerState,
+    workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let parsed: StoragePathParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid storage.list params: {error}"))
     })?;
-    let (entries, truncated) = state.storage.list(plugin_id, &parsed.path)?;
+    let runtime = state.workspace_runtime(workspace_id)?;
+    let (entries, truncated) = runtime.storage.list(plugin_id, &parsed.path)?;
     let mut output = Vec::new();
     for entry in entries {
         output.push(json!({
@@ -133,21 +140,25 @@ pub(super) fn handle_storage_list(
 
 pub(super) fn handle_storage_delete(
     state: &ServerState,
+    workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let parsed: StoragePathParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid storage.delete params: {error}"))
     })?;
-    state.storage.delete(plugin_id, &parsed.path)?;
+    let runtime = state.workspace_runtime(workspace_id)?;
+    runtime.storage.delete(plugin_id, &parsed.path)?;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
 pub(super) fn handle_storage_usage(
     state: &ServerState,
+    workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
 ) -> anyhow::Result<DispatchOutput> {
-    let usage = state.storage.usage(plugin_id)?;
+    let runtime = state.workspace_runtime(workspace_id)?;
+    let usage = runtime.storage.usage(plugin_id)?;
     Ok(DispatchOutput::json(json!({
         "used": usage.used,
         "quota": usage.quota,

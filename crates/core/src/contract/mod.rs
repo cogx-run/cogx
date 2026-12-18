@@ -3,6 +3,7 @@ pub mod config;
 pub mod error;
 pub mod fallback;
 pub mod frame;
+pub mod host;
 pub mod identifiers;
 pub mod instance;
 pub mod message;
@@ -18,6 +19,7 @@ pub use frame::{
     FRAME_HEADER_MAX_BYTES, FRAME_MESSAGE_MAX_BYTES, FRAME_PREFIX_LEN, FRAME_VERSION, FrameKind,
     FrameLayout, encode_frame, parse_frame_layout,
 };
+pub use host::{PluginView, WorkspaceView};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use instance::{InstanceState, PageConnectionId};
 pub use message::{

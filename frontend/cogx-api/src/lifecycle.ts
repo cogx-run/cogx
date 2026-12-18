@@ -5,6 +5,14 @@ export interface PageLifecycleHandlers {
   onPageHide(): void;
 }
 
+// 在捕获阶段屏蔽浏览器默认右键菜单；插件自己的 contextmenu 监听仍能收到事件。
+export function installContextMenuGuard(): void {
+  const handler = (event: Event): void => {
+    event.preventDefault();
+  };
+  document.addEventListener("contextmenu", handler, true);
+}
+
 // 等待资源加载完毕并进入下一绘制帧；隐藏 iframe 的帧回调会暂停，切可见后自然恢复。
 export function waitForPageReady(): Promise<void> {
   return new Promise<void>((resolve) => {

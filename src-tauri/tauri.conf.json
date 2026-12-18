@@ -10,15 +10,7 @@
     "frontendDist": "../frontend/views/dist"
   },
   "app": {
-    "windows": [
-      {
-        "label": "control",
-        "title": "CogX 控制中心",
-        "url": "control.html",
-        "width": 800,
-        "height": 600
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }
@@ -33,6 +25,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../frontend/cogx-api/dist/"]
+    "resources": ["../frontend/cogx-api/dist/", "../frontend/views/dist/"]
   }
 }

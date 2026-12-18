@@ -12,7 +12,7 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "tauri": "tauri",
-    "views:dev": "bun run cogx-api:build && bun run --filter @cogx/views dev",
+    "views:dev": "bun run views:build && bun run --filter @cogx/views dev",
     "views:build": "bun run cogx-api:build && bun run --filter @cogx/views build",
     "cogx-api:build": "bun run --filter @cogx/cogx-api build",
     "preview": "bun run --filter @cogx/views preview",

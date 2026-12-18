@@ -1,5 +1,6 @@
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
@@ -18,7 +19,7 @@ const entries = {
 };
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), tailwindcss()],
 
   // 与 tsconfig 保持一致的路径别名：@src 指向源码，@shared 指向共享类型根目录。
   resolve: {

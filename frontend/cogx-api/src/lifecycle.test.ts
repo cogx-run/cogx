@@ -1,7 +1,7 @@
 // 页面生命周期单元测试：用假 DOM 覆盖显隐合并、冻结恢复、清理与首帧等待。
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { installPageLifecycle, waitForPageReady } from "@src/lifecycle";
+import { installContextMenuGuard, installPageLifecycle, waitForPageReady } from "@src/lifecycle";
 
 interface FakeDocument extends EventTarget {
   visibilityState: DocumentVisibilityState;
@@ -178,6 +178,23 @@ describe("installPageLifecycle", () => {
 
     dispose();
     expect(observer.disconnected).toBe(true);
+  });
+});
+
+// 原生交互屏蔽：右键菜单默认行为被拦截，但不阻止事件继续传播。
+describe("installContextMenuGuard", () => {
+  // 覆盖：contextmenu 在捕获阶段被 preventDefault，插件监听仍能触发。
+  test("屏蔽默认右键菜单但事件继续传播", () => {
+    const { doc } = createPageEnv({});
+    let customListenerCalled = false;
+    doc.addEventListener("contextmenu", () => {
+      customListenerCalled = true;
+    });
+    installContextMenuGuard();
+    const event = new Event("contextmenu", { cancelable: true });
+    doc.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(customListenerCalled).toBe(true);
   });
 });
 

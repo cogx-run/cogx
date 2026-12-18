@@ -8,6 +8,7 @@ use crate::contract::PluginName;
 use crate::error::CogxError;
 
 pub mod meta;
+pub mod store;
 
 /// 扫描深度：根目录为第 0 层，最多向下两层。
 pub const MAX_SCAN_DEPTH: u8 = 2;

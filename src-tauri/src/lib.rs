@@ -1,14 +1,17 @@
+pub mod host;
 pub mod log;
 pub mod server;
 pub mod state;
+pub mod window;
+pub mod workspace;
 
 use std::path::PathBuf;
 
-use anyhow::Context;
-use cogx_core::contract::WorkspaceId;
 use server::ServerConfig;
 use server::ServerHandle;
 use tauri::Manager;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::unbounded_channel;
 
 /// 宿主后台服务句柄：随 Tauri 应用生命周期存活，退出时一并释放。
 struct BackgroundServices {
@@ -37,13 +40,21 @@ pub fn run() {
                 .map_err(|error| {
                     std::io::Error::other(format!("本地服务运行时创建失败：{error}"))
                 })?;
-            let mut server = start_local_server(&runtime)
+            let (window_sender, window_receiver) = unbounded_channel();
+            let mut server = start_local_server(&runtime, app.handle(), Some(window_sender))
                 .map_err(|error| std::io::Error::other(format!("本地服务启动失败：{error}")))?;
-            println!("CogX 本地服务: http://cogx.localhost:{}/", server.port);
-            for url in &server.plugin_urls {
-                println!("插件页面: {url}");
-            }
-            // 窗口层接入前先消费故障通知，避免无界通道积压；后续换成弹窗调度。
+            let port = server.port;
+            println!("CogX 本地服务: http://cogx.localhost:{port}/");
+            // 控制中心常驻；随工作区启动的主窗由服务端启动流程排入窗口请求队列。
+            window::ensure_control_window(app.handle(), port)
+                .map_err(|error| std::io::Error::other(format!("控制中心窗口创建失败：{error}")))?;
+            spawn_window_dispatcher(
+                runtime.handle(),
+                app.handle().clone(),
+                port,
+                window_receiver,
+            );
+            // 故障通知先消费避免无界通道积压；后续批次接故障弹窗。
             if let Some(mut faults) = server.take_faults() {
                 runtime.spawn(async move {
                     while let Some(fault) = faults.recv().await {
@@ -67,49 +78,68 @@ pub fn run() {
 }
 
 // 在常驻运行时上启动本地资源服务，返回已绑定端口的服务句柄。
-fn start_local_server(runtime: &tokio::runtime::Runtime) -> anyhow::Result<ServerHandle> {
-    let config = batch1_config()?;
+fn start_local_server(
+    runtime: &tokio::runtime::Runtime,
+    app: &tauri::AppHandle,
+    window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
+) -> anyhow::Result<ServerHandle> {
+    let config = server_config(app, window_requests)?;
     runtime.block_on(server::start(config))
 }
 
-/// 窗口层接入前的临时配置：工作区根从 `COGX_WORKSPACE` 读取，插件扫描 `<工作区>/.cogx/plugins`。
-fn batch1_config() -> anyhow::Result<ServerConfig> {
-    let workspace_root = match std::env::var("COGX_WORKSPACE") {
-        Ok(value) if !value.is_empty() => PathBuf::from(value),
-        _ => std::env::current_dir()
-            .context("failed to read current directory")?
-            .join(".cogx-dev"),
-    };
-    let workspace_id = WorkspaceId::parse("w-00")?;
+/// 组装服务配置：全局登记表与日志位于 `~/.cogx_global/`，宿主资源来自前端构建产物。
+fn server_config(
+    app: &tauri::AppHandle,
+    window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
+) -> anyhow::Result<ServerConfig> {
+    let (host_root, inject_script_path) = resolve_host_assets(app)?;
+    let global_root = global_cogx_root();
+    Ok(ServerConfig {
+        host_root,
+        inject_script_path,
+        log_root: global_root.join("logs"),
+        workspace_registry_path: global_root.join("workspaces.json"),
+        ready_timeout_secs: server::READY_TIMEOUT_SECS,
+        heartbeat_interval_ms: 10_000,
+        heartbeat_timeout_ms: 30_000,
+        window_requests,
+    })
+}
+
+// 解析宿主资源目录与注入脚本：开发环境用仓库构建产物，安装包用打包资源。
+fn resolve_host_assets(app: &tauri::AppHandle) -> anyhow::Result<(PathBuf, PathBuf)> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let host_root = manifest_dir
+    let dev_host = manifest_dir
         .join("..")
         .join("frontend")
         .join("views")
         .join("dist");
-    let inject_script_path = manifest_dir
+    let dev_inject = manifest_dir
         .join("..")
         .join("frontend")
         .join("cogx-api")
         .join("dist")
         .join("cogx-http.min.js");
-    let log_root = global_log_root();
-    Ok(ServerConfig {
-        workspace_id,
-        workspace_root,
-        host_root,
-        inject_script_path,
-        log_root,
-        // 批次 1 临时实例表在启动时即登记全部手写插件，等待浏览器手动打开；
-        // 给足验收窗口，批次 4 实例随窗口创建后恢复 5 秒标准超时。
-        ready_timeout_secs: 300,
-        heartbeat_interval_ms: 10_000,
-        heartbeat_timeout_ms: 30_000,
-    })
+    if dev_inject.is_file() && dev_host.is_dir() {
+        return Ok((dev_host, dev_inject));
+    }
+    let resource_dir = app.path().resource_dir()?;
+    let resource_host = resource_dir
+        .join("_up_")
+        .join("frontend")
+        .join("views")
+        .join("dist");
+    let resource_inject = resource_dir
+        .join("_up_")
+        .join("frontend")
+        .join("cogx-api")
+        .join("dist")
+        .join("cogx-http.min.js");
+    Ok((resource_host, resource_inject))
 }
 
-// 解析全局日志根目录：优先 HOME，其次 USERPROFILE，最后退回系统临时目录。
-fn global_log_root() -> PathBuf {
+// 解析全局保留区目录：优先 HOME，其次 USERPROFILE，最后退回系统临时目录。
+fn global_cogx_root() -> PathBuf {
     let home = match std::env::var("HOME") {
         Ok(value) if !value.is_empty() => Some(PathBuf::from(value)),
         _ => None,
@@ -122,9 +152,26 @@ fn global_log_root() -> PathBuf {
         },
     };
     match home {
-        Some(directory) => directory.join(".cogx_global").join("logs"),
-        None => std::env::temp_dir().join(".cogx_global").join("logs"),
+        Some(directory) => directory.join(".cogx_global"),
+        None => std::env::temp_dir().join(".cogx_global"),
     }
+}
+
+// 消费窗口请求并切回主线程执行真实窗口操作。
+fn spawn_window_dispatcher(
+    runtime: &tokio::runtime::Handle,
+    app: tauri::AppHandle,
+    port: u16,
+    mut receiver: UnboundedReceiver<window::WindowRequest>,
+) {
+    runtime.spawn(async move {
+        while let Some(request) = receiver.recv().await {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                window::handle_window_request(&handle, port, request);
+            });
+        }
+    });
 }
 
 // ============================================================================
