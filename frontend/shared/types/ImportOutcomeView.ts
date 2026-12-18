@@ -5,28 +5,29 @@ import type { ImportedPluginView } from "./ImportedPluginView";
 /**
  * 单个上传项的导入结果；批量导入时每项独立成功或失败。
  */
-export type ImportOutcomeView = { 
-/**
- * 对应的上传会话 ID。
- */
-staging_id: string, 
-/**
- * 源文件名、目录名或标题。
- */
-source_name: string, 
-/**
- * 是否导入成功（至少导入一个插件）。
- */
-ok: boolean, 
-/**
- * 失败时的稳定错误码；成功为空。
- */
-error_code: ErrorCode | null, 
-/**
- * 失败时的诊断说明；成功为空。
- */
-error_message: string | null, 
-/**
- * 成功导入的插件映射；失败时为空。
- */
-plugins: Array<ImportedPluginView>, };
+export type ImportOutcomeView = {
+  /**
+   * 对应的上传会话 ID。
+   */
+  staging_id: string;
+  /**
+   * 源文件名、目录名或标题。
+   */
+  source_name: string;
+  /**
+   * 是否导入成功（至少导入一个插件）。
+   */
+  ok: boolean;
+  /**
+   * 失败时的稳定错误码；成功为空。
+   */
+  error_code: ErrorCode | null;
+  /**
+   * 失败时的诊断说明；成功为空。
+   */
+  error_message: string | null;
+  /**
+   * 成功导入的插件映射；失败时为空。
+   */
+  plugins: Array<ImportedPluginView>;
+};

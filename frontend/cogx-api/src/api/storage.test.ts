@@ -45,6 +45,14 @@ function createFakeTransport(
       calls.push({ kind: "binary", method, params, payload });
       return (await responder(method, params)) as T;
     },
+    async requestWithPayloadBinary<T = JsonValue>(
+      method: string,
+      params: JsonValue,
+      payload: ArrayBuffer,
+    ): Promise<{ result: T; payload: ArrayBuffer | null }> {
+      calls.push({ kind: "binary", method, params, payload });
+      return { result: (await responder(method, params)) as T, payload: null };
+    },
     addOnOpen() {},
     setPushHandler() {},
   };
@@ -184,6 +192,7 @@ describe("createStorageApi", () => {
         return { result: { byte_length: 1 } as unknown as T, payload: null };
       },
       requestBinary: async () => ({ ok: true }) as never,
+      requestWithPayloadBinary: async () => ({ result: {} as never, payload: null }),
       addOnOpen() {},
       setPushHandler() {},
     };

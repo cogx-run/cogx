@@ -6,16 +6,17 @@ import type { JsonValue } from "./serde_json/JsonValue";
 /**
  * 推送帧。`sender` 为 `None` 时序列化为 `null`，表示宿主发出。
  */
-export type PushFrame = { 
-/**
- * 规范化后的事件名。
- */
-event: EventName, 
-/**
- * 发送方插件标识；宿主推送为 None。
- */
-sender: PluginId | null, 
-/**
- * 事件携带的数据。
- */
-data: JsonValue, };
+export type PushFrame = {
+  /**
+   * 规范化后的事件名。
+   */
+  event: EventName;
+  /**
+   * 发送方插件标识；宿主推送为 None。
+   */
+  sender: PluginId | null;
+  /**
+   * 事件携带的数据。
+   */
+  data: JsonValue;
+};

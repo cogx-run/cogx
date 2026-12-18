@@ -19,6 +19,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use self::events::handle_events_emit;
 use self::events::handle_events_off;
 use self::events::handle_events_on;
+use self::fetch::handle_fetch;
 use self::internal::handle_page_ready;
 use self::internal::handle_page_state;
 use self::internal::handle_pong;
@@ -28,13 +29,20 @@ use self::storage::handle_storage_list;
 use self::storage::handle_storage_read;
 use self::storage::handle_storage_usage;
 use self::storage::handle_storage_write;
+use self::workspace::handle_workspace_delete;
+use self::workspace::handle_workspace_list;
+use self::workspace::handle_workspace_read;
+use self::workspace::handle_workspace_write;
 use super::auth::is_host_identity;
 use crate::host;
 use crate::state::ServerState;
 
 mod events;
+mod fetch;
+mod file_params;
 mod internal;
 mod storage;
+mod workspace;
 
 /// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
 struct DispatchOutput {
@@ -210,6 +218,7 @@ async fn process_request(
         method,
         params,
     } = frame;
+    let audit_target = audit_target_for(method.as_str(), &params);
     let result = dispatch_plugin(
         state,
         connection_id,
@@ -217,9 +226,20 @@ async fn process_request(
         method.as_str(),
         params,
         payload,
-    );
+    )
+    .await;
     match result {
         Ok(output) => {
+            let authorization = authorization_label(method.as_str(), None);
+            log_api_audit(
+                state,
+                &identity,
+                method.as_str(),
+                "OK",
+                authorization,
+                &audit_target,
+                None,
+            );
             send_response(
                 tx,
                 ResponseFrame::ok(id, output.result),
@@ -228,27 +248,109 @@ async fn process_request(
         }
         Err(error) => {
             let plugin_error = plugin_error_from(error);
-            log_api_error(state, &identity, method.as_str(), &plugin_error);
+            let authorization = authorization_label(method.as_str(), Some(plugin_error.code));
+            log_api_audit(
+                state,
+                &identity,
+                method.as_str(),
+                plugin_error.code.as_str(),
+                authorization,
+                &audit_target,
+                Some(plugin_error.message.as_str()),
+            );
             send_response(tx, ResponseFrame::plugin_error(id, plugin_error), &[]);
         }
     }
 }
 
-// 每条返回给插件的错误都记系统日志，排查不依赖终端输出。
-fn log_api_error(state: &ServerState, identity: &TokenIdentity, method: &str, error: &PluginError) {
+// 每条经宿主分发的插件 API 调用都写审计日志：成功与失败都记录，路径只保留文件名。
+fn log_api_audit(
+    state: &ServerState,
+    identity: &TokenIdentity,
+    method: &str,
+    result: &str,
+    authorization: &str,
+    target: &str,
+    error_message: Option<&str>,
+) {
     let plugin_id = identity.plugin_id();
+    let level = if error_message.is_some() {
+        "error"
+    } else {
+        "info"
+    };
+    let mut message = format!("target={target} auth={authorization}");
+    if let Some(text) = error_message {
+        message.push_str(&format!(" error={text}"));
+    }
     state.logger.log_system(
-        "error",
+        level,
         identity.workspace_id.as_ref(),
         plugin_id.as_ref(),
         method,
-        error.code.as_str(),
-        Some(error.message.as_str()),
+        result,
+        Some(message.as_str()),
     );
 }
 
+// 从入参提取审计目标：路径类 API 只保留文件名，fetch 只记主机名，避免日志泄露细节。
+fn audit_target_for(method: &str, params: &Value) -> String {
+    if method == "fetch" {
+        let Some(raw) = params.get("url").and_then(Value::as_str) else {
+            return "-".to_string();
+        };
+        return match reqwest::Url::parse(raw) {
+            Ok(url) => url
+                .host_str()
+                .map(|host| host.to_ascii_lowercase())
+                .unwrap_or_else(|| "-".to_string()),
+            Err(_) => "-".to_string(),
+        };
+    }
+    let is_path_api = method.starts_with("storage.") || method.starts_with("workspace.");
+    if !is_path_api {
+        return "-".to_string();
+    }
+    let Some(raw) = params.get("path").and_then(Value::as_str) else {
+        return "-".to_string();
+    };
+    mask_audit_path(raw)
+}
+
+// 路径脱敏：只取最后一段文件名，空路径记 `(root)`，越界段记 `-`。
+fn mask_audit_path(raw: &str) -> String {
+    if raw.is_empty() {
+        return "(root)".to_string();
+    }
+    let normalized = raw.replace('\\', "/");
+    let mut last: Option<&str> = None;
+    for segment in normalized.split('/') {
+        if segment.is_empty() {
+            continue;
+        }
+        last = Some(segment);
+    }
+    match last {
+        Some(value) if value == "." || value == ".." => "-".to_string(),
+        Some(value) => value.to_string(),
+        None => "(root)".to_string(),
+    }
+}
+
+// 授权判断文本：workspace.* 与 fetch 需要授权，被拒时记 denied，其余记 not_required。
+fn authorization_label(method: &str, error_code: Option<ErrorCode>) -> &'static str {
+    let needs_permission = method.starts_with("workspace.") || method == "fetch";
+    if !needs_permission {
+        return "not_required";
+    }
+    if error_code == Some(ErrorCode::PermissionDenied) {
+        return "denied";
+    }
+    "allowed"
+}
+
 // 插件方法表：按 method 名分派内部握手、心跳、事件与 storage 处理。
-fn dispatch_plugin(
+async fn dispatch_plugin(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
     identity: &TokenIdentity,
@@ -274,9 +376,13 @@ fn dispatch_plugin(
             return Err(CogxError::invalid_argument("plugin token missing domain").into());
         }
     };
-    if !payload.is_empty() && method != "storage.write" {
+    if !payload.is_empty()
+        && method != "storage.write"
+        && method != "workspace.write"
+        && method != "fetch"
+    {
         return Err(CogxError::invalid_argument(
-            "binary payload is only supported by storage.write",
+            "binary payload is only supported by storage.write, workspace.write and fetch",
         )
         .into());
     }
@@ -328,6 +434,13 @@ fn dispatch_plugin(
         "storage.list" => handle_storage_list(state, &workspace_id, &plugin_id, params),
         "storage.delete" => handle_storage_delete(state, &workspace_id, &plugin_id, params),
         "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id),
+        "workspace.read" => handle_workspace_read(state, &workspace_id, &plugin_id, params),
+        "workspace.write" => {
+            handle_workspace_write(state, &workspace_id, &plugin_id, params, payload)
+        }
+        "workspace.list" => handle_workspace_list(state, &workspace_id, &plugin_id, params),
+        "workspace.delete" => handle_workspace_delete(state, &workspace_id, &plugin_id, params),
+        "fetch" => handle_fetch(state, &workspace_id, &plugin_id, params, payload).await,
         other => Err(CogxError::new(
             ErrorCode::NotSupported,
             format!("method not supported: {other}"),
@@ -336,10 +449,17 @@ fn dispatch_plugin(
     }
 }
 
-// 把内部分发错误映射成插件错误结构；未知错误统一收口为 INTERNAL。
+// 把内部分发错误映射成插件错误结构；权限拒绝附带授权面板跳转地址。
 fn plugin_error_from(error: anyhow::Error) -> PluginError {
     match error.downcast::<CogxError>() {
-        Ok(cogx) => PluginError::new(cogx.code, cogx.message, None),
+        Ok(cogx) => {
+            let action_url = if cogx.code == ErrorCode::PermissionDenied {
+                Some(cogx_core::permission::PERMISSION_ACTION_URL.to_string())
+            } else {
+                None
+            };
+            PluginError::new(cogx.code, cogx.message, action_url)
+        }
         Err(other) => PluginError::new(ErrorCode::Internal, other.to_string(), None),
     }
 }

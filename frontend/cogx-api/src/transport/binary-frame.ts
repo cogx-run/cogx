@@ -5,10 +5,10 @@ export const FRAME_VERSION = 1;
 export const FRAME_KIND_REQUEST = 1;
 export const FRAME_KIND_RESPONSE = 2;
 export const FRAME_KIND_PUSH = 3;
-// 固定前缀 6 字节；头上限 2 MiB，整条消息上限 34 MiB。
+// 固定前缀 6 字节；头上限 2 MiB，整条消息上限 66 MiB（容纳 64 MB 出网响应与头部）。
 export const FRAME_PREFIX_LEN = 6;
 export const FRAME_HEADER_MAX_BYTES = 2 * 1024 * 1024;
-export const FRAME_MESSAGE_MAX_BYTES = 34 * 1024 * 1024;
+export const FRAME_MESSAGE_MAX_BYTES = 66 * 1024 * 1024;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });

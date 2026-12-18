@@ -4,12 +4,13 @@ import type { DockEdge } from "./DockEdge";
 /**
  * Dock 栏布局偏好。
  */
-export type DockLayout = { 
-/**
- * 是否已从主窗口拆出为独立窗口。
- */
-detached: boolean, 
-/**
- * 停靠边缘。
- */
-edge: DockEdge, };
+export type DockLayout = {
+  /**
+   * 是否已从主窗口拆出为独立窗口。
+   */
+  detached: boolean;
+  /**
+   * 停靠边缘。
+   */
+  edge: DockEdge;
+};

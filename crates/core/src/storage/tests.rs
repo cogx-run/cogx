@@ -342,3 +342,30 @@ fn rejects_symlink_plugin_root() -> anyhow::Result<()> {
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
+
+// 覆盖：按插件覆盖配额生效，usage 返回覆盖值，超配额写入被拒，其它插件仍用默认配额。
+#[test]
+fn per_plugin_quota_overrides_default() -> anyhow::Result<()> {
+    let root = create_temp_root("storage-plugin-quota")?;
+    let service = service_with_quota(&root, 100);
+    let alpha = PluginId::parse("local.alpha")?;
+    let beta = PluginId::parse("local.beta")?;
+    assert_eq!(service.usage(&alpha)?.quota, 100);
+    service.set_quota(&alpha, 10);
+    assert_eq!(service.usage(&alpha)?.quota, 10);
+
+    let too_big = vec![b'a'; 11];
+    let error = service
+        .write(&alpha, "big", &too_big)
+        .expect_err("over plugin quota");
+    assert_eq!(error_code(&error), Some(ErrorCode::TooLarge));
+    service.write(&alpha, "fits", b"0123456789")?;
+    assert_eq!(service.usage(&alpha)?.used, 10);
+
+    // 其它插件仍使用默认配额
+    assert_eq!(service.usage(&beta)?.quota, 100);
+    service.write(&beta, "data", &[b'b'; 20])?;
+    assert_eq!(service.usage(&beta)?.used, 20);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

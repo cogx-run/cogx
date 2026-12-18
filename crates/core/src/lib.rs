@@ -5,11 +5,13 @@ pub mod file;
 pub mod identity;
 pub mod import;
 pub mod liveness;
+pub mod permission;
 pub mod plugin;
 pub mod storage;
 pub mod time;
 pub mod trash;
 pub mod workspace;
+pub mod workspace_files;
 
 pub use bus::EventBus;
 pub use contract::{
@@ -33,6 +35,9 @@ pub use import::{
     validate_staging_id,
 };
 pub use liveness::HeartbeatTracker;
+pub use permission::{
+    PERMISSION_ACTION_URL, PermissionService, WorkspaceAccess, quota_mb_to_bytes,
+};
 pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
 pub use plugin::meta::parse_index_meta;
 pub use plugin::store::PluginStore;
@@ -44,6 +49,7 @@ pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use workspace::{
     WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry, ensure_workspace_layout,
 };
+pub use workspace_files::WorkspaceFiles;
 
 /// 微内核门面结构体，所有核心模块围绕它挂载。
 ///

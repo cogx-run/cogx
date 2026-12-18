@@ -6,14 +6,17 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
 
+use cogx_core::PermissionService;
 use cogx_core::PluginStore;
 use cogx_core::TrashService;
+use cogx_core::WorkspaceFiles;
 use cogx_core::contract::PluginEntry;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceRecord;
 use cogx_core::plugin::ScannedPlugin;
 use cogx_core::plugin::scan_plugins;
+use cogx_core::quota_mb_to_bytes;
 use cogx_core::storage::StorageService;
 use cogx_core::workspace::COGX_DIR_NAME;
 
@@ -33,25 +36,37 @@ pub struct WorkspaceRuntime {
     pub storage: StorageService,
     /// 该工作区的回收站服务。
     pub trash: TrashService,
+    /// 该工作区的授权表内存镜像（启动时从 `auth/` 加载）。
+    pub permissions: PermissionService,
+    /// 该工作区的用户文件服务（按授权表判定访问范围）。
+    pub files: WorkspaceFiles,
     /// 导入互斥锁：同一工作区的批量导入串行执行，避免插件名追号竞争。
     pub import_lock: Mutex<()>,
 }
 
 impl WorkspaceRuntime {
-    /// 加载工作区运行时：读取收藏清单、扫描插件并初始化存储占用计数。
+    /// 加载工作区运行时：读取授权表与收藏清单、扫描插件并初始化存储占用与配额。
     pub fn load(record: WorkspaceRecord) -> anyhow::Result<Arc<Self>> {
         let root = PathBuf::from(&record.path);
         let cogx_dir = root.join(COGX_DIR_NAME);
         let plugins_root = cogx_dir.join("plugins");
         let store_path = cogx_dir.join("plugins.json");
+        let permissions = PermissionService::load(&root);
+        let storage = StorageService::new(cogx_dir.join("storage"));
+        for (plugin_id, auth) in permissions.all_records() {
+            storage.set_quota(&plugin_id, quota_mb_to_bytes(auth.quota_mb));
+        }
+        let files = WorkspaceFiles::new(&root);
         let runtime = Arc::new(Self {
             record,
             root: root.clone(),
             plugins_root,
             store: Mutex::new(PluginStore::load(store_path)),
             scanned: RwLock::new(HashMap::new()),
-            storage: StorageService::new(cogx_dir.join("storage")),
+            storage,
             trash: TrashService::load(&root),
+            permissions,
+            files,
             import_lock: Mutex::new(()),
         });
         runtime.rescan()?;

@@ -6,6 +6,7 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
 import { createImportPanel } from "@src/control/import-panel";
+import { createPermissionEditor } from "@src/control/permission-editor";
 import { clearElement, createElement } from "@src/ui/dom";
 
 interface ControlState {
@@ -394,6 +395,7 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
       );
     }
     card.appendChild(actions);
+    card.appendChild(createPermissionEditor(api, workspace.workspace_id, plugin.plugin_id));
     return card;
   }
 

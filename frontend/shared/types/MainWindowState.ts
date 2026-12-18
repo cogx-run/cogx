@@ -3,24 +3,25 @@
 /**
  * 主窗口位置与尺寸。
  */
-export type MainWindowState = { 
-/**
- * 窗口左上角横坐标。
- */
-x: number, 
-/**
- * 窗口左上角纵坐标。
- */
-y: number, 
-/**
- * 窗口宽度。
- */
-w: number, 
-/**
- * 窗口高度。
- */
-h: number, 
-/**
- * 是否最大化。
- */
-maximized: boolean, };
+export type MainWindowState = {
+  /**
+   * 窗口左上角横坐标。
+   */
+  x: number;
+  /**
+   * 窗口左上角纵坐标。
+   */
+  y: number;
+  /**
+   * 窗口宽度。
+   */
+  w: number;
+  /**
+   * 窗口高度。
+   */
+  h: number;
+  /**
+   * 是否最大化。
+   */
+  maximized: boolean;
+};

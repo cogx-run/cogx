@@ -1,0 +1,169 @@
+// 宿主权限 API：读取授权记录、授予/撤回网络主机与工作区目录、调整存储配额。
+
+use std::sync::Arc;
+
+use cogx_core::WorkspaceAccess;
+use cogx_core::contract::PluginId;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::quota_mb_to_bytes;
+use serde::Deserialize;
+use serde_json::Value;
+use serde_json::json;
+
+use super::parse_params;
+use crate::state::ServerState;
+
+/// `permission.get` 入参。
+#[derive(Debug, Deserialize)]
+struct PermissionGetParams {
+    /// 目标工作区短 ID。
+    workspace_id: String,
+    /// 目标插件标识。
+    plugin_id: String,
+}
+
+/// `permission.set_network` 入参。
+#[derive(Debug, Deserialize)]
+struct PermissionNetworkParams {
+    /// 目标工作区短 ID。
+    workspace_id: String,
+    /// 目标插件标识。
+    plugin_id: String,
+    /// 网络主机名。
+    host: String,
+    /// 是否放行。
+    allowed: bool,
+}
+
+/// `permission.set_workspace` 入参。
+#[derive(Debug, Deserialize)]
+struct PermissionWorkspaceParams {
+    /// 目标工作区短 ID。
+    workspace_id: String,
+    /// 目标插件标识。
+    plugin_id: String,
+    /// 访问类型：`read` 或 `write`。
+    access: String,
+    /// 相对工作区根的目录路径；空串表示根目录。
+    path: String,
+    /// 是否授权。
+    allowed: bool,
+}
+
+/// `permission.list_dirs` 入参。
+#[derive(Debug, Deserialize)]
+struct PermissionDirsParams {
+    /// 目标工作区短 ID。
+    workspace_id: String,
+    /// 相对工作区根的目录路径；缺省或空串表示根目录。
+    #[serde(default)]
+    path: String,
+}
+
+/// `permission.set_quota` 入参。
+#[derive(Debug, Deserialize)]
+struct PermissionQuotaParams {
+    /// 目标工作区短 ID。
+    workspace_id: String,
+    /// 目标插件标识。
+    plugin_id: String,
+    /// 新的存储配额（MB）。
+    quota_mb: u32,
+}
+
+/// 读取插件的当前授权记录；未登记时返回默认记录。
+pub(super) fn handle_permission_get(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionGetParams = parse_params(params, "permission.get")?;
+    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let runtime = state.workspace_runtime(&workspace_id)?;
+    let record = runtime.permissions.record(&plugin_id);
+    // 插件源码存在时附带作者声明的权限清单，供控制中心按条展示与勾选。
+    let declared = runtime
+        .scanned_plugin(&plugin_id)
+        .map(|plugin| plugin.meta.permissions);
+    Ok(json!({ "record": record, "declared": declared }))
+}
+
+/// 列出工作区内指定目录的直接子目录，供授权面板按目录勾选。
+pub(super) fn handle_permission_list_dirs(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionDirsParams = parse_params(params, "permission.list_dirs")?;
+    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let runtime = state.workspace_runtime(&workspace_id)?;
+    let dirs = runtime.files.list_directories(&parsed.path)?;
+    Ok(json!({ "dirs": dirs }))
+}
+
+/// 授予或撤回单个网络主机，持久化后广播权限变更。
+pub(super) fn handle_permission_set_network(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionNetworkParams = parse_params(params, "permission.set_network")?;
+    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let runtime = state.workspace_runtime(&workspace_id)?;
+    let record = runtime
+        .permissions
+        .set_network(&plugin_id, &parsed.host, parsed.allowed)?;
+    notify_permissions_changed(state, &workspace_id, &plugin_id);
+    Ok(json!({ "record": record }))
+}
+
+/// 授予或撤回目录访问范围，持久化后广播权限变更。
+pub(super) fn handle_permission_set_workspace(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionWorkspaceParams = parse_params(params, "permission.set_workspace")?;
+    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let access = WorkspaceAccess::parse(&parsed.access)?;
+    let runtime = state.workspace_runtime(&workspace_id)?;
+    let record =
+        runtime
+            .permissions
+            .set_workspace_dir(&plugin_id, access, &parsed.path, parsed.allowed)?;
+    notify_permissions_changed(state, &workspace_id, &plugin_id);
+    Ok(json!({ "record": record }))
+}
+
+/// 调整插件存储配额（MB），同步更新运行中的存储服务后广播权限变更。
+pub(super) fn handle_permission_set_quota(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionQuotaParams = parse_params(params, "permission.set_quota")?;
+    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let runtime = state.workspace_runtime(&workspace_id)?;
+    let record = runtime
+        .permissions
+        .set_quota_mb(&plugin_id, parsed.quota_mb)?;
+    runtime
+        .storage
+        .set_quota(&plugin_id, quota_mb_to_bytes(record.quota_mb));
+    notify_permissions_changed(state, &workspace_id, &plugin_id);
+    Ok(json!({ "record": record }))
+}
+
+// 通知宿主前端某插件的授权记录发生变化。
+fn notify_permissions_changed(
+    state: &ServerState,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) {
+    state.broadcast_host_event(
+        "permissions-changed",
+        json!({
+            "workspace_id": workspace_id.as_str(),
+            "plugin_id": plugin_id.as_str(),
+        }),
+    );
+}

@@ -6,20 +6,21 @@ import type { SourceId } from "./SourceId";
 /**
  * 导入结果里的单个插件映射：原始名字与落盘后的最终身份。
  */
-export type ImportedPluginView = { 
-/**
- * 扫描出的原始名字。
- */
-original_name: string, 
-/**
- * 最终插件标识 `local.<plugin_name>`。
- */
-plugin_id: PluginId, 
-/**
- * 插件来源；导入固定 `local`。
- */
-source: SourceId, 
-/**
- * 最终落盘的插件名。
- */
-plugin_name: PluginName, };
+export type ImportedPluginView = {
+  /**
+   * 扫描出的原始名字。
+   */
+  original_name: string;
+  /**
+   * 最终插件标识 `local.<plugin_name>`。
+   */
+  plugin_id: PluginId;
+  /**
+   * 插件来源；导入固定 `local`。
+   */
+  source: SourceId;
+  /**
+   * 最终落盘的插件名。
+   */
+  plugin_name: PluginName;
+};

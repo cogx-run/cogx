@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::state::ServerState;
 
+mod permission;
 mod plugin;
 mod trash;
 mod workspace;
@@ -43,6 +44,11 @@ pub(crate) async fn dispatch_host(
         "plugin.import_clipboard" => {
             plugin::import::handle_plugin_import_clipboard(state, params).await
         }
+        "permission.get" => permission::handle_permission_get(state, params),
+        "permission.list_dirs" => permission::handle_permission_list_dirs(state, params),
+        "permission.set_network" => permission::handle_permission_set_network(state, params),
+        "permission.set_workspace" => permission::handle_permission_set_workspace(state, params),
+        "permission.set_quota" => permission::handle_permission_set_quota(state, params),
         "trash.list" => trash::handle_trash_list(state, params),
         "trash.soft_delete" => trash::handle_trash_soft_delete(state, params),
         "trash.restore" => trash::handle_trash_restore(state, params),

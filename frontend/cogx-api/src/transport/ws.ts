@@ -32,8 +32,15 @@ export interface WsTransport {
   requestWithPayload<T = JsonValue>(
     method: string,
     params: JsonValue,
+    timeout_ms?: number,
   ): Promise<{ result: T; payload: ArrayBuffer | null }>;
   requestBinary<T = JsonValue>(method: string, params: JsonValue, payload: ArrayBuffer): Promise<T>;
+  requestWithPayloadBinary<T = JsonValue>(
+    method: string,
+    params: JsonValue,
+    payload: ArrayBuffer,
+    timeout_ms?: number,
+  ): Promise<{ result: T; payload: ArrayBuffer | null }>;
   addOnOpen(callback: () => void): void;
   setPushHandler(handler: (frame: PushFrame) => void): void;
 }
@@ -41,7 +48,14 @@ export interface WsTransport {
 interface PendingRequest {
   resolve: (value: JsonValue, payload: ArrayBuffer | null) => void;
   reject: (reason: CogxApiError) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+// 清理请求定时器；0 超时表示不限时，定时器为空。
+function clearPendingTimer(timer: ReturnType<typeof setTimeout> | null): void {
+  if (timer !== null) {
+    clearTimeout(timer);
+  }
 }
 
 interface OpenWaiter {
@@ -93,7 +107,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     const entries = Array.from(pending.values());
     pending.clear();
     for (const entry of entries) {
-      clearTimeout(entry.timer);
+      clearPendingTimer(entry.timer);
       entry.reject(error);
     }
   }
@@ -144,7 +158,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
       return;
     }
     pending.delete(frame.id);
-    clearTimeout(entry.timer);
+    clearPendingTimer(entry.timer);
     if ("result" in frame) {
       entry.resolve(frame.result, decoded.payload);
       return;
@@ -223,6 +237,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     method: string,
     params: JsonValue,
     binaryPayload?: ArrayBuffer,
+    timeoutOverride?: number,
   ): Promise<{ result: JsonValue; payload: ArrayBuffer | null }> {
     const id = nextRequestId;
     nextRequestId += 1;
@@ -243,6 +258,18 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
         reject(createApiError("INVALID_ARGUMENT", "request frame is not serializable", null));
         return;
       }
+      const effectiveTimeout = timeoutOverride === undefined ? requestTimeoutMs : timeoutOverride;
+      const timer =
+        effectiveTimeout > 0
+          ? setTimeout(() => {
+              const timedOut = pending.get(id);
+              if (timedOut === undefined) {
+                return;
+              }
+              pending.delete(id);
+              timedOut.reject(createApiError("TIMEOUT", "request to host timed out", null));
+            }, effectiveTimeout)
+          : null;
       const pendingRequest: PendingRequest = {
         resolve: (value: JsonValue, payload: ArrayBuffer | null) => {
           resolve({ result: value, payload });
@@ -250,20 +277,13 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
         reject: (reason: CogxApiError) => {
           reject(reason);
         },
-        timer: setTimeout(() => {
-          const timedOut = pending.get(id);
-          if (timedOut === undefined) {
-            return;
-          }
-          pending.delete(id);
-          timedOut.reject(createApiError("TIMEOUT", "request to host timed out", null));
-        }, requestTimeoutMs),
+        timer,
       };
       pending.set(id, pendingRequest);
       try {
         current.send(encoded);
       } catch {
-        clearTimeout(pendingRequest.timer);
+        clearPendingTimer(pendingRequest.timer);
         pending.delete(id);
         reject(createApiError("DISCONNECTED", "failed to send request", null));
       }
@@ -278,8 +298,9 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
   async function requestWithPayload<T = JsonValue>(
     method: string,
     params: JsonValue,
+    timeout_ms?: number,
   ): Promise<{ result: T; payload: ArrayBuffer | null }> {
-    const outcome = await sendRequest(method, params);
+    const outcome = await sendRequest(method, params, undefined, timeout_ms);
     return { result: outcome.result as T, payload: outcome.payload };
   }
 
@@ -290,6 +311,16 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
   ): Promise<T> {
     const outcome = await sendRequest(method, params, payload);
     return outcome.result as T;
+  }
+
+  async function requestWithPayloadBinary<T = JsonValue>(
+    method: string,
+    params: JsonValue,
+    payload: ArrayBuffer,
+    timeout_ms?: number,
+  ): Promise<{ result: T; payload: ArrayBuffer | null }> {
+    const outcome = await sendRequest(method, params, payload, timeout_ms);
+    return { result: outcome.result as T, payload: outcome.payload };
   }
 
   function addOnOpen(callback: () => void): void {
@@ -339,6 +370,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     request,
     requestWithPayload,
     requestBinary,
+    requestWithPayloadBinary,
     addOnOpen,
     setPushHandler,
   };

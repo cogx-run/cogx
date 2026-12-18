@@ -510,6 +510,27 @@ pub async fn request(
     Ok(frame)
 }
 
+/// 发起带二进制请求载荷的请求，并等待指定 id 的响应帧及其二进制响应载荷。
+pub async fn request_with_binary_payload(
+    ws: &mut WsStream,
+    id: u64,
+    token: &str,
+    method: &str,
+    params: Value,
+    request_payload: &[u8],
+) -> anyhow::Result<(Value, Vec<u8>)> {
+    send_request_binary(ws, id, token, method, params, request_payload).await?;
+    loop {
+        let (kind, frame, payload) = recv_wire(ws).await?;
+        if kind == FrameKind::Push || frame.get("event").is_some() {
+            continue;
+        }
+        if frame.get("id").and_then(|value| value.as_u64()) == Some(id) {
+            return Ok((frame, payload));
+        }
+    }
+}
+
 pub async fn request_with_payload(
     ws: &mut WsStream,
     id: u64,

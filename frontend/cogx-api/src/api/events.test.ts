@@ -57,6 +57,9 @@ function createFakeTransport(
     async requestBinary<T = JsonValue>() {
       return { ok: true } as unknown as T;
     },
+    async requestWithPayloadBinary<T = JsonValue>() {
+      return { result: { ok: true } as unknown as T, payload: null };
+    },
   };
   return { transport, requests };
 }

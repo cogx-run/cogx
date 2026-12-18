@@ -52,12 +52,14 @@ pub struct StorageEntry {
 pub struct StorageService {
     /// 所有插件存储根目录的公共父目录。
     root: PathBuf,
-    /// 单插件总配额（字节）。
-    quota_bytes: u64,
+    /// 未单独设置时的默认单插件配额（字节）。
+    default_quota_bytes: u64,
     /// 单次目录列表返回上限。
     max_list_entries: usize,
     /// 插件标识到内存占用字节数的映射。
     usage: Mutex<HashMap<PluginId, u64>>,
+    /// 插件标识到独立配额的映射；缺省使用默认配额。
+    quotas: Mutex<HashMap<PluginId, u64>>,
     /// 写/删串行锁，保证配额判定与实际目录占用一致。
     operation_lock: Mutex<()>,
 }
@@ -70,11 +72,33 @@ impl StorageService {
     pub fn with_limits(root: PathBuf, quota_bytes: u64, max_list_entries: usize) -> Self {
         Self {
             root,
-            quota_bytes,
+            default_quota_bytes: quota_bytes,
             max_list_entries,
             usage: Mutex::new(HashMap::new()),
+            quotas: Mutex::new(HashMap::new()),
             operation_lock: Mutex::new(()),
         }
+    }
+
+    /// 设置单个插件的总配额（字节）；低于默认值或高于默认值都按设置值生效。
+    pub fn set_quota(&self, plugin_id: &PluginId, quota_bytes: u64) {
+        let mut quotas = match self.quotas.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        quotas.insert(plugin_id.clone(), quota_bytes);
+    }
+
+    // 取单个插件当前生效的配额：优先使用授权表同步来的独立配额，否则用默认配额。
+    fn quota_for(&self, plugin_id: &PluginId) -> u64 {
+        let quotas = match self.quotas.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        quotas
+            .get(plugin_id)
+            .copied()
+            .unwrap_or(self.default_quota_bytes)
     }
 
     fn plugin_root(&self, plugin_id: &PluginId) -> PathBuf {
@@ -228,6 +252,7 @@ impl StorageService {
                 .into());
             }
         };
+        let quota = self.quota_for(plugin_id);
         let after_write = {
             let mut usage = match self.usage.lock() {
                 Ok(guard) => guard,
@@ -235,7 +260,7 @@ impl StorageService {
             };
             let used = self.ensure_usage_loaded(&mut usage, plugin_id)?;
             let after = used.saturating_sub(old_size).saturating_add(new_size);
-            if after > self.quota_bytes {
+            if after > quota {
                 return Err(CogxError::too_large("存储配额已满").into());
             }
             after
@@ -431,7 +456,7 @@ impl StorageService {
         };
         Ok(StorageUsage {
             used,
-            quota: self.quota_bytes,
+            quota: self.quota_for(plugin_id),
         })
     }
 }

@@ -3,12 +3,13 @@
 /**
  * 导入候选插件：扫描出的原始名字与预清洗后的名字。
  */
-export type ImportCandidateView = { 
-/**
- * 目录名、包名、文件名或标题。
- */
-original_name: string, 
-/**
- * 预清洗后的插件名；最终名在导入时结合工作区已有插件追号决定。
- */
-plugin_name: string, };
+export type ImportCandidateView = {
+  /**
+   * 目录名、包名、文件名或标题。
+   */
+  original_name: string;
+  /**
+   * 预清洗后的插件名；最终名在导入时结合工作区已有插件追号决定。
+   */
+  plugin_name: string;
+};

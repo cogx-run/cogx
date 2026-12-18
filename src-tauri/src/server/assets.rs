@@ -15,7 +15,7 @@ use crate::log::JsonlLogger;
 
 /// 解码并校验请求路径，返回资源根内的相对路径；不合法返回 None。
 ///
-/// 规则：拒绝 `..`、`.`、空段、反斜杠、NUL 与保留段 `__cogxapi`；
+/// 规则：拒绝 `..`、`.`、任意以点开头的段、空段、反斜杠、NUL 与保留段 `__cogxapi`；
 /// 根路径 `/` 映射到 `index.html`，目录路径（结尾 `/`）直接拒绝。
 pub fn decode_relative_path(raw_path: &str) -> Option<String> {
     if !raw_path.starts_with('/') {
@@ -36,7 +36,8 @@ pub fn decode_relative_path(raw_path: &str) -> Option<String> {
         return None;
     }
     for segment in trimmed.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." {
+        // 点文件护盾：`.`、`..` 与任意以点开头的段一律拒绝。
+        if segment.is_empty() || segment.starts_with('.') {
             return None;
         }
         if segment == RESERVED_API_SEGMENT {
@@ -85,7 +86,9 @@ pub async fn finalize_response(
     if let Ok(value) = axum::http::HeaderValue::from_str(policy) {
         parts.headers.insert("content-security-policy", value);
     }
-    let should_inject = is_html && !head_only && parts.status == StatusCode::OK;
+    // injection 为空表示原始读取请求（cogx.fetch 本地读取），跳过注入保留原文件内容。
+    let should_inject =
+        is_html && !head_only && parts.status == StatusCode::OK && !injection.is_empty();
     if should_inject {
         let bytes = match axum::body::to_bytes(body, MAX_HTML_BYTES).await {
             Ok(value) => value,

@@ -19,6 +19,9 @@ use super::csp;
 use super::inject;
 use crate::state::ServerState;
 
+/// `cogx.fetch` 本地读取的内部标记头：存在时跳过 HTML 注入，返回原始文件内容。
+pub const RAW_FETCH_HEADER: &str = "x-cogx-raw";
+
 /// 宿主域与插件域之外的所有请求都落到这里，按 Host 归属分派。
 pub async fn fallback(State(state): State<Arc<ServerState>>, request: Request<Body>) -> Response {
     let route = match request.extensions().get::<HostRoute>() {
@@ -152,25 +155,31 @@ async fn handle_plugin(
     if !is_file_within_root(&plugin_dir, &relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
-    let bootstrap = match build_plugin_bootstrap(state, &instance, &asset.meta) {
-        Ok(value) => value,
-        Err(error) => {
-            let message = error.to_string();
-            state.logger.log_system(
-                "error",
-                Some(&instance.workspace_id),
-                Some(&instance.plugin_id),
-                "http.plugin",
-                "INTERNAL",
-                Some(message.as_str()),
-            );
-            return with_policy(
-                assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
-                &policy,
-            );
-        }
+    // cogx.fetch 本地读取带内部标记头：跳过引导数据注入，返回原始文件内容。
+    let raw_fetch = request.headers().get(RAW_FETCH_HEADER).is_some();
+    let injection = if raw_fetch {
+        String::new()
+    } else {
+        let bootstrap = match build_plugin_bootstrap(state, &instance, &asset.meta) {
+            Ok(value) => value,
+            Err(error) => {
+                let message = error.to_string();
+                state.logger.log_system(
+                    "error",
+                    Some(&instance.workspace_id),
+                    Some(&instance.plugin_id),
+                    "http.plugin",
+                    "INTERNAL",
+                    Some(message.as_str()),
+                );
+                return with_policy(
+                    assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
+                    &policy,
+                );
+            }
+        };
+        inject::build_plugin_injection(&bootstrap)
     };
-    let injection = inject::build_plugin_injection(&bootstrap);
     let head_only = method == axum::http::Method::HEAD;
     serve_static(state, &plugin_dir, &policy, &injection, request, head_only).await
 }

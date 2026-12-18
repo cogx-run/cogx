@@ -1,7 +1,9 @@
 // 宿主 API 客户端：强类型封装工作区、插件、导入与回收站方法，wire 字段保持 snake_case。
 
+import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
+import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginView } from "@shared/types/PluginView";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
@@ -18,6 +20,11 @@ export interface TrashListResult {
   entries: TrashEntryView[];
   size_bytes: number;
   warn_bytes: number;
+}
+
+export interface PermissionInfo {
+  record: AuthRecord;
+  declared: PluginPermissions | null;
 }
 
 export interface HostApi {
@@ -38,6 +45,22 @@ export interface HostApi {
   restoreTrash(workspaceId: string, trashName: string): Promise<TrashEntryView>;
   purgeTrash(workspaceId: string, trashName: string): Promise<boolean>;
   emptyTrash(workspaceId: string): Promise<number>;
+  getPermission(workspaceId: string, pluginId: string): Promise<PermissionInfo>;
+  setPermissionNetwork(
+    workspaceId: string,
+    pluginId: string,
+    host: string,
+    allowed: boolean,
+  ): Promise<AuthRecord>;
+  setPermissionWorkspace(
+    workspaceId: string,
+    pluginId: string,
+    access: "read" | "write",
+    path: string,
+    allowed: boolean,
+  ): Promise<AuthRecord>;
+  setPermissionQuota(workspaceId: string, pluginId: string, quotaMb: number): Promise<AuthRecord>;
+  listWorkspaceDirectories(workspaceId: string, path: string): Promise<string[]>;
   onPush(handler: (event: string, data: JsonValue) => void): void;
 }
 
@@ -75,6 +98,14 @@ interface TrashPurgeResult {
 
 interface TrashEmptyResult {
   removed: number;
+}
+
+interface PermissionRecordResult {
+  record: AuthRecord;
+}
+
+interface PermissionDirsResult {
+  dirs: string[];
 }
 
 // 创建宿主 API 客户端；每个方法只做参数整形与结果解包。
@@ -236,6 +267,67 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.removed;
   }
 
+  async function getPermission(workspaceId: string, pluginId: string): Promise<PermissionInfo> {
+    const result = await transport.request<PermissionInfo>("permission.get", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return { record: result.record, declared: result.declared ?? null };
+  }
+
+  async function setPermissionNetwork(
+    workspaceId: string,
+    pluginId: string,
+    host: string,
+    allowed: boolean,
+  ): Promise<AuthRecord> {
+    const result = await transport.request<PermissionRecordResult>("permission.set_network", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      host,
+      allowed,
+    });
+    return result.record;
+  }
+
+  async function setPermissionWorkspace(
+    workspaceId: string,
+    pluginId: string,
+    access: "read" | "write",
+    path: string,
+    allowed: boolean,
+  ): Promise<AuthRecord> {
+    const result = await transport.request<PermissionRecordResult>("permission.set_workspace", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      access,
+      path,
+      allowed,
+    });
+    return result.record;
+  }
+
+  async function setPermissionQuota(
+    workspaceId: string,
+    pluginId: string,
+    quotaMb: number,
+  ): Promise<AuthRecord> {
+    const result = await transport.request<PermissionRecordResult>("permission.set_quota", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      quota_mb: quotaMb,
+    });
+    return result.record;
+  }
+
+  async function listWorkspaceDirectories(workspaceId: string, path: string): Promise<string[]> {
+    const result = await transport.request<PermissionDirsResult>("permission.list_dirs", {
+      workspace_id: workspaceId,
+      path,
+    });
+    return result.dirs;
+  }
+
   function onPush(handler: (event: string, data: JsonValue) => void): void {
     transport.setPushHandler((frame) => {
       handler(frame.event, frame.data);
@@ -260,6 +352,11 @@ export function createHostApi(transport: HostTransport): HostApi {
     restoreTrash,
     purgeTrash,
     emptyTrash,
+    getPermission,
+    setPermissionNetwork,
+    setPermissionWorkspace,
+    setPermissionQuota,
+    listWorkspaceDirectories,
     onPush,
   };
 }

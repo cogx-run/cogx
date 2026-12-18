@@ -150,6 +150,16 @@ impl ServerState {
                 Some(warning.as_str()),
             );
         }
+        if let Some(warning) = runtime.permissions.load_warning() {
+            self.logger.log_system(
+                "warn",
+                Some(&record.workspace_id),
+                None,
+                "workspace.permissions",
+                "LOAD_WARNING",
+                Some(warning.as_str()),
+            );
+        }
         {
             let mut workspaces = match self.workspaces.write() {
                 Ok(guard) => guard,
@@ -366,6 +376,11 @@ impl ServerState {
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
         let runtime = self.workspace_runtime(workspace_id)?;
+        // 插件重启时从磁盘重新加载一次授权记录，并同步存储配额。
+        let auth = runtime.permissions.reload_plugin(plugin_id);
+        runtime
+            .storage
+            .set_quota(plugin_id, cogx_core::quota_mb_to_bytes(auth.quota_mb));
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,

@@ -6,16 +6,19 @@ import type { WorkspacePreferences } from "./WorkspacePreferences";
 /**
  * 工作区 `.cogx/workspace.json` 的元数据。
  */
-export type WorkspaceMeta = { 
-/**
- * 工作区主题色（十六进制字符串）。
- */
-theme_color: string | null, 
-/**
- * 工作区首次创建时间（Unix 毫秒）。
- */
-created_at: number, dock_layout: DockLayout, preferences: WorkspacePreferences, 
-/**
- * 主窗口上次关闭时的状态；从未记录时为空。
- */
-main_window: MainWindowState | null, };
+export type WorkspaceMeta = {
+  /**
+   * 工作区主题色（十六进制字符串）。
+   */
+  theme_color: string | null;
+  /**
+   * 工作区首次创建时间（Unix 毫秒）。
+   */
+  created_at: number;
+  dock_layout: DockLayout;
+  preferences: WorkspacePreferences;
+  /**
+   * 主窗口上次关闭时的状态；从未记录时为空。
+   */
+  main_window: MainWindowState | null;
+};

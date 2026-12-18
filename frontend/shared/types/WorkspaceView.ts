@@ -4,28 +4,29 @@ import type { WorkspaceId } from "./WorkspaceId";
 /**
  * 宿主前端看到的工作区条目：登记信息加当前是否已打开。
  */
-export type WorkspaceView = { 
-/**
- * 工作区短 ID。
- */
-workspace_id: WorkspaceId, 
-/**
- * 用户可见名称。
- */
-name: string, 
-/**
- * 规范化后的绝对路径。
- */
-path: string, 
-/**
- * 最近一次打开时间（Unix 毫秒）。
- */
-last_opened_at: number | null, 
-/**
- * 是否随 CogX 启动自动打开。
- */
-open_on_startup: boolean, 
-/**
- * 当前是否已在内存中打开。
- */
-open: boolean, };
+export type WorkspaceView = {
+  /**
+   * 工作区短 ID。
+   */
+  workspace_id: WorkspaceId;
+  /**
+   * 用户可见名称。
+   */
+  name: string;
+  /**
+   * 规范化后的绝对路径。
+   */
+  path: string;
+  /**
+   * 最近一次打开时间（Unix 毫秒）。
+   */
+  last_opened_at: number | null;
+  /**
+   * 是否随 CogX 启动自动打开。
+   */
+  open_on_startup: boolean;
+  /**
+   * 当前是否已在内存中打开。
+   */
+  open: boolean;
+};
