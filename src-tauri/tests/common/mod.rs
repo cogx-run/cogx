@@ -1,0 +1,467 @@
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
+
+use anyhow::Context;
+use cogx_core::contract::FrameKind;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::encode_frame;
+use cogx_core::contract::parse_frame_layout;
+use cogx_tauri::server;
+use cogx_tauri::server::ServerConfig;
+use cogx_tauri::server::ServerHandle;
+use futures_util::SinkExt;
+use futures_util::StreamExt;
+use serde_json::Value;
+use serde_json::json;
+use tokio::io::AsyncReadExt;
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::Message;
+
+pub const PLUGIN_INDEX: &str =
+    "<!DOCTYPE html><html><head><title>Plugin</title></head><body><h1>Plugin</h1></body></html>";
+
+pub struct TempEnv {
+    pub root: PathBuf,
+    pub workspace: PathBuf,
+    pub plugins: PathBuf,
+    pub host: PathBuf,
+    pub inject: PathBuf,
+    pub logs: PathBuf,
+    pub heartbeat_interval_ms: u64,
+    pub heartbeat_timeout_ms: u64,
+}
+
+impl TempEnv {
+    pub fn create(tag: &str) -> anyhow::Result<Self> {
+        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(value) => value.as_nanos(),
+            Err(_) => 0,
+        };
+        let root = std::env::temp_dir().join(format!(
+            "cogx-server-test-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        let workspace = root.join("workspace");
+        let plugins = workspace.join(".cogx").join("plugins");
+        let host = root.join("host");
+        let logs = root.join("logs");
+        let inject = root.join("inject.js");
+        fs::create_dir_all(&plugins)?;
+        fs::create_dir_all(&host)?;
+        fs::write(
+            &inject,
+            "window.__cogxInjected = true; // fake inject script",
+        )?;
+        fs::write(
+            host.join("control.html"),
+            "<!DOCTYPE html><html><head><title>host</title></head><body>host</body></html>",
+        )?;
+        Ok(Self {
+            root,
+            workspace,
+            plugins,
+            host,
+            inject,
+            logs,
+            heartbeat_interval_ms: 0,
+            heartbeat_timeout_ms: 0,
+        })
+    }
+
+    pub fn with_heartbeat(mut self, interval_ms: u64, timeout_ms: u64) -> Self {
+        self.heartbeat_interval_ms = interval_ms;
+        self.heartbeat_timeout_ms = timeout_ms;
+        self
+    }
+
+    pub fn add_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
+        let directory = self.plugins.join(name);
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("index.html"), index_html)?;
+        Ok(directory)
+    }
+
+    pub async fn start(&self) -> anyhow::Result<ServerHandle> {
+        self.start_with_timeout(server::READY_TIMEOUT_SECS).await
+    }
+
+    pub async fn start_with_timeout(&self, timeout_secs: u64) -> anyhow::Result<ServerHandle> {
+        let config = ServerConfig {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            workspace_root: self.workspace.clone(),
+            host_root: self.host.clone(),
+            inject_script_path: self.inject.clone(),
+            log_root: self.logs.clone(),
+            ready_timeout_secs: timeout_secs,
+            heartbeat_interval_ms: self.heartbeat_interval_ms,
+            heartbeat_timeout_ms: self.heartbeat_timeout_ms,
+        };
+        server::start(config).await
+    }
+}
+
+impl Drop for TempEnv {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+pub struct RawResponse {
+    pub status: u16,
+    pub headers: HashMap<String, String>,
+    pub body: Vec<u8>,
+}
+
+impl RawResponse {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .get(&name.to_ascii_lowercase())
+            .map(|value| value.as_str())
+    }
+
+    pub fn body_text(&self) -> anyhow::Result<String> {
+        Ok(String::from_utf8(self.body.clone())?)
+    }
+}
+
+pub async fn http_request(
+    port: u16,
+    method: &str,
+    host: Option<&str>,
+    path: &str,
+    headers: &[(&str, &str)],
+) -> anyhow::Result<RawResponse> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
+    let mut request = format!("{method} {path} HTTP/1.1\r\n");
+    if let Some(value) = host {
+        request.push_str(&format!("Host: {value}\r\n"));
+    }
+    request.push_str("Connection: close\r\n");
+    for (name, value) in headers {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    stream.write_all(request.as_bytes()).await?;
+    let mut buffer: Vec<u8> = Vec::new();
+    stream.read_to_end(&mut buffer).await?;
+    parse_response(&buffer)
+}
+
+pub fn parse_response(buffer: &[u8]) -> anyhow::Result<RawResponse> {
+    let header_end = buffer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .context("response missing header terminator")?;
+    let header_text = String::from_utf8(buffer[..header_end].to_vec())?;
+    let mut body = buffer[header_end + 4..].to_vec();
+    let mut lines = header_text.split("\r\n");
+    let status_line = match lines.next() {
+        Some(value) => value,
+        None => return Err(anyhow::anyhow!("missing status line")),
+    };
+    let mut status_parts = status_line.split_whitespace();
+    let _version = status_parts.next();
+    let status_text = match status_parts.next() {
+        Some(value) => value,
+        None => return Err(anyhow::anyhow!("missing status code")),
+    };
+    let status = status_text.parse::<u16>()?;
+    let mut headers = HashMap::new();
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':') {
+            headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
+        }
+    }
+    if let Some(encoding) = headers.get("transfer-encoding")
+        && encoding.contains("chunked")
+    {
+        body = decode_chunked(&body)?;
+    }
+    Ok(RawResponse {
+        status,
+        headers,
+        body,
+    })
+}
+
+pub fn decode_chunked(data: &[u8]) -> anyhow::Result<Vec<u8>> {
+    let mut output: Vec<u8> = Vec::new();
+    let mut index = 0usize;
+    while index < data.len() {
+        let relative = match data[index..]
+            .windows(2)
+            .position(|window| window == b"\r\n")
+        {
+            Some(value) => value,
+            None => break,
+        };
+        let line_end = index + relative;
+        let line = String::from_utf8(data[index..line_end].to_vec())?;
+        let size_part = match line.split(';').next() {
+            Some(value) => value.trim(),
+            None => "",
+        };
+        let size = usize::try_from(u64::from_str_radix(size_part, 16)?)?;
+        index = line_end + 2;
+        if size == 0 {
+            break;
+        }
+        let end = index + size;
+        if end > data.len() {
+            break;
+        }
+        output.extend_from_slice(&data[index..end]);
+        index = end + 2;
+    }
+    Ok(output)
+}
+
+pub fn extract_bootstrap(html: &str) -> anyhow::Result<Value> {
+    let marker = "<script id=\"cogx-bootstrap\" type=\"application/json\">";
+    let start = html.find(marker).context("bootstrap script not found")?;
+    let rest = &html[start + marker.len()..];
+    let end = rest
+        .find("</script>")
+        .context("bootstrap script not closed")?;
+    Ok(serde_json::from_str(&rest[..end])?)
+}
+
+pub type WsStream = tokio_tungstenite::WebSocketStream<TcpStream>;
+
+pub fn plugin_host(port: u16, plugin: &str) -> String {
+    format!("{plugin}.local.w-00.localhost:{port}")
+}
+
+/// 访问插件首页并取出引导数据里的令牌。
+pub async fn fetch_plugin_token(port: u16, plugin: &str) -> anyhow::Result<String> {
+    let host = plugin_host(port, plugin);
+    let page = http_request(port, "GET", Some(&host), "/", &[]).await?;
+    if page.status != 200 {
+        return Err(anyhow::anyhow!("plugin page status {}", page.status));
+    }
+    let bootstrap = extract_bootstrap(&page.body_text()?)?;
+    bootstrap["token"]
+        .as_str()
+        .map(|value| value.to_string())
+        .context("plugin token missing")
+}
+
+pub async fn connect_ws(port: u16, host: &str) -> anyhow::Result<WsStream> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).await?;
+    let url = format!("ws://{host}/__cogxapi/ws");
+    let (ws_stream, _response) = tokio_tungstenite::client_async(url, stream).await?;
+    Ok(ws_stream)
+}
+
+pub async fn send_wire(
+    ws: &mut WsStream,
+    kind: FrameKind,
+    header: &Value,
+    payload: &[u8],
+) -> anyhow::Result<()> {
+    let frame = encode_frame(kind, &header.to_string(), payload)?;
+    ws.send(Message::Binary(frame.into())).await?;
+    Ok(())
+}
+
+pub async fn recv_wire(ws: &mut WsStream) -> anyhow::Result<(FrameKind, Value, Vec<u8>)> {
+    loop {
+        let next = tokio::time::timeout(Duration::from_secs(3), ws.next())
+            .await
+            .context("timed out waiting for ws message")?;
+        let message = match next {
+            Some(value) => value?,
+            None => return Err(anyhow::anyhow!("ws stream ended")),
+        };
+        match message {
+            Message::Binary(bytes) => {
+                let layout = parse_frame_layout(&bytes)?;
+                let header = serde_json::from_slice::<Value>(
+                    &bytes[layout.header_start..layout.header_end],
+                )?;
+                let payload = bytes[layout.payload_start..].to_vec();
+                return Ok((layout.kind, header, payload));
+            }
+            Message::Ping(_) => continue,
+            Message::Pong(_) => continue,
+            Message::Close(_) => return Err(anyhow::anyhow!("ws closed")),
+            Message::Text(_) => return Err(anyhow::anyhow!("unexpected text frame from server")),
+            other => return Err(anyhow::anyhow!("unexpected ws message: {other:?}")),
+        }
+    }
+}
+
+pub async fn recv_json(ws: &mut WsStream) -> anyhow::Result<Value> {
+    let (kind, header, _payload) = recv_wire(ws).await?;
+    if kind == FrameKind::Response || kind == FrameKind::Push {
+        return Ok(header);
+    }
+    Err(anyhow::anyhow!("unexpected inbound frame kind"))
+}
+
+pub async fn recv_response(ws: &mut WsStream, id: u64) -> anyhow::Result<(Value, Vec<Value>)> {
+    let mut pushes: Vec<Value> = Vec::new();
+    loop {
+        let (kind, frame, _payload) = recv_wire(ws).await?;
+        if kind == FrameKind::Push || frame.get("event").is_some() {
+            pushes.push(frame);
+            continue;
+        }
+        if frame.get("id").and_then(|value| value.as_u64()) == Some(id) {
+            return Ok((frame, pushes));
+        }
+    }
+}
+
+pub async fn send_request(
+    ws: &mut WsStream,
+    id: u64,
+    token: &str,
+    method: &str,
+    params: Value,
+) -> anyhow::Result<()> {
+    let frame = json!({
+        "id": id,
+        "token": token,
+        "method": method,
+        "params": params,
+    });
+    send_wire(ws, FrameKind::Request, &frame, &[]).await
+}
+
+pub async fn send_request_binary(
+    ws: &mut WsStream,
+    id: u64,
+    token: &str,
+    method: &str,
+    params: Value,
+    payload: &[u8],
+) -> anyhow::Result<()> {
+    let frame = json!({
+        "id": id,
+        "token": token,
+        "method": method,
+        "params": params,
+    });
+    send_wire(ws, FrameKind::Request, &frame, payload).await
+}
+
+pub async fn request(
+    ws: &mut WsStream,
+    id: u64,
+    token: &str,
+    method: &str,
+    params: Value,
+) -> anyhow::Result<Value> {
+    send_request(ws, id, token, method, params).await?;
+    let (frame, _pushes) = recv_response(ws, id).await?;
+    Ok(frame)
+}
+
+pub async fn request_with_payload(
+    ws: &mut WsStream,
+    id: u64,
+    token: &str,
+    method: &str,
+    params: Value,
+) -> anyhow::Result<(Value, Vec<u8>)> {
+    send_request(ws, id, token, method, params).await?;
+    loop {
+        let (kind, frame, payload) = recv_wire(ws).await?;
+        if kind == FrameKind::Push || frame.get("event").is_some() {
+            continue;
+        }
+        if frame.get("id").and_then(|value| value.as_u64()) == Some(id) {
+            return Ok((frame, payload));
+        }
+    }
+}
+
+pub fn read_startup_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
+    let directory = log_root.join("startup");
+    let entries = fs::read_dir(&directory)?;
+    let mut records: Vec<Value> = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        for line in text.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            records.push(serde_json::from_str::<Value>(line)?);
+        }
+    }
+    Ok(records)
+}
+
+pub fn has_log_record(records: &[Value], plugin_id: &str, phase: &str) -> bool {
+    for record in records {
+        let same_plugin =
+            record.get("plugin_id").and_then(|value| value.as_str()) == Some(plugin_id);
+        let same_phase = record.get("phase").and_then(|value| value.as_str()) == Some(phase);
+        if same_plugin && same_phase {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn count_log_records(records: &[Value], plugin_id: &str, phase: &str) -> usize {
+    let mut count = 0usize;
+    for record in records {
+        let same_plugin =
+            record.get("plugin_id").and_then(|value| value.as_str()) == Some(plugin_id);
+        let same_phase = record.get("phase").and_then(|value| value.as_str()) == Some(phase);
+        if same_plugin && same_phase {
+            count += 1;
+        }
+    }
+    count
+}
+
+pub fn read_system_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
+    let mut records: Vec<Value> = Vec::new();
+    for entry in fs::read_dir(log_root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        for line in text.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            records.push(serde_json::from_str::<Value>(line)?);
+        }
+    }
+    Ok(records)
+}
+
+pub fn has_error_log(records: &[Value], plugin_id: &str, phase: &str, message_part: &str) -> bool {
+    for record in records {
+        let same_plugin =
+            record.get("plugin_id").and_then(|value| value.as_str()) == Some(plugin_id);
+        let same_phase = record.get("phase").and_then(|value| value.as_str()) == Some(phase);
+        let same_level = record.get("level").and_then(|value| value.as_str()) == Some("error");
+        let message = record
+            .get("message")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        if same_plugin && same_phase && same_level && message.contains(message_part) {
+            return true;
+        }
+    }
+    false
+}

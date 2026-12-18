@@ -11,10 +11,6 @@ path = "src/lib.rs"
 
 [dependencies]
 thiserror.workspace = true
-tokio.workspace = true
-blake3.workspace = true
-dashmap.workspace = true
-fastrand.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

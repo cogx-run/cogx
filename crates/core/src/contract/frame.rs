@@ -130,6 +130,22 @@ mod tests {
     }
 
     #[test]
+    fn golden_frame_bytes_stay_stable_for_cross_language_clients() -> anyhow::Result<()> {
+        let frame = encode_frame(FrameKind::Response, "{\"id\":1}", &[0, 255])?;
+        assert_eq!(
+            frame,
+            vec![
+                1, 2, 0, 0, 0, 8, b'{', b'"', b'i', b'd', b'"', b':', b'1', b'}', 0, 255
+            ]
+        );
+        let layout = parse_frame_layout(&frame)?;
+        assert_eq!(layout.header_start, 6);
+        assert_eq!(layout.header_end, 14);
+        assert_eq!(layout.payload_start, 14);
+        Ok(())
+    }
+
+    #[test]
     fn round_trips_json_only_frame_without_payload() -> anyhow::Result<()> {
         let frame = encode_frame(FrameKind::Response, "{\"id\":2,\"ok\":true}", &[])?;
         let layout = parse_frame_layout(&frame)?;

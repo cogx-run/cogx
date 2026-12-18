@@ -4,7 +4,12 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
 import type { WsTransport } from "@src/transport/ws";
-import { INTERNAL_PING_EVENT, INTERNAL_RELOAD_EVENT, createInternalRuntime, parsePingSeq } from "@src/internal";
+import {
+  INTERNAL_PING_EVENT,
+  INTERNAL_RELOAD_EVENT,
+  createInternalRuntime,
+  parsePingSeq,
+} from "@src/internal";
 
 interface SentRequest {
   method: string;

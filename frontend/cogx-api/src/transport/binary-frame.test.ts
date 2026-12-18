@@ -12,7 +12,11 @@ import {
 describe("二进制帧编解码", () => {
   test("请求头与二进制载荷原样往返", () => {
     const payload = new Uint8Array([0, 1, 2, 255, 128]).buffer;
-    const frame = encodeBinaryFrame(FRAME_KIND_REQUEST, '{"id":1,"method":"storage.write"}', payload);
+    const frame = encodeBinaryFrame(
+      FRAME_KIND_REQUEST,
+      '{"id":1,"method":"storage.write"}',
+      payload,
+    );
     const decoded = decodeBinaryFrame(frame);
     expect(decoded).not.toBeNull();
     if (decoded === null) {
@@ -21,6 +25,23 @@ describe("二进制帧编解码", () => {
     expect(decoded.kind).toBe(FRAME_KIND_REQUEST);
     expect(decoded.headerText).toBe('{"id":1,"method":"storage.write"}');
     expect(Array.from(new Uint8Array(decoded.payload))).toEqual([0, 1, 2, 255, 128]);
+  });
+
+  test("固定字节样例与 Rust 端保持完全一致", () => {
+    const expected = new Uint8Array([1, 2, 0, 0, 0, 8, 123, 34, 105, 100, 34, 58, 49, 125, 0, 255]);
+    const frame = encodeBinaryFrame(
+      FRAME_KIND_RESPONSE,
+      '{"id":1}',
+      new Uint8Array([0, 255]).buffer,
+    );
+    expect(Array.from(new Uint8Array(frame))).toEqual(Array.from(expected));
+    const decoded = decodeBinaryFrame(expected.buffer);
+    expect(decoded).not.toBeNull();
+    if (decoded !== null) {
+      expect(decoded.kind).toBe(FRAME_KIND_RESPONSE);
+      expect(decoded.headerText).toBe('{"id":1}');
+      expect(Array.from(new Uint8Array(decoded.payload))).toEqual([0, 255]);
+    }
   });
 
   test("无载荷响应帧载荷长度为 0", () => {

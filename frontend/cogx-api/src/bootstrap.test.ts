@@ -120,7 +120,14 @@ describe("toCogxMeta", () => {
         icon: "./icon.png",
         default_mode: "solo",
         navbar: false,
-        solo: { width: 320, height: 400, min_width: 220, min_height: 220, frame: true, transparent: true },
+        solo: {
+          width: 320,
+          height: 400,
+          min_width: 220,
+          min_height: 220,
+          frame: true,
+          transparent: true,
+        },
         permissions: {
           network: [{ host: "api.example.com", reason: "同步" }],
           workspace: [{ access: "read", reason: null }],

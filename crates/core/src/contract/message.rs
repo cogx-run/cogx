@@ -110,6 +110,18 @@ pub struct PushFrame {
     pub data: Value,
 }
 
+impl PushFrame {
+    /// 把推送帧编码成统一二进制帧（头为 JSON，载荷留空或原样附带）。
+    pub fn encode_frame(&self, payload: &[u8]) -> anyhow::Result<Vec<u8>> {
+        let header = serde_json::to_string(self)?;
+        crate::contract::frame::encode_frame(
+            crate::contract::frame::FrameKind::Push,
+            &header,
+            payload,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::PushFrame;

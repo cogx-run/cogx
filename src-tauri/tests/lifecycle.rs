@@ -1,0 +1,160 @@
+mod common;
+use anyhow::Context;
+use common::*;
+use serde_json::json;
+use std::time::Duration;
+
+#[tokio::test]
+async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> {
+    let env = TempEnv::create("timeout")?;
+    env.add_plugin("slow", PLUGIN_INDEX)?;
+    let mut server = env.start_with_timeout(1).await?;
+    let mut faults = server.take_faults().context("fault receiver")?;
+    let port = server.port;
+    let plugin_host = format!("slow.local.w-00.localhost:{port}");
+    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(page.status, 200);
+    let bootstrap = extract_bootstrap(&page.body_text()?)?;
+    let token = bootstrap["token"].as_str().context("token")?.to_string();
+
+    // 等待超过 1 秒超时窗口，只收到故障通知，不自动结束实例
+    let fault = tokio::time::timeout(Duration::from_secs(2), faults.recv())
+        .await?
+        .context("fault notice")?;
+    assert_eq!(
+        fault.kind,
+        cogx_core::contract::PluginFaultKind::ReadyTimeout
+    );
+    assert_eq!(fault.plugin_id.as_str(), "local.slow");
+    assert_eq!(fault.domain, "slow.local.w-00.localhost");
+
+    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(page.status, 200);
+    let inject = http_request(port, "GET", Some(&plugin_host), "/__cogxapi/inject.js", &[]).await?;
+    assert_eq!(inject.status, 200);
+
+    // 令牌仍然有效，用户未选择关闭前实例不结束
+    let host_host = format!("cogx.localhost:{port}");
+    let mut ws = connect_ws(port, &host_host).await?;
+    let response = request(&mut ws, 1, &token, "internal.ready", json!({})).await?;
+    assert_eq!(response["ok"], true);
+
+    let records = read_startup_logs(&env.logs)?;
+    assert!(has_error_log(
+        &records,
+        "local.slow",
+        "cogx_api_ready",
+        "timed out"
+    ));
+    let system_records = read_system_logs(&env.logs)?;
+    let mut has_fault_log = false;
+    for record in &system_records {
+        if record["event"] == "plugin.fault" && record["result"] == "READY_TIMEOUT" {
+            has_fault_log = true;
+        }
+    }
+    assert!(has_fault_log);
+    Ok(())
+}
+
+#[tokio::test]
+async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Result<()> {
+    let env = TempEnv::create("heartbeat")?.with_heartbeat(20, 60);
+    env.add_plugin("alpha", PLUGIN_INDEX)?;
+    let mut server = env.start_with_timeout(5).await?;
+    let mut faults = server.take_faults().context("fault receiver")?;
+    let port = server.port;
+    let plugin_host = format!("alpha.local.w-00.localhost:{port}");
+    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(page.status, 200);
+    let bootstrap = extract_bootstrap(&page.body_text()?)?;
+    let token = bootstrap["token"].as_str().context("token")?.to_string();
+
+    let host_host = format!("cogx.localhost:{port}");
+    let mut ws = connect_ws(port, &host_host).await?;
+    let ready = request(
+        &mut ws,
+        1,
+        &token,
+        "internal.ready",
+        json!({ "top": true, "visible": true }),
+    )
+    .await?;
+    assert_eq!(ready["ok"], true);
+
+    // 不回应 _cogx_ping，超时后收到故障通知，但实例与页面都不关闭
+    let fault = tokio::time::timeout(Duration::from_secs(2), faults.recv())
+        .await?
+        .context("fault notice")?;
+    assert_eq!(
+        fault.kind,
+        cogx_core::contract::PluginFaultKind::HeartbeatTimeout
+    );
+    assert_eq!(fault.plugin_id.as_str(), "local.alpha");
+    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(page.status, 200);
+
+    let system_records = read_system_logs(&env.logs)?;
+    let mut has_fault_log = false;
+    for record in &system_records {
+        if record["event"] == "plugin.fault" && record["result"] == "HEARTBEAT_TIMEOUT" {
+            has_fault_log = true;
+        }
+    }
+    assert!(has_fault_log);
+    Ok(())
+}
+
+#[tokio::test]
+async fn hidden_page_pauses_heartbeat_timeout_until_visible_again() -> anyhow::Result<()> {
+    let env = TempEnv::create("heartbeat-hidden")?.with_heartbeat(50, 150);
+    env.add_plugin("alpha", PLUGIN_INDEX)?;
+    let mut server = env.start_with_timeout(5).await?;
+    let mut faults = server.take_faults().context("fault receiver")?;
+    let port = server.port;
+    let token = fetch_plugin_token(port, "alpha").await?;
+    let host_host = format!("cogx.localhost:{port}");
+    let mut ws = connect_ws(port, &host_host).await?;
+    let ready = request(
+        &mut ws,
+        1,
+        &token,
+        "internal.ready",
+        json!({ "top": true, "visible": true }),
+    )
+    .await?;
+    assert_eq!(ready["ok"], true);
+
+    // 页面隐藏：心跳计时暂停，超过超时窗口也不报故障
+    let hidden = request(
+        &mut ws,
+        2,
+        &token,
+        "internal.page_state",
+        json!({ "visible": false }),
+    )
+    .await?;
+    assert_eq!(hidden["ok"], true);
+    let silent = tokio::time::timeout(Duration::from_millis(400), faults.recv()).await;
+    assert!(silent.is_err());
+
+    // 恢复可见且不回应 ping：重新开始计时并最终报故障
+    let visible = request(
+        &mut ws,
+        3,
+        &token,
+        "internal.page_state",
+        json!({ "visible": true }),
+    )
+    .await?;
+    assert_eq!(visible["ok"], true);
+    let fault = tokio::time::timeout(Duration::from_secs(2), faults.recv())
+        .await?
+        .context("fault notice")?;
+    assert_eq!(
+        fault.kind,
+        cogx_core::contract::PluginFaultKind::HeartbeatTimeout
+    );
+    assert_eq!(fault.plugin_id.as_str(), "local.alpha");
+    Ok(())
+}

@@ -1,0 +1,206 @@
+// 本模块单元测试：通过 super 访问父模块私有实现。
+
+use super::EventName;
+use super::PluginId;
+use super::PluginMode;
+use super::PluginName;
+use super::SourceId;
+use super::WorkspaceId;
+use super::is_valid_label;
+
+#[test]
+fn shared_label_validation_enforces_rfc1123_subset() {
+    assert!(is_valid_label("local"));
+    assert!(is_valid_label("a1-b2"));
+    assert!(is_valid_label(&"a".repeat(PluginName::MAX_LEN)));
+    assert!(!is_valid_label(""));
+    assert!(!is_valid_label(&"a".repeat(PluginName::MAX_LEN + 1)));
+    let invalid = ["-a", "a-", "A", "a_b", "a.b", "工具"];
+    for value in invalid {
+        assert!(!is_valid_label(value), "should reject {value}");
+    }
+}
+
+#[test]
+fn internal_event_prefix_cannot_be_emitted() -> anyhow::Result<()> {
+    assert!(super::EventName::parse("_cogx_ping")?.is_internal());
+    assert!(super::EventName::parse_for_emit("_cogx_ping").is_err());
+    assert!(super::EventName::parse_for_emit("ping").is_ok());
+    Ok(())
+}
+
+#[test]
+fn workspace_id_accepts_valid_values() -> anyhow::Result<()> {
+    let values = ["w-00", "w-09", "w-0a", "w-zz"];
+    for value in values {
+        let id = WorkspaceId::parse(value)?;
+        assert_eq!(id.as_str(), value);
+        assert_eq!(id.to_string(), value);
+    }
+    Ok(())
+}
+
+#[test]
+fn workspace_id_rejects_invalid_values() {
+    let values = ["", "w-0", "w-000", "w-0_", "W-00", "w-0A", "x-00", "ww00"];
+    for value in values {
+        assert!(WorkspaceId::parse(value).is_err(), "should reject {value}");
+    }
+}
+
+#[test]
+fn workspace_id_round_trips_through_json() -> anyhow::Result<()> {
+    let id = WorkspaceId::parse("w-0a")?;
+    let json = serde_json::to_string(&id)?;
+    assert_eq!(json, "\"w-0a\"");
+    let parsed: WorkspaceId = serde_json::from_str(&json)?;
+    assert_eq!(parsed, id);
+    assert!(serde_json::from_str::<WorkspaceId>("\"w-0A\"").is_err());
+    Ok(())
+}
+
+#[test]
+fn workspace_id_allocates_smallest_available() -> anyhow::Result<()> {
+    let empty: [WorkspaceId; 0] = [];
+    assert_eq!(WorkspaceId::allocate(&empty)?, WorkspaceId::parse("w-00")?);
+
+    let used = vec![WorkspaceId::parse("w-00")?];
+    assert_eq!(WorkspaceId::allocate(&used)?, WorkspaceId::parse("w-01")?);
+
+    let used = vec![WorkspaceId::parse("w-00")?, WorkspaceId::parse("w-02")?];
+    assert_eq!(WorkspaceId::allocate(&used)?, WorkspaceId::parse("w-01")?);
+
+    let used = vec![WorkspaceId::parse("w-09")?];
+    assert_eq!(WorkspaceId::allocate(&used)?, WorkspaceId::parse("w-00")?);
+
+    let used = vec![WorkspaceId::parse("w-00")?, WorkspaceId::parse("w-0a")?];
+    assert_eq!(WorkspaceId::allocate(&used)?, WorkspaceId::parse("w-01")?);
+    Ok(())
+}
+
+#[test]
+fn workspace_id_reports_exhausted_pool() -> anyhow::Result<()> {
+    let mut used = Vec::new();
+    for index in 0..WorkspaceId::POOL_SIZE {
+        let id = super::WorkspaceId::from_index(index)?;
+        used.push(id);
+    }
+    assert!(WorkspaceId::allocate(&used).is_err());
+    Ok(())
+}
+
+#[test]
+fn source_id_only_accepts_local() -> anyhow::Result<()> {
+    let source = SourceId::parse("local")?;
+    assert_eq!(source.as_str(), "local");
+    assert_eq!(SourceId::local(), source);
+    assert!(SourceId::parse("official").is_err());
+    assert!(SourceId::parse("local.local").is_err());
+    Ok(())
+}
+
+#[test]
+fn plugin_name_enforces_rfc1123_subset() -> anyhow::Result<()> {
+    let valid = ["a", "a-b", "my-tool-1", "0", "a1b2"];
+    for value in valid {
+        let name = PluginName::parse(value)?;
+        assert_eq!(name.as_str(), value);
+    }
+    let max_len = "a".repeat(PluginName::MAX_LEN);
+    assert!(PluginName::parse(&max_len).is_ok());
+    let too_long = "a".repeat(PluginName::MAX_LEN + 1);
+    assert!(PluginName::parse(&too_long).is_err());
+
+    let invalid = ["", "-a", "a-", "My-Tool", "my_tool", "my tool", "工具"].as_slice();
+    for value in invalid {
+        assert!(PluginName::parse(value).is_err(), "should reject {value}");
+    }
+    Ok(())
+}
+
+#[test]
+fn plugin_id_parses_and_parts_round_trip() -> anyhow::Result<()> {
+    let id = PluginId::parse("local.my-tool")?;
+    assert_eq!(id.as_str(), "local.my-tool");
+    assert_eq!(id.source()?.as_str(), "local");
+    assert_eq!(id.plugin_name()?.as_str(), "my-tool");
+
+    let source = SourceId::local();
+    let name = PluginName::parse("my-tool")?;
+    assert_eq!(PluginId::from_parts(&source, &name), id);
+
+    let invalid = [
+        "local",
+        "local.",
+        ".tool",
+        "local.a.b",
+        "official.pomodoro",
+        "local.My-Tool",
+    ];
+    for value in invalid {
+        assert!(PluginId::parse(value).is_err(), "should reject {value}");
+    }
+    Ok(())
+}
+
+#[test]
+fn plugin_id_round_trips_through_json() -> anyhow::Result<()> {
+    let id = PluginId::parse("local.my-tool")?;
+    let json = serde_json::to_string(&id)?;
+    assert_eq!(json, "\"local.my-tool\"");
+    let parsed: PluginId = serde_json::from_str(&json)?;
+    assert_eq!(parsed, id);
+    assert!(serde_json::from_str::<PluginId>("\"bad\"").is_err());
+    Ok(())
+}
+
+#[test]
+fn plugin_mode_serializes_lowercase() -> anyhow::Result<()> {
+    assert_eq!(PluginMode::Dock, PluginMode::default());
+    assert_eq!(serde_json::to_string(&PluginMode::Dock)?, "\"dock\"");
+    assert_eq!(serde_json::to_string(&PluginMode::Solo)?, "\"solo\"");
+    assert_eq!(
+        serde_json::from_str::<PluginMode>("\"dock\"")?,
+        PluginMode::Dock
+    );
+    assert!(serde_json::from_str::<PluginMode>("\"other\"").is_err());
+    Ok(())
+}
+
+#[test]
+fn event_name_normalizes_and_validates() -> anyhow::Result<()> {
+    let event = EventName::parse("Focus-Done_1")?;
+    assert_eq!(event.as_str(), "focus-done_1");
+    let max_len = "a".repeat(EventName::MAX_LEN);
+    assert!(EventName::parse(&max_len).is_ok());
+
+    let invalid = ["", "a b", "a.b", "a/b", "工具"].as_slice();
+    for value in invalid {
+        assert!(EventName::parse(value).is_err(), "should reject {value}");
+    }
+    let too_long = "a".repeat(EventName::MAX_LEN + 1);
+    assert!(EventName::parse(&too_long).is_err());
+    Ok(())
+}
+
+#[test]
+fn event_name_protects_reserved_names() -> anyhow::Result<()> {
+    for reserved in EventName::RESERVED {
+        let event = EventName::parse(reserved)?;
+        assert!(event.is_reserved());
+        assert!(EventName::parse_for_emit(reserved).is_err());
+    }
+    let event = EventName::parse_for_emit("Focus-Done")?;
+    assert_eq!(event.as_str(), "focus-done");
+    Ok(())
+}
+
+#[test]
+fn event_name_round_trips_through_json() -> anyhow::Result<()> {
+    let event = EventName::parse("My-Event")?;
+    let json = serde_json::to_string(&event)?;
+    assert_eq!(json, "\"my-event\"");
+    let parsed: EventName = serde_json::from_str("\"My-Event\"")?;
+    assert_eq!(parsed.as_str(), "my-event");
+    Ok(())
+}

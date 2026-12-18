@@ -151,14 +151,8 @@ describe("createStorageApi", () => {
   test("非法路径与不可序列化内容抛 INVALID_ARGUMENT", async () => {
     const { transport } = createFakeTransport(async () => ({ ok: true }));
     const storage = createStorageApi(transport);
-    await expectApiError(
-      storage.read({ path: 1 as unknown as string }),
-      "INVALID_ARGUMENT",
-    );
-    await expectApiError(
-      storage.write({ path: "a", content: undefined }),
-      "INVALID_ARGUMENT",
-    );
+    await expectApiError(storage.read({ path: 1 as unknown as string }), "INVALID_ARGUMENT");
+    await expectApiError(storage.write({ path: "a", content: undefined }), "INVALID_ARGUMENT");
   });
 
   test("宿主错误原样透传，二进制响应缺载荷报 INTERNAL", async () => {
@@ -183,9 +177,6 @@ describe("createStorageApi", () => {
       setPushHandler() {},
     };
     const brokenStorage = createStorageApi(broken);
-    await expectApiError(
-      brokenStorage.read({ path: "a", responseType: "binary" }),
-      "INTERNAL",
-    );
+    await expectApiError(brokenStorage.read({ path: "a", responseType: "binary" }), "INTERNAL");
   });
 });

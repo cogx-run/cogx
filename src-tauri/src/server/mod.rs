@@ -23,7 +23,6 @@ use cogx_core::Token;
 use cogx_core::TokenTable;
 use cogx_core::bus::EventBus;
 use cogx_core::contract::EventName;
-use cogx_core::contract::FrameKind;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
@@ -32,11 +31,9 @@ use cogx_core::contract::PluginMode;
 use cogx_core::contract::PushFrame;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::contract::encode_frame;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin::scan_plugins;
-use cogx_core::plugin_domain;
 use cogx_core::storage::StorageService;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
@@ -74,10 +71,17 @@ pub struct ServerConfig {
 pub struct ServerHandle {
     pub port: u16,
     pub plugin_urls: Vec<String>,
-    /// 插件故障通知出口；窗口层消费后弹窗让用户选择重启/终止/误报。
-    pub faults: UnboundedReceiver<PluginFault>,
+    /// 插件故障通知出口；窗口层通过 `take_faults` 取走并消费。
+    pub faults: Option<UnboundedReceiver<PluginFault>>,
     _accept_task: JoinHandle<()>,
     _heartbeat_task: Option<JoinHandle<()>>,
+}
+
+impl ServerHandle {
+    /// 取走故障通知接收端；只能取一次。
+    pub fn take_faults(&mut self) -> Option<UnboundedReceiver<PluginFault>> {
+        self.faults.take()
+    }
 }
 
 /// 绑定 `127.0.0.1:0` 并启动本地资源服务；绑不上直接报错，不降级。
@@ -111,9 +115,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
         liveness: Mutex::new(cogx_core::liveness::HeartbeatTracker::new()),
-        plugin_metas: RwLock::new(HashMap::new()),
         fault_sender: Mutex::new(Some(fault_sender)),
-        plugin_dirs: RwLock::new(HashMap::new()),
+        plugin_assets: RwLock::new(HashMap::new()),
         storage: StorageService::new(config.workspace_root.join(".cogx").join("storage")),
         host_root: config.host_root.clone(),
         inject_script,
@@ -136,18 +139,17 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
         state.storage.initialize_usage(&plugin_id)?;
         {
-            let mut dirs = match state.plugin_dirs.write() {
+            let mut assets = match state.plugin_assets.write() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            dirs.insert(registered.domain.clone(), plugin.directory);
-        }
-        {
-            let mut metas = match state.plugin_metas.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            metas.insert(registered.domain.clone(), plugin.meta.clone());
+            assets.insert(
+                registered.domain.clone(),
+                crate::state::PluginAsset {
+                    directory: plugin.directory.clone(),
+                    meta: plugin.meta.clone(),
+                },
+            );
         }
         if config.ready_timeout_secs > 0 {
             spawn_ready_timeout(
@@ -198,7 +200,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     Ok(ServerHandle {
         port,
         plugin_urls,
-        faults: fault_receiver,
+        faults: Some(fault_receiver),
         _accept_task: accept_task,
         _heartbeat_task: heartbeat_task,
     })
@@ -281,10 +283,7 @@ fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -
                     sender: None,
                     data: json!({ "seq": seq }),
                 };
-                let Ok(header) = serde_json::to_string(&frame) else {
-                    continue;
-                };
-                let Ok(bytes) = encode_frame(FrameKind::Push, &header, &[]) else {
+                let Ok(bytes) = frame.encode_frame(&[]) else {
                     continue;
                 };
                 state.send_frame(connection, bytes);
@@ -306,11 +305,7 @@ fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -
                         (
                             instance.workspace_id.clone(),
                             instance.plugin_id.clone(),
-                            plugin_domain(
-                                &instance.plugin_name,
-                                &instance.source,
-                                &instance.workspace_id,
-                            ),
+                            instance.domain(),
                         )
                     })
                 };

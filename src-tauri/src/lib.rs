@@ -38,11 +38,22 @@ pub fn run() {
                 .map_err(|error| {
                     std::io::Error::other(format!("本地服务运行时创建失败：{error}"))
                 })?;
-            let server = start_local_server(&runtime)
+            let mut server = start_local_server(&runtime)
                 .map_err(|error| std::io::Error::other(format!("本地服务启动失败：{error}")))?;
             println!("CogX 本地服务: http://cogx.localhost:{}/", server.port);
             for url in &server.plugin_urls {
                 println!("插件页面: {url}");
+            }
+            // 窗口层接入前先消费故障通知，避免无界通道积压；后续换成弹窗调度。
+            if let Some(mut faults) = server.take_faults() {
+                runtime.spawn(async move {
+                    while let Some(fault) = faults.recv().await {
+                        println!(
+                            "[cogx] plugin fault: {:?} {} {}",
+                            fault.kind, fault.plugin_id, fault.message
+                        );
+                    }
+                });
             }
             let _ = app.manage(BackgroundServices {
                 _runtime: runtime,

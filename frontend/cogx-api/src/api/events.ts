@@ -110,11 +110,7 @@ export function createEventsApi(transport: WsTransport): EventsApi {
 
   // 解绑指定订阅；不存在的 id 幂等返回 ok。
   async function off(options: OffOptions): Promise<{ ok: true }> {
-    if (
-      typeof options.id !== "number" ||
-      !Number.isSafeInteger(options.id) ||
-      options.id < 0
-    ) {
+    if (typeof options.id !== "number" || !Number.isSafeInteger(options.id) || options.id < 0) {
       throw createApiError("INVALID_ARGUMENT", "id must be a non-negative safe integer", null);
     }
     if (!subscriptions.has(options.id)) {

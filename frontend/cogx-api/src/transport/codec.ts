@@ -1,4 +1,4 @@
-// 序列化层：只负责帧对象与字符串互转，不关心连接、重连与回调。
+// JSON 头编解码层：只负责帧对象与 JSON 文本互转，不关心二进制信封、连接与回调。
 
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { RequestFrame } from "@shared/types/RequestFrame";

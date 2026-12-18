@@ -83,10 +83,10 @@ export function createStorageApi(transport: WsTransport): StorageApi {
   ): Promise<{ content: string } | { content: ArrayBuffer }> {
     const path = requirePath(options.path);
     if (options.responseType === "binary") {
-      const response = await transport.requestWithPayload<{ byte_length: number }>(
-        "storage.read",
-        { path, response_type: "binary" },
-      );
+      const response = await transport.requestWithPayload<{ byte_length: number }>("storage.read", {
+        path,
+        response_type: "binary",
+      });
       if (response.payload === null) {
         throw createApiError("INTERNAL", "binary payload missing in response", null);
       }
@@ -154,10 +154,7 @@ export function createStorageApi(transport: WsTransport): StorageApi {
   }
 
   async function usage(): Promise<StorageUsage> {
-    const result = await transport.request<{ used: number; quota: number }>(
-      "storage.usage",
-      {},
-    );
+    const result = await transport.request<{ used: number; quota: number }>("storage.usage", {});
     return { used: result.used, quota: result.quota };
   }
 

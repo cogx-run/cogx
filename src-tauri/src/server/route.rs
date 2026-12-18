@@ -66,12 +66,15 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
     };
     let injection = inject::build_host_injection(&bootstrap);
     let head_only = request.method() == axum::http::Method::HEAD;
-    let mut request = request;
-    if request.uri().path() == "/" {
-        replace_path(&mut request, "/index.html");
-    }
-    let response = assets::serve_dir(&state.host_root, request).await;
-    assets::finalize_response(response, &state.logger, &policy, &injection, head_only).await
+    serve_static(
+        state,
+        &state.host_root,
+        &policy,
+        &injection,
+        request,
+        head_only,
+    )
+    .await
 }
 
 // 插件域资源：先按 Host 确认实例与插件目录，再放行注入脚本或静态资源。
@@ -84,7 +87,7 @@ async fn handle_plugin(
     let method = request.method().clone();
     let path = request.uri().path().to_string();
 
-    // Host 唯一确定实例：按域查运行实例，再取对应插件目录。
+    // Host 唯一确定实例：按域查运行实例，再取对应插件目录与元数据。
     let instance = {
         let instances = match state.instances.lock() {
             Ok(guard) => guard,
@@ -96,17 +99,18 @@ async fn handle_plugin(
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
-    let plugin_dir = {
-        let dirs = match state.plugin_dirs.read() {
+    let asset = {
+        let assets = match state.plugin_assets.read() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        dirs.get(&domain).cloned()
+        assets.get(&domain).cloned()
     };
-    let plugin_dir = match plugin_dir {
+    let asset = match asset {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
+    let plugin_dir = asset.directory;
     // 防御：扫描阶段已拒绝，这里再挡一次目录内出现保留项的情况。
     if has_reserved_entry(&plugin_dir) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
@@ -148,7 +152,7 @@ async fn handle_plugin(
     if !is_file_within_root(&plugin_dir, &relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
-    let bootstrap = match build_plugin_bootstrap(state, &instance) {
+    let bootstrap = match build_plugin_bootstrap(state, &instance, &asset.meta) {
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
@@ -168,12 +172,23 @@ async fn handle_plugin(
     };
     let injection = inject::build_plugin_injection(&bootstrap);
     let head_only = method == axum::http::Method::HEAD;
-    let mut request = request;
+    serve_static(state, &plugin_dir, &policy, &injection, request, head_only).await
+}
+
+// 公共静态资源出口：根路径改写为 index.html，交给 ServeDir 并按策略完成注入与响应头处理。
+async fn serve_static(
+    state: &ServerState,
+    base_dir: &std::path::Path,
+    policy: &str,
+    injection: &str,
+    mut request: Request<Body>,
+    head_only: bool,
+) -> Response {
     if request.uri().path() == "/" {
         replace_path(&mut request, "/index.html");
     }
-    let response = assets::serve_dir(&plugin_dir, request).await;
-    assets::finalize_response(response, &state.logger, &policy, &injection, head_only).await
+    let response = assets::serve_dir(base_dir, request).await;
+    assets::finalize_response(response, &state.logger, policy, injection, head_only).await
 }
 
 // 给响应补上对应域的内容安全策略头。
@@ -193,25 +208,13 @@ fn replace_path(request: &mut Request<Body>, path: &str) {
     }
 }
 
-// 插件页引导数据：令牌、WS 地址与实例快照（wire 字段全部 snake_case）。
+// 插件页引导数据：令牌、WS 地址、实例快照与合并后的 meta（wire 字段全部 snake_case）。
 fn build_plugin_bootstrap(
     state: &ServerState,
     instance: &RunningInstance,
+    meta: &cogx_core::contract::PluginMeta,
 ) -> anyhow::Result<String> {
     let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
-    let domain = cogx_core::plugin_domain(
-        &instance.plugin_name,
-        &instance.source,
-        &instance.workspace_id,
-    );
-    let meta = {
-        let metas = match state.plugin_metas.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        metas.get(&domain).cloned()
-    }
-    .unwrap_or_else(|| cogx_core::plugin::meta::parse_index_meta(&instance.plugin_name, b""));
     let bootstrap = json!({
         "role": "plugin",
         "token": instance.token.as_str(),

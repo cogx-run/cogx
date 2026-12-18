@@ -24,7 +24,6 @@ use crate::file::validate_relative_path;
 #[derive(Default)]
 struct RawHtml {
     meta_json: String,
-    meta_seen: bool,
     title: String,
     description: String,
     version: String,
@@ -100,17 +99,11 @@ fn extract_html_fields(html: &[u8]) -> RawHtml {
         let meta_tag_selector: Selector = "meta".parse()?;
         let link_selector: Selector = "link".parse()?;
 
-        let meta_seen = Rc::clone(&raw);
         let meta_text = Rc::clone(&raw);
-        let meta_handlers = ElementContentHandlers::default()
-            .element(move |_element: &mut lol_html::html_content::Element| {
-                meta_seen.borrow_mut().meta_seen = true;
-                Ok(())
-            })
-            .text(move |chunk: &mut TextChunk| {
-                meta_text.borrow_mut().meta_json.push_str(chunk.as_str());
-                Ok(())
-            });
+        let meta_handlers = ElementContentHandlers::default().text(move |chunk: &mut TextChunk| {
+            meta_text.borrow_mut().meta_json.push_str(chunk.as_str());
+            Ok(())
+        });
 
         let title_text = Rc::clone(&raw);
         let title_handlers =
@@ -178,19 +171,20 @@ fn extract_html_fields(html: &[u8]) -> RawHtml {
         Ok(())
     })();
     let _ = result;
-    let value = raw.borrow().meta_seen;
-    let mut output = RawHtml::default();
-    let borrowed = raw.borrow();
-    output.meta_seen = value;
-    if borrowed.meta_seen {
-        output.meta_json = borrowed.meta_json.clone();
+    match Rc::try_unwrap(raw) {
+        Ok(cell) => cell.into_inner(),
+        Err(shared) => {
+            let borrowed = shared.borrow();
+            RawHtml {
+                meta_json: borrowed.meta_json.clone(),
+                title: borrowed.title.clone(),
+                description: borrowed.description.clone(),
+                version: borrowed.version.clone(),
+                keywords: borrowed.keywords.clone(),
+                icon_href: borrowed.icon_href.clone(),
+            }
+        }
     }
-    output.title = borrowed.title.clone();
-    output.description = borrowed.description.clone();
-    output.version = borrowed.version.clone();
-    output.keywords = borrowed.keywords.clone();
-    output.icon_href = borrowed.icon_href.clone();
-    output
 }
 
 fn read_string(object: Option<&Map<String, Value>>, key: &str) -> Option<String> {
@@ -393,120 +387,4 @@ fn is_valid_host(host: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::parse_index_meta;
-    use crate::contract::PluginMode;
-    use crate::contract::PluginName;
-
-    fn plugin_name() -> anyhow::Result<PluginName> {
-        PluginName::parse("my-tool")
-    }
-
-    #[test]
-    fn falls_back_to_plugin_name_and_defaults() -> anyhow::Result<()> {
-        let name = plugin_name()?;
-        let meta = parse_index_meta(&name, b"<html><head><title>  </title></head></html>");
-        assert_eq!(meta.title, "my-tool");
-        assert_eq!(meta.description, "");
-        assert_eq!(meta.version, "0.0.0");
-        assert!(meta.keywords.is_empty());
-        assert_eq!(meta.default_mode, PluginMode::Dock);
-        assert!(meta.navbar);
-        assert_eq!(meta.solo.width, 360);
-        assert_eq!(meta.solo.height, 480);
-        assert!(meta.weblet.is_none());
-        assert!(meta.permissions.network.is_empty());
-        assert_eq!(meta.config, serde_json::json!({}));
-        Ok(())
-    }
-
-    #[test]
-    fn html_fallbacks_fill_title_description_version_keywords_icon() -> anyhow::Result<()> {
-        let name = plugin_name()?;
-        let html = r#"<html><head>
-            <title>极简番茄钟</title>
-            <meta name="description" content="专注工具">
-            <meta name="version" content="1.2.3">
-            <meta name="keywords" content="番茄, 专注, ">
-            <link rel="shortcut icon" href="./assets/icon.png">
-        </head></html>"#;
-        let meta = parse_index_meta(&name, html.as_bytes());
-        assert_eq!(meta.title, "极简番茄钟");
-        assert_eq!(meta.description, "专注工具");
-        assert_eq!(meta.version, "1.2.3");
-        assert_eq!(meta.keywords, vec!["番茄", "专注"]);
-        assert_eq!(meta.icon.as_deref(), Some("./assets/icon.png"));
-        Ok(())
-    }
-
-    #[test]
-    fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
-        let name = plugin_name()?;
-        let html = r#"<html><head>
-            <title>HTML 标题</title>
-            <script id="cogx-meta" type="application/json">
-            {
-              "title": "Meta 标题",
-              "description": "描述",
-              "defaultMode": "solo",
-              "navbar": false,
-              "solo": { "width": 300, "height": 240, "minWidth": 420, "frame": true },
-              "weblet": { "url": "https://example.com", "userAgent": "UA", "stayInWindow": ["example.com", 3] },
-              "permissions": {
-                "network": [
-                  { "host": "API.Example.com", "reason": "同步" },
-                  { "host": "*.bad.com" },
-                  { "host": "bad.com/path" }
-                ],
-                "workspace": [
-                  { "access": "read", "reason": "读取" },
-                  { "access": "delete" }
-                ]
-              },
-              "config": { "minutes": { "type": "number", "default": 25 } }
-            }
-            </script>
-        </head></html>"#;
-        let meta = parse_index_meta(&name, html.as_bytes());
-        assert_eq!(meta.title, "Meta 标题");
-        assert_eq!(meta.default_mode, PluginMode::Solo);
-        assert!(!meta.navbar);
-        assert_eq!(meta.solo.width, 420);
-        assert_eq!(meta.solo.height, 240);
-        assert!(meta.solo.frame);
-        let weblet = meta.weblet.as_ref().expect("weblet meta");
-        assert_eq!(weblet.url, "https://example.com");
-        assert_eq!(weblet.stay_in_window, vec!["example.com"]);
-        assert_eq!(meta.permissions.network.len(), 1);
-        assert_eq!(meta.permissions.network[0].host, "api.example.com");
-        assert_eq!(meta.permissions.workspace.len(), 1);
-        assert_eq!(meta.permissions.workspace[0].access, "read");
-        assert_eq!(meta.config["minutes"]["default"], 25);
-        Ok(())
-    }
-
-    #[test]
-    fn invalid_icon_and_broken_json_fall_back() -> anyhow::Result<()> {
-        let name = plugin_name()?;
-        let html = r#"<html><head>
-            <title>标题</title>
-            <link rel="icon" href="https://evil.example/icon.png">
-            <script id="cogx-meta" type="application/json">{ broken</script>
-        </head></html>"#;
-        let meta = parse_index_meta(&name, html.as_bytes());
-        assert_eq!(meta.title, "标题");
-        assert_eq!(meta.icon, None);
-        Ok(())
-    }
-
-    #[test]
-    fn fake_meta_tag_inside_script_text_is_ignored() -> anyhow::Result<()> {
-        let name = plugin_name()?;
-        let html = r#"<html><head><title>Real</title>
-            <script>var fake = '<script id="cogx-meta">{"title":"Fake"}</script>';</script>
-        </head></html>"#;
-        let meta = parse_index_meta(&name, html.as_bytes());
-        assert_eq!(meta.title, "Real");
-        Ok(())
-    }
-}
+mod tests;

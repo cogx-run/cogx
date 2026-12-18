@@ -43,6 +43,13 @@ pub struct RegisteredInstance {
     pub token: Token,
 }
 
+/// 插件域对应的静态资源目录与 `index.html` 元数据。
+#[derive(Debug, Clone)]
+pub struct PluginAsset {
+    pub directory: PathBuf,
+    pub meta: PluginMeta,
+}
+
 /// 宿主共享状态：实例表、令牌表、页面连接表、订阅表与日志。
 pub struct ServerState {
     pub(crate) port: u16,
@@ -53,11 +60,10 @@ pub struct ServerState {
     pub(crate) bus: Mutex<EventBus>,
     /// 顶层插件页面连接的心跳状态；只做纯状态计算。
     pub(crate) liveness: Mutex<HeartbeatTracker>,
-    /// 插件域到 `index.html` 解析结果的映射；磁盘仍是唯一真相。
-    pub(crate) plugin_metas: RwLock<HashMap<String, PluginMeta>>,
     /// 故障事件出口；窗口层监听后弹窗让用户选择关闭/重启。
     pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
-    pub(crate) plugin_dirs: RwLock<HashMap<String, PathBuf>>,
+    /// 插件域到目录与元数据的统一映射；磁盘仍是唯一真相。
+    pub(crate) plugin_assets: RwLock<HashMap<String, PluginAsset>>,
     /// 插件数据存储与内存配额计数。
     pub(crate) storage: StorageService,
     pub(crate) host_root: PathBuf,
@@ -163,11 +169,11 @@ impl ServerState {
         };
         let removed = removed?;
         {
-            let mut dirs = match self.plugin_dirs.write() {
+            let mut assets = match self.plugin_assets.write() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            dirs.remove(domain);
+            assets.remove(domain);
         }
         for connection in &removed.page_connections {
             {
@@ -308,9 +314,8 @@ mod tests {
             connections: Mutex::new(HashMap::new()),
             bus: Mutex::new(EventBus::new()),
             liveness: Mutex::new(HeartbeatTracker::new()),
-            plugin_metas: RwLock::new(HashMap::new()),
             fault_sender: Mutex::new(None),
-            plugin_dirs: RwLock::new(HashMap::new()),
+            plugin_assets: RwLock::new(HashMap::new()),
             storage: StorageService::new(log_root.join("storage")),
             host_root: PathBuf::new(),
             inject_script: String::new(),
@@ -416,11 +421,17 @@ mod tests {
             )?;
         }
         {
-            let mut dirs = match state.plugin_dirs.write() {
+            let mut assets = match state.plugin_assets.write() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            dirs.insert(domain.clone(), root.join("plugin-dir"));
+            assets.insert(
+                domain.clone(),
+                super::PluginAsset {
+                    directory: root.join("plugin-dir"),
+                    meta: cogx_core::plugin::meta::parse_index_meta(&plugin_name, b""),
+                },
+            );
         }
 
         // 令牌不匹配或非 loading 阶段都不能结束实例
@@ -477,11 +488,11 @@ mod tests {
             Err(poisoned) => poisoned.into_inner().subscription_count(),
         };
         assert_eq!(subscription_count, 0);
-        let dir_count = match state.plugin_dirs.read() {
-            Ok(dirs) => dirs.len(),
+        let asset_count = match state.plugin_assets.read() {
+            Ok(assets) => assets.len(),
             Err(poisoned) => poisoned.into_inner().len(),
         };
-        assert_eq!(dir_count, 0);
+        assert_eq!(asset_count, 0);
 
         let _ = fs::remove_dir_all(&root);
         Ok(())

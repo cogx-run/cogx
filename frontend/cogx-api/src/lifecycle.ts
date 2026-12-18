@@ -27,7 +27,7 @@ export function waitForPageReady(): Promise<void> {
 export function installPageLifecycle(handlers: PageLifecycleHandlers): () => void {
   let docVisible = document.visibilityState === "visible";
   let intersecting = true;
-  let lastReported = true;
+  let lastReported: boolean | null = null;
 
   const computeVisible = (): boolean => docVisible && intersecting;
   const notify = (): void => {
@@ -74,7 +74,7 @@ export function installPageLifecycle(handlers: PageLifecycleHandlers): () => voi
   }
 
   // 初始状态同步一次，让宿主拿到当前可见性。
-  handlers.onVisibilityChange(computeVisible());
+  notify();
 
   return () => {
     document.removeEventListener("visibilitychange", onVisibilityChange);

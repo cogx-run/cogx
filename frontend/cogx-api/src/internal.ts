@@ -67,11 +67,9 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
     if (frame.event === INTERNAL_PING_EVENT) {
       const seq = parsePingSeq(frame.data);
       if (seq !== null) {
-        transport
-          .request("internal.pong", { seq, visible: getVisible() })
-          .catch(() => {
-            // 心跳失败由宿主侧判定，脚本侧不重复处理。
-          });
+        transport.request("internal.pong", { seq, visible: getVisible() }).catch(() => {
+          // 心跳失败由宿主侧判定，脚本侧不重复处理。
+        });
       }
       return true;
     }

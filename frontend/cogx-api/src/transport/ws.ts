@@ -11,7 +11,7 @@ import {
   decodeBinaryFrame,
   encodeBinaryFrame,
 } from "@src/transport/binary-frame";
-import { decodeIncomingFrame } from "@src/transport/codec";
+import { decodeIncomingFrame, encodeRequestFrame } from "@src/transport/codec";
 
 const CONNECT_TIMEOUT_MS = 2000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
@@ -32,11 +32,7 @@ export interface WsTransport {
     method: string,
     params: JsonValue,
   ): Promise<{ result: T; payload: ArrayBuffer | null }>;
-  requestBinary<T = JsonValue>(
-    method: string,
-    params: JsonValue,
-    payload: ArrayBuffer,
-  ): Promise<T>;
+  requestBinary<T = JsonValue>(method: string, params: JsonValue, payload: ArrayBuffer): Promise<T>;
   addOnOpen(callback: () => void): void;
   setPushHandler(handler: (frame: PushFrame) => void): void;
 }
@@ -241,7 +237,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
       const frame: RequestFrame = { id, token, method, params };
       let encoded: ArrayBuffer;
       try {
-        encoded = encodeBinaryFrame(FRAME_KIND_REQUEST, JSON.stringify(frame), binaryPayload);
+        encoded = encodeBinaryFrame(FRAME_KIND_REQUEST, encodeRequestFrame(frame), binaryPayload);
       } catch {
         reject(createApiError("INVALID_ARGUMENT", "request frame is not serializable", null));
         return;

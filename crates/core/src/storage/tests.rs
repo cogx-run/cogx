@@ -227,3 +227,105 @@ fn concurrent_writes_keep_quota_and_content_consistent() -> anyhow::Result<()> {
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn symlink_escape_is_rejected_and_symlinks_are_skipped() -> anyhow::Result<()> {
+    use std::os::unix::fs::symlink;
+
+    let root = create_temp_root("storage-symlink")?;
+    let service = service_with_quota(&root, 1024);
+    let plugin = plugin_id()?;
+    service.write(&plugin, "keep.txt", b"abc")?;
+    service.write(&plugin, "target.txt", b"zz")?;
+    let plugin_root = root.join("storage").join(plugin.as_str());
+    let outside = root.join("outside");
+    fs::create_dir_all(&outside)?;
+    fs::write(outside.join("secret.txt"), b"secret")?;
+
+    // 指向根外的软链文件与目录：读写都被拒，外部文件保持原样
+    symlink(outside.join("secret.txt"), plugin_root.join("leak.txt"))?;
+    symlink(&outside, plugin_root.join("leakdir"))?;
+    for path in ["leak.txt", "leakdir/secret.txt"] {
+        let read_error = service
+            .read(&plugin, path)
+            .expect_err("read outward symlink");
+        assert_eq!(
+            error_code(&read_error),
+            Some(ErrorCode::InvalidArgument),
+            "read {path}"
+        );
+        let write_error = service
+            .write(&plugin, path, b"x")
+            .expect_err("write outward symlink");
+        assert_eq!(
+            error_code(&write_error),
+            Some(ErrorCode::InvalidArgument),
+            "write {path}"
+        );
+    }
+    assert_eq!(fs::read(outside.join("secret.txt"))?, b"secret");
+
+    // 列表与占用扫描跳过软链条目，不统计根外文件
+    let (entries, _) = service.list(&plugin, "")?;
+    let names: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
+    assert_eq!(names, vec!["keep.txt", "target.txt"]);
+    assert_eq!(service.initialize_usage(&plugin)?, 5);
+
+    // 删除指向根外的软链被拒，链接与目标都不受影响
+    let delete_error = service
+        .delete(&plugin, "leakdir")
+        .expect_err("delete outward symlink");
+    assert_eq!(error_code(&delete_error), Some(ErrorCode::InvalidArgument));
+    assert!(outside.join("secret.txt").is_file());
+
+    // 指向根内的软链：删除只移除链接本身，不删被指向的文件
+    symlink(
+        plugin_root.join("target.txt"),
+        plugin_root.join("alias.txt"),
+    )?;
+    service.delete(&plugin, "alias.txt")?;
+    assert!(fs::symlink_metadata(plugin_root.join("alias.txt")).is_err());
+    assert_eq!(service.read(&plugin, "target.txt")?, b"zz");
+    assert_eq!(service.usage(&plugin)?.used, 5);
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn rejects_symlink_plugin_root() -> anyhow::Result<()> {
+    use std::os::unix::fs::symlink;
+
+    let root = create_temp_root("storage-root-symlink")?;
+    let service = service_with_quota(&root, 1024);
+    let plugin = plugin_id()?;
+    let outside = root.join("outside");
+    fs::create_dir_all(&outside)?;
+    fs::write(outside.join("secret.txt"), b"secret")?;
+    fs::create_dir_all(root.join("storage"))?;
+    symlink(&outside, root.join("storage").join(plugin.as_str()))?;
+
+    let write_error = service
+        .write(&plugin, "data.txt", b"x")
+        .expect_err("write symlink root");
+    assert_eq!(error_code(&write_error), Some(ErrorCode::InvalidArgument));
+    let read_error = service
+        .read(&plugin, "secret.txt")
+        .expect_err("read symlink root");
+    assert_eq!(error_code(&read_error), Some(ErrorCode::InvalidArgument));
+    let delete_error = service
+        .delete(&plugin, "secret.txt")
+        .expect_err("delete symlink root");
+    assert_eq!(error_code(&delete_error), Some(ErrorCode::InvalidArgument));
+    let list_error = service.list(&plugin, "").expect_err("list symlink root");
+    assert_eq!(error_code(&list_error), Some(ErrorCode::InvalidArgument));
+    // 占用扫描跳过软链，不统计根外文件，也不写入外部目录
+    assert_eq!(service.initialize_usage(&plugin)?, 0);
+    assert!(!outside.join("data.txt").exists());
+    assert_eq!(fs::read(outside.join("secret.txt"))?, b"secret");
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

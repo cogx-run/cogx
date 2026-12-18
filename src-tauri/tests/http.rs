@@ -1,0 +1,212 @@
+mod common;
+use anyhow::Context;
+use common::*;
+use std::fs;
+
+#[tokio::test]
+async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
+    let env = TempEnv::create("http")?;
+    let plugin_dir = env.add_plugin("pet", PLUGIN_INDEX)?;
+    fs::create_dir_all(plugin_dir.join("assets"))?;
+    fs::write(
+        plugin_dir.join("assets").join("app.js"),
+        "console.log('ok');",
+    )?;
+    fs::write(plugin_dir.join("assets").join("data.bin"), b"0123456789")?;
+    let server = env.start().await?;
+    let port = server.port;
+    let plugin_host = format!("pet.local.w-00.localhost:{port}");
+    let host_host = format!("cogx.localhost:{port}");
+
+    // Host 不合法、多一段、缺失一律 400
+    let response =
+        http_request(port, "GET", Some(&format!("evil.example:{port}")), "/", &[]).await?;
+    assert_eq!(response.status, 400);
+    let extra = format!("pet.local.w-00.extra.localhost:{port}");
+    let response = http_request(port, "GET", Some(&extra), "/", &[]).await?;
+    assert_eq!(response.status, 400);
+    let response = http_request(port, "GET", None, "/", &[]).await?;
+    assert_eq!(response.status, 400);
+    // 合法形态但未登记插件
+    let unknown = format!("ghost.local.w-00.localhost:{port}");
+    let response = http_request(port, "GET", Some(&unknown), "/", &[]).await?;
+    assert_eq!(response.status, 404);
+    // 未登记实例的插件域也不能拿到注入脚本
+    let response = http_request(port, "GET", Some(&unknown), "/__cogxapi/inject.js", &[]).await?;
+    assert_eq!(response.status, 404);
+
+    // 插件首页注入引导数据与 inject.js，位置在 </head> 前
+    let response = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(response.status, 200);
+    let html = response.body_text()?;
+    let bootstrap = extract_bootstrap(&html)?;
+    assert_eq!(bootstrap["role"], "plugin");
+    let token = match bootstrap["token"].as_str() {
+        Some(value) => value,
+        None => return Err(anyhow::anyhow!("missing token")),
+    };
+    assert_eq!(token.len(), 32);
+    assert_eq!(
+        bootstrap["ws_url"],
+        format!("ws://cogx.localhost:{port}/__cogxapi/ws")
+    );
+    assert_eq!(bootstrap["instance"]["workspace_id"], "w-00");
+    assert_eq!(bootstrap["instance"]["plugin_id"], "local.pet");
+    assert_eq!(bootstrap["instance"]["source"], "local");
+    assert_eq!(bootstrap["instance"]["plugin_name"], "pet");
+    assert_eq!(bootstrap["instance"]["mode"], "dock");
+    let bootstrap_index = html
+        .find("cogx-bootstrap")
+        .context("bootstrap not in html")?;
+    let script_index = html
+        .find("/__cogxapi/inject.js")
+        .context("inject script not in html")?;
+    let head_end = html.find("</head>").context("head end missing")?;
+    assert!(bootstrap_index < script_index);
+    assert!(script_index < head_end);
+    let csp = response
+        .header("content-security-policy")
+        .context("missing csp")?;
+    assert!(csp.contains("default-src 'self'"));
+    assert!(csp.contains(&format!("connect-src 'self' ws://cogx.localhost:{port}")));
+    assert!(csp.contains(&format!(
+        "frame-ancestors 'self' http://cogx.localhost:{port}"
+    )));
+    assert!(csp.contains("form-action 'none'"));
+    assert!(csp.contains("base-uri 'none'"));
+    assert_eq!(response.header("cache-control"), Some("no-store"));
+    assert_eq!(response.header("referrer-policy"), Some("no-referrer"));
+    assert!(response.header("access-control-allow-origin").is_none());
+
+    // 静态资源、Range 与 CSP
+    let response = http_request(port, "GET", Some(&plugin_host), "/assets/app.js", &[]).await?;
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body_text()?, "console.log('ok');");
+    assert!(
+        response
+            .header("content-type")
+            .unwrap_or("")
+            .contains("javascript")
+    );
+    assert!(response.header("content-security-policy").is_some());
+    assert!(response.header("access-control-allow-origin").is_none());
+    let etag = response.header("etag").context("missing etag")?.to_string();
+    let response = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/assets/app.js",
+        &[("If-None-Match", &etag)],
+    )
+    .await?;
+    assert_eq!(response.status, 304);
+    assert!(response.body.is_empty());
+
+    let response = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/assets/data.bin",
+        &[("Range", "bytes=2-5")],
+    )
+    .await?;
+    assert_eq!(response.status, 206);
+    assert_eq!(response.body, b"2345".to_vec());
+    assert_eq!(response.header("content-range"), Some("bytes 2-5/10"));
+
+    // 目录、越界、保留路径全部 404
+    let response = http_request(port, "GET", Some(&plugin_host), "/assets/", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(port, "GET", Some(&plugin_host), "/assets", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(port, "GET", Some(&plugin_host), "/../inject.js", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(port, "GET", Some(&plugin_host), "/%2e%2e/inject.js", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/__cogxapi/secret.txt",
+        &[],
+    )
+    .await?;
+    assert_eq!(response.status, 404);
+
+    // 注入脚本本身
+    let response =
+        http_request(port, "GET", Some(&plugin_host), "/__cogxapi/inject.js", &[]).await?;
+    assert_eq!(response.status, 200);
+    assert!(
+        response
+            .header("content-type")
+            .unwrap_or("")
+            .contains("javascript")
+    );
+    assert!(response.body_text()?.contains("__cogxInjected"));
+
+    // 宿主页面：只注入宿主令牌引导数据，不注入插件脚本
+    let response = http_request(port, "GET", Some(&host_host), "/control.html", &[]).await?;
+    assert_eq!(response.status, 200);
+    let host_html = response.body_text()?;
+    let host_bootstrap = extract_bootstrap(&host_html)?;
+    assert_eq!(host_bootstrap["role"], "host");
+    let host_token = host_bootstrap["token"].as_str().unwrap_or("");
+    assert_eq!(host_token.len(), 32);
+    assert_ne!(host_token, token);
+    assert_eq!(
+        host_bootstrap["ws_url"],
+        format!("ws://cogx.localhost:{port}/__cogxapi/ws")
+    );
+    assert!(!host_html.contains("/__cogxapi/inject.js"));
+    let host_csp = response
+        .header("content-security-policy")
+        .context("missing host csp")?;
+    assert!(host_csp.contains("frame-src http://*.localhost:*"));
+    assert!(host_csp.contains("frame-ancestors 'none'"));
+    assert_eq!(response.header("cache-control"), Some("no-store"));
+    assert_eq!(response.header("referrer-policy"), Some("no-referrer"));
+
+    // 宿主域不允许访问插件注入脚本
+    let response = http_request(port, "GET", Some(&host_host), "/__cogxapi/inject.js", &[]).await?;
+    assert_eq!(response.status, 404);
+    Ok(())
+}
+
+#[tokio::test]
+async fn html_without_head_or_body_still_gets_injected() -> anyhow::Result<()> {
+    let env = TempEnv::create("fragment")?;
+    env.add_plugin("fragment", "<div>hi</div>")?;
+    let server = env.start().await?;
+    let host = format!("fragment.local.w-00.localhost:{}", server.port);
+    let response = http_request(server.port, "GET", Some(&host), "/", &[]).await?;
+    assert_eq!(response.status, 200);
+    let html = response.body_text()?;
+    let bootstrap_index = html.find("cogx-bootstrap").context("bootstrap missing")?;
+    let content_index = html.find("<div>hi</div>").context("content missing")?;
+    assert!(bootstrap_index < content_index);
+    assert!(html.contains("/__cogxapi/inject.js"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn plugin_directory_with_reserved_entry_is_rejected() -> anyhow::Result<()> {
+    let env = TempEnv::create("reserved")?;
+    let bad_dir = env.add_plugin("bad", PLUGIN_INDEX)?;
+    fs::create_dir_all(bad_dir.join("__cogxapi"))?;
+    fs::write(bad_dir.join("__cogxapi").join("secret.txt"), "secret")?;
+    let server = env.start().await?;
+    let host = format!("bad.local.w-00.localhost:{}", server.port);
+    let response = http_request(server.port, "GET", Some(&host), "/", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(
+        server.port,
+        "GET",
+        Some(&host),
+        "/__cogxapi/secret.txt",
+        &[],
+    )
+    .await?;
+    assert_eq!(response.status, 404);
+    Ok(())
+}

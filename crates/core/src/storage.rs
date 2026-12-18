@@ -104,6 +104,26 @@ impl StorageService {
         Ok(used)
     }
 
+    /// 检查插件存储根：返回 false 表示不存在，true 表示有效真实目录，软链或非目录返回错误。
+    fn inspect_plugin_root(&self, plugin_id: &PluginId) -> Result<bool, CogxError> {
+        let root = self.plugin_root(plugin_id);
+        match fs::symlink_metadata(&root) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                    Err(CogxError::invalid_argument(
+                        "plugin storage root is invalid",
+                    ))
+                } else {
+                    Ok(true)
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(CogxError::internal(format!(
+                "failed to inspect plugin storage root: {error}"
+            ))),
+        }
+    }
+
     fn ensure_plugin_root(&self, plugin_id: &PluginId) -> anyhow::Result<PathBuf> {
         let root = self.plugin_root(plugin_id);
         match fs::symlink_metadata(&root) {
@@ -138,25 +158,10 @@ impl StorageService {
     /// 读取文件原始字节；文件不存在返回 `NOT_FOUND`，目标是目录返回 `INVALID_ARGUMENT`。
     pub fn read(&self, plugin_id: &PluginId, path: &str) -> anyhow::Result<Vec<u8>> {
         let validated = validate_relative_path(path)?;
-        let root = self.plugin_root(plugin_id);
-        match fs::symlink_metadata(&root) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                    return Err(
-                        CogxError::invalid_argument("plugin storage root is invalid").into(),
-                    );
-                }
-            }
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Err(CogxError::not_found("storage file not found").into());
-            }
-            Err(error) => {
-                return Err(CogxError::internal(format!(
-                    "failed to inspect plugin storage root: {error}"
-                ))
-                .into());
-            }
+        if !self.inspect_plugin_root(plugin_id)? {
+            return Err(CogxError::not_found("storage file not found").into());
         }
+        let root = self.plugin_root(plugin_id);
         let resolved = resolve_within_root(&root, &validated)?;
         let metadata = match fs::metadata(&resolved) {
             Ok(value) => value,
@@ -240,51 +245,18 @@ impl StorageService {
         plugin_id: &PluginId,
         path: &str,
     ) -> anyhow::Result<(Vec<StorageEntry>, bool)> {
-        let (base_path, root) = if path.is_empty() {
-            (String::new(), self.plugin_root(plugin_id))
+        let base_path = if path.is_empty() {
+            String::new()
         } else {
-            let validated = validate_relative_path(path)?;
-            (validated, self.plugin_root(plugin_id))
+            validate_relative_path(path)?
         };
+        if !self.inspect_plugin_root(plugin_id)? {
+            return Ok((Vec::new(), false));
+        }
+        let root = self.plugin_root(plugin_id);
         let target = if base_path.is_empty() {
-            match fs::symlink_metadata(&root) {
-                Ok(metadata) => {
-                    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                        return Err(
-                            CogxError::invalid_argument("plugin storage root is invalid").into(),
-                        );
-                    }
-                }
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    return Ok((Vec::new(), false));
-                }
-                Err(error) => {
-                    return Err(CogxError::internal(format!(
-                        "failed to inspect plugin storage root: {error}"
-                    ))
-                    .into());
-                }
-            }
             root
         } else {
-            match fs::symlink_metadata(&root) {
-                Ok(metadata) => {
-                    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                        return Err(
-                            CogxError::invalid_argument("plugin storage root is invalid").into(),
-                        );
-                    }
-                }
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    return Ok((Vec::new(), false));
-                }
-                Err(error) => {
-                    return Err(CogxError::internal(format!(
-                        "failed to inspect plugin storage root: {error}"
-                    ))
-                    .into());
-                }
-            }
             let resolved = resolve_within_root(&root, &base_path)?;
             match fs::symlink_metadata(&resolved) {
                 Ok(metadata) => {
@@ -380,25 +352,14 @@ impl StorageService {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let root = self.plugin_root(plugin_id);
-        match fs::symlink_metadata(&root) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                    return Err(
-                        CogxError::invalid_argument("plugin storage root is invalid").into(),
-                    );
-                }
-            }
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-            Err(error) => {
-                return Err(CogxError::internal(format!(
-                    "failed to inspect plugin storage root: {error}"
-                ))
-                .into());
-            }
+        if !self.inspect_plugin_root(plugin_id)? {
+            return Ok(());
         }
-        let resolved = resolve_within_root(&root, &validated)?;
-        let metadata = match fs::symlink_metadata(&resolved) {
+        let root = self.plugin_root(plugin_id);
+        // 先解析真实路径做越界检查；删除不跟随最后一段软链，只移除链接本身。
+        resolve_within_root(&root, &validated)?;
+        let literal = root.join(&validated);
+        let metadata = match fs::symlink_metadata(&literal) {
             Ok(value) => value,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
             Err(error) => {
@@ -408,9 +369,14 @@ impl StorageService {
                 .into());
             }
         };
-        let removed_bytes = if metadata.is_dir() {
-            let total = directory_file_bytes(&resolved)?;
-            fs::remove_dir_all(&resolved).map_err(|error| {
+        let removed_bytes = if metadata.file_type().is_symlink() {
+            fs::remove_file(&literal).map_err(|error| {
+                CogxError::internal(format!("failed to delete storage symlink: {error}"))
+            })?;
+            0
+        } else if metadata.is_dir() {
+            let total = directory_file_bytes(&literal)?;
+            fs::remove_dir_all(&literal).map_err(|error| {
                 CogxError::internal(format!("failed to delete storage directory: {error}"))
             })?;
             total
@@ -420,7 +386,7 @@ impl StorageService {
             } else {
                 0
             };
-            fs::remove_file(&resolved).map_err(|error| {
+            fs::remove_file(&literal).map_err(|error| {
                 CogxError::internal(format!("failed to delete storage file: {error}"))
             })?;
             size

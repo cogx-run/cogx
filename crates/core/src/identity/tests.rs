@@ -1,0 +1,260 @@
+// 本模块单元测试：通过 super 访问父模块私有实现。
+
+use super::RunningInstance;
+use super::Token;
+use super::TokenIdentity;
+use super::TokenTable;
+use crate::contract::InstanceState;
+use crate::contract::PluginId;
+use crate::contract::PluginMode;
+use crate::contract::PluginName;
+use crate::contract::SourceId;
+use crate::contract::WorkspaceId;
+
+fn plugin_identity(
+    workspace_id: WorkspaceId,
+    plugin_name: PluginName,
+    _domain: &str,
+) -> anyhow::Result<TokenIdentity> {
+    Ok(TokenIdentity::plugin(
+        workspace_id,
+        SourceId::local(),
+        plugin_name,
+    ))
+}
+
+fn parse_token(value: &str) -> anyhow::Result<Token> {
+    Token::parse(value)
+}
+
+#[test]
+fn token_generates_32_lowercase_hex_chars() -> anyhow::Result<()> {
+    let token = Token::generate()?;
+    let value = token.as_str();
+    assert_eq!(value.len(), 32);
+    for byte in value.bytes() {
+        assert!(byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    }
+    assert_eq!(Token::parse(value)?, token);
+    Ok(())
+}
+
+#[test]
+fn token_rejects_malformed_values() {
+    assert!(Token::parse("").is_err());
+    assert!(Token::parse("abc").is_err());
+    assert!(Token::parse(&"0".repeat(31)).is_err());
+    assert!(Token::parse(&"0".repeat(33)).is_err());
+    assert!(Token::parse(&"G".repeat(32)).is_err());
+    assert!(Token::parse(&"A".repeat(32)).is_err());
+}
+
+#[test]
+fn token_debug_redacts_secret() -> anyhow::Result<()> {
+    let token = parse_token("0123456789abcdef0123456789abcdef")?;
+    let debug = format!("{token:?}");
+    assert_eq!(debug, "Token(***)");
+    assert!(!debug.contains("0123456789"));
+    Ok(())
+}
+
+#[test]
+fn running_instance_starts_loading_and_becomes_ready() -> anyhow::Result<()> {
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let source = SourceId::local();
+    let plugin_name = PluginName::parse("my-tool")?;
+    let token = parse_token("0123456789abcdef0123456789abcdef")?;
+    let mut instance = RunningInstance::new(
+        workspace_id,
+        source,
+        plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
+        token,
+        1765584000123,
+    );
+
+    assert_eq!(instance.plugin_id, PluginId::parse("local.my-tool")?);
+    assert_eq!(instance.source.as_str(), "local");
+    assert_eq!(instance.plugin_name.as_str(), "my-tool");
+    assert_eq!(instance.state, InstanceState::Loading);
+    assert!(instance.page_connections.is_empty());
+    assert!(!instance.page_ready_recorded);
+
+    instance.mark_ready()?;
+    assert_eq!(instance.state, InstanceState::Ready);
+    // 重复握手保持 ready
+    instance.mark_ready()?;
+    assert_eq!(instance.state, InstanceState::Ready);
+    Ok(())
+}
+
+#[test]
+fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()> {
+    let mut table = TokenTable::new();
+    assert!(table.is_empty());
+
+    let host_token = table.issue(TokenIdentity::host())?;
+    let host_identity = table.lookup(&host_token);
+    assert!(host_identity.is_some());
+    if let Some(identity) = host_identity {
+        assert!(identity.is_host());
+        assert_eq!(identity.workspace_id, None);
+        assert_eq!(identity.plugin_id(), None);
+        assert_eq!(identity.domain(), None);
+    }
+
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("my-tool")?;
+    let identity = plugin_identity(
+        workspace_id.clone(),
+        plugin_name,
+        "my-tool.local.w-00.localhost",
+    )?;
+    let plugin_token = table.issue(identity)?;
+    assert_ne!(plugin_token, host_token);
+    let plugin_identity = table.lookup(&plugin_token);
+    assert!(plugin_identity.is_some());
+    if let Some(identity) = plugin_identity {
+        assert_eq!(
+            identity.domain().as_deref(),
+            Some("my-tool.local.w-00.localhost")
+        );
+        assert_eq!(
+            identity.plugin_id(),
+            Some(PluginId::parse("local.my-tool")?)
+        );
+    }
+    assert_eq!(table.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn token_table_revokes_single_token() -> anyhow::Result<()> {
+    let mut table = TokenTable::new();
+    let host_token = table.issue(TokenIdentity::host())?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("my-tool")?;
+    let identity = plugin_identity(workspace_id, plugin_name, "my-tool.local.w-00.localhost")?;
+    let plugin_token = table.issue(identity)?;
+
+    assert!(table.revoke(&plugin_token));
+    assert!(table.lookup(&plugin_token).is_none());
+    assert!(table.lookup(&host_token).is_some());
+    assert!(!table.revoke(&plugin_token));
+    Ok(())
+}
+
+fn running_instance(
+    workspace_id: WorkspaceId,
+    plugin_name: PluginName,
+    token_text: &str,
+) -> anyhow::Result<RunningInstance> {
+    let token = parse_token(token_text)?;
+    Ok(RunningInstance::new(
+        workspace_id,
+        SourceId::local(),
+        plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
+        token,
+        1765584000123,
+    ))
+}
+
+#[test]
+fn instance_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Result<()> {
+    let mut table = super::InstanceTable::new();
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("pet")?;
+    let instance = running_instance(
+        workspace_id.clone(),
+        plugin_name.clone(),
+        "0123456789abcdef0123456789abcdef",
+    )?;
+    assert_eq!(instance.domain(), "pet.local.w-00.localhost");
+    table.register(instance)?;
+
+    // 同域第二个实例直接拒绝
+    let duplicate = running_instance(
+        workspace_id.clone(),
+        plugin_name,
+        "fedcba9876543210fedcba9876543210",
+    )?;
+    assert!(table.register(duplicate).is_err());
+
+    let first = table.mark_ready("pet.local.w-00.localhost")?;
+    assert!(first.transitioned);
+    assert_eq!(first.started_at, 1765584000123);
+    let second = table.mark_ready("pet.local.w-00.localhost")?;
+    assert!(!second.transitioned);
+    assert_eq!(
+        table
+            .lookup_by_domain("pet.local.w-00.localhost")
+            .map(|item| item.state),
+        Some(InstanceState::Ready)
+    );
+    assert!(table.mark_ready("ghost.local.w-00.localhost").is_err());
+
+    // page_ready 只在启动阶段记一次，多页面导航不重复记录
+    assert!(table.mark_page_ready("pet.local.w-00.localhost")?);
+    assert!(!table.mark_page_ready("pet.local.w-00.localhost")?);
+    assert!(table.mark_page_ready("ghost.local.w-00.localhost").is_err());
+    Ok(())
+}
+
+#[test]
+fn instance_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<()> {
+    use super::InstanceTable;
+    use crate::contract::PageConnectionId;
+
+    let mut table = InstanceTable::new();
+    let workspace_a = WorkspaceId::parse("w-00")?;
+    let workspace_b = WorkspaceId::parse("w-01")?;
+    let pet = running_instance(
+        workspace_a.clone(),
+        PluginName::parse("pet")?,
+        "0123456789abcdef0123456789abcdef",
+    )?;
+    let clock = running_instance(
+        workspace_a.clone(),
+        PluginName::parse("clock")?,
+        "11111111111111111111111111111111",
+    )?;
+    let other = running_instance(
+        workspace_b.clone(),
+        PluginName::parse("pet")?,
+        "22222222222222222222222222222222",
+    )?;
+    table.register(clock)?;
+    table.register(pet)?;
+    table.register(other)?;
+
+    let first = PageConnectionId(1);
+    let second = PageConnectionId(2);
+    assert!(table.add_connection("pet.local.w-00.localhost", first));
+    assert!(table.add_connection("pet.local.w-00.localhost", first));
+    assert!(table.add_connection("pet.local.w-00.localhost", second));
+    let connections = table
+        .lookup_by_domain("pet.local.w-00.localhost")
+        .map(|item| item.page_connections.clone());
+    assert_eq!(connections, Some(vec![first, second]));
+
+    table.detach_connection(first);
+    let connections = table
+        .lookup_by_domain("pet.local.w-00.localhost")
+        .map(|item| item.page_connections.clone());
+    assert_eq!(connections, Some(vec![second]));
+
+    let ids = table.running_plugin_ids(&workspace_a);
+    assert_eq!(
+        ids,
+        vec![
+            PluginId::parse("local.clock")?,
+            PluginId::parse("local.pet")?
+        ]
+    );
+    assert_eq!(table.all().len(), 3);
+    assert_eq!(table.len(), 3);
+    Ok(())
+}
