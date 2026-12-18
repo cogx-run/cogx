@@ -1,6 +1,7 @@
 //! 工作区运行时：持有收藏清单、扫描结果、存储服务、回收站服务与导入互斥锁。
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -20,6 +21,16 @@ use cogx_core::plugin::scan_plugins;
 use cogx_core::quota_mb_to_bytes;
 use cogx_core::storage::StorageService;
 use cogx_core::workspace::COGX_DIR_NAME;
+
+/// 工作区插件目标：收藏条目在前、未收藏的已安装插件在后。
+pub struct PluginTarget {
+    /// 插件标识（含来源前缀）。
+    pub plugin_id: PluginId,
+    /// 收藏清单里的条目；未收藏的挂载/本地插件为空。
+    pub entry: Option<PluginEntry>,
+    /// 扫描到的插件源码信息；本机没有代码时为空。
+    pub scanned: Option<ScannedPlugin>,
+}
 
 /// 一个已打开工作区的运行时状态：收藏清单、扫描目录与各项服务。
 pub struct WorkspaceRuntime {
@@ -107,6 +118,48 @@ impl WorkspaceRuntime {
         };
         *scanned = next;
         Ok(())
+    }
+
+    /// 按固定顺序收集插件目标：收藏条目保持清单顺序，其余已安装插件按插件名排序。
+    ///
+    /// 插件列表与数据管理共用同一份排序/去重规则，避免两处结果漂移。
+    pub fn ordered_targets(&self) -> Vec<PluginTarget> {
+        let entries = self.entries_snapshot();
+        let scanned = self.scanned_snapshot();
+        let mut targets: Vec<PluginTarget> = Vec::new();
+        let mut seen: HashSet<PluginId> = HashSet::new();
+        for entry in entries {
+            let plugin_id = entry.plugin_id();
+            if !seen.insert(plugin_id.clone()) {
+                continue;
+            }
+            let scanned_plugin = scanned.get(&plugin_id).cloned();
+            targets.push(PluginTarget {
+                plugin_id,
+                entry: Some(entry),
+                scanned: scanned_plugin,
+            });
+        }
+        let mut extras: Vec<(PluginId, ScannedPlugin)> = Vec::new();
+        for (plugin_id, plugin) in &scanned {
+            if !seen.contains(plugin_id) {
+                extras.push((plugin_id.clone(), plugin.clone()));
+            }
+        }
+        extras.sort_by(|left, right| {
+            left.1
+                .plugin_name
+                .cmp(&right.1.plugin_name)
+                .then_with(|| left.0.cmp(&right.0))
+        });
+        for (plugin_id, plugin) in extras {
+            targets.push(PluginTarget {
+                plugin_id,
+                entry: None,
+                scanned: Some(plugin),
+            });
+        }
+        targets
     }
 
     /// 判断已收藏插件是否开启了源码变化自动重载。

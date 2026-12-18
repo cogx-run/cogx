@@ -1,7 +1,6 @@
 //! 宿主工作区与插件操作：挂在 ServerState 上的工作区开关、插件管理、宿主推送与超时看护。
 
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
@@ -18,7 +17,6 @@ use cogx_core::contract::SourceId;
 use cogx_core::contract::StartupMode;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::WorkspaceView;
-use cogx_core::plugin::ScannedPlugin;
 use cogx_core::plugin_domain;
 use cogx_core::time::elapsed_ms_since;
 use serde_json::Value;
@@ -300,40 +298,15 @@ impl ServerState {
     pub fn list_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PluginView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         runtime.rescan()?;
-        let entries = runtime.entries_snapshot();
-        let scanned = runtime.scanned_snapshot();
+        let targets = runtime.ordered_targets();
         let instances = self.instance_states_snapshot();
         let mut views: Vec<PluginView> = Vec::new();
-        let mut seen: HashSet<PluginId> = HashSet::new();
-        for entry in &entries {
-            let plugin_id = entry.plugin_id();
-            seen.insert(plugin_id.clone());
+        for target in &targets {
             views.push(build_plugin_view(
                 workspace_id,
-                &plugin_id,
-                Some(entry),
-                scanned.get(&plugin_id),
-                &instances,
-            )?);
-        }
-        let mut extra: Vec<(&PluginId, &ScannedPlugin)> = Vec::new();
-        for (plugin_id, plugin) in &scanned {
-            if !seen.contains(plugin_id) {
-                extra.push((plugin_id, plugin));
-            }
-        }
-        extra.sort_by(|left, right| {
-            left.1
-                .plugin_name
-                .cmp(&right.1.plugin_name)
-                .then_with(|| left.0.cmp(right.0))
-        });
-        for (plugin_id, plugin) in extra {
-            views.push(build_plugin_view(
-                workspace_id,
-                plugin_id,
-                None,
-                Some(plugin),
+                &target.plugin_id,
+                target.entry.as_ref(),
+                target.scanned.as_ref(),
                 &instances,
             )?);
         }

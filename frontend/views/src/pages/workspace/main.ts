@@ -1,4 +1,4 @@
-// 工作区主窗入口：左侧 Dock 栏 + 单 iframe 插件视口 + 空首页。
+// 工作区主窗入口：左侧 Dock 栏 + 单 iframe 插件视口 + 空首页（白天主题）。
 // 蓝图位置：frontend/views/workspace.html → /src/pages/workspace/main.ts
 
 import "../../style/globals.css";
@@ -7,6 +7,7 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
+import { installDevtoolsButton } from "@src/ui/devtools";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 
 // 挂载工作区主窗界面并接入插件状态推送。
@@ -17,31 +18,31 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   let frame: HTMLIFrameElement | null = null;
   let notice: string | null = null;
 
-  root.className = "flex h-screen w-screen overflow-hidden bg-slate-950 text-sm text-slate-100";
+  root.className = "flex h-screen w-screen overflow-hidden bg-slate-50 text-sm text-slate-900";
   clearElement(root);
 
   const dock = createElement(
     "aside",
-    "flex w-20 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-slate-800 bg-slate-900 p-2",
+    "flex w-20 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white p-2",
   );
   const main = createElement("main", "flex min-w-0 flex-1 flex-col");
   const header = createElement(
     "header",
-    "flex h-11 shrink-0 items-center justify-between border-b border-slate-800 px-3",
+    "flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3",
   );
-  const headerTitle = createElement("span", "truncate text-xs font-medium text-slate-300", "CogX");
+  const headerTitle = createElement("span", "truncate text-xs font-medium text-slate-700", "CogX");
   const closeButton = createElement(
     "button",
-    "hidden rounded border border-slate-700 px-2 py-0.5 text-[11px] hover:border-rose-500",
+    "hidden rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-rose-400 hover:text-rose-600",
     "关闭插件",
   );
   header.appendChild(headerTitle);
   header.appendChild(closeButton);
   const noticeBox = createElement(
     "div",
-    "hidden shrink-0 border-b border-amber-800 bg-amber-950/60 px-3 py-1 text-[11px] text-amber-200",
+    "hidden shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1 text-[11px] text-amber-700",
   );
-  const viewport = createElement("div", "relative min-h-0 flex-1 bg-slate-900");
+  const viewport = createElement("div", "relative min-h-0 flex-1 bg-white");
   main.appendChild(header);
   main.appendChild(noticeBox);
   main.appendChild(viewport);
@@ -51,12 +52,12 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   function setNotice(message: string | null): void {
     notice = message;
     if (message === null || message.length === 0) {
-      noticeBox.className = "hidden shrink-0 border-b border-amber-800 px-3 py-1";
+      noticeBox.className = "hidden shrink-0 border-b border-amber-300 px-3 py-1";
       noticeBox.textContent = "";
       return;
     }
     noticeBox.className =
-      "shrink-0 border-b border-amber-800 bg-amber-950/60 px-3 py-1 text-[11px] text-amber-200";
+      "shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1 text-[11px] text-amber-700";
     noticeBox.textContent = notice;
   }
 
@@ -121,11 +122,13 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
       "flex h-full flex-col items-center justify-center gap-3 p-6 text-center",
     );
     empty.setAttribute("data-empty-home", "true");
-    empty.appendChild(createElement("h2", "text-base font-semibold", "还没有打开的插件"));
+    empty.appendChild(
+      createElement("h2", "text-base font-semibold text-slate-800", "还没有打开的插件"),
+    );
     empty.appendChild(
       createElement(
         "p",
-        "max-w-md text-xs text-slate-400",
+        "max-w-md text-xs text-slate-500",
         "在左侧 Dock 栏点击已启用的插件图标即可打开；插件的收藏与启停在 CogX 控制中心管理。",
       ),
     );
@@ -139,8 +142,8 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
       const button = createElement(
         "button",
         active
-          ? "flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-sky-400 bg-slate-800 text-lg"
-          : "flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-lg hover:border-sky-500",
+          ? "flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-sky-400 bg-sky-50 text-lg text-slate-800"
+          : "flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg text-slate-700 hover:border-sky-400",
       );
       button.title = plugin.title;
       button.setAttribute("aria-label", plugin.title);
@@ -186,7 +189,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     } else {
       headerTitle.textContent = current.title;
       closeButton.className =
-        "rounded border border-slate-700 px-2 py-0.5 text-[11px] hover:border-rose-500";
+        "rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-rose-400 hover:text-rose-600";
     }
     renderDock();
     renderEmpty();
@@ -290,6 +293,7 @@ function boot(): void {
     root.textContent = "CogX 工作区初始化失败：缺少宿主引导数据。";
     return;
   }
+  installDevtoolsButton(client.api, `workspace-${workspaceId}`);
   mountWorkspacePage(client, root, workspaceId);
 }
 

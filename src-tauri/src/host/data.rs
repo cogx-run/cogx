@@ -1,9 +1,7 @@
 // 宿主数据管理 API：插件占用与指标报告、残留数据扫描、单类清理与一键清理。
 
 use std::collections::BTreeSet;
-use std::collections::HashSet;
 use std::path::Path;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use cogx_core::DEFAULT_STORAGE_QUOTA_BYTES;
@@ -18,27 +16,14 @@ use cogx_core::quota_mb_to_bytes;
 use cogx_core::scan_plugin_disk_stats;
 use cogx_core::scan_residuals;
 use cogx_core::time::now_unix_ms;
-use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
-use super::parse_params;
+use super::params::parse_workspace_id;
+use super::params::parse_workspace_plugin;
 use crate::metrics::current_process_memory_bytes;
 use crate::state::ServerState;
 use crate::workspace::WorkspaceRuntime;
-
-/// 只携带工作区短 ID 的入参。
-#[derive(Debug, Deserialize)]
-struct WorkspaceParams {
-    workspace_id: String,
-}
-
-/// 携带工作区与插件标识的入参。
-#[derive(Debug, Deserialize)]
-struct WorkspacePluginParams {
-    workspace_id: String,
-    plugin_id: String,
-}
 
 /// 生成工作区数据管理报告：异步扫描磁盘占用、读取启动阶段与内存指标并写入 usage 快照日志。
 pub(super) async fn handle_workspace_data_report(
@@ -206,20 +191,6 @@ pub(super) fn handle_workspace_residual_cleanup_all(
     }))
 }
 
-// 解析只带 workspace_id 的入参。
-fn parse_workspace_id(params: Value, method: &str) -> anyhow::Result<WorkspaceId> {
-    let parsed: WorkspaceParams = parse_params(params, method)?;
-    WorkspaceId::parse(&parsed.workspace_id)
-}
-
-// 解析工作区与插件标识。
-fn parse_workspace_plugin(params: Value, method: &str) -> anyhow::Result<(WorkspaceId, PluginId)> {
-    let parsed: WorkspacePluginParams = parse_params(params, method)?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
-    Ok((workspace_id, plugin_id))
-}
-
 // 在阻塞线程中组装数据管理报告：收藏条目在前，未收藏的已安装插件在后。
 fn build_data_report(
     runtime: &Arc<WorkspaceRuntime>,
@@ -227,45 +198,17 @@ fn build_data_report(
     log_root: &Path,
 ) -> anyhow::Result<WorkspaceDataView> {
     runtime.rescan()?;
-    let entries = runtime.entries_snapshot();
-    let scanned = runtime.scanned_snapshot();
-    let mut targets: Vec<(PluginId, Option<PathBuf>, String)> = Vec::new();
-    let mut seen: HashSet<PluginId> = HashSet::new();
-    for entry in &entries {
-        let plugin_id = entry.plugin_id();
-        if !seen.insert(plugin_id.clone()) {
-            continue;
-        }
-        let scanned_plugin = scanned.get(&plugin_id);
-        let code_dir = scanned_plugin.map(|item| item.directory.clone());
-        let title = match scanned_plugin {
-            Some(item) => title_or_name(&item.meta.title, &plugin_id),
-            None => plugin_id.plugin_name()?.as_str().to_string(),
-        };
-        targets.push((plugin_id, code_dir, title));
-    }
-    let mut extras: Vec<PluginId> = Vec::new();
-    for plugin_id in scanned.keys() {
-        if !seen.contains(plugin_id) {
-            extras.push(plugin_id.clone());
-        }
-    }
-    extras.sort();
-    for plugin_id in extras {
-        let Some(scanned_plugin) = scanned.get(&plugin_id) else {
-            continue;
-        };
-        targets.push((
-            plugin_id.clone(),
-            Some(scanned_plugin.directory.clone()),
-            title_or_name(&scanned_plugin.meta.title, &plugin_id),
-        ));
-    }
-
+    let targets = runtime.ordered_targets();
     let mut plugins: Vec<PluginDataView> = Vec::new();
     let mut total_code_bytes: u64 = 0;
     let mut total_data_bytes: u64 = 0;
-    for (plugin_id, code_dir, title) in targets {
+    for target in targets {
+        let plugin_id = target.plugin_id;
+        let code_dir = target.scanned.as_ref().map(|item| item.directory.clone());
+        let title = match &target.scanned {
+            Some(item) => title_or_name(&item.meta.title, &plugin_id),
+            None => plugin_id.plugin_name()?.as_str().to_string(),
+        };
         let stats = scan_plugin_disk_stats(&runtime.root, &plugin_id, code_dir.as_deref())?;
         let quota_mb = runtime.permissions.record(&plugin_id).quota_mb;
         let startup_phases = latest_startup_phases(log_root, workspace_id, &plugin_id)?;

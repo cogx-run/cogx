@@ -467,6 +467,7 @@ describe("createHostApi", () => {
     await api.notifyClick("n-1");
     await api.notifyDismiss("n-2");
     expect(await api.confirmRespond("n-3", true)).toBe(true);
+    await api.openDevtools("control");
 
     expect(calls).toEqual([
       {
@@ -522,6 +523,7 @@ describe("createHostApi", () => {
       { method: "notify.click", params: { notification_id: "n-1" } },
       { method: "notify.dismiss", params: { notification_id: "n-2" } },
       { method: "confirm.respond", params: { request_id: "n-3", confirmed: true } },
+      { method: "internal.open_devtools", params: { window_label: "control" } },
     ]);
   });
 });

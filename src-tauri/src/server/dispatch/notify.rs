@@ -7,13 +7,13 @@ use cogx_core::RateDecision;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::rate_limit::CONFIRM_RULE;
+use cogx_core::rate_limit::NOTIFY_RULE;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 use tokio::sync::oneshot;
 
-use crate::notify::CONFIRM_RULE;
-use crate::notify::NOTIFY_RULE;
 use crate::notify::NotificationRecord;
 use crate::notify::PendingConfirm;
 use crate::state::ServerState;

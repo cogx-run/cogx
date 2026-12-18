@@ -1,26 +1,9 @@
 //! 通知卡窗与确认浮窗的共享模型：限流规则、待点击通知与挂起确认请求。
 
-use cogx_core::RateRule;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use serde_json::Value;
 use tokio::sync::oneshot;
-
-/// 通知限流规则：2 秒内合并为一次，一分钟最多 15 次。
-pub const NOTIFY_RULE: RateRule = RateRule {
-    window_ms: 60_000,
-    min_interval_ms: 2_000,
-    merge_within_interval: true,
-    max_per_window: 15,
-};
-
-/// 确认限流规则：500 毫秒内拒绝，一分钟最多 30 次。
-pub const CONFIRM_RULE: RateRule = RateRule {
-    window_ms: 60_000,
-    min_interval_ms: 500,
-    merge_within_interval: false,
-    max_per_window: 30,
-};
 
 /// 一条已发出但尚未被点击/自动消失的通知记录。
 #[derive(Debug, Clone)]

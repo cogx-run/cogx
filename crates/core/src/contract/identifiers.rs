@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::error::CogxError;
+use crate::validation::is_lower_hex_32;
 
 const BASE36_ALPHABET: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
@@ -183,20 +184,7 @@ impl SourceId {
     }
 }
 
-// 校验 32 位小写十六进制字符串，用于挂载源哈希后缀。
-fn is_lower_hex_32(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 32 {
-        return false;
-    }
-    for byte in bytes {
-        let valid = byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
-        if !valid {
-            return false;
-        }
-    }
-    true
-}
+// 共享十六进制校验来自 core validation 模块，避免多处规则漂移。
 
 impl fmt::Display for SourceId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

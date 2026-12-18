@@ -3,6 +3,7 @@
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
 import { createElement } from "@src/ui/dom";
+import { installDevtoolsButton } from "@src/ui/devtools";
 
 // 挂载确认浮窗并处理确认/取消应答。
 export function mountConfirmDialog(root: HTMLElement): void {
@@ -18,6 +19,7 @@ export function mountConfirmDialog(root: HTMLElement): void {
     return;
   }
   const hostClient = client;
+  installDevtoolsButton(hostClient.api, params.get("window_label") ?? "dialog");
   const title = params.get("title") ?? "";
   const message = params.get("message") ?? "";
   const confirmText = params.get("confirm_text") || "确定";
@@ -29,11 +31,11 @@ export function mountConfirmDialog(root: HTMLElement): void {
       .join(" · ");
 
   root.className =
-    "flex h-screen w-screen flex-col justify-between gap-3 bg-slate-950 p-4 text-slate-100";
+    "flex h-screen w-screen flex-col justify-between gap-3 bg-white p-4 text-slate-900";
   const content = createElement("div", "flex min-h-0 flex-1 flex-col gap-2");
-  content.appendChild(createElement("h1", "text-sm font-semibold", title));
+  content.appendChild(createElement("h1", "text-sm font-semibold text-slate-900", title));
   content.appendChild(
-    createElement("p", "whitespace-pre-wrap break-words text-xs text-slate-300", message),
+    createElement("p", "whitespace-pre-wrap break-words text-xs text-slate-600", message),
   );
   root.appendChild(content);
 
@@ -41,12 +43,12 @@ export function mountConfirmDialog(root: HTMLElement): void {
   const buttons = createElement("div", "flex items-center gap-2");
   const cancelButton = createElement(
     "button",
-    "rounded border border-slate-700 px-3 py-1 text-xs hover:border-slate-500",
+    "rounded border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-slate-400",
     cancelText,
   );
   const confirmButton = createElement(
     "button",
-    "rounded bg-sky-600 px-3 py-1 text-xs font-medium hover:bg-sky-500",
+    "rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500",
     confirmText,
   );
   cancelButton.type = "button";
@@ -62,7 +64,7 @@ export function mountConfirmDialog(root: HTMLElement): void {
   footer.appendChild(sourceLabel);
   root.appendChild(footer);
 
-  const errorBox = createElement("p", "hidden text-[11px] text-rose-300");
+  const errorBox = createElement("p", "hidden text-[11px] text-rose-600");
   root.appendChild(errorBox);
 
   let resolved = false;
@@ -76,7 +78,7 @@ export function mountConfirmDialog(root: HTMLElement): void {
     try {
       await hostClient.api.confirmRespond(requestId, confirmed);
     } catch (error) {
-      errorBox.className = "text-[11px] text-rose-300";
+      errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);
       resolved = false;
       cancelButton.disabled = false;

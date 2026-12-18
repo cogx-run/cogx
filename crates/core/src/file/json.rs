@@ -23,6 +23,35 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> anyhow::Result
     write_atomic(path, &bytes)
 }
 
+/// 从磁盘加载 JSON 文件：缺失返回默认值且无警告；读取或解析失败回退默认值并返回警告。
+///
+/// 统一“缺失或损坏按默认值处理并记日志”的回退口径，供设置等对象/值文件复用。
+pub fn load_json_or_default<T>(path: &Path, label: &str) -> (T, Option<String>)
+where
+    T: DeserializeOwned + Default,
+{
+    let raw = match fs::read_to_string(path) {
+        Ok(value) => value,
+        Err(error) if error.kind() == ErrorKind::NotFound => return (T::default(), None),
+        Err(error) => {
+            return (
+                T::default(),
+                Some(format!(
+                    "failed to read {label} {}: {error}",
+                    path.display()
+                )),
+            );
+        }
+    };
+    match serde_json::from_str::<T>(&raw) {
+        Ok(value) => (value, None),
+        Err(error) => (
+            T::default(),
+            Some(format!("{label} is corrupted {}: {error}", path.display())),
+        ),
+    }
+}
+
 /// 从磁盘加载 JSON 数组文件：缺失返回空列表，损坏回退空列表，单条无效只丢该条。
 ///
 /// 返回值第二项是给上层记日志的警告文本；`label` 用于拼出与各业务一致的诊断描述。

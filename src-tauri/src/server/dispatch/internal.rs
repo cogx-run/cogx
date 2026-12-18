@@ -13,6 +13,7 @@ use serde_json::Value;
 use serde_json::json;
 
 use crate::state::ServerState;
+use crate::window::WindowRequest;
 
 /// `internal.ready` 入参：是否顶层页面与当前是否可见。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -54,6 +55,26 @@ pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow
             window_label: instance.window_label.clone(),
         });
     }
+    Ok(json!({ "ok": true }))
+}
+
+/// `internal.open_devtools`：打开承载当前插件实例的 Webview 开发人员工具。
+///
+/// Dock 形态打开工作区主窗工具（iframe 在其中），Solo 形态打开对应小窗工具。
+pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
+    let instance = {
+        let instances = match state.instances.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        instances.lookup_by_domain(domain).cloned()
+    };
+    let Some(instance) = instance else {
+        return Err(CogxError::not_found("plugin instance not found").into());
+    };
+    state.request_window(WindowRequest::OpenDevTools {
+        window_label: instance.window_label.clone(),
+    });
     Ok(json!({ "ok": true }))
 }
 

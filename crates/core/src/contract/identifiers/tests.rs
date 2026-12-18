@@ -128,7 +128,9 @@ fn source_id_accepts_local_and_mount() -> anyhow::Result<()> {
 fn mount_source_label_fits_dns_limits() -> anyhow::Result<()> {
     let mount_text = "mount-0123456789abcdef0123456789abcdef";
     assert_eq!(SourceId::MOUNT_LEN, 38);
-    assert!(SourceId::MOUNT_LEN <= 63);
+    const {
+        assert!(SourceId::MOUNT_LEN <= 63);
+    }
     assert!(is_valid_label(mount_text));
     let source = SourceId::parse(mount_text)?;
     assert!(source.is_mount());

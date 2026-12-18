@@ -2,6 +2,7 @@
 
 import { createHostClient } from "@src/api/client";
 import { createElement } from "@src/ui/dom";
+import { installDevtoolsButton } from "@src/ui/devtools";
 
 /// 通知卡自动消失时间（毫秒）。
 const AUTO_DISMISS_MS = 6000;
@@ -19,6 +20,7 @@ export function mountNotifyCard(root: HTMLElement): void {
     root.textContent = "通知初始化失败：缺少宿主引导数据。";
     return;
   }
+  installDevtoolsButton(client.api, params.get("window_label") ?? "dialog");
   const title = params.get("title") ?? "";
   const body = params.get("body") ?? "";
   const sourceText =
@@ -28,10 +30,10 @@ export function mountNotifyCard(root: HTMLElement): void {
       .join(" · ");
 
   root.className =
-    "flex h-screen w-screen cursor-pointer flex-col justify-between bg-slate-900 p-3 text-slate-100";
+    "flex h-screen w-screen cursor-pointer flex-col justify-between bg-white p-3 text-slate-900";
   const top = createElement("div", "flex flex-col gap-1");
-  top.appendChild(createElement("p", "truncate text-sm font-semibold", title));
-  top.appendChild(createElement("p", "line-clamp-2 text-xs text-slate-300", body));
+  top.appendChild(createElement("p", "truncate text-sm font-semibold text-slate-900", title));
+  top.appendChild(createElement("p", "line-clamp-2 text-xs text-slate-600", body));
   root.appendChild(top);
   root.appendChild(createElement("p", "truncate text-[10px] text-slate-500", `来自 ${sourceText}`));
 

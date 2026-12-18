@@ -5,19 +5,14 @@ use std::sync::Arc;
 use cogx_core::TRASH_WARN_BYTES;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::time::now_unix_ms;
+
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
+use super::params::parse_workspace_id;
 use super::parse_params;
 use crate::state::ServerState;
-
-/// 只携带工作区短 ID 的入参（list / empty 共用）。
-#[derive(Debug, Deserialize)]
-struct WorkspaceParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-}
 
 /// `trash.soft_delete` 入参：工作区内待删除的相对路径。
 #[derive(Debug, Deserialize)]
@@ -86,12 +81,6 @@ pub(super) fn handle_trash_empty(state: &Arc<ServerState>, params: Value) -> any
     let runtime = state.workspace_runtime(&workspace_id)?;
     let removed = runtime.trash.empty()?;
     Ok(json!({ "removed": removed }))
-}
-
-// 解析只带 workspace_id 的入参并校验短 ID 格式。
-fn parse_workspace_id(params: Value, method: &str) -> anyhow::Result<WorkspaceId> {
-    let parsed: WorkspaceParams = parse_params(params, method)?;
-    WorkspaceId::parse(&parsed.workspace_id)
 }
 
 // 解析工作区与回收站条目名。

@@ -16,11 +16,13 @@ mod cache;
 mod data;
 mod logs;
 mod notify;
+mod params;
 mod permission;
 mod plugin;
 mod settings;
 mod source;
 mod trash;
+mod window;
 mod workspace;
 
 /// 分发一条宿主请求；未知方法返回 NOT_SUPPORTED。
@@ -61,6 +63,7 @@ pub(crate) async fn dispatch_host(
         "notify.click" => notify::handle_notify_click(state, params),
         "notify.dismiss" => notify::handle_notify_dismiss(state, params),
         "confirm.respond" => notify::handle_confirm_respond(state, params),
+        "internal.open_devtools" => window::handle_internal_open_devtools(state, params),
         "plugin.list" => plugin::handle_plugin_list(state, params),
         "plugin.set_favorite" => plugin::handle_plugin_set_favorite(state, params),
         "plugin.set_enabled" => plugin::handle_plugin_set_enabled(state, params),

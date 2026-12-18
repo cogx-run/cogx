@@ -1,30 +1,21 @@
 // 限流器（合并、拒绝、窗口计数与实例清理）的单元测试。
 
+use super::CONFIRM_RULE;
+use super::NOTIFY_RULE;
 use super::RateDecision;
 use super::RateKey;
 use super::RateLimiter;
-use super::RateRule;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 
-// 通知规则：2 秒内合并，一分钟最多 15 次。
-fn notify_rule() -> RateRule {
-    RateRule {
-        window_ms: 60_000,
-        min_interval_ms: 2_000,
-        merge_within_interval: true,
-        max_per_window: 15,
-    }
+// 使用 core 统一规则常量，测试即校验线上规则本身。
+fn notify_rule() -> super::RateRule {
+    NOTIFY_RULE
 }
 
-// 确认规则：500 毫秒内拒绝，一分钟最多 30 次。
-fn confirm_rule() -> RateRule {
-    RateRule {
-        window_ms: 60_000,
-        min_interval_ms: 500,
-        merge_within_interval: false,
-        max_per_window: 30,
-    }
+// 使用 core 统一规则常量，测试即校验线上规则本身。
+fn confirm_rule() -> super::RateRule {
+    CONFIRM_RULE
 }
 
 // 构造测试限流键。

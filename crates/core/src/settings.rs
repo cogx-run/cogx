@@ -3,7 +3,6 @@
 //! 缺失或损坏统一按默认设置处理并记录警告；写入先落盘成功再替换内存。
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -11,6 +10,7 @@ use std::sync::Mutex;
 use crate::contract::GlobalSettings;
 use crate::contract::StartupMode;
 use crate::error::CogxError;
+use crate::file::load_json_or_default;
 use crate::file::write_json_atomic;
 
 /// 全局设置存储：把设置文件路径与内存镜像收在一处。
@@ -27,27 +27,8 @@ pub struct GlobalSettingsStore {
 impl GlobalSettingsStore {
     /// 从磁盘加载全局设置；文件缺失按默认值处理，损坏时回退默认并记录警告。
     pub fn load(path: PathBuf) -> Self {
-        let mut load_warning: Option<String> = None;
-        let settings = match fs::read_to_string(&path) {
-            Ok(raw) => match serde_json::from_str::<GlobalSettings>(&raw) {
-                Ok(value) => value,
-                Err(error) => {
-                    load_warning = Some(format!(
-                        "global settings is corrupted {}: {error}",
-                        path.display()
-                    ));
-                    GlobalSettings::default()
-                }
-            },
-            Err(error) if error.kind() == ErrorKind::NotFound => GlobalSettings::default(),
-            Err(error) => {
-                load_warning = Some(format!(
-                    "failed to read global settings {}: {error}",
-                    path.display()
-                ));
-                GlobalSettings::default()
-            }
-        };
+        let (settings, load_warning) =
+            load_json_or_default::<GlobalSettings>(&path, "global settings");
         Self {
             path,
             settings: Mutex::new(settings),

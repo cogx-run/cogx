@@ -20,6 +20,7 @@ use self::events::handle_events_emit;
 use self::events::handle_events_off;
 use self::events::handle_events_on;
 use self::fetch::handle_fetch;
+use self::internal::handle_open_devtools;
 use self::internal::handle_page_ready;
 use self::internal::handle_page_state;
 use self::internal::handle_pong;
@@ -426,6 +427,7 @@ async fn dispatch_plugin(
         "internal.start_dragging" => {
             Ok(DispatchOutput::json(handle_start_dragging(state, &domain)?))
         }
+        "internal.open_devtools" => Ok(DispatchOutput::json(handle_open_devtools(state, &domain)?)),
         "events.on" => Ok(DispatchOutput::json(handle_events_on(
             state,
             connection_id,

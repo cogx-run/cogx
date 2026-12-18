@@ -9,38 +9,10 @@ use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
 use crate::error::CogxError;
 use crate::file::load_json_array_file;
+use crate::file::normalize_path_key;
+use crate::file::path_to_text;
 use crate::file::write_json_atomic;
 use crate::time::now_unix_ms;
-
-/// 路径比较键：去掉尾部斜杠，Windows 与 macOS 按大小写不敏感归一化。
-fn normalize_path_key(value: &str) -> String {
-    let trimmed = value.trim_end_matches(['/', '\\']);
-    let base = if trimmed.is_empty() { value } else { trimmed };
-    if cfg!(any(target_os = "windows", target_os = "macos")) {
-        return base.replace('\\', "/").to_lowercase();
-    }
-    base.to_string()
-}
-
-/// 把规范路径转成落盘字符串；Windows 盘符路径剥离 `\\?\` 扩展前缀便于展示。
-fn path_to_text(path: &Path) -> anyhow::Result<String> {
-    let text = match path.to_str() {
-        Some(value) => value,
-        None => {
-            return Err(CogxError::invalid_argument("workspace path must be valid UTF-8").into());
-        }
-    };
-    #[cfg(windows)]
-    {
-        if let Some(stripped) = text.strip_prefix(r"\\?\") {
-            // 仅剥离本机盘符的扩展前缀，UNC 路径保持原样。
-            if stripped.as_bytes().get(1) == Some(&b':') {
-                return Ok(stripped.to_string());
-            }
-        }
-    }
-    Ok(text.to_string())
-}
 
 /// 重新打开工作区后的结果。
 #[derive(Debug, Clone, PartialEq, Eq)]

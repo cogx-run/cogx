@@ -38,20 +38,10 @@ impl Token {
 
     /// 解析 32 位小写十六进制令牌文本；长度或字符不合规一律参数错误。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
-        let bytes = value.as_bytes();
-        if bytes.len() != TOKEN_HEX_LEN {
+        if !crate::validation::is_lower_hex_32(value) {
             return Err(
                 CogxError::invalid_argument("token must be 32 lowercase hex characters").into(),
             );
-        }
-        for byte in bytes {
-            let valid = byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
-            if !valid {
-                return Err(CogxError::invalid_argument(
-                    "token must be 32 lowercase hex characters",
-                )
-                .into());
-            }
         }
         Ok(Self(value.to_string()))
     }

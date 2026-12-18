@@ -17,6 +17,8 @@ use crate::contract::MountPluginView;
 use crate::contract::MountSourceView;
 use crate::contract::SourceId;
 use crate::error::CogxError;
+use crate::file::normalize_path_key;
+use crate::file::path_to_text;
 use crate::file::write_json_atomic;
 use crate::plugin::scan_plugins;
 
@@ -325,7 +327,7 @@ pub fn mount_source_id_for(directory: &Path) -> anyhow::Result<SourceId> {
     mount_source_id_for_path_text(&path_text)
 }
 
-// 校验挂载目录存在且为真实目录（不接受符号链接根）。
+// 校验挂载目录存在且为目录；输入符号链接会解析成真实目录后再登记。
 fn validate_mount_directory(directory: &Path) -> anyhow::Result<PathBuf> {
     if directory.as_os_str().is_empty() {
         return Err(CogxError::invalid_argument("mount directory must not be empty").into());
@@ -361,23 +363,11 @@ fn validate_mount_directory(directory: &Path) -> anyhow::Result<PathBuf> {
     Ok(canonical)
 }
 
-// 由规范化路径文本计算来源标识；对路径做去尾斜杠、分隔符与平台大小写归一化。
+// 由规范化路径文本计算来源标识；复用统一路径归一化规则后做 128 位 FNV-1a 哈希。
 fn mount_source_id_for_path_text(path_text: &str) -> anyhow::Result<SourceId> {
-    let normalized = normalize_path_for_hash(path_text);
+    let normalized = normalize_path_key(path_text).replace('\\', "/");
     let hash = fnv1a_128(normalized.as_bytes());
     SourceId::parse(&format!("mount-{hash:032x}"))
-}
-
-// 路径哈希输入归一化：统一分隔符、去尾斜杠，macOS/Windows 按大小写不敏感归一。
-fn normalize_path_for_hash(path_text: &str) -> String {
-    let mut unified = path_text.replace('\\', "/");
-    while unified.len() > 1 && unified.ends_with('/') {
-        unified.pop();
-    }
-    if cfg!(any(target_os = "windows", target_os = "macos")) {
-        return unified.to_lowercase();
-    }
-    unified
 }
 
 // 128 位 FNV-1a 哈希，跨平台确定且无需外部依赖。
@@ -388,25 +378,6 @@ fn fnv1a_128(bytes: &[u8]) -> u128 {
         hash = hash.wrapping_mul(FNV_PRIME_128);
     }
     hash
-}
-
-// 把规范路径转成落盘字符串；Windows 盘符路径剥离 `\\?\` 扩展前缀。
-fn path_to_text(path: &Path) -> anyhow::Result<String> {
-    let text = match path.to_str() {
-        Some(value) => value,
-        None => {
-            return Err(CogxError::invalid_argument("mount path must be valid UTF-8").into());
-        }
-    };
-    #[cfg(windows)]
-    {
-        if let Some(stripped) = text.strip_prefix(r"\\?\")
-            && stripped.as_bytes().get(1) == Some(&b':')
-        {
-            return Ok(stripped.to_string());
-        }
-    }
-    Ok(text.to_string())
 }
 
 // 校验来源标识必须是挂载源。

@@ -305,7 +305,16 @@ pub async fn http_request_with_body(
     stream.write_all(request.as_bytes()).await?;
     stream.write_all(body).await?;
     let mut buffer: Vec<u8> = Vec::new();
-    stream.read_to_end(&mut buffer).await?;
+    loop {
+        let mut chunk = [0u8; 4096];
+        match stream.read(&mut chunk).await {
+            Ok(0) => break,
+            Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+            // 服务端提前拒绝未读完的请求体时可能发送 RST，按连接结束处理已收到的响应。
+            Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => break,
+            Err(error) => return Err(error.into()),
+        }
+    }
     parse_response(&buffer)
 }
 

@@ -55,9 +55,9 @@ interface DirectoryInputElement extends HTMLInputElement {
 
 const MAX_CONCURRENT_UPLOADS = 2;
 const DROP_ZONE_BASE =
-  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-slate-700 bg-slate-950/40 px-3 py-4 text-center text-[11px] text-slate-400";
+  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-center text-[11px] text-slate-500";
 const DROP_ZONE_ACTIVE =
-  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-sky-500 bg-sky-950/30 px-3 py-4 text-center text-[11px] text-sky-200";
+  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-sky-400 bg-sky-50 px-3 py-4 text-center text-[11px] text-sky-700";
 
 // 创建源码导入面板并返回挂载元素与推送处理入口。
 export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): ImportPanel {
@@ -70,14 +70,14 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
 
   const section = createElement(
     "section",
-    "flex flex-col gap-3 rounded border border-slate-800 bg-slate-900/40 p-3",
+    "flex flex-col gap-3 rounded border border-slate-200 bg-slate-50/70 p-3",
   );
   const headerRow = createElement("div", "flex items-center justify-between gap-2");
-  const title = createElement("h2", "text-xs font-medium text-slate-400", "源码导入");
+  const title = createElement("h2", "text-xs font-medium text-slate-600", "源码导入");
   const hint = createElement("span", "text-[11px] text-slate-500");
   const importButton = createElement(
     "button",
-    "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500",
+    "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400",
     "导入插件",
   );
   importButton.type = "button";
@@ -96,19 +96,19 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   const controlsRow = createElement("div", "flex flex-wrap items-center gap-2");
   const zipButton = createElement(
     "button",
-    "rounded border border-slate-700 px-2 py-1 text-[11px] hover:border-sky-500",
+    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
     "选择压缩包",
   );
   zipButton.type = "button";
   const htmlButton = createElement(
     "button",
-    "rounded border border-slate-700 px-2 py-1 text-[11px] hover:border-sky-500",
+    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
     "选择 HTML",
   );
   htmlButton.type = "button";
   const folderButton = createElement(
     "button",
-    "rounded border border-slate-700 px-2 py-1 text-[11px] hover:border-sky-500",
+    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
     "选择文件夹",
   );
   folderButton.type = "button";
@@ -140,12 +140,12 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   const clipboardTop = createElement("div", "flex items-center gap-2");
   const clipboardName = createElement(
     "input",
-    "w-48 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px]",
+    "w-48 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
   );
   clipboardName.placeholder = "插件名（可选）";
   const clipboardButton = createElement(
     "button",
-    "rounded border border-slate-700 px-2 py-1 text-[11px] hover:border-sky-500",
+    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
     "导入剪贴板 HTML",
   );
   clipboardButton.type = "button";
@@ -153,7 +153,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   clipboardTop.appendChild(clipboardButton);
   const clipboardInput = createElement(
     "textarea",
-    "h-16 w-full resize-y rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-[11px]",
+    "h-16 w-full resize-y rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
   );
   clipboardInput.placeholder = "粘贴一段 HTML 源码，快速试个想法";
   clipboardRow.appendChild(clipboardTop);
@@ -172,7 +172,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       return;
     }
     noticeBox.className =
-      "rounded border border-amber-700 bg-amber-950/60 px-2 py-1 text-[11px] text-amber-200";
+      "rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-700";
     noticeBox.textContent = message;
   }
 
@@ -514,7 +514,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     if (!active) {
       return;
     }
-    const track = createElement("div", "mt-1 h-1.5 w-full overflow-hidden rounded bg-slate-800");
+    const track = createElement("div", "mt-1 h-1.5 w-full overflow-hidden rounded bg-slate-200");
     const fill = createElement("div", "h-full bg-sky-500 transition-all");
     if (item.progress !== null) {
       fill.style.width = `${item.progress}%`;
@@ -531,7 +531,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
         container.appendChild(
           createElement(
             "p",
-            "text-[11px] text-amber-300",
+            "text-[11px] text-amber-600",
             "未检测到可用插件：缺少 index.html 或目录包含保留项",
           ),
         );
@@ -542,7 +542,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
         names.push(`${candidate.original_name} → ${candidate.plugin_name}`);
       }
       container.appendChild(
-        createElement("p", "text-[11px] text-slate-400", `将导入：${names.join("、")}`),
+        createElement("p", "text-[11px] text-slate-600", `将导入：${names.join("、")}`),
       );
       return;
     }
@@ -552,22 +552,22 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
         names.push(`${result.original_name} → ${result.plugin_name}`);
       }
       const text = names.length > 0 ? `已导入：${names.join("、")}` : "导入完成";
-      container.appendChild(createElement("p", "text-[11px] text-emerald-300", text));
+      container.appendChild(createElement("p", "text-[11px] text-emerald-600", text));
       return;
     }
     if (item.stage === "failed") {
-      container.appendChild(createElement("p", "text-[11px] text-rose-300", item.error));
+      container.appendChild(createElement("p", "text-[11px] text-rose-600", item.error));
     }
   }
 
   function stageTone(item: UploadItem): string {
     if (item.stage === "done") {
-      return "text-emerald-300";
+      return "text-emerald-600";
     }
     if (item.stage === "failed") {
-      return "text-rose-300";
+      return "text-rose-600";
     }
-    return "text-slate-400";
+    return "text-slate-500";
   }
 
   function renderItems(): void {
@@ -578,11 +578,11 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     for (const item of items) {
       const card = createElement(
         "div",
-        "flex flex-col gap-0.5 rounded border border-slate-800 bg-slate-950/60 px-2 py-1.5",
+        "flex flex-col gap-0.5 rounded border border-slate-200 bg-slate-50 px-2 py-1.5",
       );
       const row = createElement("div", "flex items-center justify-between gap-2");
       row.appendChild(
-        createElement("span", "truncate text-[11px] font-medium text-slate-200", item.displayName),
+        createElement("span", "truncate text-[11px] font-medium text-slate-800", item.displayName),
       );
       const tone = stageTone(item);
       row.appendChild(createElement("span", `shrink-0 text-[10px] ${tone}`, stageText(item)));

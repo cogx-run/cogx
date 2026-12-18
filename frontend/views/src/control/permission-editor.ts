@@ -51,11 +51,11 @@ export function createPermissionEditor(
 ): HTMLElement {
   const details = createElement(
     "details",
-    "mt-1 rounded border border-slate-800 bg-slate-950/40 px-2 py-1",
+    "mt-1 rounded border border-slate-200 bg-slate-50 px-2 py-1",
   );
   const summary = createElement(
     "summary",
-    "cursor-pointer select-none text-[11px] text-slate-300",
+    "cursor-pointer select-none text-[11px] text-slate-700",
     "权限与配额",
   );
   details.appendChild(summary);
@@ -111,7 +111,7 @@ export function createPermissionEditor(
 
   function renderNetworkSection(): HTMLElement {
     const section = createElement("div", "flex flex-col gap-1");
-    section.appendChild(createElement("p", "font-medium text-slate-300", "网络访问"));
+    section.appendChild(createElement("p", "font-medium text-slate-700", "网络访问"));
     const declared = state.declared?.network ?? [];
     if (declared.length === 0) {
       section.appendChild(createElement("p", "text-slate-500", "未声明网络权限"));
@@ -131,7 +131,7 @@ export function createPermissionEditor(
         });
       });
       const textBox = createElement("span", "flex flex-col");
-      textBox.appendChild(createElement("span", "text-slate-200", item.host));
+      textBox.appendChild(createElement("span", "text-slate-800", item.host));
       if (item.reason !== null && item.reason !== undefined && item.reason.length > 0) {
         textBox.appendChild(createElement("span", "text-[10px] text-slate-500", item.reason));
       }
@@ -145,11 +145,11 @@ export function createPermissionEditor(
   function renderGrantRow(access: "read" | "write", directory: string): HTMLElement {
     const row = createElement("div", "flex items-center justify-between gap-1");
     row.appendChild(
-      createElement("span", "truncate text-slate-300", `${access} · ${displayName(directory)}`),
+      createElement("span", "truncate text-slate-700", `${access} · ${displayName(directory)}`),
     );
     const remove = createElement(
       "button",
-      "shrink-0 rounded border border-rose-700 px-1.5 py-0.5 text-[10px] text-rose-200 hover:bg-rose-950",
+      "shrink-0 rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-600 hover:bg-rose-50",
       "移除",
     );
     remove.addEventListener("click", () => {
@@ -170,7 +170,7 @@ export function createPermissionEditor(
 
   function renderWorkspaceSection(): HTMLElement {
     const section = createElement("div", "flex flex-col gap-1");
-    section.appendChild(createElement("p", "font-medium text-slate-300", "工作区文件"));
+    section.appendChild(createElement("p", "font-medium text-slate-700", "工作区文件"));
     const declared = state.declared?.workspace ?? [];
     if (declared.length === 0) {
       section.appendChild(createElement("p", "text-slate-500", "未声明工作区权限"));
@@ -191,13 +191,13 @@ export function createPermissionEditor(
     const readGrants = state.record.workspace.read;
     const writeGrants = state.record.workspace.write;
     if (readGrants.length > 0) {
-      section.appendChild(createElement("p", "text-slate-400", "已授权 read 目录"));
+      section.appendChild(createElement("p", "text-slate-500", "已授权 read 目录"));
       for (const directory of readGrants) {
         section.appendChild(renderGrantRow("read", directory));
       }
     }
     if (writeGrants.length > 0) {
-      section.appendChild(createElement("p", "text-slate-400", "已授权 write 目录"));
+      section.appendChild(createElement("p", "text-slate-500", "已授权 write 目录"));
       for (const directory of writeGrants) {
         section.appendChild(renderGrantRow("write", directory));
       }
@@ -206,17 +206,17 @@ export function createPermissionEditor(
     // 目录浏览器：逐级进入，再把当前目录加入 read/write 授权。
     const browser = createElement(
       "div",
-      "mt-1 flex flex-col gap-1 rounded border border-slate-800 bg-slate-950/60 p-1.5",
+      "mt-1 flex flex-col gap-1 rounded border border-slate-200 bg-white p-1.5",
     );
     const browserTop = createElement("div", "flex items-center justify-between gap-1");
     browserTop.appendChild(
-      createElement("span", "truncate text-slate-300", `浏览：${displayName(state.browsePath)}`),
+      createElement("span", "truncate text-slate-700", `浏览：${displayName(state.browsePath)}`),
     );
     const navBox = createElement("div", "flex shrink-0 gap-1");
     if (state.browsePath.length > 0) {
       const up = createElement(
         "button",
-        "rounded border border-slate-700 px-1.5 py-0.5 text-[10px] hover:border-sky-500",
+        "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-700 hover:border-sky-500",
         "上一级",
       );
       up.addEventListener("click", () => {
@@ -230,7 +230,7 @@ export function createPermissionEditor(
     if (hasRead && !hasGrant("read", state.browsePath)) {
       const grantRead = createElement(
         "button",
-        "rounded border border-sky-700 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-950",
+        "rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50",
         "授权 read",
       );
       grantRead.addEventListener("click", () => {
@@ -251,7 +251,7 @@ export function createPermissionEditor(
     if (hasWrite && !hasGrant("write", state.browsePath)) {
       const grantWrite = createElement(
         "button",
-        "rounded border border-sky-700 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-950",
+        "rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50",
         "授权 write",
       );
       grantWrite.addEventListener("click", () => {
@@ -278,7 +278,7 @@ export function createPermissionEditor(
     for (const directory of state.dirs) {
       const entry = createElement(
         "button",
-        "truncate text-left text-[11px] text-slate-200 hover:text-sky-300",
+        "truncate text-left text-[11px] text-slate-700 hover:text-sky-700",
         `${displayName(directory)}/`,
       );
       entry.addEventListener("click", () => {
@@ -295,17 +295,17 @@ export function createPermissionEditor(
 
   function renderQuotaSection(): HTMLElement {
     const section = createElement("div", "flex items-center gap-1.5");
-    section.appendChild(createElement("span", "text-slate-300", "存储配额（MB）"));
+    section.appendChild(createElement("span", "text-slate-700", "存储配额（MB）"));
     const input = createElement(
       "input",
-      "w-20 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[11px] text-slate-100",
+      "w-20 rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] text-slate-900",
     );
     input.type = "number";
     input.min = "1";
     input.value = String(state.record.quota_mb);
     const save = createElement(
       "button",
-      "rounded border border-slate-700 px-1.5 py-0.5 text-[10px] hover:border-sky-500",
+      "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-700 hover:border-sky-500",
       "保存",
     );
     save.addEventListener("click", () => {

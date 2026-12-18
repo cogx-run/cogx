@@ -17,6 +17,37 @@ const WINDOWS_RESERVED_NAMES: [&str; 22] = [
 /// Windows 非法文件名字符集合（全平台统一拒绝）。
 const ILLEGAL_PATH_CHARACTERS: [char; 8] = ['<', '>', ':', '"', '|', '?', '*', '\\'];
 
+/// 路径比较/归一化键：去掉尾部斜杠，Windows 与 macOS 按大小写不敏感归一化。
+///
+/// 工作区登记表与挂载源哈希共用同一套规则，避免两处路径归一化漂移。
+pub fn normalize_path_key(value: &str) -> String {
+    let trimmed = value.trim_end_matches(['/', '\\']);
+    let base = if trimmed.is_empty() { value } else { trimmed };
+    if cfg!(any(target_os = "windows", target_os = "macos")) {
+        return base.replace('\\', "/").to_lowercase();
+    }
+    base.to_string()
+}
+
+/// 把规范路径转成落盘字符串；Windows 盘符路径剥离 `\\?\` 扩展前缀便于展示与哈希。
+pub fn path_to_text(path: &Path) -> anyhow::Result<String> {
+    let text = match path.to_str() {
+        Some(value) => value,
+        None => {
+            return Err(CogxError::invalid_argument("path must be valid UTF-8").into());
+        }
+    };
+    #[cfg(windows)]
+    {
+        if let Some(stripped) = text.strip_prefix(r"\\?\")
+            && stripped.as_bytes().get(1) == Some(&b':')
+        {
+            return Ok(stripped.to_string());
+        }
+    }
+    Ok(text.to_string())
+}
+
 /// 点文件护盾判据：名称以 `.` 开头即隐藏，目录列表过滤与路径校验共用。
 pub fn is_hidden_name(name: &str) -> bool {
     name.starts_with('.')

@@ -1,4 +1,4 @@
-// 控制中心全局管理面板：启动偏好、全局日志（筛选/导出/清理）与缓存管理。
+// 控制中心全局管理页：启动偏好、挂载源、全局日志、缓存管理全部从上到下依次排开。
 
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
@@ -24,23 +24,31 @@ export interface GlobalPanel {
   refresh(): Promise<void>;
 }
 
-type GlobalTab = "startup" | "logs" | "cache" | "sources";
-
 const LOG_PAGE_SIZE = 200;
 
-// 日志级别对应的徽标样式。
+const INPUT_CLASS =
+  "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none";
+const CARD_CLASS = "flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm";
+const PRIMARY_BUTTON_CLASS =
+  "rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400";
+const SECONDARY_BUTTON_CLASS =
+  "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700";
+const DANGER_BUTTON_CLASS =
+  "rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50";
+
+// 日志级别徽标样式。
 function levelClass(level: string): string {
   const lowered = level.toLowerCase();
   if (lowered === "error") {
-    return "bg-rose-900 text-rose-200";
+    return "bg-rose-100 text-rose-700";
   }
   if (lowered === "warn" || lowered === "warning") {
-    return "bg-amber-900 text-amber-200";
+    return "bg-amber-100 text-amber-700";
   }
-  return "bg-sky-900 text-sky-200";
+  return "bg-sky-100 text-sky-700";
 }
 
-// 日志类型的中文展示名。
+// 日志类型中文名。
 function logTypeText(logType: string): string {
   if (logType === "startup") {
     return "启动";
@@ -51,7 +59,7 @@ function logTypeText(logType: string): string {
   return "系统";
 }
 
-// 导入会话状态的中文展示名。
+// 导入会话状态中文名。
 function sessionStatusText(status: string): string {
   switch (status) {
     case "uploading":
@@ -77,7 +85,7 @@ function sessionStatusText(status: string): string {
   }
 }
 
-// 判断会话是否允许再次导入（已导入、待导入、失败或已解压压缩包）。
+// 是否允许二次导入。
 function canReimport(session: ImportSessionView): boolean {
   return (
     session.status === "imported" ||
@@ -87,10 +95,9 @@ function canReimport(session: ImportSessionView): boolean {
   );
 }
 
-/// 创建全局管理面板。
+/// 创建全局管理页。
 export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): GlobalPanel {
   const { api } = client;
-  let activeTab: GlobalTab = "startup";
   let settings: GlobalSettings = {
     startup_mode: "restore_last_workspace",
     batch_startup_enabled: true,
@@ -98,122 +105,108 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   let logEntries: LogEntryView[] = [];
   let logHasMore = false;
   let logLoading = false;
-  let logNotice: string | null = null;
-  let exportText = "";
-  let cleanupText = "";
   let showFullPath = false;
   let cacheReport: CacheReportView | null = null;
-  let cacheNotice: string | null = null;
   let reimportWorkspaceId = "";
   let mountSources: MountSourceView[] = [];
-  let sourceNotice: string | null = null;
 
-  const root = createElement("section", "flex min-h-0 flex-1 flex-col gap-4");
-  const tabBar = createElement("div", "flex shrink-0 gap-2");
-  const startupTabButton = createElement(
-    "button",
-    "rounded border border-slate-700 px-3 py-1 text-xs",
-    "启动偏好",
-  );
-  const logsTabButton = createElement(
-    "button",
-    "rounded border border-slate-700 px-3 py-1 text-xs",
-    "全局日志",
-  );
-  const cacheTabButton = createElement(
-    "button",
-    "rounded border border-slate-700 px-3 py-1 text-xs",
-    "缓存管理",
-  );
-  const sourcesTabButton = createElement(
-    "button",
-    "rounded border border-slate-700 px-3 py-1 text-xs",
-    "挂载源",
-  );
-  startupTabButton.type = "button";
-  logsTabButton.type = "button";
-  cacheTabButton.type = "button";
-  sourcesTabButton.type = "button";
-  tabBar.appendChild(startupTabButton);
-  tabBar.appendChild(logsTabButton);
-  tabBar.appendChild(cacheTabButton);
-  tabBar.appendChild(sourcesTabButton);
-  root.appendChild(tabBar);
+  const root = createElement("section", "flex flex-col gap-5");
 
-  // ===== 启动偏好区 =====
-  const startupSection = createElement("section", "flex flex-col gap-3");
-  const startupCard = createElement(
-    "div",
-    "flex flex-col gap-3 rounded border border-slate-800 bg-slate-900/40 p-4",
-  );
-  startupCard.appendChild(createElement("h2", "text-sm font-semibold", "启动偏好"));
+  // ===== 启动偏好 =====
+  const startupCard = createElement("div", CARD_CLASS);
+  startupCard.appendChild(createElement("h2", "text-sm font-semibold text-slate-900", "启动偏好"));
   startupCard.appendChild(
     createElement(
       "p",
-      "text-[11px] text-slate-400",
+      "text-xs text-slate-500",
       "前两项二选一，第三项独立叠加；手动打开的 Solo 挂件不参与恢复。",
     ),
   );
-
-  const restoreLabel = createElement("label", "flex items-start gap-2 text-xs");
+  const startupOptions = createElement("div", "flex flex-col gap-2");
+  const restoreLabel = createElement("label", "flex items-start gap-2 text-xs text-slate-800");
   const restoreRadio = createElement("input");
   restoreRadio.type = "radio";
   restoreRadio.name = "startup-mode";
   restoreRadio.value = "restore_last_workspace";
   const restoreText = createElement("span", "flex flex-col gap-0.5");
-  restoreText.appendChild(createElement("span", "text-slate-200", "恢复上次的工作区（默认）"));
+  restoreText.appendChild(createElement("span", "font-medium", "恢复上次的工作区（默认）"));
   restoreText.appendChild(
-    createElement("span", "text-[10px] text-slate-500", "启动后直接唤醒退出前最后使用的那个工作区"),
+    createElement("span", "text-[11px] text-slate-500", "启动后直接唤醒退出前最后使用的那个工作区"),
   );
   restoreLabel.appendChild(restoreRadio);
   restoreLabel.appendChild(restoreText);
-  startupCard.appendChild(restoreLabel);
+  startupOptions.appendChild(restoreLabel);
 
-  const controlLabel = createElement("label", "flex items-start gap-2 text-xs");
+  const controlLabel = createElement("label", "flex items-start gap-2 text-xs text-slate-800");
   const controlRadio = createElement("input");
   controlRadio.type = "radio";
   controlRadio.name = "startup-mode";
   controlRadio.value = "open_control_center";
   const controlText = createElement("span", "flex flex-col gap-0.5");
-  controlText.appendChild(createElement("span", "text-slate-200", "直接打开控制中心"));
+  controlText.appendChild(createElement("span", "font-medium", "直接打开控制中心"));
   controlText.appendChild(
-    createElement("span", "text-[10px] text-slate-500", "启动时不展开上次的工作区，先看全局"),
+    createElement("span", "text-[11px] text-slate-500", "启动时不展开上次的工作区，先看全局"),
   );
   controlLabel.appendChild(controlRadio);
   controlLabel.appendChild(controlText);
-  startupCard.appendChild(controlLabel);
+  startupOptions.appendChild(controlLabel);
 
-  const batchLabel = createElement("label", "flex items-start gap-2 text-xs");
+  const batchLabel = createElement("label", "flex items-start gap-2 text-xs text-slate-800");
   const batchCheckbox = createElement("input");
   batchCheckbox.type = "checkbox";
   const batchText = createElement("span", "flex flex-col gap-0.5");
-  batchText.appendChild(createElement("span", "text-slate-200", "随系统启动时批量拉起"));
+  batchText.appendChild(createElement("span", "font-medium", "随系统启动时批量拉起"));
   batchText.appendChild(
     createElement(
       "span",
-      "text-[10px] text-slate-500",
+      "text-[11px] text-slate-500",
       "按工作区顺序打开勾选了“随 CogX 启动”的工作区",
     ),
   );
   batchLabel.appendChild(batchCheckbox);
   batchLabel.appendChild(batchText);
-  startupCard.appendChild(batchLabel);
-
-  const startupNotice = createElement("p", "text-[11px] text-sky-300");
+  startupOptions.appendChild(batchLabel);
+  startupCard.appendChild(startupOptions);
+  const startupNotice = createElement("p", "text-xs text-sky-600");
   startupCard.appendChild(startupNotice);
-  startupSection.appendChild(startupCard);
+  root.appendChild(startupCard);
 
-  // ===== 全局日志区 =====
-  const logsSection = createElement("section", "flex min-h-0 flex-1 flex-col gap-3");
-  const logFilterCard = createElement(
-    "div",
-    "flex shrink-0 flex-col gap-2 rounded border border-slate-800 bg-slate-900/40 p-3",
+  // ===== 挂载源 =====
+  const sourcesCard = createElement("div", CARD_CLASS);
+  sourcesCard.appendChild(createElement("h2", "text-sm font-semibold text-slate-900", "挂载源"));
+  sourcesCard.appendChild(
+    createElement(
+      "p",
+      "text-xs text-slate-500",
+      "登记本地目录为挂载源：代码留在原地不复制，不合规目录直接忽略，CogX 不会写入挂载目录。",
+    ),
   );
-  const filterRow = createElement("div", "flex flex-wrap items-center gap-2 text-[11px]");
-  const typeSelect = createElement(
-    "select",
-    "rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px]",
+  const sourceForm = createElement("div", "flex flex-wrap items-center gap-2");
+  const sourcePathInput = createElement("input", `${INPUT_CLASS} min-w-64 flex-1`);
+  sourcePathInput.placeholder = "本地目录绝对路径";
+  const registerSourceButton = createElement("button", PRIMARY_BUTTON_CLASS, "登记挂载源");
+  registerSourceButton.type = "button";
+  sourceForm.appendChild(sourcePathInput);
+  sourceForm.appendChild(registerSourceButton);
+  sourcesCard.appendChild(sourceForm);
+  const sourceNoticeBox = createElement("p", "text-xs text-amber-600");
+  sourcesCard.appendChild(sourceNoticeBox);
+  const sourcesList = createElement("div", "flex flex-col gap-2");
+  sourcesCard.appendChild(sourcesList);
+  root.appendChild(sourcesCard);
+
+  // ===== 全局日志 =====
+  const logsCard = createElement("div", CARD_CLASS);
+  logsCard.appendChild(createElement("h2", "text-sm font-semibold text-slate-900", "全局日志"));
+  logsCard.appendChild(
+    createElement(
+      "p",
+      "text-xs text-slate-500",
+      "按类型、级别、工作区、插件筛选；导出当前筛选结果；按日期范围清理。",
+    ),
   );
+  const filterRow = createElement("div", "flex flex-wrap items-center gap-2 text-xs");
+  const typeSelect = createElement("select", INPUT_CLASS);
   for (const option of [
     { value: "", text: "全部类型" },
     { value: "system", text: "系统与审计" },
@@ -224,7 +217,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     element.value = option.value;
     typeSelect.appendChild(element);
   }
-  filterRow.appendChild(createElement("span", "text-slate-400", "类型"));
+  filterRow.appendChild(createElement("span", "text-slate-500", "类型"));
   filterRow.appendChild(typeSelect);
 
   const levelBoxes: { value: string; checkbox: HTMLInputElement }[] = [];
@@ -233,7 +226,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     { value: "warn", text: "Warn" },
     { value: "error", text: "Error" },
   ]) {
-    const label = createElement("label", "flex items-center gap-1 text-slate-300");
+    const label = createElement("label", "flex items-center gap-1 text-slate-700");
     const checkbox = createElement("input");
     checkbox.type = "checkbox";
     checkbox.value = level.value;
@@ -243,208 +236,96 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     levelBoxes.push({ value: level.value, checkbox });
   }
 
-  const workspaceSelect = createElement(
-    "select",
-    "rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px]",
-  );
-  filterRow.appendChild(createElement("span", "ml-2 text-slate-400", "工作区"));
+  const workspaceSelect = createElement("select", INPUT_CLASS);
+  filterRow.appendChild(createElement("span", "ml-2 text-slate-500", "工作区"));
   filterRow.appendChild(workspaceSelect);
 
-  const pluginInput = createElement(
-    "input",
-    "w-36 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px]",
-  );
+  const pluginInput = createElement("input", `${INPUT_CLASS} w-44`);
   pluginInput.placeholder = "插件标识（如 local.alpha）";
   filterRow.appendChild(pluginInput);
-  logFilterCard.appendChild(filterRow);
+  logsCard.appendChild(filterRow);
 
   const actionRow = createElement("div", "flex flex-wrap items-center gap-2");
-  const queryButton = createElement(
-    "button",
-    "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium hover:bg-sky-500",
-    "查询",
-  );
+  const queryButton = createElement("button", PRIMARY_BUTTON_CLASS, "查询");
   queryButton.type = "button";
-  const exportButton = createElement(
-    "button",
-    "rounded border border-slate-700 px-3 py-1 text-[11px] hover:border-sky-500",
-    "导出当前筛选结果",
-  );
+  const exportButton = createElement("button", SECONDARY_BUTTON_CLASS, "导出当前筛选结果");
   exportButton.type = "button";
-  const fullPathLabel = createElement(
-    "label",
-    "flex items-center gap-1 text-[11px] text-slate-400",
-  );
+  const fullPathLabel = createElement("label", "flex items-center gap-1 text-xs text-slate-600");
   const fullPathCheckbox = createElement("input");
   fullPathCheckbox.type = "checkbox";
   fullPathLabel.appendChild(fullPathCheckbox);
   fullPathLabel.appendChild(createElement("span", "", "显示导出文件完整路径"));
-  const fromDateInput = createElement(
-    "input",
-    "rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px]",
-  );
+  const fromDateInput = createElement("input", INPUT_CLASS);
   fromDateInput.type = "date";
-  const toDateInput = createElement(
-    "input",
-    "rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px]",
-  );
+  const toDateInput = createElement("input", INPUT_CLASS);
   toDateInput.type = "date";
-  const cleanupButton = createElement(
-    "button",
-    "rounded border border-rose-700 px-3 py-1 text-[11px] text-rose-200 hover:bg-rose-950",
-    "清理日期范围内日志",
-  );
+  const cleanupButton = createElement("button", DANGER_BUTTON_CLASS, "清理日期范围内日志");
   cleanupButton.type = "button";
   actionRow.appendChild(queryButton);
   actionRow.appendChild(exportButton);
   actionRow.appendChild(fullPathLabel);
-  actionRow.appendChild(createElement("span", "ml-2 text-[11px] text-slate-400", "起始日期"));
+  actionRow.appendChild(createElement("span", "text-xs text-slate-500", "起始日期"));
   actionRow.appendChild(fromDateInput);
-  actionRow.appendChild(createElement("span", "text-[11px] text-slate-400", "结束日期"));
+  actionRow.appendChild(createElement("span", "text-xs text-slate-500", "结束日期"));
   actionRow.appendChild(toDateInput);
   actionRow.appendChild(cleanupButton);
-  logFilterCard.appendChild(actionRow);
+  logsCard.appendChild(actionRow);
 
-  const logNoticeBox = createElement("p", "text-[11px] text-amber-300");
-  const exportInfo = createElement("p", "text-[11px] text-emerald-300");
-  const cleanupInfo = createElement("p", "text-[11px] text-emerald-300");
-  logFilterCard.appendChild(logNoticeBox);
-  logFilterCard.appendChild(exportInfo);
-  logFilterCard.appendChild(cleanupInfo);
-  logsSection.appendChild(logFilterCard);
+  const logNoticeBox = createElement("p", "text-xs text-amber-600");
+  const exportInfo = createElement("p", "text-xs text-emerald-600");
+  const cleanupInfo = createElement("p", "text-xs text-emerald-600");
+  logsCard.appendChild(logNoticeBox);
+  logsCard.appendChild(exportInfo);
+  logsCard.appendChild(cleanupInfo);
 
-  const logList = createElement("div", "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1");
-  logsSection.appendChild(logList);
-  const loadMoreRow = createElement("div", "flex shrink-0 items-center justify-between gap-2");
-  const loadMoreButton = createElement(
-    "button",
-    "rounded border border-slate-700 px-3 py-1 text-[11px] hover:border-sky-500",
-    "加载更多",
-  );
-  loadMoreButton.type = "button";
+  const logList = createElement("div", "flex max-h-[480px] flex-col gap-2 overflow-y-auto pr-1");
+  logsCard.appendChild(logList);
+  const loadMoreRow = createElement("div", "flex items-center justify-between gap-2");
   const logCountText = createElement("span", "text-[11px] text-slate-500");
+  const loadMoreButton = createElement("button", SECONDARY_BUTTON_CLASS, "加载更多");
+  loadMoreButton.type = "button";
   loadMoreRow.appendChild(logCountText);
   loadMoreRow.appendChild(loadMoreButton);
-  logsSection.appendChild(loadMoreRow);
+  logsCard.appendChild(loadMoreRow);
+  root.appendChild(logsCard);
 
-  // ===== 缓存管理区 =====
-  const cacheSection = createElement("section", "flex flex-col gap-3");
-  const cacheCard = createElement(
-    "div",
-    "flex flex-col gap-2 rounded border border-slate-800 bg-slate-900/40 p-3",
-  );
+  // ===== 缓存管理 =====
+  const cacheCard = createElement("div", CARD_CLASS);
+  cacheCard.appendChild(createElement("h2", "text-sm font-semibold text-slate-900", "缓存管理"));
   const cacheTop = createElement("div", "flex flex-wrap items-center justify-between gap-2");
-  const cacheSummary = createElement("div", "flex flex-col gap-0.5");
-  const cacheTotalText = createElement("span", "text-xs font-medium text-slate-200", "缓存管理");
-  const cacheRootText = createElement("span", "break-all text-[10px] text-slate-500");
-  cacheSummary.appendChild(cacheTotalText);
-  cacheSummary.appendChild(cacheRootText);
+  const cacheSummaryBox = createElement("div", "flex flex-col gap-0.5");
+  const cacheTotalText = createElement("span", "text-xs font-medium text-slate-800", "缓存总计");
+  const cacheRootText = createElement("span", "break-all text-[11px] text-slate-500");
+  cacheSummaryBox.appendChild(cacheTotalText);
+  cacheSummaryBox.appendChild(cacheRootText);
   const cacheButtons = createElement("div", "flex flex-wrap items-center gap-2");
-  const refreshCacheButton = createElement(
-    "button",
-    "rounded border border-slate-700 px-2 py-1 text-[11px] hover:border-sky-500",
-    "刷新缓存",
-  );
+  const cacheTargetSelect = createElement("select", INPUT_CLASS);
+  const refreshCacheButton = createElement("button", SECONDARY_BUTTON_CLASS, "刷新缓存");
   refreshCacheButton.type = "button";
-  const clearCacheButton = createElement(
-    "button",
-    "rounded border border-rose-700 px-2 py-1 text-[11px] text-rose-200 hover:bg-rose-950",
-    "清空全部缓存",
-  );
+  const clearCacheButton = createElement("button", DANGER_BUTTON_CLASS, "清空全部缓存");
   clearCacheButton.type = "button";
-  const cacheTargetSelect = createElement(
-    "select",
-    "rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px]",
-  );
   cacheButtons.appendChild(cacheTargetSelect);
   cacheButtons.appendChild(refreshCacheButton);
   cacheButtons.appendChild(clearCacheButton);
-  cacheTop.appendChild(cacheSummary);
+  cacheTop.appendChild(cacheSummaryBox);
   cacheTop.appendChild(cacheButtons);
   cacheCard.appendChild(cacheTop);
-  const cacheNoticeBox = createElement("p", "text-[11px] text-amber-300");
+  const cacheNoticeBox = createElement("p", "text-xs text-amber-600");
   cacheCard.appendChild(cacheNoticeBox);
-  cacheSection.appendChild(cacheCard);
   const cacheList = createElement("div", "flex flex-col gap-2");
-  cacheSection.appendChild(cacheList);
+  cacheCard.appendChild(cacheList);
+  root.appendChild(cacheCard);
 
-  // ===== 挂载源区 =====
-  const sourcesSection = createElement("section", "flex flex-col gap-3");
-  const sourceCard = createElement(
-    "div",
-    "flex flex-col gap-2 rounded border border-slate-800 bg-slate-900/40 p-3",
-  );
-  sourceCard.appendChild(createElement("h2", "text-sm font-semibold", "挂载源"));
-  sourceCard.appendChild(
-    createElement(
-      "p",
-      "text-[11px] text-slate-400",
-      "登记本地目录为挂载源：代码留在原地不复制，不合规目录直接忽略，CogX 不会写入挂载目录。",
-    ),
-  );
-  const sourceForm = createElement("div", "flex flex-wrap items-center gap-2");
-  const sourcePathInput = createElement(
-    "input",
-    "min-w-64 flex-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs",
-  );
-  sourcePathInput.placeholder = "本地目录绝对路径";
-  const registerSourceButton = createElement(
-    "button",
-    "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium hover:bg-sky-500",
-    "登记挂载源",
-  );
-  registerSourceButton.type = "button";
-  sourceForm.appendChild(sourcePathInput);
-  sourceForm.appendChild(registerSourceButton);
-  sourceCard.appendChild(sourceForm);
-  const sourceNoticeBox = createElement("p", "text-[11px] text-amber-300");
-  sourceCard.appendChild(sourceNoticeBox);
-  sourcesSection.appendChild(sourceCard);
-  const sourcesList = createElement("div", "flex flex-col gap-2");
-  sourcesSection.appendChild(sourcesList);
-
-  root.appendChild(startupSection);
-  root.appendChild(logsSection);
-  root.appendChild(cacheSection);
-  root.appendChild(sourcesSection);
+  function setSourceNotice(message: string | null): void {
+    sourceNoticeBox.textContent = message ?? "";
+  }
 
   function setLogNotice(message: string | null): void {
-    logNotice = message;
-    logNoticeBox.textContent = logNotice ?? "";
+    logNoticeBox.textContent = message ?? "";
   }
 
   function setCacheNotice(message: string | null): void {
-    cacheNotice = message;
-    cacheNoticeBox.textContent = cacheNotice ?? "";
-  }
-
-  function setSourceNotice(message: string | null): void {
-    sourceNotice = message;
-    sourceNoticeBox.textContent = sourceNotice ?? "";
-  }
-
-  function applyTabStyles(): void {
-    const base = "rounded border px-3 py-1 text-xs";
-    startupTabButton.className =
-      activeTab === "startup"
-        ? `${base} border-sky-500 bg-sky-950/60 text-sky-200`
-        : `${base} border-slate-700 text-slate-300 hover:border-slate-500`;
-    logsTabButton.className =
-      activeTab === "logs"
-        ? `${base} border-sky-500 bg-sky-950/60 text-sky-200`
-        : `${base} border-slate-700 text-slate-300 hover:border-slate-500`;
-    cacheTabButton.className =
-      activeTab === "cache"
-        ? `${base} border-sky-500 bg-sky-950/60 text-sky-200`
-        : `${base} border-slate-700 text-slate-300 hover:border-slate-500`;
-    sourcesTabButton.className =
-      activeTab === "sources"
-        ? `${base} border-sky-500 bg-sky-950/60 text-sky-200`
-        : `${base} border-slate-700 text-slate-300 hover:border-slate-500`;
-    startupSection.className = activeTab === "startup" ? "flex flex-col gap-3" : "hidden";
-    logsSection.className = activeTab === "logs" ? "flex min-h-0 flex-1 flex-col gap-3" : "hidden";
-    cacheSection.className = activeTab === "cache" ? "flex flex-col gap-3" : "hidden";
-    sourcesSection.className = activeTab === "sources" ? "flex flex-col gap-3" : "hidden";
+    cacheNoticeBox.textContent = message ?? "";
   }
 
   function applySettingsToControls(): void {
@@ -488,32 +369,31 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     }
 
     const openWorkspaces = workspaces.filter((item) => item.open);
-    const currentTarget = reimportWorkspaceId;
     clearElement(cacheTargetSelect);
     if (openWorkspaces.length === 0) {
       const empty = createElement("option", "", "无已打开工作区");
       empty.value = "";
       cacheTargetSelect.appendChild(empty);
       reimportWorkspaceId = "";
-    } else {
-      let found = false;
-      for (const workspace of openWorkspaces) {
-        const option = createElement(
-          "option",
-          "",
-          `导入到 ${workspace.name}（${workspace.workspace_id}）`,
-        );
-        option.value = workspace.workspace_id;
-        cacheTargetSelect.appendChild(option);
-        if (workspace.workspace_id === currentTarget) {
-          found = true;
-        }
-      }
-      if (!found) {
-        reimportWorkspaceId = openWorkspaces[0]?.workspace_id ?? "";
-      }
-      cacheTargetSelect.value = reimportWorkspaceId;
+      return;
     }
+    let found = false;
+    for (const workspace of openWorkspaces) {
+      const option = createElement(
+        "option",
+        "",
+        `导入到 ${workspace.name}（${workspace.workspace_id}）`,
+      );
+      option.value = workspace.workspace_id;
+      cacheTargetSelect.appendChild(option);
+      if (workspace.workspace_id === reimportWorkspaceId) {
+        found = true;
+      }
+    }
+    if (!found) {
+      reimportWorkspaceId = openWorkspaces[0]?.workspace_id ?? "";
+    }
+    cacheTargetSelect.value = reimportWorkspaceId;
   }
 
   function currentLogFilter(): LogFilterParams {
@@ -540,68 +420,32 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     return filter;
   }
 
-  async function loadLogs(reset: boolean): Promise<void> {
-    if (logLoading) {
-      return;
-    }
-    logLoading = true;
-    if (reset) {
-      logNotice = null;
-      exportText = "";
-      cleanupText = "";
-    }
-    renderLogChrome();
-    try {
-      const offset = reset ? 0 : logEntries.length;
-      const result = await api.queryLogs({
-        ...currentLogFilter(),
-        offset,
-        limit: LOG_PAGE_SIZE,
-      });
-      if (reset) {
-        logEntries = result.entries;
-      } else {
-        logEntries = logEntries.concat(result.entries);
-      }
-      logHasMore = result.has_more;
-    } catch (error) {
-      logNotice = errorMessage(error);
-    } finally {
-      logLoading = false;
-      renderLogs();
-      renderLogChrome();
-    }
-  }
-
   function renderLogChrome(): void {
-    logNoticeBox.textContent = logNotice ?? "";
-    exportInfo.textContent = exportText;
-    cleanupInfo.textContent = cleanupText;
     logCountText.textContent = logLoading
       ? "正在加载…"
       : `已显示 ${logEntries.length} 条${logHasMore ? "（还有更多）" : ""}`;
     loadMoreButton.disabled = !logHasMore || logLoading;
     loadMoreButton.className =
       logHasMore && !logLoading
-        ? "rounded border border-slate-700 px-3 py-1 text-[11px] hover:border-sky-500"
-        : "rounded border border-slate-800 px-3 py-1 text-[11px] text-slate-600";
+        ? SECONDARY_BUTTON_CLASS
+        : "rounded border border-slate-200 px-2 py-1 text-xs text-slate-400";
   }
 
   function renderLogs(): void {
     clearElement(logList);
     if (!logLoading && logEntries.length === 0) {
       logList.appendChild(
-        createElement("p", "py-4 text-center text-xs text-slate-500", "没有匹配的日志记录"),
+        createElement("p", "py-4 text-center text-xs text-slate-400", "没有匹配的日志记录"),
       );
       return;
     }
     for (const entry of logEntries) {
       const card = createElement(
         "div",
-        "flex flex-col gap-1 rounded border border-slate-800 bg-slate-900/40 px-3 py-2",
+        "flex flex-col gap-1 rounded border border-slate-200 bg-slate-50/70 px-3 py-2",
       );
       const row = createElement("div", "flex flex-wrap items-center gap-2 text-[11px]");
-      row.appendChild(createElement("span", "text-slate-400", entry.time));
+      row.appendChild(createElement("span", "text-slate-500", entry.time));
       row.appendChild(
         createElement(
           "span",
@@ -612,15 +456,15 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       row.appendChild(
         createElement(
           "span",
-          "rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300",
+          "rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600",
           logTypeText(entry.log_type),
         ),
       );
       if (entry.event !== null && entry.event.length > 0) {
-        row.appendChild(createElement("span", "font-medium text-slate-200", entry.event));
+        row.appendChild(createElement("span", "font-medium text-slate-800", entry.event));
       }
       if (entry.result !== null && entry.result.length > 0) {
-        row.appendChild(createElement("span", "text-slate-300", entry.result));
+        row.appendChild(createElement("span", "text-slate-600", entry.result));
       }
       if (entry.elapsed_ms !== null && entry.elapsed_ms !== undefined) {
         row.appendChild(createElement("span", "text-slate-500", `${entry.elapsed_ms} ms`));
@@ -634,7 +478,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       if (entry.result === "PERMISSION_DENIED" && entry.workspace_id !== null) {
         const jumpButton = createElement(
           "button",
-          "ml-auto rounded border border-sky-700 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-950",
+          "ml-auto rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50",
           "前往授权管理",
         );
         jumpButton.type = "button";
@@ -653,7 +497,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
         const pluginId = entry.plugin_id;
         const disableButton = createElement(
           "button",
-          "ml-auto rounded border border-rose-700 px-1.5 py-0.5 text-[10px] text-rose-200 hover:bg-rose-950",
+          "ml-auto rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-600 hover:bg-rose-50",
           "禁用该插件",
         );
         disableButton.type = "button";
@@ -675,13 +519,13 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       }
       card.appendChild(row);
       if (entry.message !== null && entry.message.length > 0) {
-        card.appendChild(createElement("p", "break-all text-[11px] text-slate-400", entry.message));
+        card.appendChild(createElement("p", "break-all text-[11px] text-slate-600", entry.message));
       }
-      const details = createElement("details", "text-[11px] text-slate-400");
+      const details = createElement("details", "text-[11px] text-slate-500");
       details.appendChild(createElement("summary", "cursor-pointer select-none", "详情"));
       const pre = createElement(
         "pre",
-        "mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-[10px] text-slate-400",
+        "mt-1 overflow-x-auto rounded bg-slate-100 p-2 text-[10px] text-slate-700",
       );
       pre.textContent = JSON.stringify(entry.raw, null, 2);
       details.appendChild(pre);
@@ -690,16 +534,44 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     }
   }
 
+  async function loadLogs(reset: boolean): Promise<void> {
+    if (logLoading) {
+      return;
+    }
+    logLoading = true;
+    if (reset) {
+      setLogNotice(null);
+      exportInfo.textContent = "";
+      cleanupInfo.textContent = "";
+    }
+    renderLogChrome();
+    try {
+      const offset = reset ? 0 : logEntries.length;
+      const result = await api.queryLogs({
+        ...currentLogFilter(),
+        offset,
+        limit: LOG_PAGE_SIZE,
+      });
+      logEntries = reset ? result.entries : logEntries.concat(result.entries);
+      logHasMore = result.has_more;
+    } catch (error) {
+      setLogNotice(errorMessage(error));
+    } finally {
+      logLoading = false;
+      renderLogs();
+      renderLogChrome();
+    }
+  }
+
   async function exportLogs(): Promise<void> {
     try {
       const result = await api.exportLogs(currentLogFilter());
       const displayPath = showFullPath ? result.path : basename(result.path);
-      exportText = `已导出 ${result.count} 条（${formatBytes(result.bytes)}）：${displayPath}`;
+      exportInfo.textContent = `已导出 ${result.count} 条（${formatBytes(result.bytes)}）：${displayPath}`;
       setLogNotice(null);
     } catch (error) {
       setLogNotice(errorMessage(error));
     }
-    renderLogChrome();
   }
 
   async function cleanupLogs(): Promise<void> {
@@ -707,7 +579,6 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     const toDate = toDateInput.value.trim();
     if (fromDate.length === 0 && toDate.length === 0) {
       setLogNotice("请至少选择起始日期或结束日期");
-      renderLogChrome();
       return;
     }
     let rangeText = `${toDate} 及之前`;
@@ -731,13 +602,12 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
         params.to_date = toDate;
       }
       const result = await api.cleanupLogs(params);
-      cleanupText = `已删除 ${result.deleted_files} 个日志文件，释放 ${formatBytes(result.freed_bytes)}`;
+      cleanupInfo.textContent = `已删除 ${result.deleted_files} 个日志文件，释放 ${formatBytes(result.freed_bytes)}`;
       setLogNotice(null);
       await loadLogs(true);
     } catch (error) {
       setLogNotice(errorMessage(error));
     }
-    renderLogChrome();
   }
 
   async function loadCache(): Promise<void> {
@@ -753,25 +623,25 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   function renderCache(): void {
     clearElement(cacheList);
     if (cacheReport === null) {
-      cacheTotalText.textContent = "缓存管理";
+      cacheTotalText.textContent = "缓存总计";
       cacheRootText.textContent = "点击“刷新缓存”读取缓存占用";
       return;
     }
     cacheTotalText.textContent = `缓存总计 ${formatBytes(cacheReport.total_bytes)} · ${cacheReport.sessions.length} 个导入会话`;
     cacheRootText.textContent = cacheReport.cache_root;
     if (cacheReport.sessions.length === 0) {
-      cacheList.appendChild(createElement("p", "text-xs text-slate-500", "缓存区里没有导入会话"));
+      cacheList.appendChild(createElement("p", "text-xs text-slate-400", "缓存区里没有导入会话"));
       return;
     }
     for (const session of cacheReport.sessions) {
       const card = createElement(
         "div",
-        "flex flex-col gap-1.5 rounded border border-slate-800 bg-slate-900/40 p-3",
+        "flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3",
       );
       const top = createElement("div", "flex flex-wrap items-center justify-between gap-2");
       const titleBox = createElement("div", "flex min-w-0 flex-col gap-0.5");
       titleBox.appendChild(
-        createElement("span", "truncate text-xs font-medium", session.source_name),
+        createElement("span", "truncate text-xs font-medium text-slate-800", session.source_name),
       );
       titleBox.appendChild(
         createElement(
@@ -784,7 +654,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       top.appendChild(
         createElement(
           "span",
-          "rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300",
+          "rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600",
           sessionStatusText(session.status),
         ),
       );
@@ -797,11 +667,11 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
         ),
       );
       if (session.error !== null && session.error.length > 0) {
-        card.appendChild(createElement("p", "break-all text-[11px] text-rose-300", session.error));
+        card.appendChild(createElement("p", "break-all text-[11px] text-rose-600", session.error));
       }
       if (session.imports.length > 0) {
         const historyBox = createElement("div", "flex flex-col gap-0.5");
-        historyBox.appendChild(createElement("span", "text-[10px] text-slate-400", "导入历史"));
+        historyBox.appendChild(createElement("span", "text-[10px] text-slate-500", "导入历史"));
         for (const history of session.imports) {
           const names: string[] = [];
           for (const plugin of history.plugins) {
@@ -821,7 +691,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       if (canReimport(session)) {
         const reimportButton = createElement(
           "button",
-          "rounded border border-sky-700 px-2 py-0.5 text-[11px] text-sky-200 hover:bg-sky-950",
+          SECONDARY_BUTTON_CLASS,
           session.status === "imported" ? "二次导入" : "导入",
         );
         reimportButton.type = "button";
@@ -830,11 +700,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
         });
         actions.appendChild(reimportButton);
       }
-      const cleanButton = createElement(
-        "button",
-        "rounded border border-rose-700 px-2 py-0.5 text-[11px] text-rose-200 hover:bg-rose-950",
-        "清理此会话",
-      );
+      const cleanButton = createElement("button", DANGER_BUTTON_CLASS, "清理此会话");
       cleanButton.type = "button";
       cleanButton.addEventListener("click", () => {
         void cleanSession(session);
@@ -920,17 +786,19 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   function renderMountSources(): void {
     clearElement(sourcesList);
     if (mountSources.length === 0) {
-      sourcesList.appendChild(createElement("p", "text-xs text-slate-500", "还没有登记的挂载源"));
+      sourcesList.appendChild(createElement("p", "text-xs text-slate-400", "还没有登记的挂载源"));
       return;
     }
     for (const source of mountSources) {
       const card = createElement(
         "div",
-        "flex flex-col gap-1.5 rounded border border-slate-800 bg-slate-900/40 p-3",
+        "flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3",
       );
       const top = createElement("div", "flex flex-wrap items-center justify-between gap-2");
       const titleBox = createElement("div", "flex min-w-0 flex-col gap-0.5");
-      titleBox.appendChild(createElement("span", "truncate text-xs font-medium", source.source_id));
+      titleBox.appendChild(
+        createElement("span", "truncate text-xs font-medium text-slate-800", source.source_id),
+      );
       titleBox.appendChild(
         createElement("span", "break-all text-[10px] text-slate-500", source.path),
       );
@@ -939,8 +807,8 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
         createElement(
           "span",
           source.available
-            ? "rounded bg-emerald-900 px-1.5 py-0.5 text-[10px] text-emerald-200"
-            : "rounded bg-rose-900 px-1.5 py-0.5 text-[10px] text-rose-200",
+            ? "rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700"
+            : "rounded bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700",
           source.available ? "目录可用" : "目录不可用",
         ),
       );
@@ -958,7 +826,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
           pluginBox.appendChild(
             createElement(
               "span",
-              "text-[11px] text-slate-300",
+              "text-[11px] text-slate-700",
               `${plugin.plugin_name} · ${plugin.title} · v${plugin.version}`,
             ),
           );
@@ -966,11 +834,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
         card.appendChild(pluginBox);
       }
       const actions = createElement("div", "flex flex-wrap items-center gap-1.5");
-      const rescanButton = createElement(
-        "button",
-        "rounded border border-slate-700 px-2 py-0.5 text-[11px] hover:border-sky-500",
-        "重新扫描",
-      );
+      const rescanButton = createElement("button", SECONDARY_BUTTON_CLASS, "重新扫描");
       rescanButton.type = "button";
       rescanButton.addEventListener("click", () => {
         void (async () => {
@@ -984,11 +848,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
           }
         })();
       });
-      const removeButton = createElement(
-        "button",
-        "rounded border border-rose-700 px-2 py-0.5 text-[11px] text-rose-200 hover:bg-rose-950",
-        "移除挂载源",
-      );
+      const removeButton = createElement("button", DANGER_BUTTON_CLASS, "移除挂载源");
       removeButton.type = "button";
       removeButton.addEventListener("click", () => {
         if (
@@ -1035,29 +895,14 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     }
   }
 
-  function selectTab(tab: GlobalTab): void {
-    activeTab = tab;
-    applyTabStyles();
-    if (tab === "logs") {
-      void loadLogs(true);
-    } else if (tab === "cache") {
-      void loadCache();
-    } else if (tab === "sources") {
-      void loadMountSources();
-    }
-  }
-
-  startupTabButton.addEventListener("click", () => {
-    selectTab("startup");
+  restoreRadio.addEventListener("change", () => {
+    void saveSettings();
   });
-  logsTabButton.addEventListener("click", () => {
-    selectTab("logs");
+  controlRadio.addEventListener("change", () => {
+    void saveSettings();
   });
-  cacheTabButton.addEventListener("click", () => {
-    selectTab("cache");
-  });
-  sourcesTabButton.addEventListener("click", () => {
-    selectTab("sources");
+  batchCheckbox.addEventListener("change", () => {
+    void saveSettings();
   });
   registerSourceButton.addEventListener("click", () => {
     void registerMountSource();
@@ -1067,15 +912,6 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
       event.preventDefault();
       void registerMountSource();
     }
-  });
-  restoreRadio.addEventListener("change", () => {
-    void saveSettings();
-  });
-  controlRadio.addEventListener("change", () => {
-    void saveSettings();
-  });
-  batchCheckbox.addEventListener("change", () => {
-    void saveSettings();
   });
   queryButton.addEventListener("click", () => {
     void loadLogs(true);
@@ -1117,18 +953,9 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     } catch (error) {
       startupNotice.textContent = errorMessage(error);
     }
-    if (activeTab === "logs") {
-      await loadLogs(true);
-    } else if (activeTab === "cache") {
-      await loadCache();
-    } else if (activeTab === "sources") {
-      await loadMountSources();
-    } else {
-      renderCache();
-    }
+    await Promise.all([loadMountSources(), loadLogs(true), loadCache()]);
   }
 
-  applyTabStyles();
   applySettingsToControls();
   refreshWorkspaceOptions();
   renderLogChrome();

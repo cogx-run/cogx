@@ -18,6 +18,7 @@ pub mod storage;
 pub mod time;
 pub mod timer;
 pub mod trash;
+pub mod validation;
 pub mod window_state;
 pub mod workspace;
 pub mod workspace_files;
@@ -61,7 +62,7 @@ pub use permission::{
 pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
 pub use plugin::meta::parse_index_meta;
 pub use plugin::store::PluginStore;
-pub use rate_limit::{RateDecision, RateKey, RateLimiter, RateRule};
+pub use rate_limit::{CONFIRM_RULE, NOTIFY_RULE, RateDecision, RateKey, RateLimiter, RateRule};
 pub use residual::{
     ResidualCleanupOutcome, cleanup_all_residuals, clear_auth, clear_backups, clear_config,
     clear_storage, scan_residuals,

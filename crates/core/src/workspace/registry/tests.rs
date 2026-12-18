@@ -1,11 +1,11 @@
 // 工作区登记表（workspaces.json）的单元测试。
 
 use super::WorkspaceRegistry;
-use super::normalize_path_key;
 use crate::contract::ErrorCode;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceMeta;
 use crate::contract::WorkspaceRecord;
+use crate::file::normalize_path_key;
 use crate::file::write_atomic;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;

@@ -175,20 +175,10 @@ pub fn generate_staging_id() -> anyhow::Result<String> {
 
 /// 校验 staging_id 必须为 32 位小写十六进制，挡住目录穿越。
 pub fn validate_staging_id(value: &str) -> anyhow::Result<()> {
-    let bytes = value.as_bytes();
-    if bytes.len() != STAGING_ID_LEN {
+    if !crate::validation::is_lower_hex_32(value) {
         return Err(
             CogxError::invalid_argument("staging id must be 32 lowercase hex characters").into(),
         );
-    }
-    for byte in bytes {
-        let valid = byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
-        if !valid {
-            return Err(CogxError::invalid_argument(
-                "staging id must be 32 lowercase hex characters",
-            )
-            .into());
-        }
     }
     Ok(())
 }

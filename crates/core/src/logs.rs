@@ -212,6 +212,11 @@ pub fn cleanup_logs(root: &Path, filter: &LogCleanupFilter) -> anyhow::Result<Lo
     if filter.before_date.is_none() && filter.from_date.is_none() && filter.to_date.is_none() {
         return Err(CogxError::invalid_argument("log cleanup requires a date range").into());
     }
+    if let (Some(from), Some(to)) = (&filter.from_date, &filter.to_date)
+        && from > to
+    {
+        return Err(CogxError::invalid_argument("log cleanup from_date is after to_date").into());
+    }
     let files = collect_log_files(root, filter.log_type)?;
     let mut deleted_files: u64 = 0;
     let mut freed_bytes: u64 = 0;

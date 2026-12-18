@@ -107,7 +107,7 @@ bun run typecheck
 # 改动契约类型后执行：
 bun run typegen
 
-# 代码格式化
+# 代码格式化(在交付前最后执行)
 bun run fix
 ```
 

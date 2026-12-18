@@ -5,13 +5,13 @@
 use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use crate::contract::PluginId;
 use crate::error::CogxError;
+use crate::file::directory_stats;
 use crate::file::is_hidden_name;
 use crate::file::resolve_within_root;
 use crate::file::validate_relative_path;
@@ -124,7 +124,7 @@ impl StorageService {
     }
 
     fn scan_plugin_usage(&self, plugin_id: &PluginId) -> anyhow::Result<u64> {
-        directory_file_bytes(&self.plugin_root(plugin_id))
+        Ok(directory_stats(&self.plugin_root(plugin_id))?.0)
     }
 
     fn ensure_usage_loaded(
@@ -413,7 +413,7 @@ impl StorageService {
             })?;
             0
         } else if metadata.is_dir() {
-            let total = directory_file_bytes(&literal)?;
+            let total = directory_stats(&literal)?.0;
             fs::remove_dir_all(&literal).map_err(|error| {
                 CogxError::internal(format!("failed to delete storage directory: {error}"))
             })?;
@@ -478,7 +478,7 @@ impl StorageService {
                 CogxError::invalid_argument("plugin storage root is not a directory").into(),
             );
         }
-        let removed_bytes = directory_file_bytes(&root)?;
+        let removed_bytes = directory_stats(&root)?.0;
         fs::remove_dir_all(&root).map_err(|error| {
             CogxError::internal(format!("failed to clear plugin storage: {error}"))
         })?;
@@ -511,65 +511,6 @@ impl StorageService {
             quota: self.quota_for(plugin_id),
         })
     }
-}
-
-// 迭代统计目录下所有普通文件字节数；跳过符号链接，避免绕出根目录。
-fn directory_file_bytes(root: &Path) -> anyhow::Result<u64> {
-    let metadata = match fs::symlink_metadata(root) {
-        Ok(value) => value,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(0),
-        Err(error) => {
-            return Err(
-                CogxError::internal(format!("failed to inspect storage path: {error}")).into(),
-            );
-        }
-    };
-    if metadata.file_type().is_symlink() {
-        return Ok(0);
-    }
-    if metadata.is_file() {
-        return Ok(metadata.len());
-    }
-    if !metadata.is_dir() {
-        return Ok(0);
-    }
-    let mut total = 0u64;
-    let mut pending: Vec<PathBuf> = vec![root.to_path_buf()];
-    while let Some(directory) = pending.pop() {
-        let entries = match fs::read_dir(&directory) {
-            Ok(value) => value,
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => {
-                return Err(CogxError::internal(format!(
-                    "failed to scan storage directory: {error}"
-                ))
-                .into());
-            }
-        };
-        for entry in entries {
-            let entry = match entry {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            let file_type = match entry.file_type() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if file_type.is_symlink() {
-                continue;
-            }
-            if file_type.is_dir() {
-                pending.push(entry.path());
-            } else if file_type.is_file() {
-                let metadata = match entry.metadata() {
-                    Ok(value) => value,
-                    Err(_) => continue,
-                };
-                total = total.saturating_add(metadata.len());
-            }
-        }
-    }
-    Ok(total)
 }
 
 #[cfg(test)]

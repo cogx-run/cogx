@@ -123,6 +123,11 @@ pub enum WindowRequest {
         /// 插件域，用于查找 Solo 窗口。
         domain: String,
     },
+    /// 打开指定窗口当前 Webview 的开发人员工具。
+    OpenDevTools {
+        /// 目标窗口标签。
+        window_label: String,
+    },
 }
 
 /// Solo 窗口运行时登记条目：窗口层与托盘共享。
@@ -249,6 +254,7 @@ fn ensure_notification_window(
         "/dialog.html",
         &[
             ("type", "notify"),
+            ("window_label", label.as_str()),
             ("id", notification_id),
             ("workspace_id", workspace_id.as_str()),
             ("plugin_id", plugin_id.as_str()),
@@ -328,6 +334,7 @@ fn ensure_confirm_window(
         "/dialog.html",
         &[
             ("type", "confirm"),
+            ("window_label", label.as_str()),
             ("request_id", request_id),
             ("title", title),
             ("message", message),
@@ -523,6 +530,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             domain,
         } => {
             focus_plugin_window(app, &workspace_id, &domain);
+        }
+        WindowRequest::OpenDevTools { window_label } => {
+            if let Some(window) = app.get_webview_window(&window_label) {
+                window.open_devtools();
+            }
         }
     }
 }

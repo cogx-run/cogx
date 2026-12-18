@@ -125,6 +125,7 @@ export interface HostApi {
   notifyClick(notificationId: string): Promise<void>;
   notifyDismiss(notificationId: string): Promise<void>;
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
+  openDevtools(windowLabel: string): Promise<void>;
   onPush(handler: (event: string, data: JsonValue) => void): void;
 }
 
@@ -620,6 +621,10 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.resolved;
   }
 
+  async function openDevtools(windowLabel: string): Promise<void> {
+    await transport.request("internal.open_devtools", { window_label: windowLabel });
+  }
+
   function onPush(handler: (event: string, data: JsonValue) => void): void {
     transport.setPushHandler((frame) => {
       handler(frame.event, frame.data);
@@ -671,6 +676,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     notifyClick,
     notifyDismiss,
     confirmRespond,
+    openDevtools,
     onPush,
   };
 }

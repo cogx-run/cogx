@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
+use super::params::parse_workspace_id;
 use super::parse_params;
 use crate::state::ServerState;
 
@@ -18,12 +19,6 @@ struct WorkspaceRegisterParams {
     name: Option<String>,
     #[serde(default)]
     open_on_startup: bool,
-}
-
-/// 只携带工作区短 ID 的入参（open / close 共用）。
-#[derive(Debug, Deserialize)]
-struct WorkspaceIdParams {
-    workspace_id: String,
 }
 
 /// `workspace.set_open_on_startup` 入参。
@@ -79,10 +74,4 @@ pub(super) fn handle_workspace_close(
     let workspace_id = parse_workspace_id(params, "workspace.close")?;
     let workspace = state.close_workspace(&workspace_id)?;
     Ok(json!({ "workspace": workspace }))
-}
-
-// 解析只带 workspace_id 的入参并校验短 ID 格式。
-fn parse_workspace_id(params: Value, method: &str) -> anyhow::Result<WorkspaceId> {
-    let parsed: WorkspaceIdParams = parse_params(params, method)?;
-    WorkspaceId::parse(&parsed.workspace_id)
 }

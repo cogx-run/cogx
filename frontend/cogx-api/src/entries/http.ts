@@ -10,6 +10,7 @@ import { createStorageApi } from "@src/api/storage";
 import { createTimerApi, publicTimerApi } from "@src/api/timer";
 import { createWorkspaceApi } from "@src/api/workspace";
 import { parsePluginBootstrap } from "@src/bootstrap";
+import { installDevtoolsButton } from "@src/devtools-button";
 import { installDragRegion } from "@src/drag-region";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createInternalRuntime } from "@src/internal";
@@ -45,6 +46,7 @@ function boot(): void {
   });
   installDragRegion(transport);
   const isTop = window.top === window;
+  installDevtoolsButton(transport, isTop);
   let visible = document.visibilityState === "visible";
   const internalRuntime = createInternalRuntime({
     transport,
