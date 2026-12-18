@@ -367,12 +367,19 @@ impl EventName {
         Ok(Self(normalized))
     }
 
+    /// 内部保留前缀，不对插件事件 API 开放。
+    pub const INTERNAL_PREFIX: &'static str = "_cogx_";
+
     pub fn parse_for_emit(value: &str) -> anyhow::Result<Self> {
         let event_name = Self::parse(value)?;
-        if event_name.is_reserved() {
+        if event_name.is_reserved() || event_name.is_internal() {
             return Err(invalid("reserved event name cannot be emitted"));
         }
         Ok(event_name)
+    }
+
+    pub fn is_internal(&self) -> bool {
+        self.0.starts_with(Self::INTERNAL_PREFIX)
     }
 
     pub fn is_reserved(&self) -> bool {
@@ -438,6 +445,14 @@ mod tests {
         for value in invalid {
             assert!(!is_valid_label(value), "should reject {value}");
         }
+    }
+
+    #[test]
+    fn internal_event_prefix_cannot_be_emitted() -> anyhow::Result<()> {
+        assert!(super::EventName::parse("_cogx_ping")?.is_internal());
+        assert!(super::EventName::parse_for_emit("_cogx_ping").is_err());
+        assert!(super::EventName::parse_for_emit("ping").is_ok());
+        Ok(())
     }
 
     #[test]

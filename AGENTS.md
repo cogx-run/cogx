@@ -67,6 +67,7 @@ cogx/
 - Command 必须为 `async fn`，返回值固定为 `Result<T, String>`，边界处使用 `.map_err(|e| e.to_string())` 转换错误。
 - 全局状态由 `tauri::State` 托管，获取锁后必须在独立块作用域 `{ ... }` 内就地释放，严禁持锁 `.await`。
 - 跨窗口通信统一使用 `app_handle.emit()` 广播，或在创建窗口时通过 URL Query 传参。
+- 传输与业务分离：WebSocket / IPC 层只处理连接、收发与清理，帧解析后的消费端放在独立分发模块，业务函数不得依赖传输类型细节；新方法只扩展分发与业务模块。
 - 本地 HTTP 与 WebSocket 服务除非进程结束否则不得停止；请求错误必须转成响应返回调用方并记录日志。
 
 ## JS / TS 规范

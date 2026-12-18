@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parsePluginBootstrap } from "@src/bootstrap";
-import { toCogxInstance } from "@src/bootstrap";
+import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 
 const validRaw = JSON.stringify({
   role: "plugin",
@@ -85,5 +85,68 @@ describe("toCogxInstance", () => {
       pluginName: "alpha",
       mode: "dock",
     });
+  });
+});
+
+describe("toCogxMeta", () => {
+  test("缺失 meta 时使用兜底默认值，存在时映射为 camelCase 只读快照", () => {
+    const fallbackBootstrap = parsePluginBootstrap(validRaw);
+    expect(fallbackBootstrap).not.toBeNull();
+    if (fallbackBootstrap !== null) {
+      const meta = toCogxMeta(fallbackBootstrap);
+      expect(meta.title).toBe("alpha");
+      expect(meta.defaultMode).toBe("dock");
+      expect(meta.navbar).toBe(true);
+      expect(meta.solo.width).toBe(360);
+      expect(meta.solo.minWidth).toBe(200);
+    }
+
+    const rawWithMeta = JSON.stringify({
+      role: "plugin",
+      token: "0123456789abcdef0123456789abcdef",
+      ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
+      instance: {
+        workspace_id: "w-00",
+        plugin_id: "local.alpha",
+        source: "local",
+        plugin_name: "alpha",
+        mode: "dock",
+      },
+      meta: {
+        title: "番茄钟",
+        description: "专注",
+        version: "1.2.3",
+        keywords: ["番茄", "专注"],
+        icon: "./icon.png",
+        default_mode: "solo",
+        navbar: false,
+        solo: { width: 320, height: 400, min_width: 220, min_height: 220, frame: true, transparent: true },
+        permissions: {
+          network: [{ host: "api.example.com", reason: "同步" }],
+          workspace: [{ access: "read", reason: null }],
+        },
+        config: { minutes: { type: "number", default: 25 } },
+      },
+    });
+    const parsed = parsePluginBootstrap(rawWithMeta);
+    expect(parsed).not.toBeNull();
+    if (parsed === null) {
+      return;
+    }
+    const meta = toCogxMeta(parsed);
+    expect(meta.title).toBe("番茄钟");
+    expect(meta.keywords).toEqual(["番茄", "专注"]);
+    expect(meta.defaultMode).toBe("solo");
+    expect(meta.navbar).toBe(false);
+    expect(meta.solo).toEqual({
+      width: 320,
+      height: 400,
+      minWidth: 220,
+      minHeight: 220,
+      frame: true,
+      transparent: true,
+    });
+    expect(meta.permissions.network).toEqual([{ host: "api.example.com", reason: "同步" }]);
+    expect(meta.config).toEqual({ minutes: { type: "number", default: 25 } });
   });
 });

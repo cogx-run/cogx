@@ -1,10 +1,111 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use super::identifiers::PluginId;
 use super::identifiers::PluginMode;
 use super::identifiers::PluginName;
 use super::identifiers::SourceId;
+use super::identifiers::WorkspaceId;
+
+/// Solo 窗口首次启动的默认预设；之后由用户在控制中心调整。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SoloMeta {
+    pub width: u32,
+    pub height: u32,
+    pub min_width: u32,
+    pub min_height: u32,
+    pub frame: bool,
+    pub transparent: bool,
+}
+
+impl Default for SoloMeta {
+    fn default() -> Self {
+        Self {
+            width: 360,
+            height: 480,
+            min_width: 200,
+            min_height: 200,
+            frame: false,
+            transparent: false,
+        }
+    }
+}
+
+/// Weblet 声明；存在合法 url 时进入网页小窗模式。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WebletMeta {
+    pub url: String,
+    #[serde(default)]
+    pub user_agent: Option<String>,
+    #[serde(default)]
+    pub stay_in_window: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NetworkPermission {
+    pub host: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspacePermission {
+    pub access: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginPermissions {
+    #[serde(default)]
+    pub network: Vec<NetworkPermission>,
+    #[serde(default)]
+    pub workspace: Vec<WorkspacePermission>,
+}
+
+/// `index.html` 合并降级后的只读元数据，扫描时生成并存入内存缓存。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginMeta {
+    pub title: String,
+    pub description: String,
+    pub version: String,
+    pub keywords: Vec<String>,
+    pub icon: Option<String>,
+    pub default_mode: PluginMode,
+    pub navbar: bool,
+    pub solo: SoloMeta,
+    pub weblet: Option<WebletMeta>,
+    pub permissions: PluginPermissions,
+    #[ts(type = "Record<string, unknown>")]
+    pub config: Value,
+}
+
+/// 插件故障类型，宿主据此提示用户，不自动关闭插件。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PluginFaultKind {
+    ReadyTimeout,
+    HeartbeatTimeout,
+}
+
+/// 发给窗口层的插件故障通知。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginFault {
+    pub kind: PluginFaultKind,
+    pub workspace_id: WorkspaceId,
+    pub plugin_id: PluginId,
+    pub domain: String,
+    pub message: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

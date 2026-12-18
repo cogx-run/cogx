@@ -210,6 +210,21 @@ fn build_plugin_bootstrap(
     instance: &RunningInstance,
 ) -> anyhow::Result<String> {
     let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
+    let domain = cogx_core::plugin_domain(
+        &instance.plugin_name,
+        &instance.source,
+        &instance.workspace_id,
+    );
+    let meta = {
+        let metas = match state.plugin_metas.read() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        metas.get(&domain).cloned()
+    }
+    .unwrap_or_else(|| {
+        cogx_core::plugin::meta::parse_index_meta(&instance.plugin_name, b"")
+    });
     let bootstrap = json!({
         "role": "plugin",
         "token": instance.token.as_str(),
@@ -220,7 +235,8 @@ fn build_plugin_bootstrap(
             "source": instance.source.as_str(),
             "plugin_name": instance.plugin_name.as_str(),
             "mode": instance.mode,
-        }
+        },
+        "meta": meta,
     });
     Ok(serde_json::to_string(&bootstrap)?)
 }

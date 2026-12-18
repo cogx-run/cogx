@@ -3,6 +3,7 @@ pub mod contract;
 pub mod error;
 pub mod file;
 pub mod identity;
+pub mod liveness;
 pub mod plugin;
 pub mod time;
 pub mod workspace;
@@ -24,6 +25,8 @@ pub use identity::{
     plugin_domain, InstanceTable, MarkReadyOutcome, RunningInstance, Token, TokenIdentity,
     TokenTable,
 };
+pub use liveness::HeartbeatTracker;
+pub use plugin::meta::parse_index_meta;
 pub use workspace::{
     ensure_workspace_layout, WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry,
 };

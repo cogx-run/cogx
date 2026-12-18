@@ -103,12 +103,9 @@ pub async fn host_guard(
     next.run(request).await
 }
 
-/// 判断令牌身份是否属于宿主（宿主令牌没有工作区与插件标识）。
+/// 判断令牌身份是否属于宿主（宿主令牌没有工作区、来源与插件名）。
 pub fn is_host_identity(identity: &TokenIdentity) -> bool {
-    let is_host_domain = identity.domain == HOST_DOMAIN;
-    let has_workspace = identity.workspace_id.is_some();
-    let has_plugin = identity.plugin_id.is_some();
-    is_host_domain && !has_workspace && !has_plugin
+    identity.is_host()
 }
 
 #[cfg(test)]

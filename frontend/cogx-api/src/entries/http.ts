@@ -5,7 +5,9 @@ import type { PushFrame } from "@shared/types/PushFrame";
 import { createEventsApi } from "@src/api/events";
 import type { EventsApi } from "@src/api/events";
 import { parsePluginBootstrap } from "@src/bootstrap";
-import { toCogxInstance } from "@src/bootstrap";
+import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
+import { createInternalRuntime } from "@src/internal";
+import { installPageLifecycle, waitForPageReady } from "@src/lifecycle";
 import { createWsTransport } from "@src/transport/ws";
 
 // 读取服务端注入的引导数据文本；标签缺失时返回 null。
@@ -17,7 +19,7 @@ function readBootstrapText(): string | null {
   return element.textContent ?? "";
 }
 
-// 初始化 window.cogx，连接 WS 并完成内部 ready 握手。
+// 初始化 window.cogx，连接 WS，完成内部 ready 握手并挂载插件侧监听器。
 function boot(): void {
   const rawBootstrap = readBootstrapText();
   if (rawBootstrap === null) {
@@ -34,7 +36,20 @@ function boot(): void {
     token: bootstrap.token,
     ws_url: bootstrap.ws_url,
   });
+  const isTop = window.top === window;
+  let visible = document.visibilityState === "visible";
+  const internalRuntime = createInternalRuntime({
+    transport,
+    isTop,
+    getVisible: () => visible,
+    reloadPage: () => {
+      window.location.reload();
+    },
+  });
   transport.setPushHandler((frame: PushFrame) => {
+    if (internalRuntime.handlePush(frame)) {
+      return;
+    }
     if (eventsApi !== null) {
       eventsApi.dispatchPush(frame);
     }
@@ -43,8 +58,10 @@ function boot(): void {
   eventsApi = events;
 
   const instance = Object.freeze(toCogxInstance(bootstrap));
+  const meta = Object.freeze(toCogxMeta(bootstrap));
   const cogx = Object.freeze({
     instance,
+    meta,
     on: events.on,
     off: events.off,
     emit: events.emit,
@@ -55,24 +72,6 @@ function boot(): void {
     configurable: false,
     enumerable: true,
   });
-
-  // 等待页面资源加载完毕并进入下一动画帧；隐藏 iframe 的帧回调会暂停，切到可见后自然上报。
-  function waitForPageReady(): Promise<void> {
-    return new Promise<void>((resolve) => {
-      const onPainted = () => {
-        if (typeof requestAnimationFrame === "function") {
-          requestAnimationFrame(() => resolve());
-          return;
-        }
-        resolve();
-      };
-      if (document.readyState === "complete") {
-        onPainted();
-        return;
-      }
-      window.addEventListener("load", onPainted, { once: true });
-    });
-  }
 
   let pageReady = false;
   let pageReadyReported = false;
@@ -88,15 +87,26 @@ function boot(): void {
 
   // WS 打开后：先完成内部 ready 握手，再重放本地订阅，页面准备好后再补报 page_ready。
   transport.addOnOpen(() => {
-    transport.request("internal.ready", {}).catch((error: unknown) => {
+    transport.request("internal.ready", internalRuntime.readyParams()).catch((error: unknown) => {
       console.error("[cogx] ready handshake failed", error);
     });
+    internalRuntime.reportPageState();
   });
   transport.addOnOpen(() => {
     events.replaySubscriptions();
   });
   transport.addOnOpen(() => {
     flushPageReady();
+  });
+  installPageLifecycle({
+    onVisibilityChange: (nextVisible: boolean) => {
+      visible = nextVisible;
+      internalRuntime.reportPageState();
+    },
+    onPageHide: () => {
+      internalRuntime.reportPageState();
+      transport.dispose();
+    },
   });
   waitForPageReady().then(() => {
     pageReady = true;

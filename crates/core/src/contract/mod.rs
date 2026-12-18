@@ -18,7 +18,10 @@ pub use instance::{InstanceState, PageConnectionId};
 pub use message::{
     PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame, WsErrorPayload,
 };
-pub use plugin::PluginEntry;
+pub use plugin::{
+    NetworkPermission, PluginEntry, PluginFault, PluginFaultKind, PluginMeta, PluginPermissions,
+    SoloMeta, WebletMeta, WorkspacePermission,
+};
 pub use state::{PluginState, SoloWindowState};
 pub use workspace::{
     DockEdge, DockLayout, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,

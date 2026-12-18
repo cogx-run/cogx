@@ -8,13 +8,17 @@ use std::sync::RwLock;
 use cogx_core::bus::EventBus;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PageConnectionId;
+use cogx_core::contract::PluginFault;
+use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PluginId;
+use cogx_core::contract::PluginMeta;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
+use cogx_core::liveness::HeartbeatTracker;
 use cogx_core::plugin_domain;
 use cogx_core::time::now_unix_ms;
 use cogx_core::RunningInstance;
@@ -46,6 +50,12 @@ pub struct ServerState {
     pub(crate) instances: Mutex<InstanceTable>,
     pub(crate) connections: Mutex<HashMap<PageConnectionId, ConnectionHandle>>,
     pub(crate) bus: Mutex<EventBus>,
+    /// 顶层插件页面连接的心跳状态；只做纯状态计算。
+    pub(crate) liveness: Mutex<HeartbeatTracker>,
+    /// 插件域到 `index.html` 解析结果的映射；磁盘仍是唯一真相。
+    pub(crate) plugin_metas: RwLock<HashMap<String, PluginMeta>>,
+    /// 故障事件出口；窗口层监听后弹窗让用户选择关闭/重启。
+    pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
     pub(crate) plugin_dirs: RwLock<HashMap<String, PathBuf>>,
     pub(crate) host_root: PathBuf,
     pub(crate) inject_script: String,
@@ -71,17 +81,12 @@ impl ServerState {
         window_label: String,
     ) -> anyhow::Result<RegisteredInstance> {
         let source = SourceId::local();
-        let plugin_id = PluginId::from_parts(&source, plugin_name);
         let domain = plugin_domain(plugin_name, &source, workspace_id);
-        let identity = TokenIdentity {
-            domain: domain.clone(),
-            workspace_id: Some(workspace_id.clone()),
-            plugin_id: Some(plugin_id.clone()),
-            source: Some(source.clone()),
-            plugin_name: Some(plugin_name.clone()),
-            mode: Some(mode),
-            window_label: Some(window_label.clone()),
-        };
+        let identity = TokenIdentity::plugin(
+            workspace_id.clone(),
+            source.clone(),
+            plugin_name.clone(),
+        );
         let token = {
             let mut tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
@@ -173,6 +178,13 @@ impl ServerState {
                 bus.remove_connection(*connection);
             }
             {
+                let mut liveness = match self.liveness.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                liveness.remove(*connection);
+            }
+            {
                 let mut connections = match self.connections.lock() {
                     Ok(guard) => guard,
                     Err(poisoned) => poisoned.into_inner(),
@@ -193,7 +205,7 @@ impl ServerState {
     }
 
     /// 查内存令牌表识别请求身份；令牌缺失或格式不对都返回 None。
-    pub fn authenticate(&self, token_text: &str) -> Option<TokenIdentity> {
+    pub fn authenticate(&self, token_text: &str) -> Option<std::sync::Arc<TokenIdentity>> {
         let token = match Token::parse(token_text) {
             Ok(value) => value,
             Err(_) => return None,
@@ -202,12 +214,51 @@ impl ServerState {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        table.lookup(&token).cloned()
+        table.lookup(&token)
     }
 
     /// 宿主令牌是否存在；宿主域页面注入引导数据时使用。
     pub fn host_token(&self) -> &Token {
         &self.host_token
+    }
+
+    /// 记录插件故障并通知窗口层：只提示用户，不自动关闭或重启插件。
+    pub fn report_fault(
+        &self,
+        kind: PluginFaultKind,
+        workspace_id: WorkspaceId,
+        plugin_id: PluginId,
+        domain: String,
+        message: &str,
+    ) {
+        let kind_text = match kind {
+            PluginFaultKind::ReadyTimeout => "READY_TIMEOUT",
+            PluginFaultKind::HeartbeatTimeout => "HEARTBEAT_TIMEOUT",
+        };
+        self.logger.log_system(
+            "error",
+            Some(&workspace_id),
+            Some(&plugin_id),
+            "plugin.fault",
+            kind_text,
+            Some(message),
+        );
+        let sender = {
+            let guard = match self.fault_sender.lock() {
+                Ok(value) => value,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.clone()
+        };
+        if let Some(sender) = sender {
+            let _ = sender.send(PluginFault {
+                kind,
+                workspace_id,
+                plugin_id,
+                domain,
+                message: message.to_string(),
+            });
+        }
     }
 
     /// 向指定页面连接投递一条已序列化的帧。
@@ -228,6 +279,7 @@ impl ServerState {
 
 #[cfg(test)]
 mod tests {
+    use super::HeartbeatTracker;
     use super::JsonlLogger;
     use super::ServerState;
     use cogx_core::bus::EventBus;
@@ -254,6 +306,9 @@ mod tests {
             instances: Mutex::new(InstanceTable::new()),
             connections: Mutex::new(HashMap::new()),
             bus: Mutex::new(EventBus::new()),
+            liveness: Mutex::new(HeartbeatTracker::new()),
+            plugin_metas: RwLock::new(HashMap::new()),
+            fault_sender: Mutex::new(None),
             plugin_dirs: RwLock::new(HashMap::new()),
             host_root: PathBuf::new(),
             inject_script: String::new(),

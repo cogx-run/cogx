@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use crate::contract::InstanceState;
 use crate::contract::PageConnectionId;
@@ -72,30 +73,51 @@ impl fmt::Debug for Token {
 
 /// 令牌表里保存的身份信息。
 ///
-/// 宿主与插件共用同一套结构，不额外加角色字段；宿主令牌只有 `domain`，
-/// 插件令牌填齐其余字段。
+/// 只保存高频鉴权字段：工作区、来源、插件名，尽量节省内存；宿主令牌三项均为空。
+/// 插件标识与插件域由这三项即时推导，运行模式、窗口标签等需要时从实例记录或文件读取。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenIdentity {
-    pub domain: String,
     pub workspace_id: Option<WorkspaceId>,
-    pub plugin_id: Option<PluginId>,
     pub source: Option<SourceId>,
     pub plugin_name: Option<PluginName>,
-    pub mode: Option<PluginMode>,
-    pub window_label: Option<String>,
 }
 
 impl TokenIdentity {
     pub fn host() -> Self {
         Self {
-            domain: HOST_DOMAIN.to_string(),
             workspace_id: None,
-            plugin_id: None,
             source: None,
             plugin_name: None,
-            mode: None,
-            window_label: None,
         }
+    }
+
+    pub fn plugin(
+        workspace_id: WorkspaceId,
+        source: SourceId,
+        plugin_name: PluginName,
+    ) -> Self {
+        Self {
+            workspace_id: Some(workspace_id),
+            source: Some(source),
+            plugin_name: Some(plugin_name),
+        }
+    }
+
+    pub fn is_host(&self) -> bool {
+        self.workspace_id.is_none() && self.source.is_none() && self.plugin_name.is_none()
+    }
+
+    pub fn plugin_id(&self) -> Option<PluginId> {
+        let source = self.source.as_ref()?;
+        let plugin_name = self.plugin_name.as_ref()?;
+        Some(PluginId::from_parts(source, plugin_name))
+    }
+
+    pub fn domain(&self) -> Option<String> {
+        let workspace_id = self.workspace_id.as_ref()?;
+        let source = self.source.as_ref()?;
+        let plugin_name = self.plugin_name.as_ref()?;
+        Some(plugin_domain(plugin_name, source, workspace_id))
     }
 }
 
@@ -205,6 +227,13 @@ impl InstanceTable {
         self.entries.get(domain)
     }
 
+    /// 按页面连接查所属实例；心跳故障时把连接还原为工作区与插件。
+    pub fn lookup_by_connection(&self, connection: PageConnectionId) -> Option<&RunningInstance> {
+        self.entries
+            .values()
+            .find(|instance| instance.page_connections.contains(&connection))
+    }
+
     /// 把实例从 loading 切到 ready；重复握手保持 ready，不重复认为首次切换。
     pub fn mark_ready(&mut self, domain: &str) -> anyhow::Result<MarkReadyOutcome> {
         let Some(instance) = self.entries.get_mut(domain) else {
@@ -287,7 +316,7 @@ impl InstanceTable {
 /// 令牌内存表：宿主与插件共用同一张表。
 #[derive(Debug, Default)]
 pub struct TokenTable {
-    entries: HashMap<Token, TokenIdentity>,
+    entries: HashMap<Token, Arc<TokenIdentity>>,
 }
 
 impl TokenTable {
@@ -299,19 +328,20 @@ impl TokenTable {
 
     /// 生成新令牌并登记身份；撞 token 时重新生成。
     pub fn issue(&mut self, identity: TokenIdentity) -> anyhow::Result<Token> {
+        let identity = Arc::new(identity);
         for _ in 0..TOKEN_ISSUE_ATTEMPTS {
             let token = Token::generate()?;
             if self.entries.contains_key(&token) {
                 continue;
             }
-            self.entries.insert(token.clone(), identity.clone());
+            self.entries.insert(token.clone(), Arc::clone(&identity));
             return Ok(token);
         }
         Err(CogxError::internal("failed to issue unique token").into())
     }
 
-    pub fn lookup(&self, token: &Token) -> Option<&TokenIdentity> {
-        self.entries.get(token)
+    pub fn lookup(&self, token: &Token) -> Option<Arc<TokenIdentity>> {
+        self.entries.get(token).cloned()
     }
 
     /// 移除指定令牌；返回它是否原本存在。
@@ -344,19 +374,13 @@ mod tests {
     fn plugin_identity(
         workspace_id: WorkspaceId,
         plugin_name: PluginName,
-        domain: &str,
+        _domain: &str,
     ) -> anyhow::Result<TokenIdentity> {
-        let source = SourceId::local();
-        let plugin_id = PluginId::from_parts(&source, &plugin_name);
-        Ok(TokenIdentity {
-            domain: domain.to_string(),
-            workspace_id: Some(workspace_id),
-            plugin_id: Some(plugin_id),
-            source: Some(source),
-            plugin_name: Some(plugin_name),
-            mode: Some(PluginMode::Dock),
-            window_label: Some("workspace-w-00".to_string()),
-        })
+        Ok(TokenIdentity::plugin(
+            workspace_id,
+            SourceId::local(),
+            plugin_name,
+        ))
     }
 
     fn parse_token(value: &str) -> anyhow::Result<Token> {
@@ -434,9 +458,10 @@ mod tests {
         let host_identity = table.lookup(&host_token);
         assert!(host_identity.is_some());
         if let Some(identity) = host_identity {
-            assert_eq!(identity.domain, "cogx.localhost");
+            assert!(identity.is_host());
             assert_eq!(identity.workspace_id, None);
-            assert_eq!(identity.plugin_id, None);
+            assert_eq!(identity.plugin_id(), None);
+            assert_eq!(identity.domain(), None);
         }
 
         let workspace_id = WorkspaceId::parse("w-00")?;
@@ -447,11 +472,11 @@ mod tests {
         let plugin_identity = table.lookup(&plugin_token);
         assert!(plugin_identity.is_some());
         if let Some(identity) = plugin_identity {
-            assert_eq!(identity.domain, "my-tool.local.w-00.localhost");
             assert_eq!(
-                identity.plugin_id,
-                Some(PluginId::parse("local.my-tool")?)
+                identity.domain().as_deref(),
+                Some("my-tool.local.w-00.localhost")
             );
+            assert_eq!(identity.plugin_id(), Some(PluginId::parse("local.my-tool")?));
         }
         assert_eq!(table.len(), 2);
         Ok(())

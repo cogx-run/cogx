@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod auth;
 pub mod csp;
+mod dispatch;
 pub mod inject;
 pub mod route;
 pub mod ws;
@@ -18,17 +19,28 @@ use axum::middleware;
 use axum::routing::get;
 use axum::Router;
 use cogx_core::bus::EventBus;
+use cogx_core::contract::EventName;
+use cogx_core::contract::InstanceState;
+use cogx_core::contract::PluginFault;
+use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PluginMode;
+use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin::scan_plugins;
+use cogx_core::plugin_domain;
 use cogx_core::time::elapsed_ms_since;
+use cogx_core::time::now_unix_ms;
 use cogx_core::CogxError;
 use cogx_core::Token;
 use cogx_core::TokenTable;
+use serde_json::json;
 use tokio::net::TcpListener;
+use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::JoinHandle;
+use tokio::time::MissedTickBehavior;
 
 use crate::log::JsonlLogger;
 use crate::state::ServerState;
@@ -46,13 +58,20 @@ pub struct ServerConfig {
     pub log_root: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
+    /// 插件心跳间隔毫秒；为 0 时不启动心跳。
+    pub heartbeat_interval_ms: u64,
+    /// 心跳超时毫秒；必须大于 0 才会启用检测。
+    pub heartbeat_timeout_ms: u64,
 }
 
 /// 正在运行的服务句柄；丢弃句柄不会中止后台服务任务。
 pub struct ServerHandle {
     pub port: u16,
     pub plugin_urls: Vec<String>,
+    /// 插件故障通知出口；窗口层消费后弹窗让用户选择重启/终止/误报。
+    pub faults: UnboundedReceiver<PluginFault>,
     _accept_task: JoinHandle<()>,
+    _heartbeat_task: Option<JoinHandle<()>>,
 }
 
 /// 绑定 `127.0.0.1:0` 并启动本地资源服务；绑不上直接报错，不降级。
@@ -77,6 +96,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
 
     let mut token_table = TokenTable::new();
     let host_token = token_table.issue(TokenIdentity::host())?;
+    let (fault_sender, fault_receiver) = unbounded_channel::<PluginFault>();
     let state = Arc::new(ServerState {
         port,
         host_token,
@@ -84,6 +104,9 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         instances: Mutex::new(InstanceTable::new()),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
+        liveness: Mutex::new(cogx_core::liveness::HeartbeatTracker::new()),
+        plugin_metas: RwLock::new(HashMap::new()),
+        fault_sender: Mutex::new(Some(fault_sender)),
         plugin_dirs: RwLock::new(HashMap::new()),
         host_root: config.host_root.clone(),
         inject_script,
@@ -109,6 +132,13 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             };
             dirs.insert(registered.domain.clone(), plugin.directory);
         }
+        {
+            let mut metas = match state.plugin_metas.write() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            metas.insert(registered.domain.clone(), plugin.meta.clone());
+        }
         if config.ready_timeout_secs > 0 {
             spawn_ready_timeout(
                 state.clone(),
@@ -119,6 +149,15 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         }
         plugin_urls.push(format!("http://{}:{}/", registered.domain, port));
     }
+    let heartbeat_task = if config.heartbeat_interval_ms > 0 && config.heartbeat_timeout_ms > 0 {
+        Some(spawn_heartbeat(
+            Arc::clone(&state),
+            config.heartbeat_interval_ms,
+            config.heartbeat_timeout_ms,
+        ))
+    } else {
+        None
+    };
 
     let app = Router::new()
         .route("/__cogxapi/ws", get(ws::handler))
@@ -149,11 +188,13 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     Ok(ServerHandle {
         port,
         plugin_urls,
+        faults: fault_receiver,
         _accept_task: accept_task,
+        _heartbeat_task: heartbeat_task,
     })
 }
 
-/// 启动阶段看护：超时仍未完成内部 ready 握手就按令牌代际精确结束实例。
+/// 启动阶段看护：超时未完成内部 ready 握手只记录故障并通知窗口层，不自动关闭插件。
 fn spawn_ready_timeout(
     state: Arc<ServerState>,
     domain: String,
@@ -162,28 +203,120 @@ fn spawn_ready_timeout(
 ) {
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
-        let _ = state.terminate_instance(
-            &domain,
-            Some(&expected_token),
-            true,
-            |instance| {
-                let elapsed = elapsed_ms_since(instance.started_at);
-                state.logger.log_startup(
-                    "error",
-                    &instance.workspace_id,
-                    &instance.plugin_id,
-                    "cogx_api_ready",
-                    elapsed,
-                    Some("ready handshake timed out"),
-                );
-                // 弹窗提示依赖窗口层，当前先输出终端。
-                eprintln!(
-                    "[cogx] plugin ready handshake timed out: {}",
-                    instance.plugin_id
-                );
-            },
+        let target = {
+            let instances = match state.instances.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            match instances.lookup_by_domain(&domain) {
+                Some(instance)
+                    if instance.token == expected_token
+                        && instance.state == InstanceState::Loading =>
+                {
+                    Some((
+                        instance.workspace_id.clone(),
+                        instance.plugin_id.clone(),
+                        instance.started_at,
+                    ))
+                }
+                _ => None,
+            }
+        };
+        let Some((workspace_id, plugin_id, started_at)) = target else {
+            return;
+        };
+        let elapsed = elapsed_ms_since(started_at);
+        state.logger.log_startup(
+            "error",
+            &workspace_id,
+            &plugin_id,
+            "cogx_api_ready",
+            elapsed,
+            Some("ready handshake timed out"),
+        );
+        state.report_fault(
+            PluginFaultKind::ReadyTimeout,
+            workspace_id,
+            plugin_id,
+            domain,
+            "ready handshake timed out",
         );
     });
+}
+
+/// 中心插件心跳调度：只对可见顶层插件连接发内部 ping，超时只报故障不关闭插件。
+fn spawn_heartbeat(
+    state: Arc<ServerState>,
+    interval_ms: u64,
+    timeout_ms: u64,
+) -> JoinHandle<()> {
+    let tick_ms = (interval_ms.min(timeout_ms) / 2).max(10);
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_millis(tick_ms));
+        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            let now = now_unix_ms();
+            let pings = {
+                let mut tracker = match state.liveness.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                tracker.due_pings(now, interval_ms as i64)
+            };
+            for (connection, seq) in pings {
+                let event = match EventName::parse("_cogx_ping") {
+                    Ok(value) => value,
+                    Err(_) => continue,
+                };
+                let frame = PushFrame {
+                    event,
+                    sender: None,
+                    data: json!({ "seq": seq }),
+                };
+                let Ok(text) = serde_json::to_string(&frame) else {
+                    continue;
+                };
+                state.send_text(connection, text);
+            }
+            let faults = {
+                let mut tracker = match state.liveness.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                tracker.poll_timeouts(now, timeout_ms as i64)
+            };
+            for connection in faults {
+                let target = {
+                    let instances = match state.instances.lock() {
+                        Ok(guard) => guard,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    instances.lookup_by_connection(connection).map(|instance| {
+                        (
+                            instance.workspace_id.clone(),
+                            instance.plugin_id.clone(),
+                            plugin_domain(
+                                &instance.plugin_name,
+                                &instance.source,
+                                &instance.workspace_id,
+                            ),
+                        )
+                    })
+                };
+                if let Some((workspace_id, plugin_id, domain)) = target {
+                    state.report_fault(
+                        PluginFaultKind::HeartbeatTimeout,
+                        workspace_id,
+                        plugin_id,
+                        domain,
+                        "plugin heartbeat timed out",
+                    );
+                }
+            }
+        }
+    })
 }
 
 #[cfg(test)]
@@ -203,6 +336,8 @@ mod tests {
             inject_script_path: root.join("missing.js"),
             log_root: root.join("logs"),
             ready_timeout_secs: 5,
+            heartbeat_interval_ms: 0,
+            heartbeat_timeout_ms: 0,
         };
         let result = start(config).await;
         match result {
@@ -229,6 +364,8 @@ mod tests {
             inject_script_path: inject_path,
             log_root: root.join("logs"),
             ready_timeout_secs: 5,
+            heartbeat_interval_ms: 0,
+            heartbeat_timeout_ms: 0,
         };
         let result = start(config).await;
         assert!(result.is_err());

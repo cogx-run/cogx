@@ -27,6 +27,8 @@ struct TempEnv {
     host: PathBuf,
     inject: PathBuf,
     logs: PathBuf,
+    heartbeat_interval_ms: u64,
+    heartbeat_timeout_ms: u64,
 }
 
 impl TempEnv {
@@ -56,7 +58,15 @@ impl TempEnv {
             host,
             inject,
             logs,
+            heartbeat_interval_ms: 0,
+            heartbeat_timeout_ms: 0,
         })
+    }
+
+    fn with_heartbeat(mut self, interval_ms: u64, timeout_ms: u64) -> Self {
+        self.heartbeat_interval_ms = interval_ms;
+        self.heartbeat_timeout_ms = timeout_ms;
+        self
     }
 
     fn add_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
@@ -78,6 +88,8 @@ impl TempEnv {
             inject_script_path: self.inject.clone(),
             log_root: self.logs.clone(),
             ready_timeout_secs: timeout_secs,
+            heartbeat_interval_ms: self.heartbeat_interval_ms,
+            heartbeat_timeout_ms: self.heartbeat_timeout_ms,
         };
         server::start(config).await
     }
@@ -769,10 +781,10 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
 }
 
 #[tokio::test]
-async fn ready_timeout_removes_instance_revokes_token_and_logs() -> anyhow::Result<()> {
+async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> {
     let env = TempEnv::create("timeout")?;
     env.add_plugin("slow", PLUGIN_INDEX)?;
-    let server = env.start_with_timeout(1).await?;
+    let mut server = env.start_with_timeout(1).await?;
     let port = server.port;
     let plugin_host = format!("slow.local.w-00.localhost:{port}");
     let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
@@ -780,12 +792,16 @@ async fn ready_timeout_removes_instance_revokes_token_and_logs() -> anyhow::Resu
     let bootstrap = extract_bootstrap(&page.body_text()?)?;
     let token = bootstrap["token"].as_str().context("token")?.to_string();
 
-    // 等待超过 1 秒超时窗口
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    // 等待超过 1 秒超时窗口，只收到故障通知，不自动结束实例
+    let fault = tokio::time::timeout(Duration::from_secs(2), server.faults.recv())
+        .await?
+        .context("fault notice")?;
+    assert_eq!(fault.kind, cogx_core::contract::PluginFaultKind::ReadyTimeout);
+    assert_eq!(fault.plugin_id.as_str(), "local.slow");
+    assert_eq!(fault.domain, "slow.local.w-00.localhost");
 
-    // 实例已移除：首页与注入脚本返回 404
     let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
-    assert_eq!(page.status, 404);
+    assert_eq!(page.status, 200);
     let inject = http_request(
         port,
         "GET",
@@ -794,14 +810,13 @@ async fn ready_timeout_removes_instance_revokes_token_and_logs() -> anyhow::Resu
         &[],
     )
     .await?;
-    assert_eq!(inject.status, 404);
+    assert_eq!(inject.status, 200);
 
-    // 令牌被撤销：带旧令牌的 WS 请求被拒
+    // 令牌仍然有效，用户未选择关闭前实例不结束
     let host_host = format!("cogx.localhost:{port}");
     let mut ws = connect_ws(port, &host_host).await?;
     let response = request(&mut ws, 1, &token, "internal.ready", json!({})).await?;
-    assert_eq!(response["ok"], false);
-    assert_eq!(response["error"]["code"], "PERMISSION_DENIED");
+    assert_eq!(response["ok"], true);
 
     let records = read_startup_logs(&env.logs)?;
     assert!(has_error_log(
@@ -810,5 +825,60 @@ async fn ready_timeout_removes_instance_revokes_token_and_logs() -> anyhow::Resu
         "cogx_api_ready",
         "timed out"
     ));
+    let system_records = read_system_logs(&env.logs)?;
+    let mut has_fault_log = false;
+    for record in &system_records {
+        if record["event"] == "plugin.fault" && record["result"] == "READY_TIMEOUT" {
+            has_fault_log = true;
+        }
+    }
+    assert!(has_fault_log);
+    Ok(())
+}
+
+#[tokio::test]
+async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Result<()> {
+    let env = TempEnv::create("heartbeat")?.with_heartbeat(20, 60);
+    env.add_plugin("alpha", PLUGIN_INDEX)?;
+    let mut server = env.start_with_timeout(5).await?;
+    let port = server.port;
+    let plugin_host = format!("alpha.local.w-00.localhost:{port}");
+    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(page.status, 200);
+    let bootstrap = extract_bootstrap(&page.body_text()?)?;
+    let token = bootstrap["token"].as_str().context("token")?.to_string();
+
+    let host_host = format!("cogx.localhost:{port}");
+    let mut ws = connect_ws(port, &host_host).await?;
+    let ready = request(
+        &mut ws,
+        1,
+        &token,
+        "internal.ready",
+        json!({ "top": true, "visible": true }),
+    )
+    .await?;
+    assert_eq!(ready["ok"], true);
+
+    // 不回应 _cogx_ping，超时后收到故障通知，但实例与页面都不关闭
+    let fault = tokio::time::timeout(Duration::from_secs(2), server.faults.recv())
+        .await?
+        .context("fault notice")?;
+    assert_eq!(
+        fault.kind,
+        cogx_core::contract::PluginFaultKind::HeartbeatTimeout
+    );
+    assert_eq!(fault.plugin_id.as_str(), "local.alpha");
+    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(page.status, 200);
+
+    let system_records = read_system_logs(&env.logs)?;
+    let mut has_fault_log = false;
+    for record in &system_records {
+        if record["event"] == "plugin.fault" && record["result"] == "HEARTBEAT_TIMEOUT" {
+            has_fault_log = true;
+        }
+    }
+    assert!(has_fault_log);
     Ok(())
 }

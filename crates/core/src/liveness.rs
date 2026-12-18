@@ -1,0 +1,204 @@
+use std::collections::HashMap;
+
+use crate::contract::PageConnectionId;
+
+/// 单条顶层插件页面连接的心跳状态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HeartbeatEntry {
+    visible: bool,
+    last_pong_at: i64,
+    next_seq: u64,
+    awaiting: Option<(u64, i64)>,
+    faulted: bool,
+}
+
+/// 插件心跳状态机：只做纯计算，不碰网络与计时器。
+///
+/// 只在可见时累计失败；隐藏/冻结期间清空未回 ping 并重置基线，恢复可见后重新开始。
+#[derive(Debug, Default)]
+pub struct HeartbeatTracker {
+    entries: HashMap<PageConnectionId, HeartbeatEntry>,
+}
+
+impl HeartbeatTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 登记顶层插件页面连接；`visible` 来自页面状态上报。
+    pub fn register(&mut self, connection: PageConnectionId, visible: bool, now_ms: i64) {
+        self.entries.insert(
+            connection,
+            HeartbeatEntry {
+                visible,
+                last_pong_at: now_ms,
+                next_seq: 0,
+                awaiting: None,
+                faulted: false,
+            },
+        );
+    }
+
+    pub fn remove(&mut self, connection: PageConnectionId) {
+        self.entries.remove(&connection);
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// 页面可见性变化：切换时重置基线并清掉未回 ping，避免隐藏冻结被误判。
+    pub fn set_visible(&mut self, connection: PageConnectionId, visible: bool, now_ms: i64) {
+        let Some(entry) = self.entries.get_mut(&connection) else {
+            return;
+        };
+        if entry.visible == visible {
+            return;
+        }
+        entry.visible = visible;
+        entry.awaiting = None;
+        entry.last_pong_at = now_ms;
+        if visible {
+            entry.faulted = false;
+        }
+    }
+
+    /// 收到 pong：只接受当前在途序号，更新基线并清除故障标记。
+    pub fn record_pong(
+        &mut self,
+        connection: PageConnectionId,
+        seq: u64,
+        visible: bool,
+        now_ms: i64,
+    ) -> bool {
+        let Some(entry) = self.entries.get_mut(&connection) else {
+            return false;
+        };
+        let Some((expected_seq, _)) = entry.awaiting else {
+            return false;
+        };
+        if expected_seq != seq {
+            return false;
+        }
+        entry.awaiting = None;
+        entry.last_pong_at = now_ms;
+        entry.faulted = false;
+        entry.visible = visible;
+        true
+    }
+
+    /// 找出该发 ping 的连接，并登记为在途；隐藏或已有在途或已故障的连接跳过。
+    pub fn due_pings(&mut self, now_ms: i64, interval_ms: i64) -> Vec<(PageConnectionId, u64)> {
+        let mut result: Vec<(PageConnectionId, u64)> = Vec::new();
+        for (connection, entry) in &mut self.entries {
+            if !entry.visible || entry.faulted || entry.awaiting.is_some() {
+                continue;
+            }
+            if now_ms - entry.last_pong_at < interval_ms {
+                continue;
+            }
+            entry.next_seq += 1;
+            let seq = entry.next_seq;
+            entry.awaiting = Some((seq, now_ms));
+            result.push((*connection, seq));
+        }
+        result.sort_by_key(|(connection, _)| connection.0);
+        result
+    }
+
+    /// 找出超时未回 pong 的连接；每条连接每个故障周期只返回一次。
+    pub fn poll_timeouts(&mut self, now_ms: i64, timeout_ms: i64) -> Vec<PageConnectionId> {
+        let mut result: Vec<PageConnectionId> = Vec::new();
+        for (connection, entry) in &mut self.entries {
+            if !entry.visible || entry.faulted {
+                continue;
+            }
+            let Some((_, sent_at)) = entry.awaiting else {
+                continue;
+            };
+            if now_ms - sent_at < timeout_ms {
+                continue;
+            }
+            entry.awaiting = None;
+            entry.faulted = true;
+            result.push(*connection);
+        }
+        result.sort_by_key(|connection| connection.0);
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HeartbeatTracker;
+    use crate::contract::PageConnectionId;
+
+    #[test]
+    fn sends_ping_only_to_visible_and_respects_interval() {
+        let mut tracker = HeartbeatTracker::new();
+        let visible = PageConnectionId(1);
+        let hidden = PageConnectionId(2);
+        tracker.register(visible, true, 0);
+        tracker.register(hidden, false, 0);
+
+        assert!(tracker.due_pings(999, 1000).is_empty());
+        let pings = tracker.due_pings(1000, 1000);
+        assert_eq!(pings, vec![(visible, 1)]);
+        // 已有在途，不重复发
+        assert!(tracker.due_pings(2000, 1000).is_empty());
+    }
+
+    #[test]
+    fn pong_clears_awaiting_and_hidden_pauses_timeout() {
+        let mut tracker = HeartbeatTracker::new();
+        let connection = PageConnectionId(1);
+        tracker.register(connection, true, 0);
+        let pings = tracker.due_pings(1000, 1000);
+        assert_eq!(pings, vec![(connection, 1)]);
+        assert!(tracker.record_pong(connection, 1, true, 1100));
+        assert!(tracker.poll_timeouts(5000, 1500).is_empty());
+
+        let pings = tracker.due_pings(2100, 1000);
+        assert_eq!(pings, vec![(connection, 2)]);
+        // 页面隐藏后不计故障，恢复可见重置基线
+        tracker.set_visible(connection, false, 2200);
+        assert!(tracker.poll_timeouts(10_000, 1500).is_empty());
+        tracker.set_visible(connection, true, 11_000);
+        assert!(tracker.due_pings(11_500, 1000).is_empty());
+        assert_eq!(tracker.due_pings(12_000, 1000), vec![(connection, 3)]);
+    }
+
+    #[test]
+    fn timeout_reports_fault_once_until_pong_or_visibility_cycle() {
+        let mut tracker = HeartbeatTracker::new();
+        let connection = PageConnectionId(3);
+        tracker.register(connection, true, 0);
+        assert_eq!(tracker.due_pings(1000, 1000), vec![(connection, 1)]);
+        assert!(tracker.poll_timeouts(2499, 1500).is_empty());
+        assert_eq!(tracker.poll_timeouts(2500, 1500), vec![connection]);
+        // 同一故障周期不重复报
+        assert!(tracker.poll_timeouts(9000, 1500).is_empty());
+        assert!(tracker.due_pings(9000, 1000).is_empty());
+
+        // 错序号 pong 不接受
+        assert!(!tracker.record_pong(connection, 99, true, 9100));
+        // 隐藏再恢复开启新周期
+        tracker.set_visible(connection, false, 9200);
+        tracker.set_visible(connection, true, 9300);
+        assert_eq!(tracker.due_pings(10_300, 1000), vec![(connection, 2)]);
+    }
+
+    #[test]
+    fn remove_cleans_connection_state() {
+        let mut tracker = HeartbeatTracker::new();
+        let connection = PageConnectionId(1);
+        tracker.register(connection, true, 0);
+        assert_eq!(tracker.len(), 1);
+        tracker.remove(connection);
+        assert!(tracker.is_empty());
+    }
+}

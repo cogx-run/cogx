@@ -3,8 +3,11 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::contract::PluginMeta;
 use crate::contract::PluginName;
 use crate::error::CogxError;
+
+pub mod meta;
 
 /// 扫描深度：根目录为第 0 层，最多向下两层。
 pub const MAX_SCAN_DEPTH: u8 = 2;
@@ -12,11 +15,12 @@ pub const MAX_SCAN_DEPTH: u8 = 2;
 /// 注入脚本与 API 的保留路径，插件目录里不允许出现同名项。
 pub const RESERVED_API_SEGMENT: &str = "__cogxapi";
 
-/// 扫描到的本地插件：目录名就是插件名。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 扫描到的本地插件：目录名就是插件名，元数据只从 index.html 解析。
+#[derive(Debug, Clone, PartialEq)]
 pub struct ScannedPlugin {
     pub plugin_name: PluginName,
     pub directory: PathBuf,
+    pub meta: PluginMeta,
 }
 
 /// 扫描根目录及其下两层，返回含 `index.html` 且目录名合规的插件。
@@ -140,9 +144,15 @@ fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
             return;
         }
     }
+    let index_path = directory.join("index.html");
+    let meta = match fs::read(&index_path) {
+        Ok(bytes) => meta::parse_index_meta(&plugin_name, &bytes),
+        Err(_) => meta::parse_index_meta(&plugin_name, b""),
+    };
     found.push(ScannedPlugin {
         plugin_name,
         directory: directory.to_path_buf(),
+        meta,
     });
 }
 

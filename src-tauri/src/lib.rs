@@ -92,6 +92,8 @@ fn batch1_config() -> anyhow::Result<ServerConfig> {
         // 批次 1 临时实例表在启动时即登记全部手写插件，等待浏览器手动打开；
         // 给足验收窗口，批次 4 实例随窗口创建后恢复 5 秒标准超时。
         ready_timeout_secs: 300,
+        heartbeat_interval_ms: 10_000,
+        heartbeat_timeout_ms: 30_000,
     })
 }
 
