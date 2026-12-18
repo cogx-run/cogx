@@ -3,13 +3,12 @@
 /**
  * 工作区目录授权：`read` 与 `write` 均存放相对目录列表。
  */
-export type WorkspaceGrants = {
-  /**
-   * 允许只读的目录。
-   */
-  read: Array<string>;
-  /**
-   * 允许读写的目录。
-   */
-  write: Array<string>;
-};
+export type WorkspaceGrants = { 
+/**
+ * 允许只读的目录。
+ */
+read: Array<string>, 
+/**
+ * 允许读写的目录。
+ */
+write: Array<string>, };

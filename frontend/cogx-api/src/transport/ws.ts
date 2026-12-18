@@ -120,17 +120,17 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
 
   function handleMessage(raw: unknown): void {
     if (!(raw instanceof ArrayBuffer)) {
-      console.error("[cogx] dropped non-binary frame from host");
+      console.warn("[cogx] dropped non-binary frame from host");
       return;
     }
     const decoded = decodeBinaryFrame(raw);
     if (decoded === null) {
-      console.error("[cogx] dropped malformed binary frame from host");
+      console.warn("[cogx] dropped malformed binary frame from host");
       return;
     }
     const frame = decodeIncomingFrame(decoded.headerText);
     if (frame === null) {
-      console.error("[cogx] dropped malformed frame header from host");
+      console.warn("[cogx] dropped malformed frame header from host");
       return;
     }
     if ("event" in frame) {

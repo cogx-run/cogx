@@ -4,17 +4,16 @@ import type { JsonValue } from "./serde_json/JsonValue";
 /**
  * 成功响应帧：`ok` 固定为 true，`result` 承载方法返回值。
  */
-export type ResponseOkFrame = {
-  /**
-   * 对应的请求编号。
-   */
-  id: number;
-  /**
-   * 固定为 true。
-   */
-  ok: boolean;
-  /**
-   * 方法返回的 JSON 结果。
-   */
-  result: JsonValue;
-};
+export type ResponseOkFrame = { 
+/**
+ * 对应的请求编号。
+ */
+id: number, 
+/**
+ * 固定为 true。
+ */
+ok: boolean, 
+/**
+ * 方法返回的 JSON 结果。
+ */
+result: JsonValue, };

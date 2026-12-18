@@ -4,17 +4,16 @@ import type { WsErrorPayload } from "./WsErrorPayload";
 /**
  * 失败响应帧：`ok` 固定为 false，`error` 区分宿主错误与插件错误。
  */
-export type ResponseErrorFrame = {
-  /**
-   * 对应的请求编号。
-   */
-  id: number;
-  /**
-   * 固定为 false。
-   */
-  ok: boolean;
-  /**
-   * 宿主错误或插件错误载荷。
-   */
-  error: WsErrorPayload;
-};
+export type ResponseErrorFrame = { 
+/**
+ * 对应的请求编号。
+ */
+id: number, 
+/**
+ * 固定为 false。
+ */
+ok: boolean, 
+/**
+ * 宿主错误或插件错误载荷。
+ */
+error: WsErrorPayload, };

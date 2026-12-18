@@ -4,17 +4,16 @@ import type { WorkspaceGrants } from "./WorkspaceGrants";
 /**
  * 插件权限落盘记录：网络白名单、工作区授权与存储配额。
  */
-export type AuthRecord = {
-  /**
-   * 允许访问的网络主机名。
-   */
-  network: Array<string>;
-  /**
-   * 工作区目录读写授权。
-   */
-  workspace: WorkspaceGrants;
-  /**
-   * 插件存储配额，单位 MB。
-   */
-  quota_mb: number;
-};
+export type AuthRecord = { 
+/**
+ * 允许访问的网络主机名。
+ */
+network: Array<string>, 
+/**
+ * 工作区目录读写授权。
+ */
+workspace: WorkspaceGrants, 
+/**
+ * 插件存储配额，单位 MB。
+ */
+quota_mb: number, };

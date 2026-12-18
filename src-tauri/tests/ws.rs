@@ -6,9 +6,7 @@ use cogx_core::contract::FrameKind;
 use cogx_core::contract::encode_frame;
 use common::*;
 use futures_util::SinkExt;
-use futures_util::StreamExt;
 use serde_json::json;
-use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
 // 覆盖：令牌鉴权、ready/page_ready、事件 on/off/emit、定向目标、日志与限制。
@@ -278,9 +276,9 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：文本帧视为协议违规，记录日志并关闭连接。
+// 覆盖：文本帧被忽略并记警告，不关闭连接，后续合法请求照常处理。
 #[tokio::test]
-async fn text_ws_frames_are_rejected_and_logged() -> anyhow::Result<()> {
+async fn text_ws_frames_are_ignored_without_closing_connection() -> anyhow::Result<()> {
     let env = TempEnv::create("text-frame")?;
     env.add_plugin("alpha", PLUGIN_INDEX)?;
     let server = env.start().await?;
@@ -288,21 +286,22 @@ async fn text_ws_frames_are_rejected_and_logged() -> anyhow::Result<()> {
     let host_host = format!("cogx.localhost:{port}");
     let mut ws = connect_ws(port, &host_host).await?;
     ws.send(Message::Text("{}".into())).await?;
-    let next = tokio::time::timeout(Duration::from_secs(2), ws.next()).await?;
-    match next {
-        None => {}
-        Some(Ok(Message::Close(_))) => {}
-        Some(Err(_)) => {}
-        other => return Err(anyhow::anyhow!("expected close, got {other:?}")),
-    }
+    // 连接未断开：后续请求仍能得到正常响应
+    let response = request(&mut ws, 1, "", "internal.ready", json!({})).await?;
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "PERMISSION_DENIED");
+
     let records = read_system_logs(&env.logs)?;
-    let mut has_invalid_frame = false;
+    let mut has_invalid_frame_warn = false;
     for record in &records {
-        if record["event"] == "ws.frame" && record["result"] == "INVALID_FRAME" {
-            has_invalid_frame = true;
+        if record["event"] == "ws.frame"
+            && record["result"] == "INVALID_FRAME"
+            && record["level"] == "warn"
+        {
+            has_invalid_frame_warn = true;
         }
     }
-    assert!(has_invalid_frame);
+    assert!(has_invalid_frame_warn);
     Ok(())
 }
 

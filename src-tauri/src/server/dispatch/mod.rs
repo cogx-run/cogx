@@ -65,7 +65,7 @@ pub(crate) fn process_binary_message(
         Err(error) => {
             let message = error.to_string();
             state.logger.log_system(
-                "error",
+                "warn",
                 None,
                 None,
                 "ws.frame",

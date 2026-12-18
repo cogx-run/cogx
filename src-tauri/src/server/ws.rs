@@ -92,16 +92,15 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
                         });
                     }
                     Some(Ok(Message::Text(_))) => {
-                        // 统一走二进制帧；文本帧属于协议违规，记录日志后关闭连接。
+                        // 统一走二进制帧；文本帧直接忽略并记警告，不关闭连接。
                         state.logger.log_system(
-                            "error",
+                            "warn",
                             None,
                             None,
                             "ws.frame",
                             "INVALID_FRAME",
-                            Some("text frames are not supported"),
+                            Some("text frame ignored"),
                         );
-                        break;
                     }
                     Some(Ok(Message::Ping(_))) => {
                         // axum 底层自动回 pong。

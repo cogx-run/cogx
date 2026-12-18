@@ -4,9 +4,8 @@ import type { SoloWindowState } from "./SoloWindowState";
 /**
  * 插件持久化状态，当前只记录 Solo 窗口位置与外观。
  */
-export type PluginState = {
-  /**
-   * Solo 窗口状态；从未打开过 Solo 时为空。
-   */
-  solo_window: SoloWindowState | null;
-};
+export type PluginState = { 
+/**
+ * Solo 窗口状态；从未打开过 Solo 时为空。
+ */
+solo_window: SoloWindowState | null, };

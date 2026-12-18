@@ -286,9 +286,9 @@ describe("createWsTransport", () => {
     transport.setPushHandler((frame) => {
       pushes.push(frame);
     });
-    const original = console.error;
+    const original = console.warn;
     const logged: unknown[] = [];
-    console.error = (...args: unknown[]) => {
+    console.warn = (...args: unknown[]) => {
       logged.push(args);
     };
     try {
@@ -298,7 +298,7 @@ describe("createWsTransport", () => {
       emitResponse(socket, { id: 1, ok: true });
       emitPush(socket, { event: "ping" });
     } finally {
-      console.error = original;
+      console.warn = original;
     }
     expect(pushes).toEqual([
       { event: "ping", sender: "local.beta", data: { n: 1 } },
