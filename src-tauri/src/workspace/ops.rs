@@ -15,6 +15,7 @@ use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginView;
 use cogx_core::contract::PushFrame;
 use cogx_core::contract::SourceId;
+use cogx_core::contract::StartupMode;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::WorkspaceView;
 use cogx_core::plugin::ScannedPlugin;
@@ -28,6 +29,13 @@ use crate::state::PluginAsset;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
 use crate::workspace::WorkspaceRuntime;
+
+/// 启动流程的打开计划：要打开的工作区顺序与是否显示控制中心。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StartupPlan {
+    pub workspace_ids: Vec<WorkspaceId>,
+    pub show_control_window: bool,
+}
 
 impl ServerState {
     /// 取已打开工作区的运行时；未打开返回 NOT_FOUND。
@@ -96,10 +104,32 @@ impl ServerState {
             workspaces.get(workspace_id).cloned()
         };
         if let Some(runtime) = existing {
+            // 已打开的工作区再次请求打开时刷新最后使用时间，供“恢复上次工作区”使用。
+            let touch_result = {
+                let mut registry = match self.workspace_registry.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                registry.touch_opened(workspace_id)
+            };
+            if let Err(error) = touch_result {
+                self.logger.log_system(
+                    "warn",
+                    Some(workspace_id),
+                    None,
+                    "workspace.registry",
+                    "TOUCH_FAILED",
+                    Some(error.to_string().as_str()),
+                );
+            }
             self.request_window(WindowRequest::OpenWorkspace {
                 workspace_id: workspace_id.clone(),
                 name: runtime.record.name.clone(),
             });
+            self.broadcast_host_event(
+                "workspaces-changed",
+                json!({ "workspace_id": workspace_id.as_str() }),
+            );
             let view = WorkspaceView::from_record(&runtime.record, true);
             return Ok(view);
         }
@@ -477,6 +507,91 @@ impl ServerState {
         Ok(view)
     }
 
+    /// 设置工作区是否随 CogX 启动自动打开，并广播工作区列表变化。
+    pub fn set_workspace_open_on_startup(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        open_on_startup: bool,
+    ) -> anyhow::Result<WorkspaceView> {
+        let record = {
+            let mut registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            registry.set_open_on_startup(workspace_id, open_on_startup)?
+        };
+        let open = {
+            let workspaces = match self.workspaces.read() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            workspaces.contains_key(workspace_id)
+        };
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(WorkspaceView::from_record(&record, open))
+    }
+
+    /// 按启动偏好计算本次启动要打开的工作区与是否显示控制中心。
+    ///
+    /// 思路：恢复模式先放最后打开的工作区；开启批量拉起时再按登记顺序追加勾选项。
+    pub(crate) fn startup_plan(&self) -> StartupPlan {
+        let settings = self.settings.get();
+        let (last_id, batch_ids) = {
+            let registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let last_id = registry
+                .last_opened_record()
+                .map(|record| record.workspace_id);
+            let mut batch_ids: Vec<WorkspaceId> = Vec::new();
+            for record in registry.records() {
+                if record.open_on_startup {
+                    batch_ids.push(record.workspace_id.clone());
+                }
+            }
+            (last_id, batch_ids)
+        };
+        let mut workspace_ids: Vec<WorkspaceId> = Vec::new();
+        if settings.startup_mode == StartupMode::RestoreLastWorkspace
+            && let Some(last) = &last_id
+        {
+            workspace_ids.push(last.clone());
+        }
+        if settings.batch_startup_enabled {
+            for id in batch_ids {
+                if !workspace_ids.contains(&id) {
+                    workspace_ids.push(id);
+                }
+            }
+        }
+        let show_control_window = match settings.startup_mode {
+            StartupMode::OpenControlCenter => true,
+            StartupMode::RestoreLastWorkspace => last_id.is_none(),
+        };
+        StartupPlan {
+            workspace_ids,
+            show_control_window,
+        }
+    }
+
+    /// 读取工作区显示名；未登记时退回短 ID，用于通知与确认窗口的来源标注。
+    pub(crate) fn workspace_display_name(&self, workspace_id: &WorkspaceId) -> String {
+        let registry = match self.workspace_registry.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        for record in registry.records() {
+            if &record.workspace_id == workspace_id {
+                return record.name.clone();
+            }
+        }
+        workspace_id.as_str().to_string()
+    }
+
     // 取单个插件的最新视图；找不到时返回 NOT_FOUND。
     fn plugin_view(
         &self,
@@ -493,7 +608,7 @@ impl ServerState {
     }
 
     // 结束指定插件标识对应的运行实例，不存在时静默返回。
-    fn terminate_plugin_instance(
+    pub(crate) fn terminate_plugin_instance(
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
@@ -577,21 +692,6 @@ impl ServerState {
         if let Some(sender) = sender {
             let _ = sender.send(request);
         }
-    }
-
-    /// 收集启动时需要自动打开的工作区短 ID。
-    pub fn startup_workspace_ids(&self) -> Vec<WorkspaceId> {
-        let registry = match self.workspace_registry.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        let mut ids = Vec::new();
-        for record in registry.records() {
-            if record.open_on_startup {
-                ids.push(record.workspace_id.clone());
-            }
-        }
-        ids
     }
 
     // 实例表快照：插件域到实例状态的映射，供列表组装脱离实例表锁。

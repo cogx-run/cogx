@@ -5,7 +5,9 @@ import type { PushFrame } from "@shared/types/PushFrame";
 import { createEventsApi } from "@src/api/events";
 import type { EventsApi } from "@src/api/events";
 import { createFetch } from "@src/api/fetch";
+import { createNotifyApi } from "@src/api/notify";
 import { createStorageApi } from "@src/api/storage";
+import { createTimerApi, publicTimerApi } from "@src/api/timer";
 import { createWorkspaceApi } from "@src/api/workspace";
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { installDragRegion } from "@src/drag-region";
@@ -52,7 +54,14 @@ function boot(): void {
       window.location.reload();
     },
   });
+  const events = createEventsApi(transport);
+  eventsApi = events;
+  const timers = createTimerApi(transport);
   transport.setPushHandler((frame: PushFrame) => {
+    // 定时回调走保留事件名，必须先于内部事件过滤处理。
+    if (timers.dispatchPush(frame)) {
+      return;
+    }
     if (internalRuntime.handlePush(frame)) {
       return;
     }
@@ -60,11 +69,10 @@ function boot(): void {
       eventsApi.dispatchPush(frame);
     }
   });
-  const events = createEventsApi(transport);
-  eventsApi = events;
   const storage = createStorageApi(transport);
   const workspace = createWorkspaceApi(transport);
   const cogxFetch = createFetch(transport);
+  const notifyApi = createNotifyApi(transport);
 
   const instance = Object.freeze(toCogxInstance(bootstrap));
   const meta = Object.freeze(toCogxMeta(bootstrap));
@@ -74,6 +82,9 @@ function boot(): void {
     storage,
     workspace,
     fetch: cogxFetch,
+    timer: Object.freeze(publicTimerApi(timers)),
+    notify: notifyApi.notify,
+    confirm: notifyApi.confirm,
     on: events.on,
     off: events.off,
     emit: events.emit,
@@ -106,6 +117,7 @@ function boot(): void {
   });
   transport.addOnOpen(() => {
     events.replaySubscriptions();
+    timers.replayTimers();
   });
   transport.addOnOpen(() => {
     flushPageReady();

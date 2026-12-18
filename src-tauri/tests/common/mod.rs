@@ -106,15 +106,35 @@ impl TempEnv {
 
     /// 把工作区登记项改为不随启动打开，用于验证按需 workspace.open。
     pub fn set_open_on_startup(&self, open_on_startup: bool) -> anyhow::Result<()> {
+        self.set_startup_record(open_on_startup, None)
+    }
+
+    /// 写入单条工作区登记记录，可指定最后打开时间，用于验证启动偏好。
+    pub fn set_startup_record(
+        &self,
+        open_on_startup: bool,
+        last_opened_at: Option<i64>,
+    ) -> anyhow::Result<()> {
         let canonical_workspace = fs::canonicalize(&self.workspace)?;
         let records = vec![WorkspaceRecord {
             workspace_id: WorkspaceId::parse("w-00")?,
             name: "test".to_string(),
             path: canonical_workspace.to_string_lossy().to_string(),
-            last_opened_at: None,
+            last_opened_at,
             open_on_startup,
         }];
         write_atomic(&self.registry, &serde_json::to_vec_pretty(&records)?)?;
+        Ok(())
+    }
+
+    /// 全局设置文件路径：`<temp>/global/settings.json`。
+    pub fn settings_path(&self) -> PathBuf {
+        self.root.join("global").join("settings.json")
+    }
+
+    /// 写入全局设置文件，用于验证启动模式与批量拉起偏好。
+    pub fn write_settings(&self, settings: &Value) -> anyhow::Result<()> {
+        write_atomic(&self.settings_path(), &serde_json::to_vec_pretty(settings)?)?;
         Ok(())
     }
 
@@ -173,6 +193,11 @@ impl TempEnv {
         self.root.join("global").join("cache").join("import")
     }
 
+    /// 全局缓存根目录。
+    pub fn cache_root(&self) -> PathBuf {
+        self.root.join("global").join("cache")
+    }
+
     pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
         ServerConfig {
             host_root: self.host.clone(),
@@ -180,6 +205,8 @@ impl TempEnv {
             log_root: self.logs.clone(),
             workspace_registry_path: self.registry.clone(),
             import_cache_root: self.import_root(),
+            cache_root: self.root.join("global").join("cache"),
+            settings_path: self.root.join("global").join("settings.json"),
             ready_timeout_secs: timeout_secs,
             heartbeat_interval_ms: self.heartbeat_interval_ms,
             heartbeat_timeout_ms: self.heartbeat_timeout_ms,

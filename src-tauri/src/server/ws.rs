@@ -131,6 +131,10 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
 // 连接断开时清理连接句柄、宿主连接登记、该连接的全部订阅、心跳状态以及实例上的页面连接记录。
 fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId) {
     state.remove_host_connection(connection_id);
+    // 定时器绑定页面连接：连接断开会作废旧页面的回调，重连由注入脚本重放注册。
+    if let Some(timers) = &state.timers {
+        timers.clear_connection(connection_id);
+    }
     {
         let mut connections = match state.connections.lock() {
             Ok(guard) => guard,

@@ -343,6 +343,23 @@ fn rejects_symlink_plugin_root() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：重置数据删除存储目录并把内存占用归零，重复重置返回 0。
+#[test]
+fn reset_clears_storage_directory_and_usage() -> anyhow::Result<()> {
+    let root = create_temp_root("storage-reset")?;
+    let service = service_with_quota(&root, 100);
+    let plugin = PluginId::parse("local.alpha")?;
+    service.write(&plugin, "data.bin", b"12345")?;
+    assert_eq!(service.usage(&plugin)?.used, 5);
+
+    assert_eq!(service.reset(&plugin)?, 5);
+    assert_eq!(service.usage(&plugin)?.used, 0);
+    assert!(!root.join("local.alpha").exists());
+    assert_eq!(service.reset(&plugin)?, 0);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：按插件覆盖配额生效，usage 返回覆盖值，超配额写入被拒，其它插件仍用默认配额。
 #[test]
 fn per_plugin_quota_overrides_default() -> anyhow::Result<()> {

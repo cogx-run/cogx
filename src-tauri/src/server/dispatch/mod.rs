@@ -25,11 +25,17 @@ use self::internal::handle_page_state;
 use self::internal::handle_pong;
 use self::internal::handle_ready;
 use self::internal::handle_start_dragging;
+use self::notify::handle_confirm;
+use self::notify::handle_notify;
 use self::storage::handle_storage_delete;
 use self::storage::handle_storage_list;
 use self::storage::handle_storage_read;
 use self::storage::handle_storage_usage;
 use self::storage::handle_storage_write;
+use self::timer::handle_timer_after;
+use self::timer::handle_timer_at;
+use self::timer::handle_timer_clear;
+use self::timer::handle_timer_every;
 use self::workspace::handle_workspace_delete;
 use self::workspace::handle_workspace_list;
 use self::workspace::handle_workspace_read;
@@ -42,7 +48,9 @@ mod events;
 mod fetch;
 mod file_params;
 mod internal;
+mod notify;
 mod storage;
+mod timer;
 mod workspace;
 
 /// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
@@ -250,15 +258,18 @@ async fn process_request(
         Err(error) => {
             let plugin_error = plugin_error_from(error);
             let authorization = authorization_label(method.as_str(), Some(plugin_error.code));
-            log_api_audit(
-                state,
-                &identity,
-                method.as_str(),
-                plugin_error.code.as_str(),
-                authorization,
-                &audit_target,
-                Some(plugin_error.message.as_str()),
-            );
+            // 限流拒绝已由分发方法按窗口聚合记录，这里不再逐条写审计日志。
+            if plugin_error.code != ErrorCode::RateLimited {
+                log_api_audit(
+                    state,
+                    &identity,
+                    method.as_str(),
+                    plugin_error.code.as_str(),
+                    authorization,
+                    &audit_target,
+                    Some(plugin_error.message.as_str()),
+                );
+            }
             send_response(tx, ResponseFrame::plugin_error(id, plugin_error), &[]);
         }
     }
@@ -444,6 +455,44 @@ async fn dispatch_plugin(
         }
         "workspace.list" => handle_workspace_list(state, &workspace_id, &plugin_id, params),
         "workspace.delete" => handle_workspace_delete(state, &workspace_id, &plugin_id, params),
+        "timer.every" => Ok(DispatchOutput::json(handle_timer_every(
+            state,
+            connection_id,
+            &workspace_id,
+            &plugin_id,
+            &domain,
+            params,
+        )?)),
+        "timer.after" => Ok(DispatchOutput::json(handle_timer_after(
+            state,
+            connection_id,
+            &workspace_id,
+            &plugin_id,
+            &domain,
+            params,
+        )?)),
+        "timer.at" => Ok(DispatchOutput::json(handle_timer_at(
+            state,
+            connection_id,
+            &workspace_id,
+            &plugin_id,
+            &domain,
+            params,
+        )?)),
+        "timer.clear" => Ok(DispatchOutput::json(handle_timer_clear(
+            state,
+            connection_id,
+            params,
+        )?)),
+        "notify" => Ok(DispatchOutput::json(handle_notify(
+            state,
+            &workspace_id,
+            &plugin_id,
+            params,
+        )?)),
+        "confirm" => handle_confirm(state, &workspace_id, &plugin_id, params)
+            .await
+            .map(DispatchOutput::json),
         "fetch" => handle_fetch(state, &workspace_id, &plugin_id, params, payload).await,
         other => Err(CogxError::new(
             ErrorCode::NotSupported,

@@ -12,8 +12,13 @@ use serde_json::Value;
 
 use crate::state::ServerState;
 
+mod cache;
+mod data;
+mod logs;
+mod notify;
 mod permission;
 mod plugin;
+mod settings;
 mod trash;
 mod workspace;
 
@@ -30,6 +35,27 @@ pub(crate) async fn dispatch_host(
         "workspace.register" => workspace::handle_workspace_register(state, params),
         "workspace.open" => workspace::handle_workspace_open(state, params),
         "workspace.close" => workspace::handle_workspace_close(state, params),
+        "workspace.set_open_on_startup" => {
+            workspace::handle_workspace_set_open_on_startup(state, params)
+        }
+        "workspace.data_report" => data::handle_workspace_data_report(state, params).await,
+        "workspace.residual_list" => data::handle_workspace_residual_list(state, params),
+        "workspace.reset_config" => data::handle_workspace_reset_config(state, params),
+        "workspace.delete_storage" => data::handle_workspace_delete_storage(state, params),
+        "workspace.clear_auth" => data::handle_workspace_clear_auth(state, params),
+        "workspace.residual_cleanup_all" => {
+            data::handle_workspace_residual_cleanup_all(state, params)
+        }
+        "log.query" => logs::handle_log_query(state, params).await,
+        "log.export" => logs::handle_log_export(state, params).await,
+        "log.cleanup" => logs::handle_log_cleanup(state, params).await,
+        "cache.list" => cache::handle_cache_list(state).await,
+        "cache.clean" => cache::handle_cache_clean(state, params).await,
+        "settings.get" => settings::handle_settings_get(state),
+        "settings.set" => settings::handle_settings_set(state, params),
+        "notify.click" => notify::handle_notify_click(state, params),
+        "notify.dismiss" => notify::handle_notify_dismiss(state, params),
+        "confirm.respond" => notify::handle_confirm_respond(state, params),
         "plugin.list" => plugin::handle_plugin_list(state, params),
         "plugin.set_favorite" => plugin::handle_plugin_set_favorite(state, params),
         "plugin.set_enabled" => plugin::handle_plugin_set_enabled(state, params),

@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod config;
+pub mod control;
 pub mod error;
 pub mod fallback;
 pub mod frame;
@@ -15,6 +16,11 @@ pub mod workspace;
 
 pub use auth::{AuthRecord, WorkspaceGrants};
 pub use config::PluginConfig;
+pub use control::{
+    CacheReportView, GlobalSettings, ImportHistoryPluginView, ImportHistoryView, ImportSessionView,
+    LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult, PluginDataView,
+    ResidualEntryView, ResidualReportView, StartupMode, StartupPhaseView, WorkspaceDataView,
+};
 pub use error::{ErrorCode, HostError, PluginError};
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use frame::{

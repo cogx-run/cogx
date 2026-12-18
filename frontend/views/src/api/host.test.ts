@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { AuthRecord } from "@shared/types/AuthRecord";
+import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { NetworkPermission } from "@shared/types/NetworkPermission";
 import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
@@ -333,5 +334,157 @@ describe("createHostApi", () => {
       data: { workspace_id: "w-00" },
     } as unknown as PushFrame);
     expect(received).toEqual([{ event: "plugins-changed", workspace: "w-00" }]);
+  });
+
+  // 覆盖：数据管理、日志、缓存、启动偏好与通知确认回调的方法名与 snake_case 参数。
+  test("控制中心方法参数与返回值", async () => {
+    const report = {
+      workspace_id: "w-00",
+      plugins: [],
+      total_code_bytes: 0,
+      total_data_bytes: 0,
+      cogx_memory_bytes: null,
+      collected_at: 1,
+    };
+    const residual = {
+      workspace_id: "w-00",
+      entries: [],
+      total_bytes: 0,
+      collected_at: 1,
+    };
+    const logResult = { entries: [], has_more: false };
+    const settings: GlobalSettings = {
+      startup_mode: "open_control_center",
+      batch_startup_enabled: false,
+    };
+    const cacheReport = { cache_root: "/tmp/cache", total_bytes: 0, sessions: [] };
+    const { transport, calls } = createFakeTransport((method) => {
+      if (method === "workspace.set_open_on_startup") {
+        return { workspace: { workspace_id: "w-00", open_on_startup: true } };
+      }
+      if (method === "workspace.data_report") {
+        return { report };
+      }
+      if (method === "workspace.residual_list") {
+        return { report: residual };
+      }
+      if (
+        method === "workspace.reset_config" ||
+        method === "workspace.delete_storage" ||
+        method === "workspace.clear_auth"
+      ) {
+        return { freed_bytes: 12 };
+      }
+      if (method === "workspace.residual_cleanup_all") {
+        return { freed_bytes: 30, plugin_count: 2 };
+      }
+      if (method === "log.query") {
+        return logResult;
+      }
+      if (method === "log.export") {
+        return { path: "/logs/exports/e.jsonl", count: 2, bytes: 20 };
+      }
+      if (method === "log.cleanup") {
+        return { deleted_files: 1, freed_bytes: 10 };
+      }
+      if (method === "cache.list") {
+        return { report: cacheReport };
+      }
+      if (method === "cache.clean") {
+        return { removed_sessions: 1, freed_bytes: 8 };
+      }
+      if (method === "settings.get" || method === "settings.set") {
+        return { settings };
+      }
+      if (method === "confirm.respond") {
+        return { resolved: true };
+      }
+      return {};
+    });
+    const api = createHostApi(transport);
+    expect(await api.setWorkspaceOpenOnStartup("w-00", true)).toMatchObject({
+      open_on_startup: true,
+    });
+    expect(await api.getWorkspaceDataReport("w-00")).toEqual(report);
+    expect(await api.listResiduals("w-00")).toEqual(residual);
+    expect(await api.resetPluginConfig("w-00", "local.alpha")).toBe(12);
+    expect(await api.deletePluginStorage("w-00", "local.alpha")).toBe(12);
+    expect(await api.clearPluginAuth("w-00", "local.alpha")).toBe(12);
+    expect(await api.cleanupResiduals("w-00")).toEqual({ freed_bytes: 30, plugin_count: 2 });
+    expect(
+      await api.queryLogs({
+        log_type: "system",
+        levels: ["error"],
+        workspace_id: "w-00",
+        plugin_id: "local.alpha",
+        offset: 20,
+        limit: 50,
+      }),
+    ).toEqual(logResult);
+    expect(await api.exportLogs({ log_type: "startup", levels: ["warn"] })).toEqual({
+      path: "/logs/exports/e.jsonl",
+      count: 2,
+      bytes: 20,
+    });
+    expect(await api.cleanupLogs({ log_type: "usage", before_date: "2026-12-01" })).toEqual({
+      deleted_files: 1,
+      freed_bytes: 10,
+    });
+    expect(await api.listCache()).toEqual(cacheReport);
+    expect(await api.cleanCache(["sid1"], false)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
+    expect(await api.cleanCache([], true)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
+    expect(await api.getSettings()).toEqual(settings);
+    expect(
+      await api.setSettings({ startup_mode: "open_control_center", batch_startup_enabled: false }),
+    ).toEqual(settings);
+    await api.notifyClick("n-1");
+    await api.notifyDismiss("n-2");
+    expect(await api.confirmRespond("n-3", true)).toBe(true);
+
+    expect(calls).toEqual([
+      {
+        method: "workspace.set_open_on_startup",
+        params: { workspace_id: "w-00", open_on_startup: true },
+      },
+      { method: "workspace.data_report", params: { workspace_id: "w-00" } },
+      { method: "workspace.residual_list", params: { workspace_id: "w-00" } },
+      {
+        method: "workspace.reset_config",
+        params: { workspace_id: "w-00", plugin_id: "local.alpha" },
+      },
+      {
+        method: "workspace.delete_storage",
+        params: { workspace_id: "w-00", plugin_id: "local.alpha" },
+      },
+      {
+        method: "workspace.clear_auth",
+        params: { workspace_id: "w-00", plugin_id: "local.alpha" },
+      },
+      { method: "workspace.residual_cleanup_all", params: { workspace_id: "w-00" } },
+      {
+        method: "log.query",
+        params: {
+          log_type: "system",
+          levels: ["error"],
+          workspace_id: "w-00",
+          plugin_id: "local.alpha",
+          offset: 20,
+          limit: 50,
+        },
+      },
+      { method: "log.export", params: { log_type: "startup", levels: ["warn"] } },
+      { method: "log.cleanup", params: { log_type: "usage", before_date: "2026-12-01" } },
+      { method: "cache.list", params: {} },
+      { method: "cache.clean", params: { staging_ids: ["sid1"], clear_all: false } },
+      { method: "cache.clean", params: { staging_ids: [], clear_all: true } },
+      { method: "settings.get", params: {} },
+      {
+        method: "settings.set",
+        params: { startup_mode: "open_control_center", batch_startup_enabled: false },
+      },
+      { method: "notify.click", params: { notification_id: "n-1" } },
+      { method: "notify.dismiss", params: { notification_id: "n-2" } },
+      { method: "confirm.respond", params: { request_id: "n-3", confirmed: true } },
+    ]);
   });
 });

@@ -4,9 +4,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
+use cogx_core::GlobalSettingsStore;
+use cogx_core::RateDecision;
+use cogx_core::RateKey;
+use cogx_core::RateLimiter;
+use cogx_core::RateRule;
 use cogx_core::RunningInstance;
 use cogx_core::Token;
 use cogx_core::TokenTable;
@@ -21,6 +27,7 @@ use cogx_core::contract::PluginMeta;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SourceId;
+use cogx_core::contract::WorkspaceDataView;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
@@ -30,6 +37,8 @@ use cogx_core::time::now_unix_ms;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::log::JsonlLogger;
+use crate::notify::NotificationRecord;
+use crate::notify::PendingConfirm;
 use crate::window::WindowRequest;
 use crate::workspace::WorkspaceRuntime;
 
@@ -102,6 +111,24 @@ pub struct ServerState {
     pub(crate) logger: JsonlLogger,
     /// 页面连接编号自增计数器。
     pub(crate) next_connection_id: AtomicU64,
+    /// 宿主唯一计时服务；单元测试直接构造状态时可为空。
+    pub(crate) timers: Option<Arc<crate::timer::TimerService>>,
+    /// 全局设置存储（`settings.json`）。
+    pub(crate) settings: GlobalSettingsStore,
+    /// 全局缓存根目录（`~/.cogx_global/cache`）。
+    pub(crate) cache_root: PathBuf,
+    /// 启动流程计算出的“是否打开控制中心”标记，供窗口层初始化使用。
+    pub(crate) startup_show_control: AtomicBool,
+    /// 数据管理磁盘统计缓存；按工作区保存最近一次异步统计结果。
+    pub(crate) data_cache: RwLock<HashMap<WorkspaceId, WorkspaceDataView>>,
+    /// 插件 API 限流状态（notify / confirm 等）。
+    pub(crate) rate_limiter: Mutex<RateLimiter>,
+    /// 尚未点击或自动消失的通知记录；键为通知编号。
+    pub(crate) notifications: Mutex<HashMap<String, NotificationRecord>>,
+    /// 等待用户应答的确认请求；键为请求编号。
+    pub(crate) pending_confirms: Mutex<HashMap<String, PendingConfirm>>,
+    /// 通知与确认窗口编号自增计数器。
+    pub(crate) next_notification_id: AtomicU64,
 }
 
 impl ServerState {
@@ -239,7 +266,152 @@ impl ServerState {
             };
             tokens.revoke(&removed.token);
         }
+        // 定时器绑定页面连接，实例结束时按实例域兜底清理一次。
+        if let Some(timers) = &self.timers {
+            timers.clear_instance(domain);
+        }
+        // 实例结束：挂起的确认统一按取消处理并通知窗口层关闭，同时清空限流窗口。
+        self.cancel_confirms_for_instance(&removed.workspace_id, &removed.plugin_id);
+        self.clear_rate_limits(&removed.workspace_id, &removed.plugin_id);
         Some(removed)
+    }
+
+    /// 记录启动流程计算出的控制中心显示标记。
+    pub fn set_startup_show_control(&self, value: bool) {
+        self.startup_show_control.store(value, Ordering::SeqCst);
+    }
+
+    /// 启动时是否应显示控制中心窗口。
+    pub fn should_open_startup_control(&self) -> bool {
+        self.startup_show_control.load(Ordering::SeqCst)
+    }
+
+    /// 生成新的通知或确认窗口编号，用于窗口标签与前端回调定位。
+    pub fn next_notification_id(&self) -> String {
+        let value = self.next_notification_id.fetch_add(1, Ordering::SeqCst);
+        format!("n-{}", value + 1)
+    }
+
+    /// 当前配置是否接入了窗口层（测试或无窗口环境为 false）。
+    pub(crate) fn has_window_layer(&self) -> bool {
+        let guard = match self.window_requests.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.is_some()
+    }
+
+    /// 检查一次插件 API 调用是否触发限流，并维护窗口计数。
+    pub(crate) fn check_rate_limit(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        method: &str,
+        rule: RateRule,
+    ) -> RateDecision {
+        let key = RateKey::new(workspace_id, plugin_id, method);
+        let mut limiter = match self.rate_limiter.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        limiter.check(key, now_unix_ms(), rule)
+    }
+
+    // 清空指定实例的限流窗口计数。
+    fn clear_rate_limits(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
+        let mut limiter = match self.rate_limiter.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        limiter.clear_instance(workspace_id, plugin_id);
+    }
+
+    /// 登记一条待点击通知的原始数据。
+    pub(crate) fn remember_notification(&self, id: String, record: NotificationRecord) {
+        let mut notifications = match self.notifications.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        notifications.insert(id, record);
+    }
+
+    /// 取出并移除一条通知记录；不存在返回 None。
+    pub(crate) fn take_notification(&self, id: &str) -> Option<NotificationRecord> {
+        let mut notifications = match self.notifications.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        notifications.remove(id)
+    }
+
+    /// 移除一条通知记录（不触发点击回调）。
+    pub(crate) fn forget_notification(&self, id: &str) {
+        let mut notifications = match self.notifications.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        notifications.remove(id);
+    }
+
+    /// 登记一个挂起的确认请求。
+    pub(crate) fn insert_pending_confirm(&self, request_id: String, pending: PendingConfirm) {
+        let mut confirms = match self.pending_confirms.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        confirms.insert(request_id, pending);
+    }
+
+    /// 响应确认请求：移除挂起项并向等待中的插件请求发送结果；返回是否找到了挂起项。
+    pub(crate) fn resolve_pending_confirm(&self, request_id: &str, confirmed: bool) -> bool {
+        let pending = {
+            let mut confirms = match self.pending_confirms.lock() {
+                Ok(value) => value,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            confirms.remove(request_id)
+        };
+        let Some(pending) = pending else {
+            return false;
+        };
+        let _ = pending.sender.send(confirmed);
+        true
+    }
+
+    /// 窗口被关闭（点 X 或销毁）时按取消处理挂起确认；已应答的请求不再处理。
+    pub(crate) fn cancel_pending_confirm(&self, request_id: &str) {
+        let _ = self.resolve_pending_confirm(request_id, false);
+    }
+
+    // 实例结束时：把该实例的挂起确认全部按取消处理并关闭对应窗口。
+    fn cancel_confirms_for_instance(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
+        let mut removed: Vec<PendingConfirm> = Vec::new();
+        let mut request_ids: Vec<String> = Vec::new();
+        {
+            let mut confirms = match self.pending_confirms.lock() {
+                Ok(value) => value,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let keys: Vec<String> = confirms.keys().cloned().collect();
+            for key in keys {
+                let matched = match confirms.get(&key) {
+                    Some(pending) => {
+                        &pending.workspace_id == workspace_id && &pending.plugin_id == plugin_id
+                    }
+                    None => false,
+                };
+                if matched && let Some(pending) = confirms.remove(&key) {
+                    removed.push(pending);
+                    request_ids.push(key);
+                }
+            }
+        }
+        for pending in removed {
+            let _ = pending.sender.send(false);
+        }
+        for request_id in request_ids {
+            self.request_window(WindowRequest::CloseConfirm { request_id });
+        }
     }
 
     /// 查内存令牌表识别请求身份；令牌缺失或格式不对都返回 None。
@@ -324,6 +496,8 @@ mod tests {
     use super::HeartbeatTracker;
     use super::JsonlLogger;
     use super::ServerState;
+    use cogx_core::GlobalSettingsStore;
+    use cogx_core::RateLimiter;
     use cogx_core::Token;
     use cogx_core::TokenTable;
     use cogx_core::WorkspaceRegistry;
@@ -339,12 +513,15 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Mutex;
     use std::sync::RwLock;
+    use std::sync::atomic::AtomicBool;
     use std::sync::atomic::AtomicU64;
 
     // 组装最小 ServerState，避免单测启动真实网络与运行时。
     fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         let host_token = Token::parse("0123456789abcdef0123456789abcdef")?;
         let registry_path = log_root.join("workspaces.json");
+        let settings_path = registry_path_parent(&log_root);
+        let cache_root = log_root.join("cache");
         Ok(ServerState {
             port: 51234,
             host_token,
@@ -366,7 +543,21 @@ mod tests {
             upload_meta_lock: Mutex::new(()),
             logger: JsonlLogger::new(log_root),
             next_connection_id: AtomicU64::new(0),
+            timers: None,
+            settings: GlobalSettingsStore::load(settings_path),
+            cache_root,
+            startup_show_control: AtomicBool::new(true),
+            data_cache: RwLock::new(HashMap::new()),
+            rate_limiter: Mutex::new(RateLimiter::new()),
+            notifications: Mutex::new(HashMap::new()),
+            pending_confirms: Mutex::new(HashMap::new()),
+            next_notification_id: AtomicU64::new(0),
         })
+    }
+
+    // 测试环境用日志根目录拼出设置文件路径，避免写到真实用户目录。
+    fn registry_path_parent(log_root: &std::path::Path) -> PathBuf {
+        log_root.join("settings.json")
     }
 
     // 覆盖：页面连接编号从 1 开始单调递增。

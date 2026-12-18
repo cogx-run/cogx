@@ -1,11 +1,19 @@
 // 宿主 API 客户端：强类型封装工作区、插件、导入与回收站方法，wire 字段保持 snake_case。
 
 import type { AuthRecord } from "@shared/types/AuthRecord";
+import type { CacheReportView } from "@shared/types/CacheReportView";
+import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
+import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
+import type { LogExportResult } from "@shared/types/LogExportResult";
+import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginView } from "@shared/types/PluginView";
+import type { ResidualReportView } from "@shared/types/ResidualReportView";
+import type { StartupMode } from "@shared/types/StartupMode";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
+import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@src/api/transport";
@@ -27,11 +35,41 @@ export interface PermissionInfo {
   declared: PluginPermissions | null;
 }
 
+export interface LogFilterParams {
+  log_type?: string;
+  levels?: string[];
+  workspace_id?: string;
+  plugin_id?: string;
+}
+
+export interface LogQueryParams extends LogFilterParams {
+  offset?: number;
+  limit?: number;
+}
+
+export interface LogCleanupParams {
+  log_type?: string;
+  before_date?: string;
+  from_date?: string;
+  to_date?: string;
+}
+
+export interface CacheCleanResult {
+  removed_sessions: number;
+  freed_bytes: number;
+}
+
+export interface SettingsPatch {
+  startup_mode?: StartupMode;
+  batch_startup_enabled?: boolean;
+}
+
 export interface HostApi {
   listWorkspaces(): Promise<WorkspaceView[]>;
   registerWorkspace(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;
   openWorkspace(workspaceId: string): Promise<WorkspaceView>;
   closeWorkspace(workspaceId: string): Promise<WorkspaceView>;
+  setWorkspaceOpenOnStartup(workspaceId: string, openOnStartup: boolean): Promise<WorkspaceView>;
   listPlugins(workspaceId: string): Promise<PluginView[]>;
   setPluginFavorite(workspaceId: string, pluginId: string, favorited: boolean): Promise<PluginView>;
   setPluginEnabled(workspaceId: string, pluginId: string, enabled: boolean): Promise<PluginView>;
@@ -61,6 +99,22 @@ export interface HostApi {
   ): Promise<AuthRecord>;
   setPermissionQuota(workspaceId: string, pluginId: string, quotaMb: number): Promise<AuthRecord>;
   listWorkspaceDirectories(workspaceId: string, path: string): Promise<string[]>;
+  getWorkspaceDataReport(workspaceId: string): Promise<WorkspaceDataView>;
+  listResiduals(workspaceId: string): Promise<ResidualReportView>;
+  resetPluginConfig(workspaceId: string, pluginId: string): Promise<number>;
+  deletePluginStorage(workspaceId: string, pluginId: string): Promise<number>;
+  clearPluginAuth(workspaceId: string, pluginId: string): Promise<number>;
+  cleanupResiduals(workspaceId: string): Promise<{ freed_bytes: number; plugin_count: number }>;
+  queryLogs(params: LogQueryParams): Promise<LogQueryResult>;
+  exportLogs(params: LogFilterParams): Promise<LogExportResult>;
+  cleanupLogs(params: LogCleanupParams): Promise<LogCleanupResult>;
+  listCache(): Promise<CacheReportView>;
+  cleanCache(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
+  getSettings(): Promise<GlobalSettings>;
+  setSettings(patch: SettingsPatch): Promise<GlobalSettings>;
+  notifyClick(notificationId: string): Promise<void>;
+  notifyDismiss(notificationId: string): Promise<void>;
+  confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
   onPush(handler: (event: string, data: JsonValue) => void): void;
 }
 
@@ -106,6 +160,48 @@ interface PermissionRecordResult {
 
 interface PermissionDirsResult {
   dirs: string[];
+}
+
+interface WorkspaceDataReportResult {
+  report: WorkspaceDataView;
+}
+
+interface ResidualReportResult {
+  report: ResidualReportView;
+}
+
+interface FreedBytesResult {
+  freed_bytes: number;
+}
+
+interface SettingsResult {
+  settings: GlobalSettings;
+}
+
+interface CacheReportResult {
+  report: CacheReportView;
+}
+
+interface ConfirmRespondResult {
+  resolved: boolean;
+}
+
+// 把日志筛选条件转成 snake_case JSON 参数，忽略未提供的字段。
+function buildLogFilterJson(params: LogFilterParams): { [key: string]: JsonValue } {
+  const result: { [key: string]: JsonValue } = {};
+  if (params.log_type !== undefined && params.log_type.length > 0) {
+    result["log_type"] = params.log_type;
+  }
+  if (params.levels !== undefined && params.levels.length > 0) {
+    result["levels"] = params.levels;
+  }
+  if (params.workspace_id !== undefined && params.workspace_id.length > 0) {
+    result["workspace_id"] = params.workspace_id;
+  }
+  if (params.plugin_id !== undefined && params.plugin_id.length > 0) {
+    result["plugin_id"] = params.plugin_id;
+  }
+  return result;
 }
 
 // 创建宿主 API 客户端；每个方法只做参数整形与结果解包。
@@ -328,6 +424,141 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.dirs;
   }
 
+  async function setWorkspaceOpenOnStartup(
+    workspaceId: string,
+    openOnStartup: boolean,
+  ): Promise<WorkspaceView> {
+    const result = await transport.request<WorkspaceResult>("workspace.set_open_on_startup", {
+      workspace_id: workspaceId,
+      open_on_startup: openOnStartup,
+    });
+    return result.workspace;
+  }
+
+  async function getWorkspaceDataReport(workspaceId: string): Promise<WorkspaceDataView> {
+    const result = await transport.request<WorkspaceDataReportResult>("workspace.data_report", {
+      workspace_id: workspaceId,
+    });
+    return result.report;
+  }
+
+  async function listResiduals(workspaceId: string): Promise<ResidualReportView> {
+    const result = await transport.request<ResidualReportResult>("workspace.residual_list", {
+      workspace_id: workspaceId,
+    });
+    return result.report;
+  }
+
+  async function resetPluginConfig(workspaceId: string, pluginId: string): Promise<number> {
+    const result = await transport.request<FreedBytesResult>("workspace.reset_config", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.freed_bytes;
+  }
+
+  async function deletePluginStorage(workspaceId: string, pluginId: string): Promise<number> {
+    const result = await transport.request<FreedBytesResult>("workspace.delete_storage", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.freed_bytes;
+  }
+
+  async function clearPluginAuth(workspaceId: string, pluginId: string): Promise<number> {
+    const result = await transport.request<FreedBytesResult>("workspace.clear_auth", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.freed_bytes;
+  }
+
+  async function cleanupResiduals(
+    workspaceId: string,
+  ): Promise<{ freed_bytes: number; plugin_count: number }> {
+    return transport.request<{ freed_bytes: number; plugin_count: number }>(
+      "workspace.residual_cleanup_all",
+      { workspace_id: workspaceId },
+    );
+  }
+
+  async function queryLogs(params: LogQueryParams): Promise<LogQueryResult> {
+    const request: { [key: string]: JsonValue } = buildLogFilterJson(params);
+    if (params.offset !== undefined) {
+      request["offset"] = params.offset;
+    }
+    if (params.limit !== undefined) {
+      request["limit"] = params.limit;
+    }
+    return transport.request<LogQueryResult>("log.query", request);
+  }
+
+  async function exportLogs(params: LogFilterParams): Promise<LogExportResult> {
+    return transport.request<LogExportResult>("log.export", buildLogFilterJson(params));
+  }
+
+  async function cleanupLogs(params: LogCleanupParams): Promise<LogCleanupResult> {
+    const request: { [key: string]: JsonValue } = {};
+    if (params.log_type !== undefined && params.log_type.length > 0) {
+      request["log_type"] = params.log_type;
+    }
+    if (params.before_date !== undefined && params.before_date.length > 0) {
+      request["before_date"] = params.before_date;
+    }
+    if (params.from_date !== undefined && params.from_date.length > 0) {
+      request["from_date"] = params.from_date;
+    }
+    if (params.to_date !== undefined && params.to_date.length > 0) {
+      request["to_date"] = params.to_date;
+    }
+    return transport.request<LogCleanupResult>("log.cleanup", request);
+  }
+
+  async function listCache(): Promise<CacheReportView> {
+    const result = await transport.request<CacheReportResult>("cache.list", {});
+    return result.report;
+  }
+
+  async function cleanCache(stagingIds: string[], clearAll = false): Promise<CacheCleanResult> {
+    return transport.request<CacheCleanResult>("cache.clean", {
+      staging_ids: stagingIds,
+      clear_all: clearAll,
+    });
+  }
+
+  async function getSettings(): Promise<GlobalSettings> {
+    const result = await transport.request<SettingsResult>("settings.get", {});
+    return result.settings;
+  }
+
+  async function setSettings(patch: SettingsPatch): Promise<GlobalSettings> {
+    const request: { [key: string]: JsonValue } = {};
+    if (patch.startup_mode !== undefined) {
+      request["startup_mode"] = patch.startup_mode;
+    }
+    if (patch.batch_startup_enabled !== undefined) {
+      request["batch_startup_enabled"] = patch.batch_startup_enabled;
+    }
+    const result = await transport.request<SettingsResult>("settings.set", request);
+    return result.settings;
+  }
+
+  async function notifyClick(notificationId: string): Promise<void> {
+    await transport.request("notify.click", { notification_id: notificationId });
+  }
+
+  async function notifyDismiss(notificationId: string): Promise<void> {
+    await transport.request("notify.dismiss", { notification_id: notificationId });
+  }
+
+  async function confirmRespond(requestId: string, confirmed: boolean): Promise<boolean> {
+    const result = await transport.request<ConfirmRespondResult>("confirm.respond", {
+      request_id: requestId,
+      confirmed,
+    });
+    return result.resolved;
+  }
+
   function onPush(handler: (event: string, data: JsonValue) => void): void {
     transport.setPushHandler((frame) => {
       handler(frame.event, frame.data);
@@ -339,6 +570,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     registerWorkspace,
     openWorkspace,
     closeWorkspace,
+    setWorkspaceOpenOnStartup,
     listPlugins,
     setPluginFavorite,
     setPluginEnabled,
@@ -357,6 +589,22 @@ export function createHostApi(transport: HostTransport): HostApi {
     setPermissionWorkspace,
     setPermissionQuota,
     listWorkspaceDirectories,
+    getWorkspaceDataReport,
+    listResiduals,
+    resetPluginConfig,
+    deletePluginStorage,
+    clearPluginAuth,
+    cleanupResiduals,
+    queryLogs,
+    exportLogs,
+    cleanupLogs,
+    listCache,
+    cleanCache,
+    getSettings,
+    setSettings,
+    notifyClick,
+    notifyDismiss,
+    confirmRespond,
     onPush,
   };
 }

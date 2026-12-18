@@ -441,6 +441,58 @@ impl StorageService {
         Ok(())
     }
 
+    /// 清空插件的整个存储目录并归零内存计数，返回释放的字节数。
+    ///
+    /// 存储根是符号链接或普通文件时拒绝，避免跟随链接误删目录外内容。
+    pub fn reset(&self, plugin_id: &PluginId) -> anyhow::Result<u64> {
+        let operation = match self.operation_lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let root = self.plugin_root(plugin_id);
+        let metadata = match fs::symlink_metadata(&root) {
+            Ok(value) => value,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                let mut usage = match self.usage.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                usage.insert(plugin_id.clone(), 0);
+                drop(operation);
+                return Ok(0);
+            }
+            Err(error) => {
+                return Err(CogxError::internal(format!(
+                    "failed to inspect plugin storage root: {error}"
+                ))
+                .into());
+            }
+        };
+        if metadata.file_type().is_symlink() {
+            return Err(
+                CogxError::invalid_argument("plugin storage root must not be a symlink").into(),
+            );
+        }
+        if !metadata.is_dir() {
+            return Err(
+                CogxError::invalid_argument("plugin storage root is not a directory").into(),
+            );
+        }
+        let removed_bytes = directory_file_bytes(&root)?;
+        fs::remove_dir_all(&root).map_err(|error| {
+            CogxError::internal(format!("failed to clear plugin storage: {error}"))
+        })?;
+        {
+            let mut usage = match self.usage.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            usage.insert(plugin_id.clone(), 0);
+        }
+        drop(operation);
+        Ok(removed_bytes)
+    }
+
     /// 读取内存中的占用与配额；首次访问会扫描一次该插件目录。
     pub fn usage(&self, plugin_id: &PluginId) -> anyhow::Result<StorageUsage> {
         let cached = {

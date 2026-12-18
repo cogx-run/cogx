@@ -1,24 +1,38 @@
 pub mod bus;
+pub mod cache;
 pub mod contract;
+pub mod data;
 pub mod error;
 pub mod file;
 pub mod identity;
 pub mod import;
 pub mod liveness;
+pub mod logs;
 pub mod permission;
 pub mod plugin;
+pub mod rate_limit;
+pub mod residual;
+pub mod settings;
 pub mod storage;
 pub mod time;
+pub mod timer;
 pub mod trash;
 pub mod window_state;
 pub mod workspace;
 pub mod workspace_files;
 
 pub use bus::EventBus;
-pub use contract::{
-    ErrorCode, EventName, HostError, PluginError, PluginId, PluginMode, PluginName, SourceId,
-    WorkspaceId,
+pub use cache::{
+    CacheCleanOutcome, cache_report, clean_import_sessions, clear_cache, list_import_sessions,
 };
+pub use contract::{
+    CacheReportView, ErrorCode, EventName, GlobalSettings, HostError, ImportHistoryPluginView,
+    ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
+    LogQueryResult, PluginDataView, PluginError, PluginId, PluginMode, PluginName,
+    ResidualEntryView, ResidualReportView, SourceId, StartupMode, StartupPhaseView,
+    WorkspaceDataView, WorkspaceId,
+};
+pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use error::CogxError;
 pub use file::{
     AtomicFileWriter, is_file_within_root, resolve_api_path, resolve_within_root,
@@ -36,16 +50,27 @@ pub use import::{
     validate_staging_id,
 };
 pub use liveness::HeartbeatTracker;
+pub use logs::{
+    LogCleanupFilter, LogFilter, LogKind, cleanup_logs, export_entries, latest_startup_phases,
+    read_entries,
+};
 pub use permission::{
     PERMISSION_ACTION_URL, PermissionService, WorkspaceAccess, quota_mb_to_bytes,
 };
 pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
 pub use plugin::meta::parse_index_meta;
 pub use plugin::store::PluginStore;
+pub use rate_limit::{RateDecision, RateKey, RateLimiter, RateRule};
+pub use residual::{
+    ResidualCleanupOutcome, cleanup_all_residuals, clear_auth, clear_backups, clear_config,
+    clear_storage, scan_residuals,
+};
+pub use settings::GlobalSettingsStore;
 pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
     StorageService, StorageUsage,
 };
+pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use window_state::{
     MonitorRect, SoloSizeConstraints, SoloWindowState, load_solo_state, save_solo_state,

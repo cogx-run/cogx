@@ -60,6 +60,42 @@ impl JsonlLogger {
         self.append_record("startup", &date, &record);
     }
 
+    /// 日志根目录位置，供日志查询、导出与清理复用。
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
+    /// 写入一条占用指标快照到 `logs/usage/YYYY-MM-DD.jsonl`。
+    ///
+    /// 内存估算拿不到时 `memory_bytes` 输出 null；CogX 自身内存不写入该日志。
+    #[allow(clippy::too_many_arguments)]
+    pub fn log_usage(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        code_bytes: u64,
+        data_bytes: u64,
+        quota_bytes: u64,
+        last_write_at: Option<i64>,
+        memory_bytes: Option<u64>,
+    ) {
+        let now = SystemTime::now();
+        let (date, timestamp) = format_timestamp(now);
+        let record = serde_json::json!({
+            "time": timestamp,
+            "level": "info",
+            "type": "usage",
+            "workspace_id": workspace_id.as_str(),
+            "plugin_id": plugin_id.as_str(),
+            "code_bytes": code_bytes,
+            "data_bytes": data_bytes,
+            "quota_bytes": quota_bytes,
+            "last_write_at": last_write_at,
+            "memory_bytes": memory_bytes,
+        });
+        self.append_record("usage", &date, &record);
+    }
+
     /// 写入一条系统错误日志到 `logs/YYYY-MM-DD.jsonl`。
     ///
     /// 日志是旁路：写失败不阻断业务，只在终端提示。

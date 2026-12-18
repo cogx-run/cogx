@@ -1,7 +1,11 @@
+pub mod continuous_clock;
 pub mod host;
 pub mod log;
+pub mod metrics;
+pub mod notify;
 pub mod server;
 pub mod state;
+pub mod timer;
 pub mod tray;
 pub mod window;
 pub mod workspace;
@@ -49,9 +53,12 @@ pub fn run() {
             println!("CogX 本地服务: http://cogx.localhost:{port}/");
             // 窗口上下文同时服务窗口请求、Solo 窗口事件与托盘动作。
             app.manage(window::WindowContext::new(port, Arc::clone(&server.state)));
-            // 控制中心常驻；随工作区启动的主窗由服务端启动流程排入窗口请求队列。
-            window::ensure_control_window(app.handle(), port)
-                .map_err(|error| std::io::Error::other(format!("控制中心窗口创建失败：{error}")))?;
+            // 是否显示控制中心由启动偏好决定；要打开的工作区主窗已由服务端排入窗口请求队列。
+            if server.state.should_open_startup_control() {
+                window::ensure_control_window(app.handle(), port).map_err(|error| {
+                    std::io::Error::other(format!("控制中心窗口创建失败：{error}"))
+                })?;
+            }
             tray::create_tray(app.handle())
                 .map_err(|error| std::io::Error::other(format!("系统托盘创建失败：{error}")))?;
             spawn_window_dispatcher(runtime.handle(), app.handle().clone(), window_receiver);
@@ -114,6 +121,8 @@ fn server_config(
         log_root: global_root.join("logs"),
         workspace_registry_path: global_root.join("workspaces.json"),
         import_cache_root: global_root.join("cache").join("import"),
+        cache_root: global_root.join("cache"),
+        settings_path: global_root.join("settings.json"),
         ready_timeout_secs: server::READY_TIMEOUT_SECS,
         heartbeat_interval_ms: 10_000,
         heartbeat_timeout_ms: 30_000,

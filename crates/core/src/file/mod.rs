@@ -1,6 +1,7 @@
 mod atomic;
 mod json;
 mod path;
+mod size;
 
 pub use atomic::AtomicFileWriter;
 pub use atomic::write_atomic;
@@ -15,3 +16,4 @@ pub use path::join_relative_path;
 pub use path::resolve_api_path;
 pub use path::resolve_within_root;
 pub use path::validate_relative_path;
+pub use size::directory_stats;

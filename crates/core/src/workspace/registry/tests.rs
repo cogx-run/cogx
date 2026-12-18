@@ -372,6 +372,48 @@ fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()
     Ok(())
 }
 
+// 覆盖：启动开关落盘、最后打开工作区按时间取最大、刷新打开时间写回磁盘。
+#[test]
+fn startup_toggle_and_last_opened_helpers() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-startup-helpers")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path.clone());
+    let first_dir = create_workspace_dir(&root, "first")?;
+    let second_dir = create_workspace_dir(&root, "second")?;
+    let first = registry.register(&first_dir, None, false)?;
+    let second = registry.register(&second_dir, None, true)?;
+
+    let toggled = registry.set_open_on_startup(&first.workspace_id, true)?;
+    assert!(toggled.open_on_startup);
+    let missing = WorkspaceId::parse("w-30")?;
+    assert!(registry.set_open_on_startup(&missing, true).is_err());
+
+    // 注册时两条记录 last_opened_at 接近；显式刷新 first 后应成为最后打开
+    {
+        let mut records = registry.records().to_vec();
+        records[0].last_opened_at = Some(100);
+        records[1].last_opened_at = Some(200);
+        fs::write(&path, serde_json::to_vec_pretty(&records)?)?;
+        let mut seeded = WorkspaceRegistry::load(path.clone());
+        let last = seeded.last_opened_record();
+        assert_eq!(
+            last.map(|record| record.workspace_id),
+            Some(second.workspace_id.clone())
+        );
+        seeded.touch_opened(&first.workspace_id)?;
+        let reloaded = WorkspaceRegistry::load(path.clone());
+        let last_after = reloaded.last_opened_record();
+        assert_eq!(
+            last_after.map(|record| record.workspace_id),
+            Some(first.workspace_id.clone())
+        );
+        let saved: Vec<WorkspaceRecord> = serde_json::from_str(&fs::read_to_string(&path)?)?;
+        assert!(saved[0].open_on_startup);
+    }
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：路径比较键去除尾部斜杠，并按平台大小写规则归一化。
 #[test]
 fn normalize_path_key_follows_platform_case_rules() {

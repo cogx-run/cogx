@@ -26,6 +26,13 @@ struct WorkspaceIdParams {
     workspace_id: String,
 }
 
+/// `workspace.set_open_on_startup` 入参。
+#[derive(Debug, Deserialize)]
+struct WorkspaceStartupParams {
+    workspace_id: String,
+    open_on_startup: bool,
+}
+
 /// 列出全局工作区及打开状态。
 pub(super) fn handle_workspace_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let workspaces = state.list_workspaces()?;
@@ -50,6 +57,17 @@ pub(super) fn handle_workspace_open(
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.open")?;
     let workspace = state.open_workspace(&workspace_id)?;
+    Ok(json!({ "workspace": workspace }))
+}
+
+/// 设置工作区是否随 CogX 启动自动打开。
+pub(super) fn handle_workspace_set_open_on_startup(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceStartupParams = parse_params(params, "workspace.set_open_on_startup")?;
+    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let workspace = state.set_workspace_open_on_startup(&workspace_id, parsed.open_on_startup)?;
     Ok(json!({ "workspace": workspace }))
 }
 

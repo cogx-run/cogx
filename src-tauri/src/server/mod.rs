@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
@@ -23,6 +24,8 @@ use axum::routing::get;
 use axum::routing::post;
 use axum::routing::put;
 use cogx_core::CogxError;
+use cogx_core::GlobalSettingsStore;
+use cogx_core::RateLimiter;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
@@ -43,7 +46,11 @@ use tokio::time::MissedTickBehavior;
 
 use crate::log::JsonlLogger;
 use crate::state::ServerState;
+use crate::timer::TimerService;
 use crate::window::WindowRequest;
+
+/// 定时回调推送使用的保留事件名，与注入脚本侧常量保持一致。
+const TIMER_PUSH_EVENT: &str = "_cogx_timer";
 
 /// 本地插件 ready 握手超时时间（秒）。
 pub const READY_TIMEOUT_SECS: u64 = 5;
@@ -61,6 +68,10 @@ pub struct ServerConfig {
     pub workspace_registry_path: PathBuf,
     /// 导入上传暂存根目录（`~/.cogx_global/cache/import`）。
     pub import_cache_root: PathBuf,
+    /// 全局缓存根目录（`~/.cogx_global/cache`），缓存管理清空范围。
+    pub cache_root: PathBuf,
+    /// 全局设置文件路径（`~/.cogx_global/settings.json`）。
+    pub settings_path: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
     /// 插件心跳间隔毫秒；为 0 时不启动心跳。
@@ -83,6 +94,8 @@ pub struct ServerHandle {
     _accept_task: JoinHandle<()>,
     /// 心跳调度任务句柄；未启用心跳时为空。
     _heartbeat_task: Option<JoinHandle<()>>,
+    /// 定时回回调分发任务句柄。
+    _timer_task: JoinHandle<()>,
 }
 
 impl ServerHandle {
@@ -115,8 +128,11 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let mut token_table = TokenTable::new();
     let host_token = token_table.issue(TokenIdentity::host())?;
     let (fault_sender, fault_receiver) = unbounded_channel::<PluginFault>();
+    let (timer_service, timer_receiver) = TimerService::start()?;
     let registry = WorkspaceRegistry::load(config.workspace_registry_path.clone());
     let registry_warning = registry.load_warning().map(|value| value.to_string());
+    let settings = GlobalSettingsStore::load(config.settings_path.clone());
+    let settings_warning = settings.load_warning().map(|value| value.to_string());
     let state = Arc::new(ServerState {
         port,
         host_token,
@@ -138,7 +154,17 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         upload_meta_lock: Mutex::new(()),
         logger: JsonlLogger::new(config.log_root.clone()),
         next_connection_id: AtomicU64::new(0),
+        timers: Some(Arc::new(timer_service)),
+        settings,
+        cache_root: config.cache_root.clone(),
+        startup_show_control: AtomicBool::new(true),
+        data_cache: RwLock::new(HashMap::new()),
+        rate_limiter: Mutex::new(RateLimiter::new()),
+        notifications: Mutex::new(HashMap::new()),
+        pending_confirms: Mutex::new(HashMap::new()),
+        next_notification_id: AtomicU64::new(0),
     });
+    let timer_task = spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     // 启动扫描只标记被退出打断的上传会话并记日志，不删除任何缓存文件。
     upload::log_stale_sessions(&state);
     if let Some(warning) = registry_warning {
@@ -151,19 +177,37 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             Some(warning.as_str()),
         );
     }
-    // 启动时只打开勾选了“随工作区启动”的记录；单个工作区失败只记日志，不拖垮服务。
-    for workspace_id in state.startup_workspace_ids() {
-        if let Err(error) = state.open_workspace(&workspace_id) {
-            state.logger.log_system(
-                "error",
-                Some(&workspace_id),
-                None,
-                "workspace.open",
-                "INTERNAL",
-                Some(error.to_string().as_str()),
-            );
+    if let Some(warning) = settings_warning {
+        state.logger.log_system(
+            "warn",
+            None,
+            None,
+            "settings",
+            "LOAD_WARNING",
+            Some(warning.as_str()),
+        );
+    }
+    // 启动偏好：恢复上次工作区 / 打开控制中心 + 可选批量拉起；单个工作区失败只记日志。
+    let startup_plan = state.startup_plan();
+    let show_control_window = startup_plan.show_control_window;
+    let mut opened_any = false;
+    for workspace_id in startup_plan.workspace_ids {
+        match state.open_workspace(&workspace_id) {
+            Ok(_) => opened_any = true,
+            Err(error) => {
+                state.logger.log_system(
+                    "error",
+                    Some(&workspace_id),
+                    None,
+                    "workspace.open",
+                    "INTERNAL",
+                    Some(error.to_string().as_str()),
+                );
+            }
         }
     }
+    // 恢复模式下一个工作区都没打开成功时退回控制中心，避免只剩托盘图标。
+    state.set_startup_show_control(show_control_window || !opened_any);
     let heartbeat_task = if config.heartbeat_interval_ms > 0 && config.heartbeat_timeout_ms > 0 {
         Some(spawn_heartbeat(
             Arc::clone(&state),
@@ -209,6 +253,36 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         faults: Some(fault_receiver),
         _accept_task: accept_task,
         _heartbeat_task: heartbeat_task,
+        _timer_task: timer_task,
+    })
+}
+
+/// 定时回调分发：把后台计时线程产出的到期项编码成推送帧，投递到绑定页面连接。
+fn spawn_timer_dispatcher(
+    state: Arc<ServerState>,
+    mut receiver: UnboundedReceiver<cogx_core::TimerFire>,
+) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let event = match EventName::parse(TIMER_PUSH_EVENT) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        while let Some(fire) = receiver.recv().await {
+            let frame = PushFrame {
+                event: event.clone(),
+                sender: None,
+                data: json!({
+                    "id": fire.id,
+                    "now": fire.now_ms,
+                    "elapsed": fire.elapsed_ms,
+                    "missed": fire.missed,
+                }),
+            };
+            let Ok(encoded) = frame.encode_frame(&[]) else {
+                continue;
+            };
+            state.send_frame(fire.connection_id, encoded);
+        }
     })
 }
 
@@ -303,6 +377,8 @@ mod tests {
             log_root: root.join("logs"),
             workspace_registry_path: root.join("workspaces.json"),
             import_cache_root: root.join("cache").join("import"),
+            cache_root: root.join("cache"),
+            settings_path: root.join("settings.json"),
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
@@ -344,6 +420,8 @@ mod tests {
             log_root: root.join("logs"),
             workspace_registry_path: registry_path,
             import_cache_root: root.join("cache").join("import"),
+            cache_root: root.join("cache"),
+            settings_path: root.join("settings.json"),
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,

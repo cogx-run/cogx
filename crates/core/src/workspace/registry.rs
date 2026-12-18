@@ -253,6 +253,74 @@ impl WorkspaceRegistry {
         })
     }
 
+    /// 设置指定工作区是否随 CogX 启动自动打开；先写盘成功再更新内存。
+    pub fn set_open_on_startup(
+        &mut self,
+        workspace_id: &WorkspaceId,
+        open_on_startup: bool,
+    ) -> anyhow::Result<WorkspaceRecord> {
+        let index = match self
+            .records
+            .iter()
+            .position(|item| &item.workspace_id == workspace_id)
+        {
+            Some(value) => value,
+            None => {
+                return Err(CogxError::not_found(format!(
+                    "workspace not found: {}",
+                    workspace_id.as_str()
+                ))
+                .into());
+            }
+        };
+        if self.records[index].open_on_startup == open_on_startup {
+            return Ok(self.records[index].clone());
+        }
+        let mut next_records = self.records.clone();
+        next_records[index].open_on_startup = open_on_startup;
+        self.persist(&next_records)?;
+        self.records = next_records;
+        Ok(self.records[index].clone())
+    }
+
+    /// 取最近一次打开的工作区记录（`last_opened_at` 最大者）；从未打开时为空。
+    pub fn last_opened_record(&self) -> Option<WorkspaceRecord> {
+        let mut best: Option<&WorkspaceRecord> = None;
+        for record in &self.records {
+            let Some(opened_at) = record.last_opened_at else {
+                continue;
+            };
+            match best {
+                None => best = Some(record),
+                Some(current) => {
+                    let current_at = current.last_opened_at.unwrap_or(i64::MIN);
+                    if opened_at > current_at {
+                        best = Some(record);
+                    }
+                }
+            }
+        }
+        best.cloned()
+    }
+
+    /// 刷新工作区的最后打开时间并写盘；用于恢复上次工作区偏好。
+    pub fn touch_opened(&mut self, workspace_id: &WorkspaceId) -> anyhow::Result<()> {
+        let index = match self
+            .records
+            .iter()
+            .position(|item| &item.workspace_id == workspace_id)
+        {
+            Some(value) => value,
+            None => return Ok(()),
+        };
+        let now_ms = now_unix_ms();
+        let mut next_records = self.records.clone();
+        next_records[index].last_opened_at = Some(now_ms);
+        self.persist(&next_records)?;
+        self.records = next_records;
+        Ok(())
+    }
+
     /// 寻址顺序固定：短 ID → 名称 → 绝对路径（路径按平台大小写规则归一化比较）。
     fn find_record_index(&self, reference: &str) -> Option<usize> {
         for (index, record) in self.records.iter().enumerate() {

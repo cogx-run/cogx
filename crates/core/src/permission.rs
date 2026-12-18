@@ -281,6 +281,28 @@ impl PermissionService {
         })
     }
 
+    /// 清除插件的授权记录：删除 `auth/<plugin_id>.json` 并移除内存镜像。
+    ///
+    /// 文件不存在但内存有记录时也会清掉；返回值表示是否发生了变更。
+    pub fn clear(&self, plugin_id: &PluginId) -> anyhow::Result<bool> {
+        let mut state = match self.state.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let path = self.record_path(plugin_id);
+        let file_removed = match fs::remove_file(&path) {
+            Ok(()) => true,
+            Err(error) if error.kind() == ErrorKind::NotFound => false,
+            Err(error) => {
+                return Err(
+                    CogxError::internal(format!("failed to remove auth record: {error}")).into(),
+                );
+            }
+        };
+        let record_removed = state.records.remove(plugin_id).is_some();
+        Ok(file_removed || record_removed)
+    }
+
     /// 判断主机是否在网络白名单内（大小写不敏感）。
     pub fn can_network(&self, plugin_id: &PluginId, host: &str) -> bool {
         let Ok(normalized) = normalize_network_host(host) else {

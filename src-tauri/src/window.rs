@@ -70,6 +70,59 @@ pub enum WindowRequest {
         /// 目标窗口标签（仅 Solo 窗口会收到）。
         window_label: String,
     },
+    /// 打开一张通知卡窗。
+    OpenNotification {
+        /// 通知编号，同时用于记录定位与窗口标签。
+        notification_id: String,
+        /// 发出通知的工作区。
+        workspace_id: WorkspaceId,
+        /// 发出通知的插件。
+        plugin_id: PluginId,
+        /// 通知标题（插件决定）。
+        title: String,
+        /// 通知正文（插件决定）。
+        body: String,
+        /// 宿主追加的来源标注（工作区 + 插件）。
+        source_label: String,
+    },
+    /// 关闭指定通知卡窗。
+    CloseNotification {
+        /// 通知编号。
+        notification_id: String,
+    },
+    /// 打开确认浮窗并等待用户应答。
+    OpenConfirm {
+        /// 确认请求编号。
+        request_id: String,
+        /// 发起确认的工作区。
+        workspace_id: WorkspaceId,
+        /// 发起确认的插件。
+        plugin_id: PluginId,
+        /// 弹窗标题（插件决定）。
+        title: String,
+        /// 弹窗正文（插件决定）。
+        message: String,
+        /// 确认按钮文案。
+        confirm_text: String,
+        /// 取消按钮文案。
+        cancel_text: String,
+        /// 右下角来源标注（工作区 + 插件）。
+        source_label: String,
+    },
+    /// 关闭指定确认浮窗。
+    CloseConfirm {
+        /// 确认请求编号。
+        request_id: String,
+    },
+    /// 聚焦发出通知的插件窗口；插件未运行时不创建新窗口。
+    FocusPlugin {
+        /// 所属工作区。
+        workspace_id: WorkspaceId,
+        /// 插件标识。
+        plugin_id: PluginId,
+        /// 插件域，用于查找 Solo 窗口。
+        domain: String,
+    },
 }
 
 /// Solo 窗口运行时登记条目：窗口层与托盘共享。
@@ -145,6 +198,162 @@ pub fn solo_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -
 /// Solo 窗口加载地址：插件域根路径。
 pub fn solo_url(port: u16, domain: &str) -> String {
     format!("http://{domain}:{port}/")
+}
+
+/// 通知卡窗标签：`notify-<通知编号>`。
+pub fn notification_window_label(notification_id: &str) -> String {
+    format!("notify-{notification_id}")
+}
+
+/// 确认浮窗标签：`confirm-<请求编号>`。
+pub fn confirm_window_label(request_id: &str) -> String {
+    format!("confirm-{request_id}")
+}
+
+// 组装带查询参数的宿主页面地址；参数统一交给 URL 库编码。
+fn build_host_page_url(
+    port: u16,
+    path: &str,
+    pairs: &[(&str, &str)],
+) -> anyhow::Result<tauri::Url> {
+    let mut url = format!("http://cogx.localhost:{port}{path}")
+        .parse::<tauri::Url>()
+        .map_err(|error| anyhow::anyhow!("invalid host page url: {error}"))?;
+    {
+        let mut query = url.query_pairs_mut();
+        for (key, value) in pairs {
+            query.append_pair(key, value);
+        }
+    }
+    Ok(url)
+}
+
+// 在宿主窗口中创建一张通知卡：无边框、置顶、不抢焦点并叠在右下角。
+#[allow(clippy::too_many_arguments)]
+fn ensure_notification_window(
+    app: &AppHandle,
+    port: u16,
+    notification_id: &str,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    title: &str,
+    body: &str,
+    source_label: &str,
+) -> anyhow::Result<()> {
+    let label = notification_window_label(notification_id);
+    if app.get_webview_window(&label).is_some() {
+        return Ok(());
+    }
+    let url = build_host_page_url(
+        port,
+        "/notify.html",
+        &[
+            ("id", notification_id),
+            ("workspace_id", workspace_id.as_str()),
+            ("plugin_id", plugin_id.as_str()),
+            ("title", title),
+            ("body", body),
+            ("source", source_label),
+        ],
+    )?;
+    let (x, y) = next_notification_position(app);
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title("CogX 通知")
+        .inner_size(340.0, 96.0)
+        .resizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .focused(false)
+        .skip_taskbar(true)
+        .browser_accelerator_keys(false)
+        .disable_drag_drop_handler()
+        .position(x, y)
+        .build()?;
+    let _ = window.show();
+    Ok(())
+}
+
+// 计算下一张通知卡的位置：右下角向上堆叠，已有卡片越多越靠上。
+fn next_notification_position(app: &AppHandle) -> (f64, f64) {
+    let mut existing = 0usize;
+    for label in app.webview_windows().keys() {
+        if label.starts_with("notify-") {
+            existing += 1;
+        }
+    }
+    let fallback_x = 0.0;
+    let fallback_y = 0.0;
+    let monitor = match app.primary_monitor() {
+        Ok(Some(value)) => value,
+        _ => return (fallback_x, fallback_y),
+    };
+    let scale = monitor.scale_factor();
+    if !scale.is_finite() || scale <= 0.0 {
+        return (fallback_x, fallback_y);
+    }
+    let position = monitor.position();
+    let size = monitor.size();
+    let monitor_x = f64::from(position.x) / scale;
+    let monitor_y = f64::from(position.y) / scale;
+    let monitor_width = f64::from(size.width) / scale;
+    let monitor_height = f64::from(size.height) / scale;
+    let card_width = 340.0;
+    let card_height = 96.0;
+    let x = monitor_x + (monitor_width - card_width - 16.0).max(0.0);
+    let y = monitor_y + (monitor_height - card_height - 16.0 - (existing as f64) * 104.0).max(0.0);
+    (x, y)
+}
+
+// 创建确认浮窗：居中置顶，窗口销毁时把挂起请求按取消处理。
+#[allow(clippy::too_many_arguments)]
+fn ensure_confirm_window(
+    app: &AppHandle,
+    port: u16,
+    request_id: &str,
+    title: &str,
+    message: &str,
+    confirm_text: &str,
+    cancel_text: &str,
+    source_label: &str,
+) -> anyhow::Result<()> {
+    let label = confirm_window_label(request_id);
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let url = build_host_page_url(
+        port,
+        "/dialog.html",
+        &[
+            ("request_id", request_id),
+            ("title", title),
+            ("message", message),
+            ("confirm_text", confirm_text),
+            ("cancel_text", cancel_text),
+            ("source", source_label),
+        ],
+    )?;
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title("CogX 确认")
+        .inner_size(440.0, 240.0)
+        .resizable(false)
+        .always_on_top(true)
+        .center()
+        .focused(true)
+        .browser_accelerator_keys(false)
+        .disable_drag_drop_handler()
+        .build()?;
+    let app_handle = app.clone();
+    let request_owned = request_id.to_string();
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            let context = app_handle.state::<WindowContext>();
+            context.server.cancel_pending_confirm(&request_owned);
+        }
+    });
+    let _ = window.set_focus();
+    Ok(())
 }
 
 // 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
@@ -245,6 +454,102 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 let _ = window.start_dragging();
             }
         }
+        WindowRequest::OpenNotification {
+            notification_id,
+            workspace_id,
+            plugin_id,
+            title,
+            body,
+            source_label,
+        } => {
+            let port = current_port(app);
+            if let Err(error) = ensure_notification_window(
+                app,
+                port,
+                &notification_id,
+                &workspace_id,
+                &plugin_id,
+                &title,
+                &body,
+                &source_label,
+            ) {
+                eprintln!("[cogx] failed to open notification window: {error}");
+            }
+        }
+        WindowRequest::CloseNotification { notification_id } => {
+            let label = notification_window_label(&notification_id);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.close();
+            }
+        }
+        WindowRequest::OpenConfirm {
+            request_id,
+            workspace_id: _,
+            plugin_id: _,
+            title,
+            message,
+            confirm_text,
+            cancel_text,
+            source_label,
+        } => {
+            let port = current_port(app);
+            if let Err(error) = ensure_confirm_window(
+                app,
+                port,
+                &request_id,
+                &title,
+                &message,
+                &confirm_text,
+                &cancel_text,
+                &source_label,
+            ) {
+                eprintln!("[cogx] failed to open confirm window: {error}");
+                // 窗口创建失败时按取消处理，避免插件请求永久挂起。
+                let context = app.state::<WindowContext>();
+                context.server.cancel_pending_confirm(&request_id);
+            }
+        }
+        WindowRequest::CloseConfirm { request_id } => {
+            let label = confirm_window_label(&request_id);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.close();
+            }
+        }
+        WindowRequest::FocusPlugin {
+            workspace_id,
+            plugin_id: _,
+            domain,
+        } => {
+            focus_plugin_window(app, &workspace_id, &domain);
+        }
+    }
+}
+
+// 聚焦插件窗口：优先 Solo 小窗，否则聚焦工作区主窗；窗口不存在时不新建。
+fn focus_plugin_window(app: &AppHandle, workspace_id: &WorkspaceId, domain: &str) {
+    let solo_label = match app.try_state::<WindowContext>() {
+        Some(context) => {
+            let solos = match context.solos.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            solos.get(domain).map(|entry| entry.label.clone())
+        }
+        None => None,
+    };
+    if let Some(label) = solo_label
+        && let Some(window) = app.get_webview_window(&label)
+    {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    let label = workspace_label(workspace_id);
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
     }
 }
 

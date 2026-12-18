@@ -1,0 +1,120 @@
+//! 插件 API 节流与次数上限：按实例 + 方法维护窗口计数，支持“合并”和拒绝两种策略。
+
+use std::collections::HashMap;
+
+use crate::contract::PluginId;
+use crate::contract::WorkspaceId;
+
+/// 单条限流规则。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RateRule {
+    /// 统计窗口长度（毫秒），通常为一分钟。
+    pub window_ms: i64,
+    /// 两次实际执行的最小间隔（毫秒）。
+    pub min_interval_ms: i64,
+    /// 间隔内再次调用是否合并为一次（返回成功但不执行）；false 则直接拒绝。
+    pub merge_within_interval: bool,
+    /// 单个窗口内允许收到的请求总量（含被节流丢弃的）。
+    pub max_per_window: u32,
+}
+
+/// 限流判定结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RateDecision {
+    /// 正常放行并执行。
+    Allow,
+    /// 间隔内合并为一次：返回成功但不产生新动作。
+    Merge,
+    /// 超限拒绝；`first_in_window` 标记该窗口内是否首次拒绝（用于日志聚合）。
+    RateLimited { first_in_window: bool },
+}
+
+/// 限流键：工作区 + 插件 + 方法。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RateKey {
+    pub workspace_id: WorkspaceId,
+    pub plugin_id: PluginId,
+    pub method: String,
+}
+
+impl RateKey {
+    /// 构造限流键。
+    pub fn new(workspace_id: &WorkspaceId, plugin_id: &PluginId, method: &str) -> Self {
+        Self {
+            workspace_id: workspace_id.clone(),
+            plugin_id: plugin_id.clone(),
+            method: method.to_string(),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Bucket {
+    window_start: i64,
+    count: u32,
+    last_allowed_at: Option<i64>,
+    denial_logged: bool,
+}
+
+/// 限流器内存状态：按调用方提供的键保存窗口计数。
+#[derive(Debug, Default)]
+pub struct RateLimiter {
+    buckets: HashMap<RateKey, Bucket>,
+}
+
+impl RateLimiter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 检查一次调用：先累计窗口请求总量，再按最小间隔决定合并/拒绝/放行。
+    pub fn check(&mut self, key: RateKey, now_ms: i64, rule: RateRule) -> RateDecision {
+        let bucket = self.buckets.entry(key).or_insert(Bucket {
+            window_start: now_ms,
+            count: 0,
+            last_allowed_at: None,
+            denial_logged: false,
+        });
+        if now_ms.saturating_sub(bucket.window_start) >= rule.window_ms {
+            bucket.window_start = now_ms;
+            bucket.count = 0;
+            bucket.denial_logged = false;
+        }
+        bucket.count = bucket.count.saturating_add(1);
+        if bucket.count > rule.max_per_window {
+            return rate_limited(bucket);
+        }
+        if let Some(last) = bucket.last_allowed_at
+            && now_ms.saturating_sub(last) < rule.min_interval_ms
+        {
+            if rule.merge_within_interval {
+                return RateDecision::Merge;
+            }
+            return rate_limited(bucket);
+        }
+        bucket.last_allowed_at = Some(now_ms);
+        RateDecision::Allow
+    }
+
+    /// 实例结束时清理该实例的全部限流记录。
+    pub fn clear_instance(&mut self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
+        self.buckets
+            .retain(|key, _| &key.workspace_id != workspace_id || &key.plugin_id != plugin_id);
+    }
+}
+
+// 记录一次限流拒绝并标记窗口内是否首次拒绝。
+fn rate_limited(bucket: &mut Bucket) -> RateDecision {
+    let first = !bucket.denial_logged;
+    bucket.denial_logged = true;
+    RateDecision::RateLimited {
+        first_in_window: first,
+    }
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests;

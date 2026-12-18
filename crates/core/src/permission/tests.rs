@@ -274,6 +274,25 @@ fn root_grant_matches_workspace_but_not_outside() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：清除授权记录会删除落盘文件并移除内存镜像，重复清除返回 false。
+#[test]
+fn clear_removes_auth_file_and_memory_record() -> anyhow::Result<()> {
+    let (root, workspace) = create_workspace("perm-clear")?;
+    let service = PermissionService::load(&workspace);
+    let plugin_id = PluginId::parse("local.demo")?;
+    let record = service.set_quota_mb(&plugin_id, 256)?;
+    assert_eq!(record.quota_mb, 256);
+    let auth_file = workspace.join(".cogx").join("auth").join("local.demo.json");
+    assert!(auth_file.exists());
+
+    assert!(service.clear(&plugin_id)?);
+    assert!(!auth_file.exists());
+    assert_eq!(service.record(&plugin_id), AuthRecord::default());
+    assert!(!service.clear(&plugin_id)?);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：直接构造的授权记录规整辅助通过 setter 生效（WorkspaceGrants 默认值不受影响）。
 #[test]
 fn keeps_default_grants_shape() {
