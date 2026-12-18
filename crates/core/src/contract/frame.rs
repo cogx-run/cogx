@@ -10,8 +10,8 @@ pub const FRAME_VERSION: u8 = 1;
 pub const FRAME_PREFIX_LEN: usize = 6;
 /// JSON 头最大长度：覆盖 1 MB events.emit 数据与参数信封，防止畸形帧占用异常内存。
 pub const FRAME_HEADER_MAX_BYTES: usize = 2 * 1024 * 1024;
-/// 单条 WS 消息上限：64 MB 出网响应载荷 + 2 MB 头（同时覆盖 32 MB storage 文件）。
-pub const FRAME_MESSAGE_MAX_BYTES: usize = 66 * 1024 * 1024;
+/// 单条 WS 消息上限：32 MB 文件/出网响应载荷 + 2 MB 头。
+pub const FRAME_MESSAGE_MAX_BYTES: usize = 34 * 1024 * 1024;
 
 /// 消息类型：请求、响应、推送。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,23 +1,119 @@
-//! 宿主窗口层：统一创建与关闭控制中心、工作区主窗等宿主窗口。
+//! 宿主窗口层：控制中心、工作区主窗与 Solo 插件窗口的统一创建、关闭与状态维护。
 //!
-//! 窗口只在服务启动并拿到端口后创建，页面地址统一落在宿主域 `cogx.localhost`。
+//! 窗口只在服务启动并拿到端口后创建；宿主窗口落在 `cogx.localhost`，Solo 窗口落在插件域。
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
+use std::time::Instant;
+
+use cogx_core::MonitorRect;
+use cogx_core::contract::PluginId;
+use cogx_core::contract::PluginName;
+use cogx_core::contract::SoloMeta;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::window_state::SoloSizeConstraints;
+use cogx_core::window_state::SoloWindowState;
+use cogx_core::window_state::load_solo_state;
+use cogx_core::window_state::save_solo_state;
 use tauri::AppHandle;
 use tauri::Manager;
+use tauri::Monitor;
 use tauri::WebviewUrl;
+use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
+use tauri::WindowEvent;
 
-/// 宿主窗口操作请求：由宿主 API 与启动流程发出，窗口层异步消费。
-#[derive(Debug, Clone, PartialEq, Eq)]
+use crate::state::ServerState;
+
+/// 宿主窗口操作请求：由宿主 API、托盘与启动流程发出，窗口层异步消费。
+#[derive(Debug, Clone, PartialEq)]
 pub enum WindowRequest {
     /// 打开（或聚焦）指定工作区的主窗。
     OpenWorkspace {
+        /// 工作区短 ID。
         workspace_id: WorkspaceId,
+        /// 工作区名称。
         name: String,
     },
     /// 关闭指定工作区的主窗。
-    CloseWorkspace { workspace_id: WorkspaceId },
+    CloseWorkspace {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+    },
+    /// 打开（或聚焦）Solo 插件独立窗口。
+    OpenSolo {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 插件标识。
+        plugin_id: PluginId,
+        /// 插件名，用于生成窗口标签。
+        plugin_name: PluginName,
+        /// 插件域（窗口 URL 的主机名）。
+        domain: String,
+        /// 窗口标题。
+        title: String,
+        /// 工作区根目录，用于读写 `.cogx/state/<plugin_id>.json`。
+        workspace_root: PathBuf,
+        /// 首次启动的尺寸与外观预设。
+        solo: SoloMeta,
+    },
+    /// 关闭指定插件域的 Solo 窗口。
+    CloseSolo {
+        /// 插件域。
+        domain: String,
+    },
+    /// 请求窗口层对指定标签的窗口调用系统拖动。
+    StartDragging {
+        /// 目标窗口标签（仅 Solo 窗口会收到）。
+        window_label: String,
+    },
+}
+
+/// Solo 窗口运行时登记条目：窗口层与托盘共享。
+#[derive(Debug, Clone)]
+pub struct SoloWindowEntry {
+    /// 插件域，作为登记表键。
+    pub domain: String,
+    /// 窗口标签 `solo-<工作区短ID>-<插件名>`。
+    pub label: String,
+    /// 所属工作区。
+    pub workspace_id: WorkspaceId,
+    /// 插件标识，决定状态文件名。
+    pub plugin_id: PluginId,
+    /// 工作区根目录，状态文件落在这里。
+    pub workspace_root: PathBuf,
+    /// 窗口标题。
+    pub title: String,
+    /// 当前是否置顶。
+    pub always_on_top: bool,
+    /// 当前是否鼠标穿透。
+    pub click_through: bool,
+    /// 当前是否显示（托盘显示/隐藏切换记录）。
+    pub visible: bool,
+}
+
+/// 窗口层共享上下文：端口、服务状态与 Solo 窗口登记表。
+pub struct WindowContext {
+    /// 本地服务端口。
+    pub port: u16,
+    /// 服务端共享状态，用于终止插件实例与读取工作区登记表。
+    pub server: Arc<ServerState>,
+    /// 按插件域索引的 Solo 窗口登记表。
+    pub solos: Mutex<HashMap<String, SoloWindowEntry>>,
+}
+
+impl WindowContext {
+    /// 创建窗口上下文；由 `lib.rs` 启动后托管给 Tauri。
+    pub fn new(port: u16, server: Arc<ServerState>) -> Self {
+        Self {
+            port,
+            server,
+            solos: Mutex::new(HashMap::new()),
+        }
+    }
 }
 
 /// 控制中心窗口标签。
@@ -41,13 +137,25 @@ pub fn workspace_url(port: u16, workspace_id: &WorkspaceId) -> String {
     )
 }
 
-// 创建或聚焦控制中心窗口。
+/// Solo 窗口标签：`solo-<工作区短ID>-<插件名>`，只用安全字符保证跨平台可用。
+pub fn solo_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -> String {
+    format!("solo-{}-{}", workspace_id.as_str(), plugin_name.as_str())
+}
+
+/// Solo 窗口加载地址：插件域根路径。
+pub fn solo_url(port: u16, domain: &str) -> String {
+    format!("http://{domain}:{port}/")
+}
+
+// 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
 pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
     if let Some(window) = app.get_webview_window(CONTROL_WINDOW_LABEL) {
+        let _ = window.show();
+        let _ = window.unminimize();
         let _ = window.set_focus();
         return Ok(());
     }
-    build_window(
+    build_host_window(
         app,
         CONTROL_WINDOW_LABEL,
         &control_url(port),
@@ -66,11 +174,13 @@ pub fn ensure_workspace_window(
 ) -> anyhow::Result<()> {
     let label = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
+        let _ = window.unminimize();
         let _ = window.set_focus();
         return Ok(());
     }
     let title = format!("CogX · {name} ({})", workspace_id.as_str());
-    build_window(
+    build_host_window(
         app,
         &label,
         &workspace_url(port, workspace_id),
@@ -89,21 +199,298 @@ pub fn close_workspace_window(app: &AppHandle, workspace_id: &WorkspaceId) {
 }
 
 // 按请求执行窗口操作；创建失败只记录终端错误，不中断服务。
-pub fn handle_window_request(app: &AppHandle, port: u16, request: WindowRequest) {
+pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
     match request {
         WindowRequest::OpenWorkspace { workspace_id, name } => {
+            let port = current_port(app);
             if let Err(error) = ensure_workspace_window(app, port, &workspace_id, &name) {
                 eprintln!("[cogx] failed to open workspace window: {error}");
             }
+            crate::tray::refresh_menu(app);
         }
         WindowRequest::CloseWorkspace { workspace_id } => {
             close_workspace_window(app, &workspace_id);
+            crate::tray::refresh_menu(app);
+        }
+        WindowRequest::OpenSolo {
+            workspace_id,
+            plugin_id,
+            plugin_name,
+            domain,
+            title,
+            workspace_root,
+            solo,
+        } => {
+            let port = current_port(app);
+            let open = SoloOpenRequest {
+                workspace_id,
+                plugin_id,
+                plugin_name,
+                domain,
+                title,
+                workspace_root,
+                solo,
+            };
+            if let Err(error) = ensure_solo_window(app, port, open) {
+                eprintln!("[cogx] failed to open solo window: {error}");
+            }
+            crate::tray::refresh_menu(app);
+        }
+        WindowRequest::CloseSolo { domain } => {
+            close_solo_window(app, &domain);
+            crate::tray::refresh_menu(app);
+        }
+        WindowRequest::StartDragging { window_label } => {
+            if let Some(window) = app.get_webview_window(&window_label) {
+                let _ = window.start_dragging();
+            }
         }
     }
 }
 
-// 统一窗口配置：外链到本地服务，尺寸与标题由调用方指定。
-fn build_window(
+// 读取窗口上下文里的服务端口；上下文缺失时返回 0（仅测试环境）。
+fn current_port(app: &AppHandle) -> u16 {
+    match app.try_state::<WindowContext>() {
+        Some(context) => context.port,
+        None => 0,
+    }
+}
+
+// Solo 窗口打开所需参数集合。
+struct SoloOpenRequest {
+    workspace_id: WorkspaceId,
+    plugin_id: PluginId,
+    plugin_name: PluginName,
+    domain: String,
+    title: String,
+    workspace_root: PathBuf,
+    solo: SoloMeta,
+}
+
+// 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透与事件持久化。
+fn ensure_solo_window(app: &AppHandle, port: u16, request: SoloOpenRequest) -> anyhow::Result<()> {
+    let label = solo_window_label(&request.workspace_id, &request.plugin_name);
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
+        let _ = window.set_focus();
+        let context = app.state::<WindowContext>();
+        if let Ok(mut solos) = context.solos.lock()
+            && let Some(entry) = solos.get_mut(&request.domain)
+        {
+            entry.visible = true;
+        }
+        return Ok(());
+    }
+    let monitors = collect_monitor_rects(app);
+    let constraints = SoloSizeConstraints::from_meta(&request.solo);
+    let loaded = load_solo_state(&request.workspace_root, &request.plugin_id);
+    let had_saved_state = loaded.is_some();
+    let mut state = match loaded {
+        Some(value) => value,
+        None => SoloWindowState::initial(&request.solo, &monitors),
+    };
+    let fitted = state.fit_to_monitors(&constraints, &monitors);
+    let url = solo_url(port, &request.domain)
+        .parse::<tauri::Url>()
+        .map_err(|error| anyhow::anyhow!("invalid solo window url: {error}"))?;
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title(request.title.clone())
+        .inner_size(state.width, state.height)
+        .min_inner_size(constraints.min_width, constraints.min_height)
+        .position(state.x, state.y)
+        .decorations(request.solo.frame)
+        .transparent(request.solo.transparent)
+        .always_on_top(state.always_on_top)
+        .browser_accelerator_keys(false)
+        .disable_drag_drop_handler()
+        .build()?;
+    if state.click_through {
+        let _ = window.set_ignore_cursor_events(true);
+    }
+    let entry = SoloWindowEntry {
+        domain: request.domain.clone(),
+        label: label.clone(),
+        workspace_id: request.workspace_id.clone(),
+        plugin_id: request.plugin_id.clone(),
+        workspace_root: request.workspace_root.clone(),
+        title: request.title.clone(),
+        always_on_top: state.always_on_top,
+        click_through: state.click_through,
+        visible: true,
+    };
+    {
+        let context = app.state::<WindowContext>();
+        let mut solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        solos.insert(request.domain.clone(), entry);
+    }
+    // 首次创建或被收回屏内时立即写回规整后的状态。
+    if !had_saved_state || fitted {
+        save_entry_state(app, &request.domain);
+    }
+    attach_solo_events(app, &window, &request.domain);
+    let _ = window.set_focus();
+    Ok(())
+}
+
+// 监听 Solo 窗口移动/缩放并节流落盘，关闭时最终保存并终止实例。
+fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
+    let app_handle = app.clone();
+    let domain_owned = domain.to_string();
+    let last_save = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(10)));
+    window.on_window_event(move |event| match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            let mut last = match last_save.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            if last.elapsed() >= Duration::from_millis(300) {
+                *last = Instant::now();
+                save_entry_state(&app_handle, &domain_owned);
+            }
+        }
+        WindowEvent::CloseRequested { .. } => {
+            save_entry_state(&app_handle, &domain_owned);
+        }
+        WindowEvent::Destroyed => {
+            save_entry_state(&app_handle, &domain_owned);
+            cleanup_solo_window(&app_handle, &domain_owned);
+        }
+        _ => {}
+    });
+}
+
+// 关闭指定插件域的 Solo 窗口；窗口不存在时直接清理登记。
+pub(crate) fn close_solo_window(app: &AppHandle, domain: &str) {
+    let label = {
+        let context = app.state::<WindowContext>();
+        let solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match solos.get(domain) {
+            Some(entry) => entry.label.clone(),
+            None => return,
+        }
+    };
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.close();
+    } else {
+        cleanup_solo_window(app, domain);
+    }
+}
+
+// 窗口销毁后的收尾：移除登记、终止运行实例并通知宿主前端刷新。
+fn cleanup_solo_window(app: &AppHandle, domain: &str) {
+    let removed = {
+        let context = app.state::<WindowContext>();
+        let mut solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        solos.remove(domain)
+    };
+    if let Some(entry) = removed {
+        let context = app.state::<WindowContext>();
+        context
+            .server
+            .terminate_instance(domain, None, false, |_| {});
+        context.server.notify_plugins_changed(&entry.workspace_id);
+        context.server.logger.log_system(
+            "info",
+            Some(&entry.workspace_id),
+            Some(&entry.plugin_id),
+            "window.solo",
+            "CLOSED",
+            Some(entry.domain.as_str()),
+        );
+    }
+}
+
+// 把当前窗口几何与登记标记写回 `.cogx/state/<plugin_id>.json`，失败只记录到终端。
+pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
+    let entry = {
+        let context = app.state::<WindowContext>();
+        let solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match solos.get(domain) {
+            Some(value) => value.clone(),
+            None => return false,
+        }
+    };
+    let Some(window) = app.get_webview_window(&entry.label) else {
+        return false;
+    };
+    let Some(state) = window_state(&window, &entry) else {
+        return false;
+    };
+    match save_solo_state(&entry.workspace_root, &entry.plugin_id, &state) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("[cogx] failed to save solo window state: {error}");
+            false
+        }
+    }
+}
+
+// 从真实窗口读取几何并合入登记标记；读取失败返回 None。
+fn window_state(window: &WebviewWindow, entry: &SoloWindowEntry) -> Option<SoloWindowState> {
+    let scale = window.scale_factor().ok()?;
+    let position = window.outer_position().ok()?;
+    let size = window.inner_size().ok()?;
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    Some(SoloWindowState {
+        x: f64::from(position.x) / scale,
+        y: f64::from(position.y) / scale,
+        width: f64::from(size.width) / scale,
+        height: f64::from(size.height) / scale,
+        always_on_top: entry.always_on_top,
+        click_through: entry.click_through,
+    })
+}
+
+// 收集全部显示器可用区域并换算成逻辑像素坐标。
+fn collect_monitor_rects(app: &AppHandle) -> Vec<MonitorRect> {
+    let monitors = match app.available_monitors() {
+        Ok(value) => value,
+        Err(_) => return Vec::new(),
+    };
+    let mut rects: Vec<MonitorRect> = Vec::new();
+    for monitor in monitors {
+        rects.push(monitor_to_rect(&monitor));
+    }
+    rects
+}
+
+// 单个显示器从物理像素换算到逻辑像素。
+fn monitor_to_rect(monitor: &Monitor) -> MonitorRect {
+    let scale = monitor.scale_factor();
+    let position = monitor.position();
+    let size = monitor.size();
+    if !scale.is_finite() || scale <= 0.0 {
+        return MonitorRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+    }
+    MonitorRect {
+        x: f64::from(position.x) / scale,
+        y: f64::from(position.y) / scale,
+        width: f64::from(size.width) / scale,
+        height: f64::from(size.height) / scale,
+    }
+}
+
+// 统一宿主窗口配置：外链到本地服务，尺寸与标题由调用方指定。
+fn build_host_window(
     app: &AppHandle,
     label: &str,
     url: &str,
@@ -132,8 +519,11 @@ fn build_window(
 #[cfg(test)]
 mod tests {
     use super::control_url;
+    use super::solo_url;
+    use super::solo_window_label;
     use super::workspace_label;
     use super::workspace_url;
+    use cogx_core::contract::PluginName;
     use cogx_core::contract::WorkspaceId;
 
     // 覆盖：控制中心与工作区主窗地址、标签符合约定。
@@ -148,6 +538,22 @@ mod tests {
         assert_eq!(
             workspace_url(51234, &workspace_id),
             "http://cogx.localhost:51234/workspace.html?workspace=w-00"
+        );
+        Ok(())
+    }
+
+    // 覆盖：Solo 窗口标签只用安全字符，URL 指向插件域根路径。
+    #[test]
+    fn builds_solo_window_label_and_url() -> anyhow::Result<()> {
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let plugin_name = PluginName::parse("desk-pet")?;
+        assert_eq!(
+            solo_window_label(&workspace_id, &plugin_name),
+            "solo-w-00-desk-pet"
+        );
+        assert_eq!(
+            solo_url(51234, "desk-pet.local.w-00"),
+            "http://desk-pet.local.w-00:51234/"
         );
         Ok(())
     }

@@ -10,6 +10,7 @@ pub mod plugin;
 pub mod storage;
 pub mod time;
 pub mod trash;
+pub mod window_state;
 pub mod workspace;
 pub mod workspace_files;
 
@@ -46,6 +47,10 @@ pub use storage::{
     StorageService, StorageUsage,
 };
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
+pub use window_state::{
+    MonitorRect, SoloSizeConstraints, SoloWindowState, load_solo_state, save_solo_state,
+    solo_state_path,
+};
 pub use workspace::{
     WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry, ensure_workspace_layout,
 };

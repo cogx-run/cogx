@@ -63,7 +63,12 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   function dockPlugins(): PluginView[] {
     const result: PluginView[] = [];
     for (const plugin of plugins) {
-      if (plugin.installed && plugin.favorited && plugin.enabled) {
+      if (
+        plugin.installed &&
+        plugin.favorited &&
+        plugin.enabled &&
+        plugin.default_mode === "dock"
+      ) {
         result.push(plugin);
       }
     }

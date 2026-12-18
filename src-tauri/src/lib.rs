@@ -2,10 +2,12 @@ pub mod host;
 pub mod log;
 pub mod server;
 pub mod state;
+pub mod tray;
 pub mod window;
 pub mod workspace;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use server::ServerConfig;
 use server::ServerHandle;
@@ -45,15 +47,15 @@ pub fn run() {
                 .map_err(|error| std::io::Error::other(format!("本地服务启动失败：{error}")))?;
             let port = server.port;
             println!("CogX 本地服务: http://cogx.localhost:{port}/");
+            // 窗口上下文同时服务窗口请求、Solo 窗口事件与托盘动作。
+            app.manage(window::WindowContext::new(port, Arc::clone(&server.state)));
             // 控制中心常驻；随工作区启动的主窗由服务端启动流程排入窗口请求队列。
             window::ensure_control_window(app.handle(), port)
                 .map_err(|error| std::io::Error::other(format!("控制中心窗口创建失败：{error}")))?;
-            spawn_window_dispatcher(
-                runtime.handle(),
-                app.handle().clone(),
-                port,
-                window_receiver,
-            );
+            tray::create_tray(app.handle())
+                .map_err(|error| std::io::Error::other(format!("系统托盘创建失败：{error}")))?;
+            spawn_window_dispatcher(runtime.handle(), app.handle().clone(), window_receiver);
+            spawn_tray_refresher(runtime.handle(), app.handle().clone());
             // 故障通知先消费避免无界通道积压；后续批次接故障弹窗。
             if let Some(mut faults) = server.take_faults() {
                 runtime.spawn(async move {
@@ -72,9 +74,21 @@ pub fn run() {
             Ok(())
         });
 
-    if let Err(err) = builder.run(tauri::generate_context!()) {
-        eprintln!("error while running tauri application: {err}");
-    }
+    let app = match builder.build(tauri::generate_context!()) {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("error while building tauri application: {err}");
+            return;
+        }
+    };
+    // 托盘常驻：关闭全部窗口不退出应用；只有托盘“退出 CogX”显式携带退出码。
+    app.run(|_app_handle, event| {
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = event
+            && code.is_none()
+        {
+            api.prevent_exit();
+        }
+    });
 }
 
 // 在常驻运行时上启动本地资源服务，返回已绑定端口的服务句柄。
@@ -162,14 +176,32 @@ fn global_cogx_root() -> PathBuf {
 fn spawn_window_dispatcher(
     runtime: &tokio::runtime::Handle,
     app: tauri::AppHandle,
-    port: u16,
     mut receiver: UnboundedReceiver<window::WindowRequest>,
 ) {
     runtime.spawn(async move {
         while let Some(request) = receiver.recv().await {
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
-                window::handle_window_request(&handle, port, request);
+                window::handle_window_request(&handle, request);
+            });
+        }
+    });
+}
+
+// 低频比较托盘模型指纹，仅在内容变化时重建菜单，覆盖控制中心等外部入口引起的状态变化。
+fn spawn_tray_refresher(runtime: &tokio::runtime::Handle, app: tauri::AppHandle) {
+    runtime.spawn(async move {
+        let mut last = tray::menu_fingerprint(&app);
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+            let current = tray::menu_fingerprint(&app);
+            if current == last {
+                continue;
+            }
+            last = current;
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                tray::refresh_menu(&handle);
             });
         }
     });

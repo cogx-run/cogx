@@ -19,8 +19,8 @@ use serde_json::json;
 use super::DispatchOutput;
 use crate::state::ServerState;
 
-/// 出网单次响应体上限：64 MB，超出返回 TOO_LARGE。
-const MAX_FETCH_RESPONSE_BYTES: u64 = 64 * 1024 * 1024;
+/// 出网单次响应体上限：32 MB，超出返回 TOO_LARGE。
+const MAX_FETCH_RESPONSE_BYTES: u64 = 32 * 1024 * 1024;
 /// 默认超时 30 秒；0 表示不限制。
 const DEFAULT_FETCH_TIMEOUT_MS: u64 = 30_000;
 /// 最多跟随的重定向次数。
@@ -301,7 +301,7 @@ async fn read_response(
     if let Some(length) = response.content_length()
         && length > MAX_FETCH_RESPONSE_BYTES
     {
-        return Err(CogxError::too_large("fetch response exceeds 64 MB").into());
+        return Err(CogxError::too_large("fetch response exceeds 32 MB").into());
     }
     let mut headers: HashMap<String, String> = HashMap::new();
     for (name, value) in response.headers() {
@@ -326,7 +326,7 @@ async fn read_response(
     let mut body: Vec<u8> = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(map_network_error)? {
         if body.len().saturating_add(chunk.len()) as u64 > MAX_FETCH_RESPONSE_BYTES {
-            return Err(CogxError::too_large("fetch response exceeds 64 MB").into());
+            return Err(CogxError::too_large("fetch response exceeds 32 MB").into());
         }
         body.extend_from_slice(&chunk);
     }

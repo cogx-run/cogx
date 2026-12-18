@@ -233,21 +233,24 @@ impl ServerState {
             };
             workspaces.remove(workspace_id);
         }
-        let domains = {
+        let targets = {
             let instances = match self.instances.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            let mut domains = Vec::new();
+            let mut targets: Vec<(String, PluginMode)> = Vec::new();
             for instance in instances.all() {
                 if &instance.workspace_id == workspace_id {
-                    domains.push(instance.domain());
+                    targets.push((instance.domain(), instance.mode));
                 }
             }
-            domains
+            targets
         };
-        for domain in domains {
+        for (domain, mode) in targets {
             self.terminate_instance(&domain, None, false, |_| {});
+            if mode == PluginMode::Solo {
+                self.request_window(WindowRequest::CloseSolo { domain });
+            }
         }
         self.request_window(WindowRequest::CloseWorkspace {
             workspace_id: workspace_id.clone(),
@@ -400,6 +403,13 @@ impl ServerState {
             return Err(CogxError::new(ErrorCode::NotSupported, "plugin is disabled").into());
         }
         let domain = plugin_domain(&scanned.plugin_name, &SourceId::local(), workspace_id);
+        let mode = entry.default_mode.unwrap_or(scanned.meta.default_mode);
+        let window_label = match mode {
+            PluginMode::Dock => format!("workspace-{}", workspace_id.as_str()),
+            PluginMode::Solo => {
+                crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
+            }
+        };
         let already_running = {
             let instances = match self.instances.lock() {
                 Ok(guard) => guard,
@@ -412,8 +422,8 @@ impl ServerState {
             let registered = self.register_local_instance(
                 workspace_id,
                 &scanned.plugin_name,
-                PluginMode::Dock,
-                format!("workspace-{}", workspace_id.as_str()),
+                mode,
+                window_label,
             )?;
             {
                 let mut assets = match self.plugin_assets.write() {
@@ -436,6 +446,18 @@ impl ServerState {
                     self.ready_timeout_secs,
                 );
             }
+        }
+        // Solo 形态交给窗口层创建独立窗口；Dock 形态由主窗 iframe 懒创建。
+        if mode == PluginMode::Solo {
+            self.request_window(WindowRequest::OpenSolo {
+                workspace_id: workspace_id.clone(),
+                plugin_id: plugin_id.clone(),
+                plugin_name: scanned.plugin_name.clone(),
+                domain: domain.clone(),
+                title: scanned.meta.title.clone(),
+                workspace_root: runtime.root.clone(),
+                solo: scanned.meta.solo.clone(),
+            });
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
@@ -479,7 +501,15 @@ impl ServerState {
         let source = plugin_id.source().ok()?;
         let plugin_name = plugin_id.plugin_name().ok()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
-        self.terminate_instance(&domain, None, false, |_| {})
+        let terminated = self.terminate_instance(&domain, None, false, |_| {});
+        if let Some(instance) = &terminated
+            && instance.mode == PluginMode::Solo
+        {
+            self.request_window(WindowRequest::CloseSolo {
+                domain: domain.clone(),
+            });
+        }
+        terminated
     }
 
     // 记录宿主页面连接编号，用于向宿主前端广播状态变化。

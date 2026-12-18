@@ -38,7 +38,7 @@ core = { path = "crates/core" }
 
 # Tauri 宿主依赖及构建依赖。
 tauri-build = { version = "2.8.1", features = [] }
-tauri = { version = "2.13.1", features = [] }
+tauri = { version = "2.13.1", features = ["tray-icon", "macos-private-api", "image-png"] }
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 

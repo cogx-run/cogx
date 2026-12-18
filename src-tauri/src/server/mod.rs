@@ -75,6 +75,8 @@ pub struct ServerConfig {
 pub struct ServerHandle {
     /// 本地服务实际监听端口。
     pub port: u16,
+    /// 服务端共享状态；窗口层与托盘需要访问实例表与工作区列表。
+    pub state: Arc<ServerState>,
     /// 插件故障通知出口；窗口层通过 `take_faults` 取走并消费。
     pub faults: Option<UnboundedReceiver<PluginFault>>,
     /// HTTP 服务接收循环任务句柄，随句柄释放。
@@ -203,6 +205,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
 
     Ok(ServerHandle {
         port,
+        state,
         faults: Some(fault_receiver),
         _accept_task: accept_task,
         _heartbeat_task: heartbeat_task,

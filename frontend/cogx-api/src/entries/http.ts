@@ -8,6 +8,7 @@ import { createFetch } from "@src/api/fetch";
 import { createStorageApi } from "@src/api/storage";
 import { createWorkspaceApi } from "@src/api/workspace";
 import { parsePluginBootstrap } from "@src/bootstrap";
+import { installDragRegion } from "@src/drag-region";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createInternalRuntime } from "@src/internal";
 import { installContextMenuGuard, installPageLifecycle, waitForPageReady } from "@src/lifecycle";
@@ -40,6 +41,7 @@ function boot(): void {
     token: bootstrap.token,
     ws_url: bootstrap.ws_url,
   });
+  installDragRegion(transport);
   const isTop = window.top === window;
   let visible = document.visibilityState === "visible";
   const internalRuntime = createInternalRuntime({

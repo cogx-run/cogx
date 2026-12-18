@@ -24,6 +24,7 @@ use self::internal::handle_page_ready;
 use self::internal::handle_page_state;
 use self::internal::handle_pong;
 use self::internal::handle_ready;
+use self::internal::handle_start_dragging;
 use self::storage::handle_storage_delete;
 use self::storage::handle_storage_list;
 use self::storage::handle_storage_read;
@@ -411,6 +412,9 @@ async fn dispatch_plugin(
             connection_id,
             params,
         )?)),
+        "internal.start_dragging" => {
+            Ok(DispatchOutput::json(handle_start_dragging(state, &domain)?))
+        }
         "events.on" => Ok(DispatchOutput::json(handle_events_on(
             state,
             connection_id,

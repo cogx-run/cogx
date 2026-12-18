@@ -3,6 +3,7 @@
 use cogx_core::CogxError;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
+use cogx_core::contract::PluginMode;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
@@ -34,6 +35,26 @@ struct PongParams {
     seq: u64,
     #[serde(default)]
     visible: Option<bool>,
+}
+
+/// `internal.start_dragging`：Solo 窗口拖拽区请求宿主开始拖动；Dock iframe 直接忽略。
+pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
+    let instance = {
+        let instances = match state.instances.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        instances.lookup_by_domain(domain).cloned()
+    };
+    let Some(instance) = instance else {
+        return Err(CogxError::not_found("plugin instance not found").into());
+    };
+    if instance.mode == PluginMode::Solo {
+        state.request_window(crate::window::WindowRequest::StartDragging {
+            window_label: instance.window_label.clone(),
+        });
+    }
+    Ok(json!({ "ok": true }))
 }
 
 // 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记心跳。
