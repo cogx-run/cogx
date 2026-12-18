@@ -27,8 +27,9 @@ impl Token {
     pub fn generate() -> anyhow::Result<Self> {
         let mut bytes = [0u8; TOKEN_BYTES];
         // 使用系统安全随机源；失败直接当内部错误上抛，不降级。
-        getrandom::fill(&mut bytes)
-            .map_err(|error| CogxError::internal(format!("failed to read system random source: {error}")))?;
+        getrandom::fill(&mut bytes).map_err(|error| {
+            CogxError::internal(format!("failed to read system random source: {error}"))
+        })?;
         Ok(Self::from_bytes(&bytes))
     }
 
@@ -42,10 +43,10 @@ impl Token {
         for byte in bytes {
             let valid = byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
             if !valid {
-                return Err(
-                    CogxError::invalid_argument("token must be 32 lowercase hex characters")
-                        .into(),
-                );
+                return Err(CogxError::invalid_argument(
+                    "token must be 32 lowercase hex characters",
+                )
+                .into());
             }
         }
         Ok(Self(value.to_string()))
@@ -91,11 +92,7 @@ impl TokenIdentity {
         }
     }
 
-    pub fn plugin(
-        workspace_id: WorkspaceId,
-        source: SourceId,
-        plugin_name: PluginName,
-    ) -> Self {
+    pub fn plugin(workspace_id: WorkspaceId, source: SourceId, plugin_name: PluginName) -> Self {
         Self {
             workspace_id: Some(workspace_id),
             source: Some(source),
@@ -466,7 +463,11 @@ mod tests {
 
         let workspace_id = WorkspaceId::parse("w-00")?;
         let plugin_name = PluginName::parse("my-tool")?;
-        let identity = plugin_identity(workspace_id.clone(), plugin_name, "my-tool.local.w-00.localhost")?;
+        let identity = plugin_identity(
+            workspace_id.clone(),
+            plugin_name,
+            "my-tool.local.w-00.localhost",
+        )?;
         let plugin_token = table.issue(identity)?;
         assert_ne!(plugin_token, host_token);
         let plugin_identity = table.lookup(&plugin_token);
@@ -476,7 +477,10 @@ mod tests {
                 identity.domain().as_deref(),
                 Some("my-tool.local.w-00.localhost")
             );
-            assert_eq!(identity.plugin_id(), Some(PluginId::parse("local.my-tool")?));
+            assert_eq!(
+                identity.plugin_id(),
+                Some(PluginId::parse("local.my-tool")?)
+            );
         }
         assert_eq!(table.len(), 2);
         Ok(())
@@ -488,11 +492,7 @@ mod tests {
         let host_token = table.issue(TokenIdentity::host())?;
         let workspace_id = WorkspaceId::parse("w-00")?;
         let plugin_name = PluginName::parse("my-tool")?;
-        let identity = plugin_identity(
-            workspace_id,
-            plugin_name,
-            "my-tool.local.w-00.localhost",
-        )?;
+        let identity = plugin_identity(workspace_id, plugin_name, "my-tool.local.w-00.localhost")?;
         let plugin_token = table.issue(identity)?;
 
         assert!(table.revoke(&plugin_token));
@@ -606,7 +606,10 @@ mod tests {
         let ids = table.running_plugin_ids(&workspace_a);
         assert_eq!(
             ids,
-            vec![PluginId::parse("local.clock")?, PluginId::parse("local.pet")?]
+            vec![
+                PluginId::parse("local.clock")?,
+                PluginId::parse("local.pet")?
+            ]
         );
         assert_eq!(table.all().len(), 3);
         assert_eq!(table.len(), 3);

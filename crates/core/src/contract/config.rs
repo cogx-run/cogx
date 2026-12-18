@@ -38,10 +38,7 @@ mod tests {
         let json = serde_json::to_string(&config)?;
         let parsed: PluginConfig = serde_json::from_str(&json)?;
         assert_eq!(parsed, config);
-        assert_eq!(
-            parsed.0.get("workMinutes"),
-            Some(&serde_json::json!(25))
-        );
+        assert_eq!(parsed.0.get("workMinutes"), Some(&serde_json::json!(25)));
         Ok(())
     }
 }

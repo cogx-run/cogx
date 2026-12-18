@@ -54,7 +54,10 @@ mod tests {
     #[test]
     fn instance_state_serializes_lowercase() -> anyhow::Result<()> {
         assert_eq!(InstanceState::default(), InstanceState::Loading);
-        assert_eq!(serde_json::to_string(&InstanceState::Loading)?, "\"loading\"");
+        assert_eq!(
+            serde_json::to_string(&InstanceState::Loading)?,
+            "\"loading\""
+        );
         assert_eq!(serde_json::to_string(&InstanceState::Ready)?, "\"ready\"");
         assert_eq!(
             serde_json::from_str::<InstanceState>("\"ready\"")?,

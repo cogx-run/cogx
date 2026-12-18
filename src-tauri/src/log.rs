@@ -179,8 +179,8 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::format_timestamp;
     use super::JsonlLogger;
+    use super::format_timestamp;
     use cogx_core::contract::PluginId;
     use cogx_core::contract::WorkspaceId;
     use std::fs;

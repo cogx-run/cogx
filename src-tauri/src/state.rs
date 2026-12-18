@@ -1,10 +1,13 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::sync::RwLock;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
+use cogx_core::RunningInstance;
+use cogx_core::Token;
+use cogx_core::TokenTable;
 use cogx_core::bus::EventBus;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PageConnectionId;
@@ -22,9 +25,6 @@ use cogx_core::liveness::HeartbeatTracker;
 use cogx_core::plugin_domain;
 use cogx_core::storage::StorageService;
 use cogx_core::time::now_unix_ms;
-use cogx_core::RunningInstance;
-use cogx_core::Token;
-use cogx_core::TokenTable;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::log::JsonlLogger;
@@ -85,11 +85,8 @@ impl ServerState {
     ) -> anyhow::Result<RegisteredInstance> {
         let source = SourceId::local();
         let domain = plugin_domain(plugin_name, &source, workspace_id);
-        let identity = TokenIdentity::plugin(
-            workspace_id.clone(),
-            source.clone(),
-            plugin_name.clone(),
-        );
+        let identity =
+            TokenIdentity::plugin(workspace_id.clone(), source.clone(), plugin_name.clone());
         let token = {
             let mut tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
@@ -286,20 +283,20 @@ mod tests {
     use super::JsonlLogger;
     use super::ServerState;
     use super::StorageService;
+    use cogx_core::Token;
+    use cogx_core::TokenTable;
     use cogx_core::bus::EventBus;
     use cogx_core::contract::PageConnectionId;
     use cogx_core::contract::PluginMode;
     use cogx_core::contract::PluginName;
     use cogx_core::contract::WorkspaceId;
     use cogx_core::identity::InstanceTable;
-    use cogx_core::Token;
-    use cogx_core::TokenTable;
     use std::collections::HashMap;
     use std::fs;
     use std::path::PathBuf;
-    use std::sync::atomic::AtomicU64;
     use std::sync::Mutex;
     use std::sync::RwLock;
+    use std::sync::atomic::AtomicU64;
 
     fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         let host_token = Token::parse("0123456789abcdef0123456789abcdef")?;

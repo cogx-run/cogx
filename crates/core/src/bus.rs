@@ -72,8 +72,8 @@ impl EventBus {
             if existing_key == &key {
                 continue;
             }
-            let same_instance = subscription.workspace_id == workspace_id
-                && subscription.plugin_id == plugin_id;
+            let same_instance =
+                subscription.workspace_id == workspace_id && subscription.plugin_id == plugin_id;
             if same_instance {
                 instance_count += 1;
             }
@@ -221,10 +221,9 @@ fn parse_target_pattern(pattern: &str, sender_source: &SourceId) -> anyhow::Resu
         name = name_part.to_string();
     }
     if !is_valid_name_pattern(&name) {
-        return Err(CogxError::invalid_argument(format!(
-            "invalid emit target pattern: {pattern}"
-        ))
-        .into());
+        return Err(
+            CogxError::invalid_argument(format!("invalid emit target pattern: {pattern}")).into(),
+        );
     }
     Ok(TargetPattern {
         source,
@@ -274,8 +273,8 @@ fn is_valid_name_pattern(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_targets;
     use super::EventBus;
+    use super::resolve_targets;
     use crate::contract::EventName;
     use crate::contract::PageConnectionId;
     use crate::contract::PluginId;
@@ -315,18 +314,20 @@ mod tests {
         );
         assert_eq!(matched, vec![connection]);
         let other = parse_plugin_id("local.beta")?;
-        assert!(bus
-            .subscribed_connections(&event("ping")?, &workspace_id, &[other])
-            .is_empty());
+        assert!(
+            bus.subscribed_connections(&event("ping")?, &workspace_id, &[other])
+                .is_empty()
+        );
         // 同插件标识在另一个工作区不能匹配到当前工作区的订阅
         let other_workspace = WorkspaceId::parse("w-01")?;
-        assert!(bus
-            .subscribed_connections(
+        assert!(
+            bus.subscribed_connections(
                 &event("ping")?,
                 &other_workspace,
                 std::slice::from_ref(&plugin_id),
             )
-            .is_empty());
+            .is_empty()
+        );
 
         // 解绑幂等
         assert!(bus.unsubscribe(connection, 1));
@@ -424,7 +425,10 @@ mod tests {
         let matched = resolve_targets(&["pet*".to_string()], &sender_source, &running)?;
         assert_eq!(
             matched.recipients,
-            vec![parse_plugin_id("local.pet")?, parse_plugin_id("local.pet-1")?]
+            vec![
+                parse_plugin_id("local.pet")?,
+                parse_plugin_id("local.pet-1")?
+            ]
         );
         assert!(matched.missing.is_empty());
 

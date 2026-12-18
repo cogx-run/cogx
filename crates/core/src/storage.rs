@@ -109,10 +109,16 @@ impl StorageService {
         match fs::symlink_metadata(&root) {
             Ok(metadata) => {
                 if metadata.file_type().is_symlink() {
-                    return Err(CogxError::invalid_argument("plugin storage root must not be a symlink").into());
+                    return Err(CogxError::invalid_argument(
+                        "plugin storage root must not be a symlink",
+                    )
+                    .into());
                 }
                 if !metadata.is_dir() {
-                    return Err(CogxError::invalid_argument("plugin storage root is not a directory").into());
+                    return Err(CogxError::invalid_argument(
+                        "plugin storage root is not a directory",
+                    )
+                    .into());
                 }
                 Ok(root)
             }
@@ -136,7 +142,9 @@ impl StorageService {
         match fs::symlink_metadata(&root) {
             Ok(metadata) => {
                 if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                    return Err(CogxError::invalid_argument("plugin storage root is invalid").into());
+                    return Err(
+                        CogxError::invalid_argument("plugin storage root is invalid").into(),
+                    );
                 }
             }
             Err(error) if error.kind() == ErrorKind::NotFound => {
@@ -156,7 +164,10 @@ impl StorageService {
                 return Err(CogxError::not_found("storage file not found").into());
             }
             Err(error) => {
-                return Err(CogxError::internal(format!("failed to inspect storage file: {error}")).into());
+                return Err(CogxError::internal(format!(
+                    "failed to inspect storage file: {error}"
+                ))
+                .into());
             }
         };
         if !metadata.is_file() {
@@ -193,7 +204,10 @@ impl StorageService {
             }
             Err(error) if error.kind() == ErrorKind::NotFound => 0,
             Err(error) => {
-                return Err(CogxError::internal(format!("failed to inspect storage path: {error}")).into());
+                return Err(CogxError::internal(format!(
+                    "failed to inspect storage path: {error}"
+                ))
+                .into());
             }
         };
         let after_write = {
@@ -236,10 +250,14 @@ impl StorageService {
             match fs::symlink_metadata(&root) {
                 Ok(metadata) => {
                     if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                        return Err(CogxError::invalid_argument("plugin storage root is invalid").into());
+                        return Err(
+                            CogxError::invalid_argument("plugin storage root is invalid").into(),
+                        );
                     }
                 }
-                Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), false)),
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    return Ok((Vec::new(), false));
+                }
                 Err(error) => {
                     return Err(CogxError::internal(format!(
                         "failed to inspect plugin storage root: {error}"
@@ -252,10 +270,14 @@ impl StorageService {
             match fs::symlink_metadata(&root) {
                 Ok(metadata) => {
                     if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                        return Err(CogxError::invalid_argument("plugin storage root is invalid").into());
+                        return Err(
+                            CogxError::invalid_argument("plugin storage root is invalid").into(),
+                        );
                     }
                 }
-                Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), false)),
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    return Ok((Vec::new(), false));
+                }
                 Err(error) => {
                     return Err(CogxError::internal(format!(
                         "failed to inspect plugin storage root: {error}"
@@ -270,12 +292,20 @@ impl StorageService {
                         return Ok((Vec::new(), false));
                     }
                     if !metadata.is_dir() {
-                        return Err(CogxError::invalid_argument("storage list target is not a directory").into());
+                        return Err(CogxError::invalid_argument(
+                            "storage list target is not a directory",
+                        )
+                        .into());
                     }
                 }
-                Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), false)),
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    return Ok((Vec::new(), false));
+                }
                 Err(error) => {
-                    return Err(CogxError::internal(format!("failed to inspect list target: {error}")).into());
+                    return Err(CogxError::internal(format!(
+                        "failed to inspect list target: {error}"
+                    ))
+                    .into());
                 }
             }
             resolved
@@ -284,7 +314,10 @@ impl StorageService {
             Ok(value) => value,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), false)),
             Err(error) => {
-                return Err(CogxError::internal(format!("failed to list storage directory: {error}")).into());
+                return Err(CogxError::internal(format!(
+                    "failed to list storage directory: {error}"
+                ))
+                .into());
             }
         };
         let mut items: Vec<StorageEntry> = Vec::new();
@@ -351,7 +384,9 @@ impl StorageService {
         match fs::symlink_metadata(&root) {
             Ok(metadata) => {
                 if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                    return Err(CogxError::invalid_argument("plugin storage root is invalid").into());
+                    return Err(
+                        CogxError::invalid_argument("plugin storage root is invalid").into(),
+                    );
                 }
             }
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
@@ -367,7 +402,10 @@ impl StorageService {
             Ok(value) => value,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
             Err(error) => {
-                return Err(CogxError::internal(format!("failed to inspect delete target: {error}")).into());
+                return Err(CogxError::internal(format!(
+                    "failed to inspect delete target: {error}"
+                ))
+                .into());
             }
         };
         let removed_bytes = if metadata.is_dir() {
@@ -377,7 +415,11 @@ impl StorageService {
             })?;
             total
         } else {
-            let size = if metadata.is_file() { metadata.len() } else { 0 };
+            let size = if metadata.is_file() {
+                metadata.len()
+            } else {
+                0
+            };
             fs::remove_file(&resolved).map_err(|error| {
                 CogxError::internal(format!("failed to delete storage file: {error}"))
             })?;
@@ -421,7 +463,9 @@ fn directory_file_bytes(root: &Path) -> anyhow::Result<u64> {
         Ok(value) => value,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(0),
         Err(error) => {
-            return Err(CogxError::internal(format!("failed to inspect storage path: {error}")).into());
+            return Err(
+                CogxError::internal(format!("failed to inspect storage path: {error}")).into(),
+            );
         }
     };
     if metadata.file_type().is_symlink() {
@@ -440,7 +484,10 @@ fn directory_file_bytes(root: &Path) -> anyhow::Result<u64> {
             Ok(value) => value,
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(error) => {
-                return Err(CogxError::internal(format!("failed to scan storage directory: {error}")).into());
+                return Err(CogxError::internal(format!(
+                    "failed to scan storage directory: {error}"
+                ))
+                .into());
             }
         };
         for entry in entries {

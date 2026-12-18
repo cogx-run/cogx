@@ -35,7 +35,9 @@ pub fn run() {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()
-                .map_err(|error| std::io::Error::other(format!("本地服务运行时创建失败：{error}")))?;
+                .map_err(|error| {
+                    std::io::Error::other(format!("本地服务运行时创建失败：{error}"))
+                })?;
             let server = start_local_server(&runtime)
                 .map_err(|error| std::io::Error::other(format!("本地服务启动失败：{error}")))?;
             println!("CogX 本地服务: http://cogx.localhost:{}/", server.port);

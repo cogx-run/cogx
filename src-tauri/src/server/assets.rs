@@ -1,10 +1,10 @@
 use std::path::Path;
 
 use axum::body::Body;
-use axum::http::header::CONTENT_LENGTH;
-use axum::http::header::CONTENT_TYPE;
 use axum::http::Request;
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_LENGTH;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 use cogx_core::plugin::RESERVED_API_SEGMENT;
 use percent_encoding::percent_decode_str;
@@ -73,7 +73,10 @@ pub async fn finalize_response(
     head_only: bool,
 ) -> Response {
     let (mut parts, body) = response.into_parts();
-    let content_type = match parts.headers.get(CONTENT_TYPE).and_then(|value| value.to_str().ok())
+    let content_type = match parts
+        .headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
     {
         Some(value) => value.to_ascii_lowercase(),
         None => String::new(),
@@ -169,5 +172,4 @@ mod tests {
             );
         }
     }
-
 }

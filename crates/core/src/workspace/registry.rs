@@ -3,9 +3,9 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
+use super::layout::WorkspaceLayoutOutcome;
 use super::layout::ensure_workspace_layout;
 use super::layout::has_hidden_component;
-use super::layout::WorkspaceLayoutOutcome;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
 use crate::contract::fallback::parse_array_report;
@@ -121,7 +121,9 @@ impl WorkspaceRegistry {
         open_on_startup: bool,
     ) -> anyhow::Result<WorkspaceRecord> {
         if directory.as_os_str().is_empty() {
-            return Err(CogxError::invalid_argument("workspace directory must not be empty").into());
+            return Err(
+                CogxError::invalid_argument("workspace directory must not be empty").into(),
+            );
         }
         let canonical = fs::canonicalize(directory).map_err(|error| {
             CogxError::not_found(format!(
@@ -226,7 +228,9 @@ impl WorkspaceRegistry {
         let index = match self.find_record_index(reference) {
             Some(value) => value,
             None => {
-                return Err(CogxError::not_found(format!("workspace not found: {reference}")).into());
+                return Err(
+                    CogxError::not_found(format!("workspace not found: {reference}")).into(),
+                );
             }
         };
         let current = self.records[index].clone();

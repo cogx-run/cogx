@@ -27,7 +27,5 @@ pub(crate) fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
 
 /// 取出错误链上的标准错误码，供单测断言使用。
 pub(crate) fn error_code(error: &anyhow::Error) -> Option<ErrorCode> {
-    error
-        .downcast_ref::<CogxError>()
-        .map(|value| value.code)
+    error.downcast_ref::<CogxError>().map(|value| value.code)
 }

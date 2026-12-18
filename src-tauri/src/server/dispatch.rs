@@ -2,10 +2,9 @@
 
 use std::sync::Arc;
 
-use cogx_core::bus::resolve_targets;
+use cogx_core::CogxError;
 use cogx_core::bus::MAX_EMIT_DATA_BYTES;
-use cogx_core::contract::encode_frame;
-use cogx_core::contract::parse_frame_layout;
+use cogx_core::bus::resolve_targets;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::EventName;
 use cogx_core::contract::FrameKind;
@@ -17,14 +16,15 @@ use cogx_core::contract::PushFrame;
 use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::encode_frame;
+use cogx_core::contract::parse_frame_layout;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
-use cogx_core::CogxError;
 use serde::Deserialize;
 use serde::Serialize;
-use serde_json::json;
 use serde_json::Value;
+use serde_json::json;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::auth::is_host_identity;
@@ -218,10 +218,7 @@ fn process_request(
         );
         send_response(
             tx,
-            ResponseFrame::host_error(
-                frame.id,
-                HostError::new(ErrorCode::NotSupported, message),
-            ),
+            ResponseFrame::host_error(frame.id, HostError::new(ErrorCode::NotSupported, message)),
             &[],
         );
         return;
@@ -251,7 +248,14 @@ fn process_request(
         method,
         params,
     } = frame;
-    let result = dispatch_plugin(state, connection_id, &identity, method.as_str(), params, payload);
+    let result = dispatch_plugin(
+        state,
+        connection_id,
+        &identity,
+        method.as_str(),
+        params,
+        payload,
+    );
     match result {
         Ok(output) => {
             send_response(
@@ -277,12 +281,7 @@ fn error_code_text(code: ErrorCode) -> String {
 }
 
 // 每条返回给插件的错误都记系统日志，排查不依赖终端输出。
-fn log_api_error(
-    state: &ServerState,
-    identity: &TokenIdentity,
-    method: &str,
-    error: &PluginError,
-) {
+fn log_api_error(state: &ServerState, identity: &TokenIdentity, method: &str, error: &PluginError) {
     let plugin_id = identity.plugin_id();
     state.logger.log_system(
         "error",
@@ -396,9 +395,8 @@ fn handle_storage_read(
     let bytes = state.storage.read(plugin_id, &parsed.path)?;
     match response_type {
         "text" => {
-            let content = String::from_utf8(bytes).map_err(|_| {
-                CogxError::internal("stored file is not valid UTF-8")
-            })?;
+            let content = String::from_utf8(bytes)
+                .map_err(|_| CogxError::internal("stored file is not valid UTF-8"))?;
             Ok(DispatchOutput::json(json!({ "content": content })))
         }
         "binary" => Ok(DispatchOutput {
@@ -441,10 +439,7 @@ fn handle_storage_write(
                 .into());
             }
             let Some(content) = parsed.content else {
-                return Err(CogxError::invalid_argument(
-                    "storage.write requires content",
-                )
-                .into());
+                return Err(CogxError::invalid_argument("storage.write requires content").into());
             };
             state
                 .storage
@@ -693,11 +688,7 @@ fn handle_events_emit(
     };
     let data_bytes = serde_json::to_vec(&data)?;
     if data_bytes.len() > MAX_EMIT_DATA_BYTES {
-        return Err(CogxError::new(
-            ErrorCode::TooLarge,
-            "emit data exceeds 1 MB",
-        )
-        .into());
+        return Err(CogxError::new(ErrorCode::TooLarge, "emit data exceeds 1 MB").into());
     }
     let running_ids = {
         let instances = match state.instances.lock() {
@@ -766,8 +757,8 @@ fn send_response(tx: &UnboundedSender<Vec<u8>>, frame: ResponseFrame, payload: &
 #[cfg(test)]
 mod tests {
     use super::plugin_error_from;
-    use cogx_core::contract::ErrorCode;
     use cogx_core::CogxError;
+    use cogx_core::contract::ErrorCode;
 
     #[test]
     fn plugin_error_from_preserves_cogx_error_code_and_message() {
@@ -789,8 +780,7 @@ mod tests {
 
     #[test]
     fn plugin_error_from_maps_invalid_argument() {
-        let error: anyhow::Error =
-            CogxError::new(ErrorCode::InvalidArgument, "bad params").into();
+        let error: anyhow::Error = CogxError::new(ErrorCode::InvalidArgument, "bad params").into();
         let mapped = plugin_error_from(error);
         assert_eq!(mapped.code, ErrorCode::InvalidArgument);
         assert_eq!(mapped.message, "bad params");

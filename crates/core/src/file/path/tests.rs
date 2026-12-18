@@ -92,7 +92,16 @@ fn detects_hidden_and_reserved_names() {
     assert!(!is_hidden_name("env"));
 
     let reserved = [
-        "con", "CON", "con.txt", "Nul.tar.gz", "aux", "prn", "com1", "COM9", "lpt1", "LPT9.txt",
+        "con",
+        "CON",
+        "con.txt",
+        "Nul.tar.gz",
+        "aux",
+        "prn",
+        "com1",
+        "COM9",
+        "lpt1",
+        "LPT9.txt",
     ];
     for value in reserved {
         assert!(is_reserved_windows_name(value), "should reserve {value}");
@@ -142,10 +151,7 @@ fn resolves_paths_inside_root_and_blocks_traversal() -> anyhow::Result<()> {
         std::os::unix::fs::symlink(outside.join("secret.txt"), base.join("escape.txt"))?;
         std::os::unix::fs::symlink(&outside, base.join("escape-dir"))?;
         std::os::unix::fs::symlink(base.join("ok.txt"), base.join("inside-link.txt"))?;
-        std::os::unix::fs::symlink(
-            base.join("missing-target.txt"),
-            base.join("dangling.txt"),
-        )?;
+        std::os::unix::fs::symlink(base.join("missing-target.txt"), base.join("dangling.txt"))?;
         std::os::unix::fs::symlink(base.join("loop-b"), base.join("loop-a"))?;
         std::os::unix::fs::symlink(base.join("loop-a"), base.join("loop-b"))?;
 

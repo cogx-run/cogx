@@ -2,15 +2,15 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::State;
-use axum::http::header::CACHE_CONTROL;
-use axum::http::header::CONTENT_TYPE;
 use axum::http::Request;
 use axum::http::StatusCode;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
+use cogx_core::RunningInstance;
 use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HOST_DOMAIN;
 use cogx_core::plugin::has_reserved_entry;
-use cogx_core::RunningInstance;
 use serde_json::json;
 
 use super::assets;
@@ -75,7 +75,11 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
 }
 
 // 插件域资源：先按 Host 确认实例与插件目录，再放行注入脚本或静态资源。
-async fn handle_plugin(state: &Arc<ServerState>, domain: String, request: Request<Body>) -> Response {
+async fn handle_plugin(
+    state: &Arc<ServerState>,
+    domain: String,
+    request: Request<Body>,
+) -> Response {
     let policy = csp::plugin_csp(state.port);
     let method = request.method().clone();
     let path = request.uri().path().to_string();
@@ -111,7 +115,10 @@ async fn handle_plugin(state: &Arc<ServerState>, domain: String, request: Reques
     // 唯一的插件域保留路径：注入脚本本身；未登记或已过期实例不发放。
     if path == "/__cogxapi/inject.js" {
         if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
-            return with_policy(assets::status_response(StatusCode::METHOD_NOT_ALLOWED), &policy);
+            return with_policy(
+                assets::status_response(StatusCode::METHOD_NOT_ALLOWED),
+                &policy,
+            );
         }
         let body = if method == axum::http::Method::HEAD {
             Body::empty()
@@ -204,9 +211,7 @@ fn build_plugin_bootstrap(
         };
         metas.get(&domain).cloned()
     }
-    .unwrap_or_else(|| {
-        cogx_core::plugin::meta::parse_index_meta(&instance.plugin_name, b"")
-    });
+    .unwrap_or_else(|| cogx_core::plugin::meta::parse_index_meta(&instance.plugin_name, b""));
     let bootstrap = json!({
         "role": "plugin",
         "token": instance.token.as_str(),

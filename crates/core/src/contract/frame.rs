@@ -28,9 +28,9 @@ impl FrameKind {
             1 => Ok(Self::Request),
             2 => Ok(Self::Response),
             3 => Ok(Self::Push),
-            other => Err(
-                CogxError::invalid_argument(format!("unknown frame kind: {other}")).into(),
-            ),
+            other => {
+                Err(CogxError::invalid_argument(format!("unknown frame kind: {other}")).into())
+            }
         }
     }
 
@@ -64,8 +64,7 @@ pub fn parse_frame_layout(bytes: &[u8]) -> anyhow::Result<FrameLayout> {
         .into());
     }
     let kind = FrameKind::from_byte(bytes[1])?;
-    let header_len =
-        u32::from_be_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]) as usize;
+    let header_len = u32::from_be_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]) as usize;
     if header_len > FRAME_HEADER_MAX_BYTES {
         return Err(CogxError::invalid_argument(format!(
             "frame header exceeds {FRAME_HEADER_MAX_BYTES} bytes"
@@ -109,10 +108,10 @@ pub fn encode_frame(kind: FrameKind, header_json: &str, payload: &[u8]) -> anyho
 
 #[cfg(test)]
 mod tests {
+    use super::FRAME_HEADER_MAX_BYTES;
+    use super::FrameKind;
     use super::encode_frame;
     use super::parse_frame_layout;
-    use super::FrameKind;
-    use super::FRAME_HEADER_MAX_BYTES;
     use crate::contract::ErrorCode;
     use crate::error::CogxError;
 
@@ -122,7 +121,10 @@ mod tests {
         let frame = encode_frame(FrameKind::Request, "{\"id\":1}", &payload)?;
         let layout = parse_frame_layout(&frame)?;
         assert_eq!(layout.kind, FrameKind::Request);
-        assert_eq!(&frame[layout.header_start..layout.header_end], b"{\"id\":1}");
+        assert_eq!(
+            &frame[layout.header_start..layout.header_end],
+            b"{\"id\":1}"
+        );
         assert_eq!(&frame[layout.payload_start..], &payload);
         Ok(())
     }

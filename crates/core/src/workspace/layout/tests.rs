@@ -49,8 +49,14 @@ fn ensure_layout_creates_default_dirs_files_and_gitignore() -> anyhow::Result<()
     assert!(meta.theme_color.is_none());
     assert!(meta.main_window.is_none());
     assert!(meta.preferences.clear_auth_on_update);
-    assert_eq!(fs::read_to_string(root.join(".cogx").join("plugins.json"))?, "[]\n");
-    assert_eq!(fs::read_to_string(root.join(".cogx").join("presets.json"))?, "[]\n");
+    assert_eq!(
+        fs::read_to_string(root.join(".cogx").join("plugins.json"))?,
+        "[]\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(".cogx").join("presets.json"))?,
+        "[]\n"
+    );
     assert_eq!(
         fs::read_to_string(root.join(".gitignore"))?,
         RECOMMENDED_GITIGNORE

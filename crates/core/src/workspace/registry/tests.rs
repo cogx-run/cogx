@@ -315,7 +315,9 @@ fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()
     let root = create_temp_root("workspace-pool")?;
     let reused_path = registry_path(&root);
     let existing_dir = create_workspace_dir(&root, "existing")?;
-    let existing_canonical = fs::canonicalize(&existing_dir)?.to_string_lossy().to_string();
+    let existing_canonical = fs::canonicalize(&existing_dir)?
+        .to_string_lossy()
+        .to_string();
     let records = vec![WorkspaceRecord {
         workspace_id: WorkspaceId::parse("w-01")?,
         name: "existing".to_string(),

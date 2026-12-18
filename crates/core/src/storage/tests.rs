@@ -1,9 +1,9 @@
 use std::fs;
 
-use super::StorageService;
 use super::MAX_STORAGE_FILE_BYTES;
-use crate::contract::PluginId;
+use super::StorageService;
 use crate::contract::ErrorCode;
+use crate::contract::PluginId;
 use crate::error::CogxError;
 use crate::test_support::create_temp_root;
 
@@ -29,7 +29,10 @@ fn writes_reads_and_deletes_text_and_binary() -> anyhow::Result<()> {
     service.write(&plugin, "notes/a.txt", "hello".as_bytes())?;
     service.write(&plugin, "saves/slot1", &[0, 1, 2, 255, 128])?;
     assert_eq!(service.read(&plugin, "notes/a.txt")?, b"hello");
-    assert_eq!(service.read(&plugin, "saves/slot1")?, vec![0, 1, 2, 255, 128]);
+    assert_eq!(
+        service.read(&plugin, "saves/slot1")?,
+        vec![0, 1, 2, 255, 128]
+    );
     assert_eq!(service.usage(&plugin)?.used, 10);
 
     // 覆盖写替换容量而非累加
@@ -67,13 +70,27 @@ fn read_missing_and_invalid_paths_return_expected_codes() -> anyhow::Result<()> 
     assert_eq!(error_code(&dir_write), Some(ErrorCode::InvalidArgument));
 
     service.write(&plugin, "parent", b"x")?;
-    let parent_file = service.write(&plugin, "parent/child", b"x").expect_err("parent file");
+    let parent_file = service
+        .write(&plugin, "parent/child", b"x")
+        .expect_err("parent file");
     assert_eq!(error_code(&parent_file), Some(ErrorCode::InvalidArgument));
 
-    let invalid_paths = ["", "../escape", ".hidden", "a/.b", "con", "a//b", "bad?name"];
+    let invalid_paths = [
+        "",
+        "../escape",
+        ".hidden",
+        "a/.b",
+        "con",
+        "a//b",
+        "bad?name",
+    ];
     for path in invalid_paths {
         let error = service.write(&plugin, path, b"x").expect_err(path);
-        assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument), "path={path}");
+        assert_eq!(
+            error_code(&error),
+            Some(ErrorCode::InvalidArgument),
+            "path={path}"
+        );
     }
     let too_long = "a".repeat(201);
     assert_eq!(
@@ -116,7 +133,10 @@ fn lists_sorted_entries_and_truncates() -> anyhow::Result<()> {
     service.write(&plugin, "b.txt", b"11")?;
     service.write(&plugin, "a.txt", b"1")?;
     service.write(&plugin, "saves/slot1", b"123")?;
-    fs::write(root.join("storage").join(plugin.as_str()).join(".hidden"), b"x")?;
+    fs::write(
+        root.join("storage").join(plugin.as_str()).join(".hidden"),
+        b"x",
+    )?;
 
     let (entries, truncated) = service.list(&plugin, "")?;
     assert!(!truncated);

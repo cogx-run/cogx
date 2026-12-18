@@ -85,8 +85,7 @@ mod tests {
 
     #[test]
     fn workspace_record_defaults_missing_optional_fields() -> anyhow::Result<()> {
-        let record: WorkspaceRecord =
-            serde_json::from_str("{\"workspace_id\":\"w-00\"}")?;
+        let record: WorkspaceRecord = serde_json::from_str("{\"workspace_id\":\"w-00\"}")?;
         assert_eq!(record.workspace_id, WorkspaceId::parse("w-00")?);
         assert_eq!(record.name, "");
         assert_eq!(record.path, "");

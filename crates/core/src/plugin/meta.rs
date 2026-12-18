@@ -2,14 +2,14 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lol_html::html_content::TextChunk;
 use lol_html::ElementContentHandlers;
 use lol_html::HtmlRewriter;
 use lol_html::Selector;
 use lol_html::Settings;
-use serde_json::json;
+use lol_html::html_content::TextChunk;
 use serde_json::Map;
 use serde_json::Value;
+use serde_json::json;
 
 use crate::contract::NetworkPermission;
 use crate::contract::PluginMeta;
@@ -113,10 +113,11 @@ fn extract_html_fields(html: &[u8]) -> RawHtml {
             });
 
         let title_text = Rc::clone(&raw);
-        let title_handlers = ElementContentHandlers::default().text(move |chunk: &mut TextChunk| {
-            title_text.borrow_mut().title.push_str(chunk.as_str());
-            Ok(())
-        });
+        let title_handlers =
+            ElementContentHandlers::default().text(move |chunk: &mut TextChunk| {
+                title_text.borrow_mut().title.push_str(chunk.as_str());
+                Ok(())
+            });
 
         let tag_raw = Rc::clone(&raw);
         let tag_handlers = ElementContentHandlers::default().element(
@@ -310,7 +311,10 @@ fn parse_weblet(value: Option<&Value>) -> Option<WebletMeta> {
         .and_then(|value| value.as_str())
         .and_then(non_empty);
     let mut stay_in_window = Vec::new();
-    if let Some(items) = object.get("stayInWindow").and_then(|value| value.as_array()) {
+    if let Some(items) = object
+        .get("stayInWindow")
+        .and_then(|value| value.as_array())
+    {
         for item in items {
             if let Some(text) = item.as_str().and_then(non_empty) {
                 stay_in_window.push(text);
@@ -346,9 +350,7 @@ fn parse_permissions(value: Option<&Value>) -> PluginPermissions {
                 .get("reason")
                 .and_then(|value| value.as_str())
                 .and_then(non_empty);
-            permissions
-                .network
-                .push(NetworkPermission { host, reason });
+            permissions.network.push(NetworkPermission { host, reason });
         }
     }
     if let Some(items) = object.get("workspace").and_then(|value| value.as_array()) {

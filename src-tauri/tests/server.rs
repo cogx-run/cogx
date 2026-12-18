@@ -6,23 +6,24 @@ use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
 use anyhow::Context;
-use cogx_core::contract::encode_frame;
-use cogx_core::contract::parse_frame_layout;
 use cogx_core::contract::FrameKind;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::encode_frame;
+use cogx_core::contract::parse_frame_layout;
 use cogx_tauri::server;
 use cogx_tauri::server::ServerConfig;
 use cogx_tauri::server::ServerHandle;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
-use serde_json::json;
 use serde_json::Value;
+use serde_json::json;
 use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 
-const PLUGIN_INDEX: &str = "<!DOCTYPE html><html><head><title>Plugin</title></head><body><h1>Plugin</h1></body></html>";
+const PLUGIN_INDEX: &str =
+    "<!DOCTYPE html><html><head><title>Plugin</title></head><body><h1>Plugin</h1></body></html>";
 
 struct TempEnv {
     root: PathBuf,
@@ -52,7 +53,10 @@ impl TempEnv {
         let inject = root.join("inject.js");
         fs::create_dir_all(&plugins)?;
         fs::create_dir_all(&host)?;
-        fs::write(&inject, "window.__cogxInjected = true; // fake inject script")?;
+        fs::write(
+            &inject,
+            "window.__cogxInjected = true; // fake inject script",
+        )?;
         fs::write(
             host.join("control.html"),
             "<!DOCTYPE html><html><head><title>host</title></head><body>host</body></html>",
@@ -189,7 +193,10 @@ fn decode_chunked(data: &[u8]) -> anyhow::Result<Vec<u8>> {
     let mut output: Vec<u8> = Vec::new();
     let mut index = 0usize;
     while index < data.len() {
-        let relative = match data[index..].windows(2).position(|window| window == b"\r\n") {
+        let relative = match data[index..]
+            .windows(2)
+            .position(|window| window == b"\r\n")
+        {
             Some(value) => value,
             None => break,
         };
@@ -218,7 +225,9 @@ fn extract_bootstrap(html: &str) -> anyhow::Result<Value> {
     let marker = "<script id=\"cogx-bootstrap\" type=\"application/json\">";
     let start = html.find(marker).context("bootstrap script not found")?;
     let rest = &html[start + marker.len()..];
-    let end = rest.find("</script>").context("bootstrap script not closed")?;
+    let end = rest
+        .find("</script>")
+        .context("bootstrap script not closed")?;
     Ok(serde_json::from_str(&rest[..end])?)
 }
 
@@ -442,7 +451,10 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     let env = TempEnv::create("http")?;
     let plugin_dir = env.add_plugin("pet", PLUGIN_INDEX)?;
     fs::create_dir_all(plugin_dir.join("assets"))?;
-    fs::write(plugin_dir.join("assets").join("app.js"), "console.log('ok');")?;
+    fs::write(
+        plugin_dir.join("assets").join("app.js"),
+        "console.log('ok');",
+    )?;
     fs::write(plugin_dir.join("assets").join("data.bin"), b"0123456789")?;
     let server = env.start().await?;
     let port = server.port;
@@ -450,7 +462,8 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     let host_host = format!("cogx.localhost:{port}");
 
     // Host 不合法、多一段、缺失一律 400
-    let response = http_request(port, "GET", Some(&format!("evil.example:{port}")), "/", &[]).await?;
+    let response =
+        http_request(port, "GET", Some(&format!("evil.example:{port}")), "/", &[]).await?;
     assert_eq!(response.status, 400);
     let extra = format!("pet.local.w-00.extra.localhost:{port}");
     let response = http_request(port, "GET", Some(&extra), "/", &[]).await?;
@@ -462,14 +475,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     let response = http_request(port, "GET", Some(&unknown), "/", &[]).await?;
     assert_eq!(response.status, 404);
     // 未登记实例的插件域也不能拿到注入脚本
-    let response = http_request(
-        port,
-        "GET",
-        Some(&unknown),
-        "/__cogxapi/inject.js",
-        &[],
-    )
-    .await?;
+    let response = http_request(port, "GET", Some(&unknown), "/__cogxapi/inject.js", &[]).await?;
     assert_eq!(response.status, 404);
 
     // 插件首页注入引导数据与 inject.js，位置在 </head> 前
@@ -483,21 +489,32 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
         None => return Err(anyhow::anyhow!("missing token")),
     };
     assert_eq!(token.len(), 32);
-    assert_eq!(bootstrap["ws_url"], format!("ws://cogx.localhost:{port}/__cogxapi/ws"));
+    assert_eq!(
+        bootstrap["ws_url"],
+        format!("ws://cogx.localhost:{port}/__cogxapi/ws")
+    );
     assert_eq!(bootstrap["instance"]["workspace_id"], "w-00");
     assert_eq!(bootstrap["instance"]["plugin_id"], "local.pet");
     assert_eq!(bootstrap["instance"]["source"], "local");
     assert_eq!(bootstrap["instance"]["plugin_name"], "pet");
     assert_eq!(bootstrap["instance"]["mode"], "dock");
-    let bootstrap_index = html.find("cogx-bootstrap").context("bootstrap not in html")?;
-    let script_index = html.find("/__cogxapi/inject.js").context("inject script not in html")?;
+    let bootstrap_index = html
+        .find("cogx-bootstrap")
+        .context("bootstrap not in html")?;
+    let script_index = html
+        .find("/__cogxapi/inject.js")
+        .context("inject script not in html")?;
     let head_end = html.find("</head>").context("head end missing")?;
     assert!(bootstrap_index < script_index);
     assert!(script_index < head_end);
-    let csp = response.header("content-security-policy").context("missing csp")?;
+    let csp = response
+        .header("content-security-policy")
+        .context("missing csp")?;
     assert!(csp.contains("default-src 'self'"));
     assert!(csp.contains(&format!("connect-src 'self' ws://cogx.localhost:{port}")));
-    assert!(csp.contains(&format!("frame-ancestors 'self' http://cogx.localhost:{port}")));
+    assert!(csp.contains(&format!(
+        "frame-ancestors 'self' http://cogx.localhost:{port}"
+    )));
     assert!(csp.contains("form-action 'none'"));
     assert!(csp.contains("base-uri 'none'"));
     assert_eq!(response.header("cache-control"), Some("no-store"));
@@ -508,7 +525,12 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     let response = http_request(port, "GET", Some(&plugin_host), "/assets/app.js", &[]).await?;
     assert_eq!(response.status, 200);
     assert_eq!(response.body_text()?, "console.log('ok');");
-    assert!(response.header("content-type").unwrap_or("").contains("javascript"));
+    assert!(
+        response
+            .header("content-type")
+            .unwrap_or("")
+            .contains("javascript")
+    );
     assert!(response.header("content-security-policy").is_some());
     assert!(response.header("access-control-allow-origin").is_none());
     let etag = response.header("etag").context("missing etag")?.to_string();
@@ -544,13 +566,26 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert_eq!(response.status, 404);
     let response = http_request(port, "GET", Some(&plugin_host), "/%2e%2e/inject.js", &[]).await?;
     assert_eq!(response.status, 404);
-    let response = http_request(port, "GET", Some(&plugin_host), "/__cogxapi/secret.txt", &[]).await?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/__cogxapi/secret.txt",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 404);
 
     // 注入脚本本身
-    let response = http_request(port, "GET", Some(&plugin_host), "/__cogxapi/inject.js", &[]).await?;
+    let response =
+        http_request(port, "GET", Some(&plugin_host), "/__cogxapi/inject.js", &[]).await?;
     assert_eq!(response.status, 200);
-    assert!(response.header("content-type").unwrap_or("").contains("javascript"));
+    assert!(
+        response
+            .header("content-type")
+            .unwrap_or("")
+            .contains("javascript")
+    );
     assert!(response.body_text()?.contains("__cogxInjected"));
 
     // 宿主页面：只注入宿主令牌引导数据，不注入插件脚本
@@ -567,7 +602,9 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
         format!("ws://cogx.localhost:{port}/__cogxapi/ws")
     );
     assert!(!host_html.contains("/__cogxapi/inject.js"));
-    let host_csp = response.header("content-security-policy").context("missing host csp")?;
+    let host_csp = response
+        .header("content-security-policy")
+        .context("missing host csp")?;
     assert!(host_csp.contains("frame-src http://*.localhost:*"));
     assert!(host_csp.contains("frame-ancestors 'none'"));
     assert_eq!(response.header("cache-control"), Some("no-store"));
@@ -605,7 +642,14 @@ async fn plugin_directory_with_reserved_entry_is_rejected() -> anyhow::Result<()
     let host = format!("bad.local.w-00.localhost:{}", server.port);
     let response = http_request(server.port, "GET", Some(&host), "/", &[]).await?;
     assert_eq!(response.status, 404);
-    let response = http_request(server.port, "GET", Some(&host), "/__cogxapi/secret.txt", &[]).await?;
+    let response = http_request(
+        server.port,
+        "GET",
+        Some(&host),
+        "/__cogxapi/secret.txt",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 404);
     Ok(())
 }
@@ -623,13 +667,22 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
 
     let alpha_page = http_request(port, "GET", Some(&alpha_host), "/", &[]).await?;
     let alpha_bootstrap = extract_bootstrap(&alpha_page.body_text()?)?;
-    let alpha_token = alpha_bootstrap["token"].as_str().context("alpha token")?.to_string();
+    let alpha_token = alpha_bootstrap["token"]
+        .as_str()
+        .context("alpha token")?
+        .to_string();
     let beta_page = http_request(port, "GET", Some(&beta_host), "/", &[]).await?;
     let beta_bootstrap = extract_bootstrap(&beta_page.body_text()?)?;
-    let beta_token = beta_bootstrap["token"].as_str().context("beta token")?.to_string();
+    let beta_token = beta_bootstrap["token"]
+        .as_str()
+        .context("beta token")?
+        .to_string();
     let host_page = http_request(port, "GET", Some(&host_host), "/control.html", &[]).await?;
     let host_bootstrap = extract_bootstrap(&host_page.body_text()?)?;
-    let host_token = host_bootstrap["token"].as_str().context("host token")?.to_string();
+    let host_token = host_bootstrap["token"]
+        .as_str()
+        .context("host token")?
+        .to_string();
 
     // token_ready 是纯内存动作，不写启动日志
     assert!(!env.logs.join("startup").exists());
@@ -661,7 +714,14 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
 
     // 宿主令牌可达 WS，但批次 1 没有宿主方法
     let mut host_ws = connect_ws(port, &host_host).await?;
-    let response = request(&mut host_ws, 1, &host_token, "events.emit", json!({ "event": "x" })).await?;
+    let response = request(
+        &mut host_ws,
+        1,
+        &host_token,
+        "events.emit",
+        json!({ "event": "x" }),
+    )
+    .await?;
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], "NOT_SUPPORTED");
     assert!(response["error"].get("action_url").is_none());
@@ -717,9 +777,23 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     assert_eq!(alpha_push["data"]["n"], 42);
 
     // off 之后不再收到推送
-    let response = request(&mut alpha, 6, &alpha_token, "events.off", json!({ "id": 1 })).await?;
+    let response = request(
+        &mut alpha,
+        6,
+        &alpha_token,
+        "events.off",
+        json!({ "id": 1 }),
+    )
+    .await?;
     assert_eq!(response["ok"], true);
-    let response = request(&mut alpha, 7, &alpha_token, "events.off", json!({ "id": 1 })).await?;
+    let response = request(
+        &mut alpha,
+        7,
+        &alpha_token,
+        "events.off",
+        json!({ "id": 1 }),
+    )
+    .await?;
     assert_eq!(response["ok"], true);
     send_request(
         &mut beta,
@@ -733,11 +807,25 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     assert_eq!(response["ok"], true);
     assert_eq!(beta_pushes.len(), 1);
     // alpha 下一条消息应是 page_ready 的响应而不是推送
-    let response = request(&mut alpha, 8, &alpha_token, "internal.page_ready", json!({})).await?;
+    let response = request(
+        &mut alpha,
+        8,
+        &alpha_token,
+        "internal.page_ready",
+        json!({}),
+    )
+    .await?;
     assert_eq!(response["id"], 8);
     assert_eq!(response["ok"], true);
     // 多页面导航再次上报 page_ready：接口成功但启动阶段日志只记一次
-    let response = request(&mut alpha, 9, &alpha_token, "internal.page_ready", json!({})).await?;
+    let response = request(
+        &mut alpha,
+        9,
+        &alpha_token,
+        "internal.page_ready",
+        json!({}),
+    )
+    .await?;
     assert_eq!(response["ok"], true);
     let records = read_startup_logs(&env.logs)?;
     assert!(has_log_record(&records, "local.alpha", "page_ready"));
@@ -848,20 +936,16 @@ async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> 
     let fault = tokio::time::timeout(Duration::from_secs(2), server.faults.recv())
         .await?
         .context("fault notice")?;
-    assert_eq!(fault.kind, cogx_core::contract::PluginFaultKind::ReadyTimeout);
+    assert_eq!(
+        fault.kind,
+        cogx_core::contract::PluginFaultKind::ReadyTimeout
+    );
     assert_eq!(fault.plugin_id.as_str(), "local.slow");
     assert_eq!(fault.domain, "slow.local.w-00.localhost");
 
     let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
     assert_eq!(page.status, 200);
-    let inject = http_request(
-        port,
-        "GET",
-        Some(&plugin_host),
-        "/__cogxapi/inject.js",
-        &[],
-    )
-    .await?;
+    let inject = http_request(port, "GET", Some(&plugin_host), "/__cogxapi/inject.js", &[]).await?;
     assert_eq!(inject.status, 200);
 
     // 令牌仍然有效，用户未选择关闭前实例不结束
@@ -1011,14 +1095,7 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
     assert_eq!(payload, binary_payload);
 
     // 列目录：按名称升序、目录 size/modified 为 null
-    let list = request(
-        &mut ws,
-        7,
-        &token,
-        "storage.list",
-        json!({ "path": "" }),
-    )
-    .await?;
+    let list = request(&mut ws, 7, &token, "storage.list", json!({ "path": "" })).await?;
     let entries = list["result"]["entries"].as_array().context("entries")?;
     assert_eq!(entries.len(), 3);
     assert_eq!(entries[0]["path"], "notes");
@@ -1092,14 +1169,7 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
     .await?;
     assert_eq!(escape["error"]["code"], "INVALID_ARGUMENT");
 
-    let root_delete = request(
-        &mut ws,
-        15,
-        &token,
-        "storage.delete",
-        json!({ "path": "" }),
-    )
-    .await?;
+    let root_delete = request(&mut ws, 15, &token, "storage.delete", json!({ "path": "" })).await?;
     assert_eq!(root_delete["error"]["code"], "INVALID_ARGUMENT");
     Ok(())
 }

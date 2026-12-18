@@ -8,18 +8,20 @@ pub mod ws;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
+use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
 use anyhow::Context;
+use axum::Router;
 use axum::middleware;
 use axum::routing::get;
-use axum::Router;
+use cogx_core::CogxError;
+use cogx_core::Token;
+use cogx_core::TokenTable;
 use cogx_core::bus::EventBus;
-use cogx_core::contract::encode_frame;
 use cogx_core::contract::EventName;
 use cogx_core::contract::FrameKind;
 use cogx_core::contract::InstanceState;
@@ -30,6 +32,7 @@ use cogx_core::contract::PluginMode;
 use cogx_core::contract::PushFrame;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::encode_frame;
 use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin::scan_plugins;
@@ -37,13 +40,10 @@ use cogx_core::plugin_domain;
 use cogx_core::storage::StorageService;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
-use cogx_core::CogxError;
-use cogx_core::Token;
-use cogx_core::TokenTable;
 use serde_json::json;
 use tokio::net::TcpListener;
-use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
@@ -114,9 +114,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         plugin_metas: RwLock::new(HashMap::new()),
         fault_sender: Mutex::new(Some(fault_sender)),
         plugin_dirs: RwLock::new(HashMap::new()),
-        storage: StorageService::new(
-            config.workspace_root.join(".cogx").join("storage"),
-        ),
+        storage: StorageService::new(config.workspace_root.join(".cogx").join("storage")),
         host_root: config.host_root.clone(),
         inject_script,
         logger: JsonlLogger::new(config.log_root.clone()),
@@ -257,11 +255,7 @@ fn spawn_ready_timeout(
 }
 
 /// 中心插件心跳调度：只对可见顶层插件连接发内部 ping，超时只报故障不关闭插件。
-fn spawn_heartbeat(
-    state: Arc<ServerState>,
-    interval_ms: u64,
-    timeout_ms: u64,
-) -> JoinHandle<()> {
+fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -> JoinHandle<()> {
     let tick_ms = (interval_ms.min(timeout_ms) / 2).max(10);
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_millis(tick_ms));
@@ -336,8 +330,8 @@ fn spawn_heartbeat(
 
 #[cfg(test)]
 mod tests {
-    use super::start;
     use super::ServerConfig;
+    use super::start;
     use crate::test_support::create_temp_root;
     use cogx_core::contract::WorkspaceId;
 

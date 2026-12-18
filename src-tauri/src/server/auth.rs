@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use axum::extract::Request;
 use axum::extract::State;
-use axum::http::header::HOST;
 use axum::http::StatusCode;
+use axum::http::header::HOST;
 use axum::middleware::Next;
 use axum::response::IntoResponse;
 use axum::response::Response;
@@ -110,12 +110,15 @@ pub fn is_host_identity(identity: &TokenIdentity) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_host;
     use super::HostRoute;
+    use super::parse_host;
 
     #[test]
     fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
-        assert_eq!(parse_host("cogx.localhost:51234", 51234), Some(HostRoute::Host));
+        assert_eq!(
+            parse_host("cogx.localhost:51234", 51234),
+            Some(HostRoute::Host)
+        );
         assert_eq!(parse_host("COGX.LOCALHOST", 51234), Some(HostRoute::Host));
 
         let route = parse_host("pet.local.w-00.localhost:51234", 51234);

@@ -118,7 +118,8 @@ mod tests {
 
     #[test]
     fn script_text_containing_head_tag_is_not_mistaken_for_structure() -> anyhow::Result<()> {
-        let html = b"<html><head><script>var text = \"</head>\";</script></head><body></body></html>";
+        let html =
+            b"<html><head><script>var text = \"</head>\";</script></head><body></body></html>";
         let injection = build_host_injection("{\"role\":\"host\"}");
         let output = inject_html(html, &injection);
         let text = String::from_utf8(output)?;

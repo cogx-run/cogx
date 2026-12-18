@@ -170,8 +170,8 @@ pub fn has_reserved_entry(directory: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::scan_plugins;
     use super::ScannedPlugin;
+    use super::scan_plugins;
     use crate::test_support::create_temp_root;
     use std::fs;
     use std::path::PathBuf;
