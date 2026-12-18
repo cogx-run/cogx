@@ -55,7 +55,7 @@ impl DispatchOutput {
 }
 
 /// 处理一条二进制 WS 消息：解析帧前缀与 JSON 头，原始载荷原样交给业务层。
-pub(crate) fn process_binary_message(
+pub(crate) async fn process_binary_message(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
     tx: &UnboundedSender<Vec<u8>>,
@@ -117,11 +117,11 @@ pub(crate) fn process_binary_message(
         }
     };
     let payload = &bytes[layout.payload_start..];
-    process_request(state, connection_id, tx, frame, payload);
+    process_request(state, connection_id, tx, frame, payload).await;
 }
 
 // 处理一条已解析的请求头：校验令牌、挂接连接并分派到插件方法表。
-fn process_request(
+async fn process_request(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
     tx: &UnboundedSender<Vec<u8>>,
@@ -168,7 +168,7 @@ fn process_request(
             );
             return;
         }
-        match host::dispatch_host(state, frame.method.as_str(), frame.params) {
+        match host::dispatch_host(state, frame.method.as_str(), frame.params).await {
             Ok(result) => send_response(tx, ResponseFrame::ok(frame.id, result), &[]),
             Err(error) => {
                 let host_error = host::host_error_from(error);
@@ -177,7 +177,7 @@ fn process_request(
                     None,
                     None,
                     frame.method.as_str(),
-                    &error_code_text(host_error.code),
+                    host_error.code.as_str(),
                     Some(host_error.message.as_str()),
                 );
                 send_response(tx, ResponseFrame::host_error(frame.id, host_error), &[]);
@@ -234,14 +234,6 @@ fn process_request(
     }
 }
 
-// 把错误码序列化成稳定的 SCREAMING_SNAKE_CASE 文本，供日志字段使用。
-fn error_code_text(code: ErrorCode) -> String {
-    match serde_json::to_value(code) {
-        Ok(Value::String(text)) => text,
-        _ => "INTERNAL".to_string(),
-    }
-}
-
 // 每条返回给插件的错误都记系统日志，排查不依赖终端输出。
 fn log_api_error(state: &ServerState, identity: &TokenIdentity, method: &str, error: &PluginError) {
     let plugin_id = identity.plugin_id();
@@ -250,7 +242,7 @@ fn log_api_error(state: &ServerState, identity: &TokenIdentity, method: &str, er
         identity.workspace_id.as_ref(),
         plugin_id.as_ref(),
         method,
-        &error_code_text(error.code),
+        error.code.as_str(),
         Some(error.message.as_str()),
     );
 }

@@ -118,6 +118,8 @@ fn build_window(
         .title(title)
         .inner_size(width, height)
         .browser_accelerator_keys(false)
+        // 关闭 Tauri 系统拖放接管，页面内原生 HTML5 拖放（导入 zip/文件夹）才能在所有平台生效。
+        .disable_drag_drop_handler()
         .build()?;
     let _ = window.set_focus();
     Ok(())

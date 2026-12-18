@@ -8,6 +8,7 @@ use crate::contract::WorkspaceMeta;
 use crate::contract::WorkspacePreferences;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
+use crate::file::json_pretty_bytes;
 use crate::file::write_atomic;
 
 /// 工作区专属目录名：工作区靠它判定。
@@ -149,9 +150,7 @@ pub fn ensure_workspace_layout(
         preferences: WorkspacePreferences::default(),
         main_window: None,
     };
-    let meta_bytes = serde_json::to_vec_pretty(&meta)?;
-    let mut meta_payload = meta_bytes;
-    meta_payload.push(b'\n');
+    let meta_payload = json_pretty_bytes(&meta)?;
     write_if_missing(&cogx_dir.join(WORKSPACE_META_FILE), &meta_payload)?;
     write_if_missing(&cogx_dir.join(PLUGINS_FILE), b"[]\n")?;
     write_if_missing(&cogx_dir.join(PRESETS_FILE), b"[]\n")?;

@@ -94,6 +94,10 @@ pub struct ServerState {
     pub(crate) host_root: PathBuf,
     /// 注入脚本内容，按请求直接返回给插件域。
     pub(crate) inject_script: String,
+    /// 源码导入上传缓存根目录（`~/.cogx_global/cache/import`）。
+    pub(crate) import_root: PathBuf,
+    /// 上传会话 `meta.json` 读改写锁，避免并发上传互相覆盖状态。
+    pub(crate) upload_meta_lock: Mutex<()>,
     /// JSONL 日志写入器。
     pub(crate) logger: JsonlLogger,
     /// 页面连接编号自增计数器。
@@ -358,6 +362,8 @@ mod tests {
             ready_timeout_secs: 0,
             host_root: PathBuf::new(),
             inject_script: String::new(),
+            import_root: PathBuf::new(),
+            upload_meta_lock: Mutex::new(()),
             logger: JsonlLogger::new(log_root),
             next_connection_id: AtomicU64::new(0),
         })

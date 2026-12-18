@@ -4,6 +4,7 @@ pub mod csp;
 mod dispatch;
 pub mod inject;
 pub mod route;
+pub mod upload;
 pub mod ws;
 
 use std::collections::HashMap;
@@ -19,6 +20,8 @@ use anyhow::Context;
 use axum::Router;
 use axum::middleware;
 use axum::routing::get;
+use axum::routing::post;
+use axum::routing::put;
 use cogx_core::CogxError;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
@@ -56,6 +59,8 @@ pub struct ServerConfig {
     pub log_root: PathBuf,
     /// 全局工作区登记表 `workspaces.json` 的路径。
     pub workspace_registry_path: PathBuf,
+    /// 导入上传暂存根目录（`~/.cogx_global/cache/import`）。
+    pub import_cache_root: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
     /// 插件心跳间隔毫秒；为 0 时不启动心跳。
@@ -127,9 +132,13 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         ready_timeout_secs: config.ready_timeout_secs,
         host_root: config.host_root.clone(),
         inject_script,
+        import_root: config.import_cache_root.clone(),
+        upload_meta_lock: Mutex::new(()),
         logger: JsonlLogger::new(config.log_root.clone()),
         next_connection_id: AtomicU64::new(0),
     });
+    // 启动扫描只标记被退出打断的上传会话并记日志，不删除任何缓存文件。
+    upload::log_stale_sessions(&state);
     if let Some(warning) = registry_warning {
         state.logger.log_system(
             "warn",
@@ -165,6 +174,9 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
 
     let app = Router::new()
         .route("/__cogxapi/ws", get(ws::handler))
+        .route("/__cogxapi/import/upload", post(upload::upload_single))
+        .route("/__cogxapi/import/begin", post(upload::begin_directory))
+        .route("/__cogxapi/import/file", put(upload::put_directory_file))
         .fallback(route::fallback)
         .with_state(state.clone())
         .layer(middleware::from_fn_with_state(
@@ -287,6 +299,7 @@ mod tests {
             inject_script_path: root.join("missing.js"),
             log_root: root.join("logs"),
             workspace_registry_path: root.join("workspaces.json"),
+            import_cache_root: root.join("cache").join("import"),
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
@@ -327,6 +340,7 @@ mod tests {
             inject_script_path: inject_path,
             log_root: root.join("logs"),
             workspace_registry_path: registry_path,
+            import_cache_root: root.join("cache").join("import"),
             ready_timeout_secs: 5,
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,

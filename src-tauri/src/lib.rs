@@ -99,6 +99,7 @@ fn server_config(
         inject_script_path,
         log_root: global_root.join("logs"),
         workspace_registry_path: global_root.join("workspaces.json"),
+        import_cache_root: global_root.join("cache").join("import"),
         ready_timeout_secs: server::READY_TIMEOUT_SECS,
         heartbeat_interval_ms: 10_000,
         heartbeat_timeout_ms: 30_000,

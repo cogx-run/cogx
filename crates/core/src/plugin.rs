@@ -6,12 +6,14 @@ use std::path::PathBuf;
 use crate::contract::PluginMeta;
 use crate::contract::PluginName;
 use crate::error::CogxError;
+use crate::file::is_hidden_name;
 
+pub mod clean;
 pub mod meta;
 pub mod store;
 
-/// 扫描深度：根目录为第 0 层，最多向下两层。
-pub const MAX_SCAN_DEPTH: u8 = 2;
+/// 扫描深度：根目录为第 0 层，最多向下 1 级（常见多插件包如 `zip/plugin/index.html`）。
+pub const MAX_SCAN_DEPTH: u8 = 1;
 
 /// 注入脚本与 API 的保留路径，插件目录里不允许出现同名项。
 pub const RESERVED_API_SEGMENT: &str = "__cogxapi";
@@ -26,7 +28,7 @@ pub struct ScannedPlugin {
     pub meta: PluginMeta,
 }
 
-/// 扫描根目录及其下两层，返回含 `index.html` 且目录名合规的插件。
+/// 扫描根目录及其下一级，返回含 `index.html` 且目录名合规的插件。
 ///
 /// 规则：
 /// - 目录名即插件名，不合规直接忽略；
@@ -62,7 +64,7 @@ pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
     }
     let mut found: Vec<ScannedPlugin> = Vec::new();
     // 第 0 层：根目录本身
-    if has_index_html(root) {
+    if has_index_entry(root) {
         try_push_plugin(root, &mut found);
         found.sort_by(|left, right| left.plugin_name.cmp(&right.plugin_name));
         return Ok(found);
@@ -74,7 +76,7 @@ pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
         for directory in &current {
             let children = child_directories(directory);
             for child in children {
-                if has_index_html(&child) {
+                if has_index_entry(&child) {
                     try_push_plugin(&child, &mut found);
                     continue;
                 }
@@ -92,8 +94,8 @@ pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
     Ok(found)
 }
 
-// 列出目录下的真实子目录，跳过隐藏目录与符号链接，并按路径排序保证扫描顺序稳定。
-fn child_directories(directory: &Path) -> Vec<PathBuf> {
+/// 列出目录下的真实子目录：跳过隐藏目录与符号链接，并按路径排序保证扫描顺序稳定。
+pub(crate) fn child_directories(directory: &Path) -> Vec<PathBuf> {
     let entries = match fs::read_dir(directory) {
         Ok(value) => value,
         Err(_) => return Vec::new(),
@@ -117,7 +119,7 @@ fn child_directories(directory: &Path) -> Vec<PathBuf> {
             Some(value) => value,
             None => continue,
         };
-        if name.starts_with('.') {
+        if is_hidden_name(name) {
             continue;
         }
         child_dirs.push(entry.path());
@@ -161,8 +163,8 @@ fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
     });
 }
 
-// 只认普通文件形态的 `index.html`，目录或符号链接都不算入口文件。
-fn has_index_html(directory: &Path) -> bool {
+/// 只认普通文件形态的 `index.html`，目录或符号链接都不算入口文件。
+pub fn has_index_entry(directory: &Path) -> bool {
     match fs::symlink_metadata(directory.join("index.html")) {
         Ok(metadata) => metadata.file_type().is_file(),
         Err(_) => false,
@@ -200,18 +202,18 @@ mod tests {
         result
     }
 
-    // 覆盖：深度 0–2 的插件可识别，超深、非法名、含保留项与无入口目录被忽略。
+    // 覆盖：只识别根目录下一级的插件，更深、非法名、含保留项与无入口目录被忽略。
     #[test]
-    fn scan_accepts_depth_zero_to_two_and_ignores_invalid_and_reserved() -> anyhow::Result<()> {
+    fn scan_accepts_depth_one_and_ignores_deeper_invalid_and_reserved() -> anyhow::Result<()> {
         let root = create_temp_root("scan")?;
 
-        // 深度 1 与深度 2 的合法插件
+        // 一级子目录的合法插件
         let alpha = root.join("alpha");
-        let beta = root.join("group").join("beta");
         write_index(&alpha)?;
-        write_index(&beta)?;
 
-        // 深度 3 超出扫描范围
+        // 二级子目录超出扫描范围
+        write_index(&root.join("group").join("beta"))?;
+        // 三级子目录同样忽略
         write_index(&root.join("group").join("deep").join("gamma"))?;
 
         // 非法目录名直接忽略
@@ -228,21 +230,19 @@ mod tests {
         fs::write(root.join("plain").join("readme.txt"), "text")?;
 
         let plugins = scan_and_cleanup(&root)?;
-        assert_eq!(plugins.len(), 2);
+        assert_eq!(plugins.len(), 1);
         assert_eq!(plugins[0].plugin_name.as_str(), "alpha");
         assert_eq!(plugins[0].directory, alpha);
-        assert_eq!(plugins[1].plugin_name.as_str(), "beta");
-        assert_eq!(plugins[1].directory, beta);
         Ok(())
     }
 
-    // 覆盖：同名插件只保留先扫到的浅层目录。
+    // 覆盖：一级插件被识别时，外层目录下的二级同名目录不会被扫描成第二个插件。
     #[test]
-    fn scan_ignores_duplicate_names_keeping_shallower_one() -> anyhow::Result<()> {
+    fn scan_ignores_nested_duplicate_at_depth_two() -> anyhow::Result<()> {
         let root = create_temp_root("duplicate")?;
         let shallow = root.join("pet");
         write_index(&shallow)?;
-        // 深度 2 的同名目录
+        // 二级目录同名，超出扫描深度直接忽略
         write_index(&root.join("group").join("pet"))?;
 
         let plugins = scan_and_cleanup(&root)?;

@@ -2,8 +2,6 @@
 //!
 //! 写入遵循先落盘再更新内存；缺失或损坏按空清单处理，单条无效只丢该条。
 
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -11,9 +9,9 @@ use crate::contract::PluginEntry;
 use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
-use crate::contract::fallback::parse_array_report;
 use crate::error::CogxError;
-use crate::file::write_atomic;
+use crate::file::load_json_array_file;
+use crate::file::write_json_atomic;
 
 /// 收藏清单内存镜像；存在数组中的插件即视为已收藏。
 #[derive(Debug, Clone)]
@@ -29,38 +27,7 @@ pub struct PluginStore {
 impl PluginStore {
     /// 从磁盘加载清单；缺失或损坏按空数组处理，单条无效只丢该条。
     pub fn load(path: PathBuf) -> Self {
-        let mut store = Self {
-            path,
-            entries: Vec::new(),
-            load_warning: None,
-        };
-        let raw = match fs::read_to_string(&store.path) {
-            Ok(value) => value,
-            Err(error) if error.kind() == ErrorKind::NotFound => return store,
-            Err(error) => {
-                store.load_warning = Some(format!(
-                    "failed to read plugins file {}: {error}",
-                    store.path.display()
-                ));
-                return store;
-            }
-        };
-        let (entries, dropped) = match parse_array_report::<PluginEntry>(&raw) {
-            Some(value) => value,
-            None => {
-                store.load_warning = Some(format!(
-                    "plugins file is corrupted: {}",
-                    store.path.display()
-                ));
-                return store;
-            }
-        };
-        if dropped > 0 {
-            store.load_warning = Some(format!(
-                "dropped {dropped} invalid plugin record(s) from {}",
-                store.path.display()
-            ));
-        }
+        let (entries, load_warning) = load_json_array_file::<PluginEntry>(&path, "plugins file");
         // 同一插件标识只保留第一条，避免重复记录把 Dock 撑出重复项。
         let mut deduped: Vec<PluginEntry> = Vec::new();
         for entry in entries {
@@ -72,8 +39,11 @@ impl PluginStore {
             }
             deduped.push(entry);
         }
-        store.entries = deduped;
-        store
+        Self {
+            path,
+            entries: deduped,
+            load_warning,
+        }
     }
 
     /// 清单在磁盘上的位置。
@@ -160,9 +130,7 @@ impl PluginStore {
 
     /// 原子写回 `plugins.json`，落盘成功后才由调用方替换内存。
     fn persist(&self, entries: &[PluginEntry]) -> anyhow::Result<()> {
-        let mut bytes = serde_json::to_vec_pretty(entries)?;
-        bytes.push(b'\n');
-        write_atomic(&self.path, &bytes)
+        write_json_atomic(&self.path, &entries)
     }
 }
 

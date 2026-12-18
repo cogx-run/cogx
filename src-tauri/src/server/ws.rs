@@ -88,7 +88,8 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
                                 connection_id,
                                 &task_tx,
                                 raw,
-                            );
+                            )
+                            .await;
                         });
                     }
                     Some(Ok(Message::Text(_))) => {

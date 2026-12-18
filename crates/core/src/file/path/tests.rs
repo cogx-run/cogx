@@ -4,6 +4,7 @@ use super::MAX_RELATIVE_PATH_LEN;
 use super::is_file_within_root;
 use super::is_hidden_name;
 use super::is_reserved_windows_name;
+use super::join_relative_path;
 use super::resolve_api_path;
 use super::resolve_within_root;
 use super::validate_relative_path;
@@ -11,6 +12,8 @@ use crate::contract::ErrorCode;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 
 // 覆盖：合法路径原样通过，空段/越界/点文件/保留名/非法字符/超长全部拒绝。
 #[test]
@@ -183,4 +186,19 @@ fn resolves_paths_inside_root_and_blocks_traversal() -> anyhow::Result<()> {
 
     let _ = fs::remove_dir_all(&root);
     Ok(())
+}
+
+// 覆盖：相对路径逐段拼接到根下，空段被忽略，不改变根前缀。
+#[test]
+fn joins_relative_path_segments() {
+    let base = Path::new("/tmp/root");
+    assert_eq!(
+        join_relative_path(base, "notes/todo.md"),
+        PathBuf::from("/tmp/root/notes/todo.md")
+    );
+    assert_eq!(
+        join_relative_path(base, "a//b/c"),
+        PathBuf::from("/tmp/root/a/b/c")
+    );
+    assert_eq!(join_relative_path(base, ""), PathBuf::from("/tmp/root"));
 }

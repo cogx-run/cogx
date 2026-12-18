@@ -180,6 +180,21 @@ pub fn resolve_within_root(root: &Path, relative: &str) -> anyhow::Result<PathBu
     Ok(current)
 }
 
+/// 把已校验的 `/` 分隔相对路径逐段拼到根目录下。
+///
+/// 调用方必须保证 `relative` 已通过 `validate_relative_path` 或等价校验；
+/// 使用逐段 push 而不是字符串拼接，避免 Windows 分隔符差异。
+pub fn join_relative_path(root: &Path, relative: &str) -> PathBuf {
+    let mut path = root.to_path_buf();
+    for segment in relative.split('/') {
+        if segment.is_empty() {
+            continue;
+        }
+        path.push(segment);
+    }
+    path
+}
+
 /// 判断相对路径解析后是否是允许根内的普通文件；静态资源服务与文件读取共用。
 pub fn is_file_within_root(root: &Path, relative: &str) -> bool {
     let resolved = match resolve_within_root(root, relative) {

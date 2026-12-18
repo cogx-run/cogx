@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -8,9 +7,9 @@ use super::layout::ensure_workspace_layout;
 use super::layout::has_hidden_component;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
-use crate::contract::fallback::parse_array_report;
 use crate::error::CogxError;
-use crate::file::write_atomic;
+use crate::file::load_json_array_file;
+use crate::file::write_json_atomic;
 use crate::time::now_unix_ms;
 
 /// 路径比较键：去掉尾部斜杠，Windows 与 macOS 按大小写不敏感归一化。
@@ -65,40 +64,13 @@ pub struct WorkspaceRegistry {
 impl WorkspaceRegistry {
     /// 从磁盘加载登记表；文件缺失或损坏时按空数组处理并记录一条警告。
     pub fn load(path: PathBuf) -> Self {
-        let mut registry = Self {
+        let (records, load_warning) =
+            load_json_array_file::<WorkspaceRecord>(&path, "workspaces file");
+        Self {
             path,
-            records: Vec::new(),
-            load_warning: None,
-        };
-        let raw = match fs::read_to_string(&registry.path) {
-            Ok(value) => value,
-            Err(error) if error.kind() == ErrorKind::NotFound => return registry,
-            Err(error) => {
-                registry.load_warning = Some(format!(
-                    "failed to read workspaces file {}: {error}",
-                    registry.path.display()
-                ));
-                return registry;
-            }
-        };
-        let (records, dropped) = match parse_array_report::<WorkspaceRecord>(&raw) {
-            Some(value) => value,
-            None => {
-                registry.load_warning = Some(format!(
-                    "workspaces file is corrupted: {}",
-                    registry.path.display()
-                ));
-                return registry;
-            }
-        };
-        if dropped > 0 {
-            registry.load_warning = Some(format!(
-                "dropped {dropped} invalid workspace record(s) from {}",
-                registry.path.display()
-            ));
+            records,
+            load_warning,
         }
-        registry.records = records;
-        registry
     }
 
     /// 登记表在磁盘上的位置。
@@ -304,8 +276,7 @@ impl WorkspaceRegistry {
 
     /// 原子写回 `workspaces.json`；成功返回后才允许调用方替换内存记录。
     fn persist(&self, records: &[WorkspaceRecord]) -> anyhow::Result<()> {
-        let bytes = serde_json::to_vec_pretty(records)?;
-        write_atomic(&self.path, &bytes)
+        write_json_atomic(&self.path, &records)
     }
 }
 

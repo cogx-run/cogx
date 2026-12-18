@@ -1,6 +1,8 @@
-// 单元测试共享辅助：临时目录创建与错误码提取。
+// 单元测试共享辅助：临时目录创建、错误码提取与测试 zip 打包。
 
 use std::fs;
+use std::io::Write;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -31,4 +33,21 @@ pub(crate) fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
 /// 取出错误链上的标准错误码，供单测断言使用。
 pub(crate) fn error_code(error: &anyhow::Error) -> Option<ErrorCode> {
     error.downcast_ref::<CogxError>().map(|value| value.code)
+}
+
+/// 测试用 zip 打包辅助：条目为（路径, 内容），路径以 `/` 结尾表示目录。
+pub(crate) fn write_zip(path: &Path, entries: &[(&str, &[u8])]) -> anyhow::Result<()> {
+    let file = fs::File::create(path)?;
+    let mut writer = zip::ZipWriter::new(file);
+    let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default();
+    for (name, content) in entries {
+        if name.ends_with('/') {
+            writer.add_directory(*name, options)?;
+            continue;
+        }
+        writer.start_file(*name, options)?;
+        writer.write_all(content)?;
+    }
+    writer.finish()?;
+    Ok(())
 }

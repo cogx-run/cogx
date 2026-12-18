@@ -5,10 +5,12 @@ pub mod fallback;
 pub mod frame;
 pub mod host;
 pub mod identifiers;
+pub mod import;
 pub mod instance;
 pub mod message;
 pub mod plugin;
 pub mod state;
+pub mod trash;
 pub mod workspace;
 
 pub use auth::{AuthRecord, WorkspaceGrants};
@@ -21,6 +23,7 @@ pub use frame::{
 };
 pub use host::{PluginView, WorkspaceView};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
+pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};
 pub use message::{
     PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame, WsErrorPayload,
@@ -30,6 +33,7 @@ pub use plugin::{
     SoloMeta, WebletMeta, WorkspacePermission,
 };
 pub use state::{PluginState, SoloWindowState};
+pub use trash::TrashEntryView;
 pub use workspace::{
     DockEdge, DockLayout, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
 };

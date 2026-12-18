@@ -1,132 +1,33 @@
-//! 工作区运行时与宿主插件操作。
-//!
-//! 工作区打开时加载 `plugins.json`、扫描本地插件并初始化存储服务；
-//! 插件实例按需创建，单例约束由实例表以插件域为键保证。
+//! 宿主工作区与插件操作：挂在 ServerState 上的工作区开关、插件管理、宿主推送与超时看护。
 
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::Mutex;
-use std::sync::RwLock;
 
 use cogx_core::CogxError;
-use cogx_core::PluginStore;
 use cogx_core::RunningInstance;
 use cogx_core::Token;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::EventName;
 use cogx_core::contract::InstanceState;
-use cogx_core::contract::PluginEntry;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginView;
 use cogx_core::contract::PushFrame;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::contract::WorkspaceRecord;
 use cogx_core::contract::WorkspaceView;
 use cogx_core::plugin::ScannedPlugin;
-use cogx_core::plugin::scan_plugins;
 use cogx_core::plugin_domain;
-use cogx_core::storage::StorageService;
 use cogx_core::time::elapsed_ms_since;
 use serde_json::Value;
 use serde_json::json;
 
+use super::view::build_plugin_view;
 use crate::state::PluginAsset;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
-
-/// 一个已打开工作区的运行时状态：收藏清单、扫描目录与存储服务。
-pub struct WorkspaceRuntime {
-    /// 全局登记表里的工作区记录。
-    pub record: WorkspaceRecord,
-    /// 工作区根目录。
-    pub root: PathBuf,
-    /// `.cogx/plugins/` 扫描根。
-    pub plugins_root: PathBuf,
-    /// `plugins.json` 内存镜像。
-    pub store: Mutex<PluginStore>,
-    /// 本地扫描结果，按插件标识索引。
-    pub scanned: RwLock<HashMap<PluginId, ScannedPlugin>>,
-    /// 该工作区的存储服务。
-    pub storage: StorageService,
-}
-
-impl WorkspaceRuntime {
-    /// 加载工作区运行时：读取收藏清单、扫描插件并初始化存储占用计数。
-    pub fn load(record: WorkspaceRecord) -> anyhow::Result<Arc<Self>> {
-        let root = PathBuf::from(&record.path);
-        let plugins_root = root.join(".cogx").join("plugins");
-        let store_path = root.join(".cogx").join("plugins.json");
-        let runtime = Arc::new(Self {
-            record,
-            root: root.clone(),
-            plugins_root,
-            store: Mutex::new(PluginStore::load(store_path)),
-            scanned: RwLock::new(HashMap::new()),
-            storage: StorageService::new(root.join(".cogx").join("storage")),
-        });
-        runtime.rescan()?;
-        for plugin_id in runtime.scanned_plugin_ids() {
-            runtime.storage.initialize_usage(&plugin_id)?;
-        }
-        Ok(runtime)
-    }
-
-    /// 重新扫描本地插件目录；目录变动（手写新插件）在下一次调用时可见。
-    pub fn rescan(&self) -> anyhow::Result<()> {
-        let plugins = scan_plugins(&self.plugins_root)?;
-        let mut next: HashMap<PluginId, ScannedPlugin> = HashMap::new();
-        for plugin in plugins {
-            let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
-            next.insert(plugin_id, plugin);
-        }
-        let mut scanned = match self.scanned.write() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        *scanned = next;
-        Ok(())
-    }
-
-    /// 取指定插件标识对应的扫描结果快照。
-    pub fn scanned_plugin(&self, plugin_id: &PluginId) -> Option<ScannedPlugin> {
-        let scanned = match self.scanned.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        scanned.get(plugin_id).cloned()
-    }
-
-    // 列出当前扫描到的全部插件标识。
-    pub fn scanned_plugin_ids(&self) -> Vec<PluginId> {
-        let scanned = match self.scanned.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        scanned.keys().cloned().collect()
-    }
-
-    // 复制一份扫描结果，供组装列表时脱离读锁使用。
-    pub fn scanned_snapshot(&self) -> HashMap<PluginId, ScannedPlugin> {
-        let scanned = match self.scanned.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        scanned.clone()
-    }
-
-    // 复制一份收藏条目，避免在实例表加锁期间持有清单锁。
-    pub fn entries_snapshot(&self) -> Vec<PluginEntry> {
-        let store = match self.store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        store.entries().to_vec()
-    }
-}
+use crate::workspace::WorkspaceRuntime;
 
 impl ServerState {
     /// 取已打开工作区的运行时；未打开返回 NOT_FOUND。
@@ -235,6 +136,16 @@ impl ServerState {
                 Some(&record.workspace_id),
                 None,
                 "workspace.plugins",
+                "LOAD_WARNING",
+                Some(warning.as_str()),
+            );
+        }
+        if let Some(warning) = runtime.trash.load_warning() {
+            self.logger.log_system(
+                "warn",
+                Some(&record.workspace_id),
+                None,
+                "workspace.trash",
                 "LOAD_WARNING",
                 Some(warning.as_str()),
             );
@@ -601,8 +512,8 @@ impl ServerState {
         }
     }
 
-    // 通知宿主前端当前工作区的插件状态有变化。
-    fn notify_plugins_changed(&self, workspace_id: &WorkspaceId) {
+    /// 通知宿主前端当前工作区的插件状态有变化。
+    pub(crate) fn notify_plugins_changed(&self, workspace_id: &WorkspaceId) {
         self.broadcast_host_event(
             "plugins-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -650,60 +561,6 @@ impl ServerState {
         }
         map
     }
-}
-
-// 由扫描结果与收藏条目拼装插件视图。
-fn build_plugin_view(
-    workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
-    entry: Option<&PluginEntry>,
-    scanned: Option<&ScannedPlugin>,
-    instances: &HashMap<String, InstanceState>,
-) -> anyhow::Result<PluginView> {
-    let source = match entry {
-        Some(item) => item.source.clone(),
-        None => plugin_id.source()?,
-    };
-    let plugin_name = match entry {
-        Some(item) => item.plugin_name.clone(),
-        None => plugin_id.plugin_name()?,
-    };
-    let domain = plugin_domain(&plugin_name, &source, workspace_id);
-    let state = instances.get(&domain).copied();
-    let installed = scanned.is_some();
-    let favorited = entry.is_some();
-    let enabled = entry.map(|item| item.enabled).unwrap_or(false);
-    let title = match scanned {
-        Some(plugin) => plugin.meta.title.clone(),
-        None => plugin_name.as_str().to_string(),
-    };
-    let description = scanned
-        .map(|plugin| plugin.meta.description.clone())
-        .unwrap_or_default();
-    let version = scanned
-        .map(|plugin| plugin.meta.version.clone())
-        .unwrap_or_else(|| "0.0.0".to_string());
-    let icon = scanned.and_then(|plugin| plugin.meta.icon.clone());
-    let default_mode = entry
-        .and_then(|item| item.default_mode)
-        .or_else(|| scanned.map(|plugin| plugin.meta.default_mode))
-        .unwrap_or(PluginMode::Dock);
-    Ok(PluginView {
-        plugin_id: plugin_id.clone(),
-        source,
-        plugin_name,
-        title,
-        description,
-        version,
-        icon,
-        default_mode,
-        installed,
-        favorited,
-        enabled,
-        running: state.is_some(),
-        state,
-        domain,
-    })
 }
 
 // 启动阶段看护：超时未完成内部 ready 握手只记录故障并通知窗口层，不自动关闭插件。

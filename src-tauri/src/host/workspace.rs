@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use cogx_core::CogxError;
 use cogx_core::contract::WorkspaceId;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
+use super::parse_params;
 use crate::state::ServerState;
 
 /// `workspace.register` 入参。
@@ -26,23 +26,24 @@ struct WorkspaceIdParams {
     workspace_id: String,
 }
 
+/// 列出全局工作区及打开状态。
 pub(super) fn handle_workspace_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let workspaces = state.list_workspaces()?;
     Ok(json!({ "workspaces": workspaces }))
 }
 
+/// 登记工作区目录并初始化 `.cogx/`。
 pub(super) fn handle_workspace_register(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceRegisterParams = serde_json::from_value(params).map_err(|error| {
-        CogxError::invalid_argument(format!("invalid workspace.register params: {error}"))
-    })?;
+    let parsed: WorkspaceRegisterParams = parse_params(params, "workspace.register")?;
     let workspace =
         state.register_workspace(&parsed.path, parsed.name.as_deref(), parsed.open_on_startup)?;
     Ok(json!({ "workspace": workspace }))
 }
 
+/// 打开指定工作区并加载运行时。
 pub(super) fn handle_workspace_open(
     state: &Arc<ServerState>,
     params: Value,
@@ -52,6 +53,7 @@ pub(super) fn handle_workspace_open(
     Ok(json!({ "workspace": workspace }))
 }
 
+/// 关闭指定工作区并结束其运行实例。
 pub(super) fn handle_workspace_close(
     state: &Arc<ServerState>,
     params: Value,
@@ -63,8 +65,6 @@ pub(super) fn handle_workspace_close(
 
 // 解析只带 workspace_id 的入参并校验短 ID 格式。
 fn parse_workspace_id(params: Value, method: &str) -> anyhow::Result<WorkspaceId> {
-    let parsed: WorkspaceIdParams = serde_json::from_value(params).map_err(|error| {
-        CogxError::invalid_argument(format!("invalid {method} params: {error}"))
-    })?;
+    let parsed: WorkspaceIdParams = parse_params(params, method)?;
     WorkspaceId::parse(&parsed.workspace_id)
 }

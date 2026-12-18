@@ -19,6 +19,25 @@ pub enum ErrorCode {
     Internal,
 }
 
+impl ErrorCode {
+    /// 错误码的稳定文本名（SCREAMING_SNAKE_CASE），用于日志字段与界面按码映射。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::PermissionDenied => "PERMISSION_DENIED",
+            Self::NotFound => "NOT_FOUND",
+            Self::InvalidArgument => "INVALID_ARGUMENT",
+            Self::NotSupported => "NOT_SUPPORTED",
+            Self::TooLarge => "TOO_LARGE",
+            Self::TooMany => "TOO_MANY",
+            Self::RateLimited => "RATE_LIMITED",
+            Self::Disconnected => "DISCONNECTED",
+            Self::Timeout => "TIMEOUT",
+            Self::NetworkError => "NETWORK_ERROR",
+            Self::Internal => "INTERNAL",
+        }
+    }
+}
+
 /// 插件侧错误载荷：可携带宿主设置页的跳转地址。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -89,6 +108,7 @@ mod tests {
         ];
         for (code, expected) in cases {
             assert_eq!(serde_json::to_string(&code)?, format!("\"{expected}\""));
+            assert_eq!(code.as_str(), expected);
             let parsed: ErrorCode = serde_json::from_str(&format!("\"{expected}\""))?;
             assert_eq!(parsed, code);
         }

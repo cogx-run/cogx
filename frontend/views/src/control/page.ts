@@ -5,6 +5,7 @@ import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
+import { createImportPanel } from "@src/control/import-panel";
 import { clearElement, createElement } from "@src/ui/dom";
 
 interface ControlState {
@@ -84,6 +85,20 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
     "hidden rounded border border-amber-700 bg-amber-950/60 px-3 py-2 text-xs text-amber-200",
   );
   main.appendChild(notice);
+  const importPanel = createImportPanel(client, {
+    getWorkspaceId: () => {
+      if (state.selectedId === null) {
+        return null;
+      }
+      const workspace = selectedWorkspace();
+      if (workspace === null || !workspace.open) {
+        return null;
+      }
+      return state.selectedId;
+    },
+    onImported: () => refreshPlugins(),
+  });
+  main.appendChild(importPanel.element);
   const pluginList = createElement("div", "flex flex-col gap-2");
   main.appendChild(pluginList);
 
@@ -165,11 +180,12 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
     if (workspace === null) {
       headerTitle.textContent = "插件列表";
       headerMeta.textContent = "请选择左侧工作区";
-      return;
+    } else {
+      headerTitle.textContent = `插件列表 · ${workspace.name}`;
+      const openText = workspace.open ? "已打开" : "未打开";
+      headerMeta.textContent = `${workspace.workspace_id} · ${workspace.path} · ${openText}`;
     }
-    headerTitle.textContent = `插件列表 · ${workspace.name}`;
-    const openText = workspace.open ? "已打开" : "未打开";
-    headerMeta.textContent = `${workspace.workspace_id} · ${workspace.path} · ${openText}`;
+    importPanel.refresh();
   }
 
   function renderWorkspaces(): void {
@@ -405,6 +421,9 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
   });
 
   api.onPush((event: string, data: JsonValue) => {
+    if (importPanel.handlePush(event, data)) {
+      return;
+    }
     if (event === "workspaces-changed") {
       void refreshWorkspaces(state.selectedId);
       return;

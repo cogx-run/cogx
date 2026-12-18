@@ -3,10 +3,12 @@ pub mod contract;
 pub mod error;
 pub mod file;
 pub mod identity;
+pub mod import;
 pub mod liveness;
 pub mod plugin;
 pub mod storage;
 pub mod time;
+pub mod trash;
 pub mod workspace;
 
 pub use bus::EventBus;
@@ -23,13 +25,22 @@ pub use identity::{
     InstanceTable, MarkReadyOutcome, RunningInstance, Token, TokenIdentity, TokenTable,
     plugin_domain,
 };
+pub use import::{
+    ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,
+    ImportedPlugin, PreparedStaging, StaleSessionOutcome, UploadSessionMeta,
+    create_clipboard_session, create_session, import_staging, load_session_meta, prepare_staging,
+    save_session_meta, scan_session_candidates, scan_stale_sessions, validate_source_name,
+    validate_staging_id,
+};
 pub use liveness::HeartbeatTracker;
+pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
 pub use plugin::meta::parse_index_meta;
 pub use plugin::store::PluginStore;
 pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
     StorageService, StorageUsage,
 };
+pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use workspace::{
     WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry, ensure_workspace_layout,
 };

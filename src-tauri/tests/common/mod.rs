@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 use std::time::SystemTime;
@@ -167,12 +168,18 @@ impl TempEnv {
         Ok(())
     }
 
+    /// 导入上传缓存根目录：测试环境落在临时全局目录下。
+    pub fn import_root(&self) -> PathBuf {
+        self.root.join("global").join("cache").join("import")
+    }
+
     pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
         ServerConfig {
             host_root: self.host.clone(),
             inject_script_path: self.inject.clone(),
             log_root: self.logs.clone(),
             workspace_registry_path: self.registry.clone(),
+            import_cache_root: self.import_root(),
             ready_timeout_secs: timeout_secs,
             heartbeat_interval_ms: self.heartbeat_interval_ms,
             heartbeat_timeout_ms: self.heartbeat_timeout_ms,
@@ -244,6 +251,18 @@ pub async fn http_request(
     path: &str,
     headers: &[(&str, &str)],
 ) -> anyhow::Result<RawResponse> {
+    http_request_with_body(port, method, host, path, headers, &[]).await
+}
+
+/// 带请求体的 HTTP 请求辅助：按 Content-Length 发送字节后读取完整响应。
+pub async fn http_request_with_body(
+    port: u16,
+    method: &str,
+    host: Option<&str>,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> anyhow::Result<RawResponse> {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
     let mut request = format!("{method} {path} HTTP/1.1\r\n");
     if let Some(value) = host {
@@ -253,11 +272,30 @@ pub async fn http_request(
     for (name, value) in headers {
         request.push_str(&format!("{name}: {value}\r\n"));
     }
+    request.push_str(&format!("Content-Length: {}\r\n", body.len()));
     request.push_str("\r\n");
     stream.write_all(request.as_bytes()).await?;
+    stream.write_all(body).await?;
     let mut buffer: Vec<u8> = Vec::new();
     stream.read_to_end(&mut buffer).await?;
     parse_response(&buffer)
+}
+
+/// 用内存 zip writer 打包测试插件包，返回完整 zip 字节。
+pub fn build_zip_bytes(entries: &[(&str, &[u8])]) -> anyhow::Result<Vec<u8>> {
+    let cursor = std::io::Cursor::new(Vec::new());
+    let mut writer = zip::ZipWriter::new(cursor);
+    let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default();
+    for (name, content) in entries {
+        if name.ends_with('/') {
+            writer.add_directory(*name, options)?;
+            continue;
+        }
+        writer.start_file(*name, options)?;
+        writer.write_all(content)?;
+    }
+    let cursor = writer.finish()?;
+    Ok(cursor.into_inner())
 }
 
 pub fn parse_response(buffer: &[u8]) -> anyhow::Result<RawResponse> {

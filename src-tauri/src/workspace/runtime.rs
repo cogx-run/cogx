@@ -1,0 +1,115 @@
+//! 工作区运行时：持有收藏清单、扫描结果、存储服务、回收站服务与导入互斥锁。
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::RwLock;
+
+use cogx_core::PluginStore;
+use cogx_core::TrashService;
+use cogx_core::contract::PluginEntry;
+use cogx_core::contract::PluginId;
+use cogx_core::contract::SourceId;
+use cogx_core::contract::WorkspaceRecord;
+use cogx_core::plugin::ScannedPlugin;
+use cogx_core::plugin::scan_plugins;
+use cogx_core::storage::StorageService;
+use cogx_core::workspace::COGX_DIR_NAME;
+
+/// 一个已打开工作区的运行时状态：收藏清单、扫描目录与各项服务。
+pub struct WorkspaceRuntime {
+    /// 全局登记表里的工作区记录。
+    pub record: WorkspaceRecord,
+    /// 工作区根目录。
+    pub root: PathBuf,
+    /// `.cogx/plugins/` 扫描根。
+    pub plugins_root: PathBuf,
+    /// `plugins.json` 内存镜像。
+    pub store: Mutex<PluginStore>,
+    /// 本地扫描结果，按插件标识索引。
+    pub scanned: RwLock<HashMap<PluginId, ScannedPlugin>>,
+    /// 该工作区的存储服务。
+    pub storage: StorageService,
+    /// 该工作区的回收站服务。
+    pub trash: TrashService,
+    /// 导入互斥锁：同一工作区的批量导入串行执行，避免插件名追号竞争。
+    pub import_lock: Mutex<()>,
+}
+
+impl WorkspaceRuntime {
+    /// 加载工作区运行时：读取收藏清单、扫描插件并初始化存储占用计数。
+    pub fn load(record: WorkspaceRecord) -> anyhow::Result<Arc<Self>> {
+        let root = PathBuf::from(&record.path);
+        let cogx_dir = root.join(COGX_DIR_NAME);
+        let plugins_root = cogx_dir.join("plugins");
+        let store_path = cogx_dir.join("plugins.json");
+        let runtime = Arc::new(Self {
+            record,
+            root: root.clone(),
+            plugins_root,
+            store: Mutex::new(PluginStore::load(store_path)),
+            scanned: RwLock::new(HashMap::new()),
+            storage: StorageService::new(cogx_dir.join("storage")),
+            trash: TrashService::load(&root),
+            import_lock: Mutex::new(()),
+        });
+        runtime.rescan()?;
+        for plugin_id in runtime.scanned_plugin_ids() {
+            runtime.storage.initialize_usage(&plugin_id)?;
+        }
+        Ok(runtime)
+    }
+
+    /// 重新扫描本地插件目录；目录变动（手写新插件）在下一次调用时可见。
+    pub fn rescan(&self) -> anyhow::Result<()> {
+        let plugins = scan_plugins(&self.plugins_root)?;
+        let mut next: HashMap<PluginId, ScannedPlugin> = HashMap::new();
+        for plugin in plugins {
+            let plugin_id = PluginId::from_parts(&SourceId::local(), &plugin.plugin_name);
+            next.insert(plugin_id, plugin);
+        }
+        let mut scanned = match self.scanned.write() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        *scanned = next;
+        Ok(())
+    }
+
+    /// 取指定插件标识对应的扫描结果快照。
+    pub fn scanned_plugin(&self, plugin_id: &PluginId) -> Option<ScannedPlugin> {
+        let scanned = match self.scanned.read() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        scanned.get(plugin_id).cloned()
+    }
+
+    // 列出当前扫描到的全部插件标识。
+    pub fn scanned_plugin_ids(&self) -> Vec<PluginId> {
+        let scanned = match self.scanned.read() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        scanned.keys().cloned().collect()
+    }
+
+    // 复制一份扫描结果，供组装列表时脱离读锁使用。
+    pub fn scanned_snapshot(&self) -> HashMap<PluginId, ScannedPlugin> {
+        let scanned = match self.scanned.read() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        scanned.clone()
+    }
+
+    // 复制一份收藏条目，避免在实例表加锁期间持有清单锁。
+    pub fn entries_snapshot(&self) -> Vec<PluginEntry> {
+        let store = match self.store.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        store.entries().to_vec()
+    }
+}
