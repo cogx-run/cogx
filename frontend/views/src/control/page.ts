@@ -1,4 +1,4 @@
-// 控制中心页面：左侧菜单切换工作区 / 全局管理，右侧内容通过 display:none 切换并从上到下平铺功能。
+// 控制中心页面：左侧菜单切换工作区 / CogX 工坊 / 全局管理，右侧内容用 display:none 切换并纵向平铺。
 
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -6,10 +6,11 @@ import type { HostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
 import { createGlobalPanel } from "@src/control/global-panel";
 import { createWorkspacePanel } from "@src/control/workspace-panel";
+import { createWorkshopPanel } from "@src/control/workshop-panel";
 import { clearElement, createElement } from "@src/ui/dom";
 import { installDevtoolsButton } from "@src/ui/devtools";
 
-type ControlSection = "workspace" | "global";
+type ControlSection = "workspace" | "workshop" | "global";
 
 interface ControlState {
   workspaces: WorkspaceView[];
@@ -19,10 +20,6 @@ interface ControlState {
 }
 
 const CARD_CLASS = "flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm";
-const INPUT_CLASS =
-  "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none";
-const PRIMARY_BUTTON_CLASS =
-  "rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500";
 const SECONDARY_BUTTON_CLASS =
   "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700";
 
@@ -52,20 +49,27 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
     "w-full rounded px-3 py-2 text-left text-xs",
     "工作区",
   );
+  const workshopNavButton = createElement(
+    "button",
+    "w-full rounded px-3 py-2 text-left text-xs",
+    "CogX 工坊",
+  );
   const globalNavButton = createElement(
     "button",
     "w-full rounded px-3 py-2 text-left text-xs",
     "全局管理",
   );
   workspaceNavButton.type = "button";
+  workshopNavButton.type = "button";
   globalNavButton.type = "button";
   sidebar.appendChild(workspaceNavButton);
+  sidebar.appendChild(workshopNavButton);
   sidebar.appendChild(globalNavButton);
   sidebar.appendChild(
     createElement(
       "p",
       "mt-auto px-2 text-[10px] leading-relaxed text-slate-400",
-      "工作区：工作区列表、插件、数据、残留。全局管理：启动偏好、挂载源、日志、缓存。",
+      "工作区选项来自全局管理里的登记；挂载源在 CogX 工坊登记；其余工坊能力实现中。",
     ),
   );
 
@@ -75,63 +79,61 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
   main.appendChild(pageNotice);
 
   const workspacePage = createElement("div", "flex flex-col gap-5");
+  const workshopPage = createElement("div", "hidden flex-col gap-5");
   const globalPage = createElement("div", "hidden flex-col gap-5");
 
-  // 工作区列表与登记表单（工作区页顶部）
-  const workspaceCard = createElement("div", CARD_CLASS);
-  workspaceCard.appendChild(createElement("h2", "text-sm font-semibold text-slate-900", "工作区"));
-  const workspaceList = createElement("div", "flex flex-col gap-2");
-  workspaceCard.appendChild(workspaceList);
-
-  const form = createElement(
-    "form",
-    "mt-1 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3",
+  // 工作区页顶部：仅从已登记工作区中选择，不在此处登记
+  const selectorCard = createElement("div", CARD_CLASS);
+  selectorCard.appendChild(
+    createElement("h2", "text-sm font-semibold text-slate-900", "选择工作区"),
   );
-  const pathInput = createElement("input", `${INPUT_CLASS} min-w-64 flex-1`);
-  pathInput.placeholder = "工作区目录绝对路径";
-  const nameInput = createElement("input", `${INPUT_CLASS} w-40`);
-  nameInput.placeholder = "名称（可选）";
-  const startupLabel = createElement("label", "flex items-center gap-1.5 text-xs text-slate-600");
-  const startupCheckbox = createElement("input");
-  startupCheckbox.type = "checkbox";
-  startupLabel.appendChild(startupCheckbox);
-  startupLabel.appendChild(document.createTextNode("随 CogX 启动打开"));
-  const registerButton = createElement("button", PRIMARY_BUTTON_CLASS, "登记并打开");
-  registerButton.type = "submit";
-  form.appendChild(pathInput);
-  form.appendChild(nameInput);
-  form.appendChild(startupLabel);
-  form.appendChild(registerButton);
-  workspaceCard.appendChild(form);
-  workspacePage.appendChild(workspaceCard);
+  const selectorHint = createElement(
+    "p",
+    "text-xs text-slate-500",
+    "工作区登记与开关在左侧“全局管理 → 工作区管理”中完成。",
+  );
+  selectorCard.appendChild(selectorHint);
+  const workspaceList = createElement("div", "flex flex-col gap-2");
+  selectorCard.appendChild(workspaceList);
+  workspacePage.appendChild(selectorCard);
 
-  let workspacePanel: ReturnType<typeof createWorkspacePanel> | null = null;
-  let globalPanel: ReturnType<typeof createGlobalPanel> | null = null;
+  let panel: ReturnType<typeof createWorkspacePanel> | null = null;
+  let workshop: ReturnType<typeof createWorkshopPanel> | null = null;
+  let global: ReturnType<typeof createGlobalPanel> | null = null;
 
-  globalPanel = createGlobalPanel(client, {
-    getWorkspaces: () => state.workspaces,
-    onImported: () => {
+  const workshopPanel = createWorkshopPanel(client, {
+    onDataChanged: () => {
       void refreshWorkspaces(state.selectedId);
+    },
+  });
+  const globalPanel = createGlobalPanel(client, {
+    getWorkspaces: () => state.workspaces,
+    onWorkspacesChanged: async () => {
+      await refreshWorkspaces(state.selectedId);
     },
     onOpenWorkspace: (workspaceId: string) => {
       state.selectedId = workspaceId;
       state.section = "workspace";
       applySectionStyles();
       renderWorkspaces();
-      void panel.refresh();
+      void panel?.refresh();
     },
   });
-  workspacePanel = createWorkspacePanel(client, {
+  const workspacePanel = createWorkspacePanel(client, {
     getWorkspace: () => selectedWorkspace(),
     onWorkspacesChanged: async () => {
       await refreshWorkspaces(state.selectedId);
     },
   });
-  const panel = workspacePanel;
-  const global = globalPanel;
-  workspacePage.appendChild(panel.element);
-  globalPage.appendChild(global.element);
+  panel = workspacePanel;
+  workshop = workshopPanel;
+  global = globalPanel;
+
+  workspacePage.appendChild(workspacePanel.element);
+  workshopPage.appendChild(workshopPanel.element);
+  globalPage.appendChild(globalPanel.element);
   main.appendChild(workspacePage);
+  main.appendChild(workshopPage);
   main.appendChild(globalPage);
   root.appendChild(sidebar);
   root.appendChild(main);
@@ -168,9 +170,11 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
     const idleClass =
       "w-full rounded px-3 py-2 text-left text-xs text-slate-600 hover:bg-slate-100";
     workspaceNavButton.className = state.section === "workspace" ? activeClass : idleClass;
+    workshopNavButton.className = state.section === "workshop" ? activeClass : idleClass;
     globalNavButton.className = state.section === "global" ? activeClass : idleClass;
     // 用 display:none 切换页面内容，未激活页不参与布局。
     workspacePage.className = state.section === "workspace" ? "flex flex-col gap-5" : "hidden";
+    workshopPage.className = state.section === "workshop" ? "flex flex-col gap-5" : "hidden";
     globalPage.className = state.section === "global" ? "flex flex-col gap-5" : "hidden";
   }
 
@@ -186,11 +190,17 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
   function renderWorkspaces(): void {
     clearElement(workspaceList);
     if (state.workspaces.length === 0) {
+      selectorHint.textContent = "还没有登记工作区，请先到左侧“全局管理 → 工作区管理”登记。";
       workspaceList.appendChild(
-        createElement("p", "text-xs text-slate-400", "还没有登记的工作区，可在下方登记本地目录。"),
+        createElement(
+          "p",
+          "text-xs text-slate-400",
+          "尚未登记工作区，工作区插件、数据与残留选项暂不可用。",
+        ),
       );
       return;
     }
+    selectorHint.textContent = "工作区登记与开关在左侧“全局管理 → 工作区管理”中完成。";
     for (const workspace of state.workspaces) {
       const card = createElement(
         "div",
@@ -201,7 +211,7 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
       card.addEventListener("click", () => {
         state.selectedId = workspace.workspace_id;
         renderWorkspaces();
-        void panel.refresh();
+        void panel?.refresh();
       });
       const row = createElement("div", "flex flex-wrap items-center justify-between gap-2");
       const info = createElement("div", "flex min-w-0 flex-col gap-0.5");
@@ -227,14 +237,13 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
         ),
       );
       row.appendChild(info);
-      const controls = createElement("div", "flex flex-wrap items-center gap-2");
-      const openButton = createElement(
+      const toggleOpenButton = createElement(
         "button",
         SECONDARY_BUTTON_CLASS,
         workspace.open ? "关闭工作区" : "打开工作区",
       );
-      openButton.type = "button";
-      openButton.addEventListener("click", (event) => {
+      toggleOpenButton.type = "button";
+      toggleOpenButton.addEventListener("click", (event) => {
         event.stopPropagation();
         void runAction(async () => {
           if (workspace.open) {
@@ -245,28 +254,7 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
           await refreshWorkspaces(workspace.workspace_id);
         });
       });
-      controls.appendChild(openButton);
-      const startupToggleLabel = createElement(
-        "label",
-        "flex items-center gap-1 text-[11px] text-slate-600",
-      );
-      const startupToggle = createElement("input");
-      startupToggle.type = "checkbox";
-      startupToggle.checked = workspace.open_on_startup;
-      startupToggle.addEventListener("click", (event) => {
-        event.stopPropagation();
-      });
-      startupToggle.addEventListener("change", () => {
-        const next = startupToggle.checked;
-        void runAction(async () => {
-          await api.setWorkspaceOpenOnStartup(workspace.workspace_id, next);
-          await refreshWorkspaces(state.selectedId);
-        });
-      });
-      startupToggleLabel.appendChild(startupToggle);
-      startupToggleLabel.appendChild(document.createTextNode("随 CogX 启动"));
-      controls.appendChild(startupToggleLabel);
-      row.appendChild(controls);
+      row.appendChild(toggleOpenButton);
       card.appendChild(row);
       workspaceList.appendChild(card);
     }
@@ -291,48 +279,32 @@ export function mountControlPage(client: HostClient, root: HTMLElement): void {
     }
     renderWorkspaces();
     if (state.section === "workspace") {
-      await panel.refresh();
+      await panel?.refresh();
+    } else if (state.section === "workshop") {
+      await workshop?.refresh();
     } else {
-      await global.refresh();
+      await global?.refresh();
     }
   }
 
   workspaceNavButton.addEventListener("click", () => {
     state.section = "workspace";
     applySectionStyles();
-    void panel.refresh();
+    void panel?.refresh();
+  });
+  workshopNavButton.addEventListener("click", () => {
+    state.section = "workshop";
+    applySectionStyles();
+    void workshop?.refresh();
   });
   globalNavButton.addEventListener("click", () => {
     state.section = "global";
     applySectionStyles();
-    void global.refresh();
-  });
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const path = pathInput.value.trim();
-    if (path.length === 0) {
-      setNotice("请填写工作区目录路径");
-      return;
-    }
-    const name = nameInput.value.trim();
-    const openOnStartup = startupCheckbox.checked;
-    void runAction(async () => {
-      const workspace = await api.registerWorkspace(
-        path,
-        name.length > 0 ? name : undefined,
-        openOnStartup,
-      );
-      await api.openWorkspace(workspace.workspace_id);
-      pathInput.value = "";
-      nameInput.value = "";
-      startupCheckbox.checked = false;
-      await refreshWorkspaces(workspace.workspace_id);
-    });
+    void global?.refresh();
   });
 
   api.onPush((event: string, data: JsonValue) => {
-    if (panel.handlePush(event, data)) {
+    if (panel !== null && panel.handlePush(event, data)) {
       return;
     }
     if (event === "workspaces-changed") {

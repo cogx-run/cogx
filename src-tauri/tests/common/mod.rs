@@ -212,6 +212,7 @@ impl TempEnv {
             heartbeat_interval_ms: self.heartbeat_interval_ms,
             heartbeat_timeout_ms: self.heartbeat_timeout_ms,
             window_requests: None,
+            app_handle: None,
         }
     }
 

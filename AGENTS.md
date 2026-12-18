@@ -106,9 +106,14 @@ bun run typecheck
 
 # 改动契约类型后执行：
 bun run typegen
-
-# 代码格式化(在交付前最后执行)
-bun run fix
 ```
 
 契约类型的唯一真相在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `views` 与 `cogx-api` 共用，禁止手改。
+
+## 代码格式化
+
+在交付前最后执行
+
+```bash
+bun run fix
+```

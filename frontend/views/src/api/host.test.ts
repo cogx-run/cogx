@@ -422,6 +422,9 @@ describe("createHostApi", () => {
       if (method === "confirm.respond") {
         return { resolved: true };
       }
+      if (method === "dialog.pick_directory") {
+        return { path: "/tmp/selected" };
+      }
       return {};
     });
     const api = createHostApi(transport);
@@ -468,6 +471,7 @@ describe("createHostApi", () => {
     await api.notifyDismiss("n-2");
     expect(await api.confirmRespond("n-3", true)).toBe(true);
     await api.openDevtools("control");
+    expect(await api.pickDirectory("选择目录")).toBe("/tmp/selected");
 
     expect(calls).toEqual([
       {
@@ -524,6 +528,7 @@ describe("createHostApi", () => {
       { method: "notify.dismiss", params: { notification_id: "n-2" } },
       { method: "confirm.respond", params: { request_id: "n-3", confirmed: true } },
       { method: "internal.open_devtools", params: { window_label: "control" } },
+      { method: "dialog.pick_directory", params: { title: "选择目录" } },
     ]);
   });
 });

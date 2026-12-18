@@ -1,10 +1,9 @@
-// 控制中心全局管理页：启动偏好、挂载源、全局日志、缓存管理全部从上到下依次排开。
+// 控制中心全局管理页：工作区管理、启动偏好、全局日志、缓存管理从上到下依次排开。
 
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportSessionView } from "@shared/types/ImportSessionView";
 import type { LogEntryView } from "@shared/types/LogEntryView";
-import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { StartupMode } from "@shared/types/StartupMode";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { HostClient } from "@src/api/client";
@@ -15,7 +14,7 @@ import { basename, formatBytes, formatTime } from "@src/ui/format";
 
 export interface GlobalPanelHooks {
   getWorkspaces(): WorkspaceView[];
-  onImported(): void;
+  onWorkspacesChanged(): Promise<void>;
   onOpenWorkspace(workspaceId: string): void;
 }
 
@@ -28,6 +27,8 @@ const LOG_PAGE_SIZE = 200;
 
 const INPUT_CLASS =
   "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none";
+const READONLY_INPUT_CLASS =
+  "rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-700 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none";
 const CARD_CLASS = "flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm";
 const PRIMARY_BUTTON_CLASS =
   "rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400";
@@ -108,9 +109,54 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   let showFullPath = false;
   let cacheReport: CacheReportView | null = null;
   let reimportWorkspaceId = "";
-  let mountSources: MountSourceView[] = [];
+  let workspaceNotice: string | null = null;
 
   const root = createElement("section", "flex flex-col gap-5");
+
+  // ===== 工作区管理 =====
+  const workspacesCard = createElement("div", CARD_CLASS);
+  workspacesCard.appendChild(
+    createElement("h2", "text-sm font-semibold text-slate-900", "工作区管理"),
+  );
+  workspacesCard.appendChild(
+    createElement(
+      "p",
+      "text-xs text-slate-500",
+      "所有工作区都在这里登记与开关；登记后才会出现在“工作区”页的选项中。",
+    ),
+  );
+  const workspaceList = createElement("div", "flex flex-col gap-2");
+  workspacesCard.appendChild(workspaceList);
+  const workspaceForm = createElement(
+    "div",
+    "flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3",
+  );
+  const workspacePathInput = createElement("input", `${READONLY_INPUT_CLASS} min-w-64 flex-1`);
+  workspacePathInput.readOnly = true;
+  workspacePathInput.placeholder = "点击“选择目录”选择本地文件夹";
+  const chooseWorkspaceButton = createElement("button", SECONDARY_BUTTON_CLASS, "选择目录");
+  chooseWorkspaceButton.type = "button";
+  const workspaceNameInput = createElement("input", `${INPUT_CLASS} w-40`);
+  workspaceNameInput.placeholder = "名称（可选）";
+  const workspaceStartupLabel = createElement(
+    "label",
+    "flex items-center gap-1.5 text-xs text-slate-600",
+  );
+  const workspaceStartupCheckbox = createElement("input");
+  workspaceStartupCheckbox.type = "checkbox";
+  workspaceStartupLabel.appendChild(workspaceStartupCheckbox);
+  workspaceStartupLabel.appendChild(document.createTextNode("随 CogX 启动打开"));
+  const registerWorkspaceButton = createElement("button", PRIMARY_BUTTON_CLASS, "登记并打开");
+  registerWorkspaceButton.type = "button";
+  workspaceForm.appendChild(workspacePathInput);
+  workspaceForm.appendChild(chooseWorkspaceButton);
+  workspaceForm.appendChild(workspaceNameInput);
+  workspaceForm.appendChild(workspaceStartupLabel);
+  workspaceForm.appendChild(registerWorkspaceButton);
+  workspacesCard.appendChild(workspaceForm);
+  const workspaceNoticeBox = createElement("p", "text-xs text-amber-600");
+  workspacesCard.appendChild(workspaceNoticeBox);
+  root.appendChild(workspacesCard);
 
   // ===== 启动偏好 =====
   const startupCard = createElement("div", CARD_CLASS);
@@ -170,30 +216,6 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   const startupNotice = createElement("p", "text-xs text-sky-600");
   startupCard.appendChild(startupNotice);
   root.appendChild(startupCard);
-
-  // ===== 挂载源 =====
-  const sourcesCard = createElement("div", CARD_CLASS);
-  sourcesCard.appendChild(createElement("h2", "text-sm font-semibold text-slate-900", "挂载源"));
-  sourcesCard.appendChild(
-    createElement(
-      "p",
-      "text-xs text-slate-500",
-      "登记本地目录为挂载源：代码留在原地不复制，不合规目录直接忽略，CogX 不会写入挂载目录。",
-    ),
-  );
-  const sourceForm = createElement("div", "flex flex-wrap items-center gap-2");
-  const sourcePathInput = createElement("input", `${INPUT_CLASS} min-w-64 flex-1`);
-  sourcePathInput.placeholder = "本地目录绝对路径";
-  const registerSourceButton = createElement("button", PRIMARY_BUTTON_CLASS, "登记挂载源");
-  registerSourceButton.type = "button";
-  sourceForm.appendChild(sourcePathInput);
-  sourceForm.appendChild(registerSourceButton);
-  sourcesCard.appendChild(sourceForm);
-  const sourceNoticeBox = createElement("p", "text-xs text-amber-600");
-  sourcesCard.appendChild(sourceNoticeBox);
-  const sourcesList = createElement("div", "flex flex-col gap-2");
-  sourcesCard.appendChild(sourcesList);
-  root.appendChild(sourcesCard);
 
   // ===== 全局日志 =====
   const logsCard = createElement("div", CARD_CLASS);
@@ -316,8 +338,9 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   cacheCard.appendChild(cacheList);
   root.appendChild(cacheCard);
 
-  function setSourceNotice(message: string | null): void {
-    sourceNoticeBox.textContent = message ?? "";
+  function setWorkspaceNotice(message: string | null): void {
+    workspaceNotice = message;
+    workspaceNoticeBox.textContent = workspaceNotice ?? "";
   }
 
   function setLogNotice(message: string | null): void {
@@ -332,6 +355,134 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     restoreRadio.checked = settings.startup_mode === "restore_last_workspace";
     controlRadio.checked = settings.startup_mode === "open_control_center";
     batchCheckbox.checked = settings.batch_startup_enabled;
+  }
+
+  function renderWorkspaceManager(): void {
+    clearElement(workspaceList);
+    const workspaces = hooks.getWorkspaces();
+    if (workspaces.length === 0) {
+      workspaceList.appendChild(
+        createElement("p", "text-xs text-slate-400", "还没有登记的工作区，请在下方选择目录登记。"),
+      );
+      return;
+    }
+    for (const workspace of workspaces) {
+      const card = createElement(
+        "div",
+        "flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50/70 p-3",
+      );
+      const info = createElement("div", "flex min-w-0 flex-col gap-0.5");
+      const nameRow = createElement("div", "flex items-center gap-2");
+      nameRow.appendChild(
+        createElement("span", "truncate text-xs font-medium text-slate-900", workspace.name),
+      );
+      nameRow.appendChild(
+        createElement(
+          "span",
+          workspace.open
+            ? "rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700"
+            : "rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600",
+          workspace.open ? "已打开" : "未打开",
+        ),
+      );
+      info.appendChild(nameRow);
+      info.appendChild(
+        createElement(
+          "p",
+          "truncate text-[11px] text-slate-500",
+          `${workspace.workspace_id} · ${workspace.path}`,
+        ),
+      );
+      card.appendChild(info);
+      const controls = createElement("div", "flex flex-wrap items-center gap-2");
+      const openButton = createElement(
+        "button",
+        SECONDARY_BUTTON_CLASS,
+        workspace.open ? "关闭工作区" : "打开工作区",
+      );
+      openButton.type = "button";
+      openButton.addEventListener("click", () => {
+        void (async () => {
+          try {
+            if (workspace.open) {
+              await api.closeWorkspace(workspace.workspace_id);
+            } else {
+              await api.openWorkspace(workspace.workspace_id);
+            }
+            await hooks.onWorkspacesChanged();
+            setWorkspaceNotice(`${workspace.name} 已${workspace.open ? "关闭" : "打开"}`);
+          } catch (error) {
+            setWorkspaceNotice(errorMessage(error));
+          }
+        })();
+      });
+      controls.appendChild(openButton);
+      const startupToggleLabel = createElement(
+        "label",
+        "flex items-center gap-1 text-[11px] text-slate-600",
+      );
+      const startupToggle = createElement("input");
+      startupToggle.type = "checkbox";
+      startupToggle.checked = workspace.open_on_startup;
+      startupToggle.addEventListener("change", () => {
+        const next = startupToggle.checked;
+        void (async () => {
+          try {
+            await api.setWorkspaceOpenOnStartup(workspace.workspace_id, next);
+            await hooks.onWorkspacesChanged();
+            setWorkspaceNotice(`${workspace.name} 随启动已${next ? "开启" : "关闭"}`);
+          } catch (error) {
+            setWorkspaceNotice(errorMessage(error));
+          }
+        })();
+      });
+      startupToggleLabel.appendChild(startupToggle);
+      startupToggleLabel.appendChild(document.createTextNode("随 CogX 启动"));
+      controls.appendChild(startupToggleLabel);
+      card.appendChild(controls);
+      workspaceList.appendChild(card);
+    }
+  }
+
+  async function pickWorkspaceDirectory(): Promise<void> {
+    chooseWorkspaceButton.disabled = true;
+    chooseWorkspaceButton.textContent = "等待选择…";
+    try {
+      const path = await api.pickDirectory("选择工作区目录");
+      if (path !== null && path.length > 0) {
+        workspacePathInput.value = path;
+        setWorkspaceNotice(null);
+      }
+    } catch (error) {
+      setWorkspaceNotice(errorMessage(error));
+    } finally {
+      chooseWorkspaceButton.disabled = false;
+      chooseWorkspaceButton.textContent = "选择目录";
+    }
+  }
+
+  async function registerWorkspace(): Promise<void> {
+    const path = workspacePathInput.value.trim();
+    if (path.length === 0) {
+      setWorkspaceNotice("请先点击“选择目录”选择工作区文件夹");
+      return;
+    }
+    const name = workspaceNameInput.value.trim();
+    try {
+      const workspace = await api.registerWorkspace(
+        path,
+        name.length > 0 ? name : undefined,
+        workspaceStartupCheckbox.checked,
+      );
+      await api.openWorkspace(workspace.workspace_id);
+      workspacePathInput.value = "";
+      workspaceNameInput.value = "";
+      workspaceStartupCheckbox.checked = false;
+      await hooks.onWorkspacesChanged();
+      setWorkspaceNotice(`已登记并打开工作区：${workspace.name}（${workspace.workspace_id}）`);
+    } catch (error) {
+      setWorkspaceNotice(errorMessage(error));
+    }
   }
 
   async function saveSettings(): Promise<void> {
@@ -713,7 +864,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
 
   async function reimportSession(session: ImportSessionView): Promise<void> {
     if (reimportWorkspaceId.length === 0) {
-      setCacheNotice("请先在“工作区”板块打开一个目标工作区，再二次导入");
+      setCacheNotice("请先登记并打开一个目标工作区，再二次导入");
       return;
     }
     setCacheNotice(null);
@@ -730,7 +881,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
         names.push(plugin.plugin_name);
       }
       setCacheNotice(`已导入到 ${reimportWorkspaceId}：${names.join("、")}`);
-      hooks.onImported();
+      hooks.onWorkspacesChanged();
       await loadCache();
     } catch (error) {
       setCacheNotice(errorMessage(error));
@@ -773,128 +924,6 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     }
   }
 
-  async function loadMountSources(): Promise<void> {
-    try {
-      mountSources = await api.listMountSources();
-      setSourceNotice(null);
-    } catch (error) {
-      setSourceNotice(errorMessage(error));
-    }
-    renderMountSources();
-  }
-
-  function renderMountSources(): void {
-    clearElement(sourcesList);
-    if (mountSources.length === 0) {
-      sourcesList.appendChild(createElement("p", "text-xs text-slate-400", "还没有登记的挂载源"));
-      return;
-    }
-    for (const source of mountSources) {
-      const card = createElement(
-        "div",
-        "flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3",
-      );
-      const top = createElement("div", "flex flex-wrap items-center justify-between gap-2");
-      const titleBox = createElement("div", "flex min-w-0 flex-col gap-0.5");
-      titleBox.appendChild(
-        createElement("span", "truncate text-xs font-medium text-slate-800", source.source_id),
-      );
-      titleBox.appendChild(
-        createElement("span", "break-all text-[10px] text-slate-500", source.path),
-      );
-      top.appendChild(titleBox);
-      top.appendChild(
-        createElement(
-          "span",
-          source.available
-            ? "rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700"
-            : "rounded bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700",
-          source.available ? "目录可用" : "目录不可用",
-        ),
-      );
-      card.appendChild(top);
-      card.appendChild(
-        createElement(
-          "p",
-          "text-[10px] text-slate-500",
-          `${source.plugins.length} 个插件 · 更新 ${formatTime(source.updated_at)}`,
-        ),
-      );
-      if (source.plugins.length > 0) {
-        const pluginBox = createElement("div", "flex flex-col gap-0.5");
-        for (const plugin of source.plugins) {
-          pluginBox.appendChild(
-            createElement(
-              "span",
-              "text-[11px] text-slate-700",
-              `${plugin.plugin_name} · ${plugin.title} · v${plugin.version}`,
-            ),
-          );
-        }
-        card.appendChild(pluginBox);
-      }
-      const actions = createElement("div", "flex flex-wrap items-center gap-1.5");
-      const rescanButton = createElement("button", SECONDARY_BUTTON_CLASS, "重新扫描");
-      rescanButton.type = "button";
-      rescanButton.addEventListener("click", () => {
-        void (async () => {
-          try {
-            const updated = await api.rescanMountSource(source.source_id);
-            await loadMountSources();
-            setSourceNotice(`已重新扫描 ${source.source_id}：${updated.plugins.length} 个插件`);
-            hooks.onImported();
-          } catch (error) {
-            setSourceNotice(errorMessage(error));
-          }
-        })();
-      });
-      const removeButton = createElement("button", DANGER_BUTTON_CLASS, "移除挂载源");
-      removeButton.type = "button";
-      removeButton.addEventListener("click", () => {
-        if (
-          !window.confirm(
-            `确定移除挂载源“${source.path}”吗？只移除登记，不删除本地目录与工作区数据。`,
-          )
-        ) {
-          return;
-        }
-        void (async () => {
-          try {
-            await api.removeMountSource(source.source_id);
-            await loadMountSources();
-            setSourceNotice(`已移除挂载源 ${source.source_id}`);
-            hooks.onImported();
-          } catch (error) {
-            setSourceNotice(errorMessage(error));
-          }
-        })();
-      });
-      actions.appendChild(rescanButton);
-      actions.appendChild(removeButton);
-      card.appendChild(actions);
-      sourcesList.appendChild(card);
-    }
-  }
-
-  async function registerMountSource(): Promise<void> {
-    const path = sourcePathInput.value.trim();
-    if (path.length === 0) {
-      setSourceNotice("请填写本地目录绝对路径");
-      return;
-    }
-    try {
-      const source = await api.registerMountSource(path);
-      sourcePathInput.value = "";
-      await loadMountSources();
-      setSourceNotice(
-        `已登记挂载源：${source.source_id}（扫描到 ${source.plugins.length} 个插件）`,
-      );
-      hooks.onImported();
-    } catch (error) {
-      setSourceNotice(errorMessage(error));
-    }
-  }
-
   restoreRadio.addEventListener("change", () => {
     void saveSettings();
   });
@@ -904,14 +933,11 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   batchCheckbox.addEventListener("change", () => {
     void saveSettings();
   });
-  registerSourceButton.addEventListener("click", () => {
-    void registerMountSource();
+  chooseWorkspaceButton.addEventListener("click", () => {
+    void pickWorkspaceDirectory();
   });
-  sourcePathInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void registerMountSource();
-    }
+  registerWorkspaceButton.addEventListener("click", () => {
+    void registerWorkspace();
   });
   queryButton.addEventListener("click", () => {
     void loadLogs(true);
@@ -946,6 +972,7 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
   });
 
   async function refresh(): Promise<void> {
+    renderWorkspaceManager();
     refreshWorkspaceOptions();
     try {
       settings = await api.getSettings();
@@ -953,15 +980,15 @@ export function createGlobalPanel(client: HostClient, hooks: GlobalPanelHooks): 
     } catch (error) {
       startupNotice.textContent = errorMessage(error);
     }
-    await Promise.all([loadMountSources(), loadLogs(true), loadCache()]);
+    await Promise.all([loadLogs(true), loadCache()]);
   }
 
   applySettingsToControls();
+  renderWorkspaceManager();
   refreshWorkspaceOptions();
   renderLogChrome();
   renderLogs();
   renderCache();
-  renderMountSources();
 
   return { element: root, refresh };
 }

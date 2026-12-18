@@ -64,6 +64,7 @@ pub(crate) async fn dispatch_host(
         "notify.dismiss" => notify::handle_notify_dismiss(state, params),
         "confirm.respond" => notify::handle_confirm_respond(state, params),
         "internal.open_devtools" => window::handle_internal_open_devtools(state, params),
+        "dialog.pick_directory" => window::handle_dialog_pick_directory(state, params).await,
         "plugin.list" => plugin::handle_plugin_list(state, params),
         "plugin.set_favorite" => plugin::handle_plugin_set_favorite(state, params),
         "plugin.set_enabled" => plugin::handle_plugin_set_enabled(state, params),

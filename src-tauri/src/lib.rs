@@ -39,6 +39,7 @@ pub fn run() {
             println!("[cogx] second instance forwarded arguments: {args:?} (cwd: {cwd})");
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // 单实例检查通过后才启动运行时与本地服务；服务起不来直接停，不降级。
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -129,6 +130,7 @@ fn server_config(
         heartbeat_interval_ms: 10_000,
         heartbeat_timeout_ms: 30_000,
         window_requests,
+        app_handle: Some(app.clone()),
     })
 }
 

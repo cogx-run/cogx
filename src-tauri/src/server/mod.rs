@@ -83,6 +83,8 @@ pub struct ServerConfig {
     pub heartbeat_timeout_ms: u64,
     /// 宿主窗口操作请求出口；测试或无窗口环境下为空。
     pub window_requests: Option<UnboundedSender<WindowRequest>>,
+    /// Tauri 应用句柄；用于调用系统原生目录选择等宿主能力，测试环境为空。
+    pub app_handle: Option<tauri::AppHandle>,
 }
 
 /// 正在运行的服务句柄；丢弃句柄不会中止后台服务任务。
@@ -154,6 +156,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         workspaces: RwLock::new(HashMap::new()),
         host_connections: Mutex::new(HashSet::new()),
         window_requests: Mutex::new(config.window_requests),
+        app_handle: config.app_handle,
         ready_timeout_secs: config.ready_timeout_secs,
         host_root: config.host_root.clone(),
         inject_script,
@@ -404,6 +407,7 @@ mod tests {
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
             window_requests: None,
+            app_handle: None,
         };
         let result = start(config).await;
         match result {
@@ -448,6 +452,7 @@ mod tests {
             heartbeat_interval_ms: 0,
             heartbeat_timeout_ms: 0,
             window_requests: None,
+            app_handle: None,
         };
         let handle = start(config).await?;
         assert!(handle.port > 0);

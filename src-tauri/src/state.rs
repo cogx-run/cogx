@@ -132,6 +132,8 @@ pub struct ServerState {
     pub(crate) next_notification_id: AtomicU64,
     /// 全局挂载源登记表。
     pub(crate) mount_sources: Arc<MountSourceRegistry>,
+    /// Tauri 应用句柄；测试或无窗口环境为空。
+    pub(crate) app_handle: Option<tauri::AppHandle>,
 }
 
 impl ServerState {
@@ -576,6 +578,7 @@ mod tests {
             pending_confirms: Mutex::new(HashMap::new()),
             next_notification_id: AtomicU64::new(0),
             mount_sources,
+            app_handle: None,
         })
     }
 

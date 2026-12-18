@@ -41,6 +41,7 @@ tauri-build = { version = "2.8.1", features = [] }
 tauri = { version = "2.13.1", features = ["tray-icon", "macos-private-api", "image-png"] }
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-dialog = "2"
 
 # 骨架阶段依赖均为蓝图规划，暂未在源码中引用的依赖统一抑制 unused_dependencies。
 # 后续阶段填充实现代码后，这些警告会自然消失。

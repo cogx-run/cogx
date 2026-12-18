@@ -126,6 +126,7 @@ export interface HostApi {
   notifyDismiss(notificationId: string): Promise<void>;
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
   openDevtools(windowLabel: string): Promise<void>;
+  pickDirectory(title?: string): Promise<string | null>;
   onPush(handler: (event: string, data: JsonValue) => void): void;
 }
 
@@ -199,6 +200,10 @@ interface MountSourceResult {
 
 interface MountSourceRemoveResult {
   removed: boolean;
+}
+
+interface PickDirectoryResult {
+  path: string | null;
 }
 
 interface CacheReportResult {
@@ -625,6 +630,15 @@ export function createHostApi(transport: HostTransport): HostApi {
     await transport.request("internal.open_devtools", { window_label: windowLabel });
   }
 
+  async function pickDirectory(title?: string): Promise<string | null> {
+    const params: Record<string, JsonValue> = {};
+    if (title !== undefined && title.length > 0) {
+      params["title"] = title;
+    }
+    const result = await transport.request<PickDirectoryResult>("dialog.pick_directory", params);
+    return result.path;
+  }
+
   function onPush(handler: (event: string, data: JsonValue) => void): void {
     transport.setPushHandler((frame) => {
       handler(frame.event, frame.data);
@@ -677,6 +691,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     notifyDismiss,
     confirmRespond,
     openDevtools,
+    pickDirectory,
     onPush,
   };
 }
