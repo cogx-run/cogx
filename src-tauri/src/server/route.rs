@@ -11,6 +11,7 @@ use cogx_core::contract::HostBootstrap;
 use cogx_core::contract::PluginBootstrap;
 use cogx_core::contract::PluginBootstrapInstance;
 use cogx_core::contract::PluginMeta;
+use cogx_core::contract::PluginTransportKind;
 use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HOST_DOMAIN;
 use cogx_core::identity::Token;
@@ -292,7 +293,14 @@ async fn handle_plugin(
     let injection = if raw_fetch {
         String::new()
     } else {
-        let bootstrap = match build_plugin_bootstrap(state, &token, &instance, &asset.meta) {
+        let bootstrap = match build_plugin_bootstrap_json(
+            state.port,
+            &token,
+            &instance,
+            &asset.meta,
+            PluginTransportKind::Ws,
+            None,
+        ) {
             Ok(value) => value,
             Err(error) => {
                 let message = error.to_string();
@@ -394,14 +402,19 @@ fn replace_path(request: &mut Request<Body>, path: &str) {
     }
 }
 
-// 插件页引导数据：令牌、WS 地址、实例快照与合并后的 meta（wire 字段全部 snake_case）。
-fn build_plugin_bootstrap(
-    state: &ServerState,
+// 插件页引导数据：令牌、传输方式、WS 地址（仅 WS 形态）、实例快照与 meta（wire 字段全部 snake_case）。
+pub(crate) fn build_plugin_bootstrap_json(
+    port: u16,
     token: &Token,
     instance: &TokenIdentity,
     meta: &PluginMeta,
+    transport: PluginTransportKind,
+    weblet_body: Option<String>,
 ) -> anyhow::Result<String> {
-    let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
+    let ws_url = match transport {
+        PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws")),
+        PluginTransportKind::Ipc => None,
+    };
     let Some(workspace_id) = instance.workspace_id.clone() else {
         return Err(anyhow::anyhow!("plugin bootstrap missing workspace id"));
     };
@@ -414,6 +427,7 @@ fn build_plugin_bootstrap(
     let mode = instance.plugin_mode.unwrap_or_default();
     let bootstrap = PluginBootstrap {
         role: "plugin".to_string(),
+        transport,
         token: token.as_str().to_string(),
         ws_url,
         instance: PluginBootstrapInstance {
@@ -424,6 +438,7 @@ fn build_plugin_bootstrap(
             mode,
         },
         meta: meta.clone(),
+        weblet_body,
     };
     Ok(serde_json::to_string(&bootstrap)?)
 }

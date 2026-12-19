@@ -1,5 +1,6 @@
 pub mod continuous_clock;
 pub mod host;
+pub mod ipc;
 pub mod log;
 pub mod metrics;
 pub mod notify;
@@ -41,6 +42,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![ipc::cogx_ipc, ipc::cogx_ipc_open])
         .setup(|app| {
             // 单实例检查通过后才启动运行时与本地服务；服务起不来直接停，不降级。
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -56,6 +58,7 @@ pub fn run() {
             println!("CogX 本地服务: http://cogx.localhost:{port}/");
             // 窗口上下文同时服务窗口请求、Solo 窗口事件与托盘动作。
             app.manage(window::WindowContext::new(port, Arc::clone(&server.state)));
+            app.manage(ipc::IpcRuntime::default());
             // 是否显示控制中心由启动偏好决定；要打开的工作区主窗已由服务端排入窗口请求队列。
             if server.state.should_open_startup_control() {
                 window::ensure_control_window(app.handle(), port).map_err(|error| {
@@ -116,11 +119,12 @@ fn server_config(
     app: &tauri::AppHandle,
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
 ) -> anyhow::Result<ServerConfig> {
-    let (host_root, inject_script_path) = resolve_host_assets(app)?;
+    let (host_root, inject_script_path, ipc_inject_script_path) = resolve_host_assets(app)?;
     let global_root = global_cogx_root();
     Ok(ServerConfig {
         host_root,
         inject_script_path,
+        ipc_inject_script_path,
         log_root: global_root.join("logs"),
         workspace_registry_path: global_root.join("workspaces.json"),
         import_cache_root: global_root.join("cache").join("import"),
@@ -136,7 +140,7 @@ fn server_config(
 }
 
 // 解析宿主资源目录与注入脚本：开发环境用仓库构建产物，安装包用打包资源。
-fn resolve_host_assets(app: &tauri::AppHandle) -> anyhow::Result<(PathBuf, PathBuf)> {
+fn resolve_host_assets(app: &tauri::AppHandle) -> anyhow::Result<(PathBuf, PathBuf, PathBuf)> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let dev_host = manifest_dir
         .join("..")
@@ -149,8 +153,14 @@ fn resolve_host_assets(app: &tauri::AppHandle) -> anyhow::Result<(PathBuf, PathB
         .join("cogx-api")
         .join("dist")
         .join("cogx-http.min.js");
-    if dev_inject.is_file() && dev_host.is_dir() {
-        return Ok((dev_host, dev_inject));
+    let dev_ipc_inject = manifest_dir
+        .join("..")
+        .join("frontend")
+        .join("cogx-api")
+        .join("dist")
+        .join("cogx-ipc.min.js");
+    if dev_inject.is_file() && dev_ipc_inject.is_file() && dev_host.is_dir() {
+        return Ok((dev_host, dev_inject, dev_ipc_inject));
     }
     let resource_dir = app.path().resource_dir()?;
     let resource_host = resource_dir
@@ -164,7 +174,13 @@ fn resolve_host_assets(app: &tauri::AppHandle) -> anyhow::Result<(PathBuf, PathB
         .join("cogx-api")
         .join("dist")
         .join("cogx-http.min.js");
-    Ok((resource_host, resource_inject))
+    let resource_ipc_inject = resource_dir
+        .join("_up_")
+        .join("frontend")
+        .join("cogx-api")
+        .join("dist")
+        .join("cogx-ipc.min.js");
+    Ok((resource_host, resource_inject, resource_ipc_inject))
 }
 
 // 解析全局保留区目录：优先 HOME，其次 USERPROFILE，最后退回系统临时目录。

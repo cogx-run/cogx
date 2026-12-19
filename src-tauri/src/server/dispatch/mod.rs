@@ -51,6 +51,7 @@ mod internal;
 mod notify;
 mod storage;
 mod timer;
+mod weblet;
 mod workspace;
 
 /// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
@@ -89,13 +90,28 @@ impl RequestResponse {
     }
 }
 
-/// 处理一条二进制 WS 消息：解析帧前缀与 JSON 头，原始载荷原样交给业务层。
+/// 处理一条二进制 WS 消息：解析帧并交给与传输无关的请求入口，结果写回连接发送通道。
 pub(crate) async fn process_binary_message(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
     tx: &UnboundedSender<Vec<u8>>,
     bytes: Vec<u8>,
 ) {
+    if let Some(response) = process_binary_request(state, connection_id, bytes, "ws").await {
+        let _ = tx.send(response);
+    }
+}
+
+/// 解析一条二进制帧并返回编码后的响应帧；帧非法或非请求类型返回 None。
+///
+/// `transport` 只用于日志事件前缀（`ws` / `ipc`），业务处理完全复用同一分发入口。
+pub(crate) async fn process_binary_request(
+    state: &Arc<ServerState>,
+    connection_id: PageConnectionId,
+    bytes: Vec<u8>,
+    transport: &str,
+) -> Option<Vec<u8>> {
+    let frame_event = format!("{transport}.frame");
     let layout = match parse_frame_layout(&bytes) {
         Ok(value) => value,
         Err(error) => {
@@ -104,11 +120,11 @@ pub(crate) async fn process_binary_message(
                 "warn",
                 None,
                 None,
-                "ws.frame",
+                frame_event.as_str(),
                 "INVALID_FRAME",
                 Some(message.as_str()),
             );
-            return;
+            return None;
         }
     };
     if layout.kind != FrameKind::Request {
@@ -116,22 +132,23 @@ pub(crate) async fn process_binary_message(
             "warn",
             None,
             None,
-            "ws.frame",
+            frame_event.as_str(),
             "INVALID_FRAME",
             Some("inbound frame kind must be request"),
         );
-        return;
+        return None;
     }
     let header = &bytes[layout.header_start..layout.header_end];
     let frame: RequestFrame = match serde_json::from_slice(header) {
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
+            let request_event = format!("{transport}.request");
             state.logger.log_system(
                 "error",
                 None,
                 None,
-                "ws.request",
+                request_event.as_str(),
                 "INVALID_ARGUMENT",
                 Some(message.as_str()),
             );
@@ -139,8 +156,7 @@ pub(crate) async fn process_binary_message(
                 .ok()
                 .and_then(|value| value.get("id").and_then(Value::as_u64));
             if let Some(id) = id {
-                send_response(
-                    tx,
+                return encode_response_frame(
                     ResponseFrame::host_error(
                         id,
                         HostError::new(ErrorCode::InvalidArgument, message),
@@ -148,12 +164,12 @@ pub(crate) async fn process_binary_message(
                     &[],
                 );
             }
-            return;
+            return None;
         }
     };
     let payload = &bytes[layout.payload_start..];
-    let response = handle_request(state, connection_id, frame, payload).await;
-    send_response(tx, response.frame, &response.payload);
+    let response = handle_request(state, connection_id, frame, payload, transport).await;
+    encode_response_frame(response.frame, &response.payload)
 }
 
 /// 与传输无关的请求处理入口：校验令牌、挂接连接并分派宿主/插件方法表。
@@ -165,16 +181,18 @@ pub(crate) async fn handle_request(
     connection_id: PageConnectionId,
     frame: RequestFrame,
     payload: &[u8],
+    transport: &str,
 ) -> RequestResponse {
     // 第一道与第二道门：Host 已由中间件校验，这里查令牌表识别身份。
     let identity = match state.authenticate(&frame.token) {
         Some(value) => value,
         None => {
+            let auth_event = format!("{transport}.auth");
             state.logger.log_system(
                 "warn",
                 None,
                 None,
-                "ws.auth",
+                auth_event.as_str(),
                 "PERMISSION_DENIED",
                 Some("missing or invalid token"),
             );
@@ -501,6 +519,7 @@ async fn dispatch_plugin(
             connection_id,
             params,
         )?)),
+        "internal.weblet_local_fetch" => weblet::handle_weblet_local_fetch(state, &domain, params),
         "notify" => Ok(DispatchOutput::json(handle_notify(
             state,
             &workspace_id,
@@ -534,17 +553,10 @@ fn plugin_error_from(error: anyhow::Error) -> PluginError {
     }
 }
 
-// 把响应头与原始载荷编码成二进制帧并投递到连接发送通道；连接已断开时丢弃。
-fn send_response(tx: &UnboundedSender<Vec<u8>>, frame: ResponseFrame, payload: &[u8]) {
-    let header = match serde_json::to_string(&frame) {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    let bytes = match encode_frame(FrameKind::Response, &header, payload) {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    let _ = tx.send(bytes);
+// 把响应头与原始载荷编码成二进制帧；序列化或编码失败返回 None。
+fn encode_response_frame(frame: ResponseFrame, payload: &[u8]) -> Option<Vec<u8>> {
+    let header = serde_json::to_string(&frame).ok()?;
+    encode_frame(FrameKind::Response, &header, payload).ok()
 }
 
 // ============================================================================

@@ -6,6 +6,7 @@ use super::control_url;
 use super::notification_window_label;
 use super::solo_url;
 use super::solo_window_label;
+use super::weblet_window_label;
 use super::workspace_domain;
 use super::workspace_label;
 use super::workspace_url;
@@ -38,6 +39,10 @@ fn builds_solo_window_label_and_url() -> anyhow::Result<()> {
     assert_eq!(
         solo_window_label(&workspace_id, &plugin_name),
         "solo-w-00-desk-pet"
+    );
+    assert_eq!(
+        weblet_window_label(&workspace_id, &plugin_name),
+        "weblet-w-00-desk-pet"
     );
     assert_eq!(
         solo_url(51234, "desk-pet.local.w-00"),

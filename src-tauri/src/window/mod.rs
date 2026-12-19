@@ -5,6 +5,7 @@
 mod dialog;
 mod host;
 mod solo;
+mod weblet;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ use std::sync::Mutex;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SoloMeta;
+use cogx_core::contract::WebletMeta;
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
 use tauri::Manager;
@@ -30,6 +32,7 @@ pub(crate) use solo::close_solo_window;
 use solo::ensure_solo_window;
 pub(crate) use solo::save_entry_state;
 
+pub(crate) use cogx_core::address::weblet_window_label;
 pub use cogx_core::address::{
     CONTROL_WINDOW_LABEL, confirm_window_label, control_url, notification_window_label, solo_url,
     solo_window_label, workspace_label, workspace_url,
@@ -66,8 +69,8 @@ pub enum WindowRequest {
         workspace_root: PathBuf,
         /// 首次启动的尺寸与外观预设。
         solo: SoloMeta,
-        /// 是否为 Weblet 窗口：固定系统标题栏与边框。
-        weblet: bool,
+        /// Weblet 声明；为空表示普通 Solo 窗口。
+        weblet: Option<WebletMeta>,
     },
     /// 关闭指定插件域的 Solo 窗口。
     CloseSolo {

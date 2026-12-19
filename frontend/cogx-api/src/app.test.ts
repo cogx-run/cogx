@@ -58,6 +58,7 @@ function createFakeTransport(): FakeTransport {
 function createBootstrap(): PluginBootstrap {
   return {
     role: "plugin",
+    transport: "ws",
     token: "token",
     ws_url: "ws://host/ws",
     instance: {
@@ -67,6 +68,7 @@ function createBootstrap(): PluginBootstrap {
       plugin_name: "alpha",
       mode: "dock",
     },
+    weblet_body: null,
     meta: {
       title: "Alpha",
       description: "demo",

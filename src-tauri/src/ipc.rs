@@ -1,0 +1,166 @@
+//! Tauri IPC 入口：Weblet 的请求与推送统一走二进制帧，复用与 WS 相同的分发、鉴权与审计。
+//!
+//! IPC 对页面 JS 是暴露的，安全依赖令牌校验：注入脚本闭包持有令牌，命令侧查表验证。
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::Mutex;
+
+use cogx_core::contract::PageConnectionId;
+use tauri::AppHandle;
+use tauri::Manager;
+use tauri::Webview;
+use tauri::ipc::Channel;
+use tauri::ipc::InvokeBody;
+use tauri::ipc::InvokeResponseBody;
+use tauri::ipc::Request;
+use tauri::ipc::Response;
+
+use crate::server::dispatch;
+use crate::window::WindowContext;
+
+/// Weblet IPC 运行时状态：webview 标签到页面连接的映射。
+#[derive(Default)]
+pub struct IpcRuntime {
+    connections: Mutex<HashMap<String, PageConnectionId>>,
+}
+
+impl IpcRuntime {
+    // 记录指定 webview 的页面连接，返回被替换的旧连接编号。
+    fn replace(&self, label: String, connection_id: PageConnectionId) -> Option<PageConnectionId> {
+        let mut connections = match self.connections.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        connections.insert(label, connection_id)
+    }
+
+    // 读取指定 webview 当前的页面连接编号。
+    fn connection_id(&self, label: &str) -> Option<PageConnectionId> {
+        let connections = match self.connections.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        connections.get(label).copied()
+    }
+
+    // 移除指定 webview 的页面连接记录。
+    fn remove(&self, label: &str) -> Option<PageConnectionId> {
+        let mut connections = match self.connections.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        connections.remove(label)
+    }
+}
+
+/// `cogx_ipc_open`：Weblet 注入脚本登记推送通道，创建页面连接并转发后续二进制推送帧。
+#[tauri::command]
+pub async fn cogx_ipc_open(
+    app: AppHandle,
+    webview: Webview,
+    token: String,
+    channel: Channel<InvokeResponseBody>,
+) -> Result<(), String> {
+    let label = webview.label().to_string();
+    let context = app.state::<WindowContext>();
+    let identity = context
+        .server
+        .authenticate(&token)
+        .ok_or_else(|| "invalid token".to_string())?;
+    if !identity.is_plugin()
+        || identity.window_label.as_deref() != Some(label.as_str())
+        || !label.starts_with("weblet-")
+    {
+        return Err("token does not match weblet window".to_string());
+    }
+    let (connection_id, _tx, mut rx) = context.server.register_connection();
+    let previous = app
+        .state::<IpcRuntime>()
+        .replace(label.clone(), connection_id);
+    if let Some(previous) = previous {
+        context.server.cleanup_connection(previous);
+    }
+    tauri::async_runtime::spawn(async move {
+        while let Some(bytes) = rx.recv().await {
+            if channel.send(InvokeResponseBody::Raw(bytes)).is_err() {
+                break;
+            }
+        }
+    });
+    Ok(())
+}
+
+/// `cogx_ipc`：接收一帧二进制请求，复用统一分发后返回编码好的二进制响应帧。
+#[tauri::command]
+pub async fn cogx_ipc(
+    app: AppHandle,
+    webview: Webview,
+    request: Request<'_>,
+) -> Result<Response, String> {
+    let body = match request.body() {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        _ => return Err("ipc payload must be binary".to_string()),
+    };
+    let label = webview.label().to_string();
+    let connection_id = app
+        .state::<IpcRuntime>()
+        .connection_id(&label)
+        .ok_or_else(|| "ipc channel is not open".to_string())?;
+    let server = {
+        let context = app.state::<WindowContext>();
+        Arc::clone(&context.server)
+    };
+    let response = dispatch::process_binary_request(&server, connection_id, body, "ipc")
+        .await
+        .ok_or_else(|| "invalid ipc frame".to_string())?;
+    Ok(Response::new(response))
+}
+
+/// 窗口销毁时清理 Weblet 的 IPC 连接映射与页面连接。
+pub(crate) fn cleanup_weblet(app: &AppHandle, label: &str) {
+    let Some(runtime) = app.try_state::<IpcRuntime>() else {
+        return;
+    };
+    let Some(connection_id) = runtime.remove(label) else {
+        return;
+    };
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.cleanup_connection(connection_id);
+    }
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::IpcRuntime;
+    use cogx_core::contract::PageConnectionId;
+
+    // 覆盖：同一 webview 重复登记替换旧连接，移除后查询为空。
+    #[test]
+    fn tracks_and_replaces_webview_connections() {
+        let runtime = IpcRuntime::default();
+        assert_eq!(runtime.connection_id("weblet-w-00-demo"), None);
+        assert_eq!(
+            runtime.replace("weblet-w-00-demo".to_string(), PageConnectionId(1)),
+            None
+        );
+        assert_eq!(
+            runtime.replace("weblet-w-00-demo".to_string(), PageConnectionId(2)),
+            Some(PageConnectionId(1))
+        );
+        assert_eq!(
+            runtime.connection_id("weblet-w-00-demo"),
+            Some(PageConnectionId(2))
+        );
+        assert_eq!(
+            runtime.remove("weblet-w-00-demo"),
+            Some(PageConnectionId(2))
+        );
+        assert_eq!(runtime.connection_id("weblet-w-00-demo"), None);
+        assert_eq!(runtime.remove("weblet-w-00-demo"), None);
+    }
+}

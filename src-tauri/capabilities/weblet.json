@@ -7,5 +7,5 @@
   "remote": {
     "urls": ["http://*", "https://*"]
   },
-  "permissions": []
+  "permissions": ["allow-cogx-ipc", "allow-cogx-ipc-open"]
 }

@@ -17,7 +17,7 @@ pub mod trash;
 pub mod workspace;
 
 pub use auth::{AuthRecord, WorkspaceGrants};
-pub use bootstrap::{HostBootstrap, PluginBootstrap, PluginBootstrapInstance};
+pub use bootstrap::{HostBootstrap, PluginBootstrap, PluginBootstrapInstance, PluginTransportKind};
 pub use config::PluginConfig;
 pub use control::{
     CacheReportView, GlobalSettings, ImportHistoryPluginView, ImportHistoryView, ImportSessionView,

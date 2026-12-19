@@ -1,4 +1,44 @@
 // 注入脚本入口：Weblet（→ cogx-ipc.min.js）。
-// 调用与推送走 Tauri IPC，排在批次 14。
+// 由引擎级初始化脚本注入远程页面，调用与推送走 Tauri IPC，令牌保存在闭包里。
 
-console.info("[cogx] ipc runtime placeholder");
+import { parsePluginBootstrap } from "@src/bootstrap";
+import { installDevtoolsButton } from "@src/devtools-button";
+import { installContextMenuGuard } from "@src/lifecycle";
+import { startCogxPage } from "@src/page";
+import { createIpcTransport } from "@src/transport/ipc";
+import {
+  WEBLET_BASE_HREF,
+  createWebletLocalFetch,
+  injectWebletBody,
+  readWebletBootstrapText,
+} from "@src/weblet";
+
+// 初始化 Weblet 的 window.cogx：走 IPC 传输、虚拟插件根与 IPC 文件代读。
+function boot(): void {
+  installContextMenuGuard();
+  const rawBootstrap = readWebletBootstrapText();
+  if (rawBootstrap === null) {
+    console.error("[cogx] ipc bootstrap data missing; window.cogx disabled");
+    return;
+  }
+  const bootstrap = parsePluginBootstrap(rawBootstrap);
+  if (bootstrap === null) {
+    console.error("[cogx] ipc bootstrap data invalid; window.cogx disabled");
+    return;
+  }
+  if (bootstrap.transport !== "ipc") {
+    console.error("[cogx] bootstrap transport is not ipc; window.cogx disabled");
+    return;
+  }
+  const transport = createIpcTransport({ token: bootstrap.token });
+  installDevtoolsButton(transport, true);
+  const baseOrigin = new URL(WEBLET_BASE_HREF).origin;
+  startCogxPage(transport, bootstrap, {
+    isTop: true,
+    baseHref: WEBLET_BASE_HREF,
+    localFetch: createWebletLocalFetch(transport, baseOrigin),
+  });
+  injectWebletBody(bootstrap.weblet_body ?? "");
+}
+
+boot();

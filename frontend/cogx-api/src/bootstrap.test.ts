@@ -38,20 +38,24 @@ const validMeta = {
 
 const validRaw = JSON.stringify({
   role: "plugin",
+  transport: "ws",
   token: "0123456789abcdef0123456789abcdef",
   ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
   instance: validInstance,
   meta: validMeta,
+  weblet_body: null,
 });
 
 // 包裹一份 meta 生成完整引导 JSON，方便构造异常用例。
 function rawWithMeta(meta: unknown): string {
   return JSON.stringify({
     role: "plugin",
+    transport: "ws",
     token: "t",
     ws_url: "w",
     instance: validInstance,
     meta,
+    weblet_body: null,
   });
 }
 
@@ -65,8 +69,10 @@ describe("parsePluginBootstrap", () => {
       return;
     }
     expect(bootstrap.role).toBe("plugin");
+    expect(bootstrap.transport).toBe("ws");
     expect(bootstrap.token).toBe("0123456789abcdef0123456789abcdef");
     expect(bootstrap.ws_url).toBe("ws://cogx.localhost:51234/__cogxapi/ws");
+    expect(bootstrap.weblet_body).toBeNull();
     expect(bootstrap.instance.workspace_id).toBe("w-00");
     expect(bootstrap.instance.plugin_id).toBe("local.alpha");
     expect(bootstrap.instance.source).toBe("local");
@@ -86,13 +92,49 @@ describe("parsePluginBootstrap", () => {
   // 覆盖：拒绝角色不符或字段缺失的引导数据
   test("拒绝角色不符或字段缺失的引导数据", () => {
     const cases: unknown[] = [
-      { role: "host", token: "t", ws_url: "w", instance: validInstance, meta: validMeta },
-      { role: "plugin", token: 1, ws_url: "w", instance: validInstance, meta: validMeta },
-      { role: "plugin", token: "t", ws_url: null, instance: validInstance, meta: validMeta },
-      { role: "plugin", token: "t", ws_url: "w", instance: null, meta: validMeta },
-      { role: "plugin", token: "t", ws_url: "w", instance: [], meta: validMeta },
+      {
+        role: "host",
+        transport: "ws",
+        token: "t",
+        ws_url: "w",
+        instance: validInstance,
+        meta: validMeta,
+      },
       {
         role: "plugin",
+        transport: "ws",
+        token: 1,
+        ws_url: "w",
+        instance: validInstance,
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        transport: "ws",
+        token: "t",
+        ws_url: null,
+        instance: validInstance,
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        transport: "ws",
+        token: "t",
+        ws_url: "w",
+        instance: null,
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        transport: "ws",
+        token: "t",
+        ws_url: "w",
+        instance: [],
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        transport: "ws",
         token: "t",
         ws_url: "w",
         instance: {
@@ -105,6 +147,7 @@ describe("parsePluginBootstrap", () => {
       },
       {
         role: "plugin",
+        transport: "ws",
         token: "t",
         ws_url: "w",
         instance: { ...validInstance, workspace_id: 1 },
@@ -112,15 +155,62 @@ describe("parsePluginBootstrap", () => {
       },
       {
         role: "plugin",
+        transport: "ws",
         token: "t",
         ws_url: "w",
         instance: { ...validInstance, mode: "popup" },
         meta: validMeta,
       },
+      {
+        role: "plugin",
+        transport: "http",
+        token: "t",
+        ws_url: "w",
+        instance: validInstance,
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        transport: "ipc",
+        token: "t",
+        ws_url: 1,
+        instance: validInstance,
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        transport: "ws",
+        token: "t",
+        ws_url: "w",
+        instance: validInstance,
+        meta: validMeta,
+        weblet_body: 1,
+      },
     ];
     for (const value of cases) {
       expect(parsePluginBootstrap(JSON.stringify(value))).toBeNull();
     }
+  });
+
+  // 覆盖：IPC 引导数据允许 ws_url 为 null，并携带 Weblet body 片段
+  test("解析 ipc 引导数据与 weblet_body", () => {
+    const raw = JSON.stringify({
+      role: "plugin",
+      transport: "ipc",
+      token: "t",
+      ws_url: null,
+      instance: validInstance,
+      meta: validMeta,
+      weblet_body: '<div id="app"></div>',
+    });
+    const bootstrap = parsePluginBootstrap(raw);
+    expect(bootstrap).not.toBeNull();
+    if (bootstrap === null) {
+      return;
+    }
+    expect(bootstrap.transport).toBe("ipc");
+    expect(bootstrap.ws_url).toBeNull();
+    expect(bootstrap.weblet_body).toBe('<div id="app"></div>');
   });
 
   // 覆盖：拒绝 meta 结构异常或关键字段类型不符
@@ -169,6 +259,7 @@ describe("toCogxMeta", () => {
   test("映射完整 meta 为 camelCase 只读快照", () => {
     const rawWithFullMeta = JSON.stringify({
       role: "plugin",
+      transport: "ws",
       token: "0123456789abcdef0123456789abcdef",
       ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
       instance: validInstance,
@@ -188,13 +279,18 @@ describe("toCogxMeta", () => {
           frame: true,
           transparent: true,
         },
-        weblet: null,
+        weblet: {
+          url: "https://example.com",
+          user_agent: "DemoAgent/1.0",
+          stay_in_window: ["example.com", "*.assets.example.com"],
+        },
         permissions: {
           network: [{ host: "api.example.com", reason: "同步" }],
           workspace: [{ access: "read", reason: null }],
         },
         config: { minutes: { type: "number", default: 25 } },
       },
+      weblet_body: null,
     });
     const parsed = parsePluginBootstrap(rawWithFullMeta);
     expect(parsed).not.toBeNull();
@@ -218,8 +314,14 @@ describe("toCogxMeta", () => {
     expect(meta.permissions.network).toEqual([{ host: "api.example.com", reason: "同步" }]);
     expect(meta.permissions.workspace).toEqual([{ access: "read", reason: null }]);
     expect(meta.config).toEqual({ minutes: { type: "number", default: 25 } });
+    expect(meta.weblet).toEqual({
+      url: "https://example.com",
+      userAgent: "DemoAgent/1.0",
+      stayInWindow: ["example.com", "*.assets.example.com"],
+    });
     expect(Object.isFrozen(meta.keywords)).toBe(true);
     expect(Object.isFrozen(meta.solo)).toBe(true);
     expect(Object.isFrozen(meta.permissions)).toBe(true);
+    expect(Object.isFrozen(meta.weblet)).toBe(true);
   });
 });

@@ -134,11 +134,21 @@ impl ServerState {
         }
         let source = plugin_id.source()?;
         let domain = plugin_domain(&scanned.plugin_name, &source, workspace_id);
-        let mode = entry.default_mode.unwrap_or(scanned.meta.default_mode);
-        let window_label = match mode {
-            PluginMode::Dock => cogx_core::address::workspace_label(workspace_id),
-            PluginMode::Solo => {
-                crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
+        let is_weblet = scanned.meta.weblet.is_some();
+        // Weblet 只能是独立窗口形态，忽略默认形态与用户覆盖。
+        let mode = if is_weblet {
+            PluginMode::Solo
+        } else {
+            entry.default_mode.unwrap_or(scanned.meta.default_mode)
+        };
+        let window_label = if is_weblet {
+            crate::window::weblet_window_label(workspace_id, &scanned.plugin_name)
+        } else {
+            match mode {
+                PluginMode::Dock => cogx_core::address::workspace_label(workspace_id),
+                PluginMode::Solo => {
+                    crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
+                }
             }
         };
         let already_running = {
@@ -203,7 +213,7 @@ impl ServerState {
                 title: scanned.meta.title.clone(),
                 workspace_root: runtime.root.clone(),
                 solo: scanned.meta.solo.clone(),
-                weblet: scanned.meta.weblet.is_some(),
+                weblet: scanned.meta.weblet.clone(),
             });
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;

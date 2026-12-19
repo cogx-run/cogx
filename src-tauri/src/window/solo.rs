@@ -9,10 +9,12 @@ use std::time::Instant;
 use cogx_core::MonitorRect;
 use cogx_core::address::solo_url;
 use cogx_core::address::solo_window_label;
+use cogx_core::address::weblet_window_label;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SoloMeta;
 use cogx_core::contract::SoloWindowState;
+use cogx_core::contract::WebletMeta;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::window_state::SoloSizeConstraints;
 use cogx_core::window_state::load_solo_state;
@@ -72,8 +74,8 @@ pub(super) struct SoloOpenRequest {
     pub(super) workspace_root: PathBuf,
     /// 首次启动的尺寸与外观预设。
     pub(super) solo: SoloMeta,
-    /// 是否为 Weblet 窗口：固定系统标题栏与边框，忽略无边框设置。
-    pub(super) weblet: bool,
+    /// Weblet 声明；为空表示普通 Solo 窗口。
+    pub(super) weblet: Option<WebletMeta>,
 }
 
 // 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透与事件持久化。
@@ -82,7 +84,11 @@ pub(super) fn ensure_solo_window(
     port: u16,
     request: SoloOpenRequest,
 ) -> anyhow::Result<()> {
-    let label = solo_window_label(&request.workspace_id, &request.plugin_name);
+    let label = if request.weblet.is_some() {
+        weblet_window_label(&request.workspace_id, &request.plugin_name)
+    } else {
+        solo_window_label(&request.workspace_id, &request.plugin_name)
+    };
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.show();
         let _ = window.set_focus();
@@ -103,26 +109,38 @@ pub(super) fn ensure_solo_window(
         None => SoloWindowState::initial(&request.solo, &monitors),
     };
     // Weblet 固定系统标题栏与边框，忽略无边框设置；透明背景仍可用。
-    if request.weblet {
+    if request.weblet.is_some() {
         state.frame = true;
     }
     state.sanitize();
     let fitted = state.fit_to_monitors(&constraints, &monitors);
     let transparent_window = request.solo.transparent || state.opacity < 1.0;
-    let url = solo_url(port, &request.domain)
-        .parse::<tauri::Url>()
-        .map_err(|error| anyhow::anyhow!("invalid solo window url: {error}"))?;
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title(request.title.clone())
-        .inner_size(state.width, state.height)
-        .min_inner_size(constraints.min_width, constraints.min_height)
-        .position(state.x, state.y)
-        .decorations(state.frame)
-        .transparent(transparent_window)
-        .always_on_top(state.always_on_top)
-        .browser_accelerator_keys(false)
-        .disable_drag_drop_handler()
-        .build()?;
+    let window = if request.weblet.is_some() {
+        super::weblet::build_weblet_window(
+            app,
+            &label,
+            port,
+            &request,
+            &state,
+            transparent_window,
+            &constraints,
+        )?
+    } else {
+        let url = solo_url(port, &request.domain)
+            .parse::<tauri::Url>()
+            .map_err(|error| anyhow::anyhow!("invalid solo window url: {error}"))?;
+        WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+            .title(request.title.clone())
+            .inner_size(state.width, state.height)
+            .min_inner_size(constraints.min_width, constraints.min_height)
+            .position(state.x, state.y)
+            .decorations(state.frame)
+            .transparent(transparent_window)
+            .always_on_top(state.always_on_top)
+            .browser_accelerator_keys(false)
+            .disable_drag_drop_handler()
+            .build()?
+    };
     if state.click_through {
         let _ = window.set_ignore_cursor_events(true);
     }
@@ -161,6 +179,7 @@ pub(super) fn ensure_solo_window(
 fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
     let app_handle = app.clone();
     let domain_owned = domain.to_string();
+    let window_label = window.label().to_string();
     let last_save = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(10)));
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
@@ -178,6 +197,7 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
         }
         WindowEvent::Destroyed => {
             save_entry_state(&app_handle, &domain_owned);
+            crate::ipc::cleanup_weblet(&app_handle, &window_label);
             cleanup_solo_window(&app_handle, &domain_owned);
         }
         _ => {}

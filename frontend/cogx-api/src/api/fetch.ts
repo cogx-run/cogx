@@ -1,4 +1,4 @@
-// cogx.fetch 顶层函数：本地相对路径走浏览器原始静态读取，跨域出网经宿主 WS 代发。
+// cogx.fetch 顶层函数：本地相对路径按运行环境走 HTTP 静态读取或 IPC 代读，跨域出网经宿主传输代发。
 
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
@@ -103,8 +103,8 @@ function normalizeRequestHeaders(
   return result;
 }
 
-// 用状态、头与原始字节构造 Response 风格对象。
-function buildResponse(
+/// 用状态、响应头与原始字节构造 Response 风格对象；Weblet 经 IPC 读取文件时复用。
+export function createFetchResponse(
   status: number,
   headers: Record<string, string>,
   bytes: ArrayBuffer,
@@ -173,7 +173,7 @@ async function browserLocalFetch(
         responseHeaders[key.toLowerCase()] = value;
       });
     }
-    return buildResponse(response.status, responseHeaders, bytes);
+    return createFetchResponse(response.status, responseHeaders, bytes);
   } catch {
     if (timedOut) {
       throw createApiError("TIMEOUT", "fetch request timed out", null);
@@ -222,7 +222,7 @@ async function fetchRemote(
     responseHeaders[name.toLowerCase()] = value;
   }
   const bytes = outcome.payload ?? new ArrayBuffer(0);
-  return buildResponse(outcome.result.status, responseHeaders, bytes);
+  return createFetchResponse(outcome.result.status, responseHeaders, bytes);
 }
 
 /// 创建 `cogx.fetch`：baseHref 与本地读取实现由运行环境注入，默认使用浏览器同源 HTTP。

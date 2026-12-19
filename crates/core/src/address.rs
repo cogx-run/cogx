@@ -24,6 +24,11 @@ pub fn solo_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -
     format!("solo-{}-{}", workspace_id.as_str(), plugin_name.as_str())
 }
 
+/// Weblet 窗口标签：`weblet-<工作区短ID>-<插件名>`，与 capability 的 `weblet-*` 匹配。
+pub fn weblet_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -> String {
+    format!("weblet-{}-{}", workspace_id.as_str(), plugin_name.as_str())
+}
+
 /// 通知卡窗标签：`notify-<通知编号>`。
 pub fn notification_window_label(notification_id: &str) -> String {
     format!("notify-{notification_id}")

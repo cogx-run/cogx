@@ -30,6 +30,11 @@ export interface CogxMeta {
     frame: boolean;
     transparent: boolean;
   };
+  weblet: {
+    url: string;
+    userAgent: string | null;
+    stayInWindow: readonly string[];
+  } | null;
   permissions: {
     network: ReadonlyArray<{ host: string; reason: string | null }>;
     workspace: ReadonlyArray<{ access: string; reason: string | null }>;
@@ -168,9 +173,27 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   if (parsed["role"] !== "plugin") {
     return null;
   }
+  const transport = parsed["transport"];
+  if (transport !== "ws" && transport !== "ipc") {
+    return null;
+  }
   const token = parsed["token"];
-  const wsUrl = parsed["ws_url"];
-  if (!isNonEmptyString(token) || !isNonEmptyString(wsUrl)) {
+  if (!isNonEmptyString(token)) {
+    return null;
+  }
+  const rawWsUrl = parsed["ws_url"];
+  let wsUrl: string | null = null;
+  if (transport === "ws") {
+    if (!isNonEmptyString(rawWsUrl)) {
+      return null;
+    }
+    wsUrl = rawWsUrl;
+  } else if (rawWsUrl !== null && rawWsUrl !== undefined && typeof rawWsUrl !== "string") {
+    return null;
+  }
+  const rawBody = parsed["weblet_body"];
+  const webletBody = rawBody === undefined ? null : rawBody;
+  if (webletBody !== null && typeof webletBody !== "string") {
     return null;
   }
   const instance = parsed["instance"];
@@ -199,6 +222,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   }
   return {
     role: "plugin",
+    transport,
     token,
     ws_url: wsUrl,
     instance: {
@@ -209,6 +233,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
       mode,
     },
     meta,
+    weblet_body: webletBody,
   };
 }
 
@@ -242,6 +267,14 @@ export function toCogxMeta(bootstrap: PluginBootstrap): CogxMeta {
       frame: meta.solo.frame,
       transparent: meta.solo.transparent,
     }),
+    weblet:
+      meta.weblet === null
+        ? null
+        : Object.freeze({
+            url: meta.weblet.url,
+            userAgent: meta.weblet.user_agent,
+            stayInWindow: Object.freeze([...meta.weblet.stay_in_window]),
+          }),
     permissions: Object.freeze({
       network: Object.freeze(meta.permissions.network.map((item) => ({ ...item }))),
       workspace: Object.freeze(meta.permissions.workspace.map((item) => ({ ...item }))),

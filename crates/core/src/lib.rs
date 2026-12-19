@@ -22,13 +22,14 @@ pub mod time;
 pub mod timer;
 pub mod trash;
 pub mod validation;
+pub mod weblet;
 pub mod window_state;
 pub mod workspace;
 pub mod workspace_files;
 
 pub use address::{
     CONTROL_WINDOW_LABEL, confirm_window_label, control_url, notification_window_label, solo_url,
-    solo_window_label, workspace_domain, workspace_label, workspace_url,
+    solo_window_label, weblet_window_label, workspace_domain, workspace_label, workspace_url,
 };
 pub use bus::EventBus;
 pub use cache::{

@@ -1,7 +1,7 @@
 pub mod assets;
 pub mod auth;
 pub mod csp;
-mod dispatch;
+pub(crate) mod dispatch;
 pub mod inject;
 pub mod route;
 mod tasks;
@@ -52,6 +52,8 @@ pub struct ServerConfig {
     pub host_root: PathBuf,
     /// 插件注入脚本 `cogx-http.min.js` 的路径。
     pub inject_script_path: PathBuf,
+    /// Weblet IPC 注入脚本 `cogx-ipc.min.js` 的路径。
+    pub ipc_inject_script_path: PathBuf,
     /// JSONL 日志根目录。
     pub log_root: PathBuf,
     /// 全局工作区登记表 `workspaces.json` 的路径。
@@ -120,6 +122,16 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             .into());
         }
     };
+    let ipc_inject_script = match std::fs::read_to_string(&config.ipc_inject_script_path) {
+        Ok(value) => value,
+        Err(error) => {
+            return Err(CogxError::internal(format!(
+                "failed to read ipc inject script {}: {error}",
+                config.ipc_inject_script_path.display()
+            ))
+            .into());
+        }
+    };
 
     let mut token_table = TokenTable::new();
     if config.app_handle.is_none() {
@@ -151,6 +163,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         ready_timeout_secs: config.ready_timeout_secs,
         host_root: config.host_root.clone(),
         inject_script,
+        ipc_inject_script,
         import_root: config.import_cache_root.clone(),
         upload_meta_lock: Mutex::new(()),
         logger: JsonlLogger::new(config.log_root.clone()),
@@ -293,6 +306,7 @@ mod tests {
         let config = ServerConfig {
             host_root: root.join("host"),
             inject_script_path: root.join("missing.js"),
+            ipc_inject_script_path: root.join("missing-ipc.js"),
             log_root: root.join("logs"),
             workspace_registry_path: root.join("workspaces.json"),
             import_cache_root: root.join("cache").join("import"),
@@ -322,6 +336,8 @@ mod tests {
         let root = create_temp_root("server-bad-workspace")?;
         let inject_path = root.join("inject.js");
         fs::write(&inject_path, "console.info('inject');")?;
+        let ipc_inject_path = root.join("inject-ipc.js");
+        fs::write(&ipc_inject_path, "console.info('ipc');")?;
         let workspace = root.join("workspace");
         let cogx_dir = workspace.join(".cogx");
         fs::create_dir_all(&cogx_dir)?;
@@ -338,6 +354,7 @@ mod tests {
         let config = ServerConfig {
             host_root: root.join("host"),
             inject_script_path: inject_path,
+            ipc_inject_script_path: ipc_inject_path,
             log_root: root.join("logs"),
             workspace_registry_path: registry_path,
             import_cache_root: root.join("cache").join("import"),

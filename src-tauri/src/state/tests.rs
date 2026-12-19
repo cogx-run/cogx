@@ -54,6 +54,7 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         ready_timeout_secs: 0,
         host_root: PathBuf::new(),
         inject_script: String::new(),
+        ipc_inject_script: String::new(),
         import_root: PathBuf::new(),
         upload_meta_lock: Mutex::new(()),
         logger: JsonlLogger::new(log_root),

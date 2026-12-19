@@ -44,10 +44,18 @@ pub(super) fn build_plugin_view(
         .map(|plugin| plugin.meta.version.clone())
         .unwrap_or_else(|| "0.0.0".to_string());
     let icon = scanned.and_then(|plugin| plugin.meta.icon.clone());
-    let default_mode = entry
-        .and_then(|item| item.default_mode)
-        .or_else(|| scanned.map(|plugin| plugin.meta.default_mode))
-        .unwrap_or(PluginMode::Dock);
+    // Weblet 只支持独立窗口形态，视图中固定展示 solo。
+    let default_mode = if scanned
+        .map(|plugin| plugin.meta.weblet.is_some())
+        .unwrap_or(false)
+    {
+        PluginMode::Solo
+    } else {
+        entry
+            .and_then(|item| item.default_mode)
+            .or_else(|| scanned.map(|plugin| plugin.meta.default_mode))
+            .unwrap_or(PluginMode::Dock)
+    };
     Ok(PluginView {
         plugin_id: plugin_id.clone(),
         source,

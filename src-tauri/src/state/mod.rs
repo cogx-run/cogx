@@ -100,6 +100,8 @@ pub struct ServerState {
     pub(crate) host_root: PathBuf,
     /// 注入脚本内容，按请求直接返回给插件域。
     pub(crate) inject_script: String,
+    /// Weblet 的 IPC 注入脚本内容，由引擎级初始化脚本内联。
+    pub(crate) ipc_inject_script: String,
     /// 源码导入上传缓存根目录（`~/.cogx_global/cache/import`），不写工作区。
     pub(crate) import_root: PathBuf,
     /// 上传会话 `meta.json` 读改写锁，避免并发上传互相覆盖状态。

@@ -40,6 +40,7 @@ pub struct TempEnv {
     pub plugins: PathBuf,
     pub host: PathBuf,
     pub inject: PathBuf,
+    pub ipc_inject: PathBuf,
     pub logs: PathBuf,
     pub registry: PathBuf,
     pub heartbeat_interval_ms: u64,
@@ -61,12 +62,17 @@ impl TempEnv {
         let host = root.join("host");
         let logs = root.join("logs");
         let inject = root.join("inject.js");
+        let ipc_inject = root.join("inject-ipc.js");
         let registry = root.join("global").join("workspaces.json");
         fs::create_dir_all(&plugins)?;
         fs::create_dir_all(&host)?;
         fs::write(
             &inject,
             "window.__cogxInjected = true; // fake inject script",
+        )?;
+        fs::write(
+            &ipc_inject,
+            "window.__cogxIpcInjected = true; // fake ipc inject script",
         )?;
         fs::write(
             host.join("control.html"),
@@ -99,6 +105,7 @@ impl TempEnv {
             plugins,
             host,
             inject,
+            ipc_inject,
             logs,
             registry,
             heartbeat_interval_ms: 0,
@@ -210,6 +217,7 @@ impl TempEnv {
         ServerConfig {
             host_root: self.host.clone(),
             inject_script_path: self.inject.clone(),
+            ipc_inject_script_path: self.ipc_inject.clone(),
             log_root: self.logs.clone(),
             workspace_registry_path: self.registry.clone(),
             import_cache_root: self.import_root(),
