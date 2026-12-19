@@ -27,12 +27,6 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
         .as_str()
         .context("alpha token")?
         .to_string();
-    let beta_page = http_request(port, "GET", Some(&beta_host), "/", &[]).await?;
-    let beta_bootstrap = extract_bootstrap(&beta_page.body_text()?)?;
-    let beta_token = beta_bootstrap["token"]
-        .as_str()
-        .context("beta token")?
-        .to_string();
     let host_page = http_request(port, "GET", Some(&host_host), "/control.html", &[]).await?;
     let host_bootstrap = extract_bootstrap(&host_page.body_text()?)?;
     let host_token = host_bootstrap["token"]
@@ -45,11 +39,6 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     assert!(has_log_record(
         &startup_records,
         "local.alpha",
-        "token_ready"
-    ));
-    assert!(has_log_record(
-        &startup_records,
-        "local.beta",
         "token_ready"
     ));
 
@@ -92,9 +81,21 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     assert_eq!(response["error"]["code"], "NOT_SUPPORTED");
     assert!(response["error"].get("action_url").is_none());
 
-    // 内部 ready 握手：实例由 loading 转 ready 并记日志
+    // 内部 ready 握手：实例由 loading 转 ready 并记日志；alpha ready 后才批量启动 beta
     let response = request(&mut alpha, 4, &alpha_token, "internal.ready", json!({})).await?;
     assert_eq!(response["ok"], true);
+    let beta_page = http_request(port, "GET", Some(&beta_host), "/", &[]).await?;
+    let beta_bootstrap = extract_bootstrap(&beta_page.body_text()?)?;
+    let beta_token = beta_bootstrap["token"]
+        .as_str()
+        .context("beta token")?
+        .to_string();
+    let startup_records = read_startup_logs(&env.logs)?;
+    assert!(has_log_record(
+        &startup_records,
+        "local.beta",
+        "token_ready"
+    ));
     let response = request(&mut beta, 1, &beta_token, "internal.ready", json!({})).await?;
     assert_eq!(response["ok"], true);
     let records = read_startup_logs(&env.logs)?;

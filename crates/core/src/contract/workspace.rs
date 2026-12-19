@@ -22,33 +22,6 @@ pub struct WorkspaceRecord {
     pub open_on_startup: bool,
 }
 
-/// Dock 栏停靠边缘。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export)]
-pub enum DockEdge {
-    /// 停靠左侧。
-    #[default]
-    Left,
-    /// 停靠右侧。
-    Right,
-    /// 停靠顶部。
-    Top,
-    /// 停靠底部。
-    Bottom,
-}
-
-/// Dock 栏布局偏好。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(default)]
-#[ts(export)]
-pub struct DockLayout {
-    /// 是否已从主窗口拆出为独立窗口。
-    pub detached: bool,
-    /// 停靠边缘。
-    pub edge: DockEdge,
-}
-
 /// 工作区偏好设置。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
@@ -92,7 +65,6 @@ pub struct WorkspaceMeta {
     pub theme_color: Option<String>,
     /// 工作区首次创建时间（Unix 毫秒）。
     pub created_at: i64,
-    pub dock_layout: DockLayout,
     pub preferences: WorkspacePreferences,
     /// 主窗口上次关闭时的状态；从未记录时为空。
     pub main_window: Option<MainWindowState>,
@@ -104,8 +76,6 @@ pub struct WorkspaceMeta {
 
 #[cfg(test)]
 mod tests {
-    use super::DockEdge;
-    use super::DockLayout;
     use super::MainWindowState;
     use super::WorkspaceMeta;
     use super::WorkspacePreferences;
@@ -172,8 +142,6 @@ mod tests {
         assert_eq!(meta, WorkspaceMeta::default());
         assert_eq!(meta.theme_color, None);
         assert_eq!(meta.created_at, 0);
-        assert!(!meta.dock_layout.detached);
-        assert_eq!(meta.dock_layout.edge, DockEdge::Left);
         assert!(meta.preferences.clear_auth_on_update);
         assert_eq!(meta.main_window, None);
         Ok(())
@@ -185,15 +153,12 @@ mod tests {
         let json = r##"{
             "theme_color": "#4f8cff",
             "created_at": 1765584000123,
-            "dock_layout": { "detached": true },
             "preferences": { "clear_auth_on_update": false },
             "main_window": { "w": 1024, "h": 720, "maximized": true }
         }"##;
         let meta: WorkspaceMeta = serde_json::from_str(json)?;
         assert_eq!(meta.theme_color.as_deref(), Some("#4f8cff"));
         assert_eq!(meta.created_at, 1765584000123);
-        assert!(meta.dock_layout.detached);
-        assert_eq!(meta.dock_layout.edge, DockEdge::Left);
         assert!(!meta.preferences.clear_auth_on_update);
         let main_window = meta.main_window;
         assert!(main_window.is_some());
@@ -213,10 +178,6 @@ mod tests {
         let meta = WorkspaceMeta {
             theme_color: Some("#4f8cff".to_string()),
             created_at: 1765584000123,
-            dock_layout: DockLayout {
-                detached: true,
-                edge: DockEdge::Right,
-            },
             preferences: WorkspacePreferences {
                 clear_auth_on_update: false,
             },
@@ -230,22 +191,6 @@ mod tests {
         };
         let reparsed: WorkspaceMeta = serde_json::from_str(&serde_json::to_string(&meta)?)?;
         assert_eq!(reparsed, meta);
-        Ok(())
-    }
-
-    // 覆盖：停靠边缘序列化为小写文本，未知值反序列化失败。
-    #[test]
-    fn dock_edge_serializes_lowercase() -> anyhow::Result<()> {
-        let cases = [
-            (DockEdge::Left, "left"),
-            (DockEdge::Right, "right"),
-            (DockEdge::Top, "top"),
-            (DockEdge::Bottom, "bottom"),
-        ];
-        for (edge, expected) in cases {
-            assert_eq!(serde_json::to_string(&edge)?, format!("\"{expected}\""));
-        }
-        assert!(serde_json::from_str::<DockEdge>("\"middle\"").is_err());
         Ok(())
     }
 }

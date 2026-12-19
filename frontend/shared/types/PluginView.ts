@@ -3,6 +3,7 @@ import type { InstanceState } from "./InstanceState";
 import type { PluginId } from "./PluginId";
 import type { PluginMode } from "./PluginMode";
 import type { PluginName } from "./PluginName";
+import type { PresetId } from "./PresetId";
 import type { SourceId } from "./SourceId";
 
 /**
@@ -30,6 +31,10 @@ export type PluginView = {
    */
   default_mode: PluginMode;
   /**
+   * 是否为 Weblet（网页小窗）；Weblet 只能放进分屏预设的 Solo 槽。
+   */
+  is_weblet: boolean;
+  /**
    * 本机是否存在可用的插件源码目录。
    */
   installed: boolean;
@@ -49,6 +54,14 @@ export type PluginView = {
    * 当前是否有运行实例。
    */
   running: boolean;
+  /**
+   * 运行实例实际形态；未运行时为空。
+   */
+  running_mode: PluginMode | null;
+  /**
+   * 运行实例由哪个分屏预设启动；不是预设启动为空。
+   */
+  running_preset_id: PresetId | null;
   /**
    * 运行实例的状态；未运行时为空。
    */

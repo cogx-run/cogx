@@ -2,7 +2,7 @@
 /// `frame-ancestors` 只允许控制中心域、所属工作区域与同源页面嵌入。
 pub fn plugin_csp(port: u16, workspace_id: &str) -> String {
     format!(
-        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://cogx.localhost:{port}; form-action 'none'; base-uri 'none'; frame-ancestors 'self' http://cogx.localhost:{port} http://{workspace_id}.localhost:{port}"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://cogx.localhost:{port}; form-action 'none'; base-uri 'none'; frame-ancestors 'self' http://cogx.localhost:{port} http://{workspace_id}.localhost:{port} http://*.{workspace_id}.localhost:{port}"
     )
 }
 
@@ -37,7 +37,7 @@ mod tests {
         assert!(policy.contains("form-action 'none'"));
         assert!(policy.contains("base-uri 'none'"));
         assert!(policy.contains(
-            "frame-ancestors 'self' http://cogx.localhost:43123 http://w-00.localhost:43123"
+            "frame-ancestors 'self' http://cogx.localhost:43123 http://w-00.localhost:43123 http://*.w-00.localhost:43123"
         ));
     }
 

@@ -403,9 +403,10 @@ pub async fn put_directory_file(
 fn require_host_route(route: &HostRoute) -> Result<(), Response> {
     match route {
         HostRoute::Control | HostRoute::WorkspaceHost { .. } => Ok(()),
-        HostRoute::Dialog | HostRoute::Plugin { .. } => {
-            Err(error_response(ErrorCode::NotFound, "not found"))
-        }
+        HostRoute::Dialog
+        | HostRoute::DockHost { .. }
+        | HostRoute::PresetHost { .. }
+        | HostRoute::Plugin { .. } => Err(error_response(ErrorCode::NotFound, "not found")),
     }
 }
 

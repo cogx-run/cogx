@@ -203,7 +203,7 @@ async fn host_domains_isolate_pages_and_inject_window_tokens() -> anyhow::Result
     let workspace_token = server.state.ensure_host_window_token(
         "workspace-w-00",
         cogx_core::identity::WindowKind::Workspace,
-        Some(workspace_id),
+        Some(workspace_id.clone()),
         None,
     )?;
     let response = http_request(port, "GET", Some(&workspace_host), "/workspace.html", &[]).await?;
@@ -212,26 +212,30 @@ async fn host_domains_isolate_pages_and_inject_window_tokens() -> anyhow::Result
     assert_eq!(bootstrap["role"], "host");
     assert_eq!(bootstrap["token"], workspace_token.as_str());
 
-    // presets 页面必须显式携带窗口标签，使用其他域令牌不能借用
+    // 分屏预设页只服务独立预设域，且令牌必须是该预设的独立窗口能力令牌
     let response = http_request(port, "GET", Some(&workspace_host), "/presets.html", &[]).await?;
+    assert_eq!(response.status, 404);
+    let preset_host = format!("p-00.w-00.localhost:{port}");
+    let response = http_request(port, "GET", Some(&preset_host), "/presets.html", &[]).await?;
     assert_eq!(response.status, 403);
-    let preset_token = server.state.ensure_host_window_token(
-        "preset-w-00",
-        cogx_core::identity::WindowKind::Presets,
-        Some(cogx_core::contract::WorkspaceId::parse("w-00")?),
-        None,
-    )?;
-    let response = http_request(
-        port,
-        "GET",
-        Some(&workspace_host),
-        "/presets.html?window_label=preset-w-00",
-        &[],
-    )
-    .await?;
+    let preset_id = cogx_core::contract::PresetId::parse("p-00")?;
+    let preset_token = server
+        .state
+        .ensure_preset_window_token(&workspace_id, &preset_id)?;
+    let response = http_request(port, "GET", Some(&preset_host), "/presets.html", &[]).await?;
     assert_eq!(response.status, 200);
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
     assert_eq!(bootstrap["token"], preset_token.as_str());
+
+    // 独立 Dock 页只服务 dock 域，令牌必须是程序坞窗口能力令牌
+    let response = http_request(port, "GET", Some(&workspace_host), "/dock.html", &[]).await?;
+    assert_eq!(response.status, 404);
+    let dock_host = format!("dock.w-00.localhost:{port}");
+    let dock_token = server.state.ensure_dock_window_token(&workspace_id)?;
+    let response = http_request(port, "GET", Some(&dock_host), "/dock.html", &[]).await?;
+    assert_eq!(response.status, 200);
+    let bootstrap = extract_bootstrap(&response.body_text()?)?;
+    assert_eq!(bootstrap["token"], dock_token.as_str());
 
     // dialog 域页面必须带 window_label 且令牌身份必须是通知/确认浮窗
     let response = http_request(port, "GET", Some(&dialog_host), "/dialog.html", &[]).await?;

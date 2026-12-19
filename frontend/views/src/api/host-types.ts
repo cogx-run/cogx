@@ -2,6 +2,7 @@
 
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { CacheReportView } from "@shared/types/CacheReportView";
+import type { DockConfig } from "@shared/types/DockConfig";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
@@ -11,6 +12,8 @@ import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginView } from "@shared/types/PluginView";
+import type { PresetInput } from "@shared/types/PresetInput";
+import type { PresetView } from "@shared/types/PresetView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { StartupMode } from "@shared/types/StartupMode";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
@@ -90,6 +93,13 @@ export interface HostApi {
   openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   clonePlugin(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
+  listPresets(workspaceId: string): Promise<PresetView[]>;
+  savePreset(workspaceId: string, preset: PresetInput): Promise<PresetView>;
+  deletePreset(workspaceId: string, presetId: string): Promise<boolean>;
+  openPreset(workspaceId: string, presetId: string): Promise<PresetView>;
+  reopenPresetSlot(workspaceId: string, presetId: string, pluginId: string): Promise<PluginView>;
+  getDock(workspaceId: string): Promise<DockConfig>;
+  saveDock(workspaceId: string, dock: DockConfig): Promise<DockConfig>;
   prepareStaging(stagingId: string): Promise<PrepareStagingResult>;
   importStaging(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
   importClipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;
@@ -157,6 +167,26 @@ export interface PluginListResult {
 /// 单个插件返回解包形状。
 export interface PluginResult {
   plugin: PluginView;
+}
+
+/// 分屏预设列表返回解包形状。
+export interface PresetListResult {
+  presets: PresetView[];
+}
+
+/// 单个分屏预设返回解包形状。
+export interface PresetResult {
+  preset: PresetView;
+}
+
+/// 删除分屏预设返回解包形状。
+export interface PresetDeleteResult {
+  removed: boolean;
+}
+
+/// 程序坞配置返回解包形状。
+export interface DockResult {
+  dock: DockConfig;
 }
 
 /// 批量导入返回解包形状。

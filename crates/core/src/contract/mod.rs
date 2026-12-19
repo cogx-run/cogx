@@ -2,6 +2,7 @@ pub mod auth;
 pub mod bootstrap;
 pub mod config;
 pub mod control;
+pub mod dock;
 pub mod error;
 pub mod fallback;
 pub mod frame;
@@ -11,6 +12,7 @@ pub mod import;
 pub mod instance;
 pub mod message;
 pub mod plugin;
+pub mod preset;
 pub mod source;
 pub mod state;
 pub mod trash;
@@ -24,6 +26,7 @@ pub use control::{
     LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult, PluginDataView,
     ResidualEntryView, ResidualReportView, StartupMode, StartupPhaseView, WorkspaceDataView,
 };
+pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError, PluginError};
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use frame::{
@@ -41,9 +44,8 @@ pub use plugin::{
     NetworkPermission, PluginEntry, PluginFault, PluginFaultKind, PluginMeta, PluginPermissions,
     SoloMeta, WebletMeta, WorkspacePermission,
 };
+pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
 pub use source::{MountPluginView, MountSourceView};
 pub use state::{PluginState, SoloWindowState};
 pub use trash::TrashEntryView;
-pub use workspace::{
-    DockEdge, DockLayout, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
-};
+pub use workspace::{MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord};

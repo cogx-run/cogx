@@ -7,9 +7,11 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::RwLock;
 
+use cogx_core::DockStore;
 use cogx_core::MountSourceRegistry;
 use cogx_core::PermissionService;
 use cogx_core::PluginStore;
+use cogx_core::PresetStore;
 use cogx_core::TrashService;
 use cogx_core::WorkspaceFiles;
 use cogx_core::contract::PluginEntry;
@@ -43,6 +45,10 @@ pub struct WorkspaceRuntime {
     pub built_in_root: PathBuf,
     /// `plugins.json` 内存镜像。
     pub store: Mutex<PluginStore>,
+    /// `presets.json` 内存镜像。
+    pub preset_store: Mutex<PresetStore>,
+    /// `dock.json` 内存镜像。
+    pub dock_store: Mutex<DockStore>,
     /// 本地扫描结果，按插件标识索引。
     pub scanned: RwLock<HashMap<PluginId, ScannedPlugin>>,
     /// 该工作区的存储服务。
@@ -70,6 +76,8 @@ impl WorkspaceRuntime {
         let cogx_dir = root.join(COGX_DIR_NAME);
         let plugins_root = cogx_dir.join("plugins");
         let store_path = cogx_dir.join("plugins.json");
+        let preset_store_path = cogx_dir.join("presets.json");
+        let dock_store_path = cogx_dir.join("dock.json");
         let permissions = PermissionService::new(&root);
         let storage = StorageService::new(cogx_dir.join("storage"));
         let files = WorkspaceFiles::new(&root);
@@ -79,6 +87,8 @@ impl WorkspaceRuntime {
             plugins_root,
             built_in_root,
             store: Mutex::new(PluginStore::load(store_path)),
+            preset_store: Mutex::new(PresetStore::load(preset_store_path)),
+            dock_store: Mutex::new(DockStore::load(dock_store_path)),
             scanned: RwLock::new(HashMap::new()),
             storage,
             trash: TrashService::load(&root),
@@ -225,5 +235,23 @@ impl WorkspaceRuntime {
             Err(poisoned) => poisoned.into_inner(),
         };
         store.entries().to_vec()
+    }
+
+    /// 预设清单加载警告文本。
+    pub fn preset_load_warning(&self) -> Option<String> {
+        let store = match self.preset_store.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        store.load_warning().map(|value| value.to_string())
+    }
+
+    /// 程序坞配置加载警告文本。
+    pub fn dock_load_warning(&self) -> Option<String> {
+        let store = match self.dock_store.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        store.load_warning().map(|value| value.to_string())
     }
 }

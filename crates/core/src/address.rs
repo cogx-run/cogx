@@ -3,6 +3,7 @@
 //! 所有标签只用小写字母、数字和连字符，直接可作域名标签与窗口标识。
 
 use crate::contract::PluginName;
+use crate::contract::PresetId;
 use crate::contract::WorkspaceId;
 use crate::identity::HOST_DOMAIN;
 
@@ -27,6 +28,26 @@ pub fn solo_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -
 /// Weblet 窗口标签：`weblet-<工作区短ID>-<插件名>`，与 capability 的 `weblet-*` 匹配。
 pub fn weblet_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -> String {
     format!("weblet-{}-{}", workspace_id.as_str(), plugin_name.as_str())
+}
+
+/// 独立 Dock 窗口标签：`dock-<工作区短ID>`。
+pub fn dock_window_label(workspace_id: &WorkspaceId) -> String {
+    format!("dock-{}", workspace_id.as_str())
+}
+
+/// 独立分屏预设窗口标签：`preset-<工作区短ID>-<预设短ID>`。
+pub fn preset_window_label(workspace_id: &WorkspaceId, preset_id: &PresetId) -> String {
+    format!("preset-{}-{}", workspace_id.as_str(), preset_id.as_str())
+}
+
+/// 独立 Dock 窗口域名：`dock.<短ID>.localhost`（不含端口）。
+pub fn dock_domain(workspace_id: &WorkspaceId) -> String {
+    format!("dock.{}.localhost", workspace_id.as_str())
+}
+
+/// 独立分屏预设窗口域名：`<p-xx>.<短ID>.localhost`（不含端口）。
+pub fn preset_domain(preset_id: &PresetId, workspace_id: &WorkspaceId) -> String {
+    format!("{}.{}.localhost", preset_id.as_str(), workspace_id.as_str())
 }
 
 /// 通知卡窗标签：`notify-<通知编号>`。
@@ -57,6 +78,27 @@ pub fn workspace_url(port: u16, workspace_id: &WorkspaceId) -> String {
 /// Solo 窗口加载地址：插件域根路径。
 pub fn solo_url(port: u16, domain: &str) -> String {
     format!("http://{domain}:{port}/")
+}
+
+/// 独立 Dock 窗口加载地址：`dock.<短ID>.localhost` 上的 `dock.html`。
+pub fn dock_window_url(port: u16, workspace_id: &WorkspaceId) -> String {
+    format!(
+        "http://{domain}:{port}/dock.html?workspace={id}&window_label={label}",
+        domain = dock_domain(workspace_id),
+        id = workspace_id.as_str(),
+        label = dock_window_label(workspace_id),
+    )
+}
+
+/// 独立分屏预设窗口加载地址：`<p-xx>.<短ID>.localhost` 上的 `presets.html`。
+pub fn preset_window_url(port: u16, workspace_id: &WorkspaceId, preset_id: &PresetId) -> String {
+    format!(
+        "http://{domain}:{port}/presets.html?workspace={id}&preset={preset}&window_label={label}",
+        domain = preset_domain(preset_id, workspace_id),
+        id = workspace_id.as_str(),
+        preset = preset_id.as_str(),
+        label = preset_window_label(workspace_id, preset_id),
+    )
 }
 
 // ============================================================================

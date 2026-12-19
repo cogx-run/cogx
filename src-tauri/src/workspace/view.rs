@@ -7,9 +7,21 @@ use cogx_core::contract::PluginEntry;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginView;
+use cogx_core::contract::PresetId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::plugin::ScannedPlugin;
 use cogx_core::plugin_domain;
+
+/// 运行中实例的视图快照：状态、实际形态与承载预设。
+#[derive(Debug, Clone)]
+pub(super) struct InstanceSnapshot {
+    /// 生命周期状态。
+    pub state: InstanceState,
+    /// 实例当前实际形态。
+    pub mode: Option<PluginMode>,
+    /// 实例由哪个分屏预设启动。
+    pub preset_id: Option<PresetId>,
+}
 
 // 由扫描结果与收藏条目拼装插件视图。
 pub(super) fn build_plugin_view(
@@ -17,7 +29,7 @@ pub(super) fn build_plugin_view(
     plugin_id: &PluginId,
     entry: Option<&PluginEntry>,
     scanned: Option<&ScannedPlugin>,
-    instances: &HashMap<String, InstanceState>,
+    instances: &HashMap<String, InstanceSnapshot>,
 ) -> anyhow::Result<PluginView> {
     let source = match entry {
         Some(item) => item.source.clone(),
@@ -28,8 +40,15 @@ pub(super) fn build_plugin_view(
         None => plugin_id.plugin_name()?,
     };
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
-    let state = instances.get(&domain).copied();
+    let instance = instances.get(&domain);
+    let state = instance.map(|item| item.state);
+    let running = state.is_some();
+    let running_mode = instance.and_then(|item| item.mode);
+    let running_preset_id = instance.and_then(|item| item.preset_id.clone());
     let installed = scanned.is_some();
+    let is_weblet = scanned
+        .map(|plugin| plugin.meta.weblet.is_some())
+        .unwrap_or(false);
     let favorited = entry.map(|item| item.favorited).unwrap_or(false);
     // 内置插件默认启用；普通插件需收藏且在清单中启用后才启用。
     let enabled = if source.is_built_in() {
@@ -50,10 +69,7 @@ pub(super) fn build_plugin_view(
         .unwrap_or_else(|| "0.0.0".to_string());
     let icon = scanned.and_then(|plugin| plugin.meta.icon.clone());
     // Weblet 只支持独立窗口形态，视图中固定展示 solo。
-    let default_mode = if scanned
-        .map(|plugin| plugin.meta.weblet.is_some())
-        .unwrap_or(false)
-    {
+    let default_mode = if is_weblet {
         PluginMode::Solo
     } else {
         entry
@@ -70,11 +86,14 @@ pub(super) fn build_plugin_view(
         version,
         icon,
         default_mode,
+        is_weblet,
         installed,
         favorited,
         enabled,
         auto_reload,
-        running: state.is_some(),
+        running,
+        running_mode,
+        running_preset_id,
         state,
         domain,
     })

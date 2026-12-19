@@ -3,6 +3,7 @@ pub mod bus;
 pub mod cache;
 pub mod contract;
 pub mod data;
+pub mod dock;
 pub mod error;
 pub mod file;
 pub mod host_route;
@@ -13,6 +14,7 @@ pub mod liveness;
 pub mod logs;
 pub mod permission;
 pub mod plugin;
+pub mod preset;
 pub mod rate_limit;
 pub mod residual;
 pub mod settings;
@@ -43,6 +45,7 @@ pub use contract::{
     SourceId, StartupMode, StartupPhaseView, WorkspaceDataView, WorkspaceId,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
+pub use dock::DockStore;
 pub use error::CogxError;
 pub use file::{
     AtomicFileWriter, is_file_within_root, resolve_api_path, resolve_within_root,
@@ -73,6 +76,7 @@ pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
 pub use plugin::clone::{ClonedPlugin, clone_plugin};
 pub use plugin::meta::parse_index_meta;
 pub use plugin::store::PluginStore;
+pub use preset::PresetStore;
 pub use rate_limit::{CONFIRM_RULE, NOTIFY_RULE, RateDecision, RateKey, RateLimiter, RateRule};
 pub use residual::{
     ResidualCleanupOutcome, cleanup_all_residuals, clear_auth, clear_backups, clear_config,

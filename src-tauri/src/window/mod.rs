@@ -3,7 +3,9 @@
 //! 窗口只在服务启动并拿到端口后创建；各窗口域与标签规则统一在核心层 `cogx_core::address`。
 
 mod dialog;
+mod dock;
 mod host;
+mod presets;
 mod solo;
 mod weblet;
 
@@ -14,6 +16,7 @@ use std::sync::Mutex;
 
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
+use cogx_core::contract::PresetId;
 use cogx_core::contract::SoloMeta;
 use cogx_core::contract::WebletMeta;
 use cogx_core::contract::WorkspaceId;
@@ -23,9 +26,11 @@ use tauri::Manager;
 use crate::state::ServerState;
 use dialog::ensure_confirm_window;
 use dialog::ensure_notification_window;
+use dock::ensure_dock_window;
 pub use host::close_workspace_window;
 pub use host::ensure_control_window;
 pub use host::ensure_workspace_window;
+use presets::ensure_presets_window;
 use solo::SoloOpenRequest;
 pub use solo::SoloWindowEntry;
 pub(crate) use solo::close_solo_window;
@@ -34,8 +39,9 @@ pub(crate) use solo::save_entry_state;
 
 pub(crate) use cogx_core::address::weblet_window_label;
 pub use cogx_core::address::{
-    CONTROL_WINDOW_LABEL, confirm_window_label, control_url, notification_window_label, solo_url,
-    solo_window_label, workspace_label, workspace_url,
+    CONTROL_WINDOW_LABEL, confirm_window_label, control_url, dock_window_label, dock_window_url,
+    notification_window_label, preset_window_label, preset_window_url, solo_url, solo_window_label,
+    workspace_label, workspace_url,
 };
 
 /// 宿主窗口操作请求：由宿主 API、托盘与启动流程发出，窗口层异步消费。
@@ -76,6 +82,39 @@ pub enum WindowRequest {
     CloseSolo {
         /// 插件域。
         domain: String,
+    },
+    /// 打开（或聚焦）独立分屏预设窗口。
+    OpenPresets {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 预设短 ID。
+        preset_id: PresetId,
+        /// 窗口标题使用的预设名称。
+        title: String,
+    },
+    /// 关闭指定独立分屏预设窗口。
+    ClosePresets {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 预设短 ID。
+        preset_id: PresetId,
+    },
+    /// 打开（或聚焦）独立 Dock 窗口。
+    OpenDock {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+    },
+    /// 关闭独立 Dock 窗口。
+    CloseDock {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+    },
+    /// 聚焦分屏预设：独立窗聚焦窗口，寄生窗聚焦主窗并推送切视图事件。
+    FocusPreset {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 预设短 ID。
+        preset_id: PresetId,
     },
     /// 请求窗口层对指定标签的窗口调用系统拖动。
     StartDragging {
@@ -216,6 +255,46 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             close_solo_window(app, &domain);
             crate::tray::refresh_menu(app);
         }
+        WindowRequest::OpenPresets {
+            workspace_id,
+            preset_id,
+            title,
+        } => {
+            let port = current_port(app);
+            if let Err(error) = ensure_presets_window(app, port, &workspace_id, &preset_id, &title)
+            {
+                eprintln!("[cogx] failed to open preset window: {error}");
+            }
+            crate::tray::refresh_menu(app);
+        }
+        WindowRequest::ClosePresets {
+            workspace_id,
+            preset_id,
+        } => {
+            let label = preset_window_label(&workspace_id, &preset_id);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.close();
+            }
+        }
+        WindowRequest::OpenDock { workspace_id } => {
+            let port = current_port(app);
+            if let Err(error) = ensure_dock_window(app, port, &workspace_id) {
+                eprintln!("[cogx] failed to open dock window: {error}");
+            }
+            crate::tray::refresh_menu(app);
+        }
+        WindowRequest::CloseDock { workspace_id } => {
+            let label = dock_window_label(&workspace_id);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.close();
+            }
+        }
+        WindowRequest::FocusPreset {
+            workspace_id,
+            preset_id,
+        } => {
+            focus_preset_window(app, &workspace_id, &preset_id);
+        }
         WindowRequest::StartDragging { window_label } => {
             if let Some(window) = app.get_webview_window(&window_label) {
                 let _ = window.start_dragging();
@@ -294,6 +373,26 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 window.open_devtools();
             }
         }
+    }
+}
+
+// 聚焦分屏预设：独立预设窗聚焦自身，寄生在主窗的预设聚焦主窗并推送切视图事件。
+fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &PresetId) {
+    let preset_label = preset_window_label(workspace_id, preset_id);
+    if let Some(window) = app.get_webview_window(&preset_label) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.notify_preset_focus(workspace_id, preset_id);
+    }
+    let workspace_window = workspace_label(workspace_id);
+    if let Some(window) = app.get_webview_window(&workspace_window) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
     }
 }
 

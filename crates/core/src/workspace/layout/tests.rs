@@ -62,6 +62,9 @@ fn ensure_layout_creates_default_dirs_files_and_gitignore() -> anyhow::Result<()
         fs::read_to_string(root.join(".cogx").join("presets.json"))?,
         "[]\n"
     );
+    let dock: crate::contract::DockConfig =
+        serde_json::from_str(&fs::read_to_string(root.join(".cogx").join("dock.json"))?)?;
+    assert_eq!(dock, crate::contract::DockConfig::default());
     assert_eq!(
         fs::read_to_string(root.join(".gitignore"))?,
         RECOMMENDED_GITIGNORE
@@ -101,6 +104,7 @@ fn ensure_layout_preserves_existing_files_and_gitignore() -> anyhow::Result<()> 
         assert!(cogx_dir.join(subdir).is_dir());
     }
     assert_eq!(fs::read_to_string(cogx_dir.join("presets.json"))?, "[]\n");
+    assert!(cogx_dir.join("dock.json").is_file());
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

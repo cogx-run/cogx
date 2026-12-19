@@ -6,8 +6,10 @@ use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginName;
+use cogx_core::contract::PresetId;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::identity::HostCapability;
 use cogx_core::identity::Token;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
@@ -168,6 +170,61 @@ impl ServerState {
         Some(removed)
     }
 
+    /// 结束插件实例的展示面与连接但保留令牌条目，供原地重启使用；返回旧条目。
+    pub(crate) fn reset_instance_keeping_token(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> Option<TokenIdentity> {
+        let source = plugin_id.source().ok()?;
+        let plugin_name = plugin_id.plugin_name().ok()?;
+        let domain = plugin_domain(&plugin_name, &source, workspace_id);
+        let (_, removed) = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.find_by_domain(&domain)?
+        };
+        {
+            let mut assets = match self.plugin_assets.write() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            assets.remove(&domain);
+        }
+        for connection in &removed.page_connections {
+            {
+                let mut bus = match self.bus.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                bus.remove_connection(*connection);
+            }
+            {
+                let mut liveness = match self.liveness.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                liveness.remove(*connection);
+            }
+            {
+                let mut connections = match self.connections.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                connections.remove(connection);
+            }
+        }
+        if let Some(timers) = &self.timers {
+            timers.clear_instance(&domain);
+        }
+        self.cancel_confirms_for_instance(workspace_id, plugin_id);
+        self.clear_rate_limits(workspace_id, plugin_id);
+        self.release_fetch_limit(workspace_id, plugin_id);
+        Some(removed)
+    }
+
     /// 查内存令牌表识别请求身份；令牌缺失或格式不对都返回 None。
     pub fn authenticate(&self, token_text: &str) -> Option<TokenIdentity> {
         let token = match Token::parse(token_text) {
@@ -235,6 +292,191 @@ impl ServerState {
         tokens.lookup_by_label(window_label)
     }
 
+    /// 确保程序坞能力令牌存在并处于寄生主窗形态（不注入）。
+    pub fn ensure_dock_embedded_capability(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<Token> {
+        let label = cogx_core::address::workspace_label(workspace_id);
+        self.ensure_capability(
+            workspace_id,
+            HostCapability::Dock,
+            WindowKind::Dock,
+            label,
+            true,
+        )
+    }
+
+    /// 确保程序坞能力令牌进入独立 dock.html 窗口形态并返回注入令牌。
+    pub fn ensure_dock_window_token(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Token> {
+        let label = cogx_core::address::dock_window_label(workspace_id);
+        self.ensure_capability(
+            workspace_id,
+            HostCapability::Dock,
+            WindowKind::Dock,
+            label,
+            false,
+        )
+    }
+
+    /// 确保分屏预设能力令牌进入寄生主窗形态（不注入）。
+    pub fn ensure_preset_embedded_capability(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+    ) -> anyhow::Result<Token> {
+        let label = cogx_core::address::workspace_label(workspace_id);
+        self.ensure_capability(
+            workspace_id,
+            HostCapability::Preset(preset_id.clone()),
+            WindowKind::Presets,
+            label,
+            true,
+        )
+    }
+
+    /// 确保分屏预设能力令牌进入独立预设窗形态并返回注入令牌。
+    pub fn ensure_preset_window_token(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+    ) -> anyhow::Result<Token> {
+        let label = cogx_core::address::preset_window_label(workspace_id, preset_id);
+        self.ensure_capability(
+            workspace_id,
+            HostCapability::Preset(preset_id.clone()),
+            WindowKind::Presets,
+            label,
+            false,
+        )
+    }
+
+    // 按宿主能力写入或更新令牌条目；形态从独立窗口切回寄生时清理旧窗口连接。
+    fn ensure_capability(
+        &self,
+        workspace_id: &WorkspaceId,
+        capability: HostCapability,
+        window_kind: WindowKind,
+        window_label: String,
+        embedded: bool,
+    ) -> anyhow::Result<Token> {
+        let identity = TokenIdentity::host_capability(
+            capability.clone(),
+            window_kind,
+            Some(window_label),
+            workspace_id.clone(),
+            embedded,
+        );
+        let existing = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.find_capability(workspace_id, &capability)
+        };
+        if let Some((token, old_entry)) = existing {
+            let old_label = old_entry.window_label.clone();
+            let was_window = !old_entry.embedded;
+            {
+                let mut tokens = match self.tokens.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                tokens.update_entry(&token, |entry| {
+                    *entry = identity;
+                });
+            }
+            if embedded
+                && was_window
+                && let Some(label) = old_label
+            {
+                self.cleanup_host_window_connections(&label);
+            }
+            return Ok(token);
+        }
+        let token = {
+            let mut tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.issue(identity)?
+        };
+        Ok(token)
+    }
+
+    /// 撤销分屏预设能力令牌并清理其独立窗口连接；返回是否存在。
+    pub fn revoke_preset_capability(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+    ) -> bool {
+        let found = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
+        };
+        let Some((token, entry)) = found else {
+            return false;
+        };
+        {
+            let mut tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.revoke(&token);
+        }
+        if !entry.embedded
+            && let Some(label) = entry.window_label
+        {
+            self.cleanup_host_window_connections(&label);
+        }
+        true
+    }
+
+    /// 撤销工作区内全部宿主能力令牌（工作区关闭时清理）。
+    pub fn revoke_workspace_capabilities(&self, workspace_id: &WorkspaceId) {
+        let targets = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.capability_entries(workspace_id)
+        };
+        for (token, entry) in targets {
+            {
+                let mut tokens = match self.tokens.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                tokens.revoke(&token);
+            }
+            if !entry.embedded
+                && let Some(label) = entry.window_label
+            {
+                self.cleanup_host_window_connections(&label);
+            }
+        }
+    }
+
+    /// 按承载窗口标签判断插件是否仍在该窗口，只有匹配时才终止实例（重启迁移时不误杀）。
+    pub(crate) fn terminate_instance_if_in_window(&self, domain: &str, window_label: &str) {
+        let matched = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            match tokens.find_by_domain(domain) {
+                Some((_, entry)) => entry.window_label.as_deref() == Some(window_label),
+                None => false,
+            }
+        };
+        if matched {
+            self.terminate_instance(domain, None, false, |_| {});
+        }
+    }
+
     /// 吊销宿主窗口令牌并清理该窗口名下的宿主连接记录；窗口销毁时调用。
     pub fn revoke_host_window(&self, window_label: &str) -> Option<Token> {
         let token = {
@@ -282,7 +524,7 @@ impl ServerState {
             }
             let is_workspace_window = matches!(
                 entry.window_kind,
-                Some(WindowKind::Workspace | WindowKind::Presets)
+                Some(WindowKind::Workspace | WindowKind::Dock | WindowKind::Presets)
             );
             if is_workspace_window && entry.workspace_id.as_ref() == Some(workspace_id) {
                 return true;

@@ -20,7 +20,7 @@
 ## 窗口作用域
 
 - 控制中心令牌：可调用全部宿主方法，接收全部推送。
-- 工作区窗口令牌（`workspace.html` / `presets.html`）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、`plugin.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`internal.open_devtools`；只接收本工作区事件与 `import-progress`。
+- 工作区窗口令牌（`workspace.html`、`dock.html` 与 `presets.html` 的独立窗口能力令牌）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、`plugin.*`、`preset.*`、`dock.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`internal.open_devtools`；只接收本工作区事件（含 `presets-changed`、`dock-changed`、`preset-focus`）与 `import-progress`。
 - 通知/确认浮窗令牌：只能调用自身的 `notify.click` / `notify.dismiss` 或 `confirm.respond`。
 
 ## 方法与返回
@@ -34,7 +34,15 @@
 - `workspace.residual_cleanup_all({ workspace_id })` → `{ freed_bytes, plugin_count }`
 - `plugin.list({ workspace_id })` → `{ plugins }`
 - `plugin.set_favorite({ workspace_id, plugin_id, favorited })` / `plugin.set_enabled({ workspace_id, plugin_id, enabled })` / `plugin.set_auto_reload({ workspace_id, plugin_id, auto_reload })` / `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`；`source=built-in` 的内置插件无需收藏即可启用/禁用和打开，仅 `plugins.json` 持久化收藏与禁用覆盖记录
+- `plugin.open` 统一走 Rust 唤醒：未运行按配置默认形态启动；已运行且由分屏预设启动时聚焦承载该插件的预设页面；启动失败弹宿主通知窗说明原因。`PluginView` 新增 `is_weblet`、`running_mode`、`running_preset_id`
 - `plugin.clone({ workspace_id, plugin_id, copy_data? })` → `{ plugin }`；复制源码并追号成 `local.<新插件名>`，默认收藏且禁用；`copy_data` 默认 `false`，为 `true` 时附加复制 `.cogx/storage/<原插件标识>/` 到新标识目录，授权、配置、窗口状态与 Weblet 站点数据不继承；`source=built-in` 的内置插件拒绝克隆
+- `preset.list({ workspace_id })` → `{ presets }`；返回预设配置与运行状态（`running`、`running_place: embedded | window | null`）
+- `preset.save({ workspace_id, preset })` → `{ preset }`；`preset_id` 为空时新建并分配 `p-xx`；校验普通槽数量与布局一致、同一预设内插件不重复、Weblet 只能进 Solo 槽
+- `preset.delete({ workspace_id, preset_id })` → `{ removed }`；关闭独立预设窗、撤销能力令牌并清除插件预设归属
+- `preset.open({ workspace_id, preset_id })` → `{ preset }`；未打开时按 `mode` 建立承载位置（`dock` 寄主窗、`solo` 独立预设窗）并按普通槽从左到右从上到下、再 Solo 槽的顺序批量启动，已打开时聚焦现有视口
+- `preset.reopen_slot({ workspace_id, preset_id, plugin_id })` → `{ plugin }`；插件已在别处运行时弹确认窗，确认后保留原令牌、从磁盘重载数据并原地更新令牌表形态与承载窗口后重启
+- `dock.get({ workspace_id })` → `{ dock }`；读取 `.cogx/dock.json`（`detached`、`edge`、`items`）
+- `dock.save({ workspace_id, dock })` → `{ dock }`；过滤非法与重复排序项后落盘，`detached` 变化时拆出或收回独立 `dock.html` 窗口并更新程序坞能力令牌形态
 - `plugin.prepare_staging({ staging_id })` → `{ staging_id, source_name, candidates }`
 - `plugin.import_staging({ workspace_id, staging_ids })` → `{ outcomes }`
 - `plugin.import_clipboard({ workspace_id, html, name? })` → `{ outcome }`
@@ -66,6 +74,9 @@
 
 - `workspaces-changed`：工作区列表或状态变化。
 - `plugins-changed`：某工作区的插件状态变化。
+- `presets-changed`：某工作区的分屏预设配置或运行状态变化。
+- `dock-changed`：某工作区的程序坞配置或形态变化。
+- `preset-focus`：工作区主窗收到后切换到 `{ workspace_id, preset_id }` 对应的嵌入分屏预设视图。
 - `permissions-changed`：某插件的授权变化。
 - `import-progress`：导入进度变化。
 

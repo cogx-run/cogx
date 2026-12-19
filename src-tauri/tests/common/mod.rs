@@ -90,6 +90,10 @@ impl TempEnv {
             "<!DOCTYPE html><html><head><title>presets</title></head><body>presets</body></html>",
         )?;
         fs::write(
+            host.join("dock.html"),
+            "<!DOCTYPE html><html><head><title>dock</title></head><body>dock</body></html>",
+        )?;
+        fs::write(
             host.join("dialog.html"),
             "<!DOCTYPE html><html><head><title>dialog</title></head><body>dialog</body></html>",
         )?;

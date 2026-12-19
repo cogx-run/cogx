@@ -9,10 +9,13 @@ use cogx_core::contract::PluginMode;
 use cogx_core::contract::StartupMode;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::WorkspaceView;
+use cogx_core::identity::HostCapability;
 use cogx_core::time::elapsed_ms_since;
 use serde_json::json;
 
+use crate::state::BatchItem;
 use crate::state::ServerState;
+use crate::state::WakePlacement;
 use crate::window::WindowRequest;
 use crate::workspace::WorkspaceRuntime;
 
@@ -172,6 +175,26 @@ impl ServerState {
                 Some(warning.as_str()),
             );
         }
+        if let Some(warning) = runtime.preset_load_warning() {
+            self.logger.log_system(
+                "warn",
+                Some(&record.workspace_id),
+                None,
+                "workspace.presets",
+                "LOAD_WARNING",
+                Some(warning.as_str()),
+            );
+        }
+        if let Some(warning) = runtime.dock_load_warning() {
+            self.logger.log_system(
+                "warn",
+                Some(&record.workspace_id),
+                None,
+                "workspace.dock",
+                "LOAD_WARNING",
+                Some(warning.as_str()),
+            );
+        }
         {
             let mut workspaces = match self.workspaces.write() {
                 Ok(guard) => guard,
@@ -192,24 +215,52 @@ impl ServerState {
             json!({ "workspace_id": workspace_id.as_str() }),
         );
 
-        // 随工作区启用的插件自动创建实例；Dock iframe 仍由页面点击懒创建。
+        // 程序坞能力令牌：默认寄生于主窗；配置为 detached 时改为独立 dock.html 窗口形态。
+        let dock_config = {
+            let store = match runtime.dock_store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            store.config().clone()
+        };
+        if dock_config.detached {
+            if let Err(error) = self.ensure_dock_window_token(workspace_id) {
+                self.logger.log_system(
+                    "warn",
+                    Some(workspace_id),
+                    None,
+                    "workspace.dock",
+                    "TOKEN_FAILED",
+                    Some(error.to_string().as_str()),
+                );
+            }
+            self.request_window(WindowRequest::OpenDock {
+                workspace_id: workspace_id.clone(),
+            });
+        } else if let Err(error) = self.ensure_dock_embedded_capability(workspace_id) {
+            self.logger.log_system(
+                "warn",
+                Some(workspace_id),
+                None,
+                "workspace.dock",
+                "TOKEN_FAILED",
+                Some(error.to_string().as_str()),
+            );
+        }
+
+        // 随工作区启用的插件进入批量启动队列：等上一个 window.cogx ready 后再启动下一个。
         let entries = runtime.entries_snapshot();
+        let mut items: Vec<BatchItem> = Vec::new();
         for entry in entries {
             if !entry.enabled || !entry.open_with_workspace {
                 continue;
             }
-            let plugin_id = entry.plugin_id();
-            if let Err(error) = self.open_plugin(workspace_id, &plugin_id) {
-                self.logger.log_system(
-                    "warn",
-                    Some(workspace_id),
-                    Some(&plugin_id),
-                    "plugin.auto_open",
-                    "FAILED",
-                    Some(error.to_string().as_str()),
-                );
-            }
+            items.push(BatchItem {
+                plugin_id: entry.plugin_id(),
+                placement: WakePlacement::Default,
+            });
         }
+        self.enqueue_batch(workspace_id, items);
         Ok(WorkspaceView::from_record(&record, true))
     }
 
@@ -270,6 +321,47 @@ impl ServerState {
             if mode == PluginMode::Solo {
                 self.request_window(WindowRequest::CloseSolo { domain });
             }
+        }
+        // 关闭该工作区的独立分屏预设窗与独立 Dock 窗，清理宿主能力令牌与批量队列。
+        let (open_presets, dock_window_open) = {
+            let mut open_presets = Vec::new();
+            let mut dock_window_open = false;
+            {
+                let tokens = match self.tokens.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                for (_, entry) in tokens.capability_entries(workspace_id) {
+                    if entry.embedded {
+                        continue;
+                    }
+                    match entry.capability {
+                        Some(HostCapability::Preset(preset_id)) => open_presets.push(preset_id),
+                        Some(HostCapability::Dock) => dock_window_open = true,
+                        None => {}
+                    }
+                }
+            }
+            (open_presets, dock_window_open)
+        };
+        for preset_id in open_presets {
+            self.request_window(WindowRequest::ClosePresets {
+                workspace_id: workspace_id.clone(),
+                preset_id,
+            });
+        }
+        if dock_window_open {
+            self.request_window(WindowRequest::CloseDock {
+                workspace_id: workspace_id.clone(),
+            });
+        }
+        self.revoke_workspace_capabilities(workspace_id);
+        {
+            let mut queues = match self.batch_queues.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            queues.remove(workspace_id);
         }
         self.request_window(WindowRequest::CloseWorkspace {
             workspace_id: workspace_id.clone(),

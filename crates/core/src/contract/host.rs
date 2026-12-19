@@ -3,6 +3,7 @@ use ts_rs::TS;
 
 use super::identifiers::{PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 use super::instance::InstanceState;
+use super::preset::PresetId;
 use super::workspace::WorkspaceRecord;
 
 /// 宿主前端看到的工作区条目：登记信息加当前是否已打开。
@@ -53,6 +54,8 @@ pub struct PluginView {
     pub icon: Option<String>,
     /// 插件元数据声明的默认形态。
     pub default_mode: PluginMode,
+    /// 是否为 Weblet（网页小窗）；Weblet 只能放进分屏预设的 Solo 槽。
+    pub is_weblet: bool,
     /// 本机是否存在可用的插件源码目录。
     pub installed: bool,
     /// 是否已收藏（存在于 plugins.json）。
@@ -63,6 +66,10 @@ pub struct PluginView {
     pub auto_reload: bool,
     /// 当前是否有运行实例。
     pub running: bool,
+    /// 运行实例实际形态；未运行时为空。
+    pub running_mode: Option<PluginMode>,
+    /// 运行实例由哪个分屏预设启动；不是预设启动为空。
+    pub running_preset_id: Option<PresetId>,
     /// 运行实例的状态；未运行时为空。
     pub state: Option<InstanceState>,
     /// 插件域（不含端口），用于拼插件页面地址。
@@ -117,17 +124,22 @@ mod tests {
             version: "1.0.0".to_string(),
             icon: Some("./icon.png".to_string()),
             default_mode: PluginMode::Dock,
+            is_weblet: false,
             installed: true,
             favorited: true,
             enabled: true,
             auto_reload: false,
             running: true,
+            running_mode: Some(PluginMode::Dock),
+            running_preset_id: None,
             state: Some(InstanceState::Ready),
             domain: "demo.local.w-00.localhost".to_string(),
         };
         let value = serde_json::to_value(&view)?;
         assert_eq!(value["plugin_id"], "local.demo");
         assert_eq!(value["default_mode"], "dock");
+        assert_eq!(value["is_weblet"], false);
+        assert_eq!(value["running_mode"], "dock");
         assert_eq!(value["state"], "ready");
         assert_eq!(value["domain"], "demo.local.w-00.localhost");
         let parsed: PluginView = serde_json::from_value(value)?;

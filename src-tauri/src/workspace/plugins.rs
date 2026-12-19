@@ -11,16 +11,35 @@ use cogx_core::contract::InstanceState;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginView;
+use cogx_core::contract::PresetId;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::plugin_domain;
 
 use super::lifecycle::spawn_ready_timeout;
+use super::view::InstanceSnapshot;
 use super::view::build_plugin_view;
+use crate::state::BatchItem;
 use crate::state::PluginAsset;
 use crate::state::ServerState;
+use crate::state::WakePlacement;
 use crate::window::WindowRequest;
 use crate::workspace::WorkspaceRuntime;
+
+/// 统一唤醒参数：强制形态、承载窗口、预设归属与失败是否弹窗。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct WakeOptions {
+    /// 强制形态；为空按插件配置与令牌表决定。
+    pub force_mode: Option<PluginMode>,
+    /// 承载窗口标签覆盖；普通槽 Dock 传给主窗或独立预设窗标签。
+    pub window_label_override: Option<String>,
+    /// 由哪个分屏预设启动。
+    pub preset_id: Option<PresetId>,
+    /// 失败时是否弹宿主通知窗。
+    pub notify_failure: bool,
+    /// 已运行时是否聚焦当前所在位置。
+    pub focus_when_running: bool,
+}
 
 impl ServerState {
     /// 列出工作区插件：收藏条目按清单顺序在前，未收藏的已安装插件按名称在后。
@@ -120,11 +139,42 @@ impl ServerState {
         Ok(view)
     }
 
-    /// 打开插件：要求已收藏且已启用；已在运行则直接返回当前实例状态。
+    /// 打开插件：要求已收藏且已启用；已在运行则按当前所在位置聚焦。
     pub fn open_plugin(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
+    ) -> anyhow::Result<PluginView> {
+        let options = WakeOptions {
+            focus_when_running: true,
+            notify_failure: true,
+            ..WakeOptions::default()
+        };
+        self.open_plugin_internal(workspace_id, plugin_id, options)
+    }
+
+    /// 统一唤醒核心：失败时按参数决定是否弹宿主通知窗。
+    pub(crate) fn open_plugin_internal(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        options: WakeOptions,
+    ) -> anyhow::Result<PluginView> {
+        let result = self.open_plugin_inner(workspace_id, plugin_id, &options);
+        if options.notify_failure
+            && let Err(error) = &result
+        {
+            self.notify_plugin_wake_failed(workspace_id, plugin_id, error);
+        }
+        result
+    }
+
+    // 唤醒核心实现：预检、运行中聚焦、按令牌表参数登记实例并唤起展示面。
+    fn open_plugin_inner(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        options: &WakeOptions,
     ) -> anyhow::Result<PluginView> {
         let runtime = self.workspace_runtime(workspace_id)?;
         runtime.rescan()?;
@@ -165,32 +215,58 @@ impl ServerState {
         }
         let domain = plugin_domain(&scanned.plugin_name, &source, workspace_id);
         let is_weblet = scanned.meta.weblet.is_some();
-        // Weblet 只能是独立窗口形态，忽略默认形态与用户覆盖。
-        let mode = if is_weblet {
-            PluginMode::Solo
-        } else {
-            default_mode_override.unwrap_or(scanned.meta.default_mode)
+        // Weblet 只能是独立窗口形态；显式指定 Dock 时拒绝。
+        let mode = match options.force_mode {
+            Some(PluginMode::Dock) if is_weblet => {
+                return Err(
+                    CogxError::invalid_argument("weblet plugin can only run as solo").into(),
+                );
+            }
+            Some(force) => force,
+            None if is_weblet => PluginMode::Solo,
+            None => default_mode_override.unwrap_or(scanned.meta.default_mode),
         };
-        let window_label = if is_weblet {
-            crate::window::weblet_window_label(workspace_id, &scanned.plugin_name)
-        } else {
-            match mode {
-                PluginMode::Dock => cogx_core::address::workspace_label(workspace_id),
-                PluginMode::Solo => {
+        let window_label = match mode {
+            PluginMode::Solo => {
+                if is_weblet {
+                    crate::window::weblet_window_label(workspace_id, &scanned.plugin_name)
+                } else {
                     crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
                 }
             }
+            PluginMode::Dock => match &options.window_label_override {
+                Some(label) => label.clone(),
+                None => cogx_core::address::workspace_label(workspace_id),
+            },
         };
-        let already_running = {
+        let existing = {
             let tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            tokens.find_by_domain(&domain).is_some()
+            tokens.find_by_domain(&domain).map(|(_, item)| item)
         };
+        let already_running = existing.is_some();
+        let mut focus_preset = false;
+        if already_running && options.focus_when_running {
+            if let Some(preset_id) = existing.as_ref().and_then(|item| item.preset_id.clone()) {
+                self.request_window(WindowRequest::FocusPreset {
+                    workspace_id: workspace_id.clone(),
+                    preset_id: preset_id.clone(),
+                });
+                self.notify_preset_focus(workspace_id, &preset_id);
+                focus_preset = true;
+            } else if existing.as_ref().and_then(|item| item.plugin_mode) == Some(PluginMode::Dock)
+            {
+                self.request_window(WindowRequest::OpenWorkspace {
+                    workspace_id: workspace_id.clone(),
+                    name: self.workspace_display_name(workspace_id),
+                });
+            }
+        }
         if !already_running {
             runtime.storage.initialize_usage(plugin_id)?;
-            // 插件令牌准备时读取授权文件到内存令牌项，并同步存储配额；未运行插件不占授权内存。
+            // 启动前从磁盘重新读取授权与配额，写入内存令牌项。
             let auth = runtime.permissions.read_record(plugin_id);
             runtime
                 .storage
@@ -203,6 +279,15 @@ impl ServerState {
                 window_label,
                 auth,
             )?;
+            if let Some(preset_id) = &options.preset_id {
+                let mut tokens = match self.tokens.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                tokens.update_entry(&registered.token, |entry| {
+                    entry.preset_id = Some(preset_id.clone());
+                });
+            }
             self.logger.log_startup(
                 "info",
                 workspace_id,
@@ -233,8 +318,8 @@ impl ServerState {
                 );
             }
         }
-        // Solo 形态交给窗口层创建独立窗口；Dock 形态由主窗 iframe 懒创建。
-        if mode == PluginMode::Solo {
+        // Solo 形态交给窗口层创建独立窗口；Dock 形态由前端 iframe 懒创建。
+        if mode == PluginMode::Solo && !focus_preset {
             self.request_window(WindowRequest::OpenSolo {
                 workspace_id: workspace_id.clone(),
                 plugin_id: plugin_id.clone(),
@@ -249,6 +334,123 @@ impl ServerState {
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         Ok(view)
+    }
+
+    // 把启动位置换算成唤醒参数：普通槽取承载窗口并强制 Dock，Solo 槽强制 Solo。
+    pub(crate) fn placement_wake_options(
+        &self,
+        workspace_id: &WorkspaceId,
+        placement: &WakePlacement,
+    ) -> anyhow::Result<WakeOptions> {
+        match placement {
+            WakePlacement::Default => Ok(WakeOptions::default()),
+            WakePlacement::PresetPanel { preset_id } => {
+                let found = {
+                    let tokens = match self.tokens.lock() {
+                        Ok(guard) => guard,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    tokens.find_capability(
+                        workspace_id,
+                        &cogx_core::identity::HostCapability::Preset(preset_id.clone()),
+                    )
+                };
+                let Some((_, entry)) = found else {
+                    return Err(CogxError::not_found("preset is not open").into());
+                };
+                let window_label = if entry.embedded {
+                    cogx_core::address::workspace_label(workspace_id)
+                } else {
+                    cogx_core::address::preset_window_label(workspace_id, preset_id)
+                };
+                Ok(WakeOptions {
+                    force_mode: Some(PluginMode::Dock),
+                    window_label_override: Some(window_label),
+                    preset_id: Some(preset_id.clone()),
+                    notify_failure: false,
+                    focus_when_running: false,
+                })
+            }
+            WakePlacement::PresetSolo { preset_id } => Ok(WakeOptions {
+                force_mode: Some(PluginMode::Solo),
+                window_label_override: None,
+                preset_id: Some(preset_id.clone()),
+                notify_failure: false,
+                focus_when_running: false,
+            }),
+        }
+    }
+
+    /// 批量启动队列执行单项唤醒：新登记返回 true（等待 ready），已运行或失败返回 false。
+    pub(crate) fn start_batch_wake(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        item: &BatchItem,
+    ) -> bool {
+        let already_running = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.find_plugin(workspace_id, &item.plugin_id).is_some()
+        };
+        if already_running {
+            return false;
+        }
+        let options = match self.placement_wake_options(workspace_id, &item.placement) {
+            Ok(value) => value,
+            Err(error) => {
+                self.logger.log_system(
+                    "warn",
+                    Some(workspace_id),
+                    Some(&item.plugin_id),
+                    "plugin.batch",
+                    "SKIPPED",
+                    Some(error.to_string().as_str()),
+                );
+                return false;
+            }
+        };
+        match self.open_plugin_internal(workspace_id, &item.plugin_id, options) {
+            Ok(_) => true,
+            Err(error) => {
+                self.logger.log_system(
+                    "warn",
+                    Some(workspace_id),
+                    Some(&item.plugin_id),
+                    "plugin.batch",
+                    "FAILED",
+                    Some(error.to_string().as_str()),
+                );
+                false
+            }
+        }
+    }
+
+    // 插件唤醒失败时弹宿主通知窗说明原因；无窗口层时静默。
+    fn notify_plugin_wake_failed(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        error: &anyhow::Error,
+    ) {
+        if !self.has_window_layer() {
+            return;
+        }
+        let notification_id = self.next_notification_id();
+        let source_label = format!(
+            "{} · {}",
+            self.workspace_display_name(workspace_id),
+            plugin_id.as_str()
+        );
+        self.request_window(WindowRequest::OpenNotification {
+            notification_id,
+            workspace_id: workspace_id.clone(),
+            plugin_id: plugin_id.clone(),
+            title: "插件无法启动".to_string(),
+            body: error.to_string(),
+            source_label,
+        });
     }
 
     /// 设置插件的源码变化自动重载开关；不影响授权与运行实例。
@@ -413,7 +615,7 @@ impl ServerState {
     }
 
     // 取单个插件的最新视图；找不到时返回 NOT_FOUND。
-    fn plugin_view(
+    pub(super) fn plugin_view(
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
@@ -448,7 +650,7 @@ impl ServerState {
     }
 
     // 令牌表快照：插件域到实例状态的映射，供列表组装脱离令牌表锁。
-    fn instance_states_snapshot(&self) -> HashMap<String, InstanceState> {
+    fn instance_states_snapshot(&self) -> HashMap<String, InstanceSnapshot> {
         let tokens = match self.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
@@ -458,7 +660,14 @@ impl ServerState {
             let Some(domain) = entry.domain() else {
                 continue;
             };
-            map.insert(domain, entry.state.unwrap_or(InstanceState::Loading));
+            map.insert(
+                domain,
+                InstanceSnapshot {
+                    state: entry.state.unwrap_or(InstanceState::Loading),
+                    mode: entry.plugin_mode,
+                    preset_id: entry.preset_id.clone(),
+                },
+            );
         }
         map
     }

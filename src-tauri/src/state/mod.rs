@@ -3,10 +3,15 @@
 //! 状态按职责拆分在 `host_events`（宿主连接与广播）、`tokens`（令牌与实例生命周期）、
 //! `notify`（通知、确认与限流）、`fetch_limits`（出网并发闸门）和 `tests`（单元测试）子模块中维护。
 
+mod batch;
 mod fetch_limits;
 mod host_events;
 mod notify;
 mod tokens;
+
+pub(crate) use batch::BatchItem;
+pub(crate) use batch::BatchQueue;
+pub(crate) use batch::WakePlacement;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -134,6 +139,8 @@ pub struct ServerState {
     pub(crate) next_notification_id: AtomicU64,
     /// 全局挂载源登记表。
     pub(crate) mount_sources: Arc<MountSourceRegistry>,
+    /// 工作区级批量启动队列。
+    pub(crate) batch_queues: Mutex<HashMap<WorkspaceId, BatchQueue>>,
     /// Tauri 应用句柄；测试或无窗口环境为空。
     pub(crate) app_handle: Option<tauri::AppHandle>,
 }

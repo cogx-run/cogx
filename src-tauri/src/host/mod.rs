@@ -15,11 +15,13 @@ use crate::state::ServerState;
 
 mod cache;
 mod data;
+mod dock;
 mod logs;
 mod notify;
 mod params;
 mod permission;
 mod plugin;
+mod preset;
 mod settings;
 mod source;
 mod trash;
@@ -98,6 +100,13 @@ pub(crate) async fn dispatch_host(
         "plugin.import_clipboard" => {
             plugin::import::handle_plugin_import_clipboard(state, params).await
         }
+        "preset.list" => preset::handle_preset_list(state, params),
+        "preset.save" => preset::handle_preset_save(state, params),
+        "preset.delete" => preset::handle_preset_delete(state, params),
+        "preset.open" => preset::handle_preset_open(state, params),
+        "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params).await,
+        "dock.get" => dock::handle_dock_get(state, params),
+        "dock.save" => dock::handle_dock_save(state, params),
         "permission.get" => permission::handle_permission_get(state, params),
         "permission.list_dirs" => permission::handle_permission_list_dirs(state, params),
         "permission.set_network" => permission::handle_permission_set_network(state, params),

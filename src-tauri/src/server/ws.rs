@@ -32,7 +32,11 @@ pub async fn handler(
     ws: WebSocketUpgrade,
 ) -> Response {
     match route {
-        HostRoute::Control | HostRoute::Dialog | HostRoute::WorkspaceHost { .. } => ws
+        HostRoute::Control
+        | HostRoute::Dialog
+        | HostRoute::WorkspaceHost { .. }
+        | HostRoute::DockHost { .. }
+        | HostRoute::PresetHost { .. } => ws
             .max_message_size(FRAME_MESSAGE_MAX_BYTES)
             .max_frame_size(FRAME_MESSAGE_MAX_BYTES)
             .on_upgrade(move |socket| handle_socket(state, socket)),

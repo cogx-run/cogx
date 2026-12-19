@@ -2,6 +2,7 @@
 
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { CacheReportView } from "@shared/types/CacheReportView";
+import type { DockConfig } from "@shared/types/DockConfig";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
 import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
@@ -9,6 +10,8 @@ import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { PluginView } from "@shared/types/PluginView";
+import type { PresetInput } from "@shared/types/PresetInput";
+import type { PresetView } from "@shared/types/PresetView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
@@ -19,6 +22,7 @@ import type {
   CacheCleanResult,
   CacheReportResult,
   ConfirmRespondResult,
+  DockResult,
   FreedBytesResult,
   HostApi,
   ImportClipboardResult,
@@ -36,6 +40,9 @@ import type {
   PluginListResult,
   PluginResult,
   PrepareStagingResult,
+  PresetDeleteResult,
+  PresetListResult,
+  PresetResult,
   ResidualReportResult,
   SettingsPatch,
   SettingsResult,
@@ -176,6 +183,65 @@ export function createHostApi(transport: HostTransport): HostApi {
       copy_data: copyData,
     });
     return result.plugin;
+  }
+
+  async function listPresets(workspaceId: string): Promise<PresetView[]> {
+    const result = await transport.request<PresetListResult>("preset.list", {
+      workspace_id: workspaceId,
+    });
+    return result.presets;
+  }
+
+  async function savePreset(workspaceId: string, preset: PresetInput): Promise<PresetView> {
+    const result = await transport.request<PresetResult>("preset.save", {
+      workspace_id: workspaceId,
+      preset,
+    });
+    return result.preset;
+  }
+
+  async function deletePreset(workspaceId: string, presetId: string): Promise<boolean> {
+    const result = await transport.request<PresetDeleteResult>("preset.delete", {
+      workspace_id: workspaceId,
+      preset_id: presetId,
+    });
+    return result.removed;
+  }
+
+  async function openPreset(workspaceId: string, presetId: string): Promise<PresetView> {
+    const result = await transport.request<PresetResult>("preset.open", {
+      workspace_id: workspaceId,
+      preset_id: presetId,
+    });
+    return result.preset;
+  }
+
+  async function reopenPresetSlot(
+    workspaceId: string,
+    presetId: string,
+    pluginId: string,
+  ): Promise<PluginView> {
+    const result = await transport.request<PluginResult>("preset.reopen_slot", {
+      workspace_id: workspaceId,
+      preset_id: presetId,
+      plugin_id: pluginId,
+    });
+    return result.plugin;
+  }
+
+  async function getDock(workspaceId: string): Promise<DockConfig> {
+    const result = await transport.request<DockResult>("dock.get", {
+      workspace_id: workspaceId,
+    });
+    return result.dock;
+  }
+
+  async function saveDock(workspaceId: string, dock: DockConfig): Promise<DockConfig> {
+    const result = await transport.request<DockResult>("dock.save", {
+      workspace_id: workspaceId,
+      dock,
+    });
+    return result.dock;
   }
 
   async function prepareStaging(stagingId: string): Promise<PrepareStagingResult> {
@@ -505,6 +571,13 @@ export function createHostApi(transport: HostTransport): HostApi {
     openPlugin,
     closePlugin,
     clonePlugin,
+    listPresets,
+    savePreset,
+    deletePreset,
+    openPreset,
+    reopenPresetSlot,
+    getDock,
+    saveDock,
     prepareStaging,
     importStaging,
     importClipboard,

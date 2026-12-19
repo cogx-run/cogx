@@ -32,6 +32,8 @@ export const WORKSPACE_MENUS: MenuItem[] = [
   { id: "prefs", label: "工作区偏好" },
   { id: "running", label: "运行中的插件" },
   { id: "plugins", label: "插件管理" },
+  { id: "presets", label: "分屏预设" },
+  { id: "dock", label: "程序坞" },
   { id: "import", label: "插件导入" },
   { id: "data", label: "数据管理" },
   { id: "trash", label: "工作区回收站" },

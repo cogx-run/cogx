@@ -98,7 +98,7 @@ pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow:
 
 // 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记心跳。
 pub(super) fn handle_ready(
-    state: &ServerState,
+    state: &std::sync::Arc<ServerState>,
     connection_id: PageConnectionId,
     domain: &str,
     workspace_id: &WorkspaceId,
@@ -122,6 +122,7 @@ pub(super) fn handle_ready(
             elapsed,
             None,
         );
+        state.notify_plugin_ready_for_batch(workspace_id, plugin_id);
     }
     let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
     if parsed.top.unwrap_or(true) {

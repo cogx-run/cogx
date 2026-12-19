@@ -23,12 +23,15 @@ pub enum HostScope {
 }
 
 impl HostScope {
-    /// 从令牌身份推导作用域；字段不完整或插件承载令牌返回 None。
+    /// 从令牌身份推导作用域；字段不完整、寄生能力令牌或插件承载令牌返回 None。
     pub fn from_identity(identity: &TokenIdentity) -> Option<Self> {
+        if identity.embedded {
+            return None;
+        }
         let kind = identity.window_kind?;
         match kind {
             WindowKind::Control => Some(Self::Control),
-            WindowKind::Workspace | WindowKind::Presets => {
+            WindowKind::Workspace | WindowKind::Dock | WindowKind::Presets => {
                 let workspace_id = identity.workspace_id.clone()?;
                 Some(Self::Workspace(workspace_id))
             }
@@ -84,7 +87,12 @@ impl HostScope {
                 }
                 if !matches!(
                     event,
-                    "plugins-changed" | "workspaces-changed" | "permissions-changed"
+                    "plugins-changed"
+                        | "workspaces-changed"
+                        | "permissions-changed"
+                        | "presets-changed"
+                        | "dock-changed"
+                        | "preset-focus"
                 ) {
                     return false;
                 }
@@ -121,6 +129,13 @@ fn check_workspace_method(
             | "plugin.prepare_staging"
             | "plugin.import_staging"
             | "plugin.import_clipboard"
+            | "preset.list"
+            | "preset.save"
+            | "preset.delete"
+            | "preset.open"
+            | "preset.reopen_slot"
+            | "dock.get"
+            | "dock.save"
             | "permission.get"
             | "permission.list_dirs"
             | "permission.set_network"

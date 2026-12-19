@@ -14,6 +14,7 @@ use cogx_core::contract::PluginMeta;
 use cogx_core::contract::PluginTransportKind;
 use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HOST_DOMAIN;
+use cogx_core::identity::HostCapability;
 use cogx_core::identity::Token;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
@@ -36,9 +37,11 @@ pub async fn fallback(State(state): State<Arc<ServerState>>, request: Request<Bo
         None => return assets::status_response(StatusCode::BAD_REQUEST),
     };
     match route {
-        HostRoute::Control | HostRoute::Dialog | HostRoute::WorkspaceHost { .. } => {
-            handle_host_page(&state, &route, request).await
-        }
+        HostRoute::Control
+        | HostRoute::Dialog
+        | HostRoute::WorkspaceHost { .. }
+        | HostRoute::DockHost { .. }
+        | HostRoute::PresetHost { .. } => handle_host_page(&state, &route, request).await,
         HostRoute::Plugin { domain, .. } => handle_plugin(&state, domain, request).await,
     }
 }
@@ -131,9 +134,9 @@ fn host_page_allowed(route: &HostRoute, relative: &str) -> bool {
     match route {
         HostRoute::Control => relative == "control.html",
         HostRoute::Dialog => relative == "dialog.html",
-        HostRoute::WorkspaceHost { .. } => {
-            matches!(relative, "workspace.html" | "presets.html" | "dock.html")
-        }
+        HostRoute::WorkspaceHost { .. } => relative == "workspace.html",
+        HostRoute::DockHost { .. } => relative == "dock.html",
+        HostRoute::PresetHost { .. } => relative == "presets.html",
         HostRoute::Plugin { .. } => false,
     }
 }
@@ -157,6 +160,18 @@ fn resolve_host_window_label(
             }
             None
         }
+        HostRoute::DockHost { workspace_id, .. } => {
+            Some(explicit.unwrap_or_else(|| cogx_core::address::dock_window_label(workspace_id)))
+        }
+        HostRoute::PresetHost {
+            preset_id,
+            workspace_id,
+            ..
+        } => {
+            Some(explicit.unwrap_or_else(|| {
+                cogx_core::address::preset_window_label(workspace_id, preset_id)
+            }))
+        }
         HostRoute::Plugin { .. } => None,
     }
 }
@@ -172,10 +187,22 @@ fn host_window_matches_route(route: &HostRoute, identity: &TokenIdentity) -> boo
             ) && identity.workspace_id.is_none()
         }
         HostRoute::WorkspaceHost { workspace_id, .. } => {
-            matches!(
-                identity.window_kind,
-                Some(WindowKind::Workspace | WindowKind::Presets)
-            ) && identity.workspace_id.as_ref() == Some(workspace_id)
+            identity.window_kind == Some(WindowKind::Workspace)
+                && identity.workspace_id.as_ref() == Some(workspace_id)
+        }
+        HostRoute::DockHost { workspace_id, .. } => {
+            identity.window_kind == Some(WindowKind::Dock)
+                && identity.workspace_id.as_ref() == Some(workspace_id)
+                && identity.capability == Some(HostCapability::Dock)
+        }
+        HostRoute::PresetHost {
+            preset_id,
+            workspace_id,
+            ..
+        } => {
+            identity.window_kind == Some(WindowKind::Presets)
+                && identity.workspace_id.as_ref() == Some(workspace_id)
+                && identity.capability == Some(HostCapability::Preset(preset_id.clone()))
         }
         HostRoute::Plugin { .. } => false,
     }
@@ -486,9 +513,22 @@ mod tests {
             domain: "w-00.localhost".to_string(),
         };
         assert!(host_page_allowed(&workspace_route, "workspace.html"));
-        assert!(host_page_allowed(&workspace_route, "presets.html"));
+        assert!(!host_page_allowed(&workspace_route, "presets.html"));
         assert!(!host_page_allowed(&workspace_route, "control.html"));
         assert!(host_page_allowed(&HostRoute::Control, "assets/app.js"));
+        let dock_route = HostRoute::DockHost {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            domain: "dock.w-00.localhost".to_string(),
+        };
+        assert!(host_page_allowed(&dock_route, "dock.html"));
+        assert!(!host_page_allowed(&dock_route, "workspace.html"));
+        let preset_route = HostRoute::PresetHost {
+            preset_id: cogx_core::contract::PresetId::parse("p-00")?,
+            workspace_id: WorkspaceId::parse("w-00")?,
+            domain: "p-00.w-00.localhost".to_string(),
+        };
+        assert!(host_page_allowed(&preset_route, "presets.html"));
+        assert!(!host_page_allowed(&preset_route, "dock.html"));
         Ok(())
     }
 
@@ -497,7 +537,7 @@ mod tests {
     fn resolves_window_label_by_domain_and_query() -> anyhow::Result<()> {
         let workspace_id = WorkspaceId::parse("w-00")?;
         let workspace_route = HostRoute::WorkspaceHost {
-            workspace_id,
+            workspace_id: workspace_id.clone(),
             domain: "w-00.localhost".to_string(),
         };
         assert_eq!(
@@ -511,6 +551,23 @@ mod tests {
         assert_eq!(
             resolve_host_window_label(&workspace_route, "presets.html", None),
             None
+        );
+        let dock_route = HostRoute::DockHost {
+            workspace_id: workspace_id.clone(),
+            domain: "dock.w-00.localhost".to_string(),
+        };
+        assert_eq!(
+            resolve_host_window_label(&dock_route, "dock.html", None).as_deref(),
+            Some("dock-w-00")
+        );
+        let preset_route = HostRoute::PresetHost {
+            preset_id: cogx_core::contract::PresetId::parse("p-00")?,
+            workspace_id,
+            domain: "p-00.w-00.localhost".to_string(),
+        };
+        assert_eq!(
+            resolve_host_window_label(&preset_route, "presets.html", None).as_deref(),
+            Some("preset-w-00-p-00")
         );
         assert_eq!(
             resolve_host_window_label(&HostRoute::Dialog, "dialog.html", None),

@@ -7,6 +7,7 @@ use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
+use crate::contract::PresetId;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
@@ -77,6 +78,8 @@ pub enum WindowKind {
     Control,
     /// 工作区主窗。
     Workspace,
+    /// 独立 Dock 窗口。
+    Dock,
     /// 分屏预设窗口。
     Presets,
     /// Solo 独立插件窗口。
@@ -95,6 +98,7 @@ impl WindowKind {
         match self {
             Self::Control => "control",
             Self::Workspace => "workspace",
+            Self::Dock => "dock",
             Self::Presets => "presets",
             Self::Solo => "solo",
             Self::DockPlugin => "dock-plugin",
@@ -109,11 +113,21 @@ impl WindowKind {
             self,
             Self::Control
                 | Self::Workspace
+                | Self::Dock
                 | Self::Presets
                 | Self::DialogNotify
                 | Self::DialogConfirm
         )
     }
+}
+
+/// 宿主能力身份：程序坞与分屏预设共用令牌表管理状态与形态。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostCapability {
+    /// 工作区程序坞。
+    Dock,
+    /// 分屏预设。
+    Preset(PresetId),
 }
 
 /// 内存令牌表条目：宿主窗口与插件实例共用同一结构，不相关字段留空。
@@ -134,6 +148,12 @@ pub struct TokenIdentity {
     pub plugin_name: Option<PluginName>,
     /// 插件当前运行形态；宿主窗口为空。
     pub plugin_mode: Option<PluginMode>,
+    /// 宿主能力身份；普通宿主窗口与插件实例为空。
+    pub capability: Option<HostCapability>,
+    /// 宿主能力是否寄生于主窗（寄生形态不注入令牌）；普通窗口为 false。
+    pub embedded: bool,
+    /// 插件实例由哪个分屏预设启动；非预设启动为空。
+    pub preset_id: Option<PresetId>,
     /// 通知编号或确认请求编号；仅通知/确认浮窗填写。
     pub subject_id: Option<String>,
     /// 插件实例生命周期状态；宿主窗口为空。
@@ -158,6 +178,9 @@ impl TokenIdentity {
             source: None,
             plugin_name: None,
             plugin_mode: None,
+            capability: None,
+            embedded: false,
+            preset_id: None,
             subject_id: None,
             state: None,
             started_at: None,
@@ -181,7 +204,37 @@ impl TokenIdentity {
             source: None,
             plugin_name: None,
             plugin_mode: None,
+            capability: None,
+            embedded: false,
+            preset_id: None,
             subject_id,
+            state: None,
+            started_at: None,
+            page_connections: Vec::new(),
+            page_ready_recorded: false,
+            auth: None,
+        }
+    }
+
+    /// 宿主能力条目：程序坞或分屏预设；寄生形态不注入令牌，独立形态注入页面。
+    pub fn host_capability(
+        capability: HostCapability,
+        window_kind: WindowKind,
+        window_label: Option<String>,
+        workspace_id: WorkspaceId,
+        embedded: bool,
+    ) -> Self {
+        Self {
+            window_label,
+            window_kind: Some(window_kind),
+            workspace_id: Some(workspace_id),
+            source: None,
+            plugin_name: None,
+            plugin_mode: None,
+            capability: Some(capability),
+            embedded,
+            preset_id: None,
+            subject_id: None,
             state: None,
             started_at: None,
             page_connections: Vec::new(),
@@ -209,6 +262,9 @@ impl TokenIdentity {
             source: Some(source),
             plugin_name: Some(plugin_name),
             plugin_mode: Some(mode),
+            capability: None,
+            embedded: false,
+            preset_id: None,
             subject_id: None,
             state: None,
             started_at: None,
@@ -226,14 +282,20 @@ impl TokenIdentity {
         self
     }
 
-    /// 是否为宿主窗口令牌。
+    /// 是否为可注入的宿主窗口令牌；寄生形态的能力令牌不算宿主窗口令牌。
     pub fn is_host_window(&self) -> bool {
         self.source.is_none()
             && self.plugin_name.is_none()
+            && !self.embedded
             && self
                 .window_kind
                 .map(|kind| kind.is_host_window())
                 .unwrap_or(false)
+    }
+
+    /// 是否为程序坞或分屏预设的宿主能力令牌。
+    pub fn is_capability(&self) -> bool {
+        self.capability.is_some()
     }
 
     /// 是否为插件实例令牌。
@@ -528,6 +590,48 @@ impl TokenTable {
         self.insert_indexes(token, &identity);
         self.entries.insert(token.clone(), identity);
         true
+    }
+
+    /// 原地更新条目字段（保留令牌值）并重建域名与窗口标签索引。
+    pub fn update_entry<F>(&mut self, token: &Token, mutate: F) -> bool
+    where
+        F: FnOnce(&mut TokenIdentity),
+    {
+        let Some(mut identity) = self.entries.get(token).cloned() else {
+            return false;
+        };
+        self.remove_indexes(token);
+        mutate(&mut identity);
+        self.insert_indexes(token, &identity);
+        self.entries.insert(token.clone(), identity);
+        true
+    }
+
+    /// 按工作区与宿主能力查找令牌与条目快照；没有返回 None。
+    pub fn find_capability(
+        &self,
+        workspace_id: &WorkspaceId,
+        capability: &HostCapability,
+    ) -> Option<(Token, TokenIdentity)> {
+        for (token, entry) in &self.entries {
+            if entry.workspace_id.as_ref() == Some(workspace_id)
+                && entry.capability.as_ref() == Some(capability)
+            {
+                return Some((token.clone(), entry.clone()));
+            }
+        }
+        None
+    }
+
+    /// 返回某工作区全部宿主能力令牌与条目快照。
+    pub fn capability_entries(&self, workspace_id: &WorkspaceId) -> Vec<(Token, TokenIdentity)> {
+        let mut items: Vec<(Token, TokenIdentity)> = Vec::new();
+        for (token, entry) in &self.entries {
+            if entry.workspace_id.as_ref() == Some(workspace_id) && entry.is_capability() {
+                items.push((token.clone(), entry.clone()));
+            }
+        }
+        items
     }
 
     /// 移除指定令牌及其索引；返回它是否原本存在。

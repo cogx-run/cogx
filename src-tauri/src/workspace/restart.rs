@@ -1,0 +1,147 @@
+//! 保留令牌的插件重启：关闭旧展示面、从磁盘重载数据、原地更新令牌表参数后重新唤起。
+
+use std::sync::Arc;
+
+use cogx_core::CogxError;
+use cogx_core::contract::InstanceState;
+use cogx_core::contract::PluginId;
+use cogx_core::contract::PluginMode;
+use cogx_core::contract::PluginView;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::identity::WindowKind;
+use cogx_core::plugin_domain;
+use cogx_core::time::now_unix_ms;
+
+use super::lifecycle::spawn_ready_timeout;
+use super::plugins::WakeOptions;
+use crate::state::PluginAsset;
+use crate::state::ServerState;
+use crate::window::WindowRequest;
+
+impl ServerState {
+    /// 在指定位置重启插件：保留原令牌，从磁盘重新加载数据并更新令牌表后重新启动。
+    pub(crate) fn restart_plugin_with_options(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        options: WakeOptions,
+    ) -> anyhow::Result<PluginView> {
+        let existing = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.find_plugin(workspace_id, plugin_id)
+        };
+        let Some((token, old_entry)) = existing else {
+            return self.open_plugin_internal(workspace_id, plugin_id, options);
+        };
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let Some(scanned) = runtime.scanned_plugin(plugin_id) else {
+            return Err(CogxError::not_found("plugin is not installed").into());
+        };
+        let source = plugin_id.source()?;
+        let is_weblet = scanned.meta.weblet.is_some();
+        let mode = match options.force_mode {
+            Some(PluginMode::Dock) if is_weblet => {
+                return Err(
+                    CogxError::invalid_argument("weblet plugin can only run as solo").into(),
+                );
+            }
+            Some(force) => force,
+            None if is_weblet => PluginMode::Solo,
+            None => old_entry.plugin_mode.unwrap_or(scanned.meta.default_mode),
+        };
+        let window_label = match mode {
+            PluginMode::Solo => {
+                if is_weblet {
+                    crate::window::weblet_window_label(workspace_id, &scanned.plugin_name)
+                } else {
+                    crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
+                }
+            }
+            PluginMode::Dock => match &options.window_label_override {
+                Some(label) => label.clone(),
+                None => cogx_core::address::workspace_label(workspace_id),
+            },
+        };
+        let domain = plugin_domain(&scanned.plugin_name, &source, workspace_id);
+        // 从磁盘重新加载授权、配额与占用统计，再更新令牌表参数。
+        let auth = runtime.permissions.read_record(plugin_id);
+        runtime.storage.initialize_usage(plugin_id)?;
+        runtime
+            .storage
+            .set_quota(plugin_id, cogx_core::quota_mb_to_bytes(auth.quota_mb));
+        let old_mode = old_entry.plugin_mode;
+        let old_label = old_entry.window_label.clone();
+        self.reset_instance_keeping_token(workspace_id, plugin_id);
+        let started_at = now_unix_ms();
+        {
+            let mut tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.update_entry(&token, |entry| {
+                entry.plugin_mode = Some(mode);
+                entry.window_kind = Some(match mode {
+                    PluginMode::Dock => WindowKind::DockPlugin,
+                    PluginMode::Solo => WindowKind::Solo,
+                });
+                entry.window_label = Some(window_label.clone());
+                entry.preset_id = options.preset_id.clone();
+                entry.state = Some(InstanceState::Loading);
+                entry.started_at = Some(started_at);
+                entry.page_connections.clear();
+                entry.page_ready_recorded = false;
+                entry.auth = Some(auth);
+            });
+        }
+        {
+            let mut assets = match self.plugin_assets.write() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            assets.insert(
+                domain.clone(),
+                PluginAsset {
+                    directory: scanned.directory.clone(),
+                    meta: scanned.meta.clone(),
+                },
+            );
+        }
+        self.logger
+            .log_startup("info", workspace_id, plugin_id, "token_ready", 0, None);
+        if self.ready_timeout_secs > 0 {
+            spawn_ready_timeout(
+                Arc::clone(self),
+                domain.clone(),
+                token.clone(),
+                self.ready_timeout_secs,
+            );
+        }
+        // 关闭旧 Solo 窗口（目标窗口标签变化时）；Dock 旧展示面由前端刷新移除。
+        if old_mode == Some(PluginMode::Solo) && old_label.as_deref() != Some(window_label.as_str())
+        {
+            self.request_window(WindowRequest::CloseSolo {
+                domain: domain.clone(),
+            });
+        }
+        if mode == PluginMode::Solo {
+            self.request_window(WindowRequest::OpenSolo {
+                workspace_id: workspace_id.clone(),
+                plugin_id: plugin_id.clone(),
+                plugin_name: scanned.plugin_name.clone(),
+                domain: domain.clone(),
+                title: scanned.meta.title.clone(),
+                workspace_root: runtime.root.clone(),
+                solo: scanned.meta.solo.clone(),
+                weblet: scanned.meta.weblet.clone(),
+            });
+        }
+        let view = self.plugin_view(workspace_id, plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        self.notify_presets_changed(workspace_id);
+        Ok(view)
+    }
+}

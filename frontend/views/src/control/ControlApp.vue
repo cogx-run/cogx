@@ -9,9 +9,11 @@ import GlobalLogsPage from "@src/control/components/GlobalLogsPage.vue";
 import GlobalStartupPage from "@src/control/components/GlobalStartupPage.vue";
 import GlobalWorkspacePage from "@src/control/components/GlobalWorkspacePage.vue";
 import WorkspaceDataPage from "@src/control/components/WorkspaceDataPage.vue";
+import WorkspaceDockPage from "@src/control/components/WorkspaceDockPage.vue";
 import WorkspaceImportPage from "@src/control/components/WorkspaceImportPage.vue";
 import WorkspacePluginsPage from "@src/control/components/WorkspacePluginsPage.vue";
 import WorkspacePrefsPage from "@src/control/components/WorkspacePrefsPage.vue";
+import WorkspacePresetsPage from "@src/control/components/WorkspacePresetsPage.vue";
 import WorkspaceRunningPage from "@src/control/components/WorkspaceRunningPage.vue";
 import WorkspaceTrashPage from "@src/control/components/WorkspaceTrashPage.vue";
 import WorkshopMountPage from "@src/control/components/WorkshopMountPage.vue";
@@ -118,6 +120,8 @@ void store.refreshWorkspaces(null);
             <WorkspacePrefsPage v-show="activeMenu === 'prefs'" />
             <WorkspaceRunningPage v-show="activeMenu === 'running'" />
             <WorkspacePluginsPage v-show="activeMenu === 'plugins'" />
+            <WorkspacePresetsPage v-show="activeMenu === 'presets'" />
+            <WorkspaceDockPage v-show="activeMenu === 'dock'" />
             <WorkspaceImportPage v-show="activeMenu === 'import'" />
             <WorkspaceDataPage v-show="activeMenu === 'data'" />
             <WorkspaceTrashPage v-show="activeMenu === 'trash'" />

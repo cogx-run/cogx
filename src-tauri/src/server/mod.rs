@@ -182,6 +182,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         pending_confirms: Mutex::new(HashMap::new()),
         next_notification_id: AtomicU64::new(0),
         mount_sources,
+        batch_queues: Mutex::new(HashMap::new()),
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));

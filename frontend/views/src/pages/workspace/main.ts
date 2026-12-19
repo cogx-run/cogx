@@ -1,33 +1,50 @@
-// 工作区主窗入口：左侧 Dock 栏 + 多 iframe 保活插件视口 + 空首页（白天主题）。
+// 工作区主窗入口：浮动程序坞 + 多 iframe 保活插件视口 + 分屏预设嵌入视图 + 空首页。
 // 蓝图位置：frontend/views/workspace.html → /src/pages/workspace/main.ts
 
 import "../../style/globals.css";
+import type { DockConfig } from "@shared/types/DockConfig";
+import type { DockItem } from "@shared/types/DockItem";
 import type { PluginView } from "@shared/types/PluginView";
+import type { PresetView } from "@shared/types/PresetView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
 import { DockKeepalive } from "@src/pages/workspace/keepalive";
 import { installDevtoolsButton } from "@src/ui/devtools";
+import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import { renderPresetViewport } from "@src/ui/preset-view";
 
-// 挂载工作区主窗界面并接入插件状态推送。
+/// 当前激活视图：普通插件 iframe、嵌入主窗的分屏预设或空首页。
+type ActiveView =
+  | { kind: "plugin"; pluginId: string }
+  | { kind: "preset"; presetId: string }
+  | null;
+
+// 侧边程序坞宽度 72px，内容区额外留 16px 间距。
+const DOCK_PADDING_LEFT = 88;
+
+const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [] };
+
+// 挂载工作区主窗界面并接入插件、预设与程序坞推送。
 function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: string): void {
   const { api, transport } = client;
   let plugins: PluginView[] = [];
-  let currentPluginId: string | null = null;
+  let presets: PresetView[] = [];
+  let dockConfig: DockConfig = EMPTY_DOCK;
+  let activeView: ActiveView = null;
   let notice: string | null = null;
   const frames = new Map<string, HTMLIFrameElement>();
   const keepalive = new DockKeepalive();
+  const presetContainers = new Map<string, HTMLElement>();
 
-  root.className = "flex h-screen w-screen overflow-hidden bg-slate-50 text-sm text-slate-900";
+  root.className = "relative h-screen w-screen overflow-hidden bg-slate-50 text-sm text-slate-900";
   clearElement(root);
 
-  const dock = createElement(
-    "aside",
-    "flex w-20 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white p-2",
-  );
-  const main = createElement("main", "flex min-w-0 flex-1 flex-col");
+  const content = createElement("div", "flex h-full min-w-0 flex-col");
+  content.dataset["content"] = "true";
+  content.style.paddingLeft = `${DOCK_PADDING_LEFT}px`;
   const header = createElement(
     "header",
     "flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3",
@@ -44,17 +61,41 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     "div",
     "hidden shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1 text-[11px] text-amber-700",
   );
-  const viewport = createElement("div", "relative min-h-0 flex-1 bg-white");
-  main.appendChild(header);
-  main.appendChild(noticeBox);
-  main.appendChild(viewport);
-  root.appendChild(dock);
-  root.appendChild(main);
+  const viewport = createElement("div", "relative min-h-0 flex-1 overflow-hidden bg-white");
+  content.appendChild(header);
+  content.appendChild(noticeBox);
+  content.appendChild(viewport);
+  root.appendChild(content);
+
+  // 浮动程序坞：position fixed 覆盖在内容与 iframe 之上，不占据页面布局。
+  const dockHost = createElement(
+    "aside",
+    "fixed bottom-0 left-0 top-0 z-50 flex w-[72px] flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white/95 px-2 py-2 shadow-sm backdrop-blur",
+  );
+  dockHost.dataset["dockHost"] = "true";
+  root.appendChild(dockHost);
+
+  const emptyHome = createElement(
+    "div",
+    "absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white p-6 text-center",
+  );
+  emptyHome.dataset["emptyHome"] = "true";
+  emptyHome.appendChild(
+    createElement("h2", "text-base font-semibold text-slate-800", "还没有打开的插件"),
+  );
+  emptyHome.appendChild(
+    createElement(
+      "p",
+      "max-w-md text-xs text-slate-500",
+      "在左侧程序坞点击插件或分屏预设图标即可打开；收藏、启停与预设配置在 CogX 控制中心管理。",
+    ),
+  );
+  viewport.appendChild(emptyHome);
 
   function setNotice(message: string | null): void {
     notice = message;
     if (message === null || message.length === 0) {
-      noticeBox.className = "hidden shrink-0 border-b border-amber-300 px-3 py-1";
+      noticeBox.className = "hidden shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1";
       noticeBox.textContent = "";
       return;
     }
@@ -63,26 +104,8 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     noticeBox.textContent = notice;
   }
 
-  function dockPlugins(): PluginView[] {
-    const result: PluginView[] = [];
+  function pluginById(pluginId: string): PluginView | null {
     for (const plugin of plugins) {
-      if (
-        plugin.installed &&
-        plugin.favorited &&
-        plugin.enabled &&
-        plugin.default_mode === "dock"
-      ) {
-        result.push(plugin);
-      }
-    }
-    return result;
-  }
-
-  function findPlugin(pluginId: string | null): PluginView | null {
-    if (pluginId === null) {
-      return null;
-    }
-    for (const plugin of dockPlugins()) {
       if (plugin.plugin_id === pluginId) {
         return plugin;
       }
@@ -90,216 +113,321 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     return null;
   }
 
+  function presetById(presetId: string): PresetView | null {
+    for (const preset of presets) {
+      if (preset.preset_id === presetId) {
+        return preset;
+      }
+    }
+    return null;
+  }
+
   function removeFrame(pluginId: string): void {
-    const frameElement = frames.get(pluginId);
-    if (frameElement !== undefined) {
-      frameElement.remove();
+    const frame = frames.get(pluginId);
+    if (frame !== undefined) {
+      frame.remove();
       frames.delete(pluginId);
     }
     keepalive.remove(pluginId);
   }
 
-  function showFrame(pluginId: string): void {
-    for (const [id, frameElement] of frames) {
-      frameElement.style.display = id === pluginId ? "block" : "none";
-    }
+  function createFrame(plugin: PluginView): HTMLIFrameElement {
+    const frame = document.createElement("iframe");
+    frame.className = "absolute inset-0 h-full w-full border-0 bg-white";
+    frame.title = plugin.title;
+    frame.dataset["pluginId"] = plugin.plugin_id;
+    frame.src = `http://${plugin.domain}:${window.location.port}/`;
+    frame.style.display = "none";
+    viewport.appendChild(frame);
+    frames.set(plugin.plugin_id, frame);
+    return frame;
   }
 
-  // 激活已有保活页面或懒创建新 iframe；超上限时回收最久未用的非当前页。
-  function mountFrame(plugin: PluginView): void {
+  // 懒创建或复用普通插件视图 iframe；超出保活上限回收最久未用的非当前页。
+  function mountPluginFrame(plugin: PluginView): void {
     const existing = frames.get(plugin.plugin_id);
     if (existing !== undefined) {
       existing.title = plugin.title;
       keepalive.touch(plugin.plugin_id);
-      showFrame(plugin.plugin_id);
       return;
     }
-    const nextFrame = document.createElement("iframe");
-    nextFrame.className = "h-full w-full border-0 bg-white";
-    nextFrame.title = plugin.title;
-    nextFrame.src = `http://${plugin.domain}:${window.location.port}/`;
-    nextFrame.style.display = "block";
-    viewport.appendChild(nextFrame);
-    frames.set(plugin.plugin_id, nextFrame);
+    createFrame(plugin);
     keepalive.touch(plugin.plugin_id);
-    const evicted = keepalive.pickEviction(plugin.plugin_id);
+    const activePluginId = activeView?.kind === "plugin" ? activeView.pluginId : null;
+    const evicted = keepalive.pickEviction(activePluginId);
     if (evicted !== null) {
       removeFrame(evicted);
     }
-    showFrame(plugin.plugin_id);
   }
 
-  function renderEmpty(): void {
-    const existing = viewport.querySelector("[data-empty-home]");
-    if (frames.size > 0) {
-      if (existing !== null) {
-        existing.remove();
-      }
-      return;
+  function ensurePresetContainer(presetId: string): HTMLElement {
+    const existing = presetContainers.get(presetId);
+    if (existing !== undefined) {
+      return existing;
     }
-    if (existing !== null) {
-      return;
-    }
-    const empty = createElement(
-      "div",
-      "flex h-full flex-col items-center justify-center gap-3 p-6 text-center",
-    );
-    empty.setAttribute("data-empty-home", "true");
-    empty.appendChild(
-      createElement("h2", "text-base font-semibold text-slate-800", "还没有打开的插件"),
-    );
-    empty.appendChild(
-      createElement(
-        "p",
-        "max-w-md text-xs text-slate-500",
-        "在左侧 Dock 栏点击已启用的插件图标即可打开；插件的收藏与启停在 CogX 控制中心管理。",
-      ),
-    );
-    viewport.appendChild(empty);
+    const container = createElement("div", "absolute inset-0 hidden overflow-hidden");
+    container.dataset["presetContainer"] = presetId;
+    container.style.display = "none";
+    viewport.appendChild(container);
+    presetContainers.set(presetId, container);
+    return container;
   }
 
-  function renderDock(): void {
-    clearElement(dock);
-    for (const plugin of dockPlugins()) {
-      const active = plugin.plugin_id === currentPluginId;
-      const button = createElement(
-        "button",
-        active
-          ? "flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-sky-400 bg-sky-50 text-lg text-slate-800"
-          : "flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg text-slate-700 hover:border-sky-400",
-      );
-      button.title = plugin.title;
-      button.setAttribute("aria-label", plugin.title);
-      appendDockIcon(button, plugin);
-      button.addEventListener("click", () => {
-        void openPlugin(plugin);
-      });
-      dock.appendChild(button);
+  function removePresetContainer(presetId: string): void {
+    const container = presetContainers.get(presetId);
+    if (container !== undefined) {
+      container.remove();
+      presetContainers.delete(presetId);
     }
   }
 
-  function appendDockIcon(button: HTMLButtonElement, plugin: PluginView): void {
-    const fallback = plugin.title.trim().length > 0 ? plugin.title.trim().charAt(0) : "?";
-    const fallbackNode = createElement("span", "text-base font-semibold", fallback);
-    if (plugin.icon === null || plugin.icon.length === 0) {
-      button.appendChild(fallbackNode);
-      return;
-    }
-    let relative = plugin.icon;
-    while (relative.startsWith("./")) {
-      relative = relative.slice(2);
-    }
-    if (relative.length === 0) {
-      button.appendChild(fallbackNode);
-      return;
-    }
-    const image = document.createElement("img");
-    image.className = "h-8 w-8 rounded object-cover";
-    image.alt = plugin.title;
-    image.src = `http://${plugin.domain}:${window.location.port}/${relative}`;
-    image.addEventListener("error", () => {
-      image.remove();
-      button.appendChild(fallbackNode);
+  function renderDockBar(): void {
+    dockHost.style.display = dockConfig.detached ? "none" : "flex";
+    content.style.paddingLeft = dockConfig.detached ? "0px" : `${DOCK_PADDING_LEFT}px`;
+    renderDock(dockHost, {
+      plugins,
+      presets,
+      dock: dockConfig,
+      activePluginId: activeView?.kind === "plugin" ? activeView.pluginId : null,
+      activePresetId: activeView?.kind === "preset" ? activeView.presetId : null,
+      onSelectPlugin: (plugin) => {
+        void selectPlugin(plugin);
+      },
+      onSelectPreset: (preset) => {
+        void selectPreset(preset);
+      },
+      onReorder: (items) => {
+        void saveDockItems(items);
+      },
     });
-    button.appendChild(image);
   }
 
-  function renderChrome(): void {
-    const current = findPlugin(currentPluginId);
-    if (current === null) {
-      headerTitle.textContent = "CogX";
-      closeButton.className = "hidden";
-    } else {
-      headerTitle.textContent = current.title;
+  function renderHeader(): void {
+    if (activeView?.kind === "plugin") {
+      const plugin = pluginById(activeView.pluginId);
+      headerTitle.textContent = plugin?.title ?? "CogX";
       closeButton.className =
         "rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-rose-400 hover:text-rose-600";
+      return;
     }
-    renderDock();
-    renderEmpty();
+    if (activeView?.kind === "preset") {
+      const preset = presetById(activeView.presetId);
+      headerTitle.textContent = preset?.name ?? "分屏预设";
+      closeButton.className = "hidden";
+      return;
+    }
+    headerTitle.textContent = "CogX";
+    closeButton.className = "hidden";
   }
 
-  async function openPlugin(plugin: PluginView): Promise<void> {
-    setNotice(null);
-    try {
-      const updated = await api.openPlugin(workspaceId, plugin.plugin_id);
-      const wasCached = frames.has(updated.plugin_id);
-      currentPluginId = updated.plugin_id;
-      if (!wasCached || !updated.running) {
-        if (wasCached && !updated.running) {
-          removeFrame(updated.plugin_id);
-        }
-        mountFrame(updated);
-      } else {
-        // 命中保活页面时不重建 iframe，只切显示并刷新最近使用顺序。
-        const cached = frames.get(updated.plugin_id);
-        if (cached !== undefined) {
-          cached.title = updated.title;
-        }
-        keepalive.touch(updated.plugin_id);
-        showFrame(updated.plugin_id);
+  function renderActiveView(): void {
+    // 完全不透明地重排可见性：只有当前视图对应的 iframe 或预设容器可见。
+    for (const child of Array.from(viewport.children)) {
+      const element = child instanceof HTMLElement ? child : null;
+      if (element === null || element.dataset["emptyHome"] === "true") {
+        continue;
       }
-      renderChrome();
-    } catch (error) {
-      setNotice(errorMessage(error));
+      let visible = false;
+      if (activeView?.kind === "plugin" && child instanceof HTMLIFrameElement) {
+        visible = element.dataset["pluginId"] === activeView.pluginId;
+      }
+      if (activeView?.kind === "preset" && element.dataset["presetContainer"] !== undefined) {
+        visible = element.dataset["presetContainer"] === activeView.presetId;
+      }
+      element.style.display = visible ? "block" : "none";
     }
+    if (activeView?.kind === "plugin") {
+      const plugin = pluginById(activeView.pluginId);
+      if (plugin !== null) {
+        mountPluginFrame(plugin);
+        const frame = frames.get(plugin.plugin_id);
+        if (frame !== undefined) {
+          frame.style.display = "block";
+        }
+      }
+    }
+    if (activeView?.kind === "preset") {
+      const preset = presetById(activeView.presetId);
+      if (preset !== null) {
+        const container = ensurePresetContainer(preset.preset_id);
+        container.style.display = "block";
+        renderPresetViewport(container, {
+          preset,
+          plugins,
+          onOpenPlugin: (pluginId) => {
+            void openPluginForReason(pluginId);
+          },
+          onReopenSlot: (pluginId) => {
+            void reopenSlot(preset.preset_id, pluginId);
+          },
+        });
+      }
+    }
+    emptyHome.style.display = activeView === null ? "flex" : "none";
+    renderHeader();
+    renderDockBar();
   }
 
-  async function closeCurrent(): Promise<void> {
-    if (currentPluginId === null) {
-      return;
-    }
-    const pluginId = currentPluginId;
-    setNotice(null);
-    try {
-      await api.closePlugin(workspaceId, pluginId);
-      currentPluginId = null;
-      removeFrame(pluginId);
-      renderChrome();
-      await refreshPlugins();
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function refreshPlugins(): Promise<void> {
-    try {
-      plugins = await api.listPlugins(workspaceId);
-    } catch (error) {
-      setNotice(errorMessage(error));
-      return;
-    }
-    const dockIds = new Set<string>();
-    for (const plugin of dockPlugins()) {
-      dockIds.add(plugin.plugin_id);
-    }
-    const runningById = new Map<string, PluginView>();
-    for (const plugin of dockPlugins()) {
-      runningById.set(plugin.plugin_id, plugin);
-    }
-    // 已禁用、取消收藏、关闭或卸载的插件：销毁其保活 iframe。
-    const cachedIds = Array.from(frames.keys());
-    for (const pluginId of cachedIds) {
-      const latest = runningById.get(pluginId);
-      if (!dockIds.has(pluginId) || latest === undefined || !latest.running) {
+  // 清理已失效的插件 iframe 与预设容器，保证保活内容与当前状态一致。
+  function reconcileViews(): void {
+    const ids = Array.from(frames.keys());
+    for (const pluginId of ids) {
+      const plugin = pluginById(pluginId);
+      const keep =
+        plugin !== null &&
+        plugin.installed &&
+        plugin.favorited &&
+        plugin.enabled &&
+        plugin.running &&
+        plugin.running_preset_id === null &&
+        plugin.running_mode !== "solo";
+      if (!keep) {
         removeFrame(pluginId);
       }
     }
-    if (currentPluginId === null || !frames.has(currentPluginId)) {
-      currentPluginId = null;
+    const presetIds = Array.from(presetContainers.keys());
+    for (const presetId of presetIds) {
+      const preset = presetById(presetId);
+      const keep = preset !== null && preset.running && preset.running_place === "embedded";
+      if (!keep) {
+        removePresetContainer(presetId);
+      }
     }
-    if (currentPluginId === null) {
-      for (const plugin of dockPlugins()) {
-        if (plugin.running) {
-          currentPluginId = plugin.plugin_id;
-          mountFrame(plugin);
+    if (activeView?.kind === "plugin") {
+      if (!frames.has(activeView.pluginId)) {
+        activeView = null;
+      }
+    }
+    if (activeView?.kind === "preset") {
+      const preset = presetById(activeView.presetId);
+      if (preset === null || !preset.running || preset.running_place !== "embedded") {
+        activeView = null;
+      }
+    }
+    if (activeView === null) {
+      for (const preset of presets) {
+        if (preset.running && preset.running_place === "embedded") {
+          activeView = { kind: "preset", presetId: preset.preset_id };
           break;
         }
       }
     }
-    if (currentPluginId !== null) {
-      showFrame(currentPluginId);
+    if (activeView === null) {
+      for (const plugin of plugins) {
+        if (
+          plugin.installed &&
+          plugin.favorited &&
+          plugin.enabled &&
+          plugin.running &&
+          plugin.running_preset_id === null &&
+          plugin.running_mode !== "solo"
+        ) {
+          activeView = { kind: "plugin", pluginId: plugin.plugin_id };
+          break;
+        }
+      }
     }
-    renderChrome();
+  }
+
+  async function refreshData(): Promise<void> {
+    try {
+      const [nextPlugins, nextPresets, nextDock] = await Promise.all([
+        api.listPlugins(workspaceId),
+        api.listPresets(workspaceId),
+        api.getDock(workspaceId),
+      ]);
+      plugins = nextPlugins;
+      presets = nextPresets;
+      dockConfig = nextDock;
+    } catch (error) {
+      setNotice(errorMessage(error));
+      return;
+    }
+    reconcileViews();
+    renderActiveView();
+  }
+
+  async function saveDockItems(items: DockItem[]): Promise<void> {
+    try {
+      dockConfig = await api.saveDock(workspaceId, { ...dockConfig, items });
+    } catch (error) {
+      setNotice(errorMessage(error));
+      return;
+    }
+    await refreshData();
+  }
+
+  async function selectPlugin(plugin: PluginView): Promise<void> {
+    setNotice(null);
+    let updated: PluginView | null = null;
+    try {
+      updated = await api.openPlugin(workspaceId, plugin.plugin_id);
+    } catch {
+      // 唤醒失败由宿主弹通知窗说明原因，这里不重复提示。
+      return;
+    }
+    await refreshData();
+    if (updated.running_preset_id !== null) {
+      const preset = presetById(updated.running_preset_id);
+      if (preset !== null && preset.running_place !== "window") {
+        activeView = { kind: "preset", presetId: preset.preset_id };
+      }
+    } else if (updated.running_mode !== "solo") {
+      activeView = { kind: "plugin", pluginId: updated.plugin_id };
+    }
+    renderActiveView();
+  }
+
+  async function selectPreset(preset: PresetView): Promise<void> {
+    setNotice(null);
+    let updated: PresetView | null = null;
+    try {
+      updated = await api.openPreset(workspaceId, preset.preset_id);
+    } catch (error) {
+      setNotice(errorMessage(error));
+      return;
+    }
+    await refreshData();
+    if (updated.running_place !== "window") {
+      activeView = { kind: "preset", presetId: preset.preset_id };
+    }
+    renderActiveView();
+  }
+
+  async function reopenSlot(presetId: string, pluginId: string): Promise<void> {
+    setNotice(null);
+    try {
+      await api.reopenPresetSlot(workspaceId, presetId, pluginId);
+    } catch {
+      // 失败原因已由宿主通知窗反馈。
+    }
+    await refreshData();
+  }
+
+  async function openPluginForReason(pluginId: string): Promise<void> {
+    try {
+      await api.openPlugin(workspaceId, pluginId);
+    } catch {
+      // 失败原因已由宿主通知窗反馈。
+    }
+    await refreshData();
+  }
+
+  async function closeCurrent(): Promise<void> {
+    if (activeView?.kind !== "plugin") {
+      return;
+    }
+    const pluginId = activeView.pluginId;
+    setNotice(null);
+    try {
+      await api.closePlugin(workspaceId, pluginId);
+    } catch (error) {
+      setNotice(errorMessage(error));
+      return;
+    }
+    removeFrame(pluginId);
+    activeView = null;
+    await refreshData();
   }
 
   closeButton.addEventListener("click", () => {
@@ -307,26 +435,40 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   });
 
   api.onPush((event: string, data: JsonValue) => {
-    if (event !== "plugins-changed") {
+    if (event === "plugins-changed" || event === "presets-changed" || event === "dock-changed") {
+      let changedWorkspace: string | null = null;
+      if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+        const value = data["workspace_id"];
+        if (typeof value === "string") {
+          changedWorkspace = value;
+        }
+      }
+      if (changedWorkspace === null || changedWorkspace === workspaceId) {
+        void refreshData();
+      }
       return;
     }
-    let changedWorkspace: string | null = null;
-    if (typeof data === "object" && data !== null && !Array.isArray(data)) {
-      const value = data["workspace_id"];
-      if (typeof value === "string") {
-        changedWorkspace = value;
+    if (event === "preset-focus") {
+      if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+        const changedWorkspace = data["workspace_id"];
+        const presetId = data["preset_id"];
+        if (
+          changedWorkspace === workspaceId &&
+          typeof presetId === "string" &&
+          presetId.length > 0
+        ) {
+          activeView = { kind: "preset", presetId };
+          void refreshData();
+        }
       }
-    }
-    if (changedWorkspace === null || changedWorkspace === workspaceId) {
-      void refreshPlugins();
     }
   });
 
   transport.addOnOpen(() => {
-    void refreshPlugins();
+    void refreshData();
   });
 
-  renderChrome();
+  void refreshData();
 }
 
 // 入口：校验工作区参数并挂载主窗。

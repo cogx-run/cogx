@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::path::Component;
 use std::path::Path;
 
-use crate::contract::DockLayout;
+use crate::contract::DockConfig;
 use crate::contract::WorkspaceMeta;
 use crate::contract::WorkspacePreferences;
 use crate::error::CogxError;
@@ -34,6 +34,8 @@ const WORKSPACE_META_FILE: &str = "workspace.json";
 const PLUGINS_FILE: &str = "plugins.json";
 /// `.cogx/` 下的预设文件名。
 const PRESETS_FILE: &str = "presets.json";
+/// `.cogx/` 下的程序坞配置文件名。
+const DOCK_FILE: &str = "dock.json";
 /// 工作区根目录的忽略规则文件名。
 const GITIGNORE_FILE: &str = ".gitignore";
 
@@ -147,7 +149,6 @@ pub fn ensure_workspace_layout(
     let meta = WorkspaceMeta {
         theme_color: None,
         created_at: now_ms,
-        dock_layout: DockLayout::default(),
         preferences: WorkspacePreferences::default(),
         main_window: None,
     };
@@ -155,6 +156,8 @@ pub fn ensure_workspace_layout(
     write_if_missing(&cogx_dir.join(WORKSPACE_META_FILE), &meta_payload)?;
     write_if_missing(&cogx_dir.join(PLUGINS_FILE), b"[]\n")?;
     write_if_missing(&cogx_dir.join(PRESETS_FILE), b"[]\n")?;
+    let dock_payload = json_pretty_bytes(&DockConfig::default())?;
+    write_if_missing(&cogx_dir.join(DOCK_FILE), &dock_payload)?;
     if !existed {
         write_if_missing(
             &workspace_root.join(GITIGNORE_FILE),

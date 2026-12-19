@@ -234,7 +234,7 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str) {
         let context = app.state::<WindowContext>();
         context
             .server
-            .terminate_instance(domain, None, false, |_| {});
+            .terminate_instance_if_in_window(domain, &entry.label);
         context.server.notify_plugins_changed(&entry.workspace_id);
         context.server.logger.log_system(
             "info",

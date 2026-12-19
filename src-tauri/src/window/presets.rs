@@ -1,0 +1,75 @@
+//! 独立分屏预设窗口：创建、聚焦与销毁清理。
+
+use cogx_core::address::preset_window_label;
+use cogx_core::address::preset_window_url;
+use cogx_core::contract::PresetId;
+use cogx_core::contract::WorkspaceId;
+use tauri::AppHandle;
+use tauri::Manager;
+use tauri::WebviewUrl;
+use tauri::WebviewWindowBuilder;
+use tauri::WindowEvent;
+
+use super::WindowContext;
+
+/// 创建或聚焦独立分屏预设窗口；窗口销毁时撤销能力令牌、终止窗内插件并广播刷新。
+pub(super) fn ensure_presets_window(
+    app: &AppHandle,
+    port: u16,
+    workspace_id: &WorkspaceId,
+    preset_id: &PresetId,
+    title: &str,
+) -> anyhow::Result<()> {
+    let label = preset_window_label(workspace_id, preset_id);
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context
+            .server
+            .ensure_preset_window_token(workspace_id, preset_id)?;
+    }
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let url = preset_window_url(port, workspace_id, preset_id)
+        .parse::<tauri::Url>()
+        .map_err(|error| anyhow::anyhow!("invalid preset window url: {error}"))?;
+    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title(format!("CogX · {title}"))
+        .inner_size(1080.0, 720.0)
+        .browser_accelerator_keys(false)
+        .disable_drag_drop_handler()
+        .build()
+    {
+        Ok(value) => value,
+        Err(error) => {
+            if let Some(context) = app.try_state::<WindowContext>() {
+                context
+                    .server
+                    .handle_preset_window_destroyed(workspace_id, preset_id, &label);
+            }
+            return Err(error.into());
+        }
+    };
+    let app_handle = app.clone();
+    let workspace_owned = workspace_id.clone();
+    let preset_owned = preset_id.clone();
+    let label_owned = label.clone();
+    window.on_window_event(move |event| {
+        if !matches!(event, WindowEvent::Destroyed) {
+            return;
+        }
+        if let Some(context) = app_handle.try_state::<WindowContext>() {
+            context.server.revoke_host_window(&label_owned);
+            context.server.handle_preset_window_destroyed(
+                &workspace_owned,
+                &preset_owned,
+                &label_owned,
+            );
+            crate::tray::refresh_menu(&app_handle);
+        }
+    });
+    let _ = window.set_focus();
+    Ok(())
+}

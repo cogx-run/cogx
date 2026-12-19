@@ -82,6 +82,15 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     assert_eq!(rejected["ok"], false);
     assert_eq!(rejected["error"]["code"], "NOT_SUPPORTED");
     assert!(rejected["error"].get("action_url").is_none());
+    // 唤醒失败时弹宿主通知窗说明原因
+    let wake_failure = windows.recv().await.context("wake failure notification")?;
+    match wake_failure {
+        WindowRequest::OpenNotification { title, body, .. } => {
+            assert_eq!(title, "插件无法启动");
+            assert!(body.contains("not favorited"));
+        }
+        other => anyhow::bail!("unexpected window request: {other:?}"),
+    }
 
     // 收藏触发宿主推送
     let favorited = request(

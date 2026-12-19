@@ -87,6 +87,37 @@ impl ServerState {
         );
     }
 
+    /// 通知宿主前端当前工作区的分屏预设状态有变化。
+    pub(crate) fn notify_presets_changed(&self, workspace_id: &cogx_core::contract::WorkspaceId) {
+        self.broadcast_host_event(
+            "presets-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+    }
+
+    /// 通知宿主前端当前工作区的程序坞配置有变化。
+    pub(crate) fn notify_dock_changed(&self, workspace_id: &cogx_core::contract::WorkspaceId) {
+        self.broadcast_host_event(
+            "dock-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+    }
+
+    /// 通知工作区窗口聚焦指定分屏预设页面。
+    pub(crate) fn notify_preset_focus(
+        &self,
+        workspace_id: &cogx_core::contract::WorkspaceId,
+        preset_id: &cogx_core::contract::PresetId,
+    ) {
+        self.broadcast_host_event(
+            "preset-focus",
+            json!({
+                "workspace_id": workspace_id.as_str(),
+                "preset_id": preset_id.as_str(),
+            }),
+        );
+    }
+
     // 把窗口操作发送给窗口层；测试或无窗口环境下忽略。
     pub(crate) fn request_window(&self, request: WindowRequest) {
         let sender = {
