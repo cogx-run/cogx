@@ -18,6 +18,7 @@ describe("detectSingleUploadKind", () => {
     expect(detectSingleUploadKind("page.HTM")).toBe("html");
   });
 
+  // 覆盖：只接受 zip/html/htm，其它扩展名一律拒绝。
   test("拒绝其它扩展名", () => {
     expect(detectSingleUploadKind("notes.txt")).toBeNull();
     expect(detectSingleUploadKind("zip")).toBeNull();
@@ -33,12 +34,14 @@ describe("filterRelativeUploadPath", () => {
     expect(filterRelativeUploadPath("plugin\\sub\\a.css")).toBe("plugin/sub/a.css");
   });
 
+  // 覆盖：文件夹上传跳过隐藏条目与 __MACOSX 元数据目录。
   test("跳过隐藏条目与 __MACOSX", () => {
     expect(filterRelativeUploadPath("plugin/.DS_Store")).toBeNull();
     expect(filterRelativeUploadPath(".git/config")).toBeNull();
     expect(filterRelativeUploadPath("__MACOSX/._index.html")).toBeNull();
   });
 
+  // 覆盖：越界路径、绝对路径与空路径全部拒绝。
   test("拒绝越界与空路径", () => {
     expect(filterRelativeUploadPath("../evil.txt")).toBeNull();
     expect(filterRelativeUploadPath("plugin/../../evil.txt")).toBeNull();
@@ -64,6 +67,7 @@ describe("normalizeFolderEntries", () => {
     expect(plan.files[1]?.path).toBe("assets/app.js");
   });
 
+  // 覆盖：所有拖入条目都无效时返回空上传计划。
   test("全部条目无效时返回空计划", () => {
     const plan = normalizeFolderEntries([
       { relativePath: "../evil.txt", file: new File(["x"], "evil.txt") },
@@ -85,6 +89,7 @@ describe("describeImportFailure", () => {
     ).toBe("插件导入失败，目录包含保留项 __cogxapi");
   });
 
+  // 覆盖：未知错误码回退为附上原始说明或错误码的提示。
   test("其它错误附上原始说明或错误码", () => {
     expect(describeImportFailure("INTERNAL", "disk full")).toBe("插件导入失败：disk full");
     expect(describeImportFailure("INTERNAL", null)).toBe("插件导入失败（INTERNAL）");

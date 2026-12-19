@@ -31,12 +31,14 @@ struct EventsOffParams {
     id: u64,
 }
 
-/// `events.emit` 入参：事件名、可选数据与可选目标模式列表。
+/// `events.emit` 入参：事件名、可选数据、数据类型与可选目标模式列表。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct EventsEmitParams {
     event: String,
     #[serde(default)]
     data: Option<Value>,
+    #[serde(default)]
+    data_type: Option<String>,
     #[serde(default)]
     targets: Option<Vec<String>>,
 }
@@ -100,25 +102,56 @@ pub(super) fn handle_events_emit(
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
     params: Value,
+    payload: &[u8],
 ) -> anyhow::Result<Value> {
     let parsed: EventsEmitParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid events.emit params: {error}"))
     })?;
     let event = EventName::parse_for_emit(&parsed.event)?;
-    let data = match parsed.data {
-        Some(value) => value,
-        None => Value::Null,
+    let data_type = parsed.data_type.as_deref().unwrap_or("json");
+    let (data, binary, payload_bytes): (Value, bool, Vec<u8>) = match data_type {
+        "binary" => {
+            if parsed.data.is_some() {
+                return Err(CogxError::invalid_argument(
+                    "emit binary data must not carry json data",
+                )
+                .into());
+            }
+            if payload.len() > MAX_EMIT_DATA_BYTES {
+                return Err(CogxError::new(ErrorCode::TooLarge, "emit data exceeds 1 MB").into());
+            }
+            (Value::Null, true, payload.to_vec())
+        }
+        "json" => {
+            if !payload.is_empty() {
+                return Err(CogxError::invalid_argument(
+                    "emit json data must not carry binary payload",
+                )
+                .into());
+            }
+            let data = match parsed.data {
+                Some(value) => value,
+                None => Value::Null,
+            };
+            let data_bytes = serde_json::to_vec(&data)?;
+            if data_bytes.len() > MAX_EMIT_DATA_BYTES {
+                return Err(CogxError::new(ErrorCode::TooLarge, "emit data exceeds 1 MB").into());
+            }
+            (data, false, Vec::new())
+        }
+        other => {
+            return Err(CogxError::invalid_argument(format!(
+                "unsupported emit data_type: {other}"
+            ))
+            .into());
+        }
     };
-    let data_bytes = serde_json::to_vec(&data)?;
-    if data_bytes.len() > MAX_EMIT_DATA_BYTES {
-        return Err(CogxError::new(ErrorCode::TooLarge, "emit data exceeds 1 MB").into());
-    }
     let running_ids = {
-        let instances = match state.instances.lock() {
+        let tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        instances.running_plugin_ids(workspace_id)
+        tokens.running_plugin_ids(workspace_id)
     };
     let recipients = match parsed.targets {
         Some(patterns) if !patterns.is_empty() => {
@@ -147,8 +180,9 @@ pub(super) fn handle_events_emit(
         event,
         sender: Some(plugin_id.clone()),
         data,
+        binary,
     };
-    let encoded = push.encode_frame(&[])?;
+    let encoded = push.encode_frame(&payload_bytes)?;
     for connection in connections {
         state.send_frame(connection, encoded.clone());
     }

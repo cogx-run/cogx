@@ -6,7 +6,7 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
 import { createWorkspaceApi } from "@src/api/workspace";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 interface RecordedCall {
   kind: "request" | "binary" | "withPayload";
@@ -18,9 +18,9 @@ interface RecordedCall {
 // 构造记录请求参数的假传输层。
 function createFakeTransport(
   responder: (method: string, params: JsonValue) => Promise<JsonValue>,
-): { transport: WsTransport; calls: RecordedCall[] } {
+): { transport: PluginTransport; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
-  const transport: WsTransport = {
+  const transport: PluginTransport = {
     start() {},
     dispose() {},
     async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {

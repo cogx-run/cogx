@@ -19,7 +19,7 @@ fn falls_back_to_plugin_name_and_defaults() -> anyhow::Result<()> {
     assert_eq!(meta.version, "0.0.0");
     assert!(meta.keywords.is_empty());
     assert_eq!(meta.default_mode, PluginMode::Dock);
-    assert!(meta.navbar);
+    assert!(!meta.navbar);
     assert_eq!(meta.solo.width, 360);
     assert_eq!(meta.solo.height, 480);
     assert!(meta.weblet.is_none());

@@ -37,6 +37,7 @@ export const WORKSPACE_MENUS: MenuItem[] = [
   { id: "trash", label: "工作区回收站" },
 ];
 
+/// 控制中心路由状态：当前全域菜单与页面标识。
 export interface ControlStore {
   client: HostClient;
   workspaces: Ref<WorkspaceView[]>;

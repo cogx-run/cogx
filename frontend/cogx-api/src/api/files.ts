@@ -1,7 +1,7 @@
 // 文件类 API 公共实现：storage 与 workspace 共用同一套读写列删协议与结果形状。
 
 import { createApiError } from "@src/api/error";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 /// 文件列表条目（JS 侧沿用 Web 风格的 camelCase 字段）。
 export interface FileEntry {
@@ -11,25 +11,30 @@ export interface FileEntry {
   modified: number | null;
 }
 
+/// 文本读取入参：路径与可选的 `responseType: "text"`。
 export interface FileReadTextOptions {
   path: string;
   responseType?: "text";
 }
 
+/// 二进制读取入参：`responseType: "binary"` 时返回原始载荷。
 export interface FileReadBinaryOptions {
   path: string;
   responseType: "binary";
 }
 
+/// 写入入参：文本或 ArrayBuffer 内容，二进制走原始载荷。
 export interface FileWriteOptions {
   path: string;
   content: unknown;
 }
 
+/// 列目录入参：空串表示根目录，只返回单层条目。
 export interface FileListOptions {
   path: string;
 }
 
+/// 删除入参：待删除的相对路径；storage 硬删、workspace 软删。
 export interface FileDeleteOptions {
   path: string;
 }
@@ -78,7 +83,7 @@ export function serializeFileContent(content: unknown): string | null {
 }
 
 // 按命名空间创建文件 API；wire 方法名为 `<namespace>.<method>`，字段 snake_case。
-export function createFileApi(transport: WsTransport, namespace: FileNamespace): FileApi {
+export function createFileApi(transport: PluginTransport, namespace: FileNamespace): FileApi {
   async function read(
     options: FileReadTextOptions | FileReadBinaryOptions,
   ): Promise<{ content: string } | { content: ArrayBuffer }> {

@@ -50,6 +50,11 @@ cogx/
     └── views/                       # Vite 多页面项目，一个 HTML 一类窗口
 ```
 
+本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
+
+- frontend/cogx-api/API.md
+- frontend/views/src/api/API.md
+
 ## Rust 规范
 
 - 遵循官方标准命名法（类型 PascalCase，函数/变量 snake_case，常量大写）。

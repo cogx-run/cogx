@@ -12,9 +12,9 @@ use cogx_core::address::solo_window_label;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SoloMeta;
+use cogx_core::contract::SoloWindowState;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::window_state::SoloSizeConstraints;
-use cogx_core::window_state::SoloWindowState;
 use cogx_core::window_state::load_solo_state;
 use cogx_core::window_state::save_solo_state;
 use tauri::AppHandle;
@@ -46,6 +46,12 @@ pub struct SoloWindowEntry {
     pub always_on_top: bool,
     /// 当前是否鼠标穿透。
     pub click_through: bool,
+    /// 当前是否保留系统边框；Weblet 固定为 true。
+    pub frame: bool,
+    /// 当前背景不透明度（0–1）。
+    pub opacity: f64,
+    /// 当前背景颜色（`#RRGGBB`）。
+    pub background_color: Option<String>,
     /// 当前是否显示（托盘显示/隐藏切换记录）。
     pub visible: bool,
 }
@@ -66,6 +72,8 @@ pub(super) struct SoloOpenRequest {
     pub(super) workspace_root: PathBuf,
     /// 首次启动的尺寸与外观预设。
     pub(super) solo: SoloMeta,
+    /// 是否为 Weblet 窗口：固定系统标题栏与边框，忽略无边框设置。
+    pub(super) weblet: bool,
 }
 
 // 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透与事件持久化。
@@ -94,7 +102,13 @@ pub(super) fn ensure_solo_window(
         Some(value) => value,
         None => SoloWindowState::initial(&request.solo, &monitors),
     };
+    // Weblet 固定系统标题栏与边框，忽略无边框设置；透明背景仍可用。
+    if request.weblet {
+        state.frame = true;
+    }
+    state.sanitize();
     let fitted = state.fit_to_monitors(&constraints, &monitors);
+    let transparent_window = request.solo.transparent || state.opacity < 1.0;
     let url = solo_url(port, &request.domain)
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid solo window url: {error}"))?;
@@ -103,8 +117,8 @@ pub(super) fn ensure_solo_window(
         .inner_size(state.width, state.height)
         .min_inner_size(constraints.min_width, constraints.min_height)
         .position(state.x, state.y)
-        .decorations(request.solo.frame)
-        .transparent(request.solo.transparent)
+        .decorations(state.frame)
+        .transparent(transparent_window)
         .always_on_top(state.always_on_top)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
@@ -121,6 +135,9 @@ pub(super) fn ensure_solo_window(
         title: request.title.clone(),
         always_on_top: state.always_on_top,
         click_through: state.click_through,
+        frame: state.frame,
+        opacity: state.opacity,
+        background_color: state.background_color.clone(),
         visible: true,
     };
     {
@@ -253,6 +270,9 @@ fn window_state(window: &WebviewWindow, entry: &SoloWindowEntry) -> Option<SoloW
         height: f64::from(size.height) / scale,
         always_on_top: entry.always_on_top,
         click_through: entry.click_through,
+        frame: entry.frame,
+        opacity: entry.opacity,
+        background_color: entry.background_color.clone(),
     })
 }
 

@@ -1,8 +1,10 @@
 // storage API 分派：文本与二进制读写、列表、删除与用量。
 
 use cogx_core::CogxError;
+use cogx_core::contract::AuthRecord;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::quota_mb_to_bytes;
 use serde_json::Value;
 use serde_json::json;
 
@@ -97,11 +99,12 @@ pub(super) fn handle_storage_usage(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
+    auth: &AuthRecord,
 ) -> anyhow::Result<DispatchOutput> {
     let runtime = state.workspace_runtime(workspace_id)?;
     let usage = runtime.storage.usage(plugin_id)?;
     Ok(DispatchOutput::json(json!({
         "used": usage.used,
-        "quota": usage.quota,
+        "quota": quota_mb_to_bytes(auth.quota_mb),
     })))
 }

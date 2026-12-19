@@ -3,6 +3,7 @@ name = "core"
 description = "CogX pure microkernel — zero Webview, zero UI, algorithms + contracts + filesystem primitives"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 version.workspace = true
 
 [lib]

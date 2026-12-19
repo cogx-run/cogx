@@ -83,6 +83,7 @@ mod tests {
         }
     }
 
+    // 覆盖：从 macOS 系统工具输出解析 KiB 数值，非法输入返回 None。
     #[cfg(target_os = "macos")]
     #[test]
     fn parses_kib_text() -> anyhow::Result<()> {

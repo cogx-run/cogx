@@ -2,8 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { RequestFrame } from "@shared/types/RequestFrame";
-import { decodeIncomingFrame } from "@src/transport/codec";
-import { encodeRequestFrame } from "@src/transport/codec";
+import { decodeIncomingFrame, encodeRequestFrame } from "@shared/protocol/codec";
 
 // 请求帧头只输出固定信封字段，序列化失败直接抛给调用方处理。
 describe("encodeRequestFrame", () => {

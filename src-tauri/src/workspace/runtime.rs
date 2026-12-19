@@ -18,7 +18,6 @@ use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceRecord;
 use cogx_core::plugin::ScannedPlugin;
 use cogx_core::plugin::scan_plugins;
-use cogx_core::quota_mb_to_bytes;
 use cogx_core::storage::StorageService;
 use cogx_core::workspace::COGX_DIR_NAME;
 
@@ -48,7 +47,7 @@ pub struct WorkspaceRuntime {
     pub storage: StorageService,
     /// 该工作区的回收站服务。
     pub trash: TrashService,
-    /// 该工作区的授权表内存镜像（启动时从 `auth/` 加载）。
+    /// 该工作区的授权文件服务：按需读写磁盘，不在工作区打开时常驻授权表。
     pub permissions: PermissionService,
     /// 该工作区的用户文件服务（按授权表判定访问范围）。
     pub files: WorkspaceFiles,
@@ -59,7 +58,7 @@ pub struct WorkspaceRuntime {
 }
 
 impl WorkspaceRuntime {
-    /// 加载工作区运行时：读取授权表与收藏清单、扫描插件并初始化存储占用与配额。
+    /// 加载工作区运行时：读取收藏清单、扫描插件并初始化存储占用；授权按插件启动时按需读取。
     pub fn load(
         record: WorkspaceRecord,
         mount_sources: Arc<MountSourceRegistry>,
@@ -68,11 +67,8 @@ impl WorkspaceRuntime {
         let cogx_dir = root.join(COGX_DIR_NAME);
         let plugins_root = cogx_dir.join("plugins");
         let store_path = cogx_dir.join("plugins.json");
-        let permissions = PermissionService::load(&root);
+        let permissions = PermissionService::new(&root);
         let storage = StorageService::new(cogx_dir.join("storage"));
-        for (plugin_id, auth) in permissions.all_records() {
-            storage.set_quota(&plugin_id, quota_mb_to_bytes(auth.quota_mb));
-        }
         let files = WorkspaceFiles::new(&root);
         let runtime = Arc::new(Self {
             record,
@@ -201,7 +197,7 @@ impl WorkspaceRuntime {
         scanned.clone()
     }
 
-    // 复制一份收藏条目，避免在实例表加锁期间持有清单锁。
+    // 复制一份收藏条目，避免在令牌表加锁期间持有清单锁。
     pub fn entries_snapshot(&self) -> Vec<PluginEntry> {
         let store = match self.store.lock() {
             Ok(guard) => guard,

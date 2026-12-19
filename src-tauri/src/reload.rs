@@ -117,11 +117,11 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
     };
     let domain = plugin_domain(&plugin_name, &source, &key.workspace_id);
     let instance = {
-        let instances = match state.instances.lock() {
+        let tokens = match state.tokens.lock() {
             Ok(value) => value,
             Err(poisoned) => poisoned.into_inner(),
         };
-        instances.lookup_by_domain(&domain).cloned()
+        tokens.lookup_by_domain(&domain)
     };
     let Some(instance) = instance else {
         return;
@@ -134,6 +134,7 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
         event,
         sender: None,
         data: Value::Null,
+        binary: false,
     };
     let encoded = match frame.encode_frame(&[]) {
         Ok(value) => value,

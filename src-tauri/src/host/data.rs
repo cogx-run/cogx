@@ -124,7 +124,12 @@ pub(super) fn handle_workspace_clear_auth(
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "workspace.clear_auth")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let freed_bytes = cogx_core::clear_auth(&runtime.root, &plugin_id)?;
-    let removed = runtime.permissions.clear(&plugin_id)?;
+    let removed = runtime.permissions.clear_record(&plugin_id)?;
+    state.update_plugin_auth(
+        &workspace_id,
+        &plugin_id,
+        cogx_core::contract::AuthRecord::default(),
+    );
     runtime
         .storage
         .set_quota(&plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
@@ -164,7 +169,12 @@ pub(super) fn handle_workspace_residual_cleanup_all(
             runtime.storage.reset(&entry.plugin_id)?;
         }
         if entry.has_auth {
-            runtime.permissions.clear(&entry.plugin_id)?;
+            runtime.permissions.clear_record(&entry.plugin_id)?;
+            state.update_plugin_auth(
+                &workspace_id,
+                &entry.plugin_id,
+                cogx_core::contract::AuthRecord::default(),
+            );
             runtime
                 .storage
                 .set_quota(&entry.plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
@@ -210,7 +220,7 @@ fn build_data_report(
             None => plugin_id.plugin_name()?.as_str().to_string(),
         };
         let stats = scan_plugin_disk_stats(&runtime.root, &plugin_id, code_dir.as_deref())?;
-        let quota_mb = runtime.permissions.record(&plugin_id).quota_mb;
+        let quota_mb = runtime.permissions.read_record(&plugin_id).quota_mb;
         let startup_phases = latest_startup_phases(log_root, workspace_id, &plugin_id)?;
         total_code_bytes = total_code_bytes.saturating_add(stats.code_bytes);
         total_data_bytes = total_data_bytes.saturating_add(stats.data_bytes);

@@ -33,7 +33,6 @@ use cogx_core::contract::EventName;
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PushFrame;
-use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::time::now_unix_ms;
 use serde_json::json;
@@ -90,7 +89,7 @@ pub struct ServerConfig {
 pub struct ServerHandle {
     /// 本地服务实际监听端口。
     pub port: u16,
-    /// 服务端共享状态；窗口层与托盘需要访问实例表与工作区列表。
+    /// 服务端共享状态；窗口层与托盘需要访问内存令牌表与工作区列表。
     pub state: Arc<ServerState>,
     /// 插件故障通知出口；窗口层通过 `take_faults` 取走并消费。
     pub faults: Option<UnboundedReceiver<PluginFault>>,
@@ -132,12 +131,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     };
 
     let mut token_table = TokenTable::new();
-    let mut host_windows = HashMap::new();
     if config.app_handle.is_none() {
         // 无窗口层测试环境预签发控制中心令牌，保证控制中心页面可加载；
         // 真实窗口层下控制中心令牌在窗口创建时签发、窗口销毁时吊销。
-        let control_token = token_table.issue(TokenIdentity::control("control".to_string()))?;
-        host_windows.insert("control".to_string(), control_token);
+        token_table.issue(TokenIdentity::control("control".to_string()))?;
     }
     let (fault_sender, fault_receiver) = unbounded_channel::<PluginFault>();
     let (timer_service, timer_receiver) = TimerService::start()?;
@@ -149,9 +146,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
     let state = Arc::new(ServerState {
         port,
-        host_windows: Mutex::new(host_windows),
         tokens: Mutex::new(token_table),
-        instances: Mutex::new(InstanceTable::new()),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
         liveness: Mutex::new(cogx_core::liveness::HeartbeatTracker::new()),
@@ -175,6 +170,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         startup_show_control: AtomicBool::new(true),
         data_cache: RwLock::new(HashMap::new()),
         rate_limiter: Mutex::new(RateLimiter::new()),
+        fetch_limits: Mutex::new(crate::state::FetchLimits::default()),
         notifications: Mutex::new(HashMap::new()),
         pending_confirms: Mutex::new(HashMap::new()),
         next_notification_id: AtomicU64::new(0),
@@ -305,6 +301,7 @@ fn spawn_timer_dispatcher(
                     "elapsed": fire.elapsed_ms,
                     "missed": fire.missed,
                 }),
+                binary: false,
             };
             let Ok(encoded) = frame.encode_frame(&[]) else {
                 continue;
@@ -340,6 +337,7 @@ fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -
                     event,
                     sender: None,
                     data: json!({ "seq": seq }),
+                    binary: false,
                 };
                 let Ok(bytes) = frame.encode_frame(&[]) else {
                     continue;
@@ -355,16 +353,15 @@ fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -
             };
             for connection in faults {
                 let target = {
-                    let instances = match state.instances.lock() {
+                    let tokens = match state.tokens.lock() {
                         Ok(guard) => guard,
                         Err(poisoned) => poisoned.into_inner(),
                     };
-                    instances.lookup_by_connection(connection).map(|instance| {
-                        (
-                            instance.workspace_id.clone(),
-                            instance.plugin_id.clone(),
-                            instance.domain(),
-                        )
+                    tokens.lookup_by_connection(connection).and_then(|entry| {
+                        let workspace_id = entry.workspace_id.clone()?;
+                        let plugin_id = entry.plugin_id()?;
+                        let domain = entry.domain()?;
+                        Some((workspace_id, plugin_id, domain))
                     })
                 };
                 if let Some((workspace_id, plugin_id, domain)) = target {
@@ -380,6 +377,10 @@ fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -
         }
     })
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 // ============================================================================
 // 单元测试

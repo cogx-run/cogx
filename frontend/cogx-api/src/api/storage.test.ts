@@ -5,8 +5,9 @@ import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
-import { createStorageApi, serializeStorageContent } from "@src/api/storage";
-import type { WsTransport } from "@src/transport/ws";
+import { serializeFileContent } from "@src/api/files";
+import { createStorageApi } from "@src/api/storage";
+import type { PluginTransport } from "@src/transport/types";
 
 interface RecordedCall {
   kind: "request" | "binary" | "withPayload";
@@ -17,9 +18,9 @@ interface RecordedCall {
 
 function createFakeTransport(
   responder: (method: string, params: JsonValue) => Promise<JsonValue>,
-): { transport: WsTransport; calls: RecordedCall[] } {
+): { transport: PluginTransport; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
-  const transport: WsTransport = {
+  const transport: PluginTransport = {
     start() {},
     dispose() {},
     async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
@@ -71,18 +72,18 @@ async function expectApiError(promise: Promise<unknown>, code: string): Promise<
 }
 
 // 文本内容序列化规则：字符串原样保留，其他值转 JSON 文本。
-describe("serializeStorageContent", () => {
+describe("serializeFileContent", () => {
   // 覆盖：字符串原样保留，其余可序列化值转 JSON 文本
   test("字符串原样保留，其余可序列化值转 JSON 文本", () => {
-    expect(serializeStorageContent("42")).toBe("42");
-    expect(serializeStorageContent(42)).toBe("42");
-    expect(serializeStorageContent(null)).toBe("null");
-    expect(serializeStorageContent({ a: 1 })).toBe('{"a":1}');
-    expect(serializeStorageContent([1, 2])).toBe("[1,2]");
-    expect(serializeStorageContent(undefined)).toBeNull();
+    expect(serializeFileContent("42")).toBe("42");
+    expect(serializeFileContent(42)).toBe("42");
+    expect(serializeFileContent(null)).toBe("null");
+    expect(serializeFileContent({ a: 1 })).toBe('{"a":1}');
+    expect(serializeFileContent([1, 2])).toBe("[1,2]");
+    expect(serializeFileContent(undefined)).toBeNull();
     const circular: Record<string, unknown> = {};
     circular["self"] = circular;
-    expect(serializeStorageContent(circular)).toBeNull();
+    expect(serializeFileContent(circular)).toBeNull();
   });
 });
 
@@ -181,7 +182,7 @@ describe("createStorageApi", () => {
     const storage = createStorageApi(transport);
     await expectApiError(storage.write({ path: "a", content: "x" }), "TOO_LARGE");
 
-    const broken: WsTransport = {
+    const broken: PluginTransport = {
       start() {},
       dispose() {},
       request: async () => ({ ok: true }) as never,

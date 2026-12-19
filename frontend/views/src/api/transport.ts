@@ -3,21 +3,22 @@
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { RequestFrame } from "@shared/types/RequestFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import { decodeIncomingFrame, encodeRequestFrame } from "@shared/protocol/codec";
+import { FRAME_KIND_REQUEST, decodeBinaryFrame, encodeBinaryFrame } from "@shared/protocol/frame";
+import { computeReconnectDelay } from "@shared/protocol/reconnect";
 import { createHostError } from "@src/api/error";
-import { FRAME_KIND_REQUEST, decodeHostFrame, encodeHostFrame } from "@src/api/binary-frame";
-import { decodeHostIncoming, encodeHostRequest } from "@src/api/codec";
 
 const CONNECT_TIMEOUT_MS = 2000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
-const RECONNECT_BASE_MS = 200;
-const RECONNECT_MAX_MS = 5000;
 
+/// 宿主 WS 传输配置：令牌、WS 地址与默认请求超时。
 export interface HostTransportOptions {
   token: string;
   ws_url: string;
   request_timeout_ms?: number;
 }
 
+/// 宿主传输接口：请求/响应 JSON 头与字节帧收发，由共用 WS 实现。
 export interface HostTransport {
   start(): void;
   dispose(): void;
@@ -36,20 +37,6 @@ interface OpenWaiter {
   resolve: () => void;
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
-}
-
-// 计算断线重连延迟：200ms 起步翻倍、封顶 5 秒，叠加 ±20% 抖动。
-export function computeReconnectDelay(
-  attempt: number,
-  randomValue: number = Math.random(),
-): number {
-  const safeAttempt = attempt > 0 ? attempt : 0;
-  const base = Math.min(RECONNECT_BASE_MS * Math.pow(2, safeAttempt), RECONNECT_MAX_MS);
-  const finiteRandom = Number.isFinite(randomValue) ? randomValue : 0.5;
-  const clampedRandom = Math.min(Math.max(finiteRandom, 0), 1);
-  const jitter = 0.8 + clampedRandom * 0.4;
-  const delay = Math.round(base * jitter);
-  return Math.min(delay, RECONNECT_MAX_MS);
 }
 
 // 创建一条宿主 WS 传输实例；令牌只保存在闭包里。
@@ -111,12 +98,12 @@ export function createHostTransport(options: HostTransportOptions): HostTranspor
       console.warn("[cogx] host dropped non-binary frame");
       return;
     }
-    const decoded = decodeHostFrame(raw);
+    const decoded = decodeBinaryFrame(raw);
     if (decoded === null) {
       console.warn("[cogx] host dropped malformed binary frame");
       return;
     }
-    const frame = decodeHostIncoming(decoded.headerText);
+    const frame = decodeIncomingFrame(decoded.headerText);
     if (frame === null) {
       console.warn("[cogx] host dropped malformed frame header");
       return;
@@ -222,7 +209,7 @@ export function createHostTransport(options: HostTransportOptions): HostTranspor
       const frame: RequestFrame = { id, token, method, params };
       let encoded: ArrayBuffer;
       try {
-        encoded = encodeHostFrame(FRAME_KIND_REQUEST, encodeHostRequest(frame));
+        encoded = encodeBinaryFrame(FRAME_KIND_REQUEST, encodeRequestFrame(frame));
       } catch {
         reject(createHostError("INVALID_ARGUMENT", "request frame is not serializable"));
         return;

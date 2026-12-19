@@ -1,4 +1,4 @@
-// 统一二进制帧编解码：与 Rust `contract/frame.rs` 保持同一套字节布局。
+// 统一二进制帧编解码：与 Rust `contract/frame.rs` 共用同一套字节布局。
 
 // 帧版本与类型字节，必须与 Rust 端常量保持一致。
 export const FRAME_VERSION = 1;
@@ -13,6 +13,7 @@ export const FRAME_MESSAGE_MAX_BYTES = 34 * 1024 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
+/// 解码后的二进制帧：类型、UTF-8 JSON 头文本与原始二进制载荷。
 export interface DecodedBinaryFrame {
   kind: number;
   headerText: string;

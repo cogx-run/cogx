@@ -8,7 +8,7 @@ import type { EventHandler } from "@src/api/events";
 import type { OnOptions } from "@src/api/events";
 import { createApiError } from "@src/api/error";
 import type { CogxApiError } from "@src/api/error";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 interface RecordedRequest {
   method: string;
@@ -16,7 +16,7 @@ interface RecordedRequest {
 }
 
 interface FakeTransportResult {
-  transport: WsTransport;
+  transport: PluginTransport;
   requests: RecordedRequest[];
 }
 
@@ -32,7 +32,7 @@ function createFakeTransport(
   handler?: (method: string, params: JsonValue) => Promise<JsonValue>,
 ): FakeTransportResult {
   const requests: RecordedRequest[] = [];
-  const transport: WsTransport = {
+  const transport: PluginTransport = {
     start(): void {},
     dispose(): void {},
     addOnOpen(): void {},
@@ -313,6 +313,32 @@ describe("events.emit", () => {
     const api = createEventsApi(transport);
     await expectApiError(api.emit({ event: "ping", targets: ["ghost"] }), "NOT_FOUND");
   });
+
+  // 覆盖：ArrayBuffer 数据走二进制请求并标记 data_type=binary
+  test("二进制数据走 requestBinary 并标记 data_type", async () => {
+    const { transport, requests } = createFakeTransport();
+    const binaryCalls: Array<{
+      method: string;
+      params: JsonValue;
+      payload: ArrayBuffer;
+    }> = [];
+    transport.requestBinary = async <T = JsonValue>(
+      method: string,
+      params: JsonValue,
+      payload: ArrayBuffer,
+    ): Promise<T> => {
+      binaryCalls.push({ method, params, payload });
+      return { ok: true } as unknown as T;
+    };
+    const api = createEventsApi(transport);
+    const payload = new Uint8Array([1, 2, 3]).buffer;
+    expect(await api.emit({ event: "ping", data: payload })).toEqual({ ok: true });
+    expect(requests).toEqual([]);
+    expect(binaryCalls).toHaveLength(1);
+    expect(binaryCalls[0]?.method).toBe("events.emit");
+    expect(binaryCalls[0]?.params).toEqual({ event: "ping", data_type: "binary" });
+    expect(new Uint8Array(binaryCalls[0]!.payload)).toEqual(new Uint8Array([1, 2, 3]));
+  });
 });
 
 // 重连重放：保持订阅 id 稳定，重放失败只记录错误不抛出未捕获异常。
@@ -403,5 +429,28 @@ describe("events.dispatchPush", () => {
     } finally {
       console.error = original;
     }
+  });
+
+  // 覆盖：二进制推送把原始载荷交给处理器，不读取 frame.data
+  test("二进制推送处理器收到 ArrayBuffer 载荷", async () => {
+    const { transport } = createFakeTransport();
+    const api = createEventsApi(transport);
+    let received: JsonValue | ArrayBuffer | null = null;
+    await api.on({
+      event: "bin",
+      handler: (context) => {
+        received = context.data;
+      },
+    });
+    const payload = new Uint8Array([9, 8, 7]).buffer;
+    api.dispatchPush(
+      { event: "bin", sender: "local.beta", data: null, binary: true } as PushFrame,
+      payload,
+    );
+    const value: unknown = received;
+    if (!(value instanceof ArrayBuffer)) {
+      throw new Error("handler did not receive binary payload");
+    }
+    expect(new Uint8Array(value)).toEqual(new Uint8Array([9, 8, 7]));
   });
 });

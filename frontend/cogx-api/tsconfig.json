@@ -19,5 +19,5 @@
       "@shared/*": ["../shared/*"]
     }
   },
-  "include": ["src/**/*.ts", "../shared/types/**/*.ts"]
+  "include": ["src/**/*.ts", "../shared/types/**/*.ts", "../shared/protocol/**/*.ts"]
 }

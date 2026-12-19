@@ -40,8 +40,18 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
         .context("host token")?
         .to_string();
 
-    // token_ready 是纯内存动作，不写启动日志
-    assert!(!env.logs.join("startup").exists());
+    // 令牌准备阶段记录 token_ready 启动日志
+    let startup_records = read_startup_logs(&env.logs)?;
+    assert!(has_log_record(
+        &startup_records,
+        "local.alpha",
+        "token_ready"
+    ));
+    assert!(has_log_record(
+        &startup_records,
+        "local.beta",
+        "token_ready"
+    ));
 
     let mut alpha = connect_ws(port, &host_host).await?;
     let mut beta = connect_ws(port, &host_host).await?;
@@ -212,6 +222,44 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     assert_eq!(alpha_push["event"], "direct");
     assert_eq!(alpha_push["sender"], "local.beta");
     assert_eq!(alpha_push["data"]["n"], 1);
+
+    // 二进制事件：emit 载荷走原始二进制帧，接收端标记 binary=true 并原样拿到字节
+    let response = request(
+        &mut alpha,
+        11,
+        &alpha_token,
+        "events.on",
+        json!({ "id": 3, "callback_id": 3, "events": ["bin-direct"] }),
+    )
+    .await?;
+    assert_eq!(response["ok"], true);
+    send_request_binary(
+        &mut beta,
+        9,
+        &beta_token,
+        "events.emit",
+        json!({ "event": "bin-direct", "data_type": "binary", "targets": ["alpha"] }),
+        &[4, 5, 6],
+    )
+    .await?;
+    let (response, beta_pushes) = recv_response(&mut beta, 9).await?;
+    assert_eq!(response["ok"], true);
+    assert!(beta_pushes.is_empty());
+    let (kind, header, payload) = recv_wire(&mut alpha).await?;
+    assert_eq!(kind, FrameKind::Push);
+    assert_eq!(header["event"], "bin-direct");
+    assert_eq!(header["sender"], "local.beta");
+    assert_eq!(header["binary"], true);
+    assert_eq!(payload, vec![4, 5, 6]);
+
+    // 内部握手与心跳不写审计日志
+    let system_records = read_system_logs(&env.logs)?;
+    assert!(!system_records.iter().any(|record| {
+        record["event"]
+            .as_str()
+            .map(|event| event.starts_with("internal."))
+            .unwrap_or(false)
+    }));
 
     // 定向目标未运行返回 NOT_FOUND
     let response = request(

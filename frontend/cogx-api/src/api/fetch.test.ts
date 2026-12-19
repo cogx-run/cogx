@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
 import { createFetch, parseFetchTimeout, resolveFetchTarget } from "@src/api/fetch";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 
 const PAGE_URL = "http://demo.local.w-00.localhost:43120/app/index.html";
@@ -20,11 +20,11 @@ interface RecordedFetchCall {
 
 // 构造只关注 fetch 调用的假传输层。
 function createFakeTransport(responder: () => { result: JsonValue; payload: ArrayBuffer | null }): {
-  transport: WsTransport;
+  transport: PluginTransport;
   calls: RecordedFetchCall[];
 } {
   const calls: RecordedFetchCall[] = [];
-  const transport: WsTransport = {
+  const transport: PluginTransport = {
     start() {},
     dispose() {},
     async request<T = JsonValue>(): Promise<T> {
@@ -75,6 +75,7 @@ describe("resolveFetchTarget", () => {
     });
   });
 
+  // 覆盖：非 http/https、空串与非法地址都按参数错误拒绝。
   test("非 http/https、空串与非法地址抛 INVALID_ARGUMENT", () => {
     for (const bad of ["", "   ", "ftp://example.com/a", "file:///etc/passwd", "http://[bad"]) {
       let code = "";
@@ -107,7 +108,7 @@ describe("createFetch 出网请求", () => {
       result: { status: 201, headers: { "content-type": "application/json", "x-test": "1" } },
       payload: new TextEncoder().encode(bodyText).buffer,
     }));
-    const fetchFn = createFetch(transport, PAGE_URL);
+    const fetchFn = createFetch(transport, { baseHref: PAGE_URL });
     const response = await fetchFn({
       url: "https://api.example.com/items",
       method: "POST",
@@ -137,12 +138,13 @@ describe("createFetch 出网请求", () => {
     expect((await response.arrayBuffer()).byteLength).toBe(bodyText.length);
   });
 
+  // 覆盖：出网二进制请求体走原始载荷，不转成 JSON 文本。
   test("二进制请求体走 requestWithPayloadBinary", async () => {
     const { transport, calls } = createFakeTransport(() => ({
       result: { status: 204, headers: {} },
       payload: null,
     }));
-    const fetchFn = createFetch(transport, PAGE_URL);
+    const fetchFn = createFetch(transport, { baseHref: PAGE_URL });
     const payload = new Uint8Array([1, 2, 3]).buffer;
     const response = await fetchFn({
       url: "https://api.example.com/up",
@@ -162,12 +164,13 @@ describe("createFetch 出网请求", () => {
     expect((await response.arrayBuffer()).byteLength).toBe(0);
   });
 
+  // 覆盖：浏览器禁止的请求头在发出请求前被拒绝。
   test("禁止请求头在发请求前被拒", async () => {
     const { transport, calls } = createFakeTransport(() => ({
       result: { status: 200, headers: {} },
       payload: null,
     }));
-    const fetchFn = createFetch(transport, PAGE_URL);
+    const fetchFn = createFetch(transport, { baseHref: PAGE_URL });
     let code = "";
     try {
       await fetchFn({
@@ -181,8 +184,9 @@ describe("createFetch 出网请求", () => {
     expect(calls.length).toBe(0);
   });
 
+  // 覆盖：宿主错误结构原样转换为结构化异常，保留 actionUrl。
   test("宿主返回的 PERMISSION_DENIED 原样透传", async () => {
-    const transport: WsTransport = {
+    const transport: PluginTransport = {
       start() {},
       dispose() {},
       async request<T = JsonValue>(): Promise<T> {
@@ -210,7 +214,7 @@ describe("createFetch 出网请求", () => {
       addOnOpen() {},
       setPushHandler() {},
     };
-    const fetchFn = createFetch(transport, PAGE_URL);
+    const fetchFn = createFetch(transport, { baseHref: PAGE_URL });
     let caught: unknown = null;
     try {
       await fetchFn({ url: "https://api.example.com/items" });
@@ -249,7 +253,7 @@ describe("createFetch 本地读取", () => {
         result: { status: 200, headers: {} },
         payload: null,
       }));
-      const fetchFn = createFetch(transport, PAGE_URL);
+      const fetchFn = createFetch(transport, { baseHref: PAGE_URL });
       const response = await fetchFn({ url: "./view.html" });
       expect(response.status).toBe(200);
       expect(response.ok).toBe(true);
@@ -264,6 +268,7 @@ describe("createFetch 本地读取", () => {
     }
   });
 
+  // 覆盖：本地读取 404 时返回空响应头与 ok:false，不抛异常。
   test("本地 404 返回空 headers 与 ok:false", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () =>
@@ -276,7 +281,7 @@ describe("createFetch 本地读取", () => {
         result: { status: 200, headers: {} },
         payload: null,
       }));
-      const fetchFn = createFetch(transport, PAGE_URL);
+      const fetchFn = createFetch(transport, { baseHref: PAGE_URL });
       const response = await fetchFn({ url: "/missing.txt" });
       expect(response.status).toBe(404);
       expect(response.ok).toBe(false);

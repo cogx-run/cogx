@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 import {
   INTERNAL_PING_EVENT,
   INTERNAL_RELOAD_EVENT,
@@ -18,9 +18,9 @@ interface SentRequest {
   params: JsonValue;
 }
 
-function createFakeTransport(): { transport: WsTransport; sent: SentRequest[] } {
+function createFakeTransport(): { transport: PluginTransport; sent: SentRequest[] } {
   const sent: SentRequest[] = [];
-  const transport: WsTransport = {
+  const transport: PluginTransport = {
     start() {},
     dispose() {},
     request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
@@ -66,9 +66,16 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => false,
+      getFocused: () => true,
+      getReadyState: () => "complete",
     });
     expect(runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: 7 }))).toBe(true);
-    expect(sent).toEqual([{ method: "internal.pong", params: { seq: 7, visible: false } }]);
+    expect(sent).toEqual([
+      {
+        method: "internal.pong",
+        params: { seq: 7, top: true, visible: false, focused: true, ready_state: "complete" },
+      },
+    ]);
   });
 
   // 覆盖：非顶层页面不回应心跳但消费内部事件
@@ -78,6 +85,8 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: false,
       getVisible: () => true,
+      getFocused: () => true,
+      getReadyState: () => "complete",
     });
     expect(runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: 1 }))).toBe(true);
     runtime.reportPageState();
@@ -91,6 +100,8 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
+      getFocused: () => true,
+      getReadyState: () => "complete",
     });
     expect(runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: "bad" }))).toBe(true);
     expect(runtime.handlePush(pushFrame("ping", { seq: 1 }))).toBe(false);
@@ -105,6 +116,8 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
+      getFocused: () => true,
+      getReadyState: () => "complete",
       reloadPage: () => {
         reloaded += 1;
       },
@@ -120,15 +133,27 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
+      getFocused: () => true,
+      getReadyState: () => "complete",
     });
-    expect(runtime.readyParams()).toEqual({ top: true, visible: true });
+    expect(runtime.readyParams()).toEqual({
+      top: true,
+      visible: true,
+      focused: true,
+      ready_state: "complete",
+    });
     runtime.reportPageState();
-    expect(sent).toEqual([{ method: "internal.page_state", params: { visible: true } }]);
+    expect(sent).toEqual([
+      {
+        method: "internal.page_state",
+        params: { top: true, visible: true, focused: true, ready_state: "complete" },
+      },
+    ]);
   });
 
   // 覆盖：pong 发送失败不抛出未处理异常
   test("pong 发送失败不抛出未处理异常", async () => {
-    const transport: WsTransport = {
+    const transport: PluginTransport = {
       start() {},
       dispose() {},
       request() {
@@ -150,6 +175,8 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
+      getFocused: () => true,
+      getReadyState: () => "complete",
     });
     runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: 1 }));
     await new Promise<void>((resolve) => {

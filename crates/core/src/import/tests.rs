@@ -27,11 +27,10 @@ use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use crate::test_support::write_zip;
 
-// 准备一个最小工作区目录：含 `.cogx/plugins` 与 `.cogx/cache`。
+// 准备一个最小工作区目录：含 `.cogx/plugins`。
 fn create_workspace_dir(root: &Path) -> anyhow::Result<PathBuf> {
     let workspace = root.join("workspace");
     fs::create_dir_all(workspace.join(".cogx").join("plugins"))?;
-    fs::create_dir_all(workspace.join(".cogx").join("cache"))?;
     Ok(workspace)
 }
 

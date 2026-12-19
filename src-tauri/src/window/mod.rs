@@ -66,6 +66,8 @@ pub enum WindowRequest {
         workspace_root: PathBuf,
         /// 首次启动的尺寸与外观预设。
         solo: SoloMeta,
+        /// 是否为 Weblet 窗口：固定系统标题栏与边框。
+        weblet: bool,
     },
     /// 关闭指定插件域的 Solo 窗口。
     CloseSolo {
@@ -189,6 +191,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             title,
             workspace_root,
             solo,
+            weblet,
         } => {
             let port = current_port(app);
             let open = SoloOpenRequest {
@@ -199,6 +202,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 title,
                 workspace_root,
                 solo,
+                weblet,
             };
             if let Err(error) = ensure_solo_window(app, port, open) {
                 eprintln!("[cogx] failed to open solo window: {error}");

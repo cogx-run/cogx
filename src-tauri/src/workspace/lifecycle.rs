@@ -168,16 +168,6 @@ impl ServerState {
                 Some(warning.as_str()),
             );
         }
-        if let Some(warning) = runtime.permissions.load_warning() {
-            self.logger.log_system(
-                "warn",
-                Some(&record.workspace_id),
-                None,
-                "workspace.permissions",
-                "LOAD_WARNING",
-                Some(warning.as_str()),
-            );
-        }
         {
             let mut workspaces = match self.workspaces.write() {
                 Ok(guard) => guard,
@@ -252,15 +242,22 @@ impl ServerState {
             workspaces.remove(workspace_id);
         }
         let targets = {
-            let instances = match self.instances.lock() {
+            let tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
             let mut targets: Vec<(String, PluginMode)> = Vec::new();
-            for instance in instances.all() {
-                if &instance.workspace_id == workspace_id {
-                    targets.push((instance.domain(), instance.mode));
+            for entry in tokens.plugin_instances() {
+                if entry.workspace_id.as_ref() != Some(workspace_id) {
+                    continue;
                 }
+                let Some(domain) = entry.domain() else {
+                    continue;
+                };
+                let Some(mode) = entry.plugin_mode else {
+                    continue;
+                };
+                targets.push((domain, mode));
             }
             targets
         };
@@ -430,13 +427,16 @@ impl ServerState {
     ) -> usize {
         let mut domains: Vec<String> = Vec::new();
         {
-            let instances = match self.instances.lock() {
+            let tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            for instance in instances.all() {
-                if &instance.workspace_id == workspace_id && instance.window_label == window_label {
-                    domains.push(instance.domain());
+            for entry in tokens.plugin_instances() {
+                if entry.workspace_id.as_ref() == Some(workspace_id)
+                    && entry.window_label.as_deref() == Some(window_label)
+                    && let Some(domain) = entry.domain()
+                {
+                    domains.push(domain);
                 }
             }
         }
@@ -463,20 +463,24 @@ pub(super) fn spawn_ready_timeout(
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(timeout_secs)).await;
         let target = {
-            let instances = match state.instances.lock() {
+            let tokens = match state.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            match instances.lookup_by_domain(&domain) {
-                Some(instance)
-                    if instance.token == expected_token
-                        && instance.state == InstanceState::Loading =>
+            match tokens.find_by_domain(&domain) {
+                Some((token, entry))
+                    if token == expected_token && entry.state == Some(InstanceState::Loading) =>
                 {
-                    Some((
-                        instance.workspace_id.clone(),
-                        instance.plugin_id.clone(),
-                        instance.started_at,
-                    ))
+                    match (
+                        entry.workspace_id.clone(),
+                        entry.plugin_id(),
+                        entry.started_at,
+                    ) {
+                        (Some(workspace_id), Some(plugin_id), Some(started_at)) => {
+                            Some((workspace_id, plugin_id, started_at))
+                        }
+                        _ => None,
+                    }
                 }
                 _ => None,
             }

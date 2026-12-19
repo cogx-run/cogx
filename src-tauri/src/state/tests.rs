@@ -17,7 +17,6 @@ use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::WorkspaceRecord;
-use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
 use std::collections::HashMap;
@@ -32,18 +31,14 @@ use std::sync::atomic::AtomicU64;
 // 组装最小 ServerState，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。
 fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
     let mut token_table = TokenTable::new();
-    let control_token = token_table.issue(TokenIdentity::control("control".to_string()))?;
-    let mut host_windows = HashMap::new();
-    host_windows.insert("control".to_string(), control_token);
+    token_table.issue(TokenIdentity::control("control".to_string()))?;
     let registry_path = log_root.join("workspaces.json");
     let settings_path = registry_path_parent(&log_root);
     let cache_root = log_root.join("cache");
     let mount_sources = Arc::new(MountSourceRegistry::load(log_root.join("sources")));
     Ok(ServerState {
         port: 51234,
-        host_windows: Mutex::new(host_windows),
         tokens: Mutex::new(token_table),
-        instances: Mutex::new(InstanceTable::new()),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
         liveness: Mutex::new(HeartbeatTracker::new()),
@@ -66,6 +61,7 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         startup_show_control: AtomicBool::new(true),
         data_cache: RwLock::new(HashMap::new()),
         rate_limiter: Mutex::new(RateLimiter::new()),
+        fetch_limits: Mutex::new(super::FetchLimits::default()),
         notifications: Mutex::new(HashMap::new()),
         pending_confirms: Mutex::new(HashMap::new()),
         next_notification_id: AtomicU64::new(0),
@@ -156,11 +152,11 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
         connections.insert(connection, ConnectionHandle { sender });
     }
     {
-        let mut instances = match state.instances.lock() {
+        let mut tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        assert!(instances.add_connection(&domain, connection));
+        assert!(tokens.add_connection(&domain, connection));
     }
     {
         let mut bus = match state.bus.lock() {
@@ -201,11 +197,11 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
             .is_none()
     );
     {
-        let mut instances = match state.instances.lock() {
+        let mut tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        instances.mark_ready(&domain)?;
+        tokens.mark_ready(&domain)?;
     }
     assert!(
         state
@@ -216,7 +212,7 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
     let logged = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let logged_flag = std::sync::Arc::clone(&logged);
     let removed = state.terminate_instance(&domain, Some(&token), false, |instance| {
-        assert_eq!(instance.domain(), domain);
+        assert_eq!(instance.domain().as_deref(), Some(domain.as_str()));
         // 令牌最后清理：日志回调执行时令牌仍然有效
         let tokens = match state.tokens.lock() {
             Ok(guard) => guard,
@@ -233,11 +229,6 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
         Err(poisoned) => poisoned.into_inner().len(),
     };
     assert_eq!(token_count, 1);
-    let instance_count = match state.instances.lock() {
-        Ok(table) => table.len(),
-        Err(poisoned) => poisoned.into_inner().len(),
-    };
-    assert_eq!(instance_count, 0);
     let connection_count = match state.connections.lock() {
         Ok(table) => table.len(),
         Err(poisoned) => poisoned.into_inner().len(),
@@ -368,17 +359,52 @@ fn terminate_instances_in_window_only_targets_matching_window() -> anyhow::Resul
     let terminated = state.terminate_instances_in_window(&workspace_id, "workspace-w-00");
     assert_eq!(terminated, 1);
     {
-        let instances = match state.instances.lock() {
+        let tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        assert!(instances.lookup_by_domain(&dock.domain).is_none());
-        assert!(instances.lookup_by_domain(&solo.domain).is_some());
+        assert!(tokens.lookup_by_domain(&dock.domain).is_none());
+        assert!(tokens.lookup_by_domain(&solo.domain).is_some());
     }
     assert!(state.has_running_instances(&workspace_id));
     let remaining = state.terminate_instances_in_window(&workspace_id, "solo-w-00-solo-demo");
     assert_eq!(remaining, 1);
     assert!(!state.has_running_instances(&workspace_id));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：出网 fetch 并发闸门限制单实例并发并允许释放后继续获取。
+#[tokio::test]
+async fn fetch_gate_limits_plugin_concurrency_and_releases_permits() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-fetch-gate")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_id = cogx_core::contract::PluginId::parse("local.net")?;
+    let mut permits = Vec::new();
+    for _ in 0..8 {
+        permits.push(
+            state
+                .acquire_fetch_permit(&workspace_id, &plugin_id)
+                .await?,
+        );
+    }
+    // 第 9 个请求进入排队，超时说明被单实例并发上限挡住
+    let blocked = tokio::time::timeout(
+        std::time::Duration::from_millis(30),
+        state.acquire_fetch_permit(&workspace_id, &plugin_id),
+    )
+    .await;
+    assert!(blocked.is_err());
+    // 释放一个名额后排队请求可以获得许可
+    permits.pop();
+    let next = tokio::time::timeout(
+        std::time::Duration::from_millis(200),
+        state.acquire_fetch_permit(&workspace_id, &plugin_id),
+    )
+    .await??;
+    drop(next);
+    drop(permits);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

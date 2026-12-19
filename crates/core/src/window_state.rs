@@ -1,16 +1,16 @@
-//! Solo 窗口状态：位置尺寸与置顶/穿透标记的落盘，以及出屏收回与尺寸约束的纯计算。
+//! Solo/Weblet 窗口状态：位置尺寸与外观的落盘，以及出屏收回与尺寸约束的纯计算。
 //!
-//! 状态文件位于 `<工作区>/.cogx/state/<plugin_id>.json`，由宿主维护；文件内不重复存 plugin_id。
+//! 状态文件位于 `<工作区>/.cogx/state/<plugin_id>.json`，顶层是 `solo_window`，
+//! 由宿主维护；文件内部不重复存 plugin_id。缺失或损坏按没有保存状态处理。
 
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-use serde::Deserialize;
-use serde::Serialize;
-
 use crate::contract::PluginId;
+use crate::contract::PluginState;
 use crate::contract::SoloMeta;
+use crate::contract::SoloWindowState;
 use crate::error::CogxError;
 use crate::file::write_json_atomic;
 use crate::workspace::COGX_DIR_NAME;
@@ -19,40 +19,6 @@ use crate::workspace::COGX_DIR_NAME;
 pub const SOLO_MIN_SIZE: f64 = 160.0;
 /// Solo 窗口全局最大边长（逻辑像素）。
 pub const SOLO_MAX_SIZE: f64 = 4096.0;
-/// `meta.solo` 未给出时默认尺寸。
-const DEFAULT_SOLO_WIDTH: f64 = 360.0;
-const DEFAULT_SOLO_HEIGHT: f64 = 480.0;
-
-/// 单个 Solo 插件窗口保存的运行时状态。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SoloWindowState {
-    /// 窗口左上角横坐标（逻辑像素）。
-    pub x: f64,
-    /// 窗口左上角纵坐标（逻辑像素）。
-    pub y: f64,
-    /// 窗口宽度（逻辑像素）。
-    pub width: f64,
-    /// 窗口高度（逻辑像素）。
-    pub height: f64,
-    /// 是否置顶。
-    pub always_on_top: bool,
-    /// 是否鼠标穿透。
-    pub click_through: bool,
-}
-
-impl Default for SoloWindowState {
-    fn default() -> Self {
-        Self {
-            x: 0.0,
-            y: 0.0,
-            width: DEFAULT_SOLO_WIDTH,
-            height: DEFAULT_SOLO_HEIGHT,
-            always_on_top: false,
-            click_through: false,
-        }
-    }
-}
 
 /// 显示器可用区域（逻辑像素），用于把越界窗口收回屏内。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,7 +59,7 @@ impl SoloSizeConstraints {
 }
 
 impl SoloWindowState {
-    /// 首次打开：按 `meta.solo` 预设检查尺寸，并居中放到主显示器（无显示器时落在原点）。
+    /// 首次打开：按 `meta.solo` 预设检查尺寸与默认外观，并居中放到主显示器（无显示器时落在原点）。
     pub fn initial(meta: &SoloMeta, monitors: &[MonitorRect]) -> Self {
         let constraints = SoloSizeConstraints::from_meta(meta);
         let width = clamp_size(
@@ -113,6 +79,9 @@ impl SoloWindowState {
             height,
             always_on_top: false,
             click_through: false,
+            frame: meta.frame,
+            opacity: 1.0,
+            background_color: None,
         };
         if let Some(primary) = monitors.first() {
             state.x = primary.x + (primary.width - width) / 2.0;
@@ -173,6 +142,19 @@ impl SoloWindowState {
         self.y = self.y.clamp(monitor.y, max_y);
         *self != original
     }
+
+    /// 规整从磁盘读入的外观字段：透明度夹到 0–1，颜色必须为 `#RRGGBB`。
+    pub fn sanitize(&mut self) {
+        if !self.opacity.is_finite() {
+            self.opacity = 1.0;
+        }
+        self.opacity = self.opacity.clamp(0.0, 1.0);
+        self.background_color = self
+            .background_color
+            .take()
+            .map(|value| value.trim().to_ascii_uppercase())
+            .filter(|value| is_hex_color(value));
+    }
 }
 
 // 把任意数值尺寸夹到 [min, max]，非有限值回落到 min。
@@ -183,7 +165,16 @@ fn clamp_size(value: f64, min: f64, max: f64) -> f64 {
     value.clamp(min, max)
 }
 
-/// Solo 窗口状态文件路径：`<工作区>/.cogx/state/<plugin_id>.json`。
+// 校验 `#RRGGBB` 格式的颜色字符串。
+fn is_hex_color(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 7 || bytes[0] != b'#' {
+        return false;
+    }
+    bytes[1..].iter().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// 窗口状态文件路径：`<工作区>/.cogx/state/<plugin_id>.json`。
 pub fn solo_state_path(workspace_root: &Path, plugin_id: &PluginId) -> PathBuf {
     workspace_root
         .join(COGX_DIR_NAME)
@@ -191,14 +182,18 @@ pub fn solo_state_path(workspace_root: &Path, plugin_id: &PluginId) -> PathBuf {
         .join(format!("{}.json", plugin_id.as_str()))
 }
 
-/// 读取 Solo 窗口状态；文件缺失或损坏返回 None，由调用方按 `meta.solo` 初始化。
+/// 读取独立窗口状态；文件缺失、损坏或没有 `solo_window` 返回 None。
 pub fn load_solo_state(workspace_root: &Path, plugin_id: &PluginId) -> Option<SoloWindowState> {
     let path = solo_state_path(workspace_root, plugin_id);
     let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str::<SoloWindowState>(&raw).ok()
+    let mut state = serde_json::from_str::<PluginState>(&raw)
+        .ok()?
+        .solo_window?;
+    state.sanitize();
+    Some(state)
 }
 
-/// 原子保存 Solo 窗口状态到 `.cogx/state/<plugin_id>.json`。
+/// 原子保存独立窗口状态到 `state/<plugin_id>.json` 的 `solo_window`。
 pub fn save_solo_state(
     workspace_root: &Path,
     plugin_id: &PluginId,
@@ -208,7 +203,12 @@ pub fn save_solo_state(
     fs::create_dir_all(&dir).map_err(|error| {
         CogxError::internal(format!("failed to create state directory: {error}"))
     })?;
-    write_json_atomic(&solo_state_path(workspace_root, plugin_id), state)
+    let mut normalized = state.clone();
+    normalized.sanitize();
+    let wrapper = PluginState {
+        solo_window: Some(normalized),
+    };
+    write_json_atomic(&solo_state_path(workspace_root, plugin_id), &wrapper)
 }
 
 // ============================================================================

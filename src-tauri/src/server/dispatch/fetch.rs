@@ -6,6 +6,7 @@ use std::time::Duration;
 use axum::http::HeaderName;
 use axum::http::HeaderValue;
 use cogx_core::CogxError;
+use cogx_core::contract::AuthRecord;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
@@ -58,6 +59,7 @@ pub(super) async fn handle_fetch(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
+    auth: &AuthRecord,
     params: Value,
     payload: &[u8],
 ) -> anyhow::Result<DispatchOutput> {
@@ -66,11 +68,12 @@ pub(super) async fn handle_fetch(
         .map_err(|error| CogxError::invalid_argument(format!("invalid fetch url: {error}")))?;
     check_scheme(&url)?;
     let host = normalized_host(&url)?;
-    let allowed_hosts = build_allowed_hosts(state, workspace_id, plugin_id)?;
+    let allowed_hosts = build_allowed_hosts(state, workspace_id, plugin_id, auth)?;
     if !allowed_hosts.contains(&host) {
         return Err(permission_denied("network host is not authorized"));
     }
     let timeout_ms = parsed.timeout_ms;
+    let _permit = state.acquire_fetch_permit(workspace_id, plugin_id).await?;
     let fetch_future = run_fetch(parsed, url, allowed_hosts);
     let result = if timeout_ms > 0 {
         match tokio::time::timeout(Duration::from_millis(timeout_ms), fetch_future).await {
@@ -173,15 +176,15 @@ fn build_allowed_hosts(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
+    auth: &AuthRecord,
 ) -> anyhow::Result<Vec<String>> {
     let runtime = state.workspace_runtime(workspace_id)?;
     let scanned = match runtime.scanned_plugin(plugin_id) {
         Some(value) => value,
         None => return Err(CogxError::not_found("plugin is not installed").into()),
     };
-    let record = runtime.permissions.record(plugin_id);
     let mut granted: Vec<String> = Vec::new();
-    for host in &record.network {
+    for host in &auth.network {
         let normalized = host.trim().trim_end_matches('.').to_ascii_lowercase();
         if !normalized.is_empty() {
             granted.push(normalized);
@@ -293,7 +296,7 @@ fn check_redirect_target(url: &Url, allowed_hosts: &[String]) -> anyhow::Result<
     Ok(())
 }
 
-// 读取响应：先按 Content-Length 预判，再流式累计并限制 64 MB。
+// 读取响应：先按 Content-Length 预判，再流式累计并限制 32 MB。
 async fn read_response(
     mut response: reqwest::Response,
     status: u16,

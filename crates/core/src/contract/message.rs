@@ -119,8 +119,11 @@ pub struct PushFrame {
     pub event: EventName,
     /// 发送方插件标识；宿主推送为 None。
     pub sender: Option<PluginId>,
-    /// 事件携带的数据。
+    /// 事件携带的 JSON 数据；二进制事件时为空值。
     pub data: Value,
+    /// 是否为二进制载荷事件；为 true 时数据在帧原始载荷中。
+    #[serde(default)]
+    pub binary: bool,
 }
 
 impl PushFrame {
@@ -134,6 +137,10 @@ impl PushFrame {
         )
     }
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 // ============================================================================
 // 单元测试
@@ -261,13 +268,15 @@ mod tests {
             event: EventName::parse("show")?,
             sender: None,
             data: json!({ "cause": "dock-switch" }),
+            binary: false,
         };
         assert_eq!(
             serde_json::to_value(&frame)?,
             json!({
                 "event": "show",
                 "sender": null,
-                "data": { "cause": "dock-switch" }
+                "data": { "cause": "dock-switch" },
+                "binary": false
             })
         );
         let reparsed: PushFrame = serde_json::from_value(serde_json::to_value(&frame)?)?;
@@ -277,6 +286,7 @@ mod tests {
             event: EventName::parse("Focus-Done")?,
             sender: Some(PluginId::parse("local.my-tool")?),
             data: json!({ "rounds": 4 }),
+            binary: false,
         };
         let value = serde_json::to_value(&plugin_frame)?;
         assert_eq!(value["event"], "focus-done");

@@ -1,0 +1,101 @@
+// 插件窗口装配：把传输实现、引导数据与页面运行环境组装成同一套 window.cogx。
+// 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
+
+import type { PluginBootstrap } from "@src/bootstrap";
+import { toCogxInstance } from "@src/bootstrap";
+import { toCogxMeta } from "@src/bootstrap";
+import { createEventsApi } from "@src/api/events";
+import type { EventsApi } from "@src/api/events";
+import { createFetch } from "@src/api/fetch";
+import type { LocalFetchHandler } from "@src/api/fetch";
+import { createNotifyApi } from "@src/api/notify";
+import { createStorageApi } from "@src/api/storage";
+import { createTimerApi } from "@src/api/timer";
+import type { TimerApi } from "@src/api/timer";
+import { publicTimerApi } from "@src/api/timer";
+import { createWorkspaceApi } from "@src/api/workspace";
+import { createInternalRuntime } from "@src/internal";
+import type { InternalRuntime } from "@src/internal";
+import type { PluginTransport } from "@src/transport/types";
+
+/// 页面运行环境：不同承载页面提供各自的 DOM/位置/本地读取实现。
+export interface CogxRuntimeEnvironment {
+  isTop: boolean;
+  getVisible: () => boolean;
+  getFocused: () => boolean;
+  getReadyState: () => string;
+  reloadPage?: () => void;
+  baseHref?: string;
+  localFetch?: LocalFetchHandler;
+}
+
+/// 装配结果：window.cogx 对象与该窗口共用的内部运行时句柄。
+export interface CogxWindowServices {
+  cogx: {
+    instance: ReturnType<typeof toCogxInstance>;
+    meta: ReturnType<typeof toCogxMeta>;
+    storage: ReturnType<typeof createStorageApi>;
+    workspace: ReturnType<typeof createWorkspaceApi>;
+    fetch: ReturnType<typeof createFetch>;
+    timer: ReturnType<typeof publicTimerApi>;
+    notify: ReturnType<typeof createNotifyApi>["notify"];
+    confirm: ReturnType<typeof createNotifyApi>["confirm"];
+    on: EventsApi["on"];
+    off: EventsApi["off"];
+    emit: EventsApi["emit"];
+  };
+  events: EventsApi;
+  timers: TimerApi;
+  internal: InternalRuntime;
+}
+
+// 创建插件窗口服务：注册推送分发链并组装只读 window.cogx 对象。
+export function createCogxWindow(
+  transport: PluginTransport,
+  bootstrap: PluginBootstrap,
+  runtime: CogxRuntimeEnvironment,
+): CogxWindowServices {
+  const internal = createInternalRuntime({
+    transport,
+    isTop: runtime.isTop,
+    getVisible: runtime.getVisible,
+    getFocused: runtime.getFocused,
+    getReadyState: runtime.getReadyState,
+    reloadPage: runtime.reloadPage,
+  });
+  const events = createEventsApi(transport);
+  const timers = createTimerApi(transport);
+  transport.setPushHandler((frame, payload) => {
+    // 定时回调与内部保留事件先消费，再交给插件业务订阅。
+    if (timers.dispatchPush(frame)) {
+      return;
+    }
+    if (internal.handlePush(frame)) {
+      return;
+    }
+    events.dispatchPush(frame, payload);
+  });
+  const storage = createStorageApi(transport);
+  const workspace = createWorkspaceApi(transport);
+  const cogxFetch = createFetch(transport, {
+    baseHref: runtime.baseHref,
+    localFetch: runtime.localFetch,
+  });
+  const notifyApi = createNotifyApi(transport);
+  const instance = Object.freeze(toCogxInstance(bootstrap));
+  const meta = Object.freeze(toCogxMeta(bootstrap));
+  const cogx = Object.freeze({
+    instance,
+    meta,
+    storage,
+    workspace,
+    fetch: cogxFetch,
+    timer: Object.freeze(publicTimerApi(timers)),
+    notify: notifyApi.notify,
+    confirm: notifyApi.confirm,
+    on: events.on,
+    off: events.off,
+    emit: events.emit,
+  });
+  return { cogx, events, timers, internal };
+}

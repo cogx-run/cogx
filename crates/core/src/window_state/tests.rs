@@ -4,12 +4,12 @@ use std::fs;
 
 use super::MonitorRect;
 use super::SoloSizeConstraints;
-use super::SoloWindowState;
 use super::load_solo_state;
 use super::save_solo_state;
 use super::solo_state_path;
 use crate::contract::PluginId;
 use crate::contract::SoloMeta;
+use crate::contract::SoloWindowState;
 use crate::test_support::create_temp_root;
 
 // 构造测试用 meta：默认 360x480、min 200x200、无边框。
@@ -68,6 +68,7 @@ fn brings_offscreen_window_back_inside() {
         height: 300.0,
         always_on_top: true,
         click_through: true,
+        ..SoloWindowState::default()
     };
     let changed = state.fit_to_monitors(&constraints, &[primary_monitor()]);
     assert!(changed);
@@ -84,6 +85,7 @@ fn brings_offscreen_window_back_inside() {
         height: 300.0,
         always_on_top: false,
         click_through: false,
+        ..SoloWindowState::default()
     };
     assert!(negative.fit_to_monitors(&constraints, &[primary_monitor()]));
     assert_eq!(negative.x, 0.0);
@@ -115,6 +117,7 @@ fn chooses_overlapping_monitor_and_falls_back_to_primary() {
         height: 300.0,
         always_on_top: false,
         click_through: false,
+        ..SoloWindowState::default()
     };
     assert!(!on_left.fit_to_monitors(&constraints, &monitors));
     assert_eq!(on_left.x, -500.0);
@@ -127,6 +130,7 @@ fn chooses_overlapping_monitor_and_falls_back_to_primary() {
         height: 300.0,
         always_on_top: false,
         click_through: false,
+        ..SoloWindowState::default()
     };
     // 主屏是 monitors[0]（right），窗口被收回 right 内
     assert!(gap.fit_to_monitors(&constraints, &monitors));
@@ -151,6 +155,7 @@ fn shrinks_oversized_window_and_handles_empty_monitors() {
         height: 700.0,
         always_on_top: false,
         click_through: false,
+        ..SoloWindowState::default()
     };
     assert!(state.fit_to_monitors(&constraints, &[small]));
     assert_eq!(state.width, 500.0);
@@ -165,6 +170,7 @@ fn shrinks_oversized_window_and_handles_empty_monitors() {
         height: 99999.0,
         always_on_top: false,
         click_through: false,
+        ..SoloWindowState::default()
     };
     assert!(no_monitor.fit_to_monitors(&constraints, &[]));
     assert_eq!(no_monitor.x, 123.0);
@@ -189,6 +195,9 @@ fn saves_and_loads_solo_state() -> anyhow::Result<()> {
         height: 480.0,
         always_on_top: true,
         click_through: true,
+        frame: true,
+        opacity: 0.8,
+        background_color: Some("#112233".to_string()),
     };
     save_solo_state(&workspace, &plugin_id, &state)?;
     let path = solo_state_path(&workspace, &plugin_id);
@@ -196,6 +205,16 @@ fn saves_and_loads_solo_state() -> anyhow::Result<()> {
     let raw = fs::read_to_string(&path)?;
     let value: serde_json::Value = serde_json::from_str(&raw)?;
     assert!(value.get("plugin_id").is_none());
+    let solo_window = value
+        .get("solo_window")
+        .and_then(|item| item.as_object())
+        .ok_or_else(|| anyhow::anyhow!("missing solo_window"))?;
+    assert_eq!(
+        solo_window
+            .get("background_color")
+            .and_then(|item| item.as_str()),
+        Some("#112233")
+    );
     assert_eq!(load_solo_state(&workspace, &plugin_id), Some(state));
 
     fs::write(&path, "{broken")?;

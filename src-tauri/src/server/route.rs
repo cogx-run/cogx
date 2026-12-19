@@ -7,7 +7,6 @@ use axum::http::StatusCode;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
-use cogx_core::RunningInstance;
 use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HOST_DOMAIN;
 use cogx_core::identity::TokenIdentity;
@@ -213,18 +212,24 @@ async fn handle_plugin(
     let method = request.method().clone();
     let path = request.uri().path().to_string();
 
-    // Host 唯一确定实例：按域查运行实例，再取对应插件目录与元数据。
+    // Host 唯一确定实例：按域查令牌表，再取对应插件目录与元数据。
     let instance = {
-        let instances = match state.instances.lock() {
+        let tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        instances.lookup_by_domain(&domain).cloned()
+        tokens.lookup_by_domain(&domain)
     };
     let Some(instance) = instance else {
         return assets::status_response(StatusCode::NOT_FOUND);
     };
-    let policy = csp::plugin_csp(state.port, instance.workspace_id.as_str());
+    let Some(workspace_id) = instance.workspace_id.clone() else {
+        return assets::status_response(StatusCode::NOT_FOUND);
+    };
+    let Some(plugin_id) = instance.plugin_id() else {
+        return assets::status_response(StatusCode::NOT_FOUND);
+    };
+    let policy = csp::plugin_csp(state.port, workspace_id.as_str());
     let asset = {
         let assets = match state.plugin_assets.read() {
             Ok(guard) => guard,
@@ -289,8 +294,8 @@ async fn handle_plugin(
                 let message = error.to_string();
                 state.logger.log_system(
                     "error",
-                    Some(&instance.workspace_id),
-                    Some(&instance.plugin_id),
+                    Some(&workspace_id),
+                    Some(&plugin_id),
                     "http.plugin",
                     "INTERNAL",
                     Some(message.as_str()),
@@ -305,7 +310,7 @@ async fn handle_plugin(
     };
     let head_only = method == axum::http::Method::HEAD;
     // 开启自动重载的插件统一 no-store，并忽略条件请求，保证保存后刷新拿到新资源。
-    let auto_reload = plugin_auto_reload(state, &instance.workspace_id, &instance.plugin_id);
+    let auto_reload = plugin_auto_reload(state, &workspace_id, &plugin_id);
     serve_static(
         state,
         &plugin_dir,
@@ -388,20 +393,29 @@ fn replace_path(request: &mut Request<Body>, path: &str) {
 // 插件页引导数据：令牌、WS 地址、实例快照与合并后的 meta（wire 字段全部 snake_case）。
 fn build_plugin_bootstrap(
     state: &ServerState,
-    instance: &RunningInstance,
+    instance: &TokenIdentity,
     meta: &cogx_core::contract::PluginMeta,
 ) -> anyhow::Result<String> {
     let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
+    let token = state
+        .tokens
+        .lock()
+        .ok()
+        .and_then(|tokens| {
+            let domain = instance.domain()?;
+            tokens.find_by_domain(&domain).map(|(token, _)| token)
+        })
+        .ok_or_else(|| anyhow::anyhow!("plugin token missing"))?;
     let bootstrap = json!({
         "role": "plugin",
-        "token": instance.token.as_str(),
+        "token": token.as_str(),
         "ws_url": ws_url,
         "instance": {
-            "workspace_id": instance.workspace_id.as_str(),
-            "plugin_id": instance.plugin_id.as_str(),
-            "source": instance.source.as_str(),
-            "plugin_name": instance.plugin_name.as_str(),
-            "mode": instance.mode,
+            "workspace_id": instance.workspace_id.as_ref().map(|v| v.as_str()).unwrap_or_default(),
+            "plugin_id": instance.plugin_id().map(|v| v.to_string()).unwrap_or_default(),
+            "source": instance.source.as_ref().map(|v| v.as_str()).unwrap_or_default(),
+            "plugin_name": instance.plugin_name.as_ref().map(|v| v.as_str()).unwrap_or_default(),
+            "mode": instance.plugin_mode,
         },
         "meta": meta,
     });
@@ -418,6 +432,10 @@ fn build_host_bootstrap(state: &ServerState, token: &str) -> anyhow::Result<Stri
     });
     Ok(serde_json::to_string(&bootstrap)?)
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 // ============================================================================
 // 单元测试

@@ -3,7 +3,7 @@
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 /// 宿主推送定时回调使用的保留事件名，与 Rust 端保持一致。
 export const TIMER_PUSH_EVENT = "_cogx_timer";
@@ -15,23 +15,28 @@ export interface TimerHandlerContext {
   missed: number;
 }
 
+/// 定时回调：支持同步或异步处理器。
 export type TimerHandler = (context: TimerHandlerContext) => void | Promise<void>;
 
+/// 周期定时入参：间隔毫秒数与回调。
 export interface TimerEveryOptions {
   ms: number;
   handler: TimerHandler;
 }
 
+/// 延时一次入参：延时毫秒数与回调。
 export interface TimerAfterOptions {
   ms: number;
   handler: TimerHandler;
 }
 
+/// 指定时刻入参：目标时间戳与回调。
 export interface TimerAtOptions {
   time: number;
   handler: TimerHandler;
 }
 
+/// 取消定时入参：定时器编号。
 export interface TimerClearOptions {
   id: number;
 }
@@ -43,6 +48,7 @@ interface TimerRegistration {
   handler: TimerHandler;
 }
 
+/// 定时器 API：注册、取消、重连重放与推送分发。
 export interface TimerApi {
   every(options: TimerEveryOptions): Promise<{ id: number }>;
   after(options: TimerAfterOptions): Promise<{ id: number }>;
@@ -120,7 +126,7 @@ function parseTimerFire(
 }
 
 /// 创建定时器 API：页面本地生成递增 id，重连后按原参数重放注册。
-export function createTimerApi(transport: WsTransport): TimerApi {
+export function createTimerApi(transport: PluginTransport): TimerApi {
   const registrations = new Map<number, TimerRegistration>();
   let nextTimerId = 1;
 

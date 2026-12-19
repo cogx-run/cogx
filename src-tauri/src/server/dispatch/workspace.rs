@@ -1,7 +1,7 @@
 // workspace API 分派：用户文件的读写、列表与回收站软删除，全部按授权表判定。
 
 use cogx_core::CogxError;
-use cogx_core::contract::PluginId;
+use cogx_core::contract::AuthRecord;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::time::now_unix_ms;
 use serde_json::Value;
@@ -18,14 +18,14 @@ use crate::state::ServerState;
 pub(super) fn handle_workspace_read(
     state: &ServerState,
     workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
+    auth: &AuthRecord,
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let parsed = parse_read_request("workspace.read", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
     let bytes = runtime
         .files
-        .read(&runtime.permissions, plugin_id, &parsed.path)?;
+        .read(&runtime.permissions, auth, &parsed.path)?;
     if parsed.binary {
         return Ok(DispatchOutput {
             result: json!({ "byte_length": bytes.len() }),
@@ -41,7 +41,7 @@ pub(super) fn handle_workspace_read(
 pub(super) fn handle_workspace_write(
     state: &ServerState,
     workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
+    auth: &AuthRecord,
     params: Value,
     payload: &[u8],
 ) -> anyhow::Result<DispatchOutput> {
@@ -51,15 +51,12 @@ pub(super) fn handle_workspace_write(
         WriteContent::Binary => {
             runtime
                 .files
-                .write(&runtime.permissions, plugin_id, &parsed.path, payload)?;
+                .write(&runtime.permissions, auth, &parsed.path, payload)?;
         }
         WriteContent::Text(content) => {
-            runtime.files.write(
-                &runtime.permissions,
-                plugin_id,
-                &parsed.path,
-                content.as_bytes(),
-            )?;
+            runtime
+                .files
+                .write(&runtime.permissions, auth, &parsed.path, content.as_bytes())?;
         }
     }
     Ok(DispatchOutput::json(json!({ "ok": true })))
@@ -69,12 +66,12 @@ pub(super) fn handle_workspace_write(
 pub(super) fn handle_workspace_list(
     state: &ServerState,
     workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
+    auth: &AuthRecord,
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("workspace.list", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
-    let (entries, truncated) = runtime.files.list(&runtime.permissions, plugin_id, &path)?;
+    let (entries, truncated) = runtime.files.list(&runtime.permissions, auth, &path)?;
     let mut output = Vec::new();
     for entry in entries {
         output.push(json!({
@@ -94,14 +91,14 @@ pub(super) fn handle_workspace_list(
 pub(super) fn handle_workspace_delete(
     state: &ServerState,
     workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
+    auth: &AuthRecord,
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("workspace.delete", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
     runtime.files.delete(
         &runtime.permissions,
-        plugin_id,
+        auth,
         &path,
         &runtime.trash,
         now_unix_ms(),

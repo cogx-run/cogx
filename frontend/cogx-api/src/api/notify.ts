@@ -2,7 +2,7 @@
 
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 /// 通知参数：标题、正文与可选原样保存的数据。
 export interface NotifyOptions {
@@ -19,6 +19,7 @@ export interface ConfirmOptions {
   cancelText?: string;
 }
 
+/// 通知与确认 API：notify 发送通知卡、confirm 弹窗等待用户选择。
 export interface NotifyApi {
   notify(options: NotifyOptions): Promise<{ ok: true }>;
   confirm(options: ConfirmOptions): Promise<{ confirmed: boolean }>;
@@ -44,7 +45,7 @@ function optionalString(value: unknown, field: string): string | undefined {
 }
 
 /// 创建通知与确认 API；wire 字段保持 snake_case。
-export function createNotifyApi(transport: WsTransport): NotifyApi {
+export function createNotifyApi(transport: PluginTransport): NotifyApi {
   async function notify(options: NotifyOptions): Promise<{ ok: true }> {
     const title = requireString(options?.title, "title");
     const body = requireString(options?.body, "body");

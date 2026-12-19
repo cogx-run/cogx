@@ -58,6 +58,7 @@ impl ServerState {
             event: event_name,
             sender: None,
             data: data.clone(),
+            binary: false,
         };
         let bytes = match frame.encode_frame(&[]) {
             Ok(value) => value,

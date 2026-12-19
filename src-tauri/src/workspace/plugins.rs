@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::RunningInstance;
+use cogx_core::TokenIdentity;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PluginId;
@@ -114,11 +114,6 @@ impl ServerState {
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
         let runtime = self.workspace_runtime(workspace_id)?;
-        // 插件重启时从磁盘重新加载一次授权记录，并同步存储配额。
-        let auth = runtime.permissions.reload_plugin(plugin_id);
-        runtime
-            .storage
-            .set_quota(plugin_id, cogx_core::quota_mb_to_bytes(auth.quota_mb));
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,
@@ -147,21 +142,35 @@ impl ServerState {
             }
         };
         let already_running = {
-            let instances = match self.instances.lock() {
+            let tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            instances.lookup_by_domain(&domain).is_some()
+            tokens.find_by_domain(&domain).is_some()
         };
         if !already_running {
             runtime.storage.initialize_usage(plugin_id)?;
+            // 插件令牌准备时读取授权文件到内存令牌项，并同步存储配额；未运行插件不占授权内存。
+            let auth = runtime.permissions.read_record(plugin_id);
+            runtime
+                .storage
+                .set_quota(plugin_id, cogx_core::quota_mb_to_bytes(auth.quota_mb));
             let registered = self.register_instance(
                 workspace_id,
                 &source,
                 &scanned.plugin_name,
                 mode,
                 window_label,
+                auth,
             )?;
+            self.logger.log_startup(
+                "info",
+                workspace_id,
+                plugin_id,
+                "token_ready",
+                cogx_core::time::elapsed_ms_since(registered.started_at),
+                None,
+            );
             {
                 let mut assets = match self.plugin_assets.write() {
                     Ok(guard) => guard,
@@ -194,6 +203,7 @@ impl ServerState {
                 title: scanned.meta.title.clone(),
                 workspace_root: runtime.root.clone(),
                 solo: scanned.meta.solo.clone(),
+                weblet: scanned.meta.weblet.is_some(),
             });
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;
@@ -253,20 +263,23 @@ impl ServerState {
     pub(crate) fn terminate_instances_for_source(&self, source_id: &SourceId) {
         let mut targets: Vec<(WorkspaceId, PluginId)> = Vec::new();
         {
-            let instances = match self.instances.lock() {
+            let tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            for instance in instances.all() {
-                let matched = match instance.plugin_id.source() {
-                    Ok(source) => &source == source_id,
-                    Err(_) => false,
+            for entry in tokens.plugin_instances() {
+                let matched = entry.source.as_ref() == Some(source_id);
+                if !matched {
+                    continue;
+                }
+                let (Some(workspace_id), Some(plugin_id)) =
+                    (entry.workspace_id.clone(), entry.plugin_id())
+                else {
+                    continue;
                 };
-                if matched {
-                    let pair = (instance.workspace_id.clone(), instance.plugin_id.clone());
-                    if !targets.contains(&pair) {
-                        targets.push(pair);
-                    }
+                let pair = (workspace_id, plugin_id);
+                if !targets.contains(&pair) {
+                    targets.push(pair);
                 }
             }
         }
@@ -309,13 +322,13 @@ impl ServerState {
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
-    ) -> Option<RunningInstance> {
+    ) -> Option<TokenIdentity> {
         let source = plugin_id.source().ok()?;
         let plugin_name = plugin_id.plugin_name().ok()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
         let terminated = self.terminate_instance(&domain, None, false, |_| {});
         if let Some(instance) = &terminated
-            && instance.mode == PluginMode::Solo
+            && instance.plugin_mode == Some(PluginMode::Solo)
         {
             self.request_window(WindowRequest::CloseSolo {
                 domain: domain.clone(),
@@ -324,15 +337,18 @@ impl ServerState {
         terminated
     }
 
-    // 实例表快照：插件域到实例状态的映射，供列表组装脱离实例表锁。
+    // 令牌表快照：插件域到实例状态的映射，供列表组装脱离令牌表锁。
     fn instance_states_snapshot(&self) -> HashMap<String, InstanceState> {
-        let instances = match self.instances.lock() {
+        let tokens = match self.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
         let mut map = HashMap::new();
-        for instance in instances.all() {
-            map.insert(instance.domain(), instance.state);
+        for entry in tokens.plugin_instances() {
+            let Some(domain) = entry.domain() else {
+                continue;
+            };
+            map.insert(domain, entry.state.unwrap_or(InstanceState::Loading));
         }
         map
     }

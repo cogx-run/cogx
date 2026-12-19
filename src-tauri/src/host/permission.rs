@@ -74,7 +74,7 @@ pub(super) fn handle_permission_get(
     let parsed: PermissionGetParams = parse_params(params, "permission.get")?;
     let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let record = runtime.permissions.record(&plugin_id);
+    let record = runtime.permissions.read_record(&plugin_id);
     // 插件源码存在时附带作者声明的权限清单，供控制中心按条展示与勾选。
     let declared = runtime
         .scanned_plugin(&plugin_id)
@@ -105,6 +105,7 @@ pub(super) fn handle_permission_set_network(
     let record = runtime
         .permissions
         .set_network(&plugin_id, &parsed.host, parsed.allowed)?;
+    state.update_plugin_auth(&workspace_id, &plugin_id, record.clone());
     notify_permissions_changed(state, &workspace_id, &plugin_id);
     Ok(json!({ "record": record }))
 }
@@ -122,6 +123,7 @@ pub(super) fn handle_permission_set_workspace(
         runtime
             .permissions
             .set_workspace_dir(&plugin_id, access, &parsed.path, parsed.allowed)?;
+    state.update_plugin_auth(&workspace_id, &plugin_id, record.clone());
     notify_permissions_changed(state, &workspace_id, &plugin_id);
     Ok(json!({ "record": record }))
 }
@@ -140,6 +142,7 @@ pub(super) fn handle_permission_set_quota(
     runtime
         .storage
         .set_quota(&plugin_id, quota_mb_to_bytes(record.quota_mb));
+    state.update_plugin_auth(&workspace_id, &plugin_id, record.clone());
     notify_permissions_changed(state, &workspace_id, &plugin_id);
     Ok(json!({ "record": record }))
 }

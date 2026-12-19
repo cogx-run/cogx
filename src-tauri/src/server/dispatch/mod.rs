@@ -71,6 +71,24 @@ impl DispatchOutput {
     }
 }
 
+/// 与传输无关的请求处理结果：响应帧加可选原始载荷，由传输层自行编码发送。
+pub(crate) struct RequestResponse {
+    /// 响应帧头。
+    pub(crate) frame: ResponseFrame,
+    /// 响应原始载荷；纯文本响应为空。
+    pub(crate) payload: Vec<u8>,
+}
+
+impl RequestResponse {
+    /// 构造无载荷响应。
+    fn empty(frame: ResponseFrame) -> Self {
+        Self {
+            frame,
+            payload: Vec::new(),
+        }
+    }
+}
+
 /// 处理一条二进制 WS 消息：解析帧前缀与 JSON 头，原始载荷原样交给业务层。
 pub(crate) async fn process_binary_message(
     state: &Arc<ServerState>,
@@ -134,17 +152,20 @@ pub(crate) async fn process_binary_message(
         }
     };
     let payload = &bytes[layout.payload_start..];
-    process_request(state, connection_id, tx, frame, payload).await;
+    let response = handle_request(state, connection_id, frame, payload).await;
+    send_response(tx, response.frame, &response.payload);
 }
 
-// 处理一条已解析的请求头：校验令牌、挂接连接并分派到插件方法表。
-async fn process_request(
+/// 与传输无关的请求处理入口：校验令牌、挂接连接并分派宿主/插件方法表。
+///
+/// WS 与 Tauri IPC 都只需解析出自己的 `RequestFrame` 与原始载荷后调用这里，
+/// 再把返回的响应帧按各自传输方式发回；业务层不感知下层传输。
+pub(crate) async fn handle_request(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
-    tx: &UnboundedSender<Vec<u8>>,
     frame: RequestFrame,
     payload: &[u8],
-) {
+) -> RequestResponse {
     // 第一道与第二道门：Host 已由中间件校验，这里查令牌表识别身份。
     let identity = match state.authenticate(&frame.token) {
         Some(value) => value,
@@ -157,36 +178,28 @@ async fn process_request(
                 "PERMISSION_DENIED",
                 Some("missing or invalid token"),
             );
-            send_response(
-                tx,
-                ResponseFrame::host_error(
-                    frame.id,
-                    HostError::new(ErrorCode::PermissionDenied, "missing or invalid token"),
-                ),
-                &[],
-            );
-            return;
+            return RequestResponse::empty(ResponseFrame::host_error(
+                frame.id,
+                HostError::new(ErrorCode::PermissionDenied, "missing or invalid token"),
+            ));
         }
     };
     if identity.is_host_window() {
         // 宿主窗口令牌按作用域进入宿主方法表；宿主请求不接受原始二进制载荷。
         state.register_host_connection(connection_id, &identity);
         if !payload.is_empty() {
-            send_response(
-                tx,
-                ResponseFrame::host_error(
-                    frame.id,
-                    HostError::new(
-                        ErrorCode::InvalidArgument,
-                        "host method does not accept binary payload",
-                    ),
+            return RequestResponse::empty(ResponseFrame::host_error(
+                frame.id,
+                HostError::new(
+                    ErrorCode::InvalidArgument,
+                    "host method does not accept binary payload",
                 ),
-                &[],
-            );
-            return;
+            ));
         }
-        match host::dispatch_host(state, &identity, frame.method.as_str(), frame.params).await {
-            Ok(result) => send_response(tx, ResponseFrame::ok(frame.id, result), &[]),
+        return match host::dispatch_host(state, &identity, frame.method.as_str(), frame.params)
+            .await
+        {
+            Ok(result) => RequestResponse::empty(ResponseFrame::ok(frame.id, result)),
             Err(error) => {
                 let host_error = host::host_error_from(error);
                 state.logger.log_system(
@@ -197,29 +210,23 @@ async fn process_request(
                     host_error.code.as_str(),
                     Some(host_error.message.as_str()),
                 );
-                send_response(tx, ResponseFrame::host_error(frame.id, host_error), &[]);
+                RequestResponse::empty(ResponseFrame::host_error(frame.id, host_error))
             }
-        }
-        return;
+        };
     }
     let Some(domain) = identity.domain() else {
-        send_response(
-            tx,
-            ResponseFrame::host_error(
-                frame.id,
-                HostError::new(ErrorCode::Internal, "token identity is incomplete"),
-            ),
-            &[],
-        );
-        return;
+        return RequestResponse::empty(ResponseFrame::host_error(
+            frame.id,
+            HostError::new(ErrorCode::Internal, "token identity is incomplete"),
+        ));
     };
     // 令牌有效才把连接挂到实例上；连接本身不做身份绑定。
     {
-        let mut instances = match state.instances.lock() {
+        let mut tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        instances.add_connection(&domain, connection_id);
+        tokens.add_connection(&domain, connection_id);
     }
     let RequestFrame {
         id,
@@ -228,6 +235,7 @@ async fn process_request(
         params,
     } = frame;
     let audit_target = audit_target_for(method.as_str(), &params);
+    let is_internal = method.starts_with("internal.");
     let result = dispatch_plugin(
         state,
         connection_id,
@@ -239,27 +247,29 @@ async fn process_request(
     .await;
     match result {
         Ok(output) => {
-            let authorization = authorization_label(method.as_str(), None);
-            log_api_audit(
-                state,
-                &identity,
-                method.as_str(),
-                "OK",
-                authorization,
-                &audit_target,
-                None,
-            );
-            send_response(
-                tx,
-                ResponseFrame::ok(id, output.result),
-                output.payload.as_deref().unwrap_or(&[]),
-            );
+            // 审计只记录 window.cogx 公开 API 调用；内部握手与心跳不写审计日志。
+            if !is_internal {
+                let authorization = authorization_label(method.as_str(), None);
+                log_api_audit(
+                    state,
+                    &identity,
+                    method.as_str(),
+                    "OK",
+                    authorization,
+                    &audit_target,
+                    None,
+                );
+            }
+            RequestResponse {
+                frame: ResponseFrame::ok(id, output.result),
+                payload: output.payload.unwrap_or_default(),
+            }
         }
         Err(error) => {
             let plugin_error = plugin_error_from(error);
-            let authorization = authorization_label(method.as_str(), Some(plugin_error.code));
             // 限流拒绝已由分发方法按窗口聚合记录，这里不再逐条写审计日志。
-            if plugin_error.code != ErrorCode::RateLimited {
+            if plugin_error.code != ErrorCode::RateLimited && !is_internal {
+                let authorization = authorization_label(method.as_str(), Some(plugin_error.code));
                 log_api_audit(
                     state,
                     &identity,
@@ -270,7 +280,7 @@ async fn process_request(
                     Some(plugin_error.message.as_str()),
                 );
             }
-            send_response(tx, ResponseFrame::plugin_error(id, plugin_error), &[]);
+            RequestResponse::empty(ResponseFrame::plugin_error(id, plugin_error))
         }
     }
 }
@@ -376,6 +386,12 @@ async fn dispatch_plugin(
             return Err(CogxError::invalid_argument("plugin token missing workspace id").into());
         }
     };
+    let auth = match identity.auth.as_ref() {
+        Some(value) => value,
+        None => {
+            return Err(CogxError::internal("plugin token missing auth snapshot").into());
+        }
+    };
     let plugin_id = match identity.plugin_id() {
         Some(value) => value,
         None => {
@@ -392,9 +408,10 @@ async fn dispatch_plugin(
         && method != "storage.write"
         && method != "workspace.write"
         && method != "fetch"
+        && method != "events.emit"
     {
         return Err(CogxError::invalid_argument(
-            "binary payload is only supported by storage.write, workspace.write and fetch",
+            "binary payload is only supported by storage.write, workspace.write, fetch and events.emit",
         )
         .into());
     }
@@ -444,18 +461,17 @@ async fn dispatch_plugin(
             &workspace_id,
             &plugin_id,
             params,
+            payload,
         )?)),
         "storage.read" => handle_storage_read(state, &workspace_id, &plugin_id, params),
         "storage.write" => handle_storage_write(state, &workspace_id, &plugin_id, params, payload),
         "storage.list" => handle_storage_list(state, &workspace_id, &plugin_id, params),
         "storage.delete" => handle_storage_delete(state, &workspace_id, &plugin_id, params),
-        "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id),
-        "workspace.read" => handle_workspace_read(state, &workspace_id, &plugin_id, params),
-        "workspace.write" => {
-            handle_workspace_write(state, &workspace_id, &plugin_id, params, payload)
-        }
-        "workspace.list" => handle_workspace_list(state, &workspace_id, &plugin_id, params),
-        "workspace.delete" => handle_workspace_delete(state, &workspace_id, &plugin_id, params),
+        "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id, auth),
+        "workspace.read" => handle_workspace_read(state, &workspace_id, auth, params),
+        "workspace.write" => handle_workspace_write(state, &workspace_id, auth, params, payload),
+        "workspace.list" => handle_workspace_list(state, &workspace_id, auth, params),
+        "workspace.delete" => handle_workspace_delete(state, &workspace_id, auth, params),
         "timer.every" => Ok(DispatchOutput::json(handle_timer_every(
             state,
             connection_id,
@@ -494,7 +510,7 @@ async fn dispatch_plugin(
         "confirm" => handle_confirm(state, &workspace_id, &plugin_id, params)
             .await
             .map(DispatchOutput::json),
-        "fetch" => handle_fetch(state, &workspace_id, &plugin_id, params, payload).await,
+        "fetch" => handle_fetch(state, &workspace_id, &plugin_id, auth, params, payload).await,
         other => Err(CogxError::new(
             ErrorCode::NotSupported,
             format!("method not supported: {other}"),

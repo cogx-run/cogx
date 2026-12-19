@@ -1,33 +1,36 @@
-// 本模块单元测试：通过 super 访问父模块私有实现。
+// 本模块单元测试：覆盖令牌生成解析、统一令牌表的签发/定位/生命周期/连接与授权快照。
 
-use super::RunningInstance;
 use super::Token;
 use super::TokenIdentity;
 use super::TokenTable;
 use super::WindowKind;
+use crate::contract::AuthRecord;
 use crate::contract::InstanceState;
+use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 
+fn parse_token(value: &str) -> anyhow::Result<Token> {
+    Token::parse(value)
+}
+
 fn plugin_identity(
     workspace_id: WorkspaceId,
     plugin_name: PluginName,
-    _domain: &str,
+    mode: PluginMode,
+    window_label: &str,
 ) -> anyhow::Result<TokenIdentity> {
     Ok(TokenIdentity::plugin(
         workspace_id,
         SourceId::local(),
         plugin_name,
-        PluginMode::Dock,
-        "workspace-w-00".to_string(),
-    ))
-}
-
-fn parse_token(value: &str) -> anyhow::Result<Token> {
-    Token::parse(value)
+        mode,
+        window_label.to_string(),
+    )
+    .into_instance(1765584000123, AuthRecord::default()))
 }
 
 // 覆盖：生成令牌固定为 32 位小写十六进制且可被 parse 还原。
@@ -64,35 +67,35 @@ fn token_debug_redacts_secret() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：新建实例从 loading 起步，mark_ready 后转 ready 且重复调用幂等。
+// 覆盖：插件令牌条目从 loading 起步，mark_ready 后转 ready 且重复调用幂等。
 #[test]
-fn running_instance_starts_loading_and_becomes_ready() -> anyhow::Result<()> {
+fn plugin_token_entry_starts_loading_and_becomes_ready() -> anyhow::Result<()> {
     let workspace_id = WorkspaceId::parse("w-00")?;
-    let source = SourceId::local();
     let plugin_name = PluginName::parse("my-tool")?;
-    let token = parse_token("0123456789abcdef0123456789abcdef")?;
-    let mut instance = RunningInstance::new(
+    let mut entry = plugin_identity(
         workspace_id,
-        source,
         plugin_name,
         PluginMode::Dock,
-        "workspace-w-00".to_string(),
-        token,
-        1765584000123,
+        "workspace-w-00",
+    )?;
+
+    assert_eq!(entry.plugin_id(), Some(PluginId::parse("local.my-tool")?));
+    assert_eq!(entry.source.as_ref().map(SourceId::as_str), Some("local"));
+    assert_eq!(
+        entry.plugin_name.as_ref().map(PluginName::as_str),
+        Some("my-tool")
     );
+    assert_eq!(entry.state, Some(InstanceState::Loading));
+    assert_eq!(entry.started_at, Some(1765584000123));
+    assert!(entry.page_connections.is_empty());
+    assert!(!entry.page_ready_recorded);
+    assert!(entry.auth.is_some());
 
-    assert_eq!(instance.plugin_id, PluginId::parse("local.my-tool")?);
-    assert_eq!(instance.source.as_str(), "local");
-    assert_eq!(instance.plugin_name.as_str(), "my-tool");
-    assert_eq!(instance.state, InstanceState::Loading);
-    assert!(instance.page_connections.is_empty());
-    assert!(!instance.page_ready_recorded);
-
-    instance.mark_ready()?;
-    assert_eq!(instance.state, InstanceState::Ready);
+    entry.mark_ready()?;
+    assert_eq!(entry.state, Some(InstanceState::Ready));
     // 重复握手保持 ready
-    instance.mark_ready()?;
-    assert_eq!(instance.state, InstanceState::Ready);
+    entry.mark_ready()?;
+    assert_eq!(entry.state, Some(InstanceState::Ready));
     Ok(())
 }
 
@@ -116,13 +119,15 @@ fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()
         assert_eq!(identity.plugin_id(), None);
         assert_eq!(identity.domain(), None);
     }
+    assert_eq!(table.token_for_label("control"), Some(host_token.clone()));
 
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_name = PluginName::parse("my-tool")?;
     let identity = plugin_identity(
-        workspace_id.clone(),
+        workspace_id,
         plugin_name,
-        "my-tool.local.w-00.localhost",
+        PluginMode::Dock,
+        "workspace-w-00",
     )?;
     let plugin_token = table.issue(identity)?;
     assert_ne!(plugin_token, host_token);
@@ -193,7 +198,7 @@ fn token_identity_carries_window_location_and_subject() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：形态切换原地替换身份位置字段，令牌保持不变。
+// 覆盖：形态切换原地替换身份位置字段，令牌保持不变，辅助索引同步更新。
 #[test]
 fn token_table_updates_identity_without_changing_token() -> anyhow::Result<()> {
     let mut table = TokenTable::new();
@@ -202,16 +207,16 @@ fn token_table_updates_identity_without_changing_token() -> anyhow::Result<()> {
     let identity = plugin_identity(
         workspace_id.clone(),
         plugin_name.clone(),
-        "my-tool.local.w-00.localhost",
+        PluginMode::Dock,
+        "workspace-w-00",
     )?;
     let token = table.issue(identity)?;
-    let next_identity = TokenIdentity::plugin(
+    let next_identity = plugin_identity(
         workspace_id,
-        SourceId::local(),
         plugin_name,
         PluginMode::Solo,
-        "solo-w-00-my-tool".to_string(),
-    );
+        "solo-w-00-my-tool",
+    )?;
     assert!(table.update_identity(&token, next_identity));
     let updated = table.lookup(&token);
     assert!(updated.is_some());
@@ -220,6 +225,12 @@ fn token_table_updates_identity_without_changing_token() -> anyhow::Result<()> {
         assert_eq!(identity.plugin_mode, Some(PluginMode::Solo));
         assert_eq!(identity.window_label.as_deref(), Some("solo-w-00-my-tool"));
     }
+    assert_eq!(
+        table
+            .lookup_by_domain("my-tool.local.w-00.localhost")
+            .map(|item| item.plugin_mode),
+        Some(Some(PluginMode::Solo))
+    );
     let missing = parse_token("ffffffffffffffffffffffffffffffff")?;
     assert!(!table.update_identity(&missing, TokenIdentity::control("control".to_string())));
     Ok(())
@@ -232,54 +243,48 @@ fn token_table_revokes_single_token() -> anyhow::Result<()> {
     let host_token = table.issue(TokenIdentity::control("control".to_string()))?;
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_name = PluginName::parse("my-tool")?;
-    let identity = plugin_identity(workspace_id, plugin_name, "my-tool.local.w-00.localhost")?;
+    let identity = plugin_identity(
+        workspace_id,
+        plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00",
+    )?;
     let plugin_token = table.issue(identity)?;
 
     assert!(table.revoke(&plugin_token));
     assert!(table.lookup(&plugin_token).is_none());
     assert!(table.lookup(&host_token).is_some());
     assert!(!table.revoke(&plugin_token));
+    assert!(table.token_for_label("control").is_some());
     Ok(())
-}
-
-fn running_instance(
-    workspace_id: WorkspaceId,
-    plugin_name: PluginName,
-    token_text: &str,
-) -> anyhow::Result<RunningInstance> {
-    let token = parse_token(token_text)?;
-    Ok(RunningInstance::new(
-        workspace_id,
-        SourceId::local(),
-        plugin_name,
-        PluginMode::Dock,
-        "workspace-w-00".to_string(),
-        token,
-        1765584000123,
-    ))
 }
 
 // 覆盖：同域重复登记被拒，首次 mark_ready 返回 transitioned=true，page_ready 只记一次。
 #[test]
-fn instance_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Result<()> {
-    let mut table = super::InstanceTable::new();
+fn token_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Result<()> {
+    let mut table = TokenTable::new();
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_name = PluginName::parse("pet")?;
-    let instance = running_instance(
+    let instance = plugin_identity(
         workspace_id.clone(),
         plugin_name.clone(),
-        "0123456789abcdef0123456789abcdef",
+        PluginMode::Dock,
+        "workspace-w-00",
     )?;
-    assert_eq!(instance.domain(), "pet.local.w-00.localhost");
-    table.register(instance)?;
+    assert_eq!(
+        instance.domain().as_deref(),
+        Some("pet.local.w-00.localhost")
+    );
+    table.issue(instance)?;
 
     // 同域第二个实例直接拒绝
-    let duplicate = running_instance(
-        workspace_id.clone(),
+    let duplicate = plugin_identity(
+        workspace_id,
         plugin_name,
-        "fedcba9876543210fedcba9876543210",
+        PluginMode::Dock,
+        "workspace-w-00",
     )?;
-    assert!(table.register(duplicate).is_err());
+    assert!(table.issue(duplicate).is_err());
 
     let first = table.mark_ready("pet.local.w-00.localhost")?;
     assert!(first.transitioned);
@@ -290,7 +295,7 @@ fn instance_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Res
         table
             .lookup_by_domain("pet.local.w-00.localhost")
             .map(|item| item.state),
-        Some(InstanceState::Ready)
+        Some(Some(InstanceState::Ready))
     );
     assert!(table.mark_ready("ghost.local.w-00.localhost").is_err());
 
@@ -301,33 +306,33 @@ fn instance_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Res
     Ok(())
 }
 
-// 覆盖：实例表维护页面连接去重/摘除，并按工作区过滤运行中的插件标识。
+// 覆盖：令牌表维护页面连接去重/摘除，并按工作区过滤运行中的插件标识。
 #[test]
-fn instance_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<()> {
-    use super::InstanceTable;
-    use crate::contract::PageConnectionId;
-
-    let mut table = InstanceTable::new();
+fn token_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<()> {
+    let mut table = TokenTable::new();
     let workspace_a = WorkspaceId::parse("w-00")?;
     let workspace_b = WorkspaceId::parse("w-01")?;
-    let pet = running_instance(
+    let pet = plugin_identity(
         workspace_a.clone(),
         PluginName::parse("pet")?,
-        "0123456789abcdef0123456789abcdef",
+        PluginMode::Dock,
+        "workspace-w-00",
     )?;
-    let clock = running_instance(
+    let clock = plugin_identity(
         workspace_a.clone(),
         PluginName::parse("clock")?,
-        "11111111111111111111111111111111",
+        PluginMode::Dock,
+        "workspace-w-00",
     )?;
-    let other = running_instance(
+    let other = plugin_identity(
         workspace_b.clone(),
         PluginName::parse("pet")?,
-        "22222222222222222222222222222222",
+        PluginMode::Dock,
+        "workspace-w-01",
     )?;
-    table.register(clock)?;
-    table.register(pet)?;
-    table.register(other)?;
+    table.issue(clock)?;
+    table.issue(pet)?;
+    table.issue(other)?;
 
     let first = PageConnectionId(1);
     let second = PageConnectionId(2);
@@ -338,6 +343,12 @@ fn instance_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<(
         .lookup_by_domain("pet.local.w-00.localhost")
         .map(|item| item.page_connections.clone());
     assert_eq!(connections, Some(vec![first, second]));
+    assert_eq!(
+        table
+            .lookup_by_connection(first)
+            .and_then(|entry| entry.plugin_id()),
+        Some(PluginId::parse("local.pet")?)
+    );
 
     table.detach_connection(first);
     let connections = table
@@ -353,7 +364,44 @@ fn instance_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<(
             PluginId::parse("local.pet")?
         ]
     );
-    assert_eq!(table.all().len(), 3);
+    assert_eq!(table.plugin_instances().len(), 3);
+    assert_eq!(table.all_entries().len(), 3);
     assert_eq!(table.len(), 3);
+    Ok(())
+}
+
+// 覆盖：按工作区与插件标识定位令牌并同步授权快照；未运行插件更新返回 false。
+#[test]
+fn token_table_locates_plugin_and_updates_auth_snapshot() -> anyhow::Result<()> {
+    let mut table = TokenTable::new();
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_id = PluginId::parse("local.my-tool")?;
+    let plugin_name = PluginName::parse("my-tool")?;
+    let identity = plugin_identity(
+        workspace_id.clone(),
+        plugin_name,
+        PluginMode::Solo,
+        "solo-w-00-my-tool",
+    )?;
+    let token = table.issue(identity)?;
+    let (found_token, _) = table
+        .find_plugin(&workspace_id, &plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("plugin token missing"))?;
+    assert_eq!(found_token, token);
+
+    let next = AuthRecord {
+        quota_mb: 2048,
+        ..AuthRecord::default()
+    };
+    assert!(table.update_auth(&workspace_id, &plugin_id, next));
+    assert_eq!(
+        table
+            .lookup(&token)
+            .and_then(|entry| entry.auth)
+            .map(|auth| auth.quota_mb),
+        Some(2048)
+    );
+    let missing = PluginId::parse("local.ghost")?;
+    assert!(!table.update_auth(&workspace_id, &missing, AuthRecord::default()));
     Ok(())
 }

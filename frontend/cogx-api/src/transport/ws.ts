@@ -1,48 +1,25 @@
-// WS 通信层：负责连接、重连、请求排队与推送分发；序列化交给 codec 层。
+// WS 传输实现：负责连接、重连、请求排队与推送分发；编解码交给共享协议层。
 
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { RequestFrame } from "@shared/types/RequestFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import { FRAME_KIND_REQUEST, decodeBinaryFrame, encodeBinaryFrame } from "@shared/protocol/frame";
+import { decodeIncomingFrame, encodeRequestFrame } from "@shared/protocol/codec";
+import { computeReconnectDelay } from "@shared/protocol/reconnect";
 import { apiErrorFromPayload } from "@src/api/error";
 import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
-import {
-  FRAME_KIND_REQUEST,
-  decodeBinaryFrame,
-  encodeBinaryFrame,
-} from "@src/transport/binary-frame";
-import { decodeIncomingFrame, encodeRequestFrame } from "@src/transport/codec";
+import type { PluginTransport } from "@src/transport/types";
 
-// 连接/请求超时与重连退避参数（毫秒）。
+// 连接/请求超时（毫秒）。
 const CONNECT_TIMEOUT_MS = 2000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
-const RECONNECT_BASE_MS = 200;
-const RECONNECT_MAX_MS = 5000;
 
+/// WS 传输配置：令牌、WS 地址与默认请求超时。
 export interface WsTransportOptions {
   token: string;
   ws_url: string;
   request_timeout_ms?: number;
-}
-
-export interface WsTransport {
-  start(): void;
-  dispose(): void;
-  request<T = JsonValue>(method: string, params: JsonValue): Promise<T>;
-  requestWithPayload<T = JsonValue>(
-    method: string,
-    params: JsonValue,
-    timeout_ms?: number,
-  ): Promise<{ result: T; payload: ArrayBuffer | null }>;
-  requestBinary<T = JsonValue>(method: string, params: JsonValue, payload: ArrayBuffer): Promise<T>;
-  requestWithPayloadBinary<T = JsonValue>(
-    method: string,
-    params: JsonValue,
-    payload: ArrayBuffer,
-    timeout_ms?: number,
-  ): Promise<{ result: T; payload: ArrayBuffer | null }>;
-  addOnOpen(callback: () => void): void;
-  setPushHandler(handler: (frame: PushFrame) => void): void;
 }
 
 interface PendingRequest {
@@ -64,22 +41,8 @@ interface OpenWaiter {
   timer: ReturnType<typeof setTimeout>;
 }
 
-// 计算断线重连延迟：200ms 起步逐次翻倍，封顶 5 秒，叠加 ±20% 抖动。
-export function computeReconnectDelay(
-  attempt: number,
-  randomValue: number = Math.random(),
-): number {
-  const safeAttempt = attempt > 0 ? attempt : 0;
-  const base = Math.min(RECONNECT_BASE_MS * Math.pow(2, safeAttempt), RECONNECT_MAX_MS);
-  const finiteRandom = Number.isFinite(randomValue) ? randomValue : 0.5;
-  const clampedRandom = Math.min(Math.max(finiteRandom, 0), 1);
-  const jitter = 0.8 + clampedRandom * 0.4;
-  const delay = Math.round(base * jitter);
-  return Math.min(delay, RECONNECT_MAX_MS);
-}
-
-// 创建一条 WS 传输实例；令牌只保存在闭包里，不暴露给页面。
-export function createWsTransport(options: WsTransportOptions): WsTransport {
+// 创建一条插件侧 WS 传输实例；令牌只保存在闭包里，不暴露给页面。
+export function createWsTransport(options: WsTransportOptions): PluginTransport {
   const token = options.token;
   const wsUrl = options.ws_url;
   const requestTimeoutMs =
@@ -93,7 +56,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let started = false;
   let nextRequestId = 1;
-  let pushHandler: ((frame: PushFrame) => void) | null = null;
+  let pushHandler: ((frame: PushFrame, payload: ArrayBuffer | null) => void) | null = null;
   const pending = new Map<number, PendingRequest>();
   const openWaiters: OpenWaiter[] = [];
   const onOpenCallbacks: Array<() => void> = [];
@@ -149,7 +112,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     }
     if ("event" in frame) {
       if (pushHandler !== null) {
-        pushHandler(frame);
+        pushHandler(frame, frame.binary ? decoded.payload : null);
       }
       return;
     }
@@ -327,7 +290,7 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     onOpenCallbacks.push(callback);
   }
 
-  function setPushHandler(handler: (frame: PushFrame) => void): void {
+  function setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void {
     pushHandler = handler;
   }
 
@@ -364,7 +327,8 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     rejectAllPending("transport disposed");
   }
 
-  return {
+  // 返回统一传输接口；start 由入口在装配完成后调用。
+  const transport: PluginTransport = {
     start,
     dispose,
     request,
@@ -374,4 +338,5 @@ export function createWsTransport(options: WsTransportOptions): WsTransport {
     addOnOpen,
     setPushHandler,
   };
+  return transport;
 }

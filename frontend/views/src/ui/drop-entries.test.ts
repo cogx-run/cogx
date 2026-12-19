@@ -86,6 +86,7 @@ describe("collectDroppedEntries 文件夹遍历", () => {
     }
   });
 
+  // 覆盖：拖入顶层文件时按扩展名识别 zip/html 上传类型。
   test("拖入顶层文件识别上传类型", async () => {
     const htmlFile = new File(["<html></html>"], "page.htm");
     const entries = await collectDroppedEntries(fakeTransfer([fakeFileEntry(htmlFile)]));

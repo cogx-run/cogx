@@ -74,6 +74,7 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
             title,
             workspace_root,
             solo,
+            ..
         } => {
             assert_eq!(workspace_id.as_str(), "w-00");
             assert_eq!(plugin_id.as_str(), "local.pet");

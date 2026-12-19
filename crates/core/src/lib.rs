@@ -38,8 +38,8 @@ pub use contract::{
     CacheReportView, ErrorCode, EventName, GlobalSettings, HostError, ImportHistoryPluginView,
     ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
     LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginError, PluginId,
-    PluginMode, PluginName, ResidualEntryView, ResidualReportView, SourceId, StartupMode,
-    StartupPhaseView, WorkspaceDataView, WorkspaceId,
+    PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView, SoloWindowState,
+    SourceId, StartupMode, StartupPhaseView, WorkspaceDataView, WorkspaceId,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use error::CogxError;
@@ -50,8 +50,8 @@ pub use file::{
 pub use host_route::{HostRoute, parse_host};
 pub use host_scope::HostScope;
 pub use identity::{
-    DIALOG_DOMAIN, HOST_DOMAIN, InstanceTable, MarkReadyOutcome, RunningInstance, Token,
-    TokenIdentity, TokenTable, WindowKind, plugin_domain,
+    DIALOG_DOMAIN, HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind,
+    plugin_domain,
 };
 pub use import::{
     ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,
@@ -85,8 +85,7 @@ pub use storage::{
 pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use window_state::{
-    MonitorRect, SoloSizeConstraints, SoloWindowState, load_solo_state, save_solo_state,
-    solo_state_path,
+    MonitorRect, SoloSizeConstraints, load_solo_state, save_solo_state, solo_state_path,
 };
 pub use workspace::{
     WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry, ensure_workspace_layout,

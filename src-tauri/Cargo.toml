@@ -3,6 +3,7 @@ name = "cogx"
 description = "CogX — 万物皆插件、数据皆本地的桌面扩展坞。"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 version.workspace = true
 
 [lib]

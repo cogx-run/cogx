@@ -25,17 +25,20 @@ export interface PrepareStagingResult {
   candidates: ImportCandidateView[];
 }
 
+/// 回收站列表返回：条目、占用与提醒阈值。
 export interface TrashListResult {
   entries: TrashEntryView[];
   size_bytes: number;
   warn_bytes: number;
 }
 
+/// 权限读取返回：用户授权记录与插件声明权限。
 export interface PermissionInfo {
   record: AuthRecord;
   declared: PluginPermissions | null;
 }
 
+/// 日志筛选条件：类型、级别、工作区与插件。
 export interface LogFilterParams {
   log_type?: string;
   levels?: string[];
@@ -43,11 +46,13 @@ export interface LogFilterParams {
   plugin_id?: string;
 }
 
+/// 日志查询参数：筛选条件加偏移与条数。
 export interface LogQueryParams extends LogFilterParams {
   offset?: number;
   limit?: number;
 }
 
+/// 日志清理参数：日志类型与日期范围。
 export interface LogCleanupParams {
   log_type?: string;
   before_date?: string;
@@ -55,16 +60,19 @@ export interface LogCleanupParams {
   to_date?: string;
 }
 
+/// 缓存清理结果：清理的会话数与释放字节数。
 export interface CacheCleanResult {
   removed_sessions: number;
   freed_bytes: number;
 }
 
+/// 全局设置补丁：只包含需要更新的字段。
 export interface SettingsPatch {
   startup_mode?: StartupMode;
   batch_startup_enabled?: boolean;
 }
 
+/// 宿主 API 方法表：全部经由 @src/api 强类型封装，禁止视图层裸写 WS 调用。
 export interface HostApi {
   listWorkspaces(): Promise<WorkspaceView[]>;
   registerWorkspace(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;

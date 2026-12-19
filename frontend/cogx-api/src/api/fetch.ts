@@ -1,7 +1,7 @@
 // cogx.fetch 顶层函数：本地相对路径走浏览器原始静态读取，跨域出网经宿主 WS 代发。
 
 import { createApiError } from "@src/api/error";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 
 export interface FetchOptions {
@@ -12,6 +12,7 @@ export interface FetchOptions {
   timeout?: number;
 }
 
+/// 统一的 Response 风格返回：本地相对读取与出网代发形状一致。
 export interface FetchResponse {
   status: number;
   ok: boolean;
@@ -21,6 +22,7 @@ export interface FetchResponse {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+/// `cogx.fetch` 入口类型：按 URL 自动分流本地静态读取与出网授权代发。
 export type CogxFetch = (options: FetchOptions) => Promise<FetchResponse>;
 
 /// fetch 目标落点：local 表示本插件域静态资源，remote 表示经宿主代发的出网请求。
@@ -125,8 +127,22 @@ function buildResponse(
   };
 }
 
-// 本地读取：用浏览器 fetch 请求同源原始文件，带内部标记头跳过 HTML 注入。
-async function fetchLocal(
+/// 本地文件读取处理器：一般插件走浏览器 HTTP 静态服务，Weblet 走宿主 IPC 代读。
+export type LocalFetchHandler = (
+  href: string,
+  options: FetchOptions,
+  headers: Record<string, string>,
+  timeoutMs: number,
+) => Promise<FetchResponse>;
+
+/// `cogx.fetch` 运行环境；baseHref 缺省取当前页面地址。
+export interface FetchEnvironment {
+  baseHref?: string;
+  localFetch?: LocalFetchHandler;
+}
+
+// 本地读取默认实现：用浏览器 fetch 请求同源原始文件，带内部标记头跳过 HTML 注入。
+async function browserLocalFetch(
   href: string,
   options: FetchOptions,
   headers: Record<string, string>,
@@ -172,7 +188,7 @@ async function fetchLocal(
 
 // 出网请求：经宿主 WS 的 fetch 方法代发，响应体通过二进制载荷返回。
 async function fetchRemote(
-  transport: WsTransport,
+  transport: PluginTransport,
   href: string,
   options: FetchOptions,
   headers: Record<string, string>,
@@ -209,15 +225,21 @@ async function fetchRemote(
   return buildResponse(outcome.result.status, responseHeaders, bytes);
 }
 
-/// 创建 `cogx.fetch`：baseHref 缺省取当前页面地址，便于测试注入固定基准地址。
-export function createFetch(transport: WsTransport, baseHref?: string): CogxFetch {
+/// 创建 `cogx.fetch`：baseHref 与本地读取实现由运行环境注入，默认使用浏览器同源 HTTP。
+export function createFetch(
+  transport: PluginTransport,
+  environment: FetchEnvironment = {},
+): CogxFetch {
+  const browserFetch: LocalFetchHandler = (href, options, headers, timeoutMs) =>
+    browserLocalFetch(href, options, headers, timeoutMs);
   return async (options: FetchOptions): Promise<FetchResponse> => {
-    const base = baseHref ?? window.location.href;
+    const base = environment.baseHref ?? window.location.href;
     const target = resolveFetchTarget(options.url, base);
     const timeoutMs = parseFetchTimeout(options.timeout);
     const headers = normalizeRequestHeaders(options.headers);
     if (target.scope === "local") {
-      return fetchLocal(target.href, options, headers, timeoutMs);
+      const localFetch = environment.localFetch ?? browserFetch;
+      return localFetch(target.href, options, headers, timeoutMs);
     }
     return fetchRemote(transport, target.href, options, headers, timeoutMs);
   };

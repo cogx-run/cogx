@@ -2,11 +2,30 @@ use std::collections::HashMap;
 
 use crate::contract::PageConnectionId;
 
+/// 页面上报的状态快照：随心跳顺便带上，供诊断与故障判断参考。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportedPageState {
+    /// 页面当前是否可见。
+    pub visible: bool,
+    /// 页面当前是否获得焦点。
+    pub focused: bool,
+    /// 文档 readyState 文本（如 `complete`）。
+    pub ready_state: String,
+    /// 是否为顶层文档。
+    pub top: bool,
+}
+
 /// 单条顶层插件页面连接的心跳状态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HeartbeatEntry {
     /// 页面当前是否可见；隐藏/冻结时暂停计时与故障判定。
     visible: bool,
+    /// 页面当前是否获得焦点。
+    focused: bool,
+    /// 文档 readyState 文本。
+    ready_state: String,
+    /// 是否为顶层文档。
+    top: bool,
     /// 最近一次成功 pong 或重置基线的时间（Unix 毫秒）。
     last_pong_at: i64,
     /// 下一次下发的 ping 序号，用于忽略过期 pong。
@@ -36,12 +55,52 @@ impl HeartbeatTracker {
             connection,
             HeartbeatEntry {
                 visible,
+                focused: false,
+                ready_state: "complete".to_string(),
+                top: true,
                 last_pong_at: now_ms,
                 next_seq: 0,
                 awaiting: None,
                 faulted: false,
             },
         );
+    }
+
+    /// 更新页面上报的焦点、readyState 与顶层标记；可见性变化时同步重置心跳基线。
+    pub fn update_reported_state(
+        &mut self,
+        connection: PageConnectionId,
+        visible: bool,
+        focused: bool,
+        ready_state: String,
+        top: bool,
+        now_ms: i64,
+    ) {
+        let Some(entry) = self.entries.get_mut(&connection) else {
+            return;
+        };
+        if entry.visible != visible {
+            entry.awaiting = None;
+            entry.last_pong_at = now_ms;
+            if visible {
+                entry.faulted = false;
+            }
+        }
+        entry.visible = visible;
+        entry.focused = focused;
+        entry.ready_state = ready_state;
+        entry.top = top;
+    }
+
+    /// 读取指定连接最近上报的页面状态快照。
+    pub fn reported_state(&self, connection: PageConnectionId) -> Option<ReportedPageState> {
+        let entry = self.entries.get(&connection)?;
+        Some(ReportedPageState {
+            visible: entry.visible,
+            focused: entry.focused,
+            ready_state: entry.ready_state.clone(),
+            top: entry.top,
+        })
     }
 
     /// 连接断开时移除对应心跳状态。
@@ -138,6 +197,10 @@ impl HeartbeatTracker {
         result
     }
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 // ============================================================================
 // 单元测试

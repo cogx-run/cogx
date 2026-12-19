@@ -1,4 +1,4 @@
-//! 宿主共享状态：实例表、令牌表、宿主窗口令牌、页面连接、订阅表、工作区运行时与日志。
+//! 宿主共享状态：内存令牌表、页面连接、订阅表、工作区运行时与日志。
 //!
 //! 状态分散在 `host_events`（宿主连接与广播）和 `tests`（单元测试）子模块中维护。
 
@@ -11,8 +11,10 @@ use std::sync::Mutex;
 use std::sync::RwLock;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
+use cogx_core::CogxError;
 use cogx_core::GlobalSettingsStore;
 use cogx_core::HostScope;
 use cogx_core::MountSourceRegistry;
@@ -20,12 +22,13 @@ use cogx_core::RateDecision;
 use cogx_core::RateKey;
 use cogx_core::RateLimiter;
 use cogx_core::RateRule;
-use cogx_core::RunningInstance;
 use cogx_core::Token;
 use cogx_core::TokenTable;
 use cogx_core::WindowKind;
 use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
+use cogx_core::contract::AuthRecord;
+use cogx_core::contract::ErrorCode;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginFault;
@@ -37,7 +40,6 @@ use cogx_core::contract::PluginName;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceDataView;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::identity::InstanceTable;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::liveness::HeartbeatTracker;
 use cogx_core::plugin_domain;
@@ -60,7 +62,7 @@ pub struct ConnectionHandle {
 /// 本地登记实例的返回信息。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegisteredInstance {
-    /// 插件域，同时是实例表键。
+    /// 插件域，同时是令牌表的辅助索引键。
     pub domain: String,
     /// 实例启动时间（Unix 毫秒）。
     pub started_at: i64,
@@ -88,16 +90,66 @@ pub struct PluginAsset {
     pub meta: PluginMeta,
 }
 
-/// 宿主共享状态：实例表、令牌表、页面连接表、订阅表、工作区运行时与日志。
+/// 出网 fetch 并发限制常量：单实例并发 8、单实例排队 32、全局并发 64。
+const FETCH_GLOBAL_LIMIT: usize = 64;
+const FETCH_PLUGIN_LIMIT: usize = 8;
+const FETCH_QUEUE_LIMIT: usize = 32;
+
+// 单个插件的出网并发闸门：信号量控制并发数，等待计数控制排队上限。
+struct PluginFetchGate {
+    semaphore: Arc<tokio::sync::Semaphore>,
+    waiting: Arc<AtomicUsize>,
+}
+
+/// 全部插件共享的出网并发闸门集合。
+pub(crate) struct FetchLimits {
+    global: Arc<tokio::sync::Semaphore>,
+    plugins: HashMap<(WorkspaceId, PluginId), PluginFetchGate>,
+}
+
+impl Default for FetchLimits {
+    fn default() -> Self {
+        Self {
+            global: Arc::new(tokio::sync::Semaphore::new(FETCH_GLOBAL_LIMIT)),
+            plugins: HashMap::new(),
+        }
+    }
+}
+
+/// 出网请求许可：持有期间占用一个插件名额与一个全局名额，Drop 时自动释放。
+pub(crate) struct FetchPermit {
+    _plugin: tokio::sync::OwnedSemaphorePermit,
+    _global: tokio::sync::OwnedSemaphorePermit,
+}
+
+// 排队计数守卫：进入等待时加一，拿到许可或取消时减一。
+struct FetchWaitingGuard {
+    waiting: Arc<AtomicUsize>,
+}
+
+impl FetchWaitingGuard {
+    fn new(waiting: Arc<AtomicUsize>) -> Self {
+        waiting.fetch_add(1, Ordering::SeqCst);
+        Self { waiting }
+    }
+
+    fn count(&self) -> usize {
+        self.waiting.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for FetchWaitingGuard {
+    fn drop(&mut self) {
+        self.waiting.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// 宿主共享状态：内存令牌表、页面连接表、订阅表、工作区运行时与日志。
 pub struct ServerState {
     /// 本地服务实际监听端口，用于 Host 校验与引导数据地址拼接。
     pub(crate) port: u16,
-    /// 宿主窗口令牌登记：窗口标签到令牌的映射，窗口销毁时按标签吊销。
-    pub(crate) host_windows: Mutex<HashMap<String, Token>>,
-    /// 令牌内存表：鉴权与身份识别的唯一入口。
+    /// 内存令牌表：以令牌为键统一管理宿主窗口与插件实例的身份、生命周期与授权快照。
     pub(crate) tokens: Mutex<TokenTable>,
-    /// 运行实例表：以插件域为唯一键。
-    pub(crate) instances: Mutex<InstanceTable>,
     /// 页面连接编号到发送句柄的映射。
     pub(crate) connections: Mutex<HashMap<PageConnectionId, ConnectionHandle>>,
     /// 事件订阅表；连接断开或实例结束时按连接清理。
@@ -122,7 +174,7 @@ pub struct ServerState {
     pub(crate) host_root: PathBuf,
     /// 注入脚本内容，按请求直接返回给插件域。
     pub(crate) inject_script: String,
-    /// 源码导入上传缓存根目录（`~/.cogx_global/cache/import`）。
+    /// 源码导入上传缓存根目录（`~/.cogx_global/cache/import`），不写工作区。
     pub(crate) import_root: PathBuf,
     /// 上传会话 `meta.json` 读改写锁，避免并发上传互相覆盖状态。
     pub(crate) upload_meta_lock: Mutex<()>,
@@ -142,6 +194,8 @@ pub struct ServerState {
     pub(crate) data_cache: RwLock<HashMap<WorkspaceId, WorkspaceDataView>>,
     /// 插件 API 限流状态（notify / confirm 等）。
     pub(crate) rate_limiter: Mutex<RateLimiter>,
+    /// 出网 fetch 并发闸门：单实例并发 8、排队 32，全局并发 64。
+    pub(crate) fetch_limits: Mutex<FetchLimits>,
     /// 尚未点击或自动消失的通知记录；键为通知编号。
     pub(crate) notifications: Mutex<HashMap<String, NotificationRecord>>,
     /// 等待用户应答的确认请求；键为请求编号。
@@ -161,9 +215,27 @@ impl ServerState {
         PageConnectionId(value + 1)
     }
 
-    /// 登记本地插件实例：令牌进表、实例表按域占位。
-    ///
-    /// `token_ready` 是纯内存动作，任务要求足够快，不写启动日志。
+    /// 登记一条页面连接并返回发送通道；WS 与 IPC 传输层共用同一套连接编号与字节帧通道。
+    pub fn register_connection(
+        &self,
+    ) -> (
+        PageConnectionId,
+        UnboundedSender<Vec<u8>>,
+        tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+    ) {
+        let connection_id = self.next_connection_id();
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+        {
+            let mut connections = match self.connections.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            connections.insert(connection_id, ConnectionHandle { sender: tx.clone() });
+        }
+        (connection_id, tx, rx)
+    }
+
+    /// 登记本地插件实例（测试或内部辅助）：使用默认未授权记录。
     pub fn register_local_instance(
         &self,
         workspace_id: &WorkspaceId,
@@ -177,10 +249,11 @@ impl ServerState {
             plugin_name,
             mode,
             window_label,
+            AuthRecord::default(),
         )
     }
 
-    /// 登记任意来源（本地或挂载源）的插件实例：令牌进表、实例表按域占位。
+    /// 登记任意来源（本地或挂载源）的插件实例：令牌项写入身份、生命周期与授权快照。
     pub fn register_instance(
         &self,
         workspace_id: &WorkspaceId,
@@ -188,15 +261,18 @@ impl ServerState {
         plugin_name: &PluginName,
         mode: PluginMode,
         window_label: String,
+        auth: AuthRecord,
     ) -> anyhow::Result<RegisteredInstance> {
         let domain = plugin_domain(plugin_name, source, workspace_id);
+        let started_at = now_unix_ms();
         let identity = TokenIdentity::plugin(
             workspace_id.clone(),
             source.clone(),
             plugin_name.clone(),
             mode,
-            window_label.clone(),
-        );
+            window_label,
+        )
+        .into_instance(started_at, auth);
         let token = {
             let mut tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
@@ -204,31 +280,6 @@ impl ServerState {
             };
             tokens.issue(identity)?
         };
-        let started_at = now_unix_ms();
-        let instance = RunningInstance::new(
-            workspace_id.clone(),
-            source.clone(),
-            plugin_name.clone(),
-            mode,
-            window_label,
-            token.clone(),
-            started_at,
-        );
-        let register_result = {
-            let mut instances = match self.instances.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            instances.register(instance)
-        };
-        if let Err(error) = register_result {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            tokens.revoke(&token);
-            return Err(error);
-        }
         Ok(RegisteredInstance {
             domain,
             started_at,
@@ -236,42 +287,37 @@ impl ServerState {
         })
     }
 
-    /// 统一的实例结束清理：先清运行时状态并落盘日志，最后吊销令牌。
+    /// 统一的实例结束清理：先清运行时状态并落盘日志，最后吊销令牌项。
     ///
     /// `expected_token` 为 Some 时只有当前域实例仍是该令牌代际才结束；
-    /// `require_loading` 为 true 时只在实例仍是 loading 阶段才结束（超时看护）。
+    /// `require_loading` 为 true 时只在实例仍是 loading 阶段才结束。
     pub fn terminate_instance<F>(
         &self,
         domain: &str,
         expected_token: Option<&Token>,
         require_loading: bool,
         log_before_revoke: F,
-    ) -> Option<RunningInstance>
+    ) -> Option<TokenIdentity>
     where
-        F: FnOnce(&RunningInstance),
+        F: FnOnce(&TokenIdentity),
     {
-        let removed = {
-            let mut instances = match self.instances.lock() {
+        let (token, removed) = {
+            let tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            let matched = match instances.lookup_by_domain(domain) {
-                Some(instance) => {
-                    let token_ok = match expected_token {
-                        Some(token) => &instance.token == token,
-                        None => true,
-                    };
-                    let stage_ok = !require_loading || instance.state == InstanceState::Loading;
-                    token_ok && stage_ok
-                }
-                None => false,
+            let (token, entry) = tokens.find_by_domain(domain)?;
+            let token_ok = match expected_token {
+                Some(expected) => expected == &token,
+                None => true,
             };
-            if !matched {
+            let stage_ok = !require_loading
+                || entry.state.unwrap_or(InstanceState::Loading) == InstanceState::Loading;
+            if !token_ok || !stage_ok {
                 return None;
             }
-            instances.remove_by_domain(domain)
+            (token, entry)
         };
-        let removed = removed?;
         {
             let mut assets = match self.plugin_assets.write() {
                 Ok(guard) => guard,
@@ -309,17 +355,23 @@ impl ServerState {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            tokens.revoke(&removed.token);
+            tokens.remove_by_domain(domain);
+            tokens.revoke(&token);
         }
         // 定时器绑定页面连接，实例结束时按实例域兜底清理一次。
         if let Some(timers) = &self.timers {
             timers.clear_instance(domain);
         }
         // 实例结束：挂起的确认统一按取消处理并通知窗口层关闭，同时清空限流窗口。
-        self.cancel_confirms_for_instance(&removed.workspace_id, &removed.plugin_id);
-        self.clear_rate_limits(&removed.workspace_id, &removed.plugin_id);
-        // 最后一个实例结束后，若工作区已无归属窗口则自动卸载运行时。
-        self.unload_workspace_if_idle(&removed.workspace_id);
+        if let (Some(workspace_id), Some(plugin_id)) =
+            (removed.workspace_id.as_ref(), removed.plugin_id())
+        {
+            self.cancel_confirms_for_instance(workspace_id, &plugin_id);
+            self.clear_rate_limits(workspace_id, &plugin_id);
+            self.release_fetch_limit(workspace_id, &plugin_id);
+            // 最后一个实例结束后，若工作区已无归属窗口则自动卸载运行时。
+            self.unload_workspace_if_idle(workspace_id);
+        }
         Some(removed)
     }
 
@@ -462,7 +514,7 @@ impl ServerState {
     }
 
     /// 查内存令牌表识别请求身份；令牌缺失或格式不对都返回 None。
-    pub fn authenticate(&self, token_text: &str) -> Option<std::sync::Arc<TokenIdentity>> {
+    pub fn authenticate(&self, token_text: &str) -> Option<TokenIdentity> {
         let token = match Token::parse(token_text) {
             Ok(value) => value,
             Err(_) => return None,
@@ -488,83 +540,63 @@ impl ServerState {
             TokenIdentity::host_window(window_label.to_string(), kind, workspace_id, subject_id);
         let mut stale_token: Option<Token> = None;
         let token = {
-            let mut windows = match self.host_windows.lock() {
+            let mut tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            let existing = windows.get(window_label).cloned();
-            if let Some(existing_token) = existing {
-                let same_identity = {
-                    let tokens = match self.tokens.lock() {
-                        Ok(guard) => guard,
-                        Err(poisoned) => poisoned.into_inner(),
-                    };
-                    match tokens.lookup(&existing_token) {
-                        Some(current) => {
-                            current.window_kind == identity.window_kind
-                                && current.workspace_id == identity.workspace_id
-                                && current.subject_id == identity.subject_id
-                        }
-                        None => false,
-                    }
-                };
+            if let Some((existing_token, current)) = tokens.lookup_by_label(window_label) {
+                let same_identity = current.window_kind == identity.window_kind
+                    && current.workspace_id == identity.workspace_id
+                    && current.subject_id == identity.subject_id;
                 if same_identity {
                     return Ok(existing_token);
                 }
-                windows.remove(window_label);
+                tokens.revoke(&existing_token);
                 stale_token = Some(existing_token);
             }
-            let token = {
-                let mut tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
-                tokens.issue(identity)?
-            };
-            windows.insert(window_label.to_string(), token.clone());
-            token
+            tokens.issue(identity)?
         };
-        if let Some(stale) = stale_token {
-            self.release_host_window_token(window_label, &stale);
+        if stale_token.is_some() {
+            self.cleanup_host_window_connections(window_label);
         }
         Ok(token)
     }
 
     /// 按窗口标签查宿主窗口令牌；不存在返回 None。
     pub fn host_window_token(&self, window_label: &str) -> Option<Token> {
-        let windows = match self.host_windows.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        windows.get(window_label).cloned()
-    }
-
-    /// 按窗口标签查宿主窗口令牌与身份；页面路由注入引导数据前用于校验域归属。
-    pub fn host_window_identity(&self, window_label: &str) -> Option<(Token, Arc<TokenIdentity>)> {
-        let token = self.host_window_token(window_label)?;
         let tokens = match self.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let identity = tokens.lookup(&token)?;
-        Some((token, identity))
+        tokens.token_for_label(window_label)
+    }
+
+    /// 按窗口标签查宿主窗口令牌与条目；页面路由注入引导数据前用于校验域归属。
+    pub fn host_window_identity(&self, window_label: &str) -> Option<(Token, TokenIdentity)> {
+        let tokens = match self.tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        tokens.lookup_by_label(window_label)
     }
 
     /// 吊销宿主窗口令牌并清理该窗口名下的宿主连接记录；窗口销毁时调用。
     pub fn revoke_host_window(&self, window_label: &str) -> Option<Token> {
         let token = {
-            let mut windows = match self.host_windows.lock() {
+            let mut tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            windows.remove(window_label)
-        }?;
-        self.release_host_window_token(window_label, &token);
+            let token = tokens.token_for_label(window_label)?;
+            tokens.revoke(&token);
+            token
+        };
+        self.cleanup_host_window_connections(window_label);
         Some(token)
     }
 
-    // 清理指定窗口标签名下的宿主连接并吊销给定令牌；供吊销与身份替换共用。
-    fn release_host_window_token(&self, window_label: &str, token: &Token) {
+    // 清理指定窗口标签名下的宿主连接；令牌已在调用前吊销。
+    fn cleanup_host_window_connections(&self, window_label: &str) {
         let connection_ids: Vec<PageConnectionId> = {
             let connections = match self.host_connections.lock() {
                 Ok(guard) => guard,
@@ -581,14 +613,9 @@ impl ServerState {
         for connection_id in connection_ids {
             self.cleanup_connection(connection_id);
         }
-        let mut tokens = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        tokens.revoke(token);
     }
 
-    /// 清理一条连接上的全部运行时记录：宿主登记、连接句柄、订阅、心跳、定时器与实例挂接。
+    /// 清理一条连接上的全部运行时记录：宿主登记、连接句柄、订阅、心跳、定时器与实例连接。
     pub(crate) fn cleanup_connection(&self, connection_id: PageConnectionId) {
         self.remove_host_connection(connection_id);
         if let Some(timers) = &self.timers {
@@ -616,36 +643,29 @@ impl ServerState {
             liveness.remove(connection_id);
         }
         {
-            let mut instances = match self.instances.lock() {
+            let mut tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            instances.detach_connection(connection_id);
+            tokens.detach_connection(connection_id);
         }
     }
 
     /// 指定工作区是否仍有存活的宿主窗口令牌（工作区主窗或分屏预设窗）。
     pub(crate) fn has_live_workspace_windows(&self, workspace_id: &WorkspaceId) -> bool {
-        let tokens: Vec<Token> = {
-            let windows = match self.host_windows.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            windows.values().cloned().collect()
-        };
         let table = match self.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        for token in tokens {
-            let Some(identity) = table.lookup(&token) else {
+        for entry in table.all_entries() {
+            if !entry.is_host_window() {
                 continue;
-            };
+            }
             let is_workspace_window = matches!(
-                identity.window_kind,
+                entry.window_kind,
                 Some(WindowKind::Workspace | WindowKind::Presets)
             );
-            if is_workspace_window && identity.workspace_id.as_ref() == Some(workspace_id) {
+            if is_workspace_window && entry.workspace_id.as_ref() == Some(workspace_id) {
                 return true;
             }
         }
@@ -654,16 +674,99 @@ impl ServerState {
 
     /// 指定工作区是否还有运行中的插件实例（含 Dock 与 Solo）。
     pub(crate) fn has_running_instances(&self, workspace_id: &WorkspaceId) -> bool {
-        let instances = match self.instances.lock() {
+        let table = match self.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        for instance in instances.all() {
-            if &instance.workspace_id == workspace_id {
+        for entry in table.plugin_instances() {
+            if entry.workspace_id.as_ref() == Some(workspace_id) {
                 return true;
             }
         }
         false
+    }
+
+    /// 获取一个出网 fetch 许可：单实例超过 8 个并发时排队，排队超过 32 或全局超过 64 时返回 RATE_LIMITED。
+    pub(crate) async fn acquire_fetch_permit(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<FetchPermit> {
+        let (plugin_gate, global) = {
+            let mut limits = match self.fetch_limits.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let global = Arc::clone(&limits.global);
+            let entry = limits
+                .plugins
+                .entry((workspace_id.clone(), plugin_id.clone()))
+                .or_insert_with(|| PluginFetchGate {
+                    semaphore: Arc::new(tokio::sync::Semaphore::new(FETCH_PLUGIN_LIMIT)),
+                    waiting: Arc::new(AtomicUsize::new(0)),
+                });
+            (
+                PluginFetchGate {
+                    semaphore: Arc::clone(&entry.semaphore),
+                    waiting: Arc::clone(&entry.waiting),
+                },
+                global,
+            )
+        };
+        let plugin_permit = match Arc::clone(&plugin_gate.semaphore).try_acquire_owned() {
+            Ok(permit) => permit,
+            Err(_) => {
+                let guard = FetchWaitingGuard::new(Arc::clone(&plugin_gate.waiting));
+                if guard.count() > FETCH_QUEUE_LIMIT {
+                    return Err(
+                        CogxError::new(ErrorCode::RateLimited, "fetch queue is full").into(),
+                    );
+                }
+                Arc::clone(&plugin_gate.semaphore)
+                    .acquire_owned()
+                    .await
+                    .map_err(|_| CogxError::internal("fetch limiter closed"))?
+            }
+        };
+        let global_permit = match global.try_acquire_owned() {
+            Ok(permit) => permit,
+            Err(_) => {
+                return Err(CogxError::new(
+                    ErrorCode::RateLimited,
+                    "global fetch concurrency limit reached",
+                )
+                .into());
+            }
+        };
+        Ok(FetchPermit {
+            _plugin: plugin_permit,
+            _global: global_permit,
+        })
+    }
+
+    // 实例结束时移除该插件的出网闸门记录，避免长期运行残留。
+    fn release_fetch_limit(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
+        let mut limits = match self.fetch_limits.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        limits
+            .plugins
+            .remove(&(workspace_id.clone(), plugin_id.clone()));
+    }
+
+    /// 把最新授权记录同步到运行中插件的令牌项；插件未运行时返回 false。
+    pub fn update_plugin_auth(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        auth: AuthRecord,
+    ) -> bool {
+        let mut tokens = match self.tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        tokens.update_auth(workspace_id, plugin_id, auth)
     }
 
     /// 是否接入了真实 Tauri 窗口层；自动卸载工作区只在有窗口层时启用。

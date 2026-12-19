@@ -1,9 +1,9 @@
 // 插件页面开发工具按钮：每个顶层 Webview 左下角常驻，点击请宿主打开当前 Webview 开发者工具。
 
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 /// 在插件页面左下角安装开发工具按钮；仅顶层页面安装，Dock iframe 由工作区主窗按钮覆盖。
-export function installDevtoolsButton(transport: WsTransport, isTop: boolean): void {
+export function installDevtoolsButton(transport: PluginTransport, isTop: boolean): void {
   if (!isTop || typeof document === "undefined") {
     return;
   }

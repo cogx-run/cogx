@@ -8,8 +8,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
+use crate::contract::AuthRecord;
 use crate::contract::ErrorCode;
-use crate::contract::PluginId;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
 use crate::file::join_relative_path;
@@ -41,12 +41,12 @@ impl WorkspaceFiles {
     pub fn read(
         &self,
         permissions: &PermissionService,
-        plugin_id: &PluginId,
+        auth: &AuthRecord,
         path: &str,
     ) -> anyhow::Result<Vec<u8>> {
         let validated = validate_relative_path(path)?;
         let resolved = resolve_within_root(&self.root, &validated)?;
-        if !permissions.allows_resolved_path(plugin_id, WorkspaceAccess::Read, &resolved) {
+        if !permissions.allows_resolved_path(auth, WorkspaceAccess::Read, &resolved) {
             return Err(permission_denied(WorkspaceAccess::Read));
         }
         let metadata = match fs::metadata(&resolved) {
@@ -77,7 +77,7 @@ impl WorkspaceFiles {
     pub fn write(
         &self,
         permissions: &PermissionService,
-        plugin_id: &PluginId,
+        auth: &AuthRecord,
         path: &str,
         bytes: &[u8],
     ) -> anyhow::Result<()> {
@@ -86,7 +86,7 @@ impl WorkspaceFiles {
             return Err(CogxError::too_large("workspace file exceeds 32 MB").into());
         }
         let resolved = resolve_within_root(&self.root, &validated)?;
-        if !permissions.allows_resolved_path(plugin_id, WorkspaceAccess::Write, &resolved) {
+        if !permissions.allows_resolved_path(auth, WorkspaceAccess::Write, &resolved) {
             return Err(permission_denied(WorkspaceAccess::Write));
         }
         match fs::metadata(&resolved) {
@@ -118,7 +118,7 @@ impl WorkspaceFiles {
     pub fn list(
         &self,
         permissions: &PermissionService,
-        plugin_id: &PluginId,
+        auth: &AuthRecord,
         path: &str,
     ) -> anyhow::Result<(Vec<StorageEntry>, bool)> {
         let base_path = if path.is_empty() {
@@ -133,7 +133,7 @@ impl WorkspaceFiles {
             canonical_root
         } else {
             let resolved = resolve_within_root(&self.root, &base_path)?;
-            if !permissions.allows_resolved_path(plugin_id, WorkspaceAccess::Read, &resolved) {
+            if !permissions.allows_resolved_path(auth, WorkspaceAccess::Read, &resolved) {
                 return Err(permission_denied(WorkspaceAccess::Read));
             }
             match fs::symlink_metadata(&resolved) {
@@ -192,7 +192,7 @@ impl WorkspaceFiles {
             }
             let child_path = join_child(&target, &file_name);
             // 未授权条目等于不存在：根目录下列表也只露出已授权的路径。
-            if !permissions.allows_resolved_path(plugin_id, WorkspaceAccess::Read, &child_path) {
+            if !permissions.allows_resolved_path(auth, WorkspaceAccess::Read, &child_path) {
                 continue;
             }
             let entry_path = if base_path.is_empty() {
@@ -232,14 +232,14 @@ impl WorkspaceFiles {
     pub fn delete(
         &self,
         permissions: &PermissionService,
-        plugin_id: &PluginId,
+        auth: &AuthRecord,
         path: &str,
         trash: &TrashService,
         now_ms: i64,
     ) -> anyhow::Result<()> {
         let validated = validate_relative_path(path)?;
         let resolved = resolve_within_root(&self.root, &validated)?;
-        if !permissions.allows_resolved_path(plugin_id, WorkspaceAccess::Write, &resolved) {
+        if !permissions.allows_resolved_path(auth, WorkspaceAccess::Write, &resolved) {
             return Err(permission_denied(WorkspaceAccess::Write));
         }
         let literal = join_relative_path(&self.root, &validated);

@@ -6,11 +6,13 @@ import type { HostApiError } from "@src/api/error";
 
 export type ImportUploadKind = "zip" | "html";
 
+/// 上传进度：当前阶段、已上传文件数与字节数。
 export interface UploadProgress {
   loaded: number;
   total: number;
 }
 
+/// 上传配置：宿主令牌、来源名与进度回调。
 export interface UploadOptions {
   token: string;
   onProgress?: (progress: UploadProgress) => void;

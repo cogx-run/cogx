@@ -13,12 +13,10 @@ use cogx_core::contract::FRAME_MESSAGE_MAX_BYTES;
 use cogx_core::contract::PageConnectionId;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
-use tokio::sync::mpsc::unbounded_channel;
 use tokio::time::MissedTickBehavior;
 
 use super::auth::HostRoute;
 use super::dispatch;
-use crate::state::ConnectionHandle;
 use crate::state::ServerState;
 
 /// 协议层 ping 间隔；一个周期没回 pong 就关闭连接。
@@ -48,15 +46,7 @@ pub async fn handler(
 
 // 单条页面连接的生命周期：注册连接、并发接收二进制帧、发送响应/推送与协议层心跳。
 async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
-    let connection_id = state.next_connection_id();
-    let (tx, mut rx) = unbounded_channel::<Vec<u8>>();
-    {
-        let mut connections = match state.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        connections.insert(connection_id, ConnectionHandle { sender: tx.clone() });
-    }
+    let (connection_id, tx, mut rx) = state.register_connection();
     let (mut sender, mut receiver) = socket.split();
     let mut ping_interval = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_secs(PING_INTERVAL_SECS),

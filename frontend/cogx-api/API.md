@@ -1,0 +1,63 @@
+# API.md
+
+**受众**：插件开发者，以及用 AI 生成插件的人。
+
+**范围**：注入脚本提供的 `window.cogx` 对象、命名空间、常用方法、二进制与错误语义。
+
+**目的**：作为插件侧速查文档；完整参数、返回值、错误码与限额以《3.1.API详细设计.md》为准。
+
+## 注入与形态
+
+- 插件页面加载时自动注入只读的 `window.cogx`，令牌保存在注入脚本闭包内，页面不需要也不应该手动传令牌。
+- 一般插件（Solo 与 Dock iframe 完全一致）与 Weblet 使用同一份 API，签名、返回值与错误语义一致。
+- 一般插件页面通过 WS 二进制帧与宿主通信；Weblet 通过 Tauri IPC 二进制载荷通信。传输层统一封装，插件侧调用方式没有差别。
+- 普通网页里不存在 `window.cogx`，外部访问前先判断 `window.cogx` 是否存在。
+
+## 只读对象
+
+- `cogx.instance`：`{ workspaceId, pluginId, source, pluginName, mode }`。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`icon`、`defaultMode`、`navbar`、`solo`、`permissions`、`config` 等）。
+- `cogx.config`：当前用户配置值，属性直读；控制中心保存后更新并推送 `config` 事件。
+
+## 命名空间与方法
+
+- `cogx.storage`：`read({ path, responseType? })`、`write({ path, content })`、`list({ path })`、`delete({ path })`、`usage()`。
+- `cogx.workspace`：`read`、`write`、`list`、`delete`；签名与 `storage` 一致，需要 `workspace` 授权，删除走回收站软删。
+- `cogx.timer`：`every({ ms, handler })`、`after({ ms, handler })`、`at({ time, handler })`、`clear({ id })`。
+- `cogx.plugin`：`run({ target })`、`exit()`。
+- `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
+- `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
+- `cogx.openUrl({ url })`。
+- `cogx.fetch({ url, method?, headers?, body?, timeout? })`。
+
+## 二进制数据
+
+- `cogx.storage.write` 的 `content`、`cogx.storage.read({ responseType: "binary" })` 的返回值、`cogx.fetch` 的 `body` 与 `arrayBuffer()`、`cogx.emit` 的 `data` 均支持 `ArrayBuffer`。
+- WS 与 Tauri IPC 传输层统一只走二进制帧/载荷，原始二进制不做 base64、JSON 或 UTF-8 转换，全部转换收口在 `window.cogx` 内。
+
+## `cogx.fetch` 本地读取
+
+- 本地相对地址按 Web 规则解析：一般插件以当前页面地址为基准，Weblet 以插件 `index.html` 的虚拟根为基准。
+- 一般插件的本地读取走插件域无状态 HTTP 静态资源服务；Weblet 由宿主 IPC 代读。两者对插件返回相同形状的 Response 风格对象。
+- 本地读取只读插件源码目录，越界与路径中任一点开头的段一律拒绝；免授权、不校验令牌、不记审计日志，没有大小上限。
+- `http://` / `https://` 走出网通道，需要 `permissions.network` 声明且用户放行，响应体上限 32 MB。
+
+## 错误结构
+
+所有异步 API 失败时抛结构化异常：`{ code, message, actionUrl }`。
+
+- `code`：十一个标准错误码之一：`PERMISSION_DENIED`、`NOT_FOUND`、`INVALID_ARGUMENT`、`NOT_SUPPORTED`、`TOO_LARGE`、`TOO_MANY`、`RATE_LIMITED`、`DISCONNECTED`、`TIMEOUT`、`NETWORK_ERROR`、`INTERNAL`。
+- `message`：面向插件/用户的说明。
+- `actionUrl`：可跳转控制中心对应面板的 `cogx://` 链接，没有则为 `null`。
+
+## 最小示例
+
+```javascript
+const { content } = await cogx.storage.read({ path: "count" });
+await cogx.storage.write({ path: "count", content: "42" });
+
+const res = await cogx.fetch({ url: "./assets/data.json" });
+if (res.ok) console.log(await res.json());
+
+await cogx.emit({ event: "count-changed", data: { count: 42 } });
+```

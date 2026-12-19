@@ -19,7 +19,7 @@ fn create_env(tag: &str) -> anyhow::Result<(PathBuf, PathBuf, WorkspaceFiles, Pe
     let root = create_temp_root(tag)?;
     let workspace = root.join("workspace");
     fs::create_dir_all(workspace.join(".cogx").join("auth"))?;
-    let permissions = PermissionService::load(&workspace);
+    let permissions = PermissionService::new(&workspace);
     let files = WorkspaceFiles::new(&workspace);
     Ok((root, workspace, files, permissions))
 }
@@ -55,17 +55,14 @@ fn denies_operations_without_grants() -> anyhow::Result<()> {
     let plugin_id = PluginId::parse("local.demo")?;
     write_workspace_file(&workspace, "notes/a.txt", b"hello")?;
 
-    let (entries, truncated) = files.list(&permissions, &plugin_id, "")?;
+    let (entries, truncated) =
+        files.list(&permissions, &permissions.read_record(&plugin_id), "")?;
     assert!(entries.is_empty());
     assert!(!truncated);
     assert_eq!(
-        error_code(&files.list(&permissions, &plugin_id, "notes").unwrap_err()),
-        Some(ErrorCode::PermissionDenied)
-    );
-    assert_eq!(
         error_code(
             &files
-                .read(&permissions, &plugin_id, "notes/a.txt")
+                .list(&permissions, &permissions.read_record(&plugin_id), "notes")
                 .unwrap_err()
         ),
         Some(ErrorCode::PermissionDenied)
@@ -73,14 +70,37 @@ fn denies_operations_without_grants() -> anyhow::Result<()> {
     assert_eq!(
         error_code(
             &files
-                .write(&permissions, &plugin_id, "notes/b.txt", b"x")
+                .read(
+                    &permissions,
+                    &permissions.read_record(&plugin_id),
+                    "notes/a.txt"
+                )
+                .unwrap_err()
+        ),
+        Some(ErrorCode::PermissionDenied)
+    );
+    assert_eq!(
+        error_code(
+            &files
+                .write(
+                    &permissions,
+                    &permissions.read_record(&plugin_id),
+                    "notes/b.txt",
+                    b"x"
+                )
                 .unwrap_err()
         ),
         Some(ErrorCode::PermissionDenied)
     );
     let trash = TrashService::load(&workspace);
     expect_error_code(
-        files.delete(&permissions, &plugin_id, "notes/a.txt", &trash, 1000),
+        files.delete(
+            &permissions,
+            &permissions.read_record(&plugin_id),
+            "notes/a.txt",
+            &trash,
+            1000,
+        ),
         ErrorCode::PermissionDenied,
     )?;
     assert!(workspace.join("notes").join("a.txt").exists());
@@ -98,29 +118,43 @@ fn enforces_separate_read_and_write_grants() -> anyhow::Result<()> {
     permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Read, "notes", true)?;
 
     // 根列表只露出已授权的 notes，看不到 private
-    let (root_entries, _) = files.list(&permissions, &plugin_id, "")?;
+    let (root_entries, _) = files.list(&permissions, &permissions.read_record(&plugin_id), "")?;
     assert_eq!(root_entries.len(), 1);
     assert_eq!(root_entries[0].path, "notes");
     assert!(root_entries[0].is_directory);
     assert_eq!(root_entries[0].size, None);
     assert_eq!(root_entries[0].modified, None);
 
-    let (notes_entries, _) = files.list(&permissions, &plugin_id, "notes")?;
+    let (notes_entries, _) =
+        files.list(&permissions, &permissions.read_record(&plugin_id), "notes")?;
     assert_eq!(notes_entries.len(), 1);
     assert_eq!(notes_entries[0].path, "notes/a.txt");
     assert_eq!(notes_entries[0].size, Some(5));
     assert_eq!(
-        files.read(&permissions, &plugin_id, "notes/a.txt")?,
+        files.read(
+            &permissions,
+            &permissions.read_record(&plugin_id),
+            "notes/a.txt"
+        )?,
         b"hello"
     );
     expect_error_code(
         files
-            .read(&permissions, &plugin_id, "private/secret.txt")
+            .read(
+                &permissions,
+                &permissions.read_record(&plugin_id),
+                "private/secret.txt",
+            )
             .map(|_| ()),
         ErrorCode::PermissionDenied,
     )?;
     expect_error_code(
-        files.write(&permissions, &plugin_id, "notes/b.txt", b"x"),
+        files.write(
+            &permissions,
+            &permissions.read_record(&plugin_id),
+            "notes/b.txt",
+            b"x",
+        ),
         ErrorCode::PermissionDenied,
     )?;
 
@@ -128,16 +162,27 @@ fn enforces_separate_read_and_write_grants() -> anyhow::Result<()> {
     permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Read, "notes", false)?;
     permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Write, "notes", true)?;
     expect_error_code(
-        files.list(&permissions, &plugin_id, "notes").map(|_| ()),
+        files
+            .list(&permissions, &permissions.read_record(&plugin_id), "notes")
+            .map(|_| ()),
         ErrorCode::PermissionDenied,
     )?;
     expect_error_code(
         files
-            .read(&permissions, &plugin_id, "notes/a.txt")
+            .read(
+                &permissions,
+                &permissions.read_record(&plugin_id),
+                "notes/a.txt",
+            )
             .map(|_| ()),
         ErrorCode::PermissionDenied,
     )?;
-    files.write(&permissions, &plugin_id, "notes/sub/b.txt", b"world")?;
+    files.write(
+        &permissions,
+        &permissions.read_record(&plugin_id),
+        "notes/sub/b.txt",
+        b"world",
+    )?;
     assert_eq!(
         fs::read_to_string(workspace.join("notes").join("sub").join("b.txt"))?,
         "world"
@@ -145,7 +190,13 @@ fn enforces_separate_read_and_write_grants() -> anyhow::Result<()> {
 
     // 删除走回收站软删，可原路复原
     let trash = TrashService::load(&workspace);
-    files.delete(&permissions, &plugin_id, "notes/a.txt", &trash, 2000)?;
+    files.delete(
+        &permissions,
+        &permissions.read_record(&plugin_id),
+        "notes/a.txt",
+        &trash,
+        2000,
+    )?;
     assert!(!workspace.join("notes").join("a.txt").exists());
     let snapshot = trash.snapshot();
     assert_eq!(snapshot.entries.len(), 1);
@@ -153,7 +204,13 @@ fn enforces_separate_read_and_write_grants() -> anyhow::Result<()> {
     assert_eq!(fs::read(workspace.join("notes").join("a.txt"))?, b"hello");
 
     // 删不存在的已授权路径视为成功
-    files.delete(&permissions, &plugin_id, "notes/missing.txt", &trash, 3000)?;
+    files.delete(
+        &permissions,
+        &permissions.read_record(&plugin_id),
+        "notes/missing.txt",
+        &trash,
+        3000,
+    )?;
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
@@ -171,20 +228,32 @@ fn checks_path_prefix_and_resolves_symlinks() -> anyhow::Result<()> {
 
     expect_error_code(
         files
-            .read(&permissions, &plugin_id, "notes2/b.txt")
+            .read(
+                &permissions,
+                &permissions.read_record(&plugin_id),
+                "notes2/b.txt",
+            )
             .map(|_| ()),
         ErrorCode::PermissionDenied,
     )?;
     expect_error_code(
         files
-            .read(&permissions, &plugin_id, "notes.txt")
+            .read(
+                &permissions,
+                &permissions.read_record(&plugin_id),
+                "notes.txt",
+            )
             .map(|_| ()),
         ErrorCode::PermissionDenied,
     )?;
     // 目标不存在且在未授权目录下：同样拒绝而不是 NOT_FOUND
     expect_error_code(
         files
-            .read(&permissions, &plugin_id, "notes2/missing.txt")
+            .read(
+                &permissions,
+                &permissions.read_record(&plugin_id),
+                "notes2/missing.txt",
+            )
             .map(|_| ()),
         ErrorCode::PermissionDenied,
     )?;
@@ -198,22 +267,32 @@ fn checks_path_prefix_and_resolves_symlinks() -> anyhow::Result<()> {
         )?;
         expect_error_code(
             files
-                .read(&permissions, &plugin_id, "notes/escape/secret.txt")
+                .read(
+                    &permissions,
+                    &permissions.read_record(&plugin_id),
+                    "notes/escape/secret.txt",
+                )
                 .map(|_| ()),
             ErrorCode::PermissionDenied,
         )?;
         // 列表跳过符号链接，不暴露逃逸入口
-        let (entries, _) = files.list(&permissions, &plugin_id, "notes")?;
+        let (entries, _) =
+            files.list(&permissions, &permissions.read_record(&plugin_id), "notes")?;
         assert!(entries.iter().all(|item| item.path != "notes/escape"));
         expect_error_code(
-            files.write(&permissions, &plugin_id, "notes/escape/new.txt", b"x"),
+            files.write(
+                &permissions,
+                &permissions.read_record(&plugin_id),
+                "notes/escape/new.txt",
+                b"x",
+            ),
             ErrorCode::PermissionDenied,
         )?;
         let trash = TrashService::load(&workspace);
         expect_error_code(
             files.delete(
                 &permissions,
-                &plugin_id,
+                &permissions.read_record(&plugin_id),
                 "notes/escape/secret.txt",
                 &trash,
                 1000,
@@ -233,13 +312,22 @@ fn writes_and_validates_paths_and_size_limit() -> anyhow::Result<()> {
     permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Read, "", true)?;
     permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Write, "", true)?;
 
-    files.write(&permissions, &plugin_id, "docs/deep/a.txt", b"content")?;
+    files.write(
+        &permissions,
+        &permissions.read_record(&plugin_id),
+        "docs/deep/a.txt",
+        b"content",
+    )?;
     assert_eq!(
         fs::read(workspace.join("docs").join("deep").join("a.txt"))?,
         b"content"
     );
     assert_eq!(
-        files.read(&permissions, &plugin_id, "docs/deep/a.txt")?,
+        files.read(
+            &permissions,
+            &permissions.read_record(&plugin_id),
+            "docs/deep/a.txt"
+        )?,
         b"content"
     );
     for bad in [
@@ -249,20 +337,37 @@ fn writes_and_validates_paths_and_size_limit() -> anyhow::Result<()> {
         "docs//a.txt",
     ] {
         assert!(
-            files.write(&permissions, &plugin_id, bad, b"x").is_err(),
+            files
+                .write(
+                    &permissions,
+                    &permissions.read_record(&plugin_id),
+                    bad,
+                    b"x"
+                )
+                .is_err(),
             "path should be rejected: {bad}"
         );
     }
     let too_large = vec![b'a'; usize::try_from(MAX_STORAGE_FILE_BYTES + 1)?];
     expect_error_code(
-        files.write(&permissions, &plugin_id, "big.bin", &too_large),
+        files.write(
+            &permissions,
+            &permissions.read_record(&plugin_id),
+            "big.bin",
+            &too_large,
+        ),
         ErrorCode::TooLarge,
     )?;
     // 目标是已有目录时拒绝写入
     fs::create_dir_all(workspace.join("docs").join("dir"))?;
     assert!(
         files
-            .write(&permissions, &plugin_id, "docs/dir", b"x")
+            .write(
+                &permissions,
+                &permissions.read_record(&plugin_id),
+                "docs/dir",
+                b"x"
+            )
             .is_err()
     );
     let _ = fs::remove_dir_all(&root);
@@ -309,12 +414,20 @@ fn filters_root_listing_by_subdirectory_grants() -> anyhow::Result<()> {
     permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Read, "notes", true)?;
     permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Read, "root.txt", true)?;
 
-    let (entries, truncated) = files.list(&permissions, &plugin_id, "")?;
+    let (entries, truncated) =
+        files.list(&permissions, &permissions.read_record(&plugin_id), "")?;
     assert!(!truncated);
     let paths: Vec<&str> = entries.iter().map(|item| item.path.as_str()).collect();
     assert_eq!(paths, vec!["notes", "root.txt"]);
     // 授权到文件本身时读取它可行
-    assert_eq!(files.read(&permissions, &plugin_id, "root.txt")?, b"r");
+    assert_eq!(
+        files.read(
+            &permissions,
+            &permissions.read_record(&plugin_id),
+            "root.txt"
+        )?,
+        b"r"
+    );
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

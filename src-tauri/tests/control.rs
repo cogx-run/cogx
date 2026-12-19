@@ -479,12 +479,22 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
     let phases = alpha["startup_phases"]
         .as_array()
         .context("startup phases")?;
-    assert_eq!(phases.len(), 2);
-    assert_eq!(phases[0]["phase"], "cogx_api_ready");
-    assert_eq!(phases[0]["elapsed_ms"], 25);
-    assert_eq!(phases[1]["phase"], "page_ready");
-    assert_eq!(phases[1]["elapsed_ms"], 90);
-    assert_eq!(phases[1]["message"], "slow");
+    assert_eq!(phases.len(), 3);
+    assert!(
+        phases.iter().any(|item| item["phase"] == "token_ready"),
+        "startup phases should include token_ready"
+    );
+    let api_phase = phases
+        .iter()
+        .find(|item| item["phase"] == "cogx_api_ready")
+        .context("cogx_api_ready phase")?;
+    assert_eq!(api_phase["elapsed_ms"], 25);
+    let page_phase = phases
+        .iter()
+        .find(|item| item["phase"] == "page_ready")
+        .context("page_ready phase")?;
+    assert_eq!(page_phase["elapsed_ms"], 90);
+    assert_eq!(page_phase["message"], "slow");
 
     // 按错误级别 + 插件筛选
     let query = request(

@@ -8,7 +8,7 @@ import { TIMER_PUSH_EVENT, createTimerApi, publicTimerApi } from "@src/api/timer
 import type { TimerHandlerContext } from "@src/api/timer";
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 interface RecordedCall {
   method: string;
@@ -17,7 +17,7 @@ interface RecordedCall {
 
 // 组装只记录请求的假传输层。
 function createFakeTransport(options?: { failMethod?: string }): {
-  transport: WsTransport;
+  transport: PluginTransport;
   calls: RecordedCall[];
 } {
   const calls: RecordedCall[] = [];
@@ -31,7 +31,7 @@ function createFakeTransport(options?: { failMethod?: string }): {
     }
     return { ok: true };
   };
-  const transport: Partial<WsTransport> = {
+  const transport: Partial<PluginTransport> = {
     start() {},
     dispose() {},
     async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
@@ -56,7 +56,7 @@ function createFakeTransport(options?: { failMethod?: string }): {
     addOnOpen() {},
     setPushHandler() {},
   };
-  return { transport: transport as WsTransport, calls };
+  return { transport: transport as PluginTransport, calls };
 }
 
 // 构造定时回调推送帧。
@@ -84,6 +84,7 @@ describe("createTimerApi 注册与取消", () => {
     expect(calls[3]).toEqual({ method: "timer.clear", params: { id: 2 } });
   });
 
+  // 覆盖：非法定时参数在发请求前被拒绝，不登记本地记录。
   test("非法参数在发请求前抛出 INVALID_ARGUMENT", async () => {
     const { transport, calls } = createFakeTransport();
     const api = createTimerApi(transport);
@@ -110,6 +111,7 @@ describe("createTimerApi 注册与取消", () => {
     expect(calls.length).toBe(0);
   });
 
+  // 覆盖：宿主注册失败时回滚本地记录，重连重放不会带上它。
   test("宿主注册失败时回滚本地记录且不参与重放", async () => {
     const { transport, calls } = createFakeTransport({ failMethod: "timer.every" });
     const api = createTimerApi(transport);
@@ -174,6 +176,7 @@ describe("dispatchPush", () => {
     expect(received[2]).toEqual({ now: 2000, elapsed: 1000, missed: 3 });
   });
 
+  // 覆盖：非定时推送交回后续处理器，非法定时载荷被消费且不抛异常。
   test("非定时推送返回 false，非法载荷消费但不抛异常", async () => {
     const { transport } = createFakeTransport();
     const api = createTimerApi(transport);
@@ -188,6 +191,7 @@ describe("dispatchPush", () => {
     }
   });
 
+  // 覆盖：对外公开的 timer 对象只暴露 every/after/at/clear 四个方法。
   test("公开接口只暴露四个方法", () => {
     const { transport } = createFakeTransport();
     const publicApi = publicTimerApi(createTimerApi(transport));

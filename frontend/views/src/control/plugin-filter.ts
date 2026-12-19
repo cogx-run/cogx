@@ -4,6 +4,7 @@ import type { PluginView } from "@shared/types/PluginView";
 
 export type EnabledFilter = "all" | "enabled" | "disabled";
 
+/// 插件列表筛选条件：关键词、来源与状态过滤。
 export interface PluginFilterState {
   search: string;
   source: string;

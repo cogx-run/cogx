@@ -1,14 +1,13 @@
-//! 权限与授权表：按工作区加载 `auth/<plugin_id>.json`，常驻内存并串行落盘。
+//! 授权文件读写与判定：`auth/<plugin_id>.json` 是唯一真相。
 //!
-//! 规则：缺失或损坏按“未授权 + 默认配额 1024 MB”处理；授予/撤回先原子写盘成功再更新内存；
-//! API 判定只读内存表；`workspace` 授权按目录集合生效，越界判定基于已解析真实路径。
+//! 规则：缺失或损坏按“未授权 + 默认配额 1024 MB”处理；授予/撤回先原子写盘成功再返回；
+//! 运行中的插件由令牌表条目保存内存快照，未运行的插件不读、不驻留；
+//! `workspace` 授权按目录集合生效，越界判定基于已解析真实路径。
 
-use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use crate::contract::AuthRecord;
 use crate::contract::PluginId;
@@ -59,15 +58,7 @@ pub fn quota_mb_to_bytes(quota_mb: u32) -> u64 {
     u64::from(quota_mb).saturating_mul(BYTES_PER_MB)
 }
 
-/// 授权服务内存状态：插件标识到授权记录，以及加载警告。
-struct PermissionState {
-    /// 当前工作区的插件授权记录。
-    records: HashMap<PluginId, AuthRecord>,
-    /// 加载阶段发现损坏或非法条目时的警告，供上层记日志。
-    load_warning: Option<String>,
-}
-
-/// 工作区授权服务：一个工作区一个实例，内部串行化所有变更。
+/// 工作区授权服务：只做授权文件读写与路径判定，不在内存常驻整表。
 pub struct PermissionService {
     /// 工作区根目录。
     workspace_root: PathBuf,
@@ -75,157 +66,37 @@ pub struct PermissionService {
     canonical_root: PathBuf,
     /// `.cogx/auth/` 目录。
     auth_root: PathBuf,
-    /// 授权内存表。
-    state: Mutex<PermissionState>,
 }
 
 impl PermissionService {
-    /// 加载工作区全部授权记录：文件名即插件标识，非法文件名跳过，损坏记录按默认值处理。
-    pub fn load(workspace_root: &Path) -> Self {
+    /// 绑定工作区目录；不读取任何授权文件，授权按需在插件令牌准备时加载。
+    pub fn new(workspace_root: &Path) -> Self {
         let canonical_root = match fs::canonicalize(workspace_root) {
             Ok(value) => value,
             Err(_) => workspace_root.to_path_buf(),
         };
         let auth_root = workspace_root.join(COGX_DIR_NAME).join("auth");
-        let mut records: HashMap<PluginId, AuthRecord> = HashMap::new();
-        let mut warnings: Vec<String> = Vec::new();
-        match fs::read_dir(&auth_root) {
-            Ok(entries) => {
-                let mut paths: Vec<PathBuf> = Vec::new();
-                for entry in entries {
-                    let entry = match entry {
-                        Ok(value) => value,
-                        Err(error) => {
-                            warnings.push(format!("failed to read auth entry: {error}"));
-                            continue;
-                        }
-                    };
-                    let file_type = match entry.file_type() {
-                        Ok(value) => value,
-                        Err(_) => continue,
-                    };
-                    if !file_type.is_file() {
-                        continue;
-                    }
-                    paths.push(entry.path());
-                }
-                paths.sort();
-                for path in paths {
-                    let Some(file_name) = path.file_name().and_then(|value| value.to_str()) else {
-                        continue;
-                    };
-                    let Some(stem) = file_name.strip_suffix(".json") else {
-                        continue;
-                    };
-                    let Ok(plugin_id) = PluginId::parse(stem) else {
-                        continue;
-                    };
-                    let record = match fs::read_to_string(&path) {
-                        Ok(raw) => match serde_json::from_str::<AuthRecord>(&raw) {
-                            Ok(value) => {
-                                let (normalized, dropped) = normalize_record(value);
-                                if dropped > 0 {
-                                    warnings.push(format!(
-                                        "dropped {dropped} invalid auth entry(ies) from {}",
-                                        path.display()
-                                    ));
-                                }
-                                normalized
-                            }
-                            Err(error) => {
-                                warnings.push(format!(
-                                    "auth record is corrupted {}: {error}",
-                                    path.display()
-                                ));
-                                AuthRecord::default()
-                            }
-                        },
-                        Err(error) => {
-                            warnings.push(format!(
-                                "failed to read auth record {}: {error}",
-                                path.display()
-                            ));
-                            AuthRecord::default()
-                        }
-                    };
-                    records.insert(plugin_id, record);
-                }
-            }
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => warnings.push(format!(
-                "failed to read auth directory {}: {error}",
-                auth_root.display()
-            )),
-        }
-        let load_warning = if warnings.is_empty() {
-            None
-        } else {
-            Some(warnings.join("; "))
-        };
         Self {
             workspace_root: workspace_root.to_path_buf(),
             canonical_root,
             auth_root,
-            state: Mutex::new(PermissionState {
-                records,
-                load_warning,
-            }),
         }
     }
 
-    /// 加载阶段产生的警告文本，供上层记日志。
-    pub fn load_warning(&self) -> Option<String> {
-        let state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        state.load_warning.clone()
-    }
-
-    /// 取插件的授权记录；内存表没有时返回默认记录（未授权 + 1024 MB）。
-    pub fn record(&self, plugin_id: &PluginId) -> AuthRecord {
-        let state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match state.records.get(plugin_id) {
-            Some(value) => value.clone(),
-            None => AuthRecord::default(),
-        }
-    }
-
-    /// 复制全部已加载记录，供工作区初始化各插件的存储配额。
-    pub fn all_records(&self) -> Vec<(PluginId, AuthRecord)> {
-        let state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        let mut result: Vec<(PluginId, AuthRecord)> = Vec::new();
-        for (plugin_id, record) in &state.records {
-            result.push((plugin_id.clone(), record.clone()));
-        }
-        result
-    }
-
-    /// 插件重启时从磁盘重新加载该插件的授权记录；缺失或损坏按默认记录处理。
-    pub fn reload_plugin(&self, plugin_id: &PluginId) -> AuthRecord {
+    /// 读取插件的授权记录；文件缺失、损坏或字段非法时按默认记录处理。
+    pub fn read_record(&self, plugin_id: &PluginId) -> AuthRecord {
         let path = self.record_path(plugin_id);
-        let record = match fs::read_to_string(&path) {
-            Ok(raw) => match serde_json::from_str::<AuthRecord>(&raw) {
-                Ok(value) => normalize_record(value).0,
-                Err(_) => AuthRecord::default(),
-            },
+        let raw = match fs::read_to_string(&path) {
+            Ok(value) => value,
+            Err(_) => return AuthRecord::default(),
+        };
+        match serde_json::from_str::<AuthRecord>(&raw) {
+            Ok(value) => normalize_record(value).0,
             Err(_) => AuthRecord::default(),
-        };
-        let mut state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        state.records.insert(plugin_id.clone(), record.clone());
-        record
+        }
     }
 
-    /// 授予或撤回单个网络主机；先原子写盘成功再更新内存。
+    /// 授予或撤回单个网络主机；先原子写盘成功再返回最新记录。
     pub fn set_network(
         &self,
         plugin_id: &PluginId,
@@ -270,7 +141,7 @@ impl PermissionService {
         })
     }
 
-    /// 设置插件存储配额（MB）；先原子写盘成功再更新内存。
+    /// 设置插件存储配额（MB）；先原子写盘成功再返回最新记录。
     pub fn set_quota_mb(&self, plugin_id: &PluginId, quota_mb: u32) -> anyhow::Result<AuthRecord> {
         if quota_mb == 0 {
             return Err(CogxError::invalid_argument("quota_mb must be greater than 0").into());
@@ -281,40 +152,15 @@ impl PermissionService {
         })
     }
 
-    /// 清除插件的授权记录：删除 `auth/<plugin_id>.json` 并移除内存镜像。
-    ///
-    /// 文件不存在但内存有记录时也会清掉；返回值表示是否发生了变更。
-    pub fn clear(&self, plugin_id: &PluginId) -> anyhow::Result<bool> {
-        let mut state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+    /// 清除插件的授权记录：删除 `auth/<plugin_id>.json`；返回是否实际删除了文件。
+    pub fn clear_record(&self, plugin_id: &PluginId) -> anyhow::Result<bool> {
         let path = self.record_path(plugin_id);
-        let file_removed = match fs::remove_file(&path) {
-            Ok(()) => true,
-            Err(error) if error.kind() == ErrorKind::NotFound => false,
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
             Err(error) => {
-                return Err(
-                    CogxError::internal(format!("failed to remove auth record: {error}")).into(),
-                );
+                Err(CogxError::internal(format!("failed to remove auth record: {error}")).into())
             }
-        };
-        let record_removed = state.records.remove(plugin_id).is_some();
-        Ok(file_removed || record_removed)
-    }
-
-    /// 判断主机是否在网络白名单内（大小写不敏感）。
-    pub fn can_network(&self, plugin_id: &PluginId, host: &str) -> bool {
-        let Ok(normalized) = normalize_network_host(host) else {
-            return false;
-        };
-        let state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match state.records.get(plugin_id) {
-            Some(record) => record.network.iter().any(|item| item == &normalized),
-            None => false,
         }
     }
 
@@ -323,27 +169,18 @@ impl PermissionService {
     /// 授权目录自身解析符号链接后与目标路径做前缀比较；根授权（空串）匹配整个工作区。
     pub fn allows_resolved_path(
         &self,
-        plugin_id: &PluginId,
+        record: &AuthRecord,
         access: WorkspaceAccess,
         resolved_path: &Path,
     ) -> bool {
         if !resolved_path.starts_with(&self.canonical_root) {
             return false;
         }
-        let grants = {
-            let state = match self.state.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            let Some(record) = state.records.get(plugin_id) else {
-                return false;
-            };
-            match access {
-                WorkspaceAccess::Read => record.workspace.read.clone(),
-                WorkspaceAccess::Write => record.workspace.write.clone(),
-            }
+        let grants = match access {
+            WorkspaceAccess::Read => &record.workspace.read,
+            WorkspaceAccess::Write => &record.workspace.write,
         };
-        for grant in &grants {
+        for grant in grants {
             if grant.is_empty() {
                 return true;
             }
@@ -358,25 +195,17 @@ impl PermissionService {
         false
     }
 
-    // 在锁内克隆当前记录、应用修改、落盘成功后才写回内存。
+    // 读取磁盘当前记录、应用修改并原子写回；以落盘成功为准。
     fn mutate<F>(&self, plugin_id: &PluginId, modify: F) -> anyhow::Result<AuthRecord>
     where
         F: FnOnce(&mut AuthRecord) -> anyhow::Result<()>,
     {
-        let mut state = match self.state.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        let mut next = match state.records.get(plugin_id) {
-            Some(value) => value.clone(),
-            None => AuthRecord::default(),
-        };
+        let mut next = self.read_record(plugin_id);
         modify(&mut next)?;
         fs::create_dir_all(&self.auth_root).map_err(|error| {
             CogxError::internal(format!("failed to create auth directory: {error}"))
         })?;
         write_json_atomic(&self.record_path(plugin_id), &next)?;
-        state.records.insert(plugin_id.clone(), next.clone());
         Ok(next)
     }
 

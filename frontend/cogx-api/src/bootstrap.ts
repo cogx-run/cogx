@@ -8,6 +8,7 @@ export interface InstanceBootstrap {
   mode: string;
 }
 
+/// 引导数据里的 solo 外观默认值。
 export interface SoloBootstrap {
   width: number;
   height: number;
@@ -17,6 +18,7 @@ export interface SoloBootstrap {
   transparent: boolean;
 }
 
+/// 引导数据里的原始 meta 对象。
 export interface MetaBootstrap {
   title: string;
   description: string;
@@ -33,6 +35,7 @@ export interface MetaBootstrap {
   config: Record<string, unknown>;
 }
 
+/// 插件页引导数据：令牌、WS 地址、实例信息与原始 meta。
 export interface PluginBootstrap {
   role: "plugin";
   token: string;
@@ -41,6 +44,7 @@ export interface PluginBootstrap {
   meta: MetaBootstrap;
 }
 
+/// window.cogx.instance 的只读实例信息。
 export interface CogxInstance {
   workspaceId: string;
   pluginId: string;
@@ -49,6 +53,7 @@ export interface CogxInstance {
   mode: string;
 }
 
+/// window.cogx.meta 的合并降级元数据。
 export interface CogxMeta {
   title: string;
   description: string;
@@ -72,6 +77,7 @@ export interface CogxMeta {
   config: Record<string, unknown>;
 }
 
+// 判断值是否为普通对象，用于解析不受信任的引导数据。
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -160,7 +166,7 @@ function parseMeta(raw: unknown, pluginName: string): MetaBootstrap {
     keywords: readStringArray(record["keywords"]),
     icon: typeof record["icon"] === "string" ? record["icon"] : null,
     default_mode: readString(record, "default_mode", "dock"),
-    navbar: typeof record["navbar"] === "boolean" ? record["navbar"] : true,
+    navbar: typeof record["navbar"] === "boolean" ? record["navbar"] : false,
     solo: parseSolo(record["solo"]),
     permissions: parsePermissions(record["permissions"]),
     config: isRecord(record["config"]) ? record["config"] : {},

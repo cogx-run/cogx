@@ -1,20 +1,23 @@
-// 宿主前端 JSON 帧编解码：请求头编码与入站响应/推送结构校验。
+// 统一 JSON 帧编解码：只负责帧对象与 JSON 文本互转及最小结构校验。
 
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { RequestFrame } from "@shared/types/RequestFrame";
 import type { ResponseFrame } from "@shared/types/ResponseFrame";
 
+/// 入站帧只可能是响应帧或推送帧。
+export type IncomingFrame = ResponseFrame | PushFrame;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// 序列化请求帧；序列化失败由调用方归类为参数错误。
-export function encodeHostRequest(frame: RequestFrame): string {
+// 序列化请求帧；序列化失败交由调用方按参数错误处理。
+export function encodeRequestFrame(frame: RequestFrame): string {
   return JSON.stringify(frame);
 }
 
-// 解析入站 JSON 头：推送与成功/失败响应按字段形状区分，非法结构返回 null。
-export function decodeHostIncoming(raw: string): ResponseFrame | PushFrame | null {
+// 解析入站文本帧并做最小结构校验；非法或不符合契约的帧返回 null。
+export function decodeIncomingFrame(raw: string): IncomingFrame | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

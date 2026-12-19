@@ -44,11 +44,11 @@ pub(super) fn handle_notify_click(
     let plugin_name = record.plugin_id.plugin_name()?;
     let domain = plugin_domain(&plugin_name, &source, &record.workspace_id);
     let instance = {
-        let instances = match state.instances.lock() {
+        let tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        instances.lookup_by_domain(&domain).cloned()
+        tokens.lookup_by_domain(&domain)
     };
     if let Some(instance) = instance {
         let event = EventName::parse("notify-click")?;
@@ -56,6 +56,7 @@ pub(super) fn handle_notify_click(
             event,
             sender: None,
             data: record.data,
+            binary: false,
         };
         let encoded = frame.encode_frame(&[])?;
         for connection in instance.page_connections {

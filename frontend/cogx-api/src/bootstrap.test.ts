@@ -106,7 +106,7 @@ describe("toCogxMeta", () => {
       const meta = toCogxMeta(fallbackBootstrap);
       expect(meta.title).toBe("alpha");
       expect(meta.defaultMode).toBe("dock");
-      expect(meta.navbar).toBe(true);
+      expect(meta.navbar).toBe(false);
       expect(meta.solo.width).toBe(360);
       expect(meta.solo.minWidth).toBe(200);
     }

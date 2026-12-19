@@ -5,6 +5,7 @@ members = ["crates/core", "src-tauri"]
 [workspace.package]
 authors = ["mo7cc <mo7cc@outlook.com>"]
 edition = "2024"
+rust-version = "1.100"
 version = "0.1.0"
 
 # 多个 Rust crate 共用的依赖在此统一管理版本和共享 feature。

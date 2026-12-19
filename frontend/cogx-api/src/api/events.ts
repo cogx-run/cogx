@@ -3,37 +3,43 @@
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
+/// 事件回调上下文：事件名、发送方与 JSON 或二进制数据。
 export interface EventHandlerContext {
   event: string;
   sender: string | null;
-  data: JsonValue;
+  data: JsonValue | ArrayBuffer;
 }
 
+/// 事件处理器：同步或异步执行，单个处理器异常不影响其他订阅。
 export type EventHandler = (context: EventHandlerContext) => void | Promise<void>;
 
+/// 订阅入参：一个或多个事件名与处理器。
 export interface OnOptions {
   event: string | string[];
   handler: EventHandler;
 }
 
+/// 解绑入参：本地订阅编号。
 export interface OffOptions {
   id: number;
 }
 
+/// 发送入参：事件名、可选 JSON/二进制数据与定向目标模式。
 export interface EmitOptions {
   event: string;
-  data?: JsonValue;
+  data?: JsonValue | ArrayBuffer;
   targets?: string[];
 }
 
+/// 事件 API：负责订阅生命周期、重连重放与插件间事件收发。
 export interface EventsApi {
   on(options: OnOptions): Promise<{ id: number }>;
   off(options: OffOptions): Promise<{ ok: true }>;
   emit(options: EmitOptions): Promise<{ ok: true }>;
   replaySubscriptions(): void;
-  dispatchPush(frame: PushFrame): void;
+  dispatchPush(frame: PushFrame, payload?: ArrayBuffer | null): void;
 }
 
 interface SubscriptionRecord {
@@ -43,7 +49,7 @@ interface SubscriptionRecord {
 }
 
 // 创建事件 API；订阅 id 由页面本地递增生成，重连重放时保持不变。
-export function createEventsApi(transport: WsTransport): EventsApi {
+export function createEventsApi(transport: PluginTransport): EventsApi {
   const subscriptions = new Map<number, SubscriptionRecord>();
   let nextSubscriptionId = 1;
 
@@ -128,11 +134,17 @@ export function createEventsApi(transport: WsTransport): EventsApi {
       throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string", null);
     }
     const params: { [key: string]: JsonValue } = { event: options.event };
+    let binaryData: ArrayBuffer | null = null;
     if ("data" in options) {
       if (options.data === undefined) {
         throw createApiError("INVALID_ARGUMENT", "data must not be undefined", null);
       }
-      params["data"] = options.data;
+      if (options.data instanceof ArrayBuffer) {
+        binaryData = options.data;
+        params["data_type"] = "binary";
+      } else {
+        params["data"] = options.data;
+      }
     }
     if ("targets" in options) {
       if (options.targets === undefined) {
@@ -140,7 +152,11 @@ export function createEventsApi(transport: WsTransport): EventsApi {
       }
       params["targets"] = options.targets;
     }
-    await transport.request("events.emit", params);
+    if (binaryData !== null) {
+      await transport.requestBinary("events.emit", params, binaryData);
+    } else {
+      await transport.request("events.emit", params);
+    }
     return { ok: true };
   }
 
@@ -160,7 +176,10 @@ export function createEventsApi(transport: WsTransport): EventsApi {
   }
 
   // 按事件名筛选本地订阅并逐个调用处理器；单个处理器异常不影响其他处理器。
-  function dispatchPush(frame: PushFrame): void {
+  function dispatchPush(frame: PushFrame, payload?: ArrayBuffer | null): void {
+    const data: JsonValue | ArrayBuffer = frame.binary
+      ? (payload ?? new ArrayBuffer(0))
+      : frame.data;
     for (const record of subscriptions.values()) {
       if (record.events.indexOf(frame.event) === -1) {
         continue;
@@ -168,7 +187,7 @@ export function createEventsApi(transport: WsTransport): EventsApi {
       const context: EventHandlerContext = {
         event: frame.event,
         sender: frame.sender,
-        data: frame.data,
+        data,
       };
       try {
         const result = record.handler(context);

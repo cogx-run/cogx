@@ -16,7 +16,11 @@ export type PushFrame = {
    */
   sender: PluginId | null;
   /**
-   * 事件携带的数据。
+   * 事件携带的 JSON 数据；二进制事件时为空值。
    */
   data: JsonValue;
+  /**
+   * 是否为二进制载荷事件；为 true 时数据在帧原始载荷中。
+   */
+  binary: boolean;
 };

@@ -69,7 +69,7 @@ pub fn parse_index_meta(plugin_name: &PluginName, html: &[u8]) -> PluginMeta {
     let navbar = meta_object
         .and_then(|object| object.get("navbar"))
         .and_then(|value| value.as_bool())
-        .unwrap_or(true);
+        .unwrap_or(false);
     let solo = parse_solo(meta_object.and_then(|object| object.get("solo")));
     let weblet = parse_weblet(meta_object.and_then(|object| object.get("weblet")));
     let permissions = parse_permissions(meta_object.and_then(|object| object.get("permissions")));

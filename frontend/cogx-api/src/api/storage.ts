@@ -9,8 +9,8 @@ import type {
   FileReadTextOptions,
   FileWriteOptions,
 } from "@src/api/files";
-import { createFileApi, serializeFileContent } from "@src/api/files";
-import type { WsTransport } from "@src/transport/ws";
+import { createFileApi } from "@src/api/files";
+import type { PluginTransport } from "@src/transport/types";
 
 export type StorageEntry = FileEntry;
 export type StorageReadTextOptions = FileReadTextOptions;
@@ -19,21 +19,19 @@ export type StorageWriteOptions = FileWriteOptions;
 export type StorageListOptions = FileListOptions;
 export type StorageDeleteOptions = FileDeleteOptions;
 
+/// 存储用量返回值：已用字节与当前配额字节。
 export interface StorageUsage {
   used: number;
   quota: number;
 }
 
+/// 插件存储 API：在通用文件 API 之上增加免授权配额查询。
 export interface StorageApi extends FileApi {
   usage(): Promise<StorageUsage>;
 }
 
-// 保留原有导出名，内部委托给公共序列化函数。
-export function serializeStorageContent(content: unknown): string | null {
-  return serializeFileContent(content);
-}
-
-export function createStorageApi(transport: WsTransport): StorageApi {
+// 创建插件存储 API：复用通用文件读写，并补充用量查询。
+export function createStorageApi(transport: PluginTransport): StorageApi {
   const base = createFileApi(transport, "storage");
 
   async function usage(): Promise<StorageUsage> {

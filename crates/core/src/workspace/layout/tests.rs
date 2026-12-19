@@ -36,7 +36,7 @@ fn ensure_layout_reports_created_and_existing() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：新建布局补齐 9 个子目录、三个默认登记文件与推荐 .gitignore。
+// 覆盖：新建布局补齐 8 个子目录、三个默认登记文件与推荐 .gitignore。
 #[test]
 fn ensure_layout_creates_default_dirs_files_and_gitignore() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout-create")?;

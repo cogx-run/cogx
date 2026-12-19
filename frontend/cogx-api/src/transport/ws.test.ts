@@ -11,8 +11,9 @@ import {
   FRAME_KIND_RESPONSE,
   decodeBinaryFrame,
   encodeBinaryFrame,
-} from "@src/transport/binary-frame";
-import { computeReconnectDelay, createWsTransport } from "@src/transport/ws";
+} from "@shared/protocol/frame";
+import { computeReconnectDelay } from "@shared/protocol/reconnect";
+import { createWsTransport } from "@src/transport/ws";
 
 type Listener = (event: { data?: unknown }) => void;
 
@@ -302,7 +303,7 @@ describe("createWsTransport", () => {
     }
     expect(pushes).toEqual([
       { event: "ping", sender: "local.beta", data: { n: 1 } },
-    ] as PushFrame[]);
+    ] as unknown as PushFrame[]);
     expect(logged.length).toBe(4);
     transport.dispose();
   });

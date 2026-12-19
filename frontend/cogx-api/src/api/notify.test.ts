@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { createNotifyApi } from "@src/api/notify";
-import type { WsTransport } from "@src/transport/ws";
+import type { PluginTransport } from "@src/transport/types";
 
 interface RecordedCall {
   method: string;
@@ -17,9 +17,9 @@ function createFakeTransport(
     method: string,
     params: JsonValue,
   ) => { result: JsonValue; payload: ArrayBuffer | null },
-): { transport: WsTransport; calls: RecordedCall[] } {
+): { transport: PluginTransport; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
-  const transport: WsTransport = {
+  const transport: PluginTransport = {
     start() {},
     dispose() {},
     async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
