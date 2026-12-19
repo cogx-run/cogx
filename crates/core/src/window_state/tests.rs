@@ -7,6 +7,7 @@ use super::SoloSizeConstraints;
 use super::load_solo_state;
 use super::save_solo_state;
 use super::solo_state_path;
+use crate::contract::MainWindowState;
 use crate::contract::PluginId;
 use crate::contract::SoloMeta;
 use crate::contract::SoloWindowState;
@@ -214,6 +215,62 @@ fn sanitizes_opacity_and_background_color_values() {
     state.sanitize();
     assert_eq!(state.opacity, 1.0);
     assert_eq!(state.background_color, None);
+}
+
+// 覆盖：主窗状态越界时收回主显示器并夹紧到允许尺寸；合法状态保持不变。
+#[test]
+fn main_window_state_fits_to_monitors() {
+    let primary = MonitorRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1920.0,
+        height: 1080.0,
+    };
+    let secondary = MonitorRect {
+        x: 1920.0,
+        y: 0.0,
+        width: 1280.0,
+        height: 720.0,
+    };
+    let monitors = [primary, secondary];
+
+    let mut state = MainWindowState {
+        x: 5000.0,
+        y: 5000.0,
+        w: 6000.0,
+        h: 100.0,
+        maximized: false,
+    };
+    assert!(state.fit_to_monitors(&monitors));
+    assert_eq!(state.w, 1920.0);
+    assert_eq!(state.h, 480.0);
+    assert_eq!(state.x, 0.0);
+    assert_eq!(state.y, 600.0);
+
+    let mut inside = MainWindowState {
+        x: 100.0,
+        y: 100.0,
+        w: 800.0,
+        h: 600.0,
+        maximized: true,
+    };
+    assert!(!inside.fit_to_monitors(&monitors));
+    assert_eq!(inside.x, 100.0);
+    assert_eq!(inside.w, 800.0);
+    assert!(inside.maximized);
+
+    let mut secondary_window = MainWindowState {
+        x: 2800.0,
+        y: 100.0,
+        w: 800.0,
+        h: 500.0,
+        maximized: false,
+    };
+    assert!(secondary_window.fit_to_monitors(&monitors));
+    assert_eq!(secondary_window.x, 2400.0);
+    assert_eq!(secondary_window.y, 100.0);
+    assert_eq!(secondary_window.w, 800.0);
+    assert_eq!(secondary_window.h, 500.0);
 }
 
 // 覆盖：加载与保存时都执行外观清洗，越界透明度与非法颜色被规整。

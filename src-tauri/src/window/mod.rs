@@ -4,6 +4,7 @@
 
 mod dialog;
 mod dock;
+mod geometry;
 mod host;
 mod presets;
 mod solo;

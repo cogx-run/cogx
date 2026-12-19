@@ -95,10 +95,12 @@ pub use storage::{
 pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use window_state::{
-    MonitorRect, SoloSizeConstraints, load_solo_state, save_solo_state, solo_state_path,
+    MAIN_WINDOW_MAX_SIZE, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, MonitorRect,
+    SoloSizeConstraints, load_solo_state, save_solo_state, solo_state_path,
 };
 pub use workspace::{
     WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry, ensure_workspace_layout,
+    read_workspace_meta, update_main_window_state, write_workspace_meta,
 };
 pub use workspace_files::WorkspaceFiles;
 

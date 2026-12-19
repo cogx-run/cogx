@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::contract::MainWindowState;
 use crate::contract::PluginId;
 use crate::contract::PluginState;
 use crate::contract::SoloMeta;
@@ -19,6 +20,12 @@ use crate::workspace::COGX_DIR_NAME;
 pub const SOLO_MIN_SIZE: f64 = 160.0;
 /// Solo 窗口全局最大边长（逻辑像素）。
 pub const SOLO_MAX_SIZE: f64 = 4096.0;
+/// 工作区主窗最小宽度（逻辑像素）。
+pub const MAIN_WINDOW_MIN_WIDTH: f64 = 640.0;
+/// 工作区主窗最小高度（逻辑像素）。
+pub const MAIN_WINDOW_MIN_HEIGHT: f64 = 480.0;
+/// 工作区主窗最大边长（逻辑像素）。
+pub const MAIN_WINDOW_MAX_SIZE: f64 = 4096.0;
 
 /// 显示器可用区域（逻辑像素），用于把越界窗口收回屏内。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -99,47 +106,19 @@ impl SoloWindowState {
         monitors: &[MonitorRect],
     ) -> bool {
         let original = self.clone();
-        self.width = clamp_size(self.width, constraints.min_width, constraints.max_width);
-        self.height = clamp_size(self.height, constraints.min_height, constraints.max_height);
-        if !self.x.is_finite() {
-            self.x = 0.0;
-        }
-        if !self.y.is_finite() {
-            self.y = 0.0;
-        }
-        if monitors.is_empty() {
-            return *self != original;
-        }
-        let mut chosen_index: usize = 0;
-        let mut best_area: f64 = -1.0;
-        for (index, monitor) in monitors.iter().enumerate() {
-            let overlap_width =
-                (self.x + self.width).min(monitor.x + monitor.width) - self.x.max(monitor.x);
-            let overlap_height =
-                (self.y + self.height).min(monitor.y + monitor.height) - self.y.max(monitor.y);
-            let area = if overlap_width > 0.0 && overlap_height > 0.0 {
-                overlap_width * overlap_height
-            } else {
-                0.0
-            };
-            if area > best_area {
-                chosen_index = index;
-                best_area = area;
-            }
-        }
-        // 没有任何交集时回落到主显示器（第一个）收回。
-        let monitor = if best_area > 0.0 {
-            monitors[chosen_index]
-        } else {
-            monitors[0]
-        };
-        // 窗口比显示器大时收缩到显示器尺寸，保证后续坐标夹紧区间合法。
-        self.width = self.width.min(monitor.width);
-        self.height = self.height.min(monitor.height);
-        let max_x = monitor.x + (monitor.width - self.width).max(0.0);
-        let max_y = monitor.y + (monitor.height - self.height).max(0.0);
-        self.x = self.x.clamp(monitor.x, max_x);
-        self.y = self.y.clamp(monitor.y, max_y);
+        fit_rect_to_monitors(
+            &mut self.x,
+            &mut self.y,
+            &mut self.width,
+            &mut self.height,
+            FitLimits {
+                min_width: constraints.min_width,
+                min_height: constraints.min_height,
+                max_width: constraints.max_width,
+                max_height: constraints.max_height,
+            },
+            monitors,
+        );
         *self != original
     }
 
@@ -155,6 +134,87 @@ impl SoloWindowState {
             .map(|value| value.trim().to_ascii_uppercase())
             .filter(|value| is_hex_color(value));
     }
+}
+
+impl MainWindowState {
+    /// 规整主窗尺寸并收回屏幕内：选交集面积最大的显示器，放不下时先收缩再夹紧坐标。
+    ///
+    /// 返回 `true` 表示状态发生了调整（调用方可写回磁盘）。
+    pub fn fit_to_monitors(&mut self, monitors: &[MonitorRect]) -> bool {
+        let original = *self;
+        fit_rect_to_monitors(
+            &mut self.x,
+            &mut self.y,
+            &mut self.w,
+            &mut self.h,
+            FitLimits {
+                min_width: MAIN_WINDOW_MIN_WIDTH,
+                min_height: MAIN_WINDOW_MIN_HEIGHT,
+                max_width: MAIN_WINDOW_MAX_SIZE,
+                max_height: MAIN_WINDOW_MAX_SIZE,
+            },
+            monitors,
+        );
+        *self != original
+    }
+}
+
+// 矩形允许的尺寸上下限（逻辑像素）。
+struct FitLimits {
+    min_width: f64,
+    min_height: f64,
+    max_width: f64,
+    max_height: f64,
+}
+
+// 把矩形夹到允许尺寸并收回有交集的显示器；无显示器时只规整尺寸与坐标非法值。
+fn fit_rect_to_monitors(
+    x: &mut f64,
+    y: &mut f64,
+    width: &mut f64,
+    height: &mut f64,
+    limits: FitLimits,
+    monitors: &[MonitorRect],
+) {
+    *width = clamp_size(*width, limits.min_width, limits.max_width);
+    *height = clamp_size(*height, limits.min_height, limits.max_height);
+    if !x.is_finite() {
+        *x = 0.0;
+    }
+    if !y.is_finite() {
+        *y = 0.0;
+    }
+    if monitors.is_empty() {
+        return;
+    }
+    let mut chosen_index: usize = 0;
+    let mut best_area: f64 = -1.0;
+    for (index, monitor) in monitors.iter().enumerate() {
+        let overlap_width = (*x + *width).min(monitor.x + monitor.width) - (*x).max(monitor.x);
+        let overlap_height = (*y + *height).min(monitor.y + monitor.height) - (*y).max(monitor.y);
+        let area = if overlap_width > 0.0 && overlap_height > 0.0 {
+            overlap_width * overlap_height
+        } else {
+            0.0
+        };
+        if area > best_area {
+            chosen_index = index;
+            best_area = area;
+        }
+    }
+    // 没有任何交集时回落到主显示器（第一个）收回。
+    let monitor = if best_area > 0.0 {
+        monitors[chosen_index]
+    } else {
+        monitors[0]
+    };
+    // 窗口比显示器大时收缩到显示器尺寸，保证后续坐标夹紧区间合法。
+    *width = (*width).min(monitor.width);
+    *height = (*height).min(monitor.height);
+    let max_x = monitor.x + (monitor.width - *width).max(0.0);
+    let max_y = monitor.y + (monitor.height - *height).max(0.0);
+    *x = (*x).clamp(monitor.x, max_x);
+    *y = (*y).clamp(monitor.y, max_y);
 }
 
 // 把任意数值尺寸夹到 [min, max]，非有限值回落到 min。

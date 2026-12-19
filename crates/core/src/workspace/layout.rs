@@ -4,6 +4,7 @@ use std::path::Component;
 use std::path::Path;
 
 use crate::contract::DockConfig;
+use crate::contract::MainWindowState;
 use crate::contract::WorkspaceMeta;
 use crate::contract::WorkspacePreferences;
 use crate::error::CogxError;
@@ -168,6 +169,39 @@ pub fn ensure_workspace_layout(
         return Ok(WorkspaceLayoutOutcome::Existing);
     }
     Ok(WorkspaceLayoutOutcome::Created)
+}
+
+/// 读取工作区元数据；文件缺失或损坏时返回默认值。
+pub fn read_workspace_meta(workspace_root: &Path) -> WorkspaceMeta {
+    let path = workspace_root.join(COGX_DIR_NAME).join(WORKSPACE_META_FILE);
+    let Ok(raw) = fs::read(path) else {
+        return WorkspaceMeta::default();
+    };
+    serde_json::from_slice::<WorkspaceMeta>(&raw).unwrap_or_default()
+}
+
+/// 原子写回工作区元数据，保留调用方给出的全部字段。
+pub fn write_workspace_meta(workspace_root: &Path, meta: &WorkspaceMeta) -> anyhow::Result<()> {
+    let dir = workspace_root.join(COGX_DIR_NAME);
+    fs::create_dir_all(&dir).map_err(|error| {
+        CogxError::internal(format!(
+            "failed to create workspace metadata directory {}: {error}",
+            dir.display()
+        ))
+    })?;
+    let payload = json_pretty_bytes(meta)?;
+    write_atomic(&dir.join(WORKSPACE_META_FILE), &payload)?;
+    Ok(())
+}
+
+/// 更新主窗位置尺寸记录；读取现有元数据并保留主题色、偏好与创建时间。
+pub fn update_main_window_state(
+    workspace_root: &Path,
+    state: MainWindowState,
+) -> anyhow::Result<()> {
+    let mut meta = read_workspace_meta(workspace_root);
+    meta.main_window = Some(state);
+    write_workspace_meta(workspace_root, &meta)
 }
 
 #[cfg(test)]

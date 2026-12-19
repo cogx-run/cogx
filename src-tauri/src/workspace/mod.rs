@@ -7,5 +7,6 @@ mod presets;
 mod restart;
 mod runtime;
 mod view;
+mod window_state;
 
 pub use runtime::WorkspaceRuntime;

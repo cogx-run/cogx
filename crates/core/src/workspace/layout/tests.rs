@@ -5,7 +5,11 @@ use super::WORKSPACE_SUBDIRS;
 use super::WorkspaceLayoutOutcome;
 use super::ensure_workspace_layout;
 use super::has_hidden_component;
+use super::read_workspace_meta;
+use super::update_main_window_state;
+use super::write_workspace_meta;
 use crate::contract::ErrorCode;
+use crate::contract::MainWindowState;
 use crate::contract::WorkspaceMeta;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
@@ -159,4 +163,48 @@ fn detects_hidden_path_components() {
     assert!(has_hidden_component(Path::new("/tmp/.hidden")));
     assert!(!has_hidden_component(Path::new("/Users/mo/work")));
     assert!(!has_hidden_component(Path::new("/")));
+}
+
+// 覆盖：主窗状态写入后读回，并保留主题色、创建时间与偏好字段。
+#[test]
+fn updates_main_window_state_preserving_other_meta_fields() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-meta-window")?;
+    ensure_workspace_layout(&root, 100)?;
+    let mut meta = read_workspace_meta(&root);
+    meta.theme_color = Some("#4f8cff".to_string());
+    meta.preferences.clear_auth_on_update = false;
+    write_workspace_meta(&root, &meta)?;
+    let state = MainWindowState {
+        x: 120.0,
+        y: 80.0,
+        w: 1280.0,
+        h: 800.0,
+        maximized: true,
+    };
+    update_main_window_state(&root, state)?;
+    let loaded = read_workspace_meta(&root);
+    assert_eq!(loaded.main_window, Some(state));
+    assert_eq!(loaded.theme_color.as_deref(), Some("#4f8cff"));
+    assert_eq!(loaded.created_at, 100);
+    assert!(!loaded.preferences.clear_auth_on_update);
+    let raw = fs::read_to_string(root.join(".cogx").join("workspace.json"))?;
+    let parsed: WorkspaceMeta = serde_json::from_str(&raw)?;
+    assert_eq!(parsed.main_window.as_ref().map(|item| item.w), Some(1280.0));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：workspace.json 缺失或损坏时返回默认元数据，不阻断主窗打开。
+#[test]
+fn reads_missing_or_corrupted_workspace_meta_as_default() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-meta-corrupt")?;
+    let missing = read_workspace_meta(&root);
+    assert!(missing.main_window.is_none());
+    assert_eq!(missing.created_at, 0);
+    fs::create_dir_all(root.join(".cogx"))?;
+    fs::write(root.join(".cogx").join("workspace.json"), "{bad")?;
+    let corrupted = read_workspace_meta(&root);
+    assert!(corrupted.main_window.is_none());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
 }

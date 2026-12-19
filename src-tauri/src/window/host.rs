@@ -1,10 +1,14 @@
 //! 宿主窗口：控制中心与工作区主窗的创建、聚焦、关闭与销毁收尾。
 
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
 
+use cogx_core::MonitorRect;
 use cogx_core::address::control_url;
 use cogx_core::address::workspace_label;
 use cogx_core::address::workspace_url;
+use cogx_core::contract::MainWindowState;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::WindowKind;
 use tauri::AppHandle;
@@ -16,6 +20,12 @@ use tauri::WindowEvent;
 
 use super::CONTROL_WINDOW_LABEL;
 use super::WindowContext;
+use super::geometry::logical_monitor_rect;
+use super::geometry::physical_to_logical;
+use super::geometry::restore_main_window_state;
+
+/// 工作区主窗移动/缩放后的落盘防抖间隔。
+const WINDOW_STATE_SAVE_DEBOUNCE_MS: u64 = 300;
 
 // 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
 pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
@@ -40,6 +50,7 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         "CogX 控制中心",
         1000.0,
         700.0,
+        None,
     ) {
         Ok(value) => value,
         Err(error) => {
@@ -90,6 +101,12 @@ pub fn ensure_workspace_window(
         return Ok(());
     }
     let title = format!("CogX · {name} ({})", workspace_id.as_str());
+    let monitors = available_monitor_rects(app);
+    let restored = app
+        .try_state::<WindowContext>()
+        .and_then(|context| context.server.workspace_main_window_state(workspace_id))
+        .and_then(|state| restore_main_window_state(&state, &monitors));
+    let placement_for_track = restored;
     let window = match build_host_window(
         app,
         &label,
@@ -97,6 +114,7 @@ pub fn ensure_workspace_window(
         &title,
         1120.0,
         760.0,
+        restored,
     ) {
         Ok(value) => value,
         Err(error) => {
@@ -107,26 +125,200 @@ pub fn ensure_workspace_window(
             return Err(error);
         }
     };
-    attach_workspace_window_events(app, &window, workspace_id, &label);
+    attach_workspace_window_events(app, &window, workspace_id, &label, placement_for_track);
     Ok(())
 }
 
-// 工作区主窗销毁事件：绑定窗口令牌吊销、Dock 实例终止与空闲自动卸载。
+// 读取当前所有显示器的逻辑可用区域，供主窗恢复前校验越界。
+fn available_monitor_rects(app: &AppHandle) -> Vec<MonitorRect> {
+    let mut rects: Vec<MonitorRect> = Vec::new();
+    let Ok(monitors) = app.available_monitors() else {
+        return rects;
+    };
+    for monitor in monitors {
+        let position = monitor.position();
+        let size = monitor.size();
+        if let Some(rect) = logical_monitor_rect(
+            (position.x, position.y),
+            (size.width, size.height),
+            monitor.scale_factor(),
+        ) {
+            rects.push(rect);
+        }
+    }
+    rects
+}
+
+// 主窗几何跟踪状态：保存最近一次普通形态几何与最大化标记，并用代际编号做防抖。
+#[derive(Default)]
+struct WindowPlacementTrack {
+    normal: Option<(f64, f64, f64, f64)>,
+    maximized: bool,
+    generation: u64,
+}
+
+// 工作区主窗事件：移动/缩放防抖保存；关闭与销毁时立即落盘，销毁时再做令牌与实例收尾。
 fn attach_workspace_window_events(
     app: &AppHandle,
     window: &WebviewWindow,
     workspace_id: &WorkspaceId,
     label: &str,
+    restored: Option<MainWindowState>,
 ) {
+    let initial_normal = match restored.as_ref() {
+        Some(state) => Some((state.x, state.y, state.w, state.h)),
+        None => read_window_rect(window),
+    };
+    let initial_maximized = restored
+        .as_ref()
+        .map(|state| state.maximized)
+        .unwrap_or_else(|| window.is_maximized().unwrap_or(false));
+    let track = Arc::new(Mutex::new(WindowPlacementTrack {
+        normal: initial_normal,
+        maximized: initial_maximized,
+        generation: 0,
+    }));
     let app_handle = app.clone();
     let workspace_owned = workspace_id.clone();
     let label_owned = label.to_string();
-    window.on_window_event(move |event| {
-        if !matches!(event, WindowEvent::Destroyed) {
+    let window_owned = window.clone();
+    window.on_window_event(move |event| match event {
+        WindowEvent::Moved(_)
+        | WindowEvent::Resized(_)
+        | WindowEvent::ScaleFactorChanged { .. } => {
+            schedule_workspace_window_save(&app_handle, &workspace_owned, &window_owned, &track);
+        }
+        WindowEvent::CloseRequested { .. } => {
+            flush_workspace_window_save(&app_handle, &workspace_owned, &label_owned, &track);
+        }
+        WindowEvent::Destroyed => {
+            flush_workspace_window_save(&app_handle, &workspace_owned, &label_owned, &track);
+            handle_workspace_window_destroyed(&app_handle, &workspace_owned, &label_owned);
+        }
+        _ => {}
+    });
+}
+
+// 读取窗口当前逻辑几何；查看失败时返回 None。
+fn read_window_rect(window: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
+    let position = window.outer_position().ok()?;
+    let size = window.inner_size().ok()?;
+    let scale_factor = window.scale_factor().ok()?;
+    physical_to_logical(
+        (position.x, position.y),
+        (size.width, size.height),
+        scale_factor,
+    )
+}
+
+// 更新普通几何与最大化状态，并安排 300ms 防抖保存；新事件到来时旧任务自动失效。
+fn schedule_workspace_window_save(
+    app: &AppHandle,
+    workspace_id: &WorkspaceId,
+    window: &WebviewWindow,
+    track: &Arc<Mutex<WindowPlacementTrack>>,
+) {
+    let state = {
+        let mut guard = match track.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let maximized = window.is_maximized().unwrap_or(false);
+        if !maximized && let Some(rect) = read_window_rect(window) {
+            guard.normal = Some(rect);
+        }
+        guard.maximized = maximized;
+        let Some(normal) = guard.normal else {
+            return;
+        };
+        guard.generation = guard.generation.wrapping_add(1);
+        (
+            MainWindowState {
+                x: normal.0,
+                y: normal.1,
+                w: normal.2,
+                h: normal.3,
+                maximized: guard.maximized,
+            },
+            guard.generation,
+        )
+    };
+    let app_handle = app.clone();
+    let workspace_owned = workspace_id.clone();
+    let track_owned = Arc::clone(track);
+    let (state, generation) = state;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(WINDOW_STATE_SAVE_DEBOUNCE_MS)).await;
+        let still_current = {
+            let guard = match track_owned.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            guard.generation == generation
+        };
+        if !still_current {
             return;
         }
-        handle_workspace_window_destroyed(&app_handle, &workspace_owned, &label_owned);
+        save_workspace_window_state(&app_handle, &workspace_owned, state);
     });
+}
+
+// 立即保存最后状态并让未执行的防抖任务失效；关闭或销毁窗口时调用。
+fn flush_workspace_window_save(
+    app: &AppHandle,
+    workspace_id: &WorkspaceId,
+    label: &str,
+    track: &Arc<Mutex<WindowPlacementTrack>>,
+) {
+    let state = {
+        let mut guard = match track.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.generation = guard.generation.wrapping_add(1);
+        if let Some(window) = app.get_webview_window(label) {
+            let maximized = window.is_maximized().unwrap_or(guard.maximized);
+            if !maximized && let Some(rect) = read_window_rect(&window) {
+                guard.normal = Some(rect);
+            }
+            guard.maximized = maximized;
+        }
+        let Some(normal) = guard.normal else {
+            return;
+        };
+        MainWindowState {
+            x: normal.0,
+            y: normal.1,
+            w: normal.2,
+            h: normal.3,
+            maximized: guard.maximized,
+        }
+    };
+    save_workspace_window_state(app, workspace_id, state);
+}
+
+// 写入 workspace.json 的 main_window；失败只记系统日志，不阻断窗口关闭。
+fn save_workspace_window_state(
+    app: &AppHandle,
+    workspace_id: &WorkspaceId,
+    state: MainWindowState,
+) {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return;
+    };
+    if let Err(error) = context
+        .server
+        .save_workspace_main_window_state(workspace_id, state)
+    {
+        context.server.logger.log_system(
+            "warn",
+            Some(workspace_id),
+            None,
+            "workspace.window",
+            "SAVE_FAILED",
+            Some(error.to_string().as_str()),
+        );
+    }
 }
 
 // 工作区主窗关闭后的收尾：吊销令牌、终止该窗口承载的 Dock 实例；无剩余窗口与实例时自动卸载工作区。
@@ -152,7 +344,7 @@ pub fn close_workspace_window(app: &AppHandle, workspace_id: &WorkspaceId) {
     }
 }
 
-// 统一宿主窗口配置：外链到本地服务，尺寸与标题由调用方指定。
+// 统一宿主窗口配置：外链到本地服务；有恢复状态时按逻辑坐标还原尺寸位置并最大化。
 fn build_host_window(
     app: &AppHandle,
     label: &str,
@@ -160,17 +352,32 @@ fn build_host_window(
     title: &str,
     width: f64,
     height: f64,
+    placement: Option<MainWindowState>,
 ) -> anyhow::Result<WebviewWindow> {
     let parsed = url
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid window url {url}: {error}"))?;
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
         .title(title)
-        .inner_size(width, height)
         .browser_accelerator_keys(false)
         // 关闭 Tauri 系统拖放接管，页面内原生 HTML5 拖放（导入 zip/文件夹）才能在所有平台生效。
-        .disable_drag_drop_handler()
-        .build()?;
+        .disable_drag_drop_handler();
+    match &placement {
+        Some(state) => {
+            builder = builder
+                .inner_size(state.w, state.h)
+                .position(state.x, state.y);
+        }
+        None => {
+            builder = builder.inner_size(width, height);
+        }
+    }
+    let window = builder.build()?;
+    if let Some(state) = placement
+        && state.maximized
+    {
+        let _ = window.maximize();
+    }
     let _ = window.set_focus();
     Ok(window)
 }
