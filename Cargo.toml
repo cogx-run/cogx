@@ -1,11 +1,11 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = ["crates/core", "src-tauri"]
 
 [workspace.package]
 authors = ["mo7cc <mo7cc@outlook.com>"]
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.100.1"
 version = "0.1.0"
 
 # 多个 Rust crate 共用的依赖在此统一管理版本和共享 feature。
@@ -30,10 +30,9 @@ percent-encoding = "2.3.2"
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 futures-util = "0.3.34"
-tokio-tungstenite = "0.29.0"
 # cogx.fetch 出网代发：只用 rustls 与流式读取，避免依赖系统 OpenSSL。
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "http2"] }
-
+tokio-tungstenite = "0.29.0"
 # 内部 crate 也在此集中声明路径，避免成员清单各自维护。
 core = { path = "crates/core" }
 
@@ -42,7 +41,7 @@ tauri-build = { version = "2.8.1", features = [] }
 tauri = { version = "2.13.1", features = ["tray-icon", "macos-private-api", "image-png"] }
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-dialog = "2"
+tauri-plugin-dialog = "2.9.0"
 
 # 骨架阶段依赖均为蓝图规划，暂未在源码中引用的依赖统一抑制 unused_dependencies。
 # 后续阶段填充实现代码后，这些警告会自然消失。

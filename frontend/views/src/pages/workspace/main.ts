@@ -1,4 +1,4 @@
-// 工作区主窗入口：左侧 Dock 栏 + 单 iframe 插件视口 + 空首页（白天主题）。
+// 工作区主窗入口：左侧 Dock 栏 + 多 iframe 保活插件视口 + 空首页（白天主题）。
 // 蓝图位置：frontend/views/workspace.html → /src/pages/workspace/main.ts
 
 import "../../style/globals.css";
@@ -7,6 +7,7 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
+import { DockKeepalive } from "@src/pages/workspace/keepalive";
 import { installDevtoolsButton } from "@src/ui/devtools";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 
@@ -15,8 +16,9 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   const { api, transport } = client;
   let plugins: PluginView[] = [];
   let currentPluginId: string | null = null;
-  let frame: HTMLIFrameElement | null = null;
   let notice: string | null = null;
+  const frames = new Map<string, HTMLIFrameElement>();
+  const keepalive = new DockKeepalive();
 
   root.className = "flex h-screen w-screen overflow-hidden bg-slate-50 text-sm text-slate-900";
   clearElement(root);
