@@ -4,11 +4,13 @@
 
 - rustc >= 1.100
 - Tauri >= v2.13
-- bun >= 1.4
-- Vue >= 3.5 (现有骨架保留，无 Router/Pinia)
+- bun >= 1.5
+- Vue >= 3.5
 - TypeScript >= 6.0
 - Tailwind CSS >= 4.3
-- 当前阶段 UI 用原生 TS + HTML + Tailwind 裸排，不引入 shadcn-vue
+- shadcn-vue >= 2.9 (当前阶段不引入)
+
+详细依赖版本详见 `package.json` 和 `Cargo.toml`。
 
 ## 核心哲学
 
