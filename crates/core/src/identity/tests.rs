@@ -147,6 +147,25 @@ fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()
     Ok(())
 }
 
+// 覆盖：WindowKind 文本标识覆盖全部窗口类型，宿主窗口判定排除插件承载窗口。
+#[test]
+fn window_kind_labels_and_host_classification() {
+    assert_eq!(WindowKind::Control.as_str(), "control");
+    assert_eq!(WindowKind::Workspace.as_str(), "workspace");
+    assert_eq!(WindowKind::Presets.as_str(), "presets");
+    assert_eq!(WindowKind::Solo.as_str(), "solo");
+    assert_eq!(WindowKind::DockPlugin.as_str(), "dock-plugin");
+    assert_eq!(WindowKind::DialogNotify.as_str(), "dialog-notify");
+    assert_eq!(WindowKind::DialogConfirm.as_str(), "dialog-confirm");
+    assert!(WindowKind::Control.is_host_window());
+    assert!(WindowKind::Workspace.is_host_window());
+    assert!(WindowKind::Presets.is_host_window());
+    assert!(WindowKind::DialogNotify.is_host_window());
+    assert!(WindowKind::DialogConfirm.is_host_window());
+    assert!(!WindowKind::Solo.is_host_window());
+    assert!(!WindowKind::DockPlugin.is_host_window());
+}
+
 // 覆盖：通知/确认浮窗身份归属控制中心作用域并携带 subject，工作区窗口身份带 workspace_id。
 #[test]
 fn token_identity_carries_window_location_and_subject() -> anyhow::Result<()> {

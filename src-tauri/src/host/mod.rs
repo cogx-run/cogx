@@ -1,6 +1,7 @@
-//! 宿主 API 分发：宿主令牌直达的方法表，按资源分组。
+//! 宿主 API 分发：按窗口作用域校验后进入方法表，按资源分组。
 //!
-//! 宿主方法不做授权判定，错误只带 `code` 与 `message`，不带 `action_url`。
+//! 作用域规则在核心层 `cogx_core::HostScope` 维护，这里只做方法分发与错误收口；
+//! 宿主错误只带 `code` 与 `message`，不带 `action_url`。
 
 use std::sync::Arc;
 
@@ -19,7 +20,6 @@ mod notify;
 mod params;
 mod permission;
 mod plugin;
-pub(crate) mod scope;
 mod settings;
 mod source;
 mod trash;
@@ -35,7 +35,7 @@ pub(crate) async fn dispatch_host(
     method: &str,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let scope = match crate::host::scope::HostScope::from_identity(identity) {
+    let scope = match cogx_core::HostScope::from_identity(identity) {
         Some(value) => value,
         None => {
             return Err(CogxError::new(
@@ -47,7 +47,7 @@ pub(crate) async fn dispatch_host(
     };
     scope.check_method(identity, method, &params)?;
     let workspace_filter = match &scope {
-        crate::host::scope::HostScope::Workspace(workspace_id) => Some(workspace_id),
+        cogx_core::HostScope::Workspace(workspace_id) => Some(workspace_id),
         _ => None,
     };
     match method {

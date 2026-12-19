@@ -1,0 +1,431 @@
+// 本模块单元测试：覆盖 ServerState 的连接编号、实例登记/结束、宿主窗口令牌与连接清理。
+
+use super::ConnectionHandle;
+use super::HeartbeatTracker;
+use super::JsonlLogger;
+use super::PluginAsset;
+use super::ServerState;
+use cogx_core::GlobalSettingsStore;
+use cogx_core::MountSourceRegistry;
+use cogx_core::RateLimiter;
+use cogx_core::Token;
+use cogx_core::TokenTable;
+use cogx_core::WorkspaceRegistry;
+use cogx_core::bus::EventBus;
+use cogx_core::contract::PageConnectionId;
+use cogx_core::contract::PluginMode;
+use cogx_core::contract::PluginName;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::WorkspaceRecord;
+use cogx_core::identity::InstanceTable;
+use cogx_core::identity::TokenIdentity;
+use cogx_core::identity::WindowKind;
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::RwLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU64;
+
+// 组装最小 ServerState，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。
+fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
+    let mut token_table = TokenTable::new();
+    let control_token = token_table.issue(TokenIdentity::control("control".to_string()))?;
+    let mut host_windows = HashMap::new();
+    host_windows.insert("control".to_string(), control_token);
+    let registry_path = log_root.join("workspaces.json");
+    let settings_path = registry_path_parent(&log_root);
+    let cache_root = log_root.join("cache");
+    let mount_sources = Arc::new(MountSourceRegistry::load(log_root.join("sources")));
+    Ok(ServerState {
+        port: 51234,
+        host_windows: Mutex::new(host_windows),
+        tokens: Mutex::new(token_table),
+        instances: Mutex::new(InstanceTable::new()),
+        connections: Mutex::new(HashMap::new()),
+        bus: Mutex::new(EventBus::new()),
+        liveness: Mutex::new(HeartbeatTracker::new()),
+        fault_sender: Mutex::new(None),
+        plugin_assets: RwLock::new(HashMap::new()),
+        workspace_registry: Mutex::new(WorkspaceRegistry::load(registry_path)),
+        workspaces: RwLock::new(HashMap::new()),
+        host_connections: Mutex::new(HashMap::new()),
+        window_requests: Mutex::new(None),
+        ready_timeout_secs: 0,
+        host_root: PathBuf::new(),
+        inject_script: String::new(),
+        import_root: PathBuf::new(),
+        upload_meta_lock: Mutex::new(()),
+        logger: JsonlLogger::new(log_root),
+        next_connection_id: AtomicU64::new(0),
+        timers: None,
+        settings: GlobalSettingsStore::load(settings_path),
+        cache_root,
+        startup_show_control: AtomicBool::new(true),
+        data_cache: RwLock::new(HashMap::new()),
+        rate_limiter: Mutex::new(RateLimiter::new()),
+        notifications: Mutex::new(HashMap::new()),
+        pending_confirms: Mutex::new(HashMap::new()),
+        next_notification_id: AtomicU64::new(0),
+        mount_sources,
+        app_handle: None,
+    })
+}
+
+// 测试环境用日志根目录拼出设置文件路径，避免写到真实用户目录。
+fn registry_path_parent(log_root: &std::path::Path) -> PathBuf {
+    log_root.join("settings.json")
+}
+
+// 覆盖：页面连接编号从 1 开始单调递增。
+#[test]
+fn connection_ids_start_at_one_and_increase() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-ids")?;
+    let state = create_state(root.clone())?;
+    assert_eq!(state.next_connection_id(), PageConnectionId(1));
+    assert_eq!(state.next_connection_id(), PageConnectionId(2));
+    assert_eq!(state.next_connection_id(), PageConnectionId(3));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：登记本地实例不写启动日志，同域重复登记被拒并回收临时令牌。
+#[test]
+fn register_local_instance_skips_logging_and_rejects_duplicate() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-register")?;
+    let log_root = root.join("logs");
+    let state = create_state(log_root.clone())?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("alpha")?;
+
+    let registered = state.register_local_instance(
+        &workspace_id,
+        &plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
+    )?;
+    assert_eq!(registered.domain, "alpha.local.w-00.localhost");
+    assert!(registered.started_at > 0);
+    // 同域重复登记被拒绝，且临时令牌被回收
+    let duplicate = state.register_local_instance(
+        &workspace_id,
+        &plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
+    );
+    assert!(duplicate.is_err());
+    // 控制中心窗口令牌 + 本次登记的插件令牌
+    let token_count = match state.tokens.lock() {
+        Ok(table) => table.len(),
+        Err(poisoned) => poisoned.into_inner().len(),
+    };
+    assert_eq!(token_count, 2);
+    // token_ready 是纯内存动作，不写启动日志
+    assert!(!log_root.join("startup").exists());
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：令牌代际/阶段不匹配时不终止；终止时清空运行时状态并最后吊销令牌。
+#[test]
+fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-terminate")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("alpha")?;
+    let registered = state.register_local_instance(
+        &workspace_id,
+        &plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
+    )?;
+    let domain = registered.domain.clone();
+    let token = registered.token.clone();
+
+    // 挂一条连接与订阅，模拟运行中的页面
+    let connection = state.next_connection_id();
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    {
+        let mut connections = match state.connections.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        connections.insert(connection, ConnectionHandle { sender });
+    }
+    {
+        let mut instances = match state.instances.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        assert!(instances.add_connection(&domain, connection));
+    }
+    {
+        let mut bus = match state.bus.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        bus.subscribe(
+            connection,
+            workspace_id.clone(),
+            cogx_core::contract::PluginId::from_parts(
+                &cogx_core::contract::SourceId::local(),
+                &plugin_name,
+            ),
+            1,
+            1,
+            vec![cogx_core::contract::EventName::parse("ping")?],
+        )?;
+    }
+    {
+        let mut assets = match state.plugin_assets.write() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        assets.insert(
+            domain.clone(),
+            PluginAsset {
+                directory: root.join("plugin-dir"),
+                meta: cogx_core::plugin::meta::parse_index_meta(&plugin_name, b""),
+            },
+        );
+    }
+
+    // 令牌不匹配或非 loading 阶段都不能结束实例
+    let other_token = Token::parse("ffffffffffffffffffffffffffffffff")?;
+    assert!(
+        state
+            .terminate_instance(&domain, Some(&other_token), true, |_| {})
+            .is_none()
+    );
+    {
+        let mut instances = match state.instances.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        instances.mark_ready(&domain)?;
+    }
+    assert!(
+        state
+            .terminate_instance(&domain, Some(&token), true, |_| {})
+            .is_none()
+    );
+
+    let logged = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let logged_flag = std::sync::Arc::clone(&logged);
+    let removed = state.terminate_instance(&domain, Some(&token), false, |instance| {
+        assert_eq!(instance.domain(), domain);
+        // 令牌最后清理：日志回调执行时令牌仍然有效
+        let tokens = match state.tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        assert!(tokens.lookup(&token).is_some());
+        logged_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    assert!(removed.is_some());
+    assert!(logged.load(std::sync::atomic::Ordering::SeqCst));
+    // 插件令牌被吊销，控制中心窗口令牌仍保留
+    let token_count = match state.tokens.lock() {
+        Ok(table) => table.len(),
+        Err(poisoned) => poisoned.into_inner().len(),
+    };
+    assert_eq!(token_count, 1);
+    let instance_count = match state.instances.lock() {
+        Ok(table) => table.len(),
+        Err(poisoned) => poisoned.into_inner().len(),
+    };
+    assert_eq!(instance_count, 0);
+    let connection_count = match state.connections.lock() {
+        Ok(table) => table.len(),
+        Err(poisoned) => poisoned.into_inner().len(),
+    };
+    assert_eq!(connection_count, 0);
+    let subscription_count = match state.bus.lock() {
+        Ok(bus) => bus.subscription_count(),
+        Err(poisoned) => poisoned.into_inner().subscription_count(),
+    };
+    assert_eq!(subscription_count, 0);
+    let asset_count = match state.plugin_assets.read() {
+        Ok(assets) => assets.len(),
+        Err(poisoned) => poisoned.into_inner().len(),
+    };
+    assert_eq!(asset_count, 0);
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：宿主窗口令牌按标签幂等签发、可查身份与工作区存活状态，吊销后令牌失效。
+#[test]
+fn host_window_tokens_issue_revoke_and_track_workspace_windows() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-host-windows")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let first = state.ensure_host_window_token(
+        "workspace-w-00",
+        WindowKind::Workspace,
+        Some(workspace_id.clone()),
+        None,
+    )?;
+    let second = state.ensure_host_window_token(
+        "workspace-w-00",
+        WindowKind::Workspace,
+        Some(workspace_id.clone()),
+        None,
+    )?;
+    assert_eq!(first, second);
+    assert!(state.has_live_workspace_windows(&workspace_id));
+    let identity = state.host_window_identity("workspace-w-00");
+    assert!(identity.is_some());
+    if let Some((token, identity)) = identity {
+        assert_eq!(token, first);
+        assert_eq!(identity.window_kind, Some(WindowKind::Workspace));
+        assert_eq!(identity.workspace_id, Some(workspace_id.clone()));
+    }
+    assert!(state.revoke_host_window("workspace-w-00").is_some());
+    assert!(state.host_window_token("workspace-w-00").is_none());
+    assert!(state.authenticate(first.as_str()).is_none());
+    assert!(!state.has_live_workspace_windows(&workspace_id));
+    // 控制中心令牌不受工作区窗口吊销影响
+    assert!(state.host_window_token("control").is_some());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：同标签重签且身份不一致时吊销旧令牌并清理旧连接，避免遗留无主令牌。
+#[test]
+fn host_window_token_reissue_revokes_stale_token_and_connections() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-host-reissue")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let first = state.ensure_host_window_token(
+        "workspace-w-00",
+        WindowKind::Workspace,
+        Some(workspace_id),
+        None,
+    )?;
+    // 模拟旧窗口仍挂着一条宿主连接
+    let connection = state.next_connection_id();
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    {
+        let mut connections = match state.connections.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        connections.insert(connection, ConnectionHandle { sender });
+    }
+    let identity = state.host_window_identity("workspace-w-00");
+    assert!(identity.is_some());
+    if let Some((_, identity)) = identity {
+        state.register_host_connection(connection, &identity);
+    }
+    // 同标签换成 dialog 身份：旧令牌失效、旧连接被清理、新令牌生效
+    let second = state.ensure_host_window_token(
+        "workspace-w-00",
+        WindowKind::DialogNotify,
+        None,
+        Some("n-1".to_string()),
+    )?;
+    assert_ne!(first, second);
+    assert!(state.authenticate(first.as_str()).is_none());
+    assert!(state.authenticate(second.as_str()).is_some());
+    let host_connection_count = match state.host_connections.lock() {
+        Ok(guard) => guard.len(),
+        Err(poisoned) => poisoned.into_inner().len(),
+    };
+    assert_eq!(host_connection_count, 0);
+    let connection_count = match state.connections.lock() {
+        Ok(guard) => guard.len(),
+        Err(poisoned) => poisoned.into_inner().len(),
+    };
+    assert_eq!(connection_count, 0);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：按窗口终止实例只结束该窗口的 Dock 实例，不影响同工作区的 Solo 实例。
+#[test]
+fn terminate_instances_in_window_only_targets_matching_window() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-terminate-window")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let dock = state.register_local_instance(
+        &workspace_id,
+        &PluginName::parse("dock-demo")?,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
+    )?;
+    let solo = state.register_local_instance(
+        &workspace_id,
+        &PluginName::parse("solo-demo")?,
+        PluginMode::Solo,
+        "solo-w-00-solo-demo".to_string(),
+    )?;
+    assert!(state.has_running_instances(&workspace_id));
+    let terminated = state.terminate_instances_in_window(&workspace_id, "workspace-w-00");
+    assert_eq!(terminated, 1);
+    {
+        let instances = match state.instances.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        assert!(instances.lookup_by_domain(&dock.domain).is_none());
+        assert!(instances.lookup_by_domain(&solo.domain).is_some());
+    }
+    assert!(state.has_running_instances(&workspace_id));
+    let remaining = state.terminate_instances_in_window(&workspace_id, "solo-w-00-solo-demo");
+    assert_eq!(remaining, 1);
+    assert!(!state.has_running_instances(&workspace_id));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：工作区空闲判断综合存活窗口令牌与运行实例，任一存在都不算空闲。
+#[test]
+fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-workspace-idle")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let workspace_dir = root.join("ws");
+    fs::create_dir_all(workspace_dir.join(".cogx").join("plugins"))?;
+    let record = WorkspaceRecord {
+        workspace_id: workspace_id.clone(),
+        name: "idle".to_string(),
+        path: workspace_dir.to_string_lossy().to_string(),
+        last_opened_at: None,
+        open_on_startup: false,
+    };
+    let runtime =
+        crate::workspace::WorkspaceRuntime::load(record, Arc::clone(&state.mount_sources))?;
+    {
+        let mut workspaces = match state.workspaces.write() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        workspaces.insert(workspace_id.clone(), runtime);
+    }
+    assert!(state.workspace_is_idle(&workspace_id));
+    let _window_token = state.ensure_host_window_token(
+        "workspace-w-00",
+        WindowKind::Workspace,
+        Some(workspace_id.clone()),
+        None,
+    )?;
+    assert!(!state.workspace_is_idle(&workspace_id));
+    assert!(state.revoke_host_window("workspace-w-00").is_some());
+    assert!(state.workspace_is_idle(&workspace_id));
+    let registered = state.register_local_instance(
+        &workspace_id,
+        &PluginName::parse("idle-demo")?,
+        PluginMode::Solo,
+        "solo-w-00-idle-demo".to_string(),
+    )?;
+    assert!(!state.workspace_is_idle(&workspace_id));
+    state.terminate_instance(&registered.domain, None, false, |_| {});
+    assert!(state.workspace_is_idle(&workspace_id));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

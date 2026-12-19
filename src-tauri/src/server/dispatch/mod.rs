@@ -41,7 +41,6 @@ use self::workspace::handle_workspace_delete;
 use self::workspace::handle_workspace_list;
 use self::workspace::handle_workspace_read;
 use self::workspace::handle_workspace_write;
-use super::auth::is_host_identity;
 use crate::host;
 use crate::state::ServerState;
 
@@ -169,7 +168,7 @@ async fn process_request(
             return;
         }
     };
-    if is_host_identity(&identity) {
+    if identity.is_host_window() {
         // 宿主窗口令牌按作用域进入宿主方法表；宿主请求不接受原始二进制载荷。
         state.register_host_connection(connection_id, &identity);
         if !payload.is_empty() {

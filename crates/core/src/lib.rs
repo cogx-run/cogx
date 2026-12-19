@@ -1,9 +1,12 @@
+pub mod address;
 pub mod bus;
 pub mod cache;
 pub mod contract;
 pub mod data;
 pub mod error;
 pub mod file;
+pub mod host_route;
+pub mod host_scope;
 pub mod identity;
 pub mod import;
 pub mod liveness;
@@ -23,6 +26,10 @@ pub mod window_state;
 pub mod workspace;
 pub mod workspace_files;
 
+pub use address::{
+    CONTROL_WINDOW_LABEL, confirm_window_label, control_url, notification_window_label, solo_url,
+    solo_window_label, workspace_domain, workspace_label, workspace_url,
+};
 pub use bus::EventBus;
 pub use cache::{
     CacheCleanOutcome, cache_report, clean_import_sessions, clear_cache, list_import_sessions,
@@ -40,6 +47,8 @@ pub use file::{
     AtomicFileWriter, is_file_within_root, resolve_api_path, resolve_within_root,
     validate_relative_path,
 };
+pub use host_route::{HostRoute, parse_host};
+pub use host_scope::HostScope;
 pub use identity::{
     DIALOG_DOMAIN, HOST_DOMAIN, InstanceTable, MarkReadyOutcome, RunningInstance, Token,
     TokenIdentity, TokenTable, WindowKind, plugin_domain,

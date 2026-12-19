@@ -149,7 +149,7 @@ fn resolve_host_window_label(
                 return Some(label);
             }
             if relative == "workspace.html" {
-                return Some(format!("workspace-{}", workspace_id.as_str()));
+                return Some(cogx_core::address::workspace_label(workspace_id));
             }
             None
         }
@@ -426,6 +426,7 @@ fn build_host_bootstrap(state: &ServerState, token: &str) -> anyhow::Result<Stri
 #[cfg(test)]
 mod tests {
     use super::host_page_allowed;
+    use super::host_window_matches_route;
     use super::query_param;
     use super::replace_path;
     use super::resolve_host_window_label;
@@ -435,6 +436,8 @@ mod tests {
     use axum::http::Request;
     use axum::response::Response;
     use cogx_core::contract::WorkspaceId;
+    use cogx_core::identity::TokenIdentity;
+    use cogx_core::identity::WindowKind;
 
     // 覆盖：宿主页面按域隔离，静态资源各域共用，dialog 域只服务 dialog.html。
     #[test]
@@ -491,6 +494,49 @@ mod tests {
             query_param(Some("a=1&label=workspace%2Dw%2D00"), "label").as_deref(),
             Some("workspace-w-00")
         );
+        assert_eq!(query_param(None, "label"), None);
+        assert_eq!(
+            query_param(Some("flag&label="), "label").as_deref(),
+            Some("")
+        );
+        Ok(())
+    }
+
+    // 覆盖：窗口令牌身份必须与访问域匹配，跨域标签不能借用其他窗口令牌。
+    #[test]
+    fn rejects_cross_domain_window_tokens() -> anyhow::Result<()> {
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let workspace_route = HostRoute::WorkspaceHost {
+            workspace_id: workspace_id.clone(),
+            domain: "w-00.localhost".to_string(),
+        };
+        let other_workspace_route = HostRoute::WorkspaceHost {
+            workspace_id: WorkspaceId::parse("w-01")?,
+            domain: "w-01.localhost".to_string(),
+        };
+        let control = TokenIdentity::control("control".to_string());
+        let workspace = TokenIdentity::host_window(
+            "workspace-w-00".to_string(),
+            WindowKind::Workspace,
+            Some(workspace_id),
+            None,
+        );
+        let notify = TokenIdentity::host_window(
+            "notify-n-1".to_string(),
+            WindowKind::DialogNotify,
+            None,
+            Some("n-1".to_string()),
+        );
+        assert!(host_window_matches_route(&HostRoute::Control, &control));
+        assert!(!host_window_matches_route(&HostRoute::Dialog, &control));
+        assert!(host_window_matches_route(&workspace_route, &workspace));
+        assert!(!host_window_matches_route(
+            &other_workspace_route,
+            &workspace
+        ));
+        assert!(!host_window_matches_route(&HostRoute::Control, &workspace));
+        assert!(host_window_matches_route(&HostRoute::Dialog, &notify));
+        assert!(!host_window_matches_route(&workspace_route, &notify));
         Ok(())
     }
 

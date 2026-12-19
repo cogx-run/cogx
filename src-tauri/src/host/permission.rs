@@ -1,4 +1,4 @@
-// 宿主权限 API：读取授权记录、授予/撤回网络主机与工作区目录、调整存储配额。
+// 宿主权限与配额 API：读取授权记录、按目录浏览、逐条授予/撤回网络与目录权限、调整配额。
 
 use std::sync::Arc;
 
@@ -10,25 +10,24 @@ use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
+use super::params::WorkspaceParams;
+use super::params::WorkspacePluginParams;
+use super::params::parse_workspace_id_value;
 use super::parse_params;
 use crate::state::ServerState;
 
 /// `permission.get` 入参。
 #[derive(Debug, Deserialize)]
 struct PermissionGetParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 目标插件标识。
-    plugin_id: String,
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
 }
 
 /// `permission.set_network` 入参。
 #[derive(Debug, Deserialize)]
 struct PermissionNetworkParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 目标插件标识。
-    plugin_id: String,
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
     /// 网络主机名。
     host: String,
     /// 是否放行。
@@ -37,11 +36,9 @@ struct PermissionNetworkParams {
 
 /// `permission.set_workspace` 入参。
 #[derive(Debug, Deserialize)]
-struct PermissionWorkspaceParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 目标插件标识。
-    plugin_id: String,
+struct PermissionWorkspaceGrantParams {
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
     /// 访问类型：`read` 或 `write`。
     access: String,
     /// 相对工作区根的目录路径；空串表示根目录。
@@ -53,8 +50,8 @@ struct PermissionWorkspaceParams {
 /// `permission.list_dirs` 入参。
 #[derive(Debug, Deserialize)]
 struct PermissionDirsParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
+    #[serde(flatten)]
+    target: WorkspaceParams,
     /// 相对工作区根的目录路径；缺省或空串表示根目录。
     #[serde(default)]
     path: String,
@@ -63,10 +60,8 @@ struct PermissionDirsParams {
 /// `permission.set_quota` 入参。
 #[derive(Debug, Deserialize)]
 struct PermissionQuotaParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 目标插件标识。
-    plugin_id: String,
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
     /// 新的存储配额（MB）。
     quota_mb: u32,
 }
@@ -77,8 +72,7 @@ pub(super) fn handle_permission_get(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PermissionGetParams = parse_params(params, "permission.get")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let record = runtime.permissions.record(&plugin_id);
     // 插件源码存在时附带作者声明的权限清单，供控制中心按条展示与勾选。
@@ -94,7 +88,7 @@ pub(super) fn handle_permission_list_dirs(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PermissionDirsParams = parse_params(params, "permission.list_dirs")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let workspace_id = parse_workspace_id_value(&parsed.target.workspace_id)?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let dirs = runtime.files.list_directories(&parsed.path)?;
     Ok(json!({ "dirs": dirs }))
@@ -106,8 +100,7 @@ pub(super) fn handle_permission_set_network(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PermissionNetworkParams = parse_params(params, "permission.set_network")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let record = runtime
         .permissions
@@ -121,9 +114,8 @@ pub(super) fn handle_permission_set_workspace(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionWorkspaceParams = parse_params(params, "permission.set_workspace")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let parsed: PermissionWorkspaceGrantParams = parse_params(params, "permission.set_workspace")?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let access = WorkspaceAccess::parse(&parsed.access)?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let record =
@@ -140,8 +132,7 @@ pub(super) fn handle_permission_set_quota(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PermissionQuotaParams = parse_params(params, "permission.set_quota")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let record = runtime
         .permissions

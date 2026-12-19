@@ -3,70 +3,51 @@
 
 use std::sync::Arc;
 
-use cogx_core::contract::PluginId;
-use cogx_core::contract::WorkspaceId;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
+use super::params::WorkspacePluginParams;
+use super::params::parse_workspace_id;
+use super::params::parse_workspace_plugin;
 use super::parse_params;
 use crate::state::ServerState;
 
 pub(crate) mod import;
 
-/// `plugin.list` 入参。
-#[derive(Debug, Deserialize)]
-struct PluginListParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-}
-
-/// 收藏/启用/打开/关闭共用的插件定位入参。
-#[derive(Debug, Deserialize)]
-struct PluginTargetParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 插件标识 `<source>.<plugin-name>`。
-    plugin_id: String,
-}
-
-/// `plugin.set_favorite` 入参。
+/// `plugin.set_favorite` 入参：插件定位加收藏开关。
 #[derive(Debug, Deserialize)]
 struct PluginFavoriteParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 插件标识。
-    plugin_id: String,
+    /// 目标工作区与插件标识。
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
     /// 是否收藏。
     favorited: bool,
 }
 
-/// `plugin.set_enabled` 入参。
+/// `plugin.set_enabled` 入参：插件定位加启用开关。
 #[derive(Debug, Deserialize)]
 struct PluginEnabledParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 插件标识。
-    plugin_id: String,
+    /// 目标工作区与插件标识。
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
     /// 是否启用。
     enabled: bool,
 }
 
-/// `plugin.set_auto_reload` 入参。
+/// `plugin.set_auto_reload` 入参：插件定位加自动重载开关。
 #[derive(Debug, Deserialize)]
 struct PluginAutoReloadParams {
-    /// 目标工作区短 ID。
-    workspace_id: String,
-    /// 插件标识。
-    plugin_id: String,
+    /// 目标工作区与插件标识。
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
     /// 是否开启源码变化自动重载。
     auto_reload: bool,
 }
 
 /// 列出工作区插件视图（收藏在前、未收藏已安装在后）。
 pub(super) fn handle_plugin_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
-    let parsed: PluginListParams = parse_params(params, "plugin.list")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let workspace_id = parse_workspace_id(params, "plugin.list")?;
     let plugins = state.list_plugins(&workspace_id)?;
     Ok(json!({ "plugins": plugins }))
 }
@@ -77,8 +58,7 @@ pub(super) fn handle_plugin_set_favorite(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginFavoriteParams = parse_params(params, "plugin.set_favorite")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let plugin = state.set_plugin_favorite(&workspace_id, &plugin_id, parsed.favorited)?;
     Ok(json!({ "plugin": plugin }))
 }
@@ -89,8 +69,7 @@ pub(super) fn handle_plugin_set_enabled(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginEnabledParams = parse_params(params, "plugin.set_enabled")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let plugin = state.set_plugin_enabled(&workspace_id, &plugin_id, parsed.enabled)?;
     Ok(json!({ "plugin": plugin }))
 }
@@ -101,15 +80,14 @@ pub(super) fn handle_plugin_set_auto_reload(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginAutoReloadParams = parse_params(params, "plugin.set_auto_reload")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let plugin = state.set_plugin_auto_reload(&workspace_id, &plugin_id, parsed.auto_reload)?;
     Ok(json!({ "plugin": plugin }))
 }
 
 /// 打开插件实例；要求已收藏且启用。
 pub(super) fn handle_plugin_open(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_plugin_target(params, "plugin.open")?;
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.open")?;
     let plugin = state.open_plugin(&workspace_id, &plugin_id)?;
     Ok(json!({ "plugin": plugin }))
 }
@@ -119,15 +97,7 @@ pub(super) fn handle_plugin_close(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_plugin_target(params, "plugin.close")?;
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.close")?;
     let plugin = state.close_plugin(&workspace_id, &plugin_id)?;
     Ok(json!({ "plugin": plugin }))
-}
-
-// 解析工作区短 ID 与插件标识。
-fn parse_plugin_target(params: Value, method: &str) -> anyhow::Result<(WorkspaceId, PluginId)> {
-    let parsed: PluginTargetParams = parse_params(params, method)?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = PluginId::parse(&parsed.plugin_id)?;
-    Ok((workspace_id, plugin_id))
 }
