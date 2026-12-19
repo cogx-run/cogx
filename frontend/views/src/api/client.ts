@@ -1,9 +1,9 @@
 // 宿主前端客户端装配：读取引导数据、启动 WS 传输并暴露强类型 API。
 
+import type { HostBootstrap } from "@shared/types/HostBootstrap";
 import { readHostBootstrap } from "@src/api/bootstrap";
-import type { HostBootstrap } from "@src/api/bootstrap";
 import { createHostApi } from "@src/api/host";
-import type { HostApi } from "@src/api/host";
+import type { HostApi } from "@src/api/host-types";
 import { createHostTransport } from "@src/api/transport";
 import type { HostTransport } from "@src/api/transport";
 

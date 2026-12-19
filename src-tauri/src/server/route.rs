@@ -7,13 +7,17 @@ use axum::http::StatusCode;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
+use cogx_core::contract::HostBootstrap;
+use cogx_core::contract::PluginBootstrap;
+use cogx_core::contract::PluginBootstrapInstance;
+use cogx_core::contract::PluginMeta;
 use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HOST_DOMAIN;
+use cogx_core::identity::Token;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
 use cogx_core::plugin::has_reserved_entry;
 use percent_encoding::percent_decode_str;
-use serde_json::json;
 
 use super::assets;
 use super::auth::HostRoute;
@@ -212,15 +216,15 @@ async fn handle_plugin(
     let method = request.method().clone();
     let path = request.uri().path().to_string();
 
-    // Host 唯一确定实例：按域查令牌表，再取对应插件目录与元数据。
-    let instance = {
+    // Host 唯一确定实例：按域一次取出令牌与身份快照，再取对应插件目录与元数据。
+    let found = {
         let tokens = match state.tokens.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        tokens.lookup_by_domain(&domain)
+        tokens.find_by_domain(&domain)
     };
-    let Some(instance) = instance else {
+    let Some((token, instance)) = found else {
         return assets::status_response(StatusCode::NOT_FOUND);
     };
     let Some(workspace_id) = instance.workspace_id.clone() else {
@@ -288,7 +292,7 @@ async fn handle_plugin(
     let injection = if raw_fetch {
         String::new()
     } else {
-        let bootstrap = match build_plugin_bootstrap(state, &instance, &asset.meta) {
+        let bootstrap = match build_plugin_bootstrap(state, &token, &instance, &asset.meta) {
             Ok(value) => value,
             Err(error) => {
                 let message = error.to_string();
@@ -393,49 +397,47 @@ fn replace_path(request: &mut Request<Body>, path: &str) {
 // 插件页引导数据：令牌、WS 地址、实例快照与合并后的 meta（wire 字段全部 snake_case）。
 fn build_plugin_bootstrap(
     state: &ServerState,
+    token: &Token,
     instance: &TokenIdentity,
-    meta: &cogx_core::contract::PluginMeta,
+    meta: &PluginMeta,
 ) -> anyhow::Result<String> {
     let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
-    let token = state
-        .tokens
-        .lock()
-        .ok()
-        .and_then(|tokens| {
-            let domain = instance.domain()?;
-            tokens.find_by_domain(&domain).map(|(token, _)| token)
-        })
-        .ok_or_else(|| anyhow::anyhow!("plugin token missing"))?;
-    let bootstrap = json!({
-        "role": "plugin",
-        "token": token.as_str(),
-        "ws_url": ws_url,
-        "instance": {
-            "workspace_id": instance.workspace_id.as_ref().map(|v| v.as_str()).unwrap_or_default(),
-            "plugin_id": instance.plugin_id().map(|v| v.to_string()).unwrap_or_default(),
-            "source": instance.source.as_ref().map(|v| v.as_str()).unwrap_or_default(),
-            "plugin_name": instance.plugin_name.as_ref().map(|v| v.as_str()).unwrap_or_default(),
-            "mode": instance.plugin_mode,
+    let Some(workspace_id) = instance.workspace_id.clone() else {
+        return Err(anyhow::anyhow!("plugin bootstrap missing workspace id"));
+    };
+    let Some(plugin_id) = instance.plugin_id() else {
+        return Err(anyhow::anyhow!("plugin bootstrap missing plugin id"));
+    };
+    // 插件标识已包含来源与插件名，拆出来填实例快照，避免再判一次 Option。
+    let source = plugin_id.source()?;
+    let plugin_name = plugin_id.plugin_name()?;
+    let mode = instance.plugin_mode.unwrap_or_default();
+    let bootstrap = PluginBootstrap {
+        role: "plugin".to_string(),
+        token: token.as_str().to_string(),
+        ws_url,
+        instance: PluginBootstrapInstance {
+            workspace_id,
+            plugin_id,
+            source,
+            plugin_name,
+            mode,
         },
-        "meta": meta,
-    });
+        meta: meta.clone(),
+    };
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
 // 宿主页引导数据：注入当前窗口令牌与 WS 地址。
 fn build_host_bootstrap(state: &ServerState, token: &str) -> anyhow::Result<String> {
     let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
-    let bootstrap = json!({
-        "role": "host",
-        "token": token,
-        "ws_url": ws_url,
-    });
+    let bootstrap = HostBootstrap {
+        role: "host".to_string(),
+        token: token.to_string(),
+        ws_url,
+    };
     Ok(serde_json::to_string(&bootstrap)?)
 }
-
-// ============================================================================
-// 单元测试
-// ============================================================================
 
 // ============================================================================
 // 单元测试

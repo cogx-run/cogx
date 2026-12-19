@@ -3,7 +3,7 @@
 
 import { onMounted, ref, watch } from "vue";
 import type { LogEntryView } from "@shared/types/LogEntryView";
-import type { LogFilterParams } from "@src/api/host";
+import type { LogFilterParams } from "@src/api/host-types";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
 import { basename, formatBytes } from "@src/ui/format";

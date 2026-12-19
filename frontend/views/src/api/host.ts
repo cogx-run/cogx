@@ -3,224 +3,50 @@
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
-import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
 import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
-import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginView } from "@shared/types/PluginView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
-import type { StartupMode } from "@shared/types/StartupMode";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@src/api/transport";
-
-export interface PrepareStagingResult {
-  staging_id: string;
-  source_name: string;
-  candidates: ImportCandidateView[];
-}
-
-/// 回收站列表返回：条目、占用与提醒阈值。
-export interface TrashListResult {
-  entries: TrashEntryView[];
-  size_bytes: number;
-  warn_bytes: number;
-}
-
-/// 权限读取返回：用户授权记录与插件声明权限。
-export interface PermissionInfo {
-  record: AuthRecord;
-  declared: PluginPermissions | null;
-}
-
-/// 日志筛选条件：类型、级别、工作区与插件。
-export interface LogFilterParams {
-  log_type?: string;
-  levels?: string[];
-  workspace_id?: string;
-  plugin_id?: string;
-}
-
-/// 日志查询参数：筛选条件加偏移与条数。
-export interface LogQueryParams extends LogFilterParams {
-  offset?: number;
-  limit?: number;
-}
-
-/// 日志清理参数：日志类型与日期范围。
-export interface LogCleanupParams {
-  log_type?: string;
-  before_date?: string;
-  from_date?: string;
-  to_date?: string;
-}
-
-/// 缓存清理结果：清理的会话数与释放字节数。
-export interface CacheCleanResult {
-  removed_sessions: number;
-  freed_bytes: number;
-}
-
-/// 全局设置补丁：只包含需要更新的字段。
-export interface SettingsPatch {
-  startup_mode?: StartupMode;
-  batch_startup_enabled?: boolean;
-}
-
-/// 宿主 API 方法表：全部经由 @src/api 强类型封装，禁止视图层裸写 WS 调用。
-export interface HostApi {
-  listWorkspaces(): Promise<WorkspaceView[]>;
-  registerWorkspace(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;
-  openWorkspace(workspaceId: string): Promise<WorkspaceView>;
-  closeWorkspace(workspaceId: string): Promise<WorkspaceView>;
-  setWorkspaceOpenOnStartup(workspaceId: string, openOnStartup: boolean): Promise<WorkspaceView>;
-  listPlugins(workspaceId: string): Promise<PluginView[]>;
-  setPluginFavorite(workspaceId: string, pluginId: string, favorited: boolean): Promise<PluginView>;
-  setPluginEnabled(workspaceId: string, pluginId: string, enabled: boolean): Promise<PluginView>;
-  setPluginAutoReload(
-    workspaceId: string,
-    pluginId: string,
-    autoReload: boolean,
-  ): Promise<PluginView>;
-  openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
-  closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
-  prepareStaging(stagingId: string): Promise<PrepareStagingResult>;
-  importStaging(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
-  importClipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;
-  listTrash(workspaceId: string): Promise<TrashListResult>;
-  softDeleteToTrash(workspaceId: string, path: string): Promise<TrashEntryView>;
-  restoreTrash(workspaceId: string, trashName: string): Promise<TrashEntryView>;
-  purgeTrash(workspaceId: string, trashName: string): Promise<boolean>;
-  emptyTrash(workspaceId: string): Promise<number>;
-  getPermission(workspaceId: string, pluginId: string): Promise<PermissionInfo>;
-  setPermissionNetwork(
-    workspaceId: string,
-    pluginId: string,
-    host: string,
-    allowed: boolean,
-  ): Promise<AuthRecord>;
-  setPermissionWorkspace(
-    workspaceId: string,
-    pluginId: string,
-    access: "read" | "write",
-    path: string,
-    allowed: boolean,
-  ): Promise<AuthRecord>;
-  setPermissionQuota(workspaceId: string, pluginId: string, quotaMb: number): Promise<AuthRecord>;
-  listWorkspaceDirectories(workspaceId: string, path: string): Promise<string[]>;
-  getWorkspaceDataReport(workspaceId: string): Promise<WorkspaceDataView>;
-  listResiduals(workspaceId: string): Promise<ResidualReportView>;
-  resetPluginConfig(workspaceId: string, pluginId: string): Promise<number>;
-  deletePluginStorage(workspaceId: string, pluginId: string): Promise<number>;
-  clearPluginAuth(workspaceId: string, pluginId: string): Promise<number>;
-  cleanupResiduals(workspaceId: string): Promise<{ freed_bytes: number; plugin_count: number }>;
-  queryLogs(params: LogQueryParams): Promise<LogQueryResult>;
-  exportLogs(params: LogFilterParams): Promise<LogExportResult>;
-  cleanupLogs(params: LogCleanupParams): Promise<LogCleanupResult>;
-  listCache(): Promise<CacheReportView>;
-  cleanCache(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
-  getSettings(): Promise<GlobalSettings>;
-  setSettings(patch: SettingsPatch): Promise<GlobalSettings>;
-  listMountSources(): Promise<MountSourceView[]>;
-  registerMountSource(path: string): Promise<MountSourceView>;
-  rescanMountSource(sourceId: string): Promise<MountSourceView>;
-  removeMountSource(sourceId: string): Promise<boolean>;
-  notifyClick(notificationId: string): Promise<void>;
-  notifyDismiss(notificationId: string): Promise<void>;
-  confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
-  openDevtools(windowLabel: string): Promise<void>;
-  pickDirectory(title?: string): Promise<string | null>;
-  onPush(handler: (event: string, data: JsonValue) => void): void;
-}
-
-interface WorkspaceListResult {
-  workspaces: WorkspaceView[];
-}
-
-interface WorkspaceResult {
-  workspace: WorkspaceView;
-}
-
-interface PluginListResult {
-  plugins: PluginView[];
-}
-
-interface PluginResult {
-  plugin: PluginView;
-}
-
-interface ImportStagingResult {
-  outcomes: ImportOutcomeView[];
-}
-
-interface ImportClipboardResult {
-  outcome: ImportOutcomeView;
-}
-
-interface TrashEntryResult {
-  entry: TrashEntryView;
-}
-
-interface TrashPurgeResult {
-  removed: boolean;
-}
-
-interface TrashEmptyResult {
-  removed: number;
-}
-
-interface PermissionRecordResult {
-  record: AuthRecord;
-}
-
-interface PermissionDirsResult {
-  dirs: string[];
-}
-
-interface WorkspaceDataReportResult {
-  report: WorkspaceDataView;
-}
-
-interface ResidualReportResult {
-  report: ResidualReportView;
-}
-
-interface FreedBytesResult {
-  freed_bytes: number;
-}
-
-interface SettingsResult {
-  settings: GlobalSettings;
-}
-
-interface MountSourceListResult {
-  sources: MountSourceView[];
-}
-
-interface MountSourceResult {
-  source: MountSourceView;
-}
-
-interface MountSourceRemoveResult {
-  removed: boolean;
-}
-
-interface PickDirectoryResult {
-  path: string | null;
-}
-
-interface CacheReportResult {
-  report: CacheReportView;
-}
-
-interface ConfirmRespondResult {
-  resolved: boolean;
-}
+import type {
+  CacheCleanResult,
+  CacheReportResult,
+  ConfirmRespondResult,
+  FreedBytesResult,
+  HostApi,
+  ImportClipboardResult,
+  ImportStagingResult,
+  LogCleanupParams,
+  LogFilterParams,
+  LogQueryParams,
+  MountSourceListResult,
+  MountSourceRemoveResult,
+  MountSourceResult,
+  PermissionDirsResult,
+  PermissionInfo,
+  PermissionRecordResult,
+  PickDirectoryResult,
+  PluginListResult,
+  PluginResult,
+  PrepareStagingResult,
+  ResidualReportResult,
+  SettingsPatch,
+  SettingsResult,
+  TrashEmptyResult,
+  TrashEntryResult,
+  TrashListResult,
+  TrashPurgeResult,
+  WorkspaceDataReportResult,
+  WorkspaceListResult,
+  WorkspaceResult,
+} from "@src/api/host-types";
 
 // 把日志筛选条件转成 snake_case JSON 参数，忽略未提供的字段。
 function buildLogFilterJson(params: LogFilterParams): { [key: string]: JsonValue } {

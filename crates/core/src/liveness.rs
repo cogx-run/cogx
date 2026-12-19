@@ -113,6 +113,7 @@ impl HeartbeatTracker {
         self.entries.len()
     }
 
+    /// 当前是否没有任何登记连接。
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -202,13 +203,10 @@ impl HeartbeatTracker {
 // 单元测试
 // ============================================================================
 
-// ============================================================================
-// 单元测试
-// ============================================================================
-
 #[cfg(test)]
 mod tests {
     use super::HeartbeatTracker;
+    use super::ReportedPageState;
     use crate::contract::PageConnectionId;
 
     // 覆盖：只给可见连接按间隔发 ping，已有在途时不重复发。
@@ -278,5 +276,62 @@ mod tests {
         assert_eq!(tracker.len(), 1);
         tracker.remove(connection);
         assert!(tracker.is_empty());
+    }
+
+    // 覆盖：上报状态更新焦点、readyState 与顶层标记，未知连接忽略且查询为 None。
+    #[test]
+    fn updates_and_reads_reported_page_state() {
+        let mut tracker = HeartbeatTracker::new();
+        let connection = PageConnectionId(4);
+        assert_eq!(tracker.reported_state(connection), None);
+        tracker.update_reported_state(connection, true, true, "complete".to_string(), true, 100);
+        assert_eq!(tracker.reported_state(connection), None);
+
+        tracker.register(connection, true, 0);
+        assert_eq!(
+            tracker.reported_state(connection),
+            Some(ReportedPageState {
+                visible: true,
+                focused: false,
+                ready_state: "complete".to_string(),
+                top: true,
+            })
+        );
+
+        tracker.update_reported_state(
+            connection,
+            false,
+            true,
+            "interactive".to_string(),
+            false,
+            500,
+        );
+        assert_eq!(
+            tracker.reported_state(connection),
+            Some(ReportedPageState {
+                visible: false,
+                focused: true,
+                ready_state: "interactive".to_string(),
+                top: false,
+            })
+        );
+    }
+
+    // 覆盖：上报可见性变化时清空在途 ping 并重置心跳基线。
+    #[test]
+    fn reported_visibility_change_resets_heartbeat_baseline() {
+        let mut tracker = HeartbeatTracker::new();
+        let connection = PageConnectionId(5);
+        tracker.register(connection, true, 0);
+        assert_eq!(tracker.due_pings(1000, 1000), vec![(connection, 1)]);
+
+        // 隐藏后清空在途，长时间不回复也不记故障
+        tracker.update_reported_state(connection, false, false, "hidden".to_string(), true, 1500);
+        assert!(tracker.poll_timeouts(10_000, 1500).is_empty());
+
+        // 恢复可见重置基线，需再经过一个间隔才发下一次 ping
+        tracker.update_reported_state(connection, true, true, "complete".to_string(), true, 11_000);
+        assert!(tracker.due_pings(11_500, 1000).is_empty());
+        assert_eq!(tracker.due_pings(12_000, 1000), vec![(connection, 2)]);
     }
 }

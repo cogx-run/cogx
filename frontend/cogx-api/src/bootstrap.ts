@@ -1,48 +1,8 @@
 // 插件引导数据解析与实例/元数据快照映射：纯逻辑，不依赖页面 DOM。
+// wire 结构以 Rust 契约生成的 PluginBootstrap 为准，这里只做最小结构校验，不重复默认规则。
 
-export interface InstanceBootstrap {
-  workspace_id: string;
-  plugin_id: string;
-  source: string;
-  plugin_name: string;
-  mode: string;
-}
-
-/// 引导数据里的 solo 外观默认值。
-export interface SoloBootstrap {
-  width: number;
-  height: number;
-  min_width: number;
-  min_height: number;
-  frame: boolean;
-  transparent: boolean;
-}
-
-/// 引导数据里的原始 meta 对象。
-export interface MetaBootstrap {
-  title: string;
-  description: string;
-  version: string;
-  keywords: string[];
-  icon: string | null;
-  default_mode: string;
-  navbar: boolean;
-  solo: SoloBootstrap;
-  permissions: {
-    network: Array<{ host: string; reason: string | null }>;
-    workspace: Array<{ access: string; reason: string | null }>;
-  };
-  config: Record<string, unknown>;
-}
-
-/// 插件页引导数据：令牌、WS 地址、实例信息与原始 meta。
-export interface PluginBootstrap {
-  role: "plugin";
-  token: string;
-  ws_url: string;
-  instance: InstanceBootstrap;
-  meta: MetaBootstrap;
-}
+import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
+import type { PluginMeta } from "@shared/types/PluginMeta";
 
 /// window.cogx.instance 的只读实例信息。
 export interface CogxInstance {
@@ -78,102 +38,123 @@ export interface CogxMeta {
 }
 
 // 判断值是否为普通对象，用于解析不受信任的引导数据。
-export function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readString(record: Record<string, unknown>, key: string, fallback: string): string {
-  const value = record[key];
-  return typeof value === "string" && value.trim() !== "" ? value : fallback;
+// 判断值是否为非空字符串。
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
 }
 
-function readStringArray(value: unknown): string[] {
+// 判断值是否为字符串数组。
+function isStringArray(value: unknown): value is string[] {
   if (!Array.isArray(value)) {
-    return [];
+    return false;
   }
-  const result: string[] = [];
   for (const item of value) {
-    if (typeof item === "string" && item.trim() !== "") {
-      result.push(item);
+    if (typeof item !== "string") {
+      return false;
     }
   }
-  return result;
+  return true;
 }
 
-function parseSolo(raw: unknown): SoloBootstrap {
-  const defaults: SoloBootstrap = {
-    width: 360,
-    height: 480,
-    min_width: 200,
-    min_height: 200,
-    frame: false,
-    transparent: false,
-  };
-  if (!isRecord(raw)) {
-    return defaults;
-  }
-  const readPositive = (key: string, fallback: number): number => {
-    const value = raw[key];
-    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
-  };
-  return {
-    width: readPositive("width", defaults.width),
-    height: readPositive("height", defaults.height),
-    min_width: readPositive("min_width", defaults.min_width),
-    min_height: readPositive("min_height", defaults.min_height),
-    frame: typeof raw["frame"] === "boolean" ? raw["frame"] : defaults.frame,
-    transparent:
-      typeof raw["transparent"] === "boolean" ? raw["transparent"] : defaults.transparent,
-  };
+// 判断可选字段是否为字符串或 null。
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
 }
 
-function parsePermissions(raw: unknown): MetaBootstrap["permissions"] {
-  const result: MetaBootstrap["permissions"] = { network: [], workspace: [] };
-  if (!isRecord(raw)) {
-    return result;
+// 校验权限声明列表：每项含指定键字符串与可选 reason。
+function isPermissionList(value: unknown, key: string): boolean {
+  if (!Array.isArray(value)) {
+    return false;
   }
-  if (Array.isArray(raw["network"])) {
-    for (const item of raw["network"]) {
-      if (!isRecord(item) || typeof item["host"] !== "string") {
-        continue;
-      }
-      result.network.push({
-        host: item["host"],
-        reason: typeof item["reason"] === "string" ? item["reason"] : null,
-      });
+  for (const item of value) {
+    if (!isRecord(item)) {
+      return false;
+    }
+    if (typeof item[key] !== "string") {
+      return false;
+    }
+    if (!isNullableString(item["reason"])) {
+      return false;
     }
   }
-  if (Array.isArray(raw["workspace"])) {
-    for (const item of raw["workspace"]) {
-      if (!isRecord(item) || typeof item["access"] !== "string") {
-        continue;
-      }
-      result.workspace.push({
-        access: item["access"],
-        reason: typeof item["reason"] === "string" ? item["reason"] : null,
-      });
+  return true;
+}
+
+// 校验插件元数据的最小结构；默认值由宿主扫描合并逻辑负责。
+function isPluginMeta(value: unknown): value is PluginMeta {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["title"] !== "string") {
+    return false;
+  }
+  if (typeof value["description"] !== "string") {
+    return false;
+  }
+  if (typeof value["version"] !== "string") {
+    return false;
+  }
+  if (!isStringArray(value["keywords"])) {
+    return false;
+  }
+  if (!isNullableString(value["icon"])) {
+    return false;
+  }
+  const defaultMode = value["default_mode"];
+  if (defaultMode !== "dock" && defaultMode !== "solo") {
+    return false;
+  }
+  if (typeof value["navbar"] !== "boolean") {
+    return false;
+  }
+  const solo = value["solo"];
+  if (!isRecord(solo)) {
+    return false;
+  }
+  if (
+    typeof solo["width"] !== "number" ||
+    typeof solo["height"] !== "number" ||
+    typeof solo["min_width"] !== "number" ||
+    typeof solo["min_height"] !== "number"
+  ) {
+    return false;
+  }
+  if (typeof solo["frame"] !== "boolean" || typeof solo["transparent"] !== "boolean") {
+    return false;
+  }
+  const weblet = value["weblet"];
+  if (weblet !== null) {
+    if (!isRecord(weblet)) {
+      return false;
+    }
+    if (typeof weblet["url"] !== "string") {
+      return false;
+    }
+    if (!isNullableString(weblet["user_agent"])) {
+      return false;
+    }
+    if (!isStringArray(weblet["stay_in_window"])) {
+      return false;
     }
   }
-  return result;
+  const permissions = value["permissions"];
+  if (!isRecord(permissions)) {
+    return false;
+  }
+  if (!isPermissionList(permissions["network"], "host")) {
+    return false;
+  }
+  if (!isPermissionList(permissions["workspace"], "access")) {
+    return false;
+  }
+  return isRecord(value["config"]);
 }
 
-function parseMeta(raw: unknown, pluginName: string): MetaBootstrap {
-  const record = isRecord(raw) ? raw : {};
-  return {
-    title: readString(record, "title", pluginName),
-    description: readString(record, "description", ""),
-    version: readString(record, "version", "0.0.0"),
-    keywords: readStringArray(record["keywords"]),
-    icon: typeof record["icon"] === "string" ? record["icon"] : null,
-    default_mode: readString(record, "default_mode", "dock"),
-    navbar: typeof record["navbar"] === "boolean" ? record["navbar"] : false,
-    solo: parseSolo(record["solo"]),
-    permissions: parsePermissions(record["permissions"]),
-    config: isRecord(record["config"]) ? record["config"] : {},
-  };
-}
-
-// 解析并校验服务端注入的引导数据；角色不符或字段缺失一律返回 null。
+// 解析并校验服务端注入的引导数据；角色不符或结构异常一律返回 null。
 export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   let parsed: unknown;
   try {
@@ -189,10 +170,10 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   }
   const token = parsed["token"];
   const wsUrl = parsed["ws_url"];
-  const instance = parsed["instance"];
-  if (typeof token !== "string" || typeof wsUrl !== "string") {
+  if (!isNonEmptyString(token) || !isNonEmptyString(wsUrl)) {
     return null;
   }
+  const instance = parsed["instance"];
   if (!isRecord(instance)) {
     return null;
   }
@@ -202,12 +183,18 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   const pluginName = instance["plugin_name"];
   const mode = instance["mode"];
   if (
-    typeof workspaceId !== "string" ||
-    typeof pluginId !== "string" ||
-    typeof source !== "string" ||
-    typeof pluginName !== "string" ||
-    typeof mode !== "string"
+    !isNonEmptyString(workspaceId) ||
+    !isNonEmptyString(pluginId) ||
+    !isNonEmptyString(source) ||
+    !isNonEmptyString(pluginName)
   ) {
+    return null;
+  }
+  if (mode !== "dock" && mode !== "solo") {
+    return null;
+  }
+  const meta = parsed["meta"];
+  if (!isPluginMeta(meta)) {
     return null;
   }
   return {
@@ -221,7 +208,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
       plugin_name: pluginName,
       mode,
     },
-    meta: parseMeta(parsed["meta"], pluginName),
+    meta,
   };
 }
 

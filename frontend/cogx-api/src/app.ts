@@ -1,7 +1,7 @@
 // 插件窗口装配：把传输实现、引导数据与页面运行环境组装成同一套 window.cogx。
 // 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
 
-import type { PluginBootstrap } from "@src/bootstrap";
+import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
 import { toCogxInstance } from "@src/bootstrap";
 import { toCogxMeta } from "@src/bootstrap";
 import { createEventsApi } from "@src/api/events";

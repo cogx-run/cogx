@@ -5,7 +5,6 @@
 //! `workspace` 授权按目录集合生效，越界判定基于已解析真实路径。
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -91,7 +90,7 @@ impl PermissionService {
             Err(_) => return AuthRecord::default(),
         };
         match serde_json::from_str::<AuthRecord>(&raw) {
-            Ok(value) => normalize_record(value).0,
+            Ok(value) => normalize_record(value),
             Err(_) => AuthRecord::default(),
         }
     }
@@ -152,16 +151,9 @@ impl PermissionService {
         })
     }
 
-    /// 清除插件的授权记录：删除 `auth/<plugin_id>.json`；返回是否实际删除了文件。
-    pub fn clear_record(&self, plugin_id: &PluginId) -> anyhow::Result<bool> {
-        let path = self.record_path(plugin_id);
-        match fs::remove_file(&path) {
-            Ok(()) => Ok(true),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
-            Err(error) => {
-                Err(CogxError::internal(format!("failed to remove auth record: {error}")).into())
-            }
-        }
+    /// 清除插件的授权记录：删除 `auth/<plugin_id>.json`，返回释放字节数；文件不存在返回 0。
+    pub fn clear_record(&self, plugin_id: &PluginId) -> anyhow::Result<u64> {
+        crate::residual::clear_auth(&self.workspace_root, plugin_id)
     }
 
     /// 判断已解析的真实路径是否落在该操作类型已授权的目录范围内。
@@ -216,8 +208,7 @@ impl PermissionService {
 }
 
 // 规整加载或设置时的授权记录：过滤非法主机/目录与重复项，非法配额回落默认值。
-fn normalize_record(record: AuthRecord) -> (AuthRecord, usize) {
-    let mut dropped: usize = 0;
+fn normalize_record(record: AuthRecord) -> AuthRecord {
     let mut network: Vec<String> = Vec::new();
     for host in record.network {
         match normalize_network_host(&host) {
@@ -226,7 +217,7 @@ fn normalize_record(record: AuthRecord) -> (AuthRecord, usize) {
                     network.push(normalized);
                 }
             }
-            Err(_) => dropped += 1,
+            Err(_) => continue,
         }
     }
     let mut read: Vec<String> = Vec::new();
@@ -237,7 +228,7 @@ fn normalize_record(record: AuthRecord) -> (AuthRecord, usize) {
                     read.push(normalized);
                 }
             }
-            Err(_) => dropped += 1,
+            Err(_) => continue,
         }
     }
     let mut write: Vec<String> = Vec::new();
@@ -248,20 +239,18 @@ fn normalize_record(record: AuthRecord) -> (AuthRecord, usize) {
                     write.push(normalized);
                 }
             }
-            Err(_) => dropped += 1,
+            Err(_) => continue,
         }
     }
     let mut quota_mb = record.quota_mb;
     if quota_mb == 0 {
         quota_mb = AuthRecord::default().quota_mb;
-        dropped += 1;
     }
-    let normalized = AuthRecord {
+    AuthRecord {
         network,
         workspace: WorkspaceGrants { read, write },
         quota_mb,
-    };
-    (normalized, dropped)
+    }
 }
 
 // 规整网络主机名：去空白转小写并拒绝空串、路径/查询/认证符号与空白。

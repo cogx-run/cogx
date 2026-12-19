@@ -544,6 +544,7 @@ impl TokenTable {
         self.entries.len()
     }
 
+    /// 当前是否没有任何有效令牌。
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

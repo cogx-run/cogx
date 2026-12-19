@@ -2,6 +2,9 @@
 import type { NetworkPermission } from "./NetworkPermission";
 import type { WorkspacePermission } from "./WorkspacePermission";
 
+/**
+ * 插件声明的权限清单：网络主机白名单与工作区目录权限。
+ */
 export type PluginPermissions = {
   /**
    * 网络主机白名单。

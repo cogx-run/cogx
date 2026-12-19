@@ -48,6 +48,7 @@ pub struct ResponseOkFrame {
 }
 
 impl ResponseOkFrame {
+    /// 构造成功响应帧：`ok` 固定为 true。
     pub fn new(id: u64, result: Value) -> Self {
         Self {
             id,
@@ -70,6 +71,7 @@ pub struct ResponseErrorFrame {
 }
 
 impl ResponseErrorFrame {
+    /// 构造失败响应帧：`ok` 固定为 false。
     pub fn new(id: u64, error: WsErrorPayload) -> Self {
         Self {
             id,
@@ -89,6 +91,7 @@ pub enum WsErrorPayload {
     Plugin(PluginError),
 }
 
+/// 响应帧：按 `ok` 字段区分成功响应与失败响应。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(untagged)]
 #[ts(export)]
@@ -98,14 +101,17 @@ pub enum ResponseFrame {
 }
 
 impl ResponseFrame {
+    /// 构造成功响应帧。
     pub fn ok(id: u64, result: Value) -> Self {
         Self::Ok(ResponseOkFrame::new(id, result))
     }
 
+    /// 构造插件错误响应帧，携带 `action_url` 字段。
     pub fn plugin_error(id: u64, error: PluginError) -> Self {
         Self::Error(ResponseErrorFrame::new(id, WsErrorPayload::Plugin(error)))
     }
 
+    /// 构造宿主错误响应帧，只有 `code` 与 `message`。
     pub fn host_error(id: u64, error: HostError) -> Self {
         Self::Error(ResponseErrorFrame::new(id, WsErrorPayload::Host(error)))
     }
@@ -137,10 +143,6 @@ impl PushFrame {
         )
     }
 }
-
-// ============================================================================
-// 单元测试
-// ============================================================================
 
 // ============================================================================
 // 单元测试

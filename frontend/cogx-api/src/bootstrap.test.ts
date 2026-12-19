@@ -1,21 +1,59 @@
-// 引导数据单元测试：覆盖解析校验、meta 默认值、只读快照与 camelCase 映射。
+// 引导数据单元测试：覆盖结构校验、只读快照与 camelCase 映射。
 
 import { describe, expect, test } from "bun:test";
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 
+const validInstance = {
+  workspace_id: "w-00",
+  plugin_id: "local.alpha",
+  source: "local",
+  plugin_name: "alpha",
+  mode: "dock",
+};
+
+const validMeta = {
+  title: "alpha",
+  description: "",
+  version: "0.0.0",
+  keywords: [],
+  icon: null,
+  default_mode: "dock",
+  navbar: false,
+  solo: {
+    width: 360,
+    height: 480,
+    min_width: 200,
+    min_height: 200,
+    frame: false,
+    transparent: false,
+  },
+  weblet: null,
+  permissions: {
+    network: [],
+    workspace: [],
+  },
+  config: {},
+};
+
 const validRaw = JSON.stringify({
   role: "plugin",
   token: "0123456789abcdef0123456789abcdef",
   ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
-  instance: {
-    workspace_id: "w-00",
-    plugin_id: "local.alpha",
-    source: "local",
-    plugin_name: "alpha",
-    mode: "dock",
-  },
+  instance: validInstance,
+  meta: validMeta,
 });
+
+// 包裹一份 meta 生成完整引导 JSON，方便构造异常用例。
+function rawWithMeta(meta: unknown): string {
+  return JSON.stringify({
+    role: "plugin",
+    token: "t",
+    ws_url: "w",
+    instance: validInstance,
+    meta,
+  });
+}
 
 // 引导数据解析：保留 wire 的 snake_case 字段，损坏或角色/字段不符返回 null。
 describe("parsePluginBootstrap", () => {
@@ -34,6 +72,7 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.instance.source).toBe("local");
     expect(bootstrap.instance.plugin_name).toBe("alpha");
     expect(bootstrap.instance.mode).toBe("dock");
+    expect(bootstrap.meta.title).toBe("alpha");
   });
 
   // 覆盖：拒绝损坏 JSON 与非对象输入
@@ -47,32 +86,60 @@ describe("parsePluginBootstrap", () => {
   // 覆盖：拒绝角色不符或字段缺失的引导数据
   test("拒绝角色不符或字段缺失的引导数据", () => {
     const cases: unknown[] = [
-      { role: "host", token: "t", ws_url: "w", instance: {} },
-      { role: "plugin", token: 1, ws_url: "w", instance: {} },
-      { role: "plugin", token: "t", ws_url: null, instance: {} },
-      { role: "plugin", token: "t", ws_url: "w", instance: null },
-      { role: "plugin", token: "t", ws_url: "w", instance: [] },
-      {
-        role: "plugin",
-        token: "t",
-        ws_url: "w",
-        instance: { workspace_id: "w-00", plugin_id: "local.a", source: "local", plugin_name: "a" },
-      },
+      { role: "host", token: "t", ws_url: "w", instance: validInstance, meta: validMeta },
+      { role: "plugin", token: 1, ws_url: "w", instance: validInstance, meta: validMeta },
+      { role: "plugin", token: "t", ws_url: null, instance: validInstance, meta: validMeta },
+      { role: "plugin", token: "t", ws_url: "w", instance: null, meta: validMeta },
+      { role: "plugin", token: "t", ws_url: "w", instance: [], meta: validMeta },
       {
         role: "plugin",
         token: "t",
         ws_url: "w",
         instance: {
-          workspace_id: 1,
+          workspace_id: "w-00",
           plugin_id: "local.a",
           source: "local",
           plugin_name: "a",
-          mode: "dock",
         },
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        token: "t",
+        ws_url: "w",
+        instance: { ...validInstance, workspace_id: 1 },
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        token: "t",
+        ws_url: "w",
+        instance: { ...validInstance, mode: "popup" },
+        meta: validMeta,
       },
     ];
     for (const value of cases) {
       expect(parsePluginBootstrap(JSON.stringify(value))).toBeNull();
+    }
+  });
+
+  // 覆盖：拒绝 meta 结构异常或关键字段类型不符
+  test("拒绝 meta 结构异常的引导数据", () => {
+    const invalidMetas: unknown[] = [
+      null,
+      {},
+      { ...validMeta, default_mode: "popup" },
+      { ...validMeta, solo: { ...validMeta.solo, width: "360" } },
+      { ...validMeta, keywords: ["ok", 1] },
+      { ...validMeta, weblet: { url: "https://example.com", user_agent: 1, stay_in_window: [] } },
+      {
+        ...validMeta,
+        permissions: { network: [{ host: 1, reason: null }], workspace: [] },
+      },
+      { ...validMeta, config: [] },
+    ];
+    for (const meta of invalidMetas) {
+      expect(parsePluginBootstrap(rawWithMeta(meta))).toBeNull();
     }
   });
 });
@@ -96,32 +163,15 @@ describe("toCogxInstance", () => {
   });
 });
 
-// 元数据快照：缺失 meta 落默认值，存在时映射为 camelCase 只读对象。
+// 元数据快照：wire 字段映射为 camelCase 只读对象。
 describe("toCogxMeta", () => {
-  // 覆盖：缺失 meta 时使用兜底默认值，存在时映射为 camelCase 只读快照
-  test("缺失 meta 时使用兜底默认值，存在时映射为 camelCase 只读快照", () => {
-    const fallbackBootstrap = parsePluginBootstrap(validRaw);
-    expect(fallbackBootstrap).not.toBeNull();
-    if (fallbackBootstrap !== null) {
-      const meta = toCogxMeta(fallbackBootstrap);
-      expect(meta.title).toBe("alpha");
-      expect(meta.defaultMode).toBe("dock");
-      expect(meta.navbar).toBe(false);
-      expect(meta.solo.width).toBe(360);
-      expect(meta.solo.minWidth).toBe(200);
-    }
-
-    const rawWithMeta = JSON.stringify({
+  // 覆盖：映射完整 meta 为 camelCase 只读快照
+  test("映射完整 meta 为 camelCase 只读快照", () => {
+    const rawWithFullMeta = JSON.stringify({
       role: "plugin",
       token: "0123456789abcdef0123456789abcdef",
       ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
-      instance: {
-        workspace_id: "w-00",
-        plugin_id: "local.alpha",
-        source: "local",
-        plugin_name: "alpha",
-        mode: "dock",
-      },
+      instance: validInstance,
       meta: {
         title: "番茄钟",
         description: "专注",
@@ -138,6 +188,7 @@ describe("toCogxMeta", () => {
           frame: true,
           transparent: true,
         },
+        weblet: null,
         permissions: {
           network: [{ host: "api.example.com", reason: "同步" }],
           workspace: [{ access: "read", reason: null }],
@@ -145,7 +196,7 @@ describe("toCogxMeta", () => {
         config: { minutes: { type: "number", default: 25 } },
       },
     });
-    const parsed = parsePluginBootstrap(rawWithMeta);
+    const parsed = parsePluginBootstrap(rawWithFullMeta);
     expect(parsed).not.toBeNull();
     if (parsed === null) {
       return;
@@ -155,6 +206,7 @@ describe("toCogxMeta", () => {
     expect(meta.keywords).toEqual(["番茄", "专注"]);
     expect(meta.defaultMode).toBe("solo");
     expect(meta.navbar).toBe(false);
+    expect(meta.icon).toBe("./icon.png");
     expect(meta.solo).toEqual({
       width: 320,
       height: 400,
@@ -164,6 +216,10 @@ describe("toCogxMeta", () => {
       transparent: true,
     });
     expect(meta.permissions.network).toEqual([{ host: "api.example.com", reason: "同步" }]);
+    expect(meta.permissions.workspace).toEqual([{ access: "read", reason: null }]);
     expect(meta.config).toEqual({ minutes: { type: "number", default: 25 } });
+    expect(Object.isFrozen(meta.keywords)).toBe(true);
+    expect(Object.isFrozen(meta.solo)).toBe(true);
+    expect(Object.isFrozen(meta.permissions)).toBe(true);
   });
 });

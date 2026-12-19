@@ -117,7 +117,8 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     // 一键清理：再放两份残留，一键删掉且保留收藏插件数据
     write_residual(&root, "storage", "local.orphan/data.bin", b"abc")?;
     write_residual(&root, "config", "local.orphan.json", b"{}")?;
-    let outcome = cleanup_all_residuals(&root, &favorited, &installed)?;
+    let entries = scan_residuals(&root, &favorited, &installed)?;
+    let outcome = cleanup_all_residuals(&root, &entries)?;
     assert_eq!(outcome.plugin_count, 1);
     assert!(outcome.freed_bytes >= 5);
     assert!(

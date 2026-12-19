@@ -22,14 +22,19 @@ pub struct WorkspaceRecord {
     pub open_on_startup: bool,
 }
 
+/// Dock 栏停靠边缘。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum DockEdge {
+    /// 停靠左侧。
     #[default]
     Left,
+    /// 停靠右侧。
     Right,
+    /// 停靠顶部。
     Top,
+    /// 停靠底部。
     Bottom,
 }
 
@@ -92,10 +97,6 @@ pub struct WorkspaceMeta {
     /// 主窗口上次关闭时的状态；从未记录时为空。
     pub main_window: Option<MainWindowState>,
 }
-
-// ============================================================================
-// 单元测试
-// ============================================================================
 
 // ============================================================================
 // 单元测试

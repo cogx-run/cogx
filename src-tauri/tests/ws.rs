@@ -395,3 +395,80 @@ async fn malformed_binary_frames_are_logged_and_keep_connection_alive() -> anyho
     assert!(invalid_request_logged);
     Ok(())
 }
+
+// 覆盖：events.emit 二进制与 JSON 的非法组合、载荷超限与未知 data_type 均返回明确错误码。
+#[tokio::test]
+async fn events_emit_binary_payload_validation_errors() -> anyhow::Result<()> {
+    let env = TempEnv::create("emit-binary-errors")?;
+    env.add_plugin("alpha", PLUGIN_INDEX)?;
+    let server = env.start().await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let token = fetch_plugin_token(port, "alpha").await?;
+    let mut ws = connect_ws(port, &host_host).await?;
+
+    // binary 类型同时携带 JSON data 被拒
+    let (response, _) = request_with_binary_payload(
+        &mut ws,
+        1,
+        &token,
+        "events.emit",
+        json!({ "event": "bin", "data_type": "binary", "data": { "x": 1 } }),
+        &[1],
+    )
+    .await?;
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "INVALID_ARGUMENT");
+    assert!(
+        response["error"]["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("must not carry json data")
+    );
+
+    // json 类型携带二进制载荷被拒
+    let (response, _) = request_with_binary_payload(
+        &mut ws,
+        2,
+        &token,
+        "events.emit",
+        json!({ "event": "json-with-bytes", "data": { "x": 1 } }),
+        &[1],
+    )
+    .await?;
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "INVALID_ARGUMENT");
+    assert!(
+        response["error"]["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("must not carry binary payload")
+    );
+
+    // 二进制载荷超过 1 MB 返回 TOO_LARGE
+    let oversized = vec![0u8; 1024 * 1024 + 1];
+    let (response, _) = request_with_binary_payload(
+        &mut ws,
+        3,
+        &token,
+        "events.emit",
+        json!({ "event": "too-big", "data_type": "binary" }),
+        &oversized,
+    )
+    .await?;
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "TOO_LARGE");
+
+    // 未知 data_type 返回 INVALID_ARGUMENT
+    let response = request(
+        &mut ws,
+        4,
+        &token,
+        "events.emit",
+        json!({ "event": "weird", "data_type": "xml" }),
+    )
+    .await?;
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "INVALID_ARGUMENT");
+    Ok(())
+}

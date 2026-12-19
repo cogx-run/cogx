@@ -135,16 +135,16 @@ fn grants_workspace_dirs_and_quota() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：清除授权文件返回是否实际删除，重复清除返回 false。
+// 覆盖：清除授权文件返回释放字节数，重复清除返回 0。
 #[test]
 fn clears_record_file_once() -> anyhow::Result<()> {
     let (root, workspace) = create_workspace("perm-clear")?;
     let service = PermissionService::new(&workspace);
     let plugin_id = PluginId::parse("local.demo")?;
-    assert!(!service.clear_record(&plugin_id)?);
+    assert_eq!(service.clear_record(&plugin_id)?, 0);
     service.set_network(&plugin_id, "api.example.com", true)?;
-    assert!(service.clear_record(&plugin_id)?);
-    assert!(!service.clear_record(&plugin_id)?);
+    assert!(service.clear_record(&plugin_id)? > 0);
+    assert_eq!(service.clear_record(&plugin_id)?, 0);
     assert_eq!(service.read_record(&plugin_id), AuthRecord::default());
     let _ = fs::remove_dir_all(&root);
     Ok(())

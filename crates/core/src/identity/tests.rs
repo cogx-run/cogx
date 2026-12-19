@@ -259,6 +259,33 @@ fn token_table_revokes_single_token() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：同标签重复签发宿主窗口令牌被拒，已有令牌与数量保持不变。
+#[test]
+fn token_table_rejects_duplicate_host_window_label() -> anyhow::Result<()> {
+    let mut table = TokenTable::new();
+    let first = table.issue(TokenIdentity::control("control".to_string()))?;
+    let duplicate = TokenIdentity::host_window(
+        "control".to_string(),
+        WindowKind::Workspace,
+        Some(WorkspaceId::parse("w-00")?),
+        None,
+    );
+    assert!(table.issue(duplicate).is_err());
+    assert_eq!(table.len(), 1);
+    assert_eq!(table.token_for_label("control"), Some(first));
+
+    // 插件身份的窗口标签不进宿主标签索引，不受该约束
+    let plugin = plugin_identity(
+        WorkspaceId::parse("w-00")?,
+        PluginName::parse("alpha")?,
+        PluginMode::Dock,
+        "solo-w-00-alpha",
+    )?;
+    assert!(table.issue(plugin).is_ok());
+    assert_eq!(table.len(), 2);
+    Ok(())
+}
+
 // 覆盖：同域重复登记被拒，首次 mark_ready 返回 transitioned=true，page_ready 只记一次。
 #[test]
 fn token_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Result<()> {

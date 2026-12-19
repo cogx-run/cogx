@@ -26,6 +26,7 @@ pub struct ResidualCleanupOutcome {
 }
 
 // 扫描累加过程中的临时条目，避免在多个来源循环里反复查表。
+#[derive(Default)]
 struct ScanBuilder {
     has_storage: bool,
     has_auth: bool,
@@ -47,7 +48,7 @@ pub fn scan_residuals(
 
     let storage_root = cogx_dir.join("storage");
     for (plugin_id, path) in list_plugin_dirs(&storage_root)? {
-        let builder = entry_builder(&mut builders, &plugin_id);
+        let builder = builders.entry(plugin_id).or_default();
         builder.has_storage = true;
         let (bytes, _) = directory_stats(&path)?;
         builder.size_bytes = builder.size_bytes.saturating_add(bytes);
@@ -55,21 +56,21 @@ pub fn scan_residuals(
 
     let auth_root = cogx_dir.join("auth");
     collect_plugin_files(&auth_root, |plugin_id, size| {
-        let builder = entry_builder(&mut builders, plugin_id);
+        let builder = builders.entry(plugin_id.clone()).or_default();
         builder.has_auth = true;
         builder.size_bytes = builder.size_bytes.saturating_add(size);
     })?;
 
     let config_root = cogx_dir.join("config");
     collect_plugin_files(&config_root, |plugin_id, size| {
-        let builder = entry_builder(&mut builders, plugin_id);
+        let builder = builders.entry(plugin_id.clone()).or_default();
         builder.has_config = true;
         builder.size_bytes = builder.size_bytes.saturating_add(size);
     })?;
 
     let backups_root = cogx_dir.join("backups");
     for (plugin_id, path) in list_plugin_dirs(&backups_root)? {
-        let builder = entry_builder(&mut builders, &plugin_id);
+        let builder = builders.entry(plugin_id).or_default();
         builder.has_backups = true;
         let (bytes, _) = directory_stats(&path)?;
         builder.size_bytes = builder.size_bytes.saturating_add(bytes);
@@ -121,13 +122,11 @@ pub fn clear_backups(workspace_root: &Path, plugin_id: &PluginId) -> anyhow::Res
     remove_path_safely(&path)
 }
 
-/// 一键清理工作区全部残留数据（未收藏插件的存储、配置、授权与备份）。
+/// 按已扫描的残留条目一键清理工作区数据（存储、授权、配置与备份）。
 pub fn cleanup_all_residuals(
     workspace_root: &Path,
-    favorited: &BTreeSet<PluginId>,
-    installed: &BTreeSet<PluginId>,
+    entries: &[ResidualEntryView],
 ) -> anyhow::Result<ResidualCleanupOutcome> {
-    let entries = scan_residuals(workspace_root, favorited, installed)?;
     let mut freed_bytes: u64 = 0;
     let mut plugin_count: usize = 0;
     for entry in entries {
@@ -158,20 +157,6 @@ pub fn cleanup_all_residuals(
     Ok(ResidualCleanupOutcome {
         freed_bytes,
         plugin_count,
-    })
-}
-
-// 取出或新建插件对应的扫描累加器。
-fn entry_builder<'a>(
-    builders: &'a mut BTreeMap<PluginId, ScanBuilder>,
-    plugin_id: &PluginId,
-) -> &'a mut ScanBuilder {
-    builders.entry(plugin_id.clone()).or_insert(ScanBuilder {
-        has_storage: false,
-        has_auth: false,
-        has_config: false,
-        has_backups: false,
-        size_bytes: 0,
     })
 }
 

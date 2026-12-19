@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod bootstrap;
 pub mod config;
 pub mod control;
 pub mod error;
@@ -16,6 +17,7 @@ pub mod trash;
 pub mod workspace;
 
 pub use auth::{AuthRecord, WorkspaceGrants};
+pub use bootstrap::{HostBootstrap, PluginBootstrap, PluginBootstrapInstance};
 pub use config::PluginConfig;
 pub use control::{
     CacheReportView, GlobalSettings, ImportHistoryPluginView, ImportHistoryView, ImportSessionView,

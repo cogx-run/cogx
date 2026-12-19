@@ -1,0 +1,188 @@
+// 插件窗口装配单元测试：覆盖 window.cogx 形状冻结、推送分发顺序与二进制载荷透传。
+
+import { describe, expect, test } from "bun:test";
+import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
+import type { PushFrame } from "@shared/types/PushFrame";
+import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import { createCogxWindow } from "@src/app";
+import type { PluginTransport } from "@src/transport/types";
+
+interface RecordedRequest {
+  method: string;
+  params: JsonValue;
+}
+
+interface FakeTransport {
+  transport: PluginTransport;
+  requests: RecordedRequest[];
+  emitPush: (frame: PushFrame, payload?: ArrayBuffer | null) => void;
+}
+
+// 构造记录请求与推送分发的假传输层。
+function createFakeTransport(): FakeTransport {
+  const requests: RecordedRequest[] = [];
+  let pushHandler: ((frame: PushFrame, payload: ArrayBuffer | null) => void) | null = null;
+  const transport: PluginTransport = {
+    start() {},
+    dispose() {},
+    request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
+      requests.push({ method, params });
+      return Promise.resolve({ ok: true } as unknown as T);
+    },
+    async requestWithPayload<T = JsonValue>() {
+      return { result: { ok: true } as unknown as T, payload: null };
+    },
+    async requestBinary<T = JsonValue>() {
+      return { ok: true } as unknown as T;
+    },
+    async requestWithPayloadBinary<T = JsonValue>() {
+      return { result: { ok: true } as unknown as T, payload: null };
+    },
+    addOnOpen() {},
+    setPushHandler(handler) {
+      pushHandler = handler;
+    },
+  };
+  return {
+    transport,
+    requests,
+    emitPush: (frame, payload = null) => {
+      if (pushHandler !== null) {
+        pushHandler(frame, payload);
+      }
+    },
+  };
+}
+
+// 构造与 Rust PluginBootstrap 契约一致的完整引导数据。
+function createBootstrap(): PluginBootstrap {
+  return {
+    role: "plugin",
+    token: "token",
+    ws_url: "ws://host/ws",
+    instance: {
+      workspace_id: "w-00",
+      plugin_id: "local.alpha",
+      source: "local",
+      plugin_name: "alpha",
+      mode: "dock",
+    },
+    meta: {
+      title: "Alpha",
+      description: "demo",
+      version: "1.2.3",
+      keywords: ["k"],
+      icon: null,
+      default_mode: "dock",
+      navbar: true,
+      solo: {
+        width: 360,
+        height: 480,
+        min_width: 200,
+        min_height: 200,
+        frame: false,
+        transparent: false,
+      },
+      weblet: null,
+      permissions: { network: [], workspace: [] },
+      config: { key: "value" },
+    },
+  };
+}
+
+// 构造推送帧；binary 默认 false。
+function pushFrame(
+  event: string,
+  data: JsonValue,
+  sender: string | null = null,
+  binary = false,
+): PushFrame {
+  return { event, sender, data, binary } as PushFrame;
+}
+
+// 窗口装配：对外对象冻结与推送分发顺序。
+describe("createCogxWindow", () => {
+  // 覆盖：装配只读 window.cogx 并冻结根对象与 instance/meta
+  test("装配 window.cogx 并冻结对外对象", () => {
+    const fake = createFakeTransport();
+    const services = createCogxWindow(fake.transport, createBootstrap(), {
+      isTop: true,
+      getVisible: () => true,
+      getFocused: () => true,
+      getReadyState: () => "complete",
+    });
+    expect(Object.isFrozen(services.cogx)).toBe(true);
+    expect(Object.isFrozen(services.cogx.instance)).toBe(true);
+    expect(Object.isFrozen(services.cogx.meta)).toBe(true);
+    expect(Object.keys(services.cogx).sort()).toEqual([
+      "confirm",
+      "emit",
+      "fetch",
+      "instance",
+      "meta",
+      "notify",
+      "off",
+      "on",
+      "storage",
+      "timer",
+      "workspace",
+    ]);
+    expect(Object.keys(services.cogx.timer).sort()).toEqual(["after", "at", "clear", "every"]);
+    expect(services.cogx.instance).toEqual({
+      workspaceId: "w-00",
+      pluginId: "local.alpha",
+      source: "local",
+      pluginName: "alpha",
+      mode: "dock",
+    });
+    expect(services.cogx.meta.defaultMode).toBe("dock");
+    expect(services.cogx.meta.config).toEqual({ key: "value" });
+  });
+
+  // 覆盖：推送先由定时器与内部保留事件消费，再分发给插件订阅，二进制载荷直接透传
+  test("推送按定时器、内部、事件顺序分发且二进制载荷透传", async () => {
+    const fake = createFakeTransport();
+    const services = createCogxWindow(fake.transport, createBootstrap(), {
+      isTop: true,
+      getVisible: () => true,
+      getFocused: () => true,
+      getReadyState: () => "complete",
+    });
+    const pluginEvents: Array<{ event: string; data: JsonValue | ArrayBuffer }> = [];
+    await services.cogx.on({
+      event: ["sample", "_cogx_ping"],
+      handler: (context) => {
+        pluginEvents.push({ event: context.event, data: context.data });
+      },
+    });
+    const timerFires: Array<{ now: number; elapsed: number; missed: number }> = [];
+    await services.cogx.timer.after({
+      ms: 100,
+      handler: (context) => {
+        timerFires.push(context);
+      },
+    });
+
+    fake.emitPush(pushFrame("_cogx_timer", { id: 1, now: 1000, elapsed: 100, missed: 0 }));
+    expect(timerFires).toEqual([{ now: 1000, elapsed: 100, missed: 0 }]);
+    expect(pluginEvents).toHaveLength(0);
+
+    fake.emitPush(pushFrame("_cogx_ping", { seq: 5 }));
+    expect(pluginEvents).toHaveLength(0);
+    const pong = fake.requests.find((item) => item.method === "internal.pong");
+    expect(pong).toBeDefined();
+    expect(pong?.params).toMatchObject({ seq: 5 });
+
+    fake.emitPush(pushFrame("sample", { n: 1 }, "local.beta"));
+    expect(pluginEvents).toEqual([{ event: "sample", data: { n: 1 } }]);
+
+    const payload = new Uint8Array([1, 2, 3]).buffer;
+    fake.emitPush(pushFrame("sample", null, "local.beta", true), payload);
+    expect(pluginEvents).toHaveLength(2);
+    const binaryData: unknown = pluginEvents[1].data;
+    expect(binaryData instanceof ArrayBuffer).toBe(true);
+    if (binaryData instanceof ArrayBuffer) {
+      expect(Array.from(new Uint8Array(binaryData))).toEqual([1, 2, 3]);
+    }
+  });
+});

@@ -308,6 +308,44 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
+  // 覆盖：binary 推送帧透传原始载荷，普通推送帧载荷为 null
+  test("binary 推送帧透传原始载荷，普通推送帧载荷为 null", () => {
+    const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
+    transport.start();
+    const socket = FakeWebSocket.latest();
+    socket.emitOpen();
+    const received: Array<{ frame: PushFrame; payload: ArrayBuffer | null }> = [];
+    transport.setPushHandler((frame, payload) => {
+      received.push({ frame, payload });
+    });
+    const payload = new Uint8Array([9, 8, 7]).buffer;
+    socket.emitMessage(
+      encodeBinaryFrame(
+        FRAME_KIND_PUSH,
+        JSON.stringify({ event: "bin", sender: "local.a", data: null, binary: true }),
+        payload,
+      ),
+    );
+    socket.emitMessage(
+      encodeBinaryFrame(
+        FRAME_KIND_PUSH,
+        JSON.stringify({ event: "text", sender: null, data: { n: 1 }, binary: false }),
+      ),
+    );
+    expect(received).toHaveLength(2);
+    const binaryEntry = received[0];
+    const jsonEntry = received[1];
+    expect(binaryEntry.frame.binary).toBe(true);
+    const binaryPayload: unknown = binaryEntry.payload;
+    expect(binaryPayload instanceof ArrayBuffer).toBe(true);
+    if (binaryPayload instanceof ArrayBuffer) {
+      expect(Array.from(new Uint8Array(binaryPayload))).toEqual([9, 8, 7]);
+    }
+    expect(jsonEntry.frame.binary).toBe(false);
+    expect(jsonEntry.payload).toBeNull();
+    transport.dispose();
+  });
+
   // 覆盖：序列化失败归为 INVALID_ARGUMENT 且不发送
   test("序列化失败归为 INVALID_ARGUMENT 且不发送", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });

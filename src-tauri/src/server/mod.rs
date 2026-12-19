@@ -4,6 +4,7 @@ pub mod csp;
 mod dispatch;
 pub mod inject;
 pub mod route;
+mod tasks;
 pub mod upload;
 pub mod ws;
 
@@ -14,7 +15,6 @@ use std::sync::Mutex;
 use std::sync::RwLock;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
-use std::time::Duration;
 
 use anyhow::Context;
 use axum::Router;
@@ -29,27 +29,18 @@ use cogx_core::RateLimiter;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
-use cogx_core::contract::EventName;
 use cogx_core::contract::PluginFault;
-use cogx_core::contract::PluginFaultKind;
-use cogx_core::contract::PushFrame;
 use cogx_core::identity::TokenIdentity;
-use cogx_core::time::now_unix_ms;
-use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
-use tokio::time::MissedTickBehavior;
 
 use crate::log::JsonlLogger;
 use crate::state::ServerState;
 use crate::timer::TimerService;
 use crate::window::WindowRequest;
-
-/// 定时回调推送使用的保留事件名，与注入脚本侧常量保持一致。
-const TIMER_PUSH_EVENT: &str = "_cogx_timer";
 
 /// 本地插件 ready 握手超时时间（秒）。
 pub const READY_TIMEOUT_SECS: u64 = 5;
@@ -176,7 +167,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         next_notification_id: AtomicU64::new(0),
         mount_sources,
     });
-    let timer_task = spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
+    let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
     // 启动扫描只标记被退出打断的上传会话并记日志，不删除任何缓存文件。
     upload::log_stale_sessions(&state);
@@ -232,7 +223,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     // 恢复模式下一个工作区都没打开成功时退回控制中心，避免只剩托盘图标。
     state.set_startup_show_control(show_control_window || !opened_any);
     let heartbeat_task = if config.heartbeat_interval_ms > 0 && config.heartbeat_timeout_ms > 0 {
-        Some(spawn_heartbeat(
+        Some(tasks::spawn_heartbeat(
             Arc::clone(&state),
             config.heartbeat_interval_ms,
             config.heartbeat_timeout_ms,
@@ -280,107 +271,6 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         _reload_task: reload_task,
     })
 }
-
-/// 定时回调分发：把后台计时线程产出的到期项编码成推送帧，投递到绑定页面连接。
-fn spawn_timer_dispatcher(
-    state: Arc<ServerState>,
-    mut receiver: UnboundedReceiver<cogx_core::TimerFire>,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let event = match EventName::parse(TIMER_PUSH_EVENT) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        while let Some(fire) = receiver.recv().await {
-            let frame = PushFrame {
-                event: event.clone(),
-                sender: None,
-                data: json!({
-                    "id": fire.id,
-                    "now": fire.now_ms,
-                    "elapsed": fire.elapsed_ms,
-                    "missed": fire.missed,
-                }),
-                binary: false,
-            };
-            let Ok(encoded) = frame.encode_frame(&[]) else {
-                continue;
-            };
-            state.send_frame(fire.connection_id, encoded);
-        }
-    })
-}
-
-/// 中心插件心跳调度：只对可见顶层插件连接发内部 ping，超时只报故障不关闭插件。
-fn spawn_heartbeat(state: Arc<ServerState>, interval_ms: u64, timeout_ms: u64) -> JoinHandle<()> {
-    let tick_ms = (interval_ms.min(timeout_ms) / 2).max(10);
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(Duration::from_millis(tick_ms));
-        ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        ticker.tick().await;
-        loop {
-            ticker.tick().await;
-            let now = now_unix_ms();
-            let pings = {
-                let mut tracker = match state.liveness.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
-                tracker.due_pings(now, interval_ms as i64)
-            };
-            for (connection, seq) in pings {
-                let event = match EventName::parse("_cogx_ping") {
-                    Ok(value) => value,
-                    Err(_) => continue,
-                };
-                let frame = PushFrame {
-                    event,
-                    sender: None,
-                    data: json!({ "seq": seq }),
-                    binary: false,
-                };
-                let Ok(bytes) = frame.encode_frame(&[]) else {
-                    continue;
-                };
-                state.send_frame(connection, bytes);
-            }
-            let faults = {
-                let mut tracker = match state.liveness.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
-                tracker.poll_timeouts(now, timeout_ms as i64)
-            };
-            for connection in faults {
-                let target = {
-                    let tokens = match state.tokens.lock() {
-                        Ok(guard) => guard,
-                        Err(poisoned) => poisoned.into_inner(),
-                    };
-                    tokens.lookup_by_connection(connection).and_then(|entry| {
-                        let workspace_id = entry.workspace_id.clone()?;
-                        let plugin_id = entry.plugin_id()?;
-                        let domain = entry.domain()?;
-                        Some((workspace_id, plugin_id, domain))
-                    })
-                };
-                if let Some((workspace_id, plugin_id, domain)) = target {
-                    state.report_fault(
-                        PluginFaultKind::HeartbeatTimeout,
-                        workspace_id,
-                        plugin_id,
-                        domain,
-                        "plugin heartbeat timed out",
-                    );
-                }
-            }
-        }
-    })
-}
-
-// ============================================================================
-// 单元测试
-// ============================================================================
 
 // ============================================================================
 // 单元测试

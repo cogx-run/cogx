@@ -179,6 +179,92 @@ fn shrinks_oversized_window_and_handles_empty_monitors() {
     assert_eq!(no_monitor.height, 4096.0);
 }
 
+// 覆盖：sanitize 规整透明度边界、非有限值与颜色格式。
+#[test]
+fn sanitizes_opacity_and_background_color_values() {
+    let mut state = SoloWindowState {
+        x: 0.0,
+        y: 0.0,
+        width: 360.0,
+        height: 480.0,
+        always_on_top: false,
+        click_through: false,
+        frame: false,
+        opacity: -0.5,
+        background_color: Some(" #a1b2c3 ".to_string()),
+    };
+    state.sanitize();
+    assert_eq!(state.opacity, 0.0);
+    assert_eq!(state.background_color.as_deref(), Some("#A1B2C3"));
+
+    state.opacity = 2.5;
+    state.background_color = Some("blue".to_string());
+    state.sanitize();
+    assert_eq!(state.opacity, 1.0);
+    assert_eq!(state.background_color, None);
+
+    state.opacity = f64::NAN;
+    state.background_color = Some("#12345".to_string());
+    state.sanitize();
+    assert_eq!(state.opacity, 1.0);
+    assert_eq!(state.background_color, None);
+
+    state.opacity = f64::INFINITY;
+    state.background_color = Some("#GGGGGG".to_string());
+    state.sanitize();
+    assert_eq!(state.opacity, 1.0);
+    assert_eq!(state.background_color, None);
+}
+
+// 覆盖：加载与保存时都执行外观清洗，越界透明度与非法颜色被规整。
+#[test]
+fn sanitizes_state_on_load_and_save() -> anyhow::Result<()> {
+    let root = create_temp_root("solo-sanitize-io")?;
+    let workspace = root.join("workspace");
+    let plugin_id = PluginId::parse("local.glass")?;
+    let path = solo_state_path(&workspace, &plugin_id);
+    let parent = path
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("missing state directory"))?;
+    fs::create_dir_all(parent)?;
+    fs::write(
+        &path,
+        r##"{"solo_window":{"opacity":3.5,"background_color":"#ff00aa"}}"##,
+    )?;
+    let loaded = load_solo_state(&workspace, &plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("solo state missing"))?;
+    assert_eq!(loaded.opacity, 1.0);
+    assert_eq!(loaded.background_color.as_deref(), Some("#FF00AA"));
+
+    fs::write(
+        &path,
+        r#"{"solo_window":{"opacity":0.5,"background_color":"red"}}"#,
+    )?;
+    let cleared = load_solo_state(&workspace, &plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("solo state missing"))?;
+    assert_eq!(cleared.opacity, 0.5);
+    assert_eq!(cleared.background_color, None);
+
+    let dirty = SoloWindowState {
+        x: 10.0,
+        y: 20.0,
+        width: 360.0,
+        height: 480.0,
+        always_on_top: false,
+        click_through: false,
+        frame: false,
+        opacity: -1.0,
+        background_color: Some(" #00ff00 ".to_string()),
+    };
+    save_solo_state(&workspace, &plugin_id, &dirty)?;
+    let saved = load_solo_state(&workspace, &plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("solo state missing"))?;
+    assert_eq!(saved.opacity, 0.0);
+    assert_eq!(saved.background_color.as_deref(), Some("#00FF00"));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：状态文件按插件标识落盘、可读回，文件内不重复存 plugin_id，损坏或缺失返回 None。
 #[test]
 fn saves_and_loads_solo_state() -> anyhow::Result<()> {

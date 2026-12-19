@@ -136,7 +136,7 @@ impl ServerState {
         let domain = plugin_domain(&scanned.plugin_name, &source, workspace_id);
         let mode = entry.default_mode.unwrap_or(scanned.meta.default_mode);
         let window_label = match mode {
-            PluginMode::Dock => format!("workspace-{}", workspace_id.as_str()),
+            PluginMode::Dock => cogx_core::address::workspace_label(workspace_id),
             PluginMode::Solo => {
                 crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
             }

@@ -51,6 +51,7 @@ pub struct PluginError {
 }
 
 impl PluginError {
+    /// 构造插件错误载荷；`action_url` 为空时序列化为 null。
     pub fn new(code: ErrorCode, message: impl Into<String>, action_url: Option<String>) -> Self {
         Self {
             code,
@@ -72,6 +73,7 @@ pub struct HostError {
 }
 
 impl HostError {
+    /// 构造宿主错误载荷（只有 `code` 与 `message`）。
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -79,10 +81,6 @@ impl HostError {
         }
     }
 }
-
-// ============================================================================
-// 单元测试
-// ============================================================================
 
 // ============================================================================
 // 单元测试

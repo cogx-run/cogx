@@ -28,6 +28,7 @@ struct BackgroundServices {
     _server: ServerHandle,
 }
 
+/// 启动 Tauri 应用：初始化单实例、本地资源服务、窗口、托盘与后台调度。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 应用单实例是硬要求：单实例插件必须最先注册。

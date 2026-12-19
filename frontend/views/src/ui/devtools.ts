@@ -1,6 +1,6 @@
 // 宿主页面开发工具按钮：每个 Webview 左下角常驻，点击请求宿主打开当前 Webview 开发人员工具。
 
-import type { HostApi } from "@src/api/host";
+import type { HostApi } from "@src/api/host-types";
 
 let installed = false;
 

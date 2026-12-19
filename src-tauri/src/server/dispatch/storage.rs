@@ -59,6 +59,7 @@ pub(super) fn handle_storage_write(
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
+// storage.list：返回目录条目列表与是否因条目过多被截断。
 pub(super) fn handle_storage_list(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -83,6 +84,7 @@ pub(super) fn handle_storage_list(
     })))
 }
 
+// storage.delete：删除指定文件或目录，路径越界由存储服务拒绝。
 pub(super) fn handle_storage_delete(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -95,6 +97,7 @@ pub(super) fn handle_storage_delete(
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
+// storage.usage：返回已用字节数与按授权配额换算的字节数。
 pub(super) fn handle_storage_usage(
     state: &ServerState,
     workspace_id: &WorkspaceId,

@@ -53,6 +53,7 @@ pub struct WebletMeta {
     pub stay_in_window: Vec<String>,
 }
 
+/// 插件声明的网络访问权限项：允许访问的主机名与用途说明。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NetworkPermission {
@@ -63,6 +64,7 @@ pub struct NetworkPermission {
     pub reason: Option<String>,
 }
 
+/// 插件声明的工作区目录访问权限项：访问级别与用途说明。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspacePermission {
@@ -73,6 +75,7 @@ pub struct WorkspacePermission {
     pub reason: Option<String>,
 }
 
+/// 插件声明的权限清单：网络主机白名单与工作区目录权限。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginPermissions {
@@ -162,10 +165,6 @@ impl PluginEntry {
         PluginId::from_parts(&self.source, &self.plugin_name)
     }
 }
-
-// ============================================================================
-// 单元测试
-// ============================================================================
 
 // ============================================================================
 // 单元测试

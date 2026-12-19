@@ -3,7 +3,7 @@
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import { errorMessage } from "@src/api/error";
-import type { HostApi } from "@src/api/host";
+import type { HostApi } from "@src/api/host-types";
 import { clearElement, createElement } from "@src/ui/dom";
 
 interface EditorState {

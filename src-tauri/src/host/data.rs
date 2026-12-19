@@ -123,8 +123,7 @@ pub(super) fn handle_workspace_clear_auth(
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "workspace.clear_auth")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let freed_bytes = cogx_core::clear_auth(&runtime.root, &plugin_id)?;
-    let removed = runtime.permissions.clear_record(&plugin_id)?;
+    let freed_bytes = runtime.permissions.clear_record(&plugin_id)?;
     state.update_plugin_auth(
         &workspace_id,
         &plugin_id,
@@ -133,7 +132,7 @@ pub(super) fn handle_workspace_clear_auth(
     runtime
         .storage
         .set_quota(&plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
-    if freed_bytes > 0 || removed {
+    if freed_bytes > 0 {
         state.logger.log_system(
             "info",
             Some(&workspace_id),
@@ -161,15 +160,14 @@ pub(super) fn handle_workspace_residual_cleanup_all(
         .collect();
     let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();
     let entries = scan_residuals(&runtime.root, &favorited, &installed)?;
-    let outcome = cleanup_all_residuals(&runtime.root, &favorited, &installed)?;
-    // 同步内存服务：授权记录移除、存储占用归零、运行实例结束。
+    let outcome = cleanup_all_residuals(&runtime.root, &entries)?;
+    // 同步内存服务：授权记录回默认、存储占用归零、运行实例结束。
     for entry in &entries {
         if entry.has_storage {
             state.terminate_plugin_instance(&workspace_id, &entry.plugin_id);
             runtime.storage.reset(&entry.plugin_id)?;
         }
         if entry.has_auth {
-            runtime.permissions.clear_record(&entry.plugin_id)?;
             state.update_plugin_auth(
                 &workspace_id,
                 &entry.plugin_id,

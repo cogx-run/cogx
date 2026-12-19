@@ -1,10 +1,6 @@
 // 宿主页引导数据解析：只接受服务端注入的 host 角色数据。
 
-export interface HostBootstrap {
-  role: "host";
-  token: string;
-  ws_url: string;
-}
+import type { HostBootstrap } from "@shared/types/HostBootstrap";
 
 // 校验并解析引导 JSON；角色不符或字段缺失返回 null。
 export function parseHostBootstrap(raw: string): HostBootstrap | null {

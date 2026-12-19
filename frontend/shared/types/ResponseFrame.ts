@@ -2,4 +2,7 @@
 import type { ResponseErrorFrame } from "./ResponseErrorFrame";
 import type { ResponseOkFrame } from "./ResponseOkFrame";
 
+/**
+ * 响应帧：按 `ok` 字段区分成功响应与失败响应。
+ */
 export type ResponseFrame = ResponseOkFrame | ResponseErrorFrame;

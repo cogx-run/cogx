@@ -4,11 +4,12 @@
 
 **范围**：`@src/api` 客户端装配、WS 二进制帧信封、宿主方法表、窗口作用域、推送事件与上传端点。
 
-**目的**：统一宿主前端与 Rust 的调用方式；新增或修改方法时，同步更新本文档与 `host.ts`。
+**目的**：统一宿主前端与 Rust 的调用方式；新增或修改方法时，同步更新本文档、`host-types.ts` 与 `host.ts`。
 
 ## 入口与传输
 
 - 宿主页面通过 `createHostClient()` 读取页面注入的 `#cogx-bootstrap`，得到 `bootstrap`、`transport`、`api`；业务代码只调用 `client.api.*`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
+- `host-types.ts` 只声明 `HostApi` 方法表、参数与 wire 结果形状；`host.ts` 只负责参数整形与结果解包。
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__cogxapi/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`。文本帧直接忽略并记警告。
 - 请求头：`{ id, token, method, params }`。
 - 响应头：`{ id, ok: true, result }` 或 `{ id, ok: false, error: { code, message } }`。

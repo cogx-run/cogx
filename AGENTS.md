@@ -46,7 +46,8 @@ cogx/
     │       ├── cogx-http.min.js
     │       └── cogx-ipc.min.js
     ├── shared/
-    │   └── types/                   # ts-rs 生成的共享 TS 类型，禁止手改
+    │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改
+    │   └── protocol/                # 共享协议层：二进制帧编解码与重连退避
     └── views/                       # Vite 多页面项目，一个 HTML 一类窗口
 ```
 
