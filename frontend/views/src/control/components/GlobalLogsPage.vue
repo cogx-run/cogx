@@ -48,6 +48,20 @@ function logTypeText(value: string): string {
   return "系统";
 }
 
+// 启动日志阶段名展示为中文；未知阶段保留原名。
+function phaseText(phase: string): string {
+  if (phase === "token_ready") {
+    return "令牌就绪";
+  }
+  if (phase === "cogx_api_ready") {
+    return "API 就绪";
+  }
+  if (phase === "page_ready") {
+    return "页面就绪";
+  }
+  return phase;
+}
+
 function currentFilter(): LogFilterParams {
   const filter: LogFilterParams = {};
   if (logType.value.length > 0) {
@@ -282,7 +296,9 @@ onMounted(() => {
           <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600">
             {{ logTypeText(entry.log_type) }}
           </span>
-          <span v-if="entry.event" class="font-medium text-slate-800">{{ entry.event }}</span>
+          <span v-if="entry.event" class="font-medium text-slate-800">{{
+            entry.log_type === "startup" ? phaseText(entry.event) : entry.event
+          }}</span>
           <span v-if="entry.result" class="text-slate-600">{{ entry.result }}</span>
           <span v-if="entry.elapsed_ms !== null" class="text-slate-500"
             >{{ entry.elapsed_ms }} ms</span

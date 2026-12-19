@@ -148,6 +148,11 @@ pub struct ServerState {
 }
 
 impl ServerState {
+    /// 刷出日志写线程队列；日志查询、测试读取日志文件前使用。
+    pub fn flush_logs(&self) {
+        self.logger.flush();
+    }
+
     /// 生成下一个页面连接编号，从 1 开始单调递增。
     pub fn next_connection_id(&self) -> PageConnectionId {
         let value = self.next_connection_id.fetch_add(1, Ordering::SeqCst);

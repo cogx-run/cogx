@@ -32,6 +32,8 @@ pub(super) async fn handle_workspace_data_report(
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.data_report")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
+    // 报告要读取启动日志，先刷出写线程队列避免漏掉最近一次启动。
+    state.logger.flush();
     let log_root = state.logger.root().to_path_buf();
     let report_workspace = workspace_id.clone();
     let report = tokio::task::spawn_blocking(move || {

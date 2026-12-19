@@ -230,6 +230,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     assert_eq!(alpha["quota_bytes"], 1024 * 1024 * 1024);
     assert!(alpha["last_write_at"].is_number());
     assert_eq!(report_resp["result"]["report"]["total_data_bytes"], 10);
+    server.state.flush_logs();
     let usage_dir = env.logs.join("usage");
     assert!(usage_dir.is_dir());
     let mut usage_found = false;

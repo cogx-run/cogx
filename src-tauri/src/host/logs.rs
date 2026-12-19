@@ -115,6 +115,8 @@ pub(super) async fn handle_log_query(
         parsed.workspace_id.as_deref(),
         parsed.plugin_id.as_deref(),
     )?;
+    // 查询前刷出日志写线程队列，保证刚产生的记录立即可见。
+    state.logger.flush();
     let root = state.logger.root().to_path_buf();
     let offset = parsed.offset.unwrap_or(0);
     let limit = parsed.limit.unwrap_or(200).min(1000);
@@ -138,6 +140,7 @@ pub(super) async fn handle_log_export(
         parsed.workspace_id.as_deref(),
         parsed.plugin_id.as_deref(),
     )?;
+    state.logger.flush();
     let root = state.logger.root().to_path_buf();
     let result =
         tokio::task::spawn_blocking(move || export_entries(&root, &filter, SystemTime::now()))
@@ -174,6 +177,7 @@ pub(super) async fn handle_log_cleanup(
         from_date: normalize_filter_text(parsed.from_date.as_deref()),
         to_date: normalize_filter_text(parsed.to_date.as_deref()),
     };
+    state.logger.flush();
     let root = state.logger.root().to_path_buf();
     let result = tokio::task::spawn_blocking(move || cleanup_logs(&root, &filter))
         .await

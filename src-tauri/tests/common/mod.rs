@@ -622,6 +622,7 @@ pub async fn request_with_payload(
 }
 
 pub fn read_startup_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
+    cogx_tauri::log::flush_root(log_root);
     let directory = log_root.join("startup");
     let entries = fs::read_dir(&directory)?;
     let mut records: Vec<Value> = Vec::new();
@@ -668,6 +669,7 @@ pub fn count_log_records(records: &[Value], plugin_id: &str, phase: &str) -> usi
 }
 
 pub fn read_system_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
+    cogx_tauri::log::flush_root(log_root);
     let mut records: Vec<Value> = Vec::new();
     for entry in fs::read_dir(log_root)? {
         let entry = entry?;
