@@ -90,27 +90,48 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     return null;
   }
 
-  function removeFrame(): void {
-    if (frame !== null) {
-      frame.remove();
-      frame = null;
+  function removeFrame(pluginId: string): void {
+    const frameElement = frames.get(pluginId);
+    if (frameElement !== undefined) {
+      frameElement.remove();
+      frames.delete(pluginId);
+    }
+    keepalive.remove(pluginId);
+  }
+
+  function showFrame(pluginId: string): void {
+    for (const [id, frameElement] of frames) {
+      frameElement.style.display = id === pluginId ? "block" : "none";
     }
   }
 
+  // 激活已有保活页面或懒创建新 iframe；超上限时回收最久未用的非当前页。
   function mountFrame(plugin: PluginView): void {
-    removeFrame();
+    const existing = frames.get(plugin.plugin_id);
+    if (existing !== undefined) {
+      existing.title = plugin.title;
+      keepalive.touch(plugin.plugin_id);
+      showFrame(plugin.plugin_id);
+      return;
+    }
     const nextFrame = document.createElement("iframe");
     nextFrame.className = "h-full w-full border-0 bg-white";
     nextFrame.title = plugin.title;
     nextFrame.src = `http://${plugin.domain}:${window.location.port}/`;
+    nextFrame.style.display = "block";
     viewport.appendChild(nextFrame);
-    frame = nextFrame;
+    frames.set(plugin.plugin_id, nextFrame);
+    keepalive.touch(plugin.plugin_id);
+    const evicted = keepalive.pickEviction(plugin.plugin_id);
+    if (evicted !== null) {
+      removeFrame(evicted);
+    }
+    showFrame(plugin.plugin_id);
   }
 
   function renderEmpty(): void {
     const existing = viewport.querySelector("[data-empty-home]");
-    const hasFrame = frame !== null;
-    if (hasFrame) {
+    if (frames.size > 0) {
       if (existing !== null) {
         existing.remove();
       }
@@ -201,12 +222,22 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     setNotice(null);
     try {
       const updated = await api.openPlugin(workspaceId, plugin.plugin_id);
-      if (currentPluginId === updated.plugin_id && frame !== null) {
-        renderChrome();
-        return;
-      }
+      const wasCached = frames.has(updated.plugin_id);
       currentPluginId = updated.plugin_id;
-      mountFrame(updated);
+      if (!wasCached || !updated.running) {
+        if (wasCached && !updated.running) {
+          removeFrame(updated.plugin_id);
+        }
+        mountFrame(updated);
+      } else {
+        // 命中保活页面时不重建 iframe，只切显示并刷新最近使用顺序。
+        const cached = frames.get(updated.plugin_id);
+        if (cached !== undefined) {
+          cached.title = updated.title;
+        }
+        keepalive.touch(updated.plugin_id);
+        showFrame(updated.plugin_id);
+      }
       renderChrome();
     } catch (error) {
       setNotice(errorMessage(error));
@@ -222,7 +253,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     try {
       await api.closePlugin(workspaceId, pluginId);
       currentPluginId = null;
-      removeFrame();
+      removeFrame(pluginId);
       renderChrome();
       await refreshPlugins();
     } catch (error) {
@@ -237,9 +268,24 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
       setNotice(errorMessage(error));
       return;
     }
-    if (findPlugin(currentPluginId) === null) {
+    const dockIds = new Set<string>();
+    for (const plugin of dockPlugins()) {
+      dockIds.add(plugin.plugin_id);
+    }
+    const runningById = new Map<string, PluginView>();
+    for (const plugin of dockPlugins()) {
+      runningById.set(plugin.plugin_id, plugin);
+    }
+    // 已禁用、取消收藏、关闭或卸载的插件：销毁其保活 iframe。
+    const cachedIds = Array.from(frames.keys());
+    for (const pluginId of cachedIds) {
+      const latest = runningById.get(pluginId);
+      if (!dockIds.has(pluginId) || latest === undefined || !latest.running) {
+        removeFrame(pluginId);
+      }
+    }
+    if (currentPluginId === null || !frames.has(currentPluginId)) {
       currentPluginId = null;
-      removeFrame();
     }
     if (currentPluginId === null) {
       for (const plugin of dockPlugins()) {
@@ -249,6 +295,9 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
           break;
         }
       }
+    }
+    if (currentPluginId !== null) {
+      showFrame(currentPluginId);
     }
     renderChrome();
   }
