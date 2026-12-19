@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 插件管理：搜索筛选、收藏/启停/打开/自动重载与权限编辑。
+// 工作区 → 插件管理：搜索筛选、收藏/启停/打开/自动重载、内置插件只读标识与权限编辑。
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { PluginView } from "@shared/types/PluginView";
@@ -57,6 +57,11 @@ async function run(operation: () => Promise<unknown>, message?: string): Promise
   } catch (error) {
     notice.value = errorMessage(error);
   }
+}
+
+// 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
+function isBuiltIn(plugin: PluginView): boolean {
+  return plugin.source === "built-in";
 }
 
 function setFavorite(plugin: PluginView): void {
@@ -205,6 +210,12 @@ onBeforeUnmount(() => {
               本机没有代码
             </span>
             <span
+              v-if="isBuiltIn(plugin)"
+              class="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] text-indigo-700"
+            >
+              内置
+            </span>
+            <span
               class="rounded px-1.5 py-0.5 text-[10px]"
               :class="plugin.favorited ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'"
             >
@@ -229,7 +240,7 @@ onBeforeUnmount(() => {
         <p v-if="plugin.description" class="text-xs text-slate-600">{{ plugin.description }}</p>
         <template v-if="plugin.installed">
           <label
-            v-if="plugin.favorited"
+            v-if="plugin.favorited && !isBuiltIn(plugin)"
             class="flex items-center gap-1.5 text-[11px] text-slate-600"
           >
             <input
@@ -248,7 +259,7 @@ onBeforeUnmount(() => {
               {{ plugin.favorited ? "取消收藏" : "收藏" }}
             </button>
             <button
-              v-if="plugin.favorited"
+              v-if="plugin.favorited || isBuiltIn(plugin)"
               type="button"
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="setEnabled(plugin, !plugin.enabled)"
@@ -261,7 +272,7 @@ onBeforeUnmount(() => {
               class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
               @click="open(plugin)"
             >
-              {{ plugin.favorited && plugin.enabled ? "打开" : "启用并打开" }}
+              {{ plugin.enabled ? "打开" : "启用并打开" }}
             </button>
             <button
               v-else

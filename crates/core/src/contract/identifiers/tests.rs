@@ -96,21 +96,33 @@ fn workspace_id_reports_exhausted_pool() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：来源标识接受 `local` 与规范 `mount-<32hex>`，其余来源与非法哈希被拒。
+// 覆盖：来源标识接受 `built-in`、`local` 与规范 `mount-<32hex>`，其余来源与非法哈希被拒。
 #[test]
-fn source_id_accepts_local_and_mount() -> anyhow::Result<()> {
+fn source_id_accepts_built_in_local_and_mount() -> anyhow::Result<()> {
+    let built_in = SourceId::parse("built-in")?;
+    assert_eq!(built_in.as_str(), "built-in");
+    assert_eq!(SourceId::built_in(), built_in);
+    assert!(built_in.is_built_in());
+    assert!(!built_in.is_mount());
+    assert!(!built_in.is_local());
+
     let source = SourceId::parse("local")?;
     assert_eq!(source.as_str(), "local");
     assert_eq!(SourceId::local(), source);
+    assert!(source.is_local());
+    assert!(!source.is_built_in());
     assert!(!source.is_mount());
 
     let mount_text = "mount-0123456789abcdef0123456789abcdef";
     let mount = SourceId::parse(mount_text)?;
     assert_eq!(mount.as_str(), mount_text);
     assert!(mount.is_mount());
+    assert!(!mount.is_built_in());
 
     let invalid = [
         "official",
+        "builtin",
+        "BUILT-IN",
         "local.local",
         "mount-0123456789abcdef0123456789abcde",
         "mount-0123456789ABCDEF0123456789abcdef",
@@ -172,6 +184,10 @@ fn plugin_id_parses_and_parts_round_trip() -> anyhow::Result<()> {
     assert_eq!(id.as_str(), "local.my-tool");
     assert_eq!(id.source()?.as_str(), "local");
     assert_eq!(id.plugin_name()?.as_str(), "my-tool");
+
+    let built_in = PluginId::parse("built-in.clock")?;
+    assert_eq!(built_in.source()?.as_str(), "built-in");
+    assert_eq!(built_in.plugin_name()?.as_str(), "clock");
 
     let source = SourceId::local();
     let name = PluginName::parse("my-tool")?;

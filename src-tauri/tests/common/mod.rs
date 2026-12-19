@@ -38,6 +38,7 @@ pub struct TempEnv {
     pub root: PathBuf,
     pub workspace: PathBuf,
     pub plugins: PathBuf,
+    pub built_in: PathBuf,
     pub host: PathBuf,
     pub inject: PathBuf,
     pub ipc_inject: PathBuf,
@@ -59,12 +60,14 @@ impl TempEnv {
         ));
         let workspace = root.join("workspace");
         let plugins = workspace.join(".cogx").join("plugins");
+        let built_in = root.join("built-in");
         let host = root.join("host");
         let logs = root.join("logs");
         let inject = root.join("inject.js");
         let ipc_inject = root.join("inject-ipc.js");
         let registry = root.join("global").join("workspaces.json");
         fs::create_dir_all(&plugins)?;
+        fs::create_dir_all(&built_in)?;
         fs::create_dir_all(&host)?;
         fs::write(
             &inject,
@@ -103,6 +106,7 @@ impl TempEnv {
             root,
             workspace,
             plugins,
+            built_in,
             host,
             inject,
             ipc_inject,
@@ -169,6 +173,14 @@ impl TempEnv {
         Ok(directory)
     }
 
+    /// 写入内置插件源码目录与 index.html，不写入工作区 plugins.json。
+    pub fn add_built_in_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
+        let directory = self.built_in.join(name);
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("index.html"), index_html)?;
+        Ok(directory)
+    }
+
     // 向 .cogx/plugins.json 追加或更新测试插件条目。
     fn append_plugin_entry(
         &self,
@@ -216,6 +228,7 @@ impl TempEnv {
     pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
         ServerConfig {
             host_root: self.host.clone(),
+            built_in_root: self.built_in.clone(),
             inject_script_path: self.inject.clone(),
             ipc_inject_script_path: self.ipc_inject.clone(),
             log_root: self.logs.clone(),

@@ -98,6 +98,8 @@ pub struct ServerState {
     pub(crate) ready_timeout_secs: u64,
     /// 宿主页静态资源根目录。
     pub(crate) host_root: PathBuf,
+    /// 随客户端打包的只读内置插件源码根目录。
+    pub(crate) built_in_root: PathBuf,
     /// 注入脚本内容，按请求直接返回给插件域。
     pub(crate) inject_script: String,
     /// Weblet 的 IPC 注入脚本内容，由引擎级初始化脚本内联。

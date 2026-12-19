@@ -120,9 +120,11 @@ fn server_config(
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
 ) -> anyhow::Result<ServerConfig> {
     let (host_root, inject_script_path, ipc_inject_script_path) = resolve_host_assets(app)?;
+    let built_in_root = resolve_built_in_root(app)?;
     let global_root = global_cogx_root();
     Ok(ServerConfig {
         host_root,
+        built_in_root,
         inject_script_path,
         ipc_inject_script_path,
         log_root: global_root.join("logs"),
@@ -181,6 +183,17 @@ fn resolve_host_assets(app: &tauri::AppHandle) -> anyhow::Result<(PathBuf, PathB
         .join("dist")
         .join("cogx-ipc.min.js");
     Ok((resource_host, resource_inject, resource_ipc_inject))
+}
+
+// 解析随客户端打包的内置插件源码根目录：开发环境读仓库 built-in，安装包读资源目录 built-in。
+fn resolve_built_in_root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let dev_built_in = manifest_dir.join("..").join("built-in");
+    if dev_built_in.is_dir() {
+        return Ok(dev_built_in);
+    }
+    let resource_dir = app.path().resource_dir()?;
+    Ok(resource_dir.join("_up_").join("built-in"))
 }
 
 // 解析全局保留区目录：优先 HOME，其次 USERPROFILE，最后退回系统临时目录。

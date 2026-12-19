@@ -33,7 +33,7 @@
 - `workspace.reset_config({ workspace_id, plugin_id })` / `workspace.delete_storage` / `workspace.clear_auth` → `{ freed_bytes }`
 - `workspace.residual_cleanup_all({ workspace_id })` → `{ freed_bytes, plugin_count }`
 - `plugin.list({ workspace_id })` → `{ plugins }`
-- `plugin.set_favorite({ workspace_id, plugin_id, favorited })` / `plugin.set_enabled({ workspace_id, plugin_id, enabled })` / `plugin.set_auto_reload({ workspace_id, plugin_id, auto_reload })` / `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`
+- `plugin.set_favorite({ workspace_id, plugin_id, favorited })` / `plugin.set_enabled({ workspace_id, plugin_id, enabled })` / `plugin.set_auto_reload({ workspace_id, plugin_id, auto_reload })` / `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`；`source=built-in` 的内置插件无需收藏即可启用/禁用和打开，仅 `plugins.json` 持久化收藏与禁用覆盖记录
 - `plugin.prepare_staging({ staging_id })` → `{ staging_id, source_name, candidates }`
 - `plugin.import_staging({ workspace_id, staging_ids })` → `{ outcomes }`
 - `plugin.import_clipboard({ workspace_id, html, name? })` → `{ outcome }`

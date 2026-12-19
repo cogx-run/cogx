@@ -142,6 +142,9 @@ pub struct PluginFault {
 pub struct PluginEntry {
     pub source: SourceId,
     pub plugin_name: PluginName,
+    /// 是否收藏进当前工作区；旧文件缺失该字段时按已收藏处理（数组原本只存收藏项）。
+    #[serde(default = "default_favorited")]
+    pub favorited: bool,
     /// 是否在插件列表中启用。
     #[serde(default)]
     pub enabled: bool,
@@ -157,6 +160,11 @@ pub struct PluginEntry {
     /// 源码变化时是否自动重载。
     #[serde(default)]
     pub auto_reload: bool,
+}
+
+// 兼容旧插件清单：存在数组中的旧条目没有 favorited 字段，统一按已收藏解释。
+fn default_favorited() -> bool {
+    true
 }
 
 impl PluginEntry {
@@ -178,13 +186,14 @@ mod tests {
     use crate::contract::identifiers::PluginName;
     use crate::contract::identifiers::SourceId;
 
-    // 覆盖：缺省开关字段落默认值，plugin_id 由来源与插件名拼出。
+    // 覆盖：缺省开关字段落默认值，旧文件缺 favorited 按已收藏处理，plugin_id 由来源与插件名拼出。
     #[test]
     fn plugin_entry_defaults_missing_optional_fields() -> anyhow::Result<()> {
         let entry: PluginEntry =
             serde_json::from_str("{\"source\":\"local\",\"plugin_name\":\"my-tool\"}")?;
         assert_eq!(entry.source, SourceId::local());
         assert_eq!(entry.plugin_name, PluginName::parse("my-tool")?);
+        assert!(entry.favorited);
         assert!(!entry.enabled);
         assert_eq!(entry.default_mode, None);
         assert!(!entry.open_with_workspace);
@@ -198,6 +207,7 @@ mod tests {
             serde_json::json!({
                 "source": "local",
                 "plugin_name": "my-tool",
+                "favorited": true,
                 "enabled": false,
                 "default_mode": null,
                 "open_with_workspace": false,
@@ -208,12 +218,26 @@ mod tests {
         Ok(())
     }
 
+    // 覆盖：内置来源的条目可被解析，显式 favorited=false 的禁用记录保持原样。
+    #[test]
+    fn plugin_entry_supports_built_in_disable_record() -> anyhow::Result<()> {
+        let entry: PluginEntry = serde_json::from_str(
+            "{\"source\":\"built-in\",\"plugin_name\":\"clock\",\"favorited\":false,\"enabled\":false}",
+        )?;
+        assert!(entry.source.is_built_in());
+        assert!(!entry.favorited);
+        assert!(!entry.enabled);
+        assert_eq!(entry.plugin_id(), PluginId::parse("built-in.clock")?);
+        Ok(())
+    }
+
     // 覆盖：完整登记项 JSON 往返后一致。
     #[test]
     fn plugin_entry_round_trips() -> anyhow::Result<()> {
         let entry = PluginEntry {
             source: SourceId::local(),
             plugin_name: PluginName::parse("my-tool")?,
+            favorited: true,
             enabled: true,
             default_mode: Some(PluginMode::Solo),
             open_with_workspace: true,

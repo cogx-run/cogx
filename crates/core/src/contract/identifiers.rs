@@ -142,21 +142,22 @@ impl From<WorkspaceId> for String {
     }
 }
 
-/// 插件来源标识；当前启用本地来源 `local` 与挂载源 `mount-<32hex>`。
+/// 插件来源标识；当前启用内置来源 `built-in`、本地来源 `local` 与挂载源 `mount-<32hex>`。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
 pub struct SourceId(String);
 
 impl SourceId {
+    pub const BUILT_IN: &str = "built-in";
     pub const LOCAL: &str = "local";
     pub const MOUNT_PREFIX: &str = "mount-";
     /// 挂载源标识总长度：`mount-` 加 32 位小写十六进制；作为域名标签需满足 ≤63 字节上限。
     pub const MOUNT_LEN: usize = 38;
 
-    /// 接受 `local` 与 `mount-<32hex>`，其他来源一律报未启用。
+    /// 接受 `built-in`、`local` 与 `mount-<32hex>`，其他来源一律报未启用。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
-        if value == Self::LOCAL {
+        if value == Self::BUILT_IN || value == Self::LOCAL {
             return Ok(Self(value.to_string()));
         }
         if value.len() == Self::MOUNT_LEN
@@ -166,12 +167,27 @@ impl SourceId {
             return Ok(Self(value.to_string()));
         }
         Err(invalid(format!(
-            "source id is not enabled or invalid: {value}; expected local or mount-<32hex>"
+            "source id is not enabled or invalid: {value}; expected built-in, local or mount-<32hex>"
         )))
+    }
+
+    /// 随客户端打包的只读内置插件来源。
+    pub fn built_in() -> Self {
+        Self(Self::BUILT_IN.to_string())
     }
 
     pub fn local() -> Self {
         Self(Self::LOCAL.to_string())
+    }
+
+    /// 判断是否为内置插件来源。
+    pub fn is_built_in(&self) -> bool {
+        self.0 == Self::BUILT_IN
+    }
+
+    /// 判断是否为工作区私有来源。
+    pub fn is_local(&self) -> bool {
+        self.0 == Self::LOCAL
     }
 
     /// 判断是否为挂载源标识。

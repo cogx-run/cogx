@@ -75,6 +75,12 @@ fn favorite_and_enabled_state_persist_in_order() -> anyhow::Result<()> {
     assert!(!first_enabled);
     assert!(
         reloaded
+            .entry(&first)
+            .map(|item| item.favorited)
+            .unwrap_or(false)
+    );
+    assert!(
+        reloaded
             .entry(&second)
             .map(|item| item.enabled)
             .unwrap_or(false)
@@ -102,6 +108,52 @@ fn remove_favorite_and_enable_unknown_plugin() -> anyhow::Result<()> {
         .expect_err("enable missing plugin");
     let code = missing.downcast_ref::<CogxError>().map(|item| item.code);
     assert_eq!(code, Some(ErrorCode::NotFound));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：内置插件默认启用，可直接禁用并落保留记录，收藏与取消收藏保留禁用状态。
+#[test]
+fn built_in_plugin_defaults_enabled_and_persists_overrides() -> anyhow::Result<()> {
+    let root = create_temp_root("plugin-store-built-in")?;
+    let path = store_path(&root);
+    let mut store = PluginStore::load(path.clone());
+    let plugin_id = PluginId::parse("built-in.clock")?;
+
+    // 未写记录时启用 no-op，不产生多余条目
+    store.set_enabled(&plugin_id, true)?;
+    assert!(store.entries().is_empty());
+
+    // 禁用写入 favorited=false、enabled=false 的覆盖记录
+    store.set_enabled(&plugin_id, false)?;
+    assert_eq!(store.entries().len(), 1);
+    let disabled = store
+        .entry(&plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("built-in disable entry missing"))?;
+    assert!(!disabled.favorited);
+    assert!(!disabled.enabled);
+
+    // 收藏内置插件保留禁用状态并置 favorited=true
+    store.add_favorite(SourceId::built_in(), plugin_name("clock")?)?;
+    let favorited = store
+        .entry(&plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("built-in entry missing"))?;
+    assert!(favorited.favorited);
+    assert!(!favorited.enabled);
+
+    // 取消收藏但保持禁用时保留记录
+    assert!(store.remove_favorite(&plugin_id)?);
+    let still_disabled = store
+        .entry(&plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("disabled built-in record should remain"))?;
+    assert!(!still_disabled.favorited);
+    assert!(!still_disabled.enabled);
+
+    // 重新启用后再次取消收藏会清理记录，回到默认启用状态
+    store.set_enabled(&plugin_id, true)?;
+    store.add_favorite(SourceId::built_in(), plugin_name("clock")?)?;
+    assert!(store.remove_favorite(&plugin_id)?);
+    assert!(PluginStore::load(path).entries().is_empty());
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

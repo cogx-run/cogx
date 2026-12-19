@@ -50,6 +50,8 @@ pub const READY_TIMEOUT_SECS: u64 = 5;
 pub struct ServerConfig {
     /// 宿主页静态资源根目录。
     pub host_root: PathBuf,
+    /// 随客户端打包的只读内置插件源码根目录。
+    pub built_in_root: PathBuf,
     /// 插件注入脚本 `cogx-http.min.js` 的路径。
     pub inject_script_path: PathBuf,
     /// Weblet IPC 注入脚本 `cogx-ipc.min.js` 的路径。
@@ -162,6 +164,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         app_handle: config.app_handle,
         ready_timeout_secs: config.ready_timeout_secs,
         host_root: config.host_root.clone(),
+        built_in_root: config.built_in_root.clone(),
         inject_script,
         ipc_inject_script,
         import_root: config.import_cache_root.clone(),
@@ -305,6 +308,7 @@ mod tests {
         let root = create_temp_root("server-missing-inject")?;
         let config = ServerConfig {
             host_root: root.join("host"),
+            built_in_root: root.join("built-in"),
             inject_script_path: root.join("missing.js"),
             ipc_inject_script_path: root.join("missing-ipc.js"),
             log_root: root.join("logs"),
@@ -353,6 +357,7 @@ mod tests {
         write_atomic(&registry_path, &serde_json::to_vec_pretty(&records)?)?;
         let config = ServerConfig {
             host_root: root.join("host"),
+            built_in_root: root.join("built-in"),
             inject_script_path: inject_path,
             ipc_inject_script_path: ipc_inject_path,
             log_root: root.join("logs"),

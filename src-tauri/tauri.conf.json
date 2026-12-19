@@ -26,6 +26,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../frontend/cogx-api/dist/", "../frontend/views/dist/"]
+    "resources": ["../frontend/cogx-api/dist/", "../frontend/views/dist/", "../built-in/"]
   }
 }

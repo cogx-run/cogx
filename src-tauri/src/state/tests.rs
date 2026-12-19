@@ -53,6 +53,7 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         window_requests: Mutex::new(None),
         ready_timeout_secs: 0,
         host_root: PathBuf::new(),
+        built_in_root: PathBuf::new(),
         inject_script: String::new(),
         ipc_inject_script: String::new(),
         import_root: PathBuf::new(),
@@ -545,8 +546,11 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
         last_opened_at: None,
         open_on_startup: false,
     };
-    let runtime =
-        crate::workspace::WorkspaceRuntime::load(record, Arc::clone(&state.mount_sources))?;
+    let runtime = crate::workspace::WorkspaceRuntime::load(
+        record,
+        Arc::clone(&state.mount_sources),
+        state.built_in_root.clone(),
+    )?;
     {
         let mut workspaces = match state.workspaces.write() {
             Ok(guard) => guard,

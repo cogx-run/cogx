@@ -10,6 +10,10 @@ export type PluginEntry = {
   source: SourceId;
   plugin_name: PluginName;
   /**
+   * 是否收藏进当前工作区；旧文件缺失该字段时按已收藏处理（数组原本只存收藏项）。
+   */
+  favorited: boolean;
+  /**
    * 是否在插件列表中启用。
    */
   enabled: boolean;

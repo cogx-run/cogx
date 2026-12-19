@@ -13,7 +13,7 @@ use crate::error::CogxError;
 use crate::file::load_json_array_file;
 use crate::file::write_json_atomic;
 
-/// 收藏清单内存镜像；存在数组中的插件即视为已收藏。
+/// 收藏清单内存镜像；条目的 `favorited` 字段决定是否收藏，另承载内置插件的禁用覆盖记录。
 #[derive(Debug, Clone)]
 pub struct PluginStore {
     /// `plugins.json` 的落盘路径。
@@ -68,21 +68,36 @@ impl PluginStore {
             .find(|item| item.plugin_id() == *plugin_id)
     }
 
-    /// 收藏插件；已存在时保持原顺序与状态不变，新条目默认禁用。
+    /// 收藏插件；已存在时只把 `favorited` 置真并保持顺序与其它状态。
+    ///
+    /// 新条目默认禁用；内置插件默认启用，收藏不会把它关掉。
     pub fn add_favorite(
         &mut self,
         source: SourceId,
         plugin_name: PluginName,
     ) -> anyhow::Result<()> {
         let plugin_id = PluginId::from_parts(&source, &plugin_name);
-        if self.entry(&plugin_id).is_some() {
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|item| item.plugin_id() == plugin_id)
+        {
+            if self.entries[index].favorited {
+                return Ok(());
+            }
+            let mut next = self.entries.clone();
+            next[index].favorited = true;
+            self.persist(&next)?;
+            self.entries = next;
             return Ok(());
         }
+        let enabled = source.is_built_in();
         let mut next = self.entries.clone();
         next.push(PluginEntry {
             source,
             plugin_name,
-            enabled: false,
+            favorited: true,
+            enabled,
             default_mode: None,
             open_with_workspace: false,
             navbar: None,
@@ -93,7 +108,9 @@ impl PluginStore {
         Ok(())
     }
 
-    /// 取消收藏；条目不存在时返回 false 且不写盘。
+    /// 取消收藏；条目不存在或本就未收藏时返回 false 且不写盘。
+    ///
+    /// 普通插件取消收藏直接删条目；内置插件若处于禁用状态则保留禁用记录，只把 `favorited` 置假。
     pub fn remove_favorite(&mut self, plugin_id: &PluginId) -> anyhow::Result<bool> {
         let Some(index) = self
             .entries
@@ -102,27 +119,57 @@ impl PluginStore {
         else {
             return Ok(false);
         };
+        let entry = &self.entries[index];
+        let keep_disabled_record = entry.source.is_built_in() && !entry.enabled;
+        if !entry.favorited {
+            return Ok(false);
+        }
         let mut next = self.entries.clone();
-        next.remove(index);
+        if keep_disabled_record {
+            next[index].favorited = false;
+        } else {
+            next.remove(index);
+        }
         self.persist(&next)?;
         self.entries = next;
         Ok(true)
     }
 
-    /// 设置启用状态；插件未收藏时返回 NOT_FOUND。
+    /// 设置启用状态；普通插件未收藏时返回 NOT_FOUND，内置插件未写记录时按默认启用处理。
     pub fn set_enabled(&mut self, plugin_id: &PluginId, enabled: bool) -> anyhow::Result<()> {
-        let Some(index) = self
+        if let Some(index) = self
             .entries
             .iter()
             .position(|item| item.plugin_id() == *plugin_id)
-        else {
-            return Err(CogxError::not_found("plugin is not favorited").into());
-        };
-        if self.entries[index].enabled == enabled {
+        {
+            if self.entries[index].enabled == enabled {
+                return Ok(());
+            }
+            let mut next = self.entries.clone();
+            next[index].enabled = enabled;
+            self.persist(&next)?;
+            self.entries = next;
             return Ok(());
         }
+        let source = plugin_id.source()?;
+        if !source.is_built_in() {
+            return Err(CogxError::not_found("plugin is not favorited").into());
+        }
+        if enabled {
+            return Ok(());
+        }
+        let plugin_name = plugin_id.plugin_name()?;
         let mut next = self.entries.clone();
-        next[index].enabled = enabled;
+        next.push(PluginEntry {
+            source,
+            plugin_name,
+            favorited: false,
+            enabled: false,
+            default_mode: None,
+            open_with_workspace: false,
+            navbar: None,
+            auto_reload: false,
+        });
         self.persist(&next)?;
         self.entries = next;
         Ok(())

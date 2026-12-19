@@ -30,8 +30,13 @@ pub(super) fn build_plugin_view(
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
     let state = instances.get(&domain).copied();
     let installed = scanned.is_some();
-    let favorited = entry.is_some();
-    let enabled = entry.map(|item| item.enabled).unwrap_or(false);
+    let favorited = entry.map(|item| item.favorited).unwrap_or(false);
+    // 内置插件默认启用；普通插件需收藏且在清单中启用后才启用。
+    let enabled = if source.is_built_in() {
+        entry.map(|item| item.enabled).unwrap_or(true)
+    } else {
+        entry.map(|item| item.enabled).unwrap_or(false)
+    };
     let auto_reload = entry.map(|item| item.auto_reload).unwrap_or(false);
     let title = match scanned {
         Some(plugin) => plugin.meta.title.clone(),

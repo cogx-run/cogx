@@ -140,7 +140,11 @@ impl ServerState {
                 Some("workspace .cogx layout was missing and has been rebuilt"),
             );
         }
-        let runtime = WorkspaceRuntime::load(record.clone(), Arc::clone(&self.mount_sources))?;
+        let runtime = WorkspaceRuntime::load(
+            record.clone(),
+            Arc::clone(&self.mount_sources),
+            self.built_in_root.clone(),
+        )?;
         let store_warning = {
             let store = match runtime.store.lock() {
                 Ok(guard) => guard,

@@ -39,6 +39,8 @@ pub struct WorkspaceRuntime {
     pub root: PathBuf,
     /// `.cogx/plugins/` 扫描根。
     pub plugins_root: PathBuf,
+    /// 随客户端打包的只读内置插件源码根目录。
+    pub built_in_root: PathBuf,
     /// `plugins.json` 内存镜像。
     pub store: Mutex<PluginStore>,
     /// 本地扫描结果，按插件标识索引。
@@ -62,6 +64,7 @@ impl WorkspaceRuntime {
     pub fn load(
         record: WorkspaceRecord,
         mount_sources: Arc<MountSourceRegistry>,
+        built_in_root: PathBuf,
     ) -> anyhow::Result<Arc<Self>> {
         let root = PathBuf::from(&record.path);
         let cogx_dir = root.join(COGX_DIR_NAME);
@@ -74,6 +77,7 @@ impl WorkspaceRuntime {
             record,
             root: root.clone(),
             plugins_root,
+            built_in_root,
             store: Mutex::new(PluginStore::load(store_path)),
             scanned: RwLock::new(HashMap::new()),
             storage,
@@ -108,6 +112,15 @@ impl WorkspaceRuntime {
                 next.entry(plugin_id).or_insert(plugin);
             }
         }
+        // 内置插件根目录随客户端打包，只读且来源固定 built-in；目录缺失时按空集合处理。
+        if !self.built_in_root.as_os_str().is_empty()
+            && let Ok(built_in_plugins) = scan_plugins(&self.built_in_root)
+        {
+            for plugin in built_in_plugins {
+                let plugin_id = PluginId::from_parts(&SourceId::built_in(), &plugin.plugin_name);
+                next.entry(plugin_id).or_insert(plugin);
+            }
+        }
         let mut scanned = match self.scanned.write() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
@@ -122,9 +135,16 @@ impl WorkspaceRuntime {
     pub fn ordered_targets(&self) -> Vec<PluginTarget> {
         let entries = self.entries_snapshot();
         let scanned = self.scanned_snapshot();
+        let mut all_entries: HashMap<PluginId, PluginEntry> = HashMap::new();
+        for entry in &entries {
+            all_entries.insert(entry.plugin_id(), entry.clone());
+        }
         let mut targets: Vec<PluginTarget> = Vec::new();
         let mut seen: HashSet<PluginId> = HashSet::new();
-        for entry in entries {
+        for entry in &entries {
+            if !entry.favorited {
+                continue;
+            }
             let plugin_id = entry.plugin_id();
             if !seen.insert(plugin_id.clone()) {
                 continue;
@@ -132,7 +152,7 @@ impl WorkspaceRuntime {
             let scanned_plugin = scanned.get(&plugin_id).cloned();
             targets.push(PluginTarget {
                 plugin_id,
-                entry: Some(entry),
+                entry: Some(entry.clone()),
                 scanned: scanned_plugin,
             });
         }
@@ -149,9 +169,10 @@ impl WorkspaceRuntime {
                 .then_with(|| left.0.cmp(&right.0))
         });
         for (plugin_id, plugin) in extras {
+            let entry = all_entries.get(&plugin_id).cloned();
             targets.push(PluginTarget {
                 plugin_id,
-                entry: None,
+                entry,
                 scanned: Some(plugin),
             });
         }

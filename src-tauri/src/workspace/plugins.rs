@@ -82,15 +82,27 @@ impl ServerState {
         enabled: bool,
     ) -> anyhow::Result<PluginView> {
         let runtime = self.workspace_runtime(workspace_id)?;
-        let has_entry = {
-            let store = match runtime.store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
+        let source = plugin_id.source()?;
+        if source.is_built_in() {
+            if runtime.scanned_plugin(plugin_id).is_none() {
+                return Err(CogxError::not_found("plugin is not installed").into());
+            }
+        } else {
+            let has_entry = {
+                let store = match runtime.store.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                store
+                    .entry(plugin_id)
+                    .map(|item| item.favorited)
+                    .unwrap_or(false)
             };
-            store.entry(plugin_id).is_some()
-        };
-        if !has_entry {
-            return Err(CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into());
+            if !has_entry {
+                return Err(
+                    CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into(),
+                );
+            }
         }
         {
             let mut store = match runtime.store.lock() {
@@ -126,20 +138,37 @@ impl ServerState {
             };
             store.entry(plugin_id).cloned()
         };
-        let Some(entry) = entry else {
-            return Err(CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into());
+        let source = plugin_id.source()?;
+        let is_built_in = source.is_built_in();
+        let (default_mode_override, enabled) = match &entry {
+            Some(item) => {
+                if !is_built_in && !item.favorited {
+                    return Err(
+                        CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into(),
+                    );
+                }
+                (item.default_mode, item.enabled)
+            }
+            None => {
+                if is_built_in {
+                    (None, true)
+                } else {
+                    return Err(
+                        CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into(),
+                    );
+                }
+            }
         };
-        if !entry.enabled {
+        if !enabled {
             return Err(CogxError::new(ErrorCode::NotSupported, "plugin is disabled").into());
         }
-        let source = plugin_id.source()?;
         let domain = plugin_domain(&scanned.plugin_name, &source, workspace_id);
         let is_weblet = scanned.meta.weblet.is_some();
         // Weblet 只能是独立窗口形态，忽略默认形态与用户覆盖。
         let mode = if is_weblet {
             PluginMode::Solo
         } else {
-            entry.default_mode.unwrap_or(scanned.meta.default_mode)
+            default_mode_override.unwrap_or(scanned.meta.default_mode)
         };
         let window_label = if is_weblet {
             crate::window::weblet_window_label(workspace_id, &scanned.plugin_name)
