@@ -8,7 +8,6 @@ pub mod upload;
 pub mod ws;
 
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -133,7 +132,13 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     };
 
     let mut token_table = TokenTable::new();
-    let host_token = token_table.issue(TokenIdentity::host())?;
+    let mut host_windows = HashMap::new();
+    if config.app_handle.is_none() {
+        // 无窗口层测试环境预签发控制中心令牌，保证控制中心页面可加载；
+        // 真实窗口层下控制中心令牌在窗口创建时签发、窗口销毁时吊销。
+        let control_token = token_table.issue(TokenIdentity::control("control".to_string()))?;
+        host_windows.insert("control".to_string(), control_token);
+    }
     let (fault_sender, fault_receiver) = unbounded_channel::<PluginFault>();
     let (timer_service, timer_receiver) = TimerService::start()?;
     let registry = WorkspaceRegistry::load(config.workspace_registry_path.clone());
@@ -144,7 +149,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
     let state = Arc::new(ServerState {
         port,
-        host_token,
+        host_windows: Mutex::new(host_windows),
         tokens: Mutex::new(token_table),
         instances: Mutex::new(InstanceTable::new()),
         connections: Mutex::new(HashMap::new()),
@@ -154,7 +159,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         plugin_assets: RwLock::new(HashMap::new()),
         workspace_registry: Mutex::new(registry),
         workspaces: RwLock::new(HashMap::new()),
-        host_connections: Mutex::new(HashSet::new()),
+        host_connections: Mutex::new(HashMap::new()),
         window_requests: Mutex::new(config.window_requests),
         app_handle: config.app_handle,
         ready_timeout_secs: config.ready_timeout_secs,

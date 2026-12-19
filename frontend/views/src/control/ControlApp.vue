@@ -1,0 +1,129 @@
+<script setup lang="ts">
+// CogX 控制中心 Vue 根组件：全域切换器 + 左侧菜单 + 右侧单功能页。
+
+import { computed, provide } from "vue";
+import type { HostClient } from "@src/api/client";
+import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
+import GlobalCachePage from "@src/control/components/GlobalCachePage.vue";
+import GlobalLogsPage from "@src/control/components/GlobalLogsPage.vue";
+import GlobalStartupPage from "@src/control/components/GlobalStartupPage.vue";
+import GlobalWorkspacePage from "@src/control/components/GlobalWorkspacePage.vue";
+import WorkspaceDataPage from "@src/control/components/WorkspaceDataPage.vue";
+import WorkspaceImportPage from "@src/control/components/WorkspaceImportPage.vue";
+import WorkspacePluginsPage from "@src/control/components/WorkspacePluginsPage.vue";
+import WorkspacePrefsPage from "@src/control/components/WorkspacePrefsPage.vue";
+import WorkspaceRunningPage from "@src/control/components/WorkspaceRunningPage.vue";
+import WorkspaceTrashPage from "@src/control/components/WorkspaceTrashPage.vue";
+import WorkshopMountPage from "@src/control/components/WorkshopMountPage.vue";
+import WorkshopPlaceholderPage from "@src/control/components/WorkshopPlaceholderPage.vue";
+import { CONTROL_STORE_KEY } from "@src/control/context";
+import {
+  GLOBAL_MENUS,
+  WORKSHOP_MENUS,
+  WORKSPACE_MENUS,
+  createControlStore,
+} from "@src/control/store";
+
+const props = defineProps<{ client: HostClient }>();
+const store = createControlStore(props.client);
+provide(CONTROL_STORE_KEY, store);
+const { domain, activeMenu, notice, selectedWorkspaceId } = store;
+
+const menuItems = computed(() => {
+  if (domain.value === "global") {
+    return GLOBAL_MENUS;
+  }
+  if (domain.value === "workshop") {
+    return WORKSHOP_MENUS;
+  }
+  return WORKSPACE_MENUS;
+});
+
+const placeholderTitle = computed(() => {
+  const menu = WORKSHOP_MENUS.find((item) => item.id === activeMenu.value);
+  return menu === undefined ? "实现中" : menu.label.replace("（实现中）", "");
+});
+
+function selectMenu(menu: string): void {
+  store.selectMenu(menu);
+}
+
+// 处理宿主推送：交由各页面监听器处理，并刷新工作区列表。
+props.client.api.onPush((event, data) => {
+  for (const listener of store.pushListeners) {
+    listener(event, data);
+  }
+  if (event === "workspaces-changed") {
+    void store.refreshWorkspaces(store.selectedWorkspaceId.value);
+  }
+});
+
+void store.refreshWorkspaces(null);
+</script>
+
+<template>
+  <div class="flex h-screen w-screen flex-col bg-slate-50 text-sm text-slate-900">
+    <header class="flex h-12 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
+      <h1 class="shrink-0 text-base font-semibold text-slate-900">CogX 控制中心</h1>
+      <ControlDomainSwitcher />
+      <span class="ml-auto text-[11px] text-slate-400">Vue 3.5 · @src/api</span>
+    </header>
+    <div
+      v-if="notice !== null"
+      class="mx-4 mt-3 shrink-0 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-700"
+    >
+      {{ notice }}
+    </div>
+    <div class="flex min-h-0 flex-1">
+      <aside
+        class="flex w-48 shrink-0 flex-col gap-1 overflow-y-auto border-r border-slate-200 bg-white p-3"
+      >
+        <button
+          v-for="item in menuItems"
+          :key="item.id"
+          type="button"
+          class="w-full rounded px-3 py-2 text-left text-xs"
+          :class="
+            activeMenu === item.id
+              ? 'bg-sky-100 font-medium text-sky-700'
+              : 'text-slate-600 hover:bg-slate-100'
+          "
+          @click="selectMenu(item.id)"
+        >
+          {{ item.label }}
+        </button>
+        <p class="mt-auto px-2 pt-4 text-[10px] leading-relaxed text-slate-400">
+          控制中心统一通过 @src/api 与 Rust 通信；页面切换使用 display:none。
+        </p>
+      </aside>
+      <main class="min-w-0 flex-1 overflow-y-auto p-6">
+        <div v-if="domain === 'global'" class="flex flex-col gap-5">
+          <GlobalWorkspacePage v-show="activeMenu === 'workspaces'" />
+          <GlobalStartupPage v-show="activeMenu === 'startup'" />
+          <GlobalLogsPage v-show="activeMenu === 'logs'" />
+          <GlobalCachePage v-show="activeMenu === 'cache'" />
+        </div>
+        <div v-else-if="domain === 'workshop'" class="flex flex-col gap-5">
+          <WorkshopMountPage v-show="activeMenu === 'mount'" />
+          <WorkshopPlaceholderPage v-show="activeMenu !== 'mount'" :title="placeholderTitle" />
+        </div>
+        <div v-else class="flex flex-col gap-5">
+          <div
+            v-if="selectedWorkspaceId === null"
+            class="rounded-lg border border-slate-200 bg-white p-6 text-xs text-slate-500 shadow-sm"
+          >
+            还没有登记工作区。请通过顶部“全域切换器 → 添加新的工作区”前往全局管理登记。
+          </div>
+          <template v-else>
+            <WorkspacePrefsPage v-show="activeMenu === 'prefs'" />
+            <WorkspaceRunningPage v-show="activeMenu === 'running'" />
+            <WorkspacePluginsPage v-show="activeMenu === 'plugins'" />
+            <WorkspaceImportPage v-show="activeMenu === 'import'" />
+            <WorkspaceDataPage v-show="activeMenu === 'data'" />
+            <WorkspaceTrashPage v-show="activeMenu === 'trash'" />
+          </template>
+        </div>
+      </main>
+    </div>
+  </div>
+</template>

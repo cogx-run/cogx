@@ -1,0 +1,284 @@
+<script setup lang="ts">
+// 工作区 → 插件管理：搜索筛选、收藏/启停/打开/自动重载与权限编辑。
+
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type { PluginView } from "@shared/types/PluginView";
+import { useControlStore } from "@src/control/context";
+import { errorMessage } from "@src/api/error";
+import PermissionEditorHost from "@src/control/components/PermissionEditorHost.vue";
+import { collectPluginSources, filterPlugins } from "@src/control/plugin-filter";
+import type { EnabledFilter } from "@src/control/plugin-filter";
+
+const store = useControlStore();
+const { api } = store.client;
+const { selectedWorkspaceId, selectedWorkspace, domain, activeMenu } = store;
+
+const plugins = ref<PluginView[]>([]);
+const searchText = ref("");
+const sourceFilter = ref("all");
+const enabledFilter = ref<EnabledFilter>("all");
+const notice = ref<string | null>(null);
+const loading = ref(false);
+
+const sources = computed(() => collectPluginSources(plugins.value));
+const filtered = computed(() =>
+  filterPlugins(plugins.value, {
+    search: searchText.value,
+    source: sourceFilter.value,
+    enabled: enabledFilter.value,
+  }),
+);
+
+async function refresh(): Promise<void> {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    plugins.value = [];
+    return;
+  }
+  loading.value = true;
+  try {
+    plugins.value = await api.listPlugins(workspaceId);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function run(operation: () => Promise<unknown>, message?: string): Promise<void> {
+  notice.value = null;
+  try {
+    await operation();
+    if (message !== undefined) {
+      notice.value = message;
+    }
+    await refresh();
+    await store.refreshWorkspaces(store.selectedWorkspaceId.value);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
+function setFavorite(plugin: PluginView): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void run(() => api.setPluginFavorite(workspaceId, plugin.plugin_id, !plugin.favorited));
+}
+
+function setEnabled(plugin: PluginView, enabled: boolean): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void run(() => api.setPluginEnabled(workspaceId, plugin.plugin_id, enabled));
+}
+
+function setAutoReload(plugin: PluginView, enabled: boolean): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void run(
+    () => api.setPluginAutoReload(workspaceId, plugin.plugin_id, enabled),
+    `已${enabled ? "开启" : "关闭"} ${plugin.title} 代码变动自动重载`,
+  );
+}
+
+function open(plugin: PluginView): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void run(async () => {
+    if (!plugin.favorited) {
+      await api.setPluginFavorite(workspaceId, plugin.plugin_id, true);
+    }
+    if (!plugin.enabled) {
+      await api.setPluginEnabled(workspaceId, plugin.plugin_id, true);
+    }
+    const workspace = selectedWorkspace.value;
+    if (workspace !== null && !workspace.open) {
+      await api.openWorkspace(workspaceId);
+    }
+    await api.openPlugin(workspaceId, plugin.plugin_id);
+  });
+}
+
+function close(plugin: PluginView): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void run(() => api.closePlugin(workspaceId, plugin.plugin_id));
+}
+
+const listener = (event: string): void => {
+  if (event === "plugins-changed") {
+    void refresh();
+  }
+};
+
+watch([selectedWorkspaceId, domain, activeMenu], () => {
+  if (domain.value === "workspace" && activeMenu.value === "plugins") {
+    void refresh();
+  }
+});
+
+onMounted(() => {
+  store.pushListeners.add(listener);
+  void refresh();
+});
+
+onBeforeUnmount(() => {
+  store.pushListeners.delete(listener);
+});
+</script>
+
+<template>
+  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-semibold text-slate-900">插件管理</h2>
+        <p class="text-xs text-slate-500">
+          {{ selectedWorkspace?.name ?? "未选择工作区" }} · 搜索与筛选纯前端过滤
+        </p>
+      </div>
+      <button
+        type="button"
+        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
+        @click="refresh"
+      >
+        刷新插件
+      </button>
+    </div>
+    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
+    <div class="flex flex-wrap items-center gap-2">
+      <input
+        v-model="searchText"
+        class="w-64 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400"
+        placeholder="搜索名称、标识或插件名"
+      />
+      <select
+        v-model="sourceFilter"
+        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+      >
+        <option value="all">全部来源</option>
+        <option v-for="source in sources" :key="source" :value="source">{{ source }}</option>
+      </select>
+      <select
+        v-model="enabledFilter"
+        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+      >
+        <option value="all">全部状态</option>
+        <option value="enabled">已启用</option>
+        <option value="disabled">已禁用</option>
+      </select>
+      <span class="text-[11px] text-slate-500"
+        >显示 {{ filtered.length }} / {{ plugins.length }} 个插件</span
+      >
+    </div>
+    <p v-if="loading" class="text-xs text-slate-400">正在加载…</p>
+    <p v-else-if="plugins.length === 0" class="text-xs text-slate-400">
+      该工作区没有发现插件目录。
+    </p>
+    <p v-else-if="filtered.length === 0" class="text-xs text-slate-400">没有匹配搜索条件的插件。</p>
+    <div class="flex flex-col gap-2">
+      <div
+        v-for="plugin in filtered"
+        :key="plugin.plugin_id"
+        class="flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="truncate text-xs font-medium text-slate-900">{{ plugin.title }}</p>
+            <p class="truncate text-[11px] text-slate-500">
+              {{ plugin.plugin_id }} · v{{ plugin.version }} · {{ plugin.source }}
+            </p>
+          </div>
+          <div class="flex shrink-0 flex-wrap items-center gap-1">
+            <span
+              v-if="!plugin.installed"
+              class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600"
+            >
+              本机没有代码
+            </span>
+            <span
+              class="rounded px-1.5 py-0.5 text-[10px]"
+              :class="plugin.favorited ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'"
+            >
+              {{ plugin.favorited ? "已收藏" : "未收藏" }}
+            </span>
+            <span
+              class="rounded px-1.5 py-0.5 text-[10px]"
+              :class="
+                plugin.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+              "
+            >
+              {{ plugin.enabled ? "已启用" : "已禁用" }}
+            </span>
+            <span
+              v-if="plugin.running"
+              class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
+            >
+              运行中
+            </span>
+          </div>
+        </div>
+        <p v-if="plugin.description" class="text-xs text-slate-600">{{ plugin.description }}</p>
+        <template v-if="plugin.installed">
+          <label
+            v-if="plugin.favorited"
+            class="flex items-center gap-1.5 text-[11px] text-slate-600"
+          >
+            <input
+              type="checkbox"
+              :checked="plugin.auto_reload"
+              @change="setAutoReload(plugin, ($event.target as HTMLInputElement).checked)"
+            />
+            代码变动后自动重载
+          </label>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
+              @click="setFavorite(plugin)"
+            >
+              {{ plugin.favorited ? "取消收藏" : "收藏" }}
+            </button>
+            <button
+              v-if="plugin.favorited"
+              type="button"
+              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
+              @click="setEnabled(plugin, !plugin.enabled)"
+            >
+              {{ plugin.enabled ? "禁用" : "启用" }}
+            </button>
+            <button
+              v-if="!plugin.running"
+              type="button"
+              class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
+              @click="open(plugin)"
+            >
+              {{ plugin.favorited && plugin.enabled ? "打开" : "启用并打开" }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
+              @click="close(plugin)"
+            >
+              关闭
+            </button>
+          </div>
+          <PermissionEditorHost
+            v-if="selectedWorkspaceId !== null"
+            :workspace-id="selectedWorkspaceId"
+            :plugin-id="plugin.plugin_id"
+          />
+        </template>
+      </div>
+    </div>
+  </section>
+</template>

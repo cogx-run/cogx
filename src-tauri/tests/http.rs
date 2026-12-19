@@ -73,7 +73,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert!(csp.contains("default-src 'self'"));
     assert!(csp.contains(&format!("connect-src 'self' ws://cogx.localhost:{port}")));
     assert!(csp.contains(&format!(
-        "frame-ancestors 'self' http://cogx.localhost:{port}"
+        "frame-ancestors 'self' http://cogx.localhost:{port} http://w-00.localhost:{port}"
     )));
     assert!(csp.contains("form-action 'none'"));
     assert!(csp.contains("base-uri 'none'"));
@@ -172,6 +172,98 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
 
     // 宿主域不允许访问插件注入脚本
     let response = http_request(port, "GET", Some(&host_host), "/__cogxapi/inject.js", &[]).await?;
+    assert_eq!(response.status, 404);
+    Ok(())
+}
+
+// 覆盖：控制中心、dialog 浮窗与工作区域按域隔离页面，宿主令牌按窗口标签注入且校验域归属。
+#[tokio::test]
+async fn host_domains_isolate_pages_and_inject_window_tokens() -> anyhow::Result<()> {
+    let env = TempEnv::create("host-domains")?;
+    let server = env.start().await?;
+    let port = server.port;
+    let control_host = format!("cogx.localhost:{port}");
+    let dialog_host = format!("dialog.cogx.localhost:{port}");
+    let workspace_host = format!("w-00.localhost:{port}");
+
+    // 各域只服务自己的 HTML 页面
+    let response = http_request(port, "GET", Some(&control_host), "/dialog.html", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(port, "GET", Some(&dialog_host), "/control.html", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(port, "GET", Some(&workspace_host), "/control.html", &[]).await?;
+    assert_eq!(response.status, 404);
+    let response = http_request(port, "GET", Some(&control_host), "/workspace.html", &[]).await?;
+    assert_eq!(response.status, 404);
+
+    // 工作区窗口未签发令牌时不能注入页面，签发对应窗口令牌后按默认标签注入
+    let response = http_request(port, "GET", Some(&workspace_host), "/workspace.html", &[]).await?;
+    assert_eq!(response.status, 403);
+    let workspace_id = cogx_core::contract::WorkspaceId::parse("w-00")?;
+    let workspace_token = server.state.ensure_host_window_token(
+        "workspace-w-00",
+        cogx_core::identity::WindowKind::Workspace,
+        Some(workspace_id),
+        None,
+    )?;
+    let response = http_request(port, "GET", Some(&workspace_host), "/workspace.html", &[]).await?;
+    assert_eq!(response.status, 200);
+    let bootstrap = extract_bootstrap(&response.body_text()?)?;
+    assert_eq!(bootstrap["role"], "host");
+    assert_eq!(bootstrap["token"], workspace_token.as_str());
+
+    // presets 页面必须显式携带窗口标签，使用其他域令牌不能借用
+    let response = http_request(port, "GET", Some(&workspace_host), "/presets.html", &[]).await?;
+    assert_eq!(response.status, 403);
+    let preset_token = server.state.ensure_host_window_token(
+        "preset-w-00",
+        cogx_core::identity::WindowKind::Presets,
+        Some(cogx_core::contract::WorkspaceId::parse("w-00")?),
+        None,
+    )?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&workspace_host),
+        "/presets.html?window_label=preset-w-00",
+        &[],
+    )
+    .await?;
+    assert_eq!(response.status, 200);
+    let bootstrap = extract_bootstrap(&response.body_text()?)?;
+    assert_eq!(bootstrap["token"], preset_token.as_str());
+
+    // dialog 域页面必须带 window_label 且令牌身份必须是通知/确认浮窗
+    let response = http_request(port, "GET", Some(&dialog_host), "/dialog.html", &[]).await?;
+    assert_eq!(response.status, 403);
+    let response = http_request(
+        port,
+        "GET",
+        Some(&dialog_host),
+        "/dialog.html?type=notify&window_label=workspace-w-00",
+        &[],
+    )
+    .await?;
+    assert_eq!(response.status, 403);
+    let notify_token = server.state.ensure_host_window_token(
+        "notify-n-1",
+        cogx_core::identity::WindowKind::DialogNotify,
+        None,
+        Some("n-1".to_string()),
+    )?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&dialog_host),
+        "/dialog.html?type=notify&window_label=notify-n-1",
+        &[],
+    )
+    .await?;
+    assert_eq!(response.status, 200);
+    let bootstrap = extract_bootstrap(&response.body_text()?)?;
+    assert_eq!(bootstrap["token"], notify_token.as_str());
+    // 工作区域不服务 dialog 页面
+    let response = http_request(port, "GET", Some(&workspace_host), "/dialog.html", &[]).await?;
     assert_eq!(response.status, 404);
     Ok(())
 }

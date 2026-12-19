@@ -14,6 +14,9 @@ use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SoloMeta;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::identity::DIALOG_DOMAIN;
+use cogx_core::identity::HOST_DOMAIN;
+use cogx_core::identity::WindowKind;
 use cogx_core::window_state::SoloSizeConstraints;
 use cogx_core::window_state::SoloWindowState;
 use cogx_core::window_state::load_solo_state;
@@ -179,7 +182,7 @@ pub const CONTROL_WINDOW_LABEL: &str = "control";
 
 /// 控制中心页面地址。
 pub fn control_url(port: u16) -> String {
-    format!("http://cogx.localhost:{port}/control.html")
+    format!("http://{HOST_DOMAIN}:{port}/control.html")
 }
 
 /// 工作区主窗标签：`workspace-<短ID>`，与实例记录的窗口标签保持一致。
@@ -187,11 +190,12 @@ pub fn workspace_label(workspace_id: &WorkspaceId) -> String {
     format!("workspace-{}", workspace_id.as_str())
 }
 
-/// 工作区主窗页面地址；工作区短 ID 显式放在查询串里。
+/// 工作区主窗页面地址：落在 `<短ID>.localhost`，查询串带工作区短 ID 与窗口标签。
 pub fn workspace_url(port: u16, workspace_id: &WorkspaceId) -> String {
     format!(
-        "http://cogx.localhost:{port}/workspace.html?workspace={}",
-        workspace_id.as_str()
+        "http://{id}.localhost:{port}/workspace.html?workspace={id}&window_label={label}",
+        id = workspace_id.as_str(),
+        label = workspace_label(workspace_id),
     )
 }
 
@@ -216,12 +220,13 @@ pub fn confirm_window_label(request_id: &str) -> String {
 }
 
 // 组装带查询参数的宿主页面地址；参数统一交给 URL 库编码。
-fn build_host_page_url(
+fn build_page_url(
+    host: &str,
     port: u16,
     path: &str,
     pairs: &[(&str, &str)],
 ) -> anyhow::Result<tauri::Url> {
-    let mut url = format!("http://cogx.localhost:{port}{path}")
+    let mut url = format!("http://{host}:{port}{path}")
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid host page url: {error}"))?;
     {
@@ -233,7 +238,7 @@ fn build_host_page_url(
     Ok(url)
 }
 
-// 在宿主窗口中创建一张通知卡：无边框、置顶、不抢焦点并叠在右下角。
+// 在宿主窗口中创建一张通知卡：无边框、置顶、不抢焦点并叠在右下角；归属控制中心 dialog 子域。
 #[allow(clippy::too_many_arguments)]
 fn ensure_notification_window(
     app: &AppHandle,
@@ -246,10 +251,19 @@ fn ensure_notification_window(
     source_label: &str,
 ) -> anyhow::Result<()> {
     let label = notification_window_label(notification_id);
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.ensure_host_window_token(
+            &label,
+            WindowKind::DialogNotify,
+            None,
+            Some(notification_id.to_string()),
+        )?;
+    }
     if app.get_webview_window(&label).is_some() {
         return Ok(());
     }
-    let url = build_host_page_url(
+    let url = build_page_url(
+        DIALOG_DOMAIN,
         port,
         "/dialog.html",
         &[
@@ -264,7 +278,7 @@ fn ensure_notification_window(
         ],
     )?;
     let (x, y) = next_notification_position(app);
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title("CogX 通知")
         .inner_size(340.0, 96.0)
         .resizable(false)
@@ -275,7 +289,28 @@ fn ensure_notification_window(
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
         .position(x, y)
-        .build()?;
+        .build()
+    {
+        Ok(value) => value,
+        Err(error) => {
+            // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
+            if let Some(context) = app.try_state::<WindowContext>() {
+                context.server.revoke_host_window(&label);
+            }
+            return Err(error.into());
+        }
+    };
+    let app_handle = app.clone();
+    let label_owned = label.clone();
+    let id_owned = notification_id.to_string();
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed)
+            && let Some(context) = app_handle.try_state::<WindowContext>()
+        {
+            context.server.revoke_host_window(&label_owned);
+            context.server.forget_notification(&id_owned);
+        }
+    });
     let _ = window.show();
     Ok(())
 }
@@ -311,7 +346,7 @@ fn next_notification_position(app: &AppHandle) -> (f64, f64) {
     (x, y)
 }
 
-// 创建确认浮窗：居中置顶，窗口销毁时把挂起请求按取消处理。
+// 创建确认浮窗：居中置顶，归属控制中心 dialog 子域；窗口销毁时吊销令牌并把挂起请求按取消处理。
 #[allow(clippy::too_many_arguments)]
 fn ensure_confirm_window(
     app: &AppHandle,
@@ -324,12 +359,21 @@ fn ensure_confirm_window(
     source_label: &str,
 ) -> anyhow::Result<()> {
     let label = confirm_window_label(request_id);
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.ensure_host_window_token(
+            &label,
+            WindowKind::DialogConfirm,
+            None,
+            Some(request_id.to_string()),
+        )?;
+    }
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.show();
         let _ = window.set_focus();
         return Ok(());
     }
-    let url = build_host_page_url(
+    let url = build_page_url(
+        DIALOG_DOMAIN,
         port,
         "/dialog.html",
         &[
@@ -343,7 +387,7 @@ fn ensure_confirm_window(
             ("source", source_label),
         ],
     )?;
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title("CogX 确认")
         .inner_size(440.0, 240.0)
         .resizable(false)
@@ -352,12 +396,24 @@ fn ensure_confirm_window(
         .focused(true)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
-        .build()?;
+        .build()
+    {
+        Ok(value) => value,
+        Err(error) => {
+            // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
+            if let Some(context) = app.try_state::<WindowContext>() {
+                context.server.revoke_host_window(&label);
+            }
+            return Err(error.into());
+        }
+    };
     let app_handle = app.clone();
     let request_owned = request_id.to_string();
+    let label_owned = label.clone();
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
             let context = app_handle.state::<WindowContext>();
+            context.server.revoke_host_window(&label_owned);
             context.server.cancel_pending_confirm(&request_owned);
         }
     });
@@ -367,20 +423,52 @@ fn ensure_confirm_window(
 
 // 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
 pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.ensure_host_window_token(
+            CONTROL_WINDOW_LABEL,
+            WindowKind::Control,
+            None,
+            None,
+        )?;
+    }
     if let Some(window) = app.get_webview_window(CONTROL_WINDOW_LABEL) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
         return Ok(());
     }
-    build_host_window(
+    let window = match build_host_window(
         app,
         CONTROL_WINDOW_LABEL,
         &control_url(port),
         "CogX 控制中心",
         1000.0,
         700.0,
-    )
+    ) {
+        Ok(value) => value,
+        Err(error) => {
+            // 窗口创建失败时回收刚签发的令牌。
+            if let Some(context) = app.try_state::<WindowContext>() {
+                context.server.revoke_host_window(CONTROL_WINDOW_LABEL);
+            }
+            return Err(error);
+        }
+    };
+    attach_control_window_events(app, &window);
+    Ok(())
+}
+
+// 控制中心窗口销毁即吊销窗口令牌，重新打开时会重新签发。
+fn attach_control_window_events(app: &AppHandle, window: &WebviewWindow) {
+    let app_handle = app.clone();
+    window.on_window_event(move |event| {
+        if !matches!(event, WindowEvent::Destroyed) {
+            return;
+        }
+        if let Some(context) = app_handle.try_state::<WindowContext>() {
+            context.server.revoke_host_window(CONTROL_WINDOW_LABEL);
+        }
+    });
 }
 
 // 创建或聚焦工作区主窗；同短 ID 只保留一个主窗。
@@ -391,6 +479,14 @@ pub fn ensure_workspace_window(
     name: &str,
 ) -> anyhow::Result<()> {
     let label = workspace_label(workspace_id);
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.ensure_host_window_token(
+            &label,
+            WindowKind::Workspace,
+            Some(workspace_id.clone()),
+            None,
+        )?;
+    }
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.show();
         let _ = window.unminimize();
@@ -398,14 +494,58 @@ pub fn ensure_workspace_window(
         return Ok(());
     }
     let title = format!("CogX · {name} ({})", workspace_id.as_str());
-    build_host_window(
+    let window = match build_host_window(
         app,
         &label,
         &workspace_url(port, workspace_id),
         &title,
         1120.0,
         760.0,
-    )
+    ) {
+        Ok(value) => value,
+        Err(error) => {
+            // 窗口创建失败时回收刚签发的令牌，避免工作区被误判为仍有存活窗口。
+            if let Some(context) = app.try_state::<WindowContext>() {
+                context.server.revoke_host_window(&label);
+            }
+            return Err(error);
+        }
+    };
+    attach_workspace_window_events(app, &window, workspace_id, &label);
+    Ok(())
+}
+
+// 工作区主窗销毁事件：绑定窗口令牌吊销、Dock 实例终止与空闲自动卸载。
+fn attach_workspace_window_events(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    workspace_id: &WorkspaceId,
+    label: &str,
+) {
+    let app_handle = app.clone();
+    let workspace_owned = workspace_id.clone();
+    let label_owned = label.to_string();
+    window.on_window_event(move |event| {
+        if !matches!(event, WindowEvent::Destroyed) {
+            return;
+        }
+        handle_workspace_window_destroyed(&app_handle, &workspace_owned, &label_owned);
+    });
+}
+
+// 工作区主窗关闭后的收尾：吊销令牌、终止该窗口承载的 Dock 实例；无剩余窗口与实例时自动卸载工作区。
+fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId, label: &str) {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return;
+    };
+    let server = Arc::clone(&context.server);
+    server.revoke_host_window(label);
+    let terminated = server.terminate_instances_in_window(workspace_id, label);
+    server.unload_workspace_if_idle(workspace_id);
+    if terminated > 0 {
+        server.notify_plugins_changed(workspace_id);
+    }
+    crate::tray::refresh_menu(app);
 }
 
 // 关闭工作区主窗；主窗关闭不等于结束工作区，实例仍由服务端状态托管。
@@ -816,7 +956,7 @@ fn build_host_window(
     title: &str,
     width: f64,
     height: f64,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<WebviewWindow> {
     let parsed = url
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid window url {url}: {error}"))?;
@@ -828,7 +968,7 @@ fn build_host_window(
         .disable_drag_drop_handler()
         .build()?;
     let _ = window.set_focus();
-    Ok(())
+    Ok(window)
 }
 
 // ============================================================================
@@ -844,8 +984,9 @@ mod tests {
     use super::workspace_url;
     use cogx_core::contract::PluginName;
     use cogx_core::contract::WorkspaceId;
+    use cogx_core::identity::DIALOG_DOMAIN;
 
-    // 覆盖：控制中心与工作区主窗地址、标签符合约定。
+    // 覆盖：控制中心与工作区主窗地址、标签符合约定，工作区落在自身短 ID 域并带窗口标签。
     #[test]
     fn builds_host_window_urls_and_labels() -> anyhow::Result<()> {
         assert_eq!(
@@ -856,26 +997,29 @@ mod tests {
         assert_eq!(workspace_label(&workspace_id), "workspace-w-00");
         assert_eq!(
             workspace_url(51234, &workspace_id),
-            "http://cogx.localhost:51234/workspace.html?workspace=w-00"
+            "http://w-00.localhost:51234/workspace.html?workspace=w-00&window_label=workspace-w-00"
         );
         Ok(())
     }
 
-    // 覆盖：通知与确认共用 dialog.html，通过 type 查询参数区分且参数正确编码。
+    // 覆盖：通知与确认落在 dialog.cogx.localhost，共用 dialog.html 并以 type 区分且参数正确编码。
     #[test]
     fn builds_dialog_urls_with_type_query() -> anyhow::Result<()> {
-        let notify = super::build_host_page_url(
+        let notify = super::build_page_url(
+            DIALOG_DOMAIN,
             51234,
             "/dialog.html",
             &[("type", "notify"), ("id", "n-1"), ("title", "a b")],
         )?;
+        assert_eq!(notify.host_str(), Some("dialog.cogx.localhost"));
         let pairs: Vec<(String, String)> = notify
             .query_pairs()
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect();
         assert!(pairs.contains(&("type".to_string(), "notify".to_string())));
         assert!(pairs.contains(&("title".to_string(), "a b".to_string())));
-        let confirm = super::build_host_page_url(
+        let confirm = super::build_page_url(
+            DIALOG_DOMAIN,
             51234,
             "/dialog.html",
             &[("type", "confirm"), ("request_id", "n-2")],

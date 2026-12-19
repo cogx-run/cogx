@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -17,6 +16,7 @@ use cogx_core::RateRule;
 use cogx_core::RunningInstance;
 use cogx_core::Token;
 use cogx_core::TokenTable;
+use cogx_core::WindowKind;
 use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
 use cogx_core::contract::InstanceState;
@@ -37,6 +37,7 @@ use cogx_core::plugin_domain;
 use cogx_core::time::now_unix_ms;
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::host::scope::HostScope;
 use crate::log::JsonlLogger;
 use crate::notify::NotificationRecord;
 use crate::notify::PendingConfirm;
@@ -61,6 +62,17 @@ pub struct RegisteredInstance {
     pub token: Token,
 }
 
+/// 一条宿主页面连接的登记：所属窗口标签与由令牌推导的作用域。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HostConnection {
+    /// 页面连接编号。
+    pub(crate) connection_id: PageConnectionId,
+    /// 所属窗口标签；无窗口环境测试令牌可为空。
+    pub(crate) window_label: Option<String>,
+    /// 宿主 API 作用域，用于校验方法并过滤广播。
+    pub(crate) scope: HostScope,
+}
+
 /// 插件域对应的静态资源目录与 `index.html` 元数据。
 #[derive(Debug, Clone)]
 pub struct PluginAsset {
@@ -74,8 +86,8 @@ pub struct PluginAsset {
 pub struct ServerState {
     /// 本地服务实际监听端口，用于 Host 校验与引导数据地址拼接。
     pub(crate) port: u16,
-    /// 宿主页使用的固定令牌。
-    pub(crate) host_token: Token,
+    /// 宿主窗口令牌登记：窗口标签到令牌的映射，窗口销毁时按标签吊销。
+    pub(crate) host_windows: Mutex<HashMap<String, Token>>,
     /// 令牌内存表：鉴权与身份识别的唯一入口。
     pub(crate) tokens: Mutex<TokenTable>,
     /// 运行实例表：以插件域为唯一键。
@@ -94,8 +106,8 @@ pub struct ServerState {
     pub(crate) workspace_registry: Mutex<WorkspaceRegistry>,
     /// 已打开工作区的运行时；键为工作区短 ID。
     pub(crate) workspaces: RwLock<HashMap<WorkspaceId, Arc<WorkspaceRuntime>>>,
-    /// 当前已登记的宿主页面连接编号，用于广播宿主状态变化。
-    pub(crate) host_connections: Mutex<HashSet<PageConnectionId>>,
+    /// 当前已登记的宿主页面连接，用于按作用域广播宿主状态变化。
+    pub(crate) host_connections: Mutex<HashMap<PageConnectionId, HostConnection>>,
     /// 窗口操作请求出口；测试或无窗口环境下为空。
     pub(crate) window_requests: Mutex<Option<UnboundedSender<WindowRequest>>>,
     /// 新实例 ready 握手超时秒数；为 0 时不看护。
@@ -172,8 +184,13 @@ impl ServerState {
         window_label: String,
     ) -> anyhow::Result<RegisteredInstance> {
         let domain = plugin_domain(plugin_name, source, workspace_id);
-        let identity =
-            TokenIdentity::plugin(workspace_id.clone(), source.clone(), plugin_name.clone());
+        let identity = TokenIdentity::plugin(
+            workspace_id.clone(),
+            source.clone(),
+            plugin_name.clone(),
+            mode,
+            window_label.clone(),
+        );
         let token = {
             let mut tokens = match self.tokens.lock() {
                 Ok(guard) => guard,
@@ -295,6 +312,8 @@ impl ServerState {
         // 实例结束：挂起的确认统一按取消处理并通知窗口层关闭，同时清空限流窗口。
         self.cancel_confirms_for_instance(&removed.workspace_id, &removed.plugin_id);
         self.clear_rate_limits(&removed.workspace_id, &removed.plugin_id);
+        // 最后一个实例结束后，若工作区已无归属窗口则自动卸载运行时。
+        self.unload_workspace_if_idle(&removed.workspace_id);
         Some(removed)
     }
 
@@ -449,9 +468,171 @@ impl ServerState {
         table.lookup(&token)
     }
 
-    /// 宿主令牌是否存在；宿主域页面注入引导数据时使用。
-    pub fn host_token(&self) -> &Token {
-        &self.host_token
+    /// 为宿主窗口签发令牌：同标签已有令牌时直接复用，窗口销毁时再按标签吊销。
+    pub fn ensure_host_window_token(
+        &self,
+        window_label: &str,
+        kind: WindowKind,
+        workspace_id: Option<WorkspaceId>,
+        subject_id: Option<String>,
+    ) -> anyhow::Result<Token> {
+        let mut windows = match self.host_windows.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(token) = windows.get(window_label) {
+            return Ok(token.clone());
+        }
+        let identity =
+            TokenIdentity::host_window(window_label.to_string(), kind, workspace_id, subject_id);
+        let token = {
+            let mut tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.issue(identity)?
+        };
+        windows.insert(window_label.to_string(), token.clone());
+        Ok(token)
+    }
+
+    /// 按窗口标签查宿主窗口令牌；不存在返回 None。
+    pub fn host_window_token(&self, window_label: &str) -> Option<Token> {
+        let windows = match self.host_windows.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        windows.get(window_label).cloned()
+    }
+
+    /// 按窗口标签查宿主窗口令牌与身份；页面路由注入引导数据前用于校验域归属。
+    pub fn host_window_identity(&self, window_label: &str) -> Option<(Token, Arc<TokenIdentity>)> {
+        let token = self.host_window_token(window_label)?;
+        let tokens = match self.tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let identity = tokens.lookup(&token)?;
+        Some((token, identity))
+    }
+
+    /// 吊销宿主窗口令牌并清理该窗口名下的宿主连接记录；窗口销毁时调用。
+    pub fn revoke_host_window(&self, window_label: &str) -> Option<Token> {
+        let token = {
+            let mut windows = match self.host_windows.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            windows.remove(window_label)
+        };
+        let token = token?;
+        let connection_ids: Vec<PageConnectionId> = {
+            let connections = match self.host_connections.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let mut ids: Vec<PageConnectionId> = Vec::new();
+            for item in connections.values() {
+                if item.window_label.as_deref() == Some(window_label) {
+                    ids.push(item.connection_id);
+                }
+            }
+            ids
+        };
+        for connection_id in connection_ids {
+            self.cleanup_connection(connection_id);
+        }
+        {
+            let mut tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.revoke(&token);
+        }
+        Some(token)
+    }
+
+    /// 清理一条连接上的全部运行时记录：宿主登记、连接句柄、订阅、心跳、定时器与实例挂接。
+    pub(crate) fn cleanup_connection(&self, connection_id: PageConnectionId) {
+        self.remove_host_connection(connection_id);
+        if let Some(timers) = &self.timers {
+            timers.clear_connection(connection_id);
+        }
+        {
+            let mut connections = match self.connections.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            connections.remove(&connection_id);
+        }
+        {
+            let mut bus = match self.bus.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            bus.remove_connection(connection_id);
+        }
+        {
+            let mut liveness = match self.liveness.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            liveness.remove(connection_id);
+        }
+        {
+            let mut instances = match self.instances.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            instances.detach_connection(connection_id);
+        }
+    }
+
+    /// 指定工作区是否仍有存活的宿主窗口令牌（工作区主窗或分屏预设窗）。
+    pub(crate) fn has_live_workspace_windows(&self, workspace_id: &WorkspaceId) -> bool {
+        let tokens: Vec<Token> = {
+            let windows = match self.host_windows.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            windows.values().cloned().collect()
+        };
+        let table = match self.tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        for token in tokens {
+            let Some(identity) = table.lookup(&token) else {
+                continue;
+            };
+            let is_workspace_window = matches!(
+                identity.window_kind,
+                Some(WindowKind::Workspace | WindowKind::Presets)
+            );
+            if is_workspace_window && identity.workspace_id.as_ref() == Some(workspace_id) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 指定工作区是否还有运行中的插件实例（含 Dock 与 Solo）。
+    pub(crate) fn has_running_instances(&self, workspace_id: &WorkspaceId) -> bool {
+        let instances = match self.instances.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        for instance in instances.all() {
+            if &instance.workspace_id == workspace_id {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 是否接入了真实 Tauri 窗口层；自动卸载工作区只在有窗口层时启用。
+    pub(crate) fn has_tauri_window_layer(&self) -> bool {
+        self.app_handle.is_some()
     }
 
     /// 记录插件故障并通知窗口层：只提示用户，不自动关闭或重启插件。
@@ -530,8 +711,9 @@ mod tests {
     use cogx_core::contract::PluginName;
     use cogx_core::contract::WorkspaceId;
     use cogx_core::identity::InstanceTable;
+    use cogx_core::identity::TokenIdentity;
+    use cogx_core::identity::WindowKind;
     use std::collections::HashMap;
-    use std::collections::HashSet;
     use std::fs;
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -540,17 +722,20 @@ mod tests {
     use std::sync::atomic::AtomicBool;
     use std::sync::atomic::AtomicU64;
 
-    // 组装最小 ServerState，避免单测启动真实网络与运行时。
+    // 组装最小 ServerState，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。
     fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
-        let host_token = Token::parse("0123456789abcdef0123456789abcdef")?;
+        let mut token_table = TokenTable::new();
+        let control_token = token_table.issue(TokenIdentity::control("control".to_string()))?;
+        let mut host_windows = HashMap::new();
+        host_windows.insert("control".to_string(), control_token);
         let registry_path = log_root.join("workspaces.json");
         let settings_path = registry_path_parent(&log_root);
         let cache_root = log_root.join("cache");
         let mount_sources = Arc::new(MountSourceRegistry::load(log_root.join("sources")));
         Ok(ServerState {
             port: 51234,
-            host_token,
-            tokens: Mutex::new(TokenTable::new()),
+            host_windows: Mutex::new(host_windows),
+            tokens: Mutex::new(token_table),
             instances: Mutex::new(InstanceTable::new()),
             connections: Mutex::new(HashMap::new()),
             bus: Mutex::new(EventBus::new()),
@@ -559,7 +744,7 @@ mod tests {
             plugin_assets: RwLock::new(HashMap::new()),
             workspace_registry: Mutex::new(WorkspaceRegistry::load(registry_path)),
             workspaces: RwLock::new(HashMap::new()),
-            host_connections: Mutex::new(HashSet::new()),
+            host_connections: Mutex::new(HashMap::new()),
             window_requests: Mutex::new(None),
             ready_timeout_secs: 0,
             host_root: PathBuf::new(),
@@ -624,11 +809,12 @@ mod tests {
             "workspace-w-00".to_string(),
         );
         assert!(duplicate.is_err());
+        // 控制中心窗口令牌 + 本次登记的插件令牌
         let token_count = match state.tokens.lock() {
             Ok(table) => table.len(),
             Err(poisoned) => poisoned.into_inner().len(),
         };
-        assert_eq!(token_count, 1);
+        assert_eq!(token_count, 2);
         // token_ready 是纯内存动作，不写启动日志
         assert!(!log_root.join("startup").exists());
 
@@ -734,11 +920,12 @@ mod tests {
         });
         assert!(removed.is_some());
         assert!(logged.load(std::sync::atomic::Ordering::SeqCst));
+        // 插件令牌被吊销，控制中心窗口令牌仍保留
         let token_count = match state.tokens.lock() {
             Ok(table) => table.len(),
             Err(poisoned) => poisoned.into_inner().len(),
         };
-        assert_eq!(token_count, 0);
+        assert_eq!(token_count, 1);
         let instance_count = match state.instances.lock() {
             Ok(table) => table.len(),
             Err(poisoned) => poisoned.into_inner().len(),
@@ -760,6 +947,43 @@ mod tests {
         };
         assert_eq!(asset_count, 0);
 
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：宿主窗口令牌按标签幂等签发、可查身份与工作区存活状态，吊销后令牌失效。
+    #[test]
+    fn host_window_tokens_issue_revoke_and_track_workspace_windows() -> anyhow::Result<()> {
+        let root = crate::test_support::create_temp_root("state-host-windows")?;
+        let state = create_state(root.join("logs"))?;
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let first = state.ensure_host_window_token(
+            "workspace-w-00",
+            WindowKind::Workspace,
+            Some(workspace_id.clone()),
+            None,
+        )?;
+        let second = state.ensure_host_window_token(
+            "workspace-w-00",
+            WindowKind::Workspace,
+            Some(workspace_id.clone()),
+            None,
+        )?;
+        assert_eq!(first, second);
+        assert!(state.has_live_workspace_windows(&workspace_id));
+        let identity = state.host_window_identity("workspace-w-00");
+        assert!(identity.is_some());
+        if let Some((token, identity)) = identity {
+            assert_eq!(token, first);
+            assert_eq!(identity.window_kind, Some(WindowKind::Workspace));
+            assert_eq!(identity.workspace_id, Some(workspace_id.clone()));
+        }
+        assert!(state.revoke_host_window("workspace-w-00").is_some());
+        assert!(state.host_window_token("workspace-w-00").is_none());
+        assert!(state.authenticate(first.as_str()).is_none());
+        assert!(!state.has_live_workspace_windows(&workspace_id));
+        // 控制中心令牌不受工作区窗口吊销影响
+        assert!(state.host_window_token("control").is_some());
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }

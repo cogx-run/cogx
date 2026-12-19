@@ -1,4 +1,4 @@
-//! 导入落位辅助：把候选插件复制到工作区缓存临时目录，再原子搬入 `plugins/`，失败时回滚。
+//! 导入落位辅助：把候选插件直接复制到工作区 `plugins/`，失败时清理半成品并回滚已写入项。
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -27,37 +27,15 @@ pub(super) fn rollback_import(
     }
 }
 
-/// 先把候选内容复制到工作区缓存临时目录，再同卷 rename 到 plugins 目录，避免半截目录。
+/// 把候选内容从全局缓存源直接复制到 `plugins/<插件名>`，不经过工作区临时目录。
 ///
-/// 单 HTML 文件在临时目录里落成 `index.html`；目标目录已存在时直接报错，不覆盖。
+/// 单 HTML 文件在目标目录里落成 `index.html`；目标目录已存在时直接报错，不覆盖；
+/// 复制中途失败会清理半成品目录，避免把半截插件留在工作区。
 pub(super) fn stage_and_place_plugin(
     candidate: &ImportCandidate,
     plugin_name: &PluginName,
-    temp_root: &Path,
     plugins_root: &Path,
 ) -> anyhow::Result<PathBuf> {
-    fs::create_dir_all(temp_root).map_err(|error| {
-        CogxError::internal(format!("failed to create import temp directory: {error}"))
-    })?;
-    let temp_plugin = temp_root.join(plugin_name.as_str());
-    if path_exists(&temp_plugin)? {
-        fs::remove_dir_all(&temp_plugin).map_err(|error| {
-            CogxError::internal(format!("failed to reset import temp plugin: {error}"))
-        })?;
-    }
-    match &candidate.source {
-        CandidateSource::Directory(source_dir) => {
-            copy_directory_tree(source_dir, &temp_plugin)?;
-        }
-        CandidateSource::SingleHtml(html_path) => {
-            fs::create_dir_all(&temp_plugin).map_err(|error| {
-                CogxError::internal(format!("failed to create plugin temp directory: {error}"))
-            })?;
-            fs::copy(html_path, temp_plugin.join("index.html")).map_err(|error| {
-                CogxError::internal(format!("failed to stage html entry file: {error}"))
-            })?;
-        }
-    }
     fs::create_dir_all(plugins_root).map_err(|error| {
         CogxError::internal(format!(
             "failed to create workspace plugins directory: {error}"
@@ -71,10 +49,25 @@ pub(super) fn stage_and_place_plugin(
         ))
         .into());
     }
-    fs::rename(&temp_plugin, &target).map_err(|error| {
-        CogxError::internal(format!("failed to move plugin into workspace: {error}"))
-    })?;
+    let copy_result = match &candidate.source {
+        CandidateSource::Directory(source_dir) => copy_directory_tree(source_dir, &target),
+        CandidateSource::SingleHtml(html_path) => copy_single_html(html_path, &target),
+    };
+    if let Err(error) = copy_result {
+        let _ = fs::remove_dir_all(&target);
+        return Err(error);
+    }
     Ok(target)
+}
+
+// 单 HTML 候选直接落成目标目录里的 index.html。
+fn copy_single_html(html_path: &Path, target: &Path) -> anyhow::Result<()> {
+    fs::create_dir_all(target).map_err(|error| {
+        CogxError::internal(format!("failed to create plugin directory: {error}"))
+    })?;
+    fs::copy(html_path, target.join("index.html"))
+        .map_err(|error| CogxError::internal(format!("failed to copy html entry file: {error}")))?;
+    Ok(())
 }
 
 // 判断路径是否存在（含损坏软链），用于避免覆盖已有目标。

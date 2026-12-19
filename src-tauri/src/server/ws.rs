@@ -24,8 +24,9 @@ use crate::state::ServerState;
 /// 协议层 ping 间隔；一个周期没回 pong 就关闭连接。
 const PING_INTERVAL_SECS: u64 = 15;
 
-/// `/__cogxapi/ws` 入口：仅宿主域允许升级为 WebSocket。
+/// `/__cogxapi/ws` 入口：宿主窗口域与工作区域允许升级为 WebSocket，插件域拒绝。
 ///
+/// 连接本身不做身份绑定，每条请求按令牌识别身份与作用域；
 /// 本模块只负责传输层：升级、收发二进制帧、连接生命周期与关闭清理；帧格式与业务分派交给 dispatch。
 pub async fn handler(
     State(state): State<Arc<ServerState>>,
@@ -33,7 +34,7 @@ pub async fn handler(
     ws: WebSocketUpgrade,
 ) -> Response {
     match route {
-        HostRoute::Host => ws
+        HostRoute::Control | HostRoute::Dialog | HostRoute::WorkspaceHost { .. } => ws
             .max_message_size(FRAME_MESSAGE_MAX_BYTES)
             .max_frame_size(FRAME_MESSAGE_MAX_BYTES)
             .on_upgrade(move |socket| handle_socket(state, socket)),
@@ -128,39 +129,7 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
     cleanup_connection(&state, connection_id);
 }
 
-// 连接断开时清理连接句柄、宿主连接登记、该连接的全部订阅、心跳状态以及实例上的页面连接记录。
+// 连接断开时清理连接句柄、宿主连接登记、该连接的全部订阅、心跳状态、定时器与实例页面连接记录。
 fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId) {
-    state.remove_host_connection(connection_id);
-    // 定时器绑定页面连接：连接断开会作废旧页面的回调，重连由注入脚本重放注册。
-    if let Some(timers) = &state.timers {
-        timers.clear_connection(connection_id);
-    }
-    {
-        let mut connections = match state.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        connections.remove(&connection_id);
-    }
-    {
-        let mut bus = match state.bus.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        bus.remove_connection(connection_id);
-    }
-    {
-        let mut liveness = match state.liveness.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        liveness.remove(connection_id);
-    }
-    {
-        let mut instances = match state.instances.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        instances.detach_connection(connection_id);
-    }
+    state.cleanup_connection(connection_id);
 }

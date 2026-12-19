@@ -10,7 +10,6 @@ mod scan;
 pub mod session;
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -237,7 +236,6 @@ pub fn import_staging(
     }
     let cogx_root = workspace_root.join(COGX_DIR_NAME);
     let plugins_root = cogx_root.join("plugins");
-    let temp_root = cogx_root.join("cache").join("import").join(staging_id);
     let mut written_dirs: Vec<PathBuf> = Vec::new();
     let mut records: Vec<ImportedPlugin> = Vec::new();
     let total = scan_result.candidates.len() as u64;
@@ -251,7 +249,7 @@ pub fn import_staging(
                 break;
             }
         };
-        match stage_and_place_plugin(candidate, &plugin_name, &temp_root, &plugins_root) {
+        match stage_and_place_plugin(candidate, &plugin_name, &plugins_root) {
             Ok(target) => {
                 taken.insert(final_name);
                 written_dirs.push(target);
@@ -272,7 +270,6 @@ pub fn import_staging(
             }
         }
     }
-    let _ = fs::remove_dir_all(&temp_root);
     if let Some(error) = failure {
         rollback_import(&written_dirs, &records, taken);
         mark_import_failed(

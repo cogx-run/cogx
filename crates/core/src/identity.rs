@@ -11,8 +11,10 @@ use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
 
-/// 宿主固定使用的域名。
+/// 控制中心固定使用的域名。
 pub const HOST_DOMAIN: &str = "cogx.localhost";
+/// 通知与确认浮窗使用的宿主子域，归属控制中心。
+pub const DIALOG_DOMAIN: &str = "dialog.cogx.localhost";
 /// 令牌随机字节数：16 字节生成 32 位十六进制字符串。
 const TOKEN_BYTES: usize = 16;
 const TOKEN_HEX_LEN: usize = 32;
@@ -66,39 +68,142 @@ impl fmt::Debug for Token {
     }
 }
 
-/// 令牌表里保存的身份信息。
+/// 窗口类型：宿主窗口与插件承载窗口共用，令牌按它确定所在位置与 API 作用域。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WindowKind {
+    /// 控制中心窗口。
+    Control,
+    /// 工作区主窗。
+    Workspace,
+    /// 分屏预设窗口。
+    Presets,
+    /// Solo 独立插件窗口。
+    Solo,
+    /// 嵌在工作区窗口里的 Dock iframe。
+    DockPlugin,
+    /// 通知卡窗。
+    DialogNotify,
+    /// 确认浮窗。
+    DialogConfirm,
+}
+
+impl WindowKind {
+    /// 稳定文本标识，用于调试输出与日志。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Control => "control",
+            Self::Workspace => "workspace",
+            Self::Presets => "presets",
+            Self::Solo => "solo",
+            Self::DockPlugin => "dock-plugin",
+            Self::DialogNotify => "dialog-notify",
+            Self::DialogConfirm => "dialog-confirm",
+        }
+    }
+
+    /// 是否为宿主窗口：控制中心、工作区/预设窗与通知/确认浮窗；Solo/Dock 属于插件承载窗口。
+    pub fn is_host_window(&self) -> bool {
+        matches!(
+            self,
+            Self::Control
+                | Self::Workspace
+                | Self::Presets
+                | Self::DialogNotify
+                | Self::DialogConfirm
+        )
+    }
+}
+
+/// 令牌表里保存的统一身份信息。
 ///
-/// 只保存高频鉴权字段：工作区、来源、插件名，尽量节省内存；宿主令牌三项均为空。
-/// 插件标识与插件域由这三项即时推导，运行模式、窗口标签等需要时从实例记录或文件读取。
+/// 宿主窗口令牌与插件实例令牌共用同一结构，不相关字段留空：
+/// 宿主窗口按窗口标签与类型区分，插件实例额外记录工作区、来源、插件名与运行形态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenIdentity {
-    /// 所属工作区；宿主令牌为空。
+    /// 所属窗口标签；无窗口归属时为空。
+    pub window_label: Option<String>,
+    /// 窗口或插件承载类型。
+    pub window_kind: Option<WindowKind>,
+    /// 所属工作区；控制中心与通知/确认浮窗为空。
     pub workspace_id: Option<WorkspaceId>,
-    /// 插件来源；宿主令牌为空。
+    /// 插件来源；宿主窗口为空。
     pub source: Option<SourceId>,
-    /// 插件目录名；宿主令牌为空。
+    /// 插件目录名；宿主窗口为空。
     pub plugin_name: Option<PluginName>,
+    /// 插件当前运行形态；宿主窗口为空。
+    pub plugin_mode: Option<PluginMode>,
+    /// 通知编号或确认请求编号；仅通知/确认浮窗填写。
+    pub subject_id: Option<String>,
 }
 
 impl TokenIdentity {
-    pub fn host() -> Self {
+    /// 控制中心窗口令牌：可调用全量宿主 API。
+    pub fn control(window_label: String) -> Self {
         Self {
+            window_label: Some(window_label),
+            window_kind: Some(WindowKind::Control),
             workspace_id: None,
             source: None,
             plugin_name: None,
+            plugin_mode: None,
+            subject_id: None,
         }
     }
 
-    pub fn plugin(workspace_id: WorkspaceId, source: SourceId, plugin_name: PluginName) -> Self {
+    /// 宿主窗口令牌统一构造：工作区窗口带 workspace_id，通知/确认浮窗带 subject_id。
+    pub fn host_window(
+        window_label: String,
+        kind: WindowKind,
+        workspace_id: Option<WorkspaceId>,
+        subject_id: Option<String>,
+    ) -> Self {
         Self {
+            window_label: Some(window_label),
+            window_kind: Some(kind),
+            workspace_id,
+            source: None,
+            plugin_name: None,
+            plugin_mode: None,
+            subject_id,
+        }
+    }
+
+    /// 插件实例令牌：记录实例所在位置；同一实例切换形态时由令牌表原地更新这些位置字段。
+    pub fn plugin(
+        workspace_id: WorkspaceId,
+        source: SourceId,
+        plugin_name: PluginName,
+        mode: PluginMode,
+        window_label: String,
+    ) -> Self {
+        let window_kind = match mode {
+            PluginMode::Dock => WindowKind::DockPlugin,
+            PluginMode::Solo => WindowKind::Solo,
+        };
+        Self {
+            window_label: Some(window_label),
+            window_kind: Some(window_kind),
             workspace_id: Some(workspace_id),
             source: Some(source),
             plugin_name: Some(plugin_name),
+            plugin_mode: Some(mode),
+            subject_id: None,
         }
     }
 
-    pub fn is_host(&self) -> bool {
-        self.workspace_id.is_none() && self.source.is_none() && self.plugin_name.is_none()
+    /// 是否为宿主窗口令牌。
+    pub fn is_host_window(&self) -> bool {
+        self.source.is_none()
+            && self.plugin_name.is_none()
+            && self
+                .window_kind
+                .map(|kind| kind.is_host_window())
+                .unwrap_or(false)
+    }
+
+    /// 是否为插件实例令牌。
+    pub fn is_plugin(&self) -> bool {
+        self.source.is_some() && self.plugin_name.is_some()
     }
 
     pub fn plugin_id(&self) -> Option<PluginId> {
@@ -344,6 +449,17 @@ impl TokenTable {
     /// 按令牌查身份；查不到返回 None。
     pub fn lookup(&self, token: &Token) -> Option<Arc<TokenIdentity>> {
         self.entries.get(token).cloned()
+    }
+
+    /// 原地替换令牌身份：插件形态切换只更新位置元数据，不换令牌；令牌不存在返回 false。
+    pub fn update_identity(&mut self, token: &Token, identity: TokenIdentity) -> bool {
+        match self.entries.get_mut(token) {
+            Some(slot) => {
+                *slot = Arc::new(identity);
+                true
+            }
+            None => false,
+        }
     }
 
     /// 移除指定令牌；返回它是否原本存在。

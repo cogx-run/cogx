@@ -4,6 +4,7 @@ use super::RunningInstance;
 use super::Token;
 use super::TokenIdentity;
 use super::TokenTable;
+use super::WindowKind;
 use crate::contract::InstanceState;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
@@ -20,6 +21,8 @@ fn plugin_identity(
         workspace_id,
         SourceId::local(),
         plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
     ))
 }
 
@@ -93,18 +96,23 @@ fn running_instance_starts_loading_and_becomes_ready() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：令牌表区分宿主身份与插件身份，并可由身份推导插件域与标识。
+// 覆盖：令牌表区分宿主窗口身份与插件身份，并可由身份推导插件域与标识。
 #[test]
 fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()> {
     let mut table = TokenTable::new();
     assert!(table.is_empty());
 
-    let host_token = table.issue(TokenIdentity::host())?;
+    let host_token = table.issue(TokenIdentity::control("control".to_string()))?;
     let host_identity = table.lookup(&host_token);
     assert!(host_identity.is_some());
     if let Some(identity) = host_identity {
-        assert!(identity.is_host());
+        assert!(identity.is_host_window());
+        assert!(!identity.is_plugin());
+        assert_eq!(identity.window_kind, Some(WindowKind::Control));
+        assert_eq!(identity.window_label.as_deref(), Some("control"));
         assert_eq!(identity.workspace_id, None);
+        assert_eq!(identity.plugin_mode, None);
+        assert_eq!(identity.subject_id, None);
         assert_eq!(identity.plugin_id(), None);
         assert_eq!(identity.domain(), None);
     }
@@ -121,6 +129,11 @@ fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()
     let plugin_identity = table.lookup(&plugin_token);
     assert!(plugin_identity.is_some());
     if let Some(identity) = plugin_identity {
+        assert!(!identity.is_host_window());
+        assert!(identity.is_plugin());
+        assert_eq!(identity.window_kind, Some(WindowKind::DockPlugin));
+        assert_eq!(identity.plugin_mode, Some(PluginMode::Dock));
+        assert_eq!(identity.window_label.as_deref(), Some("workspace-w-00"));
         assert_eq!(
             identity.domain().as_deref(),
             Some("my-tool.local.w-00.localhost")
@@ -134,11 +147,70 @@ fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()
     Ok(())
 }
 
+// 覆盖：通知/确认浮窗身份归属控制中心作用域并携带 subject，工作区窗口身份带 workspace_id。
+#[test]
+fn token_identity_carries_window_location_and_subject() -> anyhow::Result<()> {
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let workspace_identity = TokenIdentity::host_window(
+        "workspace-w-00".to_string(),
+        WindowKind::Workspace,
+        Some(workspace_id.clone()),
+        None,
+    );
+    assert!(workspace_identity.is_host_window());
+    assert_eq!(workspace_identity.workspace_id, Some(workspace_id));
+    assert_eq!(workspace_identity.window_kind, Some(WindowKind::Workspace));
+    assert_eq!(workspace_identity.subject_id, None);
+
+    let dialog_identity = TokenIdentity::host_window(
+        "confirm-n-2".to_string(),
+        WindowKind::DialogConfirm,
+        None,
+        Some("n-2".to_string()),
+    );
+    assert!(dialog_identity.is_host_window());
+    assert_eq!(dialog_identity.workspace_id, None);
+    assert_eq!(dialog_identity.subject_id.as_deref(), Some("n-2"));
+    Ok(())
+}
+
+// 覆盖：形态切换原地替换身份位置字段，令牌保持不变。
+#[test]
+fn token_table_updates_identity_without_changing_token() -> anyhow::Result<()> {
+    let mut table = TokenTable::new();
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("my-tool")?;
+    let identity = plugin_identity(
+        workspace_id.clone(),
+        plugin_name.clone(),
+        "my-tool.local.w-00.localhost",
+    )?;
+    let token = table.issue(identity)?;
+    let next_identity = TokenIdentity::plugin(
+        workspace_id,
+        SourceId::local(),
+        plugin_name,
+        PluginMode::Solo,
+        "solo-w-00-my-tool".to_string(),
+    );
+    assert!(table.update_identity(&token, next_identity));
+    let updated = table.lookup(&token);
+    assert!(updated.is_some());
+    if let Some(identity) = updated {
+        assert_eq!(identity.window_kind, Some(WindowKind::Solo));
+        assert_eq!(identity.plugin_mode, Some(PluginMode::Solo));
+        assert_eq!(identity.window_label.as_deref(), Some("solo-w-00-my-tool"));
+    }
+    let missing = parse_token("ffffffffffffffffffffffffffffffff")?;
+    assert!(!table.update_identity(&missing, TokenIdentity::control("control".to_string())));
+    Ok(())
+}
+
 // 覆盖：吊销只移除目标令牌，其他令牌保持有效，重复吊销返回 false。
 #[test]
 fn token_table_revokes_single_token() -> anyhow::Result<()> {
     let mut table = TokenTable::new();
-    let host_token = table.issue(TokenIdentity::host())?;
+    let host_token = table.issue(TokenIdentity::control("control".to_string()))?;
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_name = PluginName::parse("my-tool")?;
     let identity = plugin_identity(workspace_id, plugin_name, "my-tool.local.w-00.localhost")?;

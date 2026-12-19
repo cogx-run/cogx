@@ -41,8 +41,8 @@ pub use file::{
     validate_relative_path,
 };
 pub use identity::{
-    InstanceTable, MarkReadyOutcome, RunningInstance, Token, TokenIdentity, TokenTable,
-    plugin_domain,
+    DIALOG_DOMAIN, HOST_DOMAIN, InstanceTable, MarkReadyOutcome, RunningInstance, Token,
+    TokenIdentity, TokenTable, WindowKind, plugin_domain,
 };
 pub use import::{
     ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,

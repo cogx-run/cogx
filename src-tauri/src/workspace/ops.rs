@@ -17,12 +17,15 @@ use cogx_core::contract::SourceId;
 use cogx_core::contract::StartupMode;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::WorkspaceView;
+use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin_domain;
 use cogx_core::time::elapsed_ms_since;
 use serde_json::Value;
 use serde_json::json;
 
 use super::view::build_plugin_view;
+use crate::host::scope::HostScope;
+use crate::state::HostConnection;
 use crate::state::PluginAsset;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
@@ -681,13 +684,26 @@ impl ServerState {
         terminated
     }
 
-    // 记录宿主页面连接编号，用于向宿主前端广播状态变化。
-    pub fn register_host_connection(&self, connection_id: cogx_core::contract::PageConnectionId) {
+    // 记录宿主页面连接编号与作用域，用于按作用域向宿主前端广播状态变化。
+    pub fn register_host_connection(
+        &self,
+        connection_id: cogx_core::contract::PageConnectionId,
+        identity: &TokenIdentity,
+    ) {
+        let scope = match HostScope::from_identity(identity) {
+            Some(value) => value,
+            None => return,
+        };
+        let entry = HostConnection {
+            connection_id,
+            window_label: identity.window_label.clone(),
+            scope,
+        };
         let mut connections = match self.host_connections.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        connections.insert(connection_id);
+        connections.insert(connection_id, entry);
     }
 
     /// 页面连接断开时移除宿主连接登记。
@@ -699,7 +715,7 @@ impl ServerState {
         connections.remove(&connection_id);
     }
 
-    /// 向全部宿主页面连接广播一条推送帧；无宿主连接时静默跳过。
+    /// 按作用域向宿主页面连接广播一条推送帧；无匹配连接时静默跳过。
     pub fn broadcast_host_event(&self, event: &str, data: Value) {
         let event_name = match EventName::parse(event) {
             Ok(value) => value,
@@ -708,22 +724,104 @@ impl ServerState {
         let frame = PushFrame {
             event: event_name,
             sender: None,
-            data,
+            data: data.clone(),
         };
         let bytes = match frame.encode_frame(&[]) {
             Ok(value) => value,
             Err(_) => return,
         };
-        let connections: Vec<cogx_core::contract::PageConnectionId> = {
+        let connections: Vec<HostConnection> = {
             let guard = match self.host_connections.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            guard.iter().copied().collect()
+            guard.values().cloned().collect()
         };
         for connection in connections {
-            self.send_frame(connection, bytes.clone());
+            if !connection.scope.allows_event(event, &data) {
+                continue;
+            }
+            self.send_frame(connection.connection_id, bytes.clone());
         }
+    }
+
+    /// 工作区已无任何存活归属窗口与运行实例时，自动卸载运行时并广播关闭状态。
+    ///
+    /// 仅在接入真实 Tauri 窗口层时启用；通知/确认浮窗归属控制中心，不计入工作区存活。
+    pub(crate) fn unload_workspace_if_idle(&self, workspace_id: &WorkspaceId) {
+        if !self.has_tauri_window_layer() {
+            return;
+        }
+        let has_runtime = {
+            let workspaces = match self.workspaces.read() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            workspaces.contains_key(workspace_id)
+        };
+        if !has_runtime {
+            return;
+        }
+        if self.has_running_instances(workspace_id) || self.has_live_workspace_windows(workspace_id)
+        {
+            return;
+        }
+        let removed = {
+            let mut workspaces = match self.workspaces.write() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            workspaces.remove(workspace_id)
+        };
+        if removed.is_none() {
+            return;
+        }
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.lifecycle",
+            "AUTO_CLOSED",
+            Some("all workspace windows and plugin instances are closed"),
+        );
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        self.broadcast_host_event(
+            "plugins-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+    }
+
+    /// 结束承载在指定窗口里的插件实例（例如工作区主窗关闭时其 Dock iframe 全部终止）；返回结束数量。
+    pub(crate) fn terminate_instances_in_window(
+        &self,
+        workspace_id: &WorkspaceId,
+        window_label: &str,
+    ) -> usize {
+        let mut domains: Vec<String> = Vec::new();
+        {
+            let instances = match self.instances.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            for instance in instances.all() {
+                if &instance.workspace_id == workspace_id && instance.window_label == window_label {
+                    domains.push(instance.domain());
+                }
+            }
+        }
+        let mut terminated = 0usize;
+        for domain in domains {
+            if self
+                .terminate_instance(&domain, None, false, |_| {})
+                .is_some()
+            {
+                terminated += 1;
+            }
+        }
+        terminated
     }
 
     /// 通知宿主前端当前工作区的插件状态有变化。

@@ -278,15 +278,6 @@ fn prepares_zip_and_imports_multiple_plugins_into_workspace() -> anyhow::Result<
     assert_eq!(meta.imports[0].plugins.len(), 2);
     assert_eq!(meta.imports[0].plugins[0].source.as_str(), "local");
     assert_eq!(meta.imports[0].plugins[0].plugin_name.as_str(), "alpha");
-    // 导入完成后工作区临时缓存目录不残留
-    assert!(
-        !workspace
-            .join(".cogx")
-            .join("cache")
-            .join("import")
-            .join(&staging_id)
-            .exists()
-    );
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
@@ -710,14 +701,6 @@ fn import_failure_rolls_back_on_target_conflict() -> anyhow::Result<()> {
     let meta = load_session_meta(&import_root, &staging_id)?;
     assert_eq!(meta.status, ImportSessionStatus::ImportFailed);
     assert!(meta.imports.is_empty());
-    assert!(
-        !workspace
-            .join(".cogx")
-            .join("cache")
-            .join("import")
-            .join(&staging_id)
-            .exists()
-    );
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

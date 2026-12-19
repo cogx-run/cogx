@@ -19,22 +19,39 @@ mod notify;
 mod params;
 mod permission;
 mod plugin;
+pub(crate) mod scope;
 mod settings;
 mod source;
 mod trash;
 mod window;
 mod workspace;
 
-/// 分发一条宿主请求；未知方法返回 NOT_SUPPORTED。
+/// 分发一条宿主请求：先按窗口令牌作用域校验方法，再进入方法表。
 ///
 /// 同步方法直接返回；导入准备、批量导入与剪贴板导入需要等待阻塞任务，走 await。
 pub(crate) async fn dispatch_host(
     state: &Arc<ServerState>,
+    identity: &cogx_core::identity::TokenIdentity,
     method: &str,
     params: Value,
 ) -> anyhow::Result<Value> {
+    let scope = match crate::host::scope::HostScope::from_identity(identity) {
+        Some(value) => value,
+        None => {
+            return Err(CogxError::new(
+                ErrorCode::PermissionDenied,
+                "token is not bound to a host window",
+            )
+            .into());
+        }
+    };
+    scope.check_method(identity, method, &params)?;
+    let workspace_filter = match &scope {
+        crate::host::scope::HostScope::Workspace(workspace_id) => Some(workspace_id),
+        _ => None,
+    };
     match method {
-        "workspace.list" => workspace::handle_workspace_list(state),
+        "workspace.list" => workspace::handle_workspace_list(state, workspace_filter),
         "workspace.register" => workspace::handle_workspace_register(state, params),
         "workspace.open" => workspace::handle_workspace_open(state, params),
         "workspace.close" => workspace::handle_workspace_close(state, params),

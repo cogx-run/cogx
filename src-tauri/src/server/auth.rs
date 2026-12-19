@@ -10,6 +10,7 @@ use axum::response::Response;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::identity::DIALOG_DOMAIN;
 use cogx_core::identity::HOST_DOMAIN;
 use cogx_core::identity::TokenIdentity;
 
@@ -18,8 +19,15 @@ use crate::state::ServerState;
 /// Host 校验后的路由归属。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostRoute {
-    /// 宿主域 `cogx.localhost`。
-    Host,
+    /// 控制中心域 `cogx.localhost`，只服务控制中心页面。
+    Control,
+    /// 通知/确认浮窗域 `dialog.cogx.localhost`，归属控制中心。
+    Dialog,
+    /// 工作区宿主域 `<短ID>.localhost`，服务工作区主窗、分屏预设与 Dock 导航窗。
+    WorkspaceHost {
+        workspace_id: WorkspaceId,
+        domain: String,
+    },
     /// 插件域 `<插件名>.<来源>.<短ID>.localhost`。
     Plugin {
         plugin_name: PluginName,
@@ -29,7 +37,7 @@ pub enum HostRoute {
     },
 }
 
-/// 按标签逐段校验 Host，只接受两种精确形态；端口若出现必须与实际监听端口一致。
+/// 按标签逐段校验 Host，只接受四种精确形态；端口若出现必须与实际监听端口一致。
 pub fn parse_host(host_value: &str, port: u16) -> Option<HostRoute> {
     let trimmed = host_value.trim();
     if trimmed.is_empty() {
@@ -53,9 +61,22 @@ pub fn parse_host(host_value: &str, port: u16) -> Option<HostRoute> {
         None => lowered.clone(),
     };
     if hostname == HOST_DOMAIN {
-        return Some(HostRoute::Host);
+        return Some(HostRoute::Control);
+    }
+    if hostname == DIALOG_DOMAIN {
+        return Some(HostRoute::Dialog);
     }
     let labels: Vec<&str> = hostname.split('.').collect();
+    if labels.len() == 2 && labels[1] == "localhost" {
+        let workspace_id = match WorkspaceId::parse(labels[0]) {
+            Ok(value) => value,
+            Err(_) => return None,
+        };
+        return Some(HostRoute::WorkspaceHost {
+            workspace_id,
+            domain: hostname,
+        });
+    }
     if labels.len() != 4 {
         return None;
     }
@@ -103,9 +124,9 @@ pub async fn host_guard(
     next.run(request).await
 }
 
-/// 判断令牌身份是否属于宿主（宿主令牌没有工作区、来源与插件名）。
+/// 判断令牌身份是否属于宿主窗口（控制中心、工作区/预设窗或通知/确认浮窗）。
 pub fn is_host_identity(identity: &TokenIdentity) -> bool {
-    identity.is_host()
+    identity.is_host_window()
 }
 
 // ============================================================================
@@ -117,14 +138,37 @@ mod tests {
     use super::HostRoute;
     use super::parse_host;
 
-    // 覆盖：合法宿主域与四段插件域解析成功，Host 大小写不敏感。
+    // 覆盖：控制中心、dialog 子域、工作区域与四段插件域解析成功，Host 大小写不敏感。
     #[test]
-    fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
+    fn accepts_host_dialog_workspace_and_plugin_domains() -> anyhow::Result<()> {
         assert_eq!(
             parse_host("cogx.localhost:51234", 51234),
-            Some(HostRoute::Host)
+            Some(HostRoute::Control)
         );
-        assert_eq!(parse_host("COGX.LOCALHOST", 51234), Some(HostRoute::Host));
+        assert_eq!(
+            parse_host("COGX.LOCALHOST", 51234),
+            Some(HostRoute::Control)
+        );
+        assert_eq!(
+            parse_host("dialog.cogx.localhost:51234", 51234),
+            Some(HostRoute::Dialog)
+        );
+        assert_eq!(
+            parse_host("DIALOG.COGX.LOCALHOST", 51234),
+            Some(HostRoute::Dialog)
+        );
+
+        let workspace_route = parse_host("w-00.localhost:51234", 51234);
+        match workspace_route {
+            Some(HostRoute::WorkspaceHost {
+                workspace_id,
+                domain,
+            }) => {
+                assert_eq!(workspace_id.as_str(), "w-00");
+                assert_eq!(domain, "w-00.localhost");
+            }
+            other => return Err(anyhow::anyhow!("unexpected route: {other:?}")),
+        }
 
         let route = parse_host("pet.local.w-00.localhost:51234", 51234);
         match route {
@@ -158,11 +202,16 @@ mod tests {
             "pet.official.w-00.localhost:51234",
             "pet.local.w-00.localhost:51234:99",
             "cogx.localhost.:51234",
+            "x.cogx.localhost:51234",
+            "dialog.cogx.localhost.extra:51234",
+            "w-00.localhost.:51234",
+            "not-a-workspace.localhost:51234",
         ];
         for value in rejected {
             assert!(parse_host(value, 51234).is_none(), "should reject {value}");
         }
         // HTTP Host 大小写不敏感，统一小写后再逐段校验
         assert!(parse_host("PET.local.w-00.localhost:51234", 51234).is_some());
+        assert!(parse_host("W-00.LOCALHOST:51234", 51234).is_some());
     }
 }

@@ -172,6 +172,14 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         "console.log(1)"
     );
     assert!(env.plugins.join("beta").join("index.html").is_file());
+    // 导入直接复制进 plugins，工作区缓存目录下不残留导入临时目录
+    assert!(
+        !env.workspace
+            .join(".cogx")
+            .join("cache")
+            .join("import")
+            .exists()
+    );
 
     // 自动收藏且默认禁用
     let raw_entries = fs::read_to_string(env.workspace.join(".cogx").join("plugins.json"))?;

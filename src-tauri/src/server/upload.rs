@@ -22,6 +22,7 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::HostError;
 use cogx_core::file::resolve_within_root;
 use cogx_core::file::validate_relative_path;
+use cogx_core::identity::WindowKind;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportSessionStatus;
 use cogx_core::import::StaleSessionOutcome;
@@ -42,7 +43,6 @@ use serde_json::json;
 use tokio::io::AsyncWriteExt;
 
 use super::auth::HostRoute;
-use super::auth::is_host_identity;
 use crate::state::ServerState;
 
 /// `POST /__cogxapi/import/upload` 查询参数：kind 为 zip 或 html，name 为源文件名。
@@ -399,15 +399,17 @@ pub async fn put_directory_file(
     )
 }
 
-// 校验路由必须落在宿主域，插件域访问上传端点一律 404。
+// 校验路由必须落在控制中心域或工作区域；dialog 浮窗域与插件域访问上传端点一律 404。
 fn require_host_route(route: &HostRoute) -> Result<(), Response> {
     match route {
-        HostRoute::Host => Ok(()),
-        HostRoute::Plugin { .. } => Err(error_response(ErrorCode::NotFound, "not found")),
+        HostRoute::Control | HostRoute::WorkspaceHost { .. } => Ok(()),
+        HostRoute::Dialog | HostRoute::Plugin { .. } => {
+            Err(error_response(ErrorCode::NotFound, "not found"))
+        }
     }
 }
 
-// 校验上传请求必须携带有效的宿主令牌。
+// 校验上传请求必须携带控制中心或工作区窗口令牌；dialog 浮窗与插件令牌一律拒绝。
 fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Response> {
     let header = headers
         .get(AUTHORIZATION)
@@ -426,7 +428,10 @@ fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Res
         state.authenticate(token_text)
     };
     let allowed = match identity {
-        Some(value) => is_host_identity(&value),
+        Some(value) => matches!(
+            value.window_kind,
+            Some(WindowKind::Control | WindowKind::Workspace | WindowKind::Presets)
+        ),
         None => false,
     };
     if allowed {
@@ -436,11 +441,11 @@ fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Res
         state,
         "warn",
         "DENIED",
-        "missing or invalid host token".to_string(),
+        "missing or invalid host window token".to_string(),
     );
     Err(error_response(
         ErrorCode::PermissionDenied,
-        "missing or invalid host token",
+        "missing or invalid host window token",
     ))
 }
 

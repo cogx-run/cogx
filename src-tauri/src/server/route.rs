@@ -10,7 +10,10 @@ use axum::response::Response;
 use cogx_core::RunningInstance;
 use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HOST_DOMAIN;
+use cogx_core::identity::TokenIdentity;
+use cogx_core::identity::WindowKind;
 use cogx_core::plugin::has_reserved_entry;
+use percent_encoding::percent_decode_str;
 use serde_json::json;
 
 use super::assets;
@@ -29,13 +32,19 @@ pub async fn fallback(State(state): State<Arc<ServerState>>, request: Request<Bo
         None => return assets::status_response(StatusCode::BAD_REQUEST),
     };
     match route {
-        HostRoute::Host => handle_host(&state, request).await,
+        HostRoute::Control | HostRoute::Dialog | HostRoute::WorkspaceHost { .. } => {
+            handle_host_page(&state, &route, request).await
+        }
         HostRoute::Plugin { domain, .. } => handle_plugin(&state, domain, request).await,
     }
 }
 
-// 宿主域静态资源：只放行文件，HTML 注入宿主令牌引导数据（不注入插件脚本）。
-async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Response {
+// 宿主域静态资源：按域限制可访问 HTML 页面，顶层页面按窗口标签注入对应宿主窗口令牌。
+async fn handle_host_page(
+    state: &Arc<ServerState>,
+    route: &HostRoute,
+    request: Request<Body>,
+) -> Response {
     let policy = csp::host_csp(state.port);
     let path = request.uri().path().to_string();
     // 宿主域只开放 /__cogxapi/ws（独立路由）；其余保留路径一律 404。
@@ -46,10 +55,40 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
+    if !host_page_allowed(route, &relative) {
+        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+    }
     if !is_file_within_root(&state.host_root, &relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
-    let bootstrap = match build_host_bootstrap(state) {
+    let head_only = request.method() == axum::http::Method::HEAD;
+    // 脚本、样式、图片等静态资源不注入令牌，只有顶层宿主 HTML 页面才注入引导数据。
+    if !relative.to_ascii_lowercase().ends_with(".html") {
+        return serve_static(
+            state,
+            &state.host_root,
+            &policy,
+            "",
+            request,
+            head_only,
+            false,
+        )
+        .await;
+    }
+    let query = request.uri().query().map(|value| value.to_string());
+    let window_label = match resolve_host_window_label(route, &relative, query.as_deref()) {
+        Some(value) => value,
+        None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),
+    };
+    let (token, identity) = match state.host_window_identity(&window_label) {
+        Some(value) => value,
+        None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),
+    };
+    // 令牌身份必须与访问域匹配，不能拿其他域的窗口令牌注入。
+    if !host_window_matches_route(route, &identity) {
+        return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy);
+    }
+    let bootstrap = match build_host_bootstrap(state, token.as_str()) {
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
@@ -68,7 +107,6 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
         }
     };
     let injection = inject::build_host_injection(&bootstrap);
-    let head_only = request.method() == axum::http::Method::HEAD;
     serve_static(
         state,
         &state.host_root,
@@ -81,13 +119,97 @@ async fn handle_host(state: &Arc<ServerState>, request: Request<Body>) -> Respon
     .await
 }
 
+// 宿主页面按域隔离：控制中心、dialog 浮窗、工作区域各自只服务自己的 HTML 页面，静态资源共用。
+fn host_page_allowed(route: &HostRoute, relative: &str) -> bool {
+    if !relative.to_ascii_lowercase().ends_with(".html") {
+        return true;
+    }
+    match route {
+        HostRoute::Control => relative == "control.html",
+        HostRoute::Dialog => relative == "dialog.html",
+        HostRoute::WorkspaceHost { .. } => {
+            matches!(relative, "workspace.html" | "presets.html" | "dock.html")
+        }
+        HostRoute::Plugin { .. } => false,
+    }
+}
+
+// 解析当前请求对应的宿主窗口标签：控制中心与工作区支持缺省标签，dialog 浮窗必须显式携带。
+fn resolve_host_window_label(
+    route: &HostRoute,
+    relative: &str,
+    query: Option<&str>,
+) -> Option<String> {
+    let explicit = query_param(query, "window_label").filter(|value| !value.is_empty());
+    match route {
+        HostRoute::Control => Some(explicit.unwrap_or_else(|| "control".to_string())),
+        HostRoute::Dialog => explicit,
+        HostRoute::WorkspaceHost { workspace_id, .. } => {
+            if let Some(label) = explicit {
+                return Some(label);
+            }
+            if relative == "workspace.html" {
+                return Some(format!("workspace-{}", workspace_id.as_str()));
+            }
+            None
+        }
+        HostRoute::Plugin { .. } => None,
+    }
+}
+
+// 校验窗口令牌身份与访问域匹配：跨域标签不能借用其他窗口令牌。
+fn host_window_matches_route(route: &HostRoute, identity: &TokenIdentity) -> bool {
+    match route {
+        HostRoute::Control => identity.window_kind == Some(WindowKind::Control),
+        HostRoute::Dialog => {
+            matches!(
+                identity.window_kind,
+                Some(WindowKind::DialogNotify | WindowKind::DialogConfirm)
+            ) && identity.workspace_id.is_none()
+        }
+        HostRoute::WorkspaceHost { workspace_id, .. } => {
+            matches!(
+                identity.window_kind,
+                Some(WindowKind::Workspace | WindowKind::Presets)
+            ) && identity.workspace_id.as_ref() == Some(workspace_id)
+        }
+        HostRoute::Plugin { .. } => false,
+    }
+}
+
+// 从查询串读取指定参数并做 URL 百分号解码；不存在或解码失败返回 None。
+fn query_param(query: Option<&str>, wanted: &str) -> Option<String> {
+    let query = query?;
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (raw_key, raw_value) = match pair.split_once('=') {
+            Some((key, value)) => (key, value),
+            None => (pair, ""),
+        };
+        let key = match percent_decode_str(raw_key).decode_utf8() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if key != wanted {
+            continue;
+        }
+        let value = match percent_decode_str(raw_value).decode_utf8() {
+            Ok(value) => value,
+            Err(_) => return None,
+        };
+        return Some(value.into_owned());
+    }
+    None
+}
+
 // 插件域资源：先按 Host 确认实例与插件目录，再放行注入脚本或静态资源。
 async fn handle_plugin(
     state: &Arc<ServerState>,
     domain: String,
     request: Request<Body>,
 ) -> Response {
-    let policy = csp::plugin_csp(state.port);
     let method = request.method().clone();
     let path = request.uri().path().to_string();
 
@@ -99,10 +221,10 @@ async fn handle_plugin(
         };
         instances.lookup_by_domain(&domain).cloned()
     };
-    let instance = match instance {
-        Some(value) => value,
-        None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
+    let Some(instance) = instance else {
+        return assets::status_response(StatusCode::NOT_FOUND);
     };
+    let policy = csp::plugin_csp(state.port, instance.workspace_id.as_str());
     let asset = {
         let assets = match state.plugin_assets.read() {
             Ok(guard) => guard,
@@ -286,12 +408,12 @@ fn build_plugin_bootstrap(
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
-// 宿主页引导数据：只注入宿主令牌与 WS 地址。
-fn build_host_bootstrap(state: &ServerState) -> anyhow::Result<String> {
+// 宿主页引导数据：注入当前窗口令牌与 WS 地址。
+fn build_host_bootstrap(state: &ServerState, token: &str) -> anyhow::Result<String> {
     let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
     let bootstrap = json!({
         "role": "host",
-        "token": state.host_token().as_str(),
+        "token": token,
         "ws_url": ws_url,
     });
     Ok(serde_json::to_string(&bootstrap)?)
@@ -303,11 +425,74 @@ fn build_host_bootstrap(state: &ServerState) -> anyhow::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::host_page_allowed;
+    use super::query_param;
     use super::replace_path;
+    use super::resolve_host_window_label;
     use super::with_policy;
+    use crate::server::auth::HostRoute;
     use axum::body::Body;
     use axum::http::Request;
     use axum::response::Response;
+    use cogx_core::contract::WorkspaceId;
+
+    // 覆盖：宿主页面按域隔离，静态资源各域共用，dialog 域只服务 dialog.html。
+    #[test]
+    fn host_page_allowed_isolates_pages_per_domain() -> anyhow::Result<()> {
+        assert!(host_page_allowed(&HostRoute::Control, "control.html"));
+        assert!(!host_page_allowed(&HostRoute::Control, "workspace.html"));
+        assert!(host_page_allowed(&HostRoute::Dialog, "dialog.html"));
+        assert!(!host_page_allowed(&HostRoute::Dialog, "control.html"));
+        let workspace_route = HostRoute::WorkspaceHost {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            domain: "w-00.localhost".to_string(),
+        };
+        assert!(host_page_allowed(&workspace_route, "workspace.html"));
+        assert!(host_page_allowed(&workspace_route, "presets.html"));
+        assert!(!host_page_allowed(&workspace_route, "control.html"));
+        assert!(host_page_allowed(&HostRoute::Control, "assets/app.js"));
+        Ok(())
+    }
+
+    // 覆盖：窗口标签解析支持控制中心与工作区缺省值，dialog 必须显式携带，查询参数会解码。
+    #[test]
+    fn resolves_window_label_by_domain_and_query() -> anyhow::Result<()> {
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let workspace_route = HostRoute::WorkspaceHost {
+            workspace_id,
+            domain: "w-00.localhost".to_string(),
+        };
+        assert_eq!(
+            resolve_host_window_label(&HostRoute::Control, "control.html", None).as_deref(),
+            Some("control")
+        );
+        assert_eq!(
+            resolve_host_window_label(&workspace_route, "workspace.html", None).as_deref(),
+            Some("workspace-w-00")
+        );
+        assert_eq!(
+            resolve_host_window_label(&workspace_route, "presets.html", None),
+            None
+        );
+        assert_eq!(
+            resolve_host_window_label(&HostRoute::Dialog, "dialog.html", None),
+            None
+        );
+        assert_eq!(
+            resolve_host_window_label(
+                &HostRoute::Dialog,
+                "dialog.html",
+                Some("type=notify&window_label=notify-n-1")
+            )
+            .as_deref(),
+            Some("notify-n-1")
+        );
+        assert_eq!(
+            query_param(Some("a=1&label=workspace%2Dw%2D00"), "label").as_deref(),
+            Some("workspace-w-00")
+        );
+        Ok(())
+    }
 
     // 覆盖：根路径重写为 index.html 并丢弃原查询串。
     #[test]

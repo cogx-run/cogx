@@ -170,8 +170,8 @@ async fn process_request(
         }
     };
     if is_host_identity(&identity) {
-        // 宿主令牌直达宿主方法表，不做授权判定；宿主请求不接受原始二进制载荷。
-        state.register_host_connection(connection_id);
+        // 宿主窗口令牌按作用域进入宿主方法表；宿主请求不接受原始二进制载荷。
+        state.register_host_connection(connection_id, &identity);
         if !payload.is_empty() {
             send_response(
                 tx,
@@ -186,7 +186,7 @@ async fn process_request(
             );
             return;
         }
-        match host::dispatch_host(state, frame.method.as_str(), frame.params).await {
+        match host::dispatch_host(state, &identity, frame.method.as_str(), frame.params).await {
             Ok(result) => send_response(tx, ResponseFrame::ok(frame.id, result), &[]),
             Err(error) => {
                 let host_error = host::host_error_from(error);

@@ -76,6 +76,14 @@ impl TempEnv {
             host.join("workspace.html"),
             "<!DOCTYPE html><html><head><title>workspace</title></head><body>workspace</body></html>",
         )?;
+        fs::write(
+            host.join("presets.html"),
+            "<!DOCTYPE html><html><head><title>presets</title></head><body>presets</body></html>",
+        )?;
+        fs::write(
+            host.join("dialog.html"),
+            "<!DOCTYPE html><html><head><title>dialog</title></head><body>dialog</body></html>",
+        )?;
         let canonical_workspace = fs::canonicalize(&workspace)?;
         let records = vec![WorkspaceRecord {
             workspace_id: WorkspaceId::parse("w-00")?,
