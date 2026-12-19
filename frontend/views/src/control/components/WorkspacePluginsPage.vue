@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 工作区 → 插件管理：搜索筛选、收藏/启停/打开/自动重载/克隆、内置插件只读标识与权限编辑。
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { PluginView } from "@shared/types/PluginView";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
@@ -11,7 +11,7 @@ import type { EnabledFilter } from "@src/control/plugin-filter";
 
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace, domain, activeMenu } = store;
+const { selectedWorkspaceId, selectedWorkspace, domain, activeMenu, settingsFocus } = store;
 
 const plugins = ref<PluginView[]>([]);
 const searchText = ref("");
@@ -21,6 +21,8 @@ const notice = ref<string | null>(null);
 const loading = ref(false);
 // 每张插件卡片的「连同数据一起克隆」选项，默认不勾选。
 const cloneDataFlags = ref<{ [key: string]: boolean }>({});
+// 被 settings/open 定位高亮的插件卡片。
+const highlightPluginId = ref<string | null>(null);
 
 const sources = computed(() => collectPluginSources(plugins.value));
 const filtered = computed(() =>
@@ -151,6 +153,27 @@ watch([selectedWorkspaceId, domain, activeMenu], () => {
   }
 });
 
+// 滚动到指定插件卡片；列表渲染完成后执行。
+async function scrollToPlugin(pluginId: string): Promise<void> {
+  await nextTick();
+  const node = document.querySelector(`[data-plugin-id="${pluginId}"]`);
+  if (node instanceof HTMLElement) {
+    node.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+watch(
+  settingsFocus,
+  (focus) => {
+    if (focus === null || focus.workspace_id !== selectedWorkspaceId.value) {
+      return;
+    }
+    highlightPluginId.value = focus.plugin_id;
+    void refresh().then(() => scrollToPlugin(focus.plugin_id));
+  },
+  { immediate: true },
+);
+
 onMounted(() => {
   store.pushListeners.add(listener);
   void refresh();
@@ -213,7 +236,9 @@ onBeforeUnmount(() => {
       <div
         v-for="plugin in filtered"
         :key="plugin.plugin_id"
+        :data-plugin-id="plugin.plugin_id"
         class="flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3"
+        :class="highlightPluginId === plugin.plugin_id ? 'ring-2 ring-sky-400' : ''"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">

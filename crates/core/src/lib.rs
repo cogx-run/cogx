@@ -12,6 +12,7 @@ pub mod identity;
 pub mod import;
 pub mod liveness;
 pub mod logs;
+pub mod open_url;
 pub mod permission;
 pub mod plugin;
 pub mod preset;
@@ -69,6 +70,7 @@ pub use logs::{
     LogCleanupFilter, LogFilter, LogKind, cleanup_logs, export_entries, latest_startup_phases,
     read_entries,
 };
+pub use open_url::{OpenUrlTarget, SettingsPanel, parse_open_url_target};
 pub use permission::{
     PERMISSION_ACTION_URL, PermissionService, WorkspaceAccess, quota_mb_to_bytes,
 };
@@ -77,7 +79,9 @@ pub use plugin::clone::{ClonedPlugin, clone_plugin};
 pub use plugin::meta::parse_index_meta;
 pub use plugin::store::PluginStore;
 pub use preset::PresetStore;
-pub use rate_limit::{CONFIRM_RULE, NOTIFY_RULE, RateDecision, RateKey, RateLimiter, RateRule};
+pub use rate_limit::{
+    CONFIRM_RULE, NOTIFY_RULE, OPEN_URL_RULE, RateDecision, RateKey, RateLimiter, RateRule,
+};
 pub use residual::{
     ResidualCleanupOutcome, cleanup_all_residuals, clear_auth, clear_backups, clear_config,
     clear_storage, scan_residuals,

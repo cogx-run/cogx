@@ -22,6 +22,7 @@ use cogx_core::contract::WebletMeta;
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
 use tauri::Manager;
+use tauri_plugin_opener::OpenerExt;
 
 use crate::state::ServerState;
 use dialog::ensure_confirm_window;
@@ -115,6 +116,20 @@ pub enum WindowRequest {
         workspace_id: WorkspaceId,
         /// 预设短 ID。
         preset_id: PresetId,
+    },
+    /// 用系统浏览器打开已校验的外部地址。
+    OpenExternalUrl {
+        /// 已校验的 http/https 地址。
+        url: String,
+    },
+    /// 聚焦控制中心并定位工作区插件面板。
+    OpenControlSettings {
+        /// 目标工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 目标插件标识。
+        plugin_id: PluginId,
+        /// 目标面板：`permissions` 或 `config`。
+        panel: String,
     },
     /// 请求窗口层对指定标签的窗口调用系统拖动。
     StartDragging {
@@ -294,6 +309,17 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             preset_id,
         } => {
             focus_preset_window(app, &workspace_id, &preset_id);
+        }
+        WindowRequest::OpenExternalUrl { url } => {
+            if let Err(error) = app.opener().open_url(url, None::<&str>) {
+                eprintln!("[cogx] failed to open external url: {error}");
+            }
+        }
+        WindowRequest::OpenControlSettings { .. } => {
+            let port = current_port(app);
+            if let Err(error) = ensure_control_window(app, port) {
+                eprintln!("[cogx] failed to open control window: {error}");
+            }
         }
         WindowRequest::StartDragging { window_label } => {
             if let Some(window) = app.get_webview_window(&window_label) {

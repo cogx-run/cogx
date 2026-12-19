@@ -28,6 +28,7 @@ use self::internal::handle_ready;
 use self::internal::handle_start_dragging;
 use self::notify::handle_confirm;
 use self::notify::handle_notify;
+use self::open_url::handle_open_url;
 use self::storage::handle_storage_delete;
 use self::storage::handle_storage_list;
 use self::storage::handle_storage_read;
@@ -49,6 +50,7 @@ mod fetch;
 mod file_params;
 mod internal;
 mod notify;
+mod open_url;
 mod storage;
 mod timer;
 mod weblet;
@@ -529,6 +531,12 @@ async fn dispatch_plugin(
         "confirm" => handle_confirm(state, &workspace_id, &plugin_id, params)
             .await
             .map(DispatchOutput::json),
+        "openUrl" => Ok(DispatchOutput::json(handle_open_url(
+            state,
+            &workspace_id,
+            &plugin_id,
+            params,
+        )?)),
         "fetch" => handle_fetch(state, &workspace_id, &plugin_id, auth, params, payload).await,
         other => Err(CogxError::new(
             ErrorCode::NotSupported,

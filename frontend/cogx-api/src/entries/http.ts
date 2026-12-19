@@ -5,6 +5,7 @@ import { parsePluginBootstrap } from "@src/bootstrap";
 import { installDevtoolsButton } from "@src/devtools-button";
 import { installDragRegion } from "@src/drag-region";
 import { installContextMenuGuard } from "@src/lifecycle";
+import { installNewWindowGuard } from "@src/new-window";
 import { startCogxPage } from "@src/page";
 import { createWsTransport } from "@src/transport/ws";
 
@@ -41,7 +42,10 @@ function boot(): void {
   installDragRegion(transport);
   const isTop = window.top === window;
   installDevtoolsButton(transport, isTop);
-  startCogxPage(transport, bootstrap, { isTop });
+  const services = startCogxPage(transport, bootstrap, { isTop });
+  installNewWindowGuard({
+    openUrl: (url) => services.cogx.openUrl({ url }),
+  });
 }
 
 boot();

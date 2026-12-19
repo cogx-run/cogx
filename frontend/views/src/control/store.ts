@@ -39,6 +39,14 @@ export const WORKSPACE_MENUS: MenuItem[] = [
   { id: "trash", label: "工作区回收站" },
 ];
 
+/// 控制中心插件面板定位请求：来自 openUrl 的 settings/open。
+export interface PluginSettingsFocus {
+  workspace_id: string;
+  plugin_id: string;
+  panel: string;
+  nonce: number;
+}
+
 /// 控制中心路由状态：当前全域菜单与页面标识。
 export interface ControlStore {
   client: HostClient;
@@ -48,6 +56,7 @@ export interface ControlStore {
   activeMenu: Ref<string>;
   notice: Ref<string | null>;
   focusWorkspaceAdd: Ref<number>;
+  settingsFocus: Ref<PluginSettingsFocus | null>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
   pushListeners: Set<(event: string, data: JsonValue) => void>;
   refreshWorkspaces(preferredId?: string | null): Promise<void>;
@@ -67,6 +76,7 @@ export function createControlStore(client: HostClient): ControlStore {
   const activeMenu = ref<string>("workspaces");
   const notice = ref<string | null>(null);
   const focusWorkspaceAdd = ref(0);
+  const settingsFocus = ref<PluginSettingsFocus | null>(null);
   const pushListeners = new Set<(event: string, data: JsonValue) => void>();
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
@@ -152,6 +162,7 @@ export function createControlStore(client: HostClient): ControlStore {
     activeMenu,
     notice,
     focusWorkspaceAdd,
+    settingsFocus,
     selectedWorkspace,
     pushListeners,
     refreshWorkspaces,

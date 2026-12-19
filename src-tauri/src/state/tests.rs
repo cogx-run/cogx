@@ -72,6 +72,7 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         next_notification_id: AtomicU64::new(0),
         mount_sources,
         batch_queues: Mutex::new(HashMap::new()),
+        pending_settings_open: Mutex::new(None),
         app_handle: None,
     })
 }

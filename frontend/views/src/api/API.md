@@ -77,6 +77,7 @@
 - `presets-changed`：某工作区的分屏预设配置或运行状态变化。
 - `dock-changed`：某工作区的程序坞配置或形态变化。
 - `preset-focus`：工作区主窗收到后切换到 `{ workspace_id, preset_id }` 对应的嵌入分屏预设视图。
+- `settings-open`：控制中心收到后切到 `{ workspace_id, plugin_id, panel }` 对应工作区的「插件管理」并高亮目标插件卡片；控制中心尚未连接时宿主会暂存一次，待连接后补发。
 - `permissions-changed`：某插件的授权变化。
 - `import-progress`：导入进度变化。
 

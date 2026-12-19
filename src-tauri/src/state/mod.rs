@@ -141,6 +141,8 @@ pub struct ServerState {
     pub(crate) mount_sources: Arc<MountSourceRegistry>,
     /// 工作区级批量启动队列。
     pub(crate) batch_queues: Mutex<HashMap<WorkspaceId, BatchQueue>>,
+    /// 控制中心尚未连接时暂存的一次插件面板定位请求。
+    pub(crate) pending_settings_open: Mutex<Option<serde_json::Value>>,
     /// Tauri 应用句柄；测试或无窗口环境为空。
     pub(crate) app_handle: Option<tauri::AppHandle>,
 }

@@ -4,6 +4,7 @@
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { installDevtoolsButton } from "@src/devtools-button";
 import { installContextMenuGuard } from "@src/lifecycle";
+import { installNewWindowGuard, urlMatchesStayInWindow } from "@src/new-window";
 import { startCogxPage } from "@src/page";
 import { createIpcTransport } from "@src/transport/ipc";
 import {
@@ -33,10 +34,18 @@ function boot(): void {
   const transport = createIpcTransport({ token: bootstrap.token });
   installDevtoolsButton(transport, true);
   const baseOrigin = new URL(WEBLET_BASE_HREF).origin;
-  startCogxPage(transport, bootstrap, {
+  const services = startCogxPage(transport, bootstrap, {
     isTop: true,
     baseHref: WEBLET_BASE_HREF,
     localFetch: createWebletLocalFetch(transport, baseOrigin),
+  });
+  const stayInWindow = bootstrap.meta.weblet?.stay_in_window ?? [];
+  installNewWindowGuard({
+    openUrl: (url) => services.cogx.openUrl({ url }),
+    stayInWindow: (url) => urlMatchesStayInWindow(url, stayInWindow),
+    navigate: (url) => {
+      window.location.href = url;
+    },
   });
   injectWebletBody(bootstrap.weblet_body ?? "");
 }

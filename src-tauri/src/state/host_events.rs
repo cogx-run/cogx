@@ -25,16 +25,31 @@ impl ServerState {
             Some(value) => value,
             None => return,
         };
+        let is_control = matches!(scope, HostScope::Control);
         let entry = HostConnection {
             connection_id,
             window_label: identity.window_label.clone(),
             scope,
         };
-        let mut connections = match self.host_connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        connections.insert(connection_id, entry);
+        {
+            let mut connections = match self.host_connections.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            connections.insert(connection_id, entry);
+        }
+        if is_control {
+            let pending = {
+                let mut slot = match self.pending_settings_open.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                slot.take()
+            };
+            if let Some(data) = pending {
+                self.broadcast_host_event("settings-open", data);
+            }
+        }
     }
 
     /// 页面连接断开时移除宿主连接登记。
@@ -116,6 +131,28 @@ impl ServerState {
                 "preset_id": preset_id.as_str(),
             }),
         );
+    }
+
+    /// 推送或暂存一次控制中心插件面板定位请求。
+    pub(crate) fn emit_settings_open(&self, data: Value) {
+        let has_control = {
+            let connections = match self.host_connections.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            connections
+                .values()
+                .any(|item| matches!(item.scope, HostScope::Control))
+        };
+        if has_control {
+            self.broadcast_host_event("settings-open", data);
+            return;
+        }
+        let mut slot = match self.pending_settings_open.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        *slot = Some(data);
     }
 
     // 把窗口操作发送给窗口层；测试或无窗口环境下忽略。

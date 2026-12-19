@@ -2,6 +2,7 @@
 // CogX 控制中心 Vue 根组件：全域切换器 + 左侧菜单 + 右侧单功能页。
 
 import { computed, provide } from "vue";
+import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import GlobalCachePage from "@src/control/components/GlobalCachePage.vue";
@@ -50,6 +51,27 @@ function selectMenu(menu: string): void {
   store.selectMenu(menu);
 }
 
+// 处理 openUrl 的 settings/open 定位推送：切到对应工作区插件管理并高亮目标插件。
+function handleSettingsOpen(data: JsonValue): void {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return;
+  }
+  const workspaceId = data["workspace_id"];
+  const pluginId = data["plugin_id"];
+  const panel = data["panel"];
+  if (typeof workspaceId !== "string" || typeof pluginId !== "string") {
+    return;
+  }
+  store.openWorkspaceDomain(workspaceId, "plugins");
+  const previousNonce = store.settingsFocus.value?.nonce ?? 0;
+  store.settingsFocus.value = {
+    workspace_id: workspaceId,
+    plugin_id: pluginId,
+    panel: typeof panel === "string" ? panel : "permissions",
+    nonce: previousNonce + 1,
+  };
+}
+
 // 处理宿主推送：交由各页面监听器处理，并刷新工作区列表。
 props.client.api.onPush((event, data) => {
   for (const listener of store.pushListeners) {
@@ -57,6 +79,9 @@ props.client.api.onPush((event, data) => {
   }
   if (event === "workspaces-changed") {
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
+  }
+  if (event === "settings-open") {
+    handleSettingsOpen(data);
   }
 });
 

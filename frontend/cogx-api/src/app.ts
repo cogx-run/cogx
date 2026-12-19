@@ -9,6 +9,7 @@ import type { EventsApi } from "@src/api/events";
 import { createFetch } from "@src/api/fetch";
 import type { LocalFetchHandler } from "@src/api/fetch";
 import { createNotifyApi } from "@src/api/notify";
+import { createOpenUrlApi } from "@src/api/open-url";
 import { createStorageApi } from "@src/api/storage";
 import { createTimerApi } from "@src/api/timer";
 import type { TimerApi } from "@src/api/timer";
@@ -40,6 +41,7 @@ export interface CogxWindowServices {
     timer: ReturnType<typeof publicTimerApi>;
     notify: ReturnType<typeof createNotifyApi>["notify"];
     confirm: ReturnType<typeof createNotifyApi>["confirm"];
+    openUrl: ReturnType<typeof createOpenUrlApi>["openUrl"];
     on: EventsApi["on"];
     off: EventsApi["off"];
     emit: EventsApi["emit"];
@@ -82,6 +84,7 @@ export function createCogxWindow(
     localFetch: runtime.localFetch,
   });
   const notifyApi = createNotifyApi(transport);
+  const openUrlApi = createOpenUrlApi(transport);
   const instance = Object.freeze(toCogxInstance(bootstrap));
   const meta = Object.freeze(toCogxMeta(bootstrap));
   const cogx = Object.freeze({
@@ -93,6 +96,7 @@ export function createCogxWindow(
     timer: Object.freeze(publicTimerApi(timers)),
     notify: notifyApi.notify,
     confirm: notifyApi.confirm,
+    openUrl: openUrlApi.openUrl,
     on: events.on,
     off: events.off,
     emit: events.emit,

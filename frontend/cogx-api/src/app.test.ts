@@ -125,6 +125,7 @@ describe("createCogxWindow", () => {
       "notify",
       "off",
       "on",
+      "openUrl",
       "storage",
       "timer",
       "workspace",

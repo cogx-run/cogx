@@ -34,6 +34,14 @@ pub const CONFIRM_RULE: RateRule = RateRule {
     max_per_window: 30,
 };
 
+/// 打开外部地址限流规则：1 秒内拒绝，一分钟最多 15 次。
+pub const OPEN_URL_RULE: RateRule = RateRule {
+    window_ms: 60_000,
+    min_interval_ms: 1_000,
+    merge_within_interval: false,
+    max_per_window: 15,
+};
+
 /// 限流判定结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateDecision {

@@ -27,7 +27,7 @@
 - `cogx.plugin`：`run({ target })`、`exit()`。
 - `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
-- `cogx.openUrl({ url })`。
+- `cogx.openUrl({ url })`：只接受 `http://`、`https://` 与 `cogx://settings/open?workspace=…&plugin=…&panel=permissions|config`；成功返回 `{ ok: true }`，限流 1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `stayInWindow` 时留在当前窗口内跳转）。
 - `cogx.fetch({ url, method?, headers?, body?, timeout? })`。
 
 ## 二进制数据
