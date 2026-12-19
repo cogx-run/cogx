@@ -165,6 +165,19 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.plugin;
   }
 
+  async function clonePlugin(
+    workspaceId: string,
+    pluginId: string,
+    copyData = false,
+  ): Promise<PluginView> {
+    const result = await transport.request<PluginResult>("plugin.clone", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      copy_data: copyData,
+    });
+    return result.plugin;
+  }
+
   async function prepareStaging(stagingId: string): Promise<PrepareStagingResult> {
     return transport.request<PrepareStagingResult>("plugin.prepare_staging", {
       staging_id: stagingId,
@@ -491,6 +504,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     setPluginAutoReload,
     openPlugin,
     closePlugin,
+    clonePlugin,
     prepareStaging,
     importStaging,
     importClipboard,

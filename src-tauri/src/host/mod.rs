@@ -88,6 +88,7 @@ pub(crate) async fn dispatch_host(
         "plugin.set_auto_reload" => plugin::handle_plugin_set_auto_reload(state, params),
         "plugin.open" => plugin::handle_plugin_open(state, params),
         "plugin.close" => plugin::handle_plugin_close(state, params),
+        "plugin.clone" => plugin::handle_plugin_clone(state, params),
         "plugin.prepare_staging" => {
             plugin::import::handle_plugin_prepare_staging(state, params).await
         }

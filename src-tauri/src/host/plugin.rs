@@ -45,6 +45,17 @@ struct PluginAutoReloadParams {
     auto_reload: bool,
 }
 
+/// `plugin.clone` 入参：插件定位加是否连同数据复制。
+#[derive(Debug, Deserialize)]
+struct PluginCloneParams {
+    /// 目标工作区与插件标识。
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
+    /// 是否连同存储数据一起复制；默认不复制。
+    #[serde(default)]
+    copy_data: bool,
+}
+
 /// 列出工作区插件视图（收藏在前、未收藏已安装在后）。
 pub(super) fn handle_plugin_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "plugin.list")?;
@@ -99,5 +110,16 @@ pub(super) fn handle_plugin_close(
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.close")?;
     let plugin = state.close_plugin(&workspace_id, &plugin_id)?;
+    Ok(json!({ "plugin": plugin }))
+}
+
+/// 克隆插件为新的本地插件；内置插件拒绝克隆。
+pub(super) fn handle_plugin_clone(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginCloneParams = parse_params(params, "plugin.clone")?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
+    let plugin = state.clone_plugin(&workspace_id, &plugin_id, parsed.copy_data)?;
     Ok(json!({ "plugin": plugin }))
 }

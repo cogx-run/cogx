@@ -66,6 +66,24 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
     );
     assert!(
         scope
+            .check_method(
+                &identity,
+                "plugin.clone",
+                &json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "copy_data": true })
+            )
+            .is_ok()
+    );
+    assert!(
+        scope
+            .check_method(
+                &identity,
+                "plugin.clone",
+                &json!({ "workspace_id": "w-01", "plugin_id": "local.demo" })
+            )
+            .is_err()
+    );
+    assert!(
+        scope
             .check_method(&identity, "settings.get", &json!({}))
             .is_err()
     );

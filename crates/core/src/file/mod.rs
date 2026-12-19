@@ -1,10 +1,12 @@
 mod atomic;
+mod copy;
 mod json;
 mod path;
 mod size;
 
 pub use atomic::AtomicFileWriter;
 pub use atomic::write_atomic;
+pub use copy::copy_directory_tree;
 pub use json::json_pretty_bytes;
 pub use json::load_json_array_file;
 pub use json::load_json_or_default;

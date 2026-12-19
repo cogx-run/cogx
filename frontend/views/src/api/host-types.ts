@@ -89,6 +89,7 @@ export interface HostApi {
   ): Promise<PluginView>;
   openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
+  clonePlugin(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
   prepareStaging(stagingId: string): Promise<PrepareStagingResult>;
   importStaging(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
   importClipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;

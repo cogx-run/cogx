@@ -117,6 +117,7 @@ fn check_workspace_method(
             | "plugin.set_auto_reload"
             | "plugin.open"
             | "plugin.close"
+            | "plugin.clone"
             | "plugin.prepare_staging"
             | "plugin.import_staging"
             | "plugin.import_clipboard"

@@ -70,6 +70,7 @@ pub use permission::{
     PERMISSION_ACTION_URL, PermissionService, WorkspaceAccess, quota_mb_to_bytes,
 };
 pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
+pub use plugin::clone::{ClonedPlugin, clone_plugin};
 pub use plugin::meta::parse_index_meta;
 pub use plugin::store::PluginStore;
 pub use rate_limit::{CONFIRM_RULE, NOTIFY_RULE, RateDecision, RateKey, RateLimiter, RateRule};

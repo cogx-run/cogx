@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 插件管理：搜索筛选、收藏/启停/打开/自动重载、内置插件只读标识与权限编辑。
+// 工作区 → 插件管理：搜索筛选、收藏/启停/打开/自动重载/克隆、内置插件只读标识与权限编辑。
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { PluginView } from "@shared/types/PluginView";
@@ -19,6 +19,8 @@ const sourceFilter = ref("all");
 const enabledFilter = ref<EnabledFilter>("all");
 const notice = ref<string | null>(null);
 const loading = ref(false);
+// 每张插件卡片的「连同数据一起克隆」选项，默认不勾选。
+const cloneDataFlags = ref<{ [key: string]: boolean }>({});
 
 const sources = computed(() => collectPluginSources(plugins.value));
 const filtered = computed(() =>
@@ -89,6 +91,24 @@ function setAutoReload(plugin: PluginView, enabled: boolean): void {
     () => api.setPluginAutoReload(workspaceId, plugin.plugin_id, enabled),
     `已${enabled ? "开启" : "关闭"} ${plugin.title} 代码变动自动重载`,
   );
+}
+
+// 切换卡片上「连同数据一起克隆」选项。
+function setCloneWithData(pluginId: string, checked: boolean): void {
+  cloneDataFlags.value = { ...cloneDataFlags.value, [pluginId]: checked };
+}
+
+function clone(plugin: PluginView): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  const withData = cloneDataFlags.value[plugin.plugin_id] === true;
+  void run(async () => {
+    const cloned = await api.clonePlugin(workspaceId, plugin.plugin_id, withData);
+    notice.value = `已克隆为 ${cloned.plugin_id}${withData ? "（连同数据）" : ""}`;
+    cloneDataFlags.value = { ...cloneDataFlags.value, [plugin.plugin_id]: false };
+  });
 }
 
 function open(plugin: PluginView): void {
@@ -250,6 +270,19 @@ onBeforeUnmount(() => {
             />
             代码变动后自动重载
           </label>
+          <label
+            v-if="!isBuiltIn(plugin)"
+            class="flex items-center gap-1.5 text-[11px] text-slate-600"
+          >
+            <input
+              type="checkbox"
+              :checked="cloneDataFlags[plugin.plugin_id] === true"
+              @change="
+                setCloneWithData(plugin.plugin_id, ($event.target as HTMLInputElement).checked)
+              "
+            />
+            连同数据一起克隆
+          </label>
           <div class="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -281,6 +314,14 @@ onBeforeUnmount(() => {
               @click="close(plugin)"
             >
               关闭
+            </button>
+            <button
+              v-if="!isBuiltIn(plugin)"
+              type="button"
+              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
+              @click="clone(plugin)"
+            >
+              克隆
             </button>
           </div>
           <PermissionEditorHost

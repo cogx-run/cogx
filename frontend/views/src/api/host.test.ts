@@ -119,6 +119,8 @@ describe("createHostApi", () => {
     expect(await api.setPluginAutoReload("w-00", "local.demo", true)).toEqual(plugin);
     expect(await api.openPlugin("w-00", "local.demo")).toEqual(plugin);
     expect(await api.closePlugin("w-00", "local.demo")).toEqual(plugin);
+    expect(await api.clonePlugin("w-00", "local.demo")).toEqual(plugin);
+    expect(await api.clonePlugin("w-00", "local.demo", true)).toEqual(plugin);
     expect(calls[0]).toEqual({ method: "plugin.list", params: { workspace_id: "w-00" } });
     expect(calls[1]).toEqual({
       method: "plugin.set_favorite",
@@ -139,6 +141,14 @@ describe("createHostApi", () => {
     expect(calls[5]).toEqual({
       method: "plugin.close",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
+    });
+    expect(calls[6]).toEqual({
+      method: "plugin.clone",
+      params: { workspace_id: "w-00", plugin_id: "local.demo", copy_data: false },
+    });
+    expect(calls[7]).toEqual({
+      method: "plugin.clone",
+      params: { workspace_id: "w-00", plugin_id: "local.demo", copy_data: true },
     });
   });
 

@@ -1,5 +1,6 @@
 //! 工作区插件管理：列表视图、收藏启停、打开关闭、自动重载、源变更刷新与超时看护。
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -338,6 +339,76 @@ impl ServerState {
         self.terminate_plugin_instance(workspace_id, plugin_id);
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        Ok(view)
+    }
+
+    /// 克隆插件：复制源码并追号登记为新的本地插件，默认收藏且禁用。
+    ///
+    /// `copy_data` 为真时附加复制存储数据；授权、配置、窗口状态始终不继承。
+    pub fn clone_plugin(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        copy_data: bool,
+    ) -> anyhow::Result<PluginView> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        let import_guard = match runtime.import_lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        runtime.rescan()?;
+        let source = plugin_id.source()?;
+        if source.is_built_in() {
+            return Err(CogxError::new(
+                ErrorCode::NotSupported,
+                "built-in plugin cannot be cloned",
+            )
+            .into());
+        }
+        let scanned = match runtime.scanned_plugin(plugin_id) {
+            Some(value) => value,
+            None => return Err(CogxError::not_found("plugin is not installed").into()),
+        };
+        let mut taken: BTreeSet<String> = BTreeSet::new();
+        for (_, item) in runtime.scanned_snapshot() {
+            taken.insert(item.plugin_name.as_str().to_string());
+        }
+        for entry in runtime.entries_snapshot() {
+            taken.insert(entry.plugin_name.as_str().to_string());
+        }
+        let storage_root = runtime
+            .root
+            .join(cogx_core::workspace::COGX_DIR_NAME)
+            .join("storage");
+        let cloned = cogx_core::clone_plugin(
+            plugin_id,
+            &scanned.directory,
+            &runtime.plugins_root,
+            &storage_root,
+            &taken,
+            copy_data,
+        )?;
+        let new_source = SourceId::local();
+        let new_plugin_id = PluginId::from_parts(&new_source, &cloned.plugin_name);
+        let record_result = {
+            let mut store = match runtime.store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            store.add_favorite(new_source, cloned.plugin_name.clone())
+        };
+        if let Err(error) = record_result {
+            let _ = std::fs::remove_dir_all(&cloned.directory);
+            if let Some(directory) = &cloned.storage_directory {
+                let _ = std::fs::remove_dir_all(directory);
+            }
+            return Err(error);
+        }
+        runtime.rescan()?;
+        runtime.storage.initialize_usage(&new_plugin_id)?;
+        let view = self.plugin_view(workspace_id, &new_plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        drop(import_guard);
         Ok(view)
     }
 

@@ -34,6 +34,7 @@
 - `workspace.residual_cleanup_all({ workspace_id })` → `{ freed_bytes, plugin_count }`
 - `plugin.list({ workspace_id })` → `{ plugins }`
 - `plugin.set_favorite({ workspace_id, plugin_id, favorited })` / `plugin.set_enabled({ workspace_id, plugin_id, enabled })` / `plugin.set_auto_reload({ workspace_id, plugin_id, auto_reload })` / `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`；`source=built-in` 的内置插件无需收藏即可启用/禁用和打开，仅 `plugins.json` 持久化收藏与禁用覆盖记录
+- `plugin.clone({ workspace_id, plugin_id, copy_data? })` → `{ plugin }`；复制源码并追号成 `local.<新插件名>`，默认收藏且禁用；`copy_data` 默认 `false`，为 `true` 时附加复制 `.cogx/storage/<原插件标识>/` 到新标识目录，授权、配置、窗口状态与 Weblet 站点数据不继承；`source=built-in` 的内置插件拒绝克隆
 - `plugin.prepare_staging({ staging_id })` → `{ staging_id, source_name, candidates }`
 - `plugin.import_staging({ workspace_id, staging_ids })` → `{ outcomes }`
 - `plugin.import_clipboard({ workspace_id, html, name? })` → `{ outcome }`
