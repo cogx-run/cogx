@@ -32,13 +32,11 @@ Cargo 与 bun 的双工作区。
 cogx/
 ├── Cargo.toml                       # Rust 工作区清单
 ├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
+├── script                           # 工程辅助脚本，js 编写，bun 执行
 ├── crates/
 │   ├── core/                        # 不依赖 Tauri、WebView、HTTP 的核心服务
-│   └── cli/                         # 命令行解析与动作分发，编进主程序，不单独出二进制
 ├── src-tauri/                       # 宿主适配层
 │   ├── tauri.conf.json              # 应用标识、窗口、构建与安全配置
-│   ├── capabilities/
-│   │   └── weblet.json              # Weblet 窗口：只有 cogx 那组 IPC 命令，按远程域声明
 │   └── src/
 └── frontend/
     ├── cogx-api/                    # 注入脚本，TypeScript 写，零依赖
@@ -47,7 +45,7 @@ cogx/
     │       └── cogx-ipc.min.js
     ├── shared/
     │   └── types/                   # ts-rs 生成的共享 TS 类型，禁止手改
-    └── views/                       # 单个 Vite 多页面项目，一个 HTML 一类窗口
+    └── views/                       # Vite 多页面项目，一个 HTML 一类窗口
 ```
 
 ## Rust 规范
@@ -65,14 +63,13 @@ cogx/
 - DTO 统一挂载 `#[derive(serde::Serialize, serde::Deserialize)]`。
 - Command 必须为 `async fn`，返回值固定为 `Result<T, String>`，边界处使用 `.map_err(|e| e.to_string())` 转换错误。
 - 全局状态由 `tauri::State` 托管，获取锁后必须在独立块作用域 `{ ... }` 内就地释放，严禁持锁 `.await`。
-- 跨窗口通信统一使用 `app_handle.emit()` 广播，或在创建窗口时通过 URL Query 传参。
 - 传输与业务分离：WebSocket / IPC 层只处理连接、收发与清理，帧解析后的消费端放在独立分发模块，业务函数不得依赖传输类型细节；新方法只扩展分发与业务模块。
 - WS 统一走二进制帧：6 字节前缀（版本 u8、类型 u8、头长度 u32 大端）+ UTF-8 JSON 头 + 可选原始载荷；文本帧直接忽略并记警告，不关闭连接；原始载荷不做 base64/JSON/UTF-8 转换，JS 侧转换全部收口在 `window.cogx`。
 - 本地 HTTP 与 WebSocket 服务除非进程结束否则不得停止；请求错误必须转成响应返回调用方并记录日志。
 
 ## JS / TS 规范
 
-- 代码风格与静态检查规则严格遵循 `./.oxlintrc.json`。
+- 代码风格严格遵循 `./.oxlintrc.json`。
 - 前后端通信、IPC 传参、DTO 与 JSON 字段强制统一使用 snake_case。
 - 前端 TS 接口字段严格与 Rust 结构体同名，严禁做二次转换。
 - 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有 IPC 调用必须在 `@src/api/` 下做强类型平铺封装。
@@ -106,14 +103,7 @@ bun run typecheck
 
 # 改动契约类型后执行：
 bun run typegen
-```
-
-契约类型的唯一真相在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `views` 与 `cogx-api` 共用，禁止手改。
-
-## 代码格式化
-
-在交付前最后执行
-
-```bash
 bun run fix
 ```
+
+契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用。
