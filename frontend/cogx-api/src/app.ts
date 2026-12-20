@@ -2,8 +2,10 @@
 // 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
 
 import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
+import type { UiLanguage } from "@shared/types/UiLanguage";
 import { toCogxInstance } from "@src/bootstrap";
 import { toCogxMeta } from "@src/bootstrap";
+import { createLanguageState } from "@src/language";
 import { createEventsApi } from "@src/api/events";
 import type { EventsApi } from "@src/api/events";
 import { createFetch } from "@src/api/fetch";
@@ -36,6 +38,8 @@ export interface CogxWindowServices {
   cogx: {
     instance: ReturnType<typeof toCogxInstance>;
     meta: ReturnType<typeof toCogxMeta>;
+    /// 当前 CogX 界面语言；随宿主推送 `language-changed` 实时更新。
+    readonly language: UiLanguage;
     storage: ReturnType<typeof createStorageApi>;
     workspace: ReturnType<typeof createWorkspaceApi>;
     fetch: ReturnType<typeof createFetch>;
@@ -72,7 +76,12 @@ export function createCogxWindow(
   });
   const events = createEventsApi(transport);
   const timers = createTimerApi(transport);
+  const language = createLanguageState(bootstrap.language ?? null);
   transport.setPushHandler((frame, payload) => {
+    // 语言变化先同步到 cogx.language，同时继续交给插件订阅回调。
+    if (frame.event === "language-changed") {
+      language.applyPush(frame.data);
+    }
     // 定时回调与内部保留事件先消费，再交给插件业务订阅。
     if (timers.dispatchPush(frame)) {
       return;
@@ -95,6 +104,9 @@ export function createCogxWindow(
   const cogx = Object.freeze({
     instance,
     meta,
+    get language(): UiLanguage {
+      return language.get();
+    },
     storage,
     workspace,
     fetch: cogxFetch,

@@ -172,6 +172,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         next_connection_id: AtomicU64::new(0),
         timers: Some(Arc::new(timer_service)),
         settings,
+        ui_labels: Mutex::new(cogx_core::contract::UiLabels::default()),
         cache_root: config.cache_root.clone(),
         startup_show_control: AtomicBool::new(true),
         data_cache: RwLock::new(HashMap::new()),

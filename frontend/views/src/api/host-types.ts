@@ -20,6 +20,8 @@ import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { StartupMode } from "@shared/types/StartupMode";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
+import type { UiLabels } from "@shared/types/UiLabels";
+import type { UiLanguage } from "@shared/types/UiLanguage";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -96,7 +98,8 @@ export type HostPushEvent =
   | "preset-focus"
   | "settings-open"
   | "permissions-changed"
-  | "import-progress";
+  | "import-progress"
+  | "language-changed";
 
 /// 宿主推送处理函数：事件名收窄为已知事件，负载仍按各事件约定读取 JSON 字段。
 export type HostPushHandler = (event: HostPushEvent, data: JsonValue) => void;
@@ -177,6 +180,9 @@ export interface HostApi {
   cleanCache(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
   getSettings(): Promise<GlobalSettings>;
   setSettings(patch: SettingsPatch): Promise<GlobalSettings>;
+  getLanguage(): Promise<UiLanguage | null>;
+  setLanguage(language: UiLanguage): Promise<UiLanguage>;
+  setUiLabels(labels: UiLabels): Promise<void>;
   listMountSources(): Promise<MountSourceView[]>;
   registerMountSource(path: string): Promise<MountSourceView>;
   rescanMountSource(sourceId: string): Promise<MountSourceView>;
@@ -293,6 +299,11 @@ export interface FreedBytesResult {
 /// 全局设置返回解包形状。
 export interface SettingsResult {
   settings: GlobalSettings;
+}
+
+/// 当前语言查询返回解包形状；尚未设置时为 null。
+export interface LanguageResult {
+  language: UiLanguage | null;
 }
 
 /// 挂载源列表返回解包形状。

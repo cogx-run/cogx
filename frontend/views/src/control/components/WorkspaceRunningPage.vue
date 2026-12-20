@@ -2,6 +2,7 @@
 // 工作区 → 运行中的插件：展示运行形态与时长，控制 Solo/Weblet 窗口外观、形态切换与关闭禁用。
 
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { SoloWindowState } from "@shared/types/SoloWindowState";
 import type { WindowAppearancePatch } from "@src/api/host-types";
@@ -9,6 +10,7 @@ import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
 import { formatBytes } from "@src/ui/format";
 
+const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId, domain, activeMenu } = store;
@@ -25,17 +27,17 @@ const applyingIds = new Set<string>();
 
 function modeText(plugin: RunningPluginView): string {
   if (plugin.mode === "solo") {
-    return plugin.is_weblet ? "Weblet 小窗" : "独立小窗";
+    return plugin.is_weblet ? t("workspaceRunning.modeWeblet") : t("workspaceRunning.modeSolo");
   }
-  return "主窗停靠";
+  return t("workspaceRunning.modeDock");
 }
 
 function stateText(state: string): string {
   if (state === "ready") {
-    return "运行中";
+    return t("workspaceRunning.stateReady");
   }
   if (state === "loading") {
-    return "启动中";
+    return t("workspaceRunning.stateLoading");
   }
   return state;
 }
@@ -49,30 +51,33 @@ function opacityPercent(plugin: RunningPluginView): number {
 
 function backgroundText(plugin: RunningPluginView): string {
   if (plugin.solo_window === null || plugin.solo_window.background_color === null) {
-    return "默认背景";
+    return t("workspaceRunning.defaultBackground");
   }
   return plugin.solo_window.background_color;
 }
 
-// 把运行时长格式化为中文可读文本；缺少启动时间显示破折号。
+// 把运行时长格式化为当前语言的易读文本；缺少启动时间显示破折号。
 function formatDuration(startedAt: number | null): string {
   if (startedAt === null) {
     return "—";
   }
   const totalSeconds = Math.max(0, Math.floor((now.value - startedAt) / 1000));
   if (totalSeconds < 60) {
-    return `${totalSeconds} 秒`;
+    return t("workspaceRunning.durationSeconds", { seconds: totalSeconds });
   }
   const totalMinutes = Math.floor(totalSeconds / 60);
   if (totalMinutes < 60) {
-    return `${totalMinutes} 分 ${totalSeconds % 60} 秒`;
+    return t("workspaceRunning.durationMinutes", {
+      minutes: totalMinutes,
+      seconds: totalSeconds % 60,
+    });
   }
   const totalHours = Math.floor(totalMinutes / 60);
   if (totalHours < 24) {
-    return `${totalHours} 小时 ${totalMinutes % 60} 分`;
+    return t("workspaceRunning.durationHours", { hours: totalHours, minutes: totalMinutes % 60 });
   }
   const totalDays = Math.floor(totalHours / 24);
-  return `${totalDays} 天 ${totalHours % 24} 小时`;
+  return t("workspaceRunning.durationDays", { days: totalDays, hours: totalHours % 24 });
 }
 
 async function refresh(): Promise<void> {
@@ -262,7 +267,7 @@ async function centerWindow(plugin: RunningPluginView): Promise<void> {
   try {
     const updated = await api.centerPluginWindow(workspaceId, plugin.plugin_id);
     replaceItem(updated);
-    notice.value = `已将 ${plugin.title} 拉回主显示器中央`;
+    notice.value = t("workspaceRunning.centeredNotice", { title: plugin.title });
   } catch (error) {
     notice.value = errorMessage(error);
     await refresh();
@@ -277,7 +282,9 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
   try {
     const updated = await api.setWindowDevtools(workspaceId, plugin.plugin_id, open);
     replaceItem(updated);
-    notice.value = `已${open ? "打开" : "关闭"} ${plugin.title} 开发者工具`;
+    notice.value = t(open ? "workspaceRunning.devtoolsOpened" : "workspaceRunning.devtoolsClosed", {
+      title: plugin.title,
+    });
   } catch (error) {
     notice.value = errorMessage(error);
     await refresh();
@@ -292,8 +299,10 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
   const target = plugin.mode === "solo" ? "dock" : "solo";
   try {
     await api.switchPluginMode(workspaceId, plugin.plugin_id, target);
-    notice.value =
-      target === "solo" ? `已把 ${plugin.title} 弹出为独立小窗` : `已把 ${plugin.title} 收回主窗`;
+    notice.value = t(
+      target === "solo" ? "workspaceRunning.switchedSolo" : "workspaceRunning.switchedDock",
+      { title: plugin.title },
+    );
     await refresh();
   } catch (error) {
     notice.value = errorMessage(error);
@@ -308,7 +317,7 @@ async function closePlugin(plugin: RunningPluginView): Promise<void> {
   }
   try {
     await api.closePlugin(workspaceId, plugin.plugin_id);
-    notice.value = `已关闭插件 ${plugin.title}`;
+    notice.value = t("workspaceRunning.closedNotice", { title: plugin.title });
     await refresh();
   } catch (error) {
     notice.value = errorMessage(error);
@@ -322,7 +331,7 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
   }
   try {
     await api.setPluginEnabled(workspaceId, plugin.plugin_id, false);
-    notice.value = `已禁用插件 ${plugin.title}`;
+    notice.value = t("workspaceRunning.disabledNotice", { title: plugin.title });
     await refresh();
   } catch (error) {
     notice.value = errorMessage(error);
@@ -365,22 +374,22 @@ onBeforeUnmount(() => {
   <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h2 class="text-sm font-semibold text-slate-900">运行中的插件</h2>
-        <p class="text-xs text-slate-500">
-          只列正在跑的实例。切换形态会保留令牌重启；关闭 Dock 插件只会卸载页面，不影响主窗与预设。
-        </p>
+        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceRunning.title") }}</h2>
+        <p class="text-xs text-slate-500">{{ t("workspaceRunning.desc") }}</p>
       </div>
       <button
         type="button"
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
         @click="refresh"
       >
-        刷新列表
+        {{ t("workspaceRunning.refresh") }}
       </button>
     </div>
     <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <p v-if="loading" class="text-xs text-slate-400">正在加载…</p>
-    <p v-else-if="running.length === 0" class="text-xs text-slate-400">当前没有运行中的插件。</p>
+    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspaceRunning.loading") }}</p>
+    <p v-else-if="running.length === 0" class="text-xs text-slate-400">
+      {{ t("workspaceRunning.empty") }}
+    </p>
     <div class="flex flex-col gap-2">
       <div
         v-for="plugin in running"
@@ -409,14 +418,20 @@ onBeforeUnmount(() => {
                 v-if="plugin.preset_id !== null"
                 class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
               >
-                预设 {{ plugin.preset_id }}
+                {{ t("workspaceRunning.presetTag", { id: plugin.preset_id }) }}
               </span>
             </div>
             <p class="truncate text-[11px] text-slate-500">
-              {{ plugin.plugin_id }} · 已运行 {{ formatDuration(plugin.started_at) }} · 状态
-              {{ stateText(plugin.state) }}
+              {{ plugin.plugin_id }} ·
+              {{
+                t("workspaceRunning.runningFor", { duration: formatDuration(plugin.started_at) })
+              }}
+              · {{ t("workspaceRunning.stateLabel", { state: stateText(plugin.state) }) }}
               <template v-if="plugin.memory_bytes !== null">
-                · 内存估算 {{ formatBytes(plugin.memory_bytes) }}
+                ·
+                {{
+                  t("workspaceRunning.memoryEstimate", { size: formatBytes(plugin.memory_bytes) })
+                }}
               </template>
             </p>
           </div>
@@ -427,7 +442,11 @@ onBeforeUnmount(() => {
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="switchMode(plugin)"
             >
-              {{ plugin.mode === "solo" ? "收回主窗" : "弹出为独立小窗" }}
+              {{
+                plugin.mode === "solo"
+                  ? t("workspaceRunning.switchToDock")
+                  : t("workspaceRunning.switchToSolo")
+              }}
             </button>
             <button
               v-if="plugin.mode === 'solo'"
@@ -435,21 +454,21 @@ onBeforeUnmount(() => {
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="centerWindow(plugin)"
             >
-              出界居中
+              {{ t("workspaceRunning.center") }}
             </button>
             <button
               type="button"
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="closePlugin(plugin)"
             >
-              关闭插件
+              {{ t("workspaceRunning.closePlugin") }}
             </button>
             <button
               type="button"
               class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
               @click="disablePlugin(plugin)"
             >
-              禁用插件
+              {{ t("workspaceRunning.disablePlugin") }}
             </button>
           </div>
         </div>
@@ -465,7 +484,7 @@ onBeforeUnmount(() => {
                 :checked="plugin.solo_window.always_on_top"
                 @change="setAlwaysOnTop(plugin, ($event.target as HTMLInputElement).checked)"
               />
-              窗口置顶
+              {{ t("workspaceRunning.alwaysOnTop") }}
             </label>
             <label class="flex items-center gap-1.5">
               <input
@@ -473,7 +492,7 @@ onBeforeUnmount(() => {
                 :checked="plugin.solo_window.click_through"
                 @change="setClickThrough(plugin, ($event.target as HTMLInputElement).checked)"
               />
-              鼠标穿透（恢复可走托盘或此开关）
+              {{ t("workspaceRunning.clickThrough") }}
             </label>
             <label v-if="!plugin.is_weblet" class="flex items-center gap-1.5">
               <input
@@ -481,21 +500,21 @@ onBeforeUnmount(() => {
                 :checked="plugin.solo_window.frame"
                 @change="setFrame(plugin, ($event.target as HTMLInputElement).checked)"
               />
-              系统边框
+              {{ t("workspaceRunning.systemFrame") }}
             </label>
-            <span v-else class="text-slate-500">Weblet 固定系统边框</span>
+            <span v-else class="text-slate-500">{{ t("workspaceRunning.webletFrame") }}</span>
             <label class="flex items-center gap-1.5">
               <input
                 type="checkbox"
                 :checked="plugin.devtools_open"
                 @change="toggleDevtools(plugin, ($event.target as HTMLInputElement).checked)"
               />
-              开发者调试
+              {{ t("workspaceRunning.devtools") }}
             </label>
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <label class="flex flex-1 items-center gap-2 text-[11px] text-slate-600">
-              <span class="shrink-0">背景透明度</span>
+              <span class="shrink-0">{{ t("workspaceRunning.opacity") }}</span>
               <input
                 type="range"
                 min="10"
@@ -510,7 +529,7 @@ onBeforeUnmount(() => {
               >
             </label>
             <div class="flex items-center gap-2 text-[11px] text-slate-600">
-              <span>背景颜色</span>
+              <span>{{ t("workspaceRunning.backgroundColor") }}</span>
               <input
                 type="color"
                 class="h-6 w-8 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
@@ -526,13 +545,13 @@ onBeforeUnmount(() => {
                 :disabled="plugin.solo_window.background_color === null"
                 @click="clearBackgroundColor(plugin)"
               >
-                默认背景
+                {{ t("workspaceRunning.defaultBackground") }}
               </button>
             </div>
           </div>
         </div>
         <p v-else-if="plugin.mode === 'dock'" class="text-[11px] text-slate-400">
-          主窗停靠形态没有独立窗口外观设置；弹出为独立小窗后可调置顶、透明度、背景色、穿透与调试开关。
+          {{ t("workspaceRunning.dockHint") }}
         </p>
       </div>
     </div>

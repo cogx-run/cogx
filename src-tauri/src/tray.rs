@@ -220,21 +220,37 @@ fn build_model(context: &WindowContext) -> TrayModel {
     TrayModel { workspaces, solos }
 }
 
-// 按当前模型构建原生菜单。
+// 按当前模型与前端下发的文案构建原生菜单。
 fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     let context = app.state::<WindowContext>();
     let model = build_model(&context);
-    let show_control =
-        MenuItem::with_id(app, MENU_SHOW_CONTROL, "显示控制中心", true, None::<&str>)?;
+    let labels = context.server.ui_labels();
+    let show_control = MenuItem::with_id(
+        app,
+        MENU_SHOW_CONTROL,
+        labels.tray_show_control.as_str(),
+        true,
+        None::<&str>,
+    )?;
 
-    let workspace_menu = Submenu::new(app, "工作区", true)?;
+    let workspace_menu = Submenu::new(app, labels.tray_workspace_menu.as_str(), true)?;
     if model.workspaces.is_empty() {
-        let empty = MenuItem::with_id(app, MENU_NOOP, "暂无工作区", false, None::<&str>)?;
+        let empty = MenuItem::with_id(
+            app,
+            MENU_NOOP,
+            labels.tray_workspace_empty.as_str(),
+            false,
+            None::<&str>,
+        )?;
         workspace_menu.append(&empty)?;
     } else {
         for workspace in &model.workspaces {
             let text = if workspace.open {
-                format!("{}（已打开）", workspace.name)
+                cogx_core::contract::UiLabels::format_template(
+                    &labels.tray_workspace_open,
+                    "{name}",
+                    &workspace.name,
+                )
             } else {
                 workspace.name.clone()
             };
@@ -249,13 +265,25 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
         }
     }
 
-    let solo_menu = Submenu::new(app, "挂件", true)?;
-    let show_all = MenuItem::with_id(app, MENU_SHOW_ALL, "显示全部挂件", true, None::<&str>)?;
-    let hide_all = MenuItem::with_id(app, MENU_HIDE_ALL, "隐藏全部挂件", true, None::<&str>)?;
+    let solo_menu = Submenu::new(app, labels.tray_solo_menu.as_str(), true)?;
+    let show_all = MenuItem::with_id(
+        app,
+        MENU_SHOW_ALL,
+        labels.tray_show_all.as_str(),
+        true,
+        None::<&str>,
+    )?;
+    let hide_all = MenuItem::with_id(
+        app,
+        MENU_HIDE_ALL,
+        labels.tray_hide_all.as_str(),
+        true,
+        None::<&str>,
+    )?;
     let clear_click = MenuItem::with_id(
         app,
         MENU_CLEAR_CLICK,
-        "关闭全部鼠标穿透",
+        labels.tray_clear_click_through.as_str(),
         true,
         None::<&str>,
     )?;
@@ -263,15 +291,35 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     solo_menu.append(&hide_all)?;
     solo_menu.append(&clear_click)?;
     if model.solos.is_empty() {
-        let empty = MenuItem::with_id(app, MENU_NOOP, "暂无运行中的挂件", false, None::<&str>)?;
+        let empty = MenuItem::with_id(
+            app,
+            MENU_NOOP,
+            labels.tray_solo_empty.as_str(),
+            false,
+            None::<&str>,
+        )?;
         solo_menu.append(&empty)?;
     } else {
         solo_menu.append(&PredefinedMenuItem::separator(app)?)?;
         for solo in &model.solos {
             let (visible_id, visible_text) = if solo.visible {
-                ("hide", format!("隐藏：{}", solo.title))
+                (
+                    "hide",
+                    cogx_core::contract::UiLabels::format_template(
+                        &labels.tray_solo_hide,
+                        "{title}",
+                        &solo.title,
+                    ),
+                )
             } else {
-                ("show", format!("显示：{}", solo.title))
+                (
+                    "show",
+                    cogx_core::contract::UiLabels::format_template(
+                        &labels.tray_solo_show,
+                        "{title}",
+                        &solo.title,
+                    ),
+                )
             };
             let visible_item = MenuItem::with_id(
                 app,
@@ -283,9 +331,17 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
             solo_menu.append(&visible_item)?;
 
             let top_text = if solo.always_on_top {
-                format!("取消置顶：{}", solo.title)
+                cogx_core::contract::UiLabels::format_template(
+                    &labels.tray_solo_untop,
+                    "{title}",
+                    &solo.title,
+                )
             } else {
-                format!("置顶：{}", solo.title)
+                cogx_core::contract::UiLabels::format_template(
+                    &labels.tray_solo_top,
+                    "{title}",
+                    &solo.title,
+                )
             };
             let top_item = MenuItem::with_id(
                 app,
@@ -297,9 +353,17 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
             solo_menu.append(&top_item)?;
 
             let click_text = if solo.click_through {
-                format!("关闭穿透：{}", solo.title)
+                cogx_core::contract::UiLabels::format_template(
+                    &labels.tray_solo_click_disable,
+                    "{title}",
+                    &solo.title,
+                )
             } else {
-                format!("开启穿透：{}", solo.title)
+                cogx_core::contract::UiLabels::format_template(
+                    &labels.tray_solo_click_enable,
+                    "{title}",
+                    &solo.title,
+                )
             };
             let click_item = MenuItem::with_id(
                 app,
@@ -313,7 +377,11 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
             let close_item = MenuItem::with_id(
                 app,
                 solo_menu_id(&solo.domain, "close"),
-                format!("关闭挂件：{}", solo.title),
+                cogx_core::contract::UiLabels::format_template(
+                    &labels.tray_solo_close,
+                    "{title}",
+                    &solo.title,
+                ),
                 true,
                 None::<&str>,
             )?;
@@ -322,7 +390,13 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     }
 
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, MENU_QUIT, "退出 CogX", true, None::<&str>)?;
+    let quit = MenuItem::with_id(
+        app,
+        MENU_QUIT,
+        labels.tray_quit.as_str(),
+        true,
+        None::<&str>,
+    )?;
     let menu = Menu::with_items(
         app,
         &[

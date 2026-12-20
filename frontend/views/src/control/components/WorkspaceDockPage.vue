@@ -2,6 +2,7 @@
 // 工作区 → 程序坞：形态切换与独立排序设置。
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { DockConfig } from "@shared/types/DockConfig";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
@@ -11,6 +12,7 @@ import { buildDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@sr
 import type { DockEntry } from "@src/ui/dock-model";
 import { hashTextIconColor } from "@src/ui/icon";
 
+const { t } = useI18n();
 const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [] };
 
 const store = useControlStore();
@@ -73,7 +75,10 @@ function toggleDetached(): void {
     edge: dock.value.edge,
     items: dock.value.items,
   };
-  void saveDock(next, next.detached ? "已拆成独立程序坞窗口" : "已停靠回工作区主窗");
+  void saveDock(
+    next,
+    next.detached ? t("workspaceDock.detachedNotice") : t("workspaceDock.attachedNotice"),
+  );
 }
 
 function move(entry: DockEntry, delta: number): void {
@@ -111,10 +116,13 @@ onBeforeUnmount(() => {
   <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h2 class="text-sm font-semibold text-slate-900">程序坞</h2>
+        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceDock.title") }}</h2>
         <p class="text-xs text-slate-500">
-          {{ selectedWorkspace?.name ?? "未选择工作区" }} ·
-          显示已收藏且启用的插件（无论形态）与全部预设，排序独立于插件清单
+          {{
+            t("workspaceDock.desc", {
+              name: selectedWorkspace?.name ?? t("common.notSelectedWorkspace"),
+            })
+          }}
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -123,26 +131,28 @@ onBeforeUnmount(() => {
           class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
           @click="refresh"
         >
-          刷新
+          {{ t("workspaceDock.refresh") }}
         </button>
         <button
           type="button"
           class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
           @click="toggleDetached"
         >
-          {{ dock.detached ? "停靠回工作区主窗" : "拆成独立 Dock 窗口" }}
+          {{ dock.detached ? t("workspaceDock.attachAction") : t("workspaceDock.detachAction") }}
         </button>
       </div>
     </div>
     <p class="text-[11px] text-slate-500">
-      当前形态：{{
-        dock.detached ? "独立 dock.html 窗口" : "浮在工作区主窗内"
-      }}（也可直接在主窗或独立程序坞上拖拽图标排序）
+      {{
+        t("workspaceDock.formLine", {
+          form: dock.detached ? t("workspaceDock.formDetached") : t("workspaceDock.formAttached"),
+        })
+      }}
     </p>
     <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <p v-if="loading" class="text-xs text-slate-400">正在加载…</p>
+    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspaceDock.loading") }}</p>
     <p v-else-if="entries.length === 0" class="text-xs text-slate-400">
-      当前没有可显示在程序坞上的插件或分屏预设。
+      {{ t("workspaceDock.empty") }}
     </p>
     <div class="flex flex-col gap-1.5">
       <div
@@ -160,7 +170,11 @@ onBeforeUnmount(() => {
           <div class="min-w-0">
             <p class="truncate text-xs font-medium text-slate-900">{{ entry.title }}</p>
             <p class="truncate text-[10px] text-slate-500">
-              {{ entry.kind === "plugin" ? `插件 · ${entry.id}` : `分屏预设 · ${entry.id}` }}
+              {{
+                entry.kind === "plugin"
+                  ? t("workspaceDock.kindPlugin", { id: entry.id })
+                  : t("workspaceDock.kindPreset", { id: entry.id })
+              }}
             </p>
           </div>
         </div>
@@ -171,7 +185,7 @@ onBeforeUnmount(() => {
             :disabled="index === 0"
             @click="move(entry, -1)"
           >
-            上移
+            {{ t("workspaceDock.moveUp") }}
           </button>
           <button
             type="button"
@@ -179,7 +193,7 @@ onBeforeUnmount(() => {
             :disabled="index === entries.length - 1"
             @click="move(entry, 1)"
           >
-            下移
+            {{ t("workspaceDock.moveDown") }}
           </button>
         </div>
       </div>

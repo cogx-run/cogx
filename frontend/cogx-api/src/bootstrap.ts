@@ -3,6 +3,7 @@
 
 import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
 import type { PluginMeta } from "@shared/types/PluginMeta";
+import type { UiLanguage } from "@shared/types/UiLanguage";
 
 /// window.cogx.instance 的只读实例信息。
 export interface CogxInstance {
@@ -87,6 +88,14 @@ function isPermissionList(value: unknown, key: string): boolean {
     }
   }
   return true;
+}
+
+// 解析可选界面语言字段：只接受 zh-cn 与 en，缺省或非法值统一视为 null。
+function parseLanguage(value: unknown): UiLanguage | null {
+  if (value === "zh-cn" || value === "en") {
+    return value;
+  }
+  return null;
 }
 
 // 校验插件元数据的最小结构；默认值由宿主扫描合并逻辑负责。
@@ -215,6 +224,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   if (!isPluginMeta(meta)) {
     return null;
   }
+  const language = parseLanguage(parsed["language"]);
   return {
     role: "plugin",
     transport,
@@ -228,6 +238,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
       mode,
     },
     meta,
+    language,
   };
 }
 

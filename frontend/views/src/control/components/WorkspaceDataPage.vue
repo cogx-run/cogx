@@ -2,6 +2,7 @@
 // 工作区 → 数据管理：占用指标、插件数据重置与残留数据清理。
 
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { PluginDataView } from "@shared/types/PluginDataView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
@@ -9,6 +10,7 @@ import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
 import { formatBytes, formatTime } from "@src/ui/format";
 
+const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId, domain, activeMenu } = store;
@@ -20,13 +22,13 @@ const loading = ref(false);
 
 function phaseText(phase: string): string {
   if (phase === "token_ready") {
-    return "令牌就绪";
+    return t("phase.token_ready");
   }
   if (phase === "cogx_api_ready") {
-    return "API 就绪";
+    return t("phase.cogx_api_ready");
   }
   if (phase === "page_ready") {
-    return "页面就绪";
+    return t("phase.page_ready");
   }
   return phase;
 }
@@ -72,13 +74,21 @@ function resetPluginData(plugin: PluginDataView): void {
     return;
   }
   if (
-    !window.confirm(`确定清空 ${plugin.title} 的数据吗？将删除 ${formatBytes(plugin.data_bytes)}。`)
+    !window.confirm(
+      t("workspaceData.confirmResetData", {
+        title: plugin.title,
+        size: formatBytes(plugin.data_bytes),
+      }),
+    )
   ) {
     return;
   }
   void run(async () => {
     const freed = await api.deletePluginStorage(workspaceId, plugin.plugin_id);
-    notice.value = `已重置 ${plugin.title} 数据，释放 ${formatBytes(freed)}`;
+    notice.value = t("workspaceData.resetDataNotice", {
+      title: plugin.title,
+      size: formatBytes(freed),
+    });
   });
 }
 
@@ -87,12 +97,12 @@ function resetConfig(pluginId: string): void {
   if (workspaceId === null) {
     return;
   }
-  if (!window.confirm(`确定删除 ${pluginId} 的配置文件吗？`)) {
+  if (!window.confirm(t("workspaceData.confirmResetConfig", { id: pluginId }))) {
     return;
   }
   void run(async () => {
     const freed = await api.resetPluginConfig(workspaceId, pluginId);
-    notice.value = `已重置配置，释放 ${formatBytes(freed)}`;
+    notice.value = t("workspaceData.resetConfigNotice", { size: formatBytes(freed) });
   });
 }
 
@@ -101,12 +111,12 @@ function deleteStorage(pluginId: string): void {
   if (workspaceId === null) {
     return;
   }
-  if (!window.confirm(`确定删除 ${pluginId} 的存储数据吗？`)) {
+  if (!window.confirm(t("workspaceData.confirmDeleteStorage", { id: pluginId }))) {
     return;
   }
   void run(async () => {
     const freed = await api.deletePluginStorage(workspaceId, pluginId);
-    notice.value = `已删除数据，释放 ${formatBytes(freed)}`;
+    notice.value = t("workspaceData.deleteStorageNotice", { size: formatBytes(freed) });
   });
 }
 
@@ -115,12 +125,12 @@ function clearAuth(pluginId: string): void {
   if (workspaceId === null) {
     return;
   }
-  if (!window.confirm(`确定清除 ${pluginId} 的授权记录吗？`)) {
+  if (!window.confirm(t("workspaceData.confirmClearAuth", { id: pluginId }))) {
     return;
   }
   void run(async () => {
     const freed = await api.clearPluginAuth(workspaceId, pluginId);
-    notice.value = `已清除授权，释放 ${formatBytes(freed)}`;
+    notice.value = t("workspaceData.clearAuthNotice", { size: formatBytes(freed) });
   });
 }
 
@@ -132,14 +142,20 @@ function cleanupAll(): void {
   }
   if (
     !window.confirm(
-      `确定一键清理全部残留数据吗？将释放 ${formatBytes(report.total_bytes)}，涉及 ${report.entries.length} 个插件。`,
+      t("workspaceData.confirmCleanupAll", {
+        size: formatBytes(report.total_bytes),
+        count: report.entries.length,
+      }),
     )
   ) {
     return;
   }
   void run(async () => {
     const result = await api.cleanupResiduals(workspaceId);
-    notice.value = `已清理 ${result.plugin_count} 个插件的残留，释放 ${formatBytes(result.freed_bytes)}`;
+    notice.value = t("workspaceData.cleanupAllNotice", {
+      count: result.plugin_count,
+      size: formatBytes(result.freed_bytes),
+    });
   });
 }
 
@@ -169,10 +185,8 @@ onBeforeUnmount(() => {
   <section class="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h2 class="text-sm font-semibold text-slate-900">数据管理</h2>
-        <p class="text-xs text-slate-500">
-          占用、启动耗时、内存估算与残留数据清理；快照写入 usage 日志。
-        </p>
+        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceData.title") }}</h2>
+        <p class="text-xs text-slate-500">{{ t("workspaceData.desc") }}</p>
       </div>
       <button
         type="button"
@@ -180,7 +194,7 @@ onBeforeUnmount(() => {
         :disabled="loading"
         @click="refresh"
       >
-        {{ loading ? "采集中…" : "刷新指标" }}
+        {{ loading ? t("workspaceData.collecting") : t("workspaceData.refresh") }}
       </button>
     </div>
     <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
@@ -190,21 +204,31 @@ onBeforeUnmount(() => {
     >
       <div class="flex flex-col gap-0.5 text-xs text-slate-700">
         <span v-if="dataReport !== null" class="font-medium">
-          代码占用 {{ formatBytes(dataReport.total_code_bytes) }} · 数据占用
-          {{ formatBytes(dataReport.total_data_bytes) }} · {{ dataReport.plugins.length }} 个插件
-        </span>
-        <span v-else class="text-slate-500">暂无占用数据</span>
-        <span v-if="dataReport !== null" class="text-[11px] text-slate-500">
-          CogX 自身内存：{{
-            dataReport.cogx_memory_bytes === null ? "—" : formatBytes(dataReport.cogx_memory_bytes)
+          {{
+            t("workspaceData.summary", {
+              code: formatBytes(dataReport.total_code_bytes),
+              data: formatBytes(dataReport.total_data_bytes),
+              count: dataReport.plugins.length,
+            })
           }}
-          （仅界面展示，不落盘） · 采集于 {{ formatTime(dataReport.collected_at) }}
+        </span>
+        <span v-else class="text-slate-500">{{ t("workspaceData.noUsage") }}</span>
+        <span v-if="dataReport !== null" class="text-[11px] text-slate-500">
+          {{
+            t("workspaceData.selfMemory", {
+              memory:
+                dataReport.cogx_memory_bytes === null
+                  ? "—"
+                  : formatBytes(dataReport.cogx_memory_bytes),
+              time: formatTime(dataReport.collected_at),
+            })
+          }}
         </span>
       </div>
     </div>
 
     <p v-if="dataReport !== null && dataReport.plugins.length === 0" class="text-xs text-slate-400">
-      该工作区没有可统计的插件。
+      {{ t("workspaceData.empty") }}
     </p>
     <div class="flex flex-col gap-2">
       <div
@@ -218,21 +242,28 @@ onBeforeUnmount(() => {
             <p class="truncate text-[10px] text-slate-500">{{ plugin.plugin_id }}</p>
           </div>
           <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600">
-            配额 {{ formatBytes(plugin.quota_bytes) }}
+            {{ t("workspaceData.quota", { size: formatBytes(plugin.quota_bytes) }) }}
           </span>
         </div>
         <div class="grid grid-cols-1 gap-1 text-[11px] text-slate-600 sm:grid-cols-2">
-          <span>代码占用：{{ formatBytes(plugin.code_bytes) }}</span>
-          <span>数据占用：{{ formatBytes(plugin.data_bytes) }}</span>
-          <span>最近写入：{{ formatTime(plugin.last_write_at) }}</span>
+          <span>{{ t("workspaceData.codeBytes", { size: formatBytes(plugin.code_bytes) }) }}</span>
+          <span>{{ t("workspaceData.dataBytes", { size: formatBytes(plugin.data_bytes) }) }}</span>
+          <span>{{
+            t("workspaceData.lastWrite", { time: formatTime(plugin.last_write_at) })
+          }}</span>
           <span>
-            内存估算：{{
-              plugin.memory_bytes === null ? "—（本平台不提供）" : formatBytes(plugin.memory_bytes)
+            {{
+              t("workspaceData.memoryLabel", {
+                value:
+                  plugin.memory_bytes === null
+                    ? t("workspaceData.memoryUnavailable")
+                    : formatBytes(plugin.memory_bytes),
+              })
             }}
           </span>
         </div>
         <div v-if="plugin.startup_phases.length > 0" class="flex flex-wrap items-center gap-1">
-          <span class="text-[10px] text-slate-500">最近启动：</span>
+          <span class="text-[10px] text-slate-500">{{ t("workspaceData.recentStartup") }}</span>
           <span
             v-for="phase in plugin.startup_phases"
             :key="phase.phase"
@@ -241,14 +272,14 @@ onBeforeUnmount(() => {
             {{ phaseText(phase.phase) }} {{ phase.elapsed_ms }} ms
           </span>
         </div>
-        <p v-else class="text-[10px] text-slate-500">暂无启动耗时记录</p>
+        <p v-else class="text-[10px] text-slate-500">{{ t("workspaceData.noStartup") }}</p>
         <div>
           <button
             type="button"
             class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
             @click="resetPluginData(plugin)"
           >
-            重置数据
+            {{ t("workspaceData.resetData") }}
           </button>
         </div>
       </div>
@@ -256,10 +287,14 @@ onBeforeUnmount(() => {
 
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
       <div>
-        <h3 class="text-xs font-semibold text-slate-900">残留数据</h3>
+        <h3 class="text-xs font-semibold text-slate-900">{{ t("workspaceData.residualTitle") }}</h3>
         <p v-if="residualReport !== null" class="text-[11px] text-slate-500">
-          待清理 {{ formatBytes(residualReport.total_bytes) }} ·
-          {{ residualReport.entries.length }} 个插件
+          {{
+            t("workspaceData.residualSummary", {
+              size: formatBytes(residualReport.total_bytes),
+              count: residualReport.entries.length,
+            })
+          }}
         </p>
       </div>
       <button
@@ -268,14 +303,14 @@ onBeforeUnmount(() => {
         :disabled="residualReport === null || residualReport.entries.length === 0"
         @click="cleanupAll"
       >
-        一键清理全部残留
+        {{ t("workspaceData.cleanupAll") }}
       </button>
     </div>
     <p
       v-if="residualReport !== null && residualReport.entries.length === 0"
       class="text-xs text-slate-400"
     >
-      没有待清理的残留数据。
+      {{ t("workspaceData.residualEmpty") }}
     </p>
     <div class="flex flex-col gap-2">
       <div
@@ -290,36 +325,36 @@ onBeforeUnmount(() => {
               v-if="!entry.has_code"
               class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
             >
-              待安装插件
+              {{ t("workspaceData.tagPendingInstall") }}
             </span>
             <span
               v-if="entry.has_storage"
               class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] text-sky-700"
             >
-              插件数据
+              {{ t("workspaceData.tagData") }}
             </span>
             <span
               v-if="entry.has_auth"
               class="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] text-purple-700"
             >
-              授权记录
+              {{ t("workspaceData.tagAuth") }}
             </span>
             <span
               v-if="entry.has_config"
               class="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700"
             >
-              配置文件
+              {{ t("workspaceData.tagConfig") }}
             </span>
             <span
               v-if="entry.has_backups"
               class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600"
             >
-              备份
+              {{ t("workspaceData.tagBackups") }}
             </span>
           </div>
-          <span class="text-[11px] text-slate-500"
-            >残留合计 {{ formatBytes(entry.size_bytes) }}</span
-          >
+          <span class="text-[11px] text-slate-500">{{
+            t("workspaceData.residualTotal", { size: formatBytes(entry.size_bytes) })
+          }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <button
@@ -328,7 +363,7 @@ onBeforeUnmount(() => {
             class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
             @click="resetConfig(entry.plugin_id)"
           >
-            重置配置
+            {{ t("workspaceData.resetConfig") }}
           </button>
           <button
             v-if="entry.has_storage"
@@ -336,7 +371,7 @@ onBeforeUnmount(() => {
             class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
             @click="deleteStorage(entry.plugin_id)"
           >
-            删除数据
+            {{ t("workspaceData.deleteData") }}
           </button>
           <button
             v-if="entry.has_auth"
@@ -344,7 +379,7 @@ onBeforeUnmount(() => {
             class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
             @click="clearAuth(entry.plugin_id)"
           >
-            清除授权
+            {{ t("workspaceData.clearAuth") }}
           </button>
         </div>
       </div>

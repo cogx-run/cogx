@@ -19,6 +19,7 @@ import {
   uploadDirectory,
   uploadSingleFile,
 } from "@src/api/upload";
+import { t } from "@src/i18n";
 import { clearElement, createElement } from "@src/ui/dom";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
 
@@ -28,11 +29,12 @@ export interface ImportPanelHooks {
   onImported(): Promise<void>;
 }
 
-/// 导入面板对外接口：挂载元素、消费进度推送与刷新工作区可用状态。
+/// 导入面板对外接口：挂载元素、消费进度推送、刷新工作区可用状态与卸载清理。
 export interface ImportPanel {
   element: HTMLElement;
   handlePush(event: string, data: JsonValue): boolean;
   refresh(): void;
+  dispose(): void;
 }
 
 type ItemStage = "uploading" | "extracting" | "ready" | "importing" | "done" | "failed";
@@ -73,12 +75,12 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     "flex flex-col gap-3 rounded border border-slate-200 bg-slate-50/70 p-3",
   );
   const headerRow = createElement("div", "flex items-center justify-between gap-2");
-  const title = createElement("h2", "text-xs font-medium text-slate-600", "源码导入");
+  const title = createElement("h2", "text-xs font-medium text-slate-600", t("importPanel.title"));
   const hint = createElement("span", "text-[11px] text-slate-500");
   const importButton = createElement(
     "button",
     "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400",
-    "导入插件",
+    t("importPanel.importButton"),
   );
   importButton.type = "button";
   headerRow.appendChild(title);
@@ -87,29 +89,29 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   section.appendChild(headerRow);
 
   const dropZone = createElement("div", DROP_ZONE_BASE);
-  dropZone.appendChild(createElement("span", "", "将 .zip / .html / 文件夹拖到这里"));
-  dropZone.appendChild(
-    createElement("span", "text-[10px] text-slate-500", "文件先读取到本机缓存区，再导入工作区"),
-  );
+  const dropLine = createElement("span", "", t("importPanel.dropLine"));
+  const dropSub = createElement("span", "text-[10px] text-slate-500", t("importPanel.dropSub"));
+  dropZone.appendChild(dropLine);
+  dropZone.appendChild(dropSub);
   section.appendChild(dropZone);
 
   const controlsRow = createElement("div", "flex flex-wrap items-center gap-2");
   const zipButton = createElement(
     "button",
     "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    "选择压缩包",
+    t("importPanel.pickZip"),
   );
   zipButton.type = "button";
   const htmlButton = createElement(
     "button",
     "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    "选择 HTML",
+    t("importPanel.pickHtml"),
   );
   htmlButton.type = "button";
   const folderButton = createElement(
     "button",
     "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    "选择文件夹",
+    t("importPanel.pickFolder"),
   );
   folderButton.type = "button";
   controlsRow.appendChild(zipButton);
@@ -142,11 +144,11 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     "input",
     "w-48 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
   );
-  clipboardName.placeholder = "插件名（可选）";
+  clipboardName.placeholder = t("importPanel.namePlaceholder");
   const clipboardButton = createElement(
     "button",
     "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    "导入剪贴板 HTML",
+    t("importPanel.clipboardButton"),
   );
   clipboardButton.type = "button";
   clipboardTop.appendChild(clipboardName);
@@ -155,7 +157,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     "textarea",
     "h-16 w-full resize-y rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
   );
-  clipboardInput.placeholder = "粘贴一段 HTML 源码，快速试个想法";
+  clipboardInput.placeholder = t("importPanel.clipboardPlaceholder");
   clipboardRow.appendChild(clipboardTop);
   clipboardRow.appendChild(clipboardInput);
   section.appendChild(clipboardRow);
@@ -179,7 +181,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   function ensureWorkspaceId(): string | null {
     const workspaceId = hooks.getWorkspaceId();
     if (workspaceId === null) {
-      setNotice("请先选择并打开工作区，再上传或导入插件");
+      setNotice(t("importPanel.needWorkspace"));
       return null;
     }
     setNotice(null);
@@ -198,10 +200,25 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
 
   function renderHeader(): void {
     const workspaceAvailable = hooks.getWorkspaceId() !== null;
-    hint.textContent = workspaceAvailable ? "" : "请先选择并打开工作区";
+    hint.textContent = workspaceAvailable ? "" : t("importPanel.pickWorkspaceHint");
     const count = readyCount();
-    importButton.textContent = count > 0 ? `导入插件（${count}）` : "导入插件";
+    importButton.textContent =
+      count > 0 ? t("importPanel.importButtonCount", { count }) : t("importPanel.importButton");
     importButton.disabled = !workspaceAvailable || importing || count === 0;
+  }
+
+  // 语言切换后刷新静态文案与动态列表。
+  function refreshTexts(): void {
+    title.textContent = t("importPanel.title");
+    dropLine.textContent = t("importPanel.dropLine");
+    dropSub.textContent = t("importPanel.dropSub");
+    zipButton.textContent = t("importPanel.pickZip");
+    htmlButton.textContent = t("importPanel.pickHtml");
+    folderButton.textContent = t("importPanel.pickFolder");
+    clipboardName.placeholder = t("importPanel.namePlaceholder");
+    clipboardButton.textContent = t("importPanel.clipboardButton");
+    clipboardInput.placeholder = t("importPanel.clipboardPlaceholder");
+    render();
   }
 
   // 按当前状态刷新表头与条目列表。
@@ -266,7 +283,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
 
   function enqueueSingleFile(file: File, kind: ImportUploadKind | null): void {
     if (kind === null) {
-      setNotice(`不支持的文件类型：${file.name}（仅支持 .zip 与 .html）`);
+      setNotice(t("importPanel.unsupportedFile", { name: file.name }));
       return;
     }
     const item: UploadItem = {
@@ -299,7 +316,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   function enqueueDirectory(folderName: string, files: DirectoryUploadFile[]): void {
     const item: UploadItem = {
       key: `item-${nextKey}`,
-      displayName: folderName.length > 0 ? folderName : "文件夹",
+      displayName: folderName.length > 0 ? folderName : t("importPanel.folderFallback"),
       kind: "directory",
       stage: "uploading",
       progress: 0,
@@ -343,7 +360,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     const plan: FolderUploadPlan = normalizeFolderEntries(entries);
     if (plan.files.length === 0) {
-      setNotice("文件夹里没有可上传的文件");
+      setNotice(t("importPanel.emptyFolderFiles"));
       return;
     }
     enqueueDirectory(plan.folderName, plan.files);
@@ -366,7 +383,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
         continue;
       }
       if (entry.files.length === 0) {
-        setNotice(`文件夹 ${entry.folderName} 里没有可上传的文件`);
+        setNotice(t("importPanel.emptyDroppedFolder", { name: entry.folderName }));
         continue;
       }
       enqueueDirectory(entry.folderName, entry.files);
@@ -409,7 +426,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
         const outcome = item.stagingId !== null ? outcomeMap.get(item.stagingId) : undefined;
         if (outcome === undefined) {
           item.stage = "failed";
-          item.error = "导入结果缺失";
+          item.error = t("importPanel.missingOutcome");
           continue;
         }
         if (outcome.ok) {
@@ -445,13 +462,13 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     const html = clipboardInput.value;
     if (html.trim().length === 0) {
-      setNotice("请先粘贴 HTML 内容");
+      setNotice(t("importPanel.pasteHtml"));
       return;
     }
     const name = clipboardName.value.trim();
     const item: UploadItem = {
       key: `item-${nextKey}`,
-      displayName: name.length > 0 ? name : "剪贴板 HTML",
+      displayName: name.length > 0 ? name : t("importPanel.clipboardName"),
       kind: "html",
       stage: "importing",
       progress: null,
@@ -491,21 +508,27 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
 
   function stageText(item: UploadItem): string {
     if (item.stage === "uploading") {
-      return item.progress !== null ? `读取文件 ${item.progress}%` : "读取文件";
+      return item.progress !== null
+        ? t("importPanel.stageUploadingPct", { percent: item.progress })
+        : t("importPanel.stageUploading");
     }
     if (item.stage === "extracting") {
-      return item.kind === "zip" ? "解压中" : "准备中";
+      return item.kind === "zip"
+        ? t("importPanel.stageExtractingZip")
+        : t("importPanel.stageExtracting");
     }
     if (item.stage === "ready") {
-      return "待导入";
+      return t("importPanel.stageReady");
     }
     if (item.stage === "importing") {
-      return item.progress !== null ? `导入插件 ${item.progress}%` : "导入插件";
+      return item.progress !== null
+        ? t("importPanel.stageImportingPct", { percent: item.progress })
+        : t("importPanel.stageImporting");
     }
     if (item.stage === "done") {
-      return "导入成功";
+      return t("importPanel.stageDone");
     }
-    return "导入失败";
+    return t("importPanel.stageFailed");
   }
 
   function appendProgressBar(container: HTMLElement, item: UploadItem): void {
@@ -529,11 +552,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     if (item.stage === "ready") {
       if (item.candidates.length === 0) {
         container.appendChild(
-          createElement(
-            "p",
-            "text-[11px] text-amber-600",
-            "未检测到可用插件：缺少 index.html 或目录包含保留项",
-          ),
+          createElement("p", "text-[11px] text-amber-600", t("importPanel.noCandidates")),
         );
         return;
       }
@@ -542,7 +561,11 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
         names.push(`${candidate.original_name} → ${candidate.plugin_name}`);
       }
       container.appendChild(
-        createElement("p", "text-[11px] text-slate-600", `将导入：${names.join("、")}`),
+        createElement(
+          "p",
+          "text-[11px] text-slate-600",
+          t("importPanel.willImport", { names: names.join(t("common.listSeparator")) }),
+        ),
       );
       return;
     }
@@ -551,7 +574,10 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       for (const result of item.results) {
         names.push(`${result.original_name} → ${result.plugin_name}`);
       }
-      const text = names.length > 0 ? `已导入：${names.join("、")}` : "导入完成";
+      const text =
+        names.length > 0
+          ? t("importPanel.imported", { names: names.join(t("common.listSeparator")) })
+          : t("importPanel.importDone");
       container.appendChild(createElement("p", "text-[11px] text-emerald-600", text));
       return;
     }
@@ -672,12 +698,20 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     void runClipboardImport();
   });
 
+  const onLanguageChanged = (): void => {
+    refreshTexts();
+  };
+  window.addEventListener("cogx-language-changed", onLanguageChanged);
+
   render();
   return {
     element: section,
     handlePush,
     refresh() {
       renderHeader();
+    },
+    dispose() {
+      window.removeEventListener("cogx-language-changed", onLanguageChanged);
     },
   };
 }

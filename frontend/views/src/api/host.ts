@@ -17,6 +17,8 @@ import type { PresetView } from "@shared/types/PresetView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
+import type { UiLabels } from "@shared/types/UiLabels";
+import type { UiLanguage } from "@shared/types/UiLanguage";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -33,6 +35,7 @@ import type {
   HostPushHandler,
   ImportClipboardResult,
   ImportStagingResult,
+  LanguageResult,
   LogCleanupParams,
   LogFilterParams,
   LogQueryParams,
@@ -594,6 +597,23 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.settings;
   }
 
+  async function getLanguage(): Promise<UiLanguage | null> {
+    const result = await transport.request<LanguageResult>("language.get", {});
+    return result.language;
+  }
+
+  async function setLanguage(language: UiLanguage): Promise<UiLanguage> {
+    const result = await transport.request<{ language: UiLanguage }>("language.set", {
+      language,
+    });
+    return result.language;
+  }
+
+  async function setUiLabels(labels: UiLabels): Promise<void> {
+    const request: { [key: string]: JsonValue } = { ...labels };
+    await transport.request("ui.set_labels", request);
+  }
+
   async function listMountSources(): Promise<MountSourceView[]> {
     const result = await transport.request<MountSourceListResult>("source.mount_list", {});
     return result.sources;
@@ -657,9 +677,13 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.path;
   }
 
+  const pushHandlers: HostPushHandler[] = [];
   function onPush(handler: HostPushHandler): void {
+    pushHandlers.push(handler);
     transport.setPushHandler((frame) => {
-      handler(frame.event as HostPushEvent, frame.data);
+      for (const item of pushHandlers) {
+        item(frame.event as HostPushEvent, frame.data);
+      }
     });
   }
 
@@ -715,6 +739,9 @@ export function createHostApi(transport: HostTransport): HostApi {
     cleanCache,
     getSettings,
     setSettings,
+    getLanguage,
+    setLanguage,
+    setUiLabels,
     listMountSources,
     registerMountSource,
     rescanMountSource,

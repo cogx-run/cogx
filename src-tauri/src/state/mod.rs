@@ -7,6 +7,7 @@ mod batch;
 mod fault;
 mod fetch_limits;
 mod host_events;
+mod language;
 mod memory;
 mod notify;
 mod tokens;
@@ -36,6 +37,7 @@ use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMeta;
+use cogx_core::contract::UiLabels;
 use cogx_core::contract::WorkspaceDataView;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::liveness::PageStateTracker;
@@ -125,6 +127,8 @@ pub struct ServerState {
     pub(crate) timers: Option<Arc<crate::timer::TimerService>>,
     /// 全局设置存储（`settings.json`）。
     pub(crate) settings: GlobalSettingsStore,
+    /// 前端下发的原生界面文案：托盘菜单与 Rust 创建的窗口标题。
+    pub(crate) ui_labels: Mutex<UiLabels>,
     /// 全局缓存根目录（`~/.cogx_global/cache`）。
     pub(crate) cache_root: PathBuf,
     /// 启动流程计算出的“是否打开控制中心”标记，供窗口层初始化使用。

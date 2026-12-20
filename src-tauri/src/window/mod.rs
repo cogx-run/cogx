@@ -22,6 +22,7 @@ use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::PresetId;
 use cogx_core::contract::SoloMeta;
+use cogx_core::contract::UiLabels;
 use cogx_core::contract::WebletMeta;
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
@@ -441,11 +442,12 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
         PluginFaultKind::ReadyTimeout => "ready_timeout",
         PluginFaultKind::PageStateTimeout => "page_state_timeout",
     };
-    let (title, message) = dialog::fault_dialog_content(&fault);
+    let plugin_id = fault.plugin_id.as_str().to_string();
+    let detail = fault.message.clone();
     let source_label = format!(
         "{} · {}",
         context.server.workspace_display_name(&fault.workspace_id),
-        fault.plugin_id.as_str()
+        plugin_id
     );
     context.server.remember_fault(fault_id.clone(), fault);
     let port = context.port;
@@ -454,8 +456,8 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
         port,
         &fault_id,
         kind_text,
-        title,
-        &message,
+        &plugin_id,
+        &detail,
         &source_label,
     ) {
         context.server.forget_fault(&fault_id);
@@ -510,5 +512,34 @@ fn current_port(app: &AppHandle) -> u16 {
     match app.try_state::<WindowContext>() {
         Some(context) => context.port,
         None => 0,
+    }
+}
+
+/// 读取前端下发的原生界面文案；无窗口上下文时返回默认兜底文案。
+pub(crate) fn current_ui_labels(app: &AppHandle) -> UiLabels {
+    match app.try_state::<WindowContext>() {
+        Some(context) => context.server.ui_labels(),
+        None => UiLabels::default(),
+    }
+}
+
+/// 按最新文案刷新 Rust 创建的窗口标题（控制中心、程序坞与三个 dialog 浮窗）。
+pub fn apply_ui_labels(app: &AppHandle) {
+    let labels = current_ui_labels(app);
+    for (label, window) in app.webview_windows() {
+        let title = if label == CONTROL_WINDOW_LABEL {
+            labels.control_window_title.as_str()
+        } else if label.starts_with("dock-") {
+            labels.dock_window_title.as_str()
+        } else if label.starts_with("notify-") {
+            labels.notify_window_title.as_str()
+        } else if label.starts_with("confirm-") {
+            labels.confirm_window_title.as_str()
+        } else if label.starts_with("fault-") {
+            labels.fault_window_title.as_str()
+        } else {
+            continue;
+        };
+        let _ = window.set_title(title);
     }
 }

@@ -123,6 +123,21 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
             )
             .is_ok()
     );
+    assert!(
+        scope
+            .check_method(&identity, "language.get", &json!({}))
+            .is_ok()
+    );
+    assert!(
+        scope
+            .check_method(&identity, "ui.set_labels", &json!({}))
+            .is_ok()
+    );
+    assert!(
+        scope
+            .check_method(&identity, "language.set", &json!({ "language": "en" }))
+            .is_err()
+    );
     Ok(())
 }
 
@@ -243,6 +258,16 @@ fn fault_scope_enforces_fault_id_and_method() -> anyhow::Result<()> {
             .check_method(&identity, "workspace.list", &json!({}))
             .is_err()
     );
+    assert!(
+        scope
+            .check_method(&identity, "language.get", &json!({}))
+            .is_ok()
+    );
+    assert!(
+        scope
+            .check_method(&identity, "language.set", &json!({ "language": "en" }))
+            .is_err()
+    );
     assert!(!scope.allows_event("plugins-changed", &json!({ "workspace_id": "w-00" })));
     Ok(())
 }
@@ -259,5 +284,18 @@ fn event_filter_targets_matching_workspace_only() -> anyhow::Result<()> {
     assert!(workspace_scope.allows_event("import-progress", &json!({})));
     assert!(HostScope::Control.allows_event("anything", &json!({})));
     assert!(!HostScope::DialogNotify("n-1".to_string()).allows_event("plugins-changed", &data));
+    assert!(workspace_scope.allows_event("language-changed", &json!({ "language": "en" })));
+    assert!(
+        HostScope::DialogNotify("n-1".to_string())
+            .allows_event("language-changed", &json!({ "language": "en" }))
+    );
+    assert!(
+        HostScope::DialogFault("n-2".to_string())
+            .allows_event("language-changed", &json!({ "language": "en" }))
+    );
+    assert!(
+        HostScope::DialogConfirm("n-3".to_string())
+            .allows_event("language-changed", &json!({ "language": "en" }))
+    );
     Ok(())
 }

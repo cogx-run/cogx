@@ -563,6 +563,65 @@ describe("createHostApi", () => {
     expect(received).toEqual([{ event: "plugins-changed", workspace: "w-00" }]);
   });
 
+  // 覆盖：语言查询/设置、原生文案下发与多推送处理器共存。
+  test("语言与原生文案方法参数及多推送处理器", async () => {
+    const { transport, calls, emitPush } = createFakeTransport((method) => {
+      if (method === "language.get") {
+        return { language: null };
+      }
+      if (method === "language.set") {
+        return { language: "en" };
+      }
+      return { ok: true };
+    });
+    const api = createHostApi(transport);
+    expect(await api.getLanguage()).toBeNull();
+    expect(await api.setLanguage("en")).toBe("en");
+    await api.setUiLabels({
+      control_window_title: "CogX",
+      notify_window_title: "Notify",
+      confirm_window_title: "Confirm",
+      fault_window_title: "Fault",
+      dock_window_title: "Dock",
+      tray_show_control: "Show",
+      tray_workspace_menu: "Workspaces",
+      tray_workspace_empty: "None",
+      tray_workspace_open: "{name} (open)",
+      tray_solo_menu: "Widgets",
+      tray_show_all: "Show all",
+      tray_hide_all: "Hide all",
+      tray_clear_click_through: "Clear",
+      tray_solo_empty: "None",
+      tray_solo_hide: "Hide: {title}",
+      tray_solo_show: "Show: {title}",
+      tray_solo_top: "Top: {title}",
+      tray_solo_untop: "Untop: {title}",
+      tray_solo_click_enable: "Click: {title}",
+      tray_solo_click_disable: "Unclick: {title}",
+      tray_solo_close: "Close: {title}",
+      tray_quit: "Quit",
+    });
+    expect(calls[0]).toEqual({ method: "language.get", params: {} });
+    expect(calls[1]).toEqual({ method: "language.set", params: { language: "en" } });
+    expect(calls[2].method).toBe("ui.set_labels");
+    expect(calls[2].params).toMatchObject({ tray_quit: "Quit" });
+    const first: string[] = [];
+    const second: string[] = [];
+    api.onPush((event) => {
+      first.push(event);
+    });
+    api.onPush((event) => {
+      second.push(event);
+    });
+    emitPush({
+      event: "language-changed",
+      sender: null,
+      data: { language: "en" },
+    } as unknown as PushFrame);
+    expect(first).toEqual(["language-changed"]);
+    expect(second).toEqual(["language-changed"]);
+  });
+
   // 覆盖：数据管理、日志、缓存、启动偏好与通知确认回调的方法名与 snake_case 参数。
   test("控制中心方法参数与返回值", async () => {
     const report = {
@@ -583,6 +642,7 @@ describe("createHostApi", () => {
     const settings: GlobalSettings = {
       startup_mode: "open_control_center",
       batch_startup_enabled: false,
+      language: "zh-cn",
     };
     const cacheReport = { cache_root: "/tmp/cache", total_bytes: 0, sessions: [] };
     const mountSource = {

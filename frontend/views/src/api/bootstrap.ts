@@ -2,6 +2,14 @@
 
 import type { HostBootstrap } from "@shared/types/HostBootstrap";
 
+// 解析可选界面语言字段：只接受 zh-cn 与 en，空值或非法值统一视为 null。
+function parseLanguage(value: unknown): "zh-cn" | "en" | null {
+  if (value === "zh-cn" || value === "en") {
+    return value;
+  }
+  return null;
+}
+
 // 校验并解析引导 JSON；角色不符或字段缺失返回 null。
 export function parseHostBootstrap(raw: string): HostBootstrap | null {
   let parsed: unknown;
@@ -25,7 +33,8 @@ export function parseHostBootstrap(raw: string): HostBootstrap | null {
   if (typeof wsUrl !== "string" || wsUrl.length === 0) {
     return null;
   }
-  return { role: "host", token, ws_url: wsUrl };
+  const language = parseLanguage(record["language"]);
+  return { role: "host", token, ws_url: wsUrl, language };
 }
 
 // 从页面里的 `#cogx-bootstrap` 脚本读取并解析引导数据。

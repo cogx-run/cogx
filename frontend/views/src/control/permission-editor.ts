@@ -4,6 +4,7 @@ import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import { errorMessage } from "@src/api/error";
 import type { HostApi } from "@src/api/host-types";
+import { t } from "@src/i18n";
 import { clearElement, createElement } from "@src/ui/dom";
 
 interface EditorState {
@@ -28,7 +29,7 @@ function defaultRecord(): AuthRecord {
 // 取相对目录路径的最后一段用于展示。
 function displayName(path: string): string {
   if (path.length === 0) {
-    return "工作区根";
+    return t("permissionEditor.workspaceRoot");
   }
   const segments = path.split("/");
   return segments[segments.length - 1] ?? path;
@@ -56,7 +57,7 @@ export function createPermissionEditor(
   const summary = createElement(
     "summary",
     "cursor-pointer select-none text-[11px] text-slate-700",
-    "权限与配额",
+    t("permissionEditor.summary"),
   );
   details.appendChild(summary);
   const body = createElement("div", "mt-2 flex flex-col gap-2 text-[11px]");
@@ -111,10 +112,12 @@ export function createPermissionEditor(
 
   function renderNetworkSection(): HTMLElement {
     const section = createElement("div", "flex flex-col gap-1");
-    section.appendChild(createElement("p", "font-medium text-slate-700", "网络访问"));
+    section.appendChild(
+      createElement("p", "font-medium text-slate-700", t("permissionEditor.network")),
+    );
     const declared = state.declared?.network ?? [];
     if (declared.length === 0) {
-      section.appendChild(createElement("p", "text-slate-500", "未声明网络权限"));
+      section.appendChild(createElement("p", "text-slate-500", t("permissionEditor.noNetwork")));
       return section;
     }
     for (const item of declared) {
@@ -127,7 +130,7 @@ export function createPermissionEditor(
         const allowed = checkbox.checked;
         void run(async () => {
           state.record = await api.setPermissionNetwork(workspaceId, pluginId, host, allowed);
-          state.message = `已更新网络授权：${host}`;
+          state.message = t("permissionEditor.networkUpdated", { host });
         });
       });
       const textBox = createElement("span", "flex flex-col");
@@ -145,12 +148,16 @@ export function createPermissionEditor(
   function renderGrantRow(access: "read" | "write", directory: string): HTMLElement {
     const row = createElement("div", "flex items-center justify-between gap-1");
     row.appendChild(
-      createElement("span", "truncate text-slate-700", `${access} · ${displayName(directory)}`),
+      createElement(
+        "span",
+        "truncate text-slate-700",
+        t("permissionEditor.accessGrant", { access, dir: displayName(directory) }),
+      ),
     );
     const remove = createElement(
       "button",
       "shrink-0 rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-600 hover:bg-rose-50",
-      "移除",
+      t("permissionEditor.remove"),
     );
     remove.addEventListener("click", () => {
       void run(async () => {
@@ -161,7 +168,10 @@ export function createPermissionEditor(
           directory,
           false,
         );
-        state.message = `已撤回 ${access}：${displayName(directory)}`;
+        state.message = t("permissionEditor.revokedNotice", {
+          access,
+          dir: displayName(directory),
+        });
       });
     });
     row.appendChild(remove);
@@ -170,10 +180,14 @@ export function createPermissionEditor(
 
   function renderWorkspaceSection(): HTMLElement {
     const section = createElement("div", "flex flex-col gap-1");
-    section.appendChild(createElement("p", "font-medium text-slate-700", "工作区文件"));
+    section.appendChild(
+      createElement("p", "font-medium text-slate-700", t("permissionEditor.workspaceFiles")),
+    );
     const declared = state.declared?.workspace ?? [];
     if (declared.length === 0) {
-      section.appendChild(createElement("p", "text-slate-500", "未声明工作区权限"));
+      section.appendChild(
+        createElement("p", "text-slate-500", t("permissionEditor.noWorkspacePerm")),
+      );
       return section;
     }
     const hasRead = declared.some((item) => item.access === "read");
@@ -181,23 +195,27 @@ export function createPermissionEditor(
     for (const item of declared) {
       const reason =
         item.reason !== null && item.reason !== undefined && item.reason.length > 0
-          ? `：${item.reason}`
+          ? t("permissionEditor.reasonSuffix", { reason: item.reason })
           : "";
       section.appendChild(
-        createElement("p", "text-[10px] text-slate-500", `声明 ${item.access}${reason}`),
+        createElement(
+          "p",
+          "text-[10px] text-slate-500",
+          t("permissionEditor.declared", { access: item.access, reason }),
+        ),
       );
     }
 
     const readGrants = state.record.workspace.read;
     const writeGrants = state.record.workspace.write;
     if (readGrants.length > 0) {
-      section.appendChild(createElement("p", "text-slate-500", "已授权 read 目录"));
+      section.appendChild(createElement("p", "text-slate-500", t("permissionEditor.readGrants")));
       for (const directory of readGrants) {
         section.appendChild(renderGrantRow("read", directory));
       }
     }
     if (writeGrants.length > 0) {
-      section.appendChild(createElement("p", "text-slate-500", "已授权 write 目录"));
+      section.appendChild(createElement("p", "text-slate-500", t("permissionEditor.writeGrants")));
       for (const directory of writeGrants) {
         section.appendChild(renderGrantRow("write", directory));
       }
@@ -210,14 +228,18 @@ export function createPermissionEditor(
     );
     const browserTop = createElement("div", "flex items-center justify-between gap-1");
     browserTop.appendChild(
-      createElement("span", "truncate text-slate-700", `浏览：${displayName(state.browsePath)}`),
+      createElement(
+        "span",
+        "truncate text-slate-700",
+        t("permissionEditor.browsing", { dir: displayName(state.browsePath) }),
+      ),
     );
     const navBox = createElement("div", "flex shrink-0 gap-1");
     if (state.browsePath.length > 0) {
       const up = createElement(
         "button",
         "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-700 hover:border-sky-500",
-        "上一级",
+        t("permissionEditor.up"),
       );
       up.addEventListener("click", () => {
         void run(async () => {
@@ -231,7 +253,7 @@ export function createPermissionEditor(
       const grantRead = createElement(
         "button",
         "rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50",
-        "授权 read",
+        t("permissionEditor.grantRead"),
       );
       grantRead.addEventListener("click", () => {
         const path = state.browsePath;
@@ -243,7 +265,7 @@ export function createPermissionEditor(
             path,
             true,
           );
-          state.message = `已授权 read：${displayName(path)}`;
+          state.message = t("permissionEditor.readGranted", { dir: displayName(path) });
         });
       });
       navBox.appendChild(grantRead);
@@ -252,7 +274,7 @@ export function createPermissionEditor(
       const grantWrite = createElement(
         "button",
         "rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50",
-        "授权 write",
+        t("permissionEditor.grantWrite"),
       );
       grantWrite.addEventListener("click", () => {
         const path = state.browsePath;
@@ -264,7 +286,7 @@ export function createPermissionEditor(
             path,
             true,
           );
-          state.message = `已授权 write：${displayName(path)}`;
+          state.message = t("permissionEditor.writeGranted", { dir: displayName(path) });
         });
       });
       navBox.appendChild(grantWrite);
@@ -273,7 +295,9 @@ export function createPermissionEditor(
     browser.appendChild(browserTop);
 
     if (state.dirs.length === 0) {
-      browser.appendChild(createElement("p", "text-[10px] text-slate-500", "没有子目录"));
+      browser.appendChild(
+        createElement("p", "text-[10px] text-slate-500", t("permissionEditor.noSubdirs")),
+      );
     }
     for (const directory of state.dirs) {
       const entry = createElement(
@@ -295,7 +319,7 @@ export function createPermissionEditor(
 
   function renderQuotaSection(): HTMLElement {
     const section = createElement("div", "flex items-center gap-1.5");
-    section.appendChild(createElement("span", "text-slate-700", "存储配额（MB）"));
+    section.appendChild(createElement("span", "text-slate-700", t("permissionEditor.quotaLabel")));
     const input = createElement(
       "input",
       "w-20 rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] text-slate-900",
@@ -306,18 +330,18 @@ export function createPermissionEditor(
     const save = createElement(
       "button",
       "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-700 hover:border-sky-500",
-      "保存",
+      t("permissionEditor.save"),
     );
     save.addEventListener("click", () => {
       const quota = Number.parseInt(input.value, 10);
       if (!Number.isFinite(quota) || quota < 1) {
-        state.message = "配额必须是大于 0 的整数";
+        state.message = t("permissionEditor.quotaInvalid");
         render();
         return;
       }
       void run(async () => {
         state.record = await api.setPermissionQuota(workspaceId, pluginId, quota);
-        state.message = `配额已更新为 ${quota} MB`;
+        state.message = t("permissionEditor.quotaUpdated", { quota });
       });
     });
     section.appendChild(input);
@@ -329,7 +353,11 @@ export function createPermissionEditor(
     clearElement(body);
     if (!state.loaded) {
       body.appendChild(
-        createElement("p", "text-slate-500", state.loading ? "正在读取权限…" : "展开后加载权限"),
+        createElement(
+          "p",
+          "text-slate-500",
+          state.loading ? t("permissionEditor.loadingPerm") : t("permissionEditor.expandToLoad"),
+        ),
       );
       if (state.message !== null) {
         body.appendChild(createElement("p", "text-rose-300", state.message));
@@ -349,6 +377,11 @@ export function createPermissionEditor(
     if (details.open && !state.loaded && !state.loading) {
       void load();
     }
+  });
+
+  window.addEventListener("cogx-language-changed", () => {
+    summary.textContent = t("permissionEditor.summary");
+    render();
   });
 
   render();

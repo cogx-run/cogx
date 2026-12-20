@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use crate::contract::GlobalSettings;
 use crate::contract::StartupMode;
+use crate::contract::UiLanguage;
 use crate::error::CogxError;
 use crate::file::load_json_or_default;
 use crate::file::write_json_atomic;
@@ -75,6 +76,29 @@ impl GlobalSettingsStore {
         if next == *guard {
             return Ok(next);
         }
+        self.persist(&next)?;
+        *guard = next.clone();
+        Ok(next)
+    }
+
+    /// 写入界面语言：落盘成功后替换内存镜像并返回最新设置。
+    pub fn set_language(&self, language: UiLanguage) -> anyhow::Result<GlobalSettings> {
+        let mut guard = match self.settings.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let mut next = guard.clone();
+        next.language = Some(language);
+        if next == *guard {
+            return Ok(next);
+        }
+        self.persist(&next)?;
+        *guard = next.clone();
+        Ok(next)
+    }
+
+    // 原子写回设置文件，目录不存在时先创建。
+    fn persist(&self, next: &GlobalSettings) -> anyhow::Result<()> {
         if let Some(parent) = self.path.parent()
             && !parent.as_os_str().is_empty()
             && let Err(error) = fs::create_dir_all(parent)
@@ -85,9 +109,8 @@ impl GlobalSettingsStore {
             ))
             .into());
         }
-        write_json_atomic(&self.path, &next)?;
-        *guard = next.clone();
-        Ok(next)
+        write_json_atomic(&self.path, next)?;
+        Ok(())
     }
 }
 
@@ -100,6 +123,7 @@ mod tests {
     use super::GlobalSettingsStore;
     use crate::contract::GlobalSettings;
     use crate::contract::StartupMode;
+    use crate::contract::UiLanguage;
     use crate::test_support::create_temp_root;
     use std::fs;
 
@@ -118,6 +142,21 @@ mod tests {
 
         let reloaded = GlobalSettingsStore::load(path.clone());
         assert_eq!(reloaded.get(), updated);
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：界面语言写入后可被新实例读回，缺省时为空。
+    #[test]
+    fn stores_language_and_reloads() -> anyhow::Result<()> {
+        let root = create_temp_root("settings-language")?;
+        let path = root.join("settings.json");
+        let store = GlobalSettingsStore::load(path.clone());
+        assert_eq!(store.get().language, None);
+        let updated = store.set_language(UiLanguage::En)?;
+        assert_eq!(updated.language, Some(UiLanguage::En));
+        let reloaded = GlobalSettingsStore::load(path);
+        assert_eq!(reloaded.get().language, Some(UiLanguage::En));
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }

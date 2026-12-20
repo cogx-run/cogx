@@ -11,33 +11,46 @@ export type DomainKey = "global" | "workshop" | "workspace";
 
 export interface MenuItem {
   id: string;
-  label: string;
+  labelKey: string;
 }
 
 export const GLOBAL_MENUS: MenuItem[] = [
-  { id: "workspaces", label: "工作区管理" },
-  { id: "startup", label: "启动偏好" },
-  { id: "logs", label: "全局日志" },
-  { id: "cache", label: "缓存管理" },
+  { id: "workspaces", labelKey: "menu.workspaces" },
+  { id: "startup", labelKey: "menu.startup" },
+  { id: "language", labelKey: "menu.language" },
+  { id: "logs", labelKey: "menu.logs" },
+  { id: "cache", labelKey: "menu.cache" },
 ];
 
 export const WORKSHOP_MENUS: MenuItem[] = [
-  { id: "mount", label: "挂载源" },
-  { id: "online", label: "在线源（实现中）" },
-  { id: "collections", label: "CogX 合集（实现中）" },
-  { id: "templates", label: "工作区模板（实现中）" },
+  { id: "mount", labelKey: "menu.mount" },
+  { id: "online", labelKey: "menu.online" },
+  { id: "collections", labelKey: "menu.collections" },
+  { id: "templates", labelKey: "menu.templates" },
 ];
 
 export const WORKSPACE_MENUS: MenuItem[] = [
-  { id: "prefs", label: "工作区偏好" },
-  { id: "running", label: "运行中的插件" },
-  { id: "plugins", label: "插件管理" },
-  { id: "presets", label: "分屏预设" },
-  { id: "dock", label: "程序坞" },
-  { id: "import", label: "插件导入" },
-  { id: "data", label: "数据管理" },
-  { id: "trash", label: "工作区回收站" },
+  { id: "prefs", labelKey: "menu.prefs" },
+  { id: "running", labelKey: "menu.running" },
+  { id: "plugins", labelKey: "menu.plugins" },
+  { id: "presets", labelKey: "menu.presets" },
+  { id: "dock", labelKey: "menu.dock" },
+  { id: "import", labelKey: "menu.import" },
+  { id: "data", labelKey: "menu.data" },
+  { id: "trash", labelKey: "menu.trash" },
 ];
+
+/// 工坊占位页标题对应的翻译键。
+const WORKSHOP_TITLE_KEYS: Record<string, string> = {
+  online: "workshopPlaceholder.onlineTitle",
+  collections: "workshopPlaceholder.collectionsTitle",
+  templates: "workshopPlaceholder.templatesTitle",
+};
+
+/// 取工坊占位页标题的翻译键；未登记返回空实现标记。
+export function workshopTitleKey(menuId: string): string {
+  return WORKSHOP_TITLE_KEYS[menuId] ?? "shell.placeholderTitle";
+}
 
 /// 控制中心插件面板定位请求：来自 openUrl 的 settings/open。
 export interface PluginSettingsFocus {

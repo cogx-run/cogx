@@ -8,6 +8,8 @@ import type { PresetView } from "@shared/types/PresetView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
+import { initializeHostLanguage } from "@src/api/language";
+import { t } from "@src/i18n";
 import { installDevtoolsButton } from "@src/ui/devtools";
 import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
@@ -23,14 +25,15 @@ function mountDockPage(): void {
   const params = new URLSearchParams(window.location.search);
   const workspaceId = params.get("workspace") ?? "";
   if (workspaceId.length === 0) {
-    root.textContent = "缺少工作区参数，无法打开程序坞。";
+    root.textContent = t("dockPage.missingWorkspace");
     return;
   }
   const client = createHostClient();
   if (client === null) {
-    root.textContent = "程序坞初始化失败：缺少宿主引导数据。";
+    root.textContent = t("dockPage.bootMissingBootstrap");
     return;
   }
+  initializeHostLanguage(client);
   const { api, transport } = client;
   installDevtoolsButton(api, "dock");
   let plugins: PluginView[] = [];
@@ -111,6 +114,11 @@ function mountDockPage(): void {
   }
 
   api.onPush((event: string, _data: JsonValue) => {
+    if (event === "language-changed") {
+      setNotice(null);
+      render();
+      return;
+    }
     if (event === "plugins-changed" || event === "presets-changed" || event === "dock-changed") {
       void refresh();
     }
@@ -126,7 +134,7 @@ try {
 } catch (error) {
   const root = document.getElementById("app");
   if (root !== null) {
-    root.textContent = `CogX 程序坞启动失败：${errorMessage(error)}`;
+    root.textContent = t("dockPage.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] dock boot failed", error);
 }

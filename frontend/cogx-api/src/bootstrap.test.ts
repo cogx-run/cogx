@@ -43,6 +43,7 @@ const validRaw = JSON.stringify({
   ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
   instance: validInstance,
   meta: validMeta,
+  language: "en",
 });
 
 // 包裹一份 meta 生成完整引导 JSON，方便构造异常用例。
@@ -76,6 +77,34 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.instance.plugin_name).toBe("alpha");
     expect(bootstrap.instance.mode).toBe("dock");
     expect(bootstrap.meta.title).toBe("alpha");
+    expect(bootstrap.language).toBe("en");
+  });
+
+  // 覆盖：缺失或非法语言字段回退 null，不阻断引导数据解析
+  test("缺失或非法语言字段回退 null", () => {
+    const missing = parsePluginBootstrap(
+      JSON.stringify({
+        role: "plugin",
+        transport: "ws",
+        token: "t",
+        ws_url: "w",
+        instance: validInstance,
+        meta: validMeta,
+      }),
+    );
+    expect(missing?.language).toBeNull();
+    const invalid = parsePluginBootstrap(
+      JSON.stringify({
+        role: "plugin",
+        transport: "ws",
+        token: "t",
+        ws_url: "w",
+        instance: validInstance,
+        meta: validMeta,
+        language: "system",
+      }),
+    );
+    expect(invalid?.language).toBeNull();
   });
 
   // 覆盖：拒绝损坏 JSON 与非对象输入

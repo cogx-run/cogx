@@ -87,7 +87,11 @@ async fn handle_host_page(
     if !host_window_matches_route(route, &identity) {
         return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy);
     }
-    let bootstrap = match cogx_core::contract::host_bootstrap_json(state.port, token.as_str()) {
+    let bootstrap = match cogx_core::contract::host_bootstrap_json(
+        state.port,
+        token.as_str(),
+        state.current_language(),
+    ) {
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
@@ -321,6 +325,7 @@ async fn handle_plugin(
             &instance,
             &asset.meta,
             PluginTransportKind::Ws,
+            state.current_language(),
         ) {
             Ok(value) => value,
             Err(error) => {

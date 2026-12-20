@@ -53,6 +53,7 @@ pub(super) fn build_weblet_window(
         &identity,
         &asset.meta,
         PluginTransportKind::Ipc,
+        context.server.current_language(),
     )?;
     let script = cogx_core::weblet::build_initialization_script(
         &bootstrap_json,

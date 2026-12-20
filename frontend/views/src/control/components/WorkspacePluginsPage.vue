@@ -2,6 +2,7 @@
 // 工作区 → 插件管理：搜索筛选、收藏/启停/打开/自动重载/克隆、内置插件只读标识与权限编辑。
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { PluginView } from "@shared/types/PluginView";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
@@ -9,6 +10,7 @@ import PermissionEditorHost from "@src/control/components/PermissionEditorHost.v
 import { collectPluginSources, filterPlugins } from "@src/control/plugin-filter";
 import type { EnabledFilter } from "@src/control/plugin-filter";
 
+const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId, selectedWorkspace, domain, activeMenu, settingsFocus } = store;
@@ -91,7 +93,9 @@ function setAutoReload(plugin: PluginView, enabled: boolean): void {
   }
   void run(
     () => api.setPluginAutoReload(workspaceId, plugin.plugin_id, enabled),
-    `已${enabled ? "开启" : "关闭"} ${plugin.title} 代码变动自动重载`,
+    t(enabled ? "workspacePlugins.autoReloadOn" : "workspacePlugins.autoReloadOff", {
+      title: plugin.title,
+    }),
   );
 }
 
@@ -103,7 +107,9 @@ function setNavbar(plugin: PluginView, navbar: boolean): void {
   }
   void run(
     () => api.setPluginNavbar(workspaceId, plugin.plugin_id, navbar),
-    `已${navbar ? "显示" : "隐藏"} ${plugin.title} 导航栏`,
+    t(navbar ? "workspacePlugins.navbarShown" : "workspacePlugins.navbarHidden", {
+      title: plugin.title,
+    }),
   );
 }
 
@@ -120,7 +126,9 @@ function clone(plugin: PluginView): void {
   const withData = cloneDataFlags.value[plugin.plugin_id] === true;
   void run(async () => {
     const cloned = await api.clonePlugin(workspaceId, plugin.plugin_id, withData);
-    notice.value = `已克隆为 ${cloned.plugin_id}${withData ? "（连同数据）" : ""}`;
+    notice.value = t(withData ? "workspacePlugins.clonedWithData" : "workspacePlugins.cloned", {
+      id: cloned.plugin_id,
+    });
     cloneDataFlags.value = { ...cloneDataFlags.value, [plugin.plugin_id]: false };
   });
 }
@@ -200,9 +208,13 @@ onBeforeUnmount(() => {
   <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h2 class="text-sm font-semibold text-slate-900">插件管理</h2>
+        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspacePlugins.title") }}</h2>
         <p class="text-xs text-slate-500">
-          {{ selectedWorkspace?.name ?? "未选择工作区" }} · 搜索与筛选纯前端过滤
+          {{
+            t("workspacePlugins.desc", {
+              name: selectedWorkspace?.name ?? t("common.notSelectedWorkspace"),
+            })
+          }}
         </p>
       </div>
       <button
@@ -210,7 +222,7 @@ onBeforeUnmount(() => {
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
         @click="refresh"
       >
-        刷新插件
+        {{ t("workspacePlugins.refresh") }}
       </button>
     </div>
     <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
@@ -218,32 +230,39 @@ onBeforeUnmount(() => {
       <input
         v-model="searchText"
         class="w-64 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400"
-        placeholder="搜索名称、标识或插件名"
+        :placeholder="t('workspacePlugins.searchPlaceholder')"
       />
       <select
         v-model="sourceFilter"
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
       >
-        <option value="all">全部来源</option>
+        <option value="all">{{ t("workspacePlugins.allSources") }}</option>
         <option v-for="source in sources" :key="source" :value="source">{{ source }}</option>
       </select>
       <select
         v-model="enabledFilter"
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
       >
-        <option value="all">全部状态</option>
-        <option value="enabled">已启用</option>
-        <option value="disabled">已禁用</option>
+        <option value="all">{{ t("workspacePlugins.allStates") }}</option>
+        <option value="enabled">{{ t("workspacePlugins.enabled") }}</option>
+        <option value="disabled">{{ t("workspacePlugins.disabled") }}</option>
       </select>
-      <span class="text-[11px] text-slate-500"
-        >显示 {{ filtered.length }} / {{ plugins.length }} 个插件</span
-      >
+      <span class="text-[11px] text-slate-500">
+        {{
+          t("workspacePlugins.count", {
+            shown: filtered.length,
+            total: plugins.length,
+          })
+        }}
+      </span>
     </div>
-    <p v-if="loading" class="text-xs text-slate-400">正在加载…</p>
+    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspacePlugins.loading") }}</p>
     <p v-else-if="plugins.length === 0" class="text-xs text-slate-400">
-      该工作区没有发现插件目录。
+      {{ t("workspacePlugins.emptyDir") }}
     </p>
-    <p v-else-if="filtered.length === 0" class="text-xs text-slate-400">没有匹配搜索条件的插件。</p>
+    <p v-else-if="filtered.length === 0" class="text-xs text-slate-400">
+      {{ t("workspacePlugins.emptyFilter") }}
+    </p>
     <div class="flex flex-col gap-2">
       <div
         v-for="plugin in filtered"
@@ -264,19 +283,23 @@ onBeforeUnmount(() => {
               v-if="!plugin.installed"
               class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600"
             >
-              本机没有代码
+              {{ t("workspacePlugins.tagNoCode") }}
             </span>
             <span
               v-if="isBuiltIn(plugin)"
               class="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] text-indigo-700"
             >
-              内置
+              {{ t("workspacePlugins.tagBuiltIn") }}
             </span>
             <span
               class="rounded px-1.5 py-0.5 text-[10px]"
               :class="plugin.favorited ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'"
             >
-              {{ plugin.favorited ? "已收藏" : "未收藏" }}
+              {{
+                plugin.favorited
+                  ? t("workspacePlugins.tagFavorited")
+                  : t("workspacePlugins.tagUnfavorited")
+              }}
             </span>
             <span
               class="rounded px-1.5 py-0.5 text-[10px]"
@@ -284,13 +307,13 @@ onBeforeUnmount(() => {
                 plugin.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
               "
             >
-              {{ plugin.enabled ? "已启用" : "已禁用" }}
+              {{ plugin.enabled ? t("workspacePlugins.enabled") : t("workspacePlugins.disabled") }}
             </span>
             <span
               v-if="plugin.running"
               class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
             >
-              运行中
+              {{ t("workspacePlugins.tagRunning") }}
             </span>
           </div>
         </div>
@@ -305,7 +328,7 @@ onBeforeUnmount(() => {
               :checked="plugin.auto_reload"
               @change="setAutoReload(plugin, ($event.target as HTMLInputElement).checked)"
             />
-            代码变动后自动重载
+            {{ t("workspacePlugins.autoReload") }}
           </label>
           <label class="flex items-center gap-1.5 text-[11px] text-slate-600">
             <input
@@ -313,7 +336,7 @@ onBeforeUnmount(() => {
               :checked="plugin.navbar"
               @change="setNavbar(plugin, ($event.target as HTMLInputElement).checked)"
             />
-            显示导航栏（重载后生效）
+            {{ t("workspacePlugins.navbar") }}
           </label>
           <label
             v-if="!isBuiltIn(plugin)"
@@ -326,7 +349,7 @@ onBeforeUnmount(() => {
                 setCloneWithData(plugin.plugin_id, ($event.target as HTMLInputElement).checked)
               "
             />
-            连同数据一起克隆
+            {{ t("workspacePlugins.cloneWithData") }}
           </label>
           <div class="flex flex-wrap items-center gap-1.5">
             <button
@@ -334,7 +357,9 @@ onBeforeUnmount(() => {
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="setFavorite(plugin)"
             >
-              {{ plugin.favorited ? "取消收藏" : "收藏" }}
+              {{
+                plugin.favorited ? t("workspacePlugins.unfavorite") : t("workspacePlugins.favorite")
+              }}
             </button>
             <button
               v-if="plugin.favorited || isBuiltIn(plugin)"
@@ -342,7 +367,7 @@ onBeforeUnmount(() => {
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="setEnabled(plugin, !plugin.enabled)"
             >
-              {{ plugin.enabled ? "禁用" : "启用" }}
+              {{ plugin.enabled ? t("workspacePlugins.disable") : t("workspacePlugins.enable") }}
             </button>
             <button
               v-if="!plugin.running"
@@ -350,7 +375,9 @@ onBeforeUnmount(() => {
               class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
               @click="open(plugin)"
             >
-              {{ plugin.enabled ? "打开" : "启用并打开" }}
+              {{
+                plugin.enabled ? t("workspacePlugins.open") : t("workspacePlugins.enableAndOpen")
+              }}
             </button>
             <button
               v-else
@@ -358,7 +385,7 @@ onBeforeUnmount(() => {
               class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
               @click="close(plugin)"
             >
-              关闭
+              {{ t("workspacePlugins.close") }}
             </button>
             <button
               v-if="!isBuiltIn(plugin)"
@@ -366,7 +393,7 @@ onBeforeUnmount(() => {
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="clone(plugin)"
             >
-              克隆
+              {{ t("workspacePlugins.clone") }}
             </button>
           </div>
           <PermissionEditorHost

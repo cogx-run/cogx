@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::control::UiLanguage;
 use super::identifiers::PluginId;
 use super::identifiers::PluginMode;
 use super::identifiers::PluginName;
@@ -53,6 +54,8 @@ pub struct PluginBootstrap {
     pub instance: PluginBootstrapInstance,
     /// 扫描合并后的插件元数据。
     pub meta: PluginMeta,
+    /// 当前界面语言；尚未设置时为空，由插件页按浏览器语言兜底。
+    pub language: Option<UiLanguage>,
 }
 
 /// 宿主页引导数据：宿主注入到宿主 HTML，供 `@src/api` 初始化。
@@ -66,6 +69,8 @@ pub struct HostBootstrap {
     pub token: String,
     /// 本地 WS 服务地址。
     pub ws_url: String,
+    /// 当前界面语言；尚未设置时为空。
+    pub language: Option<UiLanguage>,
 }
 
 /// 由令牌身份与插件元数据组装插件页引导数据；供一般插件与 Weblet 页面下载共用。
@@ -75,6 +80,7 @@ pub fn build_plugin_bootstrap(
     instance: &TokenIdentity,
     meta: &PluginMeta,
     transport: PluginTransportKind,
+    language: Option<UiLanguage>,
 ) -> anyhow::Result<PluginBootstrap> {
     let ws_url = match transport {
         PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws")),
@@ -102,15 +108,17 @@ pub fn build_plugin_bootstrap(
             mode,
         },
         meta: meta.clone(),
+        language,
     })
 }
 
-/// 组装宿主页引导数据：当前窗口令牌与本地 WS 地址。
-pub fn build_host_bootstrap(port: u16, token: &str) -> HostBootstrap {
+/// 组装宿主页引导数据：当前窗口令牌、本地 WS 地址与当前界面语言。
+pub fn build_host_bootstrap(port: u16, token: &str, language: Option<UiLanguage>) -> HostBootstrap {
     HostBootstrap {
         role: "host".to_string(),
         token: token.to_string(),
         ws_url: format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws"),
+        language,
     }
 }
 
@@ -121,14 +129,19 @@ pub fn plugin_bootstrap_json(
     instance: &TokenIdentity,
     meta: &PluginMeta,
     transport: PluginTransportKind,
+    language: Option<UiLanguage>,
 ) -> anyhow::Result<String> {
-    let bootstrap = build_plugin_bootstrap(port, token, instance, meta, transport)?;
+    let bootstrap = build_plugin_bootstrap(port, token, instance, meta, transport, language)?;
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
 /// 组装并序列化宿主页引导 JSON。
-pub fn host_bootstrap_json(port: u16, token: &str) -> anyhow::Result<String> {
-    let bootstrap = build_host_bootstrap(port, token);
+pub fn host_bootstrap_json(
+    port: u16,
+    token: &str,
+    language: Option<UiLanguage>,
+) -> anyhow::Result<String> {
+    let bootstrap = build_host_bootstrap(port, token, language);
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
@@ -142,6 +155,7 @@ mod tests {
     use super::PluginBootstrap;
     use super::PluginBootstrapInstance;
     use super::PluginTransportKind;
+    use crate::contract::control::UiLanguage;
     use crate::contract::identifiers::PluginId;
     use crate::contract::identifiers::PluginMode;
     use crate::contract::identifiers::PluginName;
@@ -184,9 +198,11 @@ mod tests {
                 mode: PluginMode::Dock,
             },
             meta: sample_meta()?,
+            language: Some(UiLanguage::ZhCn),
         };
         let value = serde_json::to_value(&bootstrap)?;
         assert_eq!(value["role"], "plugin");
+        assert_eq!(value["language"], "zh-cn");
         assert_eq!(value["transport"], "ws");
         assert_eq!(value["instance"]["workspace_id"], "w-00");
         assert_eq!(value["instance"]["mode"], "dock");
@@ -209,8 +225,10 @@ mod tests {
                 mode: PluginMode::Dock,
             },
             meta: sample_meta()?,
+            language: None,
         };
         let ipc_value = serde_json::to_value(&ipc)?;
+        assert!(ipc_value["language"].is_null());
         assert_eq!(ipc_value["transport"], "ipc");
         assert!(ipc_value["ws_url"].is_null());
         assert!(ipc_value.get("weblet_body").is_none());
@@ -225,6 +243,7 @@ mod tests {
             role: "host".to_string(),
             token: "token".to_string(),
             ws_url: "ws://cogx.localhost:51234/__cogxapi/ws".to_string(),
+            language: Some(UiLanguage::En),
         };
         let value = serde_json::to_value(&bootstrap)?;
         assert_eq!(
@@ -232,7 +251,8 @@ mod tests {
             serde_json::json!({
                 "role": "host",
                 "token": "token",
-                "ws_url": "ws://cogx.localhost:51234/__cogxapi/ws"
+                "ws_url": "ws://cogx.localhost:51234/__cogxapi/ws",
+                "language": "en"
             })
         );
         let reparsed: HostBootstrap = serde_json::from_value(value)?;

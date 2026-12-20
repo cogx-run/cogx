@@ -2,10 +2,12 @@
 // CogX 控制中心 Vue 根组件：全域切换器 + 左侧菜单 + 右侧单功能页。
 
 import { computed, provide } from "vue";
+import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import GlobalCachePage from "@src/control/components/GlobalCachePage.vue";
+import GlobalLanguagePage from "@src/control/components/GlobalLanguagePage.vue";
 import GlobalLogsPage from "@src/control/components/GlobalLogsPage.vue";
 import GlobalStartupPage from "@src/control/components/GlobalStartupPage.vue";
 import GlobalWorkspacePage from "@src/control/components/GlobalWorkspacePage.vue";
@@ -25,8 +27,10 @@ import {
   WORKSHOP_MENUS,
   WORKSPACE_MENUS,
   createControlStore,
+  workshopTitleKey,
 } from "@src/control/store";
 
+const { t } = useI18n();
 const props = defineProps<{ client: HostClient }>();
 const store = createControlStore(props.client);
 provide(CONTROL_STORE_KEY, store);
@@ -43,8 +47,7 @@ const menuItems = computed(() => {
 });
 
 const placeholderTitle = computed(() => {
-  const menu = WORKSHOP_MENUS.find((item) => item.id === activeMenu.value);
-  return menu === undefined ? "实现中" : menu.label.replace("（实现中）", "");
+  return t(workshopTitleKey(activeMenu.value));
 });
 
 function selectMenu(menu: string): void {
@@ -91,9 +94,9 @@ void store.refreshWorkspaces(null);
 <template>
   <div class="flex h-screen w-screen flex-col bg-slate-50 text-sm text-slate-900">
     <header class="flex h-12 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
-      <h1 class="shrink-0 text-base font-semibold text-slate-900">CogX 控制中心</h1>
+      <h1 class="shrink-0 text-base font-semibold text-slate-900">{{ t("shell.title") }}</h1>
       <ControlDomainSwitcher />
-      <span class="ml-auto text-[11px] text-slate-400">Vue 3.5 · @src/api</span>
+      <span class="ml-auto text-[11px] text-slate-400">{{ t("shell.subtitle") }}</span>
     </header>
     <div
       v-if="notice !== null"
@@ -117,16 +120,17 @@ void store.refreshWorkspaces(null);
           "
           @click="selectMenu(item.id)"
         >
-          {{ item.label }}
+          {{ t(item.labelKey) }}
         </button>
         <p class="mt-auto px-2 pt-4 text-[10px] leading-relaxed text-slate-400">
-          控制中心统一通过 @src/api 与 Rust 通信；页面切换使用 display:none。
+          {{ t("shell.asideHint") }}
         </p>
       </aside>
       <main class="min-w-0 flex-1 overflow-y-auto p-6">
         <div v-if="domain === 'global'" class="flex flex-col gap-5">
           <GlobalWorkspacePage v-show="activeMenu === 'workspaces'" />
           <GlobalStartupPage v-show="activeMenu === 'startup'" />
+          <GlobalLanguagePage v-show="activeMenu === 'language'" />
           <GlobalLogsPage v-show="activeMenu === 'logs'" />
           <GlobalCachePage v-show="activeMenu === 'cache'" />
         </div>
@@ -139,7 +143,7 @@ void store.refreshWorkspaces(null);
             v-if="selectedWorkspaceId === null"
             class="rounded-lg border border-slate-200 bg-white p-6 text-xs text-slate-500 shadow-sm"
           >
-            还没有登记工作区。请通过顶部“全域切换器 → 添加新的工作区”前往全局管理登记。
+            {{ t("shell.noWorkspace") }}
           </div>
           <template v-else>
             <WorkspacePrefsPage v-show="activeMenu === 'prefs'" />

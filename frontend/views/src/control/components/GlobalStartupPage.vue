@@ -2,10 +2,12 @@
 // 全局管理 → 启动偏好。
 
 import { onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import type { StartupMode } from "@shared/types/StartupMode";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
 
+const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 
@@ -22,7 +24,7 @@ async function save(): Promise<void> {
     });
     startupMode.value = settings.startup_mode;
     batchEnabled.value = settings.batch_startup_enabled;
-    notice.value = "启动偏好已保存";
+    notice.value = t("globalStartup.saved");
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -43,33 +45,29 @@ onMounted(async () => {
 
 <template>
   <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">启动偏好</h2>
-    <p class="text-xs text-slate-500">
-      前两项二选一，第三项独立叠加；手动打开的 Solo 挂件不参与恢复。
-    </p>
+    <h2 class="text-sm font-semibold text-slate-900">{{ t("globalStartup.title") }}</h2>
+    <p class="text-xs text-slate-500">{{ t("globalStartup.desc") }}</p>
     <p v-if="notice !== null" class="text-xs text-sky-600">{{ notice }}</p>
     <div class="flex flex-col gap-2" :class="loading ? 'opacity-60' : ''">
       <label class="flex items-start gap-2 text-xs text-slate-800">
         <input v-model="startupMode" type="radio" value="restore_last_workspace" @change="save" />
         <span class="flex flex-col gap-0.5">
-          <span class="font-medium">恢复上次的工作区（默认）</span>
-          <span class="text-[11px] text-slate-500">启动后直接唤醒退出前最后使用的那个工作区</span>
+          <span class="font-medium">{{ t("globalStartup.restoreTitle") }}</span>
+          <span class="text-[11px] text-slate-500">{{ t("globalStartup.restoreDesc") }}</span>
         </span>
       </label>
       <label class="flex items-start gap-2 text-xs text-slate-800">
         <input v-model="startupMode" type="radio" value="open_control_center" @change="save" />
         <span class="flex flex-col gap-0.5">
-          <span class="font-medium">直接打开控制中心</span>
-          <span class="text-[11px] text-slate-500">启动时不展开上次的工作区，先看全局</span>
+          <span class="font-medium">{{ t("globalStartup.controlTitle") }}</span>
+          <span class="text-[11px] text-slate-500">{{ t("globalStartup.controlDesc") }}</span>
         </span>
       </label>
       <label class="flex items-start gap-2 text-xs text-slate-800">
         <input v-model="batchEnabled" type="checkbox" @change="save" />
         <span class="flex flex-col gap-0.5">
-          <span class="font-medium">随系统启动时批量拉起</span>
-          <span class="text-[11px] text-slate-500">
-            按工作区顺序打开勾选了“随 CogX 启动”的工作区
-          </span>
+          <span class="font-medium">{{ t("globalStartup.batchTitle") }}</span>
+          <span class="text-[11px] text-slate-500">{{ t("globalStartup.batchDesc") }}</span>
         </span>
       </label>
     </div>

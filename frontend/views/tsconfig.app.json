@@ -16,6 +16,9 @@
     // 使用 Vite 类型与 Bun 测试类型，不引入 Node 全局类型。
     "types": ["vite/client", "bun"],
 
+    // 允许直接导入 i18n JSON 字典。
+    "resolveJsonModule": true,
+
     // 路径别名统一使用 @+目录名：@src 指向本包源码，@shared 指向共享类型根目录。
     "paths": {
       "@src/*": ["./src/*"],

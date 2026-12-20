@@ -88,6 +88,7 @@ function createBootstrap(): PluginBootstrap {
       permissions: { network: [], workspace: [] },
       config: { key: "value" },
     },
+    language: "zh-cn",
   };
 }
 
@@ -120,6 +121,7 @@ describe("createCogxWindow", () => {
       "emit",
       "fetch",
       "instance",
+      "language",
       "meta",
       "notify",
       "off",
@@ -129,6 +131,7 @@ describe("createCogxWindow", () => {
       "timer",
       "workspace",
     ]);
+    expect(services.cogx.language).toBe("zh-cn");
     expect(Object.keys(services.cogx.timer).sort()).toEqual(["after", "at", "clear", "every"]);
     expect(services.cogx.instance).toEqual({
       workspaceId: "w-00",
@@ -188,6 +191,25 @@ describe("createCogxWindow", () => {
     }
     expect(rejected).not.toBeNull();
     expect(pluginEvents).toEqual([{ event: "sample", data: { n: 1 } }]);
+
+    // 语言变化推送同时更新 cogx.language 并投递给插件订阅
+    await services.cogx.on({
+      event: "language-changed",
+      handler: (context) => {
+        pluginEvents.push({ event: context.event, data: context.data });
+      },
+    });
+    fake.emitPush(pushFrame("language-changed", { language: "en" }));
+    expect(services.cogx.language).toBe("en");
+    expect(pluginEvents).toHaveLength(2);
+    expect(pluginEvents[1]).toEqual({
+      event: "language-changed",
+      data: { language: "en" },
+    });
+    // 非法语言值被忽略，保持上次有效语言
+    fake.emitPush(pushFrame("language-changed", { language: "system" }));
+    expect(services.cogx.language).toBe("en");
+    pluginEvents.splice(1);
 
     const payload = new Uint8Array([1, 2, 3]).buffer;
     fake.emitPush(pushFrame("sample", null, "local.beta", true), payload);

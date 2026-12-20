@@ -30,8 +30,9 @@ pub(super) fn ensure_dock_window(
     let url = dock_window_url(port, workspace_id)
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid dock window url: {error}"))?;
+    let dock_title = super::current_ui_labels(app).dock_window_title;
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title("CogX 程序坞")
+        .title(dock_title)
         .inner_size(96.0, 600.0)
         .min_inner_size(72.0, 240.0)
         .browser_accelerator_keys(false)

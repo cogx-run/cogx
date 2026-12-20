@@ -86,6 +86,9 @@ impl HostScope {
 
     /// 判断一条宿主广播是否应投递给本作用域的连接。
     pub fn allows_event(&self, event: &str, data: &Value) -> bool {
+        if event == "language-changed" {
+            return true;
+        }
         match self {
             Self::Control => true,
             Self::Workspace(workspace_id) => {
@@ -160,6 +163,8 @@ fn check_workspace_method(
             | "trash.purge"
             | "trash.empty"
             | "dialog.pick_directory"
+            | "language.get"
+            | "ui.set_labels"
             | "internal.open_devtools"
     );
     if !allowed {
@@ -172,6 +177,8 @@ fn check_workspace_method(
         "workspace.list"
             | "plugin.prepare_staging"
             | "dialog.pick_directory"
+            | "language.get"
+            | "ui.set_labels"
             | "internal.open_devtools"
     );
     if needs_workspace_id {
@@ -197,7 +204,7 @@ fn check_dialog_notify(subject_id: &str, method: &str, params: &Value) -> anyhow
                 ))
             }
         }
-        "internal.open_devtools" => Ok(()),
+        "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
         _ => Err(permission_denied(format!(
             "method is not allowed for notify dialog: {method}"
         ))),
@@ -216,7 +223,7 @@ fn check_dialog_confirm(subject_id: &str, method: &str, params: &Value) -> anyho
                 ))
             }
         }
-        "internal.open_devtools" => Ok(()),
+        "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
         _ => Err(permission_denied(format!(
             "method is not allowed for confirm dialog: {method}"
         ))),
@@ -235,7 +242,7 @@ fn check_dialog_fault(subject_id: &str, method: &str, params: &Value) -> anyhow:
                 ))
             }
         }
-        "internal.open_devtools" => Ok(()),
+        "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
         _ => Err(permission_denied(format!(
             "method is not allowed for fault dialog: {method}"
         ))),

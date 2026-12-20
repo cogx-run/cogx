@@ -1,7 +1,5 @@
 //! 通知卡窗与确认浮窗：框架创建、位置堆叠、销毁时吊销令牌与回传清理。
 
-use cogx_core::contract::PluginFault;
-use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::DIALOG_DOMAIN;
@@ -73,8 +71,9 @@ pub(super) fn ensure_notification_window(
         ],
     )?;
     let (x, y) = next_notification_position(app);
+    let notify_title = super::current_ui_labels(app).notify_window_title;
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title("CogX 通知")
+        .title(notify_title)
         .inner_size(340.0, 96.0)
         .resizable(false)
         .decorations(false)
@@ -182,8 +181,9 @@ pub(super) fn ensure_confirm_window(
             ("source", source_label),
         ],
     )?;
+    let confirm_title = super::current_ui_labels(app).confirm_window_title;
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title("CogX 确认")
+        .title(confirm_title)
         .inner_size(440.0, 240.0)
         .resizable(false)
         .always_on_top(true)
@@ -216,35 +216,14 @@ pub(super) fn ensure_confirm_window(
     Ok(())
 }
 
-// 生成故障弹窗的标题与说明文案：按故障类型给出原因，并附上宿主记录的原始信息。
-pub(super) fn fault_dialog_content(fault: &PluginFault) -> (&'static str, String) {
-    let detail = fault.message.trim();
-    match fault.kind {
-        PluginFaultKind::ReadyTimeout => (
-            "插件启动超时",
-            format!(
-                "插件 {} 在启动阶段未完成 API 握手，可能页面加载失败或脚本卡住。\n详情：{detail}",
-                fault.plugin_id.as_str()
-            ),
-        ),
-        PluginFaultKind::PageStateTimeout => (
-            "插件页面无响应",
-            format!(
-                "插件 {} 长时间未同步页面状态，可能已卡住或被系统挂起。\n详情：{detail}",
-                fault.plugin_id.as_str()
-            ),
-        ),
-    }
-}
-
-// 创建故障弹窗：居中置顶，归属控制中心 dialog 子域；窗口销毁时吊销令牌并清理挂起记录。
+// 创建故障弹窗：文案由前端按 language 字典生成，这里只传故障类型、插件标识与原始诊断信息。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ensure_fault_window(
     app: &AppHandle,
     port: u16,
     fault_id: &str,
     kind_text: &str,
-    title: &str,
+    plugin_id: &str,
     message: &str,
     source_label: &str,
 ) -> anyhow::Result<()> {
@@ -271,13 +250,14 @@ pub(super) fn ensure_fault_window(
             ("window_label", label.as_str()),
             ("fault_id", fault_id),
             ("kind", kind_text),
-            ("title", title),
+            ("plugin_id", plugin_id),
             ("message", message),
             ("source", source_label),
         ],
     )?;
+    let fault_title = super::current_ui_labels(app).fault_window_title;
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title("CogX 插件故障")
+        .title(fault_title)
         .inner_size(480.0, 280.0)
         .resizable(false)
         .always_on_top(true)
@@ -318,39 +298,36 @@ pub(super) fn ensure_fault_window(
 #[cfg(test)]
 mod tests {
     use super::build_page_url;
-    use super::fault_dialog_content;
-    use cogx_core::contract::PluginFault;
-    use cogx_core::contract::PluginFaultKind;
-    use cogx_core::contract::PluginId;
-    use cogx_core::contract::WorkspaceId;
     use cogx_core::identity::DIALOG_DOMAIN;
 
-    // 覆盖：故障弹窗按故障类型给出中文标题与原因说明，并带上原始详情。
+    // 覆盖：故障弹窗 URL 只携带故障类型、插件标识与原始诊断信息，不携带 Rust 生成的文案。
     #[test]
-    fn builds_fault_dialog_content() -> anyhow::Result<()> {
-        let workspace_id = WorkspaceId::parse("w-00")?;
-        let plugin_id = PluginId::parse("local.pet")?;
-        let ready = PluginFault {
-            kind: PluginFaultKind::ReadyTimeout,
-            workspace_id: workspace_id.clone(),
-            plugin_id: plugin_id.clone(),
-            domain: "pet.local.w-00.localhost".to_string(),
-            message: "ready handshake timed out".to_string(),
-        };
-        let (title, message) = fault_dialog_content(&ready);
-        assert_eq!(title, "插件启动超时");
-        assert!(message.contains("local.pet"));
-        assert!(message.contains("ready handshake timed out"));
-        let silent = PluginFault {
-            kind: PluginFaultKind::PageStateTimeout,
-            workspace_id,
-            plugin_id,
-            domain: "pet.local.w-00.localhost".to_string(),
-            message: "plugin page state sync timed out".to_string(),
-        };
-        let (title, message) = fault_dialog_content(&silent);
-        assert_eq!(title, "插件页面无响应");
-        assert!(message.contains("plugin page state sync timed out"));
+    fn builds_fault_dialog_url_with_raw_fault_fields() -> anyhow::Result<()> {
+        let url = build_page_url(
+            DIALOG_DOMAIN,
+            51234,
+            "/dialog.html",
+            &[
+                ("type", "fault"),
+                ("fault_id", "n-3"),
+                ("kind", "ready_timeout"),
+                ("plugin_id", "local.pet"),
+                ("message", "ready handshake timed out"),
+                ("source", "Demo · local.pet"),
+            ],
+        )?;
+        let pairs: Vec<(String, String)> = url
+            .query_pairs()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        assert!(pairs.contains(&("type".to_string(), "fault".to_string())));
+        assert!(pairs.contains(&("kind".to_string(), "ready_timeout".to_string())));
+        assert!(pairs.contains(&("plugin_id".to_string(), "local.pet".to_string())));
+        assert!(pairs.contains(&(
+            "message".to_string(),
+            "ready handshake timed out".to_string()
+        )));
+        assert!(!pairs.iter().any(|(key, _)| key == "title"));
         Ok(())
     }
 

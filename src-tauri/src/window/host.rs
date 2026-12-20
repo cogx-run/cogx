@@ -43,11 +43,12 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         let _ = window.set_focus();
         return Ok(());
     }
+    let control_title = super::current_ui_labels(app).control_window_title;
     let window = match build_host_window(
         app,
         CONTROL_WINDOW_LABEL,
         &control_url(port),
-        "CogX 控制中心",
+        &control_title,
         1000.0,
         700.0,
         None,

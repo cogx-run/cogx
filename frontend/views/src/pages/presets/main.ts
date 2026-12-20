@@ -6,6 +6,8 @@ import type { PresetView } from "@shared/types/PresetView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
+import { initializeHostLanguage } from "@src/api/language";
+import { t } from "@src/i18n";
 import { installDevtoolsButton } from "@src/ui/devtools";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { renderPresetViewport } from "@src/ui/preset-view";
@@ -20,14 +22,15 @@ function mountPresetsPage(): void {
   const workspaceId = params.get("workspace") ?? "";
   const presetId = params.get("preset") ?? "";
   if (workspaceId.length === 0 || presetId.length === 0) {
-    root.textContent = "缺少工作区或预设参数，无法打开分屏预设窗。";
+    root.textContent = t("presetsPage.missingParams");
     return;
   }
   const client = createHostClient();
   if (client === null) {
-    root.textContent = "分屏预设初始化失败：缺少宿主引导数据。";
+    root.textContent = t("presetsPage.bootMissingBootstrap");
     return;
   }
+  initializeHostLanguage(client);
   const { api, transport } = client;
   installDevtoolsButton(api, `preset-${workspaceId}-${presetId}`);
   const viewport = createElement("div", "h-full w-full");
@@ -69,7 +72,7 @@ function mountPresetsPage(): void {
         createElement(
           "div",
           "flex h-full w-full items-center justify-center text-xs text-slate-500",
-          "分屏预设不存在或已关闭。",
+          t("presetsPage.empty"),
         ),
       );
       return;
@@ -111,6 +114,11 @@ function mountPresetsPage(): void {
   }
 
   api.onPush((event: string, _data: JsonValue) => {
+    if (event === "language-changed") {
+      setNotice(null);
+      render();
+      return;
+    }
     if (event === "plugins-changed" || event === "presets-changed") {
       void refresh();
     }
@@ -126,7 +134,7 @@ try {
 } catch (error) {
   const root = document.getElementById("app");
   if (root !== null) {
-    root.textContent = `CogX 分屏预设启动失败：${errorMessage(error)}`;
+    root.textContent = t("presetsPage.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] presets boot failed", error);
 }

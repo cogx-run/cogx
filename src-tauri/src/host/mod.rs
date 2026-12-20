@@ -17,6 +17,7 @@ mod cache;
 mod data;
 mod dock;
 mod fault;
+mod language;
 mod logs;
 mod notify;
 mod params;
@@ -77,6 +78,9 @@ pub(crate) async fn dispatch_host(
         "cache.clean" => cache::handle_cache_clean(state, params).await,
         "settings.get" => settings::handle_settings_get(state),
         "settings.set" => settings::handle_settings_set(state, params),
+        "language.get" => language::handle_language_get(state),
+        "language.set" => language::handle_language_set(state, params),
+        "ui.set_labels" => language::handle_ui_set_labels(state, params),
         "source.mount_list" => source::handle_source_mount_list(state),
         "source.mount_register" => source::handle_source_mount_register(state, params),
         "source.mount_rescan" => source::handle_source_mount_rescan(state, params),

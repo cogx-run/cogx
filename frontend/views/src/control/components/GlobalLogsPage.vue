@@ -2,12 +2,14 @@
 // 全局管理 → 全局日志：筛选、分页加载、导出与按日期清理。
 
 import { onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { LogEntryView } from "@shared/types/LogEntryView";
 import type { LogFilterParams } from "@src/api/host-types";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
 import { basename, formatBytes } from "@src/ui/format";
 
+const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
@@ -40,24 +42,24 @@ function levelClass(level: string): string {
 
 function logTypeText(value: string): string {
   if (value === "startup") {
-    return "启动";
+    return t("globalLogs.logTypeStartup");
   }
   if (value === "usage") {
-    return "占用";
+    return t("globalLogs.logTypeUsage");
   }
-  return "系统";
+  return t("globalLogs.logTypeSystem");
 }
 
-// 启动日志阶段名展示为中文；未知阶段保留原名。
+// 启动日志阶段名按字典展示；未知阶段保留原名。
 function phaseText(phase: string): string {
   if (phase === "token_ready") {
-    return "令牌就绪";
+    return t("phase.token_ready");
   }
   if (phase === "cogx_api_ready") {
-    return "API 就绪";
+    return t("phase.cogx_api_ready");
   }
   if (phase === "page_ready") {
-    return "页面就绪";
+    return t("phase.page_ready");
   }
   return phase;
 }
@@ -105,7 +107,11 @@ async function exportLogs(): Promise<void> {
   try {
     const result = await api.exportLogs(currentFilter());
     const displayPath = showFullPath.value ? result.path : basename(result.path);
-    exportInfo.value = `已导出 ${result.count} 条（${formatBytes(result.bytes)}）：${displayPath}`;
+    exportInfo.value = t("globalLogs.exported", {
+      count: result.count,
+      size: formatBytes(result.bytes),
+      path: displayPath,
+    });
     notice.value = null;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -114,10 +120,10 @@ async function exportLogs(): Promise<void> {
 
 async function cleanupLogs(): Promise<void> {
   if (fromDate.value.length === 0 && toDate.value.length === 0) {
-    notice.value = "请至少选择起始日期或结束日期";
+    notice.value = t("globalLogs.pickDates");
     return;
   }
-  if (!window.confirm("确定清理所选日期范围内的日志吗？此操作不可恢复。")) {
+  if (!window.confirm(t("globalLogs.confirmCleanup"))) {
     return;
   }
   try {
@@ -132,7 +138,10 @@ async function cleanupLogs(): Promise<void> {
       params.to_date = toDate.value;
     }
     const result = await api.cleanupLogs(params);
-    cleanupInfo.value = `已删除 ${result.deleted_files} 个日志文件，释放 ${formatBytes(result.freed_bytes)}`;
+    cleanupInfo.value = t("globalLogs.cleaned", {
+      files: result.deleted_files,
+      size: formatBytes(result.freed_bytes),
+    });
     await loadLogs(true);
   } catch (error) {
     notice.value = errorMessage(error);
@@ -153,12 +162,12 @@ async function disablePlugin(
   if (targetWorkspaceId === null || targetPluginId === null) {
     return;
   }
-  if (!window.confirm(`确定禁用插件 ${targetPluginId} 吗？将关闭其运行中的实例。`)) {
+  if (!window.confirm(t("globalLogs.confirmDisable", { plugin: targetPluginId }))) {
     return;
   }
   try {
     await api.setPluginEnabled(targetWorkspaceId, targetPluginId, false);
-    notice.value = `已禁用插件 ${targetPluginId}`;
+    notice.value = t("globalLogs.disabledNotice", { plugin: targetPluginId });
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -188,19 +197,17 @@ onMounted(() => {
 
 <template>
   <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">全局日志</h2>
-    <p class="text-xs text-slate-500">
-      按类型、级别、工作区、插件筛选；导出当前筛选结果；按日期范围清理。
-    </p>
+    <h2 class="text-sm font-semibold text-slate-900">{{ t("globalLogs.title") }}</h2>
+    <p class="text-xs text-slate-500">{{ t("globalLogs.desc") }}</p>
     <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
     <p v-if="exportInfo !== null" class="text-xs text-emerald-600">{{ exportInfo }}</p>
     <p v-if="cleanupInfo !== null" class="text-xs text-emerald-600">{{ cleanupInfo }}</p>
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <select v-model="logType" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
-        <option value="">全部类型</option>
-        <option value="system">系统与审计</option>
-        <option value="startup">启动耗时</option>
-        <option value="usage">占用快照</option>
+        <option value="">{{ t("globalLogs.allTypes") }}</option>
+        <option value="system">{{ t("globalLogs.typeSystem") }}</option>
+        <option value="startup">{{ t("globalLogs.typeStartup") }}</option>
+        <option value="usage">{{ t("globalLogs.typeUsage") }}</option>
       </select>
       <label class="flex items-center gap-1 text-slate-700">
         <input
@@ -230,15 +237,15 @@ onMounted(() => {
         v-model="workspaceId"
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
       >
-        <option value="">全部工作区</option>
+        <option value="">{{ t("globalLogs.allWorkspaces") }}</option>
         <option v-for="item in workspaces" :key="item.workspace_id" :value="item.workspace_id">
-          {{ item.name }}（{{ item.workspace_id }}）
+          {{ t("switcher.workspaceItem", { name: item.name, id: item.workspace_id }) }}
         </option>
       </select>
       <input
         v-model="pluginId"
         class="w-44 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-        placeholder="插件标识（如 local.alpha）"
+        :placeholder="t('globalLogs.pluginPlaceholder')"
       />
     </div>
     <div class="flex flex-wrap items-center gap-2">
@@ -247,25 +254,25 @@ onMounted(() => {
         class="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500"
         @click="loadLogs(true)"
       >
-        查询
+        {{ t("globalLogs.query") }}
       </button>
       <button
         type="button"
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
         @click="exportLogs"
       >
-        导出当前筛选结果
+        {{ t("globalLogs.export") }}
       </button>
       <label class="flex items-center gap-1 text-xs text-slate-600">
         <input v-model="showFullPath" type="checkbox" />
-        显示导出文件完整路径
+        {{ t("globalLogs.showFullPath") }}
       </label>
       <input
         v-model="fromDate"
         type="date"
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
       />
-      <span class="text-xs text-slate-500">至</span>
+      <span class="text-xs text-slate-500">{{ t("globalLogs.to") }}</span>
       <input
         v-model="toDate"
         type="date"
@@ -276,12 +283,12 @@ onMounted(() => {
         class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
         @click="cleanupLogs"
       >
-        清理日期范围内日志
+        {{ t("globalLogs.cleanup") }}
       </button>
     </div>
     <div ref="listEl" class="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1">
       <p v-if="entries.length === 0" class="py-4 text-center text-xs text-slate-400">
-        {{ loading ? "正在加载…" : "没有匹配的日志记录" }}
+        {{ loading ? t("globalLogs.loading") : t("globalLogs.empty") }}
       </p>
       <div
         v-for="(entry, index) in entries"
@@ -312,7 +319,7 @@ onMounted(() => {
             class="ml-auto rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50"
             @click="openPermissionWorkspace(entry.workspace_id)"
           >
-            前往授权管理
+            {{ t("globalLogs.gotoPermissions") }}
           </button>
           <button
             v-if="entry.event === 'plugin.rate_limit' && entry.workspace_id && entry.plugin_id"
@@ -320,12 +327,12 @@ onMounted(() => {
             class="ml-auto rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-600 hover:bg-rose-50"
             @click="disablePlugin(entry.workspace_id, entry.plugin_id)"
           >
-            禁用该插件
+            {{ t("globalLogs.disablePlugin") }}
           </button>
         </div>
         <p v-if="entry.message" class="break-all text-[11px] text-slate-600">{{ entry.message }}</p>
         <details class="text-[11px] text-slate-500">
-          <summary class="cursor-pointer select-none">详情</summary>
+          <summary class="cursor-pointer select-none">{{ t("globalLogs.details") }}</summary>
           <pre class="mt-1 overflow-x-auto rounded bg-slate-100 p-2 text-[10px] text-slate-700">{{
             JSON.stringify(entry.raw, null, 2)
           }}</pre>
@@ -334,7 +341,12 @@ onMounted(() => {
     </div>
     <div class="flex items-center justify-between gap-2">
       <span class="text-[11px] text-slate-500">
-        已显示 {{ entries.length }} 条{{ hasMore ? "（还有更多）" : "" }}
+        {{
+          t("globalLogs.shown", {
+            count: entries.length,
+            more: hasMore ? t("globalLogs.moreSuffix") : "",
+          })
+        }}
       </span>
       <button
         v-if="hasMore"
@@ -343,7 +355,7 @@ onMounted(() => {
         :disabled="loading"
         @click="loadLogs(false)"
       >
-        加载更多
+        {{ t("globalLogs.loadMore") }}
       </button>
     </div>
   </section>

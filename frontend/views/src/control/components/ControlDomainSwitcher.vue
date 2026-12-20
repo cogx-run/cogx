@@ -2,8 +2,10 @@
 // 全域切换器：下拉选择全局管理、CogX 工坊、已添加工作区或添加新工作区。
 
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
 
+const { t } = useI18n();
 const store = useControlStore();
 const { domain, selectedWorkspaceId, workspaces } = store;
 const open = ref(false);
@@ -11,17 +13,20 @@ const root = ref<HTMLElement | null>(null);
 
 const currentLabel = computed(() => {
   if (domain.value === "global") {
-    return "全局管理";
+    return t("switcher.global");
   }
   if (domain.value === "workshop") {
-    return "CogX 工坊";
+    return t("switcher.workshop");
   }
   for (const workspace of workspaces.value) {
     if (workspace.workspace_id === selectedWorkspaceId.value) {
-      return `${workspace.name}（${workspace.workspace_id}）`;
+      return t("switcher.workspaceItem", {
+        name: workspace.name,
+        id: workspace.workspace_id,
+      });
     }
   }
-  return "工作区";
+  return t("switcher.workspaceFallback");
 });
 
 function chooseGlobal(): void {
@@ -79,7 +84,7 @@ onBeforeUnmount(() => {
         :class="domain === 'global' ? 'bg-sky-50 text-sky-700' : 'text-slate-700'"
         @click="chooseGlobal"
       >
-        全局管理
+        {{ t("switcher.global") }}
       </button>
       <button
         type="button"
@@ -87,12 +92,12 @@ onBeforeUnmount(() => {
         :class="domain === 'workshop' ? 'bg-sky-50 text-sky-700' : 'text-slate-700'"
         @click="chooseWorkshop"
       >
-        CogX 工坊
+        {{ t("switcher.workshop") }}
       </button>
       <div class="my-1 border-t border-slate-200"></div>
-      <p class="px-2 text-[10px] text-slate-400">工作区</p>
+      <p class="px-2 text-[10px] text-slate-400">{{ t("switcher.workspacesTitle") }}</p>
       <p v-if="workspaces.length === 0" class="px-2 py-1 text-[11px] text-slate-400">
-        还没有已添加的工作区
+        {{ t("switcher.noWorkspaces") }}
       </p>
       <button
         v-for="workspace in workspaces"
@@ -115,7 +120,7 @@ onBeforeUnmount(() => {
         class="rounded px-2 py-1.5 text-left text-xs font-medium text-sky-700 hover:bg-sky-50"
         @click="chooseAddWorkspace"
       >
-        ＋ 添加新的工作区
+        {{ t("switcher.addWorkspace") }}
       </button>
     </div>
   </div>

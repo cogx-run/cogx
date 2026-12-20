@@ -2,6 +2,8 @@
 
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
+import { initializeHostLanguage } from "@src/api/language";
+import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 import { installDevtoolsButton } from "@src/ui/devtools";
 
@@ -10,20 +12,21 @@ export function mountConfirmDialog(root: HTMLElement): void {
   const params = new URLSearchParams(window.location.search);
   const requestId = params.get("request_id") ?? "";
   if (requestId.length === 0) {
-    root.textContent = "确认参数缺失";
+    root.textContent = t("confirm.missingParams");
     return;
   }
   const client = createHostClient();
   if (client === null) {
-    root.textContent = "确认窗初始化失败：缺少宿主引导数据。";
+    root.textContent = t("confirm.bootMissingBootstrap");
     return;
   }
   const hostClient = client;
+  initializeHostLanguage(hostClient, false);
   installDevtoolsButton(hostClient.api, params.get("window_label") ?? "dialog");
   const title = params.get("title") ?? "";
   const message = params.get("message") ?? "";
-  const confirmText = params.get("confirm_text") || "确定";
-  const cancelText = params.get("cancel_text") || "取消";
+  const confirmParam = params.get("confirm_text");
+  const cancelParam = params.get("cancel_text");
   const sourceText =
     params.get("source") ??
     [params.get("workspace_id") ?? "", params.get("plugin_id") ?? ""]
@@ -44,12 +47,12 @@ export function mountConfirmDialog(root: HTMLElement): void {
   const cancelButton = createElement(
     "button",
     "rounded border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-slate-400",
-    cancelText,
+    cancelParam !== null && cancelParam.length > 0 ? cancelParam : t("confirm.defaultCancel"),
   );
   const confirmButton = createElement(
     "button",
     "rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500",
-    confirmText,
+    confirmParam !== null && confirmParam.length > 0 ? confirmParam : t("confirm.defaultConfirm"),
   );
   cancelButton.type = "button";
   confirmButton.type = "button";
@@ -59,13 +62,26 @@ export function mountConfirmDialog(root: HTMLElement): void {
   const sourceLabel = createElement(
     "p",
     "max-w-full truncate text-[10px] text-slate-500",
-    `来自 ${sourceText}`,
+    t("confirm.from", { source: sourceText }),
   );
   footer.appendChild(sourceLabel);
   root.appendChild(footer);
 
   const errorBox = createElement("p", "hidden text-[11px] text-rose-600");
   root.appendChild(errorBox);
+
+  hostClient.api.onPush((event) => {
+    if (event !== "language-changed") {
+      return;
+    }
+    if (confirmParam === null || confirmParam.length === 0) {
+      confirmButton.textContent = t("confirm.defaultConfirm");
+    }
+    if (cancelParam === null || cancelParam.length === 0) {
+      cancelButton.textContent = t("confirm.defaultCancel");
+    }
+    sourceLabel.textContent = t("confirm.from", { source: sourceText });
+  });
 
   let resolved = false;
   async function respond(confirmed: boolean): Promise<void> {

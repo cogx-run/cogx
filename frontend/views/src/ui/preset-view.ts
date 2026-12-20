@@ -3,6 +3,7 @@
 
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
+import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 
 /// 预设视口渲染参数。
@@ -71,14 +72,17 @@ function updatePanelCell(
 ): void {
   const { preset } = options;
   if (pluginId === null) {
-    renderPlaceholder(cell, "空槽位", null, null);
+    renderPlaceholder(cell, t("presetView.emptySlot"), null, null);
     return;
   }
   const plugin = pluginById.get(pluginId);
   const invalidReason = describeInvalid(plugin);
   if (invalidReason !== null) {
-    renderPlaceholder(cell, `无法启动（${invalidReason}）`, "查看原因", () =>
-      options.onOpenPlugin(pluginId),
+    renderPlaceholder(
+      cell,
+      t("presetView.cannotStart", { reason: invalidReason }),
+      t("presetView.viewReason"),
+      () => options.onOpenPlugin(pluginId),
     );
     return;
   }
@@ -110,12 +114,12 @@ function updatePanelCell(
     return;
   }
   if (plugin.running) {
-    renderPlaceholder(cell, "该插件已在其它位置运行", "在此处重新打开", () =>
+    renderPlaceholder(cell, t("presetView.runningElsewhere"), t("presetView.reopenHere"), () =>
       options.onReopenSlot(pluginId),
     );
     return;
   }
-  renderPlaceholder(cell, "等待启动…", null, null);
+  renderPlaceholder(cell, t("presetView.waiting"), null, null);
 }
 
 // 渲染单元格占位页；如果已经是同一占位状态不重建 DOM。
@@ -163,7 +167,9 @@ function updateSoloBar(
   }
   soloBar.className =
     "flex shrink-0 flex-wrap items-center gap-2 border-t border-slate-700 bg-slate-900 px-3 py-1.5";
-  soloBar.appendChild(createElement("span", "text-[11px] font-medium text-slate-300", "Solo 槽位"));
+  soloBar.appendChild(
+    createElement("span", "text-[11px] font-medium text-slate-300", t("presetView.soloSlots")),
+  );
   for (const pluginId of preset.solo_slots) {
     const plugin = pluginById.get(pluginId);
     const item = createElement(
@@ -173,11 +179,11 @@ function updateSoloBar(
     item.appendChild(createElement("span", "text-slate-100", plugin?.title ?? pluginId));
     const invalidReason = describeInvalid(plugin);
     if (invalidReason !== null) {
-      item.appendChild(createElement("span", "text-amber-400", "无法启动"));
+      item.appendChild(createElement("span", "text-amber-400", t("presetView.cannotStartShort")));
       const button = createElement(
         "button",
         "rounded border border-slate-500 px-1.5 py-0.5 text-[10px] text-slate-100 hover:border-sky-400",
-        "查看原因",
+        t("presetView.viewReason"),
       );
       button.type = "button";
       button.addEventListener("click", () => options.onOpenPlugin(pluginId));
@@ -188,34 +194,36 @@ function updateSoloBar(
       plugin.running_preset_id === preset.preset_id &&
       plugin.running_mode === "solo"
     ) {
-      item.appendChild(createElement("span", "text-emerald-400", "已在独立窗口运行"));
+      item.appendChild(createElement("span", "text-emerald-400", t("presetView.runningInWindow")));
     } else if (plugin !== undefined && plugin.running) {
-      item.appendChild(createElement("span", "text-amber-300", "已在其它位置运行"));
+      item.appendChild(
+        createElement("span", "text-amber-300", t("presetView.runningElsewhereShort")),
+      );
       const button = createElement(
         "button",
         "rounded border border-slate-500 px-1.5 py-0.5 text-[10px] text-slate-100 hover:border-sky-400",
-        "在此处重新打开",
+        t("presetView.reopenHere"),
       );
       button.type = "button";
       button.addEventListener("click", () => options.onReopenSlot(pluginId));
       item.appendChild(button);
     } else {
-      item.appendChild(createElement("span", "text-slate-400", "等待启动…"));
+      item.appendChild(createElement("span", "text-slate-400", t("presetView.waiting")));
     }
     soloBar.appendChild(item);
   }
 }
 
-// 返回插件无法启动的原因；可启动时返回 null。
+// 返回插件无法启动的当前语言原因；可启动时返回 null。
 function describeInvalid(plugin: PluginView | undefined): string | null {
   if (plugin === undefined || !plugin.installed) {
-    return "未安装";
+    return t("presetView.reasonNotInstalled");
   }
   if (!plugin.favorited) {
-    return "未收藏";
+    return t("presetView.reasonNotFavorited");
   }
   if (!plugin.enabled) {
-    return "已禁用";
+    return t("presetView.reasonDisabled");
   }
   return null;
 }

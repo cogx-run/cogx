@@ -94,6 +94,40 @@ impl ServerState {
         }
     }
 
+    /// 向全部运行中的插件页面连接广播一条宿主保留事件。
+    pub(crate) fn broadcast_plugin_event(&self, event: &str, data: Value) {
+        let event_name = match EventName::parse(event) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        let frame = PushFrame {
+            event: event_name,
+            sender: None,
+            data,
+            binary: false,
+        };
+        let bytes = match frame.encode_frame(&[]) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        let connections: Vec<PageConnectionId> = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let mut list: Vec<PageConnectionId> = Vec::new();
+            for entry in tokens.plugin_instances() {
+                for connection in entry.page_connections {
+                    list.push(connection);
+                }
+            }
+            list
+        };
+        for connection in connections {
+            self.send_frame(connection, bytes.clone());
+        }
+    }
+
     /// 通知宿主前端当前工作区的插件状态有变化。
     pub(crate) fn notify_plugins_changed(&self, workspace_id: &cogx_core::contract::WorkspaceId) {
         self.broadcast_host_event(

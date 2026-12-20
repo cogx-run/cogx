@@ -2,6 +2,7 @@
 import type { PluginBootstrapInstance } from "./PluginBootstrapInstance";
 import type { PluginMeta } from "./PluginMeta";
 import type { PluginTransportKind } from "./PluginTransportKind";
+import type { UiLanguage } from "./UiLanguage";
 
 /**
  * 插件页引导数据：宿主注入到插件 HTML 或 Weblet 初始化脚本，供 `window.cogx` 初始化。
@@ -31,4 +32,8 @@ export type PluginBootstrap = {
    * 扫描合并后的插件元数据。
    */
   meta: PluginMeta;
+  /**
+   * 当前界面语言；尚未设置时为空，由插件页按浏览器语言兜底。
+   */
+  language: UiLanguage | null;
 };

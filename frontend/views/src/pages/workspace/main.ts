@@ -10,6 +10,8 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
+import { initializeHostLanguage } from "@src/api/language";
+import { t } from "@src/i18n";
 import { DockKeepalive } from "@src/pages/workspace/keepalive";
 import { installDevtoolsButton } from "@src/ui/devtools";
 import { renderDock } from "@src/ui/dock";
@@ -53,7 +55,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   const closeButton = createElement(
     "button",
     "hidden rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-rose-400 hover:text-rose-600",
-    "关闭插件",
+    t("workspacePage.closePlugin"),
   );
   header.appendChild(headerTitle);
   header.appendChild(closeButton);
@@ -80,17 +82,26 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     "absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white p-6 text-center",
   );
   emptyHome.dataset["emptyHome"] = "true";
-  emptyHome.appendChild(
-    createElement("h2", "text-base font-semibold text-slate-800", "还没有打开的插件"),
+  const emptyTitle = createElement(
+    "h2",
+    "text-base font-semibold text-slate-800",
+    t("workspacePage.emptyTitle"),
   );
-  emptyHome.appendChild(
-    createElement(
-      "p",
-      "max-w-md text-xs text-slate-500",
-      "在左侧程序坞点击插件或分屏预设图标即可打开；收藏、启停与预设配置在 CogX 控制中心管理。",
-    ),
+  const emptyDesc = createElement(
+    "p",
+    "max-w-md text-xs text-slate-500",
+    t("workspacePage.emptyDesc"),
   );
+  emptyHome.appendChild(emptyTitle);
+  emptyHome.appendChild(emptyDesc);
   viewport.appendChild(emptyHome);
+
+  // 语言切换后刷新静态文案并重绘标题、程序坞与预设占位。
+  function applyTranslations(): void {
+    closeButton.textContent = t("workspacePage.closePlugin");
+    emptyTitle.textContent = t("workspacePage.emptyTitle");
+    emptyDesc.textContent = t("workspacePage.emptyDesc");
+  }
 
   function setNotice(message: string | null): void {
     notice = message;
@@ -212,7 +223,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     }
     if (activeView?.kind === "preset") {
       const preset = presetById(activeView.presetId);
-      headerTitle.textContent = preset?.name ?? "分屏预设";
+      headerTitle.textContent = preset?.name ?? t("workspacePage.presetFallback");
       closeButton.className = "hidden";
       return;
     }
@@ -435,6 +446,12 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   });
 
   api.onPush((event: string, data: JsonValue) => {
+    if (event === "language-changed") {
+      setNotice(null);
+      applyTranslations();
+      renderActiveView();
+      return;
+    }
     if (event === "plugins-changed" || event === "presets-changed" || event === "dock-changed") {
       let changedWorkspace: string | null = null;
       if (typeof data === "object" && data !== null && !Array.isArray(data)) {
@@ -478,14 +495,15 @@ function boot(): void {
   const params = new URLSearchParams(window.location.search);
   const workspaceId = params.get("workspace") ?? "";
   if (workspaceId.length === 0) {
-    root.textContent = "缺少工作区参数，无法打开主窗。";
+    root.textContent = t("workspacePage.missingWorkspace");
     return;
   }
   const client = createHostClient();
   if (client === null) {
-    root.textContent = "CogX 工作区初始化失败：缺少宿主引导数据。";
+    root.textContent = t("workspacePage.bootMissingBootstrap");
     return;
   }
+  initializeHostLanguage(client);
   installDevtoolsButton(client.api, `workspace-${workspaceId}`);
   mountWorkspacePage(client, root, workspaceId);
 }
@@ -495,7 +513,7 @@ try {
 } catch (error) {
   const root = document.getElementById("app");
   if (root !== null) {
-    root.textContent = `CogX 工作区启动失败：${errorMessage(error)}`;
+    root.textContent = t("workspacePage.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] workspace boot failed", error);
 }

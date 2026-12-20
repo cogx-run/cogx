@@ -1,6 +1,8 @@
 // 通知卡窗：展示插件标题/正文与宿主追加的来源标注，点击推送 notify-click，数秒后自动消失。
 
 import { createHostClient } from "@src/api/client";
+import { initializeHostLanguage } from "@src/api/language";
+import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 import { installDevtoolsButton } from "@src/ui/devtools";
 
@@ -12,14 +14,15 @@ export function mountNotifyCard(root: HTMLElement): void {
   const params = new URLSearchParams(window.location.search);
   const notificationId = params.get("id") ?? "";
   if (notificationId.length === 0) {
-    root.textContent = "通知参数缺失";
+    root.textContent = t("notify.missingParams");
     return;
   }
   const client = createHostClient();
   if (client === null) {
-    root.textContent = "通知初始化失败：缺少宿主引导数据。";
+    root.textContent = t("notify.bootMissingBootstrap");
     return;
   }
+  initializeHostLanguage(client, false);
   installDevtoolsButton(client.api, params.get("window_label") ?? "dialog");
   const title = params.get("title") ?? "";
   const body = params.get("body") ?? "";
@@ -35,7 +38,18 @@ export function mountNotifyCard(root: HTMLElement): void {
   top.appendChild(createElement("p", "truncate text-sm font-semibold text-slate-900", title));
   top.appendChild(createElement("p", "line-clamp-2 text-xs text-slate-600", body));
   root.appendChild(top);
-  root.appendChild(createElement("p", "truncate text-[10px] text-slate-500", `来自 ${sourceText}`));
+  const sourceLine = createElement(
+    "p",
+    "truncate text-[10px] text-slate-500",
+    t("notify.from", { source: sourceText }),
+  );
+  root.appendChild(sourceLine);
+
+  client.api.onPush((event) => {
+    if (event === "language-changed") {
+      sourceLine.textContent = t("notify.from", { source: sourceText });
+    }
+  });
 
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | null = null;

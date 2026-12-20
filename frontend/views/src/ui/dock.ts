@@ -4,6 +4,7 @@ import type { DockConfig } from "@shared/types/DockConfig";
 import type { DockItem } from "@shared/types/DockItem";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
+import { t } from "@src/i18n";
 import { buildDockEntries, buildDockItemsAfterReorder } from "@src/ui/dock-model";
 import { createElement } from "@src/ui/dom";
 import { hashTextIconColor, textIconInitial } from "@src/ui/icon";
@@ -101,7 +102,11 @@ export function renderDock(container: HTMLElement, options: DockRenderOptions): 
   }
   if (entries.length === 0) {
     container.appendChild(
-      createElement("p", "px-2 text-center text-[10px] leading-snug text-slate-400", "暂无入口"),
+      createElement(
+        "p",
+        "px-2 text-center text-[10px] leading-snug text-slate-400",
+        t("dockUi.empty"),
+      ),
     );
   }
 }

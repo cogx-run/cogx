@@ -2,6 +2,7 @@
 
 import "../../style/globals.css";
 import { errorMessage } from "@src/api/error";
+import { t } from "@src/i18n";
 import { mountConfirmDialog } from "@src/pages/dialog/confirm";
 import { mountFaultDialog } from "@src/pages/dialog/fault";
 import { mountNotifyCard } from "@src/pages/dialog/notify";
@@ -25,7 +26,7 @@ function boot(): void {
     mountFaultDialog(root);
     return;
   }
-  root.textContent = `不支持的对话框类型：${dialogType}`;
+  root.textContent = t("dialog.unsupported", { type: dialogType });
 }
 
 try {
@@ -33,7 +34,7 @@ try {
 } catch (error) {
   const root = document.getElementById("app");
   if (root !== null) {
-    root.textContent = `CogX 对话框启动失败：${errorMessage(error)}`;
+    root.textContent = t("dialog.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] dialog boot failed", error);
 }

@@ -2,6 +2,7 @@
 // 工作区 → 分屏预设：预设列表、新建/编辑、删除与打开。
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
@@ -10,6 +11,7 @@ import type { PresetView } from "@shared/types/PresetView";
 import { errorMessage } from "@src/api/error";
 import { useControlStore } from "@src/control/context";
 
+const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId, selectedWorkspace, domain, activeMenu } = store;
@@ -46,11 +48,11 @@ const soloCandidates = computed(() => {
   return result;
 });
 
-const layoutOptions: Array<{ value: PresetLayout; label: string }> = [
-  { value: "two", label: "2 槽 · 左右各半" },
-  { value: "three", label: "3 槽 · 左侧整列 + 右侧上下" },
-  { value: "four", label: "4 槽 · 2×2 均分" },
-];
+const layoutOptions = computed<Array<{ value: PresetLayout; label: string }>>(() => [
+  { value: "two", label: t("workspacePresets.layoutTwo") },
+  { value: "three", label: t("workspacePresets.layoutThree") },
+  { value: "four", label: t("workspacePresets.layoutFour") },
+]);
 
 function slotCountOf(layout: PresetLayout): number {
   if (layout === "two") {
@@ -63,7 +65,7 @@ function slotCountOf(layout: PresetLayout): number {
 }
 
 function layoutLabel(layout: PresetLayout): string {
-  for (const option of layoutOptions) {
+  for (const option of layoutOptions.value) {
     if (option.value === layout) {
       return option.label;
     }
@@ -84,14 +86,19 @@ function slotSummary(preset: PresetView): string {
   const parts: string[] = [];
   preset.panel_slots.forEach((pluginId, index) => {
     if (pluginId !== null) {
-      parts.push(`槽${index + 1}: ${pluginTitle(pluginId)}`);
+      parts.push(
+        t("workspacePresets.slotLabel", {
+          index: index + 1,
+          title: pluginTitle(pluginId),
+        }),
+      );
     }
   });
   for (const pluginId of preset.solo_slots) {
     parts.push(`Solo: ${pluginTitle(pluginId)}`);
   }
   if (parts.length === 0) {
-    return "尚未分配插件";
+    return t("workspacePresets.emptySlots");
   }
   return parts.join(" / ");
 }
@@ -225,7 +232,7 @@ function save(): void {
   void run(async () => {
     await api.savePreset(workspaceId, input);
     formOpen.value = false;
-  }, "分屏预设已保存");
+  }, t("workspacePresets.savedNotice"));
 }
 
 function removePreset(preset: PresetView): void {
@@ -233,7 +240,10 @@ function removePreset(preset: PresetView): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.deletePreset(workspaceId, preset.preset_id), `已删除预设 ${preset.name}`);
+  void run(
+    () => api.deletePreset(workspaceId, preset.preset_id),
+    t("workspacePresets.deletedNotice", { name: preset.name }),
+  );
 }
 
 function openPreset(preset: PresetView): void {
@@ -241,12 +251,15 @@ function openPreset(preset: PresetView): void {
   if (workspaceId === null) {
     return;
   }
-  void run(async () => {
-    const updated = await api.openPreset(workspaceId, preset.preset_id);
-    if (updated.running_place === "embedded") {
-      await api.openWorkspace(workspaceId);
-    }
-  }, `已打开预设 ${preset.name}`);
+  void run(
+    async () => {
+      const updated = await api.openPreset(workspaceId, preset.preset_id);
+      if (updated.running_place === "embedded") {
+        await api.openWorkspace(workspaceId);
+      }
+    },
+    t("workspacePresets.openedNotice", { name: preset.name }),
+  );
 }
 
 const listener = (event: string): void => {
@@ -275,9 +288,13 @@ onBeforeUnmount(() => {
   <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h2 class="text-sm font-semibold text-slate-900">分屏预设</h2>
+        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspacePresets.title") }}</h2>
         <p class="text-xs text-slate-500">
-          {{ selectedWorkspace?.name ?? "未选择工作区" }} · 固定均分布局，同一预设内插件不可重复
+          {{
+            t("workspacePresets.desc", {
+              name: selectedWorkspace?.name ?? t("common.notSelectedWorkspace"),
+            })
+          }}
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -286,14 +303,14 @@ onBeforeUnmount(() => {
           class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
           @click="refresh"
         >
-          刷新
+          {{ t("workspacePresets.refresh") }}
         </button>
         <button
           type="button"
           class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
           @click="openCreate"
         >
-          新建预设
+          {{ t("workspacePresets.newPreset") }}
         </button>
       </div>
     </div>
@@ -304,29 +321,33 @@ onBeforeUnmount(() => {
       class="flex flex-col gap-3 rounded border border-sky-200 bg-sky-50/50 p-3 text-xs text-slate-700"
     >
       <p class="text-xs font-medium text-slate-900">
-        {{ editingId === null ? "新建分屏预设" : `编辑预设 ${editingId}` }}
+        {{
+          editingId === null
+            ? t("workspacePresets.formNew")
+            : t("workspacePresets.formEdit", { id: editingId })
+        }}
       </p>
       <div class="flex flex-wrap items-center gap-3">
         <label class="flex items-center gap-1.5">
-          <span>名称</span>
+          <span>{{ t("workspacePresets.name") }}</span>
           <input
             v-model="formName"
             class="w-48 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
-            placeholder="如：办公分屏"
+            :placeholder="t('workspacePresets.namePlaceholder')"
           />
         </label>
         <label class="flex items-center gap-1.5">
-          <span>打开模式</span>
+          <span>{{ t("workspacePresets.mode") }}</span>
           <select
             v-model="formMode"
             class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
           >
-            <option value="dock">dock（嵌主窗）</option>
-            <option value="solo">solo（独立窗口）</option>
+            <option value="dock">{{ t("workspacePresets.modeDockOption") }}</option>
+            <option value="solo">{{ t("workspacePresets.modeSoloOption") }}</option>
           </select>
         </label>
         <label class="flex items-center gap-1.5">
-          <span>布局</span>
+          <span>{{ t("workspacePresets.layout") }}</span>
           <select
             v-model="formLayout"
             class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
@@ -339,43 +360,47 @@ onBeforeUnmount(() => {
         </label>
       </div>
       <div class="flex flex-col gap-1.5">
-        <span class="font-medium text-slate-800">普通槽位（通用插件；Weblet 只能进 Solo 槽）</span>
+        <span class="font-medium text-slate-800">{{ t("workspacePresets.panelSlotsTitle") }}</span>
         <div
           v-for="(slot, index) in formPanelSlots"
           :key="`panel-${index}`"
           class="flex items-center gap-2"
         >
-          <span class="w-14 shrink-0 text-[11px] text-slate-500">槽 {{ index + 1 }}</span>
+          <span class="w-14 shrink-0 text-[11px] text-slate-500">
+            {{ t("workspacePresets.slotIndex", { index: index + 1 }) }}
+          </span>
           <select
             class="w-64 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
             :value="slot ?? ''"
             @change="onPanelChange(index, $event)"
           >
-            <option value="">空槽位</option>
+            <option value="">{{ t("workspacePresets.emptySlot") }}</option>
             <option
               v-for="plugin in panelCandidates"
               :key="plugin.plugin_id"
               :value="plugin.plugin_id"
               :disabled="usedElsewhere(plugin.plugin_id, index, null)"
             >
-              {{ plugin.title }}（{{ plugin.plugin_id }}）
+              {{
+                t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
+              }}
             </option>
           </select>
         </div>
       </div>
       <div class="flex flex-col gap-1.5">
         <div class="flex items-center gap-2">
-          <span class="font-medium text-slate-800">Solo 槽位（数量不限，可放 Weblet）</span>
+          <span class="font-medium text-slate-800">{{ t("workspacePresets.soloSlotsTitle") }}</span>
           <button
             type="button"
             class="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-sky-500"
             @click="addSoloSlot"
           >
-            添加 Solo 槽
+            {{ t("workspacePresets.addSolo") }}
           </button>
         </div>
         <p v-if="formSoloSlots.length === 0" class="text-[11px] text-slate-500">
-          暂未配置 Solo 槽位
+          {{ t("workspacePresets.noSolo") }}
         </p>
         <div
           v-for="(solo, index) in formSoloSlots"
@@ -388,14 +413,16 @@ onBeforeUnmount(() => {
             :value="solo"
             @change="onSoloChange(index, $event)"
           >
-            <option value="">请选择插件</option>
+            <option value="">{{ t("workspacePresets.selectPlugin") }}</option>
             <option
               v-for="plugin in soloCandidates"
               :key="plugin.plugin_id"
               :value="plugin.plugin_id"
               :disabled="usedElsewhere(plugin.plugin_id, null, index)"
             >
-              {{ plugin.title }}（{{ plugin.plugin_id }}）
+              {{
+                t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
+              }}
             </option>
           </select>
           <button
@@ -403,7 +430,7 @@ onBeforeUnmount(() => {
             class="rounded border border-rose-300 bg-white px-2 py-0.5 text-[11px] text-rose-600 hover:bg-rose-50"
             @click="removeSoloSlot(index)"
           >
-            移除
+            {{ t("workspacePresets.remove") }}
           </button>
         </div>
       </div>
@@ -413,21 +440,21 @@ onBeforeUnmount(() => {
           class="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500"
           @click="save"
         >
-          保存预设
+          {{ t("workspacePresets.savePreset") }}
         </button>
         <button
           type="button"
           class="rounded border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-slate-400"
           @click="cancelForm"
         >
-          取消
+          {{ t("workspacePresets.cancel") }}
         </button>
       </div>
     </div>
 
-    <p v-if="loading" class="text-xs text-slate-400">正在加载…</p>
+    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspacePresets.loading") }}</p>
     <p v-else-if="presets.length === 0" class="text-xs text-slate-400">
-      还没有分屏预设，点击「新建预设」开始配置。
+      {{ t("workspacePresets.empty") }}
     </p>
     <div class="flex flex-col gap-2">
       <div
@@ -439,8 +466,13 @@ onBeforeUnmount(() => {
           <div class="min-w-0">
             <p class="truncate text-xs font-medium text-slate-900">{{ preset.name }}</p>
             <p class="truncate text-[11px] text-slate-500">
-              {{ preset.preset_id }} · {{ preset.mode === "dock" ? "嵌主窗" : "独立窗口" }} ·
-              {{ layoutLabel(preset.layout) }}
+              {{ preset.preset_id }} ·
+              {{
+                preset.mode === "dock"
+                  ? t("workspacePresets.modeEmbedded")
+                  : t("workspacePresets.modeWindow")
+              }}
+              · {{ layoutLabel(preset.layout) }}
             </p>
           </div>
           <div class="flex shrink-0 items-center gap-1">
@@ -453,9 +485,9 @@ onBeforeUnmount(() => {
               {{
                 preset.running
                   ? preset.running_place === "window"
-                    ? "独立窗口中"
-                    : "主窗中"
-                  : "未打开"
+                    ? t("workspacePresets.runningWindow")
+                    : t("workspacePresets.runningMain")
+                  : t("workspacePresets.notOpen")
               }}
             </span>
             <button
@@ -463,21 +495,21 @@ onBeforeUnmount(() => {
               class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
               @click="openEdit(preset)"
             >
-              编辑
+              {{ t("workspacePresets.edit") }}
             </button>
             <button
               type="button"
               class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
               @click="openPreset(preset)"
             >
-              打开
+              {{ t("workspacePresets.open") }}
             </button>
             <button
               type="button"
               class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
               @click="removePreset(preset)"
             >
-              删除
+              {{ t("workspacePresets.delete") }}
             </button>
           </div>
         </div>

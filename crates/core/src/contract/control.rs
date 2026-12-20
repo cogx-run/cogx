@@ -19,6 +19,28 @@ pub enum StartupMode {
     OpenControlCenter,
 }
 
+/// 界面语言：只保存具体语言代码，不存在 system 选项。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum UiLanguage {
+    /// 简体中文。
+    #[default]
+    ZhCn,
+    /// English。
+    En,
+}
+
+impl UiLanguage {
+    /// 语言代码的稳定文本，与序列化结果保持一致。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::ZhCn => "zh-cn",
+            Self::En => "en",
+        }
+    }
+}
+
 /// 全局设置（`~/.cogx_global/settings.json`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
@@ -28,6 +50,8 @@ pub struct GlobalSettings {
     pub startup_mode: StartupMode,
     /// 随系统启动时按顺序批量拉起勾选了“随 CogX 启动”的工作区。
     pub batch_startup_enabled: bool,
+    /// 界面语言；为空表示尚未确定，由控制中心首次启动按系统语言写入。
+    pub language: Option<UiLanguage>,
 }
 
 impl Default for GlobalSettings {
@@ -35,7 +59,97 @@ impl Default for GlobalSettings {
         Self {
             startup_mode: StartupMode::RestoreLastWorkspace,
             batch_startup_enabled: true,
+            language: None,
         }
+    }
+}
+
+/// 前端下发的原生界面文案：托盘菜单与 Rust 创建的窗口标题。
+///
+/// Rust 侧不维护译文；字段统一 snake_case，空字段由调用处回退兜底文案。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct UiLabels {
+    /// 控制中心窗口标题。
+    pub control_window_title: String,
+    /// 通知卡窗标题。
+    pub notify_window_title: String,
+    /// 确认浮窗标题。
+    pub confirm_window_title: String,
+    /// 故障弹窗标题。
+    pub fault_window_title: String,
+    /// 独立程序坞窗口标题。
+    pub dock_window_title: String,
+    /// 托盘：显示控制中心。
+    pub tray_show_control: String,
+    /// 托盘：工作区子菜单标题。
+    pub tray_workspace_menu: String,
+    /// 托盘：无工作区占位。
+    pub tray_workspace_empty: String,
+    /// 托盘：工作区已打开后缀模板，`{name}` 替换为工作区名。
+    pub tray_workspace_open: String,
+    /// 托盘：挂件子菜单标题。
+    pub tray_solo_menu: String,
+    /// 托盘：显示全部挂件。
+    pub tray_show_all: String,
+    /// 托盘：隐藏全部挂件。
+    pub tray_hide_all: String,
+    /// 托盘：关闭全部鼠标穿透。
+    pub tray_clear_click_through: String,
+    /// 托盘：无运行中挂件占位。
+    pub tray_solo_empty: String,
+    /// 托盘：隐藏指定挂件模板，`{title}` 替换为挂件标题。
+    pub tray_solo_hide: String,
+    /// 托盘：显示指定挂件模板，`{title}` 替换为挂件标题。
+    pub tray_solo_show: String,
+    /// 托盘：置顶指定挂件模板，`{title}` 替换为挂件标题。
+    pub tray_solo_top: String,
+    /// 托盘：取消置顶指定挂件模板，`{title}` 替换为挂件标题。
+    pub tray_solo_untop: String,
+    /// 托盘：开启指定挂件穿透模板，`{title}` 替换为挂件标题。
+    pub tray_solo_click_enable: String,
+    /// 托盘：关闭指定挂件穿透模板，`{title}` 替换为挂件标题。
+    pub tray_solo_click_disable: String,
+    /// 托盘：关闭指定挂件模板，`{title}` 替换为挂件标题。
+    pub tray_solo_close: String,
+    /// 托盘：退出 CogX。
+    pub tray_quit: String,
+}
+
+impl Default for UiLabels {
+    fn default() -> Self {
+        Self {
+            control_window_title: "CogX".to_string(),
+            notify_window_title: "CogX".to_string(),
+            confirm_window_title: "CogX".to_string(),
+            fault_window_title: "CogX".to_string(),
+            dock_window_title: "CogX".to_string(),
+            tray_show_control: "Show Control Center".to_string(),
+            tray_workspace_menu: "Workspaces".to_string(),
+            tray_workspace_empty: "No workspaces".to_string(),
+            tray_workspace_open: "{name} (open)".to_string(),
+            tray_solo_menu: "Widgets".to_string(),
+            tray_show_all: "Show All Widgets".to_string(),
+            tray_hide_all: "Hide All Widgets".to_string(),
+            tray_clear_click_through: "Disable All Click-Through".to_string(),
+            tray_solo_empty: "No running widgets".to_string(),
+            tray_solo_hide: "Hide: {title}".to_string(),
+            tray_solo_show: "Show: {title}".to_string(),
+            tray_solo_top: "Always on Top: {title}".to_string(),
+            tray_solo_untop: "Cancel Always on Top: {title}".to_string(),
+            tray_solo_click_enable: "Enable Click-Through: {title}".to_string(),
+            tray_solo_click_disable: "Disable Click-Through: {title}".to_string(),
+            tray_solo_close: "Close Widget: {title}".to_string(),
+            tray_quit: "Quit CogX".to_string(),
+        }
+    }
+}
+
+impl UiLabels {
+    /// 用给定值替换模板中的占位符（如 `{title}`、`{name}`）。
+    pub fn format_template(template: &str, placeholder: &str, value: &str) -> String {
+        template.replace(placeholder, value)
     }
 }
 
@@ -250,6 +364,8 @@ mod tests {
     use super::GlobalSettings;
     use super::RunningPluginView;
     use super::StartupMode;
+    use super::UiLabels;
+    use super::UiLanguage;
     use crate::contract::identifiers::PluginId;
     use crate::contract::identifiers::PluginMode;
     use crate::contract::instance::InstanceState;
@@ -267,7 +383,8 @@ mod tests {
             value,
             serde_json::json!({
                 "startup_mode": "restore_last_workspace",
-                "batch_startup_enabled": true
+                "batch_startup_enabled": true,
+                "language": null
             })
         );
         let parsed: GlobalSettings = serde_json::from_value(value)?;
@@ -282,6 +399,33 @@ mod tests {
         assert_eq!(parsed, GlobalSettings::default());
         let mode = serde_json::to_string(&StartupMode::OpenControlCenter)?;
         assert_eq!(mode, "\"open_control_center\"");
+        Ok(())
+    }
+
+    // 覆盖：界面语言使用 kebab-case 语言代码，只接受具体语言值。
+    #[test]
+    fn ui_language_serializes_concrete_codes() -> anyhow::Result<()> {
+        assert_eq!(serde_json::to_string(&UiLanguage::ZhCn)?, "\"zh-cn\"");
+        assert_eq!(serde_json::to_string(&UiLanguage::En)?, "\"en\"");
+        assert_eq!(UiLanguage::ZhCn.as_str(), "zh-cn");
+        let parsed: UiLanguage = serde_json::from_str("\"en\"")?;
+        assert_eq!(parsed, UiLanguage::En);
+        assert!(serde_json::from_str::<UiLanguage>("\"system\"").is_err());
+        Ok(())
+    }
+
+    // 覆盖：原生界面文案默认完整，部分字段反序列化时其余字段保持默认。
+    #[test]
+    fn ui_labels_defaults_and_partial_parse() -> anyhow::Result<()> {
+        let labels = UiLabels::default();
+        assert!(!labels.tray_show_control.is_empty());
+        assert_eq!(
+            UiLabels::format_template("{title} - closed", "{title}", "Pet"),
+            "Pet - closed"
+        );
+        let parsed: UiLabels = serde_json::from_str(r#"{"tray_quit":"退出"}"#)?;
+        assert_eq!(parsed.tray_quit, "退出");
+        assert_eq!(parsed.tray_show_control, labels.tray_show_control);
         Ok(())
     }
 

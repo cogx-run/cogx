@@ -63,6 +63,7 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         next_connection_id: AtomicU64::new(0),
         timers: None,
         settings: GlobalSettingsStore::load(settings_path),
+        ui_labels: Mutex::new(cogx_core::contract::UiLabels::default()),
         cache_root,
         startup_show_control: AtomicBool::new(true),
         data_cache: RwLock::new(HashMap::new()),
@@ -629,6 +630,87 @@ fn stores_and_clears_plugin_memory() -> anyhow::Result<()> {
     state.clear_plugin_memory(&domain);
     assert_eq!(state.plugin_memory_bytes(&domain), None);
     assert!(state.plugin_memory_snapshot().is_empty());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：设置界面语言落盘并分别向宿主连接与插件页面连接广播 language-changed。
+#[test]
+fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-language")?;
+    let log_root = root.join("logs");
+    let state = create_state(log_root.clone())?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("alpha")?;
+    let registered = state.register_local_instance(
+        &workspace_id,
+        &plugin_name,
+        PluginMode::Dock,
+        "workspace-w-00".to_string(),
+    )?;
+    let plugin_connection = state.next_connection_id();
+    let (plugin_sender, mut plugin_receiver) = tokio::sync::mpsc::unbounded_channel();
+    {
+        let mut connections = match state.connections.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        connections.insert(
+            plugin_connection,
+            ConnectionHandle {
+                sender: plugin_sender,
+            },
+        );
+    }
+    {
+        let mut tokens = match state.tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        assert!(tokens.add_connection(&registered.domain, plugin_connection));
+    }
+    let host_identity = TokenIdentity::control("control".to_string());
+    let host_connection = state.next_connection_id();
+    let (host_sender, mut host_receiver) = tokio::sync::mpsc::unbounded_channel();
+    {
+        let mut connections = match state.connections.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        connections.insert(
+            host_connection,
+            ConnectionHandle {
+                sender: host_sender,
+            },
+        );
+    }
+    state.register_host_connection(host_connection, &host_identity);
+
+    assert_eq!(state.current_language(), None);
+    state.set_language(cogx_core::contract::UiLanguage::En)?;
+    assert_eq!(
+        state.current_language(),
+        Some(cogx_core::contract::UiLanguage::En)
+    );
+    let reloaded = GlobalSettingsStore::load(log_root.join("settings.json"));
+    assert_eq!(
+        reloaded.get().language,
+        Some(cogx_core::contract::UiLanguage::En)
+    );
+
+    let host_frame = host_receiver
+        .try_recv()
+        .map_err(|error| anyhow::anyhow!("host frame missing: {error}"))?;
+    let plugin_frame = plugin_receiver
+        .try_recv()
+        .map_err(|error| anyhow::anyhow!("plugin frame missing: {error}"))?;
+    for frame in [host_frame, plugin_frame] {
+        let layout = cogx_core::contract::parse_frame_layout(&frame)?;
+        let header: serde_json::Value =
+            serde_json::from_slice(&frame[layout.header_start..layout.header_end])?;
+        assert_eq!(header["event"], "language-changed");
+        assert_eq!(header["data"]["language"], "en");
+    }
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

@@ -48,6 +48,8 @@ watch(
 
 onBeforeUnmount(() => {
   disposePush?.();
+  panel?.dispose();
+  panel = null;
   if (container.value !== null) {
     container.value.textContent = "";
   }

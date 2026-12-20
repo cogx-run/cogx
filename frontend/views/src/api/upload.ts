@@ -3,6 +3,7 @@
 
 import { createHostError } from "@src/api/error";
 import type { HostApiError } from "@src/api/error";
+import { t } from "@src/i18n";
 
 export type ImportUploadKind = "zip" | "html";
 
@@ -105,22 +106,22 @@ export function normalizeFolderEntries(entries: RawFolderEntry[]): FolderUploadP
   return { folderName, files };
 }
 
-// 把导入失败结果转成面向用户的中文提示。
+// 把导入失败结果转成面向用户的当前语言提示。
 export function describeImportFailure(code: string | null, message: string | null): string {
   const text = message ?? "";
   if (text.includes("no index.html")) {
-    return "插件导入失败，没有检测到 index.html";
+    return t("upload.failureNoIndex");
   }
   if (text.includes("__cogxapi")) {
-    return "插件导入失败，目录包含保留项 __cogxapi";
+    return t("upload.failureReserved");
   }
   if (text.length > 0) {
-    return `插件导入失败：${text}`;
+    return t("upload.failureWithMessage", { message: text });
   }
   if (code !== null && code.length > 0) {
-    return `插件导入失败（${code}）`;
+    return t("upload.failureWithCode", { code });
   }
-  return "插件导入失败";
+  return t("upload.failureDefault");
 }
 
 // 解析服务端 JSON 响应；非 JSON 返回 null。
@@ -142,17 +143,19 @@ function errorFromXhr(xhr: XMLHttpRequest): HostApiError {
   if (parsed !== null) {
     const code = typeof parsed["code"] === "string" ? parsed["code"] : "INTERNAL";
     const message =
-      typeof parsed["message"] === "string" ? parsed["message"] : `上传失败：${xhr.status}`;
+      typeof parsed["message"] === "string"
+        ? parsed["message"]
+        : t("upload.uploadFailedStatus", { status: xhr.status });
     return createHostError(code, message);
   }
-  return createHostError("INTERNAL", `上传失败：${xhr.status}`);
+  return createHostError("INTERNAL", t("upload.uploadFailedStatus", { status: xhr.status }));
 }
 
 // 用 XHR 发送一次上传请求：File 原样流式发送，不上传进度回调由 upload.onprogress 驱动。
 function sendUploadRequest<T>(method: string, url: string, options: UploadHttpOptions): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     if (options.signal !== undefined && options.signal.aborted) {
-      reject(createHostError("DISCONNECTED", "上传已取消"));
+      reject(createHostError("DISCONNECTED", t("upload.uploadCancelled")));
       return;
     }
     const xhr = new XMLHttpRequest();
@@ -175,16 +178,16 @@ function sendUploadRequest<T>(method: string, url: string, options: UploadHttpOp
       }
       const parsed = parseJsonObject(xhr.responseText);
       if (parsed === null) {
-        reject(createHostError("INTERNAL", "上传响应无法解析"));
+        reject(createHostError("INTERNAL", t("upload.uploadBadResponse")));
         return;
       }
       resolve(parsed as T);
     });
     xhr.addEventListener("error", () => {
-      reject(createHostError("DISCONNECTED", "上传请求失败"));
+      reject(createHostError("DISCONNECTED", t("upload.uploadRequestFailed")));
     });
     xhr.addEventListener("abort", () => {
-      reject(createHostError("DISCONNECTED", "上传已取消"));
+      reject(createHostError("DISCONNECTED", t("upload.uploadCancelled")));
     });
     if (options.signal !== undefined) {
       options.signal.addEventListener(
@@ -218,7 +221,7 @@ export async function uploadSingleFile(
     },
   );
   if (typeof result.staging_id !== "string") {
-    throw createHostError("INTERNAL", "上传响应缺少 staging_id");
+    throw createHostError("INTERNAL", t("upload.uploadMissingStaging"));
   }
   return result.staging_id;
 }
@@ -235,7 +238,7 @@ export async function uploadDirectory(
     { token: options.token, signal: options.signal, body: null },
   );
   if (typeof begun.staging_id !== "string") {
-    throw createHostError("INTERNAL", "开始上传会话失败：缺少 staging_id");
+    throw createHostError("INTERNAL", t("upload.uploadBeginFailed"));
   }
   const stagingId = begun.staging_id;
   let totalBytes = 0;

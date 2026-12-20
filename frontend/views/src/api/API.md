@@ -8,7 +8,9 @@
 
 ## 入口与传输
 
-- 宿主页面通过 `createHostClient()` 读取页面注入的 `#cogx-bootstrap`，得到 `bootstrap`、`transport`、`api`；业务代码只调用 `client.api.*`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
+- 宿主页面通过 `createHostClient()` 读取页面注入的 `#cogx-bootstrap`，得到 `bootstrap`（含 `token`、`ws_url` 与 `language`：Rust 存储的当前界面语言，尚未设置时为 `null`）、`transport`、`api`；业务代码只调用 `client.api.*`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
+- 语言约定：只支持具体语言代码 `zh-cn` / `en`，不保存 `system`。`navigator.language` 兜底与 `language.set` 只在控制中心窗口执行（控制中心启动时 `language.get` 为空则用 `navigator.language` 归一化后写入）；其他宿主窗口只读取引导语言并通过 `language-changed` 推送跟随，同时调用 `ui.set_labels` 下发托盘与窗口标题文案。
+- 前端字典位于 `frontend/views/src/i18n/locales/{zh-cn,en}.json`：控制中心经 `vue-i18n` 消费，原生 TS 窗口与工具经 `@src/i18n` 的 `t()` 读取同一份字典；错误码文案由 `@src/api/error.ts` 按 `code` 查字典，未知 `code` 回退后端 `message`。
 - `host-types.ts` 只声明 `HostApi` 方法表、参数与 wire 结果形状；`host.ts` 只负责参数整形与结果解包。
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__cogxapi/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`。文本帧直接忽略并记警告。
 - 请求头：`{ id, token, method, params }`。
@@ -19,10 +21,11 @@
 
 ## 窗口作用域
 
-- 控制中心令牌：可调用全部宿主方法，接收全部推送。
-- 工作区窗口令牌（`workspace.html`、`dock.html` 与 `presets.html` 的独立窗口能力令牌）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、`plugin.*`、`preset.*`、`dock.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`internal.open_devtools`；只接收本工作区事件（含 `presets-changed`、`dock-changed`、`preset-focus`）与 `import-progress`。
-- 通知/确认浮窗令牌：只能调用自身的 `notify.click` / `notify.dismiss` 或 `confirm.respond`。
-- 故障弹窗令牌：只能调用自身的 `fault.resolve`（`restart` / `terminate` / `dismiss`）与 `internal.open_devtools`。
+- 控制中心令牌：可调用全部宿主方法（含 `settings.*`、`language.set`），接收全部推送。
+- 工作区窗口令牌（`workspace.html`、`dock.html` 与 `presets.html` 的独立窗口能力令牌）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、`plugin.*`、`preset.*`、`dock.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`language.get`、`ui.set_labels`、`internal.open_devtools`；只接收本工作区事件（含 `presets-changed`、`dock-changed`、`preset-focus`）与 `import-progress`、`language-changed`。
+- 通知/确认浮窗令牌：只能调用自身的 `notify.click` / `notify.dismiss` 或 `confirm.respond`，以及 `language.get`、`ui.set_labels`；接收 `language-changed`。
+- 故障弹窗令牌：只能调用自身的 `fault.resolve`（`restart` / `terminate` / `dismiss`）、`language.get`、`ui.set_labels` 与 `internal.open_devtools`；接收 `language-changed`。
+- `language.set` 仅控制中心令牌可调用，其他窗口令牌一律 `PERMISSION_DENIED`（不需要额外的 ensure API）。
 
 ## 方法与返回
 
@@ -65,8 +68,11 @@
 - `log.cleanup({ log_type?, before_date?, from_date?, to_date? })` → `LogCleanupResult`
 - `cache.list` → `{ report }`
 - `cache.clean({ staging_ids, clear_all? })` → `{ removed_sessions, freed_bytes }`
-- `settings.get` → `{ settings }`
+- `settings.get` → `{ settings }`；`GlobalSettings` 含 `startup_mode`、`batch_startup_enabled` 与 `language`（`zh-cn` / `en` / `null`）
 - `settings.set({ startup_mode?, batch_startup_enabled? })` → `{ settings }`
+- `language.get` → `{ language }`；返回 Rust 存储的当前界面语言（`zh-cn` / `en` / `null`），尚未设置时为 `null`
+- `language.set({ language })` → `{ language }`；仅控制中心可调用；只接受 `zh-cn` 或 `en`，写盘后向全部宿主窗口广播 `language-changed` 并向运行中插件推送同名保留事件
+- `ui.set_labels(UiLabels)` → `{ ok }`；保存前端下发的原生文案（托盘菜单与窗口标题模板），立即重建托盘并刷新 Rust 创建的窗口标题；字段与 `frontend/shared/types/UiLabels.ts` 一致，`{name}` / `{title}` 为占位符
 - `source.mount_list` → `{ sources }`
 - `source.mount_register({ path })` / `source.mount_rescan({ source_id })` → `{ source }`
 - `source.mount_remove({ source_id })` → `{ removed }`
@@ -90,6 +96,7 @@
 - `settings-open`：控制中心收到后切到 `{ workspace_id, plugin_id, panel }` 对应工作区的「插件管理」并高亮目标插件卡片；控制中心尚未连接时宿主会暂存一次，待连接后补发。
 - `permissions-changed`：某插件的授权变化。
 - `import-progress`：导入进度变化。
+- `language-changed`：界面语言切换，负载 `{ language: "zh-cn" | "en" }`；控制中心、工作区窗口与 dialog 浮窗都会收到，插件侧也会收到同名保留事件。
 
 ## 源码上传 HTTP 端点
 
