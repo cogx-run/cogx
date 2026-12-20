@@ -94,6 +94,8 @@ pub struct InjectFile {
 pub struct InjectPackage {
     /// 注入项标识，例如 `navbar` 或 `weblet-content`。
     pub id: String,
+    /// 是否挂载到 open Shadow DOM：入口 `<body data-cogx-shadow="open">` 开启。
+    pub shadow: bool,
     /// 按 `order` 排好序的文件列表。
     pub files: Vec<InjectFile>,
 }
@@ -118,6 +120,7 @@ struct ScriptDraft {
 #[derive(Clone, Default)]
 struct ParseState {
     error: Option<String>,
+    shadow: bool,
     next_seq: usize,
     styles: Vec<StyleDraft>,
     scripts: Vec<ScriptDraft>,
@@ -249,6 +252,7 @@ pub fn load_inject_package(
     }
     Ok(InjectPackage {
         id: id.to_string(),
+        shadow: parsed.shadow,
         files,
     })
 }
@@ -260,6 +264,18 @@ fn rewrite_html(html: &[u8]) -> anyhow::Result<(Vec<u8>, ParseState)> {
     let style_selector: Selector = "style".parse()?;
     let script_selector: Selector = "script".parse()?;
     let img_selector: Selector = "img".parse()?;
+    let body_selector: Selector = "body".parse()?;
+
+    let body_state = Rc::clone(&state);
+    let body_handlers = ElementContentHandlers::default().element(move |element: &mut Element| {
+        let mut guard = body_state.borrow_mut();
+        if let Some(value) = element.get_attribute("data-cogx-shadow")
+            && value.trim().eq_ignore_ascii_case("open")
+        {
+            guard.shadow = true;
+        }
+        Ok(())
+    });
 
     let link_state = Rc::clone(&state);
     let link_handlers = ElementContentHandlers::default().element(move |element: &mut Element| {
@@ -432,7 +448,8 @@ fn rewrite_html(html: &[u8]) -> anyhow::Result<(Vec<u8>, ParseState)> {
         .append_element_content_handler((Cow::Owned(link_selector), link_handlers))
         .append_element_content_handler((Cow::Owned(style_selector), style_handlers))
         .append_element_content_handler((Cow::Owned(script_selector), script_handlers))
-        .append_element_content_handler((Cow::Owned(img_selector), img_handlers));
+        .append_element_content_handler((Cow::Owned(img_selector), img_handlers))
+        .append_element_content_handler((Cow::Owned(body_selector), body_handlers));
     let mut output: Vec<u8> = Vec::with_capacity(html.len());
     let mut rewriter = HtmlRewriter::new(settings, |chunk: &[u8]| {
         output.extend_from_slice(chunk);

@@ -216,7 +216,7 @@ fn encode_package_frames(package: &InjectPackage) -> anyhow::Result<Vec<Vec<u8>>
     let mut frames: Vec<Vec<u8>> = Vec::new();
     frames.push(encode_push_frame(
         &event,
-        json!({ "action": "begin", "id": package.id }),
+        json!({ "action": "begin", "id": package.id, "shadow": package.shadow }),
         false,
         &[],
     )?);
@@ -395,6 +395,7 @@ mod tests {
     fn encodes_begin_file_commit_and_unmount_frames() -> anyhow::Result<()> {
         let package = InjectPackage {
             id: "navbar".to_string(),
+            shadow: true,
             files: vec![
                 InjectFile {
                     path: "navbar.css".to_string(),
@@ -422,6 +423,7 @@ mod tests {
         assert_eq!(first_header["event"], "_cogx_inject");
         assert_eq!(first_header["data"]["action"], "begin");
         assert_eq!(first_header["data"]["id"], "navbar");
+        assert_eq!(first_header["data"]["shadow"], true);
 
         let file = parse_frame_layout(&frames[1])?;
         let file_header: serde_json::Value =

@@ -6,11 +6,11 @@
   const COPY_FEEDBACK_MS = 1500;
   const MAX_HISTORY_ENTRIES = 50;
 
-  const host = ctx.host;
-  if (!host) {
+  const searchRoot = ctx.root || ctx.host;
+  if (!searchRoot) {
     return;
   }
-  const root = host.querySelector("[data-cogx-navbar]");
+  const root = searchRoot.querySelector("[data-cogx-navbar]");
   if (!root) {
     return;
   }

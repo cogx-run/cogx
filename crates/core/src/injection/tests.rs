@@ -64,6 +64,7 @@ fn loads_package_with_styles_scripts_assets_and_template() -> anyhow::Result<()>
     let _ = fs::remove_dir_all(&root);
 
     assert_eq!(package.id, "navbar");
+    assert!(!package.shadow);
     let template = roles(&package, InjectRole::Template);
     assert_eq!(template.len(), 1);
     let template_text = text_of(template[0])?;
@@ -246,6 +247,35 @@ fn skips_meta_script_and_keeps_non_javascript_scripts() -> anyhow::Result<()> {
     assert_eq!(scripts.len(), 1);
     assert_eq!(scripts[0].script_mode, Some(ScriptMode::Page));
     assert_eq!(text_of(scripts[0])?, "window.__page = 1;");
+    Ok(())
+}
+
+// 覆盖：入口 body 的 data-cogx-shadow="open" 开启包级 Shadow DOM 声明，其他值不启用。
+#[test]
+fn parses_shadow_declaration_from_body_attribute() -> anyhow::Result<()> {
+    let root = create_temp_root("inject-shadow")?;
+    write_package(
+        &root,
+        &[(
+            "index.html",
+            r#"<html><body data-cogx-shadow="open"><div class="box"></div></body></html>"#,
+        )],
+    )?;
+    let package = load_inject_package("navbar", &root, ScriptMode::Host)?;
+    assert!(package.shadow);
+    let _ = fs::remove_dir_all(&root);
+
+    let closed_root = create_temp_root("inject-shadow-closed")?;
+    write_package(
+        &closed_root,
+        &[(
+            "index.html",
+            r#"<html><body data-cogx-shadow="closed"><div class="box"></div></body></html>"#,
+        )],
+    )?;
+    let package = load_inject_package("navbar", &closed_root, ScriptMode::Host)?;
+    assert!(!package.shadow);
+    let _ = fs::remove_dir_all(&closed_root);
     Ok(())
 }
 

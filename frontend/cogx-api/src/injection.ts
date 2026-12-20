@@ -39,6 +39,7 @@ interface IncomingFile {
 
 interface StagedPackage {
   files: IncomingFile[];
+  shadow: boolean;
 }
 
 interface PreparedScript {
@@ -48,6 +49,7 @@ interface PreparedScript {
 
 interface PreparedPackage {
   id: string;
+  shadow: boolean;
   assets: Record<string, string>;
   styleTexts: string[];
   templateText: string;
@@ -55,9 +57,12 @@ interface PreparedPackage {
   blobUrls: string[];
 }
 
+type StyleScope = Document | ShadowRoot;
+
 interface MountedStyle {
   sheet: CSSStyleSheet | null;
   element: HTMLStyleElement | null;
+  scope: StyleScope;
 }
 
 interface MountedPackage {
@@ -224,26 +229,30 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
     script.remove();
   }
 
-  // 优先构造样式表，不支持时退回 style 元素；卸载时按记录撤销。
-  function applyStyle(host: HTMLElement, css: string): MountedStyle {
+  // 优先构造样式表，不支持时退回 style 元素；卸载时按记录从对应作用域撤销。
+  function applyStyle(
+    scope: StyleScope,
+    elementParent: HTMLElement | ShadowRoot,
+    css: string,
+  ): MountedStyle {
     if (doc === null) {
       throw new Error("document is unavailable");
     }
-    if (typeof CSSStyleSheet === "function" && "adoptedStyleSheets" in doc) {
+    if (typeof CSSStyleSheet === "function" && "adoptedStyleSheets" in scope) {
       try {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(css);
-        const current = Array.isArray(doc.adoptedStyleSheets) ? doc.adoptedStyleSheets : [];
-        doc.adoptedStyleSheets = [...current, sheet];
-        return { sheet, element: null };
+        const current = Array.isArray(scope.adoptedStyleSheets) ? scope.adoptedStyleSheets : [];
+        scope.adoptedStyleSheets = [...current, sheet];
+        return { sheet, element: null, scope };
       } catch {
         // 构造样式表不可用时走 style 元素回退。
       }
     }
     const element = doc.createElement("style");
     element.textContent = css;
-    host.appendChild(element);
-    return { sheet: null, element };
+    elementParent.appendChild(element);
+    return { sheet: null, element, scope };
   }
 
   // 页面脚本：Weblet 走 WebView 原生求值，一般插件走内联 script。
@@ -267,6 +276,7 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
   // 宿主脚本：包装后传入上下文，等待返回值并收集清理回调。
   async function runHostScript(
     host: HTMLElement,
+    mountRoot: HTMLElement | ShadowRoot,
     id: string,
     assets: Record<string, string>,
     source: string,
@@ -281,6 +291,7 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
     const context = {
       id,
       host,
+      root: mountRoot,
       assets: Object.freeze({ ...assets }),
       onCleanup(callback: unknown): void {
         if (typeof callback === "function") {
@@ -344,7 +355,7 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
   }
 
   // 把文件列表准备成可挂载的包：建 Blob URL、改写占位、整理样式/模板/脚本。
-  function preparePackage(id: string, files: IncomingFile[]): PreparedPackage {
+  function preparePackage(id: string, shadow: boolean, files: IncomingFile[]): PreparedPackage {
     const assets: Record<string, string> = {};
     const blobUrls: string[] = [];
     try {
@@ -379,7 +390,7 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
           scripts.push({ source: decodeText(file.bytes), mode: file.scriptMode });
         }
       }
-      return { id, assets, styleTexts, templateText, scripts, blobUrls };
+      return { id, shadow, assets, styleTexts, templateText, scripts, blobUrls };
     } catch (error) {
       if (urlApi !== null) {
         for (const url of blobUrls) {
@@ -404,9 +415,11 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
       }
     }
     for (const style of active.styles) {
-      if (style.sheet !== null && doc !== null && Array.isArray(doc.adoptedStyleSheets)) {
+      if (style.sheet !== null && Array.isArray(style.scope.adoptedStyleSheets)) {
         try {
-          doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((item) => item !== style.sheet);
+          style.scope.adoptedStyleSheets = style.scope.adoptedStyleSheets.filter(
+            (item) => item !== style.sheet,
+          );
         } catch {
           // 浏览器拒绝改写 adoptedStyleSheets 时忽略，宿主节点仍会移除。
         }
@@ -435,7 +448,7 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
     }
   }
 
-  // 挂载准备好的包：先样式、再模板、最后按顺序执行脚本。
+  // 挂载准备好的包：先样式、再模板、最后按顺序执行脚本；声明 shadow 时挂到 open ShadowRoot。
   async function mountPackage(prepared: PreparedPackage): Promise<MountedPackage> {
     if (doc === null) {
       throw new Error("document is unavailable");
@@ -444,6 +457,12 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
     const host = doc.createElement("div");
     host.setAttribute(HOST_ATTRIBUTE, prepared.id);
     root.appendChild(host);
+    let shadowRoot: ShadowRoot | null = null;
+    let mountRoot: HTMLElement | ShadowRoot = host;
+    if (prepared.shadow) {
+      shadowRoot = host.attachShadow({ mode: "open" });
+      mountRoot = shadowRoot;
+    }
     const active: MountedPackage = {
       id: prepared.id,
       host,
@@ -452,17 +471,31 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
       blobUrls: prepared.blobUrls,
     };
     try {
+      // 普通注入的样式挂在文档级；Shadow 注入挂在宿主节点的 ShadowRoot 上。
+      const styleScope: StyleScope = shadowRoot ?? doc;
+      const styleParent: HTMLElement | ShadowRoot = shadowRoot ?? host;
       for (const css of prepared.styleTexts) {
-        active.styles.push(applyStyle(host, css));
+        active.styles.push(applyStyle(styleScope, styleParent, css));
       }
       if (prepared.templateText !== "") {
-        host.innerHTML = prepared.templateText;
+        if (shadowRoot !== null) {
+          shadowRoot.innerHTML = prepared.templateText;
+        } else {
+          host.innerHTML = prepared.templateText;
+        }
       }
       for (const script of prepared.scripts) {
         if (script.mode === "page") {
           await runPageScript(host, script.source);
         } else {
-          await runHostScript(host, prepared.id, prepared.assets, script.source, active.cleanups);
+          await runHostScript(
+            host,
+            mountRoot,
+            prepared.id,
+            prepared.assets,
+            script.source,
+            active.cleanups,
+          );
         }
       }
       return active;
@@ -482,7 +515,7 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
     staging.delete(id);
     let prepared: PreparedPackage;
     try {
-      prepared = preparePackage(id, staged.files);
+      prepared = preparePackage(id, staged.shadow, staged.files);
     } catch (error) {
       console.error(`[cogx] inject package "${id}" prepare failed`, error);
       return;
@@ -524,7 +557,7 @@ export function createInjectionManager(options: InjectionManagerOptions): Inject
       return;
     }
     if (action === "begin") {
-      staging.set(id, { files: [] });
+      staging.set(id, { files: [], shadow: data["shadow"] === true });
       return;
     }
     if (action === "unmount") {

@@ -5,13 +5,33 @@ import type { PushFrame } from "@shared/types/PushFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { buildHostScriptWrapper, createInjectionManager } from "@src/injection";
 
-class FakeElement {
+interface FakeParentNode {
+  children: FakeElement[];
+}
+
+class FakeShadowRoot implements FakeParentNode {
+  children: FakeElement[] = [];
+  adoptedStyleSheets: unknown[] = [];
+  innerHTML = "";
+
+  appendChild(child: FakeElement): FakeElement {
+    if (child.parent !== null) {
+      child.remove();
+    }
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+}
+
+class FakeElement implements FakeParentNode {
   tagName: string;
   attributes = new Map<string, string>();
   children: FakeElement[] = [];
-  parent: FakeElement | null = null;
+  parent: FakeParentNode | null = null;
   textContent = "";
   innerHTML = "";
+  shadowRoot: FakeShadowRoot | null = null;
   owner: FakeDocument;
 
   constructor(tagName: string, owner: FakeDocument) {
@@ -29,6 +49,17 @@ class FakeElement {
 
   hasAttribute(name: string): boolean {
     return this.attributes.has(name);
+  }
+
+  attachShadow(options: { mode: string }): FakeShadowRoot {
+    if (this.shadowRoot !== null) {
+      throw new Error("shadow root already attached");
+    }
+    if (options.mode !== "open" && options.mode !== "closed") {
+      throw new Error("invalid shadow mode");
+    }
+    this.shadowRoot = new FakeShadowRoot();
+    return this.shadowRoot;
   }
 
   appendChild(child: FakeElement): FakeElement {
@@ -185,8 +216,12 @@ function pushPackage(
   manager: { handlePush(frame: PushFrame, payload: ArrayBuffer | null): void },
   id: string,
   files: Array<{ data: Record<string, JsonValue>; payload: ArrayBuffer | null }>,
+  shadow = false,
 ): void {
-  const begin = injectPush({ action: "begin", id }, null);
+  const beginData: Record<string, JsonValue> = shadow
+    ? { action: "begin", id, shadow: true }
+    : { action: "begin", id };
+  const begin = injectPush(beginData, null);
   manager.handlePush(begin.frame, begin.payload);
   for (const file of files) {
     const push = injectPush(file.data, file.payload);
@@ -317,6 +352,112 @@ describe("createInjectionManager", () => {
     ]);
     expect(doc.rootHost("navbar")).toBeNull();
     expect(doc.adoptedStyleSheets).toHaveLength(0);
+    expect(revoked).toEqual(["blob:mock/1"]);
+  });
+
+  // 覆盖：声明 shadow 的包挂到 open ShadowRoot，样式与模板不进入页面文档
+  test("shadow 注入包挂到 open ShadowRoot 并隔离样式", async () => {
+    Object.defineProperty(globalThis, "CSSStyleSheet", {
+      value: FakeStyleSheet,
+      configurable: true,
+      writable: true,
+    });
+    const doc = new FakeDocument(true);
+    const { urlApi, created, revoked } = createFakeUrlApi();
+    const globalObject: Record<string, unknown> = { calls: [] as string[] };
+    const manager = createInjectionManager({
+      transport: {
+        nativeEval: async (script: string) => {
+          new Function("globalThis", script)(globalObject);
+        },
+      },
+      document: doc as unknown as Document,
+      urlApi,
+      globalObject,
+    });
+    pushPackage(
+      manager,
+      "navbar",
+      [
+        {
+          data: {
+            action: "file",
+            id: "navbar",
+            path: "img/a.png",
+            media_type: "image/png",
+            role: "asset",
+            order: 0,
+          },
+          payload: bytesOf("IMG"),
+        },
+        {
+          data: {
+            action: "file",
+            id: "navbar",
+            path: "template.html",
+            media_type: "text/html",
+            role: "template",
+            order: 1,
+          },
+          payload: bytesOf('<div class="box"><img src="cogx-asset://img/a.png"></div>'),
+        },
+        {
+          data: {
+            action: "file",
+            id: "navbar",
+            path: "navbar.css",
+            media_type: "text/css",
+            role: "style",
+            order: 2,
+          },
+          payload: bytesOf('.box { background: url("cogx-asset://img/a.png"); }'),
+        },
+        {
+          data: {
+            action: "file",
+            id: "navbar",
+            path: "navbar.js",
+            media_type: "text/javascript",
+            role: "script",
+            script_mode: "host",
+            order: 3,
+          },
+          payload: bytesOf(
+            "globalThis.calls.push(ctx.root === ctx.host.shadowRoot ? 'root-ok' : 'root-bad'); globalThis.calls.push(ctx.root.innerHTML); ctx.onCleanup(function () { globalThis.calls.push('cleanup'); });",
+          ),
+        },
+      ],
+      true,
+    );
+    await manager.flush();
+
+    expect(created).toHaveLength(1);
+    const host = doc.rootHost("navbar");
+    expect(host).not.toBeNull();
+    // 模板与样式不进入宿主本身，也不影响文档级样式表
+    expect(host?.innerHTML).toBe("");
+    expect(doc.adoptedStyleSheets).toHaveLength(0);
+    const shadowRoot = host?.shadowRoot;
+    expect(shadowRoot).not.toBeNull();
+    expect(shadowRoot?.adoptedStyleSheets).toHaveLength(1);
+    const sheet = shadowRoot?.adoptedStyleSheets[0] as FakeStyleSheet;
+    expect(sheet.cssText).toBe('.box { background: url("blob:mock/1"); }');
+    expect(shadowRoot?.innerHTML).toBe('<div class="box"><img src="blob:mock/1"></div>');
+    expect(globalObject["calls"]).toEqual([
+      "root-ok",
+      '<div class="box"><img src="blob:mock/1"></div>',
+    ]);
+
+    const unmount = injectPush({ action: "unmount", id: "navbar" }, null);
+    manager.handlePush(unmount.frame, unmount.payload);
+    await manager.flush();
+    expect(globalObject["calls"]).toEqual([
+      "root-ok",
+      '<div class="box"><img src="blob:mock/1"></div>',
+      "cleanup",
+    ]);
+    expect(shadowRoot?.adoptedStyleSheets).toHaveLength(0);
+    expect(doc.rootHost("navbar")).toBeNull();
     expect(revoked).toEqual(["blob:mock/1"]);
   });
 

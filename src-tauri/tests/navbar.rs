@@ -45,7 +45,7 @@ fn write_navbar_package(env: &TempEnv) -> anyhow::Result<()> {
     std::fs::create_dir_all(&directory)?;
     std::fs::write(
         directory.join("index.html"),
-        r#"<!DOCTYPE html><html><head><link rel="stylesheet" href="./navbar.css"></head><body><div class="cogx-navbar" data-cogx-navbar="true">nav</div><script src="./navbar.js"></script></body></html>"#,
+        r#"<!DOCTYPE html><html><head><link rel="stylesheet" href="./navbar.css"></head><body data-cogx-shadow="open"><div class="cogx-navbar" data-cogx-navbar="true">nav</div><script src="./navbar.js"></script></body></html>"#,
     )?;
     std::fs::write(
         directory.join("navbar.css"),
@@ -151,6 +151,11 @@ fn assert_navbar_package(pushes: &[InjectPush]) -> anyhow::Result<()> {
         .collect();
     assert_eq!(actions.first().copied(), Some("begin"));
     assert_eq!(actions.last().copied(), Some("commit"));
+    let begin = pushes
+        .iter()
+        .find(|push| push.data["id"] == "navbar" && push.data["action"] == "begin")
+        .context("navbar begin frame missing")?;
+    assert_eq!(begin.data["shadow"], true);
     let entries = package_entries(pushes, "navbar");
     assert!(!entries.is_empty());
     let mut saw_template = false;
