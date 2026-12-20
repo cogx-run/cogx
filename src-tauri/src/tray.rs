@@ -16,6 +16,9 @@ use crate::window::WindowContext;
 
 /// 托盘图标与菜单固定标识。
 const TRAY_ID: &str = "cogx-tray";
+/// 工作区主窗标签前缀，用于托盘左键优先唤起工作区主窗。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const WORKSPACE_WINDOW_PREFIX: &str = "workspace-";
 const MENU_SHOW_CONTROL: &str = "show-control";
 const MENU_SHOW_ALL: &str = "solos:show-all";
 const MENU_HIDE_ALL: &str = "solos:hide-all";
@@ -153,7 +156,7 @@ fn solo_menu_id(domain: &str, action: &str) -> String {
 pub fn create_tray(app: &AppHandle) -> anyhow::Result<()> {
     let menu = build_menu(app)?;
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
-    TrayIconBuilder::with_id(TRAY_ID)
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .tooltip("CogX")
         .menu(&menu)
@@ -161,8 +164,85 @@ pub fn create_tray(app: &AppHandle) -> anyhow::Result<()> {
             let action = parse_menu_id(event.id.as_ref());
             handle_action(app, action);
         })
-        .build(app)?;
+        .on_tray_icon_event(|_tray, event| {
+            // Windows 左键唤起主窗；macOS 与 Linux 继续由系统/菜单处理。
+            #[cfg(target_os = "windows")]
+            {
+                handle_windows_tray_click(_tray.app_handle(), &event);
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = event;
+            }
+        });
+    #[cfg(target_os = "macos")]
+    {
+        // macOS 左右键都出菜单。
+        builder = builder
+            .show_menu_on_left_click(true)
+            .show_menu_on_right_click(true);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // Windows 左键留给主窗唤醒，右键出菜单。
+        builder = builder
+            .show_menu_on_left_click(false)
+            .show_menu_on_right_click(true);
+    }
+    builder.build(app)?;
     Ok(())
+}
+
+// Windows 托盘左键抬起时唤起主窗；其它事件忽略。
+#[cfg(target_os = "windows")]
+fn handle_windows_tray_click(app: &AppHandle, event: &tauri::tray::TrayIconEvent) {
+    if let tauri::tray::TrayIconEvent::Click {
+        button: tauri::tray::MouseButton::Left,
+        button_state: tauri::tray::MouseButtonState::Up,
+        ..
+    } = event
+    {
+        wake_main_window(app);
+    }
+}
+
+// 托盘左键唤起主窗：优先第一个工作区主窗，其次控制中心，都没有时打开控制中心。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn wake_main_window(app: &AppHandle) {
+    let windows = app.webview_windows();
+    let labels: Vec<String> = windows.keys().cloned().collect();
+    if let Some(target) = select_wake_window_label(&labels)
+        && let Some(window) = windows.get(&target)
+    {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    let context = app.state::<WindowContext>();
+    if let Err(error) = window::ensure_control_window(app, context.port) {
+        eprintln!("[cogx] failed to show control window from tray: {error}");
+    }
+}
+
+// 选择托盘左键唤起的目标窗口标签：工作区主窗优先，其次控制中心，都没有返回 None。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn select_wake_window_label(labels: &[String]) -> Option<String> {
+    let mut workspace_labels: Vec<&String> = labels
+        .iter()
+        .filter(|label| label.starts_with(WORKSPACE_WINDOW_PREFIX))
+        .collect();
+    workspace_labels.sort();
+    if let Some(label) = workspace_labels.first() {
+        return Some((*label).clone());
+    }
+    if labels
+        .iter()
+        .any(|label| label == window::CONTROL_WINDOW_LABEL)
+    {
+        return Some(window::CONTROL_WINDOW_LABEL.to_string());
+    }
+    None
 }
 
 /// 重建托盘菜单；仅在模型变化或动作执行后调用。
@@ -613,6 +693,30 @@ mod tests {
     use super::TraySolo;
     use super::TrayWorkspace;
     use super::parse_menu_id;
+    use super::select_wake_window_label;
+
+    // 覆盖：托盘左键优先唤起工作区主窗，其次控制中心，没有窗口时返回 None。
+    #[test]
+    fn selects_wake_window_label_by_priority() {
+        let labels = vec![
+            "control".to_string(),
+            "workspace-w-01".to_string(),
+            "workspace-w-00".to_string(),
+            "dock-w-00".to_string(),
+            "notify-n-1".to_string(),
+        ];
+        assert_eq!(
+            select_wake_window_label(&labels).as_deref(),
+            Some("workspace-w-00")
+        );
+        let control_only = vec!["control".to_string(), "dialog".to_string()];
+        assert_eq!(
+            select_wake_window_label(&control_only).as_deref(),
+            Some("control")
+        );
+        let none = vec!["dialog".to_string()];
+        assert_eq!(select_wake_window_label(&none), None);
+    }
 
     // 覆盖：菜单项标识正确解析为托盘动作，未知与空域返回 Unknown。
     #[test]
