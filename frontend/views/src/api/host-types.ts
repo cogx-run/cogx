@@ -4,6 +4,7 @@ import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { DockConfig } from "@shared/types/DockConfig";
 import type { ExitMode } from "@shared/types/ExitMode";
+import type { ExternalEditor } from "@shared/types/ExternalEditor";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
@@ -90,6 +91,12 @@ export interface PluginConfigInfo {
   schema: JsonValue;
 }
 
+/// 工作区偏好补丁：只包含需要更新的字段。
+export interface WorkspacePreferencesPatch {
+  clear_auth_on_update?: boolean;
+  external_editor?: ExternalEditor;
+}
+
 /// Solo/Weblet 窗口外观局部更新：只包含需要修改的字段，background_color 传 null 清空。
 export interface WindowAppearancePatch {
   always_on_top?: boolean;
@@ -127,6 +134,15 @@ export interface HostApi {
   relocateWorkspace(workspaceId: string, path: string): Promise<WorkspaceView>;
   reorderWorkspaces(workspaceIds: string[]): Promise<WorkspaceView[]>;
   openWorkspaceDir(workspaceId: string): Promise<void>;
+  updateWorkspacePreferences(
+    workspaceId: string,
+    patch: WorkspacePreferencesPatch,
+  ): Promise<WorkspaceView>;
+  openWorkspaceEditor(workspaceId: string): Promise<void>;
+  getProxy(): Promise<string | null>;
+  setProxy(proxy: string | null): Promise<string | null>;
+  getAutostart(): Promise<boolean>;
+  setAutostart(enabled: boolean): Promise<boolean>;
   listPlugins(workspaceId: string): Promise<PluginView[]>;
   setPluginFavorite(workspaceId: string, pluginId: string, favorited: boolean): Promise<PluginView>;
   setPluginEnabled(workspaceId: string, pluginId: string, enabled: boolean): Promise<PluginView>;
@@ -386,6 +402,16 @@ export interface MountSourceRemoveResult {
 /// 目录选择返回解包形状。
 export interface PickDirectoryResult {
   path: string | null;
+}
+
+/// 网络代理读取/设置返回解包形状。
+export interface ProxyResult {
+  proxy: string | null;
+}
+
+/// 开机自启读取/设置返回解包形状。
+export interface AutostartResult {
+  enabled: boolean;
 }
 
 /// 缓存报告返回解包形状。

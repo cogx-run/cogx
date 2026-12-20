@@ -11,6 +11,7 @@ import GlobalExitPage from "@src/control/components/GlobalExitPage.vue";
 import GlobalLanguagePage from "@src/control/components/GlobalLanguagePage.vue";
 import GlobalLogsPage from "@src/control/components/GlobalLogsPage.vue";
 import GlobalStartupPage from "@src/control/components/GlobalStartupPage.vue";
+import GlobalSystemPage from "@src/control/components/GlobalSystemPage.vue";
 import GlobalWorkspacePage from "@src/control/components/GlobalWorkspacePage.vue";
 import WorkspaceDataPage from "@src/control/components/WorkspaceDataPage.vue";
 import WorkspaceDockPage from "@src/control/components/WorkspaceDockPage.vue";
@@ -132,6 +133,7 @@ void store.refreshWorkspaces(null);
           <GlobalWorkspacePage v-show="activeMenu === 'workspaces'" />
           <GlobalStartupPage v-show="activeMenu === 'startup'" />
           <GlobalExitPage v-show="activeMenu === 'exit'" />
+          <GlobalSystemPage v-show="activeMenu === 'system'" />
           <GlobalLanguagePage v-show="activeMenu === 'language'" />
           <GlobalLogsPage v-show="activeMenu === 'logs'" />
           <GlobalCachePage v-show="activeMenu === 'cache'" />

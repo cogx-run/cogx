@@ -29,6 +29,7 @@ impl DockStore {
     pub fn load(path: PathBuf) -> Self {
         let (mut config, load_warning) = load_json_or_default::<DockConfig>(&path, "dock file");
         config.items = sanitize_items(config.items);
+        config.hidden = sanitize_items(config.hidden);
         Self {
             path,
             config,
@@ -55,6 +56,7 @@ impl DockStore {
     pub fn save(&mut self, next: DockConfig) -> anyhow::Result<DockConfig> {
         let mut sanitized = next;
         sanitized.items = sanitize_items(sanitized.items);
+        sanitized.hidden = sanitize_items(sanitized.hidden);
         write_json_atomic(&self.path, &sanitized)?;
         self.config = sanitized.clone();
         Ok(sanitized)

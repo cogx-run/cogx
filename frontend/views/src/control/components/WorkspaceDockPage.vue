@@ -8,12 +8,12 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
 import { errorMessage } from "@src/api/error";
 import { useControlStore } from "@src/control/context";
-import { buildDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
+import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
 import { hashTextIconColor } from "@src/ui/icon";
 
 const { t } = useI18n();
-const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [] };
+const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidden: [] };
 
 const store = useControlStore();
 const { api } = store.client;
@@ -25,7 +25,28 @@ const presets = ref<PresetView[]>([]);
 const notice = ref<string | null>(null);
 const loading = ref(false);
 
-const entries = computed(() => buildDockEntries(plugins.value, presets.value, dock.value.items));
+const entries = computed(() => buildAllDockEntries(plugins.value, presets.value, dock.value.items));
+const hiddenKeys = computed(() => {
+  const keys = new Set<string>();
+  for (const item of dock.value.hidden) {
+    keys.add(`${item.kind}:${item.id}`);
+  }
+  return keys;
+});
+
+function isHidden(entry: DockEntry): boolean {
+  return hiddenKeys.value.has(entry.key);
+}
+
+function toggleHidden(entry: DockEntry): void {
+  const item = { kind: entry.kind, id: entry.id };
+  const hidden = isHidden(entry)
+    ? dock.value.hidden.filter(
+        (existing) => existing.kind !== entry.kind || existing.id !== entry.id,
+      )
+    : [...dock.value.hidden, item];
+  void saveDock({ ...dock.value, hidden });
+}
 
 async function refresh(): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
@@ -74,6 +95,7 @@ function toggleDetached(): void {
     detached: !dock.value.detached,
     edge: dock.value.edge,
     items: dock.value.items,
+    hidden: dock.value.hidden,
   };
   void saveDock(
     next,
@@ -159,6 +181,7 @@ onBeforeUnmount(() => {
         v-for="(entry, index) in entries"
         :key="entry.key"
         class="flex items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50/70 px-3 py-2"
+        :class="isHidden(entry) ? 'opacity-60' : ''"
       >
         <div class="flex min-w-0 items-center gap-2">
           <span
@@ -168,7 +191,15 @@ onBeforeUnmount(() => {
             {{ entry.title.trim().charAt(0) || "?" }}
           </span>
           <div class="min-w-0">
-            <p class="truncate text-xs font-medium text-slate-900">{{ entry.title }}</p>
+            <p class="flex items-center gap-1.5 truncate text-xs font-medium text-slate-900">
+              <span class="truncate">{{ entry.title }}</span>
+              <span
+                v-if="isHidden(entry)"
+                class="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600"
+              >
+                {{ t("workspaceDock.hiddenTag") }}
+              </span>
+            </p>
             <p class="truncate text-[10px] text-slate-500">
               {{
                 entry.kind === "plugin"
@@ -194,6 +225,13 @@ onBeforeUnmount(() => {
             @click="move(entry, 1)"
           >
             {{ t("workspaceDock.moveDown") }}
+          </button>
+          <button
+            type="button"
+            class="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-sky-500"
+            @click="toggleHidden(entry)"
+          >
+            {{ isHidden(entry) ? t("workspaceDock.showAction") : t("workspaceDock.hideAction") }}
           </button>
         </div>
       </div>

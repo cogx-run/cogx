@@ -4,6 +4,8 @@ use ts_rs::TS;
 use super::identifiers::{PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 use super::instance::InstanceState;
 use super::preset::PresetId;
+use super::workspace::ExternalEditor;
+use super::workspace::WorkspacePreferences;
 use super::workspace::WorkspaceRecord;
 use crate::theme::workspace_theme_color;
 
@@ -29,20 +31,33 @@ pub struct WorkspaceView {
     pub missing: bool,
     /// 当前工作区可识别的插件数量。
     pub plugin_count: u32,
+    /// 当前工作区可识别的插件展示名称列表。
+    pub plugin_titles: Vec<String>,
+    /// 升级或重新导入时是否清空授权。
+    pub clear_auth_on_update: bool,
+    /// 打开工作区使用的外部编辑器。
+    pub external_editor: ExternalEditor,
 }
 
 impl WorkspaceView {
     /// 由登记记录与运行时打开状态拼出视图（派生字段按默认值）。
     pub fn from_record(record: &WorkspaceRecord, open: bool) -> Self {
-        Self::from_record_details(record, open, false, 0)
+        Self::from_record_details(
+            record,
+            open,
+            false,
+            Vec::new(),
+            &WorkspacePreferences::default(),
+        )
     }
 
-    /// 由登记记录、打开状态与派生展示信息拼出视图。
+    /// 由登记记录、打开状态、插件名称列表与工作区偏好拼出视图。
     pub fn from_record_details(
         record: &WorkspaceRecord,
         open: bool,
         missing: bool,
-        plugin_count: u32,
+        plugin_titles: Vec<String>,
+        preferences: &WorkspacePreferences,
     ) -> Self {
         Self {
             workspace_id: record.workspace_id.clone(),
@@ -53,7 +68,10 @@ impl WorkspaceView {
             open,
             theme_color: workspace_theme_color(&record.workspace_id).to_string(),
             missing,
-            plugin_count,
+            plugin_count: plugin_titles.len() as u32,
+            plugin_titles,
+            clear_auth_on_update: preferences.clear_auth_on_update,
+            external_editor: preferences.external_editor,
         }
     }
 }
@@ -151,6 +169,12 @@ mod tests {
         );
         assert!(!view.missing);
         assert_eq!(view.plugin_count, 0);
+        assert!(view.plugin_titles.is_empty());
+        assert!(view.clear_auth_on_update);
+        assert_eq!(
+            view.external_editor,
+            crate::contract::ExternalEditor::Vscode
+        );
         Ok(())
     }
 

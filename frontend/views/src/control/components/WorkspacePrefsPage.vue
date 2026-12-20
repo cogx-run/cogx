@@ -3,8 +3,10 @@
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { ExternalEditor } from "@shared/types/ExternalEditor";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
+import type { WorkspacePreferencesPatch } from "@src/api/host-types";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -72,6 +74,40 @@ async function openDirectory(): Promise<void> {
     notice.value = errorMessage(error);
   }
 }
+
+async function openEditor(): Promise<void> {
+  const workspace = selectedWorkspace.value;
+  if (workspace === null) {
+    return;
+  }
+  try {
+    await api.openWorkspaceEditor(workspace.workspace_id);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
+async function updatePreferences(patch: WorkspacePreferencesPatch): Promise<void> {
+  const workspace = selectedWorkspace.value;
+  if (workspace === null) {
+    return;
+  }
+  try {
+    await api.updateWorkspacePreferences(workspace.workspace_id, patch);
+    await store.refreshWorkspaces(workspace.workspace_id);
+    notice.value = t("workspacePrefs.prefsSaved");
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
+function setClearAuth(next: boolean): void {
+  void updatePreferences({ clear_auth_on_update: next });
+}
+
+function setEditor(next: string): void {
+  void updatePreferences({ external_editor: next as ExternalEditor });
+}
 </script>
 
 <template>
@@ -128,6 +164,25 @@ async function openDirectory(): Promise<void> {
         </button>
         <button
           type="button"
+          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 disabled:opacity-50"
+          :disabled="selectedWorkspace.missing"
+          @click="openEditor"
+        >
+          {{ t("workspacePrefs.openEditorAction") }}
+        </button>
+        <label class="flex items-center gap-1.5 text-xs text-slate-600">
+          <span>{{ t("workspacePrefs.externalEditorLabel") }}</span>
+          <select
+            class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
+            :value="selectedWorkspace.external_editor"
+            @change="setEditor(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="vscode">{{ t("workspacePrefs.editorVscode") }}</option>
+            <option value="cursor">{{ t("workspacePrefs.editorCursor") }}</option>
+          </select>
+        </label>
+        <button
+          type="button"
           class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
           @click="copyId"
         >
@@ -141,6 +196,17 @@ async function openDirectory(): Promise<void> {
           />
           {{ t("workspacePrefs.startupLabel") }}
         </label>
+      </div>
+      <div class="flex flex-col gap-1 rounded border border-slate-200 bg-slate-50/70 p-3">
+        <label class="flex items-center gap-1.5 text-xs text-slate-700">
+          <input
+            type="checkbox"
+            :checked="selectedWorkspace.clear_auth_on_update"
+            @change="setClearAuth(($event.target as HTMLInputElement).checked)"
+          />
+          {{ t("workspacePrefs.clearAuthLabel") }}
+        </label>
+        <p class="text-[11px] text-slate-500">{{ t("workspacePrefs.clearAuthHint") }}</p>
       </div>
       <p class="text-[11px] text-slate-500">{{ t("workspacePrefs.hint") }}</p>
     </template>

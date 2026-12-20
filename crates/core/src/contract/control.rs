@@ -66,6 +66,8 @@ pub struct GlobalSettings {
     pub language: Option<UiLanguage>,
     /// 退出偏好：常驻托盘或关掉最后一个主窗后彻底退出。
     pub exit_mode: ExitMode,
+    /// 网络代理地址（HTTP 或 SOCKS5）；为空表示直连。
+    pub network_proxy: Option<String>,
 }
 
 impl Default for GlobalSettings {
@@ -75,6 +77,7 @@ impl Default for GlobalSettings {
             batch_startup_enabled: true,
             language: None,
             exit_mode: ExitMode::KeepInTray,
+            network_proxy: None,
         }
     }
 }
@@ -400,7 +403,8 @@ mod tests {
                 "startup_mode": "restore_last_workspace",
                 "batch_startup_enabled": true,
                 "language": null,
-                "exit_mode": "keep_in_tray"
+                "exit_mode": "keep_in_tray",
+                "network_proxy": null
             })
         );
         let parsed: GlobalSettings = serde_json::from_value(value)?;

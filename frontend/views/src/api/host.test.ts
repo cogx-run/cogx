@@ -68,6 +68,9 @@ describe("createHostApi", () => {
       theme_color: "#0ea5e9",
       missing: false,
       plugin_count: 0,
+      plugin_titles: [],
+      clear_auth_on_update: true,
+      external_editor: "vscode",
     };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "workspace.list") {
@@ -92,6 +95,25 @@ describe("createHostApi", () => {
     });
     expect(calls[3]).toEqual({ method: "workspace.open", params: { workspace_id: "w-00" } });
     expect(calls[4]).toEqual({ method: "workspace.close", params: { workspace_id: "w-00" } });
+    expect(
+      await api.updateWorkspacePreferences("w-00", {
+        clear_auth_on_update: false,
+        external_editor: "cursor",
+      }),
+    ).toMatchObject({ workspace_id: "w-00" });
+    expect(calls[5]).toEqual({
+      method: "workspace.update_preferences",
+      params: {
+        workspace_id: "w-00",
+        clear_auth_on_update: false,
+        external_editor: "cursor",
+      },
+    });
+    await api.openWorkspaceEditor("w-00");
+    expect(calls[6]).toEqual({
+      method: "workspace.open_editor",
+      params: { workspace_id: "w-00" },
+    });
   });
 
   // 覆盖：插件列表、收藏、启用、打开与关闭的参数和返回值。
@@ -311,6 +333,7 @@ describe("createHostApi", () => {
       detached: false,
       edge: "left",
       items: [{ kind: "plugin", id: "local.demo" }],
+      hidden: [],
     };
     const plugin: PluginView = {
       plugin_id: "local.demo",
@@ -668,6 +691,7 @@ describe("createHostApi", () => {
       batch_startup_enabled: false,
       language: "zh-cn",
       exit_mode: "keep_in_tray",
+      network_proxy: null,
     };
     const cacheReport = { cache_root: "/tmp/cache", total_bytes: 0, sessions: [] };
     const mountSource = {

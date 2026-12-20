@@ -267,6 +267,18 @@ onMounted(() => {
               })
             }}
           </p>
+          <p
+            class="truncate text-[11px] text-slate-500"
+            :title="workspace.plugin_titles.join(t('common.listSeparator'))"
+          >
+            {{
+              workspace.plugin_titles.length > 0
+                ? t("globalWorkspaces.pluginsList", {
+                    names: workspace.plugin_titles.join(t("common.listSeparator")),
+                  })
+                : t("globalWorkspaces.emptyPlugins")
+            }}
+          </p>
         </button>
         <div class="flex flex-wrap items-center gap-2">
           <button

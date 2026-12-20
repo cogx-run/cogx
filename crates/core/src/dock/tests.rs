@@ -71,8 +71,15 @@ fn saves_sanitized_config_and_round_trips() -> anyhow::Result<()> {
             item(DockItemKind::Plugin, "bad"),
             item(DockItemKind::Preset, "p-01"),
         ],
+        hidden: vec![
+            item(DockItemKind::Plugin, "local.demo"),
+            item(DockItemKind::Plugin, "bad"),
+            item(DockItemKind::Plugin, "local.demo"),
+        ],
     })?;
     assert_eq!(saved.items.len(), 2);
+    assert_eq!(saved.hidden.len(), 1);
+    assert_eq!(saved.hidden[0].id, "local.demo");
     assert!(saved.detached);
     let reloaded = DockStore::load(path);
     assert_eq!(reloaded.config(), &saved);

@@ -37,7 +37,7 @@ pub struct DockItem {
     pub id: String,
 }
 
-/// 工作区 `.cogx/dock.json` 配置：形态与独立排序。
+/// 工作区 `.cogx/dock.json` 配置：形态、独立排序与隐藏集合。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
@@ -48,6 +48,8 @@ pub struct DockConfig {
     pub edge: DockEdge,
     /// 插件与预设图标的独立排序。
     pub items: Vec<DockItem>,
+    /// 被用户隐藏的图标集合；隐藏项不出现在程序坞上。
+    pub hidden: Vec<DockItem>,
 }
 
 impl Default for DockConfig {
@@ -56,6 +58,7 @@ impl Default for DockConfig {
             detached: false,
             edge: DockEdge::Left,
             items: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 }

@@ -15,7 +15,7 @@ import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { hashTextIconColor } from "@src/ui/icon";
 
-const EMPTY_DOCK: DockConfig = { detached: true, edge: "left", items: [] };
+const EMPTY_DOCK: DockConfig = { detached: true, edge: "left", items: [], hidden: [] };
 
 // 挂载独立程序坞页面并接入插件、预设与 Dock 配置推送。
 function mountDockPage(): void {
@@ -86,6 +86,7 @@ function mountDockPage(): void {
       onReorder: (items) => {
         void saveOrder(items);
       },
+      overflowMore: true,
     });
   }
 

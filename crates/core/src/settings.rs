@@ -102,6 +102,26 @@ impl GlobalSettingsStore {
         Ok(next)
     }
 
+    /// 设置网络代理；`None` 表示清除代理直连。落盘成功后替换内存镜像。
+    pub fn set_network_proxy(&self, proxy: Option<String>) -> anyhow::Result<GlobalSettings> {
+        let normalized = match proxy {
+            Some(raw) => Some(normalize_proxy_url(&raw)?),
+            None => None,
+        };
+        let mut guard = match self.settings.lock() {
+            Ok(value) => value,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let mut next = guard.clone();
+        next.network_proxy = normalized;
+        if next == *guard {
+            return Ok(next);
+        }
+        self.persist(&next)?;
+        *guard = next.clone();
+        Ok(next)
+    }
+
     // 原子写回设置文件，目录不存在时先创建。
     fn persist(&self, next: &GlobalSettings) -> anyhow::Result<()> {
         if let Some(parent) = self.path.parent()
@@ -117,6 +137,42 @@ impl GlobalSettingsStore {
         write_json_atomic(&self.path, next)?;
         Ok(())
     }
+}
+
+/// 校验并规范化网络代理地址：只接受 http / https / socks5 / socks5h，且必须含主机名。
+pub fn normalize_proxy_url(raw: &str) -> anyhow::Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(CogxError::invalid_argument("proxy url must not be empty").into());
+    }
+    if trimmed.chars().any(|character| character.is_whitespace()) {
+        return Err(CogxError::invalid_argument("proxy url must not contain whitespace").into());
+    }
+    let Some((scheme, rest)) = trimmed.split_once("://") else {
+        return Err(
+            CogxError::invalid_argument("proxy url must include http:// or socks5://").into(),
+        );
+    };
+    let scheme_lower = scheme.to_ascii_lowercase();
+    if !matches!(
+        scheme_lower.as_str(),
+        "http" | "https" | "socks5" | "socks5h"
+    ) {
+        return Err(
+            CogxError::invalid_argument(format!("unsupported proxy scheme: {scheme}")).into(),
+        );
+    }
+    if rest.is_empty()
+        || rest.contains('/')
+        || rest.contains('?')
+        || rest.contains('#')
+        || rest.starts_with(':')
+    {
+        return Err(
+            CogxError::invalid_argument("proxy url must be in scheme://host[:port] form").into(),
+        );
+    }
+    Ok(format!("{scheme_lower}://{rest}"))
 }
 
 // ============================================================================
@@ -171,6 +227,50 @@ mod tests {
         assert_eq!(updated.language, Some(UiLanguage::En));
         let reloaded = GlobalSettingsStore::load(path);
         assert_eq!(reloaded.get().language, Some(UiLanguage::En));
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：网络代理地址校验与规范化，非法协议/空白与空主机被拒。
+    #[test]
+    fn normalizes_and_validates_proxy_url() -> anyhow::Result<()> {
+        use super::normalize_proxy_url;
+        assert_eq!(
+            normalize_proxy_url("  HTTP://127.0.0.1:7890 ")?,
+            "http://127.0.0.1:7890"
+        );
+        assert_eq!(
+            normalize_proxy_url("socks5://127.0.0.1:1080")?,
+            "socks5://127.0.0.1:1080"
+        );
+        assert!(normalize_proxy_url("").is_err());
+        assert!(normalize_proxy_url("127.0.0.1:7890").is_err());
+        assert!(normalize_proxy_url("ftp://127.0.0.1:21").is_err());
+        assert!(normalize_proxy_url("http://").is_err());
+        assert!(normalize_proxy_url("http://:7890").is_err());
+        assert!(normalize_proxy_url("http://host/path").is_err());
+        assert!(normalize_proxy_url("http://host 1:80").is_err());
+        Ok(())
+    }
+
+    // 覆盖：代理写入后可重新加载读回，传 None 清除代理。
+    #[test]
+    fn stores_and_clears_network_proxy() -> anyhow::Result<()> {
+        let root = create_temp_root("settings-proxy")?;
+        let path = root.join("settings.json");
+        let store = GlobalSettingsStore::load(path.clone());
+        let updated = store.set_network_proxy(Some("socks5://127.0.0.1:1080".to_string()))?;
+        assert_eq!(
+            updated.network_proxy.as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
+        let reloaded = GlobalSettingsStore::load(path.clone());
+        assert_eq!(
+            reloaded.get().network_proxy.as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
+        let cleared = reloaded.set_network_proxy(None)?;
+        assert_eq!(cleared.network_proxy, None);
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }

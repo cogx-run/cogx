@@ -45,12 +45,12 @@ pub use cache::{
     CacheCleanOutcome, cache_report, clean_import_sessions, clear_cache, list_import_sessions,
 };
 pub use contract::{
-    CacheReportView, ErrorCode, EventName, GlobalSettings, HostError, ImportHistoryPluginView,
-    ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
-    LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginError, PluginId,
-    PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView, RunningPluginView,
-    SoloWindowState, SourceId, StartupMode, StartupPhaseView, UiLabels, UiLanguage,
-    WorkspaceDataView, WorkspaceId,
+    CacheReportView, ErrorCode, EventName, ExternalEditor, GlobalSettings, HostError,
+    ImportHistoryPluginView, ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView,
+    LogExportResult, LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginError,
+    PluginId, PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView,
+    RunningPluginView, SoloWindowState, SourceId, StartupMode, StartupPhaseView, UiLabels,
+    UiLanguage, WorkspaceDataView, WorkspaceId,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
@@ -103,7 +103,7 @@ pub use residual::{
     ResidualCleanupOutcome, cleanup_all_residuals, clear_auth, clear_backups, clear_config,
     clear_storage, scan_residuals,
 };
-pub use settings::GlobalSettingsStore;
+pub use settings::{GlobalSettingsStore, normalize_proxy_url};
 pub use source::{MountSourceRegistry, mount_source_id_for};
 pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,

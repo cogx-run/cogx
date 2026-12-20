@@ -3,7 +3,12 @@
 import { describe, expect, test } from "bun:test";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
-import { buildDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
+import {
+  buildAllDockEntries,
+  buildDockEntries,
+  buildDockItemsAfterReorder,
+  moveDockEntry,
+} from "@src/ui/dock-model";
 
 // 构造测试插件视图。
 function makePlugin(id: string, title: string, overrides: Partial<PluginView> = {}): PluginView {
@@ -106,5 +111,15 @@ describe("dock-model", () => {
     ]);
     expect(moveDockEntry(entries, "plugin:local.a", -1)).toEqual(entries);
     expect(moveDockEntry(entries, "missing", 1)).toEqual(entries);
+  });
+
+  // 覆盖：隐藏集合里的条目从可见程序坞中剔除，但全部入口列表仍保留。
+  test("buildDockEntries filters hidden items", () => {
+    const plugins = [makePlugin("local.a", "A"), makePlugin("local.b", "B")];
+    const hidden = [{ kind: "plugin" as const, id: "local.a" }];
+    const visible = buildDockEntries(plugins, [], [], hidden);
+    expect(visible.map((entry) => entry.key)).toEqual(["plugin:local.b"]);
+    const all = buildAllDockEntries(plugins, [], []);
+    expect(all.map((entry) => entry.key)).toEqual(["plugin:local.a", "plugin:local.b"]);
   });
 });

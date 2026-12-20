@@ -26,6 +26,7 @@ import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@src/api/transport";
 import type {
+  AutostartResult,
   CacheCleanResult,
   CacheReportResult,
   ConfirmRespondResult,
@@ -59,6 +60,7 @@ import type {
   PresetDeleteResult,
   PresetListResult,
   PresetResult,
+  ProxyResult,
   ResidualReportResult,
   RunningPluginListResult,
   RunningPluginResult,
@@ -72,6 +74,7 @@ import type {
   WindowAppearancePatch,
   WorkspaceDataReportResult,
   WorkspaceListResult,
+  WorkspacePreferencesPatch,
   WorkspaceResult,
 } from "@src/api/host-types";
 
@@ -170,6 +173,47 @@ export function createHostApi(transport: HostTransport): HostApi {
 
   async function openWorkspaceDir(workspaceId: string): Promise<void> {
     await transport.request("workspace.open_dir", { workspace_id: workspaceId });
+  }
+
+  async function updateWorkspacePreferences(
+    workspaceId: string,
+    patch: WorkspacePreferencesPatch,
+  ): Promise<WorkspaceView> {
+    const params: { [key: string]: JsonValue } = { workspace_id: workspaceId };
+    if (patch.clear_auth_on_update !== undefined) {
+      params["clear_auth_on_update"] = patch.clear_auth_on_update;
+    }
+    if (patch.external_editor !== undefined) {
+      params["external_editor"] = patch.external_editor;
+    }
+    const result = await transport.request<WorkspaceResult>("workspace.update_preferences", params);
+    return result.workspace;
+  }
+
+  async function openWorkspaceEditor(workspaceId: string): Promise<void> {
+    await transport.request("workspace.open_editor", { workspace_id: workspaceId });
+  }
+
+  async function getProxy(): Promise<string | null> {
+    const result = await transport.request<ProxyResult>("system.proxy_get", {});
+    return result.proxy;
+  }
+
+  async function setProxy(proxy: string | null): Promise<string | null> {
+    const result = await transport.request<ProxyResult>("system.proxy_set", { proxy });
+    return result.proxy;
+  }
+
+  async function getAutostart(): Promise<boolean> {
+    const result = await transport.request<AutostartResult>("system.autostart_get", {});
+    return result.enabled;
+  }
+
+  async function setAutostart(enabled: boolean): Promise<boolean> {
+    const result = await transport.request<AutostartResult>("system.autostart_set", {
+      enabled,
+    });
+    return result.enabled;
   }
 
   async function listPlugins(workspaceId: string): Promise<PluginView[]> {
@@ -833,6 +877,12 @@ export function createHostApi(transport: HostTransport): HostApi {
     relocateWorkspace,
     reorderWorkspaces,
     openWorkspaceDir,
+    updateWorkspacePreferences,
+    openWorkspaceEditor,
+    getProxy,
+    setProxy,
+    getAutostart,
+    setAutostart,
     listPlugins,
     setPluginFavorite,
     setPluginEnabled,

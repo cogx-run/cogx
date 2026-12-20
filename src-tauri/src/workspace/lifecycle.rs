@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::Token;
+use cogx_core::contract::ExternalEditor;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
@@ -75,38 +76,98 @@ impl ServerState {
         workspaces.contains_key(workspace_id)
     }
 
-    /// 组装工作区视图：补齐主题色、失效状态与插件数量。
+    /// 组装工作区视图：补齐主题色、失效状态、插件名称列表与偏好。
     pub(crate) fn workspace_view(&self, record: &WorkspaceRecord, open: bool) -> WorkspaceView {
         let missing = match fs::metadata(&record.path) {
             Ok(metadata) => !metadata.is_dir(),
             Err(_) => true,
         };
-        let plugin_count = self.workspace_plugin_count(record);
-        WorkspaceView::from_record_details(record, open, missing, plugin_count)
+        let meta = cogx_core::read_workspace_meta(PathBuf::from(&record.path).as_path());
+        let plugin_titles = self.workspace_plugin_titles(record);
+        WorkspaceView::from_record_details(record, open, missing, plugin_titles, &meta.preferences)
     }
 
-    // 统计工作区可识别的插件数量：已打开用运行时快照，未打开扫描本地私有目录与内置目录。
-    fn workspace_plugin_count(&self, record: &WorkspaceRecord) -> u32 {
+    // 收集工作区可识别的插件展示名称：已打开用运行时快照，未打开扫描本地私有目录与内置目录。
+    fn workspace_plugin_titles(&self, record: &WorkspaceRecord) -> Vec<String> {
+        let mut items: Vec<(String, String)> = Vec::new();
         {
             let workspaces = match self.workspaces.read() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
             if let Some(runtime) = workspaces.get(&record.workspace_id) {
-                return runtime.scanned_snapshot().len() as u32;
+                let scanned = runtime.scanned_snapshot();
+                let mut names: Vec<(String, String)> = Vec::new();
+                for plugin in scanned.values() {
+                    names.push((
+                        plugin.plugin_name.as_str().to_string(),
+                        plugin_title(&plugin.meta.title, plugin.plugin_name.as_str()),
+                    ));
+                }
+                names.sort_by(|left, right| left.0.cmp(&right.0));
+                return names.into_iter().map(|(_, title)| title).collect();
             }
         }
         let root = PathBuf::from(&record.path);
-        let mut count: u32 = 0;
         if let Ok(plugins) = cogx_core::scan_plugins(&root.join(".cogx").join("plugins")) {
-            count = count.saturating_add(plugins.len() as u32);
+            for plugin in plugins {
+                items.push((
+                    plugin.plugin_name.as_str().to_string(),
+                    plugin_title(&plugin.meta.title, plugin.plugin_name.as_str()),
+                ));
+            }
         }
         if !self.built_in_root.as_os_str().is_empty()
             && let Ok(plugins) = cogx_core::scan_plugins(&self.built_in_root)
         {
-            count = count.saturating_add(plugins.len() as u32);
+            for plugin in plugins {
+                items.push((
+                    plugin.plugin_name.as_str().to_string(),
+                    plugin_title(&plugin.meta.title, plugin.plugin_name.as_str()),
+                ));
+            }
         }
-        count
+        items.sort_by(|left, right| left.0.cmp(&right.0));
+        items.into_iter().map(|(_, title)| title).collect()
+    }
+
+    /// 更新工作区偏好（清空授权开关、外部编辑器）并写回 `workspace.json`。
+    pub fn update_workspace_preferences(
+        &self,
+        workspace_id: &WorkspaceId,
+        clear_auth_on_update: Option<bool>,
+        external_editor: Option<ExternalEditor>,
+    ) -> anyhow::Result<WorkspaceView> {
+        let record = {
+            let registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            match registry.record(workspace_id) {
+                Some(value) => value,
+                None => {
+                    return Err(CogxError::not_found(format!(
+                        "workspace not found: {}",
+                        workspace_id.as_str()
+                    ))
+                    .into());
+                }
+            }
+        };
+        let root = PathBuf::from(&record.path);
+        let mut meta = cogx_core::read_workspace_meta(&root);
+        if let Some(value) = clear_auth_on_update {
+            meta.preferences.clear_auth_on_update = value;
+        }
+        if let Some(value) = external_editor {
+            meta.preferences.external_editor = value;
+        }
+        cogx_core::write_workspace_meta(&root, &meta)?;
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
     }
 
     /// 重命名工作区：写盘后广播，返回最新视图。
@@ -728,6 +789,16 @@ impl ServerState {
             }
         }
         terminated
+    }
+}
+
+// 插件展示名称：标题为空时回退插件名。
+fn plugin_title(title: &str, plugin_name: &str) -> String {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        plugin_name.to_string()
+    } else {
+        trimmed.to_string()
     }
 }
 

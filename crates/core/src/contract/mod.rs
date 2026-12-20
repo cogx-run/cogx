@@ -52,4 +52,6 @@ pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, Prese
 pub use source::{MountPluginView, MountSourceView};
 pub use state::{PluginState, SoloWindowState};
 pub use trash::TrashEntryView;
-pub use workspace::{MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord};
+pub use workspace::{
+    ExternalEditor, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
+};

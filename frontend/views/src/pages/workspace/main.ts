@@ -28,7 +28,7 @@ type ActiveView =
 // 侧边程序坞宽度 72px，内容区额外留 16px 间距。
 const DOCK_PADDING_LEFT = 88;
 
-const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [] };
+const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidden: [] };
 
 // 挂载工作区主窗界面并接入插件、预设与程序坞推送。
 function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: string): void {

@@ -26,8 +26,8 @@ export function dockKey(kind: "plugin" | "preset", id: string): string {
   return `${kind}:${id}`;
 }
 
-/// 可见项：已安装、已收藏且启用的插件（无论形态）与全部预设；顺序按 dock.items 优先，余下按清单顺序追加。
-export function buildDockEntries(
+/// 全部可停留入口：已安装、已收藏且启用的插件（无论形态）与全部预设；顺序按 dock.items 优先，余下按清单顺序追加。
+export function buildAllDockEntries(
   plugins: PluginView[],
   presets: PresetView[],
   items: DockItem[],
@@ -78,6 +78,24 @@ export function buildDockEntries(
     ordered.push(entry);
   }
   return ordered;
+}
+
+/// 可见项：在全部可停留入口中过滤掉 hidden 集合里的条目。
+export function buildDockEntries(
+  plugins: PluginView[],
+  presets: PresetView[],
+  items: DockItem[],
+  hidden: DockItem[] = [],
+): DockEntry[] {
+  const all = buildAllDockEntries(plugins, presets, items);
+  const hiddenKeys = new Set<string>();
+  for (const item of hidden) {
+    hiddenKeys.add(dockKey(item.kind, item.id));
+  }
+  if (hiddenKeys.size === 0) {
+    return all;
+  }
+  return all.filter((entry) => !hiddenKeys.has(entry.key));
 }
 
 /// 把重排后的可见项转回 dock.json items，未在可见项中的旧条目保留在末尾。

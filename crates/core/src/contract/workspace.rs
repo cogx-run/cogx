@@ -22,6 +22,28 @@ pub struct WorkspaceRecord {
     pub open_on_startup: bool,
 }
 
+/// 外部编辑器：用于“用外部编辑器打开”工作区目录。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ExternalEditor {
+    /// Visual Studio Code。
+    #[default]
+    Vscode,
+    /// Cursor。
+    Cursor,
+}
+
+impl ExternalEditor {
+    /// 对应的命令行可执行文件名。
+    pub fn command(&self) -> &'static str {
+        match self {
+            Self::Vscode => "code",
+            Self::Cursor => "cursor",
+        }
+    }
+}
+
 /// 工作区偏好设置。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
@@ -29,12 +51,15 @@ pub struct WorkspaceRecord {
 pub struct WorkspacePreferences {
     /// 应用更新后是否清空工作区内的插件授权记录。
     pub clear_auth_on_update: bool,
+    /// 外部编辑器选择，默认 VS Code。
+    pub external_editor: ExternalEditor,
 }
 
 impl Default for WorkspacePreferences {
     fn default() -> Self {
         Self {
             clear_auth_on_update: true,
+            external_editor: ExternalEditor::Vscode,
         }
     }
 }
@@ -150,12 +175,16 @@ mod tests {
         let json = r##"{
             "theme_color": "#4f8cff",
             "created_at": 1765584000123,
-            "preferences": { "clear_auth_on_update": false },
+            "preferences": { "clear_auth_on_update": false, "external_editor": "cursor" },
             "main_window": { "w": 1024, "h": 720, "maximized": true }
         }"##;
         let meta: WorkspaceMeta = serde_json::from_str(json)?;
         assert_eq!(meta.created_at, 1765584000123);
         assert!(!meta.preferences.clear_auth_on_update);
+        assert_eq!(
+            meta.preferences.external_editor,
+            super::ExternalEditor::Cursor
+        );
         let main_window = meta.main_window;
         assert!(main_window.is_some());
         if let Some(window) = main_window {
@@ -175,6 +204,7 @@ mod tests {
             created_at: 1765584000123,
             preferences: WorkspacePreferences {
                 clear_auth_on_update: false,
+                external_editor: super::ExternalEditor::Cursor,
             },
             main_window: Some(MainWindowState {
                 x: 10.0,
@@ -186,6 +216,25 @@ mod tests {
         };
         let reparsed: WorkspaceMeta = serde_json::from_str(&serde_json::to_string(&meta)?)?;
         assert_eq!(reparsed, meta);
+        Ok(())
+    }
+
+    // 覆盖：外部编辑器枚举使用小写文本并返回对应命令。
+    #[test]
+    fn external_editor_serializes_and_maps_command() -> anyhow::Result<()> {
+        use super::ExternalEditor;
+        assert_eq!(
+            serde_json::to_string(&ExternalEditor::Vscode)?,
+            "\"vscode\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ExternalEditor::Cursor)?,
+            "\"cursor\""
+        );
+        let parsed: ExternalEditor = serde_json::from_str("\"cursor\"")?;
+        assert_eq!(parsed, ExternalEditor::Cursor);
+        assert_eq!(ExternalEditor::Vscode.command(), "code");
+        assert_eq!(ExternalEditor::Cursor.command(), "cursor");
         Ok(())
     }
 }

@@ -29,7 +29,7 @@
 
 ## 方法与返回
 
-- `workspace.list` → `{ workspaces }`；`WorkspaceView` 含登记字段、`open`，以及派生字段 `theme_color`（按短 ID 哈希映射固定色板，不落盘）、`missing`（磁盘路径失效）、`plugin_count`
+- `workspace.list` → `{ workspaces }`；`WorkspaceView` 含登记字段、`open`，以及派生字段 `theme_color`（按短 ID 哈希映射固定色板，不落盘）、`missing`（磁盘路径失效）、`plugin_count`、`plugin_titles`（已识别插件展示名列表）、`clear_auth_on_update` 与 `external_editor`（`vscode` / `cursor`，来自 `workspace.json` 偏好）
 - `workspace.register({ path, name?, open_on_startup? })` → `{ workspace }`
 - `workspace.open({ workspace_id })` / `workspace.close({ workspace_id })` / `workspace.set_open_on_startup({ workspace_id, open_on_startup })` → `{ workspace }`
 - `workspace.rename({ workspace_id, name })` → `{ workspace }`；名称非空且唯一
@@ -38,6 +38,12 @@
 - `workspace.relocate({ workspace_id, path })` → `{ workspace }`；为失效工作区重新定位目录
 - `workspace.reorder({ workspace_ids })` → `{ workspaces }`；数组顺序即启动顺序，第一项为默认工作区
 - `workspace.open_dir({ workspace_id })` → `{ ok }`；在系统文件管理器中打开工作区目录
+- `workspace.update_preferences({ workspace_id, clear_auth_on_update?, external_editor? })` → `{ workspace }`；写回 `workspace.json` 的工作区级偏好
+- `workspace.open_editor({ workspace_id })` → `{ ok }`；按工作区选择的 `external_editor` 启动 `code` 或 `cursor` 打开工作区目录
+- `system.proxy_get` → `{ proxy }`；返回当前网络代理地址或 `null`
+- `system.proxy_set({ proxy })` → `{ proxy }`；`proxy` 为 `http` / `https` / `socks5` / `socks5h` 地址，传 `null` 清除；保存后所有 `cogx.fetch` 出网代发走该代理
+- `system.autostart_get` → `{ enabled }`；读取开机自启开关状态
+- `system.autostart_set({ enabled })` → `{ enabled }`；开启或关闭应用级开机自启（写系统登录项/注册表/autostart 文件）
 - `workspace.data_report({ workspace_id })` → `{ report }`；`PluginDataView.memory_bytes` 与运行中插件列表同源，仅 Windows 按启动前后进程树增量粗估，测不到时为 `null`
 - `workspace.residual_list({ workspace_id })` → `{ report }`
 - `workspace.reset_config({ workspace_id, plugin_id })` / `workspace.delete_storage` / `workspace.clear_auth` → `{ freed_bytes }`；重置配置同时向运行中实例推送默认配置
@@ -65,8 +71,8 @@
 - `preset.delete({ workspace_id, preset_id })` → `{ removed }`；关闭独立预设窗、撤销能力令牌并清除插件预设归属
 - `preset.open({ workspace_id, preset_id })` → `{ preset }`；未打开时按 `mode` 建立承载位置（`dock` 寄主窗、`solo` 独立预设窗）并按普通槽从左到右从上到下、再 Solo 槽的顺序批量启动，已打开时聚焦现有视口
 - `preset.reopen_slot({ workspace_id, preset_id, plugin_id })` → `{ plugin }`；插件已在别处运行时弹确认窗，确认后保留原令牌、从磁盘重载数据并原地更新令牌表形态与承载窗口后重启
-- `dock.get({ workspace_id })` → `{ dock }`；读取 `.cogx/dock.json`（`detached`、`edge`、`items`）
-- `dock.save({ workspace_id, dock })` → `{ dock }`；过滤非法与重复排序项后落盘，`detached` 变化时拆出或收回独立 `dock.html` 窗口并更新程序坞能力令牌形态
+- `dock.get({ workspace_id })` → `{ dock }`；读取 `.cogx/dock.json`（`detached`、`edge`、`items`、`hidden`；`hidden` 为被隐藏图标集合，不影响 `items` 排序）
+- `dock.save({ workspace_id, dock })` → `{ dock }`；过滤非法与重复的排序项与隐藏项后落盘，`detached` 变化时拆出或收回独立 `dock.html` 窗口并更新程序坞能力令牌形态
 - `plugin.prepare_staging({ staging_id })` → `{ staging_id, source_name, candidates }`
 - `plugin.import_staging({ workspace_id, staging_ids })` → `{ outcomes }`
 - `plugin.import_clipboard({ workspace_id, html, name? })` → `{ outcome }`
@@ -82,8 +88,8 @@
 - `log.cleanup({ log_type?, before_date?, from_date?, to_date? })` → `LogCleanupResult`
 - `cache.list` → `{ report }`
 - `cache.clean({ staging_ids, clear_all? })` → `{ removed_sessions, freed_bytes }`
-- `settings.get` → `{ settings }`；`GlobalSettings` 含 `startup_mode`、`batch_startup_enabled` 与 `language`（`zh-cn` / `en` / `null`）
-- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode? })` → `{ settings }`；`exit_mode` 为 `keep_in_tray`（默认）或 `quit_on_last_window`
+- `settings.get` → `{ settings }`；`GlobalSettings` 含 `startup_mode`、`batch_startup_enabled`、`language`（`zh-cn` / `en` / `null`）、`exit_mode` 与 `network_proxy`（`null` 表示直连）
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode? })` → `{ settings }`；`exit_mode` 为 `keep_in_tray`（默认）或 `quit_on_last_window`；网络代理由 `system.proxy_set` 读写
 - `language.get` → `{ language }`；返回 Rust 存储的当前界面语言（`zh-cn` / `en` / `null`），尚未设置时为 `null`
 - `language.set({ language })` → `{ language }`；仅控制中心可调用；只接受 `zh-cn` 或 `en`，写盘后向全部宿主窗口广播 `language-changed` 并向运行中插件推送同名保留事件
 - `ui.set_labels(UiLabels)` → `{ ok }`；保存前端下发的原生文案（托盘菜单与窗口标题模板），立即重建托盘并刷新 Rust 创建的窗口标题；字段与 `frontend/shared/types/UiLabels.ts` 一致，`{name}` / `{title}` 为占位符

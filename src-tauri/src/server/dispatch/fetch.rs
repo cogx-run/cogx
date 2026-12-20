@@ -74,7 +74,8 @@ pub(super) async fn handle_fetch(
     }
     let timeout_ms = parsed.timeout_ms;
     let _permit = state.acquire_fetch_permit(workspace_id, plugin_id).await?;
-    let fetch_future = run_fetch(parsed, url, allowed_hosts);
+    let proxy = state.settings.get().network_proxy;
+    let fetch_future = run_fetch(parsed, url, allowed_hosts, proxy);
     let result = if timeout_ms > 0 {
         match tokio::time::timeout(Duration::from_millis(timeout_ms), fetch_future).await {
             Ok(value) => value,
@@ -213,6 +214,7 @@ async fn run_fetch(
     parsed: ParsedFetch,
     initial_url: Url,
     allowed_hosts: Vec<String>,
+    proxy: Option<String>,
 ) -> anyhow::Result<DispatchOutput> {
     let mut url = initial_url;
     let mut method = parsed.method;
@@ -221,16 +223,8 @@ async fn run_fetch(
         if hop > 0 {
             check_redirect_target(&url, &allowed_hosts)?;
         }
-        // 每跳重建客户端：避免重定向响应残留状态污染连接池。
-        let client = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .build()
-            .map_err(|error| {
-                CogxError::new(
-                    ErrorCode::NetworkError,
-                    format!("failed to build http client: {error}"),
-                )
-            })?;
+        // 每跳重建客户端：避免重定向响应残留状态污染连接池；配置代理时统一走代理。
+        let client = build_fetch_client(proxy.as_deref())?;
         let mut builder = client.request(method.clone(), url.clone());
         for (name, value) in &parsed.headers {
             builder = builder.header(name, value);
@@ -279,6 +273,29 @@ async fn run_fetch(
         return read_response(response, status.as_u16()).await;
     }
     Err(CogxError::new(ErrorCode::NetworkError, "too many redirects").into())
+}
+
+// 构造单次请求的 HTTP 客户端：不自动跟随重定向，配置了网络代理时统一走代理。
+fn build_fetch_client(proxy: Option<&str>) -> anyhow::Result<reqwest::Client> {
+    let mut builder = reqwest::Client::builder().redirect(Policy::none());
+    if let Some(raw) = proxy
+        && !raw.trim().is_empty()
+    {
+        let configured = reqwest::Proxy::all(raw).map_err(|error| {
+            CogxError::new(
+                ErrorCode::NetworkError,
+                format!("invalid network proxy: {error}"),
+            )
+        })?;
+        builder = builder.proxy(configured);
+    }
+    builder.build().map_err(|error| {
+        CogxError::new(
+            ErrorCode::NetworkError,
+            format!("failed to build http client: {error}"),
+        )
+        .into()
+    })
 }
 
 // 校验重定向新目标：协议必须 http/https，主机必须仍在允许集合内。

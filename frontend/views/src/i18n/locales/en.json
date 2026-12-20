@@ -66,6 +66,7 @@
     "workspaces": "Workspaces",
     "startup": "Startup",
     "exit": "Exit",
+    "system": "System",
     "logs": "Global Logs",
     "cache": "Cache",
     "mount": "Mount Sources",
@@ -121,6 +122,8 @@
     "noticeStartupOff": "Open on CogX startup disabled",
     "missingTag": "Location lost",
     "metaLine": "Last opened {time} · {count} plugins",
+    "pluginsList": "Plugins: {names}",
+    "emptyPlugins": "No recognizable plugins yet",
     "openDirAction": "Open Folder",
     "renameAction": "Rename",
     "renamePrompt": "Enter a new workspace name",
@@ -156,6 +159,22 @@
     "trayDesc": "Keep running in the background after all windows close, with the tray icon available",
     "quitTitle": "Quit completely",
     "quitDesc": "Quit CogX as soon as the last main window closes"
+  },
+  "globalSystem": {
+    "title": "System",
+    "desc": "Network proxy and launch at login; changes take effect immediately.",
+    "proxyTitle": "Network Proxy",
+    "proxyDesc": "HTTP or SOCKS5 address, e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080; clear to connect directly. All host-relayed outbound requests use this proxy.",
+    "proxyPlaceholder": "http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
+    "saveProxy": "Save Proxy",
+    "clearProxy": "Clear Proxy",
+    "proxySaved": "Network proxy saved",
+    "proxyCleared": "Network proxy cleared; connecting directly",
+    "autostartTitle": "Launch at Login",
+    "autostartLabel": "Start CogX automatically on system login",
+    "autostartDesc": "App-level autostart on login; independent from the per-workspace “Open on CogX startup” option.",
+    "autostartOnNotice": "Launch at login enabled",
+    "autostartOffNotice": "Launch at login disabled"
   },
   "globalLogs": {
     "title": "Global Logs",
@@ -262,6 +281,13 @@
     "copyId": "Copy Short ID",
     "startupLabel": "Open on CogX startup",
     "openDirAction": "Open Workspace Folder",
+    "openEditorAction": "Open in External Editor",
+    "externalEditorLabel": "External editor",
+    "editorVscode": "VS Code",
+    "editorCursor": "Cursor",
+    "clearAuthLabel": "Clear authorization on upgrade or re-import",
+    "clearAuthHint": "When enabled, upgrading or re-importing a plugin stops running instances and clears its authorization in this workspace; disable to keep existing grants.",
+    "prefsSaved": "Workspace preferences saved",
     "missingTag": "Location lost",
     "hint": "Closing the main window does not close the workspace; manage state and running instances on the Running Plugins page.",
     "pickWorkspace": "Select a workspace from the switcher first."
@@ -427,6 +453,9 @@
     "kindPreset": "Split preset · {id}",
     "moveUp": "Move Up",
     "moveDown": "Move Down",
+    "hiddenTag": "Hidden",
+    "hideAction": "Hide",
+    "showAction": "Show",
     "detachedNotice": "Detached into a standalone dock window",
     "attachedNotice": "Docked back into the workspace main window"
   },
@@ -597,7 +626,10 @@
     "bootFailed": "CogX split preset failed to start: {message}"
   },
   "dockUi": {
-    "empty": "No entries"
+    "empty": "No entries",
+    "more": "More",
+    "allPlugins": "All entries",
+    "close": "Close"
   },
   "presetView": {
     "emptySlot": "Empty slot",

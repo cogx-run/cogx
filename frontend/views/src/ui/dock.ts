@@ -6,6 +6,7 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
 import { t } from "@src/i18n";
 import { buildDockEntries, buildDockItemsAfterReorder } from "@src/ui/dock-model";
+import type { DockEntry } from "@src/ui/dock-model";
 import { createElement } from "@src/ui/dom";
 import { hashTextIconColor, textIconInitial } from "@src/ui/icon";
 
@@ -19,6 +20,8 @@ export interface DockRenderOptions {
   onSelectPlugin(plugin: PluginView): void;
   onSelectPreset(preset: PresetView): void;
   onReorder(items: DockItem[]): void;
+  /// 独立 Dock 窗开启：内容超出一屏时末尾显示“更多”与完整入口列表。
+  overflowMore?: boolean;
 }
 
 const BUTTON_BASE =
@@ -28,8 +31,18 @@ const BUTTON_ACTIVE = `${BUTTON_BASE} border-2 border-sky-500 bg-white shadow-md
 
 /// 渲染程序坞到指定容器；容器自身需已具备尺寸与布局样式。
 export function renderDock(container: HTMLElement, options: DockRenderOptions): void {
-  const entries = buildDockEntries(options.plugins, options.presets, options.dock.items);
+  const entries = buildDockEntries(
+    options.plugins,
+    options.presets,
+    options.dock.items,
+    options.dock.hidden,
+  );
   container.textContent = "";
+  // 清理上一次渲染遗留的“更多”浮层，避免入口列表重复叠在页面上。
+  const stalePanels = document.querySelectorAll("[data-dock-more-panel]");
+  for (const panel of Array.from(stalePanels)) {
+    panel.remove();
+  }
   let draggedKey: string | null = null;
   for (const entry of entries) {
     const active =
@@ -109,6 +122,107 @@ export function renderDock(container: HTMLElement, options: DockRenderOptions): 
       ),
     );
   }
+  if (options.overflowMore === true && entries.length > 0 && isOverflowing(container)) {
+    appendMoreButton(container, entries, options);
+  }
+}
+
+// 判断容器内容是否超出可视高度；未布局（测试或无尺寸环境）时返回 false。
+function isOverflowing(container: HTMLElement): boolean {
+  if (container.clientHeight <= 0) {
+    return false;
+  }
+  return container.scrollHeight > container.clientHeight + 1;
+}
+
+// 独立 Dock 窗末尾的“更多”按钮：点开完整入口列表浮层。
+function appendMoreButton(
+  container: HTMLElement,
+  entries: DockEntry[],
+  options: DockRenderOptions,
+): void {
+  const moreButton = createElement(
+    "button",
+    "sticky bottom-0 z-10 mt-1 flex h-10 w-14 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-[11px] font-medium text-slate-700 shadow-sm hover:border-sky-400",
+    t("dockUi.more"),
+  ) as HTMLButtonElement;
+  moreButton.type = "button";
+  let panel: HTMLElement | null = null;
+
+  function closePanel(): void {
+    if (panel !== null) {
+      panel.remove();
+      panel = null;
+    }
+  }
+
+  function openPanel(): void {
+    closePanel();
+    const overlay = createElement(
+      "div",
+      "fixed inset-0 z-50 flex items-start justify-end bg-slate-900/20 p-2",
+    );
+    overlay.dataset["dockMorePanel"] = "true";
+    const list = createElement(
+      "div",
+      "flex max-h-full w-56 flex-col gap-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-xl",
+    );
+    const header = createElement("div", "flex items-center justify-between gap-2 px-1 pb-1");
+    header.appendChild(
+      createElement("span", "text-xs font-medium text-slate-700", t("dockUi.allPlugins")),
+    );
+    const close = createElement(
+      "button",
+      "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 hover:border-sky-400",
+      t("dockUi.close"),
+    ) as HTMLButtonElement;
+    close.type = "button";
+    close.addEventListener("click", closePanel);
+    header.appendChild(close);
+    list.appendChild(header);
+    for (const entry of entries) {
+      const item = createElement(
+        "button",
+        "flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100",
+      ) as HTMLButtonElement;
+      item.type = "button";
+      item.title = entry.title;
+      const badge = createElement(
+        "span",
+        "flex h-6 w-6 shrink-0 items-center justify-center rounded text-[11px] font-semibold text-white",
+        textIconInitial(entry.title),
+      );
+      badge.style.backgroundColor = hashTextIconColor(entry.title);
+      item.appendChild(badge);
+      item.appendChild(createElement("span", "truncate", entry.title));
+      item.addEventListener("click", () => {
+        closePanel();
+        if (entry.kind === "plugin") {
+          options.onSelectPlugin(entry.plugin);
+        } else {
+          options.onSelectPreset(entry.preset);
+        }
+      });
+      list.appendChild(item);
+    }
+    overlay.appendChild(list);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) {
+        closePanel();
+      }
+    });
+    document.body.appendChild(overlay);
+    panel = overlay;
+  }
+
+  moreButton.addEventListener("click", () => {
+    if (panel === null) {
+      openPanel();
+    } else {
+      closePanel();
+    }
+  });
+  container.appendChild(moreButton);
 }
 
 // 插件有可用图标时优先显示图标，否则退回首字文字图标。

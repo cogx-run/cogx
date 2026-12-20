@@ -27,6 +27,7 @@ mod preset;
 mod running;
 mod settings;
 mod source;
+mod system;
 mod trash;
 mod window;
 mod workspace;
@@ -69,6 +70,14 @@ pub(crate) async fn dispatch_host(
         "workspace.relocate" => workspace::handle_workspace_relocate(state, params),
         "workspace.reorder" => workspace::handle_workspace_reorder(state, params),
         "workspace.open_dir" => workspace::handle_workspace_open_dir(state, params),
+        "workspace.update_preferences" => {
+            workspace::handle_workspace_update_preferences(state, params)
+        }
+        "workspace.open_editor" => workspace::handle_workspace_open_editor(state, params),
+        "system.proxy_get" => system::handle_system_proxy_get(state),
+        "system.proxy_set" => system::handle_system_proxy_set(state, params),
+        "system.autostart_get" => system::handle_system_autostart_get(state),
+        "system.autostart_set" => system::handle_system_autostart_set(state, params),
         "workspace.data_report" => data::handle_workspace_data_report(state, params).await,
         "workspace.residual_list" => data::handle_workspace_residual_list(state, params),
         "workspace.reset_config" => data::handle_workspace_reset_config(state, params),

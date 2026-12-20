@@ -23,4 +23,8 @@ export type GlobalSettings = {
    * 退出偏好：常驻托盘或关掉最后一个主窗后彻底退出。
    */
   exit_mode: ExitMode;
+  /**
+   * 网络代理地址（HTTP 或 SOCKS5）；为空表示直连。
+   */
+  network_proxy: string | null;
 };

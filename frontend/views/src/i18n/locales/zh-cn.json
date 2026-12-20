@@ -66,6 +66,7 @@
     "workspaces": "工作区管理",
     "startup": "启动偏好",
     "exit": "退出偏好",
+    "system": "系统接入",
     "logs": "全局日志",
     "cache": "缓存管理",
     "mount": "挂载源",
@@ -121,6 +122,8 @@
     "noticeStartupOff": "随 CogX 启动已关闭",
     "missingTag": "位置已丢失",
     "metaLine": "上次打开 {time} · {count} 个插件",
+    "pluginsList": "插件：{names}",
+    "emptyPlugins": "还没有可识别的插件",
     "openDirAction": "打开目录",
     "renameAction": "重命名",
     "renamePrompt": "输入新的工作区名称",
@@ -156,6 +159,22 @@
     "trayDesc": "关掉所有窗口后仍在后台运行，托盘图标还在",
     "quitTitle": "彻底退出",
     "quitDesc": "关掉最后一个主窗就彻底退出 CogX"
+  },
+  "globalSystem": {
+    "title": "系统接入",
+    "desc": "网络代理与开机自启；修改后立即生效。",
+    "proxyTitle": "网络代理",
+    "proxyDesc": "支持 HTTP 或 SOCKS5 地址，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；清空后直连。所有出网代发都走这里配置的代理。",
+    "proxyPlaceholder": "http://127.0.0.1:7890 或 socks5://127.0.0.1:1080",
+    "saveProxy": "保存代理",
+    "clearProxy": "清除代理",
+    "proxySaved": "网络代理已保存",
+    "proxyCleared": "已清除网络代理，恢复直连",
+    "autostartTitle": "开机自启",
+    "autostartLabel": "随系统登录自动启动 CogX",
+    "autostartDesc": "应用级随系统登录启动，与工作区级的“随 CogX 启动”互不替代。",
+    "autostartOnNotice": "已开启开机自启",
+    "autostartOffNotice": "已关闭开机自启"
   },
   "globalLogs": {
     "title": "全局日志",
@@ -262,6 +281,13 @@
     "copyId": "复制短 ID",
     "startupLabel": "随 CogX 启动",
     "openDirAction": "打开工作区目录",
+    "openEditorAction": "用外部编辑器打开",
+    "externalEditorLabel": "外部编辑器",
+    "editorVscode": "VS Code",
+    "editorCursor": "Cursor",
+    "clearAuthLabel": "升级或重新导入时清空授权",
+    "clearAuthHint": "开启后，插件升级或被重新导入时会停掉运行中的实例并清空它在当前工作区的授权；关掉则沿用原授权。",
+    "prefsSaved": "工作区偏好已保存",
     "missingTag": "位置已丢失",
     "hint": "关闭主窗不等于关闭工作区；状态与运行实例在“运行中的插件”页管理。",
     "pickWorkspace": "请先通过全域切换器选择工作区。"
@@ -427,6 +453,9 @@
     "kindPreset": "分屏预设 · {id}",
     "moveUp": "上移",
     "moveDown": "下移",
+    "hiddenTag": "已隐藏",
+    "hideAction": "隐藏",
+    "showAction": "显示",
     "detachedNotice": "已拆成独立程序坞窗口",
     "attachedNotice": "已停靠回工作区主窗"
   },
@@ -597,7 +626,10 @@
     "bootFailed": "CogX 分屏预设启动失败：{message}"
   },
   "dockUi": {
-    "empty": "暂无入口"
+    "empty": "暂无入口",
+    "more": "更多",
+    "allPlugins": "全部入口",
+    "close": "关闭"
   },
   "presetView": {
     "emptySlot": "空槽位",

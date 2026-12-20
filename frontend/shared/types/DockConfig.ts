@@ -3,7 +3,7 @@ import type { DockEdge } from "./DockEdge";
 import type { DockItem } from "./DockItem";
 
 /**
- * 工作区 `.cogx/dock.json` 配置：形态与独立排序。
+ * 工作区 `.cogx/dock.json` 配置：形态、独立排序与隐藏集合。
  */
 export type DockConfig = {
   /**
@@ -18,4 +18,8 @@ export type DockConfig = {
    * 插件与预设图标的独立排序。
    */
   items: Array<DockItem>;
+  /**
+   * 被用户隐藏的图标集合；隐藏项不出现在程序坞上。
+   */
+  hidden: Array<DockItem>;
 };
