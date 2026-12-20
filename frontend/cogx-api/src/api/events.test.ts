@@ -290,6 +290,15 @@ describe("events.off", () => {
 
 // 广播事件：最小/完整参数、非法事件名与 undefined 字段拒绝、宿主错误透传。
 describe("events.emit", () => {
+  // 覆盖：内部保留前缀事件不能发送，大小写不敏感且不发请求
+  test("拒绝发送 _cogx_ 内部保留事件", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    await expectApiError(api.emit({ event: "_cogx_inject", data: {} }), "INVALID_ARGUMENT");
+    await expectApiError(api.emit({ event: "_COGX_PING" }), "INVALID_ARGUMENT");
+    expect(requests).toEqual([]);
+  });
+
   // 覆盖：最小参数与完整参数
   test("最小参数与完整参数", async () => {
     const { transport, requests } = createFakeTransport();

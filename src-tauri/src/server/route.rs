@@ -235,7 +235,8 @@ fn query_param(query: Option<&str>, wanted: &str) -> Option<String> {
     None
 }
 
-// 插件域资源：先按 Host 确认实例与插件目录，再放行注入脚本或静态资源。
+// 插件域资源：先按 Host 确认运行实例与插件目录，再放行注入脚本或静态资源。
+// 静态资源线路按设计不逐请求校验令牌，以域与运行实例为边界。
 async fn handle_plugin(
     state: &Arc<ServerState>,
     domain: String,

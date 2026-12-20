@@ -138,6 +138,9 @@ export function createEventsApi(transport: PluginTransport): EventsApi {
     if (typeof options.event !== "string" || options.event.length === 0) {
       throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string", null);
     }
+    if (options.event.toLowerCase().startsWith(INTERNAL_EVENT_PREFIX)) {
+      throw createApiError("INVALID_ARGUMENT", "internal event name cannot be emitted", null);
+    }
     const params: { [key: string]: JsonValue } = { event: options.event };
     let binaryData: ArrayBuffer | null = null;
     if ("data" in options) {

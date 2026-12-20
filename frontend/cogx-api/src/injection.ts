@@ -1,5 +1,5 @@
-// 页面注入管理器：消费宿主推送的 `_cogx_inject` 帧，暂存、组装、挂载、替换与撤销注入项。
-// 仅内部使用，不向插件暴露；由 app.ts 挂到推送分发链上。
+// 页面注入管理器：消费宿主经双向通信线路推送的 `_cogx_inject` 帧，暂存、组装、挂载、替换与撤销注入项。
+// 注入帧不逐帧携带令牌，信任来自已认证的页面连接；仅内部使用，不向插件暴露，由 app.ts 挂到推送分发链上。
 
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { PluginTransport } from "@src/transport/types";

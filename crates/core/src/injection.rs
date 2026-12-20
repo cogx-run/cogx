@@ -2,6 +2,7 @@
 //!
 //! 纯规则模块：不依赖 Tauri、WebView 或网络。相对路径统一按包根解析并禁止越界，
 //! 静态资源改成 `cogx-asset://<path>` 占位，页面侧再替换成 Blob URL。
+//! 解析结果由宿主沿双向通信线路的页面连接推送，插件不能发送也不能订阅注入事件。
 
 use std::borrow::Cow;
 use std::cell::RefCell;

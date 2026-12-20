@@ -260,17 +260,27 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     assert_eq!(ready["ok"], true);
     assert!(pushes.is_empty());
 
-    // 内部保留事件不能订阅
+    // 内部保留事件不能订阅，也不能发送
     let denied = request(
         &mut nav_ws,
         2,
         &nav_token,
         "events.on",
-        json!({ "id": 1, "events": ["_cogx_ping"] }),
+        json!({ "id": 1, "events": ["_cogx_inject"] }),
     )
     .await?;
     assert_eq!(denied["ok"], false);
     assert_eq!(denied["error"]["code"], "INVALID_ARGUMENT");
+    let denied_emit = request(
+        &mut nav_ws,
+        3,
+        &nav_token,
+        "events.emit",
+        json!({ "event": "_cogx_inject", "data": { "action": "begin", "id": "navbar" } }),
+    )
+    .await?;
+    assert_eq!(denied_emit["ok"], false);
+    assert_eq!(denied_emit["error"]["code"], "INVALID_ARGUMENT");
 
     // 关闭导航栏：写入覆盖值并向运行中的连接即时推送 unmount
     let updated = request(
