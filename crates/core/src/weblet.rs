@@ -119,7 +119,11 @@ fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
 }
 
 // 大小写不敏感查找 ASCII 子串，从 from 开始返回原始字节偏移。
-fn find_ascii_case_insensitive(bytes: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+pub(crate) fn find_ascii_case_insensitive(
+    bytes: &[u8],
+    needle: &[u8],
+    from: usize,
+) -> Option<usize> {
     if needle.is_empty() || bytes.len() < needle.len() || from > bytes.len() - needle.len() {
         return None;
     }

@@ -90,6 +90,7 @@ export interface HostApi {
     pluginId: string,
     autoReload: boolean,
   ): Promise<PluginView>;
+  setPluginNavbar(workspaceId: string, pluginId: string, navbar: boolean): Promise<PluginView>;
   openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   clonePlugin(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;

@@ -426,6 +426,15 @@ impl EventName {
         Ok(event_name)
     }
 
+    /// 供 `events.on` 使用：`_cogx_` 内部保留事件既不能发送也不能订阅。
+    pub fn parse_for_subscribe(value: &str) -> anyhow::Result<Self> {
+        let event_name = Self::parse(value)?;
+        if event_name.is_internal() {
+            return Err(invalid("internal event name cannot be subscribed"));
+        }
+        Ok(event_name)
+    }
+
     pub fn is_internal(&self) -> bool {
         self.0.starts_with(Self::INTERNAL_PREFIX)
     }

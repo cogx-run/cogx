@@ -326,7 +326,6 @@ async fn handle_plugin(
             &instance,
             &asset.meta,
             PluginTransportKind::Ws,
-            None,
         ) {
             Ok(value) => value,
             Err(error) => {
@@ -436,7 +435,6 @@ pub(crate) fn build_plugin_bootstrap_json(
     instance: &TokenIdentity,
     meta: &PluginMeta,
     transport: PluginTransportKind,
-    weblet_body: Option<String>,
 ) -> anyhow::Result<String> {
     let ws_url = match transport {
         PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws")),
@@ -465,7 +463,6 @@ pub(crate) fn build_plugin_bootstrap_json(
             mode,
         },
         meta: meta.clone(),
-        weblet_body,
     };
     Ok(serde_json::to_string(&bootstrap)?)
 }

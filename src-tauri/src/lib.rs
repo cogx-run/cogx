@@ -1,5 +1,6 @@
 pub mod continuous_clock;
 pub mod host;
+pub mod injection;
 pub mod ipc;
 pub mod log;
 pub mod metrics;
@@ -42,7 +43,11 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![ipc::cogx_ipc, ipc::cogx_ipc_open])
+        .invoke_handler(tauri::generate_handler![
+            ipc::cogx_ipc,
+            ipc::cogx_ipc_open,
+            ipc::cogx_eval_script
+        ])
         .setup(|app| {
             // 单实例检查通过后才启动运行时与本地服务；服务起不来直接停，不降级。
             let runtime = tokio::runtime::Builder::new_multi_thread()

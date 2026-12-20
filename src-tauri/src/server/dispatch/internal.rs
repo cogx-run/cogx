@@ -137,6 +137,14 @@ pub(super) fn handle_ready(
         tracker.register(connection_id, visible, now);
         tracker.update_reported_state(connection_id, visible, focused, ready_state, true, now);
     }
+    // 不论顶层还是 Dock iframe，页面 ready 后都按当前插件状态推送生效注入包。
+    crate::injection::push_injections_for_ready(
+        state.as_ref(),
+        connection_id,
+        workspace_id,
+        plugin_id,
+        domain,
+    );
     Ok(json!({ "ok": true }))
 }
 

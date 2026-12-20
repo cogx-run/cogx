@@ -16,7 +16,7 @@
 ## 只读对象
 
 - `cogx.instance`：`{ workspaceId, pluginId, source, pluginName, mode }`。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`icon`、`defaultMode`、`navbar`、`solo`、`permissions`、`config` 等）。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值注入，切换后即时生效。
 - `cogx.config`：当前用户配置值，属性直读；控制中心保存后更新并推送 `config` 事件。
 
 ## 命名空间与方法
@@ -25,7 +25,7 @@
 - `cogx.workspace`：`read`、`write`、`list`、`delete`；签名与 `storage` 一致，需要 `workspace` 授权，删除走回收站软删。
 - `cogx.timer`：`every({ ms, handler })`、`after({ ms, handler })`、`at({ time, handler })`、`clear({ id })`。
 - `cogx.plugin`：`run({ target })`、`exit()`。
-- `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
+- `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`；`_cogx_` 前缀是宿主内部保留事件，插件既不能 `emit`，也不能通过 `cogx.on` 订阅监听。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
 - `cogx.openUrl({ url })`：只接受 `http://`、`https://` 与 `cogx://settings/open?workspace=…&plugin=…&panel=permissions|config`；成功返回 `{ ok: true }`，限流 1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `stayInWindow` 时留在当前窗口内跳转）。
 - `cogx.fetch({ url, method?, headers?, body?, timeout? })`。

@@ -3,6 +3,7 @@
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
+import { INTERNAL_EVENT_PREFIX } from "@src/internal";
 import type { PluginTransport } from "@src/transport/types";
 
 /// 事件回调上下文：事件名、发送方与 JSON 或二进制数据。
@@ -75,7 +76,11 @@ export function createEventsApi(transport: PluginTransport): EventsApi {
       if (typeof item !== "string" || item.length === 0) {
         throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string", null);
       }
-      normalizedEvents.push(item.toLowerCase());
+      const normalized = item.toLowerCase();
+      if (normalized.startsWith(INTERNAL_EVENT_PREFIX)) {
+        throw createApiError("INVALID_ARGUMENT", "internal event name cannot be subscribed", null);
+      }
+      normalizedEvents.push(normalized);
     }
     const id = nextSubscriptionId;
     nextSubscriptionId += 1;

@@ -56,6 +56,8 @@ pub struct PluginView {
     pub default_mode: PluginMode,
     /// 是否为 Weblet（网页小窗）；Weblet 只能放进分屏预设的 Solo 槽。
     pub is_weblet: bool,
+    /// 导航栏有效开关：用户覆盖 > Weblet 默认开启 > 一般插件 meta.navbar。
+    pub navbar: bool,
     /// 本机是否存在可用的插件源码目录。
     pub installed: bool,
     /// 是否已收藏（存在于 plugins.json）。
@@ -125,6 +127,7 @@ mod tests {
             icon: Some("./icon.png".to_string()),
             default_mode: PluginMode::Dock,
             is_weblet: false,
+            navbar: true,
             installed: true,
             favorited: true,
             enabled: true,
@@ -139,6 +142,7 @@ mod tests {
         assert_eq!(value["plugin_id"], "local.demo");
         assert_eq!(value["default_mode"], "dock");
         assert_eq!(value["is_weblet"], false);
+        assert_eq!(value["navbar"], true);
         assert_eq!(value["running_mode"], "dock");
         assert_eq!(value["state"], "ready");
         assert_eq!(value["domain"], "demo.local.w-00.localhost");

@@ -68,7 +68,6 @@ function createBootstrap(): PluginBootstrap {
       plugin_name: "alpha",
       mode: "dock",
     },
-    weblet_body: null,
     meta: {
       title: "Alpha",
       description: "demo",
@@ -153,7 +152,7 @@ describe("createCogxWindow", () => {
     });
     const pluginEvents: Array<{ event: string; data: JsonValue | ArrayBuffer }> = [];
     await services.cogx.on({
-      event: ["sample", "_cogx_ping"],
+      event: "sample",
       handler: (context) => {
         pluginEvents.push({ event: context.event, data: context.data });
       },
@@ -177,6 +176,19 @@ describe("createCogxWindow", () => {
     expect(pong?.params).toMatchObject({ seq: 5 });
 
     fake.emitPush(pushFrame("sample", { n: 1 }, "local.beta"));
+    expect(pluginEvents).toEqual([{ event: "sample", data: { n: 1 } }]);
+
+    // 内部保留事件不能通过 cogx.on 订阅；直接推送也不进入插件回调
+    let rejected: unknown = null;
+    try {
+      await services.cogx.on({
+        event: "_cogx_ping",
+        handler: () => {},
+      });
+    } catch (error) {
+      rejected = error;
+    }
+    expect(rejected).not.toBeNull();
     expect(pluginEvents).toEqual([{ event: "sample", data: { n: 1 } }]);
 
     const payload = new Uint8Array([1, 2, 3]).buffer;

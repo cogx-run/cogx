@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>CogX Navbar</title>
+    <link rel="stylesheet" href="./navbar.css" />
+  </head>
+  <body>
+    <div class="cogx-navbar" data-cogx-navbar="true">
+      <div class="cogx-navbar-capsule" data-cogx-navbar-capsule>
+        <div class="cogx-navbar-row">
+          <button
+            type="button"
+            class="cogx-navbar-button"
+            data-cogx-navbar-action="back"
+            title="后退"
+          >
+            后退
+          </button>
+          <button
+            type="button"
+            class="cogx-navbar-button"
+            data-cogx-navbar-action="forward"
+            title="前进"
+          >
+            前进
+          </button>
+          <button
+            type="button"
+            class="cogx-navbar-button cogx-navbar-reload"
+            data-cogx-navbar-action="reload"
+            title="重载会重新加载页面，插件内存状态、定时器与订阅全部作废"
+          >
+            重载<span class="cogx-navbar-note" aria-hidden="true">*</span>
+          </button>
+          <button
+            type="button"
+            class="cogx-navbar-button"
+            data-cogx-navbar-action="home"
+            title="回到首页"
+          >
+            回到首页
+          </button>
+          <button
+            type="button"
+            class="cogx-navbar-button"
+            data-cogx-navbar-action="collapse"
+            title="收起导航栏"
+          >
+            收起
+          </button>
+        </div>
+        <div class="cogx-navbar-address-row" data-cogx-navbar-address-row hidden>
+          <span class="cogx-navbar-address" data-cogx-navbar-address></span>
+          <button
+            type="button"
+            class="cogx-navbar-button cogx-navbar-copy"
+            data-cogx-navbar-action="copy"
+            title="复制完整地址"
+          >
+            复制
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="cogx-navbar-ball"
+        data-cogx-navbar-action="expand"
+        title="展开导航栏"
+        hidden
+      >
+        <span class="cogx-navbar-ring"></span>
+      </button>
+    </div>
+    <script src="./navbar.js"></script>
+  </body>
+</html>

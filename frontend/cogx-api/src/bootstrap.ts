@@ -191,11 +191,6 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   } else if (rawWsUrl !== null && rawWsUrl !== undefined && typeof rawWsUrl !== "string") {
     return null;
   }
-  const rawBody = parsed["weblet_body"];
-  const webletBody = rawBody === undefined ? null : rawBody;
-  if (webletBody !== null && typeof webletBody !== "string") {
-    return null;
-  }
   const instance = parsed["instance"];
   if (!isRecord(instance)) {
     return null;
@@ -233,7 +228,6 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
       mode,
     },
     meta,
-    weblet_body: webletBody,
   };
 }
 

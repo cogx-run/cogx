@@ -35,6 +35,10 @@ export type PluginView = {
    */
   is_weblet: boolean;
   /**
+   * 导航栏有效开关：用户覆盖 > Weblet 默认开启 > 一般插件 meta.navbar。
+   */
+  navbar: boolean;
+  /**
    * 本机是否存在可用的插件源码目录。
    */
   installed: boolean;

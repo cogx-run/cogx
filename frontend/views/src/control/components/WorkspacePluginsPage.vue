@@ -95,6 +95,18 @@ function setAutoReload(plugin: PluginView, enabled: boolean): void {
   );
 }
 
+// 切换插件导航栏显示；写入 plugins.json 的覆盖值，运行中的页面即时挂载或卸载。
+function setNavbar(plugin: PluginView, navbar: boolean): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void run(
+    () => api.setPluginNavbar(workspaceId, plugin.plugin_id, navbar),
+    `已${navbar ? "显示" : "隐藏"} ${plugin.title} 导航栏`,
+  );
+}
+
 // 切换卡片上「连同数据一起克隆」选项。
 function setCloneWithData(pluginId: string, checked: boolean): void {
   cloneDataFlags.value = { ...cloneDataFlags.value, [pluginId]: checked };
@@ -294,6 +306,14 @@ onBeforeUnmount(() => {
               @change="setAutoReload(plugin, ($event.target as HTMLInputElement).checked)"
             />
             代码变动后自动重载
+          </label>
+          <label class="flex items-center gap-1.5 text-[11px] text-slate-600">
+            <input
+              type="checkbox"
+              :checked="plugin.navbar"
+              @change="setNavbar(plugin, ($event.target as HTMLInputElement).checked)"
+            />
+            显示导航栏（重载后生效）
           </label>
           <label
             v-if="!isBuiltIn(plugin)"

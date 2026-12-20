@@ -209,4 +209,19 @@ describe("createIpcTransport", () => {
     transport.dispose();
     await expectApiError(pending, "DISCONNECTED");
   });
+
+  // 覆盖：nativeEval 经宿主命令求值，失败映射为 INTERNAL
+  test("nativeEval 调用 cogx_eval_script 并映射错误", async () => {
+    const bridge = new FakeBridge();
+    bridge.responder = () => Promise.resolve(null);
+    const transport = createIpcTransport({ token: "token-1", bridge });
+    await transport.nativeEval?.("window.__eval = 1;");
+    expect(bridge.invocations).toContainEqual({
+      cmd: "cogx_eval_script",
+      payload: { token: "token-1", script: "window.__eval = 1;" },
+    });
+    bridge.responder = () => Promise.reject(new Error("token does not match weblet window"));
+    await expectApiError(transport.nativeEval?.("1") ?? Promise.resolve(), "INTERNAL");
+    transport.dispose();
+  });
 });

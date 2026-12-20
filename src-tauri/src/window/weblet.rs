@@ -1,7 +1,5 @@
 //! Weblet 远程窗口：远程页面加载、引擎级初始化脚本注入、独立站点数据与跳转白名单。
 
-use std::fs;
-
 use cogx_core::contract::PluginTransportKind;
 use cogx_core::contract::SoloWindowState;
 use cogx_core::window_state::SoloSizeConstraints;
@@ -63,15 +61,12 @@ pub(super) fn build_weblet_window(
     let Some(asset) = asset else {
         return Err(anyhow::anyhow!("weblet plugin asset missing"));
     };
-    let index_html: Vec<u8> = fs::read(asset.directory.join("index.html")).unwrap_or_default();
-    let body_html = cogx_core::weblet::extract_body_html(&index_html);
     let bootstrap_json = crate::server::route::build_plugin_bootstrap_json(
         port,
         &token,
         &identity,
         &asset.meta,
         PluginTransportKind::Ipc,
-        Some(body_html),
     )?;
     let script = build_weblet_initialization_script(
         &bootstrap_json,

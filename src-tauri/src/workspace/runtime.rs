@@ -189,6 +189,15 @@ impl WorkspaceRuntime {
         targets
     }
 
+    /// 取插件导航栏的用户覆盖值；没有条目或未设置时为空。
+    pub fn entry_navbar(&self, plugin_id: &PluginId) -> Option<bool> {
+        let store = match self.store.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        store.entry(plugin_id).and_then(|entry| entry.navbar)
+    }
+
     /// 判断已收藏插件是否开启了源码变化自动重载。
     pub fn entry_auto_reload(&self, plugin_id: &PluginId) -> bool {
         let store = match self.store.lock() {

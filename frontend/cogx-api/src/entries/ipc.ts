@@ -7,12 +7,7 @@ import { installContextMenuGuard } from "@src/lifecycle";
 import { installNewWindowGuard, urlMatchesStayInWindow } from "@src/new-window";
 import { startCogxPage } from "@src/page";
 import { createIpcTransport } from "@src/transport/ipc";
-import {
-  WEBLET_BASE_HREF,
-  createWebletLocalFetch,
-  injectWebletBody,
-  readWebletBootstrapText,
-} from "@src/weblet";
+import { WEBLET_BASE_HREF, createWebletLocalFetch, readWebletBootstrapText } from "@src/weblet";
 
 // 初始化 Weblet 的 window.cogx：走 IPC 传输、虚拟插件根与 IPC 文件代读。
 function boot(): void {
@@ -47,7 +42,6 @@ function boot(): void {
       window.location.href = url;
     },
   });
-  injectWebletBody(bootstrap.weblet_body ?? "");
 }
 
 boot();

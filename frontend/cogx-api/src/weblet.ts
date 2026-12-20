@@ -1,4 +1,5 @@
-// Weblet 页面运行时辅助：初始化引导数据读取、body 注入与本地相对路径 fetch 代读。
+// Weblet 页面运行时辅助：初始化引导数据读取与本地相对路径 fetch 代读。
+// 页面内容与样式统一走注入通道，由 Rust 解析 index.html 后推送。
 
 import { createApiError } from "@src/api/error";
 import { createFetchResponse } from "@src/api/fetch";
@@ -26,37 +27,6 @@ export function readWebletBootstrapText(): string | null {
     // 属性不可删除时忽略，包装脚本的 finally 会再次清理。
   }
   return typeof value === "string" ? value : null;
-}
-
-// 把插件 index.html 的 body 片段搬到远程页面 DOM；body 尚未出现时等待挂载。
-export function injectWebletBody(html: string): void {
-  if (html.length === 0) {
-    return;
-  }
-  const mount = (): boolean => {
-    const target = document.body;
-    if (target === null) {
-      return false;
-    }
-    try {
-      const range = document.createRange();
-      const fragment = range.createContextualFragment(html);
-      target.appendChild(fragment);
-    } catch (error) {
-      console.warn("[cogx] failed to inject weblet body", error);
-    }
-    return true;
-  };
-  if (mount()) {
-    return;
-  }
-  const observer = new MutationObserver(() => {
-    if (mount()) {
-      observer.disconnect();
-    }
-  });
-  const root = document.documentElement ?? document;
-  observer.observe(root, { childList: true, subtree: true });
 }
 
 // Weblet 本地相对路径读取：经 IPC 分块代读插件目录文件，返回与一般插件一致的 Response。

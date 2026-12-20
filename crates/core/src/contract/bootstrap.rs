@@ -50,8 +50,6 @@ pub struct PluginBootstrap {
     pub instance: PluginBootstrapInstance,
     /// 扫描合并后的插件元数据。
     pub meta: PluginMeta,
-    /// Weblet 注入到远程页面的 `index.html` body 片段；一般插件为空。
-    pub weblet_body: Option<String>,
 }
 
 /// 宿主页引导数据：宿主注入到宿主 HTML，供 `@src/api` 初始化。
@@ -119,7 +117,6 @@ mod tests {
                 mode: PluginMode::Dock,
             },
             meta: sample_meta()?,
-            weblet_body: None,
         };
         let value = serde_json::to_value(&bootstrap)?;
         assert_eq!(value["role"], "plugin");
@@ -127,6 +124,8 @@ mod tests {
         assert_eq!(value["instance"]["workspace_id"], "w-00");
         assert_eq!(value["instance"]["mode"], "dock");
         assert_eq!(value["meta"]["solo"]["min_width"], 200);
+        assert!(value.get("weblet_body").is_none());
+        assert!(value.get("navbar_enabled").is_none());
         let reparsed: PluginBootstrap = serde_json::from_value(value)?;
         assert_eq!(reparsed, bootstrap);
 
@@ -143,12 +142,12 @@ mod tests {
                 mode: PluginMode::Dock,
             },
             meta: sample_meta()?,
-            weblet_body: Some("<p>hi</p>".to_string()),
         };
         let ipc_value = serde_json::to_value(&ipc)?;
         assert_eq!(ipc_value["transport"], "ipc");
         assert!(ipc_value["ws_url"].is_null());
-        assert_eq!(ipc_value["weblet_body"], "<p>hi</p>");
+        assert!(ipc_value.get("weblet_body").is_none());
+        assert!(ipc_value.get("navbar_enabled").is_none());
         Ok(())
     }
 

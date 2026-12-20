@@ -156,6 +156,19 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.plugin;
   }
 
+  async function setPluginNavbar(
+    workspaceId: string,
+    pluginId: string,
+    navbar: boolean,
+  ): Promise<PluginView> {
+    const result = await transport.request<PluginResult>("plugin.set_navbar", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      navbar,
+    });
+    return result.plugin;
+  }
+
   async function openPlugin(workspaceId: string, pluginId: string): Promise<PluginView> {
     const result = await transport.request<PluginResult>("plugin.open", {
       workspace_id: workspaceId,
@@ -568,6 +581,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     setPluginFavorite,
     setPluginEnabled,
     setPluginAutoReload,
+    setPluginNavbar,
     openPlugin,
     closePlugin,
     clonePlugin,

@@ -376,6 +376,8 @@ mod tests {
         };
         let handle = start(config).await?;
         assert!(handle.port > 0);
+        // 日志由写线程异步落盘，读取前先刷出队列避免竞态。
+        handle.state.flush_logs();
         let mut found = false;
         for entry in fs::read_dir(root.join("logs"))? {
             let entry = entry?;

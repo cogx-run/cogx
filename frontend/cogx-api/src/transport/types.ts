@@ -22,5 +22,7 @@ export interface PluginTransport {
   ): Promise<{ result: T; payload: ArrayBuffer | null }>;
   addOnOpen(callback: () => void): void;
   setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void;
+  /// Weblet 专用：经 Tauri 命令交给 WebView 原生求值，一般插件不实现。
+  nativeEval?(script: string): Promise<void>;
   dispose(): void;
 }

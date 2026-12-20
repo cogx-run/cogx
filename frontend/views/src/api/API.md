@@ -34,6 +34,7 @@
 - `workspace.residual_cleanup_all({ workspace_id })` → `{ freed_bytes, plugin_count }`
 - `plugin.list({ workspace_id })` → `{ plugins }`
 - `plugin.set_favorite({ workspace_id, plugin_id, favorited })` / `plugin.set_enabled({ workspace_id, plugin_id, enabled })` / `plugin.set_auto_reload({ workspace_id, plugin_id, auto_reload })` / `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`；`source=built-in` 的内置插件无需收藏即可启用/禁用和打开，仅 `plugins.json` 持久化收藏与禁用覆盖记录
+- `plugin.set_navbar({ workspace_id, plugin_id, navbar })` → `{ plugin }`；写入 `plugins.json` 的导航栏用户覆盖值（`PluginView.navbar` 返回合并后的有效值：用户覆盖优先，其次 Weblet 默认开启，一般插件取 `meta.navbar`），对运行中的页面即时推送挂载或卸载，也作用于之后加载的页面
 - `plugin.open` 统一走 Rust 唤醒：未运行按配置默认形态启动；已运行且由分屏预设启动时聚焦承载该插件的预设页面；启动失败弹宿主通知窗说明原因。`PluginView` 新增 `is_weblet`、`running_mode`、`running_preset_id`
 - `plugin.clone({ workspace_id, plugin_id, copy_data? })` → `{ plugin }`；复制源码并追号成 `local.<新插件名>`，默认收藏且禁用；`copy_data` 默认 `false`，为 `true` 时附加复制 `.cogx/storage/<原插件标识>/` 到新标识目录，授权、配置、窗口状态与 Weblet 站点数据不继承；`source=built-in` 的内置插件拒绝克隆
 - `preset.list({ workspace_id })` → `{ presets }`；返回预设配置与运行状态（`running`、`running_place: embedded | window | null`）

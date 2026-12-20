@@ -373,6 +373,23 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
     pushHandler = handler;
   }
 
+  // 经宿主命令交给 WebView 原生求值；用于注入脚本跳过远程站点 CSP。
+  async function nativeEval(script: string): Promise<void> {
+    await ensureOpen();
+    if (disposed) {
+      throw createApiError("DISCONNECTED", "transport disposed", null);
+    }
+    const bridge = activeBridge;
+    if (bridge === null) {
+      throw createApiError("DISCONNECTED", "Tauri IPC is unavailable", null);
+    }
+    try {
+      await bridge.invoke("cogx_eval_script", { token, script });
+    } catch (error) {
+      throw createApiError("INTERNAL", errorText(error), null);
+    }
+  }
+
   function start(): void {
     if (opened) {
       return;
@@ -398,5 +415,6 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
     requestWithPayloadBinary,
     addOnOpen,
     setPushHandler,
+    nativeEval,
   };
 }

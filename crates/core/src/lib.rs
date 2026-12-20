@@ -10,6 +10,7 @@ pub mod host_route;
 pub mod host_scope;
 pub mod identity;
 pub mod import;
+pub mod injection;
 pub mod liveness;
 pub mod logs;
 pub mod open_url;
@@ -64,6 +65,10 @@ pub use import::{
     create_clipboard_session, create_session, import_staging, load_session_meta, prepare_staging,
     save_session_meta, scan_session_candidates, scan_stale_sessions, validate_source_name,
     validate_staging_id,
+};
+pub use injection::{
+    ASSET_PLACEHOLDER_PREFIX, INJECT_ENTRY_FILE, INJECT_EVENT, InjectFile, InjectPackage,
+    InjectRole, ScriptMode, load_inject_package,
 };
 pub use liveness::HeartbeatTracker;
 pub use logs::{

@@ -175,6 +175,34 @@ impl PluginStore {
         Ok(())
     }
 
+    /// 设置导航栏用户覆盖开关；未收藏的普通插件或未写记录的内置插件会自动补齐覆盖条目。
+    pub fn set_navbar(&mut self, plugin_id: &PluginId, navbar: bool) -> anyhow::Result<()> {
+        let source = plugin_id.source()?;
+        let plugin_name = plugin_id.plugin_name()?;
+        let mut next = self.entries.clone();
+        if let Some(index) = next.iter().position(|item| item.plugin_id() == *plugin_id) {
+            if next[index].navbar == Some(navbar) {
+                return Ok(());
+            }
+            next[index].navbar = Some(navbar);
+        } else {
+            let enabled = source.is_built_in();
+            next.push(PluginEntry {
+                source,
+                plugin_name,
+                favorited: false,
+                enabled,
+                default_mode: None,
+                open_with_workspace: false,
+                navbar: Some(navbar),
+                auto_reload: false,
+            });
+        }
+        self.persist(&next)?;
+        self.entries = next;
+        Ok(())
+    }
+
     /// 设置源码变化自动重载开关；插件未收藏时返回 NOT_FOUND。
     pub fn set_auto_reload(
         &mut self,

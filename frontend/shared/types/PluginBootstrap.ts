@@ -31,8 +31,4 @@ export type PluginBootstrap = {
    * 扫描合并后的插件元数据。
    */
   meta: PluginMeta;
-  /**
-   * Weblet 注入到远程页面的 `index.html` body 片段；一般插件为空。
-   */
-  weblet_body: string | null;
 };

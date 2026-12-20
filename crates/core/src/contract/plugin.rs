@@ -114,6 +114,17 @@ pub struct PluginMeta {
     pub config: Value,
 }
 
+impl PluginMeta {
+    /// 计算导航栏有效开关：用户覆盖优先；否则 Weblet 默认开启，一般插件按 meta.navbar。
+    pub fn resolve_navbar_enabled(&self, user_override: Option<bool>) -> bool {
+        match user_override {
+            Some(value) => value,
+            None if self.weblet.is_some() => true,
+            None => self.navbar,
+        }
+    }
+}
+
 /// 插件故障类型，宿主据此提示用户，不自动关闭插件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -181,10 +192,57 @@ impl PluginEntry {
 #[cfg(test)]
 mod tests {
     use super::PluginEntry;
+    use super::PluginMeta;
+    use super::PluginPermissions;
+    use super::SoloMeta;
+    use super::WebletMeta;
     use crate::contract::identifiers::PluginId;
     use crate::contract::identifiers::PluginMode;
     use crate::contract::identifiers::PluginName;
     use crate::contract::identifiers::SourceId;
+
+    // 构造测试元数据；weblet 为 true 时附带合法 Weblet 声明。
+    fn sample_meta(navbar: bool, weblet: bool) -> PluginMeta {
+        PluginMeta {
+            title: "demo".to_string(),
+            description: String::new(),
+            version: "0.0.0".to_string(),
+            keywords: Vec::new(),
+            icon: None,
+            default_mode: PluginMode::Dock,
+            navbar,
+            solo: SoloMeta::default(),
+            weblet: if weblet {
+                Some(WebletMeta {
+                    url: "https://example.com".to_string(),
+                    user_agent: None,
+                    stay_in_window: Vec::new(),
+                })
+            } else {
+                None
+            },
+            permissions: PluginPermissions::default(),
+            config: serde_json::json!({}),
+        }
+    }
+
+    // 覆盖：导航栏有效开关的用户覆盖优先、Weblet 默认开启与一般插件按 meta.navbar。
+    #[test]
+    fn resolves_navbar_enabled_defaults_and_override() {
+        let general_off = sample_meta(false, false);
+        assert!(!general_off.resolve_navbar_enabled(None));
+        assert!(general_off.resolve_navbar_enabled(Some(true)));
+        assert!(!general_off.resolve_navbar_enabled(Some(false)));
+
+        let general_on = sample_meta(true, false);
+        assert!(general_on.resolve_navbar_enabled(None));
+        assert!(!general_on.resolve_navbar_enabled(Some(false)));
+
+        let weblet_off = sample_meta(false, true);
+        assert!(weblet_off.resolve_navbar_enabled(None));
+        assert!(!weblet_off.resolve_navbar_enabled(Some(false)));
+        assert!(weblet_off.resolve_navbar_enabled(Some(true)));
+    }
 
     // 覆盖：缺省开关字段落默认值，旧文件缺 favorited 按已收藏处理，plugin_id 由来源与插件名拼出。
     #[test]

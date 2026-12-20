@@ -17,6 +17,7 @@ function makePlugin(id: string, title: string, overrides: Partial<PluginView> = 
     icon: null,
     default_mode: "dock",
     is_weblet: false,
+    navbar: false,
     installed: true,
     favorited: true,
     enabled: true,

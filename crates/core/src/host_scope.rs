@@ -123,6 +123,7 @@ fn check_workspace_method(
             | "plugin.set_favorite"
             | "plugin.set_enabled"
             | "plugin.set_auto_reload"
+            | "plugin.set_navbar"
             | "plugin.open"
             | "plugin.close"
             | "plugin.clone"

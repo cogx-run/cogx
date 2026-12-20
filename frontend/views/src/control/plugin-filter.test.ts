@@ -18,6 +18,7 @@ function makePlugin(
     icon: overrides.icon ?? null,
     default_mode: overrides.default_mode ?? "dock",
     is_weblet: overrides.is_weblet ?? false,
+    navbar: overrides.navbar ?? false,
     installed: overrides.installed ?? true,
     favorited: overrides.favorited ?? true,
     enabled: overrides.enabled ?? true,

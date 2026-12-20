@@ -453,6 +453,27 @@ impl ServerState {
         });
     }
 
+    /// 设置导航栏用户覆盖开关；写入 plugins.json，并向运行中的页面即时推送挂载或卸载。
+    pub fn set_plugin_navbar(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        navbar: bool,
+    ) -> anyhow::Result<PluginView> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        {
+            let mut store = match runtime.store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            store.set_navbar(plugin_id, navbar)?;
+        }
+        let view = self.plugin_view(workspace_id, plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        crate::injection::push_navbar_change(self, workspace_id, plugin_id, navbar);
+        Ok(view)
+    }
+
     /// 设置插件的源码变化自动重载开关；不影响授权与运行实例。
     pub fn set_plugin_auto_reload(
         self: &Arc<Self>,

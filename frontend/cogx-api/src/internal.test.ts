@@ -7,6 +7,7 @@ import type { PushFrame } from "@shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 import {
+  INTERNAL_INJECT_EVENT,
   INTERNAL_PING_EVENT,
   INTERNAL_RELOAD_EVENT,
   createInternalRuntime,
@@ -124,6 +125,36 @@ describe("插件侧内部监听器", () => {
     });
     expect(runtime.handlePush(pushFrame(INTERNAL_RELOAD_EVENT, null))).toBe(true);
     expect(reloaded).toBe(1);
+  });
+
+  // 覆盖：注入帧在顶层与 iframe 页面都会交给注入回调，并带走二进制载荷
+  test("注入帧在顶层与 iframe 页面都会消费", () => {
+    for (const isTop of [true, false]) {
+      const { transport } = createFakeTransport();
+      const frames: PushFrame[] = [];
+      const payloads: Array<ArrayBuffer | null> = [];
+      const runtime = createInternalRuntime({
+        transport,
+        isTop,
+        getVisible: () => true,
+        getFocused: () => true,
+        getReadyState: () => "complete",
+        onInject: (frame, payload) => {
+          frames.push(frame);
+          payloads.push(payload);
+        },
+      });
+      const frame = {
+        event: INTERNAL_INJECT_EVENT,
+        sender: null,
+        data: {},
+        binary: true,
+      } as unknown as PushFrame;
+      const payload = new Uint8Array([7]).buffer;
+      expect(runtime.handlePush(frame, payload)).toBe(true);
+      expect(frames).toHaveLength(1);
+      expect(payloads).toEqual([payload]);
+    }
   });
 
   // 覆盖：ready 参数与状态上报携带可见性

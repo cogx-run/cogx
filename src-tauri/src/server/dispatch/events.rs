@@ -56,7 +56,7 @@ pub(super) fn handle_events_on(
     })?;
     let mut events: Vec<EventName> = Vec::new();
     for item in &parsed.events {
-        events.push(EventName::parse(item)?);
+        events.push(EventName::parse_for_subscribe(item)?);
     }
     let callback_id = match parsed.callback_id {
         Some(value) => value,

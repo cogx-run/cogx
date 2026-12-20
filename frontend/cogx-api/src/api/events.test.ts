@@ -101,6 +101,27 @@ describe("events.on", () => {
     expect(received).toEqual([{ event: "ping-event", sender: "local.beta", data: { n: 1 } }]);
   });
 
+  // 覆盖：内部保留前缀事件不能订阅，也不会向宿主发请求
+  test("拒绝订阅 _cogx_ 内部保留事件", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    await expectApiError(
+      api.on({
+        event: ["_cogx_ping", "sample"],
+        handler: () => {},
+      }),
+      "INVALID_ARGUMENT",
+    );
+    await expectApiError(
+      api.on({
+        event: "_cogx_inject",
+        handler: () => {},
+      }),
+      "INVALID_ARGUMENT",
+    );
+    expect(requests).toEqual([]);
+  });
+
   // 覆盖：一次订阅多个事件并各自收到推送
   test("一次订阅多个事件并各自收到推送", async () => {
     const { transport } = createFakeTransport();

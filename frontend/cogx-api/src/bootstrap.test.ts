@@ -43,7 +43,6 @@ const validRaw = JSON.stringify({
   ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
   instance: validInstance,
   meta: validMeta,
-  weblet_body: null,
 });
 
 // 包裹一份 meta 生成完整引导 JSON，方便构造异常用例。
@@ -55,7 +54,6 @@ function rawWithMeta(meta: unknown): string {
     ws_url: "w",
     instance: validInstance,
     meta,
-    weblet_body: null,
   });
 }
 
@@ -72,7 +70,6 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.transport).toBe("ws");
     expect(bootstrap.token).toBe("0123456789abcdef0123456789abcdef");
     expect(bootstrap.ws_url).toBe("ws://cogx.localhost:51234/__cogxapi/ws");
-    expect(bootstrap.weblet_body).toBeNull();
     expect(bootstrap.instance.workspace_id).toBe("w-00");
     expect(bootstrap.instance.plugin_id).toBe("local.alpha");
     expect(bootstrap.instance.source).toBe("local");
@@ -177,23 +174,14 @@ describe("parsePluginBootstrap", () => {
         instance: validInstance,
         meta: validMeta,
       },
-      {
-        role: "plugin",
-        transport: "ws",
-        token: "t",
-        ws_url: "w",
-        instance: validInstance,
-        meta: validMeta,
-        weblet_body: 1,
-      },
     ];
     for (const value of cases) {
       expect(parsePluginBootstrap(JSON.stringify(value))).toBeNull();
     }
   });
 
-  // 覆盖：IPC 引导数据允许 ws_url 为 null，并携带 Weblet body 片段
-  test("解析 ipc 引导数据与 weblet_body", () => {
+  // 覆盖：IPC 引导数据允许 ws_url 为 null
+  test("解析 ipc 引导数据", () => {
     const raw = JSON.stringify({
       role: "plugin",
       transport: "ipc",
@@ -201,7 +189,6 @@ describe("parsePluginBootstrap", () => {
       ws_url: null,
       instance: validInstance,
       meta: validMeta,
-      weblet_body: '<div id="app"></div>',
     });
     const bootstrap = parsePluginBootstrap(raw);
     expect(bootstrap).not.toBeNull();
@@ -210,7 +197,6 @@ describe("parsePluginBootstrap", () => {
     }
     expect(bootstrap.transport).toBe("ipc");
     expect(bootstrap.ws_url).toBeNull();
-    expect(bootstrap.weblet_body).toBe('<div id="app"></div>');
   });
 
   // 覆盖：拒绝 meta 结构异常或关键字段类型不符
@@ -290,7 +276,6 @@ describe("toCogxMeta", () => {
         },
         config: { minutes: { type: "number", default: 25 } },
       },
-      weblet_body: null,
     });
     const parsed = parsePluginBootstrap(rawWithFullMeta);
     expect(parsed).not.toBeNull();

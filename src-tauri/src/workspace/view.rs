@@ -57,6 +57,14 @@ pub(super) fn build_plugin_view(
         entry.map(|item| item.enabled).unwrap_or(false)
     };
     let auto_reload = entry.map(|item| item.auto_reload).unwrap_or(false);
+    let meta_navbar = scanned.map(|plugin| plugin.meta.navbar).unwrap_or(false);
+    let navbar = if let Some(plugin) = scanned {
+        plugin
+            .meta
+            .resolve_navbar_enabled(entry.and_then(|item| item.navbar))
+    } else {
+        entry.and_then(|item| item.navbar).unwrap_or(meta_navbar)
+    };
     let title = match scanned {
         Some(plugin) => plugin.meta.title.clone(),
         None => plugin_name.as_str().to_string(),
@@ -87,6 +95,7 @@ pub(super) fn build_plugin_view(
         icon,
         default_mode,
         is_weblet,
+        navbar,
         installed,
         favorited,
         enabled,

@@ -88,6 +88,7 @@ pub(crate) async fn dispatch_host(
         "plugin.set_favorite" => plugin::handle_plugin_set_favorite(state, params),
         "plugin.set_enabled" => plugin::handle_plugin_set_enabled(state, params),
         "plugin.set_auto_reload" => plugin::handle_plugin_set_auto_reload(state, params),
+        "plugin.set_navbar" => plugin::handle_plugin_set_navbar(state, params),
         "plugin.open" => plugin::handle_plugin_open(state, params),
         "plugin.close" => plugin::handle_plugin_close(state, params),
         "plugin.clone" => plugin::handle_plugin_clone(state, params),

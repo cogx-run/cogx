@@ -181,6 +181,47 @@ fn sets_auto_reload_flag_and_persists() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：导航栏开关按插件落盘，缺失条目自动补齐且内置插件保持默认启用语义。
+#[test]
+fn sets_navbar_override_and_persists() -> anyhow::Result<()> {
+    let root = create_temp_root("plugin-store-navbar")?;
+    let path = store_path(&root);
+    let mut store = PluginStore::load(path.clone());
+    let demo = PluginId::parse("local.demo")?;
+    store.add_favorite(SourceId::local(), plugin_name("demo")?)?;
+    store.set_navbar(&demo, false)?;
+    let after_override = PluginStore::load(path.clone());
+    let demo_entry = after_override
+        .entry(&demo)
+        .ok_or_else(|| anyhow::anyhow!("demo entry missing"))?;
+    assert_eq!(demo_entry.navbar, Some(false));
+    assert!(demo_entry.favorited);
+    assert!(!demo_entry.enabled);
+
+    // 未收藏普通插件：写入覆盖条目但保持未收藏与未启用
+    let plain = PluginId::parse("local.plain")?;
+    store.set_navbar(&plain, true)?;
+    let plain_entry = store
+        .entry(&plain)
+        .ok_or_else(|| anyhow::anyhow!("plain entry missing"))?;
+    assert_eq!(plain_entry.navbar, Some(true));
+    assert!(!plain_entry.favorited);
+    assert!(!plain_entry.enabled);
+
+    // 内置插件：新建覆盖条目保持默认启用，不因只切导航栏被禁用
+    let built_in = PluginId::parse("built-in.clock")?;
+    store.set_navbar(&built_in, false)?;
+    let reloaded = PluginStore::load(path);
+    let built_in_entry = reloaded
+        .entry(&built_in)
+        .ok_or_else(|| anyhow::anyhow!("built-in entry missing"))?;
+    assert_eq!(built_in_entry.navbar, Some(false));
+    assert!(!built_in_entry.favorited);
+    assert!(built_in_entry.enabled);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：落盘失败时内存记录保持不变，修复磁盘后可继续持久化。
 #[test]
 fn failed_persist_keeps_memory_unchanged() -> anyhow::Result<()> {

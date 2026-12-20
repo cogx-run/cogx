@@ -6,9 +6,10 @@ import type { PushFrame } from "@shared/types/PushFrame";
 import type { PluginTransport } from "@src/transport/types";
 
 export const INTERNAL_EVENT_PREFIX = "_cogx_";
-// 心跳与自动重载内部事件名；由注入脚本消费，不投递给插件订阅。
+// 心跳、自动重载与注入内部事件名；由注入脚本消费，不投递给插件订阅。
 export const INTERNAL_PING_EVENT = "_cogx_ping";
 export const INTERNAL_RELOAD_EVENT = "_cogx_reload";
+export const INTERNAL_INJECT_EVENT = "_cogx_inject";
 
 /// 内部运行时环境：注入脚本用它上报页面可见性、焦点与文档状态。
 export interface InternalRuntimeOptions {
@@ -18,12 +19,14 @@ export interface InternalRuntimeOptions {
   getFocused: () => boolean;
   getReadyState: () => string;
   reloadPage?: () => void;
+  /// 注入帧回调：顶层与 iframe 页面都会收到，由注入管理器消费。
+  onInject?: (frame: PushFrame, payload: ArrayBuffer | null) => void;
 }
 
 /// 内部握手与保留事件处理器。
 export interface InternalRuntime {
   readyParams(): Record<string, JsonValue>;
-  handlePush(frame: PushFrame): boolean;
+  handlePush(frame: PushFrame, payload?: ArrayBuffer | null): boolean;
   reportPageState(): void;
 }
 
@@ -75,9 +78,13 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
   }
 
   // 返回 true 表示该推送属于内部保留事件，不再分发给插件订阅。
-  function handlePush(frame: PushFrame): boolean {
+  function handlePush(frame: PushFrame, payload?: ArrayBuffer | null): boolean {
     if (!frame.event.startsWith(INTERNAL_EVENT_PREFIX)) {
       return false;
+    }
+    if (frame.event === INTERNAL_INJECT_EVENT) {
+      options.onInject?.(frame, payload ?? null);
+      return true;
     }
     if (!isTop) {
       return true;

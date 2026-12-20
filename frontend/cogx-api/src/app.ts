@@ -15,6 +15,7 @@ import { createTimerApi } from "@src/api/timer";
 import type { TimerApi } from "@src/api/timer";
 import { publicTimerApi } from "@src/api/timer";
 import { createWorkspaceApi } from "@src/api/workspace";
+import { createInjectionManager } from "@src/injection";
 import { createInternalRuntime } from "@src/internal";
 import type { InternalRuntime } from "@src/internal";
 import type { PluginTransport } from "@src/transport/types";
@@ -57,6 +58,7 @@ export function createCogxWindow(
   bootstrap: PluginBootstrap,
   runtime: CogxRuntimeEnvironment,
 ): CogxWindowServices {
+  const injections = createInjectionManager({ transport });
   const internal = createInternalRuntime({
     transport,
     isTop: runtime.isTop,
@@ -64,6 +66,9 @@ export function createCogxWindow(
     getFocused: runtime.getFocused,
     getReadyState: runtime.getReadyState,
     reloadPage: runtime.reloadPage,
+    onInject: (frame, payload) => {
+      injections.handlePush(frame, payload);
+    },
   });
   const events = createEventsApi(transport);
   const timers = createTimerApi(transport);
@@ -72,7 +77,7 @@ export function createCogxWindow(
     if (timers.dispatchPush(frame)) {
       return;
     }
-    if (internal.handlePush(frame)) {
+    if (internal.handlePush(frame, payload)) {
       return;
     }
     events.dispatchPush(frame, payload);

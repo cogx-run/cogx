@@ -102,6 +102,7 @@ describe("createHostApi", () => {
       icon: null,
       default_mode: "dock",
       is_weblet: false,
+      navbar: false,
       installed: true,
       favorited: true,
       enabled: true,
@@ -123,6 +124,7 @@ describe("createHostApi", () => {
     expect(await api.setPluginFavorite("w-00", "local.demo", true)).toEqual(plugin);
     expect(await api.setPluginEnabled("w-00", "local.demo", false)).toEqual(plugin);
     expect(await api.setPluginAutoReload("w-00", "local.demo", true)).toEqual(plugin);
+    expect(await api.setPluginNavbar("w-00", "local.demo", true)).toEqual(plugin);
     expect(await api.openPlugin("w-00", "local.demo")).toEqual(plugin);
     expect(await api.closePlugin("w-00", "local.demo")).toEqual(plugin);
     expect(await api.clonePlugin("w-00", "local.demo")).toEqual(plugin);
@@ -141,18 +143,22 @@ describe("createHostApi", () => {
       params: { workspace_id: "w-00", plugin_id: "local.demo", auto_reload: true },
     });
     expect(calls[4]).toEqual({
+      method: "plugin.set_navbar",
+      params: { workspace_id: "w-00", plugin_id: "local.demo", navbar: true },
+    });
+    expect(calls[5]).toEqual({
       method: "plugin.open",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
-    expect(calls[5]).toEqual({
+    expect(calls[6]).toEqual({
       method: "plugin.close",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
-    expect(calls[6]).toEqual({
+    expect(calls[7]).toEqual({
       method: "plugin.clone",
       params: { workspace_id: "w-00", plugin_id: "local.demo", copy_data: false },
     });
-    expect(calls[7]).toEqual({
+    expect(calls[8]).toEqual({
       method: "plugin.clone",
       params: { workspace_id: "w-00", plugin_id: "local.demo", copy_data: true },
     });
@@ -193,6 +199,7 @@ describe("createHostApi", () => {
       icon: null,
       default_mode: "dock",
       is_weblet: false,
+      navbar: false,
       installed: true,
       favorited: true,
       enabled: true,

@@ -96,6 +96,25 @@ pub(super) fn handle_plugin_set_auto_reload(
     Ok(json!({ "plugin": plugin }))
 }
 
+/// `plugin.set_navbar` 入参：插件定位加导航栏显示开关。
+#[derive(Debug, Deserialize)]
+struct PluginNavbarParams {
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
+    navbar: bool,
+}
+
+/// 设置导航栏用户覆盖开关；对之后加载或重载的页面生效。
+pub(super) fn handle_plugin_set_navbar(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginNavbarParams = parse_params(params, "plugin.set_navbar")?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
+    let plugin = state.set_plugin_navbar(&workspace_id, &plugin_id, parsed.navbar)?;
+    Ok(json!({ "plugin": plugin }))
+}
+
 /// 打开插件实例；要求已收藏且启用。
 pub(super) fn handle_plugin_open(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.open")?;

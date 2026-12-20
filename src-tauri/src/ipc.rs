@@ -91,6 +91,41 @@ pub async fn cogx_ipc_open(
     Ok(())
 }
 
+/// `cogx_eval_script`：Weblet 页面脚本经宿主 WebView 原生求值执行，绕过远程站点 `script-src` 限制。
+///
+/// 令牌必须属于当前 WebView 对应的 Weblet 插件实例，避免页面其他脚本借道执行任意脚本。
+#[tauri::command]
+pub async fn cogx_eval_script(
+    app: AppHandle,
+    webview: Webview,
+    token: String,
+    script: String,
+) -> Result<(), String> {
+    let label = webview.label().to_string();
+    let context = app.state::<WindowContext>();
+    let identity = context
+        .server
+        .authenticate(&token)
+        .ok_or_else(|| "invalid token".to_string())?;
+    if !weblet_eval_allowed(Some(&identity), label.as_str()) {
+        return Err("token does not match weblet window".to_string());
+    }
+    webview.eval(script).map_err(|error| error.to_string())
+}
+
+// 校验脚本求值身份：必须是插件实例、窗口标签匹配且承载在 Weblet 窗口内。
+fn weblet_eval_allowed(
+    identity: Option<&cogx_core::identity::TokenIdentity>,
+    window_label: &str,
+) -> bool {
+    let Some(identity) = identity else {
+        return false;
+    };
+    identity.is_plugin()
+        && identity.window_label.as_deref() == Some(window_label)
+        && window_label.starts_with("weblet-")
+}
+
 /// `cogx_ipc`：接收一帧二进制请求，复用统一分发后返回编码好的二进制响应帧。
 #[tauri::command]
 pub async fn cogx_ipc(
@@ -137,7 +172,13 @@ pub(crate) fn cleanup_weblet(app: &AppHandle, label: &str) {
 #[cfg(test)]
 mod tests {
     use super::IpcRuntime;
+    use super::weblet_eval_allowed;
     use cogx_core::contract::PageConnectionId;
+    use cogx_core::contract::PluginMode;
+    use cogx_core::contract::PluginName;
+    use cogx_core::contract::SourceId;
+    use cogx_core::contract::WorkspaceId;
+    use cogx_core::identity::TokenIdentity;
 
     // 覆盖：同一 webview 重复登记替换旧连接，移除后查询为空。
     #[test]
@@ -162,5 +203,21 @@ mod tests {
         );
         assert_eq!(runtime.connection_id("weblet-w-00-demo"), None);
         assert_eq!(runtime.remove("weblet-w-00-demo"), None);
+    }
+
+    // 覆盖：脚本求值只接受匹配 Weblet 窗口标签的插件令牌。
+    #[test]
+    fn weblet_eval_requires_matching_plugin_window() -> anyhow::Result<()> {
+        let identity = TokenIdentity::plugin(
+            WorkspaceId::parse("w-00")?,
+            SourceId::local(),
+            PluginName::parse("site")?,
+            PluginMode::Solo,
+            "weblet-w-00-site".to_string(),
+        );
+        assert!(weblet_eval_allowed(Some(&identity), "weblet-w-00-site"));
+        assert!(!weblet_eval_allowed(Some(&identity), "solo-w-00-site"));
+        assert!(!weblet_eval_allowed(None, "weblet-w-00-site"));
+        Ok(())
     }
 }
