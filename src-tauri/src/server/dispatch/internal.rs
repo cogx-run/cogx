@@ -125,6 +125,7 @@ pub(super) fn handle_ready(
             None,
         );
         state.notify_plugin_ready_for_batch(workspace_id, plugin_id);
+        state.spawn_memory_estimate(domain);
     }
     let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
     let state_snapshot = page_state_from_options(

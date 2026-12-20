@@ -1,8 +1,9 @@
-// 轻量对话框入口：按查询参数 type 区分确认浮窗（confirm）与通知卡窗（notify）。
+// 轻量对话框入口：按查询参数 type 区分确认浮窗（confirm）、通知卡窗（notify）与故障弹窗（fault）。
 
 import "../../style/globals.css";
 import { errorMessage } from "@src/api/error";
 import { mountConfirmDialog } from "@src/pages/dialog/confirm";
+import { mountFaultDialog } from "@src/pages/dialog/fault";
 import { mountNotifyCard } from "@src/pages/dialog/notify";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 
@@ -18,6 +19,10 @@ function boot(): void {
   }
   if (dialogType === "confirm") {
     mountConfirmDialog(root);
+    return;
+  }
+  if (dialogType === "fault") {
+    mountFaultDialog(root);
     return;
   }
   root.textContent = `不支持的对话框类型：${dialogType}`;

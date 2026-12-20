@@ -120,6 +120,7 @@ impl ServerState {
                 self.ready_timeout_secs,
             );
         }
+        self.spawn_memory_baseline(&domain);
         // 关闭旧 Solo 窗口（目标窗口标签变化时）；Dock 旧展示面由前端刷新移除。
         if old_mode == Some(PluginMode::Solo) && old_label.as_deref() != Some(window_label.as_str())
         {

@@ -60,6 +60,11 @@ pub fn confirm_window_label(request_id: &str) -> String {
     format!("confirm-{request_id}")
 }
 
+/// 故障弹窗标签：`fault-<故障编号>`。
+pub fn fault_window_label(fault_id: &str) -> String {
+    format!("fault-{fault_id}")
+}
+
 /// 控制中心页面地址。
 pub fn control_url(port: u16) -> String {
     format!("http://{HOST_DOMAIN}:{port}/control.html")

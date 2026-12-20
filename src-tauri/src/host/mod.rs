@@ -16,6 +16,7 @@ use crate::state::ServerState;
 mod cache;
 mod data;
 mod dock;
+mod fault;
 mod logs;
 mod notify;
 mod params;
@@ -83,6 +84,7 @@ pub(crate) async fn dispatch_host(
         "notify.click" => notify::handle_notify_click(state, params),
         "notify.dismiss" => notify::handle_notify_dismiss(state, params),
         "confirm.respond" => notify::handle_confirm_respond(state, params),
+        "fault.resolve" => fault::handle_fault_resolve(state, params),
         "internal.open_devtools" => window::handle_internal_open_devtools(state, params),
         "dialog.pick_directory" => window::handle_dialog_pick_directory(state, params).await,
         "plugin.list" => plugin::handle_plugin_list(state, params),

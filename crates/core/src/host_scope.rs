@@ -20,6 +20,8 @@ pub enum HostScope {
     DialogNotify(String),
     /// 确认浮窗：仅自身确认请求的应答回调。
     DialogConfirm(String),
+    /// 故障弹窗：仅自身故障编号的处理动作。
+    DialogFault(String),
 }
 
 impl HostScope {
@@ -43,6 +45,10 @@ impl HostScope {
                 let subject_id = identity.subject_id.clone()?;
                 Some(Self::DialogConfirm(subject_id))
             }
+            WindowKind::DialogFault => {
+                let subject_id = identity.subject_id.clone()?;
+                Some(Self::DialogFault(subject_id))
+            }
             WindowKind::Solo | WindowKind::DockPlugin => None,
         }
     }
@@ -59,6 +65,7 @@ impl HostScope {
             Self::Workspace(workspace_id) => check_workspace_method(workspace_id, method, params)?,
             Self::DialogNotify(subject_id) => check_dialog_notify(subject_id, method, params)?,
             Self::DialogConfirm(subject_id) => check_dialog_confirm(subject_id, method, params)?,
+            Self::DialogFault(subject_id) => check_dialog_fault(subject_id, method, params)?,
         }
         // 非控制中心窗口只允许打开自身窗口的开发人员工具。
         if method == "internal.open_devtools" {
@@ -98,7 +105,7 @@ impl HostScope {
                 }
                 data.get("workspace_id").and_then(Value::as_str) == Some(workspace_id.as_str())
             }
-            Self::DialogNotify(_) | Self::DialogConfirm(_) => false,
+            Self::DialogNotify(_) | Self::DialogConfirm(_) | Self::DialogFault(_) => false,
         }
     }
 }
@@ -212,6 +219,25 @@ fn check_dialog_confirm(subject_id: &str, method: &str, params: &Value) -> anyho
         "internal.open_devtools" => Ok(()),
         _ => Err(permission_denied(format!(
             "method is not allowed for confirm dialog: {method}"
+        ))),
+    }
+}
+
+// 故障弹窗只允许处理自身故障编号。
+fn check_dialog_fault(subject_id: &str, method: &str, params: &Value) -> anyhow::Result<()> {
+    match method {
+        "fault.resolve" => {
+            if params.get("fault_id").and_then(Value::as_str) == Some(subject_id) {
+                Ok(())
+            } else {
+                Err(permission_denied(
+                    "fault_id does not match the dialog window",
+                ))
+            }
+        }
+        "internal.open_devtools" => Ok(()),
+        _ => Err(permission_denied(format!(
+            "method is not allowed for fault dialog: {method}"
         ))),
     }
 }

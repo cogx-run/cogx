@@ -157,6 +157,7 @@ impl ServerState {
         if let Some(timers) = &self.timers {
             timers.clear_instance(domain);
         }
+        self.clear_plugin_memory(domain);
         // 实例结束：挂起的确认统一按取消处理并通知窗口层关闭，同时清空限流窗口。
         if let (Some(workspace_id), Some(plugin_id)) =
             (removed.workspace_id.as_ref(), removed.plugin_id())
@@ -219,6 +220,7 @@ impl ServerState {
         if let Some(timers) = &self.timers {
             timers.clear_instance(&domain);
         }
+        self.clear_plugin_memory(&domain);
         self.cancel_confirms_for_instance(workspace_id, plugin_id);
         self.clear_rate_limits(workspace_id, plugin_id);
         self.release_fetch_limit(workspace_id, plugin_id);

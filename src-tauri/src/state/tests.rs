@@ -71,6 +71,9 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         notifications: Mutex::new(HashMap::new()),
         pending_confirms: Mutex::new(HashMap::new()),
         next_notification_id: AtomicU64::new(0),
+        pending_faults: Mutex::new(HashMap::new()),
+        memory_baselines: Mutex::new(HashMap::new()),
+        plugin_memory: Mutex::new(HashMap::new()),
         mount_sources,
         batch_queues: Mutex::new(HashMap::new()),
         pending_settings_open: Mutex::new(None),
@@ -580,6 +583,52 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
     assert!(!state.workspace_is_idle(&workspace_id));
     state.terminate_instance(&registered.domain, None, false, |_| {});
     assert!(state.workspace_is_idle(&workspace_id));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：故障挂起记录支持去重判断、取出、放回与清理。
+#[test]
+fn manages_pending_faults() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-faults")?;
+    let state = create_state(root.join("logs"))?;
+    let fault = cogx_core::contract::PluginFault {
+        kind: cogx_core::contract::PluginFaultKind::ReadyTimeout,
+        workspace_id: WorkspaceId::parse("w-00")?,
+        plugin_id: cogx_core::contract::PluginId::parse("local.pet")?,
+        domain: "pet.local.w-00.localhost".to_string(),
+        message: "ready handshake timed out".to_string(),
+    };
+    assert!(!state.has_pending_fault(&fault));
+    state.remember_fault("n-1".to_string(), fault.clone());
+    assert!(state.has_pending_fault(&fault));
+    assert_eq!(state.take_fault("n-1"), Some(fault.clone()));
+    assert!(!state.has_pending_fault(&fault));
+    state.restore_fault("n-1".to_string(), fault.clone());
+    state.forget_fault("n-1");
+    assert!(!state.has_pending_fault(&fault));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：插件内存估算按插件域读写，清理后快照不再包含该实例。
+#[test]
+fn stores_and_clears_plugin_memory() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-memory")?;
+    let state = create_state(root.join("logs"))?;
+    let domain = "demo.local.w-00.localhost".to_string();
+    {
+        let mut memory = match state.plugin_memory.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        memory.insert(domain.clone(), 4096);
+    }
+    assert_eq!(state.plugin_memory_bytes(&domain), Some(4096));
+    assert_eq!(state.plugin_memory_snapshot().len(), 1);
+    state.clear_plugin_memory(&domain);
+    assert_eq!(state.plugin_memory_bytes(&domain), None);
+    assert!(state.plugin_memory_snapshot().is_empty());
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

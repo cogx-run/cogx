@@ -45,4 +45,8 @@ export type RunningPluginView = {
    * Solo 窗口开发者工具是否打开；Dock 形态恒为 false。
    */
   devtools_open: boolean;
+  /**
+   * 按进程增量粗估的内存字节数；平台拿不到或尚未采样为空。
+   */
+  memory_bytes: number | null;
 };

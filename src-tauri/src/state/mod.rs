@@ -4,8 +4,10 @@
 //! `notify`（通知、确认与限流）、`fetch_limits`（出网并发闸门）和 `tests`（单元测试）子模块中维护。
 
 mod batch;
+mod fault;
 mod fetch_limits;
 mod host_events;
+mod memory;
 mod notify;
 mod tokens;
 
@@ -139,6 +141,12 @@ pub struct ServerState {
     pub(crate) pending_confirms: Mutex<HashMap<String, PendingConfirm>>,
     /// 通知与确认窗口编号自增计数器。
     pub(crate) next_notification_id: AtomicU64,
+    /// 等待用户处理的插件故障记录；键为故障编号。
+    pub(crate) pending_faults: Mutex<HashMap<String, PluginFault>>,
+    /// 插件启动前的进程树内存基线（字节）；键为插件域。
+    pub(crate) memory_baselines: Mutex<HashMap<String, u64>>,
+    /// 插件级内存估算结果（字节）；键为插件域。
+    pub(crate) plugin_memory: Mutex<HashMap<String, u64>>,
     /// 全局挂载源登记表。
     pub(crate) mount_sources: Arc<MountSourceRegistry>,
     /// 工作区级批量启动队列。

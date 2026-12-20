@@ -318,6 +318,9 @@ impl ServerState {
                 );
             }
         }
+        if !already_running {
+            self.spawn_memory_baseline(&domain);
+        }
         // Solo 形态交给窗口层创建独立窗口；Dock 形态由前端 iframe 懒创建。
         if mode == PluginMode::Solo && !focus_preset {
             self.request_window(WindowRequest::OpenSolo {

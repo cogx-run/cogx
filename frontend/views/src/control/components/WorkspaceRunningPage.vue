@@ -7,6 +7,7 @@ import type { SoloWindowState } from "@shared/types/SoloWindowState";
 import type { WindowAppearancePatch } from "@src/api/host-types";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@src/api/error";
+import { formatBytes } from "@src/ui/format";
 
 const store = useControlStore();
 const { api } = store.client;
@@ -414,6 +415,9 @@ onBeforeUnmount(() => {
             <p class="truncate text-[11px] text-slate-500">
               {{ plugin.plugin_id }} · 已运行 {{ formatDuration(plugin.started_at) }} · 状态
               {{ stateText(plugin.state) }}
+              <template v-if="plugin.memory_bytes !== null">
+                · 内存估算 {{ formatBytes(plugin.memory_bytes) }}
+              </template>
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">

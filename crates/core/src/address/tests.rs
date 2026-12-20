@@ -3,6 +3,7 @@
 use super::CONTROL_WINDOW_LABEL;
 use super::confirm_window_label;
 use super::control_url;
+use super::fault_window_label;
 use super::notification_window_label;
 use super::solo_url;
 use super::solo_window_label;
@@ -56,4 +57,5 @@ fn builds_solo_window_label_and_url() -> anyhow::Result<()> {
 fn builds_dialog_window_labels() {
     assert_eq!(notification_window_label("n-1"), "notify-n-1");
     assert_eq!(confirm_window_label("n-2"), "confirm-n-2");
+    assert_eq!(fault_window_label("n-3"), "fault-n-3");
 }

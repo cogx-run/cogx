@@ -271,6 +271,42 @@ async fn dialog_tokens_are_scoped_and_cannot_upload() -> anyhow::Result<()> {
     .await?;
     assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");
 
+    let fault_token = server.state.ensure_host_window_token(
+        "fault-n-5",
+        WindowKind::DialogFault,
+        None,
+        Some("n-5".to_string()),
+    )?;
+    let mut fault_ws = connect_ws(port, &dialog_host).await?;
+    let wrong = request(
+        &mut fault_ws,
+        1,
+        fault_token.as_str(),
+        "fault.resolve",
+        json!({ "fault_id": "n-6", "action": "restart" }),
+    )
+    .await?;
+    assert_eq!(wrong["error"]["code"], "PERMISSION_DENIED");
+    let missing = request(
+        &mut fault_ws,
+        2,
+        fault_token.as_str(),
+        "fault.resolve",
+        json!({ "fault_id": "n-5", "action": "dismiss" }),
+    )
+    .await?;
+    assert_eq!(missing["ok"], true);
+    assert_eq!(missing["result"]["resolved"], false);
+    let cross = request(
+        &mut fault_ws,
+        3,
+        fault_token.as_str(),
+        "notify.dismiss",
+        json!({ "notification_id": "n-5" }),
+    )
+    .await?;
+    assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");
+
     // 上传端点：dialog 域直接 404，控制中心域带 dialog 令牌 401，工作区令牌允许
     let dialog_auth = format!("Bearer {}", notify_token.as_str());
     let response = http_request(

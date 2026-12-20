@@ -162,11 +162,13 @@ fn window_kind_labels_and_host_classification() {
     assert_eq!(WindowKind::DockPlugin.as_str(), "dock-plugin");
     assert_eq!(WindowKind::DialogNotify.as_str(), "dialog-notify");
     assert_eq!(WindowKind::DialogConfirm.as_str(), "dialog-confirm");
+    assert_eq!(WindowKind::DialogFault.as_str(), "dialog-fault");
     assert!(WindowKind::Control.is_host_window());
     assert!(WindowKind::Workspace.is_host_window());
     assert!(WindowKind::Presets.is_host_window());
     assert!(WindowKind::DialogNotify.is_host_window());
     assert!(WindowKind::DialogConfirm.is_host_window());
+    assert!(WindowKind::DialogFault.is_host_window());
     assert!(!WindowKind::Solo.is_host_window());
     assert!(!WindowKind::DockPlugin.is_host_window());
 }

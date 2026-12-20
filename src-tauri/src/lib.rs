@@ -73,14 +73,15 @@ pub fn run() {
                 .map_err(|error| std::io::Error::other(format!("系统托盘创建失败：{error}")))?;
             spawn_window_dispatcher(runtime.handle(), app.handle().clone(), window_receiver);
             spawn_tray_refresher(runtime.handle(), app.handle().clone());
-            // 故障通知先消费避免无界通道积压；后续批次接故障弹窗。
+            // 故障通知切回主线程弹故障窗，由用户选择重启、终止或按误报忽略。
             if let Some(mut faults) = server.take_faults() {
+                let fault_app = app.handle().clone();
                 runtime.spawn(async move {
                     while let Some(fault) = faults.recv().await {
-                        println!(
-                            "[cogx] plugin fault: {:?} {} {}",
-                            fault.kind, fault.plugin_id, fault.message
-                        );
+                        let handle = fault_app.clone();
+                        let _ = fault_app.run_on_main_thread(move || {
+                            window::open_fault_dialog(&handle, fault);
+                        });
                     }
                 });
             }

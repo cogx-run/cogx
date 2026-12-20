@@ -175,7 +175,9 @@ fn host_window_matches_route(route: &HostRoute, identity: &TokenIdentity) -> boo
         HostRoute::Dialog => {
             matches!(
                 identity.window_kind,
-                Some(WindowKind::DialogNotify | WindowKind::DialogConfirm)
+                Some(
+                    WindowKind::DialogNotify | WindowKind::DialogConfirm | WindowKind::DialogFault
+                )
             ) && identity.workspace_id.is_none()
         }
         HostRoute::WorkspaceHost { workspace_id, .. } => {
@@ -559,6 +561,12 @@ mod tests {
             None,
             Some("n-1".to_string()),
         );
+        let fault = TokenIdentity::host_window(
+            "fault-n-5".to_string(),
+            WindowKind::DialogFault,
+            None,
+            Some("n-5".to_string()),
+        );
         assert!(host_window_matches_route(&HostRoute::Control, &control));
         assert!(!host_window_matches_route(&HostRoute::Dialog, &control));
         assert!(host_window_matches_route(&workspace_route, &workspace));
@@ -568,6 +576,7 @@ mod tests {
         ));
         assert!(!host_window_matches_route(&HostRoute::Control, &workspace));
         assert!(host_window_matches_route(&HostRoute::Dialog, &notify));
+        assert!(host_window_matches_route(&HostRoute::Dialog, &fault));
         assert!(!host_window_matches_route(&workspace_route, &notify));
         Ok(())
     }

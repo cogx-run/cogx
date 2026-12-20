@@ -270,6 +270,7 @@ impl ServerState {
             preset_id: entry.preset_id.clone(),
             solo_window,
             devtools_open,
+            memory_bytes: self.plugin_memory_bytes(&domain),
         })
     }
 

@@ -1,10 +1,62 @@
-//! 进程内存指标：读取 CogX 自身进程占用，供控制中心展示（不落盘）。
+//! 进程内存指标：读取 CogX 自身进程占用与进程树内存，供控制中心展示（不落盘）。
 
 use std::process::Command;
 
 /// 读取当前 CogX 进程常驻内存字节数；平台或命令不可用时返回 None，不编造数字。
 pub fn current_process_memory_bytes() -> Option<u64> {
     platform_process_memory_bytes()
+}
+
+/// 平台是否支持按实例估算插件内存；当前仅 Windows 通过进程树增量粗估。
+pub fn plugin_memory_supported() -> bool {
+    cfg!(target_os = "windows")
+}
+
+/// 读取当前 CogX 进程树的常驻内存字节数；仅 Windows 支持，其他平台返回 None。
+pub fn process_tree_memory_bytes() -> Option<u64> {
+    platform_process_tree_memory_bytes()
+}
+
+/// 计算启动前后进程树内存增量；任一缺失、非法或非正增量返回 None。
+pub(crate) fn memory_delta(before: Option<u64>, after: Option<u64>) -> Option<u64> {
+    let before = before?;
+    let after = after?;
+    if after <= before {
+        return None;
+    }
+    Some(after - before)
+}
+
+#[cfg(target_os = "windows")]
+fn platform_process_tree_memory_bytes() -> Option<u64> {
+    let pid = std::process::id();
+    let script = format!(
+        "$root = {pid}; $procs = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize; $ids = New-Object System.Collections.Generic.HashSet[int]; [void]$ids.Add($root); $changed = $true; while ($changed) {{ $changed = $false; foreach ($p in $procs) {{ if ($ids.Contains([int]$p.ParentProcessId) -and -not $ids.Contains([int]$p.ProcessId)) {{ [void]$ids.Add([int]$p.ProcessId); $changed = $true }} }} }}; $sum = 0; foreach ($p in $procs) {{ if ($ids.Contains([int]$p.ProcessId)) {{ $sum += [int64]$p.WorkingSetSize }} }}; Write-Output $sum"
+    );
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    parse_positive_u64(text.trim())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn platform_process_tree_memory_bytes() -> Option<u64> {
+    None
+}
+
+// 解析正整数内存文本；空串、非法或 0 返回 None。
+#[cfg(any(target_os = "windows", test))]
+fn parse_positive_u64(text: &str) -> Option<u64> {
+    let value = text.trim().parse::<u64>().ok()?;
+    if value == 0 {
+        return None;
+    }
+    Some(value)
 }
 
 #[cfg(target_os = "macos")]
@@ -74,6 +126,27 @@ fn parse_kib_to_bytes(text: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::current_process_memory_bytes;
+    use super::memory_delta;
+
+    // 覆盖：启动前后内存增量只在后值大于前值时返回差值，其余返回 None。
+    #[test]
+    fn computes_positive_memory_delta() {
+        assert_eq!(memory_delta(Some(100), Some(250)), Some(150));
+        assert_eq!(memory_delta(Some(100), Some(100)), None);
+        assert_eq!(memory_delta(Some(300), Some(100)), None);
+        assert_eq!(memory_delta(None, Some(100)), None);
+        assert_eq!(memory_delta(Some(100), None), None);
+    }
+
+    // 覆盖：进程树内存文本只接受正整数，空串、0 与非法输入返回 None。
+    #[test]
+    fn parses_positive_memory_text() {
+        use super::parse_positive_u64;
+        assert_eq!(parse_positive_u64(" 4096\r\n"), Some(4096));
+        assert_eq!(parse_positive_u64("0"), None);
+        assert_eq!(parse_positive_u64("abc"), None);
+        assert_eq!(parse_positive_u64(""), None);
+    }
 
     // 覆盖：当前进程内存读取返回合法正数或 None，不 panic。
     #[test]

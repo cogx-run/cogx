@@ -9,6 +9,7 @@ import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
+import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
@@ -25,6 +26,7 @@ import type {
   CacheReportResult,
   ConfirmRespondResult,
   DockResult,
+  FaultResolveResult,
   FreedBytesResult,
   HostApi,
   HostPushEvent,
@@ -634,6 +636,14 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.resolved;
   }
 
+  async function resolvePluginFault(faultId: string, action: PluginFaultAction): Promise<boolean> {
+    const result = await transport.request<FaultResolveResult>("fault.resolve", {
+      fault_id: faultId,
+      action,
+    });
+    return result.resolved;
+  }
+
   async function openDevtools(windowLabel: string): Promise<void> {
     await transport.request("internal.open_devtools", { window_label: windowLabel });
   }
@@ -712,6 +722,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     notifyClick,
     notifyDismiss,
     confirmRespond,
+    resolvePluginFault,
     openDevtools,
     pickDirectory,
     onPush,

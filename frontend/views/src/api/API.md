@@ -22,13 +22,14 @@
 - 控制中心令牌：可调用全部宿主方法，接收全部推送。
 - 工作区窗口令牌（`workspace.html`、`dock.html` 与 `presets.html` 的独立窗口能力令牌）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、`plugin.*`、`preset.*`、`dock.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`internal.open_devtools`；只接收本工作区事件（含 `presets-changed`、`dock-changed`、`preset-focus`）与 `import-progress`。
 - 通知/确认浮窗令牌：只能调用自身的 `notify.click` / `notify.dismiss` 或 `confirm.respond`。
+- 故障弹窗令牌：只能调用自身的 `fault.resolve`（`restart` / `terminate` / `dismiss`）与 `internal.open_devtools`。
 
 ## 方法与返回
 
 - `workspace.list` → `{ workspaces }`
 - `workspace.register({ path, name?, open_on_startup? })` → `{ workspace }`
 - `workspace.open({ workspace_id })` / `workspace.close({ workspace_id })` / `workspace.set_open_on_startup({ workspace_id, open_on_startup })` → `{ workspace }`
-- `workspace.data_report({ workspace_id })` → `{ report }`
+- `workspace.data_report({ workspace_id })` → `{ report }`；`PluginDataView.memory_bytes` 与运行中插件列表同源，仅 Windows 按启动前后进程树增量粗估，测不到时为 `null`
 - `workspace.residual_list({ workspace_id })` → `{ report }`
 - `workspace.reset_config({ workspace_id, plugin_id })` / `workspace.delete_storage` / `workspace.clear_auth` → `{ freed_bytes }`
 - `workspace.residual_cleanup_all({ workspace_id })` → `{ freed_bytes, plugin_count }`
@@ -37,7 +38,7 @@
 - `plugin.set_navbar({ workspace_id, plugin_id, navbar })` → `{ plugin }`；写入 `plugins.json` 的导航栏用户覆盖值（`PluginView.navbar` 返回合并后的有效值：用户覆盖优先，其次 Weblet 默认开启，一般插件取 `meta.navbar`），对运行中的页面即时推送挂载或卸载，也作用于之后加载的页面
 - `plugin.open` 统一走 Rust 唤醒：未运行按配置默认形态启动；已运行且由分屏预设启动时聚焦承载该插件的预设页面；启动失败弹宿主通知窗说明原因。`PluginView` 新增 `is_weblet`、`running_mode`、`running_preset_id`
 - `plugin.clone({ workspace_id, plugin_id, copy_data? })` → `{ plugin }`；复制源码并追号成 `local.<新插件名>`，默认收藏且禁用；`copy_data` 默认 `false`，为 `true` 时附加复制 `.cogx/storage/<原插件标识>/` 到新标识目录，授权、配置、窗口状态与 Weblet 站点数据不继承；`source=built-in` 的内置插件拒绝克隆
-- `plugin.running_list({ workspace_id })` → `{ plugins }`；返回运行中的 `RunningPluginView`（`plugin_id`、`title`、`mode`、`is_weblet`、`state`、`started_at`、`preset_id`、`solo_window`、`devtools_open`），Dock 形态的 `solo_window` 为 `null`
+- `plugin.running_list({ workspace_id })` → `{ plugins }`；返回运行中的 `RunningPluginView`（`plugin_id`、`title`、`mode`、`is_weblet`、`state`、`started_at`、`preset_id`、`solo_window`、`devtools_open`、`memory_bytes`），Dock 形态的 `solo_window` 为 `null`；`memory_bytes` 仅 Windows 按启动前后进程树增量粗估，其他平台或尚未采样时为 `null`
 - `plugin.set_window_appearance({ workspace_id, plugin_id, always_on_top?, click_through?, frame?, opacity?, background_color? })` → `{ plugin }`；只对 Solo/Weblet 生效，局部更新 `state/<plugin_id>.json` 的 `solo_window` 并实时应用到窗口；`opacity` 限 0.1–1.0，`background_color` 接受 `#RRGGBB` 或 `null` 清空，Weblet 忽略 `frame` 并固定系统边框
 - `plugin.switch_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`；`mode` 为 `solo` / `dock`，保留令牌重启并先关旧展示面，Weblet 只能为 `solo`；新形态启动失败不回滚，弹一次宿主通知窗并记日志
 - `plugin.center_window({ workspace_id, plugin_id })` → `{ plugin }`；把 Solo/Weblet 窗口拉回主显示器中央并写回落盘位置
@@ -71,6 +72,7 @@
 - `source.mount_remove({ source_id })` → `{ removed }`
 - `notify.click({ notification_id })` / `notify.dismiss({ notification_id })` → `{ ok }`
 - `confirm.respond({ request_id, confirmed })` → `{ resolved }`
+- `fault.resolve({ fault_id, action })` → `{ resolved }`；仅故障弹窗令牌可调用，`action` 为 `restart`（保留令牌重启）、`terminate`（终止运行）或 `dismiss`（按误报忽略）；已处理或失效编号返回 `resolved: false`
 - `internal.open_devtools({ window_label? })` → `{ ok }`
 - `dialog.pick_directory({ title? })` → `{ path }`
 

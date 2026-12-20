@@ -206,6 +206,47 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：故障弹窗只能处理自身故障编号，不能调用工作区或其他方法。
+#[test]
+fn fault_scope_enforces_fault_id_and_method() -> anyhow::Result<()> {
+    let scope = HostScope::DialogFault("n-5".to_string());
+    let identity = TokenIdentity::host_window(
+        "fault-n-5".to_string(),
+        WindowKind::DialogFault,
+        None,
+        Some("n-5".to_string()),
+    );
+    assert_eq!(
+        HostScope::from_identity(&identity),
+        Some(HostScope::DialogFault("n-5".to_string()))
+    );
+    assert!(
+        scope
+            .check_method(
+                &identity,
+                "fault.resolve",
+                &json!({ "fault_id": "n-5", "action": "restart" })
+            )
+            .is_ok()
+    );
+    assert!(
+        scope
+            .check_method(
+                &identity,
+                "fault.resolve",
+                &json!({ "fault_id": "n-6", "action": "restart" })
+            )
+            .is_err()
+    );
+    assert!(
+        scope
+            .check_method(&identity, "workspace.list", &json!({}))
+            .is_err()
+    );
+    assert!(!scope.allows_event("plugins-changed", &json!({ "workspace_id": "w-00" })));
+    Ok(())
+}
+
 // 覆盖：广播只投递给控制中心与匹配工作区的窗口，dialog 浮窗不接收宿主广播。
 #[test]
 fn event_filter_targets_matching_workspace_only() -> anyhow::Result<()> {

@@ -45,8 +45,8 @@ pub use message::{
     PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame, WsErrorPayload,
 };
 pub use plugin::{
-    NetworkPermission, PluginEntry, PluginFault, PluginFaultKind, PluginMeta, PluginPermissions,
-    SoloMeta, WebletMeta, WorkspacePermission,
+    NetworkPermission, PluginEntry, PluginFault, PluginFaultAction, PluginFaultKind, PluginMeta,
+    PluginPermissions, SoloMeta, WebletMeta, WorkspacePermission,
 };
 pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
 pub use source::{MountPluginView, MountSourceView};

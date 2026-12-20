@@ -187,6 +187,7 @@ describe("createHostApi", () => {
         background_color: null,
       },
       devtools_open: false,
+      memory_bytes: null,
     };
     const plugin: PluginView = {
       plugin_id: "local.demo",
@@ -642,6 +643,9 @@ describe("createHostApi", () => {
       if (method === "confirm.respond") {
         return { resolved: true };
       }
+      if (method === "fault.resolve") {
+        return { resolved: true };
+      }
       if (method === "dialog.pick_directory") {
         return { path: "/tmp/selected" };
       }
@@ -690,6 +694,7 @@ describe("createHostApi", () => {
     await api.notifyClick("n-1");
     await api.notifyDismiss("n-2");
     expect(await api.confirmRespond("n-3", true)).toBe(true);
+    expect(await api.resolvePluginFault("n-5", "restart")).toBe(true);
     await api.openDevtools("control");
     expect(await api.pickDirectory("选择目录")).toBe("/tmp/selected");
 
@@ -747,6 +752,7 @@ describe("createHostApi", () => {
       { method: "notify.click", params: { notification_id: "n-1" } },
       { method: "notify.dismiss", params: { notification_id: "n-2" } },
       { method: "confirm.respond", params: { request_id: "n-3", confirmed: true } },
+      { method: "fault.resolve", params: { fault_id: "n-5", action: "restart" } },
       { method: "internal.open_devtools", params: { window_label: "control" } },
       { method: "dialog.pick_directory", params: { title: "选择目录" } },
     ]);

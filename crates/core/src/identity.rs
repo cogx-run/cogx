@@ -90,6 +90,8 @@ pub enum WindowKind {
     DialogNotify,
     /// 确认浮窗。
     DialogConfirm,
+    /// 插件故障弹窗。
+    DialogFault,
 }
 
 impl WindowKind {
@@ -104,10 +106,11 @@ impl WindowKind {
             Self::DockPlugin => "dock-plugin",
             Self::DialogNotify => "dialog-notify",
             Self::DialogConfirm => "dialog-confirm",
+            Self::DialogFault => "dialog-fault",
         }
     }
 
-    /// 是否为宿主窗口：控制中心、工作区/预设窗与通知/确认浮窗；Solo/Dock 属于插件承载窗口。
+    /// 是否为宿主窗口：控制中心、工作区/预设窗与通知/确认/故障浮窗；Solo/Dock 属于插件承载窗口。
     pub fn is_host_window(&self) -> bool {
         matches!(
             self,
@@ -117,6 +120,7 @@ impl WindowKind {
                 | Self::Presets
                 | Self::DialogNotify
                 | Self::DialogConfirm
+                | Self::DialogFault
         )
     }
 }

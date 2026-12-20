@@ -11,6 +11,7 @@ import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
+import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
@@ -183,6 +184,7 @@ export interface HostApi {
   notifyClick(notificationId: string): Promise<void>;
   notifyDismiss(notificationId: string): Promise<void>;
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
+  resolvePluginFault(faultId: string, action: PluginFaultAction): Promise<boolean>;
   openDevtools(windowLabel: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
   onPush(handler: HostPushHandler): void;
@@ -320,5 +322,10 @@ export interface CacheReportResult {
 
 /// 确认应答返回解包形状。
 export interface ConfirmRespondResult {
+  resolved: boolean;
+}
+
+/// 故障处理返回解包形状。
+export interface FaultResolveResult {
   resolved: boolean;
 }

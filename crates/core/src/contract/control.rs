@@ -115,6 +115,8 @@ pub struct RunningPluginView {
     pub solo_window: Option<SoloWindowState>,
     /// Solo 窗口开发者工具是否打开；Dock 形态恒为 false。
     pub devtools_open: bool,
+    /// 按进程增量粗估的内存字节数；平台拿不到或尚未采样为空。
+    pub memory_bytes: Option<u64>,
 }
 
 /// 残留数据扫描到的一条待清理插件记录。
@@ -296,12 +298,14 @@ mod tests {
             preset_id: None,
             solo_window: Some(SoloWindowState::default()),
             devtools_open: true,
+            memory_bytes: Some(4096),
         };
         let value = serde_json::to_value(&view)?;
         assert_eq!(value["mode"], "solo");
         assert_eq!(value["is_weblet"], false);
         assert_eq!(value["started_at"], 123);
         assert_eq!(value["devtools_open"], true);
+        assert_eq!(value["memory_bytes"], 4096);
         assert_eq!(value["solo_window"]["opacity"], 1.0);
         let parsed: RunningPluginView = serde_json::from_value(value)?;
         assert_eq!(parsed, view);

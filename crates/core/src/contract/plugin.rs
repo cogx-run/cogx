@@ -134,6 +134,19 @@ pub enum PluginFaultKind {
     PageStateTimeout,
 }
 
+/// 故障弹窗里的用户处理动作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PluginFaultAction {
+    /// 保留令牌重启插件。
+    Restart,
+    /// 终止插件实例运行。
+    Terminate,
+    /// 视为误报，保持插件运行。
+    Dismiss,
+}
+
 /// 发给窗口层的插件故障通知。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -319,5 +332,26 @@ mod tests {
         let bad_name =
             serde_json::from_str::<PluginEntry>("{\"source\":\"local\",\"plugin_name\":\"Bad\"}");
         assert!(bad_name.is_err());
+    }
+
+    // 覆盖：故障处理动作使用 snake_case 文本并准确往返。
+    #[test]
+    fn plugin_fault_action_uses_snake_case() -> anyhow::Result<()> {
+        use super::PluginFaultAction;
+        assert_eq!(
+            serde_json::to_string(&PluginFaultAction::Restart)?,
+            "\"restart\""
+        );
+        assert_eq!(
+            serde_json::to_string(&PluginFaultAction::Terminate)?,
+            "\"terminate\""
+        );
+        assert_eq!(
+            serde_json::to_string(&PluginFaultAction::Dismiss)?,
+            "\"dismiss\""
+        );
+        let parsed: PluginFaultAction = serde_json::from_str("\"dismiss\"")?;
+        assert_eq!(parsed, PluginFaultAction::Dismiss);
+        Ok(())
     }
 }

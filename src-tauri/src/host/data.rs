@@ -1,6 +1,7 @@
 // 宿主数据管理 API：插件占用与指标报告、残留数据扫描、单类清理与一键清理。
 
 use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use cogx_core::contract::ResidualReportView;
 use cogx_core::contract::WorkspaceDataView;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::latest_startup_phases;
+use cogx_core::plugin_domain;
 use cogx_core::quota_mb_to_bytes;
 use cogx_core::scan_plugin_disk_stats;
 use cogx_core::scan_residuals;
@@ -36,8 +38,9 @@ pub(super) async fn handle_workspace_data_report(
     state.logger.flush();
     let log_root = state.logger.root().to_path_buf();
     let report_workspace = workspace_id.clone();
+    let memory_snapshot = state.plugin_memory_snapshot();
     let report = tokio::task::spawn_blocking(move || {
-        build_data_report(&runtime, &report_workspace, &log_root)
+        build_data_report(&runtime, &report_workspace, &log_root, &memory_snapshot)
     })
     .await
     .map_err(|error| {
@@ -206,6 +209,7 @@ fn build_data_report(
     runtime: &Arc<WorkspaceRuntime>,
     workspace_id: &WorkspaceId,
     log_root: &Path,
+    memory: &HashMap<String, u64>,
 ) -> anyhow::Result<WorkspaceDataView> {
     runtime.rescan()?;
     let targets = runtime.ordered_targets();
@@ -226,6 +230,7 @@ fn build_data_report(
         total_data_bytes = total_data_bytes.saturating_add(stats.data_bytes);
         let source = plugin_id.source()?;
         let plugin_name = plugin_id.plugin_name()?;
+        let domain = plugin_domain(&plugin_name, &source, workspace_id);
         plugins.push(PluginDataView {
             plugin_id,
             plugin_name,
@@ -235,8 +240,8 @@ fn build_data_report(
             data_bytes: stats.data_bytes,
             quota_bytes: quota_mb_to_bytes(quota_mb),
             last_write_at: stats.last_write_at,
-            // 按实例内存估算平台拿不到时返回 null，界面上不显示假数字。
-            memory_bytes: None,
+            // 按实例内存估算平台拿不到或尚未采样时返回 null，界面上不显示假数字。
+            memory_bytes: memory.get(&domain).copied(),
             startup_phases,
         });
     }

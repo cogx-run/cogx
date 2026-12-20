@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use cogx_core::contract::PluginFault;
+use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::PresetId;
@@ -48,8 +50,8 @@ pub(crate) use solo::set_solo_devtools;
 pub(crate) use cogx_core::address::weblet_window_label;
 pub use cogx_core::address::{
     CONTROL_WINDOW_LABEL, confirm_window_label, control_url, dock_window_label, dock_window_url,
-    notification_window_label, preset_window_label, preset_window_url, solo_url, solo_window_label,
-    workspace_label, workspace_url,
+    fault_window_label, notification_window_label, preset_window_label, preset_window_url,
+    solo_url, solo_window_label, workspace_label, workspace_url,
 };
 
 /// 宿主窗口操作请求：由宿主 API、托盘与启动流程发出，窗口层异步消费。
@@ -186,6 +188,11 @@ pub enum WindowRequest {
     CloseConfirm {
         /// 确认请求编号。
         request_id: String,
+    },
+    /// 关闭指定故障弹窗。
+    CloseFaultDialog {
+        /// 故障弹窗编号。
+        fault_id: String,
     },
     /// 聚焦发出通知的插件窗口；插件未运行时不创建新窗口。
     FocusPlugin {
@@ -394,6 +401,12 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 let _ = window.close();
             }
         }
+        WindowRequest::CloseFaultDialog { fault_id } => {
+            let label = fault_window_label(&fault_id);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.close();
+            }
+        }
         WindowRequest::FocusPlugin {
             workspace_id,
             plugin_id: _,
@@ -412,6 +425,41 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 }
             }
         }
+    }
+}
+
+/// 收到插件故障后弹出故障窗；同一插件同类型故障已有挂起弹窗时不再重复创建。
+pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return;
+    };
+    if context.server.has_pending_fault(&fault) {
+        return;
+    }
+    let fault_id = context.server.next_notification_id();
+    let kind_text = match fault.kind {
+        PluginFaultKind::ReadyTimeout => "ready_timeout",
+        PluginFaultKind::PageStateTimeout => "page_state_timeout",
+    };
+    let (title, message) = dialog::fault_dialog_content(&fault);
+    let source_label = format!(
+        "{} · {}",
+        context.server.workspace_display_name(&fault.workspace_id),
+        fault.plugin_id.as_str()
+    );
+    context.server.remember_fault(fault_id.clone(), fault);
+    let port = context.port;
+    if let Err(error) = dialog::ensure_fault_window(
+        app,
+        port,
+        &fault_id,
+        kind_text,
+        title,
+        &message,
+        &source_label,
+    ) {
+        context.server.forget_fault(&fault_id);
+        eprintln!("[cogx] failed to open fault dialog: {error}");
     }
 }
 
