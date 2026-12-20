@@ -7,10 +7,6 @@ import type { WorkspacePreferences } from "./WorkspacePreferences";
  */
 export type WorkspaceMeta = {
   /**
-   * 工作区主题色（十六进制字符串）。
-   */
-  theme_color: string | null;
-  /**
    * 工作区首次创建时间（Unix 毫秒）。
    */
   created_at: number;

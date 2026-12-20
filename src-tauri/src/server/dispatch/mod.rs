@@ -28,6 +28,8 @@ use self::internal::handle_start_dragging;
 use self::notify::handle_confirm;
 use self::notify::handle_notify;
 use self::open_url::handle_open_url;
+use self::plugin::handle_plugin_exit;
+use self::plugin::handle_plugin_run;
 use self::storage::handle_storage_delete;
 use self::storage::handle_storage_list;
 use self::storage::handle_storage_read;
@@ -50,6 +52,7 @@ mod file_params;
 mod internal;
 mod notify;
 mod open_url;
+mod plugin;
 mod storage;
 mod timer;
 mod weblet;
@@ -188,6 +191,12 @@ pub(crate) async fn handle_request(
     let identity = match state.authenticate(&frame.token) {
         Some(value) => value,
         None => {
+            if state.is_token_ended(&frame.token) {
+                return RequestResponse::empty(ResponseFrame::plugin_error(
+                    frame.id,
+                    PluginError::new(ErrorCode::NotFound, "plugin instance has ended", None),
+                ));
+            }
             let auth_event = format!("{transport}.auth");
             state.logger.log_system(
                 "warn",
@@ -530,6 +539,18 @@ async fn dispatch_plugin(
             &workspace_id,
             &plugin_id,
             params,
+        )?)),
+        "plugin.run" => Ok(DispatchOutput::json(handle_plugin_run(
+            state,
+            &workspace_id,
+            &plugin_id,
+            params,
+        )?)),
+        "plugin.exit" => Ok(DispatchOutput::json(handle_plugin_exit(
+            state,
+            &workspace_id,
+            &plugin_id,
+            &domain,
         )?)),
         "fetch" => handle_fetch(state, &workspace_id, &plugin_id, auth, params, payload).await,
         other => Err(CogxError::new(

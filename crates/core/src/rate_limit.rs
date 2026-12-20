@@ -42,6 +42,14 @@ pub const OPEN_URL_RULE: RateRule = RateRule {
     max_per_window: 15,
 };
 
+/// 插件唤醒限流规则：300 毫秒内拒绝，一分钟最多 60 次。
+pub const PLUGIN_RUN_RULE: RateRule = RateRule {
+    window_ms: 60_000,
+    min_interval_ms: 300,
+    merge_within_interval: false,
+    max_per_window: 60,
+};
+
 /// 限流判定结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateDecision {

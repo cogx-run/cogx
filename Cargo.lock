@@ -643,10 +643,12 @@ name = "core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "getrandom 0.4.4",
  "lol_html",
  "percent-encoding",
  "pinyin",
+ "regex",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

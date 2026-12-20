@@ -2,7 +2,7 @@
 import type { WorkspaceId } from "./WorkspaceId";
 
 /**
- * 宿主前端看到的工作区条目：登记信息加当前是否已打开。
+ * 宿主前端看到的工作区条目：登记信息加当前是否已打开与派生展示信息。
  */
 export type WorkspaceView = {
   /**
@@ -29,4 +29,16 @@ export type WorkspaceView = {
    * 当前是否已在内存中打开。
    */
   open: boolean;
+  /**
+   * 主题色：按短 ID 哈希映射到固定色板，不落盘。
+   */
+  theme_color: string;
+  /**
+   * 磁盘路径当前是否不可用（失效提醒）。
+   */
+  missing: boolean;
+  /**
+   * 当前工作区可识别的插件数量。
+   */
+  plugin_count: number;
 };

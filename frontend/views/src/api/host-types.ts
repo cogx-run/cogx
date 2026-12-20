@@ -3,6 +3,7 @@
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { DockConfig } from "@shared/types/DockConfig";
+import type { ExitMode } from "@shared/types/ExitMode";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
@@ -10,9 +11,11 @@ import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
+import type { PluginConfig } from "@shared/types/PluginConfig";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { PluginMode } from "@shared/types/PluginMode";
+import type { PluginReadme } from "@shared/types/PluginReadme";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetView } from "@shared/types/PresetView";
@@ -78,6 +81,13 @@ export interface CacheCleanResult {
 export interface SettingsPatch {
   startup_mode?: StartupMode;
   batch_startup_enabled?: boolean;
+  exit_mode?: ExitMode;
+}
+
+/// 插件配置读取结果：生效值与 schema 定义。
+export interface PluginConfigInfo {
+  config: PluginConfig;
+  schema: JsonValue;
 }
 
 /// Solo/Weblet 窗口外观局部更新：只包含需要修改的字段，background_color 传 null 清空。
@@ -111,6 +121,12 @@ export interface HostApi {
   openWorkspace(workspaceId: string): Promise<WorkspaceView>;
   closeWorkspace(workspaceId: string): Promise<WorkspaceView>;
   setWorkspaceOpenOnStartup(workspaceId: string, openOnStartup: boolean): Promise<WorkspaceView>;
+  renameWorkspace(workspaceId: string, name: string): Promise<WorkspaceView>;
+  unregisterWorkspace(workspaceId: string): Promise<WorkspaceView>;
+  moveWorkspace(workspaceId: string, path: string): Promise<WorkspaceView>;
+  relocateWorkspace(workspaceId: string, path: string): Promise<WorkspaceView>;
+  reorderWorkspaces(workspaceIds: string[]): Promise<WorkspaceView[]>;
+  openWorkspaceDir(workspaceId: string): Promise<void>;
   listPlugins(workspaceId: string): Promise<PluginView[]>;
   setPluginFavorite(workspaceId: string, pluginId: string, favorited: boolean): Promise<PluginView>;
   setPluginEnabled(workspaceId: string, pluginId: string, enabled: boolean): Promise<PluginView>;
@@ -120,6 +136,26 @@ export interface HostApi {
     autoReload: boolean,
   ): Promise<PluginView>;
   setPluginNavbar(workspaceId: string, pluginId: string, navbar: boolean): Promise<PluginView>;
+  setPluginOpenWithWorkspace(
+    workspaceId: string,
+    pluginId: string,
+    openWithWorkspace: boolean,
+  ): Promise<PluginView>;
+  setPluginDefaultMode(
+    workspaceId: string,
+    pluginId: string,
+    mode: PluginMode | null,
+  ): Promise<PluginView>;
+  getPluginConfig(workspaceId: string, pluginId: string): Promise<PluginConfigInfo>;
+  setPluginConfig(
+    workspaceId: string,
+    pluginId: string,
+    config: PluginConfig,
+  ): Promise<PluginConfig>;
+  getPluginReadme(workspaceId: string, pluginId: string): Promise<PluginReadme | null>;
+  deletePlugin(workspaceId: string, pluginId: string): Promise<boolean>;
+  openPluginSourceDir(workspaceId: string, pluginId: string): Promise<void>;
+  clearPluginSiteData(workspaceId: string, pluginId: string): Promise<boolean>;
   openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   clonePlugin(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
@@ -294,6 +330,32 @@ export interface ResidualReportResult {
 /// 释放字节数返回解包形状。
 export interface FreedBytesResult {
   freed_bytes: number;
+}
+
+/// 插件配置读取返回解包形状。
+export interface PluginConfigResult {
+  config: PluginConfig;
+  schema: JsonValue;
+}
+
+/// 插件配置保存返回解包形状。
+export interface PluginConfigSaveResult {
+  config: PluginConfig;
+}
+
+/// 插件说明书返回解包形状。
+export interface PluginReadmeResult {
+  readme: PluginReadme | null;
+}
+
+/// 删除插件返回解包形状。
+export interface PluginDeleteResult {
+  removed: boolean;
+}
+
+/// 清除站点数据返回解包形状。
+export interface SiteDataClearResult {
+  cleared: boolean;
 }
 
 /// 全局设置返回解包形状。

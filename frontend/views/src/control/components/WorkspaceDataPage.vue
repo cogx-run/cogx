@@ -4,6 +4,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginDataView } from "@shared/types/PluginDataView";
+import type { PluginView } from "@shared/types/PluginView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import { useControlStore } from "@src/control/context";
@@ -17,8 +18,38 @@ const { selectedWorkspaceId, domain, activeMenu } = store;
 
 const dataReport = ref<WorkspaceDataView | null>(null);
 const residualReport = ref<ResidualReportView | null>(null);
+const plugins = ref<PluginView[]>([]);
 const notice = ref<string | null>(null);
 const loading = ref(false);
+
+// 判断插件是否为 Weblet：只有 Weblet 才有独立站点数据可清。
+function isWeblet(pluginId: string): boolean {
+  for (const plugin of plugins.value) {
+    if (plugin.plugin_id === pluginId) {
+      return plugin.is_weblet;
+    }
+  }
+  return false;
+}
+
+async function clearSiteData(pluginId: string, title: string): Promise<void> {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  if (!window.confirm(t("workspaceData.confirmClearSiteData", { title }))) {
+    return;
+  }
+  await run(async () => {
+    const cleared = await api.clearPluginSiteData(workspaceId, pluginId);
+    notice.value = t(
+      cleared ? "workspaceData.clearSiteDataNotice" : "workspaceData.clearSiteDataUnavailable",
+      {
+        title,
+      },
+    );
+  });
+}
 
 function phaseText(phase: string): string {
   if (phase === "token_ready") {
@@ -42,12 +73,14 @@ async function refresh(): Promise<void> {
   }
   loading.value = true;
   try {
-    const [report, residuals] = await Promise.all([
+    const [report, residuals, list] = await Promise.all([
       api.getWorkspaceDataReport(workspaceId),
       api.listResiduals(workspaceId),
+      api.listPlugins(workspaceId),
     ]);
     dataReport.value = report;
     residualReport.value = residuals;
+    plugins.value = list;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -273,13 +306,21 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p v-else class="text-[10px] text-slate-500">{{ t("workspaceData.noStartup") }}</p>
-        <div>
+        <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
             @click="resetPluginData(plugin)"
           >
             {{ t("workspaceData.resetData") }}
+          </button>
+          <button
+            v-if="isWeblet(plugin.plugin_id)"
+            type="button"
+            class="rounded border border-amber-300 bg-white px-2 py-1 text-xs text-amber-700 hover:bg-amber-50"
+            @click="clearSiteData(plugin.plugin_id, plugin.title)"
+          >
+            {{ t("workspaceData.clearSiteData") }}
           </button>
         </div>
       </div>
@@ -380,6 +421,14 @@ onBeforeUnmount(() => {
             @click="clearAuth(entry.plugin_id)"
           >
             {{ t("workspaceData.clearAuth") }}
+          </button>
+          <button
+            v-if="isWeblet(entry.plugin_id)"
+            type="button"
+            class="rounded border border-amber-300 bg-white px-2 py-1 text-xs text-amber-700 hover:bg-amber-50"
+            @click="clearSiteData(entry.plugin_id, entry.plugin_id)"
+          >
+            {{ t("workspaceData.clearSiteData") }}
           </button>
         </div>
       </div>

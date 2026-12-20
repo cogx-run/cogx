@@ -2,9 +2,11 @@
 // 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
 
 import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
+import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { UiLanguage } from "@shared/types/UiLanguage";
 import { toCogxInstance } from "@src/bootstrap";
 import { toCogxMeta } from "@src/bootstrap";
+import { createConfigState } from "@src/config";
 import { createLanguageState } from "@src/language";
 import { createEventsApi } from "@src/api/events";
 import type { EventsApi } from "@src/api/events";
@@ -12,6 +14,7 @@ import { createFetch } from "@src/api/fetch";
 import type { LocalFetchHandler } from "@src/api/fetch";
 import { createNotifyApi } from "@src/api/notify";
 import { createOpenUrlApi } from "@src/api/open-url";
+import { createPluginApi } from "@src/api/plugin";
 import { createStorageApi } from "@src/api/storage";
 import { createTimerApi } from "@src/api/timer";
 import type { TimerApi } from "@src/api/timer";
@@ -40,10 +43,13 @@ export interface CogxWindowServices {
     meta: ReturnType<typeof toCogxMeta>;
     /// 当前 CogX 界面语言；随宿主推送 `language-changed` 实时更新。
     readonly language: UiLanguage;
+    /// 当前用户配置值；属性直读，随控制中心保存后的内部推送整体替换。
+    readonly config: Record<string, JsonValue>;
     storage: ReturnType<typeof createStorageApi>;
     workspace: ReturnType<typeof createWorkspaceApi>;
     fetch: ReturnType<typeof createFetch>;
     timer: ReturnType<typeof publicTimerApi>;
+    plugin: ReturnType<typeof createPluginApi>;
     notify: ReturnType<typeof createNotifyApi>["notify"];
     confirm: ReturnType<typeof createNotifyApi>["confirm"];
     openUrl: ReturnType<typeof createOpenUrlApi>["openUrl"];
@@ -77,10 +83,17 @@ export function createCogxWindow(
   const events = createEventsApi(transport);
   const timers = createTimerApi(transport);
   const language = createLanguageState(bootstrap.language ?? null);
+  const config = createConfigState(bootstrap.config as JsonValue | undefined);
+  const pluginApi = createPluginApi(transport);
   transport.setPushHandler((frame, payload) => {
     // 语言变化先同步到 cogx.language，同时继续交给插件订阅回调。
     if (frame.event === "language-changed") {
       language.applyPush(frame.data);
+    }
+    // 内部配置快照只用于刷新 cogx.config，不暴露给插件订阅；随后宿主会推公开 config 事件。
+    if (frame.event === "_cogx_config") {
+      config.applyPush(frame.data);
+      return;
     }
     // 定时回调与内部保留事件先消费，再交给插件业务订阅。
     if (timers.dispatchPush(frame)) {
@@ -107,10 +120,14 @@ export function createCogxWindow(
     get language(): UiLanguage {
       return language.get();
     },
+    get config(): Record<string, JsonValue> {
+      return config.get();
+    },
     storage,
     workspace,
     fetch: cogxFetch,
     timer: Object.freeze(publicTimerApi(timers)),
+    plugin: pluginApi,
     notify: notifyApi.notify,
     confirm: notifyApi.confirm,
     openUrl: openUrlApi.openUrl,

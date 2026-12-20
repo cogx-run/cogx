@@ -1,7 +1,9 @@
 //! 插件视图拼装：把扫描结果、收藏条目与运行状态合并成宿主前端看到的快照。
 
 use std::collections::HashMap;
+use std::path::Path;
 
+use cogx_core::contract::AuthRecord;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PluginEntry;
 use cogx_core::contract::PluginId;
@@ -30,6 +32,8 @@ pub(super) fn build_plugin_view(
     entry: Option<&PluginEntry>,
     scanned: Option<&ScannedPlugin>,
     instances: &HashMap<String, InstanceSnapshot>,
+    workspace_root: &Path,
+    auth: &AuthRecord,
 ) -> anyhow::Result<PluginView> {
     let source = match entry {
         Some(item) => item.source.clone(),
@@ -76,6 +80,28 @@ pub(super) fn build_plugin_view(
         .map(|plugin| plugin.meta.version.clone())
         .unwrap_or_else(|| "0.0.0".to_string());
     let icon = scanned.and_then(|plugin| plugin.meta.icon.clone());
+    let icon_data_url = match (&icon, scanned) {
+        (Some(path), Some(plugin)) => cogx_core::read_icon_data_url(&plugin.directory, path),
+        _ => None,
+    };
+    let configurable = scanned
+        .map(|plugin| {
+            plugin
+                .meta
+                .config
+                .as_object()
+                .map(|object| !object.is_empty())
+                .unwrap_or(false)
+        })
+        .unwrap_or(false);
+    let open_with_workspace = entry.map(|item| item.open_with_workspace).unwrap_or(false);
+    let authorized_network = !auth.network.is_empty();
+    let authorized_workspace = !auth.workspace.read.is_empty() || !auth.workspace.write.is_empty();
+    let disk_stats = cogx_core::scan_plugin_disk_stats(
+        workspace_root,
+        plugin_id,
+        scanned.map(|plugin| plugin.directory.as_path()),
+    )?;
     // Weblet 只支持独立窗口形态，视图中固定展示 solo。
     let default_mode = if is_weblet {
         PluginMode::Solo
@@ -93,9 +119,16 @@ pub(super) fn build_plugin_view(
         description,
         version,
         icon,
+        icon_data_url,
         default_mode,
         is_weblet,
         navbar,
+        configurable,
+        open_with_workspace,
+        authorized_network,
+        authorized_workspace,
+        code_bytes: disk_stats.code_bytes,
+        data_bytes: disk_stats.data_bytes,
         installed,
         favorited,
         enabled,

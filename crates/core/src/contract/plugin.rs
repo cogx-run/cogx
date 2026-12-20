@@ -125,6 +125,17 @@ impl PluginMeta {
     }
 }
 
+/// 插件说明书内容：Markdown 或经过清理的 HTML。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "format", rename_all = "lowercase")]
+#[ts(export)]
+pub enum PluginReadme {
+    /// Markdown 源文本，由控制中心渲染。
+    Markdown { content: String },
+    /// 原始 HTML，由控制中心用 sanitizer 清理后渲染。
+    Html { content: String },
+}
+
 /// 插件故障类型，宿主据此提示用户，不自动关闭插件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]

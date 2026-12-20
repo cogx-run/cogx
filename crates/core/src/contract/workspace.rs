@@ -61,8 +61,6 @@ pub struct MainWindowState {
 #[serde(default)]
 #[ts(export)]
 pub struct WorkspaceMeta {
-    /// 工作区主题色（十六进制字符串）。
-    pub theme_color: Option<String>,
     /// 工作区首次创建时间（Unix 毫秒）。
     pub created_at: i64,
     pub preferences: WorkspacePreferences,
@@ -140,14 +138,13 @@ mod tests {
     fn workspace_meta_defaults_full_object() -> anyhow::Result<()> {
         let meta: WorkspaceMeta = serde_json::from_str("{}")?;
         assert_eq!(meta, WorkspaceMeta::default());
-        assert_eq!(meta.theme_color, None);
         assert_eq!(meta.created_at, 0);
         assert!(meta.preferences.clear_auth_on_update);
         assert_eq!(meta.main_window, None);
         Ok(())
     }
 
-    // 覆盖：部分字段缺失时保留已有字段并补齐其余默认值。
+    // 覆盖：部分字段缺失时保留已有字段并补齐其余默认值；旧文件里的多余字段被忽略。
     #[test]
     fn workspace_meta_keeps_present_fields_and_defaults_rest() -> anyhow::Result<()> {
         let json = r##"{
@@ -157,7 +154,6 @@ mod tests {
             "main_window": { "w": 1024, "h": 720, "maximized": true }
         }"##;
         let meta: WorkspaceMeta = serde_json::from_str(json)?;
-        assert_eq!(meta.theme_color.as_deref(), Some("#4f8cff"));
         assert_eq!(meta.created_at, 1765584000123);
         assert!(!meta.preferences.clear_auth_on_update);
         let main_window = meta.main_window;
@@ -176,7 +172,6 @@ mod tests {
     #[test]
     fn workspace_meta_round_trips_through_json() -> anyhow::Result<()> {
         let meta = WorkspaceMeta {
-            theme_color: Some("#4f8cff".to_string()),
             created_at: 1765584000123,
             preferences: WorkspacePreferences {
                 clear_auth_on_update: false,

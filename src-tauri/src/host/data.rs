@@ -5,8 +5,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use cogx_core::CogxError;
 use cogx_core::DEFAULT_STORAGE_QUOTA_BYTES;
 use cogx_core::cleanup_all_residuals;
+use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginDataView;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::ResidualReportView;
@@ -79,7 +81,7 @@ pub(super) fn handle_workspace_residual_list(
     Ok(json!({ "report": report }))
 }
 
-/// 重置单个插件的配置文件（删除 `config/<plugin_id>.json`）。
+/// 重置单个插件的配置文件（删除 `config/<plugin_id>.json`），并向运行中实例推送默认配置。
 pub(super) fn handle_workspace_reset_config(
     state: &Arc<ServerState>,
     params: Value,
@@ -87,6 +89,12 @@ pub(super) fn handle_workspace_reset_config(
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "workspace.reset_config")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let freed_bytes = cogx_core::clear_config(&runtime.root, &plugin_id)?;
+    let schema = runtime
+        .scanned_plugin(&plugin_id)
+        .map(|plugin| plugin.meta.config)
+        .unwrap_or_else(|| json!({}));
+    let config = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
+    state.push_config_update(&workspace_id, &plugin_id, &config);
     if freed_bytes > 0 {
         state.logger.log_system(
             "info",
@@ -98,6 +106,64 @@ pub(super) fn handle_workspace_reset_config(
         );
     }
     Ok(json!({ "freed_bytes": freed_bytes }))
+}
+
+/// 清除单个 Weblet 插件按工作区隔离的站点数据 profile；先结束运行实例再清理。
+pub(super) async fn handle_plugin_clear_site_data(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.clear_site_data")?;
+    let runtime = state.workspace_runtime(&workspace_id)?;
+    runtime.rescan()?;
+    let is_weblet = runtime
+        .scanned_plugin(&plugin_id)
+        .map(|plugin| plugin.meta.weblet.is_some())
+        .unwrap_or(false);
+    if !is_weblet {
+        return Err(CogxError::new(ErrorCode::NotSupported, "plugin is not a weblet").into());
+    }
+    state.terminate_plugin_instance(&workspace_id, &plugin_id);
+    state.notify_plugins_changed(&workspace_id);
+    let cleared = remove_weblet_profile(state, &workspace_id, &plugin_id).await?;
+    state.logger.log_system(
+        "info",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "workspace.data",
+        "SITE_DATA_CLEARED",
+        Some(format!("cleared={cleared}").as_str()),
+    );
+    Ok(json!({ "cleared": cleared }))
+}
+
+// 调用运行环境删除 Weblet profile；关闭窗口是异步的，短暂重试几次再报错。
+async fn remove_weblet_profile(
+    state: &ServerState,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> anyhow::Result<bool> {
+    let Some(app) = &state.app_handle else {
+        return Ok(false);
+    };
+    let profile = cogx_core::weblet::profile_identifier(workspace_id, plugin_id);
+    let mut last_error: Option<String> = None;
+    for attempt in 0..3u32 {
+        match app.remove_profile(profile).await {
+            Ok(()) => return Ok(true),
+            Err(error) => {
+                last_error = Some(error.to_string());
+                if attempt < 2 {
+                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                }
+            }
+        }
+    }
+    Err(CogxError::internal(format!(
+        "failed to remove weblet site data: {}",
+        last_error.unwrap_or_else(|| "unknown error".to_string())
+    ))
+    .into())
 }
 
 /// 删除单个插件的存储目录（等于恢复出厂数据）；运行中的实例先结束。
@@ -150,8 +216,8 @@ pub(super) fn handle_workspace_clear_auth(
     Ok(json!({ "freed_bytes": freed_bytes }))
 }
 
-/// 一键清理工作区全部残留数据（未收藏插件的存储、授权、配置与备份）。
-pub(super) fn handle_workspace_residual_cleanup_all(
+/// 一键清理工作区全部残留数据（未收藏插件的存储、授权、配置与备份），并清理 Weblet 站点数据。
+pub(super) async fn handle_workspace_residual_cleanup_all(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -166,7 +232,7 @@ pub(super) fn handle_workspace_residual_cleanup_all(
     let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();
     let entries = scan_residuals(&runtime.root, &favorited, &installed)?;
     let outcome = cleanup_all_residuals(&runtime.root, &entries)?;
-    // 同步内存服务：授权记录回默认、存储占用归零、运行实例结束。
+    // 同步内存服务：授权记录回默认、存储占用归零、运行实例结束；Weblet 附带清理站点数据。
     for entry in &entries {
         if entry.has_storage {
             state.terminate_plugin_instance(&workspace_id, &entry.plugin_id);
@@ -181,6 +247,24 @@ pub(super) fn handle_workspace_residual_cleanup_all(
             runtime
                 .storage
                 .set_quota(&entry.plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
+        }
+        let is_weblet = runtime
+            .scanned_plugin(&entry.plugin_id)
+            .map(|plugin| plugin.meta.weblet.is_some())
+            .unwrap_or(false);
+        if is_weblet {
+            state.terminate_plugin_instance(&workspace_id, &entry.plugin_id);
+            if let Err(error) = remove_weblet_profile(state, &workspace_id, &entry.plugin_id).await
+            {
+                state.logger.log_system(
+                    "warn",
+                    Some(&workspace_id),
+                    Some(&entry.plugin_id),
+                    "workspace.data",
+                    "SITE_DATA_CLEAR_FAILED",
+                    Some(error.to_string().as_str()),
+                );
+            }
         }
     }
     state.logger.log_system(

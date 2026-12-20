@@ -1,13 +1,17 @@
-//! 工作区生命周期：登记、打开、关闭、启动计划、空闲自动卸载与窗口实例终止。
+//! 工作区生命周期：登记、打开、关闭、重命名、注销、移动、排序、启动计划、空闲自动卸载与窗口实例终止。
 
+use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::Token;
 use cogx_core::contract::InstanceState;
+use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::StartupMode;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::WorkspaceRecord;
 use cogx_core::contract::WorkspaceView;
 use cogx_core::identity::HostCapability;
 use cogx_core::time::elapsed_ms_since;
@@ -57,9 +61,194 @@ impl ServerState {
         let mut views = Vec::new();
         for record in registry.records() {
             let open = workspaces.contains_key(&record.workspace_id);
-            views.push(WorkspaceView::from_record(record, open));
+            views.push(self.workspace_view(record, open));
         }
         Ok(views)
+    }
+
+    /// 判断工作区是否已打开。
+    pub(crate) fn is_workspace_open(&self, workspace_id: &WorkspaceId) -> bool {
+        let workspaces = match self.workspaces.read() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        workspaces.contains_key(workspace_id)
+    }
+
+    /// 组装工作区视图：补齐主题色、失效状态与插件数量。
+    pub(crate) fn workspace_view(&self, record: &WorkspaceRecord, open: bool) -> WorkspaceView {
+        let missing = match fs::metadata(&record.path) {
+            Ok(metadata) => !metadata.is_dir(),
+            Err(_) => true,
+        };
+        let plugin_count = self.workspace_plugin_count(record);
+        WorkspaceView::from_record_details(record, open, missing, plugin_count)
+    }
+
+    // 统计工作区可识别的插件数量：已打开用运行时快照，未打开扫描本地私有目录与内置目录。
+    fn workspace_plugin_count(&self, record: &WorkspaceRecord) -> u32 {
+        {
+            let workspaces = match self.workspaces.read() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            if let Some(runtime) = workspaces.get(&record.workspace_id) {
+                return runtime.scanned_snapshot().len() as u32;
+            }
+        }
+        let root = PathBuf::from(&record.path);
+        let mut count: u32 = 0;
+        if let Ok(plugins) = cogx_core::scan_plugins(&root.join(".cogx").join("plugins")) {
+            count = count.saturating_add(plugins.len() as u32);
+        }
+        if !self.built_in_root.as_os_str().is_empty()
+            && let Ok(plugins) = cogx_core::scan_plugins(&self.built_in_root)
+        {
+            count = count.saturating_add(plugins.len() as u32);
+        }
+        count
+    }
+
+    /// 重命名工作区：写盘后广播，返回最新视图。
+    pub fn rename_workspace(
+        &self,
+        workspace_id: &WorkspaceId,
+        name: &str,
+    ) -> anyhow::Result<WorkspaceView> {
+        let record = {
+            let mut registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            registry.rename(workspace_id, name)?
+        };
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
+    }
+
+    /// 注销工作区：先关闭运行时并清理站点数据，再从索引移除；磁盘文件保留。
+    pub fn unregister_workspace(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<WorkspaceView> {
+        let mut plugin_ids: Vec<PluginId> = Vec::new();
+        {
+            let workspaces = match self.workspaces.read() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            if let Some(runtime) = workspaces.get(workspace_id) {
+                for plugin_id in runtime.scanned_plugin_ids() {
+                    if !plugin_ids.contains(&plugin_id) {
+                        plugin_ids.push(plugin_id);
+                    }
+                }
+                for entry in runtime.entries_snapshot() {
+                    let plugin_id = entry.plugin_id();
+                    if !plugin_ids.contains(&plugin_id) {
+                        plugin_ids.push(plugin_id);
+                    }
+                }
+            }
+        }
+        if self.is_workspace_open(workspace_id) {
+            let _ = self.close_workspace(workspace_id);
+        }
+        let record = {
+            let mut registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            registry.unregister(workspace_id)?
+        };
+        self.remove_site_profiles(workspace_id, &plugin_ids);
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, false))
+    }
+
+    /// 移动工作区目录：先关闭运行时，再移动目录并更新索引路径；短 ID 与站点数据保留。
+    pub fn move_workspace(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        target: &std::path::Path,
+    ) -> anyhow::Result<WorkspaceView> {
+        if self.is_workspace_open(workspace_id) {
+            let _ = self.close_workspace(workspace_id);
+        }
+        let record = {
+            let mut registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            registry.move_to(workspace_id, target)?
+        };
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, false))
+    }
+
+    /// 重新定位失效工作区：关闭运行时并更新登记路径，短 ID 不变。
+    pub fn relocate_workspace(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        directory: &std::path::Path,
+    ) -> anyhow::Result<WorkspaceView> {
+        if self.is_workspace_open(workspace_id) {
+            let _ = self.close_workspace(workspace_id);
+        }
+        let record = {
+            let mut registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            registry.relocate(workspace_id, directory)?
+        };
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, false))
+    }
+
+    /// 调整工作区顺序：数组顺序即启动顺序，写盘后广播。
+    pub fn reorder_workspaces(
+        &self,
+        ordered: &[WorkspaceId],
+    ) -> anyhow::Result<Vec<WorkspaceView>> {
+        let records = {
+            let mut registry = match self.workspace_registry.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            registry.reorder(ordered)?
+        };
+        self.broadcast_host_event("workspaces-changed", json!({}));
+        Ok(records
+            .iter()
+            .map(|record| self.workspace_view(record, self.is_workspace_open(&record.workspace_id)))
+            .collect())
+    }
+
+    /// 在后台清理指定工作区若干插件的 Weblet 站点数据 profile。
+    pub(crate) fn remove_site_profiles(&self, workspace_id: &WorkspaceId, plugin_ids: &[PluginId]) {
+        let Some(app) = self.app_handle.clone() else {
+            return;
+        };
+        for plugin_id in plugin_ids {
+            let profile = cogx_core::weblet::profile_identifier(workspace_id, plugin_id);
+            let app_handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = app_handle.remove_profile(profile).await;
+            });
+        }
     }
 
     /// 登记工作区：初始化 `.cogx/` 并写入全局登记表，不自动打开。
@@ -74,8 +263,8 @@ impl ServerState {
             Err(poisoned) => poisoned.into_inner(),
         };
         let record = registry.register(std::path::Path::new(directory), name, open_on_startup)?;
-        let view = WorkspaceView::from_record(&record, false);
         drop(registry);
+        let view = self.workspace_view(&record, false);
         self.broadcast_host_event("workspaces-changed", json!({}));
         Ok(view)
     }
@@ -115,14 +304,13 @@ impl ServerState {
             }
             self.request_window(WindowRequest::OpenWorkspace {
                 workspace_id: workspace_id.clone(),
-                name: runtime.record.name.clone(),
+                name: self.workspace_display_name(workspace_id),
             });
             self.broadcast_host_event(
                 "workspaces-changed",
                 json!({ "workspace_id": workspace_id.as_str() }),
             );
-            let view = WorkspaceView::from_record(&runtime.record, true);
-            return Ok(view);
+            return Ok(self.workspace_view(&runtime.record, true));
         }
 
         let (record, layout_rebuilt) = {
@@ -261,7 +449,7 @@ impl ServerState {
             });
         }
         self.enqueue_batch(workspace_id, items);
-        Ok(WorkspaceView::from_record(&record, true))
+        Ok(self.workspace_view(&record, true))
     }
 
     /// 关闭工作区：结束该工作区全部运行实例并卸载运行时，磁盘文件保持不动。
@@ -374,7 +562,7 @@ impl ServerState {
             "plugins-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
         );
-        Ok(WorkspaceView::from_record(&record, false))
+        Ok(self.workspace_view(&record, false))
     }
 
     /// 设置工作区是否随 CogX 启动自动打开，并广播工作区列表变化。
@@ -390,18 +578,12 @@ impl ServerState {
             };
             registry.set_open_on_startup(workspace_id, open_on_startup)?
         };
-        let open = {
-            let workspaces = match self.workspaces.read() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            workspaces.contains_key(workspace_id)
-        };
+        let open = self.is_workspace_open(workspace_id);
         self.broadcast_host_event(
             "workspaces-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
         );
-        Ok(WorkspaceView::from_record(&record, open))
+        Ok(self.workspace_view(&record, open))
     }
 
     /// 按启动偏好计算本次启动要打开的工作区与是否显示控制中心。

@@ -4,6 +4,7 @@
 import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
 import type { PluginMeta } from "@shared/types/PluginMeta";
 import type { UiLanguage } from "@shared/types/UiLanguage";
+import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 
 /// window.cogx.instance 的只读实例信息。
 export interface CogxInstance {
@@ -225,6 +226,11 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
     return null;
   }
   const language = parseLanguage(parsed["language"]);
+  const configValue = parsed["config"];
+  const config: Record<string, JsonValue> =
+    typeof configValue === "object" && configValue !== null && !Array.isArray(configValue)
+      ? (configValue as Record<string, JsonValue>)
+      : {};
   return {
     role: "plugin",
     transport,
@@ -239,6 +245,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
     },
     meta,
     language,
+    config,
   };
 }
 

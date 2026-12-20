@@ -319,6 +319,7 @@ async fn handle_plugin(
     let injection = if raw_fetch {
         String::new()
     } else {
+        let config = state.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
         let bootstrap = match cogx_core::contract::plugin_bootstrap_json(
             state.port,
             &token,
@@ -326,6 +327,7 @@ async fn handle_plugin(
             &asset.meta,
             PluginTransportKind::Ws,
             state.current_language(),
+            config,
         ) {
             Ok(value) => value,
             Err(error) => {

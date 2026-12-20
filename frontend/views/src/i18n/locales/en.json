@@ -65,6 +65,7 @@
     "language": "Language",
     "workspaces": "Workspaces",
     "startup": "Startup",
+    "exit": "Exit",
     "logs": "Global Logs",
     "cache": "Cache",
     "mount": "Mount Sources",
@@ -117,7 +118,24 @@
     "noticeOpened": "Workspace opened",
     "noticeClosed": "Workspace closed",
     "noticeStartupOn": "Open on CogX startup enabled",
-    "noticeStartupOff": "Open on CogX startup disabled"
+    "noticeStartupOff": "Open on CogX startup disabled",
+    "missingTag": "Location lost",
+    "metaLine": "Last opened {time} · {count} plugins",
+    "openDirAction": "Open Folder",
+    "renameAction": "Rename",
+    "renamePrompt": "Enter a new workspace name",
+    "noticeRenamed": "Renamed to {name}",
+    "unregisterAction": "Unregister",
+    "confirmUnregister": "Unregister workspace “{name}”? Its short ID will be reclaimed; files stay on disk untouched.",
+    "noticeUnregistered": "Unregistered workspace {name} (files kept on disk)",
+    "moveAction": "Move",
+    "movePickTitle": "Choose a new destination folder for the workspace",
+    "noticeMoved": "Workspace moved to {path}",
+    "relocateAction": "Relocate",
+    "relocatePickTitle": "Choose the new location of the workspace",
+    "noticeRelocated": "Workspace location updated",
+    "reorderHint": "Drag cards to reorder: earlier workspaces start first, and the first one is the default workspace.",
+    "noticeReordered": "Workspace order updated"
   },
   "globalStartup": {
     "title": "Startup",
@@ -129,6 +147,15 @@
     "controlDesc": "Start without reopening the last workspace; show the global view first",
     "batchTitle": "Batch open on system startup",
     "batchDesc": "Open workspaces marked “Open on CogX startup” in workspace order"
+  },
+  "globalExit": {
+    "title": "Exit",
+    "desc": "Choose whether CogX stays in the tray or quits after the last window closes; changes apply immediately.",
+    "saved": "Exit preference saved",
+    "trayTitle": "Keep in system tray (default)",
+    "trayDesc": "Keep running in the background after all windows close, with the tray icon available",
+    "quitTitle": "Quit completely",
+    "quitDesc": "Quit CogX as soon as the last main window closes"
   },
   "globalLogs": {
     "title": "Global Logs",
@@ -234,6 +261,8 @@
     "openAction": "Open Workspace",
     "copyId": "Copy Short ID",
     "startupLabel": "Open on CogX startup",
+    "openDirAction": "Open Workspace Folder",
+    "missingTag": "Location lost",
     "hint": "Closing the main window does not close the workspace; manage state and running instances on the Running Plugins page.",
     "pickWorkspace": "Select a workspace from the switcher first."
   },
@@ -313,7 +342,32 @@
     "navbarShown": "Showed navbar for {title}",
     "navbarHidden": "Hid navbar for {title}",
     "cloned": "Cloned as {id}",
-    "clonedWithData": "Cloned as {id} (with data)"
+    "clonedWithData": "Cloned as {id} (with data)",
+    "diskUsage": "Code {code} · Data {data}",
+    "tagNetwork": "Network",
+    "tagWorkspace": "Workspace",
+    "infoAction": "Readme",
+    "expandAction": "Expand",
+    "collapseAction": "Collapse",
+    "configTitle": "Configuration",
+    "noConfig": "This plugin has no configurable options",
+    "configSaved": "Saved configuration for {title}",
+    "openWithWorkspace": "Open with workspace",
+    "openWithWorkspaceOn": "Enabled open-with-workspace for {title}",
+    "openWithWorkspaceOff": "Disabled open-with-workspace for {title}",
+    "defaultMode": "Default mode",
+    "modeDock": "Docked in main window",
+    "modeSolo": "Solo window",
+    "viewSource": "View Source",
+    "delete": "Delete",
+    "confirmDelete": "Delete private plugin “{title}”? Its source is snapshotted to backups/ first; data and config are kept.",
+    "deleted": "Deleted plugin {title}"
+  },
+  "pluginReadme": {
+    "title": "Plugin Readme · {title}",
+    "close": "Close",
+    "loading": "Loading readme…",
+    "empty": "This plugin provides no readme."
   },
   "workspacePresets": {
     "title": "Split Presets",
@@ -420,7 +474,11 @@
     "confirmClearAuth": "Clear authorization records for {id}?",
     "clearAuthNotice": "Authorization cleared, freed {size}",
     "confirmCleanupAll": "Clean all residual data? This frees {size} across {count} plugins.",
-    "cleanupAllNotice": "Cleaned residuals for {count} plugins, freed {size}"
+    "cleanupAllNotice": "Cleaned residuals for {count} plugins, freed {size}",
+    "clearSiteData": "Clear Site Data",
+    "confirmClearSiteData": "Clear website data for “{title}”? Running instances are stopped first; logins and caches are removed.",
+    "clearSiteDataNotice": "Cleared site data for {title}",
+    "clearSiteDataUnavailable": "Clearing site data for {title} is not supported in this environment"
   },
   "workspaceTrash": {
     "title": "Workspace Trash",
@@ -488,6 +546,7 @@
     "noWorkspacePerm": "No workspace permissions declared",
     "declared": "Declared {access}{reason}",
     "reasonSuffix": ": {reason}",
+    "noReason": "Author did not specify",
     "readGrants": "Granted read directories",
     "writeGrants": "Granted write directories",
     "browsing": "Browse: {dir}",

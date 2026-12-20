@@ -55,7 +55,6 @@ fn ensure_layout_creates_default_dirs_files_and_gitignore() -> anyhow::Result<()
     let meta_raw = fs::read_to_string(root.join(".cogx").join("workspace.json"))?;
     let meta: WorkspaceMeta = serde_json::from_str(&meta_raw)?;
     assert_eq!(meta.created_at, 42);
-    assert!(meta.theme_color.is_none());
     assert!(meta.main_window.is_none());
     assert!(meta.preferences.clear_auth_on_update);
     assert_eq!(
@@ -84,10 +83,7 @@ fn ensure_layout_preserves_existing_files_and_gitignore() -> anyhow::Result<()> 
     fs::write(root.join(".gitignore"), "node_modules/\n")?;
     let cogx_dir = root.join(".cogx");
     fs::create_dir_all(cogx_dir.join("plugins"))?;
-    fs::write(
-        cogx_dir.join("workspace.json"),
-        "{\"theme_color\":\"#4f8cff\"}\n",
-    )?;
+    fs::write(cogx_dir.join("workspace.json"), "{\"created_at\":7}\n")?;
     fs::write(cogx_dir.join("plugins.json"), "[\"keep\"]\n")?;
 
     let outcome = ensure_workspace_layout(&root, 99)?;
@@ -98,7 +94,7 @@ fn ensure_layout_preserves_existing_files_and_gitignore() -> anyhow::Result<()> 
     );
     assert_eq!(
         fs::read_to_string(cogx_dir.join("workspace.json"))?,
-        "{\"theme_color\":\"#4f8cff\"}\n"
+        "{\"created_at\":7}\n"
     );
     assert_eq!(
         fs::read_to_string(cogx_dir.join("plugins.json"))?,
@@ -165,13 +161,12 @@ fn detects_hidden_path_components() {
     assert!(!has_hidden_component(Path::new("/")));
 }
 
-// 覆盖：主窗状态写入后读回，并保留主题色、创建时间与偏好字段。
+// 覆盖：主窗状态写入后读回，并保留创建时间与偏好字段。
 #[test]
 fn updates_main_window_state_preserving_other_meta_fields() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-meta-window")?;
     ensure_workspace_layout(&root, 100)?;
     let mut meta = read_workspace_meta(&root);
-    meta.theme_color = Some("#4f8cff".to_string());
     meta.preferences.clear_auth_on_update = false;
     write_workspace_meta(&root, &meta)?;
     let state = MainWindowState {
@@ -184,7 +179,6 @@ fn updates_main_window_state_preserving_other_meta_fields() -> anyhow::Result<()
     update_main_window_state(&root, state)?;
     let loaded = read_workspace_meta(&root);
     assert_eq!(loaded.main_window, Some(state));
-    assert_eq!(loaded.theme_color.as_deref(), Some("#4f8cff"));
     assert_eq!(loaded.created_at, 100);
     assert!(!loaded.preferences.clear_auth_on_update);
     let raw = fs::read_to_string(root.join(".cogx").join("workspace.json"))?;

@@ -203,6 +203,104 @@ impl PluginStore {
         Ok(())
     }
 
+    /// 设置随工作区启动自动打开开关；普通插件需已收藏，内置插件未写记录时自动补齐。
+    pub fn set_open_with_workspace(
+        &mut self,
+        plugin_id: &PluginId,
+        open_with_workspace: bool,
+    ) -> anyhow::Result<()> {
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|item| item.plugin_id() == *plugin_id)
+        {
+            if self.entries[index].open_with_workspace == open_with_workspace {
+                return Ok(());
+            }
+            let mut next = self.entries.clone();
+            next[index].open_with_workspace = open_with_workspace;
+            self.persist(&next)?;
+            self.entries = next;
+            return Ok(());
+        }
+        let source = plugin_id.source()?;
+        if !source.is_built_in() {
+            return Err(CogxError::not_found("plugin is not favorited").into());
+        }
+        let plugin_name = plugin_id.plugin_name()?;
+        let mut next = self.entries.clone();
+        next.push(PluginEntry {
+            source,
+            plugin_name,
+            favorited: false,
+            enabled: true,
+            default_mode: None,
+            open_with_workspace,
+            navbar: None,
+            auto_reload: false,
+        });
+        self.persist(&next)?;
+        self.entries = next;
+        Ok(())
+    }
+
+    /// 设置用户覆盖的默认运行形态；普通插件需已收藏，内置插件未写记录时自动补齐。
+    pub fn set_default_mode(
+        &mut self,
+        plugin_id: &PluginId,
+        mode: Option<crate::contract::PluginMode>,
+    ) -> anyhow::Result<()> {
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|item| item.plugin_id() == *plugin_id)
+        {
+            if self.entries[index].default_mode == mode {
+                return Ok(());
+            }
+            let mut next = self.entries.clone();
+            next[index].default_mode = mode;
+            self.persist(&next)?;
+            self.entries = next;
+            return Ok(());
+        }
+        let source = plugin_id.source()?;
+        if !source.is_built_in() {
+            return Err(CogxError::not_found("plugin is not favorited").into());
+        }
+        let plugin_name = plugin_id.plugin_name()?;
+        let mut next = self.entries.clone();
+        next.push(PluginEntry {
+            source,
+            plugin_name,
+            favorited: false,
+            enabled: true,
+            default_mode: mode,
+            open_with_workspace: false,
+            navbar: None,
+            auto_reload: false,
+        });
+        self.persist(&next)?;
+        self.entries = next;
+        Ok(())
+    }
+
+    /// 删除插件在清单中的全部记录（删除私有插件时使用）；不存在时静默成功。
+    pub fn remove_entry(&mut self, plugin_id: &PluginId) -> anyhow::Result<bool> {
+        let Some(index) = self
+            .entries
+            .iter()
+            .position(|item| item.plugin_id() == *plugin_id)
+        else {
+            return Ok(false);
+        };
+        let mut next = self.entries.clone();
+        next.remove(index);
+        self.persist(&next)?;
+        self.entries = next;
+        Ok(true)
+    }
+
     /// 设置源码变化自动重载开关；插件未收藏时返回 NOT_FOUND。
     pub fn set_auto_reload(
         &mut self,

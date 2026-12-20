@@ -335,6 +335,16 @@ fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId
         server.notify_plugins_changed(workspace_id);
     }
     crate::tray::refresh_menu(app);
+    // 退出偏好为“关掉最后一个窗口后彻底退出”时，最后一个窗口销毁后直接退出应用。
+    if context.server.settings.get().exit_mode == cogx_core::contract::ExitMode::QuitOnLastWindow {
+        let has_other_window = app
+            .webview_windows()
+            .keys()
+            .any(|window_label| window_label != label);
+        if !has_other_window {
+            app.exit(0);
+        }
+    }
 }
 
 // 关闭工作区主窗；主窗关闭不等于结束工作区，实例仍由服务端状态托管。

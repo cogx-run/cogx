@@ -65,6 +65,7 @@
     "language": "界面语言",
     "workspaces": "工作区管理",
     "startup": "启动偏好",
+    "exit": "退出偏好",
     "logs": "全局日志",
     "cache": "缓存管理",
     "mount": "挂载源",
@@ -117,7 +118,24 @@
     "noticeOpened": "已打开工作区",
     "noticeClosed": "已关闭工作区",
     "noticeStartupOn": "随 CogX 启动已开启",
-    "noticeStartupOff": "随 CogX 启动已关闭"
+    "noticeStartupOff": "随 CogX 启动已关闭",
+    "missingTag": "位置已丢失",
+    "metaLine": "上次打开 {time} · {count} 个插件",
+    "openDirAction": "打开目录",
+    "renameAction": "重命名",
+    "renamePrompt": "输入新的工作区名称",
+    "noticeRenamed": "已重命名为 {name}",
+    "unregisterAction": "注销工作区",
+    "confirmUnregister": "确定注销工作区“{name}”吗？将从索引移除并回收短 ID，磁盘上的文件保留在原地。",
+    "noticeUnregistered": "已注销工作区 {name}（文件保留在原地）",
+    "moveAction": "移动",
+    "movePickTitle": "选择工作区新的存放目录",
+    "noticeMoved": "工作区已移动到 {path}",
+    "relocateAction": "重新定位",
+    "relocatePickTitle": "选择工作区的新位置",
+    "noticeRelocated": "工作区位置已更新",
+    "reorderHint": "拖拽卡片调整顺序：排在前面的先启动，第一项即默认工作区。",
+    "noticeReordered": "工作区顺序已更新"
   },
   "globalStartup": {
     "title": "启动偏好",
@@ -129,6 +147,15 @@
     "controlDesc": "启动时不展开上次的工作区，先看全局",
     "batchTitle": "随系统启动时批量拉起",
     "batchDesc": "按工作区顺序打开勾选了“随 CogX 启动”的工作区"
+  },
+  "globalExit": {
+    "title": "退出偏好",
+    "desc": "决定关掉窗口后 CogX 是继续留在托盘，还是彻底退出；切换后立即生效。",
+    "saved": "退出偏好已保存",
+    "trayTitle": "常驻系统托盘（默认）",
+    "trayDesc": "关掉所有窗口后仍在后台运行，托盘图标还在",
+    "quitTitle": "彻底退出",
+    "quitDesc": "关掉最后一个主窗就彻底退出 CogX"
   },
   "globalLogs": {
     "title": "全局日志",
@@ -234,6 +261,8 @@
     "openAction": "打开工作区",
     "copyId": "复制短 ID",
     "startupLabel": "随 CogX 启动",
+    "openDirAction": "打开工作区目录",
+    "missingTag": "位置已丢失",
     "hint": "关闭主窗不等于关闭工作区；状态与运行实例在“运行中的插件”页管理。",
     "pickWorkspace": "请先通过全域切换器选择工作区。"
   },
@@ -313,7 +342,32 @@
     "navbarShown": "已显示 {title} 导航栏",
     "navbarHidden": "已隐藏 {title} 导航栏",
     "cloned": "已克隆为 {id}",
-    "clonedWithData": "已克隆为 {id}（连同数据）"
+    "clonedWithData": "已克隆为 {id}（连同数据）",
+    "diskUsage": "代码 {code} · 数据 {data}",
+    "tagNetwork": "网络",
+    "tagWorkspace": "工作区",
+    "infoAction": "说明书",
+    "expandAction": "展开详情",
+    "collapseAction": "收起详情",
+    "configTitle": "配置设置项",
+    "noConfig": "此插件没有可配置项",
+    "configSaved": "{title} 配置已保存",
+    "openWithWorkspace": "随工作区启用",
+    "openWithWorkspaceOn": "已开启 {title} 随工作区启用",
+    "openWithWorkspaceOff": "已关闭 {title} 随工作区启用",
+    "defaultMode": "默认运行模式",
+    "modeDock": "嵌入主窗（Dock）",
+    "modeSolo": "独立小窗（Solo）",
+    "viewSource": "查看源码",
+    "delete": "删除",
+    "confirmDelete": "确定删除私有插件“{title}”吗？源码会先快照到 backups/，数据与配置保留。",
+    "deleted": "已删除插件 {title}"
+  },
+  "pluginReadme": {
+    "title": "插件说明书 · {title}",
+    "close": "关闭",
+    "loading": "正在读取说明书…",
+    "empty": "此插件没有提供说明书。"
   },
   "workspacePresets": {
     "title": "分屏预设",
@@ -420,7 +474,11 @@
     "confirmClearAuth": "确定清除 {id} 的授权记录吗？",
     "clearAuthNotice": "已清除授权，释放 {size}",
     "confirmCleanupAll": "确定一键清理全部残留数据吗？将释放 {size}，涉及 {count} 个插件。",
-    "cleanupAllNotice": "已清理 {count} 个插件的残留，释放 {size}"
+    "cleanupAllNotice": "已清理 {count} 个插件的残留，释放 {size}",
+    "clearSiteData": "清除站点数据",
+    "confirmClearSiteData": "确定清除“{title}”的网页站点数据吗？将先结束运行中的实例，登录态与缓存会清空。",
+    "clearSiteDataNotice": "已清除 {title} 的站点数据",
+    "clearSiteDataUnavailable": "当前环境不支持清除 {title} 的站点数据"
   },
   "workspaceTrash": {
     "title": "工作区回收站",
@@ -488,6 +546,7 @@
     "noWorkspacePerm": "未声明工作区权限",
     "declared": "声明 {access}{reason}",
     "reasonSuffix": "：{reason}",
+    "noReason": "作者没说明",
     "readGrants": "已授权 read 目录",
     "writeGrants": "已授权 write 目录",
     "browsing": "浏览：{dir}",

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::contract::ExitMode;
 use cogx_core::contract::StartupMode;
 use serde::Deserialize;
 use serde_json::Value;
@@ -18,6 +19,8 @@ struct SettingsSetParams {
     startup_mode: Option<String>,
     #[serde(default)]
     batch_startup_enabled: Option<bool>,
+    #[serde(default)]
+    exit_mode: Option<String>,
 }
 
 /// 读取当前全局设置。
@@ -42,9 +45,19 @@ pub(super) fn handle_settings_set(
         }
         None => None,
     };
+    let exit_mode = match parsed.exit_mode.as_deref() {
+        Some("keep_in_tray") => Some(ExitMode::KeepInTray),
+        Some("quit_on_last_window") => Some(ExitMode::QuitOnLastWindow),
+        Some(other) => {
+            return Err(
+                CogxError::invalid_argument(format!("unsupported exit mode: {other}")).into(),
+            );
+        }
+        None => None,
+    };
     let updated = state
         .settings
-        .update(startup_mode, parsed.batch_startup_enabled)?;
+        .update(startup_mode, parsed.batch_startup_enabled, exit_mode)?;
     state.logger.log_system(
         "info",
         None,
@@ -53,9 +66,10 @@ pub(super) fn handle_settings_set(
         "UPDATED",
         Some(
             format!(
-                "startup_mode={} batch_startup={}",
+                "startup_mode={} batch_startup={} exit_mode={}",
                 startup_mode_text(updated.startup_mode),
-                updated.batch_startup_enabled
+                updated.batch_startup_enabled,
+                exit_mode_text(updated.exit_mode)
             )
             .as_str(),
         ),
@@ -68,5 +82,13 @@ fn startup_mode_text(mode: StartupMode) -> &'static str {
     match mode {
         StartupMode::RestoreLastWorkspace => "restore_last_workspace",
         StartupMode::OpenControlCenter => "open_control_center",
+    }
+}
+
+// 退出偏好的稳定文本，与契约序列化保持一致。
+fn exit_mode_text(mode: ExitMode) -> &'static str {
+    match mode {
+        ExitMode::KeepInTray => "keep_in_tray",
+        ExitMode::QuitOnLastWindow => "quit_on_last_window",
     }
 }

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use crate::contract::ExitMode;
 use crate::contract::GlobalSettings;
 use crate::contract::StartupMode;
 use crate::contract::UiLanguage;
@@ -61,6 +62,7 @@ impl GlobalSettingsStore {
         &self,
         startup_mode: Option<StartupMode>,
         batch_startup_enabled: Option<bool>,
+        exit_mode: Option<ExitMode>,
     ) -> anyhow::Result<GlobalSettings> {
         let mut guard = match self.settings.lock() {
             Ok(value) => value,
@@ -72,6 +74,9 @@ impl GlobalSettingsStore {
         }
         if let Some(enabled) = batch_startup_enabled {
             next.batch_startup_enabled = enabled;
+        }
+        if let Some(mode) = exit_mode {
+            next.exit_mode = mode;
         }
         if next == *guard {
             return Ok(next);
@@ -136,9 +141,18 @@ mod tests {
         assert_eq!(store.get(), GlobalSettings::default());
         assert!(store.load_warning().is_none());
 
-        let updated = store.update(Some(StartupMode::OpenControlCenter), Some(false))?;
+        let updated = store.update(Some(StartupMode::OpenControlCenter), Some(false), None)?;
         assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
         assert!(!updated.batch_startup_enabled);
+        let updated = store.update(
+            None,
+            None,
+            Some(crate::contract::ExitMode::QuitOnLastWindow),
+        )?;
+        assert_eq!(
+            updated.exit_mode,
+            crate::contract::ExitMode::QuitOnLastWindow
+        );
 
         let reloaded = GlobalSettingsStore::load(path.clone());
         assert_eq!(reloaded.get(), updated);

@@ -63,13 +63,19 @@ pub(crate) async fn dispatch_host(
         "workspace.set_open_on_startup" => {
             workspace::handle_workspace_set_open_on_startup(state, params)
         }
+        "workspace.rename" => workspace::handle_workspace_rename(state, params),
+        "workspace.unregister" => workspace::handle_workspace_unregister(state, params),
+        "workspace.move" => workspace::handle_workspace_move(state, params),
+        "workspace.relocate" => workspace::handle_workspace_relocate(state, params),
+        "workspace.reorder" => workspace::handle_workspace_reorder(state, params),
+        "workspace.open_dir" => workspace::handle_workspace_open_dir(state, params),
         "workspace.data_report" => data::handle_workspace_data_report(state, params).await,
         "workspace.residual_list" => data::handle_workspace_residual_list(state, params),
         "workspace.reset_config" => data::handle_workspace_reset_config(state, params),
         "workspace.delete_storage" => data::handle_workspace_delete_storage(state, params),
         "workspace.clear_auth" => data::handle_workspace_clear_auth(state, params),
         "workspace.residual_cleanup_all" => {
-            data::handle_workspace_residual_cleanup_all(state, params)
+            data::handle_workspace_residual_cleanup_all(state, params).await
         }
         "log.query" => logs::handle_log_query(state, params).await,
         "log.export" => logs::handle_log_export(state, params).await,
@@ -99,6 +105,16 @@ pub(crate) async fn dispatch_host(
         "plugin.open" => plugin::handle_plugin_open(state, params),
         "plugin.close" => plugin::handle_plugin_close(state, params),
         "plugin.clone" => plugin::handle_plugin_clone(state, params),
+        "plugin.set_open_with_workspace" => {
+            plugin::handle_plugin_set_open_with_workspace(state, params)
+        }
+        "plugin.set_default_mode" => plugin::handle_plugin_set_default_mode(state, params),
+        "plugin.get_config" => plugin::handle_plugin_get_config(state, params),
+        "plugin.set_config" => plugin::handle_plugin_set_config(state, params),
+        "plugin.get_readme" => plugin::handle_plugin_get_readme(state, params),
+        "plugin.delete" => plugin::handle_plugin_delete(state, params),
+        "plugin.open_source_dir" => plugin::handle_plugin_open_source_dir(state, params),
+        "plugin.clear_site_data" => data::handle_plugin_clear_site_data(state, params).await,
         "plugin.running_list" => running::handle_plugin_running_list(state, params),
         "plugin.set_window_appearance" => {
             running::handle_plugin_set_window_appearance(state, params)

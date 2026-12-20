@@ -21,6 +21,10 @@ ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"
 # 源码导入：zip 解压与中文转拼音命名清洗（只启用无声调拼音）。
 zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 pinyin = { version = "0.11.0", default-features = false, features = ["plain"] }
+# 插件图标转 data URL 与控制中心展示。
+base64 = "0.22.1"
+# 插件配置 schema 的 pattern 校验。
+regex = "1.13.2"
 
 # 本地资源服务依赖：HTTP、静态资源与 WebSocket。
 axum = { version = "0.8.9", features = ["ws"] }

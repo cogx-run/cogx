@@ -9,8 +9,10 @@ import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
+import type { PluginConfig } from "@shared/types/PluginConfig";
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { PluginMode } from "@shared/types/PluginMode";
+import type { PluginReadme } from "@shared/types/PluginReadme";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetView } from "@shared/types/PresetView";
@@ -46,7 +48,12 @@ import type {
   PermissionInfo,
   PermissionRecordResult,
   PickDirectoryResult,
+  PluginConfigInfo,
+  PluginConfigResult,
+  PluginConfigSaveResult,
+  PluginDeleteResult,
   PluginListResult,
+  PluginReadmeResult,
   PluginResult,
   PrepareStagingResult,
   PresetDeleteResult,
@@ -57,6 +64,7 @@ import type {
   RunningPluginResult,
   SettingsPatch,
   SettingsResult,
+  SiteDataClearResult,
   TrashEmptyResult,
   TrashEntryResult,
   TrashListResult,
@@ -122,6 +130,48 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.workspace;
   }
 
+  async function renameWorkspace(workspaceId: string, name: string): Promise<WorkspaceView> {
+    const result = await transport.request<WorkspaceResult>("workspace.rename", {
+      workspace_id: workspaceId,
+      name,
+    });
+    return result.workspace;
+  }
+
+  async function unregisterWorkspace(workspaceId: string): Promise<WorkspaceView> {
+    const result = await transport.request<WorkspaceResult>("workspace.unregister", {
+      workspace_id: workspaceId,
+    });
+    return result.workspace;
+  }
+
+  async function moveWorkspace(workspaceId: string, path: string): Promise<WorkspaceView> {
+    const result = await transport.request<WorkspaceResult>("workspace.move", {
+      workspace_id: workspaceId,
+      path,
+    });
+    return result.workspace;
+  }
+
+  async function relocateWorkspace(workspaceId: string, path: string): Promise<WorkspaceView> {
+    const result = await transport.request<WorkspaceResult>("workspace.relocate", {
+      workspace_id: workspaceId,
+      path,
+    });
+    return result.workspace;
+  }
+
+  async function reorderWorkspaces(workspaceIds: string[]): Promise<WorkspaceView[]> {
+    const result = await transport.request<WorkspaceListResult>("workspace.reorder", {
+      workspace_ids: workspaceIds,
+    });
+    return result.workspaces;
+  }
+
+  async function openWorkspaceDir(workspaceId: string): Promise<void> {
+    await transport.request("workspace.open_dir", { workspace_id: workspaceId });
+  }
+
   async function listPlugins(workspaceId: string): Promise<PluginView[]> {
     const result = await transport.request<PluginListResult>("plugin.list", {
       workspace_id: workspaceId,
@@ -179,6 +229,87 @@ export function createHostApi(transport: HostTransport): HostApi {
       navbar,
     });
     return result.plugin;
+  }
+
+  async function setPluginOpenWithWorkspace(
+    workspaceId: string,
+    pluginId: string,
+    openWithWorkspace: boolean,
+  ): Promise<PluginView> {
+    const result = await transport.request<PluginResult>("plugin.set_open_with_workspace", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      open_with_workspace: openWithWorkspace,
+    });
+    return result.plugin;
+  }
+
+  async function setPluginDefaultMode(
+    workspaceId: string,
+    pluginId: string,
+    mode: PluginMode | null,
+  ): Promise<PluginView> {
+    const result = await transport.request<PluginResult>("plugin.set_default_mode", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      mode,
+    });
+    return result.plugin;
+  }
+
+  async function getPluginConfig(workspaceId: string, pluginId: string): Promise<PluginConfigInfo> {
+    const result = await transport.request<PluginConfigResult>("plugin.get_config", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return { config: result.config, schema: result.schema };
+  }
+
+  async function setPluginConfig(
+    workspaceId: string,
+    pluginId: string,
+    config: PluginConfig,
+  ): Promise<PluginConfig> {
+    const result = await transport.request<PluginConfigSaveResult>("plugin.set_config", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      config,
+    });
+    return result.config;
+  }
+
+  async function getPluginReadme(
+    workspaceId: string,
+    pluginId: string,
+  ): Promise<PluginReadme | null> {
+    const result = await transport.request<PluginReadmeResult>("plugin.get_readme", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.readme;
+  }
+
+  async function deletePlugin(workspaceId: string, pluginId: string): Promise<boolean> {
+    const result = await transport.request<PluginDeleteResult>("plugin.delete", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.removed;
+  }
+
+  async function openPluginSourceDir(workspaceId: string, pluginId: string): Promise<void> {
+    await transport.request("plugin.open_source_dir", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+  }
+
+  async function clearPluginSiteData(workspaceId: string, pluginId: string): Promise<boolean> {
+    const result = await transport.request<SiteDataClearResult>("plugin.clear_site_data", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.cleared;
   }
 
   async function openPlugin(workspaceId: string, pluginId: string): Promise<PluginView> {
@@ -593,6 +724,9 @@ export function createHostApi(transport: HostTransport): HostApi {
     if (patch.batch_startup_enabled !== undefined) {
       request["batch_startup_enabled"] = patch.batch_startup_enabled;
     }
+    if (patch.exit_mode !== undefined) {
+      request["exit_mode"] = patch.exit_mode;
+    }
     const result = await transport.request<SettingsResult>("settings.set", request);
     return result.settings;
   }
@@ -693,11 +827,25 @@ export function createHostApi(transport: HostTransport): HostApi {
     openWorkspace,
     closeWorkspace,
     setWorkspaceOpenOnStartup,
+    renameWorkspace,
+    unregisterWorkspace,
+    moveWorkspace,
+    relocateWorkspace,
+    reorderWorkspaces,
+    openWorkspaceDir,
     listPlugins,
     setPluginFavorite,
     setPluginEnabled,
     setPluginAutoReload,
     setPluginNavbar,
+    setPluginOpenWithWorkspace,
+    setPluginDefaultMode,
+    getPluginConfig,
+    setPluginConfig,
+    getPluginReadme,
+    deletePlugin,
+    openPluginSourceDir,
+    clearPluginSiteData,
     openPlugin,
     closePlugin,
     clonePlugin,

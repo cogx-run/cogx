@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 工作区偏好：展示信息、打开/关闭工作区与随启动开关。
+// 工作区 → 工作区偏好：展示名称/短 ID/主题色、打开关闭、目录入口与随启动开关。
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -60,6 +60,18 @@ async function copyId(): Promise<void> {
     notice.value = errorMessage(error);
   }
 }
+
+async function openDirectory(): Promise<void> {
+  const workspace = selectedWorkspace.value;
+  if (workspace === null) {
+    return;
+  }
+  try {
+    await api.openWorkspaceDir(workspace.workspace_id);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
 </script>
 
 <template>
@@ -68,6 +80,10 @@ async function copyId(): Promise<void> {
     <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
     <template v-if="selectedWorkspace !== null">
       <div class="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+        <span
+          class="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+          :style="{ backgroundColor: selectedWorkspace.theme_color }"
+        ></span>
         <span class="font-medium">{{ selectedWorkspace.name }}</span>
         <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px]">{{
           selectedWorkspace.workspace_id
@@ -82,6 +98,12 @@ async function copyId(): Promise<void> {
         >
           {{ selectedWorkspace.open ? t("workspacePrefs.running") : t("workspacePrefs.notOpen") }}
         </span>
+        <span
+          v-if="selectedWorkspace.missing"
+          class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700"
+        >
+          {{ t("workspacePrefs.missingTag") }}
+        </span>
       </div>
       <p class="break-all text-[11px] text-slate-500">{{ selectedWorkspace.path }}</p>
       <div class="flex flex-wrap items-center gap-2">
@@ -95,6 +117,14 @@ async function copyId(): Promise<void> {
               ? t("workspacePrefs.closeAction")
               : t("workspacePrefs.openAction")
           }}
+        </button>
+        <button
+          type="button"
+          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 disabled:opacity-50"
+          :disabled="selectedWorkspace.missing"
+          @click="openDirectory"
+        >
+          {{ t("workspacePrefs.openDirAction") }}
         </button>
         <button
           type="button"

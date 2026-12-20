@@ -47,6 +47,11 @@ pub(super) fn build_weblet_window(
     let Some(asset) = asset else {
         return Err(anyhow::anyhow!("weblet plugin asset missing"));
     };
+    let config = context.server.effective_plugin_config(
+        &request.workspace_id,
+        &request.plugin_id,
+        &asset.meta.config,
+    );
     let bootstrap_json = cogx_core::contract::plugin_bootstrap_json(
         port,
         &token,
@@ -54,6 +59,7 @@ pub(super) fn build_weblet_window(
         &asset.meta,
         PluginTransportKind::Ipc,
         context.server.current_language(),
+        config,
     )?;
     let script = cogx_core::weblet::build_initialization_script(
         &bootstrap_json,

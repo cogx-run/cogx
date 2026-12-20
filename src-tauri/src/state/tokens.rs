@@ -227,6 +227,24 @@ impl ServerState {
         Some(removed)
     }
 
+    /// 记下已结束实例的令牌，后续携带它的请求统一回 NOT_FOUND。
+    pub(crate) fn mark_token_ended(&self, token: &str) {
+        let mut ended = match self.ended_tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        ended.insert(token.to_string());
+    }
+
+    /// 判断令牌是否属于已结束的插件实例。
+    pub(crate) fn is_token_ended(&self, token: &str) -> bool {
+        let ended = match self.ended_tokens.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        ended.contains(token)
+    }
+
     /// 查内存令牌表识别请求身份；令牌缺失或格式不对都返回 None。
     pub fn authenticate(&self, token_text: &str) -> Option<TokenIdentity> {
         let token = match Token::parse(token_text) {

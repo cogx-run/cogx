@@ -7,6 +7,7 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostClient } from "@src/api/client";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import GlobalCachePage from "@src/control/components/GlobalCachePage.vue";
+import GlobalExitPage from "@src/control/components/GlobalExitPage.vue";
 import GlobalLanguagePage from "@src/control/components/GlobalLanguagePage.vue";
 import GlobalLogsPage from "@src/control/components/GlobalLogsPage.vue";
 import GlobalStartupPage from "@src/control/components/GlobalStartupPage.vue";
@@ -130,6 +131,7 @@ void store.refreshWorkspaces(null);
         <div v-if="domain === 'global'" class="flex flex-col gap-5">
           <GlobalWorkspacePage v-show="activeMenu === 'workspaces'" />
           <GlobalStartupPage v-show="activeMenu === 'startup'" />
+          <GlobalExitPage v-show="activeMenu === 'exit'" />
           <GlobalLanguagePage v-show="activeMenu === 'language'" />
           <GlobalLogsPage v-show="activeMenu === 'logs'" />
           <GlobalCachePage v-show="activeMenu === 'cache'" />

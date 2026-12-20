@@ -25,6 +25,7 @@ pub mod settings;
 pub mod source;
 pub mod storage;
 pub mod text;
+pub mod theme;
 pub mod time;
 pub mod timer;
 pub mod trash;
@@ -86,11 +87,17 @@ pub use permission::{
 };
 pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
 pub use plugin::clone::{ClonedPlugin, clone_plugin};
-pub use plugin::meta::parse_index_meta;
+pub use plugin::config::{
+    config_file_path, effective_config, read_config_file, resolve_config, save_config,
+};
+pub use plugin::icon::read_icon_data_url;
+pub use plugin::meta::{parse_index_meta, parse_index_readme};
 pub use plugin::store::PluginStore;
+pub use plugin::{ScannedPlugin, scan_plugins};
 pub use preset::PresetStore;
 pub use rate_limit::{
-    CONFIRM_RULE, NOTIFY_RULE, OPEN_URL_RULE, RateDecision, RateKey, RateLimiter, RateRule,
+    CONFIRM_RULE, NOTIFY_RULE, OPEN_URL_RULE, PLUGIN_RUN_RULE, RateDecision, RateKey, RateLimiter,
+    RateRule,
 };
 pub use residual::{
     ResidualCleanupOutcome, cleanup_all_residuals, clear_auth, clear_backups, clear_config,
@@ -102,6 +109,7 @@ pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
     StorageService, StorageUsage,
 };
+pub use theme::{TEXT_ICON_COLORS, hash_text_icon_color, workspace_theme_color};
 pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use window_state::{

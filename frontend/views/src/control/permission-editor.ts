@@ -135,9 +135,11 @@ export function createPermissionEditor(
       });
       const textBox = createElement("span", "flex flex-col");
       textBox.appendChild(createElement("span", "text-slate-800", item.host));
-      if (item.reason !== null && item.reason !== undefined && item.reason.length > 0) {
-        textBox.appendChild(createElement("span", "text-[10px] text-slate-500", item.reason));
-      }
+      const reasonText =
+        item.reason !== null && item.reason !== undefined && item.reason.length > 0
+          ? item.reason
+          : t("permissionEditor.noReason");
+      textBox.appendChild(createElement("span", "text-[10px] text-slate-500", reasonText));
       row.appendChild(checkbox);
       row.appendChild(textBox);
       section.appendChild(row);
@@ -193,10 +195,11 @@ export function createPermissionEditor(
     const hasRead = declared.some((item) => item.access === "read");
     const hasWrite = declared.some((item) => item.access === "write");
     for (const item of declared) {
-      const reason =
+      const reasonText =
         item.reason !== null && item.reason !== undefined && item.reason.length > 0
-          ? t("permissionEditor.reasonSuffix", { reason: item.reason })
-          : "";
+          ? item.reason
+          : t("permissionEditor.noReason");
+      const reason = t("permissionEditor.reasonSuffix", { reason: reasonText });
       section.appendChild(
         createElement(
           "p",

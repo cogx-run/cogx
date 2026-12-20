@@ -11,4 +11,5 @@ mod runtime;
 mod view;
 mod window_state;
 
+pub(crate) use plugins::WakeOptions;
 pub use runtime::WorkspaceRuntime;

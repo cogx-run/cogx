@@ -17,6 +17,7 @@ export interface MenuItem {
 export const GLOBAL_MENUS: MenuItem[] = [
   { id: "workspaces", labelKey: "menu.workspaces" },
   { id: "startup", labelKey: "menu.startup" },
+  { id: "exit", labelKey: "menu.exit" },
   { id: "language", labelKey: "menu.language" },
   { id: "logs", labelKey: "menu.logs" },
   { id: "cache", labelKey: "menu.cache" },

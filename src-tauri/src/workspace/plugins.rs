@@ -2,19 +2,25 @@
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::fs;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::TokenIdentity;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::InstanceState;
+use cogx_core::contract::PluginConfig;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
+use cogx_core::contract::PluginReadme;
 use cogx_core::contract::PluginView;
 use cogx_core::contract::PresetId;
 use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::plugin_domain;
+use cogx_core::time::now_unix_ms;
+use serde_json::Value;
+use serde_json::json;
 
 use super::lifecycle::spawn_ready_timeout;
 use super::view::InstanceSnapshot;
@@ -50,12 +56,15 @@ impl ServerState {
         let instances = self.instance_states_snapshot();
         let mut views: Vec<PluginView> = Vec::new();
         for target in &targets {
+            let auth = runtime.permissions.read_record(&target.plugin_id);
             views.push(build_plugin_view(
                 workspace_id,
                 &target.plugin_id,
                 target.entry.as_ref(),
                 target.scanned.as_ref(),
                 &instances,
+                &runtime.root,
+                &auth,
             )?);
         }
         Ok(views)
@@ -638,6 +647,213 @@ impl ServerState {
         Ok(view)
     }
 
+    /// 设置插件是否随工作区启动自动打开；写盘后通知前端刷新。
+    pub fn set_plugin_open_with_workspace(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        open_with_workspace: bool,
+    ) -> anyhow::Result<PluginView> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        {
+            let mut store = match runtime.store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            store.set_open_with_workspace(plugin_id, open_with_workspace)?;
+        }
+        let view = self.plugin_view(workspace_id, plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        Ok(view)
+    }
+
+    /// 设置用户覆盖的默认运行形态；Weblet 只允许 solo。
+    pub fn set_plugin_default_mode(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        mode: Option<PluginMode>,
+    ) -> anyhow::Result<PluginView> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let scanned = match runtime.scanned_plugin(plugin_id) {
+            Some(value) => value,
+            None => return Err(CogxError::not_found("plugin is not installed").into()),
+        };
+        if scanned.meta.weblet.is_some() && mode == Some(PluginMode::Dock) {
+            return Err(CogxError::invalid_argument("weblet plugin can only run as solo").into());
+        }
+        {
+            let mut store = match runtime.store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            store.set_default_mode(plugin_id, mode)?;
+        }
+        let view = self.plugin_view(workspace_id, plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        Ok(view)
+    }
+
+    /// 读取插件配置的生效值与 schema 定义。
+    pub fn plugin_config(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<(PluginConfig, Value)> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let schema = runtime
+            .scanned_plugin(plugin_id)
+            .map(|plugin| plugin.meta.config)
+            .unwrap_or_else(|| json!({}));
+        let config = cogx_core::effective_config(&runtime.root, plugin_id, &schema);
+        Ok((config, schema))
+    }
+
+    /// 保存插件配置：按 schema 校验归一化、原子写盘并推送运行中实例。
+    pub fn save_plugin_config(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        values: &PluginConfig,
+    ) -> anyhow::Result<PluginConfig> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let scanned = match runtime.scanned_plugin(plugin_id) {
+            Some(value) => value,
+            None => return Err(CogxError::not_found("plugin is not installed").into()),
+        };
+        let saved = cogx_core::save_config(&runtime.root, plugin_id, &scanned.meta.config, values)?;
+        self.push_config_update(workspace_id, plugin_id, &saved);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.config",
+            "UPDATED",
+            None,
+        );
+        Ok(saved)
+    }
+
+    /// 读取插件说明书原文；未安装或未声明时返回 None。
+    pub fn plugin_readme(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<Option<PluginReadme>> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        Ok(runtime
+            .scanned_plugin(plugin_id)
+            .and_then(|item| item.readme))
+    }
+
+    /// 取私有插件的源码目录；非私有插件拒绝。
+    pub fn plugin_source_directory(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<std::path::PathBuf> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        let source = plugin_id.source()?;
+        if !source.is_local() {
+            return Err(CogxError::new(
+                ErrorCode::NotSupported,
+                "only private plugins expose a source directory",
+            )
+            .into());
+        }
+        runtime.rescan()?;
+        match runtime.scanned_plugin(plugin_id) {
+            Some(scanned) => Ok(scanned.directory),
+            None => Err(CogxError::not_found("plugin is not installed").into()),
+        }
+    }
+
+    /// 删除私有插件：先快照到 `backups/`，再删源码与清单条目；数据、配置与授权保留。
+    pub fn delete_plugin(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<()> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        let source = plugin_id.source()?;
+        if !source.is_local() {
+            return Err(CogxError::new(
+                ErrorCode::NotSupported,
+                "only private plugins can be deleted",
+            )
+            .into());
+        }
+        let running = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            tokens.find_plugin(workspace_id, plugin_id).is_some()
+        };
+        if running {
+            return Err(CogxError::new(
+                ErrorCode::NotSupported,
+                "plugin is running and cannot be deleted",
+            )
+            .into());
+        }
+        runtime.rescan()?;
+        let scanned = match runtime.scanned_plugin(plugin_id) {
+            Some(value) => value,
+            None => return Err(CogxError::not_found("plugin is not installed").into()),
+        };
+        if !scanned.directory.starts_with(&runtime.plugins_root) {
+            return Err(CogxError::new(
+                ErrorCode::NotSupported,
+                "plugin source is outside workspace plugins directory",
+            )
+            .into());
+        }
+        let backup_root = runtime
+            .root
+            .join(cogx_core::workspace::COGX_DIR_NAME)
+            .join("backups")
+            .join(plugin_id.as_str());
+        fs::create_dir_all(&backup_root).map_err(|error| {
+            CogxError::internal(format!(
+                "failed to create backup directory {}: {error}",
+                backup_root.display()
+            ))
+        })?;
+        let backup_dir =
+            allocate_backup_directory(&backup_root, now_unix_ms(), &scanned.meta.version);
+        cogx_core::file::copy_directory_tree(&scanned.directory, &backup_dir)?;
+        fs::remove_dir_all(&scanned.directory).map_err(|error| {
+            CogxError::internal(format!(
+                "failed to remove plugin directory {}: {error}",
+                scanned.directory.display()
+            ))
+        })?;
+        {
+            let mut store = match runtime.store.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            store.remove_entry(plugin_id)?;
+        }
+        runtime.rescan()?;
+        self.remove_site_profiles(workspace_id, std::slice::from_ref(plugin_id));
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.delete",
+            "DELETED",
+            Some(format!("backup={}", backup_dir.display()).as_str()),
+        );
+        self.notify_plugins_changed(workspace_id);
+        Ok(())
+    }
+
     // 取单个插件的最新视图；找不到时返回 NOT_FOUND。
     pub(super) fn plugin_view(
         &self,
@@ -695,4 +911,20 @@ impl ServerState {
         }
         map
     }
+}
+
+// 分配备份目录 `<时间戳>_<版本>`；同毫秒重名时追加序号。
+fn allocate_backup_directory(
+    root: &std::path::Path,
+    now_ms: i64,
+    version: &str,
+) -> std::path::PathBuf {
+    let base = format!("{now_ms}_{version}");
+    let mut candidate = root.join(&base);
+    let mut suffix = 1u32;
+    while candidate.exists() {
+        candidate = root.join(format!("{base}-{suffix}"));
+        suffix = suffix.saturating_add(1);
+    }
+    candidate
 }

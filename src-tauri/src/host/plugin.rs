@@ -1,8 +1,10 @@
-// 宿主插件 API：列出插件、收藏/启用切换、打开与关闭实例。
+// 宿主插件 API：列出插件、收藏/启用切换、打开与关闭实例、配置、说明书、删除与源码入口。
 // 导入相关方法拆在 `plugin/import.rs`。
 
 use std::sync::Arc;
 
+use cogx_core::contract::PluginConfig;
+use cogx_core::contract::PluginMode;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -141,4 +143,108 @@ pub(super) fn handle_plugin_clone(
     let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let plugin = state.clone_plugin(&workspace_id, &plugin_id, parsed.copy_data)?;
     Ok(json!({ "plugin": plugin }))
+}
+
+/// `plugin.set_open_with_workspace` 入参：插件定位加随工作区启用开关。
+#[derive(Debug, Deserialize)]
+struct PluginOpenWithWorkspaceParams {
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
+    open_with_workspace: bool,
+}
+
+/// `plugin.set_default_mode` 入参：插件定位加默认形态。
+#[derive(Debug, Deserialize)]
+struct PluginDefaultModeParams {
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
+    #[serde(default)]
+    mode: Option<PluginMode>,
+}
+
+/// `plugin.set_config` 入参：插件定位加提交的配置值。
+#[derive(Debug, Deserialize)]
+struct PluginSetConfigParams {
+    #[serde(flatten)]
+    target: WorkspacePluginParams,
+    config: PluginConfig,
+}
+
+/// 设置插件随工作区启用开关。
+pub(super) fn handle_plugin_set_open_with_workspace(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginOpenWithWorkspaceParams =
+        parse_params(params, "plugin.set_open_with_workspace")?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
+    let plugin = state.set_plugin_open_with_workspace(
+        &workspace_id,
+        &plugin_id,
+        parsed.open_with_workspace,
+    )?;
+    Ok(json!({ "plugin": plugin }))
+}
+
+/// 设置插件默认运行形态。
+pub(super) fn handle_plugin_set_default_mode(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginDefaultModeParams = parse_params(params, "plugin.set_default_mode")?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
+    let plugin = state.set_plugin_default_mode(&workspace_id, &plugin_id, parsed.mode)?;
+    Ok(json!({ "plugin": plugin }))
+}
+
+/// 读取插件配置当前生效值与 schema。
+pub(super) fn handle_plugin_get_config(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.get_config")?;
+    let (config, schema) = state.plugin_config(&workspace_id, &plugin_id)?;
+    Ok(json!({ "config": config, "schema": schema }))
+}
+
+/// 保存插件配置：校验归一化、写盘并推送运行中实例。
+pub(super) fn handle_plugin_set_config(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginSetConfigParams = parse_params(params, "plugin.set_config")?;
+    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
+    let config = state.save_plugin_config(&workspace_id, &plugin_id, &parsed.config)?;
+    Ok(json!({ "config": config }))
+}
+
+/// 读取插件说明书原文。
+pub(super) fn handle_plugin_get_readme(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.get_readme")?;
+    let readme = state.plugin_readme(&workspace_id, &plugin_id)?;
+    Ok(json!({ "readme": readme }))
+}
+
+/// 删除私有插件：快照源码后删除代码与清单，数据保留。
+pub(super) fn handle_plugin_delete(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.delete")?;
+    state.delete_plugin(&workspace_id, &plugin_id)?;
+    Ok(json!({ "removed": true }))
+}
+
+/// 在系统文件管理器中打开私有插件源码目录。
+pub(super) fn handle_plugin_open_source_dir(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.open_source_dir")?;
+    let directory = state.plugin_source_directory(&workspace_id, &plugin_id)?;
+    super::workspace::open_directory_in_file_manager(state, &directory)?;
+    Ok(json!({ "ok": true }))
 }

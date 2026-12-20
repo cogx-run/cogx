@@ -1,8 +1,10 @@
 // 本模块单元测试：通过 super 访问父模块私有实现。
 
 use super::parse_index_meta;
+use super::parse_index_readme;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
+use crate::contract::PluginReadme;
 
 // 固定使用同一个合法插件名，保证标题兜底断言稳定。
 fn plugin_name() -> anyhow::Result<PluginName> {
@@ -202,4 +204,53 @@ fn invalid_utf8_html_does_not_panic_and_falls_back() -> anyhow::Result<()> {
     assert_eq!(meta.default_mode, PluginMode::Dock);
     assert_eq!(meta.weblet, None);
     Ok(())
+}
+
+// 覆盖：Markdown 形式的 #cogx-readme 从 script 标签提取并去除首尾空白。
+#[test]
+fn parses_markdown_readme_script() {
+    let html = r#"<html><head>
+        <script id="cogx-readme" type="text/markdown">
+          # 标题
+
+          - 条目
+        </script>
+    </head></html>"#;
+    assert_eq!(
+        parse_index_readme(html.as_bytes()),
+        Some(PluginReadme::Markdown {
+            content: "# 标题\n\n          - 条目".to_string()
+        })
+    );
+}
+
+// 覆盖：HTML 形式的 #cogx-readme 从 template 标签提取并保留内部标签。
+#[test]
+fn parses_html_readme_template() {
+    let html = r#"<html><head>
+        <template id="cogx-readme">
+          <style>.tip { color: red; }</style>
+          <div class="tip">欢迎</div>
+        </template>
+    </head></html>"#;
+    assert_eq!(
+        parse_index_readme(html.as_bytes()),
+        Some(PluginReadme::Html {
+            content: "<style>.tip { color: red; }</style>\n          <div class=\"tip\">欢迎</div>"
+                .to_string()
+        })
+    );
+}
+
+// 覆盖：缺失或空白说明书返回 None，非说明书标签不影响解析。
+#[test]
+fn missing_or_empty_readme_returns_none() {
+    let html = r#"<html><head>
+        <script id="other">
+          # not readme
+        </script>
+        <script id="cogx-readme" type="text/markdown">   </script>
+    </head></html>"#;
+    assert_eq!(parse_index_readme(html.as_bytes()), None);
+    assert_eq!(parse_index_readme(b"<html></html>"), None);
 }

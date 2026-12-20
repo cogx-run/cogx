@@ -42,6 +42,7 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
     Ok(ServerState {
         port: 51234,
         tokens: Mutex::new(token_table),
+        ended_tokens: Mutex::new(std::collections::HashSet::new()),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
         page_states: Mutex::new(PageStateTracker::new()),

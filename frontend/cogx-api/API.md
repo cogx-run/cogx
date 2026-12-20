@@ -18,14 +18,14 @@
 - `cogx.instance`：`{ workspaceId, pluginId, source, pluginName, mode }`。
 - `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值注入，导航栏独立隔离渲染，不受插件页面样式影响，切换后即时生效。
 - `cogx.language`：当前界面语言，只读属性直读，值为 `"zh-cn"` 或 `"en"`（不保存 `system`）。初值来自引导数据的 `language` 字段，为空时按浏览器语言归一化兜底；控制中心切换语言后宿主推送 `language-changed`（`data: { language }`），属性同步更新，且可通过 `cogx.on({ event: "language-changed", handler })` 订阅。宿主不翻译插件自己的 `meta.title`、`meta.description` 与说明书。
-- `cogx.config`：当前用户配置值，属性直读；控制中心保存后更新并推送 `config` 事件。
+- `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config` 事件（`data` 为空对象 `{}`）。
 
 ## 命名空间与方法
 
 - `cogx.storage`：`read({ path, responseType? })`、`write({ path, content })`、`list({ path })`、`delete({ path })`、`usage()`。
 - `cogx.workspace`：`read`、`write`、`list`、`delete`；签名与 `storage` 一致，需要 `workspace` 授权，删除走回收站软删。
 - `cogx.timer`：`every({ ms, handler })`、`after({ ms, handler })`、`at({ time, handler })`、`clear({ id })`。
-- `cogx.plugin`：`run({ target })`、`exit()`。
+- `cogx.plugin`：`run({ target })`（精确插件标识或同源插件名，不支持通配；300 毫秒 1 次、一分钟最多 60 次）、`exit()`（结束自身实例，之后任何 API 抛 `NOT_FOUND`，message 为 `plugin instance has ended`）。
 - `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`；`_cogx_` 前缀是宿主内部保留事件，插件既不能 `emit`，也不能通过 `cogx.on` 订阅监听；`show`、`hide`、`config`、`notify-click`、`language-changed` 是宿主保留事件名，插件不能 `emit`，其中 `language-changed` 可订阅。
 - 注入脚本内部会与宿主同步页面状态（`internal.ready` / `internal.page_state`）并消费 `_cogx_*` 保留事件；这些内部通道不暴露为公开 API，插件无需也不会感知。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。

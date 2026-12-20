@@ -27,6 +27,10 @@ export type PluginView = {
    */
   icon: string | null;
   /**
+   * 图标文件内容生成的 data URL；无图标或读取失败时为空。
+   */
+  icon_data_url: string | null;
+  /**
    * 插件元数据声明的默认形态。
    */
   default_mode: PluginMode;
@@ -38,6 +42,30 @@ export type PluginView = {
    * 导航栏有效开关：用户覆盖 > Weblet 默认开启 > 一般插件 meta.navbar。
    */
   navbar: boolean;
+  /**
+   * 是否有可配置项（meta.config 含至少一个字段）。
+   */
+  configurable: boolean;
+  /**
+   * 是否随工作区启动自动打开。
+   */
+  open_with_workspace: boolean;
+  /**
+   * 是否已授权网络权限。
+   */
+  authorized_network: boolean;
+  /**
+   * 是否已授权工作区权限。
+   */
+  authorized_workspace: boolean;
+  /**
+   * 插件源码目录占用字节数。
+   */
+  code_bytes: number;
+  /**
+   * 插件存储目录占用字节数。
+   */
+  data_bytes: number;
   /**
    * 本机是否存在可用的插件源码目录。
    */

@@ -56,7 +56,6 @@ fn register_creates_layout_allocates_ids_and_persists() -> anyhow::Result<()> {
     let meta_raw = fs::read_to_string(cogx_dir.join("workspace.json"))?;
     let meta: WorkspaceMeta = serde_json::from_str(&meta_raw)?;
     assert!(meta.created_at > 0);
-    assert!(meta.theme_color.is_none());
     assert!(meta.main_window.is_none());
     assert!(meta.preferences.clear_auth_on_update);
     assert_eq!(fs::read_to_string(cogx_dir.join("plugins.json"))?, "[]\n");
@@ -432,4 +431,130 @@ fn normalize_path_key_follows_platform_case_rules() {
             normalize_path_key("c:/users/mo/work")
         );
     }
+}
+
+// 覆盖：重命名要求非空且唯一，原名保持不写盘。
+#[test]
+fn renames_workspace_with_unique_name() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-rename")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path);
+    let first_dir = create_workspace_dir(&root, "first")?;
+    let second_dir = create_workspace_dir(&root, "second")?;
+    let first = registry.register(&first_dir, Some("Alpha"), false)?;
+    let _second = registry.register(&second_dir, Some("Beta"), false)?;
+
+    let renamed = registry.rename(&first.workspace_id, "  新名字  ")?;
+    assert_eq!(renamed.name, "新名字");
+    assert!(registry.rename(&first.workspace_id, "Beta").is_err());
+    assert!(registry.rename(&first.workspace_id, "   ").is_err());
+    let missing = WorkspaceId::parse("w-30")?;
+    assert!(registry.rename(&missing, "Nope").is_err());
+    let reloaded = WorkspaceRegistry::load(registry.path().to_path_buf());
+    assert_eq!(reloaded.records()[0].name, "新名字");
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：注销移除记录并回收短 ID，重新登记会重新分配最小可用短 ID。
+#[test]
+fn unregisters_workspace_and_reclaims_short_id() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-unregister")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path);
+    let first_dir = create_workspace_dir(&root, "first")?;
+    let second_dir = create_workspace_dir(&root, "second")?;
+    let first = registry.register(&first_dir, None, false)?;
+    let second = registry.register(&second_dir, None, false)?;
+    let removed = registry.unregister(&first.workspace_id)?;
+    assert_eq!(removed.workspace_id, first.workspace_id);
+    assert_eq!(registry.records().len(), 1);
+    assert!(first_dir.is_dir());
+    let replacement_dir = create_workspace_dir(&root, "replacement")?;
+    let replacement = registry.register(&replacement_dir, None, false)?;
+    assert_eq!(replacement.workspace_id, first.workspace_id);
+    assert_eq!(registry.records()[0].workspace_id, second.workspace_id);
+    assert_eq!(registry.records()[1].workspace_id, replacement.workspace_id);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：移动目录后路径更新、短 ID 不变；目标已存在或移入自身子树被拒。
+#[test]
+fn moves_workspace_and_updates_path() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-move")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path);
+    let original = create_workspace_dir(&root, "original")?;
+    let record = registry.register(&original, None, false)?;
+    let destination_parent = create_workspace_dir(&root, "destination")?;
+    let moved = registry.move_to(&record.workspace_id, &destination_parent)?;
+    assert_eq!(moved.workspace_id, record.workspace_id);
+    let expected = fs::canonicalize(&destination_parent)?.join("original");
+    assert_eq!(moved.path, expected.to_string_lossy().to_string());
+    assert!(expected.join(".cogx").is_dir());
+    assert!(!original.exists());
+
+    let existing_file = root.join("file.txt");
+    fs::write(&existing_file, "x")?;
+    assert!(
+        registry
+            .move_to(&record.workspace_id, &existing_file)
+            .is_err()
+    );
+    assert!(
+        registry
+            .move_to(&record.workspace_id, &expected.join("nested"))
+            .is_err()
+    );
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：失效工作区可重新定位路径；短 ID、名称与顺序保持不变。
+#[test]
+fn relocates_workspace_to_new_directory() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-relocate")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path);
+    let original = create_workspace_dir(&root, "original")?;
+    let record = registry.register(&original, Some("Alpha"), false)?;
+    let moved_dir = create_workspace_dir(&root, "moved")?;
+    let relocated = registry.relocate(&record.workspace_id, &moved_dir)?;
+    assert_eq!(relocated.workspace_id, record.workspace_id);
+    assert_eq!(relocated.name, "Alpha");
+    assert_eq!(
+        relocated.path,
+        fs::canonicalize(&moved_dir)?.to_string_lossy().to_string()
+    );
+    assert!(
+        registry
+            .relocate(&record.workspace_id, &root.join("missing"))
+            .is_err()
+    );
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：重排必须包含全部工作区且不重复，写盘后顺序生效。
+#[test]
+fn reorders_workspaces_requiring_exact_set() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-reorder")?;
+    let path = registry_path(&root);
+    let mut registry = WorkspaceRegistry::load(path);
+    let first_dir = create_workspace_dir(&root, "first")?;
+    let second_dir = create_workspace_dir(&root, "second")?;
+    let first = registry.register(&first_dir, None, false)?;
+    let second = registry.register(&second_dir, None, false)?;
+    let reordered = registry.reorder(&[second.workspace_id.clone(), first.workspace_id.clone()])?;
+    assert_eq!(reordered[0].workspace_id, second.workspace_id);
+    assert_eq!(reordered[1].workspace_id, first.workspace_id);
+    assert!(registry.reorder(&[second.workspace_id.clone()]).is_err());
+    assert!(
+        registry
+            .reorder(&[second.workspace_id.clone(), second.workspace_id])
+            .is_err()
+    );
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
 }

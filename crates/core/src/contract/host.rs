@@ -5,8 +5,9 @@ use super::identifiers::{PluginId, PluginMode, PluginName, SourceId, WorkspaceId
 use super::instance::InstanceState;
 use super::preset::PresetId;
 use super::workspace::WorkspaceRecord;
+use crate::theme::workspace_theme_color;
 
-/// 宿主前端看到的工作区条目：登记信息加当前是否已打开。
+/// 宿主前端看到的工作区条目：登记信息加当前是否已打开与派生展示信息。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceView {
@@ -22,11 +23,27 @@ pub struct WorkspaceView {
     pub open_on_startup: bool,
     /// 当前是否已在内存中打开。
     pub open: bool,
+    /// 主题色：按短 ID 哈希映射到固定色板，不落盘。
+    pub theme_color: String,
+    /// 磁盘路径当前是否不可用（失效提醒）。
+    pub missing: bool,
+    /// 当前工作区可识别的插件数量。
+    pub plugin_count: u32,
 }
 
 impl WorkspaceView {
-    /// 由登记记录与运行时打开状态拼出视图。
+    /// 由登记记录与运行时打开状态拼出视图（派生字段按默认值）。
     pub fn from_record(record: &WorkspaceRecord, open: bool) -> Self {
+        Self::from_record_details(record, open, false, 0)
+    }
+
+    /// 由登记记录、打开状态与派生展示信息拼出视图。
+    pub fn from_record_details(
+        record: &WorkspaceRecord,
+        open: bool,
+        missing: bool,
+        plugin_count: u32,
+    ) -> Self {
         Self {
             workspace_id: record.workspace_id.clone(),
             name: record.name.clone(),
@@ -34,6 +51,9 @@ impl WorkspaceView {
             last_opened_at: record.last_opened_at,
             open_on_startup: record.open_on_startup,
             open,
+            theme_color: workspace_theme_color(&record.workspace_id).to_string(),
+            missing,
+            plugin_count,
         }
     }
 }
@@ -52,12 +72,26 @@ pub struct PluginView {
     pub version: String,
     /// 插件目录内的相对图标路径。
     pub icon: Option<String>,
+    /// 图标文件内容生成的 data URL；无图标或读取失败时为空。
+    pub icon_data_url: Option<String>,
     /// 插件元数据声明的默认形态。
     pub default_mode: PluginMode,
     /// 是否为 Weblet（网页小窗）；Weblet 只能放进分屏预设的 Solo 槽。
     pub is_weblet: bool,
     /// 导航栏有效开关：用户覆盖 > Weblet 默认开启 > 一般插件 meta.navbar。
     pub navbar: bool,
+    /// 是否有可配置项（meta.config 含至少一个字段）。
+    pub configurable: bool,
+    /// 是否随工作区启动自动打开。
+    pub open_with_workspace: bool,
+    /// 是否已授权网络权限。
+    pub authorized_network: bool,
+    /// 是否已授权工作区权限。
+    pub authorized_workspace: bool,
+    /// 插件源码目录占用字节数。
+    pub code_bytes: u64,
+    /// 插件存储目录占用字节数。
+    pub data_bytes: u64,
     /// 本机是否存在可用的插件源码目录。
     pub installed: bool,
     /// 是否已收藏（存在于 plugins.json）。
@@ -111,6 +145,12 @@ mod tests {
         assert_eq!(view.last_opened_at, Some(123));
         assert!(view.open_on_startup);
         assert!(view.open);
+        assert_eq!(
+            view.theme_color,
+            crate::workspace_theme_color(&record.workspace_id)
+        );
+        assert!(!view.missing);
+        assert_eq!(view.plugin_count, 0);
         Ok(())
     }
 
@@ -125,9 +165,16 @@ mod tests {
             description: "desc".to_string(),
             version: "1.0.0".to_string(),
             icon: Some("./icon.png".to_string()),
+            icon_data_url: None,
             default_mode: PluginMode::Dock,
             is_weblet: false,
             navbar: true,
+            configurable: true,
+            open_with_workspace: true,
+            authorized_network: true,
+            authorized_workspace: false,
+            code_bytes: 128,
+            data_bytes: 64,
             installed: true,
             favorited: true,
             enabled: true,
@@ -143,6 +190,12 @@ mod tests {
         assert_eq!(value["default_mode"], "dock");
         assert_eq!(value["is_weblet"], false);
         assert_eq!(value["navbar"], true);
+        assert_eq!(value["configurable"], true);
+        assert_eq!(value["open_with_workspace"], true);
+        assert_eq!(value["authorized_network"], true);
+        assert_eq!(value["authorized_workspace"], false);
+        assert_eq!(value["code_bytes"], 128);
+        assert_eq!(value["data_bytes"], 64);
         assert_eq!(value["running_mode"], "dock");
         assert_eq!(value["state"], "ready");
         assert_eq!(value["domain"], "demo.local.w-00.localhost");

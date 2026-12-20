@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::config::PluginConfig;
 use super::control::UiLanguage;
 use super::identifiers::PluginId;
 use super::identifiers::PluginMode;
@@ -56,6 +57,8 @@ pub struct PluginBootstrap {
     pub meta: PluginMeta,
     /// 当前界面语言；尚未设置时为空，由插件页按浏览器语言兜底。
     pub language: Option<UiLanguage>,
+    /// 当前生效的用户配置值（已按 `meta.config` 校验与默认值降级）。
+    pub config: PluginConfig,
 }
 
 /// 宿主页引导数据：宿主注入到宿主 HTML，供 `@src/api` 初始化。
@@ -81,6 +84,7 @@ pub fn build_plugin_bootstrap(
     meta: &PluginMeta,
     transport: PluginTransportKind,
     language: Option<UiLanguage>,
+    config: PluginConfig,
 ) -> anyhow::Result<PluginBootstrap> {
     let ws_url = match transport {
         PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws")),
@@ -109,6 +113,7 @@ pub fn build_plugin_bootstrap(
         },
         meta: meta.clone(),
         language,
+        config,
     })
 }
 
@@ -130,8 +135,10 @@ pub fn plugin_bootstrap_json(
     meta: &PluginMeta,
     transport: PluginTransportKind,
     language: Option<UiLanguage>,
+    config: PluginConfig,
 ) -> anyhow::Result<String> {
-    let bootstrap = build_plugin_bootstrap(port, token, instance, meta, transport, language)?;
+    let bootstrap =
+        build_plugin_bootstrap(port, token, instance, meta, transport, language, config)?;
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
@@ -185,6 +192,10 @@ mod tests {
     // 覆盖：插件引导数据字段全部 snake_case，序列化后往返一致。
     #[test]
     fn plugin_bootstrap_round_trips_with_snake_case_fields() -> anyhow::Result<()> {
+        let mut config = crate::contract::PluginConfig::default();
+        config
+            .0
+            .insert("workMinutes".to_string(), serde_json::json!(25));
         let bootstrap = PluginBootstrap {
             role: "plugin".to_string(),
             transport: PluginTransportKind::Ws,
@@ -199,11 +210,13 @@ mod tests {
             },
             meta: sample_meta()?,
             language: Some(UiLanguage::ZhCn),
+            config: config.clone(),
         };
         let value = serde_json::to_value(&bootstrap)?;
         assert_eq!(value["role"], "plugin");
         assert_eq!(value["language"], "zh-cn");
         assert_eq!(value["transport"], "ws");
+        assert_eq!(value["config"]["workMinutes"], 25);
         assert_eq!(value["instance"]["workspace_id"], "w-00");
         assert_eq!(value["instance"]["mode"], "dock");
         assert_eq!(value["meta"]["solo"]["min_width"], 200);
@@ -226,6 +239,7 @@ mod tests {
             },
             meta: sample_meta()?,
             language: None,
+            config,
         };
         let ipc_value = serde_json::to_value(&ipc)?;
         assert!(ipc_value["language"].is_null());

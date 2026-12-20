@@ -19,6 +19,18 @@ pub enum StartupMode {
     OpenControlCenter,
 }
 
+/// 退出偏好：常驻系统托盘或关掉最后一个主窗后彻底退出。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ExitMode {
+    /// 默认：关掉所有窗口后仍在后台运行，托盘图标常驻。
+    #[default]
+    KeepInTray,
+    /// 关掉最后一个主窗后彻底退出 CogX。
+    QuitOnLastWindow,
+}
+
 /// 界面语言：只保存具体语言代码，不存在 system 选项。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
@@ -52,6 +64,8 @@ pub struct GlobalSettings {
     pub batch_startup_enabled: bool,
     /// 界面语言；为空表示尚未确定，由控制中心首次启动按系统语言写入。
     pub language: Option<UiLanguage>,
+    /// 退出偏好：常驻托盘或关掉最后一个主窗后彻底退出。
+    pub exit_mode: ExitMode,
 }
 
 impl Default for GlobalSettings {
@@ -60,6 +74,7 @@ impl Default for GlobalSettings {
             startup_mode: StartupMode::RestoreLastWorkspace,
             batch_startup_enabled: true,
             language: None,
+            exit_mode: ExitMode::KeepInTray,
         }
     }
 }
@@ -384,11 +399,29 @@ mod tests {
             serde_json::json!({
                 "startup_mode": "restore_last_workspace",
                 "batch_startup_enabled": true,
-                "language": null
+                "language": null,
+                "exit_mode": "keep_in_tray"
             })
         );
         let parsed: GlobalSettings = serde_json::from_value(value)?;
         assert_eq!(parsed, settings);
+        Ok(())
+    }
+
+    // 覆盖：退出偏好使用 snake_case 文本并支持两种取值。
+    #[test]
+    fn exit_mode_serializes_snake_case() -> anyhow::Result<()> {
+        use super::ExitMode;
+        assert_eq!(
+            serde_json::to_string(&ExitMode::KeepInTray)?,
+            "\"keep_in_tray\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ExitMode::QuitOnLastWindow)?,
+            "\"quit_on_last_window\""
+        );
+        let parsed: ExitMode = serde_json::from_str("\"quit_on_last_window\"")?;
+        assert_eq!(parsed, ExitMode::QuitOnLastWindow);
         Ok(())
     }
 

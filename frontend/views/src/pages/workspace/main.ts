@@ -16,6 +16,7 @@ import { DockKeepalive } from "@src/pages/workspace/keepalive";
 import { installDevtoolsButton } from "@src/ui/devtools";
 import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import { hashTextIconColor } from "@src/ui/icon";
 import { renderPresetViewport } from "@src/ui/preset-view";
 
 /// 当前激活视图：普通插件 iframe、嵌入主窗的分屏预设或空首页。
@@ -32,6 +33,8 @@ const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [] };
 // 挂载工作区主窗界面并接入插件、预设与程序坞推送。
 function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: string): void {
   const { api, transport } = client;
+  // 工作区主题色按短 ID 哈希映射到固定色板，与插件文字图标规则一致。
+  const themeColor = hashTextIconColor(workspaceId);
   let plugins: PluginView[] = [];
   let presets: PresetView[] = [];
   let dockConfig: DockConfig = EMPTY_DOCK;
@@ -51,6 +54,8 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     "header",
     "flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3",
   );
+  header.style.borderBottomColor = themeColor;
+  header.style.borderBottomWidth = "2px";
   const headerTitle = createElement("span", "truncate text-xs font-medium text-slate-700", "CogX");
   const closeButton = createElement(
     "button",
@@ -75,6 +80,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     "fixed bottom-0 left-0 top-0 z-50 flex w-[72px] flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white/95 px-2 py-2 shadow-sm backdrop-blur",
   );
   dockHost.dataset["dockHost"] = "true";
+  dockHost.style.borderRightColor = themeColor;
   root.appendChild(dockHost);
 
   const emptyHome = createElement(

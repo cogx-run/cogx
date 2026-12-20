@@ -13,6 +13,7 @@ import { t } from "@src/i18n";
 import { installDevtoolsButton } from "@src/ui/devtools";
 import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import { hashTextIconColor } from "@src/ui/icon";
 
 const EMPTY_DOCK: DockConfig = { detached: true, edge: "left", items: [] };
 
@@ -43,6 +44,8 @@ function mountDockPage(): void {
     "div",
     "flex h-screen w-screen flex-col items-center gap-2 overflow-y-auto bg-white px-2 py-2",
   );
+  bar.style.borderRightColor = hashTextIconColor(workspaceId);
+  bar.style.borderRightWidth = "2px";
   root.appendChild(bar);
   const noticeBox = createElement(
     "div",

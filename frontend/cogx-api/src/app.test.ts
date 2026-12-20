@@ -89,6 +89,7 @@ function createBootstrap(): PluginBootstrap {
       config: { key: "value" },
     },
     language: "zh-cn",
+    config: { key: "value" },
   };
 }
 
@@ -117,6 +118,7 @@ describe("createCogxWindow", () => {
     expect(Object.isFrozen(services.cogx.instance)).toBe(true);
     expect(Object.isFrozen(services.cogx.meta)).toBe(true);
     expect(Object.keys(services.cogx).sort()).toEqual([
+      "config",
       "confirm",
       "emit",
       "fetch",
@@ -127,12 +129,16 @@ describe("createCogxWindow", () => {
       "off",
       "on",
       "openUrl",
+      "plugin",
       "storage",
       "timer",
       "workspace",
     ]);
     expect(services.cogx.language).toBe("zh-cn");
+    expect(services.cogx.config).toEqual({ key: "value" });
+    expect(Object.isFrozen(services.cogx.config)).toBe(true);
     expect(Object.keys(services.cogx.timer).sort()).toEqual(["after", "at", "clear", "every"]);
+    expect(Object.keys(services.cogx.plugin).sort()).toEqual(["exit", "run"]);
     expect(services.cogx.instance).toEqual({
       workspaceId: "w-00",
       pluginId: "local.alpha",
@@ -210,6 +216,28 @@ describe("createCogxWindow", () => {
     fake.emitPush(pushFrame("language-changed", { language: "system" }));
     expect(services.cogx.language).toBe("en");
     pluginEvents.splice(1);
+
+    // 内部配置快照刷新 cogx.config 且不进入插件订阅；随后的公开 config 事件照常分发
+    await services.cogx.on({
+      event: "config",
+      handler: (context) => {
+        pluginEvents.push({ event: context.event, data: context.data });
+      },
+    });
+    fake.emitPush(pushFrame("_cogx_config", { config: { key: "next" } }));
+    expect(services.cogx.config).toEqual({ key: "next" });
+    expect(pluginEvents).toHaveLength(1);
+    fake.emitPush(pushFrame("config", {}));
+    expect(pluginEvents[1]).toEqual({ event: "config", data: {} });
+    pluginEvents.splice(1);
+
+    // 插件启停 API 走 plugin.run / plugin.exit，并校验 target 类型
+    await services.cogx.plugin.run({ target: "local.beta" });
+    expect(fake.requests.find((item) => item.method === "plugin.run")?.params).toEqual({
+      target: "local.beta",
+    });
+    await services.cogx.plugin.exit();
+    expect(fake.requests.find((item) => item.method === "plugin.exit")).toBeDefined();
 
     const payload = new Uint8Array([1, 2, 3]).buffer;
     fake.emitPush(pushFrame("sample", null, "local.beta", true), payload);

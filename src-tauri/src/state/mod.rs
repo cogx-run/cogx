@@ -10,6 +10,7 @@ mod host_events;
 mod language;
 mod memory;
 mod notify;
+mod plugin_config;
 mod tokens;
 
 pub(crate) use batch::BatchItem;
@@ -17,6 +18,7 @@ pub(crate) use batch::BatchQueue;
 pub(crate) use batch::WakePlacement;
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -85,6 +87,8 @@ pub struct ServerState {
     pub(crate) port: u16,
     /// 内存令牌表：以令牌为键统一管理宿主窗口与插件实例的身份、生命周期与授权快照。
     pub(crate) tokens: Mutex<TokenTable>,
+    /// 已通过 `plugin.exit` 结束的插件令牌：后续请求按 NOT_FOUND 拒绝，提示实例已结束。
+    pub(crate) ended_tokens: Mutex<HashSet<String>>,
     /// 页面连接编号到发送句柄的映射。
     pub(crate) connections: Mutex<HashMap<PageConnectionId, ConnectionHandle>>,
     /// 事件订阅表；连接断开或实例结束时按连接清理。

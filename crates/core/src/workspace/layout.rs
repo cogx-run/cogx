@@ -148,7 +148,6 @@ pub fn ensure_workspace_layout(
         })?;
     }
     let meta = WorkspaceMeta {
-        theme_color: None,
         created_at: now_ms,
         preferences: WorkspacePreferences::default(),
         main_window: None,

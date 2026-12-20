@@ -94,6 +94,43 @@ impl ServerState {
         }
     }
 
+    /// 向指定运行中插件的全部页面连接推送一条事件。
+    pub(crate) fn push_plugin_event_to_instance(
+        &self,
+        workspace_id: &cogx_core::contract::WorkspaceId,
+        plugin_id: &cogx_core::contract::PluginId,
+        event: &str,
+        data: Value,
+    ) {
+        let event_name = match EventName::parse(event) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        let frame = PushFrame {
+            event: event_name,
+            sender: None,
+            data,
+            binary: false,
+        };
+        let bytes = match frame.encode_frame(&[]) {
+            Ok(value) => value,
+            Err(_) => return,
+        };
+        let connections: Vec<PageConnectionId> = {
+            let tokens = match self.tokens.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            match tokens.find_plugin(workspace_id, plugin_id) {
+                Some((_, identity)) => identity.page_connections,
+                None => return,
+            }
+        };
+        for connection in connections {
+            self.send_frame(connection, bytes.clone());
+        }
+    }
+
     /// 向全部运行中的插件页面连接广播一条宿主保留事件。
     pub(crate) fn broadcast_plugin_event(&self, event: &str, data: Value) {
         let event_name = match EventName::parse(event) {

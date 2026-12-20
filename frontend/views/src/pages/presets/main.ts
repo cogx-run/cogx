@@ -10,6 +10,7 @@ import { initializeHostLanguage } from "@src/api/language";
 import { t } from "@src/i18n";
 import { installDevtoolsButton } from "@src/ui/devtools";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import { hashTextIconColor } from "@src/ui/icon";
 import { renderPresetViewport } from "@src/ui/preset-view";
 
 // 挂载独立分屏预设页面并接入插件与预设推送。
@@ -34,6 +35,7 @@ function mountPresetsPage(): void {
   const { api, transport } = client;
   installDevtoolsButton(api, `preset-${workspaceId}-${presetId}`);
   const viewport = createElement("div", "h-full w-full");
+  viewport.style.borderTop = `2px solid ${hashTextIconColor(workspaceId)}`;
   root.appendChild(viewport);
   const noticeBox = createElement(
     "div",

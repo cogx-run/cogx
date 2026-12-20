@@ -29,14 +29,28 @@
 
 ## 方法与返回
 
-- `workspace.list` → `{ workspaces }`
+- `workspace.list` → `{ workspaces }`；`WorkspaceView` 含登记字段、`open`，以及派生字段 `theme_color`（按短 ID 哈希映射固定色板，不落盘）、`missing`（磁盘路径失效）、`plugin_count`
 - `workspace.register({ path, name?, open_on_startup? })` → `{ workspace }`
 - `workspace.open({ workspace_id })` / `workspace.close({ workspace_id })` / `workspace.set_open_on_startup({ workspace_id, open_on_startup })` → `{ workspace }`
+- `workspace.rename({ workspace_id, name })` → `{ workspace }`；名称非空且唯一
+- `workspace.unregister({ workspace_id })` → `{ workspace }`；移除索引并回收短 ID，磁盘文件保留，同时清理该工作区插件站点数据 profile
+- `workspace.move({ workspace_id, path })` → `{ workspace }`；移动目录并更新索引，保留短 ID 与站点数据（目标已存在且为目录时搬入其下）
+- `workspace.relocate({ workspace_id, path })` → `{ workspace }`；为失效工作区重新定位目录
+- `workspace.reorder({ workspace_ids })` → `{ workspaces }`；数组顺序即启动顺序，第一项为默认工作区
+- `workspace.open_dir({ workspace_id })` → `{ ok }`；在系统文件管理器中打开工作区目录
 - `workspace.data_report({ workspace_id })` → `{ report }`；`PluginDataView.memory_bytes` 与运行中插件列表同源，仅 Windows 按启动前后进程树增量粗估，测不到时为 `null`
 - `workspace.residual_list({ workspace_id })` → `{ report }`
-- `workspace.reset_config({ workspace_id, plugin_id })` / `workspace.delete_storage` / `workspace.clear_auth` → `{ freed_bytes }`
-- `workspace.residual_cleanup_all({ workspace_id })` → `{ freed_bytes, plugin_count }`
-- `plugin.list({ workspace_id })` → `{ plugins }`
+- `workspace.reset_config({ workspace_id, plugin_id })` / `workspace.delete_storage` / `workspace.clear_auth` → `{ freed_bytes }`；重置配置同时向运行中实例推送默认配置
+- `workspace.residual_cleanup_all({ workspace_id })` → `{ freed_bytes, plugin_count }`；同时清理残留 Weblet 的站点数据 profile
+- `plugin.list({ workspace_id })` → `{ plugins }`；`PluginView` 含 `icon_data_url`（图标 data URL）、`configurable`、`open_with_workspace`、`authorized_network`、`authorized_workspace`、`code_bytes`、`data_bytes`
+- `plugin.set_open_with_workspace({ workspace_id, plugin_id, open_with_workspace })` → `{ plugin }`
+- `plugin.set_default_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`；`mode` 为 `dock` / `solo` / `null`，Weblet 拒绝 `dock`
+- `plugin.get_config({ workspace_id, plugin_id })` → `{ config, schema }`；配置按 `meta.config` 校验并降级默认值
+- `plugin.set_config({ workspace_id, plugin_id, config })` → `{ config }`；校验归一化后原子写入 `.cogx/config/<plugin_id>.json`，并向运行中实例推送内部配置快照与公开 `config` 事件
+- `plugin.get_readme({ workspace_id, plugin_id })` → `{ readme }`；`readme` 为 `{ format: "markdown" | "html", content }` 或 `null`
+- `plugin.delete({ workspace_id, plugin_id })` → `{ removed }`；仅私有插件且未运行时允许，源码先快照到 `backups/<plugin_id>/<时间戳>_<版本>/`，数据、配置与授权保留，并清理站点数据 profile
+- `plugin.open_source_dir({ workspace_id, plugin_id })` → `{ ok }`；仅私有插件可调用
+- `plugin.clear_site_data({ workspace_id, plugin_id })` → `{ cleared }`；仅 Weblet 可调用，先结束运行实例再清理站点数据 profile（无窗口层的环境返回 false）
 - `plugin.set_favorite({ workspace_id, plugin_id, favorited })` / `plugin.set_enabled({ workspace_id, plugin_id, enabled })` / `plugin.set_auto_reload({ workspace_id, plugin_id, auto_reload })` / `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`；`source=built-in` 的内置插件无需收藏即可启用/禁用和打开，仅 `plugins.json` 持久化收藏与禁用覆盖记录
 - `plugin.set_navbar({ workspace_id, plugin_id, navbar })` → `{ plugin }`；写入 `plugins.json` 的导航栏用户覆盖值（`PluginView.navbar` 返回合并后的有效值：用户覆盖优先，其次 Weblet 默认开启，一般插件取 `meta.navbar`），对运行中的页面即时推送挂载或卸载，也作用于之后加载的页面
 - `plugin.open` 统一走 Rust 唤醒：未运行按配置默认形态启动；已运行且由分屏预设启动时聚焦承载该插件的预设页面；启动失败弹宿主通知窗说明原因。`PluginView` 新增 `is_weblet`、`running_mode`、`running_preset_id`
@@ -69,7 +83,7 @@
 - `cache.list` → `{ report }`
 - `cache.clean({ staging_ids, clear_all? })` → `{ removed_sessions, freed_bytes }`
 - `settings.get` → `{ settings }`；`GlobalSettings` 含 `startup_mode`、`batch_startup_enabled` 与 `language`（`zh-cn` / `en` / `null`）
-- `settings.set({ startup_mode?, batch_startup_enabled? })` → `{ settings }`
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode? })` → `{ settings }`；`exit_mode` 为 `keep_in_tray`（默认）或 `quit_on_last_window`
 - `language.get` → `{ language }`；返回 Rust 存储的当前界面语言（`zh-cn` / `en` / `null`），尚未设置时为 `null`
 - `language.set({ language })` → `{ language }`；仅控制中心可调用；只接受 `zh-cn` 或 `en`，写盘后向全部宿主窗口广播 `language-changed` 并向运行中插件推送同名保留事件
 - `ui.set_labels(UiLabels)` → `{ ok }`；保存前端下发的原生文案（托盘菜单与窗口标题模板），立即重建托盘并刷新 Rust 创建的窗口标题；字段与 `frontend/shared/types/UiLabels.ts` 一致，`{name}` / `{title}` 为占位符

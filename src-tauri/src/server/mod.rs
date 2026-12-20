@@ -150,6 +150,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let state = Arc::new(ServerState {
         port,
         tokens: Mutex::new(token_table),
+        ended_tokens: Mutex::new(std::collections::HashSet::new()),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
         page_states: Mutex::new(cogx_core::liveness::PageStateTracker::new()),

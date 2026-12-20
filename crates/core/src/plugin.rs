@@ -5,11 +5,14 @@ use std::path::PathBuf;
 
 use crate::contract::PluginMeta;
 use crate::contract::PluginName;
+use crate::contract::PluginReadme;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
 
 pub mod clean;
 pub mod clone;
+pub mod config;
+pub mod icon;
 pub mod meta;
 pub mod store;
 
@@ -35,6 +38,8 @@ pub struct ScannedPlugin {
     pub directory: PathBuf,
     /// 从 `index.html` 解析并合并降级后的元数据。
     pub meta: PluginMeta,
+    /// 从 `index.html` 解析到的插件说明书；未声明时为空。
+    pub readme: Option<PluginReadme>,
 }
 
 /// 扫描根目录及其下一级，返回含 `index.html` 且目录名合规的插件。
@@ -162,14 +167,14 @@ fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
         }
     }
     let index_path = directory.join("index.html");
-    let meta = match fs::read(&index_path) {
-        Ok(bytes) => meta::parse_index_meta(&plugin_name, &bytes),
-        Err(_) => meta::parse_index_meta(&plugin_name, b""),
-    };
+    let bytes = fs::read(&index_path).unwrap_or_default();
+    let meta = meta::parse_index_meta(&plugin_name, &bytes);
+    let readme = meta::parse_index_readme(&bytes);
     found.push(ScannedPlugin {
         plugin_name,
         directory: directory.to_path_buf(),
         meta,
+        readme,
     });
 }
 

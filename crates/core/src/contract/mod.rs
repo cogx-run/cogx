@@ -25,10 +25,10 @@ pub use bootstrap::{
 };
 pub use config::PluginConfig;
 pub use control::{
-    CacheReportView, GlobalSettings, ImportHistoryPluginView, ImportHistoryView, ImportSessionView,
-    LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult, PluginDataView,
-    ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode, StartupPhaseView,
-    UiLabels, UiLanguage, WorkspaceDataView,
+    CacheReportView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryView,
+    ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult,
+    PluginDataView, ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode,
+    StartupPhaseView, UiLabels, UiLanguage, WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError, PluginError};
@@ -46,7 +46,7 @@ pub use message::{
 };
 pub use plugin::{
     NetworkPermission, PluginEntry, PluginFault, PluginFaultAction, PluginFaultKind, PluginMeta,
-    PluginPermissions, SoloMeta, WebletMeta, WorkspacePermission,
+    PluginPermissions, PluginReadme, SoloMeta, WebletMeta, WorkspacePermission,
 };
 pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
 pub use source::{MountPluginView, MountSourceView};
