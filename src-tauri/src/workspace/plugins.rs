@@ -428,7 +428,7 @@ impl ServerState {
     }
 
     // 插件唤醒失败时弹宿主通知窗说明原因；无窗口层时静默。
-    fn notify_plugin_wake_failed(
+    pub(super) fn notify_plugin_wake_failed(
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,

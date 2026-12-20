@@ -9,10 +9,12 @@ import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
+import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetView } from "@shared/types/PresetView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
+import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
@@ -46,12 +48,15 @@ import type {
   PresetListResult,
   PresetResult,
   ResidualReportResult,
+  RunningPluginListResult,
+  RunningPluginResult,
   SettingsPatch,
   SettingsResult,
   TrashEmptyResult,
   TrashEntryResult,
   TrashListResult,
   TrashPurgeResult,
+  WindowAppearancePatch,
   WorkspaceDataReportResult,
   WorkspaceListResult,
   WorkspaceResult,
@@ -196,6 +201,81 @@ export function createHostApi(transport: HostTransport): HostApi {
       workspace_id: workspaceId,
       plugin_id: pluginId,
       copy_data: copyData,
+    });
+    return result.plugin;
+  }
+
+  async function listRunningPlugins(workspaceId: string): Promise<RunningPluginView[]> {
+    const result = await transport.request<RunningPluginListResult>("plugin.running_list", {
+      workspace_id: workspaceId,
+    });
+    return result.plugins;
+  }
+
+  async function setWindowAppearance(
+    workspaceId: string,
+    pluginId: string,
+    patch: WindowAppearancePatch,
+  ): Promise<RunningPluginView> {
+    const params: { [key: string]: JsonValue } = {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    };
+    if (patch.always_on_top !== undefined) {
+      params["always_on_top"] = patch.always_on_top;
+    }
+    if (patch.click_through !== undefined) {
+      params["click_through"] = patch.click_through;
+    }
+    if (patch.frame !== undefined) {
+      params["frame"] = patch.frame;
+    }
+    if (patch.opacity !== undefined) {
+      params["opacity"] = patch.opacity;
+    }
+    if (patch.background_color !== undefined) {
+      params["background_color"] = patch.background_color;
+    }
+    const result = await transport.request<RunningPluginResult>(
+      "plugin.set_window_appearance",
+      params,
+    );
+    return result.plugin;
+  }
+
+  async function switchPluginMode(
+    workspaceId: string,
+    pluginId: string,
+    mode: PluginMode,
+  ): Promise<PluginView> {
+    const result = await transport.request<PluginResult>("plugin.switch_mode", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      mode,
+    });
+    return result.plugin;
+  }
+
+  async function centerPluginWindow(
+    workspaceId: string,
+    pluginId: string,
+  ): Promise<RunningPluginView> {
+    const result = await transport.request<RunningPluginResult>("plugin.center_window", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.plugin;
+  }
+
+  async function setWindowDevtools(
+    workspaceId: string,
+    pluginId: string,
+    open: boolean,
+  ): Promise<RunningPluginView> {
+    const result = await transport.request<RunningPluginResult>("plugin.set_window_devtools", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      open,
     });
     return result.plugin;
   }
@@ -587,6 +667,11 @@ export function createHostApi(transport: HostTransport): HostApi {
     openPlugin,
     closePlugin,
     clonePlugin,
+    listRunningPlugins,
+    setWindowAppearance,
+    switchPluginMode,
+    centerPluginWindow,
+    setWindowDevtools,
     listPresets,
     savePreset,
     deletePreset,

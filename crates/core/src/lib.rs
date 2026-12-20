@@ -46,8 +46,8 @@ pub use contract::{
     CacheReportView, ErrorCode, EventName, GlobalSettings, HostError, ImportHistoryPluginView,
     ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
     LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginError, PluginId,
-    PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView, SoloWindowState,
-    SourceId, StartupMode, StartupPhaseView, WorkspaceDataView, WorkspaceId,
+    PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView, RunningPluginView,
+    SoloWindowState, SourceId, StartupMode, StartupPhaseView, WorkspaceDataView, WorkspaceId,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
@@ -104,7 +104,8 @@ pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use window_state::{
     MAIN_WINDOW_MAX_SIZE, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, MonitorRect,
-    SoloSizeConstraints, load_solo_state, save_solo_state, solo_state_path,
+    SoloAppearancePatch, SoloSizeConstraints, load_solo_state, parse_hex_color, save_solo_state,
+    solo_state_path,
 };
 pub use workspace::{
     WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry, ensure_workspace_layout,

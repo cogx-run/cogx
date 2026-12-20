@@ -37,6 +37,11 @@
 - `plugin.set_navbar({ workspace_id, plugin_id, navbar })` → `{ plugin }`；写入 `plugins.json` 的导航栏用户覆盖值（`PluginView.navbar` 返回合并后的有效值：用户覆盖优先，其次 Weblet 默认开启，一般插件取 `meta.navbar`），对运行中的页面即时推送挂载或卸载，也作用于之后加载的页面
 - `plugin.open` 统一走 Rust 唤醒：未运行按配置默认形态启动；已运行且由分屏预设启动时聚焦承载该插件的预设页面；启动失败弹宿主通知窗说明原因。`PluginView` 新增 `is_weblet`、`running_mode`、`running_preset_id`
 - `plugin.clone({ workspace_id, plugin_id, copy_data? })` → `{ plugin }`；复制源码并追号成 `local.<新插件名>`，默认收藏且禁用；`copy_data` 默认 `false`，为 `true` 时附加复制 `.cogx/storage/<原插件标识>/` 到新标识目录，授权、配置、窗口状态与 Weblet 站点数据不继承；`source=built-in` 的内置插件拒绝克隆
+- `plugin.running_list({ workspace_id })` → `{ plugins }`；返回运行中的 `RunningPluginView`（`plugin_id`、`title`、`mode`、`is_weblet`、`state`、`started_at`、`preset_id`、`solo_window`、`devtools_open`），Dock 形态的 `solo_window` 为 `null`
+- `plugin.set_window_appearance({ workspace_id, plugin_id, always_on_top?, click_through?, frame?, opacity?, background_color? })` → `{ plugin }`；只对 Solo/Weblet 生效，局部更新 `state/<plugin_id>.json` 的 `solo_window` 并实时应用到窗口；`opacity` 限 0.1–1.0，`background_color` 接受 `#RRGGBB` 或 `null` 清空，Weblet 忽略 `frame` 并固定系统边框
+- `plugin.switch_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`；`mode` 为 `solo` / `dock`，保留令牌重启并先关旧展示面，Weblet 只能为 `solo`；新形态启动失败不回滚，弹一次宿主通知窗并记日志
+- `plugin.center_window({ workspace_id, plugin_id })` → `{ plugin }`；把 Solo/Weblet 窗口拉回主显示器中央并写回落盘位置
+- `plugin.set_window_devtools({ workspace_id, plugin_id, open })` → `{ plugin }`；只对 Solo/Weblet 窗口控制开发者工具开关，Dock 返回 `NOT_SUPPORTED`
 - `preset.list({ workspace_id })` → `{ presets }`；返回预设配置与运行状态（`running`、`running_place: embedded | window | null`）
 - `preset.save({ workspace_id, preset })` → `{ preset }`；`preset_id` 为空时新建并分配 `p-xx`；校验普通槽数量与布局一致、同一预设内插件不重复、Weblet 只能进 Solo 槽
 - `preset.delete({ workspace_id, preset_id })` → `{ removed }`；关闭独立预设窗、撤销能力令牌并清除插件预设归属
@@ -76,7 +81,7 @@
 `HostApi.onPush(handler)` 的 `event` 参数收窄为 `HostPushEvent`（`frontend/views/src/api/host-types.ts`），负载 `data` 仍为 JSON。
 
 - `workspaces-changed`：工作区列表或状态变化。
-- `plugins-changed`：某工作区的插件状态变化。
+- `plugins-changed`：某工作区的插件状态、运行形态或 Solo 窗口外观变化。
 - `presets-changed`：某工作区的分屏预设配置或运行状态变化。
 - `dock-changed`：某工作区的程序坞配置或形态变化。
 - `preset-focus`：工作区主窗收到后切换到 `{ workspace_id, preset_id }` 对应的嵌入分屏预设视图。

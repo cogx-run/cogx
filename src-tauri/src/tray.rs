@@ -431,31 +431,33 @@ fn set_solo_window_visible(app: &AppHandle, domain: &str, visible: bool) {
 
 // 关闭所有挂件的鼠标穿透，让用户重新获得点击能力。
 fn clear_click_through(app: &AppHandle) {
-    let domains: Vec<String> = {
+    let targets: Vec<(String, WorkspaceId)> = {
         let context = app.state::<WindowContext>();
         let mut solos = match context.solos.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let mut domains: Vec<String> = Vec::new();
+        let mut targets: Vec<(String, WorkspaceId)> = Vec::new();
         for (domain, entry) in solos.iter_mut() {
             if entry.click_through {
                 entry.click_through = false;
-                domains.push(domain.clone());
+                targets.push((domain.clone(), entry.workspace_id.clone()));
             }
         }
-        domains
+        targets
     };
-    for domain in domains {
-        apply_click_through(app, &domain, false);
-        window::save_entry_state(app, &domain);
+    for (domain, workspace_id) in &targets {
+        apply_click_through(app, domain, false);
+        window::save_entry_state(app, domain);
+        let context = app.state::<WindowContext>();
+        context.server.notify_plugins_changed(workspace_id);
     }
     refresh_menu(app);
 }
 
 // 切换单个挂件的置顶状态并落盘。
 fn toggle_always_on_top(app: &AppHandle, domain: &str) {
-    let next = {
+    let (next, workspace_id, label) = {
         let context = app.state::<WindowContext>();
         let mut solos = match context.solos.lock() {
             Ok(guard) => guard,
@@ -464,19 +466,12 @@ fn toggle_always_on_top(app: &AppHandle, domain: &str) {
         match solos.get_mut(domain) {
             Some(entry) => {
                 entry.always_on_top = !entry.always_on_top;
-                entry.always_on_top
+                (
+                    entry.always_on_top,
+                    entry.workspace_id.clone(),
+                    entry.label.clone(),
+                )
             }
-            None => return,
-        }
-    };
-    let label = {
-        let context = app.state::<WindowContext>();
-        let solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match solos.get(domain) {
-            Some(entry) => entry.label.clone(),
             None => return,
         }
     };
@@ -484,12 +479,14 @@ fn toggle_always_on_top(app: &AppHandle, domain: &str) {
         let _ = window.set_always_on_top(next);
     }
     window::save_entry_state(app, domain);
+    let context = app.state::<WindowContext>();
+    context.server.notify_plugins_changed(&workspace_id);
     refresh_menu(app);
 }
 
 // 切换单个挂件的鼠标穿透状态并落盘。
 fn toggle_click_through(app: &AppHandle, domain: &str) {
-    let next = {
+    let (next, workspace_id) = {
         let context = app.state::<WindowContext>();
         let mut solos = match context.solos.lock() {
             Ok(guard) => guard,
@@ -498,13 +495,15 @@ fn toggle_click_through(app: &AppHandle, domain: &str) {
         match solos.get_mut(domain) {
             Some(entry) => {
                 entry.click_through = !entry.click_through;
-                entry.click_through
+                (entry.click_through, entry.workspace_id.clone())
             }
             None => return,
         }
     };
     apply_click_through(app, domain, next);
     window::save_entry_state(app, domain);
+    let context = app.state::<WindowContext>();
+    context.server.notify_plugins_changed(&workspace_id);
     refresh_menu(app);
 }
 

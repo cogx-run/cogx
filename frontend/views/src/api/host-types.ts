@@ -11,10 +11,12 @@ import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
+import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetView } from "@shared/types/PresetView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
+import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { StartupMode } from "@shared/types/StartupMode";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
@@ -75,6 +77,15 @@ export interface SettingsPatch {
   batch_startup_enabled?: boolean;
 }
 
+/// Solo/Weblet 窗口外观局部更新：只包含需要修改的字段，background_color 传 null 清空。
+export interface WindowAppearancePatch {
+  always_on_top?: boolean;
+  click_through?: boolean;
+  frame?: boolean;
+  opacity?: number;
+  background_color?: string | null;
+}
+
 /// 宿主推送事件名：与 Rust 侧 `broadcast_host_event` 的已知事件保持一致。
 export type HostPushEvent =
   | "workspaces-changed"
@@ -108,6 +119,19 @@ export interface HostApi {
   openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   clonePlugin(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
+  listRunningPlugins(workspaceId: string): Promise<RunningPluginView[]>;
+  setWindowAppearance(
+    workspaceId: string,
+    pluginId: string,
+    patch: WindowAppearancePatch,
+  ): Promise<RunningPluginView>;
+  switchPluginMode(workspaceId: string, pluginId: string, mode: PluginMode): Promise<PluginView>;
+  centerPluginWindow(workspaceId: string, pluginId: string): Promise<RunningPluginView>;
+  setWindowDevtools(
+    workspaceId: string,
+    pluginId: string,
+    open: boolean,
+  ): Promise<RunningPluginView>;
   listPresets(workspaceId: string): Promise<PresetView[]>;
   savePreset(workspaceId: string, preset: PresetInput): Promise<PresetView>;
   deletePreset(workspaceId: string, presetId: string): Promise<boolean>;
@@ -182,6 +206,16 @@ export interface PluginListResult {
 /// 单个插件返回解包形状。
 export interface PluginResult {
   plugin: PluginView;
+}
+
+/// 运行中插件列表返回解包形状。
+export interface RunningPluginListResult {
+  plugins: RunningPluginView[];
+}
+
+/// 单个运行中插件返回解包形状。
+export interface RunningPluginResult {
+  plugin: RunningPluginView;
 }
 
 /// 分屏预设列表返回解包形状。

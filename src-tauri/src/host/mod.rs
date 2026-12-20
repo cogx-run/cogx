@@ -22,6 +22,7 @@ mod params;
 mod permission;
 mod plugin;
 mod preset;
+mod running;
 mod settings;
 mod source;
 mod trash;
@@ -92,6 +93,13 @@ pub(crate) async fn dispatch_host(
         "plugin.open" => plugin::handle_plugin_open(state, params),
         "plugin.close" => plugin::handle_plugin_close(state, params),
         "plugin.clone" => plugin::handle_plugin_clone(state, params),
+        "plugin.running_list" => running::handle_plugin_running_list(state, params),
+        "plugin.set_window_appearance" => {
+            running::handle_plugin_set_window_appearance(state, params)
+        }
+        "plugin.switch_mode" => running::handle_plugin_switch_mode(state, params),
+        "plugin.center_window" => running::handle_plugin_center_window(state, params),
+        "plugin.set_window_devtools" => running::handle_plugin_set_window_devtools(state, params),
         "plugin.prepare_staging" => {
             plugin::import::handle_plugin_prepare_staging(state, params).await
         }

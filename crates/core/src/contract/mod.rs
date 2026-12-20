@@ -27,7 +27,8 @@ pub use config::PluginConfig;
 pub use control::{
     CacheReportView, GlobalSettings, ImportHistoryPluginView, ImportHistoryView, ImportSessionView,
     LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult, PluginDataView,
-    ResidualEntryView, ResidualReportView, StartupMode, StartupPhaseView, WorkspaceDataView,
+    ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode, StartupPhaseView,
+    WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError, PluginError};

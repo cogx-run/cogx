@@ -2,6 +2,7 @@
 //!
 //! 窗口只在服务启动并拿到端口后创建；各窗口域与标签规则统一在核心层 `cogx_core::address`。
 
+mod appearance;
 mod dialog;
 mod dock;
 mod geometry;
@@ -35,9 +36,14 @@ pub use host::ensure_workspace_window;
 use presets::ensure_presets_window;
 use solo::SoloOpenRequest;
 pub use solo::SoloWindowEntry;
+pub(crate) use solo::apply_solo_appearance;
+pub(crate) use solo::center_solo_window;
 pub(crate) use solo::close_solo_window;
 use solo::ensure_solo_window;
+pub(crate) use solo::is_solo_devtools_open;
+pub(crate) use solo::live_solo_state;
 pub(crate) use solo::save_entry_state;
+pub(crate) use solo::set_solo_devtools;
 
 pub(crate) use cogx_core::address::weblet_window_label;
 pub use cogx_core::address::{
@@ -397,7 +403,13 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::OpenDevTools { window_label } => {
             if let Some(window) = app.get_webview_window(&window_label) {
+                #[cfg(debug_assertions)]
                 window.open_devtools();
+                #[cfg(not(debug_assertions))]
+                {
+                    let _ = &window;
+                    eprintln!("[cogx] devtools are unavailable in release builds");
+                }
             }
         }
     }

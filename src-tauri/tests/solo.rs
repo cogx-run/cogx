@@ -1,10 +1,13 @@
-// Solo 窗口集成测试：覆盖按形态发出独立窗口请求、拖拽区请求与关闭插件同步关窗。
+// Solo 窗口集成测试：覆盖按形态发出独立窗口请求、拖拽区请求、外观设置与关闭插件同步关窗。
 
 mod common;
 
+use std::fs;
 use std::time::Duration;
 
 use anyhow::Context;
+use cogx_core::contract::PluginId;
+use cogx_core::window_state::solo_state_path;
 use cogx_tauri::window::WindowRequest;
 use common::TempEnv;
 use common::connect_ws;
@@ -210,5 +213,173 @@ async fn dock_plugin_ignores_solo_window_and_drag_request() -> anyhow::Result<()
         windows.try_recv().is_err(),
         "dock drag request should not produce window operations"
     );
+    Ok(())
+}
+
+// 覆盖：运行中插件列表、外观校验与落盘、形态切换保留令牌与无窗口层时的拒绝分支。
+#[tokio::test]
+async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
+    let env = TempEnv::create("solo-appearance")?;
+    env.set_open_on_startup(false)?;
+    env.add_plugin("pet", SOLO_PLUGIN_HTML)?;
+    let (server, mut windows) = env.start_with_windows(5).await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let mut host = connect_ws(port, &host_host).await?;
+
+    let opened = request(
+        &mut host,
+        1,
+        &host_token,
+        "workspace.open",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(opened["ok"], true);
+    let _ = wait_for_request(&mut windows, |request| {
+        matches!(request, WindowRequest::OpenSolo { .. })
+    })
+    .await?;
+
+    let running = request(
+        &mut host,
+        2,
+        &host_token,
+        "plugin.running_list",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(running["ok"], true);
+    let instances = running["result"]["plugins"]
+        .as_array()
+        .context("running list")?;
+    assert_eq!(instances.len(), 1);
+    let pet = &instances[0];
+    assert_eq!(pet["plugin_id"], "local.pet");
+    assert_eq!(pet["mode"], "solo");
+    assert_eq!(pet["is_weblet"], false);
+    assert_eq!(pet["solo_window"]["opacity"], 1.0);
+    assert_eq!(pet["devtools_open"], false);
+
+    let updated = request(
+        &mut host,
+        3,
+        &host_token,
+        "plugin.set_window_appearance",
+        json!({
+            "workspace_id": "w-00",
+            "plugin_id": "local.pet",
+            "always_on_top": true,
+            "click_through": true,
+            "opacity": 0.5,
+            "background_color": "#a1b2c3",
+            "frame": true
+        }),
+    )
+    .await?;
+    assert_eq!(updated["ok"], true);
+    let window = &updated["result"]["plugin"]["solo_window"];
+    assert_eq!(window["always_on_top"], true);
+    assert_eq!(window["click_through"], true);
+    assert_eq!(window["opacity"], 0.5);
+    assert_eq!(window["background_color"], "#A1B2C3");
+    assert_eq!(window["frame"], true);
+
+    let canonical_workspace = fs::canonicalize(&env.workspace)?;
+    let plugin_id = PluginId::parse("local.pet")?;
+    let state_path = solo_state_path(&canonical_workspace, &plugin_id);
+    let raw = fs::read_to_string(&state_path)?;
+    let stored: serde_json::Value = serde_json::from_str(&raw)?;
+    assert_eq!(stored["solo_window"]["opacity"], 0.5);
+    assert_eq!(stored["solo_window"]["background_color"], "#A1B2C3");
+
+    let cleared = request(
+        &mut host,
+        4,
+        &host_token,
+        "plugin.set_window_appearance",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": null }),
+    )
+    .await?;
+    assert_eq!(cleared["ok"], true);
+    assert_eq!(
+        cleared["result"]["plugin"]["solo_window"]["background_color"],
+        serde_json::Value::Null
+    );
+
+    let bad_opacity = request(
+        &mut host,
+        5,
+        &host_token,
+        "plugin.set_window_appearance",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "opacity": 0.05 }),
+    )
+    .await?;
+    assert_eq!(bad_opacity["ok"], false);
+    assert_eq!(bad_opacity["error"]["code"], "INVALID_ARGUMENT");
+    let bad_color = request(
+        &mut host,
+        6,
+        &host_token,
+        "plugin.set_window_appearance",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": "red" }),
+    )
+    .await?;
+    assert_eq!(bad_color["ok"], false);
+    assert_eq!(bad_color["error"]["code"], "INVALID_ARGUMENT");
+
+    let centered = request(
+        &mut host,
+        7,
+        &host_token,
+        "plugin.center_window",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
+    )
+    .await?;
+    assert_eq!(centered["ok"], false);
+    assert_eq!(centered["error"]["code"], "NOT_SUPPORTED");
+    let devtools = request(
+        &mut host,
+        8,
+        &host_token,
+        "plugin.set_window_devtools",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "open": true }),
+    )
+    .await?;
+    assert_eq!(devtools["ok"], false);
+    assert_eq!(devtools["error"]["code"], "NOT_SUPPORTED");
+
+    let switched = request(
+        &mut host,
+        9,
+        &host_token,
+        "plugin.switch_mode",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "mode": "dock" }),
+    )
+    .await?;
+    assert_eq!(switched["ok"], true);
+    assert_eq!(switched["result"]["plugin"]["running_mode"], "dock");
+    let closed = wait_for_request(&mut windows, |request| {
+        matches!(request, WindowRequest::CloseSolo { .. })
+    })
+    .await?;
+    assert!(closed.is_some());
+    let workspace_window = wait_for_request(&mut windows, |request| {
+        matches!(request, WindowRequest::OpenWorkspace { .. })
+    })
+    .await?;
+    assert!(workspace_window.is_some());
+
+    let dock_appearance = request(
+        &mut host,
+        10,
+        &host_token,
+        "plugin.set_window_appearance",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "always_on_top": true }),
+    )
+    .await?;
+    assert_eq!(dock_appearance["ok"], false);
+    assert_eq!(dock_appearance["error"]["code"], "NOT_SUPPORTED");
     Ok(())
 }

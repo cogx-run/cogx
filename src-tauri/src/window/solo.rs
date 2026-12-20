@@ -1,4 +1,4 @@
-//! Solo 插件窗口：创建、位置状态恢复与落盘、置顶/穿透、托盘联动与销毁清理。
+//! Solo 插件窗口：创建、位置状态恢复与落盘、实时外观应用、居回与销毁清理。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,10 +6,12 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
+use cogx_core::CogxError;
 use cogx_core::MonitorRect;
 use cogx_core::address::solo_url;
 use cogx_core::address::solo_window_label;
 use cogx_core::address::weblet_window_label;
+use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::SoloMeta;
@@ -20,14 +22,20 @@ use cogx_core::window_state::SoloSizeConstraints;
 use cogx_core::window_state::load_solo_state;
 use cogx_core::window_state::save_solo_state;
 use tauri::AppHandle;
+use tauri::LogicalPosition;
+use tauri::LogicalSize;
 use tauri::Manager;
 use tauri::Monitor;
+use tauri::Position;
+use tauri::Size;
 use tauri::WebviewUrl;
 use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
+use tauri::webview::PageLoadEvent;
 
 use super::WindowContext;
+use super::appearance;
 
 /// Solo 窗口运行时登记条目：窗口层与托盘共享。
 #[derive(Debug, Clone)]
@@ -44,6 +52,12 @@ pub struct SoloWindowEntry {
     pub workspace_root: PathBuf,
     /// 窗口标题。
     pub title: String,
+    /// 是否为 Weblet 窗口（固定系统边框，忽略无边框设置）。
+    pub is_weblet: bool,
+    /// 插件 `meta.solo.transparent` 声明的默认透明背景标记。
+    pub transparent_default: bool,
+    /// 当前开发者工具开关是否打开。
+    pub devtools_open: bool,
     /// 当前是否置顶。
     pub always_on_top: bool,
     /// 当前是否鼠标穿透。
@@ -78,13 +92,14 @@ pub(super) struct SoloOpenRequest {
     pub(super) weblet: Option<WebletMeta>,
 }
 
-// 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透与事件持久化。
+// 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透、外观样式与事件持久化。
 pub(super) fn ensure_solo_window(
     app: &AppHandle,
     port: u16,
     request: SoloOpenRequest,
 ) -> anyhow::Result<()> {
-    let label = if request.weblet.is_some() {
+    let is_weblet = request.weblet.is_some();
+    let label = if is_weblet {
         weblet_window_label(&request.workspace_id, &request.plugin_name)
     } else {
         solo_window_label(&request.workspace_id, &request.plugin_name)
@@ -109,20 +124,27 @@ pub(super) fn ensure_solo_window(
         None => SoloWindowState::initial(&request.solo, &monitors),
     };
     // Weblet 固定系统标题栏与边框，忽略无边框设置；透明背景仍可用。
-    if request.weblet.is_some() {
+    if is_weblet {
         state.frame = true;
     }
     state.sanitize();
     let fitted = state.fit_to_monitors(&constraints, &monitors);
-    let transparent_window = request.solo.transparent || state.opacity < 1.0;
-    let window = if request.weblet.is_some() {
+    let transparent_default = request.solo.transparent;
+    let appearance_css = appearance::build_css(
+        state.opacity,
+        state.background_color.as_deref(),
+        transparent_default,
+    );
+    let appearance_init = appearance::initialization_script(&appearance_css);
+    // 统一用透明窗口创建，保证之后拖动透明度滑块时桌面能透出来；默认白底由外观样式补齐。
+    let window = if is_weblet {
         super::weblet::build_weblet_window(
             app,
             &label,
             port,
             &request,
             &state,
-            transparent_window,
+            &appearance_css,
             &constraints,
         )?
     } else {
@@ -135,10 +157,12 @@ pub(super) fn ensure_solo_window(
             .min_inner_size(constraints.min_width, constraints.min_height)
             .position(state.x, state.y)
             .decorations(state.frame)
-            .transparent(transparent_window)
+            .transparent(true)
             .always_on_top(state.always_on_top)
             .browser_accelerator_keys(false)
             .disable_drag_drop_handler()
+            .initialization_script(appearance_init)
+            .on_page_load(page_load_hook(app, &request.domain))
             .build()?
     };
     if state.click_through {
@@ -151,6 +175,9 @@ pub(super) fn ensure_solo_window(
         plugin_id: request.plugin_id.clone(),
         workspace_root: request.workspace_root.clone(),
         title: request.title.clone(),
+        is_weblet,
+        transparent_default,
+        devtools_open: false,
         always_on_top: state.always_on_top,
         click_through: state.click_through,
         frame: state.frame,
@@ -173,6 +200,47 @@ pub(super) fn ensure_solo_window(
     attach_solo_events(app, &window, &request.domain);
     let _ = window.set_focus();
     Ok(())
+}
+
+// 页面加载完成时按登记条目重新应用外观样式，覆盖重载后的初始值。
+pub(super) fn page_load_hook(
+    app: &AppHandle,
+    domain: &str,
+) -> impl Fn(WebviewWindow, tauri::webview::PageLoadPayload<'_>) + Send + Sync + 'static {
+    let app_handle = app.clone();
+    let domain_owned = domain.to_string();
+    move |window, payload| {
+        if matches!(payload.event(), PageLoadEvent::Finished) {
+            reapply_appearance(&app_handle, &window, &domain_owned);
+        }
+    }
+}
+
+// 按当前登记的外观参数重新注入页面样式。
+fn reapply_appearance(app: &AppHandle, window: &WebviewWindow, domain: &str) {
+    let css = match app.try_state::<WindowContext>() {
+        Some(context) => {
+            let solos = match context.solos.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            match solos.get(domain) {
+                Some(entry) => appearance_css_from_entry(entry),
+                None => return,
+            }
+        }
+        None => return,
+    };
+    let _ = window.eval(appearance::apply_script(&css));
+}
+
+// 由登记条目生成当前外观 CSS。
+fn appearance_css_from_entry(entry: &SoloWindowEntry) -> String {
+    appearance::build_css(
+        entry.opacity,
+        entry.background_color.as_deref(),
+        entry.transparent_default,
+    )
 }
 
 // 监听 Solo 窗口移动/缩放并节流落盘，关闭时最终保存并终止实例。
@@ -294,6 +362,184 @@ fn window_state(window: &WebviewWindow, entry: &SoloWindowEntry) -> Option<SoloW
         opacity: entry.opacity,
         background_color: entry.background_color.clone(),
     })
+}
+
+/// 把持久化的外观实时应用到 Solo/Weblet 窗口，并同步窗口登记表。
+///
+/// 仅做尽力而为的窗口调用：窗口已销毁或平台不支持某项设置时只跳过，不影响已落盘状态。
+pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloWindowState) {
+    let snapshot = {
+        let Some(context) = app.try_state::<WindowContext>() else {
+            return;
+        };
+        let mut solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let Some(entry) = solos.get_mut(domain) else {
+            return;
+        };
+        entry.always_on_top = state.always_on_top;
+        entry.click_through = state.click_through;
+        entry.frame = if entry.is_weblet { true } else { state.frame };
+        entry.opacity = state.opacity;
+        entry.background_color = state.background_color.clone();
+        (
+            entry.label.clone(),
+            entry.is_weblet,
+            entry.transparent_default,
+        )
+    };
+    let (label, is_weblet, transparent_default) = snapshot;
+    let Some(window) = app.get_webview_window(&label) else {
+        return;
+    };
+    let _ = window.set_always_on_top(state.always_on_top);
+    let _ = window.set_ignore_cursor_events(state.click_through);
+    if !is_weblet {
+        let _ = window.set_decorations(state.frame);
+    }
+    let css = appearance::build_css(
+        state.opacity,
+        state.background_color.as_deref(),
+        transparent_default,
+    );
+    let _ = window.eval(appearance::apply_script(&css));
+}
+
+/// 读取 Solo/Weblet 窗口的实时状态（几何来自窗口，外观来自登记条目）。
+pub(crate) fn live_solo_state(
+    app_handle: Option<&AppHandle>,
+    domain: &str,
+) -> Option<SoloWindowState> {
+    let app = app_handle?;
+    let context = app.try_state::<WindowContext>()?;
+    let entry = {
+        let solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        solos.get(domain).cloned()?
+    };
+    let window = app.get_webview_window(&entry.label)?;
+    window_state(&window, &entry)
+}
+
+/// 查询 Solo 窗口开发者工具开关登记；窗口层缺失或未登记返回 false。
+pub(crate) fn is_solo_devtools_open(app_handle: Option<&AppHandle>, domain: &str) -> bool {
+    let Some(app) = app_handle else {
+        return false;
+    };
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return false;
+    };
+    let solos = match context.solos.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    match solos.get(domain) {
+        Some(entry) => entry.devtools_open,
+        None => false,
+    }
+}
+
+/// 把 Solo/Weblet 窗口拉回主显示器中央，显示并聚焦窗口，随后写回位置状态。
+pub(crate) fn center_solo_window(app: &AppHandle, domain: &str) -> anyhow::Result<SoloWindowState> {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
+    };
+    let entry = {
+        let solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match solos.get(domain) {
+            Some(value) => value.clone(),
+            None => return Err(CogxError::not_found("solo window is not open").into()),
+        }
+    };
+    let Some(window) = app.get_webview_window(&entry.label) else {
+        return Err(CogxError::not_found("solo window is not open").into());
+    };
+    let monitor = primary_monitor_rect(app)
+        .ok_or_else(|| CogxError::new(ErrorCode::NotSupported, "primary monitor is unavailable"))?;
+    let mut state = match window_state(&window, &entry) {
+        Some(value) => value,
+        None => load_solo_state(&entry.workspace_root, &entry.plugin_id).unwrap_or_default(),
+    };
+    state.sanitize();
+    state.center_on(&monitor);
+    let position = Position::Logical(LogicalPosition::new(state.x, state.y));
+    window
+        .set_position(position)
+        .map_err(|error| anyhow::anyhow!("failed to center solo window: {error}"))?;
+    let size = Size::Logical(LogicalSize::new(state.width, state.height));
+    let _ = window.set_size(size);
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    save_solo_state(&entry.workspace_root, &entry.plugin_id, &state)?;
+    Ok(state)
+}
+
+/// 控制 Solo/Weblet 窗口开发者工具开关，并同步窗口登记表里的开关状态。
+pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> anyhow::Result<()> {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
+    };
+    let label = {
+        let solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match solos.get(domain) {
+            Some(entry) => entry.label.clone(),
+            None => return Err(CogxError::not_found("solo window is not open").into()),
+        }
+    };
+    let Some(window) = app.get_webview_window(&label) else {
+        return Err(CogxError::not_found("solo window is not open").into());
+    };
+    #[cfg(debug_assertions)]
+    {
+        if open {
+            window.open_devtools();
+        } else {
+            window.close_devtools();
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = &window;
+        if open {
+            return Err(CogxError::new(
+                ErrorCode::NotSupported,
+                "devtools are unavailable in release builds",
+            )
+            .into());
+        }
+    }
+    {
+        let mut solos = match context.solos.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(entry) = solos.get_mut(domain) {
+            entry.devtools_open = open;
+        }
+    }
+    Ok(())
+}
+
+// 读取主显示器逻辑可用区域；无主显示器时回落到第一块可用显示器。
+fn primary_monitor_rect(app: &AppHandle) -> Option<MonitorRect> {
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        return Some(monitor_to_rect(&monitor));
+    }
+    match app.available_monitors() {
+        Ok(monitors) => monitors.first().map(monitor_to_rect),
+        Err(_) => None,
+    }
 }
 
 // 收集全部显示器可用区域并换算成逻辑像素坐标。

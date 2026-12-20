@@ -20,7 +20,7 @@ pub(super) fn build_weblet_window(
     port: u16,
     request: &SoloOpenRequest,
     state: &SoloWindowState,
-    transparent: bool,
+    appearance_css: &str,
     constraints: &SoloSizeConstraints,
 ) -> anyhow::Result<WebviewWindow> {
     let Some(weblet) = request.weblet.as_ref() else {
@@ -68,17 +68,21 @@ pub(super) fn build_weblet_window(
     let stay_in_window = weblet.stay_in_window.clone();
     let opener_app = app.clone();
     let profile = cogx_core::weblet::profile_identifier(&request.workspace_id, &request.plugin_id);
+    let appearance_script = super::appearance::initialization_script(appearance_css);
+    let page_load = super::solo::page_load_hook(app, &request.domain);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(request.title.clone())
         .inner_size(state.width, state.height)
         .min_inner_size(constraints.min_width, constraints.min_height)
         .position(state.x, state.y)
         .decorations(true)
-        .transparent(transparent)
+        .transparent(true)
         .always_on_top(state.always_on_top)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
         .initialization_script(script)
+        .initialization_script(appearance_script)
+        .on_page_load(page_load)
         .profile_identifier(profile)
         .on_navigation(move |target| {
             let text = target.as_str();

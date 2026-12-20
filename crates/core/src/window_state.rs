@@ -40,6 +40,21 @@ pub struct MonitorRect {
     pub height: f64,
 }
 
+/// Solo/Weblet 独立窗口外观局部更新：只覆盖出现的字段。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SoloAppearancePatch {
+    /// 是否置顶；None 表示不修改。
+    pub always_on_top: Option<bool>,
+    /// 是否鼠标穿透；None 表示不修改。
+    pub click_through: Option<bool>,
+    /// 是否保留系统边框；Weblet 固定为 true 并忽略该字段。
+    pub frame: Option<bool>,
+    /// 背景不透明度（0.1–1.0）；None 表示不修改。
+    pub opacity: Option<f64>,
+    /// 背景颜色；外层 None 表示不修改，内层 None 表示清空为默认背景。
+    pub background_color: Option<Option<String>>,
+}
+
 /// Solo 窗口尺寸约束：meta 的最小尺寸与全局 160–4096 的上下限。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SoloSizeConstraints {
@@ -133,6 +148,78 @@ impl SoloWindowState {
             .take()
             .map(|value| value.trim().to_ascii_uppercase())
             .filter(|value| is_hex_color(value));
+    }
+
+    /// 应用外观局部更新：先校验再写入；透明度限 0.1–1.0，背景色限 `#RRGGBB`。
+    ///
+    /// Weblet 固定系统边框，忽略 `frame` 修改，始终把 `frame` 保持为 true。
+    pub fn apply_appearance(
+        &mut self,
+        patch: &SoloAppearancePatch,
+        is_weblet: bool,
+    ) -> anyhow::Result<()> {
+        let opacity = match patch.opacity {
+            Some(value) => {
+                if !value.is_finite() || !(0.1..=1.0).contains(&value) {
+                    return Err(
+                        CogxError::invalid_argument("opacity must be between 0.1 and 1.0").into(),
+                    );
+                }
+                Some(value)
+            }
+            None => None,
+        };
+        let background_color = match &patch.background_color {
+            None => None,
+            Some(None) => Some(None),
+            Some(Some(raw)) => {
+                let normalized = raw.trim().to_ascii_uppercase();
+                if !is_hex_color(&normalized) {
+                    return Err(CogxError::invalid_argument(
+                        "background_color must be in #RRGGBB format",
+                    )
+                    .into());
+                }
+                Some(Some(normalized))
+            }
+        };
+        if let Some(value) = patch.always_on_top {
+            self.always_on_top = value;
+        }
+        if let Some(value) = patch.click_through {
+            self.click_through = value;
+        }
+        if let Some(value) = opacity {
+            self.opacity = value;
+        }
+        if let Some(value) = background_color {
+            self.background_color = value;
+        }
+        if is_weblet {
+            self.frame = true;
+        } else if let Some(value) = patch.frame {
+            self.frame = value;
+        }
+        Ok(())
+    }
+
+    /// 把窗口拉到指定显示器中央；窗口比显示器大时先收缩到显示器尺寸。
+    ///
+    /// 返回 `true` 表示位置或尺寸发生了变化；显示器区域非法时保持不变返回 false。
+    pub fn center_on(&mut self, monitor: &MonitorRect) -> bool {
+        if !monitor.width.is_finite()
+            || !monitor.height.is_finite()
+            || monitor.width <= 0.0
+            || monitor.height <= 0.0
+        {
+            return false;
+        }
+        let original = self.clone();
+        self.width = self.width.min(monitor.width);
+        self.height = self.height.min(monitor.height);
+        self.x = monitor.x + (monitor.width - self.width) / 2.0;
+        self.y = monitor.y + (monitor.height - self.height) / 2.0;
+        *self != original
     }
 }
 
@@ -232,6 +319,18 @@ fn is_hex_color(value: &str) -> bool {
         return false;
     }
     bytes[1..].iter().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// 解析 `#RRGGBB` 格式的颜色字符串为 RGB 分量；格式非法返回 None。
+pub fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
+    let normalized = value.trim();
+    if !is_hex_color(normalized) {
+        return None;
+    }
+    let red = u8::from_str_radix(&normalized[1..3], 16).ok()?;
+    let green = u8::from_str_radix(&normalized[3..5], 16).ok()?;
+    let blue = u8::from_str_radix(&normalized[5..7], 16).ok()?;
+    Some((red, green, blue))
 }
 
 /// 窗口状态文件路径：`<工作区>/.cogx/state/<plugin_id>.json`。

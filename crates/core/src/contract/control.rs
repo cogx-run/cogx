@@ -2,7 +2,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-use super::identifiers::{PluginId, PluginName, SourceId, WorkspaceId};
+use super::identifiers::{PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
+use super::instance::InstanceState;
+use super::preset::PresetId;
+use super::state::SoloWindowState;
 
 /// 启动时如何选择要打开的窗口。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
@@ -88,6 +91,30 @@ pub struct WorkspaceDataView {
     pub cogx_memory_bytes: Option<u64>,
     /// 本次采集时间（Unix 毫秒）。
     pub collected_at: i64,
+}
+
+/// 运行中的插件实例视图：形态、运行时长与 Solo/Weblet 窗口外观。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RunningPluginView {
+    /// 插件标识 `<source>.<plugin-name>`。
+    pub plugin_id: PluginId,
+    /// 展示名称。
+    pub title: String,
+    /// 当前运行形态。
+    pub mode: PluginMode,
+    /// 是否为 Weblet（网页小窗）。
+    pub is_weblet: bool,
+    /// 实例生命周期状态。
+    pub state: InstanceState,
+    /// 实例启动时间（Unix 毫秒）。
+    pub started_at: Option<i64>,
+    /// 由哪个分屏预设启动；不是预设启动为空。
+    pub preset_id: Option<PresetId>,
+    /// Solo/Weblet 窗口状态；Dock 形态为空。
+    pub solo_window: Option<SoloWindowState>,
+    /// Solo 窗口开发者工具是否打开；Dock 形态恒为 false。
+    pub devtools_open: bool,
 }
 
 /// 残留数据扫描到的一条待清理插件记录。
@@ -219,7 +246,12 @@ pub struct LogCleanupResult {
 #[cfg(test)]
 mod tests {
     use super::GlobalSettings;
+    use super::RunningPluginView;
     use super::StartupMode;
+    use crate::contract::identifiers::PluginId;
+    use crate::contract::identifiers::PluginMode;
+    use crate::contract::instance::InstanceState;
+    use crate::contract::state::SoloWindowState;
 
     // 覆盖：默认设置恢复上次工作区并开启批量拉起，JSON 往返一致。
     #[test]
@@ -248,6 +280,31 @@ mod tests {
         assert_eq!(parsed, GlobalSettings::default());
         let mode = serde_json::to_string(&StartupMode::OpenControlCenter)?;
         assert_eq!(mode, "\"open_control_center\"");
+        Ok(())
+    }
+
+    // 覆盖：运行中插件视图包含形态与窗口状态，JSON 字段使用 snake_case。
+    #[test]
+    fn running_plugin_view_serializes_window_state() -> anyhow::Result<()> {
+        let view = RunningPluginView {
+            plugin_id: PluginId::parse("local.demo")?,
+            title: "Demo".to_string(),
+            mode: PluginMode::Solo,
+            is_weblet: false,
+            state: InstanceState::Ready,
+            started_at: Some(123),
+            preset_id: None,
+            solo_window: Some(SoloWindowState::default()),
+            devtools_open: true,
+        };
+        let value = serde_json::to_value(&view)?;
+        assert_eq!(value["mode"], "solo");
+        assert_eq!(value["is_weblet"], false);
+        assert_eq!(value["started_at"], 123);
+        assert_eq!(value["devtools_open"], true);
+        assert_eq!(value["solo_window"]["opacity"], 1.0);
+        let parsed: RunningPluginView = serde_json::from_value(value)?;
+        assert_eq!(parsed, view);
         Ok(())
     }
 }

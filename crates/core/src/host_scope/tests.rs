@@ -91,6 +91,24 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
+                "plugin.running_list",
+                &json!({ "workspace_id": "w-00" })
+            )
+            .is_ok()
+    );
+    assert!(
+        scope
+            .check_method(
+                &identity,
+                "plugin.set_window_appearance",
+                &json!({ "workspace_id": "w-00", "plugin_id": "local.demo" })
+            )
+            .is_ok()
+    );
+    assert!(
+        scope
+            .check_method(
+                &identity,
                 "internal.open_devtools",
                 &json!({ "window_label": "control" })
             )

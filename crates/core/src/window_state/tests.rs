@@ -3,8 +3,10 @@
 use std::fs;
 
 use super::MonitorRect;
+use super::SoloAppearancePatch;
 use super::SoloSizeConstraints;
 use super::load_solo_state;
+use super::parse_hex_color;
 use super::save_solo_state;
 use super::solo_state_path;
 use crate::contract::MainWindowState;
@@ -215,6 +217,124 @@ fn sanitizes_opacity_and_background_color_values() {
     state.sanitize();
     assert_eq!(state.opacity, 1.0);
     assert_eq!(state.background_color, None);
+}
+
+// 覆盖：外观局部更新只改出现字段，颜色规整大写，Weblet 忽略边框修改。
+#[test]
+fn applies_partial_appearance_patch() -> anyhow::Result<()> {
+    let mut state = SoloWindowState::default();
+    let patch = SoloAppearancePatch {
+        always_on_top: Some(true),
+        click_through: None,
+        frame: Some(true),
+        opacity: Some(0.6),
+        background_color: Some(Some(" #a1b2c3 ".to_string())),
+    };
+    state.apply_appearance(&patch, false)?;
+    assert!(state.always_on_top);
+    assert!(!state.click_through);
+    assert!(state.frame);
+    assert_eq!(state.opacity, 0.6);
+    assert_eq!(state.background_color.as_deref(), Some("#A1B2C3"));
+
+    let clear = SoloAppearancePatch {
+        background_color: Some(None),
+        click_through: Some(true),
+        ..SoloAppearancePatch::default()
+    };
+    state.apply_appearance(&clear, false)?;
+    assert_eq!(state.background_color, None);
+    assert!(state.click_through);
+    assert_eq!(state.opacity, 0.6);
+
+    let frame_patch = SoloAppearancePatch {
+        frame: Some(false),
+        ..SoloAppearancePatch::default()
+    };
+    state.apply_appearance(&frame_patch, true)?;
+    assert!(state.frame);
+    Ok(())
+}
+
+// 覆盖：外观校验拒绝越界透明度和非法颜色，且失败时不产生部分写入。
+#[test]
+fn rejects_invalid_appearance_patch() {
+    let mut state = SoloWindowState::default();
+    for opacity in [0.05, 1.5, f64::NAN] {
+        let patch = SoloAppearancePatch {
+            always_on_top: Some(true),
+            opacity: Some(opacity),
+            ..SoloAppearancePatch::default()
+        };
+        assert!(state.apply_appearance(&patch, false).is_err());
+        assert!(!state.always_on_top);
+        assert_eq!(state.opacity, 1.0);
+    }
+    let bad_color = SoloAppearancePatch {
+        opacity: Some(0.5),
+        background_color: Some(Some("blue".to_string())),
+        ..SoloAppearancePatch::default()
+    };
+    assert!(state.apply_appearance(&bad_color, false).is_err());
+    assert_eq!(state.opacity, 1.0);
+    assert_eq!(state.background_color, None);
+}
+
+// 覆盖：解析 #RRGGBB 颜色为 RGB 分量，非法输入返回 None。
+#[test]
+fn parses_hex_color_components() {
+    assert_eq!(parse_hex_color("#0a1B2c"), Some((10, 27, 44)));
+    assert_eq!(parse_hex_color(" #ffffff "), Some((255, 255, 255)));
+    assert_eq!(parse_hex_color("red"), None);
+    assert_eq!(parse_hex_color("#12345"), None);
+    assert_eq!(parse_hex_color("#GGGGGG"), None);
+}
+
+// 覆盖：居中计算把窗口放到显示器中央，超出显示器尺寸时先收缩。
+#[test]
+fn centers_window_on_monitor_and_shrinks_oversized() {
+    let monitor = MonitorRect {
+        x: 100.0,
+        y: 50.0,
+        width: 1000.0,
+        height: 800.0,
+    };
+    let mut state = SoloWindowState {
+        x: 5000.0,
+        y: -300.0,
+        width: 400.0,
+        height: 300.0,
+        ..SoloWindowState::default()
+    };
+    assert!(state.center_on(&monitor));
+    assert_eq!(state.x, 400.0);
+    assert_eq!(state.y, 300.0);
+    assert_eq!(state.width, 400.0);
+    assert_eq!(state.height, 300.0);
+
+    let oversized = SoloWindowState {
+        x: 0.0,
+        y: 0.0,
+        width: 2000.0,
+        height: 900.0,
+        ..SoloWindowState::default()
+    };
+    let mut shrinking = oversized.clone();
+    assert!(shrinking.center_on(&monitor));
+    assert_eq!(shrinking.width, 1000.0);
+    assert_eq!(shrinking.height, 800.0);
+    assert_eq!(shrinking.x, 100.0);
+    assert_eq!(shrinking.y, 50.0);
+
+    let invalid = MonitorRect {
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+    };
+    let mut untouched = state.clone();
+    assert!(!untouched.center_on(&invalid));
+    assert_eq!(untouched, state);
 }
 
 // 覆盖：主窗状态越界时收回主显示器并夹紧到允许尺寸；合法状态保持不变。
