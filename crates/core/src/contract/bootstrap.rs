@@ -7,6 +7,9 @@ use super::identifiers::PluginName;
 use super::identifiers::SourceId;
 use super::identifiers::WorkspaceId;
 use super::plugin::PluginMeta;
+use crate::identity::HOST_DOMAIN;
+use crate::identity::Token;
+use crate::identity::TokenIdentity;
 
 /// 插件页引导数据里的实例快照：所属工作区、插件标识与运行形态。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -63,6 +66,70 @@ pub struct HostBootstrap {
     pub token: String,
     /// 本地 WS 服务地址。
     pub ws_url: String,
+}
+
+/// 由令牌身份与插件元数据组装插件页引导数据；供一般插件与 Weblet 页面下载共用。
+pub fn build_plugin_bootstrap(
+    port: u16,
+    token: &Token,
+    instance: &TokenIdentity,
+    meta: &PluginMeta,
+    transport: PluginTransportKind,
+) -> anyhow::Result<PluginBootstrap> {
+    let ws_url = match transport {
+        PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws")),
+        PluginTransportKind::Ipc => None,
+    };
+    let Some(workspace_id) = instance.workspace_id.clone() else {
+        return Err(anyhow::anyhow!("plugin bootstrap missing workspace id"));
+    };
+    let Some(plugin_id) = instance.plugin_id() else {
+        return Err(anyhow::anyhow!("plugin bootstrap missing plugin id"));
+    };
+    let source = plugin_id.source()?;
+    let plugin_name = plugin_id.plugin_name()?;
+    let mode = instance.plugin_mode.unwrap_or_default();
+    Ok(PluginBootstrap {
+        role: "plugin".to_string(),
+        transport,
+        token: token.as_str().to_string(),
+        ws_url,
+        instance: PluginBootstrapInstance {
+            workspace_id,
+            plugin_id,
+            source,
+            plugin_name,
+            mode,
+        },
+        meta: meta.clone(),
+    })
+}
+
+/// 组装宿主页引导数据：当前窗口令牌与本地 WS 地址。
+pub fn build_host_bootstrap(port: u16, token: &str) -> HostBootstrap {
+    HostBootstrap {
+        role: "host".to_string(),
+        token: token.to_string(),
+        ws_url: format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws"),
+    }
+}
+
+/// 组装并序列化插件页引导 JSON，供宿主 HTTP 响应与 Weblet 初始化脚本共用。
+pub fn plugin_bootstrap_json(
+    port: u16,
+    token: &Token,
+    instance: &TokenIdentity,
+    meta: &PluginMeta,
+    transport: PluginTransportKind,
+) -> anyhow::Result<String> {
+    let bootstrap = build_plugin_bootstrap(port, token, instance, meta, transport)?;
+    Ok(serde_json::to_string(&bootstrap)?)
+}
+
+/// 组装并序列化宿主页引导 JSON。
+pub fn host_bootstrap_json(port: u16, token: &str) -> anyhow::Result<String> {
+    let bootstrap = build_host_bootstrap(port, token);
+    Ok(serde_json::to_string(&bootstrap)?)
 }
 
 // ============================================================================

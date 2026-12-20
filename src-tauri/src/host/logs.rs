@@ -6,9 +6,6 @@ use std::time::SystemTime;
 use cogx_core::LogCleanupFilter;
 use cogx_core::LogFilter;
 use cogx_core::LogKind;
-use cogx_core::cleanup_logs;
-use cogx_core::export_entries;
-use cogx_core::read_entries;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -115,16 +112,15 @@ pub(super) async fn handle_log_query(
         parsed.workspace_id.as_deref(),
         parsed.plugin_id.as_deref(),
     )?;
-    // 查询前刷出日志写线程队列，保证刚产生的记录立即可见。
-    state.logger.flush();
-    let root = state.logger.root().to_path_buf();
     let offset = parsed.offset.unwrap_or(0);
     let limit = parsed.limit.unwrap_or(200).min(1000);
-    let result = tokio::task::spawn_blocking(move || read_entries(&root, &filter, offset, limit))
-        .await
-        .map_err(|error| {
-            cogx_core::CogxError::internal(format!("log query task failed: {error}"))
-        })??;
+    let task_state = Arc::clone(state);
+    let result =
+        tokio::task::spawn_blocking(move || task_state.logger.read_entries(&filter, offset, limit))
+            .await
+            .map_err(|error| {
+                cogx_core::CogxError::internal(format!("log query task failed: {error}"))
+            })??;
     Ok(serde_json::to_value(&result)?)
 }
 
@@ -140,14 +136,14 @@ pub(super) async fn handle_log_export(
         parsed.workspace_id.as_deref(),
         parsed.plugin_id.as_deref(),
     )?;
-    state.logger.flush();
-    let root = state.logger.root().to_path_buf();
-    let result =
-        tokio::task::spawn_blocking(move || export_entries(&root, &filter, SystemTime::now()))
-            .await
-            .map_err(|error| {
-                cogx_core::CogxError::internal(format!("log export task failed: {error}"))
-            })??;
+    let task_state = Arc::clone(state);
+    let result = tokio::task::spawn_blocking(move || {
+        task_state.logger.export_entries(&filter, SystemTime::now())
+    })
+    .await
+    .map_err(|error| {
+        cogx_core::CogxError::internal(format!("log export task failed: {error}"))
+    })??;
     state.logger.log_system(
         "info",
         None,
@@ -177,9 +173,8 @@ pub(super) async fn handle_log_cleanup(
         from_date: normalize_filter_text(parsed.from_date.as_deref()),
         to_date: normalize_filter_text(parsed.to_date.as_deref()),
     };
-    state.logger.flush();
-    let root = state.logger.root().to_path_buf();
-    let result = tokio::task::spawn_blocking(move || cleanup_logs(&root, &filter))
+    let task_state = Arc::clone(state);
+    let result = tokio::task::spawn_blocking(move || task_state.logger.cleanup_logs(&filter))
         .await
         .map_err(|error| {
             cogx_core::CogxError::internal(format!("log cleanup task failed: {error}"))

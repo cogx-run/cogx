@@ -25,6 +25,8 @@ import type {
   DockResult,
   FreedBytesResult,
   HostApi,
+  HostPushEvent,
+  HostPushHandler,
   ImportClipboardResult,
   ImportStagingResult,
   LogCleanupParams,
@@ -565,9 +567,9 @@ export function createHostApi(transport: HostTransport): HostApi {
     return result.path;
   }
 
-  function onPush(handler: (event: string, data: JsonValue) => void): void {
+  function onPush(handler: HostPushHandler): void {
     transport.setPushHandler((frame) => {
-      handler(frame.event, frame.data);
+      handler(frame.event as HostPushEvent, frame.data);
     });
   }
 

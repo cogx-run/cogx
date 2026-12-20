@@ -130,11 +130,11 @@ impl ServerState {
                 bus.remove_connection(*connection);
             }
             {
-                let mut liveness = match self.liveness.lock() {
+                let mut page_states = match self.page_states.lock() {
                     Ok(guard) => guard,
                     Err(poisoned) => poisoned.into_inner(),
                 };
-                liveness.remove(*connection);
+                page_states.remove(*connection);
             }
             {
                 let mut connections = match self.connections.lock() {
@@ -202,11 +202,11 @@ impl ServerState {
                 bus.remove_connection(*connection);
             }
             {
-                let mut liveness = match self.liveness.lock() {
+                let mut page_states = match self.page_states.lock() {
                     Ok(guard) => guard,
                     Err(poisoned) => poisoned.into_inner(),
                 };
-                liveness.remove(*connection);
+                page_states.remove(*connection);
             }
             {
                 let mut connections = match self.connections.lock() {

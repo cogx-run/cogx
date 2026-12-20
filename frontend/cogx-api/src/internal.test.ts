@@ -1,4 +1,4 @@
-// 内部监听器单元测试：覆盖心跳解析、pong 回应、状态上报与保留事件消费。
+// 内部监听器单元测试：覆盖状态同步上报与保留事件消费。
 
 import { describe, expect, test } from "bun:test";
 
@@ -6,13 +6,7 @@ import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
-import {
-  INTERNAL_INJECT_EVENT,
-  INTERNAL_PING_EVENT,
-  INTERNAL_RELOAD_EVENT,
-  createInternalRuntime,
-  parsePingSeq,
-} from "@src/internal";
+import { INTERNAL_INJECT_EVENT, INTERNAL_RELOAD_EVENT, createInternalRuntime } from "@src/internal";
 
 interface SentRequest {
   method: string;
@@ -47,40 +41,10 @@ function pushFrame(event: string, data: JsonValue): PushFrame {
   return { event, sender: null, data } as unknown as PushFrame;
 }
 
-// 插件侧内部监听：只处理 `_cogx_` 前缀事件，非顶层页面不回 pong。
+// 插件侧内部监听：只处理 `_cogx_` 前缀事件，非顶层页面不上报状态。
 describe("插件侧内部监听器", () => {
-  // 覆盖：解析心跳序号拒绝非法载荷
-  test("解析心跳序号拒绝非法载荷", () => {
-    expect(parsePingSeq({ seq: 3 })).toBe(3);
-    expect(parsePingSeq({ seq: 0 })).toBe(0);
-    expect(parsePingSeq({ seq: 1.5 })).toBeNull();
-    expect(parsePingSeq({ seq: -1 })).toBeNull();
-    expect(parsePingSeq({ seq: "3" })).toBeNull();
-    expect(parsePingSeq(null)).toBeNull();
-    expect(parsePingSeq([1])).toBeNull();
-  });
-
-  // 覆盖：收到内部 ping 立即回 pong 并带可见状态
-  test("收到内部 ping 立即回 pong 并带可见状态", () => {
-    const { transport, sent } = createFakeTransport();
-    const runtime = createInternalRuntime({
-      transport,
-      isTop: true,
-      getVisible: () => false,
-      getFocused: () => true,
-      getReadyState: () => "complete",
-    });
-    expect(runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: 7 }))).toBe(true);
-    expect(sent).toEqual([
-      {
-        method: "internal.pong",
-        params: { seq: 7, top: true, visible: false, focused: true, ready_state: "complete" },
-      },
-    ]);
-  });
-
-  // 覆盖：非顶层页面不回应心跳但消费内部事件
-  test("非顶层页面不回应心跳但消费内部事件", () => {
+  // 覆盖：非顶层页面消费内部事件但不上报页面状态
+  test("非顶层页面消费内部事件但不上报状态", () => {
     const { transport, sent } = createFakeTransport();
     const runtime = createInternalRuntime({
       transport,
@@ -89,13 +53,13 @@ describe("插件侧内部监听器", () => {
       getFocused: () => true,
       getReadyState: () => "complete",
     });
-    expect(runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: 1 }))).toBe(true);
+    expect(runtime.handlePush(pushFrame(INTERNAL_RELOAD_EVENT, null))).toBe(true);
     runtime.reportPageState();
     expect(sent).toEqual([]);
   });
 
-  // 覆盖：忽略非法 ping 载荷，不返回内部事件给插件
-  test("忽略非法 ping 载荷，不返回内部事件给插件", () => {
+  // 覆盖：普通事件不消费，内部保留事件全部消费且不触发状态请求
+  test("区分普通事件与内部保留事件", () => {
     const { transport, sent } = createFakeTransport();
     const runtime = createInternalRuntime({
       transport,
@@ -104,7 +68,7 @@ describe("插件侧内部监听器", () => {
       getFocused: () => true,
       getReadyState: () => "complete",
     });
-    expect(runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: "bad" }))).toBe(true);
+    expect(runtime.handlePush(pushFrame("_cogx_unknown", { seq: 1 }))).toBe(true);
     expect(runtime.handlePush(pushFrame("ping", { seq: 1 }))).toBe(false);
     expect(sent).toEqual([]);
   });
@@ -157,8 +121,8 @@ describe("插件侧内部监听器", () => {
     }
   });
 
-  // 覆盖：ready 参数与状态上报携带可见性
-  test("ready 参数与状态上报携带可见性", () => {
+  // 覆盖：ready 参数与状态同步上报携带当前页面状态
+  test("ready 参数与状态同步上报携带页面状态", () => {
     const { transport, sent } = createFakeTransport();
     const runtime = createInternalRuntime({
       transport,
@@ -182,8 +146,8 @@ describe("插件侧内部监听器", () => {
     ]);
   });
 
-  // 覆盖：pong 发送失败不抛出未处理异常
-  test("pong 发送失败不抛出未处理异常", async () => {
+  // 覆盖：状态上报失败不抛出未处理异常
+  test("状态上报失败不抛出未处理异常", async () => {
     const transport: PluginTransport = {
       start() {},
       dispose() {},
@@ -209,7 +173,7 @@ describe("插件侧内部监听器", () => {
       getFocused: () => true,
       getReadyState: () => "complete",
     });
-    runtime.handlePush(pushFrame(INTERNAL_PING_EVENT, { seq: 1 }));
+    runtime.reportPageState();
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 0);
     });

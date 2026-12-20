@@ -23,9 +23,20 @@ use std::sync::mpsc::sync_channel;
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
-use cogx_core::contract::PluginId;
-use cogx_core::contract::WorkspaceId;
-use cogx_core::time::format_timestamp;
+use crate::contract::LogCleanupResult;
+use crate::contract::LogExportResult;
+use crate::contract::LogQueryResult;
+use crate::contract::PluginId;
+use crate::contract::StartupPhaseView;
+use crate::contract::WorkspaceId;
+use crate::time::format_timestamp;
+
+use super::LogCleanupFilter;
+use super::LogFilter;
+use super::cleanup_logs;
+use super::export_entries;
+use super::latest_startup_phases;
+use super::read_entries;
 
 /// 有界日志队列容量；业务线程只做非阻塞 `try_send`。
 const LOG_QUEUE_CAPACITY: usize = 4096;
@@ -272,6 +283,43 @@ impl JsonlLogger {
         }
     }
 
+    /// 刷出队列后按时间倒序读取匹配日志，避免刚写入的记录不可见。
+    pub fn read_entries(
+        &self,
+        filter: &LogFilter,
+        offset: usize,
+        limit: usize,
+    ) -> anyhow::Result<LogQueryResult> {
+        self.flush();
+        read_entries(&self.root, filter, offset, limit)
+    }
+
+    /// 刷出队列后导出当前筛选结果，返回导出文件路径与统计。
+    pub fn export_entries(
+        &self,
+        filter: &LogFilter,
+        now: SystemTime,
+    ) -> anyhow::Result<LogExportResult> {
+        self.flush();
+        export_entries(&self.root, filter, now)
+    }
+
+    /// 刷出队列后按日期范围与类型清理日志文件。
+    pub fn cleanup_logs(&self, filter: &LogCleanupFilter) -> anyhow::Result<LogCleanupResult> {
+        self.flush();
+        cleanup_logs(&self.root, filter)
+    }
+
+    /// 刷出队列后读取插件最近一次启动的各阶段耗时。
+    pub fn latest_startup_phases(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<Vec<StartupPhaseView>> {
+        self.flush();
+        latest_startup_phases(&self.root, workspace_id, plugin_id)
+    }
+
     // 非阻塞投递到写线程队列；队列满只累计丢弃计数，不等待也不报错。
     fn enqueue(&self, record: QueuedRecord) {
         let Some(sender) = &self.sender else {
@@ -472,9 +520,9 @@ mod tests {
     use super::JsonlLogger;
     use super::flush_root;
     use super::write_dropped_summary;
-    use cogx_core::contract::PluginId;
-    use cogx_core::contract::WorkspaceId;
-    use cogx_core::time::format_timestamp;
+    use crate::contract::PluginId;
+    use crate::contract::WorkspaceId;
+    use crate::time::format_timestamp;
     use std::fs;
     use std::path::Path;
     use std::sync::Arc;

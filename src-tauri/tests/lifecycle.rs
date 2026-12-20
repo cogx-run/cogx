@@ -1,4 +1,4 @@
-// 生命周期集成测试：覆盖 ready 超时与心跳故障只通知、不自动关闭插件。
+// 生命周期集成测试：覆盖 ready 超时与页面状态同步超时只通知、不自动关闭插件。
 
 mod common;
 use anyhow::Context;
@@ -60,10 +60,10 @@ async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> 
     Ok(())
 }
 
-// 覆盖：顶层可见页面不回 pong 时上报心跳故障，但不主动关闭插件。
+// 覆盖：顶层可见页面未同步状态时上报状态同步超时故障，但不主动关闭插件。
 #[tokio::test]
-async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Result<()> {
-    let env = TempEnv::create("heartbeat")?.with_heartbeat(20, 60);
+async fn page_state_timeout_reports_fault_without_closing_plugin() -> anyhow::Result<()> {
+    let env = TempEnv::create("state-sync")?.with_state_sync(20, 60);
     env.add_plugin("alpha", PLUGIN_INDEX)?;
     let mut server = env.start_with_timeout(5).await?;
     let mut faults = server.take_faults().context("fault receiver")?;
@@ -85,14 +85,15 @@ async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Res
     )
     .await?;
     assert_eq!(ready["ok"], true);
+    assert_eq!(ready["result"]["state_sync_interval_ms"], 20);
 
-    // 不回应 _cogx_ping，超时后收到故障通知，但实例与页面都不关闭
+    // 不再发送页面状态：超时后收到故障通知，但实例与页面都不关闭
     let fault = tokio::time::timeout(Duration::from_secs(2), faults.recv())
         .await?
         .context("fault notice")?;
     assert_eq!(
         fault.kind,
-        cogx_core::contract::PluginFaultKind::HeartbeatTimeout
+        cogx_core::contract::PluginFaultKind::PageStateTimeout
     );
     assert_eq!(fault.plugin_id.as_str(), "local.alpha");
     let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
@@ -101,7 +102,7 @@ async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Res
     let system_records = read_system_logs(&env.logs)?;
     let mut has_fault_log = false;
     for record in &system_records {
-        if record["event"] == "plugin.fault" && record["result"] == "HEARTBEAT_TIMEOUT" {
+        if record["event"] == "plugin.fault" && record["result"] == "PAGE_STATE_TIMEOUT" {
             has_fault_log = true;
         }
     }
@@ -109,10 +110,10 @@ async fn heartbeat_timeout_reports_fault_without_closing_plugin() -> anyhow::Res
     Ok(())
 }
 
-// 覆盖：页面隐藏期间心跳计时暂停不报故障，恢复可见后重新计时并上报。
+// 覆盖：持续同步页面状态不会超时；页面隐藏期间暂停计时不报故障，恢复可见后重新计时并上报。
 #[tokio::test]
-async fn hidden_page_pauses_heartbeat_timeout_until_visible_again() -> anyhow::Result<()> {
-    let env = TempEnv::create("heartbeat-hidden")?.with_heartbeat(50, 150);
+async fn state_sync_keeps_alive_and_hidden_page_pauses_timeout() -> anyhow::Result<()> {
+    let env = TempEnv::create("state-sync-hidden")?.with_state_sync(30, 120);
     env.add_plugin("alpha", PLUGIN_INDEX)?;
     let mut server = env.start_with_timeout(5).await?;
     let mut faults = server.take_faults().context("fault receiver")?;
@@ -130,23 +131,39 @@ async fn hidden_page_pauses_heartbeat_timeout_until_visible_again() -> anyhow::R
     .await?;
     assert_eq!(ready["ok"], true);
 
-    // 页面隐藏：心跳计时暂停，超过超时窗口也不报故障
+    // 持续同步状态：超过超时窗口也不会报故障
+    for id in 2..7 {
+        let synced = request(
+            &mut ws,
+            id,
+            &token,
+            "internal.page_state",
+            json!({ "visible": true }),
+        )
+        .await?;
+        assert_eq!(synced["ok"], true);
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    let silent = tokio::time::timeout(Duration::from_millis(20), faults.recv()).await;
+    assert!(silent.is_err());
+
+    // 页面隐藏：超时计时暂停，超过超时窗口也不报故障
     let hidden = request(
         &mut ws,
-        2,
+        10,
         &token,
         "internal.page_state",
         json!({ "visible": false }),
     )
     .await?;
     assert_eq!(hidden["ok"], true);
-    let silent = tokio::time::timeout(Duration::from_millis(400), faults.recv()).await;
+    let silent = tokio::time::timeout(Duration::from_millis(300), faults.recv()).await;
     assert!(silent.is_err());
 
-    // 恢复可见且不回应 ping：重新开始计时并最终报故障
+    // 恢复可见后不再同步状态：重新开始计时并最终报故障
     let visible = request(
         &mut ws,
-        3,
+        11,
         &token,
         "internal.page_state",
         json!({ "visible": true }),
@@ -158,7 +175,7 @@ async fn hidden_page_pauses_heartbeat_timeout_until_visible_again() -> anyhow::R
         .context("fault notice")?;
     assert_eq!(
         fault.kind,
-        cogx_core::contract::PluginFaultKind::HeartbeatTimeout
+        cogx_core::contract::PluginFaultKind::PageStateTimeout
     );
     assert_eq!(fault.plugin_id.as_str(), "local.alpha");
     Ok(())

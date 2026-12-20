@@ -4,8 +4,8 @@
 import type { PushFrame } from "@shared/types/PushFrame";
 import type { RequestFrame } from "@shared/types/RequestFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import { FRAME_KIND_REQUEST, decodeBinaryFrame, encodeBinaryFrame } from "@shared/protocol/frame";
-import { decodeIncomingFrame, encodeRequestFrame } from "@shared/protocol/codec";
+import { encodeRequestBytes } from "@shared/protocol/codec";
+import { decodeIncomingMessage } from "@shared/protocol/incoming";
 import { apiErrorFromPayload, createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 
@@ -111,22 +111,18 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
   }
 
   function handleIncomingBytes(bytes: ArrayBuffer): void {
-    const decoded = decodeBinaryFrame(bytes);
-    if (decoded === null) {
+    const incoming = decodeIncomingMessage(bytes);
+    if (incoming === null) {
       console.warn("[cogx] dropped malformed binary frame from host");
       return;
     }
-    const frame = decodeIncomingFrame(decoded.headerText);
-    if (frame === null) {
-      console.warn("[cogx] dropped malformed frame header from host");
-      return;
-    }
-    if ("event" in frame) {
+    if (incoming.kind === "push") {
       if (pushHandler !== null) {
-        pushHandler(frame, frame.binary ? decoded.payload : null);
+        pushHandler(incoming.frame, incoming.payload);
       }
       return;
     }
+    const frame = incoming.frame;
     const entry = pending.get(frame.id);
     if (entry === undefined) {
       return;
@@ -136,7 +132,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
       clearTimeout(entry.timer);
     }
     if ("result" in frame) {
-      entry.resolve(frame.result, decoded.payload);
+      entry.resolve(frame.result, incoming.payload);
       return;
     }
     entry.reject(apiErrorFromPayload(frame.error));
@@ -262,7 +258,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
     const frame: RequestFrame = { id, token, method, params };
     let encoded: ArrayBuffer;
     try {
-      encoded = encodeBinaryFrame(FRAME_KIND_REQUEST, encodeRequestFrame(frame), binaryPayload);
+      encoded = encodeRequestBytes(frame, binaryPayload);
     } catch {
       throw createApiError("INVALID_ARGUMENT", "request frame is not serializable", null);
     }
@@ -301,21 +297,17 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
             entry.reject(createApiError("DISCONNECTED", "invalid ipc response", null));
             return;
           }
-          const decoded = decodeBinaryFrame(buffer);
-          if (decoded === null) {
+          const incoming = decodeIncomingMessage(buffer);
+          if (incoming === null || incoming.kind !== "response") {
             entry.reject(createApiError("DISCONNECTED", "malformed ipc response frame", null));
             return;
           }
-          const incoming = decodeIncomingFrame(decoded.headerText);
-          if (incoming === null || "event" in incoming) {
-            entry.reject(createApiError("DISCONNECTED", "malformed ipc response header", null));
+          const frame = incoming.frame;
+          if ("result" in frame) {
+            entry.resolve(frame.result, incoming.payload);
             return;
           }
-          if ("result" in incoming) {
-            entry.resolve(incoming.result, decoded.payload);
-            return;
-          }
-          entry.reject(apiErrorFromPayload(incoming.error));
+          entry.reject(apiErrorFromPayload(frame.error));
         },
         (error: unknown) => {
           const entry = pending.get(id);

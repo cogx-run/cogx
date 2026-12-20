@@ -1,6 +1,7 @@
 // 路径校验与符号链接边界解析的单元测试。
 
 use super::MAX_RELATIVE_PATH_LEN;
+use super::decode_static_path;
 use super::is_file_within_root;
 use super::is_hidden_name;
 use super::is_reserved_windows_name;
@@ -201,4 +202,39 @@ fn joins_relative_path_segments() {
         PathBuf::from("/tmp/root/a/b/c")
     );
     assert_eq!(join_relative_path(base, ""), PathBuf::from("/tmp/root"));
+}
+
+// 覆盖：合法静态路径百分号解码，根路径映射为 index.html。
+#[test]
+fn static_path_decodes_valid_paths_and_maps_root() {
+    assert_eq!(decode_static_path("/").as_deref(), Some("index.html"));
+    assert_eq!(
+        decode_static_path("/assets/a%20b.js").as_deref(),
+        Some("assets/a b.js")
+    );
+    assert_eq!(
+        decode_static_path("/about.html").as_deref(),
+        Some("about.html")
+    );
+}
+
+// 覆盖：越界、目录、点段、反斜杠、保留段与非根路径全部拒绝。
+#[test]
+fn static_path_rejects_traversal_reserved_and_directory_paths() {
+    let rejected = [
+        "/../secret.txt",
+        "/assets/../secret.txt",
+        "/%2e%2e/secret.txt",
+        "/assets/",
+        "/__cogxapi/inject.js",
+        "/__cogxapi/secret.txt",
+        "/sub/__cogxapi/x",
+        "/a\\b",
+        "/a//b",
+        "/./index.html",
+        "index.html",
+    ];
+    for value in rejected {
+        assert!(decode_static_path(value).is_none(), "should reject {value}");
+    }
 }

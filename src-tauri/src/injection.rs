@@ -5,23 +5,17 @@
 //! 帧顺序固定为 `begin`、若干 `file`、`commit`；卸载只发 `unmount`。
 //! 注入加载或编码失败只记日志，不影响插件页面的正常 ready 流程。
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
-use std::path::PathBuf;
-
 use cogx_core::contract::EventName;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMeta;
 use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::file::is_hidden_name;
 use cogx_core::injection::INJECT_EVENT;
 use cogx_core::injection::InjectPackage;
 use cogx_core::injection::ScriptMode;
 use cogx_core::injection::load_inject_package;
-use cogx_core::plugin::is_inject_package_name;
+use cogx_core::injection::scan_inject_items;
 use cogx_core::plugin_domain;
 use serde_json::Map;
 use serde_json::Value;
@@ -68,7 +62,7 @@ pub(crate) fn push_injections_for_ready(
         return;
     };
     let navbar_enabled = effective_navbar_enabled(state, workspace_id, plugin_id, &asset.meta);
-    for (id, directory) in built_in_inject_items(&state.built_in_root) {
+    for (id, directory) in scan_inject_items(&state.built_in_root) {
         if id == NAVBAR_ID && !navbar_enabled {
             continue;
         }
@@ -129,7 +123,7 @@ pub(crate) fn push_navbar_change(
         return;
     }
     let frames = if enabled {
-        let items = built_in_inject_items(&state.built_in_root);
+        let items = scan_inject_items(&state.built_in_root);
         let found = items
             .into_iter()
             .find(|(id, _)| id == NAVBAR_ID)
@@ -285,66 +279,6 @@ fn encode_push_frame(
     frame.encode_frame(payload)
 }
 
-// 扫描内置注入包：`built-in/_inject*/` 下的每个直接子目录都是一个注入项。
-fn built_in_inject_items(root: &Path) -> Vec<(String, PathBuf)> {
-    let mut items: BTreeMap<String, PathBuf> = BTreeMap::new();
-    let entries = match fs::read_dir(root) {
-        Ok(value) => value,
-        Err(_) => return Vec::new(),
-    };
-    let mut containers: Vec<PathBuf> = Vec::new();
-    for entry in entries {
-        let entry = match entry {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        let file_type = match entry.file_type() {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if !file_type.is_dir() {
-            continue;
-        }
-        let name = match entry.file_name().into_string() {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if is_hidden_name(&name) || !is_inject_package_name(&name) {
-            continue;
-        }
-        containers.push(entry.path());
-    }
-    containers.sort();
-    for container in containers {
-        let children = match fs::read_dir(&container) {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        for child in children {
-            let child = match child {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            let file_type = match child.file_type() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if !file_type.is_dir() {
-                continue;
-            }
-            let id = match child.file_name().into_string() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if is_hidden_name(&id) {
-                continue;
-            }
-            items.entry(id).or_insert_with(|| child.path());
-        }
-    }
-    items.into_iter().collect()
-}
-
 // 记录注入失败日志，调用方不向页面或插件传播错误。
 fn log_inject_failure(
     state: &ServerState,
@@ -368,29 +302,13 @@ fn log_inject_failure(
 
 #[cfg(test)]
 mod tests {
-    use super::built_in_inject_items;
     use super::encode_package_frames;
     use super::encode_unmount_frames;
-    use crate::test_support::create_temp_root;
     use cogx_core::contract::parse_frame_layout;
     use cogx_core::injection::InjectFile;
     use cogx_core::injection::InjectPackage;
     use cogx_core::injection::InjectRole;
     use cogx_core::injection::ScriptMode;
-
-    // 覆盖：内置注入扫描只识别 `_inject*` 下的直接子目录，并按标识排序。
-    #[test]
-    fn scans_built_in_inject_items() -> anyhow::Result<()> {
-        let root = create_temp_root("host-inject")?;
-        std::fs::create_dir_all(root.join("_inject").join("navbar"))?;
-        std::fs::create_dir_all(root.join("_inject-theme").join("dark"))?;
-        std::fs::create_dir_all(root.join("plain").join("nope"))?;
-        let items = built_in_inject_items(&root);
-        let ids: Vec<&str> = items.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, vec!["dark", "navbar"]);
-        let _ = std::fs::remove_dir_all(&root);
-        Ok(())
-    }
 
     // 覆盖：注入包按 begin、逐文件 file、commit 编码，文件帧带原始载荷与脚本模式。
     #[test]

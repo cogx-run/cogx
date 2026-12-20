@@ -7,6 +7,7 @@ use super::ASSET_PLACEHOLDER_PREFIX;
 use super::InjectRole;
 use super::ScriptMode;
 use super::load_inject_package;
+use super::scan_inject_items;
 use crate::test_support::create_temp_root;
 
 // 写入一组文件到注入包目录，值以 `/` 结尾的键表示创建目录。
@@ -247,6 +248,20 @@ fn skips_meta_script_and_keeps_non_javascript_scripts() -> anyhow::Result<()> {
     assert_eq!(scripts.len(), 1);
     assert_eq!(scripts[0].script_mode, Some(ScriptMode::Page));
     assert_eq!(text_of(scripts[0])?, "window.__page = 1;");
+    Ok(())
+}
+
+// 覆盖：内置注入扫描只识别 `_inject*` 下的直接子目录，并按标识排序。
+#[test]
+fn scans_built_in_inject_items() -> anyhow::Result<()> {
+    let root = create_temp_root("core-inject-scan")?;
+    fs::create_dir_all(root.join("_inject").join("navbar"))?;
+    fs::create_dir_all(root.join("_inject-theme").join("dark"))?;
+    fs::create_dir_all(root.join("plain").join("nope"))?;
+    let items = scan_inject_items(&root);
+    let ids: Vec<&str> = items.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, vec!["dark", "navbar"]);
+    let _ = fs::remove_dir_all(&root);
     Ok(())
 }
 

@@ -75,6 +75,20 @@ export interface SettingsPatch {
   batch_startup_enabled?: boolean;
 }
 
+/// 宿主推送事件名：与 Rust 侧 `broadcast_host_event` 的已知事件保持一致。
+export type HostPushEvent =
+  | "workspaces-changed"
+  | "plugins-changed"
+  | "presets-changed"
+  | "dock-changed"
+  | "preset-focus"
+  | "settings-open"
+  | "permissions-changed"
+  | "import-progress";
+
+/// 宿主推送处理函数：事件名收窄为已知事件，负载仍按各事件约定读取 JSON 字段。
+export type HostPushHandler = (event: HostPushEvent, data: JsonValue) => void;
+
 /// 宿主 API 方法表：全部经由 @src/api 强类型封装，禁止视图层裸写 WS 调用。
 export interface HostApi {
   listWorkspaces(): Promise<WorkspaceView[]>;
@@ -147,7 +161,7 @@ export interface HostApi {
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
   openDevtools(windowLabel: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
-  onPush(handler: (event: string, data: JsonValue) => void): void;
+  onPush(handler: HostPushHandler): void;
 }
 
 /// 工作区列表返回解包形状。

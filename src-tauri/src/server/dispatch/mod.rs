@@ -23,7 +23,6 @@ use self::fetch::handle_fetch;
 use self::internal::handle_open_devtools;
 use self::internal::handle_page_ready;
 use self::internal::handle_page_state;
-use self::internal::handle_pong;
 use self::internal::handle_ready;
 use self::internal::handle_start_dragging;
 use self::notify::handle_confirm;
@@ -451,11 +450,6 @@ async fn dispatch_plugin(
             &plugin_id,
         )?)),
         "internal.page_state" => Ok(DispatchOutput::json(handle_page_state(
-            state,
-            connection_id,
-            params,
-        )?)),
-        "internal.pong" => Ok(DispatchOutput::json(handle_pong(
             state,
             connection_id,
             params,

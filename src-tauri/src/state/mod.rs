@@ -36,17 +36,17 @@ use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMeta;
 use cogx_core::contract::WorkspaceDataView;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::liveness::HeartbeatTracker;
+use cogx_core::liveness::PageStateTracker;
 use tokio::sync::mpsc::UnboundedSender;
 
 pub(crate) use fetch_limits::FetchLimits;
 pub use tokens::RegisteredInstance;
 
-use crate::log::JsonlLogger;
 use crate::notify::NotificationRecord;
 use crate::notify::PendingConfirm;
 use crate::window::WindowRequest;
 use crate::workspace::WorkspaceRuntime;
+use cogx_core::logs::JsonlLogger;
 
 /// 一条页面连接的发送句柄：WS 任务从通道读出已编码的二进制帧并发送。
 #[derive(Debug, Clone)]
@@ -85,8 +85,10 @@ pub struct ServerState {
     pub(crate) connections: Mutex<HashMap<PageConnectionId, ConnectionHandle>>,
     /// 事件订阅表；连接断开或实例结束时按连接清理。
     pub(crate) bus: Mutex<EventBus>,
-    /// 顶层插件页面连接的心跳状态；只做纯状态计算。
-    pub(crate) liveness: Mutex<HeartbeatTracker>,
+    /// 顶层插件页面连接的状态同步记录；只做纯状态计算。
+    pub(crate) page_states: Mutex<PageStateTracker>,
+    /// 下发给插件页面的状态同步间隔（毫秒）；为 0 表示不要求周期同步。
+    pub(crate) state_sync_interval_ms: u64,
     /// 故障事件出口；窗口层监听后弹窗让用户选择关闭/重启。
     pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
     /// 插件域到目录与元数据的统一映射；只在实例运行期间存在。
@@ -219,11 +221,11 @@ impl ServerState {
             bus.remove_connection(connection_id);
         }
         {
-            let mut liveness = match self.liveness.lock() {
+            let mut page_states = match self.page_states.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            liveness.remove(connection_id);
+            page_states.remove(connection_id);
         }
         {
             let mut tokens = match self.tokens.lock() {
@@ -245,7 +247,7 @@ impl ServerState {
     ) {
         let kind_text = match kind {
             PluginFaultKind::ReadyTimeout => "READY_TIMEOUT",
-            PluginFaultKind::HeartbeatTimeout => "HEARTBEAT_TIMEOUT",
+            PluginFaultKind::PageStateTimeout => "PAGE_STATE_TIMEOUT",
         };
         self.logger.log_system(
             "error",

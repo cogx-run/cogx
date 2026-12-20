@@ -131,7 +131,7 @@ impl PluginMeta {
 #[ts(export)]
 pub enum PluginFaultKind {
     ReadyTimeout,
-    HeartbeatTimeout,
+    PageStateTimeout,
 }
 
 /// 发给窗口层的插件故障通知。

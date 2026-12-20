@@ -107,7 +107,7 @@ describe("events.on", () => {
     const api = createEventsApi(transport);
     await expectApiError(
       api.on({
-        event: ["_cogx_ping", "sample"],
+        event: ["_cogx_reload", "sample"],
         handler: () => {},
       }),
       "INVALID_ARGUMENT",

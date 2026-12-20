@@ -2,7 +2,7 @@
 
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { HostPushHandler } from "@src/api/host-types";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { HostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
@@ -58,7 +58,7 @@ export interface ControlStore {
   focusWorkspaceAdd: Ref<number>;
   settingsFocus: Ref<PluginSettingsFocus | null>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
-  pushListeners: Set<(event: string, data: JsonValue) => void>;
+  pushListeners: Set<HostPushHandler>;
   refreshWorkspaces(preferredId?: string | null): Promise<void>;
   setNotice(message: string | null): void;
   selectMenu(menu: string): void;
@@ -77,7 +77,7 @@ export function createControlStore(client: HostClient): ControlStore {
   const notice = ref<string | null>(null);
   const focusWorkspaceAdd = ref(0);
   const settingsFocus = ref<PluginSettingsFocus | null>(null);
-  const pushListeners = new Set<(event: string, data: JsonValue) => void>();
+  const pushListeners = new Set<HostPushHandler>();
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
     const id = selectedWorkspaceId.value;

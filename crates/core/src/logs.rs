@@ -1,6 +1,11 @@
-//! 全局日志读取、筛选、导出与清理：三路 JSONL（根审计/系统、startup、usage）。
+//! 全局日志线路：三路 JSONL（根审计/系统、startup、usage）的写入、读取、筛选、导出与清理。
 //!
-//! 日志按日分卷，文件名固定 `YYYY-MM-DD.jsonl`；查询按时间倒序返回，导出只写匹配记录。
+//! 写入由独立写线程完成（`writer` 子模块），读、导出与清理按日分卷、时间倒序处理。
+
+mod writer;
+
+pub use writer::JsonlLogger;
+pub use writer::flush_root;
 
 use std::fs;
 use std::fs::OpenOptions;

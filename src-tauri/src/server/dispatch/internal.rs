@@ -1,10 +1,11 @@
-// 内部生命周期与心跳方法分派：ready、page_ready、page_state、pong。
+// 内部生命周期与状态同步方法分派：ready、page_ready、page_state。
 
 use cogx_core::CogxError;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::liveness::ReportedPageState;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
 use serde::Deserialize;
@@ -40,18 +41,19 @@ struct PageStateParams {
     ready_state: Option<String>,
 }
 
-/// `internal.pong` 入参：心跳序号与页面状态。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct PongParams {
-    seq: u64,
-    #[serde(default)]
-    visible: Option<bool>,
-    #[serde(default)]
+// 把入参里的可选状态字段补成完整快照。
+fn page_state_from_options(
+    visible: bool,
     top: Option<bool>,
-    #[serde(default)]
     focused: Option<bool>,
-    #[serde(default)]
     ready_state: Option<String>,
+) -> ReportedPageState {
+    ReportedPageState {
+        visible,
+        focused: focused.unwrap_or(true),
+        ready_state: ready_state.unwrap_or_else(|| "complete".to_string()),
+        top: top.unwrap_or(true),
+    }
 }
 
 /// `internal.start_dragging`：Solo 窗口拖拽区请求宿主开始拖动；Dock iframe 直接忽略。
@@ -125,17 +127,19 @@ pub(super) fn handle_ready(
         state.notify_plugin_ready_for_batch(workspace_id, plugin_id);
     }
     let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
-    if parsed.top.unwrap_or(true) {
-        let visible = parsed.visible.unwrap_or(true);
-        let focused = parsed.focused.unwrap_or(true);
-        let ready_state = parsed.ready_state.unwrap_or_else(|| "complete".to_string());
+    let state_snapshot = page_state_from_options(
+        parsed.visible.unwrap_or(true),
+        parsed.top,
+        parsed.focused,
+        parsed.ready_state,
+    );
+    if state_snapshot.top {
         let now = now_unix_ms();
-        let mut tracker = match state.liveness.lock() {
+        let mut tracker = match state.page_states.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        tracker.register(connection_id, visible, now);
-        tracker.update_reported_state(connection_id, visible, focused, ready_state, true, now);
+        tracker.register(connection_id, state_snapshot, now);
     }
     // 不论顶层还是 Dock iframe，页面 ready 后都按当前插件状态推送生效注入包。
     crate::injection::push_injections_for_ready(
@@ -145,10 +149,13 @@ pub(super) fn handle_ready(
         plugin_id,
         domain,
     );
-    Ok(json!({ "ok": true }))
+    Ok(json!({
+        "ok": true,
+        "state_sync_interval_ms": state.state_sync_interval_ms,
+    }))
 }
 
-// 页面状态事件：显隐变化时暂停/恢复心跳基线，隐藏冻结不累计失败；同时保存焦点与文档状态。
+// 页面状态同步：刷新最近同步时间并保存显隐、焦点与文档状态；隐藏期间暂停超时判定。
 pub(super) fn handle_page_state(
     state: &ServerState,
     connection_id: PageConnectionId,
@@ -157,47 +164,19 @@ pub(super) fn handle_page_state(
     let parsed: PageStateParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid internal.page_state params: {error}"))
     })?;
-    let focused = parsed.focused.unwrap_or(true);
-    let ready_state = parsed.ready_state.unwrap_or_else(|| "complete".to_string());
-    let top = parsed.top.unwrap_or(true);
-    let mut tracker = match state.liveness.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    tracker.update_reported_state(
-        connection_id,
+    let state_snapshot = page_state_from_options(
         parsed.visible,
-        focused,
-        ready_state,
-        top,
-        now_unix_ms(),
+        parsed.top,
+        parsed.focused,
+        parsed.ready_state,
     );
-    Ok(json!({ "ok": true }))
-}
-
-// 心跳回应：携带页面状态并只接受当前在途序号。
-pub(super) fn handle_pong(
-    state: &ServerState,
-    connection_id: PageConnectionId,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PongParams = serde_json::from_value(params).map_err(|error| {
-        CogxError::invalid_argument(format!("invalid internal.pong params: {error}"))
-    })?;
-    let visible = parsed.visible.unwrap_or(true);
-    let focused = parsed.focused.unwrap_or(true);
-    let ready_state = parsed.ready_state.unwrap_or_else(|| "complete".to_string());
-    let top = parsed.top.unwrap_or(true);
     let now = now_unix_ms();
-    let mut tracker = match state.liveness.lock() {
+    let mut tracker = match state.page_states.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     };
-    let accepted = tracker.record_pong(connection_id, parsed.seq, visible, now);
-    if accepted {
-        tracker.update_reported_state(connection_id, visible, focused, ready_state, top, now);
-    }
-    Ok(json!({ "ok": accepted }))
+    tracker.record_state(connection_id, state_snapshot, now);
+    Ok(json!({ "ok": true }))
 }
 
 // 页面 load 仅记录启动阶段一次；多页面插件后续导航不再重复写启动日志。

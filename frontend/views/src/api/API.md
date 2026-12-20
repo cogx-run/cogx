@@ -13,7 +13,7 @@
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__cogxapi/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`。文本帧直接忽略并记警告。
 - 请求头：`{ id, token, method, params }`。
 - 响应头：`{ id, ok: true, result }` 或 `{ id, ok: false, error: { code, message } }`。
-- 推送头：`{ event, sender, data }`。
+- 推送头：`{ event, sender, data, binary }`；`binary` 为 `true` 时 `data` 为 `null`，原始载荷在帧载荷区。
 - 所有通信字段统一 snake_case；宿主错误只有 `code`、`message`，不带 `actionUrl`。
 - 本地文件读取走插件域无状态 HTTP 静态资源服务，不走宿主 API。
 
@@ -72,6 +72,8 @@
 请求与返回字段的具体类型由 `crates/core/src/contract/` 生成到 `frontend/shared/types/`，以生成类型为准。
 
 ## 推送事件
+
+`HostApi.onPush(handler)` 的 `event` 参数收窄为 `HostPushEvent`（`frontend/views/src/api/host-types.ts`），负载 `data` 仍为 JSON。
 
 - `workspaces-changed`：工作区列表或状态变化。
 - `plugins-changed`：某工作区的插件状态变化。

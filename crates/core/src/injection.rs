@@ -4,27 +4,27 @@
 //! 静态资源改成 `cogx-asset://<path>` 占位，页面侧再替换成 Blob URL。
 //! 解析结果由宿主沿双向通信线路的页面连接推送，插件不能发送也不能订阅注入事件。
 
-use std::borrow::Cow;
-use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
-use std::rc::Rc;
-
-use lol_html::ElementContentHandlers;
-use lol_html::HtmlRewriter;
-use lol_html::Selector;
-use lol_html::Settings;
-use lol_html::html_content::Element;
-use lol_html::html_content::TextChunk;
+use std::path::PathBuf;
 
 use crate::contract::identifiers::is_valid_label;
 use crate::error::CogxError;
+use crate::file::is_hidden_name;
 use crate::file::resolve_within_root;
 use crate::file::validate_relative_path;
 use crate::plugin::RESERVED_API_SEGMENT;
+use crate::plugin::is_inject_package_name;
+
+mod css;
+mod html;
+
+use css::rewrite_css_urls;
+use html::rewrite_html;
+
 use crate::weblet::extract_body_html;
-use crate::weblet::find_ascii_case_insensitive;
 
 /// 宿主向页面推送注入帧时使用的内部保留事件名。
 pub const INJECT_EVENT: &str = "_cogx_inject";
@@ -134,6 +134,66 @@ struct ParseState {
 enum Reference<'a> {
     Local(&'a str),
     External,
+}
+
+/// 扫描内置注入包根目录：`_inject*` 下的每个直接子目录都是一个注入项，按标识排序。
+pub fn scan_inject_items(root: &Path) -> Vec<(String, PathBuf)> {
+    let mut items: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let entries = match fs::read_dir(root) {
+        Ok(value) => value,
+        Err(_) => return Vec::new(),
+    };
+    let mut containers: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let file_type = match entry.file_type() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let name = match entry.file_name().into_string() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if is_hidden_name(&name) || !is_inject_package_name(&name) {
+            continue;
+        }
+        containers.push(entry.path());
+    }
+    containers.sort();
+    for container in containers {
+        let children = match fs::read_dir(&container) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        for child in children {
+            let child = match child {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            let file_type = match child.file_type() {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if !file_type.is_dir() {
+                continue;
+            }
+            let id = match child.file_name().into_string() {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if is_hidden_name(&id) {
+                continue;
+            }
+            items.entry(id).or_insert_with(|| child.path());
+        }
+    }
+    items.into_iter().collect()
 }
 
 /// 加载并解析一个注入包：读取入口 HTML、提取本地样式与脚本、收集静态资源。
@@ -258,228 +318,6 @@ pub fn load_inject_package(
     })
 }
 
-// 用流式重写器移除本地样式/脚本标签、改写图片地址，并收集内联文本。
-fn rewrite_html(html: &[u8]) -> anyhow::Result<(Vec<u8>, ParseState)> {
-    let state = Rc::new(RefCell::new(ParseState::default()));
-    let link_selector: Selector = "link".parse()?;
-    let style_selector: Selector = "style".parse()?;
-    let script_selector: Selector = "script".parse()?;
-    let img_selector: Selector = "img".parse()?;
-    let body_selector: Selector = "body".parse()?;
-
-    let body_state = Rc::clone(&state);
-    let body_handlers = ElementContentHandlers::default().element(move |element: &mut Element| {
-        let mut guard = body_state.borrow_mut();
-        if let Some(value) = element.get_attribute("data-cogx-shadow")
-            && value.trim().eq_ignore_ascii_case("open")
-        {
-            guard.shadow = true;
-        }
-        Ok(())
-    });
-
-    let link_state = Rc::clone(&state);
-    let link_handlers = ElementContentHandlers::default().element(move |element: &mut Element| {
-        let mut guard = link_state.borrow_mut();
-        if guard.error.is_some() {
-            element.remove();
-            return Ok(());
-        }
-        let rel = match element.get_attribute("rel") {
-            Some(value) => value.to_ascii_lowercase(),
-            None => return Ok(()),
-        };
-        let is_stylesheet = rel
-            .split_ascii_whitespace()
-            .any(|token| token == "stylesheet");
-        if !is_stylesheet {
-            return Ok(());
-        }
-        let href = match element.get_attribute("href") {
-            Some(value) => value,
-            None => return Ok(()),
-        };
-        let Reference::Local(raw) = classify_reference(&href) else {
-            return Ok(());
-        };
-        match resolve_reference("", raw) {
-            Ok(path) => {
-                let seq = guard.next_seq;
-                guard.next_seq += 1;
-                guard.styles.push(StyleDraft {
-                    seq,
-                    path: Some(path),
-                    inline: String::new(),
-                });
-                element.remove();
-            }
-            Err(error) => {
-                guard.error = Some(error.to_string());
-                element.remove();
-            }
-        }
-        Ok(())
-    });
-
-    let style_element_state = Rc::clone(&state);
-    let style_text_state = Rc::clone(&state);
-    let style_handlers = ElementContentHandlers::default()
-        .element(move |element: &mut Element| {
-            let mut guard = style_element_state.borrow_mut();
-            if guard.error.is_some() {
-                element.remove();
-                return Ok(());
-            }
-            let seq = guard.next_seq;
-            guard.next_seq += 1;
-            let index = guard.styles.len();
-            guard.styles.push(StyleDraft {
-                seq,
-                path: None,
-                inline: String::new(),
-            });
-            guard.active_style = Some(index);
-            element.remove();
-            Ok(())
-        })
-        .text(move |chunk: &mut TextChunk| {
-            let mut guard = style_text_state.borrow_mut();
-            if let Some(index) = guard.active_style {
-                guard.styles[index].inline.push_str(chunk.as_str());
-            }
-            Ok(())
-        });
-
-    let script_element_state = Rc::clone(&state);
-    let script_text_state = Rc::clone(&state);
-    let script_handlers = ElementContentHandlers::default()
-        .element(move |element: &mut Element| {
-            let mut guard = script_element_state.borrow_mut();
-            guard.active_script = None;
-            if guard.error.is_some() {
-                element.remove();
-                return Ok(());
-            }
-            let is_meta = element.get_attribute("id").as_deref() == Some("cogx-meta");
-            if is_meta {
-                element.remove();
-                return Ok(());
-            }
-            let is_script_type = match element.get_attribute("type") {
-                Some(value) => is_javascript_type(&value),
-                None => true,
-            };
-            if let Some(src) = element.get_attribute("src") {
-                if !is_script_type {
-                    return Ok(());
-                }
-                let Reference::Local(raw) = classify_reference(&src) else {
-                    return Ok(());
-                };
-                match resolve_reference("", raw) {
-                    Ok(path) => {
-                        let seq = guard.next_seq;
-                        guard.next_seq += 1;
-                        guard.scripts.push(ScriptDraft {
-                            seq,
-                            path: Some(path),
-                            inline: String::new(),
-                        });
-                        element.remove();
-                    }
-                    Err(error) => {
-                        guard.error = Some(error.to_string());
-                        element.remove();
-                    }
-                }
-                return Ok(());
-            }
-            if !is_script_type {
-                return Ok(());
-            }
-            let seq = guard.next_seq;
-            guard.next_seq += 1;
-            let index = guard.scripts.len();
-            guard.scripts.push(ScriptDraft {
-                seq,
-                path: None,
-                inline: String::new(),
-            });
-            guard.active_script = Some(index);
-            element.remove();
-            Ok(())
-        })
-        .text(move |chunk: &mut TextChunk| {
-            let mut guard = script_text_state.borrow_mut();
-            if let Some(index) = guard.active_script {
-                guard.scripts[index].inline.push_str(chunk.as_str());
-            }
-            Ok(())
-        });
-
-    let img_state = Rc::clone(&state);
-    let img_handlers = ElementContentHandlers::default().element(move |element: &mut Element| {
-        let mut guard = img_state.borrow_mut();
-        if guard.error.is_some() {
-            return Ok(());
-        }
-        let src = match element.get_attribute("src") {
-            Some(value) => value,
-            None => return Ok(()),
-        };
-        let Reference::Local(raw) = classify_reference(&src) else {
-            return Ok(());
-        };
-        match resolve_reference("", raw) {
-            Ok(path) => {
-                guard.img_assets.push(path.clone());
-                let placeholder = format!("{ASSET_PLACEHOLDER_PREFIX}{path}");
-                if let Err(error) = element.set_attribute("src", &placeholder) {
-                    guard.error = Some(error.to_string());
-                }
-            }
-            Err(error) => {
-                guard.error = Some(error.to_string());
-            }
-        }
-        Ok(())
-    });
-
-    let settings = Settings::new()
-        .append_element_content_handler((Cow::Owned(link_selector), link_handlers))
-        .append_element_content_handler((Cow::Owned(style_selector), style_handlers))
-        .append_element_content_handler((Cow::Owned(script_selector), script_handlers))
-        .append_element_content_handler((Cow::Owned(img_selector), img_handlers))
-        .append_element_content_handler((Cow::Owned(body_selector), body_handlers));
-    let mut output: Vec<u8> = Vec::with_capacity(html.len());
-    let mut rewriter = HtmlRewriter::new(settings, |chunk: &[u8]| {
-        output.extend_from_slice(chunk);
-    });
-    rewriter.write(html)?;
-    rewriter.end()?;
-    let parsed = match Rc::try_unwrap(state) {
-        Ok(cell) => cell.into_inner(),
-        Err(shared) => shared.borrow().clone(),
-    };
-    Ok((output, parsed))
-}
-
-// 判断 script 的 type 是否为可执行脚本；空值与常见 JS MIME 视为脚本。
-fn is_javascript_type(value: &str) -> bool {
-    let normalized = value.trim().to_ascii_lowercase();
-    if normalized.is_empty() {
-        return true;
-    }
-    matches!(
-        normalized.as_str(),
-        "module"
-            | "text/javascript"
-            | "application/javascript"
-            | "text/ecmascript"
-            | "application/ecmascript"
-    )
-}
-
 // 区分本地相对引用与外部地址：空引用、锚点、协议相对地址与带协议地址都原样保留。
 fn classify_reference(reference: &str) -> Reference<'_> {
     let trimmed = reference.trim();
@@ -579,89 +417,6 @@ fn parent_dir(path: &str) -> &str {
         Some((directory, _)) => directory,
         None => "",
     }
-}
-
-// 改写 CSS 文本里的本地 `url(...)` 为资源占位，并返回引用的资源路径。
-fn rewrite_css_urls(css: &str, base_dir: &str) -> anyhow::Result<(String, Vec<String>)> {
-    let bytes = css.as_bytes();
-    let mut output: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut asset_paths: Vec<String> = Vec::new();
-    let mut cursor = 0usize;
-    while let Some(found) = find_ascii_case_insensitive(bytes, b"url(", cursor) {
-        if found > 0 {
-            let previous = bytes[found - 1];
-            if previous.is_ascii_alphanumeric() || previous == b'-' || previous == b'_' {
-                output.extend_from_slice(&bytes[cursor..found + 4]);
-                cursor = found + 4;
-                continue;
-            }
-        }
-        output.extend_from_slice(&bytes[cursor..found + 4]);
-        let mut index = found + 4;
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
-        }
-        let quote = if index < bytes.len() && (bytes[index] == b'"' || bytes[index] == b'\'') {
-            let mark = bytes[index];
-            index += 1;
-            Some(mark)
-        } else {
-            None
-        };
-        let value_start = index;
-        let value_end;
-        let after_value;
-        if let Some(mark) = quote {
-            while index < bytes.len() && bytes[index] != mark {
-                index += 1;
-            }
-            if index >= bytes.len() {
-                return Err(CogxError::invalid_argument("css url string is not terminated").into());
-            }
-            value_end = index;
-            index += 1;
-            while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-                index += 1;
-            }
-            if index >= bytes.len() || bytes[index] != b')' {
-                return Err(CogxError::invalid_argument("css url is not closed").into());
-            }
-            after_value = index + 1;
-        } else {
-            while index < bytes.len() && bytes[index] != b')' {
-                index += 1;
-            }
-            if index >= bytes.len() {
-                return Err(CogxError::invalid_argument("css url is not closed").into());
-            }
-            value_end = index;
-            after_value = index + 1;
-        }
-        let value = String::from_utf8_lossy(&bytes[value_start..value_end])
-            .trim()
-            .to_string();
-        match classify_reference(&value) {
-            Reference::Local(raw) => {
-                let path = resolve_reference(base_dir, raw)?;
-                if !asset_paths.contains(&path) {
-                    asset_paths.push(path.clone());
-                }
-                output.push(b'"');
-                output.extend_from_slice(ASSET_PLACEHOLDER_PREFIX.as_bytes());
-                output.extend_from_slice(path.as_bytes());
-                output.push(b'"');
-                output.push(b')');
-            }
-            Reference::External => {
-                output.extend_from_slice(&bytes[found + 4..after_value]);
-            }
-        }
-        cursor = after_value;
-    }
-    output.extend_from_slice(&bytes[cursor..]);
-    let rewritten = String::from_utf8(output)
-        .map_err(|error| CogxError::internal(format!("css output is not utf-8: {error}")))?;
-    Ok((rewritten, asset_paths))
 }
 
 // 按扩展名推断静态资源 MIME 类型；未知扩展名回退二进制流。

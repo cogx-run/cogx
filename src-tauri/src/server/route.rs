@@ -7,15 +7,9 @@ use axum::http::StatusCode;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
-use cogx_core::contract::HostBootstrap;
-use cogx_core::contract::PluginBootstrap;
-use cogx_core::contract::PluginBootstrapInstance;
-use cogx_core::contract::PluginMeta;
 use cogx_core::contract::PluginTransportKind;
 use cogx_core::file::is_file_within_root;
-use cogx_core::identity::HOST_DOMAIN;
 use cogx_core::identity::HostCapability;
-use cogx_core::identity::Token;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
 use cogx_core::plugin::has_reserved_entry;
@@ -23,8 +17,6 @@ use percent_encoding::percent_decode_str;
 
 use super::assets;
 use super::auth::HostRoute;
-use super::csp;
-use super::inject;
 use crate::state::ServerState;
 
 /// `cogx.fetch` 本地读取的内部标记头：存在时跳过 HTML 注入，返回原始文件内容。
@@ -52,13 +44,13 @@ async fn handle_host_page(
     route: &HostRoute,
     request: Request<Body>,
 ) -> Response {
-    let policy = csp::host_csp(state.port);
+    let policy = cogx_core::csp::host_csp(state.port);
     let path = request.uri().path().to_string();
     // 宿主域只开放 /__cogxapi/ws（独立路由）；其余保留路径一律 404。
     if path == "/__cogxapi" || path.starts_with("/__cogxapi/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
-    let relative = match assets::decode_relative_path(&path) {
+    let relative = match cogx_core::file::decode_static_path(&path) {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
@@ -95,7 +87,7 @@ async fn handle_host_page(
     if !host_window_matches_route(route, &identity) {
         return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy);
     }
-    let bootstrap = match build_host_bootstrap(state, token.as_str()) {
+    let bootstrap = match cogx_core::contract::host_bootstrap_json(state.port, token.as_str()) {
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
@@ -113,7 +105,7 @@ async fn handle_host_page(
             );
         }
     };
-    let injection = inject::build_host_injection(&bootstrap);
+    let injection = cogx_core::html_inject::build_host_injection(&bootstrap);
     serve_static(
         state,
         &state.host_root,
@@ -262,7 +254,7 @@ async fn handle_plugin(
     let Some(plugin_id) = instance.plugin_id() else {
         return assets::status_response(StatusCode::NOT_FOUND);
     };
-    let policy = csp::plugin_csp(state.port, workspace_id.as_str());
+    let policy = cogx_core::csp::plugin_csp(state.port, workspace_id.as_str());
     let asset = {
         let assets = match state.plugin_assets.read() {
             Ok(guard) => guard,
@@ -309,7 +301,7 @@ async fn handle_plugin(
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
 
-    let relative = match assets::decode_relative_path(&path) {
+    let relative = match cogx_core::file::decode_static_path(&path) {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
@@ -321,7 +313,7 @@ async fn handle_plugin(
     let injection = if raw_fetch {
         String::new()
     } else {
-        let bootstrap = match build_plugin_bootstrap_json(
+        let bootstrap = match cogx_core::contract::plugin_bootstrap_json(
             state.port,
             &token,
             &instance,
@@ -345,7 +337,7 @@ async fn handle_plugin(
                 );
             }
         };
-        inject::build_plugin_injection(&bootstrap)
+        cogx_core::html_inject::build_plugin_injection(&bootstrap)
     };
     let head_only = method == axum::http::Method::HEAD;
     // 开启自动重载的插件统一 no-store，并忽略条件请求，保证保存后刷新拿到新资源。
@@ -427,56 +419,6 @@ fn replace_path(request: &mut Request<Body>, path: &str) {
     if let Ok(uri) = path.parse::<axum::http::Uri>() {
         *request.uri_mut() = uri;
     }
-}
-
-// 插件页引导数据：令牌、传输方式、WS 地址（仅 WS 形态）、实例快照与 meta（wire 字段全部 snake_case）。
-pub(crate) fn build_plugin_bootstrap_json(
-    port: u16,
-    token: &Token,
-    instance: &TokenIdentity,
-    meta: &PluginMeta,
-    transport: PluginTransportKind,
-) -> anyhow::Result<String> {
-    let ws_url = match transport {
-        PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws")),
-        PluginTransportKind::Ipc => None,
-    };
-    let Some(workspace_id) = instance.workspace_id.clone() else {
-        return Err(anyhow::anyhow!("plugin bootstrap missing workspace id"));
-    };
-    let Some(plugin_id) = instance.plugin_id() else {
-        return Err(anyhow::anyhow!("plugin bootstrap missing plugin id"));
-    };
-    // 插件标识已包含来源与插件名，拆出来填实例快照，避免再判一次 Option。
-    let source = plugin_id.source()?;
-    let plugin_name = plugin_id.plugin_name()?;
-    let mode = instance.plugin_mode.unwrap_or_default();
-    let bootstrap = PluginBootstrap {
-        role: "plugin".to_string(),
-        transport,
-        token: token.as_str().to_string(),
-        ws_url,
-        instance: PluginBootstrapInstance {
-            workspace_id,
-            plugin_id,
-            source,
-            plugin_name,
-            mode,
-        },
-        meta: meta.clone(),
-    };
-    Ok(serde_json::to_string(&bootstrap)?)
-}
-
-// 宿主页引导数据：注入当前窗口令牌与 WS 地址。
-fn build_host_bootstrap(state: &ServerState, token: &str) -> anyhow::Result<String> {
-    let ws_url = format!("ws://{HOST_DOMAIN}:{}/__cogxapi/ws", state.port);
-    let bootstrap = HostBootstrap {
-        role: "host".to_string(),
-        token: token.to_string(),
-        ws_url,
-    };
-    Ok(serde_json::to_string(&bootstrap)?)
 }
 
 // ============================================================================

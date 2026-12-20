@@ -1,10 +1,11 @@
-//! 本地服务后台任务：定时回调分发与插件心跳调度。
+//! 本地服务后台任务：定时回调分发与插件页面状态同步超时监测。
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use cogx_core::contract::EventName;
 use cogx_core::contract::PluginFaultKind;
+
 use cogx_core::contract::PushFrame;
 use cogx_core::time::now_unix_ms;
 use serde_json::json;
@@ -47,13 +48,9 @@ pub(super) fn spawn_timer_dispatcher(
     })
 }
 
-/// 中心插件心跳调度：只对可见顶层插件连接发内部 ping，超时只报故障不关闭插件。
-pub(super) fn spawn_heartbeat(
-    state: Arc<ServerState>,
-    interval_ms: u64,
-    timeout_ms: u64,
-) -> JoinHandle<()> {
-    let tick_ms = (interval_ms.min(timeout_ms) / 2).max(10);
+/// 插件页面状态同步监测：只检查可见顶层连接是否长时间未同步状态，超时只报故障不关闭插件。
+pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64) -> JoinHandle<()> {
+    let tick_ms = (timeout_ms / 2).max(10);
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_millis(tick_ms));
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -61,31 +58,8 @@ pub(super) fn spawn_heartbeat(
         loop {
             ticker.tick().await;
             let now = now_unix_ms();
-            let pings = {
-                let mut tracker = match state.liveness.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
-                tracker.due_pings(now, interval_ms as i64)
-            };
-            for (connection, seq) in pings {
-                let event = match EventName::parse("_cogx_ping") {
-                    Ok(value) => value,
-                    Err(_) => continue,
-                };
-                let frame = PushFrame {
-                    event,
-                    sender: None,
-                    data: json!({ "seq": seq }),
-                    binary: false,
-                };
-                let Ok(bytes) = frame.encode_frame(&[]) else {
-                    continue;
-                };
-                state.send_frame(connection, bytes);
-            }
             let faults = {
-                let mut tracker = match state.liveness.lock() {
+                let mut tracker = match state.page_states.lock() {
                     Ok(guard) => guard,
                     Err(poisoned) => poisoned.into_inner(),
                 };
@@ -106,11 +80,11 @@ pub(super) fn spawn_heartbeat(
                 };
                 if let Some((workspace_id, plugin_id, domain)) = target {
                     state.report_fault(
-                        PluginFaultKind::HeartbeatTimeout,
+                        PluginFaultKind::PageStateTimeout,
                         workspace_id,
                         plugin_id,
                         domain,
-                        "plugin heartbeat timed out",
+                        "plugin page state sync timed out",
                     );
                 }
             }

@@ -38,6 +38,29 @@ export function startCogxPage(
 
   let pageReady = false;
   let pageReadyReported = false;
+  let stateSyncTimer: ReturnType<typeof setInterval> | null = null;
+
+  // 停止周期状态同步定时器；页面隐藏或销毁时调用。
+  function stopStateSync(): void {
+    if (stateSyncTimer !== null) {
+      clearInterval(stateSyncTimer);
+      stateSyncTimer = null;
+    }
+  }
+
+  // 按宿主下发的间隔周期同步页面状态；只有顶层可见页面参与超时判定。
+  function startStateSync(intervalMs: number): void {
+    stopStateSync();
+    if (!isTop || !Number.isFinite(intervalMs) || intervalMs <= 0) {
+      return;
+    }
+    stateSyncTimer = setInterval(() => {
+      if (visible) {
+        services.internal.reportPageState();
+      }
+    }, intervalMs);
+  }
+
   function flushPageReady(): void {
     if (!pageReady || pageReadyReported) {
       return;
@@ -48,11 +71,22 @@ export function startCogxPage(
     });
   }
 
-  // 连接建立后：先完成内部 ready 握手，再重放本地订阅与定时器。
+  // 连接建立后：先完成内部 ready 握手并按响应启动状态同步，再重放本地订阅与定时器。
   transport.addOnOpen(() => {
-    transport.request("internal.ready", services.internal.readyParams()).catch((error: unknown) => {
-      console.error("[cogx] ready handshake failed", error);
-    });
+    transport
+      .request<{ state_sync_interval_ms?: unknown }>(
+        "internal.ready",
+        services.internal.readyParams(),
+      )
+      .then((result) => {
+        const interval = result["state_sync_interval_ms"];
+        if (typeof interval === "number") {
+          startStateSync(interval);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("[cogx] ready handshake failed", error);
+      });
     services.internal.reportPageState();
   });
   transport.addOnOpen(() => {
@@ -68,6 +102,7 @@ export function startCogxPage(
       services.internal.reportPageState();
     },
     onPageHide: () => {
+      stopStateSync();
       services.internal.reportPageState();
       transport.dispose();
     },

@@ -2,6 +2,7 @@
 
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
+use crate::text::find_ascii_case_insensitive;
 
 /// 由工作区短 ID 与插件标识派生稳定的 Weblet 站点数据 profile 标识（16 字节）。
 ///
@@ -57,6 +58,20 @@ pub fn host_matches_stay_in_window(host: &str, patterns: &[String]) -> bool {
         }
     }
     false
+}
+
+/// 组装 Weblet 初始化脚本：顶层帧守卫 + 临时引导数据 + IPC 注入脚本，执行后立即清理引导全局。
+pub fn build_initialization_script(bootstrap_json: &str, ipc_script: &str) -> String {
+    let literal = match serde_json::to_string(bootstrap_json) {
+        Ok(value) => value,
+        Err(_) => "\"\"".to_string(),
+    };
+    let literal = literal
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    format!(
+        "(function () {{\n  try {{ if (window.top !== window) {{ return; }} }} catch (_) {{ return; }}\n  Object.defineProperty(window, \"__COGX_IPC_BOOTSTRAP__\", {{\n    value: {literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  try {{\n{ipc_script}\n  }} finally {{\n    try {{ delete window.__COGX_IPC_BOOTSTRAP__; }} catch (_) {{}}\n  }}\n}})();"
+    )
 }
 
 /// 提取 `index.html` 中 `<body>` 的内部 HTML 作为 Weblet 注入内容。
@@ -118,41 +133,32 @@ fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
     None
 }
 
-// 大小写不敏感查找 ASCII 子串，从 from 开始返回原始字节偏移。
-pub(crate) fn find_ascii_case_insensitive(
-    bytes: &[u8],
-    needle: &[u8],
-    from: usize,
-) -> Option<usize> {
-    if needle.is_empty() || bytes.len() < needle.len() || from > bytes.len() - needle.len() {
-        return None;
-    }
-    for start in from..=bytes.len() - needle.len() {
-        let mut matched = true;
-        for (offset, expected) in needle.iter().enumerate() {
-            if !bytes[start + offset].eq_ignore_ascii_case(expected) {
-                matched = false;
-                break;
-            }
-        }
-        if matched {
-            return Some(start);
-        }
-    }
-    None
-}
-
 // ============================================================================
 // 单元测试
 // ============================================================================
 
 #[cfg(test)]
 mod tests {
+    use super::build_initialization_script;
     use super::extract_body_html;
     use super::host_matches_stay_in_window;
     use super::profile_identifier;
     use crate::contract::PluginId;
     use crate::contract::WorkspaceId;
+
+    // 覆盖：初始化脚本带顶层帧守卫、引导数据字面量与清理逻辑，并内联 IPC 脚本。
+    #[test]
+    fn composes_initialization_script() {
+        let script = build_initialization_script(
+            r#"{"role":"plugin","token":"abc"}"#,
+            "window.__ipcLoaded = true;",
+        );
+        assert!(script.contains("window.top !== window"));
+        assert!(script.contains("__COGX_IPC_BOOTSTRAP__"));
+        assert!(script.contains("window.__ipcLoaded = true;"));
+        assert!(script.contains("delete window.__COGX_IPC_BOOTSTRAP__"));
+        assert!(script.contains(r#"\"role\":\"plugin\""#));
+    }
 
     // 覆盖：同一工作区与插件派生相同 profile 标识，换工作区或插件都会变化。
     #[test]

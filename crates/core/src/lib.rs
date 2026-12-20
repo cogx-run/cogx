@@ -2,12 +2,14 @@ pub mod address;
 pub mod bus;
 pub mod cache;
 pub mod contract;
+pub mod csp;
 pub mod data;
 pub mod dock;
 pub mod error;
 pub mod file;
 pub mod host_route;
 pub mod host_scope;
+pub mod html_inject;
 pub mod identity;
 pub mod import;
 pub mod injection;
@@ -22,6 +24,7 @@ pub mod residual;
 pub mod settings;
 pub mod source;
 pub mod storage;
+pub mod text;
 pub mod time;
 pub mod timer;
 pub mod trash;
@@ -50,8 +53,8 @@ pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
 pub use error::CogxError;
 pub use file::{
-    AtomicFileWriter, is_file_within_root, resolve_api_path, resolve_within_root,
-    validate_relative_path,
+    AtomicFileWriter, decode_static_path, is_file_within_root, resolve_api_path,
+    resolve_within_root, validate_relative_path,
 };
 pub use host_route::{HostRoute, parse_host};
 pub use host_scope::HostScope;
@@ -68,12 +71,12 @@ pub use import::{
 };
 pub use injection::{
     ASSET_PLACEHOLDER_PREFIX, INJECT_ENTRY_FILE, INJECT_EVENT, InjectFile, InjectPackage,
-    InjectRole, ScriptMode, load_inject_package,
+    InjectRole, ScriptMode, load_inject_package, scan_inject_items,
 };
-pub use liveness::HeartbeatTracker;
+pub use liveness::PageStateTracker;
 pub use logs::{
-    LogCleanupFilter, LogFilter, LogKind, cleanup_logs, export_entries, latest_startup_phases,
-    read_entries,
+    JsonlLogger, LogCleanupFilter, LogFilter, LogKind, cleanup_logs, export_entries, flush_root,
+    latest_startup_phases, read_entries,
 };
 pub use open_url::{OpenUrlTarget, SettingsPanel, parse_open_url_target};
 pub use permission::{

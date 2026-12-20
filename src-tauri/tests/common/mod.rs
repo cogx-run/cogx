@@ -44,8 +44,8 @@ pub struct TempEnv {
     pub ipc_inject: PathBuf,
     pub logs: PathBuf,
     pub registry: PathBuf,
-    pub heartbeat_interval_ms: u64,
-    pub heartbeat_timeout_ms: u64,
+    pub state_sync_interval_ms: u64,
+    pub state_sync_timeout_ms: u64,
 }
 
 impl TempEnv {
@@ -116,14 +116,14 @@ impl TempEnv {
             ipc_inject,
             logs,
             registry,
-            heartbeat_interval_ms: 0,
-            heartbeat_timeout_ms: 0,
+            state_sync_interval_ms: 0,
+            state_sync_timeout_ms: 0,
         })
     }
 
-    pub fn with_heartbeat(mut self, interval_ms: u64, timeout_ms: u64) -> Self {
-        self.heartbeat_interval_ms = interval_ms;
-        self.heartbeat_timeout_ms = timeout_ms;
+    pub fn with_state_sync(mut self, interval_ms: u64, timeout_ms: u64) -> Self {
+        self.state_sync_interval_ms = interval_ms;
+        self.state_sync_timeout_ms = timeout_ms;
         self
     }
 
@@ -242,8 +242,8 @@ impl TempEnv {
             settings_path: self.root.join("global").join("settings.json"),
             sources_root: self.root.join("global").join("sources"),
             ready_timeout_secs: timeout_secs,
-            heartbeat_interval_ms: self.heartbeat_interval_ms,
-            heartbeat_timeout_ms: self.heartbeat_timeout_ms,
+            state_sync_interval_ms: self.state_sync_interval_ms,
+            state_sync_timeout_ms: self.state_sync_timeout_ms,
             window_requests: None,
             app_handle: None,
         }
@@ -622,7 +622,7 @@ pub async fn request_with_payload(
 }
 
 pub fn read_startup_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
-    cogx_tauri::log::flush_root(log_root);
+    cogx_core::logs::flush_root(log_root);
     let directory = log_root.join("startup");
     let entries = fs::read_dir(&directory)?;
     let mut records: Vec<Value> = Vec::new();
@@ -669,7 +669,7 @@ pub fn count_log_records(records: &[Value], plugin_id: &str, phase: &str) -> usi
 }
 
 pub fn read_system_logs(log_root: &std::path::Path) -> anyhow::Result<Vec<Value>> {
-    cogx_tauri::log::flush_root(log_root);
+    cogx_core::logs::flush_root(log_root);
     let mut records: Vec<Value> = Vec::new();
     for entry in fs::read_dir(log_root)? {
         let entry = entry?;

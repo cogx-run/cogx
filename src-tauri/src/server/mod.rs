@@ -1,8 +1,6 @@
 pub mod assets;
 pub mod auth;
-pub mod csp;
 pub(crate) mod dispatch;
-pub mod inject;
 pub mod route;
 mod tasks;
 pub mod upload;
@@ -37,10 +35,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
 
-use crate::log::JsonlLogger;
 use crate::state::ServerState;
 use crate::timer::TimerService;
 use crate::window::WindowRequest;
+use cogx_core::logs::JsonlLogger;
 
 /// 本地插件 ready 握手超时时间（秒）。
 pub const READY_TIMEOUT_SECS: u64 = 5;
@@ -70,10 +68,10 @@ pub struct ServerConfig {
     pub sources_root: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
-    /// 插件心跳间隔毫秒；为 0 时不启动心跳。
-    pub heartbeat_interval_ms: u64,
-    /// 心跳超时毫秒；必须大于 0 才会启用检测。
-    pub heartbeat_timeout_ms: u64,
+    /// 页面状态同步间隔毫秒；随 ready 响应下发给插件页面，为 0 表示不要求周期同步。
+    pub state_sync_interval_ms: u64,
+    /// 页面状态同步超时毫秒；必须大于 0 才会启用超时监测。
+    pub state_sync_timeout_ms: u64,
     /// 宿主窗口操作请求出口；测试或无窗口环境下为空。
     pub window_requests: Option<UnboundedSender<WindowRequest>>,
     /// Tauri 应用句柄；用于调用系统原生目录选择等宿主能力，测试环境为空。
@@ -90,8 +88,8 @@ pub struct ServerHandle {
     pub faults: Option<UnboundedReceiver<PluginFault>>,
     /// HTTP 服务接收循环任务句柄，随句柄释放。
     _accept_task: JoinHandle<()>,
-    /// 心跳调度任务句柄；未启用心跳时为空。
-    _heartbeat_task: Option<JoinHandle<()>>,
+    /// 页面状态同步超时监测任务句柄；未启用时为空。
+    _state_sync_task: Option<JoinHandle<()>>,
     /// 定时回回调分发任务句柄。
     _timer_task: JoinHandle<()>,
     /// 自动重载目录轮询任务句柄。
@@ -154,7 +152,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         tokens: Mutex::new(token_table),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
-        liveness: Mutex::new(cogx_core::liveness::HeartbeatTracker::new()),
+        page_states: Mutex::new(cogx_core::liveness::PageStateTracker::new()),
+        state_sync_interval_ms: config.state_sync_interval_ms,
         fault_sender: Mutex::new(Some(fault_sender)),
         plugin_assets: RwLock::new(HashMap::new()),
         workspace_registry: Mutex::new(registry),
@@ -240,11 +239,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     }
     // 恢复模式下一个工作区都没打开成功时退回控制中心，避免只剩托盘图标。
     state.set_startup_show_control(show_control_window || !opened_any);
-    let heartbeat_task = if config.heartbeat_interval_ms > 0 && config.heartbeat_timeout_ms > 0 {
-        Some(tasks::spawn_heartbeat(
+    let state_sync_task = if config.state_sync_timeout_ms > 0 {
+        Some(tasks::spawn_state_sync_monitor(
             Arc::clone(&state),
-            config.heartbeat_interval_ms,
-            config.heartbeat_timeout_ms,
+            config.state_sync_timeout_ms,
         ))
     } else {
         None
@@ -284,7 +282,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         state,
         faults: Some(fault_receiver),
         _accept_task: accept_task,
-        _heartbeat_task: heartbeat_task,
+        _state_sync_task: state_sync_task,
         _timer_task: timer_task,
         _reload_task: reload_task,
     })
@@ -320,8 +318,8 @@ mod tests {
             settings_path: root.join("settings.json"),
             sources_root: root.join("sources"),
             ready_timeout_secs: 5,
-            heartbeat_interval_ms: 0,
-            heartbeat_timeout_ms: 0,
+            state_sync_interval_ms: 0,
+            state_sync_timeout_ms: 0,
             window_requests: None,
             app_handle: None,
         };
@@ -369,8 +367,8 @@ mod tests {
             settings_path: root.join("settings.json"),
             sources_root: root.join("sources"),
             ready_timeout_secs: 5,
-            heartbeat_interval_ms: 0,
-            heartbeat_timeout_ms: 0,
+            state_sync_interval_ms: 0,
+            state_sync_timeout_ms: 0,
             window_requests: None,
             app_handle: None,
         };

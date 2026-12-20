@@ -1,7 +1,6 @@
 // 本模块单元测试：覆盖 ServerState 的连接编号、实例登记/结束、宿主窗口令牌与连接清理。
 
 use super::ConnectionHandle;
-use super::HeartbeatTracker;
 use super::JsonlLogger;
 use super::PluginAsset;
 use super::ServerState;
@@ -21,6 +20,7 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::WorkspaceRecord;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
+use cogx_core::liveness::PageStateTracker;
 use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::fs;
@@ -44,7 +44,8 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         tokens: Mutex::new(token_table),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
-        liveness: Mutex::new(HeartbeatTracker::new()),
+        page_states: Mutex::new(PageStateTracker::new()),
+        state_sync_interval_ms: 0,
         fault_sender: Mutex::new(None),
         plugin_assets: RwLock::new(HashMap::new()),
         workspace_registry: Mutex::new(WorkspaceRegistry::load(registry_path)),

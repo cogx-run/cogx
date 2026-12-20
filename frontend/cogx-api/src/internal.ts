@@ -1,4 +1,4 @@
-// 插件侧内部监听器：响应宿主心跳、上报页面状态、处理保留控制事件。
+// 插件侧内部监听器：上报页面状态、处理保留控制事件。
 // 不依赖 DOM 全局对象，便于单测；页面事件的挂载放在 lifecycle.ts。
 
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -6,8 +6,7 @@ import type { PushFrame } from "@shared/types/PushFrame";
 import type { PluginTransport } from "@src/transport/types";
 
 export const INTERNAL_EVENT_PREFIX = "_cogx_";
-// 心跳、自动重载与注入内部事件名；由注入脚本消费，不投递给插件订阅。
-export const INTERNAL_PING_EVENT = "_cogx_ping";
+// 自动重载与注入内部事件名；由注入脚本消费，不投递给插件订阅。
 export const INTERNAL_RELOAD_EVENT = "_cogx_reload";
 export const INTERNAL_INJECT_EVENT = "_cogx_inject";
 
@@ -30,19 +29,7 @@ export interface InternalRuntime {
   reportPageState(): void;
 }
 
-// 提取心跳序号；非法载荷返回 null，由调用方忽略。
-export function parsePingSeq(data: unknown): number | null {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    return null;
-  }
-  const seq = (data as Record<string, unknown>)["seq"];
-  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) {
-    return null;
-  }
-  return seq;
-}
-
-// 创建内部运行时：负责 ready 握手参数、页面状态上报与心跳回复。
+// 创建内部运行时：负责 ready 握手参数与页面状态同步。
 export function createInternalRuntime(options: InternalRuntimeOptions): InternalRuntime {
   const { transport, isTop, getVisible, getFocused, getReadyState } = options;
   const reloadPage =
@@ -60,7 +47,7 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
     };
   }
 
-  // 可见状态或生命周期变化时事件驱动上报，不等下一次心跳。
+  // 页面状态同步：生命周期变化时立即上报，可见期间按宿主下发的间隔周期上报。
   function reportPageState(): void {
     if (!isTop) {
       return;
@@ -87,23 +74,6 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
       return true;
     }
     if (!isTop) {
-      return true;
-    }
-    if (frame.event === INTERNAL_PING_EVENT) {
-      const seq = parsePingSeq(frame.data);
-      if (seq !== null) {
-        transport
-          .request("internal.pong", {
-            seq,
-            top: isTop,
-            visible: getVisible(),
-            focused: getFocused(),
-            ready_state: getReadyState(),
-          })
-          .catch(() => {
-            // 心跳失败由宿主侧判定，脚本侧不重复处理。
-          });
-      }
       return true;
     }
     if (frame.event === INTERNAL_RELOAD_EVENT) {

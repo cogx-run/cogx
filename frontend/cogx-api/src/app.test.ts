@@ -169,11 +169,9 @@ describe("createCogxWindow", () => {
     expect(timerFires).toEqual([{ now: 1000, elapsed: 100, missed: 0 }]);
     expect(pluginEvents).toHaveLength(0);
 
-    fake.emitPush(pushFrame("_cogx_ping", { seq: 5 }));
+    fake.emitPush(pushFrame("_cogx_unknown", { seq: 5 }));
     expect(pluginEvents).toHaveLength(0);
-    const pong = fake.requests.find((item) => item.method === "internal.pong");
-    expect(pong).toBeDefined();
-    expect(pong?.params).toMatchObject({ seq: 5 });
+    expect(fake.requests.find((item) => item.method === "internal.pong")).toBeUndefined();
 
     fake.emitPush(pushFrame("sample", { n: 1 }, "local.beta"));
     expect(pluginEvents).toEqual([{ event: "sample", data: { n: 1 } }]);
@@ -182,7 +180,7 @@ describe("createCogxWindow", () => {
     let rejected: unknown = null;
     try {
       await services.cogx.on({
-        event: "_cogx_ping",
+        event: "_cogx_inject",
         handler: () => {},
       });
     } catch (error) {
