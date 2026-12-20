@@ -66,6 +66,7 @@ function pushFrame(data: JsonValue): PushFrame {
 
 // 覆盖：every/after/at 发送正确方法名与参数，id 从 1 递增，clear 请求 timer.clear。
 describe("createTimerApi 注册与取消", () => {
+  // 覆盖：every/after/at 与 timer.clear 的 wire 参数格式。
   test("三种定时器与 clear 的参数格式", async () => {
     const { transport, calls } = createFakeTransport();
     const api = createTimerApi(transport);
@@ -130,6 +131,7 @@ describe("createTimerApi 注册与取消", () => {
 
 // 覆盖：重连后只重放仍存活的定时器。
 describe("replayTimers", () => {
+  // 覆盖：取消后的定时器从重放列表移除。
   test("已取消的定时器不再重放", async () => {
     const { transport, calls } = createFakeTransport();
     const api = createTimerApi(transport);
@@ -144,6 +146,7 @@ describe("replayTimers", () => {
 
 // 覆盖：推送回调按 id 匹配，every 保留登记，after/at 触发后移除；非法载荷被静默消费。
 describe("dispatchPush", () => {
+  // 覆盖：到期的周期/单次定时器分发参数与移除语义。
   test("分发回调参数并区分周期与单次", async () => {
     const { transport } = createFakeTransport();
     const api = createTimerApi(transport);

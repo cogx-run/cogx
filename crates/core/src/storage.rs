@@ -65,10 +65,12 @@ pub struct StorageService {
 }
 
 impl StorageService {
+    /// 以默认配额与目录列表上限创建插件存储服务。
     pub fn new(root: PathBuf) -> Self {
         Self::with_limits(root, DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_LIST_ENTRIES)
     }
 
+    /// 以指定配额与目录列表上限创建插件存储服务。
     pub fn with_limits(root: PathBuf, quota_bytes: u64, max_list_entries: usize) -> Self {
         Self {
             root,
@@ -512,6 +514,10 @@ impl StorageService {
         })
     }
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 #[cfg(test)]
 mod tests;

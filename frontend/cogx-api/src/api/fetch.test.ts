@@ -60,6 +60,7 @@ function createFakeTransport(responder: () => { result: JsonValue; payload: Arra
 
 // 覆盖：相对路径解析、本地/出网区分与非法协议拒绝。
 describe("resolveFetchTarget", () => {
+  // 覆盖：相对路径解析为本地插件域读取，跨域解析为出网请求。
   test("相对路径落在当前插件域为本地读取，跨域为出网", () => {
     expect(resolveFetchTarget("./data.json", PAGE_URL)).toEqual({
       scope: "local",
@@ -91,6 +92,7 @@ describe("resolveFetchTarget", () => {
 
 // 覆盖：timeout 缺省 30000，0 保留，负数/NaN 拒绝。
 describe("parseFetchTimeout", () => {
+  // 覆盖：超时参数的缺省值、零值与非法值回退规则。
   test("缺省、零与非法值", () => {
     expect(parseFetchTimeout(undefined)).toBe(30000);
     expect(parseFetchTimeout(0)).toBe(0);
@@ -102,6 +104,7 @@ describe("parseFetchTimeout", () => {
 
 // 覆盖：出网 fetch 通过 WS 代发，参数 snake_case，响应构造 Response 风格对象。
 describe("createFetch 出网请求", () => {
+  // 覆盖：文本请求体与文本响应体的封包解包。
   test("文本请求与响应转换", async () => {
     const bodyText = JSON.stringify({ ok: true });
     const { transport, calls } = createFakeTransport(() => ({
@@ -228,6 +231,7 @@ describe("createFetch 出网请求", () => {
 
 // 覆盖：本地读取带原始标记头、返回原始内容；404 返回空 headers 且不抛异常。
 describe("createFetch 本地读取", () => {
+  // 覆盖：本地资源请求命中同源路径并附加原始响应头。
   test("相对路径请求同源资源并附加 X-Cogx-Raw", async () => {
     const originalFetch = globalThis.fetch;
     const recorded: Array<{ url: string; headers: Record<string, string>; method: string }> = [];

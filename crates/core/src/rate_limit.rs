@@ -87,6 +87,7 @@ pub struct RateLimiter {
 }
 
 impl RateLimiter {
+    /// 创建空的限流器状态。
     pub fn new() -> Self {
         Self::default()
     }

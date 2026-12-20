@@ -46,6 +46,7 @@ function fakeTransfer(entries: FileSystemEntry[], files: File[] = []): DataTrans
 
 // 覆盖：环境不提供目录项时回退 data.files，并识别支持的上传类型。
 describe("collectDroppedEntries 回退文件列表", () => {
+  // 覆盖：按拖入项类型与后缀识别 zip、html 与不支持项。
   test("识别 zip、html 与不支持类型", async () => {
     const zip = new File(["zip"], "bundle.zip");
     const unsupported = new File(["txt"], "notes.txt");
@@ -66,6 +67,7 @@ describe("collectDroppedEntries 回退文件列表", () => {
 
 // 覆盖：拖入文件夹递归收集相对路径并跳过隐藏条目。
 describe("collectDroppedEntries 文件夹遍历", () => {
+  // 覆盖：递归读取目录并过滤隐藏文件与目录。
   test("递归目录并过滤隐藏文件", async () => {
     const indexFile = new File(["<html></html>"], "index.html");
     const appFile = new File(["js"], "app.js");

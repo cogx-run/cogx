@@ -11,6 +11,7 @@ import {
 
 // 覆盖：按扩展名大小写不敏感识别 zip 与 html，其余返回 null。
 describe("detectSingleUploadKind", () => {
+  // 覆盖：扩展名大小写不敏感识别与非法类型返回 null。
   test("识别 zip、html 与 htm 扩展名", () => {
     expect(detectSingleUploadKind("bundle.zip")).toBe("zip");
     expect(detectSingleUploadKind("BUNDLE.ZIP")).toBe("zip");
@@ -28,6 +29,7 @@ describe("detectSingleUploadKind", () => {
 
 // 覆盖：上传相对路径统一斜杠、过滤隐藏与 __MACOSX、拒绝越界。
 describe("filterRelativeUploadPath", () => {
+  // 覆盖：普通路径与空段的规范化结果。
   test("规整普通路径与空段", () => {
     expect(filterRelativeUploadPath("plugin/assets/app.js")).toBe("plugin/assets/app.js");
     expect(filterRelativeUploadPath("./plugin//index.html")).toBe("plugin/index.html");
@@ -52,6 +54,7 @@ describe("filterRelativeUploadPath", () => {
 
 // 覆盖：文件夹条目去掉顶层文件夹名并过滤隐藏文件。
 describe("normalizeFolderEntries", () => {
+  // 覆盖：从上传文件列表提取顶层文件夹名与相对路径。
   test("提取文件夹名并生成相对文件列表", () => {
     const fileA = new File(["a"], "index.html");
     const fileB = new File(["b"], "app.js");
@@ -80,6 +83,7 @@ describe("normalizeFolderEntries", () => {
 
 // 覆盖：导入失败文案区分缺少 index.html、保留项与通用错误。
 describe("describeImportFailure", () => {
+  // 覆盖：缺少 index.html 或含保留项时返回明确的中文错误。
   test("缺少入口与保留项给出明确中文提示", () => {
     expect(describeImportFailure("INVALID_ARGUMENT", "no index.html detected")).toBe(
       "插件导入失败，没有检测到 index.html",

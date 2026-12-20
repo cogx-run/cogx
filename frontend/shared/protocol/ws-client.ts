@@ -18,22 +18,31 @@ export type WsErrorFactory = (code: string, message: string, actionUrl?: string 
 
 /// WS 客户端配置：令牌、服务地址、默认请求超时与错误工厂。
 export interface WsClientOptions {
+  /// 请求帧携带的页面令牌。
   token: string;
+  /// 本地 WS 服务地址。
   ws_url: string;
+  /// 默认请求超时毫秒；缺省为 30 秒，0 表示不超时。
   request_timeout_ms?: number;
+  /// 按宿主/插件错误结构创建错误对象。
   createError: WsErrorFactory;
 }
 
 /// 请求结果：JSON 头里的 result 与可选二进制载荷。
 export interface WsRequestOutcome {
+  /// 响应头中的 result 字段。
   result: JsonValue;
+  /// 响应附带的原始二进制载荷；无载荷时为 null。
   payload: ArrayBuffer | null;
 }
 
 /// 统一 WS 客户端接口；插件与宿主传输各自做薄适配。
 export interface WsClient {
+  /// 发起连接，断线后按退避重连。
   start(): void;
+  /// 停止重连、关闭连接并拒绝等待中的请求。
   dispose(): void;
+  /// 发送请求并等待同 id 响应；可选二进制载荷与覆盖超时。
   request(
     method: string,
     params: JsonValue,
@@ -151,6 +160,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
     entry.reject(responseError(frame.error, createError));
   }
 
+  // 建立连接并绑定事件：open 时重置重连退避并唤醒等待者，close 时清空在途请求并安排重连。
   function connect(): void {
     if (!started) {
       return;
@@ -198,6 +208,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
     });
   }
 
+  // 等待连接可用；超时后从等待队列移除并返回 DISCONNECTED 错误。
   function waitForOpen(): Promise<void> {
     if (isOpen()) {
       return Promise.resolve();
@@ -218,6 +229,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
     });
   }
 
+  // 请求实现：分配递增 id、等待连接打开、编码帧并登记 pending，响应或超时后清理登记。
   async function request(
     method: string,
     params: JsonValue,
@@ -285,6 +297,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
     connect();
   }
 
+  // 销毁客户端：清理重连定时器、关闭当前 socket、拒绝等待者与所有在途请求。
   function dispose(): void {
     started = false;
     if (reconnectTimer !== null) {

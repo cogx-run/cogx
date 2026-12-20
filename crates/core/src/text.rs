@@ -20,6 +20,10 @@ pub fn find_ascii_case_insensitive(bytes: &[u8], needle: &[u8], from: usize) -> 
     None
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests {
     use super::find_ascii_case_insensitive;

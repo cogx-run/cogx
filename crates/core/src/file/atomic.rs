@@ -88,6 +88,7 @@ pub struct AtomicFileWriter {
 }
 
 impl AtomicFileWriter {
+    /// 创建空的原子写入器。
     pub fn new() -> Self {
         Self {
             locks: Mutex::new(HashMap::new()),
@@ -141,6 +142,10 @@ impl AtomicFileWriter {
         }
     }
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 #[cfg(test)]
 mod tests;

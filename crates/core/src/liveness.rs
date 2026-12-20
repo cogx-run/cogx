@@ -42,6 +42,7 @@ pub struct PageStateTracker {
 }
 
 impl PageStateTracker {
+    /// 创建空的页面状态跟踪器。
     pub fn new() -> Self {
         Self::default()
     }

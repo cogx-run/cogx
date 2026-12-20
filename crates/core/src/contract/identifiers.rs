@@ -109,6 +109,7 @@ impl WorkspaceId {
         Self::parse(&value)
     }
 
+    /// 返回工作区短 ID 的原始字符串。
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -176,6 +177,7 @@ impl SourceId {
         Self(Self::BUILT_IN.to_string())
     }
 
+    /// 工作区私有插件来源。
     pub fn local() -> Self {
         Self(Self::LOCAL.to_string())
     }
@@ -195,6 +197,7 @@ impl SourceId {
         self.0.starts_with(Self::MOUNT_PREFIX)
     }
 
+    /// 返回来源标识的原始字符串。
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -259,6 +262,7 @@ impl PluginName {
         Ok(Self(value.to_string()))
     }
 
+    /// 返回插件目录名的原始字符串。
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -318,10 +322,12 @@ impl PluginId {
         Ok(normalized)
     }
 
+    /// 由来源标识与插件名拼出规范化插件标识。
     pub fn from_parts(source: &SourceId, plugin_name: &PluginName) -> Self {
         Self(format!("{}.{}", source.as_str(), plugin_name.as_str()))
     }
 
+    /// 拆出插件标识中的来源部分并重新校验。
     pub fn source(&self) -> anyhow::Result<SourceId> {
         let Some((source_text, _)) = self.0.split_once('.') else {
             return Err(invalid("plugin id is missing a dot"));
@@ -329,6 +335,7 @@ impl PluginId {
         SourceId::parse(source_text)
     }
 
+    /// 拆出插件标识中的插件名部分并重新校验。
     pub fn plugin_name(&self) -> anyhow::Result<PluginName> {
         let Some((_, plugin_name_text)) = self.0.split_once('.') else {
             return Err(invalid("plugin id is missing a dot"));
@@ -336,6 +343,7 @@ impl PluginId {
         PluginName::parse(plugin_name_text)
     }
 
+    /// 返回插件标识的原始字符串。
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -435,10 +443,12 @@ impl EventName {
         Ok(event_name)
     }
 
+    /// 判断事件名是否属于宿主内部保留前缀 `_cogx_`。
     pub fn is_internal(&self) -> bool {
         self.0.starts_with(Self::INTERNAL_PREFIX)
     }
 
+    /// 判断事件名是否命中保留名单。
     pub fn is_reserved(&self) -> bool {
         for reserved in Self::RESERVED {
             if self.0 == reserved {
@@ -448,6 +458,7 @@ impl EventName {
         false
     }
 
+    /// 返回事件名的原始字符串。
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -480,6 +491,10 @@ impl From<EventName> for String {
         value.0
     }
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 #[cfg(test)]
 mod tests;

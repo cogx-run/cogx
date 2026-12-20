@@ -218,6 +218,7 @@ pub fn load_inject_package(
     }
 
     let mut style_files: Vec<(usize, InjectFile)> = Vec::new();
+    // 逐个样式源读取并改写 CSS url() 占位，收集引用资源并保留原始出现顺序。
     for draft in &parsed.styles {
         let base_dir = draft
             .path
@@ -255,6 +256,7 @@ pub fn load_inject_package(
     style_files.sort_by_key(|(seq, _)| *seq);
 
     let mut script_files: Vec<(usize, InjectFile)> = Vec::new();
+    // 逐个脚本源读取字节并按出现顺序排序，执行模式统一由包声明决定。
     for draft in &parsed.scripts {
         let (path, bytes) = match &draft.path {
             Some(path) => (path.clone(), read_package_file(package_dir, path)?),
@@ -278,6 +280,7 @@ pub fn load_inject_package(
     script_files.sort_by_key(|(seq, _)| *seq);
 
     let mut files: Vec<InjectFile> = Vec::new();
+    // 读取所有被模板或样式引用的本地资源；缺失或越界在这里直接报错。
     for path in asset_paths {
         let bytes = read_package_file(package_dir, &path)?;
         files.push(InjectFile {
@@ -289,6 +292,7 @@ pub fn load_inject_package(
             bytes,
         });
     }
+    // 统一排序：模板先挂载，样式次之，脚本最后；页面侧按 order 串行应用。
     let mut order: u32 = 1;
     if !template.is_empty() {
         files.push(InjectFile {

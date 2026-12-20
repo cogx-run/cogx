@@ -18,6 +18,7 @@ function fakeTarget(matched: boolean): unknown {
 
 // 覆盖：仅左键命中带拖拽区属性的元素才算拖拽触发。
 describe("isDragRegionTarget", () => {
+  // 覆盖：属性匹配且左键按下时返回 true，其余情况返回 false。
   test("左键命中属性才返回 true", () => {
     expect(isDragRegionTarget(0, fakeTarget(true))).toBe(true);
     expect(isDragRegionTarget(0, fakeTarget(false))).toBe(false);
@@ -29,6 +30,7 @@ describe("isDragRegionTarget", () => {
 
 // 覆盖：mousedown 命中拖拽区时阻止默认行为并发送 internal.start_dragging。
 describe("installDragRegion", () => {
+  // 覆盖：仅左键命中拖拽区时阻止默认行为并发送拖动请求。
   test("左键命中发送请求并 preventDefault，右键与非拖拽区不发送", () => {
     const listeners: Array<(event: MouseEvent) => void> = [];
     const originalDocument = globalThis.document;

@@ -7,15 +7,21 @@ import { decodeBinaryFrame } from "./frame";
 
 /// 入站推送帧：binary 为真时 payload 为原始二进制载荷，否则为 null。
 export interface IncomingPush {
+  /// 固定为 push。
   kind: "push";
+  /// 推送帧头。
   frame: PushFrame;
+  /// binary 为真时为原始载荷，否则为 null。
   payload: ArrayBuffer | null;
 }
 
 /// 入站响应帧：payload 为响应附带的原始载荷。
 export interface IncomingResponse {
+  /// 固定为 response。
   kind: "response";
+  /// 响应帧头。
   frame: ResponseFrame;
+  /// 响应附带的原始二进制载荷。
   payload: ArrayBuffer;
 }
 

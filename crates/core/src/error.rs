@@ -13,6 +13,7 @@ pub struct CogxError {
 }
 
 impl CogxError {
+    /// 按错误码与说明构造标准错误。
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -40,6 +41,7 @@ impl CogxError {
         Self::new(ErrorCode::TooLarge, message)
     }
 
+    /// 读取标准错误码，供跨层映射协议响应与日志字段。
     pub fn code(&self) -> ErrorCode {
         self.code
     }

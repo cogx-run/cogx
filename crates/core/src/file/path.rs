@@ -280,5 +280,9 @@ pub fn resolve_api_path(root: &Path, relative: &str) -> anyhow::Result<PathBuf> 
     resolve_within_root(root, &validated)
 }
 
+// ============================================================================
+// 单元测试
+// ============================================================================
+
 #[cfg(test)]
 mod tests;

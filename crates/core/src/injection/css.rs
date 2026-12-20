@@ -9,6 +9,7 @@ use super::classify_reference;
 use super::resolve_reference;
 
 // 改写 CSS 文本里的本地 `url(...)` 为资源占位，并返回引用的资源路径。
+// 思路：按字节扫描 `url(` 跳过标识符内的伪匹配，解析可选引号与闭合括号；仅本地引用改写并收集路径。
 pub(super) fn rewrite_css_urls(css: &str, base_dir: &str) -> anyhow::Result<(String, Vec<String>)> {
     let bytes = css.as_bytes();
     let mut output: Vec<u8> = Vec::with_capacity(bytes.len());

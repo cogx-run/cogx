@@ -86,6 +86,7 @@ impl PresetId {
         Self::parse(&value)
     }
 
+    /// 返回预设短 ID 的原始字符串。
     pub fn as_str(&self) -> &str {
         &self.0
     }

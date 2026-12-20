@@ -7,8 +7,11 @@ import type { PluginTransport } from "@src/transport/types";
 
 /// WS 传输配置：令牌、WS 地址与默认请求超时。
 export interface WsTransportOptions {
+  /// 当前插件页面令牌。
   token: string;
+  /// 本地 WS 服务地址。
   ws_url: string;
+  /// 默认请求超时毫秒；缺省使用共享客户端默认值。
   request_timeout_ms?: number;
 }
 

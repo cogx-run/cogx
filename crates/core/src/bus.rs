@@ -55,6 +55,7 @@ pub struct EventBus {
 }
 
 impl EventBus {
+    /// 创建空事件总线。
     pub fn new() -> Self {
         Self {
             subscriptions: HashMap::new(),
@@ -282,6 +283,10 @@ fn is_valid_name_pattern(value: &str) -> bool {
     }
     is_valid_label(value)
 }
+
+// ============================================================================
+// 单元测试
+// ============================================================================
 
 #[cfg(test)]
 mod tests;
