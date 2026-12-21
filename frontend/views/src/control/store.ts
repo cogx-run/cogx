@@ -21,6 +21,7 @@ export const GLOBAL_MENUS: MenuItem[] = [
   { id: "system", labelKey: "menu.system" },
   { id: "language", labelKey: "menu.language" },
   { id: "logs", labelKey: "menu.logs" },
+  { id: "backups", labelKey: "menu.backups" },
   { id: "cache", labelKey: "menu.cache" },
 ];
 

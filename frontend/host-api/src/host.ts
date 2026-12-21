@@ -2,6 +2,7 @@
 
 import type { HostApi, HostPushEvent, HostPushHandler } from "@host-api/host-types";
 import type { HostTransport } from "@host-api/transport";
+import { createBackupHostApi } from "@host-api/host/backup";
 import { createDialogHostApi } from "@host-api/host/dialog";
 import { createImportHostApi } from "@host-api/host/import";
 import { createPermissionHostApi } from "@host-api/host/permission";
@@ -27,6 +28,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     ...createWorkspaceHostApi(transport),
     ...createSystemHostApi(transport),
     ...createPluginHostApi(transport),
+    ...createBackupHostApi(transport),
     ...createPresetHostApi(transport),
     ...createImportHostApi(transport),
     ...createTrashHostApi(transport),

@@ -22,7 +22,7 @@
 ## 窗口作用域
 
 - 控制中心令牌：可调用全部宿主方法（含 `settings.*`、`language.set`），接收全部推送。
-- 工作区窗口令牌（`workspace.html`、`dock.html` 与 `presets.html` 的独立窗口能力令牌）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、运行时 `plugin.list/set_favorite/set_enabled/set_auto_reload/set_navbar/open/close/clone/running_list/set_window_appearance/switch_mode/center_window/set_window_devtools/prepare_staging/import_staging/import_clipboard`、`preset.*`、`dock.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`dialog.native_alert`、`language.get`、`ui.set_labels`、`internal.open_devtools`；只接收本工作区事件（含 `presets-changed`、`dock-changed`、`preset-focus`）与 `import-progress`、`language-changed`。
+- 工作区窗口令牌（`workspace.html`、`dock.html` 与 `presets.html` 的独立窗口能力令牌）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、运行时 `plugin.list/set_favorite/set_enabled/set_auto_reload/set_navbar/open/close/clone/running_list/set_window_appearance/switch_mode/center_window/set_window_devtools/prepare_staging/import_staging/import_clipboard`、`backup.list/restore/cleanup`、`preset.*`、`dock.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`dialog.native_alert`、`language.get`、`ui.set_labels`、`internal.open_devtools`；只接收本工作区事件（含 `presets-changed`、`dock-changed`、`preset-focus`）与 `import-progress`、`language-changed`。
 - 通知/确认浮窗令牌：只能调用自身的 `notify.click` / `notify.dismiss` 或 `confirm.respond`，以及 `language.get`、`ui.set_labels`、`dialog.native_alert`；接收 `language-changed`。
 - 故障弹窗令牌：只能调用自身的 `fault.resolve`（`restart` / `terminate` / `dismiss`）、`language.get`、`ui.set_labels`、`dialog.native_alert` 与 `internal.open_devtools`；接收 `language-changed`。
 - 授权提示窗令牌：只能调用 `permission.open_center({ workspace_id, plugin_id })`（目标必须与自身绑定工作区/插件一致）、`auth.dismiss`、`language.get`、`ui.set_labels`、`dialog.native_alert` 与 `internal.open_devtools`；接收 `language-changed`。
@@ -56,6 +56,9 @@
 - `plugin.set_config({ workspace_id, plugin_id, config })` → `{ config }`；校验归一化后原子写入 `.cogx/config/<plugin_id>.json`，并向运行中实例推送内部配置快照与公开 `config-change` 事件（负载 `{ changes: ["<key>", ...] }`）
 - `plugin.get_readme({ workspace_id, plugin_id })` → `{ readme }`；`readme` 为 `{ format: "markdown" | "html", content }` 或 `null`
 - `plugin.delete({ workspace_id, plugin_id })` → `{ removed }`；仅私有插件且未运行时允许，源码先快照到 `backups/<plugin_id>/<时间戳>_<版本>/` 并更新 `index.json`，数据、配置与授权保留，并清理站点数据 profile
+- `backup.list({ workspace_id?, plugin_id? })` → `{ backups }`；返回 `PluginBackupView`（`workspace_id`、`plugin_id`、`name`、`timestamp_ms`、`version`、`size_bytes`、`plugin_running`），不要求工作区已打开；控制中心可查全部，工作区窗口只能查本工作区
+- `backup.restore({ workspace_id, plugin_id, name })` → `{ restored }`；仅私有插件且未运行时允许；当前有源码时先快照当前版本再替换为目标快照，`plugins.json` 条目缺失时按“已收藏、禁用”补回，工作区未打开时也能直接按磁盘备份回退
+- `backup.cleanup({ workspace_id, plugin_id, keep_count?, older_than_days? })` → `{ deleted_backups, freed_bytes }`；`keep_count` 保留最新 N 份、`older_than_days` 清理 N 天前的快照，两项至少给一项且都须大于 0，清理后重写 `index.json`
 - `plugin.open_source_dir({ workspace_id, plugin_id })` → `{ ok }`；仅私有插件可调用
 - `plugin.clear_site_data({ workspace_id, plugin_id })` → `{ cleared }`；仅 Weblet 可调用，先结束运行实例再清理站点数据 profile（无窗口层的环境返回 false）
 - `plugin.set_favorite({ workspace_id, plugin_id, favorited })` / `plugin.set_enabled({ workspace_id, plugin_id, enabled })` / `plugin.set_auto_reload({ workspace_id, plugin_id, auto_reload })` / `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`；`source=built-in` 的内置插件无需收藏即可启用/禁用和打开，仅 `plugins.json` 持久化收藏与禁用覆盖记录

@@ -37,7 +37,7 @@ pub use frame::{
     FRAME_HEADER_MAX_BYTES, FRAME_MESSAGE_MAX_BYTES, FRAME_PREFIX_LEN, FRAME_VERSION, FrameKind,
     FrameLayout, encode_frame, parse_frame_layout,
 };
-pub use host::{PluginView, WorkspaceView};
+pub use host::{BackupCleanupResult, PluginBackupView, PluginView, WorkspaceView};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};

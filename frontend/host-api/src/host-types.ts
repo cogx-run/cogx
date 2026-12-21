@@ -1,6 +1,7 @@
 // 宿主 API 类型定义：公开方法表、参数与 wire 结果形状，字段保持 snake_case。
 
 import type { AuthRecord } from "@shared/types/AuthRecord";
+import type { BackupCleanupResult } from "@shared/types/BackupCleanupResult";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { DockConfig } from "@shared/types/DockConfig";
 import type { ExitMode } from "@shared/types/ExitMode";
@@ -12,6 +13,7 @@ import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
+import type { PluginBackupView } from "@shared/types/PluginBackupView";
 import type { PluginConfig } from "@shared/types/PluginConfig";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
@@ -89,6 +91,22 @@ export interface SettingsPatch {
 export interface PluginConfigInfo {
   config: PluginConfig;
   schema: JsonValue;
+}
+
+/// 备份清理参数：保留条数与过期天数至少给一项。
+export interface BackupCleanupOptions {
+  keep_count?: number;
+  older_than_days?: number;
+}
+
+/// 备份列表返回解包形状。
+export interface BackupListResult {
+  backups: PluginBackupView[];
+}
+
+/// 备份回退返回解包形状。
+export interface BackupRestoreResult {
+  restored: boolean;
 }
 
 /// 工作区偏好补丁：只包含需要更新的字段。
@@ -172,6 +190,13 @@ export interface HostApi {
   getPluginReadme(workspaceId: string, pluginId: string): Promise<PluginReadme | null>;
   deletePlugin(workspaceId: string, pluginId: string): Promise<boolean>;
   openPluginSourceDir(workspaceId: string, pluginId: string): Promise<void>;
+  listBackups(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]>;
+  restoreBackup(workspaceId: string, pluginId: string, name: string): Promise<boolean>;
+  cleanupBackups(
+    workspaceId: string,
+    pluginId: string,
+    options: BackupCleanupOptions,
+  ): Promise<BackupCleanupResult>;
   clearPluginSiteData(workspaceId: string, pluginId: string): Promise<boolean>;
   openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
   closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;

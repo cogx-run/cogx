@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::state::ServerState;
 
 mod auth;
+mod backup;
 mod cache;
 mod data;
 mod dock;
@@ -125,6 +126,9 @@ pub(crate) async fn dispatch_host(
         "plugin.get_readme" => plugin::handle_plugin_get_readme(state, params),
         "plugin.delete" => plugin::handle_plugin_delete(state, params),
         "plugin.open_source_dir" => plugin::handle_plugin_open_source_dir(state, params),
+        "backup.list" => backup::handle_backup_list(state, params),
+        "backup.restore" => backup::handle_backup_restore(state, params),
+        "backup.cleanup" => backup::handle_backup_cleanup(state, params),
         "plugin.clear_site_data" => data::handle_plugin_clear_site_data(state, params).await,
         "plugin.running_list" => running::handle_plugin_running_list(state, params),
         "plugin.set_window_appearance" => {

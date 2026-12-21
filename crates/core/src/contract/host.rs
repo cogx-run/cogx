@@ -130,6 +130,36 @@ pub struct PluginView {
     pub domain: String,
 }
 
+/// 单个插件源码备份快照视图：用于控制中心安全备份列表。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginBackupView {
+    /// 所属工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 插件标识 `<来源>.<插件名>`。
+    pub plugin_id: PluginId,
+    /// 备份目录名（`<时间戳>_<版本>`）。
+    pub name: String,
+    /// 快照时间（Unix 毫秒）。
+    pub timestamp_ms: i64,
+    /// 快照时的插件版本。
+    pub version: String,
+    /// 快照占用字节数。
+    pub size_bytes: u64,
+    /// 该插件当前是否有运行中的实例；运行中不可回退。
+    pub plugin_running: bool,
+}
+
+/// 备份清理结果：删除的快照数量与释放字节数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BackupCleanupResult {
+    /// 删除的备份快照数量。
+    pub deleted_backups: u64,
+    /// 释放的磁盘字节数。
+    pub freed_bytes: u64,
+}
+
 // ============================================================================
 // 单元测试
 // ============================================================================
