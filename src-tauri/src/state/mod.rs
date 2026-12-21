@@ -1,7 +1,9 @@
-//! 宿主共享状态：内存令牌表、页面连接、订阅、心跳、通知、限流与 fetch 并发闸门。
+//! 宿主共享状态：内存令牌表、连接订阅、工作区运行时、插件资源、限流、弹窗与日志。
 //!
-//! 状态按职责拆分在 `host_events`（宿主连接与广播）、`tokens`（令牌与实例生命周期）、
-//! `notify`（通知、确认与限流）、`fetch_limits`（出网并发闸门）和 `tests`（单元测试）子模块中维护。
+//! 按职责拆分：`tokens`（令牌与实例生命周期）、`connections`（连接/宿主作用域/订阅/页面可见性）、
+//! `workspace_service`（工作区登记与运行时）、`plugin_resources`（插件资源与内存统计）、
+//! `limits`（限流与 fetch 并发闸门）、`dialogs`（通知/确认/故障）、`host_events`（宿主事件广播）；
+//! 单元测试在 `tests` 子模块中维护。
 
 mod batch;
 mod connections;

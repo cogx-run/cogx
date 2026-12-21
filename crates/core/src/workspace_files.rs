@@ -318,7 +318,7 @@ impl WorkspaceFiles {
     }
 }
 
-// 构造权限拒绝错误；dispatch 层按错误码补充 action_url 指向授权面板。
+// 构造权限拒绝错误；分发明细由 dispatch 层统一记录审计日志，不携带跳转地址。
 fn permission_denied(access: WorkspaceAccess) -> anyhow::Error {
     CogxError::new(
         ErrorCode::PermissionDenied,

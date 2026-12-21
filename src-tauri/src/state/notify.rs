@@ -1,4 +1,4 @@
-//! 通知、确认与调用限流：待点击通知记录、挂起确认应答与按实例清理。
+//! 通知、确认与限流入口：实际存储由 `dialogs` / `limits` 服务持有，这里提供 ServerState 方法转发。
 
 use cogx_core::RateDecision;
 use cogx_core::RateRule;
