@@ -1,8 +1,8 @@
 // 授权提示窗：展示宿主发起的插件授权申请，按钮经消息总线定位控制中心插件授权页。
 
-import { createHostClient } from "@src/api/client";
-import { errorMessage } from "@src/api/error";
-import { initializeHostLanguage } from "@src/api/language";
+import { createHostClient } from "@host-api/client";
+import { errorMessage } from "@host-api/error";
+import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 import { installDevtoolsButton } from "@src/ui/devtools";

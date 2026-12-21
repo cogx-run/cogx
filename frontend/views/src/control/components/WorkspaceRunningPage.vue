@@ -5,9 +5,9 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { SoloWindowState } from "@shared/types/SoloWindowState";
-import type { WindowAppearancePatch } from "@src/api/host-types";
+import type { WindowAppearancePatch } from "@host-api/host-types";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { formatBytes } from "@src/ui/format";
 
 const { t } = useI18n();

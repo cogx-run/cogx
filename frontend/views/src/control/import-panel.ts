@@ -1,6 +1,6 @@
 // 控制中心的源码导入面板：页面内原生拖放/选择上传到缓存区，再批量导入到工作区。
 
-import type { HostClient } from "@src/api/client";
+import type { HostClient } from "@host-api/client";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type {
@@ -9,14 +9,14 @@ import type {
   ImportUploadKind,
   RawFolderEntry,
   UploadProgress,
-} from "@src/api/upload";
-import { errorMessage } from "@src/api/error";
+} from "@src/upload";
+import { errorMessage } from "@host-api/error";
 import {
   describeImportFailure,
   normalizeFolderEntries,
   uploadDirectory,
   uploadSingleFile,
-} from "@src/api/upload";
+} from "@src/upload";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 import { collectDroppedEntries } from "@src/ui/drop-entries";

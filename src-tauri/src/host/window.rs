@@ -27,6 +27,47 @@ struct PickDirectoryParams {
     title: Option<String>,
 }
 
+/// `dialog.native_alert` 入参。
+#[derive(Debug, Deserialize)]
+struct NativeAlertParams {
+    #[serde(default)]
+    title: Option<String>,
+    message: String,
+    #[serde(default)]
+    level: Option<String>,
+}
+
+/// 弹出系统原生消息框；供宿主页面与启动/崩溃提示共用。
+pub(super) async fn handle_dialog_native_alert(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: NativeAlertParams = parse_params(params, "dialog.native_alert")?;
+    let Some(app) = state.app_handle.clone() else {
+        return Err(CogxError::new(
+            ErrorCode::NotSupported,
+            "native alert is unavailable without a window layer",
+        )
+        .into());
+    };
+    let title = parsed
+        .title
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "CogX".to_string());
+    let message = parsed.message.trim().to_string();
+    if message.is_empty() {
+        return Err(CogxError::invalid_argument("message is required").into());
+    }
+    let level = parsed.level.unwrap_or_else(|| "info".to_string());
+    tokio::task::spawn_blocking(move || {
+        crate::native_prompt::show_native_alert(&app, &title, &message, &level);
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("native alert task failed: {error}")))?;
+    Ok(json!({ "ok": true }))
+}
+
 /// 调用系统原生文件夹选择器，返回用户选中的目录绝对路径；取消返回 null。
 pub(super) async fn handle_dialog_pick_directory(
     state: &Arc<ServerState>,

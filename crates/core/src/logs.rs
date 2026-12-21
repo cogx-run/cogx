@@ -2,8 +2,10 @@
 //!
 //! 写入由独立写线程完成（`writer` 子模块），读、导出与清理按日分卷、时间倒序处理。
 
+mod redact;
 mod writer;
 
+pub use redact::sanitize_log_text;
 pub use writer::JsonlLogger;
 pub use writer::flush_root;
 
@@ -398,6 +400,13 @@ fn record_to_entry(record: &Value, fallback_kind: LogKind) -> Option<LogEntryVie
     if event.is_none() {
         event = json_string(record, "phase");
     }
+    let message = json_string(record, "message").map(|text| sanitize_log_text(&text));
+    let mut raw = record.clone();
+    if let Some(text) = &message
+        && let Some(object) = raw.as_object_mut()
+    {
+        object.insert("message".to_string(), Value::String(text.clone()));
+    }
     Some(LogEntryView {
         time: json_string(record, "time").unwrap_or_default(),
         level: json_string(record, "level").unwrap_or_else(|| "info".to_string()),
@@ -406,9 +415,9 @@ fn record_to_entry(record: &Value, fallback_kind: LogKind) -> Option<LogEntryVie
         plugin_id: json_string(record, "plugin_id"),
         event,
         result: json_string(record, "result"),
-        message: json_string(record, "message"),
+        message,
         elapsed_ms: record.get("elapsed_ms").and_then(Value::as_u64),
-        raw: record.clone(),
+        raw,
     })
 }
 

@@ -107,9 +107,9 @@ impl ServerState {
         let window_label = match mode {
             PluginMode::Solo => {
                 if is_weblet {
-                    crate::window::weblet_window_label(workspace_id, &scanned.plugin_name)
+                    crate::window::weblet_window_label(workspace_id, plugin_id)
                 } else {
-                    crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
+                    crate::window::solo_window_label(workspace_id, plugin_id)
                 }
             }
             PluginMode::Dock => match &options.window_label_override {
@@ -149,6 +149,8 @@ impl ServerState {
             runtime
                 .storage
                 .set_quota(plugin_id, cogx_core::quota_mb_to_bytes(auth.quota_mb));
+            let config =
+                cogx_core::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
             let registered = self.register_instance(
                 workspace_id,
                 &source,
@@ -157,6 +159,7 @@ impl ServerState {
                 window_label,
                 auth,
             )?;
+            self.update_plugin_config(workspace_id, plugin_id, config);
             if let Some(preset_id) = &options.preset_id {
                 let mut tokens = self
                     .tokens

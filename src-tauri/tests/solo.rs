@@ -132,7 +132,7 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
     assert_eq!(
         drag_request,
         WindowRequest::StartDragging {
-            window_label: "solo-w-00-pet".to_string()
+            window_label: "solo-w-00-local-pet".to_string()
         }
     );
 

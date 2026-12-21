@@ -21,10 +21,11 @@ const entries = {
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
 
-  // 与 tsconfig 保持一致的路径别名：@src 指向源码，@shared 指向共享类型根目录。
+  // 与 tsconfig 保持一致的路径别名：@src 指向视图源码，@host-api 指向独立宿主 API 项目，@shared 指向共享根目录。
   resolve: {
     alias: {
       "@src": fileURLToPath(new URL("./src", import.meta.url)),
+      "@host-api": fileURLToPath(new URL("../host-api/src", import.meta.url)),
       "@shared": fileURLToPath(new URL("../shared", import.meta.url)),
     },
   },

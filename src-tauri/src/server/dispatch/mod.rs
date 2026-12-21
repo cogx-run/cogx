@@ -11,6 +11,7 @@ use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
 use cogx_core::contract::encode_frame;
 use cogx_core::contract::parse_frame_layout;
+use cogx_core::identity::Token;
 use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
@@ -102,19 +103,21 @@ pub(crate) async fn process_binary_message(
     tx: &UnboundedSender<Vec<u8>>,
     bytes: Vec<u8>,
 ) {
-    if let Some(response) = process_binary_request(state, connection_id, bytes, "ws").await {
+    if let Some(response) = process_binary_request(state, connection_id, bytes, "ws", None).await {
         let _ = tx.send(response);
     }
 }
 
 /// 解析一条二进制帧并返回编码后的响应帧；帧非法或非请求类型返回 None。
 ///
-/// `transport` 只用于日志事件前缀（`ws` / `ipc`），业务处理完全复用同一分发入口。
+/// `transport` 只用于日志事件前缀（`ws` / `ipc`）；`token_override` 供 Weblet IPC
+/// 按 WebView 标签由宿主补全令牌，不依赖页面传入。
 pub(crate) async fn process_binary_request(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
     bytes: Vec<u8>,
     transport: &str,
+    token_override: Option<Token>,
 ) -> Option<Vec<u8>> {
     let frame_event = format!("{transport}.frame");
     let layout = match parse_frame_layout(&bytes) {
@@ -169,6 +172,10 @@ pub(crate) async fn process_binary_request(
             return None;
         }
     };
+    let mut frame = frame;
+    if let Some(token) = token_override {
+        frame.token = token.as_str().to_string();
+    }
     let payload = &bytes[layout.payload_start..];
     let response = handle_request(state, connection_id, frame, payload, transport).await;
     encode_response_frame(response.frame, &response.payload)
@@ -455,6 +462,7 @@ async fn dispatch_plugin(
             &domain,
             &workspace_id,
             &plugin_id,
+            params,
         )?)),
         "internal.page_state" => Ok(DispatchOutput::json(handle_page_state(
             state,

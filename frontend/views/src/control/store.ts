@@ -2,10 +2,10 @@
 
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import type { HostPushHandler } from "@src/api/host-types";
+import type { HostPushHandler } from "@host-api/host-types";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
-import type { HostClient } from "@src/api/client";
-import { errorMessage } from "@src/api/error";
+import type { HostClient } from "@host-api/client";
+import { errorMessage } from "@host-api/error";
 
 export type DomainKey = "global" | "workshop" | "workspace";
 

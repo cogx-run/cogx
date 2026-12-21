@@ -1,12 +1,12 @@
-// CogX 控制中心入口：Vue 3.5 管理台，统一通过 @src/api 与 Rust 宿主通信。
+// CogX 控制中心入口：Vue 3.5 管理台，统一通过 @host-api 与 Rust 宿主通信。
 
 import "../style/globals.css";
 import { watch } from "vue";
 import { createApp } from "vue";
 import { createI18n } from "vue-i18n";
-import { createHostClient } from "@src/api/client";
-import { errorMessage } from "@src/api/error";
-import { initializeControlLanguage } from "@src/api/language";
+import { createHostClient } from "@host-api/client";
+import { errorMessage } from "@host-api/error";
+import { initializeControlLanguage } from "@src/i18n/host-language";
 import ControlApp from "@src/control/ControlApp.vue";
 import {
   applyLanguage,

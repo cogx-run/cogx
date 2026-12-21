@@ -13,7 +13,6 @@ use cogx_core::address::solo_window_label;
 use cogx_core::address::weblet_window_label;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
-use cogx_core::contract::PluginName;
 use cogx_core::contract::SoloMeta;
 use cogx_core::contract::SoloWindowState;
 use cogx_core::contract::WebletMeta;
@@ -41,10 +40,8 @@ use super::appearance;
 pub(super) struct SoloOpenRequest {
     /// 工作区短 ID。
     pub(super) workspace_id: WorkspaceId,
-    /// 插件标识，决定状态文件名。
+    /// 插件标识，决定状态文件名并生成窗口标签。
     pub(super) plugin_id: PluginId,
-    /// 插件名，用于生成窗口标签。
-    pub(super) plugin_name: PluginName,
     /// 插件域，作为窗口 URL 主机名。
     pub(super) domain: String,
     /// 窗口标题。
@@ -65,9 +62,9 @@ pub(super) fn ensure_solo_window(
 ) -> anyhow::Result<()> {
     let is_weblet = request.weblet.is_some();
     let label = if is_weblet {
-        weblet_window_label(&request.workspace_id, &request.plugin_name)
+        weblet_window_label(&request.workspace_id, &request.plugin_id)
     } else {
-        solo_window_label(&request.workspace_id, &request.plugin_name)
+        solo_window_label(&request.workspace_id, &request.plugin_id)
     };
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.show();

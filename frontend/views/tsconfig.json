@@ -7,6 +7,7 @@
     "baseUrl": ".",
     "paths": {
       "@src/*": ["./src/*"],
+      "@host-api/*": ["../host-api/src/*"],
       "@shared/*": ["../shared/*"]
     }
   }

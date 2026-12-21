@@ -1,5 +1,5 @@
 // 注入脚本入口：Weblet（→ cogx-ipc.min.js）。
-// 由引擎级初始化脚本注入远程页面，调用与推送走 Tauri IPC，令牌保存在闭包里。
+// 由引擎级初始化脚本注入远程页面，调用与推送走 Tauri IPC，身份由宿主按 WebView 标签绑定。
 
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { installDevtoolsButton } from "@src/devtools-button";
@@ -26,7 +26,7 @@ function boot(): void {
     console.error("[cogx] bootstrap transport is not ipc; window.cogx disabled");
     return;
   }
-  const transport = createIpcTransport({ token: bootstrap.token });
+  const transport = createIpcTransport({});
   installDevtoolsButton(transport, true);
   const baseOrigin = new URL(WEBLET_BASE_HREF).origin;
   const services = startCogxPage(transport, bootstrap, {

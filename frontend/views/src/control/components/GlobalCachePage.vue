@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { ImportSessionView } from "@shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { formatBytes, formatTime } from "@src/ui/format";
 
 const { t } = useI18n();

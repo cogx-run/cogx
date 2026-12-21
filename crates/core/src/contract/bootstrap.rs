@@ -48,7 +48,7 @@ pub struct PluginBootstrap {
     pub role: String,
     /// 传输方式：一般插件为 `ws`，Weblet 为 `ipc`。
     pub transport: PluginTransportKind,
-    /// 本次实例的访问令牌。
+    /// 本次实例的访问令牌；Weblet 走 IPC 时为空字符串，身份由 WebView 标签绑定。
     pub token: String,
     /// 本地 WS 服务地址；Weblet 走 IPC 时为空。
     pub ws_url: Option<String>,
@@ -102,10 +102,15 @@ pub fn build_plugin_bootstrap(
     let source = plugin_id.source()?;
     let plugin_name = plugin_id.plugin_name()?;
     let mode = instance.plugin_mode.unwrap_or_default();
+    // Weblet 走 IPC 时身份由 WebView 标签绑定，引导数据不下发令牌。
+    let token_text = match transport {
+        PluginTransportKind::Ws => token.as_str().to_string(),
+        PluginTransportKind::Ipc => String::new(),
+    };
     Ok(PluginBootstrap {
         role: "plugin".to_string(),
         transport,
-        token: token.as_str().to_string(),
+        token: token_text,
         ws_url,
         instance: PluginBootstrapInstance {
             workspace_id,

@@ -8,7 +8,7 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { formatBytes, formatTime } from "@src/ui/format";
 
 const { t } = useI18n();

@@ -37,6 +37,7 @@ use super::cleanup_logs;
 use super::export_entries;
 use super::latest_startup_phases;
 use super::read_entries;
+use super::sanitize_log_text;
 
 /// 有界日志队列容量；业务线程只做非阻塞 `try_send`。
 const LOG_QUEUE_CAPACITY: usize = 4096;
@@ -392,7 +393,7 @@ fn write_queued_record(root: &Path, record: &QueuedRecord) {
             {
                 object.insert(
                     "message".to_string(),
-                    serde_json::Value::String(text.clone()),
+                    serde_json::Value::String(sanitize_log_text(text)),
                 );
             }
             ("", date, value)
@@ -421,7 +422,7 @@ fn write_queued_record(root: &Path, record: &QueuedRecord) {
             {
                 object.insert(
                     "message".to_string(),
-                    serde_json::Value::String(text.clone()),
+                    serde_json::Value::String(sanitize_log_text(text)),
                 );
             }
             ("startup", date, value)

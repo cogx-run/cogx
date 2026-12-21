@@ -1,8 +1,8 @@
 // 确认浮窗：展示插件或宿主语义键决定的标题/正文/按钮文字，返回用户选择。
 
-import { createHostClient } from "@src/api/client";
-import { errorMessage } from "@src/api/error";
-import { initializeHostLanguage } from "@src/api/language";
+import { createHostClient } from "@host-api/client";
+import { errorMessage } from "@host-api/error";
+import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 import { installDevtoolsButton } from "@src/ui/devtools";

@@ -4,8 +4,8 @@
 import { computed, provide, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import { errorMessage } from "@src/api/error";
-import type { HostClient } from "@src/api/client";
+import { errorMessage } from "@host-api/error";
+import type { HostClient } from "@host-api/client";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import GlobalCachePage from "@src/control/components/GlobalCachePage.vue";
 import GlobalExitPage from "@src/control/components/GlobalExitPage.vue";

@@ -565,9 +565,9 @@
   },
   "permissionEditor": {
     "summary": "Permissions & Quota",
-    "network": "Network Access",
-    "noNetwork": "No network permissions declared",
-    "networkUpdated": "Network permission updated: {host}",
+    "network": "Network Egress Access",
+    "noNetwork": "No network egress permissions declared",
+    "networkUpdated": "Network egress permission updated: {host}",
     "workspaceRoot": "Workspace root",
     "remove": "Remove",
     "accessGrant": "{access} · {dir}",

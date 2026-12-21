@@ -9,7 +9,7 @@ import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginView } from "@shared/types/PluginView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import PluginCard from "@src/control/components/PluginCard.vue";
 import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import { collectPluginSources, filterPlugins } from "@src/control/plugin-filter";

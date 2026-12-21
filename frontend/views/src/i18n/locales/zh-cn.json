@@ -565,9 +565,9 @@
   },
   "permissionEditor": {
     "summary": "权限与配额",
-    "network": "网络访问",
-    "noNetwork": "未声明网络权限",
-    "networkUpdated": "已更新网络授权：{host}",
+    "network": "网络出口权限",
+    "noNetwork": "未声明网络出口权限",
+    "networkUpdated": "已更新网络出口授权：{host}",
     "workspaceRoot": "工作区根",
     "remove": "移除",
     "accessGrant": "{access} · {dir}",

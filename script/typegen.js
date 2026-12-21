@@ -7,13 +7,17 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDirectory, "..");
 const outputDirectory = join(root, "frontend", "shared", "types");
+
+// 生成前先清空输出目录，避免已删除的契约类型残留。
+rmSync(outputDirectory, { recursive: true, force: true });
+mkdirSync(outputDirectory, { recursive: true });
 
 const display = "cargo test -p core export_bindings";
 console.info(`> ${display}`);

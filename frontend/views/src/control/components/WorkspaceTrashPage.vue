@@ -5,7 +5,7 @@ import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { formatBytes, formatTime } from "@src/ui/format";
 
 const { t } = useI18n();

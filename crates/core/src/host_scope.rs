@@ -183,6 +183,7 @@ fn check_workspace_method(
             | "trash.purge"
             | "trash.empty"
             | "dialog.pick_directory"
+            | "dialog.native_alert"
             | "language.get"
             | "ui.set_labels"
             | "internal.open_devtools"
@@ -197,6 +198,7 @@ fn check_workspace_method(
         "workspace.list"
             | "plugin.prepare_staging"
             | "dialog.pick_directory"
+            | "dialog.native_alert"
             | "language.get"
             | "ui.set_labels"
             | "internal.open_devtools"
@@ -224,7 +226,9 @@ fn check_dialog_notify(subject_id: &str, method: &str, params: &Value) -> anyhow
                 ))
             }
         }
-        "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
+        "language.get" | "ui.set_labels" | "internal.open_devtools" | "dialog.native_alert" => {
+            Ok(())
+        }
         _ => Err(permission_denied(format!(
             "method is not allowed for notify dialog: {method}"
         ))),
@@ -243,7 +247,9 @@ fn check_dialog_confirm(subject_id: &str, method: &str, params: &Value) -> anyho
                 ))
             }
         }
-        "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
+        "language.get" | "ui.set_labels" | "internal.open_devtools" | "dialog.native_alert" => {
+            Ok(())
+        }
         _ => Err(permission_denied(format!(
             "method is not allowed for confirm dialog: {method}"
         ))),
@@ -262,7 +268,9 @@ fn check_dialog_fault(subject_id: &str, method: &str, params: &Value) -> anyhow:
                 ))
             }
         }
-        "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
+        "language.get" | "ui.set_labels" | "internal.open_devtools" | "dialog.native_alert" => {
+            Ok(())
+        }
         _ => Err(permission_denied(format!(
             "method is not allowed for fault dialog: {method}"
         ))),
@@ -289,7 +297,11 @@ fn check_dialog_auth(
                 ))
             }
         }
-        "auth.dismiss" | "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
+        "auth.dismiss"
+        | "language.get"
+        | "ui.set_labels"
+        | "internal.open_devtools"
+        | "dialog.native_alert" => Ok(()),
         _ => Err(permission_denied(format!(
             "method is not allowed for auth dialog: {method}"
         ))),

@@ -117,6 +117,10 @@ pub(crate) fn push_navbar_change(
             None => Vec::new(),
         }
     };
+    let connections: Vec<PageConnectionId> = connections
+        .into_iter()
+        .filter(|connection| state.connections.is_top_connection(*connection))
+        .collect();
     if connections.is_empty() {
         return;
     }

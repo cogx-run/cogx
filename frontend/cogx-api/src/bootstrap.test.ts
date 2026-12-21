@@ -226,7 +226,7 @@ describe("parsePluginBootstrap", () => {
     const raw = JSON.stringify({
       role: "plugin",
       transport: "ipc",
-      token: "t",
+      token: "",
       ws_url: null,
       instance: validInstance,
       meta: validMeta,

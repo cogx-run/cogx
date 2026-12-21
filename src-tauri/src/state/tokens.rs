@@ -3,6 +3,7 @@
 use cogx_core::contract::AuthRecord;
 use cogx_core::contract::InstanceState;
 use cogx_core::contract::PageConnectionId;
+use cogx_core::contract::PluginConfig;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginName;
@@ -265,6 +266,59 @@ impl ServerState {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_label(window_label)
+    }
+
+    /// 按 Solo/Weblet 插件窗口标签查令牌与条目；IPC 不信任页面参数，只认 WebView 标签。
+    pub fn plugin_window_identity(&self, window_label: &str) -> Option<(Token, TokenIdentity)> {
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tokens.lookup_plugin_by_label(window_label)
+    }
+
+    /// 读取运行中插件的内存授权快照；插件未运行返回 None，调用方回退磁盘。
+    pub fn plugin_auth_snapshot(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> Option<AuthRecord> {
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tokens
+            .find_plugin(workspace_id, plugin_id)
+            .and_then(|(_, entry)| entry.auth)
+    }
+
+    /// 读取运行中插件的内存配置快照；插件未运行返回 None，调用方回退磁盘。
+    pub fn plugin_config_snapshot(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> Option<PluginConfig> {
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tokens
+            .find_plugin(workspace_id, plugin_id)
+            .and_then(|(_, entry)| entry.config)
+    }
+
+    /// 写入磁盘成功后同步运行中插件的配置快照；未运行时只落盘。
+    pub fn update_plugin_config(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        config: PluginConfig,
+    ) -> bool {
+        let mut tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tokens.update_config(workspace_id, plugin_id, config)
     }
 
     /// 确保程序坞能力令牌存在并处于寄生主窗形态（不注入）。

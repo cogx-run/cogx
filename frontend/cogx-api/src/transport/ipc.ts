@@ -18,9 +18,8 @@ export interface TauriIpcBridge {
   unregisterCallback(id: number): void;
 }
 
-/// IPC 传输配置：令牌、默认请求超时与可选桥接实现。
+/// IPC 传输配置：默认请求超时与可选桥接实现；Weblet 身份由 WebView 标签绑定，不需要令牌。
 export interface IpcTransportOptions {
-  token: string;
   request_timeout_ms?: number;
   bridge?: TauriIpcBridge;
 }
@@ -70,9 +69,8 @@ function toArrayBuffer(value: unknown): ArrayBuffer | null {
   return null;
 }
 
-/// 创建 Tauri IPC 传输实例；令牌只保存在闭包里。
+/// 创建 Tauri IPC 传输实例；Weblet 不持有令牌，请求帧令牌字段保持为空。
 export function createIpcTransport(options: IpcTransportOptions): PluginTransport {
-  const token = options.token;
   const injectedBridge = options.bridge ?? null;
   const requestTimeoutMs =
     typeof options.request_timeout_ms === "number" &&
@@ -212,7 +210,6 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
       callbackId = bridge.transformCallback(channelCallback, false);
       try {
         await bridge.invoke("cogx_ipc_open", {
-          token,
           channel: `__CHANNEL__:${callbackId}`,
         });
       } catch (error) {
@@ -255,7 +252,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
     }
     const id = nextRequestId;
     nextRequestId += 1;
-    const frame: RequestFrame = { id, token, method, params };
+    const frame: RequestFrame = { id, token: "", method, params };
     let encoded: ArrayBuffer;
     try {
       encoded = encodeRequestBytes(frame, binaryPayload);
@@ -376,7 +373,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
       throw createApiError("DISCONNECTED", "Tauri IPC is unavailable", null);
     }
     try {
-      await bridge.invoke("cogx_eval_script", { token, script });
+      await bridge.invoke("cogx_eval_script", { script });
     } catch (error) {
       throw createApiError("INTERNAL", errorText(error), null);
     }

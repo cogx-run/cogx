@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use crate::contract::AuthRecord;
 use crate::contract::InstanceState;
 use crate::contract::PageConnectionId;
+use crate::contract::PluginConfig;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
@@ -207,6 +208,8 @@ pub struct TokenIdentity {
     pub page_ready_recorded: bool,
     /// 插件实例运行期授权快照；宿主窗口为空。
     pub auth: Option<AuthRecord>,
+    /// 插件实例运行期生效配置快照；宿主窗口为空。
+    pub config: Option<PluginConfig>,
     /// Solo/Weblet 独立窗口运行态；非 Solo 插件为空。
     pub solo_window: Option<SoloWindowRuntime>,
 }
@@ -230,6 +233,7 @@ impl TokenIdentity {
             page_connections: Vec::new(),
             page_ready_recorded: false,
             auth: None,
+            config: None,
             solo_window: None,
         }
     }
@@ -257,6 +261,7 @@ impl TokenIdentity {
             page_connections: Vec::new(),
             page_ready_recorded: false,
             auth: None,
+            config: None,
             solo_window: None,
         }
     }
@@ -285,6 +290,7 @@ impl TokenIdentity {
             page_connections: Vec::new(),
             page_ready_recorded: false,
             auth: None,
+            config: None,
             solo_window: None,
         }
     }
@@ -317,6 +323,7 @@ impl TokenIdentity {
             page_connections: Vec::new(),
             page_ready_recorded: false,
             auth: None,
+            config: None,
             solo_window: None,
         }
     }

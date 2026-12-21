@@ -7,8 +7,8 @@ import type {
   FolderUploadPlan,
   ImportUploadKind,
   RawFolderEntry,
-} from "@src/api/upload";
-import { detectSingleUploadKind, normalizeFolderEntries } from "@src/api/upload";
+} from "@src/upload";
+import { detectSingleUploadKind, normalizeFolderEntries } from "@src/upload";
 
 /// 单个拖入文件：uploadKind 为空表示不支持的类型，由调用方提示。
 export interface DroppedFileEntry {

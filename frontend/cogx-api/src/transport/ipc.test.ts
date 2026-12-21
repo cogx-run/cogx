@@ -114,7 +114,7 @@ describe("createIpcTransport", () => {
         ),
       );
     };
-    const transport = createIpcTransport({ token: "token-1", bridge });
+    const transport = createIpcTransport({ bridge });
     transport.start();
     const outcome = await transport.requestWithPayload<{ byte_length: number }>(
       "storage.read",
@@ -125,11 +125,11 @@ describe("createIpcTransport", () => {
     expect(Array.from(new Uint8Array(outcome.payload ?? new ArrayBuffer(0)))).toEqual([7, 8]);
     expect(bridge.invocations[0]).toEqual({
       cmd: "cogx_ipc_open",
-      payload: { token: "token-1", channel: "__CHANNEL__:100" },
+      payload: { channel: "__CHANNEL__:100" },
     });
     const request = decodeRequest(bridge.invocations[1].payload);
     expect(bridge.invocations[1].cmd).toBe("cogx_ipc");
-    expect(request.token).toBe("token-1");
+    expect(request.token).toBe("");
     expect(request.method).toBe("storage.read");
     expect(request.params).toEqual({ path: "saves/slot1", response_type: "binary" });
     transport.dispose();
@@ -139,7 +139,7 @@ describe("createIpcTransport", () => {
   // 覆盖：推送通道按 index 排序并按 binary 标记透传载荷
   test("推送通道按序解码并透传二进制载荷", async () => {
     const bridge = new FakeBridge();
-    const transport = createIpcTransport({ token: "t", bridge });
+    const transport = createIpcTransport({ bridge });
     transport.start();
     await flushMicrotasks();
     const callbackId = bridge.callbacks.keys().next().value;
@@ -187,7 +187,7 @@ describe("createIpcTransport", () => {
         }),
       );
     };
-    const transport = createIpcTransport({ token: "t", bridge });
+    const transport = createIpcTransport({ bridge });
     await expectApiError(transport.request("fetch", {}), "PERMISSION_DENIED");
     bridge.responder = () => Promise.reject("acl denied");
     await expectApiError(transport.request("fetch", {}), "DISCONNECTED");
@@ -199,7 +199,6 @@ describe("createIpcTransport", () => {
     const bridge = new FakeBridge();
     bridge.responder = () => new Promise(() => {});
     const transport = createIpcTransport({
-      token: "t",
       bridge,
       request_timeout_ms: 20,
     });
@@ -213,11 +212,11 @@ describe("createIpcTransport", () => {
   test("nativeEval 调用 cogx_eval_script 并映射错误", async () => {
     const bridge = new FakeBridge();
     bridge.responder = () => Promise.resolve(null);
-    const transport = createIpcTransport({ token: "token-1", bridge });
+    const transport = createIpcTransport({ bridge });
     await transport.nativeEval?.("window.__eval = 1;");
     expect(bridge.invocations).toContainEqual({
       cmd: "cogx_eval_script",
-      payload: { token: "token-1", script: "window.__eval = 1;" },
+      payload: { script: "window.__eval = 1;" },
     });
     bridge.responder = () => Promise.reject(new Error("token does not match weblet window"));
     await expectApiError(transport.nativeEval?.("1") ?? Promise.resolve(), "INTERNAL");

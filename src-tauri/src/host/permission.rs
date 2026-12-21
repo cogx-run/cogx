@@ -74,7 +74,9 @@ pub(super) fn handle_permission_get(
     let parsed: PermissionGetParams = parse_params(params, "permission.get")?;
     let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let record = runtime.permissions.read_record(&plugin_id);
+    let record = state
+        .plugin_auth_snapshot(&workspace_id, &plugin_id)
+        .unwrap_or_else(|| runtime.permissions.read_record(&plugin_id));
     // 插件源码存在时附带作者声明的权限清单，供控制中心按条展示与勾选。
     let declared = runtime
         .scanned_plugin(&plugin_id)

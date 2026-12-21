@@ -13,6 +13,7 @@ use super::solo_window_label;
 use super::weblet_window_label;
 use super::workspace_label;
 use super::workspace_url;
+use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::PresetId;
 use crate::contract::SourceId;
@@ -48,14 +49,19 @@ fn builds_host_window_urls_and_labels() -> anyhow::Result<()> {
 #[test]
 fn builds_solo_window_label_and_url() -> anyhow::Result<()> {
     let workspace_id = WorkspaceId::parse("w-00")?;
-    let plugin_name = PluginName::parse("desk-pet")?;
+    let plugin_id = PluginId::parse("local.desk-pet")?;
     assert_eq!(
-        solo_window_label(&workspace_id, &plugin_name),
-        "solo-w-00-desk-pet"
+        solo_window_label(&workspace_id, &plugin_id),
+        "solo-w-00-local-desk-pet"
     );
     assert_eq!(
-        weblet_window_label(&workspace_id, &plugin_name),
-        "weblet-w-00-desk-pet"
+        weblet_window_label(&workspace_id, &plugin_id),
+        "weblet-w-00-local-desk-pet"
+    );
+    let mounted = PluginId::parse("mount-0123456789abcdef0123456789abcdef.desk-pet")?;
+    assert_ne!(
+        weblet_window_label(&workspace_id, &plugin_id),
+        weblet_window_label(&workspace_id, &mounted)
     );
     assert_eq!(
         solo_url(51234, "desk-pet.local.w-00"),

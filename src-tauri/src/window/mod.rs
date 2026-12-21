@@ -83,7 +83,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         WindowRequest::OpenSolo {
             workspace_id,
             plugin_id,
-            plugin_name,
+            plugin_name: _,
             domain,
             title,
             workspace_root,
@@ -94,7 +94,6 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             let open = SoloOpenRequest {
                 workspace_id,
                 plugin_id,
-                plugin_name,
                 domain,
                 title,
                 workspace_root,

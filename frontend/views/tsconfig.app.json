@@ -5,6 +5,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.vue",
+    "../host-api/src/**/*.ts",
     "../shared/types/**/*.ts",
     "../shared/protocol/**/*.ts"
   ],
@@ -22,6 +23,7 @@
     // 路径别名统一使用 @+目录名：@src 指向本包源码，@shared 指向共享类型根目录。
     "paths": {
       "@src/*": ["./src/*"],
+      "@host-api/*": ["../host-api/src/*"],
       "@shared/*": ["../shared/*"]
     },
 

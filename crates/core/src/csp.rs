@@ -1,8 +1,8 @@
-/// 插件域 CSP：`'self'` 精确到当前插件域，`connect-src` 显式包含宿主 WS 地址，
-/// `frame-ancestors` 只允许宿主域与同源页面嵌入。
+/// 插件域 CSP：允许加载外部静态资源（样式、图片、媒体、字体），但拒绝外部脚本与外部 iframe；
+/// `connect-src` 只放行自身与宿主 WS，禁止脚本原生网络出口，强迫走 `cogx.fetch`。
 pub fn plugin_csp(port: u16) -> String {
     format!(
-        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://cogx.localhost:{port}; form-action 'none'; base-uri 'none'; frame-ancestors 'self' http://cogx.localhost:{port}"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https: http:; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self' data: blob: https: http:; worker-src 'self' blob:; connect-src 'self' ws://cogx.localhost:{port}; frame-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self' http://cogx.localhost:{port}"
     )
 }
 
@@ -27,13 +27,16 @@ mod tests {
     fn plugin_policy_covers_ws_and_host_frame_ancestor() {
         let policy = plugin_csp(43123);
         assert!(policy.contains("default-src 'self'"));
-        assert!(policy.contains("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'"));
-        assert!(policy.contains("style-src 'self' 'unsafe-inline'"));
-        assert!(policy.contains("img-src 'self' data: blob:"));
-        assert!(policy.contains("media-src 'self' data: blob:"));
-        assert!(policy.contains("font-src 'self' data: blob:"));
+        assert!(policy.contains("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';"));
+        assert!(policy.contains("style-src 'self' 'unsafe-inline' https: http:"));
+        assert!(policy.contains("img-src 'self' data: blob: https: http:"));
+        assert!(policy.contains("media-src 'self' data: blob: https: http:"));
+        assert!(policy.contains("font-src 'self' data: blob: https: http:"));
         assert!(policy.contains("worker-src 'self' blob:"));
-        assert!(policy.contains("connect-src 'self' ws://cogx.localhost:43123"));
+        assert!(policy.contains("connect-src 'self' ws://cogx.localhost:43123;"));
+        assert!(policy.contains("frame-src 'self'"));
+        assert!(!policy.contains("script-src 'self' 'unsafe-inline' https:"));
+        assert!(!policy.contains("frame-src https:"));
         assert!(policy.contains("form-action 'none'"));
         assert!(policy.contains("base-uri 'none'"));
         assert!(policy.contains("frame-ancestors 'self' http://cogx.localhost:43123"));

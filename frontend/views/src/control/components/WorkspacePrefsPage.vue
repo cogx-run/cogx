@@ -5,8 +5,8 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ExternalEditor } from "@shared/types/ExternalEditor";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
-import type { WorkspacePreferencesPatch } from "@src/api/host-types";
+import { errorMessage } from "@host-api/error";
+import type { WorkspacePreferencesPatch } from "@host-api/host-types";
 
 const { t } = useI18n();
 const store = useControlStore();

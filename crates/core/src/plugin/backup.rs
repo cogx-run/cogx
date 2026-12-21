@@ -1,7 +1,13 @@
 //! 插件备份目录规则：在 `backups/<插件标识>/` 下生成带时间戳与版本号的唯一目录。
 
+use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+
+use serde_json::Value;
+use serde_json::json;
+
+use crate::file::write_json_atomic;
 
 /// 生成不冲突的备份目录路径：`<now_ms>_<版本>`，冲突时追加 `-1`、`-2` 等后缀。
 ///
@@ -15,6 +21,29 @@ pub fn allocate_backup_directory(root: &Path, now_ms: i64, version: &str) -> Pat
         suffix = suffix.saturating_add(1);
     }
     candidate
+}
+
+/// 向 `backups/<插件标识>/index.json` 追加一条快照记录；旧索引损坏时按空列表重写。
+pub fn append_backup_index(
+    root: &Path,
+    name: &str,
+    timestamp_ms: i64,
+    version: &str,
+    size_bytes: u64,
+) -> anyhow::Result<()> {
+    let path = root.join("index.json");
+    let mut items: Vec<Value> = fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Vec<Value>>(&text).ok())
+        .unwrap_or_default();
+    items.push(json!({
+        "name": name,
+        "timestamp_ms": timestamp_ms,
+        "version": version,
+        "size_bytes": size_bytes,
+    }));
+    write_json_atomic(&path, &Value::Array(items))?;
+    Ok(())
 }
 
 // ============================================================================

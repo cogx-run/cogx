@@ -4,9 +4,9 @@
 import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LogEntryView } from "@shared/types/LogEntryView";
-import type { LogFilterParams } from "@src/api/host-types";
+import type { LogFilterParams } from "@host-api/host-types";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { basename, formatBytes } from "@src/ui/format";
 
 const { t } = useI18n();

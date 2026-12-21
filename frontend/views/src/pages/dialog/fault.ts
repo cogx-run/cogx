@@ -1,9 +1,9 @@
 // 故障弹窗：按语言字典生成故障标题与说明，提供重启插件、终止运行、按误报忽略与后续诊断入口。
 
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
-import { createHostClient } from "@src/api/client";
-import { errorMessage } from "@src/api/error";
-import { initializeHostLanguage } from "@src/api/language";
+import { createHostClient } from "@host-api/client";
+import { errorMessage } from "@host-api/error";
+import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 import { installDevtoolsButton } from "@src/ui/devtools";

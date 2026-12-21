@@ -7,6 +7,7 @@
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use crate::contract::AuthRecord;
 use crate::contract::PluginId;
@@ -62,6 +63,8 @@ pub struct PermissionService {
     canonical_root: PathBuf,
     /// `.cogx/auth/` 目录。
     auth_root: PathBuf,
+    /// 单进程内串行化同一工作区的授权读改写，避免并发覆盖。
+    mutation_lock: Mutex<()>,
 }
 
 impl PermissionService {
@@ -76,6 +79,7 @@ impl PermissionService {
             workspace_root: workspace_root.to_path_buf(),
             canonical_root,
             auth_root,
+            mutation_lock: Mutex::new(()),
         }
     }
 
@@ -189,6 +193,10 @@ impl PermissionService {
     where
         F: FnOnce(&mut AuthRecord) -> anyhow::Result<()>,
     {
+        let _guard = self
+            .mutation_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut next = self.read_record(plugin_id);
         modify(&mut next)?;
         fs::create_dir_all(&self.auth_root).map_err(|error| {

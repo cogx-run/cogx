@@ -92,6 +92,7 @@ pub(super) fn handle_workspace_reset_config(
     let previous = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
     let freed_bytes = cogx_core::clear_config(&runtime.root, &plugin_id)?;
     let config = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
+    state.update_plugin_config(&workspace_id, &plugin_id, config.clone());
     let changes = crate::state::plugin_config::changed_config_keys(&previous, &config);
     state.push_config_update(&workspace_id, &plugin_id, &config, &changes);
     if freed_bytes > 0 {

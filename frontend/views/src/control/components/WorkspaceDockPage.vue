@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { DockConfig } from "@shared/types/DockConfig";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { useControlStore } from "@src/control/context";
 import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";

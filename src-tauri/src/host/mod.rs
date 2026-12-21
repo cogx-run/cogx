@@ -107,6 +107,7 @@ pub(crate) async fn dispatch_host(
         "fault.resolve" => fault::handle_fault_resolve(state, params),
         "internal.open_devtools" => window::handle_internal_open_devtools(state, params),
         "dialog.pick_directory" => window::handle_dialog_pick_directory(state, params).await,
+        "dialog.native_alert" => window::handle_dialog_native_alert(state, params).await,
         "plugin.list" => plugin::handle_plugin_list(state, params),
         "plugin.set_favorite" => plugin::handle_plugin_set_favorite(state, params),
         "plugin.set_enabled" => plugin::handle_plugin_set_enabled(state, params),

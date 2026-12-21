@@ -2,6 +2,7 @@
 //!
 //! 所有标签只用小写字母、数字和连字符，直接可作域名标签与窗口标识。
 
+use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::PresetId;
 use crate::contract::SourceId;
@@ -16,14 +17,24 @@ pub fn workspace_label(workspace_id: &WorkspaceId) -> String {
     format!("workspace-{}", workspace_id.as_str())
 }
 
-/// Solo 窗口标签：`solo-<工作区短ID>-<插件名>`，只用安全字符保证跨平台可用。
-pub fn solo_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -> String {
-    format!("solo-{}-{}", workspace_id.as_str(), plugin_name.as_str())
+/// Solo 窗口标签：`solo-<工作区短ID>-<来源>-<插件名>`，只用安全字符保证跨平台可用。
+///
+/// 来源必须参与标签，否则同工作区同名的本地插件与挂载源插件会撞标签。
+pub fn solo_window_label(workspace_id: &WorkspaceId, plugin_id: &PluginId) -> String {
+    format!(
+        "solo-{}-{}",
+        workspace_id.as_str(),
+        plugin_id.as_str().replacen('.', "-", 1)
+    )
 }
 
-/// Weblet 窗口标签：`weblet-<工作区短ID>-<插件名>`，与 capability 的 `weblet-*` 匹配。
-pub fn weblet_window_label(workspace_id: &WorkspaceId, plugin_name: &PluginName) -> String {
-    format!("weblet-{}-{}", workspace_id.as_str(), plugin_name.as_str())
+/// Weblet 窗口标签：`weblet-<工作区短ID>-<来源>-<插件名>`，与 capability 的 `weblet-*` 匹配。
+pub fn weblet_window_label(workspace_id: &WorkspaceId, plugin_id: &PluginId) -> String {
+    format!(
+        "weblet-{}-{}",
+        workspace_id.as_str(),
+        plugin_id.as_str().replacen('.', "-", 1)
+    )
 }
 
 /// 独立 Dock 窗口标签：`dock-<工作区短ID>`。

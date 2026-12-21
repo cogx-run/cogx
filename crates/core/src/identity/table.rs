@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use crate::contract::AuthRecord;
 use crate::contract::InstanceState;
 use crate::contract::PageConnectionId;
+use crate::contract::PluginConfig;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
@@ -16,6 +17,7 @@ use super::SoloWindowRuntime;
 use super::TOKEN_ISSUE_ATTEMPTS;
 use super::Token;
 use super::TokenIdentity;
+use super::WindowKind;
 use super::plugin_domain;
 
 /// 内存令牌表：以令牌为键，管理宿主窗口与插件实例的身份锚点、生命周期与运行期授权快照。
@@ -27,6 +29,8 @@ pub struct TokenTable {
     domain_index: HashMap<String, Token>,
     /// 宿主窗口标签到令牌的辅助索引。
     label_index: HashMap<String, Token>,
+    /// Solo/Weblet 插件窗口标签到令牌的辅助索引，供 IPC 按 WebView 标签识别身份。
+    plugin_label_index: HashMap<String, Token>,
     /// 已通过 `plugin.exit` 结束的令牌集合：后续请求按 NOT_FOUND 拒绝。
     ended_tokens: HashSet<String>,
 }
@@ -56,6 +60,16 @@ impl TokenTable {
         {
             return Err(CogxError::invalid_argument(format!(
                 "window label already has a token: {label}"
+            ))
+            .into());
+        }
+        if identity.is_plugin()
+            && identity.window_kind == Some(WindowKind::Solo)
+            && let Some(label) = &identity.window_label
+            && self.plugin_label_index.contains_key(label)
+        {
+            return Err(CogxError::invalid_argument(format!(
+                "plugin window label already has a token: {label}"
             ))
             .into());
         }
@@ -91,6 +105,13 @@ impl TokenTable {
         let token = self.token_for_label(label)?;
         let entry = self.entries.get(&token)?.clone();
         Some((token, entry))
+    }
+
+    /// 按 Solo/Weblet 插件窗口标签查令牌与条目快照；仅匹配插件窗口索引。
+    pub fn lookup_plugin_by_label(&self, label: &str) -> Option<(Token, TokenIdentity)> {
+        let token = self.plugin_label_index.get(label)?;
+        let entry = self.entries.get(token)?.clone();
+        Some((token.clone(), entry))
     }
 
     /// 按插件域查令牌与条目快照。
@@ -240,15 +261,28 @@ impl TokenTable {
         false
     }
 
+    /// 更新运行中插件的配置快照；插件未运行时返回 false。
+    pub fn update_config(
+        &mut self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        config: PluginConfig,
+    ) -> bool {
+        let Some((token, _)) = self.find_plugin(workspace_id, plugin_id) else {
+            return false;
+        };
+        if let Some(entry) = self.entries.get_mut(&token) {
+            entry.config = Some(config);
+            return true;
+        }
+        false
+    }
+
     /// 按插件域移除条目并清理索引；返回令牌与条目快照。
     pub fn remove_by_domain(&mut self, domain: &str) -> Option<(Token, TokenIdentity)> {
-        let token = self.domain_index.remove(domain)?;
+        let token = self.domain_index.get(domain)?.clone();
+        self.remove_indexes(&token);
         let entry = self.entries.remove(&token)?;
-        if let Some(label) = &entry.window_label
-            && entry.is_host_window()
-        {
-            self.label_index.remove(label);
-        }
         Some((token, entry))
     }
 
@@ -376,7 +410,7 @@ impl TokenTable {
         items
     }
 
-    // 插入条目对应的辅助索引：插件按域、宿主窗口按标签。
+    // 插入条目对应的辅助索引：插件按域、宿主窗口按标签、Solo/Weblet 插件窗口按标签。
     fn insert_indexes(&mut self, token: &Token, identity: &TokenIdentity) {
         if identity.is_plugin()
             && let Some(domain) = identity.domain()
@@ -387,6 +421,12 @@ impl TokenTable {
             && let Some(label) = &identity.window_label
         {
             self.label_index.insert(label.clone(), token.clone());
+        }
+        if identity.is_plugin()
+            && identity.window_kind == Some(WindowKind::Solo)
+            && let Some(label) = &identity.window_label
+        {
+            self.plugin_label_index.insert(label.clone(), token.clone());
         }
     }
 
@@ -400,7 +440,13 @@ impl TokenTable {
         } else {
             None
         };
-        let label = if identity.is_host_window() {
+        let host_label = if identity.is_host_window() {
+            identity.window_label.clone()
+        } else {
+            None
+        };
+        let plugin_label = if identity.is_plugin() && identity.window_kind == Some(WindowKind::Solo)
+        {
             identity.window_label.clone()
         } else {
             None
@@ -408,8 +454,11 @@ impl TokenTable {
         if let Some(domain) = domain {
             self.domain_index.remove(&domain);
         }
-        if let Some(label) = label {
+        if let Some(label) = host_label {
             self.label_index.remove(&label);
+        }
+        if let Some(label) = plugin_label {
+            self.plugin_label_index.remove(&label);
         }
     }
 }

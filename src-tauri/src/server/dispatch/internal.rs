@@ -84,6 +84,14 @@ pub(super) fn handle_ready(
     plugin_id: &PluginId,
     params: Value,
 ) -> anyhow::Result<Value> {
+    let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
+    // 同源子页面只建立连接；ready 握手、启动日志、批量启动与注入包都只认顶层页面。
+    if !parsed.top.unwrap_or(true) {
+        return Ok(json!({
+            "ok": true,
+            "state_sync_interval_ms": 0,
+        }));
+    }
     let outcome = {
         let mut tokens = state
             .tokens
@@ -104,15 +112,11 @@ pub(super) fn handle_ready(
         state.notify_plugin_ready_for_batch(workspace_id, plugin_id);
         state.spawn_memory_estimate(domain);
     }
-    let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
-    if parsed.top.unwrap_or(true) {
-        state.connections.register_page_state(
-            connection_id,
-            parsed.visible.unwrap_or(true),
-            now_unix_ms(),
-        );
-    }
-    // 不论顶层还是 Dock iframe，页面 ready 后都按当前插件状态推送生效注入包。
+    state.connections.register_page_state(
+        connection_id,
+        parsed.visible.unwrap_or(true),
+        now_unix_ms(),
+    );
     crate::injection::push_injections_for_ready(
         state.as_ref(),
         connection_id,
@@ -158,7 +162,12 @@ pub(super) fn handle_page_ready(
     domain: &str,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
+    params: Value,
 ) -> anyhow::Result<Value> {
+    let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
+    if !parsed.top.unwrap_or(true) {
+        return Ok(json!({ "ok": true }));
+    }
     let (started_at, first_record) = {
         let mut tokens = state
             .tokens

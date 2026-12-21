@@ -64,7 +64,7 @@ export function startCogxPage(
       return;
     }
     pageReadyReported = true;
-    transport.request("internal.page_ready", {}).catch(() => {
+    transport.request("internal.page_ready", { top: isTop }).catch(() => {
       // 页面加载阶段只记录，失败不阻断插件。
     });
   }

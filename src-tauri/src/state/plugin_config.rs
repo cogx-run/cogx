@@ -16,6 +16,9 @@ impl ServerState {
         plugin_id: &PluginId,
         schema: &Value,
     ) -> PluginConfig {
+        if let Some(config) = self.plugin_config_snapshot(workspace_id, plugin_id) {
+            return config;
+        }
         let root = {
             let workspaces = self.workspace.runtimes();
             workspaces

@@ -7,6 +7,8 @@ dist
 node_modules
 .cache/
 .env.local
+# ts-rs 生成的共享类型：由 bun run typegen 在 dev/build 前重新生成
+frontend/shared/types/
 
 # Tauri
 target

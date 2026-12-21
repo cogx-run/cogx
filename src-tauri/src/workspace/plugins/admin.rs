@@ -150,7 +150,7 @@ impl ServerState {
             .scanned_plugin(plugin_id)
             .map(|plugin| plugin.meta.config)
             .unwrap_or_else(|| json!({}));
-        let config = cogx_core::effective_config(&runtime.root, plugin_id, &schema);
+        let config = self.effective_plugin_config(workspace_id, plugin_id, &schema);
         Ok((config, schema))
     }
 
@@ -169,6 +169,7 @@ impl ServerState {
         };
         let previous = cogx_core::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
         let saved = cogx_core::save_config(&runtime.root, plugin_id, &scanned.meta.config, values)?;
+        self.update_plugin_config(workspace_id, plugin_id, saved.clone());
         let changes = crate::state::plugin_config::changed_config_keys(&previous, &saved);
         self.push_config_update(workspace_id, plugin_id, &saved, &changes);
         self.logger.log_system(
@@ -269,12 +270,26 @@ impl ServerState {
                 backup_root.display()
             ))
         })?;
+        let now = now_unix_ms();
         let backup_dir = cogx_core::plugin::backup::allocate_backup_directory(
             &backup_root,
-            now_unix_ms(),
+            now,
             &scanned.meta.version,
         );
         cogx_core::file::copy_directory_tree(&scanned.directory, &backup_dir)?;
+        let (backup_bytes, _) = cogx_core::file::directory_stats(&backup_dir)?;
+        let backup_name = backup_dir
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_string();
+        cogx_core::plugin::backup::append_backup_index(
+            &backup_root,
+            &backup_name,
+            now,
+            &scanned.meta.version,
+            backup_bytes,
+        )?;
         fs::remove_dir_all(&scanned.directory).map_err(|error| {
             CogxError::internal(format!(
                 "failed to remove plugin directory {}: {error}",

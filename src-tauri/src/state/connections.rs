@@ -4,6 +4,7 @@
 //! 不直接操作底层映射与锁。
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -46,6 +47,8 @@ pub(crate) struct ConnectionService {
     bus: Mutex<EventBus>,
     /// 顶层插件页面连接的状态同步记录；只做纯状态计算。
     page_states: Mutex<PageStateTracker>,
+    /// 已登记为顶层插件页面的连接集合，供注入推送过滤同源子页面。
+    top_connections: Mutex<HashSet<PageConnectionId>>,
     /// 页面连接编号自增计数器。
     next_connection_id: AtomicU64,
 }
@@ -57,6 +60,7 @@ impl Default for ConnectionService {
             host_connections: Mutex::new(HashMap::new()),
             bus: Mutex::new(EventBus::new()),
             page_states: Mutex::new(PageStateTracker::new()),
+            top_connections: Mutex::new(HashSet::new()),
             next_connection_id: AtomicU64::new(0),
         }
     }
@@ -126,6 +130,13 @@ impl ConnectionService {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             page_states.remove(connection_id);
+        }
+        {
+            let mut top = self
+                .top_connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            top.remove(&connection_id);
         }
     }
 
@@ -241,6 +252,20 @@ impl ConnectionService {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tracker.register(connection_id, visible, now_ms);
+        let mut top = self
+            .top_connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        top.insert(connection_id);
+    }
+
+    /// 判断一条插件页面连接是否登记为顶层页面。
+    pub(crate) fn is_top_connection(&self, connection_id: PageConnectionId) -> bool {
+        let top = self
+            .top_connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        top.contains(&connection_id)
     }
 
     /// 记录一次页面上报的可见性；翻转时返回新值。

@@ -203,7 +203,13 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
     return null;
   }
   const token = parsed["token"];
-  if (!isNonEmptyString(token)) {
+  if (typeof token !== "string") {
+    return null;
+  }
+  if (transport === "ws" && token.length === 0) {
+    return null;
+  }
+  if (transport === "ipc" && token.length !== 0) {
     return null;
   }
   const rawWsUrl = parsed["ws_url"];

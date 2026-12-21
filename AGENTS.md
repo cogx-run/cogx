@@ -46,15 +46,16 @@ cogx/
     │       ├── cogx-http.min.js
     │       └── cogx-ipc.min.js
     ├── shared/
-    │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改
-    │   └── protocol/                # 共享协议层：二进制帧编解码与重连退避
+    │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改，不纳入版本管理
+    │   └── protocol/                # 手写共享协议层：二进制帧编解码与重连退避
+    ├── host-api/                    # 独立宿主 API 客户端项目，导入路径 @host-api，包名 host-api
     └── views/                       # Vite 多页面项目，一个 HTML 一类窗口
 ```
 
 本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
 
 - frontend/cogx-api/cogx-api.md
-- frontend/views/src/api/host-api.md
+- frontend/host-api/src/host-api.md
 
 ## Rust 规范
 
@@ -80,7 +81,7 @@ cogx/
 - 代码风格严格遵循 `./.oxlintrc.json`。
 - 前后端通信、IPC 传参、DTO 与 JSON 字段强制统一使用 snake_case。
 - 前端 TS 接口字段严格与 Rust 结构体同名，严禁做二次转换。
-- 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有 IPC 调用必须在 `@src/api/` 下做强类型平铺封装。
+- 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有宿主 API 调用必须在 `@host-api`（`frontend/host-api`）下做强类型平铺封装。
 
 ## Vue 规范
 
@@ -114,4 +115,4 @@ bun run typegen
 bun run fix
 ```
 
-契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用。
+契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用；生成目录不纳入版本管理，`dev` / `build` / `test` / `typecheck` 前会自动重新生成。

@@ -1,7 +1,7 @@
 // 通知卡窗：展示插件标题/正文与宿主追加的来源标注，点击推送 notify-click，数秒后自动消失。
 
-import { createHostClient } from "@src/api/client";
-import { initializeHostLanguage } from "@src/api/language";
+import { createHostClient } from "@host-api/client";
+import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 import { installDevtoolsButton } from "@src/ui/devtools";

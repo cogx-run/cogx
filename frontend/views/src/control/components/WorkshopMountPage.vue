@@ -5,7 +5,7 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MountSourceView } from "@shared/types/MountSourceView";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { formatTime } from "@src/ui/format";
 
 const { t } = useI18n();

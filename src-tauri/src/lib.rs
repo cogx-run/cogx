@@ -3,6 +3,7 @@ pub mod host;
 pub mod injection;
 pub mod ipc;
 pub mod metrics;
+pub mod native_prompt;
 pub mod notify;
 pub mod reload;
 pub mod server;
@@ -37,7 +38,7 @@ pub fn run() {
     // 因此在任何磁盘写入之前结束，不碰工作区文件、配置或日志。
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_app, args, cwd| {
-            // 批次 2 只接收并输出转交参数；动作解析与执行在批次 13 接入。
+            // 单实例回调接收第二个进程转交的参数；CLI / DeepLink 动作解析留待后续生态批次。
             println!("[cogx] second instance forwarded arguments: {args:?} (cwd: {cwd})");
         }))
         .plugin(tauri_plugin_opener::init())
@@ -48,6 +49,13 @@ pub fn run() {
             ipc::cogx_eval_script
         ])
         .setup(|app| {
+            // 平台准入检测在启动本地服务与创建窗口之前执行；不达标用系统原生提示后退出。
+            if let Err(message) = native_prompt::check_platform_baseline() {
+                eprintln!("[cogx] platform baseline check failed: {message}");
+                let _ = native_prompt::show_native_alert(app.handle(), "CogX", &message, "error");
+                app.handle().exit(0);
+                return Ok(());
+            }
             // 单实例检查通过后才启动运行时与本地服务；服务起不来直接停，不降级。
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()

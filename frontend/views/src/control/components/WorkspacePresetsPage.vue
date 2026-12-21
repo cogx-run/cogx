@@ -8,7 +8,7 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetLayout } from "@shared/types/PresetLayout";
 import type { PresetView } from "@shared/types/PresetView";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 import { useControlStore } from "@src/control/context";
 
 const { t } = useI18n();

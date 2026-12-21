@@ -56,9 +56,9 @@ impl ServerState {
         let window_label = match mode {
             PluginMode::Solo => {
                 if is_weblet {
-                    crate::window::weblet_window_label(workspace_id, &scanned.plugin_name)
+                    crate::window::weblet_window_label(workspace_id, plugin_id)
                 } else {
-                    crate::window::solo_window_label(workspace_id, &scanned.plugin_name)
+                    crate::window::solo_window_label(workspace_id, plugin_id)
                 }
             }
             PluginMode::Dock => match &options.window_label_override {
@@ -77,6 +77,7 @@ impl ServerState {
         let old_label = old_entry.window_label.clone();
         self.reset_instance_keeping_token(workspace_id, plugin_id);
         let started_at = now_unix_ms();
+        let config = cogx_core::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
         {
             let mut tokens = self
                 .tokens
@@ -95,6 +96,7 @@ impl ServerState {
                 entry.page_connections.clear();
                 entry.page_ready_recorded = false;
                 entry.auth = Some(auth);
+                entry.config = Some(config);
             });
         }
         {

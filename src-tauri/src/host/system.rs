@@ -111,7 +111,7 @@ mod platform {
     use super::current_exe_text;
     use super::home_directory;
 
-    const LAUNCH_AGENT_LABEL: &str = "run.cogx.app";
+    const LAUNCH_AGENT_LABEL: &str = "run.cogx.client";
 
     fn plist_path() -> anyhow::Result<PathBuf> {
         let home = home_directory()

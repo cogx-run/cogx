@@ -1,6 +1,6 @@
 //! Tauri IPC 入口：Weblet 的请求与推送统一走二进制帧，复用与 WS 相同的分发、鉴权与审计。
 //!
-//! IPC 对页面 JS 是暴露的，安全依赖令牌校验：注入脚本闭包持有令牌，命令侧查表验证。
+//! Weblet 令牌不出现在页面 JS 中：命令侧直接按 WebView 标签查内存令牌表识别身份。
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -59,20 +59,19 @@ impl IpcRuntime {
 pub async fn cogx_ipc_open(
     app: AppHandle,
     webview: Webview,
-    token: String,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
-    let identity = context
+    let (_, identity) = context
         .server
-        .authenticate(&token)
-        .ok_or_else(|| "invalid token".to_string())?;
+        .plugin_window_identity(&label)
+        .ok_or_else(|| "weblet window has no plugin instance".to_string())?;
     if !identity.is_plugin()
         || identity.window_label.as_deref() != Some(label.as_str())
         || !label.starts_with("weblet-")
     {
-        return Err("token does not match weblet window".to_string());
+        return Err("window is not a weblet plugin".to_string());
     }
     let (connection_id, _tx, mut rx) = context.server.register_connection();
     let previous = app
@@ -98,17 +97,16 @@ pub async fn cogx_ipc_open(
 pub async fn cogx_eval_script(
     app: AppHandle,
     webview: Webview,
-    token: String,
     script: String,
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
     let identity = context
         .server
-        .authenticate(&token)
-        .ok_or_else(|| "invalid token".to_string())?;
-    if !weblet_eval_allowed(Some(&identity), label.as_str()) {
-        return Err("token does not match weblet window".to_string());
+        .plugin_window_identity(&label)
+        .map(|(_, entry)| entry);
+    if !weblet_eval_allowed(identity.as_ref(), label.as_str()) {
+        return Err("window is not a weblet plugin".to_string());
     }
     webview.eval(script).map_err(|error| error.to_string())
 }
@@ -142,13 +140,28 @@ pub async fn cogx_ipc(
         .state::<IpcRuntime>()
         .connection_id(&label)
         .ok_or_else(|| "ipc channel is not open".to_string())?;
+    let (token, identity) = {
+        let context = app.state::<WindowContext>();
+        let found = context.server.plugin_window_identity(&label);
+        (
+            found.as_ref().map(|(token, _)| token.clone()),
+            found.map(|(_, entry)| entry),
+        )
+    };
+    if !weblet_eval_allowed(identity.as_ref(), label.as_str()) {
+        return Err("window is not a weblet plugin".to_string());
+    }
+    let Some(token) = token else {
+        return Err("weblet window has no plugin instance".to_string());
+    };
     let server = {
         let context = app.state::<WindowContext>();
         Arc::clone(&context.server)
     };
-    let response = dispatch::process_binary_request(&server, connection_id, body, "ipc")
-        .await
-        .ok_or_else(|| "invalid ipc frame".to_string())?;
+    let response =
+        dispatch::process_binary_request(&server, connection_id, body, "ipc", Some(token))
+            .await
+            .ok_or_else(|| "invalid ipc frame".to_string())?;
     Ok(Response::new(response))
 }
 
@@ -184,25 +197,25 @@ mod tests {
     #[test]
     fn tracks_and_replaces_webview_connections() {
         let runtime = IpcRuntime::default();
-        assert_eq!(runtime.connection_id("weblet-w-00-demo"), None);
+        assert_eq!(runtime.connection_id("weblet-w-00-local-demo"), None);
         assert_eq!(
-            runtime.replace("weblet-w-00-demo".to_string(), PageConnectionId(1)),
+            runtime.replace("weblet-w-00-local-demo".to_string(), PageConnectionId(1)),
             None
         );
         assert_eq!(
-            runtime.replace("weblet-w-00-demo".to_string(), PageConnectionId(2)),
+            runtime.replace("weblet-w-00-local-demo".to_string(), PageConnectionId(2)),
             Some(PageConnectionId(1))
         );
         assert_eq!(
-            runtime.connection_id("weblet-w-00-demo"),
+            runtime.connection_id("weblet-w-00-local-demo"),
             Some(PageConnectionId(2))
         );
         assert_eq!(
-            runtime.remove("weblet-w-00-demo"),
+            runtime.remove("weblet-w-00-local-demo"),
             Some(PageConnectionId(2))
         );
-        assert_eq!(runtime.connection_id("weblet-w-00-demo"), None);
-        assert_eq!(runtime.remove("weblet-w-00-demo"), None);
+        assert_eq!(runtime.connection_id("weblet-w-00-local-demo"), None);
+        assert_eq!(runtime.remove("weblet-w-00-local-demo"), None);
     }
 
     // 覆盖：脚本求值只接受匹配 Weblet 窗口标签的插件令牌。
@@ -213,10 +226,16 @@ mod tests {
             SourceId::local(),
             PluginName::parse("site")?,
             PluginMode::Solo,
-            "weblet-w-00-site".to_string(),
+            "weblet-w-00-local-site".to_string(),
         );
-        assert!(weblet_eval_allowed(Some(&identity), "weblet-w-00-site"));
-        assert!(!weblet_eval_allowed(Some(&identity), "solo-w-00-site"));
+        assert!(weblet_eval_allowed(
+            Some(&identity),
+            "weblet-w-00-local-site"
+        ));
+        assert!(!weblet_eval_allowed(
+            Some(&identity),
+            "solo-w-00-local-site"
+        ));
         assert!(!weblet_eval_allowed(None, "weblet-w-00-site"));
         Ok(())
     }

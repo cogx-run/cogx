@@ -7,6 +7,7 @@ import type { UiLabels } from "@shared/types/UiLabels";
 import type { UiLanguage } from "@shared/types/UiLanguage";
 import zhCn from "@src/i18n/locales/zh-cn.json";
 import en from "@src/i18n/locales/en.json";
+import { setHostErrorTranslator } from "@host-api/error";
 
 /// 支持的语言列表：只含具体语言，没有 system 选项。
 export const SUPPORTED_LANGUAGES: readonly UiLanguage[] = ["zh-cn", "en"];
@@ -102,6 +103,9 @@ export function applyLanguage(language: UiLanguage): void {
     window.dispatchEvent(new CustomEvent("cogx-language-changed", { detail: language }));
   }
 }
+
+// 把视图层字典接入 host-api 错误翻译器，保持 host-api 不反向依赖界面模块。
+setHostErrorTranslator((code) => translate(currentLanguage.value, `errors.${code}`));
 
 /// 判定任意值是否为受支持的语言代码。
 export function isUiLanguage(value: unknown): value is UiLanguage {

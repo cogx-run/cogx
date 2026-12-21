@@ -5,7 +5,7 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ExitMode } from "@shared/types/ExitMode";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@src/api/error";
+import { errorMessage } from "@host-api/error";
 
 const { t } = useI18n();
 const store = useControlStore();
