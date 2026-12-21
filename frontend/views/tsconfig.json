@@ -4,7 +4,6 @@
   "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }],
   // 供 bun test 解析测试文件里的路径别名。
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
       "@src/*": ["./src/*"],
       "@host-api/*": ["../host-api/src/*"],
