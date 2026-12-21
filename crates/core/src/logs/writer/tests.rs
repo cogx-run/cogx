@@ -236,6 +236,57 @@ fn drains_pending_records_on_drop() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：系统与启动日志写入前对 message 脱敏，落盘文件不含绝对路径与用户名。
+#[test]
+fn sanitizes_absolute_paths_before_writing() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("log-sanitize-write")?;
+    let logger = JsonlLogger::new(root.clone());
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_id = PluginId::parse("local.alpha")?;
+    logger.log_system(
+        "error",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "workspace.read",
+        "IO_ERROR",
+        Some("failed to open /Users/alice/ws/notes/a.txt"),
+    );
+    logger.log_startup(
+        "warn",
+        &workspace_id,
+        &plugin_id,
+        "page_ready",
+        12,
+        Some(r"slow load C:\Users\bob\AppData\Local\cogx\page.html"),
+    );
+    logger.flush();
+
+    let startup_lines = read_all_lines(&root)?;
+    assert_eq!(startup_lines.len(), 1);
+    assert!(startup_lines[0].contains("<path>/page.html"));
+    assert!(!startup_lines[0].contains("bob"));
+
+    let mut system_lines: Vec<String> = Vec::new();
+    for entry in fs::read_dir(&root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        for line in text.lines() {
+            if !line.trim().is_empty() {
+                system_lines.push(line.to_string());
+            }
+        }
+    }
+    assert_eq!(system_lines.len(), 1);
+    assert!(system_lines[0].contains("<path>/a.txt"));
+    assert!(!system_lines[0].contains("alice"));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：队列满累计的丢弃计数由写线程写成一条 log.dropped 摘要并清零。
 #[test]
 fn writes_dropped_summary_and_resets_counter() -> anyhow::Result<()> {

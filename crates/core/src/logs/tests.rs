@@ -238,6 +238,45 @@ fn cleans_logs_by_date_range_and_type() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：读取与导出日志时对 message 中的绝对路径脱敏，保留文件名便于定位。
+#[test]
+fn sanitizes_absolute_paths_on_read_and_export() -> anyhow::Result<()> {
+    let root = create_temp_root("logs-sanitize")?;
+    append_line(
+        &root,
+        "",
+        "2026-12-19",
+        serde_json::json!({
+            "time": "2026-12-19T10:00:00.000Z",
+            "level": "error",
+            "type": "system",
+            "event": "workspace.read",
+            "result": "IO_ERROR",
+            "message": r"open /Users/alice/ws/notes/a.txt failed; retry C:\Users\bob\AppData\Local\cogx\logs\b.jsonl"
+        }),
+    )?;
+
+    let entries = read_entries(&root, &LogFilter::default(), 0, 10)?;
+    assert_eq!(entries.entries.len(), 1);
+    let message = entries.entries[0].message.clone().unwrap_or_default();
+    assert_eq!(message, "open <path>/a.txt failed; retry <path>/b.jsonl");
+    assert!(!message.contains("alice"));
+    assert!(!message.contains("bob"));
+    assert_eq!(
+        entries.entries[0].raw["message"],
+        serde_json::Value::String(message)
+    );
+
+    let exported = export_entries(&root, &LogFilter::default(), SystemTime::now())?;
+    let text = fs::read_to_string(&exported.path)?;
+    assert!(!text.contains("alice"));
+    assert!(!text.contains("bob"));
+    assert!(text.contains("<path>/a.txt"));
+    assert!(text.contains("<path>/b.jsonl"));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：启动阶段按工作区与插件筛选，每个阶段取最新一条并按阶段顺序返回。
 #[test]
 fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {

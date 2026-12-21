@@ -101,6 +101,44 @@ fn grants_and_revokes_network_hosts_with_persistence() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：多线程并发授予网络主机不丢失更新，落盘结果包含全部主机。
+#[test]
+fn concurrent_network_grants_keep_all_hosts() -> anyhow::Result<()> {
+    let (root, workspace) = create_workspace("perm-concurrent")?;
+    let service = std::sync::Arc::new(PermissionService::new(&workspace));
+    let plugin_id = PluginId::parse("local.demo")?;
+    let mut handles = Vec::new();
+    for index in 0..8 {
+        let thread_service = std::sync::Arc::clone(&service);
+        let thread_plugin = plugin_id.clone();
+        handles.push(std::thread::spawn(move || -> anyhow::Result<()> {
+            thread_service.set_network(
+                &thread_plugin,
+                &format!("api-{index}.example.com"),
+                true,
+            )?;
+            Ok(())
+        }));
+    }
+    for handle in handles {
+        let outcome = handle
+            .join()
+            .map_err(|_| anyhow::anyhow!("permission thread panicked"))?;
+        outcome?;
+    }
+
+    let record = service.read_record(&plugin_id);
+    let mut actual = record.network.clone();
+    actual.sort();
+    let mut expected: Vec<String> = (0..8)
+        .map(|index| format!("api-{index}.example.com"))
+        .collect();
+    expected.sort();
+    assert_eq!(actual, expected);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：目录授权区分 read/write、根目录归一化、撤回落盘与配额校验。
 #[test]
 fn grants_workspace_dirs_and_quota() -> anyhow::Result<()> {

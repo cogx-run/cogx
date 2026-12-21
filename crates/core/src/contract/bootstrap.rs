@@ -64,7 +64,7 @@ pub struct PluginBootstrap {
     pub config: PluginConfig,
 }
 
-/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@src/api` 初始化。
+/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@host-api` 初始化。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct HostBootstrap {
@@ -171,6 +171,10 @@ mod tests {
     use super::PluginBootstrap;
     use super::PluginBootstrapInstance;
     use super::PluginTransportKind;
+    use super::build_plugin_bootstrap;
+    use super::plugin_bootstrap_json;
+    use crate::contract::AuthRecord;
+    use crate::contract::PluginConfig;
     use crate::contract::control::UiLanguage;
     use crate::contract::identifiers::PluginId;
     use crate::contract::identifiers::PluginMode;
@@ -180,6 +184,8 @@ mod tests {
     use crate::contract::plugin::PluginMeta;
     use crate::contract::plugin::PluginPermissions;
     use crate::contract::plugin::SoloMeta;
+    use crate::identity::Token;
+    use crate::identity::TokenIdentity;
 
     // 构造默认字段的插件元数据，供引导数据往返测试使用。
     fn sample_meta() -> anyhow::Result<PluginMeta> {
@@ -282,6 +288,61 @@ mod tests {
         );
         let reparsed: HostBootstrap = serde_json::from_value(value)?;
         assert_eq!(reparsed, bootstrap);
+        Ok(())
+    }
+
+    // 覆盖：IPC 引导数据不下发令牌，WS 引导数据保留令牌与 WS 地址。
+    #[test]
+    fn build_plugin_bootstrap_hides_token_for_ipc() -> anyhow::Result<()> {
+        let instance = TokenIdentity::plugin(
+            WorkspaceId::parse("w-00")?,
+            SourceId::local(),
+            PluginName::parse("site")?,
+            PluginMode::Solo,
+            "weblet-w-00-local-site".to_string(),
+        )
+        .into_instance(1765584000123, AuthRecord::default());
+        let token = Token::parse("0123456789abcdef0123456789abcdef")?;
+        let meta = sample_meta()?;
+
+        let ipc = build_plugin_bootstrap(
+            51234,
+            &token,
+            &instance,
+            &meta,
+            PluginTransportKind::Ipc,
+            None,
+            PluginConfig::default(),
+        )?;
+        assert_eq!(ipc.transport, PluginTransportKind::Ipc);
+        assert_eq!(ipc.token, "");
+        assert_eq!(ipc.ws_url, None);
+        let ipc_json = plugin_bootstrap_json(
+            51234,
+            &token,
+            &instance,
+            &meta,
+            PluginTransportKind::Ipc,
+            None,
+            PluginConfig::default(),
+        )?;
+        assert!(!ipc_json.contains(token.as_str()));
+
+        let ws = build_plugin_bootstrap(
+            51234,
+            &token,
+            &instance,
+            &meta,
+            PluginTransportKind::Ws,
+            None,
+            PluginConfig::default(),
+        )?;
+        assert_eq!(ws.transport, PluginTransportKind::Ws);
+        assert_eq!(ws.token, token.as_str());
+        assert_eq!(
+            ws.ws_url.as_deref(),
+            Some("ws://cogx.localhost:51234/__cogxapi/ws")
+        );
         Ok(())
     }
 }

@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use anyhow::Context;
 use cogx_core::contract::FrameKind;
 use common::TempEnv;
@@ -9,8 +11,10 @@ use common::WsStream;
 use common::connect_ws;
 use common::extract_bootstrap;
 use common::fetch_plugin_token;
+use common::has_log_record;
 use common::http_request;
 use common::plugin_host;
+use common::read_startup_logs;
 use common::recv_wire;
 use common::request;
 use common::send_request;
@@ -78,13 +82,14 @@ async fn ready_and_collect(
     ws: &mut WsStream,
     id: u64,
     token: &str,
+    top: bool,
 ) -> anyhow::Result<(Value, Vec<InjectPush>)> {
     send_request(
         ws,
         id,
         token,
         "internal.ready",
-        json!({ "top": true, "visible": true, "focused": true, "ready_state": "complete" }),
+        json!({ "top": top, "visible": top, "focused": top, "ready_state": "complete" }),
     )
     .await?;
     let mut pushes: Vec<InjectPush> = Vec::new();
@@ -252,11 +257,11 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     let mut plain_ws = connect_ws(port, &host_host).await?;
 
     // nav 默认开启：ready 后收到 navbar 注入包
-    let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token).await?;
+    let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, true).await?;
     assert_eq!(ready["ok"], true);
     assert_navbar_package(&pushes)?;
     // plain 默认关闭：ready 后不收到注入包
-    let (ready, pushes) = ready_and_collect(&mut plain_ws, 1, &plain_token).await?;
+    let (ready, pushes) = ready_and_collect(&mut plain_ws, 1, &plain_token, true).await?;
     assert_eq!(ready["ok"], true);
     assert!(pushes.is_empty());
 
@@ -343,7 +348,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     assert_eq!(opened_site["ok"], true);
     let site_token = fetch_plugin_token(port, "site").await?;
     let mut site_ws = connect_ws(port, &host_host).await?;
-    let (ready, pushes) = ready_and_collect(&mut site_ws, 1, &site_token).await?;
+    let (ready, pushes) = ready_and_collect(&mut site_ws, 1, &site_token, true).await?;
     assert_eq!(ready["ok"], true);
     assert_navbar_package(&pushes)?;
     let content_actions: Vec<&str> = pushes
@@ -419,5 +424,105 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     assert_eq!(clock_entry["navbar"], true);
     assert_eq!(clock_entry["enabled"], true);
     assert_eq!(clock_entry["favorited"], false);
+    Ok(())
+}
+
+// 覆盖：同源子页面（top=false）不触发实例就绪、不推送注入包、不写启动日志，也不接收即时注入推送。
+#[tokio::test]
+async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
+    let env = TempEnv::create("navbar-non-top")?;
+    env.set_open_on_startup(false)?;
+    env.add_plugin("nav", NAV_HTML)?;
+    write_navbar_package(&env)?;
+    let server = env.start().await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let mut host = connect_ws(port, &host_host).await?;
+    let opened = request(
+        &mut host,
+        1,
+        &host_token,
+        "workspace.open",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(opened["ok"], true);
+    let plugin_open = request(
+        &mut host,
+        2,
+        &host_token,
+        "plugin.open",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav" }),
+    )
+    .await?;
+    assert_eq!(plugin_open["ok"], true);
+
+    let nav_token = fetch_plugin_token(port, "nav").await?;
+    let mut nav_ws = connect_ws(port, &host_host).await?;
+
+    // 子页面 ready：只返回成功，不推送注入包，状态同步间隔为 0
+    let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, false).await?;
+    assert_eq!(ready["ok"], true);
+    assert_eq!(ready["result"]["state_sync_interval_ms"], 0);
+    assert!(pushes.is_empty());
+    // 子页面 page_ready 同样不写启动日志
+    let page_ready = request(
+        &mut nav_ws,
+        2,
+        &nav_token,
+        "internal.page_ready",
+        json!({ "top": false }),
+    )
+    .await?;
+    assert_eq!(page_ready["ok"], true);
+    let startup_logs = read_startup_logs(&env.logs)?;
+    assert!(!has_log_record(
+        &startup_logs,
+        "local.nav",
+        "cogx_api_ready"
+    ));
+    assert!(!has_log_record(&startup_logs, "local.nav", "page_ready"));
+
+    // 顶层页面随后 ready：正常进入 ready 并收到导航栏注入包
+    let (ready, pushes) = ready_and_collect(&mut nav_ws, 3, &nav_token, true).await?;
+    assert_eq!(ready["ok"], true);
+    assert_navbar_package(&pushes)?;
+    let startup_logs = read_startup_logs(&env.logs)?;
+    assert!(has_log_record(&startup_logs, "local.nav", "cogx_api_ready"));
+
+    // 顶层 page_ready 才记录启动阶段
+    let page_ready = request(
+        &mut nav_ws,
+        4,
+        &nav_token,
+        "internal.page_ready",
+        json!({ "top": true }),
+    )
+    .await?;
+    assert_eq!(page_ready["ok"], true);
+    let startup_logs = read_startup_logs(&env.logs)?;
+    assert!(has_log_record(&startup_logs, "local.nav", "page_ready"));
+
+    // 另一条同源子页面连接只 ready 不进入顶层集合：导航栏开关推送只发给顶层连接
+    let mut sub_ws = connect_ws(port, &host_host).await?;
+    let (ready, pushes) = ready_and_collect(&mut sub_ws, 5, &nav_token, false).await?;
+    assert_eq!(ready["ok"], true);
+    assert!(pushes.is_empty());
+    let disabled = request(
+        &mut host,
+        3,
+        &host_token,
+        "plugin.set_navbar",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
+    )
+    .await?;
+    assert_eq!(disabled["result"]["plugin"]["navbar"], false);
+    let pushes = recv_inject_until(&mut nav_ws, "unmount").await?;
+    assert_eq!(pushes.len(), 1);
+    let unexpected = tokio::time::timeout(Duration::from_millis(200), recv_wire(&mut sub_ws))
+        .await
+        .is_err();
+    assert!(unexpected);
     Ok(())
 }

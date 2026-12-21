@@ -215,6 +215,22 @@ describe("parsePluginBootstrap", () => {
         instance: validInstance,
         meta: validMeta,
       },
+      {
+        role: "plugin",
+        transport: "ipc",
+        token: "0123456789abcdef0123456789abcdef",
+        ws_url: null,
+        instance: validInstance,
+        meta: validMeta,
+      },
+      {
+        role: "plugin",
+        transport: "ws",
+        token: "",
+        ws_url: "ws://cogx.localhost:51234/__cogxapi/ws",
+        instance: validInstance,
+        meta: validMeta,
+      },
     ];
     for (const value of cases) {
       expect(parsePluginBootstrap(JSON.stringify(value))).toBeNull();
