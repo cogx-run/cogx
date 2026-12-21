@@ -99,9 +99,9 @@ fn workspace_id_reports_exhausted_pool() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：来源标识接受 `built-in`、`local` 与规范 `mount-<32hex>`，其余来源与非法哈希被拒。
+// 覆盖：来源标识接受全部保留来源与规范哈希来源，非法名称与非法哈希被拒。
 #[test]
-fn source_id_accepts_built_in_local_and_mount() -> anyhow::Result<()> {
+fn source_id_accepts_reserved_sources_and_rejects_invalid() -> anyhow::Result<()> {
     let built_in = SourceId::parse("built-in")?;
     assert_eq!(built_in.as_str(), "built-in");
     assert_eq!(SourceId::built_in(), built_in);
@@ -116,21 +116,41 @@ fn source_id_accepts_built_in_local_and_mount() -> anyhow::Result<()> {
     assert!(!source.is_built_in());
     assert!(!source.is_mount());
 
+    for reserved in ["official", "steam", "cogx-run"] {
+        let parsed = SourceId::parse(reserved)?;
+        assert_eq!(parsed.as_str(), reserved);
+        assert!(!parsed.is_built_in());
+        assert!(!parsed.is_local());
+        assert!(!parsed.is_mount());
+    }
+
     let mount_text = "mount-0123456789abcdef0123456789abcdef";
     let mount = SourceId::parse(mount_text)?;
     assert_eq!(mount.as_str(), mount_text);
     assert!(mount.is_mount());
     assert!(!mount.is_built_in());
 
+    let net_text = "net-0123456789abcdef0123456789abcdef";
+    let net = SourceId::parse(net_text)?;
+    assert_eq!(net.as_str(), net_text);
+    assert!(!net.is_mount());
+    assert!(!net.is_local());
+
     let invalid = [
-        "official",
         "builtin",
         "BUILT-IN",
+        "Official",
+        "cogx_run",
         "local.local",
+        "unknown",
         "mount-0123456789abcdef0123456789abcde",
         "mount-0123456789ABCDEF0123456789abcdef",
         "mount-0123456789abcdef0123456789abcdeg",
         "mount-",
+        "net-0123456789abcdef0123456789abcde",
+        "net-0123456789ABCDEF0123456789abcdef",
+        "net-0123456789abcdef0123456789abcdeg",
+        "net-",
     ];
     for value in invalid {
         assert!(SourceId::parse(value).is_err(), "should reject {value}");
@@ -192,6 +212,10 @@ fn plugin_id_parses_and_parts_round_trip() -> anyhow::Result<()> {
     assert_eq!(built_in.source()?.as_str(), "built-in");
     assert_eq!(built_in.plugin_name()?.as_str(), "clock");
 
+    let official = PluginId::parse("official.pomodoro")?;
+    assert_eq!(official.source()?.as_str(), "official");
+    assert_eq!(official.plugin_name()?.as_str(), "pomodoro");
+
     let source = SourceId::local();
     let name = PluginName::parse("my-tool")?;
     assert_eq!(PluginId::from_parts(&source, &name), id);
@@ -201,7 +225,7 @@ fn plugin_id_parses_and_parts_round_trip() -> anyhow::Result<()> {
         "local.",
         ".tool",
         "local.a.b",
-        "official.pomodoro",
+        "unknown.pomodoro",
         "local.My-Tool",
     ];
     for value in invalid {

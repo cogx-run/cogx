@@ -14,7 +14,7 @@ use super::file_params::parse_read_request;
 use super::file_params::parse_write_request;
 use crate::state::ServerState;
 
-// workspace.read：未授权返回 PERMISSION_DENIED；binary 时原始字节走二进制载荷。
+/// `workspace.read`：未授权返回 `PERMISSION_DENIED`；`binary` 时原始字节走二进制载荷。
 pub(super) fn handle_workspace_read(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -37,7 +37,7 @@ pub(super) fn handle_workspace_read(
     Ok(DispatchOutput::json(json!({ "content": content })))
 }
 
-// workspace.write：文本放 params.content，二进制走原始载荷，父目录自动创建。
+/// `workspace.write`：文本放 `params.content`，二进制走原始载荷，父目录自动创建。
 pub(super) fn handle_workspace_write(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -62,7 +62,7 @@ pub(super) fn handle_workspace_write(
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
-// workspace.list：根目录只列出已授权 read 范围的条目。
+/// `workspace.list`：根目录只列出已授权 read 范围的条目。
 pub(super) fn handle_workspace_list(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -87,7 +87,7 @@ pub(super) fn handle_workspace_list(
     })))
 }
 
-// workspace.delete：移入工作区回收站（软删），未授权拒绝，删不存在的已授权路径视为成功。
+/// `workspace.delete`：移入工作区回收站（软删），未授权拒绝，删不存在的已授权路径视为成功。
 pub(super) fn handle_workspace_delete(
     state: &ServerState,
     workspace_id: &WorkspaceId,

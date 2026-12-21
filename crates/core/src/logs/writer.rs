@@ -62,6 +62,8 @@ enum QueuedRecord {
         phase: String,
         elapsed_ms: u64,
         message: Option<String>,
+        /// 本次启动的起始时间（Unix 毫秒），同一实例一次启动的各阶段共用，用于批次关联。
+        started_at: i64,
     },
     Usage {
         time: SystemTime,
@@ -198,6 +200,10 @@ impl JsonlLogger {
     }
 
     /// 写入一条启动阶段记录到 `logs/startup/YYYY-MM-DD.jsonl`。
+    ///
+    /// `started_at` 为本次启动的起始时间（Unix 毫秒），同一实例一次启动的各阶段传同一个值，
+    /// 读取时据此只聚合同一次启动的记录，避免不同批次阶段混在一起。
+    #[allow(clippy::too_many_arguments)]
     pub fn log_startup(
         &self,
         level: &str,
@@ -206,6 +212,7 @@ impl JsonlLogger {
         phase: &str,
         elapsed_ms: u64,
         message: Option<&str>,
+        started_at: i64,
     ) {
         self.enqueue(QueuedRecord::Startup {
             time: SystemTime::now(),
@@ -215,6 +222,7 @@ impl JsonlLogger {
             phase: phase.to_string(),
             elapsed_ms,
             message: message.map(str::to_string),
+            started_at,
         });
     }
 
@@ -406,6 +414,7 @@ fn write_queued_record(root: &Path, record: &QueuedRecord) {
             phase,
             elapsed_ms,
             message,
+            started_at,
         } => {
             let (date, timestamp) = format_timestamp(*time);
             let mut value = serde_json::json!({
@@ -416,6 +425,7 @@ fn write_queued_record(root: &Path, record: &QueuedRecord) {
                 "plugin_id": plugin_id,
                 "phase": phase,
                 "elapsed_ms": elapsed_ms,
+                "started_at": started_at,
             });
             if let Some(text) = message
                 && let Some(object) = value.as_object_mut()

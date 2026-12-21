@@ -277,7 +277,7 @@ fn sanitizes_absolute_paths_on_read_and_export() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：启动阶段按工作区与插件筛选，每个阶段取最新一条并按阶段顺序返回。
+// 覆盖：启动阶段按工作区与插件筛选；旧日志缺少 started_at 时按阶段取最新一条并保持阶段顺序。
 #[test]
 fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
     let root = create_temp_root("logs-startup-phases")?;
@@ -351,6 +351,100 @@ fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
 
     let other = PluginId::parse("local.gamma")?;
     assert!(latest_startup_phases(&root, &workspace_id, &other)?.is_empty());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：启动阶段按 started_at 只聚合同一次启动，旧批次的阶段不混入最近一次启动。
+#[test]
+fn extracts_only_latest_startup_batch_phases() -> anyhow::Result<()> {
+    let root = create_temp_root("logs-startup-batch")?;
+    // 旧一次启动：三个阶段齐全。
+    append_line(
+        &root,
+        "startup",
+        "2026-12-18",
+        serde_json::json!({
+            "time": "2026-12-18T10:00:00.000Z",
+            "level": "info",
+            "type": "startup",
+            "workspace_id": "w-00",
+            "plugin_id": "local.alpha",
+            "phase": "token_ready",
+            "elapsed_ms": 0,
+            "started_at": 1000
+        }),
+    )?;
+    append_line(
+        &root,
+        "startup",
+        "2026-12-18",
+        serde_json::json!({
+            "time": "2026-12-18T10:00:01.000Z",
+            "level": "info",
+            "type": "startup",
+            "workspace_id": "w-00",
+            "plugin_id": "local.alpha",
+            "phase": "cogx_api_ready",
+            "elapsed_ms": 100,
+            "started_at": 1000
+        }),
+    )?;
+    append_line(
+        &root,
+        "startup",
+        "2026-12-18",
+        serde_json::json!({
+            "time": "2026-12-18T10:00:02.000Z",
+            "level": "info",
+            "type": "startup",
+            "workspace_id": "w-00",
+            "plugin_id": "local.alpha",
+            "phase": "page_ready",
+            "elapsed_ms": 200,
+            "started_at": 1000
+        }),
+    )?;
+    // 新一次启动：只完成到 cogx_api_ready。
+    append_line(
+        &root,
+        "startup",
+        "2026-12-19",
+        serde_json::json!({
+            "time": "2026-12-19T10:00:00.000Z",
+            "level": "info",
+            "type": "startup",
+            "workspace_id": "w-00",
+            "plugin_id": "local.alpha",
+            "phase": "token_ready",
+            "elapsed_ms": 0,
+            "started_at": 2000
+        }),
+    )?;
+    append_line(
+        &root,
+        "startup",
+        "2026-12-19",
+        serde_json::json!({
+            "time": "2026-12-19T10:00:01.000Z",
+            "level": "info",
+            "type": "startup",
+            "workspace_id": "w-00",
+            "plugin_id": "local.alpha",
+            "phase": "cogx_api_ready",
+            "elapsed_ms": 30,
+            "started_at": 2000
+        }),
+    )?;
+
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_id = PluginId::parse("local.alpha")?;
+    let phases = latest_startup_phases(&root, &workspace_id, &plugin_id)?;
+    assert_eq!(phases.len(), 2);
+    assert_eq!(phases[0].phase, "token_ready");
+    assert_eq!(phases[0].elapsed_ms, 0);
+    assert_eq!(phases[1].phase, "cogx_api_ready");
+    assert_eq!(phases[1].elapsed_ms, 30);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

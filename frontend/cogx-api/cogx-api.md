@@ -34,7 +34,7 @@
 - `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
 - `cogx.openUrl({ url })`：只接受 `http://` 与 `https://`，1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `stayInWindow` 时留在当前窗口内跳转）。不再接受 `cogx://` 深链。
-- `cogx.fetch({ url, method?, headers?, body?, timeout? })`。
+- `cogx.fetch({ url, method?, headers?, body?, timeout? })`：出网请求单实例并发 8、排队 32、全局并发 64，超限抛 `RATE_LIMITED`；拒绝日志按实例与 60 秒窗口聚合；响应体上限 32 MB。
 
 ## 宿主保留事件
 

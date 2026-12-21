@@ -91,7 +91,7 @@ fn wake_main_window(app: &AppHandle) {
     }
 }
 
-// 选择托盘左键唤起的目标窗口标签：工作区主窗优先，其次控制中心，都没有返回 None。
+/// 选择托盘左键唤起的目标窗口标签：工作区主窗优先，其次控制中心，都没有返回 None。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) fn select_wake_window_label(labels: &[String]) -> Option<String> {
     let mut workspace_labels: Vec<&String> = labels

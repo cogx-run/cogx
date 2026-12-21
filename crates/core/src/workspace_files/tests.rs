@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::WorkspaceFiles;
 use crate::contract::ErrorCode;
@@ -428,6 +429,55 @@ fn filters_root_listing_by_subdirectory_grants() -> anyhow::Result<()> {
         )?,
         b"r"
     );
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：同一路径并发写入按路径串行化，最终内容完整、不残留临时文件且写锁被回收。
+#[test]
+fn serializes_concurrent_writes_to_same_path() -> anyhow::Result<()> {
+    let (root, workspace, files, permissions) = create_env("wsfiles-concurrent")?;
+    let plugin_id = PluginId::parse("local.demo")?;
+    permissions.set_workspace_dir(&plugin_id, WorkspaceAccess::Write, "", true)?;
+    let auth = permissions.read_record(&plugin_id);
+    let files = Arc::new(files);
+    let permissions = Arc::new(permissions);
+    let mut handles = Vec::new();
+    for index in 0..4u8 {
+        let thread_files = Arc::clone(&files);
+        let thread_permissions = Arc::clone(&permissions);
+        let thread_auth = auth.clone();
+        handles.push(std::thread::spawn(move || -> anyhow::Result<()> {
+            let payload = vec![b'a' + index; 4096];
+            for _ in 0..8 {
+                thread_files.write(
+                    &thread_permissions,
+                    &thread_auth,
+                    "notes/concurrent.txt",
+                    &payload,
+                )?;
+            }
+            Ok(())
+        }));
+    }
+    for handle in handles {
+        match handle.join() {
+            Ok(result) => result?,
+            Err(_) => return Err(anyhow::anyhow!("writer thread panicked")),
+        }
+    }
+    let content = fs::read(workspace.join("notes").join("concurrent.txt"))?;
+    assert_eq!(content.len(), 4096);
+    let first = content[0];
+    assert!(content.iter().all(|byte| *byte == first));
+    assert_eq!(files.tracked_write_locks(), 0);
+    for entry in fs::read_dir(workspace.join("notes"))? {
+        let name = entry?.file_name().to_string_lossy().to_string();
+        assert!(
+            !name.contains(".cogx-tmp-"),
+            "temp file left behind: {name}"
+        );
+    }
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

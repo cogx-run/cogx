@@ -32,6 +32,7 @@ pub enum DockItemKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DockItem {
+    /// 条目类型：插件或分屏预设。
     pub kind: DockItemKind,
     /// 插件标识或预设短 ID。
     pub id: String,

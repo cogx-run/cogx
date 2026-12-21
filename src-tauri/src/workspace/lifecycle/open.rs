@@ -135,6 +135,14 @@ impl ServerState {
             "plugins-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
         );
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.lifecycle",
+            "OPENED",
+            Some(format!("name={}", record.name).as_str()),
+        );
 
         // 程序坞能力令牌：默认寄生于主窗；配置为 detached 时改为独立 dock.html 窗口形态。
         let dock_config = {
@@ -286,6 +294,14 @@ impl ServerState {
             "plugins-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
         );
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.lifecycle",
+            "CLOSED",
+            Some(format!("name={}", record.name).as_str()),
+        );
         Ok(self.workspace_view(&record, false))
     }
 
@@ -300,6 +316,14 @@ impl ServerState {
             registry.set_open_on_startup(workspace_id, open_on_startup)?
         };
         let open = self.is_workspace_open(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "STARTUP_UPDATED",
+            Some(format!("open_on_startup={open_on_startup}").as_str()),
+        );
         self.broadcast_host_event(
             "workspaces-changed",
             json!({ "workspace_id": workspace_id.as_str() }),

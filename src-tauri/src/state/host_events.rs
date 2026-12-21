@@ -206,7 +206,7 @@ impl ServerState {
         *slot = Some(data);
     }
 
-    // 把窗口操作发送给窗口层；测试或无窗口环境下忽略。
+    /// 把窗口操作发送给窗口层；测试或无窗口环境下忽略。
     pub(crate) fn request_window(&self, request: WindowRequest) {
         let sender = {
             let guard = self

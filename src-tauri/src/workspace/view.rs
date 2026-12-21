@@ -25,7 +25,9 @@ pub(super) struct InstanceSnapshot {
     pub preset_id: Option<PresetId>,
 }
 
-// 由扫描结果与收藏条目拼装插件视图。
+/// 由扫描结果与收藏条目拼装插件视图。
+///
+/// 思路：收藏条目优先提供来源与名称，扫描结果补齐元数据、运行状态与图标，缺失代码时退化为待安装视图。
 pub(super) fn build_plugin_view(
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,

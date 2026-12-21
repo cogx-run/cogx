@@ -478,25 +478,12 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         .iter()
         .find(|item| item["plugin_id"] == "local.alpha")
         .context("alpha data entry missing")?;
+    // 最近一次启动只聚合同一 started_at 批次的阶段，2020 旧日志不混入。
     let phases = alpha["startup_phases"]
         .as_array()
         .context("startup phases")?;
-    assert_eq!(phases.len(), 3);
-    assert!(
-        phases.iter().any(|item| item["phase"] == "token_ready"),
-        "startup phases should include token_ready"
-    );
-    let api_phase = phases
-        .iter()
-        .find(|item| item["phase"] == "cogx_api_ready")
-        .context("cogx_api_ready phase")?;
-    assert_eq!(api_phase["elapsed_ms"], 25);
-    let page_phase = phases
-        .iter()
-        .find(|item| item["phase"] == "page_ready")
-        .context("page_ready phase")?;
-    assert_eq!(page_phase["elapsed_ms"], 90);
-    assert_eq!(page_phase["message"], "slow");
+    assert_eq!(phases.len(), 1);
+    assert_eq!(phases[0]["phase"], "token_ready");
 
     // 按错误级别 + 插件筛选
     let query = request(

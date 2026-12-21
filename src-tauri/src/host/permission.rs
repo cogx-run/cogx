@@ -109,6 +109,14 @@ pub(super) fn handle_permission_set_network(
         .set_network(&plugin_id, &parsed.host, parsed.allowed)?;
     state.update_plugin_auth(&workspace_id, &plugin_id, record.clone());
     notify_permissions_changed(state, &workspace_id, &plugin_id);
+    state.logger.log_system(
+        "info",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "plugin.permission",
+        "NETWORK_UPDATED",
+        Some(format!("host={} allowed={}", parsed.host, parsed.allowed).as_str()),
+    );
     Ok(json!({ "record": record }))
 }
 
@@ -127,6 +135,20 @@ pub(super) fn handle_permission_set_workspace(
             .set_workspace_dir(&plugin_id, access, &parsed.path, parsed.allowed)?;
     state.update_plugin_auth(&workspace_id, &plugin_id, record.clone());
     notify_permissions_changed(state, &workspace_id, &plugin_id);
+    state.logger.log_system(
+        "info",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "plugin.permission",
+        "WORKSPACE_UPDATED",
+        Some(
+            format!(
+                "access={} path={} allowed={}",
+                parsed.access, parsed.path, parsed.allowed
+            )
+            .as_str(),
+        ),
+    );
     Ok(json!({ "record": record }))
 }
 
@@ -146,6 +168,14 @@ pub(super) fn handle_permission_set_quota(
         .set_quota(&plugin_id, quota_mb_to_bytes(record.quota_mb));
     state.update_plugin_auth(&workspace_id, &plugin_id, record.clone());
     notify_permissions_changed(state, &workspace_id, &plugin_id);
+    state.logger.log_system(
+        "info",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "plugin.permission",
+        "QUOTA_UPDATED",
+        Some(format!("quota_mb={}", parsed.quota_mb).as_str()),
+    );
     Ok(json!({ "record": record }))
 }
 

@@ -125,6 +125,24 @@ async fn fetch_gate_rejects_requests_beyond_global_limit() -> anyhow::Result<()>
     Ok(())
 }
 
+// 覆盖：fetch 限流拒绝日志按 60 秒窗口聚合，首次记录、窗口内抑制、过期恢复、实例结束清理。
+#[test]
+fn fetch_rate_limit_log_aggregates_within_window() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-fetch-rate-log")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_id = cogx_core::contract::PluginId::parse("local.net")?;
+    assert!(state.claim_fetch_rate_limit_log(&workspace_id, &plugin_id, 1_000));
+    assert!(!state.claim_fetch_rate_limit_log(&workspace_id, &plugin_id, 1_500));
+    assert!(!state.claim_fetch_rate_limit_log(&workspace_id, &plugin_id, 60_999));
+    assert!(state.claim_fetch_rate_limit_log(&workspace_id, &plugin_id, 61_000));
+    // 实例结束清理窗口后重新记录
+    state.release_fetch_limit(&workspace_id, &plugin_id);
+    assert!(state.claim_fetch_rate_limit_log(&workspace_id, &plugin_id, 61_500));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：实例结束移除闸门记录后，同名插件可重新获得完整并发名额。
 #[tokio::test]
 async fn fetch_gate_release_removes_plugin_record() -> anyhow::Result<()> {

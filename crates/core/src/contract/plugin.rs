@@ -109,7 +109,9 @@ pub struct PluginMeta {
     pub solo: SoloMeta,
     /// 网页小窗声明，合法 URL 才存在。
     pub weblet: Option<WebletMeta>,
+    /// 插件声明的权限申请（网络出口与工作区目录）。
     pub permissions: PluginPermissions,
+    /// 配置 schema（JSON Schema 子集），驱动控制中心生成配置表单。
     #[ts(type = "Record<string, unknown>")]
     pub config: Value,
 }
@@ -164,10 +166,13 @@ pub enum PluginFaultAction {
 pub struct PluginFault {
     /// 故障类型，决定弹窗文案与可选操作。
     pub kind: PluginFaultKind,
+    /// 故障实例所属工作区短 ID。
     pub workspace_id: WorkspaceId,
+    /// 故障实例的插件标识。
     pub plugin_id: PluginId,
     /// 出故障实例的插件域。
     pub domain: String,
+    /// 面向用户的故障说明。
     pub message: String,
 }
 
@@ -175,7 +180,9 @@ pub struct PluginFault {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginEntry {
+    /// 插件来源标识。
     pub source: SourceId,
+    /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
     /// 是否收藏进当前工作区；旧文件缺失该字段时按已收藏处理（数组原本只存收藏项）。
     #[serde(default = "default_favorited")]
@@ -331,15 +338,19 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：缺失来源、未启用来源与非法插件名在反序列化阶段被拒。
+    // 覆盖：缺失来源、非法来源与非法插件名在反序列化阶段被拒，保留来源可正常解析。
     #[test]
     fn plugin_entry_rejects_invalid_identity() {
         let missing_source = serde_json::from_str::<PluginEntry>("{\"plugin_name\":\"my-tool\"}");
         assert!(missing_source.is_err());
-        let bad_action = serde_json::from_str::<PluginEntry>(
+        let bad_source = serde_json::from_str::<PluginEntry>(
+            "{\"source\":\"unknown\",\"plugin_name\":\"my-tool\"}",
+        );
+        assert!(bad_source.is_err());
+        let reserved = serde_json::from_str::<PluginEntry>(
             "{\"source\":\"official\",\"plugin_name\":\"my-tool\"}",
         );
-        assert!(bad_action.is_err());
+        assert!(reserved.is_ok());
         let bad_name =
             serde_json::from_str::<PluginEntry>("{\"source\":\"local\",\"plugin_name\":\"Bad\"}");
         assert!(bad_name.is_err());

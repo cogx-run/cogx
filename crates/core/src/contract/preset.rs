@@ -21,7 +21,9 @@ fn is_base36(byte: u8) -> bool {
 pub struct PresetId(String);
 
 impl PresetId {
+    /// 预设短 ID 固定前缀。
     pub const PREFIX: &str = "p-";
+    /// 预设短 ID 总长度：前缀加两位 base36。
     pub const LENGTH: usize = 4;
     /// 可用预设短 ID 总数：36 × 36。
     pub const POOL_SIZE: usize = 36 * 36;
@@ -151,11 +153,13 @@ impl PresetLayout {
 pub struct Preset {
     /// `p-` 加两位 base36 的预设短 ID。
     pub preset_id: PresetId,
+    /// 用户自定义的预设显示名。
     #[serde(default)]
     pub name: String,
     /// 打开方式：dock 嵌主窗 / solo 独立预设窗。
     #[serde(default)]
     pub mode: PluginMode,
+    /// 普通槽布局：2 / 3 / 4 固定均分。
     #[serde(default)]
     pub layout: PresetLayout,
     /// 普通槽：长度等于布局槽位数，空槽为 `null`。
@@ -181,11 +185,17 @@ pub enum PresetPlace {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetView {
+    /// 预设短 ID。
     pub preset_id: PresetId,
+    /// 用户自定义的预设显示名。
     pub name: String,
+    /// 打开方式：dock 嵌主窗 / solo 独立预设窗。
     pub mode: PluginMode,
+    /// 普通槽布局：2 / 3 / 4 固定均分。
     pub layout: PresetLayout,
+    /// 普通槽插件列表，空槽为 `null`。
     pub panel_slots: Vec<Option<PluginId>>,
+    /// Solo 槽插件列表。
     pub solo_slots: Vec<PluginId>,
     /// 当前是否已打开。
     pub running: bool,
@@ -197,16 +207,22 @@ pub struct PresetView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetInput {
+    /// 已有预设短 ID；为空表示新建。
     #[serde(default)]
     pub preset_id: Option<PresetId>,
+    /// 预设显示名。
     #[serde(default)]
     pub name: String,
+    /// 打开方式：dock 嵌主窗 / solo 独立预设窗。
     #[serde(default)]
     pub mode: PluginMode,
+    /// 普通槽布局：2 / 3 / 4 固定均分。
     #[serde(default)]
     pub layout: PresetLayout,
+    /// 普通槽插件列表，空槽为 `null`。
     #[serde(default)]
     pub panel_slots: Vec<Option<PluginId>>,
+    /// Solo 槽插件列表。
     #[serde(default)]
     pub solo_slots: Vec<PluginId>,
 }

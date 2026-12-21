@@ -11,7 +11,7 @@ use crate::window::WindowContext;
 use super::menu::refresh_menu;
 use super::model::TrayAction;
 
-// 执行托盘菜单动作；窗口层操作统一在主线程触发。
+/// 执行托盘菜单动作；窗口层操作统一在主线程触发。
 pub(super) fn handle_action(app: &AppHandle, action: TrayAction) {
     match action {
         TrayAction::ShowControl => {

@@ -19,8 +19,9 @@ use super::StyleDraft;
 use super::classify_reference;
 use super::resolve_reference;
 
-// 用流式重写器移除本地样式/脚本标签、改写图片地址，并收集内联文本。
-// 思路：按标签注册处理器并共享 `ParseState`，本地资源改成占位后移除标签，内联文本按出现序暂存。
+/// 用流式重写器移除本地样式/脚本标签、改写图片地址，并收集内联文本。
+///
+/// 思路：按标签注册处理器并共享 `ParseState`，本地资源改成占位后移除标签，内联文本按出现序暂存。
 pub(super) fn rewrite_html(html: &[u8]) -> anyhow::Result<(Vec<u8>, ParseState)> {
     let state = Rc::new(RefCell::new(ParseState::default()));
     let link_selector: Selector = "link".parse()?;

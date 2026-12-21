@@ -34,6 +34,7 @@ pub fn is_inject_package_name(name: &str) -> bool {
 /// 扫描到的本地插件：目录名就是插件名，元数据只从 index.html 解析。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScannedPlugin {
+    /// 插件名（即磁盘目录名）。
     pub plugin_name: PluginName,
     /// 插件根目录的真实路径。
     pub directory: PathBuf,

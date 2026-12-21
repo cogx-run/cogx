@@ -17,6 +17,7 @@ use crate::time::now_unix_ms;
 /// 重新打开工作区后的结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceOpenOutcome {
+    /// 打开后的工作区登记记录。
     pub record: WorkspaceRecord,
     /// 打开时 `.cogx/` 整个缺失并已重建默认结构。
     pub layout_rebuilt: bool,

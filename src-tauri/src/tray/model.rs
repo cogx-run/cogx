@@ -7,11 +7,17 @@ pub(super) const TRAY_ID: &str = "cogx-tray";
 /// 工作区主窗标签前缀，用于托盘左键优先唤起工作区主窗。
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) const WORKSPACE_WINDOW_PREFIX: &str = "workspace-";
+/// 菜单项：显示/聚焦控制中心。
 pub(super) const MENU_SHOW_CONTROL: &str = "show-control";
+/// 菜单项：显示全部 Solo 挂件。
 pub(super) const MENU_SHOW_ALL: &str = "solos:show-all";
+/// 菜单项：隐藏全部 Solo 挂件。
 pub(super) const MENU_HIDE_ALL: &str = "solos:hide-all";
+/// 菜单项：关闭全部挂件鼠标穿透。
 pub(super) const MENU_CLEAR_CLICK: &str = "solos:clear-click";
+/// 菜单项：退出整个应用。
 pub(super) const MENU_QUIT: &str = "quit";
+/// 分隔符或禁用项占位标识。
 pub(super) const MENU_NOOP: &str = "noop";
 
 /// 一条托盘菜单事件解析后的动作。
@@ -46,25 +52,35 @@ pub enum TrayAction {
 /// 托盘菜单所需的只读工作区条目。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TrayWorkspace {
+    /// 工作区短 ID。
     pub(super) workspace_id: String,
+    /// 工作区显示名。
     pub(super) name: String,
+    /// 当前是否已打开。
     pub(super) open: bool,
 }
 
 /// 托盘菜单所需的只读挂件条目。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TraySolo {
+    /// 挂件实例的插件域。
     pub(super) domain: String,
+    /// 挂件窗口标题。
     pub(super) title: String,
+    /// 是否置顶。
     pub(super) always_on_top: bool,
+    /// 是否开启鼠标穿透。
     pub(super) click_through: bool,
+    /// 当前是否可见。
     pub(super) visible: bool,
 }
 
 /// 托盘菜单模型：纯数据，便于计算刷新指纹与单测。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct TrayModel {
+    /// 工作区条目列表。
     pub(super) workspaces: Vec<TrayWorkspace>,
+    /// Solo 挂件条目列表。
     pub(super) solos: Vec<TraySolo>,
 }
 
@@ -88,7 +104,7 @@ impl TrayModel {
     }
 }
 
-// 解析菜单项标识为动作；格式固定，便于纯单测。
+/// 解析菜单项标识为动作；格式固定，便于纯单测。
 pub(super) fn parse_menu_id(id: &str) -> TrayAction {
     if id == MENU_SHOW_CONTROL {
         return TrayAction::ShowControl;
@@ -130,16 +146,17 @@ pub(super) fn parse_menu_id(id: &str) -> TrayAction {
     TrayAction::Unknown
 }
 
-// 生成工作区菜单项标识。
+/// 生成工作区菜单项标识。
 pub(super) fn workspace_menu_id(workspace_id: &str) -> String {
     format!("workspace:{workspace_id}")
 }
 
-// 生成挂件菜单项标识。
+/// 生成挂件菜单项标识。
 pub(super) fn solo_menu_id(domain: &str, action: &str) -> String {
     format!("solo:{domain}:{action}")
 }
-// 从窗口上下文组装托盘模型：工作区按登记顺序、挂件按标题排序。
+
+/// 从窗口上下文组装托盘模型：工作区按登记顺序、挂件按域排序。
 pub(super) fn build_model(context: &WindowContext) -> TrayModel {
     let mut workspaces: Vec<TrayWorkspace> = Vec::new();
     if let Ok(list) = context.server.list_workspaces() {

@@ -34,7 +34,7 @@
 - `workspace.register({ path, name?, open_on_startup? })` → `{ workspace }`
 - `workspace.open({ workspace_id })` / `workspace.close({ workspace_id })` / `workspace.set_open_on_startup({ workspace_id, open_on_startup })` → `{ workspace }`
 - `workspace.rename({ workspace_id, name })` → `{ workspace }`；名称非空且唯一
-- `workspace.unregister({ workspace_id })` → `{ workspace }`；移除索引并回收短 ID，磁盘文件保留，同时清理该工作区插件站点数据 profile
+- `workspace.unregister({ workspace_id })` → `{ workspace }`；移除索引并回收短 ID，磁盘文件保留，同时清理该工作区插件站点数据 profile（工作区未打开时临时扫描已安装与已收藏插件）
 - `workspace.move({ workspace_id, path })` → `{ workspace }`；移动目录并更新索引，保留短 ID 与站点数据（目标已存在且为目录时搬入其下）
 - `workspace.relocate({ workspace_id, path })` → `{ workspace }`；为失效工作区重新定位目录
 - `workspace.reorder({ workspace_ids })` → `{ workspaces }`；数组顺序即启动顺序，第一项为默认工作区
@@ -110,6 +110,8 @@
 - `dialog.native_alert({ title?, message, level? })` → `{ ok }`；弹出系统原生消息框，`level` 为 `info` / `warning` / `error`，不依赖 WebView；启动系统版本检测与渲染崩溃提示共用同一底层封装
 
 请求与返回字段的具体类型由 `crates/core/src/contract/` 生成到 `frontend/shared/types/`，以生成类型为准。
+
+状态变更类宿主方法（工作区、插件、权限与配额、预设、程序坞、回收站管理）成功执行后写系统审计日志；调用方错误（`INVALID_ARGUMENT`、`PERMISSION_DENIED`、`NOT_FOUND`、`NOT_SUPPORTED`、`TOO_LARGE`、`TOO_MANY`、`RATE_LIMITED`）记 `warn`，系统与环境故障（`INTERNAL`、`NETWORK_ERROR`、`TIMEOUT`、`DISCONNECTED`）记 `error`。
 
 ## 推送事件
 

@@ -27,7 +27,7 @@ use super::geometry::restore_main_window_state;
 /// 工作区主窗移动/缩放后的落盘防抖间隔。
 const WINDOW_STATE_SAVE_DEBOUNCE_MS: u64 = 300;
 
-// 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
+/// 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
 pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
     if let Some(context) = app.try_state::<WindowContext>() {
         context.server.ensure_host_window_token(
@@ -79,7 +79,7 @@ fn attach_control_window_events(app: &AppHandle, window: &WebviewWindow) {
     });
 }
 
-// 创建或聚焦工作区主窗；同短 ID 只保留一个主窗。
+/// 创建或聚焦工作区主窗；同短 ID 只保留一个主窗。
 pub fn ensure_workspace_window(
     app: &AppHandle,
     port: u16,
@@ -344,7 +344,7 @@ fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId
     }
 }
 
-// 关闭工作区主窗；主窗关闭不等于结束工作区，实例仍由服务端状态托管。
+/// 关闭工作区主窗；主窗关闭不等于结束工作区，实例仍由服务端状态托管。
 pub fn close_workspace_window(app: &AppHandle, workspace_id: &WorkspaceId) {
     let label = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&label) {

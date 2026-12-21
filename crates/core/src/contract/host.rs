@@ -82,11 +82,15 @@ impl WorkspaceView {
 pub struct PluginView {
     /// 插件标识 `<source>.<plugin-name>`。
     pub plugin_id: PluginId,
+    /// 插件来源标识。
     pub source: SourceId,
+    /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
     /// 展示名称。
     pub title: String,
+    /// 插件描述。
     pub description: String,
+    /// 插件版本号。
     pub version: String,
     /// 插件目录内的相对图标路径。
     pub icon: Option<String>,

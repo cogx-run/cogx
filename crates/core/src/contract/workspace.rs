@@ -7,6 +7,7 @@ use super::identifiers::WorkspaceId;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceRecord {
+    /// 工作区短 ID（`w-` 加两位 base36）。
     pub workspace_id: WorkspaceId,
     /// 用户可见的工作区名称，默认取目录名。
     #[serde(default)]
@@ -88,6 +89,7 @@ pub struct MainWindowState {
 pub struct WorkspaceMeta {
     /// 工作区首次创建时间（Unix 毫秒）。
     pub created_at: i64,
+    /// 工作区级偏好：更新清授权开关与外部编辑器。
     pub preferences: WorkspacePreferences,
     /// 主窗口上次关闭时的状态；从未记录时为空。
     pub main_window: Option<MainWindowState>,

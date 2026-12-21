@@ -399,7 +399,9 @@ pub fn plugin_domain(
 /// `mark_ready` 的结果：是否首次从 loading 切到 ready，以及实例启动时间。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MarkReadyOutcome {
+    /// 实例登记时的启动时间（Unix 毫秒）。
     pub started_at: i64,
+    /// 是否本次从 loading 首次切到 ready。
     pub transitioned: bool,
 }
 

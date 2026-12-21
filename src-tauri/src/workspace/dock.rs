@@ -57,6 +57,14 @@ impl ServerState {
             self.ensure_dock_embedded_capability(workspace_id)?;
         }
         self.notify_dock_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "dock.manage",
+            "SAVED",
+            Some(format!("detached={}", saved.detached).as_str()),
+        );
         Ok(saved)
     }
 

@@ -10,6 +10,7 @@ use cogx_core::contract::AuthRecord;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::time::now_unix_ms;
 use reqwest::Method;
 use reqwest::Url;
 use reqwest::redirect::Policy;
@@ -79,12 +80,15 @@ pub(super) async fn handle_fetch(
             if let Some(cogx) = error.downcast_ref::<CogxError>()
                 && cogx.code == ErrorCode::RateLimited
             {
+                // 并发/排队/全局拒绝共用同一个 60 秒日志窗口，窗口内只在首次拒绝时记一条。
+                let first_in_window =
+                    state.claim_fetch_rate_limit_log(workspace_id, plugin_id, now_unix_ms());
                 state.log_rate_limited(
                     workspace_id,
                     plugin_id,
                     "fetch",
                     "concurrency limit=8 queue=32 global=64",
-                    true,
+                    first_in_window,
                 );
             }
             return Err(error);

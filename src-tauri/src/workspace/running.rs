@@ -103,6 +103,20 @@ impl ServerState {
         if let Some(app) = self.app_handle.as_ref() {
             crate::window::apply_solo_appearance(app, &domain, &state);
         }
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.appearance",
+            "UPDATED",
+            Some(
+                format!(
+                    "always_on_top={} click_through={} opacity={}",
+                    state.always_on_top, state.click_through, state.opacity
+                )
+                .as_str(),
+            ),
+        );
         self.notify_plugins_changed(workspace_id);
         self.build_running_view(&runtime, &entry)
     }

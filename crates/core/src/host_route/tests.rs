@@ -27,6 +27,20 @@ fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
         }
         other => return Err(anyhow::anyhow!("unexpected route: {other:?}")),
     }
+    // 保留来源同样按标签规则解析，是否真正有实例由后续查表决定。
+    match parse_host("pet.official.w-00.localhost:51234", 51234) {
+        Some(HostRoute::Plugin {
+            plugin_name,
+            source,
+            workspace_id,
+            ..
+        }) => {
+            assert_eq!(plugin_name.as_str(), "pet");
+            assert_eq!(source.as_str(), "official");
+            assert_eq!(workspace_id.as_str(), "w-00");
+        }
+        other => return Err(anyhow::anyhow!("unexpected route: {other:?}")),
+    }
     Ok(())
 }
 
@@ -46,7 +60,7 @@ fn rejects_retired_host_and_invalid_domains() {
         "pet.local.w-00.localhost.evil.com:51234",
         "pet.local.w-00.localhost:51235",
         "pet.local.w-00.localhost:",
-        "pet.official.w-00.localhost:51234",
+        "pet.unknown.w-00.localhost:51234",
         "pet.local.w-00.localhost:51234:99",
         "cogx.localhost.:51234",
         "x.cogx.localhost:51234",

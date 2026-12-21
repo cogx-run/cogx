@@ -80,8 +80,11 @@ pub enum RateDecision {
 /// 限流键：工作区 + 插件 + 方法。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RateKey {
+    /// 调用方所属工作区短 ID。
     pub workspace_id: WorkspaceId,
+    /// 调用方插件标识。
     pub plugin_id: PluginId,
+    /// 被限流的 API 方法名。
     pub method: String,
 }
 

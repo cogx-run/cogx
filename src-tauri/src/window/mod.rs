@@ -66,7 +66,7 @@ impl WindowContext {
     }
 }
 
-// 按请求执行窗口操作；创建失败只记录终端错误，不中断服务。
+/// 按请求执行窗口操作；创建失败只记录终端错误，不中断服务。
 pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
     match request {
         WindowRequest::OpenWorkspace { workspace_id, name } => {

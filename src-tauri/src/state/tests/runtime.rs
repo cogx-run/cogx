@@ -56,6 +56,48 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
     Ok(())
 }
 
+// 覆盖：工作区未打开时注销也能收集已安装与已收藏插件标识，供清理 Weblet 站点数据。
+#[test]
+fn collects_site_profile_plugin_ids_without_open_runtime() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-site-profile-ids")?;
+    let log_root = root.join("logs");
+    let workspace_dir = root.join("ws");
+    fs::create_dir_all(workspace_dir.join(".cogx").join("plugins").join("alpha"))?;
+    fs::write(
+        workspace_dir
+            .join(".cogx")
+            .join("plugins")
+            .join("alpha")
+            .join("index.html"),
+        "<!DOCTYPE html><html><body>alpha</body></html>",
+    )?;
+    fs::write(
+        workspace_dir.join(".cogx").join("plugins.json"),
+        r#"[{"source":"local","plugin_name":"alpha","favorited":true,"enabled":true},{"source":"local","plugin_name":"beta","favorited":true,"enabled":true}]"#,
+    )?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let record = WorkspaceRecord {
+        workspace_id: workspace_id.clone(),
+        name: "unregister".to_string(),
+        path: workspace_dir.to_string_lossy().to_string(),
+        last_opened_at: None,
+        open_on_startup: false,
+    };
+    let state = Arc::new(create_state(log_root)?);
+    assert!(!state.is_workspace_open(&workspace_id));
+    let plugin_ids = state.collect_site_profile_plugin_ids(&workspace_id, &record);
+    assert!(
+        plugin_ids.contains(&cogx_core::contract::PluginId::parse("local.alpha")?),
+        "installed plugin should be collected"
+    );
+    assert!(
+        plugin_ids.contains(&cogx_core::contract::PluginId::parse("local.beta")?),
+        "favorited plugin should be collected"
+    );
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：故障挂起记录支持去重判断、取出、放回与清理。
 #[test]
 fn manages_pending_faults() -> anyhow::Result<()> {

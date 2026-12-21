@@ -11,11 +11,11 @@ use std::time::UNIX_EPOCH;
 use crate::contract::AuthRecord;
 use crate::contract::ErrorCode;
 use crate::error::CogxError;
+use crate::file::AtomicFileWriter;
 use crate::file::is_hidden_name;
 use crate::file::join_relative_path;
 use crate::file::resolve_within_root;
 use crate::file::validate_relative_path;
-use crate::file::write_atomic;
 use crate::permission::PermissionService;
 use crate::permission::WorkspaceAccess;
 use crate::storage::MAX_STORAGE_FILE_BYTES;
@@ -27,6 +27,8 @@ use crate::trash::TrashService;
 pub struct WorkspaceFiles {
     /// 工作区根目录。
     root: PathBuf,
+    /// 按目标路径串行化的原子写入器，保证同一文件的并发写按到达顺序覆盖。
+    writer: AtomicFileWriter,
 }
 
 impl WorkspaceFiles {
@@ -34,6 +36,7 @@ impl WorkspaceFiles {
     pub fn new(root: &Path) -> Self {
         Self {
             root: root.to_path_buf(),
+            writer: AtomicFileWriter::new(),
         }
     }
 
@@ -74,6 +77,8 @@ impl WorkspaceFiles {
     }
 
     /// 写入用户文件原始字节；父目录自动创建、原子替换，无配额但受单文件 32 MB 上限约束。
+    ///
+    /// 同一路径的并发写经 `AtomicFileWriter` 串行化，后到的覆盖先到的；不同路径互不阻塞。
     pub fn write(
         &self,
         permissions: &PermissionService,
@@ -111,7 +116,13 @@ impl WorkspaceFiles {
             ))
             .into());
         }
-        write_atomic(&resolved, bytes)
+        self.writer.write(&resolved, bytes)
+    }
+
+    /// 当前按路径写锁的条目数；供测试确认并发写完成后锁表会被回收。
+    #[cfg(test)]
+    pub(crate) fn tracked_write_locks(&self) -> usize {
+        self.writer.tracked_lock_count()
     }
 
     /// 单层列目录：条目按名称升序，只返回已授权 read 范围的条目，超过 5000 条截断。

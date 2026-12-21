@@ -51,7 +51,9 @@ pub fn is_valid_label(value: &str) -> bool {
 pub struct WorkspaceId(String);
 
 impl WorkspaceId {
+    /// 工作区短 ID 固定前缀。
     pub const PREFIX: &str = "w-";
+    /// 工作区短 ID 总长度：前缀加两位 base36。
     pub const LENGTH: usize = 4;
     /// 可用短 ID 总数：36 × 36。
     pub const POOL_SIZE: usize = 36 * 36;
@@ -143,22 +145,45 @@ impl From<WorkspaceId> for String {
     }
 }
 
-/// 插件来源标识；当前启用内置来源 `built-in`、本地来源 `local` 与挂载源 `mount-<32hex>`。
+/// 插件来源标识：保留内置、精品、Steam、社区、网络、挂载与本地来源。
+///
+/// 来源名是工坊源系统的保留字，解析层只校验命名规则，不按是否启用拦截；
+/// 当前实际产出插件的来源为 `built-in`、`local` 与 `mount-<32hex>`。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
 pub struct SourceId(String);
 
 impl SourceId {
+    /// 随客户端打包的内置插件来源。
     pub const BUILT_IN: &str = "built-in";
+    /// 精品源保留标识。
+    pub const OFFICIAL: &str = "official";
+    /// Steam 创意工坊与 DLC 保留标识。
+    pub const STEAM: &str = "steam";
+    /// 社区源保留标识。
+    pub const COGX_RUN: &str = "cogx-run";
+    /// 工作区私有插件来源。
     pub const LOCAL: &str = "local";
+    /// 挂载源前缀。
     pub const MOUNT_PREFIX: &str = "mount-";
+    /// 网络源前缀。
+    pub const NET_PREFIX: &str = "net-";
     /// 挂载源标识总长度：`mount-` 加 32 位小写十六进制；作为域名标签需满足 ≤63 字节上限。
     pub const MOUNT_LEN: usize = 38;
+    /// 网络源标识总长度：`net-` 加 32 位小写十六进制。
+    pub const NET_LEN: usize = 36;
 
-    /// 接受 `built-in`、`local` 与 `mount-<32hex>`，其他来源一律报未启用。
+    /// 解析来源标识：接受固定保留来源与 `net-<32hex>`、`mount-<32hex>`。
+    ///
+    /// 思路：先比对五个固定保留名，再按长度、前缀与 32 位小写十六进制校验哈希来源。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
-        if value == Self::BUILT_IN || value == Self::LOCAL {
+        if value == Self::BUILT_IN
+            || value == Self::OFFICIAL
+            || value == Self::STEAM
+            || value == Self::COGX_RUN
+            || value == Self::LOCAL
+        {
             return Ok(Self(value.to_string()));
         }
         if value.len() == Self::MOUNT_LEN
@@ -167,8 +192,14 @@ impl SourceId {
         {
             return Ok(Self(value.to_string()));
         }
+        if value.len() == Self::NET_LEN
+            && let Some(hash) = value.strip_prefix(Self::NET_PREFIX)
+            && is_lower_hex_32(hash)
+        {
+            return Ok(Self(value.to_string()));
+        }
         Err(invalid(format!(
-            "source id is not enabled or invalid: {value}; expected built-in, local or mount-<32hex>"
+            "source id is invalid: {value}; expected built-in, official, steam, cogx-run, local, net-<32hex> or mount-<32hex>"
         )))
     }
 
@@ -240,6 +271,7 @@ impl From<SourceId> for String {
 pub struct PluginName(String);
 
 impl PluginName {
+    /// 插件名最大长度：60 个字符，给克隆追号等派生名留出域名标签空间。
     pub const MAX_LEN: usize = 60;
 
     /// 校验非空、长度上限与标签字符规则。
@@ -394,7 +426,9 @@ pub enum PluginMode {
 pub struct EventName(String);
 
 impl EventName {
+    /// 事件名最大长度。
     pub const MAX_LEN: usize = 60;
+    /// 保留事件名：插件不能通过 emit 发送。
     pub const RESERVED: [&str; 4] = [
         "visibility-change",
         "config-change",

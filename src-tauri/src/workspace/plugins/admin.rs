@@ -89,6 +89,14 @@ impl ServerState {
         runtime.storage.initialize_usage(&new_plugin_id)?;
         let view = self.plugin_view(workspace_id, &new_plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(&new_plugin_id),
+            "plugin.manage",
+            "CLONED",
+            Some(format!("from={plugin_id} copy_data={copy_data}").as_str()),
+        );
         drop(import_guard);
         Ok(view)
     }
@@ -110,6 +118,14 @@ impl ServerState {
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.manage",
+            "OPEN_WITH_WORKSPACE_UPDATED",
+            Some(format!("open_with_workspace={open_with_workspace}").as_str()),
+        );
         Ok(view)
     }
 
@@ -136,8 +152,21 @@ impl ServerState {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.set_default_mode(plugin_id, mode)?;
         }
+        let mode_text = match mode {
+            Some(PluginMode::Dock) => "dock",
+            Some(PluginMode::Solo) => "solo",
+            None => "auto",
+        };
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.manage",
+            "DEFAULT_MODE_UPDATED",
+            Some(format!("mode={mode_text}").as_str()),
+        );
         Ok(view)
     }
 

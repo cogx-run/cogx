@@ -36,7 +36,7 @@ use tauri::WindowEvent;
 use super::WindowContext;
 use super::appearance;
 
-// Solo 窗口打开所需参数集合。
+/// Solo 窗口打开所需参数集合。
 pub(super) struct SoloOpenRequest {
     /// 工作区短 ID。
     pub(super) workspace_id: WorkspaceId,
@@ -54,7 +54,7 @@ pub(super) struct SoloOpenRequest {
     pub(super) weblet: Option<WebletMeta>,
 }
 
-// 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透、外观样式与事件持久化。
+/// 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透、外观样式与事件持久化。
 pub(super) fn ensure_solo_window(
     app: &AppHandle,
     port: u16,
@@ -184,7 +184,7 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
     });
 }
 
-// 关闭指定插件域的 Solo 窗口；窗口不存在时直接清理登记。
+/// 关闭指定插件域的 Solo 窗口；窗口不存在时直接清理登记。
 pub(crate) fn close_solo_window(app: &AppHandle, domain: &str) {
     let label = match app.try_state::<WindowContext>() {
         Some(context) => context.server.solo_window(domain).map(|entry| entry.label),
@@ -223,7 +223,7 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str) {
     }
 }
 
-// 把当前窗口几何与登记标记写回 `.cogx/state/<plugin_id>.json`，失败只记录到终端。
+/// 把当前窗口几何与登记标记写回 `.cogx/state/<plugin_id>.json`，失败只记录到终端。
 pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
     let entry = {
         let context = app.state::<WindowContext>();

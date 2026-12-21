@@ -30,7 +30,7 @@ fn plugin_title(title: &str, plugin_name: &str) -> String {
     }
 }
 
-// 启动阶段看护：超时未完成内部 ready 握手只记录故障并通知窗口层，不自动关闭插件。
+/// 启动阶段看护：超时未完成内部 ready 握手只记录故障并通知窗口层，不自动关闭插件。
 pub(super) fn spawn_ready_timeout(
     state: Arc<ServerState>,
     domain: String,
@@ -73,6 +73,7 @@ pub(super) fn spawn_ready_timeout(
             "cogx_api_ready",
             elapsed,
             Some("ready handshake timed out"),
+            started_at,
         );
         state.report_fault(
             cogx_core::contract::PluginFaultKind::ReadyTimeout,

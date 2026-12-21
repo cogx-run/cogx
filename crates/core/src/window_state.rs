@@ -324,9 +324,13 @@ fn is_hex_color(value: &str) -> bool {
 /// 窗口背景 RGBA：只由窗口背景色与透明度计算，不触碰插件页面内容。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowBackground {
+    /// 红色通道（0–255）。
     pub red: u8,
+    /// 绿色通道（0–255）。
     pub green: u8,
+    /// 蓝色通道（0–255）。
     pub blue: u8,
+    /// 透明度通道（0–255）。
     pub alpha: u8,
 }
 

@@ -28,7 +28,16 @@ impl ServerState {
             notify_failure: true,
             ..WakeOptions::default()
         };
-        self.open_plugin_internal(workspace_id, plugin_id, options)
+        let view = self.open_plugin_internal(workspace_id, plugin_id, options)?;
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.lifecycle",
+            "OPENED",
+            None,
+        );
+        Ok(view)
     }
 
     /// 统一唤醒核心：失败时按参数决定是否弹宿主通知窗。
@@ -176,6 +185,7 @@ impl ServerState {
                 "token_ready",
                 cogx_core::time::elapsed_ms_since(registered.started_at),
                 None,
+                registered.started_at,
             );
             {
                 let mut assets = self.plugin_resources.assets_mut();
@@ -217,7 +227,7 @@ impl ServerState {
         Ok(view)
     }
 
-    // 把启动位置换算成唤醒参数：普通槽取承载窗口并强制 Dock，Solo 槽强制 Solo。
+    /// 把启动位置换算成唤醒参数：普通槽取承载窗口并强制 Dock，Solo 槽强制 Solo。
     pub(crate) fn placement_wake_options(
         &self,
         workspace_id: &WorkspaceId,
@@ -308,7 +318,7 @@ impl ServerState {
         }
     }
 
-    // 插件唤醒失败时弹宿主通知窗说明原因；无窗口层时静默。
+    /// 插件唤醒失败时弹宿主通知窗说明原因；无窗口层时静默。
     pub(crate) fn notify_plugin_wake_failed(
         &self,
         workspace_id: &WorkspaceId,

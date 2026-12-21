@@ -258,7 +258,8 @@ pub fn cleanup_logs(root: &Path, filter: &LogCleanupFilter) -> anyhow::Result<Lo
 
 /// 读取插件最近一次启动的各阶段耗时（按阶段顺序返回）。
 ///
-/// 思路：从最新的 startup 日志倒序扫描，每个阶段只保留最新一条，最后反转成阶段顺序。
+/// 思路：从最新的 startup 日志倒序扫描，先用最新一条匹配记录确定本次启动的 `started_at` 批次，
+/// 再只收集同批次的各阶段；旧日志缺少 `started_at` 时退回按阶段去重。
 pub fn latest_startup_phases(
     root: &Path,
     workspace_id: &WorkspaceId,
@@ -266,6 +267,8 @@ pub fn latest_startup_phases(
 ) -> anyhow::Result<Vec<StartupPhaseView>> {
     let files = collect_log_files(root, Some(LogKind::Startup))?;
     let mut phases: Vec<StartupPhaseView> = Vec::new();
+    let mut batch_resolved = false;
+    let mut batch_started_at: Option<i64> = None;
     for file in &files {
         let text = match fs::read_to_string(&file.path) {
             Ok(value) => value,
@@ -296,6 +299,15 @@ pub fn latest_startup_phases(
             let Some(phase) = json_string(&record, "phase") else {
                 continue;
             };
+            if !batch_resolved {
+                batch_resolved = true;
+                batch_started_at = record.get("started_at").and_then(Value::as_i64);
+            }
+            if let Some(expected) = batch_started_at
+                && record.get("started_at").and_then(Value::as_i64) != Some(expected)
+            {
+                continue;
+            }
             if phases.iter().any(|item| item.phase == phase) {
                 continue;
             }
@@ -309,12 +321,6 @@ pub fn latest_startup_phases(
                 message: json_string(&record, "message"),
                 time: json_string(&record, "time").unwrap_or_default(),
             });
-            if phases.len() >= 3 {
-                break;
-            }
-        }
-        if phases.len() >= 3 {
-            break;
         }
     }
     phases.reverse();

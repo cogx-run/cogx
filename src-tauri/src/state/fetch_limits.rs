@@ -16,6 +16,8 @@ use super::ServerState;
 const FETCH_GLOBAL_LIMIT: usize = 64;
 const FETCH_PLUGIN_LIMIT: usize = 8;
 const FETCH_QUEUE_LIMIT: usize = 32;
+/// 出网限流拒绝日志聚合窗口（毫秒）：同一实例同一窗口内只记一条。
+const FETCH_RATE_LOG_WINDOW_MS: i64 = 60_000;
 
 // 单个插件的出网并发闸门：信号量控制并发数，等待计数控制排队上限。
 struct PluginFetchGate {
@@ -27,6 +29,8 @@ struct PluginFetchGate {
 pub(crate) struct FetchLimits {
     global: Arc<tokio::sync::Semaphore>,
     plugins: HashMap<(WorkspaceId, PluginId), PluginFetchGate>,
+    /// 各实例最近一次写限流拒绝日志的时间（Unix 毫秒），用于 60 秒窗口聚合。
+    reject_logged_at: HashMap<(WorkspaceId, PluginId), i64>,
 }
 
 impl Default for FetchLimits {
@@ -34,6 +38,7 @@ impl Default for FetchLimits {
         Self {
             global: Arc::new(tokio::sync::Semaphore::new(FETCH_GLOBAL_LIMIT)),
             plugins: HashMap::new(),
+            reject_logged_at: HashMap::new(),
         }
     }
 }
@@ -126,15 +131,37 @@ impl ServerState {
         })
     }
 
-    // 实例结束时移除该插件的出网闸门记录，避免长期运行残留。
+    /// 判断本次 fetch 限流拒绝是否应写日志：同一实例 60 秒窗口内只在首次拒绝时返回 true。
+    pub(crate) fn claim_fetch_rate_limit_log(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        now_ms: i64,
+    ) -> bool {
+        let mut limits = self
+            .limits
+            .fetch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let key = (workspace_id.clone(), plugin_id.clone());
+        if let Some(last) = limits.reject_logged_at.get(&key)
+            && now_ms.saturating_sub(*last) < FETCH_RATE_LOG_WINDOW_MS
+        {
+            return false;
+        }
+        limits.reject_logged_at.insert(key, now_ms);
+        true
+    }
+
+    /// 实例结束时移除该插件的出网闸门记录与限流日志窗口，避免长期运行残留。
     pub(super) fn release_fetch_limit(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
         let mut limits = self
             .limits
             .fetch
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        limits
-            .plugins
-            .remove(&(workspace_id.clone(), plugin_id.clone()));
+        let key = (workspace_id.clone(), plugin_id.clone());
+        limits.plugins.remove(&key);
+        limits.reject_logged_at.remove(&key);
     }
 }

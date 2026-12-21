@@ -83,6 +83,14 @@ impl ServerState {
             store.save(input)?
         };
         self.notify_presets_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "preset.manage",
+            "SAVED",
+            Some(format!("preset_id={}", saved.preset_id.as_str()).as_str()),
+        );
         let view = self.preset_view_from_list(workspace_id, &saved.preset_id)?;
         Ok(view)
     }
@@ -158,6 +166,14 @@ impl ServerState {
         }
         self.notify_presets_changed(workspace_id);
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "preset.manage",
+            "DELETED",
+            Some(format!("preset_id={}", preset_id.as_str()).as_str()),
+        );
         Ok(true)
     }
 
@@ -252,6 +268,14 @@ impl ServerState {
         }
         self.notify_presets_changed(workspace_id);
         self.enqueue_batch(workspace_id, items);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "preset.lifecycle",
+            "OPENED",
+            Some(format!("preset_id={}", preset_id.as_str()).as_str()),
+        );
         self.preset_view_from_list(workspace_id, preset_id)
     }
 

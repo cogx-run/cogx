@@ -194,8 +194,11 @@ pub struct StartupPhaseView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginDataView {
+    /// 插件标识 `<source>.<plugin-name>`。
     pub plugin_id: PluginId,
+    /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
+    /// 插件来源标识。
     pub source: SourceId,
     /// 展示名称；没有源码时退化为插件名。
     pub title: String,
@@ -217,10 +220,13 @@ pub struct PluginDataView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceDataView {
+    /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 按占用从大到小排序的插件指标列表。
     pub plugins: Vec<PluginDataView>,
+    /// 全部插件源码占用合计字节数。
     pub total_code_bytes: u64,
+    /// 全部插件数据占用合计字节数。
     pub total_data_bytes: u64,
     /// CogX 自身进程内存占用；只在界面展示，不写入日志。
     pub cogx_memory_bytes: Option<u64>,
@@ -258,8 +264,11 @@ pub struct RunningPluginView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ResidualEntryView {
+    /// 插件标识 `<source>.<plugin-name>`。
     pub plugin_id: PluginId,
+    /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
+    /// 插件来源标识。
     pub source: SourceId,
     /// 本机是否存在可用的插件源码目录。
     pub has_code: bool,
@@ -279,9 +288,13 @@ pub struct ResidualEntryView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ResidualReportView {
+    /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
+    /// 扫描到的残留条目列表。
     pub entries: Vec<ResidualEntryView>,
+    /// 全部残留条目合计字节数。
     pub total_bytes: u64,
+    /// 本次扫描时间（Unix 毫秒）。
     pub collected_at: i64,
 }
 
@@ -289,7 +302,9 @@ pub struct ResidualReportView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ImportHistoryPluginView {
+    /// 插件来源标识。
     pub source: SourceId,
+    /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
 }
 
@@ -297,8 +312,11 @@ pub struct ImportHistoryPluginView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ImportHistoryView {
+    /// 导入到的目标工作区短 ID。
     pub workspace_id: WorkspaceId,
+    /// 导入完成时间（Unix 毫秒）。
     pub imported_at: i64,
+    /// 本次导入生成的插件标识列表。
     pub plugins: Vec<ImportHistoryPluginView>,
 }
 
@@ -306,19 +324,27 @@ pub struct ImportHistoryView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ImportSessionView {
+    /// 暂存会话编号，对应 `cache/import/<staging_id>/`。
     pub staging_id: String,
     /// `zip` / `html` / `directory`；损坏会话为 `unknown`。
     pub kind: String,
+    /// 上传的原始文件名或来源名。
     pub source_name: String,
     /// 会话状态；损坏会话为 `corrupted`。
     pub status: String,
+    /// 会话错误信息；正常会话为空。
     pub error: Option<String>,
+    /// 暂存内容字节数。
     pub size_bytes: u64,
+    /// 暂存内容文件数。
     pub file_count: u64,
     /// 会话目录占用字节数。
     pub dir_bytes: u64,
+    /// 会话创建时间（Unix 毫秒）。
     pub created_at: i64,
+    /// 会话最近更新时间（Unix 毫秒）。
     pub updated_at: i64,
+    /// 该会话已完成的导入历史。
     pub imports: Vec<ImportHistoryView>,
 }
 
@@ -326,8 +352,11 @@ pub struct ImportSessionView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CacheReportView {
+    /// 全局缓存根目录文本。
     pub cache_root: String,
+    /// 全部缓存会话占用合计字节数。
     pub total_bytes: u64,
+    /// 当前缓存中的导入会话列表。
     pub sessions: Vec<ImportSessionView>,
 }
 
@@ -335,16 +364,23 @@ pub struct CacheReportView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LogEntryView {
+    /// 记录时间（ISO 字符串）。
     pub time: String,
+    /// 日志级别：`info` / `warn` / `error`。
     pub level: String,
     /// `system` / `startup` / `usage`。
     pub log_type: String,
+    /// 关联的工作区短 ID；全局记录为空。
     pub workspace_id: Option<String>,
+    /// 关联的插件标识；无插件归属为空。
     pub plugin_id: Option<String>,
     /// 系统日志事件名或启动阶段名。
     pub event: Option<String>,
+    /// 执行结果或错误码。
     pub result: Option<String>,
+    /// 可选的说明或错误信息（已脱敏）。
     pub message: Option<String>,
+    /// 启动阶段或耗时记录（毫秒）。
     pub elapsed_ms: Option<u64>,
     /// 原始 JSON 记录，供展开查看全部字段。
     #[ts(type = "Record<string, unknown>")]
@@ -355,7 +391,9 @@ pub struct LogEntryView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LogQueryResult {
+    /// 当前页的日志记录。
     pub entries: Vec<LogEntryView>,
+    /// 是否还有更多匹配记录未返回。
     pub has_more: bool,
 }
 
@@ -363,8 +401,11 @@ pub struct LogQueryResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LogExportResult {
+    /// 导出文件在 `<logs>/exports/` 下的路径。
     pub path: String,
+    /// 导出记录条数。
     pub count: u64,
+    /// 导出文件字节数。
     pub bytes: u64,
 }
 
@@ -372,7 +413,9 @@ pub struct LogExportResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LogCleanupResult {
+    /// 删除的日志文件数。
     pub deleted_files: u64,
+    /// 释放的磁盘字节数。
     pub freed_bytes: u64,
 }
 

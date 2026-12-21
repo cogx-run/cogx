@@ -153,7 +153,7 @@ pub(crate) async fn process_binary_request(
             let message = error.to_string();
             let request_event = format!("{transport}.request");
             state.logger.log_system(
-                "error",
+                log_level_for_error(ErrorCode::InvalidArgument),
                 None,
                 None,
                 request_event.as_str(),
@@ -236,7 +236,7 @@ pub(crate) async fn handle_request(
             Err(error) => {
                 let host_error = host::host_error_from(error);
                 state.logger.log_system(
-                    "error",
+                    log_level_for_error(host_error.code),
                     None,
                     None,
                     frame.method.as_str(),
@@ -310,7 +310,7 @@ pub(crate) async fn handle_request(
                     plugin_error.code.as_str(),
                     authorization,
                     &audit_target,
-                    Some(plugin_error.message.as_str()),
+                    Some((plugin_error.code, plugin_error.message.as_str())),
                 );
             }
             RequestResponse::empty(ResponseFrame::error(id, plugin_error))
@@ -326,16 +326,15 @@ fn log_api_audit(
     result: &str,
     authorization: &str,
     target: &str,
-    error_message: Option<&str>,
+    error: Option<(ErrorCode, &str)>,
 ) {
     let plugin_id = identity.plugin_id();
-    let level = if error_message.is_some() {
-        "error"
-    } else {
-        "info"
+    let level = match error {
+        Some((code, _)) => log_level_for_error(code),
+        None => "info",
     };
     let mut message = format!("target={target} auth={authorization}");
-    if let Some(text) = error_message {
+    if let Some((_, text)) = error {
         message.push_str(&format!(" error={text}"));
     }
     state.logger.log_system(
@@ -346,6 +345,23 @@ fn log_api_audit(
         result,
         Some(message.as_str()),
     );
+}
+
+// 按错误码决定日志级别：调用方/业务拒绝记 warn，系统与环境故障记 error。
+fn log_level_for_error(code: ErrorCode) -> &'static str {
+    match code {
+        ErrorCode::PermissionDenied
+        | ErrorCode::NotFound
+        | ErrorCode::InvalidArgument
+        | ErrorCode::NotSupported
+        | ErrorCode::TooLarge
+        | ErrorCode::TooMany
+        | ErrorCode::RateLimited => "warn",
+        ErrorCode::Disconnected
+        | ErrorCode::Timeout
+        | ErrorCode::NetworkError
+        | ErrorCode::Internal => "error",
+    }
 }
 
 // 从入参提取审计目标：路径类 API 只保留文件名，fetch 只记主机名，避免日志泄露细节。

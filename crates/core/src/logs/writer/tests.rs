@@ -74,7 +74,15 @@ fn writes_startup_jsonl_records() -> anyhow::Result<()> {
     let logger = JsonlLogger::new(root.clone());
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_id = PluginId::parse("local.alpha")?;
-    logger.log_startup("info", &workspace_id, &plugin_id, "token_ready", 0, None);
+    logger.log_startup(
+        "info",
+        &workspace_id,
+        &plugin_id,
+        "token_ready",
+        0,
+        None,
+        1_700_000_000_000,
+    );
     logger.log_startup(
         "warn",
         &workspace_id,
@@ -82,6 +90,7 @@ fn writes_startup_jsonl_records() -> anyhow::Result<()> {
         "page_ready",
         12_345,
         Some("slow page load"),
+        1_700_000_000_000,
     );
     logger.flush();
 
@@ -94,6 +103,7 @@ fn writes_startup_jsonl_records() -> anyhow::Result<()> {
     assert_eq!(first["plugin_id"], "local.alpha");
     assert_eq!(first["phase"], "token_ready");
     assert_eq!(first["elapsed_ms"], 0);
+    assert_eq!(first["started_at"], 1_700_000_000_000_i64);
     assert!(first.get("message").is_none());
     assert!(first["time"].as_str().unwrap_or("").ends_with('Z'));
 
@@ -186,6 +196,7 @@ fn concurrent_writes_keep_jsonl_lines_intact() -> anyhow::Result<()> {
                     "phase",
                     elapsed,
                     None,
+                    i64::try_from(thread_index).unwrap_or_default(),
                 );
             }
         }));
@@ -213,7 +224,15 @@ fn flushes_registered_logger_by_root() -> anyhow::Result<()> {
     let logger = JsonlLogger::new(root.clone());
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_id = PluginId::parse("local.alpha")?;
-    logger.log_startup("info", &workspace_id, &plugin_id, "page_ready", 8, None);
+    logger.log_startup(
+        "info",
+        &workspace_id,
+        &plugin_id,
+        "page_ready",
+        8,
+        None,
+        1_700_000_000_000,
+    );
     flush_root(&root);
     let lines = read_all_lines(&root)?;
     assert_eq!(lines.len(), 1);
@@ -228,7 +247,15 @@ fn drains_pending_records_on_drop() -> anyhow::Result<()> {
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_id = PluginId::parse("local.alpha")?;
     let logger = JsonlLogger::new(root.clone());
-    logger.log_startup("info", &workspace_id, &plugin_id, "token_ready", 0, None);
+    logger.log_startup(
+        "info",
+        &workspace_id,
+        &plugin_id,
+        "token_ready",
+        0,
+        None,
+        1_700_000_000_000,
+    );
     drop(logger);
     let lines = read_all_lines(&root)?;
     assert_eq!(lines.len(), 1);
@@ -258,6 +285,7 @@ fn sanitizes_absolute_paths_before_writing() -> anyhow::Result<()> {
         "page_ready",
         12,
         Some(r"slow load C:\Users\bob\AppData\Local\cogx\page.html"),
+        1_700_000_000_000,
     );
     logger.flush();
 

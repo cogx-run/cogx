@@ -31,7 +31,7 @@ fn build_page_url(
     Ok(url)
 }
 
-// 在宿主窗口中创建一张通知卡：无边框、置顶、不抢焦点并叠在右下角；归属控制中心 dialog 子域。
+/// 在宿主窗口中创建一张通知卡：无边框、置顶、不抢焦点并叠在右下角；归属控制中心 dialog 子域。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ensure_notification_window(
     app: &AppHandle,
@@ -140,7 +140,7 @@ fn next_notification_position(app: &AppHandle) -> (f64, f64) {
     (x, y)
 }
 
-// 创建确认浮窗：居中置顶，归属控制中心 dialog 子域；窗口销毁时吊销令牌并把挂起请求按取消处理。
+/// 创建确认浮窗：居中置顶，归属控制中心 dialog 子域；窗口销毁时吊销令牌并把挂起请求按取消处理。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ensure_confirm_window(
     app: &AppHandle,
@@ -216,7 +216,7 @@ pub(super) fn ensure_confirm_window(
     Ok(())
 }
 
-// 创建故障弹窗：文案由前端按 language 字典生成，这里只传故障类型、插件标识与原始诊断信息。
+/// 创建故障弹窗：文案由前端按 language 字典生成，这里只传故障类型、插件标识与原始诊断信息。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ensure_fault_window(
     app: &AppHandle,
@@ -291,7 +291,7 @@ pub(super) fn ensure_fault_window(
     Ok(())
 }
 
-// 创建授权提示窗：文案由前端按当前语言字典渲染，窗口令牌绑定所属工作区与插件标识。
+/// 创建授权提示窗：文案由前端按当前语言字典渲染，窗口令牌绑定所属工作区与插件标识。
 pub(super) fn ensure_auth_window(
     app: &AppHandle,
     port: u16,
@@ -358,7 +358,7 @@ pub(super) fn ensure_auth_window(
     Ok(())
 }
 
-// 关闭指定授权提示窗。
+/// 关闭指定授权提示窗。
 pub(super) fn close_auth_window(app: &AppHandle, window_label: &str) {
     if let Some(window) = app.get_webview_window(window_label) {
         let _ = window.close();

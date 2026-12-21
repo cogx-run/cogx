@@ -122,10 +122,12 @@ mod platform {
             .join(format!("{LAUNCH_AGENT_LABEL}.plist")))
     }
 
+    /// 读取 macOS 开机自启状态：LaunchAgents plist 是否存在。
     pub(super) fn is_enabled() -> anyhow::Result<bool> {
         Ok(plist_path()?.exists())
     }
 
+    /// 写入或删除 macOS 开机自启 LaunchAgents plist。
     pub(super) fn set_enabled(enabled: bool) -> anyhow::Result<()> {
         let path = plist_path()?;
         if !enabled {
@@ -181,6 +183,7 @@ mod platform {
     const RUN_KEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     const VALUE_NAME: &str = "CogX";
 
+    /// 读取 Windows 开机自启状态：查询 HKCU Run 注册表项。
     pub(super) fn is_enabled() -> anyhow::Result<bool> {
         let status = Command::new("reg")
             .args(["query", RUN_KEY, "/v", VALUE_NAME])
@@ -193,6 +196,7 @@ mod platform {
         Ok(status.success())
     }
 
+    /// 写入或删除 Windows 开机自启注册表项。
     pub(super) fn set_enabled(enabled: bool) -> anyhow::Result<()> {
         if enabled {
             let exe = current_exe_text()?;
@@ -238,10 +242,12 @@ mod platform {
         Ok(home.join(".config").join("autostart").join("cogx.desktop"))
     }
 
+    /// 读取 Linux 开机自启状态：autostart desktop 文件是否存在。
     pub(super) fn is_enabled() -> anyhow::Result<bool> {
         Ok(desktop_path()?.exists())
     }
 
+    /// 写入或删除 Linux 开机自启 desktop 文件。
     pub(super) fn set_enabled(enabled: bool) -> anyhow::Result<()> {
         let path = desktop_path()?;
         if !enabled {
@@ -282,6 +288,7 @@ mod platform {
     use cogx_core::CogxError;
     use cogx_core::contract::ErrorCode;
 
+    /// 其它平台不支持开机自启，直接返回 NOT_SUPPORTED。
     pub(super) fn is_enabled() -> anyhow::Result<bool> {
         Err(CogxError::new(
             ErrorCode::NotSupported,
@@ -290,6 +297,7 @@ mod platform {
         .into())
     }
 
+    /// 其它平台不支持开机自启，直接返回 NOT_SUPPORTED。
     pub(super) fn set_enabled(_enabled: bool) -> anyhow::Result<()> {
         Err(CogxError::new(
             ErrorCode::NotSupported,

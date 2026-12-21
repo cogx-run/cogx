@@ -38,6 +38,7 @@ pub struct StorageUsage {
 pub struct StorageEntry {
     /// 相对插件存储根的路径。
     pub path: String,
+    /// 是否为目录。
     pub is_directory: bool,
     /// 文件字节数；目录为 None。
     pub size: Option<u64>,

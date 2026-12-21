@@ -75,7 +75,7 @@ pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow:
     Ok(json!({ "ok": true }))
 }
 
-// 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记可见性基线。
+/// 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记可见性基线。
 pub(super) fn handle_ready(
     state: &std::sync::Arc<ServerState>,
     connection_id: PageConnectionId,
@@ -108,6 +108,7 @@ pub(super) fn handle_ready(
             "cogx_api_ready",
             elapsed,
             None,
+            outcome.started_at,
         );
         state.notify_plugin_ready_for_batch(workspace_id, plugin_id);
         state.spawn_memory_estimate(domain);
@@ -130,7 +131,7 @@ pub(super) fn handle_ready(
     }))
 }
 
-// 页面可见性同步：刷新最近同步时间并保存可见性；可见性翻转时向该页面推送 `visibility-change` 事件。
+/// 页面可见性同步：刷新最近同步时间并保存可见性；可见性翻转时向该页面推送 `visibility-change` 事件。
 pub(super) fn handle_page_state(
     state: &ServerState,
     connection_id: PageConnectionId,
@@ -156,7 +157,7 @@ pub(super) fn handle_page_state(
     Ok(json!({ "ok": true }))
 }
 
-// 页面 load 仅记录启动阶段一次；多页面插件后续导航不再重复写启动日志。
+/// 页面 load 仅记录启动阶段一次；多页面插件后续导航不再重复写启动日志。
 pub(super) fn handle_page_ready(
     state: &ServerState,
     domain: &str,
@@ -194,11 +195,18 @@ pub(super) fn handle_page_ready(
             "page_ready",
             elapsed,
             Some("slow page load"),
+            started_at,
         );
     } else {
-        state
-            .logger
-            .log_startup("info", workspace_id, plugin_id, "page_ready", elapsed, None);
+        state.logger.log_startup(
+            "info",
+            workspace_id,
+            plugin_id,
+            "page_ready",
+            elapsed,
+            None,
+            started_at,
+        );
     }
     Ok(json!({ "ok": true }))
 }

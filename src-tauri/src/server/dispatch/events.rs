@@ -45,7 +45,7 @@ struct EventsEmitParams {
     targets: Option<Vec<String>>,
 }
 
-// 登记事件订阅：订阅挂在当前页面连接上，id 由页面生成并在重连后保持不变。
+/// 登记事件订阅：订阅挂在当前页面连接上，id 由页面生成并在重连后保持不变。
 pub(super) fn handle_events_on(
     state: &ServerState,
     connection_id: PageConnectionId,
@@ -75,7 +75,7 @@ pub(super) fn handle_events_on(
     Ok(json!({ "id": parsed.id }))
 }
 
-// 解绑当前连接上的指定订阅；不存在的 id 保持幂等成功。
+/// 解绑当前连接上的指定订阅；不存在的 id 保持幂等成功。
 pub(super) fn handle_events_off(
     state: &ServerState,
     connection_id: PageConnectionId,
@@ -88,7 +88,7 @@ pub(super) fn handle_events_off(
     Ok(json!({ "ok": true }))
 }
 
-// 校验事件名与载荷上限，按工作区解析目标插件；推送帧只序列化一次再分发。
+/// 校验事件名与载荷上限，按工作区解析目标插件；推送帧只序列化一次再分发。
 pub(super) fn handle_events_emit(
     state: &ServerState,
     workspace_id: &WorkspaceId,

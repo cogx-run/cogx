@@ -219,7 +219,7 @@ impl WorkspaceRuntime {
         scanned.get(plugin_id).cloned()
     }
 
-    // 列出当前扫描到的全部插件标识。
+    /// 列出当前扫描到的全部插件标识（读锁内复制一份键列表）。
     pub fn scanned_plugin_ids(&self) -> Vec<PluginId> {
         let scanned = self
             .scanned
@@ -228,7 +228,7 @@ impl WorkspaceRuntime {
         scanned.keys().cloned().collect()
     }
 
-    // 复制一份扫描结果，供组装列表时脱离读锁使用。
+    /// 复制一份扫描结果，供组装列表时脱离读锁使用。
     pub fn scanned_snapshot(&self) -> HashMap<PluginId, ScannedPlugin> {
         let scanned = self
             .scanned
@@ -237,7 +237,7 @@ impl WorkspaceRuntime {
         scanned.clone()
     }
 
-    // 复制一份收藏条目，避免在令牌表加锁期间持有清单锁。
+    /// 复制一份收藏条目，避免在令牌表加锁期间持有清单锁。
     pub fn entries_snapshot(&self) -> Vec<PluginEntry> {
         let store = self
             .store

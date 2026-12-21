@@ -15,7 +15,7 @@ use super::file_params::parse_read_request;
 use super::file_params::parse_write_request;
 use crate::state::ServerState;
 
-// storage.read：默认按 UTF-8 返回文本；response_type=binary 时原始字节走二进制载荷。
+/// `storage.read`：默认按 UTF-8 返回文本；`response_type=binary` 时原始字节走二进制载荷。
 pub(super) fn handle_storage_read(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -36,7 +36,7 @@ pub(super) fn handle_storage_read(
     Ok(DispatchOutput::json(json!({ "content": content })))
 }
 
-// storage.write：文本内容放在 params.content；二进制内容走原始载荷且 content_type=binary。
+/// `storage.write`：文本内容放在 `params.content`；二进制内容走原始载荷且 `content_type=binary`。
 pub(super) fn handle_storage_write(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -59,7 +59,7 @@ pub(super) fn handle_storage_write(
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
-// storage.list：返回目录条目列表与是否因条目过多被截断。
+/// `storage.list`：返回目录条目列表与是否因条目过多被截断。
 pub(super) fn handle_storage_list(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -84,7 +84,7 @@ pub(super) fn handle_storage_list(
     })))
 }
 
-// storage.delete：删除指定文件或目录，路径越界由存储服务拒绝。
+/// `storage.delete`：删除指定文件或目录，路径越界由存储服务拒绝。
 pub(super) fn handle_storage_delete(
     state: &ServerState,
     workspace_id: &WorkspaceId,
@@ -97,7 +97,7 @@ pub(super) fn handle_storage_delete(
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
-// storage.usage：返回已用字节数与按授权配额换算的字节数。
+/// `storage.usage`：返回已用字节数与按授权配额换算的字节数。
 pub(super) fn handle_storage_usage(
     state: &ServerState,
     workspace_id: &WorkspaceId,

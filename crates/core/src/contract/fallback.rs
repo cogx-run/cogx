@@ -76,7 +76,7 @@ mod tests {
     fn parse_array_report_keeps_valid_entries_and_counts_dropped() -> anyhow::Result<()> {
         let raw = r#"[
             { "source": "local", "plugin_name": "good" },
-            { "source": "official", "plugin_name": "bad" },
+            { "source": "unknown", "plugin_name": "bad" },
             { "source": "local" }
         ]"#;
         let (entries, dropped) = match parse_array_report::<PluginEntry>(raw) {
@@ -95,7 +95,7 @@ mod tests {
     fn parse_array_keep_valid_drops_single_invalid_entries() -> anyhow::Result<()> {
         let raw = r#"[
             { "source": "local", "plugin_name": "good" },
-            { "source": "official", "plugin_name": "bad" },
+            { "source": "unknown", "plugin_name": "bad" },
             { "source": "local" },
             { "source": "local", "plugin_name": "also-good", "enabled": true }
         ]"#;

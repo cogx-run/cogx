@@ -109,8 +109,15 @@ impl ServerState {
                 },
             );
         }
-        self.logger
-            .log_startup("info", workspace_id, plugin_id, "token_ready", 0, None);
+        self.logger.log_startup(
+            "info",
+            workspace_id,
+            plugin_id,
+            "token_ready",
+            0,
+            None,
+            started_at,
+        );
         if self.ready_timeout_secs > 0 {
             spawn_ready_timeout(
                 Arc::clone(self),

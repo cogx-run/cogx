@@ -71,6 +71,14 @@ impl ServerState {
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.manage",
+            "FAVORITE_UPDATED",
+            Some(format!("favorited={favorited}").as_str()),
+        );
         Ok(view)
     }
 
@@ -116,6 +124,14 @@ impl ServerState {
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.manage",
+            "ENABLED_UPDATED",
+            Some(format!("enabled={enabled}").as_str()),
+        );
         Ok(view)
     }
 
@@ -137,6 +153,14 @@ impl ServerState {
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         crate::injection::push_navbar_change(self, workspace_id, plugin_id, navbar);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.manage",
+            "NAVBAR_UPDATED",
+            Some(format!("navbar={navbar}").as_str()),
+        );
         Ok(view)
     }
 
@@ -157,6 +181,14 @@ impl ServerState {
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.manage",
+            "AUTO_RELOAD_UPDATED",
+            Some(format!("auto_reload={auto_reload}").as_str()),
+        );
         Ok(view)
     }
 
@@ -225,10 +257,18 @@ impl ServerState {
         self.terminate_plugin_instance(workspace_id, plugin_id);
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.lifecycle",
+            "CLOSED",
+            None,
+        );
         Ok(view)
     }
 
-    // 取单个插件的最新视图；找不到时返回 NOT_FOUND。
+    /// 取单个插件的最新视图；找不到时返回 `NOT_FOUND`。
     pub(crate) fn plugin_view(
         &self,
         workspace_id: &WorkspaceId,
@@ -243,7 +283,7 @@ impl ServerState {
         Err(CogxError::not_found("plugin not found in workspace").into())
     }
 
-    // 结束指定插件标识对应的运行实例，不存在时静默返回。
+    /// 结束指定插件标识对应的运行实例，不存在时静默返回；Solo 实例同时请求关闭独立窗口。
     pub(crate) fn terminate_plugin_instance(
         &self,
         workspace_id: &WorkspaceId,

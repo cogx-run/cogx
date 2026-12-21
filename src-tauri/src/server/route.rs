@@ -152,7 +152,7 @@ fn host_page_allowed(relative: &str) -> bool {
     )
 }
 
-// 按路径识别 5 个宿主页面入口。
+/// 按路径识别 5 个宿主页面入口。
 pub(crate) fn host_page_from_path(relative: &str) -> Option<HostPage> {
     match relative {
         "control.html" => Some(HostPage::Control),

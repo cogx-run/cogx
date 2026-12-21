@@ -27,19 +27,25 @@ struct WriteParams {
 
 /// 读取类入参：已确认的路径与是否要求二进制原始载荷。
 pub(super) struct ReadRequest {
+    /// 已通过参数解析的插件相对路径。
     pub path: String,
+    /// 是否要求原始字节走二进制载荷。
     pub binary: bool,
 }
 
 /// 写入内容来源：文本从 `params.content` 取出，二进制直接使用请求原始载荷。
 pub(super) enum WriteContent {
+    /// 文本内容。
     Text(String),
+    /// 二进制原始载荷。
     Binary,
 }
 
 /// 写入类入参：已确认的路径与内容来源。
 pub(super) struct WriteRequest {
+    /// 已通过参数解析的插件相对路径。
     pub path: String,
+    /// 写入内容的来源：文本或二进制载荷。
     pub content: WriteContent,
 }
 

@@ -7,10 +7,27 @@ use cogx_core::CogxError;
 use cogx_core::contract::ExternalEditor;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::WorkspaceRecord;
 use cogx_core::contract::WorkspaceView;
 use serde_json::json;
 
 use crate::state::ServerState;
+use crate::workspace::WorkspaceRuntime;
+
+// 把运行时里扫描到的插件与收藏条目收集进去重列表。
+fn collect_runtime_plugin_ids(runtime: &WorkspaceRuntime, plugin_ids: &mut Vec<PluginId>) {
+    for plugin_id in runtime.scanned_plugin_ids() {
+        if !plugin_ids.contains(&plugin_id) {
+            plugin_ids.push(plugin_id);
+        }
+    }
+    for entry in runtime.entries_snapshot() {
+        let plugin_id = entry.plugin_id();
+        if !plugin_ids.contains(&plugin_id) {
+            plugin_ids.push(plugin_id);
+        }
+    }
+}
 
 impl ServerState {
     /// 更新工作区偏好（清空授权开关、外部编辑器）并写回 `workspace.json`。
@@ -42,6 +59,27 @@ impl ServerState {
             meta.preferences.external_editor = value;
         }
         cogx_core::write_workspace_meta(&root, &meta)?;
+        let mut details: Vec<String> = Vec::new();
+        if let Some(value) = clear_auth_on_update {
+            details.push(format!("clear_auth_on_update={value}"));
+        }
+        if let Some(value) = external_editor {
+            details.push(format!("external_editor={}", value.command()));
+        }
+        let detail = details.join(" ");
+        let message = if detail.is_empty() {
+            None
+        } else {
+            Some(detail.as_str())
+        };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "PREFERENCES_UPDATED",
+            message,
+        );
         self.broadcast_host_event(
             "workspaces-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -59,6 +97,14 @@ impl ServerState {
             let mut registry = self.workspace.registry();
             registry.rename(workspace_id, name)?
         };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "RENAMED",
+            Some(format!("name={}", record.name).as_str()),
+        );
         self.broadcast_host_event(
             "workspaces-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -67,27 +113,26 @@ impl ServerState {
     }
 
     /// 注销工作区：先关闭运行时并清理站点数据，再从索引移除；磁盘文件保留。
+    ///
+    /// 工作区未打开时临时加载运行时扫描一次，确保残留的 Weblet 站点数据也能清理。
     pub fn unregister_workspace(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<WorkspaceView> {
-        let mut plugin_ids: Vec<PluginId> = Vec::new();
-        {
-            let workspaces = self.workspace.runtimes();
-            if let Some(runtime) = workspaces.get(workspace_id) {
-                for plugin_id in runtime.scanned_plugin_ids() {
-                    if !plugin_ids.contains(&plugin_id) {
-                        plugin_ids.push(plugin_id);
-                    }
-                }
-                for entry in runtime.entries_snapshot() {
-                    let plugin_id = entry.plugin_id();
-                    if !plugin_ids.contains(&plugin_id) {
-                        plugin_ids.push(plugin_id);
-                    }
+        let existing = {
+            let registry = self.workspace.registry();
+            match registry.record(workspace_id) {
+                Some(value) => value,
+                None => {
+                    return Err(CogxError::not_found(format!(
+                        "workspace not found: {}",
+                        workspace_id.as_str()
+                    ))
+                    .into());
                 }
             }
-        }
+        };
+        let plugin_ids = self.collect_site_profile_plugin_ids(workspace_id, &existing);
         if self.is_workspace_open(workspace_id) {
             let _ = self.close_workspace(workspace_id);
         }
@@ -96,6 +141,14 @@ impl ServerState {
             registry.unregister(workspace_id)?
         };
         self.remove_site_profiles(workspace_id, &plugin_ids);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "UNREGISTERED",
+            Some(format!("name={} plugins={}", record.name, plugin_ids.len()).as_str()),
+        );
         self.broadcast_host_event(
             "workspaces-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -116,6 +169,14 @@ impl ServerState {
             let mut registry = self.workspace.registry();
             registry.move_to(workspace_id, target)?
         };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "MOVED",
+            Some(format!("name={}", record.name).as_str()),
+        );
         self.broadcast_host_event(
             "workspaces-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -136,6 +197,14 @@ impl ServerState {
             let mut registry = self.workspace.registry();
             registry.relocate(workspace_id, directory)?
         };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "RELOCATED",
+            Some(format!("name={}", record.name).as_str()),
+        );
         self.broadcast_host_event(
             "workspaces-changed",
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -152,6 +221,14 @@ impl ServerState {
             let mut registry = self.workspace.registry();
             registry.reorder(ordered)?
         };
+        self.logger.log_system(
+            "info",
+            None,
+            None,
+            "workspace.manage",
+            "REORDERED",
+            Some(format!("count={}", ordered.len()).as_str()),
+        );
         self.broadcast_host_event("workspaces-changed", json!({}));
         Ok(records
             .iter()
@@ -159,16 +236,79 @@ impl ServerState {
             .collect())
     }
 
-    /// 在后台清理指定工作区若干插件的 Weblet 站点数据 profile。
-    pub(crate) fn remove_site_profiles(&self, workspace_id: &WorkspaceId, plugin_ids: &[PluginId]) {
+    /// 收集工作区注销时需要清理站点数据的插件标识：已打开直接读运行时，未打开临时加载扫描一次。
+    pub(crate) fn collect_site_profile_plugin_ids(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        record: &WorkspaceRecord,
+    ) -> Vec<PluginId> {
+        let existing = {
+            let workspaces = self.workspace.runtimes();
+            workspaces.get(workspace_id).cloned()
+        };
+        if let Some(runtime) = existing {
+            let mut plugin_ids: Vec<PluginId> = Vec::new();
+            collect_runtime_plugin_ids(&runtime, &mut plugin_ids);
+            return plugin_ids;
+        }
+        match WorkspaceRuntime::load(
+            record.clone(),
+            Arc::clone(&self.mount_sources),
+            self.built_in_root.clone(),
+        ) {
+            Ok(runtime) => {
+                let mut plugin_ids: Vec<PluginId> = Vec::new();
+                collect_runtime_plugin_ids(&runtime, &mut plugin_ids);
+                plugin_ids
+            }
+            Err(error) => {
+                self.logger.log_system(
+                    "warn",
+                    Some(workspace_id),
+                    None,
+                    "workspace.site_data",
+                    "SCAN_FAILED",
+                    Some(error.to_string().as_str()),
+                );
+                Vec::new()
+            }
+        }
+    }
+
+    /// 在后台清理指定工作区若干插件的 Weblet 站点数据 profile；失败记警告日志。
+    pub(crate) fn remove_site_profiles(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_ids: &[PluginId],
+    ) {
         let Some(app) = self.app_handle.clone() else {
             return;
         };
         for plugin_id in plugin_ids {
             let profile = cogx_core::weblet::profile_identifier(workspace_id, plugin_id);
             let app_handle = app.clone();
+            let state = Arc::clone(self);
+            let workspace = workspace_id.clone();
+            let plugin = plugin_id.clone();
             tauri::async_runtime::spawn(async move {
-                let _ = app_handle.remove_profile(profile).await;
+                match app_handle.remove_profile(profile).await {
+                    Ok(()) => state.logger.log_system(
+                        "info",
+                        Some(&workspace),
+                        Some(&plugin),
+                        "plugin.site_data",
+                        "CLEANED",
+                        None,
+                    ),
+                    Err(error) => state.logger.log_system(
+                        "warn",
+                        Some(&workspace),
+                        Some(&plugin),
+                        "plugin.site_data",
+                        "CLEAN_FAILED",
+                        Some(error.to_string().as_str()),
+                    ),
+                }
             });
         }
     }
@@ -183,6 +323,14 @@ impl ServerState {
         let mut registry = self.workspace.registry();
         let record = registry.register(std::path::Path::new(directory), name, open_on_startup)?;
         drop(registry);
+        self.logger.log_system(
+            "info",
+            Some(&record.workspace_id),
+            None,
+            "workspace.manage",
+            "REGISTERED",
+            Some(format!("name={}", record.name).as_str()),
+        );
         let view = self.workspace_view(&record, false);
         self.broadcast_host_event("workspaces-changed", json!({}));
         Ok(view)

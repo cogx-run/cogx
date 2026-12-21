@@ -50,7 +50,7 @@ impl ServerState {
         );
     }
 
-    // 清空指定实例的限流窗口计数与提示标记。
+    /// 清空指定实例的限流窗口计数与提示标记。
     pub(super) fn clear_rate_limits(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
         self.limits.clear_instance(workspace_id, plugin_id);
     }
@@ -108,7 +108,7 @@ impl ServerState {
         let _ = self.resolve_pending_confirm(request_id, false);
     }
 
-    // 实例结束时：把该实例的挂起确认全部按取消处理并关闭对应窗口。
+    /// 实例结束时：把该实例的挂起确认全部按取消处理并关闭对应窗口。
     pub(super) fn cancel_confirms_for_instance(
         &self,
         workspace_id: &WorkspaceId,

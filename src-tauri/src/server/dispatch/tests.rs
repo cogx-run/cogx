@@ -1,5 +1,6 @@
 // 分发层错误映射的单元测试。
 
+use super::log_level_for_error;
 use super::plugin_error_from;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
@@ -29,4 +30,28 @@ fn plugin_error_from_maps_invalid_argument() {
     let mapped = plugin_error_from(error);
     assert_eq!(mapped.code, ErrorCode::InvalidArgument);
     assert_eq!(mapped.message, "bad params");
+}
+
+// 覆盖：日志级别按错误码区分，调用方拒绝记 warn，系统与环境故障记 error。
+#[test]
+fn log_level_maps_client_errors_to_warn_and_system_errors_to_error() {
+    for code in [
+        ErrorCode::PermissionDenied,
+        ErrorCode::NotFound,
+        ErrorCode::InvalidArgument,
+        ErrorCode::NotSupported,
+        ErrorCode::TooLarge,
+        ErrorCode::TooMany,
+        ErrorCode::RateLimited,
+    ] {
+        assert_eq!(log_level_for_error(code), "warn", "code={code:?}");
+    }
+    for code in [
+        ErrorCode::Disconnected,
+        ErrorCode::Timeout,
+        ErrorCode::NetworkError,
+        ErrorCode::Internal,
+    ] {
+        assert_eq!(log_level_for_error(code), "error", "code={code:?}");
+    }
 }
