@@ -19,8 +19,6 @@ export function startCogxPage(
   const services = createCogxWindow(transport, bootstrap, {
     isTop,
     getVisible: () => visible,
-    getFocused: environment.getFocused ?? (() => document.hasFocus()),
-    getReadyState: environment.getReadyState ?? (() => document.readyState),
     reloadPage:
       environment.reloadPage ??
       (() => {

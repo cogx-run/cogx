@@ -12,8 +12,8 @@ export function installDevtoolsButton(transport: PluginTransport, isTop: boolean
   }
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = "开发工具";
-  button.title = "打开当前 Webview 开发人员工具";
+  button.textContent = "DevTools";
+  button.title = "Open Webview DevTools";
   button.setAttribute("data-cogx-devtools", "true");
   button.style.cssText =
     "position:fixed;left:8px;bottom:8px;z-index:2147483647;padding:4px 8px;font:12px/1.4 system-ui,-apple-system,sans-serif;color:#1e293b;background:#ffffff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 1px 3px rgba(15,23,42,0.15);cursor:pointer;";

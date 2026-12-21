@@ -50,6 +50,22 @@ pub const PLUGIN_RUN_RULE: RateRule = RateRule {
     max_per_window: 60,
 };
 
+/// `emit` 限流规则：一秒最多 100 次，不节流，超限直接拒绝。
+pub const EMIT_RULE: RateRule = RateRule {
+    window_ms: 1_000,
+    min_interval_ms: 0,
+    merge_within_interval: false,
+    max_per_window: 100,
+};
+
+/// 授权提示申请规则：2 秒内只弹一次，一分钟最多 10 次。
+pub const AUTH_REQUEST_RULE: RateRule = RateRule {
+    window_ms: 60_000,
+    min_interval_ms: 2_000,
+    merge_within_interval: true,
+    max_per_window: 10,
+};
+
 /// 限流判定结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateDecision {

@@ -74,10 +74,10 @@ pub(super) fn handle_plugin_run(
         }
     };
     let entry = {
-        let store = match runtime.store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let store = runtime
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         store.entry(&target_id).cloned()
     };
     let source = target_id.source()?;
@@ -97,10 +97,10 @@ pub(super) fn handle_plugin_run(
         .into());
     }
     let already_running = {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.find_plugin(workspace_id, &target_id).is_some()
     };
     if !already_running {
@@ -116,10 +116,10 @@ pub(super) fn handle_plugin_run(
         if mode == PluginMode::Dock {
             let label = cogx_core::address::workspace_label(workspace_id);
             let main_open = {
-                let tokens = match state.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let tokens = state
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.lookup_by_label(&label).is_some()
             };
             if !main_open {
@@ -158,10 +158,10 @@ pub(super) fn handle_plugin_exit(
     domain: &str,
 ) -> anyhow::Result<Value> {
     let token_text = {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens
             .find_by_domain(domain)
             .map(|(token, _)| token.as_str().to_string())

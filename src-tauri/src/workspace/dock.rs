@@ -13,10 +13,10 @@ impl ServerState {
     /// 读取工作区程序坞配置。
     pub fn get_dock(&self, workspace_id: &WorkspaceId) -> anyhow::Result<DockConfig> {
         let runtime = self.workspace_runtime(workspace_id)?;
-        let store = match runtime.dock_store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let store = runtime
+            .dock_store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         Ok(store.config().clone())
     }
 
@@ -28,17 +28,17 @@ impl ServerState {
     ) -> anyhow::Result<DockConfig> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let previous_detached = {
-            let store = match runtime.dock_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let store = runtime
+                .dock_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.config().detached
         };
         let saved = {
-            let mut store = match runtime.dock_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut store = runtime
+                .dock_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.save(next)?
         };
         if saved.detached {
@@ -67,20 +67,20 @@ impl ServerState {
             return;
         };
         let current = {
-            let store = match runtime.dock_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let store = runtime
+                .dock_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.config().clone()
         };
         if current.detached {
             let mut next = current;
             next.detached = false;
             let save_result = {
-                let mut store = match runtime.dock_store.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut store = runtime
+                    .dock_store
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 store.save(next)
             };
             if let Err(error) = save_result {
@@ -108,10 +108,10 @@ impl ServerState {
         let terminated = self.terminate_instances_in_window(workspace_id, window_label);
         // 仍在运行的 Solo 槽插件（以及未随窗结束的实例）清除预设归属，避免聚焦已关闭预设。
         let affected: Vec<cogx_core::contract::PluginId> = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut items = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id.as_ref() == Some(workspace_id)
@@ -125,19 +125,19 @@ impl ServerState {
         };
         for plugin_id in affected {
             let token = {
-                let tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let tokens = self
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens
                     .find_plugin(workspace_id, &plugin_id)
                     .map(|(token, _)| token)
             };
             if let Some(token) = token {
-                let mut tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut tokens = self
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.update_entry(&token, |entry| {
                     entry.preset_id = None;
                 });

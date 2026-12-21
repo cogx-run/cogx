@@ -91,20 +91,18 @@ describe("createWebletLocalFetch", () => {
     );
     expect(response.status).toBe(200);
     expect(response.ok).toBe(true);
+    expect(response.headers["content-type"]).toBe("application/wasm");
     expect(response.headers["content-length"]).toBe("5");
     expect(Array.from(new Uint8Array(await response.arrayBuffer()))).toEqual([1, 2, 3, 4, 5]);
-    expect(calls).toEqual([
-      {
-        method: "internal.weblet_local_fetch",
-        params: { path: "assets/core.wasm", offset: 0 },
-        timeout: 1500,
-      },
-      {
-        method: "internal.weblet_local_fetch",
-        params: { path: "assets/core.wasm", offset: 3 },
-        timeout: 1500,
-      },
-    ]);
+    expect(calls[0]).toEqual({
+      method: "internal.weblet_local_fetch",
+      params: { path: "assets/core.wasm", offset: 0 },
+      timeout: 1500,
+    });
+    expect(calls[1].method).toBe("internal.weblet_local_fetch");
+    expect(calls[1].params).toEqual({ path: "assets/core.wasm", offset: 3 });
+    expect(calls[1].timeout).toBeGreaterThan(0);
+    expect(calls[1].timeout).toBeLessThanOrEqual(1500);
 
     const directory = await localFetch(
       "http://weblet.cogx.localhost/assets/",

@@ -187,7 +187,7 @@ describe("createFetch 出网请求", () => {
     expect(calls.length).toBe(0);
   });
 
-  // 覆盖：宿主错误结构原样转换为结构化异常，保留 actionUrl。
+  // 覆盖：宿主错误结构原样转换为只含 code 与 message 的异常。
   test("宿主返回的 PERMISSION_DENIED 原样透传", async () => {
     const transport: PluginTransport = {
       start() {},
@@ -199,11 +199,7 @@ describe("createFetch 出网请求", () => {
         result: T;
         payload: ArrayBuffer | null;
       }> {
-        throw createApiError(
-          "PERMISSION_DENIED",
-          "network host is not authorized",
-          "cogx://settings/open?panel=permissions",
-        );
+        throw createApiError("PERMISSION_DENIED", "network host is not authorized");
       },
       async requestBinary<T = JsonValue>(): Promise<T> {
         return {} as T;
@@ -225,7 +221,7 @@ describe("createFetch 出网请求", () => {
       caught = error;
     }
     expect((caught as CogxApiError).code).toBe("PERMISSION_DENIED");
-    expect((caught as CogxApiError).actionUrl).toBe("cogx://settings/open?panel=permissions");
+    expect((caught as CogxApiError).message).toBe("network host is not authorized");
   });
 });
 

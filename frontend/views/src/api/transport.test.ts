@@ -162,7 +162,7 @@ describe("createHostTransport", () => {
     socket.emitMessage(
       encodeBinaryFrame(
         FRAME_KIND_PUSH,
-        JSON.stringify({ event: "settings-open", sender: null, data: { panel: "config" } }),
+        JSON.stringify({ event: "settings-open", sender: "CogX", data: { panel: "config" } }),
       ),
     );
     expect(pushes).toHaveLength(1);

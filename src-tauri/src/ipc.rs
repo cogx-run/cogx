@@ -28,28 +28,28 @@ pub struct IpcRuntime {
 impl IpcRuntime {
     // 记录指定 webview 的页面连接，返回被替换的旧连接编号。
     fn replace(&self, label: String, connection_id: PageConnectionId) -> Option<PageConnectionId> {
-        let mut connections = match self.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut connections = self
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.insert(label, connection_id)
     }
 
     // 读取指定 webview 当前的页面连接编号。
     fn connection_id(&self, label: &str) -> Option<PageConnectionId> {
-        let connections = match self.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let connections = self
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.get(label).copied()
     }
 
     // 移除指定 webview 的页面连接记录。
     fn remove(&self, label: &str) -> Option<PageConnectionId> {
-        let mut connections = match self.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut connections = self
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.remove(label)
     }
 }

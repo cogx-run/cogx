@@ -1,9 +1,9 @@
 // 共享二进制 WS 客户端：宿主前端与插件页面共用同一套连接、重连、请求匹配与推送分发逻辑。
-// 错误对象由调用方工厂创建，以保留宿主错误（无 actionUrl）与插件错误（带 actionUrl）的差异。
+// 错误对象由调用方工厂创建；宿主与插件错误统一为 code + message。
 
 import type { PushFrame } from "../types/PushFrame";
 import type { RequestFrame } from "../types/RequestFrame";
-import type { WsErrorPayload } from "../types/WsErrorPayload";
+import type { HostError } from "../types/HostError";
 import type { JsonValue } from "../types/serde_json/JsonValue";
 import { encodeRequestBytes } from "./codec";
 import { decodeIncomingMessage } from "./incoming";
@@ -14,7 +14,7 @@ const CONNECT_TIMEOUT_MS = 2000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 
 /// 错误工厂：宿主与插件按各自错误结构实现。
-export type WsErrorFactory = (code: string, message: string, actionUrl?: string | null) => Error;
+export type WsErrorFactory = (code: string, message: string) => Error;
 
 /// WS 客户端配置：令牌、服务地址、默认请求超时与错误工厂。
 export interface WsClientOptions {
@@ -65,10 +65,9 @@ interface OpenWaiter {
   timer: ReturnType<typeof setTimeout>;
 }
 
-// 从响应错误载荷构造统一错误对象；插件错误带 action_url 时原样透传。
-function responseError(error: WsErrorPayload, createError: WsErrorFactory): Error {
-  const actionUrl = "action_url" in error ? error.action_url : null;
-  return createError(error.code, error.message, actionUrl ?? null);
+// 从响应错误载荷构造统一错误对象。
+function responseError(error: HostError, createError: WsErrorFactory): Error {
+  return createError(error.code, error.message);
 }
 
 /// 创建共享二进制 WS 客户端。

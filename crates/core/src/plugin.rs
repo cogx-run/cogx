@@ -9,6 +9,7 @@ use crate::contract::PluginReadme;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
 
+pub mod backup;
 pub mod clean;
 pub mod clone;
 pub mod config;

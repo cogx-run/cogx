@@ -549,7 +549,11 @@ fn reorders_workspaces_requiring_exact_set() -> anyhow::Result<()> {
     let reordered = registry.reorder(&[second.workspace_id.clone(), first.workspace_id.clone()])?;
     assert_eq!(reordered[0].workspace_id, second.workspace_id);
     assert_eq!(reordered[1].workspace_id, first.workspace_id);
-    assert!(registry.reorder(&[second.workspace_id.clone()]).is_err());
+    assert!(
+        registry
+            .reorder(std::slice::from_ref(&second.workspace_id))
+            .is_err()
+    );
     assert!(
         registry
             .reorder(&[second.workspace_id.clone(), second.workspace_id])

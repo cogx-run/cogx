@@ -9,7 +9,7 @@ import type { PluginTransport } from "@src/transport/types";
 /// 事件回调上下文：事件名、发送方与 JSON 或二进制数据。
 export interface EventHandlerContext {
   event: string;
-  sender: string | null;
+  sender: string;
   data: JsonValue | ArrayBuffer;
 }
 

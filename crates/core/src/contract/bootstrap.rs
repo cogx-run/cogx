@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::auth::AuthRecord;
 use super::config::PluginConfig;
 use super::control::UiLanguage;
 use super::identifiers::PluginId;
@@ -57,6 +58,8 @@ pub struct PluginBootstrap {
     pub meta: PluginMeta,
     /// 当前界面语言；尚未设置时为空，由插件页按浏览器语言兜底。
     pub language: Option<UiLanguage>,
+    /// 当前插件的授权快照，来自运行期令牌项（源文件 `auth/<插件标识>.json`）。
+    pub auth: AuthRecord,
     /// 当前生效的用户配置值（已按 `meta.config` 校验与默认值降级）。
     pub config: PluginConfig,
 }
@@ -113,6 +116,7 @@ pub fn build_plugin_bootstrap(
         },
         meta: meta.clone(),
         language,
+        auth: instance.auth.clone().unwrap_or_default(),
         config,
     })
 }
@@ -210,6 +214,7 @@ mod tests {
             },
             meta: sample_meta()?,
             language: Some(UiLanguage::ZhCn),
+            auth: crate::contract::AuthRecord::default(),
             config: config.clone(),
         };
         let value = serde_json::to_value(&bootstrap)?;
@@ -239,6 +244,7 @@ mod tests {
             },
             meta: sample_meta()?,
             language: None,
+            auth: crate::contract::AuthRecord::default(),
             config,
         };
         let ipc_value = serde_json::to_value(&ipc)?;

@@ -69,10 +69,11 @@ impl TimerService {
         let now_continuous = continuous_now_ms();
         let now_wall = now_unix_ms();
         {
-            let mut queue = match self.shared.queue.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queue = self
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             queue.register(
                 connection_id,
                 workspace_id,
@@ -91,10 +92,11 @@ impl TimerService {
     /// 取消指定连接上的定时器；不存在时返回 `false`。
     pub fn clear(&self, connection_id: PageConnectionId, id: u64) -> bool {
         let removed = {
-            let mut queue = match self.shared.queue.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queue = self
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             queue.clear(connection_id, id)
         };
         if removed {
@@ -106,10 +108,11 @@ impl TimerService {
     /// 页面连接断开时清理其绑定的全部定时器。
     pub fn clear_connection(&self, connection_id: PageConnectionId) {
         {
-            let mut queue = match self.shared.queue.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queue = self
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             queue.clear_connection(connection_id);
         }
         self.shared.wake.notify_all();
@@ -118,10 +121,11 @@ impl TimerService {
     /// 插件实例终止时清理该实例域的全部定时器。
     pub fn clear_instance(&self, domain: &str) {
         {
-            let mut queue = match self.shared.queue.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queue = self
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             queue.clear_instance(domain);
         }
         self.shared.wake.notify_all();
@@ -142,10 +146,10 @@ fn worker_loop(shared: Arc<TimerShared>) {
             break;
         }
         let fires = {
-            let mut queue = match shared.queue.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queue = shared
+                .queue
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let wait = queue.next_wait_ms(continuous_now_ms(), now_unix_ms(), HEARTBEAT_WAIT_MS);
             if wait > 0 {
                 let waited = shared.wake.wait_timeout(queue, Duration::from_millis(wait));

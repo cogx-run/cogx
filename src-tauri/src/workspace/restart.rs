@@ -27,10 +27,10 @@ impl ServerState {
         options: WakeOptions,
     ) -> anyhow::Result<PluginView> {
         let existing = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.find_plugin(workspace_id, plugin_id)
         };
         let Some((token, old_entry)) = existing else {
@@ -78,10 +78,10 @@ impl ServerState {
         self.reset_instance_keeping_token(workspace_id, plugin_id);
         let started_at = now_unix_ms();
         {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.update_entry(&token, |entry| {
                 entry.plugin_mode = Some(mode);
                 entry.window_kind = Some(match mode {
@@ -98,10 +98,10 @@ impl ServerState {
             });
         }
         {
-            let mut assets = match self.plugin_assets.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut assets = self
+                .plugin_assets
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             assets.insert(
                 domain.clone(),
                 PluginAsset {

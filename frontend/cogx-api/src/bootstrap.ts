@@ -1,18 +1,23 @@
 // 插件引导数据解析与实例/元数据快照映射：纯逻辑，不依赖页面 DOM。
 // wire 结构以 Rust 契约生成的 PluginBootstrap 为准，这里只做最小结构校验，不重复默认规则。
 
+import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
 import type { PluginMeta } from "@shared/types/PluginMeta";
 import type { UiLanguage } from "@shared/types/UiLanguage";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { CogxAuth } from "@src/auth";
+import { toCogxAuth } from "@src/auth";
 
-/// window.cogx.instance 的只读实例信息。
+/// window.cogx.instance 的只读实例上下文：身份字段固定，语言与授权随事件实时更新。
 export interface CogxInstance {
-  workspaceId: string;
-  pluginId: string;
-  source: string;
-  pluginName: string;
-  mode: string;
+  readonly workspaceId: string;
+  readonly pluginId: string;
+  readonly source: string;
+  readonly pluginName: string;
+  readonly mode: string;
+  readonly language: UiLanguage;
+  readonly auth: CogxAuth;
 }
 
 /// window.cogx.meta 的合并降级元数据。
@@ -97,6 +102,16 @@ function parseLanguage(value: unknown): UiLanguage | null {
     return value;
   }
   return null;
+}
+
+// 解析引导数据里的授权记录；缺失或异常时回落默认未授权记录。
+function parseAuthRecord(value: unknown): AuthRecord {
+  const auth = toCogxAuth(value);
+  return {
+    network: [...auth.network],
+    workspace: { read: [...auth.workspace.read], write: [...auth.workspace.write] },
+    quota_mb: auth.quotaMb,
+  };
 }
 
 // 校验插件元数据的最小结构；默认值由宿主扫描合并逻辑负责。
@@ -226,6 +241,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
     return null;
   }
   const language = parseLanguage(parsed["language"]);
+  const auth = parseAuthRecord(parsed["auth"]);
   const configValue = parsed["config"];
   const config: Record<string, JsonValue> =
     typeof configValue === "object" && configValue !== null && !Array.isArray(configValue)
@@ -245,19 +261,30 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
     },
     meta,
     language,
+    auth,
     config,
   };
 }
 
-// 映射为 window.cogx.instance 的公开快照；对外 API 使用 3.1 文档的 camelCase 字段名。
-export function toCogxInstance(bootstrap: PluginBootstrap): CogxInstance {
-  return {
+// 映射为 window.cogx.instance 的公开上下文；language/auth 用 getter 保持实时读取。
+export function toCogxInstance(
+  bootstrap: PluginBootstrap,
+  getLanguage: () => UiLanguage,
+  getAuth: () => CogxAuth,
+): CogxInstance {
+  return Object.freeze({
     workspaceId: bootstrap.instance.workspace_id,
     pluginId: bootstrap.instance.plugin_id,
     source: bootstrap.instance.source,
     pluginName: bootstrap.instance.plugin_name,
     mode: bootstrap.instance.mode,
-  };
+    get language(): UiLanguage {
+      return getLanguage();
+    },
+    get auth(): CogxAuth {
+      return getAuth();
+    },
+  });
 }
 
 // 映射为 window.cogx.meta 的只读快照，同样使用 camelCase。

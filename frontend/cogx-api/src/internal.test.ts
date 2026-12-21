@@ -38,7 +38,7 @@ function createFakeTransport(): { transport: PluginTransport; sent: SentRequest[
 }
 
 function pushFrame(event: string, data: JsonValue): PushFrame {
-  return { event, sender: null, data } as unknown as PushFrame;
+  return { event, sender: "CogX", data, binary: false } as unknown as PushFrame;
 }
 
 // 插件侧内部监听：只处理 `_cogx_` 前缀事件，非顶层页面不上报状态。
@@ -50,8 +50,6 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: false,
       getVisible: () => true,
-      getFocused: () => true,
-      getReadyState: () => "complete",
     });
     expect(runtime.handlePush(pushFrame(INTERNAL_RELOAD_EVENT, null))).toBe(true);
     runtime.reportPageState();
@@ -65,8 +63,6 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
-      getFocused: () => true,
-      getReadyState: () => "complete",
     });
     expect(runtime.handlePush(pushFrame("_cogx_unknown", { seq: 1 }))).toBe(true);
     expect(runtime.handlePush(pushFrame("ping", { seq: 1 }))).toBe(false);
@@ -81,8 +77,6 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
-      getFocused: () => true,
-      getReadyState: () => "complete",
       reloadPage: () => {
         reloaded += 1;
       },
@@ -101,8 +95,6 @@ describe("插件侧内部监听器", () => {
         transport,
         isTop,
         getVisible: () => true,
-        getFocused: () => true,
-        getReadyState: () => "complete",
         onInject: (frame, payload) => {
           frames.push(frame);
           payloads.push(payload);
@@ -110,7 +102,7 @@ describe("插件侧内部监听器", () => {
       });
       const frame = {
         event: INTERNAL_INJECT_EVENT,
-        sender: null,
+        sender: "CogX",
         data: {},
         binary: true,
       } as unknown as PushFrame;
@@ -128,20 +120,13 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
-      getFocused: () => true,
-      getReadyState: () => "complete",
     });
-    expect(runtime.readyParams()).toEqual({
-      top: true,
-      visible: true,
-      focused: true,
-      ready_state: "complete",
-    });
+    expect(runtime.readyParams()).toEqual({ top: true, visible: true });
     runtime.reportPageState();
     expect(sent).toEqual([
       {
         method: "internal.page_state",
-        params: { top: true, visible: true, focused: true, ready_state: "complete" },
+        params: { visible: true },
       },
     ]);
   });
@@ -170,8 +155,6 @@ describe("插件侧内部监听器", () => {
       transport,
       isTop: true,
       getVisible: () => true,
-      getFocused: () => true,
-      getReadyState: () => "complete",
     });
     runtime.reportPageState();
     await new Promise<void>((resolve) => {

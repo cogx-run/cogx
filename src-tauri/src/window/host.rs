@@ -220,10 +220,9 @@ fn schedule_workspace_window_save(
     track: &Arc<Mutex<WindowPlacementTrack>>,
 ) {
     let state = {
-        let mut guard = match track.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut guard = track
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let maximized = window.is_maximized().unwrap_or(false);
         if !maximized && let Some(rect) = read_window_rect(window) {
             guard.normal = Some(rect);
@@ -251,10 +250,9 @@ fn schedule_workspace_window_save(
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(WINDOW_STATE_SAVE_DEBOUNCE_MS)).await;
         let still_current = {
-            let guard = match track_owned.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let guard = track_owned
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.generation == generation
         };
         if !still_current {
@@ -272,10 +270,9 @@ fn flush_workspace_window_save(
     track: &Arc<Mutex<WindowPlacementTrack>>,
 ) {
     let state = {
-        let mut guard = match track.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut guard = track
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.generation = guard.generation.wrapping_add(1);
         if let Some(window) = app.get_webview_window(label) {
             let maximized = window.is_maximized().unwrap_or(guard.maximized);

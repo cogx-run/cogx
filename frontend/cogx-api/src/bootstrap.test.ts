@@ -44,6 +44,11 @@ const validRaw = JSON.stringify({
   instance: validInstance,
   meta: validMeta,
   language: "en",
+  auth: {
+    network: ["api.example.com"],
+    workspace: { read: ["notes"], write: [] },
+    quota_mb: 1024,
+  },
 });
 
 // 包裹一份 meta 生成完整引导 JSON，方便构造异常用例。
@@ -78,6 +83,8 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.instance.mode).toBe("dock");
     expect(bootstrap.meta.title).toBe("alpha");
     expect(bootstrap.language).toBe("en");
+    expect(bootstrap.auth.network).toEqual(["api.example.com"]);
+    expect(bootstrap.auth.quota_mb).toBe(1024);
   });
 
   // 覆盖：缺失或非法语言字段回退 null，不阻断引导数据解析
@@ -93,6 +100,11 @@ describe("parsePluginBootstrap", () => {
       }),
     );
     expect(missing?.language).toBeNull();
+    expect(missing?.auth).toEqual({
+      network: [],
+      workspace: { read: [], write: [] },
+      quota_mb: 1024,
+    });
     const invalid = parsePluginBootstrap(
       JSON.stringify({
         role: "plugin",
@@ -258,12 +270,30 @@ describe("toCogxInstance", () => {
     if (bootstrap === null) {
       return;
     }
-    expect(toCogxInstance(bootstrap)).toEqual({
+    const instance = toCogxInstance(
+      bootstrap,
+      () => "en",
+      () => ({
+        network: Object.freeze(["api.example.com"]),
+        workspace: Object.freeze({
+          read: Object.freeze(["notes"]),
+          write: Object.freeze([]),
+        }),
+        quotaMb: 1024,
+      }),
+    );
+    expect(instance).toEqual({
       workspaceId: "w-00",
       pluginId: "local.alpha",
       source: "local",
       pluginName: "alpha",
       mode: "dock",
+      language: "en",
+      auth: {
+        network: ["api.example.com"],
+        workspace: { read: ["notes"], write: [] },
+        quotaMb: 1024,
+      },
     });
   });
 });

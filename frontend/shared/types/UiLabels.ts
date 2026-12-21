@@ -23,6 +23,10 @@ export type UiLabels = {
    */
   fault_window_title: string;
   /**
+   * 授权提示窗标题。
+   */
+  auth_window_title: string;
+  /**
    * 独立程序坞窗口标题。
    */
   dock_window_title: string;

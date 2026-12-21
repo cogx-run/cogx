@@ -1,10 +1,10 @@
-# API.md
+# host-api.md
 
 **受众**：CogX 宿主前端维护者。
 
-**范围**：`@src/api` 客户端装配、WS 二进制帧信封、宿主方法表、窗口作用域、推送事件与上传端点。
+**范围**：host-api（位于 `frontend/views/src/api`，导入路径 `@src/api`）客户端装配、WS 二进制帧信封、宿主方法表、窗口作用域、推送事件与上传端点。
 
-**目的**：统一宿主前端与 Rust 的调用方式；新增或修改方法时，同步更新本文档、`host-types.ts` 与 `host.ts`。
+**目的**：统一宿主前端与 Rust 的调用方式；新增或修改方法时，同步更新本文档、`host-types.ts` 与 `host.ts`。宿主全部 5 个前端页面的能力入口都是 host-api。
 
 ## 入口与传输
 
@@ -15,8 +15,8 @@
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__cogxapi/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`。文本帧直接忽略并记警告。
 - 请求头：`{ id, token, method, params }`。
 - 响应头：`{ id, ok: true, result }` 或 `{ id, ok: false, error: { code, message } }`。
-- 推送头：`{ event, sender, data, binary }`；`binary` 为 `true` 时 `data` 为 `null`，原始载荷在帧载荷区。
-- 所有通信字段统一 snake_case；宿主错误只有 `code`、`message`，不带 `actionUrl`。
+- 推送头：`{ event, sender, data, binary }`；宿主推送的 `sender` 固定为 `"CogX"`；`binary` 为 `true` 时 `data` 为 `null`，原始载荷在帧载荷区。
+- 所有通信字段统一 snake_case；宿主与插件错误结构统一为 `{ code, message }`，不再携带 `actionUrl` / `action_url`。
 - 本地文件读取走插件域无状态 HTTP 静态资源服务，不走宿主 API。
 
 ## 窗口作用域
@@ -25,7 +25,8 @@
 - 工作区窗口令牌（`workspace.html`、`dock.html` 与 `presets.html` 的独立窗口能力令牌）：只允许本工作区的 `workspace.list/open/data_report/residual_list/reset_config/delete_storage/clear_auth/residual_cleanup_all`、`plugin.*`、`preset.*`、`dock.*`、`permission.*`、`trash.*`、`dialog.pick_directory`、`language.get`、`ui.set_labels`、`internal.open_devtools`；只接收本工作区事件（含 `presets-changed`、`dock-changed`、`preset-focus`）与 `import-progress`、`language-changed`。
 - 通知/确认浮窗令牌：只能调用自身的 `notify.click` / `notify.dismiss` 或 `confirm.respond`，以及 `language.get`、`ui.set_labels`；接收 `language-changed`。
 - 故障弹窗令牌：只能调用自身的 `fault.resolve`（`restart` / `terminate` / `dismiss`）、`language.get`、`ui.set_labels` 与 `internal.open_devtools`；接收 `language-changed`。
-- `language.set` 仅控制中心令牌可调用，其他窗口令牌一律 `PERMISSION_DENIED`（不需要额外的 ensure API）。
+- 授权提示窗令牌：只能调用 `permission.open_center({ workspace_id, plugin_id })`（目标必须与自身绑定工作区/插件一致）、`auth.dismiss`、`language.get`、`ui.set_labels` 与 `internal.open_devtools`；接收 `language-changed`。
+- 所有宿主页面统一使用宿主域 `cogx.localhost`（同名不同路径的 5 个 HTML 入口），按窗口令牌作用域隔离；`language.set` 仅控制中心令牌可调用，其他窗口令牌一律 `PERMISSION_DENIED`。
 
 ## 方法与返回
 
@@ -52,7 +53,7 @@
 - `plugin.set_open_with_workspace({ workspace_id, plugin_id, open_with_workspace })` → `{ plugin }`
 - `plugin.set_default_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`；`mode` 为 `dock` / `solo` / `null`，Weblet 拒绝 `dock`
 - `plugin.get_config({ workspace_id, plugin_id })` → `{ config, schema }`；配置按 `meta.config` 校验并降级默认值
-- `plugin.set_config({ workspace_id, plugin_id, config })` → `{ config }`；校验归一化后原子写入 `.cogx/config/<plugin_id>.json`，并向运行中实例推送内部配置快照与公开 `config` 事件
+- `plugin.set_config({ workspace_id, plugin_id, config })` → `{ config }`；校验归一化后原子写入 `.cogx/config/<plugin_id>.json`，并向运行中实例推送内部配置快照与公开 `config` 事件（负载 `{ changes: ["<key>", ...] }`）
 - `plugin.get_readme({ workspace_id, plugin_id })` → `{ readme }`；`readme` 为 `{ format: "markdown" | "html", content }` 或 `null`
 - `plugin.delete({ workspace_id, plugin_id })` → `{ removed }`；仅私有插件且未运行时允许，源码先快照到 `backups/<plugin_id>/<时间戳>_<版本>/`，数据、配置与授权保留，并清理站点数据 profile
 - `plugin.open_source_dir({ workspace_id, plugin_id })` → `{ ok }`；仅私有插件可调用
@@ -91,7 +92,7 @@
 - `settings.get` → `{ settings }`；`GlobalSettings` 含 `startup_mode`、`batch_startup_enabled`、`language`（`zh-cn` / `en` / `null`）、`exit_mode` 与 `network_proxy`（`null` 表示直连）
 - `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode? })` → `{ settings }`；`exit_mode` 为 `keep_in_tray`（默认）或 `quit_on_last_window`；网络代理由 `system.proxy_set` 读写
 - `language.get` → `{ language }`；返回 Rust 存储的当前界面语言（`zh-cn` / `en` / `null`），尚未设置时为 `null`
-- `language.set({ language })` → `{ language }`；仅控制中心可调用；只接受 `zh-cn` 或 `en`，写盘后向全部宿主窗口广播 `language-changed` 并向运行中插件推送同名保留事件
+- `language.set({ language })` → `{ language }`；仅控制中心可调用；只接受 `zh-cn` 或 `en`，写盘后向全部宿主窗口广播 `language-changed`，并向运行中插件推送 `instance-change`（`{ changes: ["language"], language }`）
 - `ui.set_labels(UiLabels)` → `{ ok }`；保存前端下发的原生文案（托盘菜单与窗口标题模板），立即重建托盘并刷新 Rust 创建的窗口标题；字段与 `frontend/shared/types/UiLabels.ts` 一致，`{name}` / `{title}` 为占位符
 - `source.mount_list` → `{ sources }`
 - `source.mount_register({ path })` / `source.mount_rescan({ source_id })` → `{ source }`
@@ -99,6 +100,8 @@
 - `notify.click({ notification_id })` / `notify.dismiss({ notification_id })` → `{ ok }`
 - `confirm.respond({ request_id, confirmed })` → `{ resolved }`
 - `fault.resolve({ fault_id, action })` → `{ resolved }`；仅故障弹窗令牌可调用，`action` 为 `restart`（保留令牌重启）、`terminate`（终止运行）或 `dismiss`（按误报忽略）；已处理或失效编号返回 `resolved: false`
+- `permission.open_center({ workspace_id, plugin_id })` → `{ ok }`；仅授权提示窗可调用；发出 `settings-open` 并聚焦控制中心对应插件授权页，随后关闭当前授权提示窗
+- `auth.dismiss` → `{ ok }`；仅授权提示窗可调用；关闭当前授权提示窗
 - `internal.open_devtools({ window_label? })` → `{ ok }`
 - `dialog.pick_directory({ title? })` → `{ path }`
 
@@ -116,11 +119,12 @@
 - `settings-open`：控制中心收到后切到 `{ workspace_id, plugin_id, panel }` 对应工作区的「插件管理」并高亮目标插件卡片；控制中心尚未连接时宿主会暂存一次，待连接后补发。
 - `permissions-changed`：某插件的授权变化。
 - `import-progress`：导入进度变化。
-- `language-changed`：界面语言切换，负载 `{ language: "zh-cn" | "en" }`；控制中心、工作区窗口与 dialog 浮窗都会收到，插件侧也会收到同名保留事件。
+- `language-changed`：宿主界面语言切换，负载 `{ language: "zh-cn" | "en" }`；仅宿主窗口接收，插件侧改为接收 `instance-change`。
+- `plugin-rate-limit`：插件触发 notify 频率上限，控制中心弹一次提示并可禁用插件；负载 `{ workspace_id, plugin_id, method }`；控制中心尚未连接时宿主会暂存，待连接后补发。
 
 ## 源码上传 HTTP 端点
 
-以下端点不经过 WS，请求需要 `Authorization: Bearer <宿主窗口令牌>`，且只接受控制中心或工作区令牌：
+以下端点不经过 WS，请求需要 `Authorization: Bearer <宿主窗口令牌>`；请求必须落在宿主域 `cogx.localhost`，令牌必须是任一有效宿主窗口令牌（插件域直接 404，无令牌或非法令牌 401）：
 
 - `POST /__cogxapi/import/upload?kind=zip|html&name=<源名>`：单文件流式上传，返回 `{ staging_id, status }`。
 - `POST /__cogxapi/import/begin?name=<文件夹名>`：开始文件夹上传，返回 `{ staging_id }`。

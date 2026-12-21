@@ -1,19 +1,16 @@
-// 插件 openUrl 集成测试：覆盖外部地址窗口请求、settings/open 定位、非法地址与限流。
+// 插件 openUrl 集成测试：覆盖外部地址窗口请求、非法地址与限流。
 
 mod common;
-
-use std::time::Duration;
 
 use anyhow::Context;
 use cogx_tauri::window::WindowRequest;
 use common::TempEnv;
 use common::connect_ws;
 use common::fetch_plugin_token;
-use common::recv_json;
 use common::request;
 use serde_json::json;
 
-// 覆盖：合法外链走窗口层、限流生效、settings/open 定位控制中心、非法地址被拒绝。
+// 覆盖：合法外链走窗口层、限流生效、旧 settings 深链与非法地址被拒绝。
 #[tokio::test]
 async fn plugin_open_url_dispatches_limits_and_rejects() -> anyhow::Result<()> {
     let env = TempEnv::create("open-url")?;
@@ -80,49 +77,17 @@ async fn plugin_open_url_dispatches_limits_and_rejects() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(denied_cogx["error"]["code"], "INVALID_ARGUMENT");
+    let denied_settings = request(
+        &mut plugin,
+        10,
+        &demo_token,
+        "openUrl",
+        json!({ "url": "cogx://settings/open?workspace=w-00&plugin=local.demo&panel=permissions" }),
+    )
+    .await?;
+    assert_eq!(denied_settings["error"]["code"], "INVALID_ARGUMENT");
     let denied_missing = request(&mut plugin, 5, &demo_token, "openUrl", json!({})).await?;
     assert_eq!(denied_missing["error"]["code"], "INVALID_ARGUMENT");
 
-    // 等限流间隔后打开控制中心插件面板，观察者收到 settings-open 推送
-    tokio::time::sleep(Duration::from_millis(1100)).await;
-    let settings = request(
-        &mut plugin,
-        6,
-        &demo_token,
-        "openUrl",
-        json!({
-            "url": "cogx://settings/open?workspace=w-00&plugin=local.demo&panel=permissions"
-        }),
-    )
-    .await?;
-    assert_eq!(settings["ok"], true);
-    let settings_request = windows.recv().await.context("settings request")?;
-    match settings_request {
-        WindowRequest::OpenControlSettings {
-            workspace_id,
-            plugin_id,
-            panel,
-        } => {
-            assert_eq!(workspace_id.as_str(), "w-00");
-            assert_eq!(plugin_id.as_str(), "local.demo");
-            assert_eq!(panel, "permissions");
-        }
-        other => anyhow::bail!("unexpected window request: {other:?}"),
-    }
-    let mut found_push = false;
-    for _ in 0..6 {
-        let message = recv_json(&mut control).await?;
-        if message["event"] == "settings-open" {
-            assert_eq!(message["data"]["workspace_id"], "w-00");
-            assert_eq!(message["data"]["plugin_id"], "local.demo");
-            assert_eq!(message["data"]["panel"], "permissions");
-            found_push = true;
-            break;
-        }
-    }
-    assert!(
-        found_push,
-        "settings-open push not delivered to control center"
-    );
     Ok(())
 }

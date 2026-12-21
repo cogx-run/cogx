@@ -7,7 +7,6 @@ use super::ServerState;
 use cogx_core::CogxError;
 use cogx_core::GlobalSettingsStore;
 use cogx_core::MountSourceRegistry;
-use cogx_core::RateLimiter;
 use cogx_core::Token;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
@@ -42,7 +41,6 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
     Ok(ServerState {
         port: 51234,
         tokens: Mutex::new(token_table),
-        ended_tokens: Mutex::new(std::collections::HashSet::new()),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
         page_states: Mutex::new(PageStateTracker::new()),
@@ -68,12 +66,8 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         cache_root,
         startup_show_control: AtomicBool::new(true),
         data_cache: RwLock::new(HashMap::new()),
-        rate_limiter: Mutex::new(RateLimiter::new()),
-        fetch_limits: Mutex::new(super::FetchLimits::default()),
-        notifications: Mutex::new(HashMap::new()),
-        pending_confirms: Mutex::new(HashMap::new()),
-        next_notification_id: AtomicU64::new(0),
-        pending_faults: Mutex::new(HashMap::new()),
+        limits: Default::default(),
+        dialogs: Default::default(),
         memory_baselines: Mutex::new(HashMap::new()),
         plugin_memory: Mutex::new(HashMap::new()),
         mount_sources,
@@ -158,24 +152,24 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
     let connection = state.next_connection_id();
     let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
     {
-        let mut connections = match state.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut connections = state
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.insert(connection, ConnectionHandle { sender });
     }
     {
-        let mut tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(tokens.add_connection(&domain, connection));
     }
     {
-        let mut bus = match state.bus.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut bus = state
+            .bus
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         bus.subscribe(
             connection,
             workspace_id.clone(),
@@ -189,10 +183,10 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
         )?;
     }
     {
-        let mut assets = match state.plugin_assets.write() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut assets = state
+            .plugin_assets
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assets.insert(
             domain.clone(),
             PluginAsset {
@@ -210,10 +204,10 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
             .is_none()
     );
     {
-        let mut tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.mark_ready(&domain)?;
     }
     assert!(
@@ -227,10 +221,10 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
     let removed = state.terminate_instance(&domain, Some(&token), false, |instance| {
         assert_eq!(instance.domain().as_deref(), Some(domain.as_str()));
         // 令牌最后清理：日志回调执行时令牌仍然有效
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(tokens.lookup(&token).is_some());
         logged_flag.store(true, std::sync::atomic::Ordering::SeqCst);
     });
@@ -315,10 +309,10 @@ fn host_window_token_reissue_revokes_stale_token_and_connections() -> anyhow::Re
     let connection = state.next_connection_id();
     let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
     {
-        let mut connections = match state.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut connections = state
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.insert(connection, ConnectionHandle { sender });
     }
     let identity = state.host_window_identity("workspace-w-00");
@@ -372,10 +366,10 @@ fn terminate_instances_in_window_only_targets_matching_window() -> anyhow::Resul
     let terminated = state.terminate_instances_in_window(&workspace_id, "workspace-w-00");
     assert_eq!(terminated, 1);
     {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(tokens.lookup_by_domain(&dock.domain).is_none());
         assert!(tokens.lookup_by_domain(&solo.domain).is_some());
     }
@@ -560,10 +554,10 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
         state.built_in_root.clone(),
     )?;
     {
-        let mut workspaces = match state.workspaces.write() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut workspaces = state
+            .workspaces
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         workspaces.insert(workspace_id.clone(), runtime);
     }
     assert!(state.workspace_is_idle(&workspace_id));
@@ -620,10 +614,10 @@ fn stores_and_clears_plugin_memory() -> anyhow::Result<()> {
     let state = create_state(root.join("logs"))?;
     let domain = "demo.local.w-00.localhost".to_string();
     {
-        let mut memory = match state.plugin_memory.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut memory = state
+            .plugin_memory
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         memory.insert(domain.clone(), 4096);
     }
     assert_eq!(state.plugin_memory_bytes(&domain), Some(4096));
@@ -652,10 +646,10 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
     let plugin_connection = state.next_connection_id();
     let (plugin_sender, mut plugin_receiver) = tokio::sync::mpsc::unbounded_channel();
     {
-        let mut connections = match state.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut connections = state
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.insert(
             plugin_connection,
             ConnectionHandle {
@@ -664,20 +658,20 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
         );
     }
     {
-        let mut tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(tokens.add_connection(&registered.domain, plugin_connection));
     }
     let host_identity = TokenIdentity::control("control".to_string());
     let host_connection = state.next_connection_id();
     let (host_sender, mut host_receiver) = tokio::sync::mpsc::unbounded_channel();
     {
-        let mut connections = match state.connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut connections = state
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.insert(
             host_connection,
             ConnectionHandle {
@@ -705,13 +699,24 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
     let plugin_frame = plugin_receiver
         .try_recv()
         .map_err(|error| anyhow::anyhow!("plugin frame missing: {error}"))?;
-    for frame in [host_frame, plugin_frame] {
-        let layout = cogx_core::contract::parse_frame_layout(&frame)?;
-        let header: serde_json::Value =
-            serde_json::from_slice(&frame[layout.header_start..layout.header_end])?;
-        assert_eq!(header["event"], "language-changed");
-        assert_eq!(header["data"]["language"], "en");
-    }
+    let host_layout = cogx_core::contract::parse_frame_layout(&host_frame)?;
+    let host_header: serde_json::Value =
+        serde_json::from_slice(&host_frame[host_layout.header_start..host_layout.header_end])?;
+    assert_eq!(host_header["event"], "language-changed");
+    assert_eq!(host_header["data"]["language"], "en");
+    assert_eq!(host_header["sender"], "CogX");
+
+    let plugin_layout = cogx_core::contract::parse_frame_layout(&plugin_frame)?;
+    let plugin_header: serde_json::Value = serde_json::from_slice(
+        &plugin_frame[plugin_layout.header_start..plugin_layout.header_end],
+    )?;
+    assert_eq!(plugin_header["event"], "instance-change");
+    assert_eq!(plugin_header["sender"], "CogX");
+    assert_eq!(
+        plugin_header["data"]["changes"],
+        serde_json::json!(["language"])
+    );
+    assert_eq!(plugin_header["data"]["language"], "en");
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

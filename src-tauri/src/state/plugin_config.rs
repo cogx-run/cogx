@@ -17,10 +17,10 @@ impl ServerState {
         schema: &Value,
     ) -> PluginConfig {
         let root = {
-            let workspaces = match self.workspaces.read() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let workspaces = self
+                .workspaces
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             workspaces
                 .get(workspace_id)
                 .map(|runtime| runtime.root.clone())
@@ -31,12 +31,13 @@ impl ServerState {
         }
     }
 
-    /// 配置发生变化后通知运行中实例：先推内部配置快照，再推公开 `config` 事件（data 为空对象）。
+    /// 配置发生变化后通知运行中实例：先推内部配置快照，再推公开 `config` 事件（含变更键列表）。
     pub(crate) fn push_config_update(
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         config: &PluginConfig,
+        changes: &[String],
     ) {
         let snapshot = serde_json::to_value(config).unwrap_or_else(|_| json!({}));
         self.push_plugin_event_to_instance(
@@ -45,6 +46,29 @@ impl ServerState {
             "_cogx_config",
             json!({ "config": snapshot }),
         );
-        self.push_plugin_event_to_instance(workspace_id, plugin_id, "config", json!({}));
+        self.push_plugin_event_to_instance(
+            workspace_id,
+            plugin_id,
+            "config",
+            json!({ "changes": changes }),
+        );
     }
+}
+
+/// 计算两份生效配置之间变化的顶层键集合，按字典序稳定输出。
+pub(crate) fn changed_config_keys(previous: &PluginConfig, next: &PluginConfig) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for (key, value) in &previous.0 {
+        if next.0.get(key) != Some(value) {
+            keys.push(key.clone());
+        }
+    }
+    for key in next.0.keys() {
+        if !previous.0.contains_key(key) {
+            keys.push(key.clone());
+        }
+    }
+    keys.sort();
+    keys.dedup();
+    keys
 }

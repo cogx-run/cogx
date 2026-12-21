@@ -3,7 +3,9 @@
 
 import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { UiLanguage } from "@shared/types/UiLanguage";
+
+import { parseInstanceChanges } from "@src/auth";
+import { createAuthState } from "@src/auth";
 import { toCogxInstance } from "@src/bootstrap";
 import { toCogxMeta } from "@src/bootstrap";
 import { createConfigState } from "@src/config";
@@ -14,6 +16,7 @@ import { createFetch } from "@src/api/fetch";
 import type { LocalFetchHandler } from "@src/api/fetch";
 import { createNotifyApi } from "@src/api/notify";
 import { createOpenUrlApi } from "@src/api/open-url";
+import { createPluginAuthApi } from "@src/api/auth";
 import { createPluginApi } from "@src/api/plugin";
 import { createStorageApi } from "@src/api/storage";
 import { createTimerApi } from "@src/api/timer";
@@ -29,8 +32,6 @@ import type { PluginTransport } from "@src/transport/types";
 export interface CogxRuntimeEnvironment {
   isTop: boolean;
   getVisible: () => boolean;
-  getFocused: () => boolean;
-  getReadyState: () => string;
   reloadPage?: () => void;
   baseHref?: string;
   localFetch?: LocalFetchHandler;
@@ -41,8 +42,6 @@ export interface CogxWindowServices {
   cogx: {
     instance: ReturnType<typeof toCogxInstance>;
     meta: ReturnType<typeof toCogxMeta>;
-    /// 当前 CogX 界面语言；随宿主推送 `language-changed` 实时更新。
-    readonly language: UiLanguage;
     /// 当前用户配置值；属性直读，随控制中心保存后的内部推送整体替换。
     readonly config: Record<string, JsonValue>;
     storage: ReturnType<typeof createStorageApi>;
@@ -53,6 +52,7 @@ export interface CogxWindowServices {
     notify: ReturnType<typeof createNotifyApi>["notify"];
     confirm: ReturnType<typeof createNotifyApi>["confirm"];
     openUrl: ReturnType<typeof createOpenUrlApi>["openUrl"];
+    requestAuth: ReturnType<typeof createPluginAuthApi>["requestAuth"];
     on: EventsApi["on"];
     off: EventsApi["off"];
     emit: EventsApi["emit"];
@@ -73,8 +73,6 @@ export function createCogxWindow(
     transport,
     isTop: runtime.isTop,
     getVisible: runtime.getVisible,
-    getFocused: runtime.getFocused,
-    getReadyState: runtime.getReadyState,
     reloadPage: runtime.reloadPage,
     onInject: (frame, payload) => {
       injections.handlePush(frame, payload);
@@ -83,12 +81,19 @@ export function createCogxWindow(
   const events = createEventsApi(transport);
   const timers = createTimerApi(transport);
   const language = createLanguageState(bootstrap.language ?? null);
+  const auth = createAuthState(bootstrap.auth);
   const config = createConfigState(bootstrap.config as JsonValue | undefined);
   const pluginApi = createPluginApi(transport);
   transport.setPushHandler((frame, payload) => {
-    // 语言变化先同步到 cogx.language，同时继续交给插件订阅回调。
-    if (frame.event === "language-changed") {
-      language.applyPush(frame.data);
+    // 实例上下文变化先同步到 cogx.instance，再继续交给插件订阅回调。
+    if (frame.event === "instance-change") {
+      const changes = parseInstanceChanges(frame.data);
+      if (changes.includes("language")) {
+        language.applyPush(frame.data);
+      }
+      if (changes.includes("auth") && typeof frame.data === "object" && frame.data !== null) {
+        auth.applyPush((frame.data as Record<string, unknown>)["auth"]);
+      }
     }
     // 内部配置快照只用于刷新 cogx.config，不暴露给插件订阅；随后宿主会推公开 config 事件。
     if (frame.event === "_cogx_config") {
@@ -112,14 +117,16 @@ export function createCogxWindow(
   });
   const notifyApi = createNotifyApi(transport);
   const openUrlApi = createOpenUrlApi(transport);
-  const instance = Object.freeze(toCogxInstance(bootstrap));
+  const authApi = createPluginAuthApi(transport);
+  const instance = toCogxInstance(
+    bootstrap,
+    () => language.get(),
+    () => auth.get(),
+  );
   const meta = Object.freeze(toCogxMeta(bootstrap));
   const cogx = Object.freeze({
     instance,
     meta,
-    get language(): UiLanguage {
-      return language.get();
-    },
     get config(): Record<string, JsonValue> {
       return config.get();
     },
@@ -131,6 +138,7 @@ export function createCogxWindow(
     notify: notifyApi.notify,
     confirm: notifyApi.confirm,
     openUrl: openUrlApi.openUrl,
+    requestAuth: authApi.requestAuth,
     on: events.on,
     off: events.off,
     emit: events.emit,

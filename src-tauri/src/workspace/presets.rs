@@ -27,17 +27,17 @@ impl ServerState {
     pub fn list_presets(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PresetView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let presets: Vec<Preset> = {
-            let store = match runtime.preset_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let store = runtime
+                .preset_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.presets().to_vec()
         };
         let capabilities = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.capability_entries(workspace_id)
         };
         let mut views: Vec<PresetView> = Vec::new();
@@ -69,24 +69,17 @@ impl ServerState {
         let runtime = self.workspace_runtime(workspace_id)?;
         runtime.rescan()?;
         let scanned = runtime.scanned_snapshot();
-        for slot in &input.panel_slots {
-            let Some(plugin_id) = slot else {
-                continue;
-            };
-            if let Some(plugin) = scanned.get(plugin_id)
-                && plugin.meta.weblet.is_some()
-            {
-                return Err(CogxError::invalid_argument(
-                    "weblet plugin can only be placed in solo slots",
-                )
-                .into());
-            }
-        }
+        cogx_core::preset::validate_weblet_slot_placement(&input, |plugin_id| {
+            scanned
+                .get(plugin_id)
+                .map(|plugin| plugin.meta.weblet.is_some())
+                .unwrap_or(false)
+        })?;
         let saved = {
-            let mut store = match runtime.preset_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut store = runtime
+                .preset_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.save(input)?
         };
         self.notify_presets_changed(workspace_id);
@@ -102,20 +95,20 @@ impl ServerState {
     ) -> anyhow::Result<bool> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let removed = {
-            let mut store = match runtime.preset_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut store = runtime
+                .preset_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.delete(preset_id)?
         };
         if !removed {
             return Ok(false);
         }
         let capability = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
         if let Some((_, entry)) = capability
@@ -128,10 +121,10 @@ impl ServerState {
         }
         self.revoke_preset_capability(workspace_id, preset_id);
         let affected: Vec<PluginId> = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut items: Vec<PluginId> = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id.as_ref() == Some(workspace_id)
@@ -145,19 +138,19 @@ impl ServerState {
         };
         for plugin_id in affected {
             let token = {
-                let tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let tokens = self
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens
                     .find_plugin(workspace_id, &plugin_id)
                     .map(|(token, _)| token)
             };
             if let Some(token) = token {
-                let mut tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut tokens = self
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.update_entry(&token, |entry| {
                     entry.preset_id = None;
                 });
@@ -176,20 +169,20 @@ impl ServerState {
     ) -> anyhow::Result<PresetView> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let preset = {
-            let store = match runtime.preset_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let store = runtime
+                .preset_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.get(preset_id).cloned()
         };
         let Some(preset) = preset else {
             return Err(CogxError::not_found("preset not found").into());
         };
         let existing_place = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens
                 .find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
                 .map(|(_, entry)| {
@@ -271,10 +264,10 @@ impl ServerState {
     ) -> anyhow::Result<PluginView> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let preset = {
-            let store = match runtime.preset_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let store = runtime
+                .preset_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.get(preset_id).cloned()
         };
         let Some(preset) = preset else {
@@ -296,10 +289,10 @@ impl ServerState {
             return Err(CogxError::invalid_argument("plugin is not in this preset").into());
         };
         let capability = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
         let Some((_, cap_entry)) = capability else {
@@ -330,10 +323,10 @@ impl ServerState {
             WakePlacement::Default => WakeOptions::default(),
         };
         let existing = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.find_plugin(workspace_id, plugin_id)
         };
         let Some((_, entry)) = existing else {
@@ -373,11 +366,12 @@ impl ServerState {
             request_id,
             workspace_id: workspace_id.clone(),
             plugin_id: plugin_id.clone(),
-            title: "该插件已启动".to_string(),
-            message: "该插件已在其它位置运行，是否重启到当前位置？".to_string(),
-            confirm_text: "重新打开".to_string(),
-            cancel_text: "取消".to_string(),
+            title: String::new(),
+            message: String::new(),
+            confirm_text: String::new(),
+            cancel_text: String::new(),
             source_label,
+            host_kind: Some("preset_reopen".to_string()),
         });
         receiver.await.unwrap_or(false)
     }

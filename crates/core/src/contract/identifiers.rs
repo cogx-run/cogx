@@ -395,7 +395,7 @@ pub struct EventName(String);
 
 impl EventName {
     pub const MAX_LEN: usize = 60;
-    pub const RESERVED: [&str; 5] = ["show", "hide", "config", "notify-click", "language-changed"];
+    pub const RESERVED: [&str; 4] = ["visibility", "config", "instance-change", "notify-click"];
 
     /// 统一转小写并校验长度与字符集。
     pub fn parse(value: &str) -> anyhow::Result<Self> {

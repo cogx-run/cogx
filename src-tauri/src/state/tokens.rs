@@ -15,6 +15,7 @@ use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
 use cogx_core::plugin_domain;
 use cogx_core::time::now_unix_ms;
+use serde_json::json;
 
 use super::ServerState;
 
@@ -70,10 +71,10 @@ impl ServerState {
         )
         .into_instance(started_at, auth);
         let token = {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.issue(identity)?
         };
         Ok(RegisteredInstance {
@@ -98,10 +99,10 @@ impl ServerState {
         F: FnOnce(&TokenIdentity),
     {
         let removed = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let (token, entry) = tokens.find_by_domain(domain)?;
             let token_ok = match expected_token {
                 Some(expected) => expected == &token,
@@ -115,42 +116,42 @@ impl ServerState {
             entry
         };
         {
-            let mut assets = match self.plugin_assets.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut assets = self
+                .plugin_assets
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             assets.remove(domain);
         }
         for connection in &removed.page_connections {
             {
-                let mut bus = match self.bus.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut bus = self
+                    .bus
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 bus.remove_connection(*connection);
             }
             {
-                let mut page_states = match self.page_states.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut page_states = self
+                    .page_states
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 page_states.remove(*connection);
             }
             {
-                let mut connections = match self.connections.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut connections = self
+                    .connections
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 connections.remove(connection);
             }
         }
         // 数据与日志先落盘，令牌作为身份根基最后吊销。
         log_before_revoke(&removed);
         {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.remove_by_domain(domain);
         }
         // 定时器绑定页面连接，实例结束时按实例域兜底清理一次。
@@ -181,39 +182,39 @@ impl ServerState {
         let plugin_name = plugin_id.plugin_name().ok()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
         let (_, removed) = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.find_by_domain(&domain)?
         };
         {
-            let mut assets = match self.plugin_assets.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut assets = self
+                .plugin_assets
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             assets.remove(&domain);
         }
         for connection in &removed.page_connections {
             {
-                let mut bus = match self.bus.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut bus = self
+                    .bus
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 bus.remove_connection(*connection);
             }
             {
-                let mut page_states = match self.page_states.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut page_states = self
+                    .page_states
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 page_states.remove(*connection);
             }
             {
-                let mut connections = match self.connections.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut connections = self
+                    .connections
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 connections.remove(connection);
             }
         }
@@ -229,20 +230,20 @@ impl ServerState {
 
     /// 记下已结束实例的令牌，后续携带它的请求统一回 NOT_FOUND。
     pub(crate) fn mark_token_ended(&self, token: &str) {
-        let mut ended = match self.ended_tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        ended.insert(token.to_string());
+        let mut table = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        table.mark_ended(token);
     }
 
     /// 判断令牌是否属于已结束的插件实例。
     pub(crate) fn is_token_ended(&self, token: &str) -> bool {
-        let ended = match self.ended_tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        ended.contains(token)
+        let table = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        table.is_ended(token)
     }
 
     /// 查内存令牌表识别请求身份；令牌缺失或格式不对都返回 None。
@@ -251,10 +252,10 @@ impl ServerState {
             Ok(value) => value,
             Err(_) => return None,
         };
-        let table = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let table = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         table.lookup(&token)
     }
 
@@ -272,10 +273,10 @@ impl ServerState {
             TokenIdentity::host_window(window_label.to_string(), kind, workspace_id, subject_id);
         let mut stale_token: Option<Token> = None;
         let token = {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some((existing_token, current)) = tokens.lookup_by_label(window_label) {
                 let same_identity = current.window_kind == identity.window_kind
                     && current.workspace_id == identity.workspace_id
@@ -296,19 +297,19 @@ impl ServerState {
 
     /// 按窗口标签查宿主窗口令牌；不存在返回 None。
     pub fn host_window_token(&self, window_label: &str) -> Option<Token> {
-        let tokens = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.token_for_label(window_label)
     }
 
     /// 按窗口标签查宿主窗口令牌与条目；页面路由注入引导数据前用于校验域归属。
     pub fn host_window_identity(&self, window_label: &str) -> Option<(Token, TokenIdentity)> {
-        let tokens = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_label(window_label)
     }
 
@@ -388,20 +389,20 @@ impl ServerState {
             embedded,
         );
         let existing = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.find_capability(workspace_id, &capability)
         };
         if let Some((token, old_entry)) = existing {
             let old_label = old_entry.window_label.clone();
             let was_window = !old_entry.embedded;
             {
-                let mut tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut tokens = self
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.update_entry(&token, |entry| {
                     *entry = identity;
                 });
@@ -415,10 +416,10 @@ impl ServerState {
             return Ok(token);
         }
         let token = {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.issue(identity)?
         };
         Ok(token)
@@ -431,20 +432,20 @@ impl ServerState {
         preset_id: &PresetId,
     ) -> bool {
         let found = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
         let Some((token, entry)) = found else {
             return false;
         };
         {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.revoke(&token);
         }
         if !entry.embedded
@@ -458,18 +459,18 @@ impl ServerState {
     /// 撤销工作区内全部宿主能力令牌（工作区关闭时清理）。
     pub fn revoke_workspace_capabilities(&self, workspace_id: &WorkspaceId) {
         let targets = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.capability_entries(workspace_id)
         };
         for (token, entry) in targets {
             {
-                let mut tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut tokens = self
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.revoke(&token);
             }
             if !entry.embedded
@@ -483,10 +484,10 @@ impl ServerState {
     /// 按承载窗口标签判断插件是否仍在该窗口，只有匹配时才终止实例（重启迁移时不误杀）。
     pub(crate) fn terminate_instance_if_in_window(&self, domain: &str, window_label: &str) {
         let matched = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             match tokens.find_by_domain(domain) {
                 Some((_, entry)) => entry.window_label.as_deref() == Some(window_label),
                 None => false,
@@ -500,10 +501,10 @@ impl ServerState {
     /// 吊销宿主窗口令牌并清理该窗口名下的宿主连接记录；窗口销毁时调用。
     pub fn revoke_host_window(&self, window_label: &str) -> Option<Token> {
         let token = {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let token = tokens.token_for_label(window_label)?;
             tokens.revoke(&token);
             token
@@ -515,10 +516,10 @@ impl ServerState {
     // 清理指定窗口标签名下的宿主连接；令牌已在调用前吊销。
     fn cleanup_host_window_connections(&self, window_label: &str) {
         let connection_ids: Vec<PageConnectionId> = {
-            let connections = match self.host_connections.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let connections = self
+                .host_connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut ids: Vec<PageConnectionId> = Vec::new();
             for item in connections.values() {
                 if item.window_label.as_deref() == Some(window_label) {
@@ -534,10 +535,10 @@ impl ServerState {
 
     /// 指定工作区是否仍有存活的宿主窗口令牌（工作区主窗或分屏预设窗）。
     pub(crate) fn has_live_workspace_windows(&self, workspace_id: &WorkspaceId) -> bool {
-        let table = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let table = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         for entry in table.all_entries() {
             if !entry.is_host_window() {
                 continue;
@@ -555,10 +556,10 @@ impl ServerState {
 
     /// 指定工作区是否还有运行中的插件实例（含 Dock 与 Solo）。
     pub(crate) fn has_running_instances(&self, workspace_id: &WorkspaceId) -> bool {
-        let table = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let table = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         for entry in table.plugin_instances() {
             if entry.workspace_id.as_ref() == Some(workspace_id) {
                 return true;
@@ -574,11 +575,22 @@ impl ServerState {
         plugin_id: &PluginId,
         auth: AuthRecord,
     ) -> bool {
-        let mut tokens = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
+        let updated = {
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            tokens.update_auth(workspace_id, plugin_id, auth.clone())
         };
-        tokens.update_auth(workspace_id, plugin_id, auth)
+        if updated {
+            self.push_plugin_event_to_instance(
+                workspace_id,
+                plugin_id,
+                "instance-change",
+                json!({ "changes": ["auth"], "auth": auth }),
+            );
+        }
+        updated
     }
 
     /// 是否接入了真实 Tauri 窗口层；自动卸载工作区只在有窗口层时启用。

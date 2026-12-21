@@ -74,10 +74,11 @@ impl ServerState {
         plugin_id: &PluginId,
     ) -> anyhow::Result<FetchPermit> {
         let (plugin_gate, global) = {
-            let mut limits = match self.fetch_limits.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut limits = self
+                .limits
+                .fetch
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let global = Arc::clone(&limits.global);
             let entry = limits
                 .plugins
@@ -127,10 +128,11 @@ impl ServerState {
 
     // 实例结束时移除该插件的出网闸门记录，避免长期运行残留。
     pub(super) fn release_fetch_limit(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
-        let mut limits = match self.fetch_limits.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut limits = self
+            .limits
+            .fetch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         limits
             .plugins
             .remove(&(workspace_id.clone(), plugin_id.clone()));

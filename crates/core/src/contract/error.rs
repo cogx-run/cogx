@@ -38,42 +38,19 @@ impl ErrorCode {
     }
 }
 
-/// 插件侧错误载荷：可携带宿主设置页的跳转地址。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PluginError {
-    /// 标准错误码。
-    pub code: ErrorCode,
-    /// 面向插件的错误说明。
-    pub message: String,
-    /// 引导用户处理错误的 `cogx://` 跳转地址；没有时为 null。
-    pub action_url: Option<String>,
-}
-
-impl PluginError {
-    /// 构造插件错误载荷；`action_url` 为空时序列化为 null。
-    pub fn new(code: ErrorCode, message: impl Into<String>, action_url: Option<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-            action_url,
-        }
-    }
-}
-
-/// 宿主侧错误载荷：字段固定为 `code` 与 `message`，禁止扩展未知字段。
+/// 统一错误载荷：插件与宿主共用 `{ code, message }` 两字段，不再携带跳转地址。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct HostError {
     /// 标准错误码。
     pub code: ErrorCode,
-    /// 面向插件的错误说明。
+    /// 面向调用方的错误说明。
     pub message: String,
 }
 
 impl HostError {
-    /// 构造宿主错误载荷（只有 `code` 与 `message`）。
+    /// 构造错误载荷（只有 `code` 与 `message`）。
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -81,6 +58,9 @@ impl HostError {
         }
     }
 }
+
+/// 兼容旧命名的类型别名；插件与宿主错误结构完全相同。
+pub type PluginError = HostError;
 
 // ============================================================================
 // 单元测试
@@ -90,7 +70,6 @@ impl HostError {
 mod tests {
     use super::ErrorCode;
     use super::HostError;
-    use super::PluginError;
 
     // 覆盖：每个错误码的序列化名称与反序列化一一对应。
     #[test]
@@ -117,53 +96,24 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：插件错误始终带 action_url 字段，空值为 null。
+    // 覆盖：错误载荷只有 code 与 message，不接受 action_url 等多余字段。
     #[test]
-    fn plugin_error_keeps_action_url_field() -> anyhow::Result<()> {
-        let error = PluginError::new(ErrorCode::NotFound, "file missing", None);
-        let value = serde_json::to_value(&error)?;
-        assert_eq!(
-            value,
-            serde_json::json!({
-                "code": "NOT_FOUND",
-                "message": "file missing",
-                "action_url": null
-            })
-        );
-
-        let error = PluginError::new(
-            ErrorCode::PermissionDenied,
-            "not allowed",
-            Some("cogx://settings/open?panel=permissions".to_string()),
-        );
+    fn error_payload_contains_code_and_message_only() -> anyhow::Result<()> {
+        let error = HostError::new(ErrorCode::PermissionDenied, "not allowed");
         let value = serde_json::to_value(&error)?;
         assert_eq!(
             value,
             serde_json::json!({
                 "code": "PERMISSION_DENIED",
-                "message": "not allowed",
-                "action_url": "cogx://settings/open?panel=permissions"
-            })
-        );
-        let parsed: PluginError = serde_json::from_value(value)?;
-        assert_eq!(parsed, error);
-        Ok(())
-    }
-
-    // 覆盖：宿主错误不输出 action_url 字段。
-    #[test]
-    fn host_error_has_no_action_url_field() -> anyhow::Result<()> {
-        let error = HostError::new(ErrorCode::Internal, "boom");
-        let value = serde_json::to_value(&error)?;
-        assert_eq!(
-            value,
-            serde_json::json!({
-                "code": "INTERNAL",
-                "message": "boom"
+                "message": "not allowed"
             })
         );
         let parsed: HostError = serde_json::from_value(value)?;
         assert_eq!(parsed, error);
+        let rejected = serde_json::from_str::<HostError>(
+            r#"{"code":"PERMISSION_DENIED","message":"x","action_url":null}"#,
+        );
+        assert!(rejected.is_err());
         Ok(())
     }
 }

@@ -6,6 +6,7 @@
 //! 注入加载或编码失败只记日志，不影响插件页面的正常 ready 流程。
 
 use cogx_core::contract::EventName;
+use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMeta;
@@ -52,10 +53,10 @@ pub(crate) fn push_injections_for_ready(
     domain: &str,
 ) {
     let asset = {
-        let assets = match state.plugin_assets.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let assets = state
+            .plugin_assets
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assets.get(domain).cloned()
     };
     let Some(asset) = asset else {
@@ -110,10 +111,10 @@ pub(crate) fn push_navbar_change(
     };
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
     let connections = {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         match tokens.lookup_by_domain(&domain) {
             Some(instance) => instance.page_connections,
             None => Vec::new(),
@@ -272,7 +273,7 @@ fn encode_push_frame(
 ) -> anyhow::Result<Vec<u8>> {
     let frame = PushFrame {
         event: event.clone(),
-        sender: None,
+        sender: HOST_SENDER.to_string(),
         data,
         binary,
     };

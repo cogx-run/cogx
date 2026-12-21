@@ -6,9 +6,7 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::Token;
-use cogx_core::contract::ExternalEditor;
 use cogx_core::contract::InstanceState;
-use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::StartupMode;
 use cogx_core::contract::WorkspaceId;
@@ -33,16 +31,18 @@ pub(crate) struct StartupPlan {
     pub show_control_window: bool,
 }
 
+mod manage;
+
 impl ServerState {
     /// 取已打开工作区的运行时；未打开返回 NOT_FOUND。
     pub fn workspace_runtime(
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<Arc<WorkspaceRuntime>> {
-        let workspaces = match self.workspaces.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let workspaces = self
+            .workspaces
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         match workspaces.get(workspace_id) {
             Some(runtime) => Ok(Arc::clone(runtime)),
             None => Err(CogxError::not_found("workspace is not open").into()),
@@ -51,14 +51,14 @@ impl ServerState {
 
     /// 列出全局工作区，并标记每个工作区当前是否已打开。
     pub fn list_workspaces(&self) -> anyhow::Result<Vec<WorkspaceView>> {
-        let registry = match self.workspace_registry.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        let workspaces = match self.workspaces.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let registry = self
+            .workspace_registry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let workspaces = self
+            .workspaces
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut views = Vec::new();
         for record in registry.records() {
             let open = workspaces.contains_key(&record.workspace_id);
@@ -69,10 +69,10 @@ impl ServerState {
 
     /// 判断工作区是否已打开。
     pub(crate) fn is_workspace_open(&self, workspace_id: &WorkspaceId) -> bool {
-        let workspaces = match self.workspaces.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let workspaces = self
+            .workspaces
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         workspaces.contains_key(workspace_id)
     }
 
@@ -91,10 +91,10 @@ impl ServerState {
     fn workspace_plugin_titles(&self, record: &WorkspaceRecord) -> Vec<String> {
         let mut items: Vec<(String, String)> = Vec::new();
         {
-            let workspaces = match self.workspaces.read() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let workspaces = self
+                .workspaces
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(runtime) = workspaces.get(&record.workspace_id) {
                 let scanned = runtime.scanned_snapshot();
                 let mut names: Vec<(String, String)> = Vec::new();
@@ -131,205 +131,6 @@ impl ServerState {
         items.into_iter().map(|(_, title)| title).collect()
     }
 
-    /// 更新工作区偏好（清空授权开关、外部编辑器）并写回 `workspace.json`。
-    pub fn update_workspace_preferences(
-        &self,
-        workspace_id: &WorkspaceId,
-        clear_auth_on_update: Option<bool>,
-        external_editor: Option<ExternalEditor>,
-    ) -> anyhow::Result<WorkspaceView> {
-        let record = {
-            let registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            match registry.record(workspace_id) {
-                Some(value) => value,
-                None => {
-                    return Err(CogxError::not_found(format!(
-                        "workspace not found: {}",
-                        workspace_id.as_str()
-                    ))
-                    .into());
-                }
-            }
-        };
-        let root = PathBuf::from(&record.path);
-        let mut meta = cogx_core::read_workspace_meta(&root);
-        if let Some(value) = clear_auth_on_update {
-            meta.preferences.clear_auth_on_update = value;
-        }
-        if let Some(value) = external_editor {
-            meta.preferences.external_editor = value;
-        }
-        cogx_core::write_workspace_meta(&root, &meta)?;
-        self.broadcast_host_event(
-            "workspaces-changed",
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
-    }
-
-    /// 重命名工作区：写盘后广播，返回最新视图。
-    pub fn rename_workspace(
-        &self,
-        workspace_id: &WorkspaceId,
-        name: &str,
-    ) -> anyhow::Result<WorkspaceView> {
-        let record = {
-            let mut registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            registry.rename(workspace_id, name)?
-        };
-        self.broadcast_host_event(
-            "workspaces-changed",
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
-    }
-
-    /// 注销工作区：先关闭运行时并清理站点数据，再从索引移除；磁盘文件保留。
-    pub fn unregister_workspace(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-    ) -> anyhow::Result<WorkspaceView> {
-        let mut plugin_ids: Vec<PluginId> = Vec::new();
-        {
-            let workspaces = match self.workspaces.read() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            if let Some(runtime) = workspaces.get(workspace_id) {
-                for plugin_id in runtime.scanned_plugin_ids() {
-                    if !plugin_ids.contains(&plugin_id) {
-                        plugin_ids.push(plugin_id);
-                    }
-                }
-                for entry in runtime.entries_snapshot() {
-                    let plugin_id = entry.plugin_id();
-                    if !plugin_ids.contains(&plugin_id) {
-                        plugin_ids.push(plugin_id);
-                    }
-                }
-            }
-        }
-        if self.is_workspace_open(workspace_id) {
-            let _ = self.close_workspace(workspace_id);
-        }
-        let record = {
-            let mut registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            registry.unregister(workspace_id)?
-        };
-        self.remove_site_profiles(workspace_id, &plugin_ids);
-        self.broadcast_host_event(
-            "workspaces-changed",
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        Ok(self.workspace_view(&record, false))
-    }
-
-    /// 移动工作区目录：先关闭运行时，再移动目录并更新索引路径；短 ID 与站点数据保留。
-    pub fn move_workspace(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-        target: &std::path::Path,
-    ) -> anyhow::Result<WorkspaceView> {
-        if self.is_workspace_open(workspace_id) {
-            let _ = self.close_workspace(workspace_id);
-        }
-        let record = {
-            let mut registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            registry.move_to(workspace_id, target)?
-        };
-        self.broadcast_host_event(
-            "workspaces-changed",
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        Ok(self.workspace_view(&record, false))
-    }
-
-    /// 重新定位失效工作区：关闭运行时并更新登记路径，短 ID 不变。
-    pub fn relocate_workspace(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-        directory: &std::path::Path,
-    ) -> anyhow::Result<WorkspaceView> {
-        if self.is_workspace_open(workspace_id) {
-            let _ = self.close_workspace(workspace_id);
-        }
-        let record = {
-            let mut registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            registry.relocate(workspace_id, directory)?
-        };
-        self.broadcast_host_event(
-            "workspaces-changed",
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        Ok(self.workspace_view(&record, false))
-    }
-
-    /// 调整工作区顺序：数组顺序即启动顺序，写盘后广播。
-    pub fn reorder_workspaces(
-        &self,
-        ordered: &[WorkspaceId],
-    ) -> anyhow::Result<Vec<WorkspaceView>> {
-        let records = {
-            let mut registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            registry.reorder(ordered)?
-        };
-        self.broadcast_host_event("workspaces-changed", json!({}));
-        Ok(records
-            .iter()
-            .map(|record| self.workspace_view(record, self.is_workspace_open(&record.workspace_id)))
-            .collect())
-    }
-
-    /// 在后台清理指定工作区若干插件的 Weblet 站点数据 profile。
-    pub(crate) fn remove_site_profiles(&self, workspace_id: &WorkspaceId, plugin_ids: &[PluginId]) {
-        let Some(app) = self.app_handle.clone() else {
-            return;
-        };
-        for plugin_id in plugin_ids {
-            let profile = cogx_core::weblet::profile_identifier(workspace_id, plugin_id);
-            let app_handle = app.clone();
-            tauri::async_runtime::spawn(async move {
-                let _ = app_handle.remove_profile(profile).await;
-            });
-        }
-    }
-
-    /// 登记工作区：初始化 `.cogx/` 并写入全局登记表，不自动打开。
-    pub fn register_workspace(
-        &self,
-        directory: &str,
-        name: Option<&str>,
-        open_on_startup: bool,
-    ) -> anyhow::Result<WorkspaceView> {
-        let mut registry = match self.workspace_registry.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        let record = registry.register(std::path::Path::new(directory), name, open_on_startup)?;
-        drop(registry);
-        let view = self.workspace_view(&record, false);
-        self.broadcast_host_event("workspaces-changed", json!({}));
-        Ok(view)
-    }
-
     /// 打开工作区：校验并刷新登记信息、加载运行时、自动打开随工作区启用的插件。
     ///
     /// 已打开时只重新请求窗口层聚焦，不重复加载。
@@ -338,19 +139,19 @@ impl ServerState {
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<WorkspaceView> {
         let existing = {
-            let workspaces = match self.workspaces.read() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let workspaces = self
+                .workspaces
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             workspaces.get(workspace_id).cloned()
         };
         if let Some(runtime) = existing {
             // 已打开的工作区再次请求打开时刷新最后使用时间，供“恢复上次工作区”使用。
             let touch_result = {
-                let mut registry = match self.workspace_registry.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut registry = self
+                    .workspace_registry
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 registry.touch_opened(workspace_id)
             };
             if let Err(error) = touch_result {
@@ -375,10 +176,10 @@ impl ServerState {
         }
 
         let (record, layout_rebuilt) = {
-            let mut registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut registry = self
+                .workspace_registry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let outcome = registry.open(workspace_id.as_str())?;
             (outcome.record, outcome.layout_rebuilt)
         };
@@ -398,10 +199,10 @@ impl ServerState {
             self.built_in_root.clone(),
         )?;
         let store_warning = {
-            let store = match runtime.store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let store = runtime
+                .store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.load_warning().map(|value| value.to_string())
         };
         if let Some(warning) = store_warning {
@@ -445,10 +246,10 @@ impl ServerState {
             );
         }
         {
-            let mut workspaces = match self.workspaces.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut workspaces = self
+                .workspaces
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             workspaces.insert(workspace_id.clone(), Arc::clone(&runtime));
         }
         self.request_window(WindowRequest::OpenWorkspace {
@@ -466,10 +267,10 @@ impl ServerState {
 
         // 程序坞能力令牌：默认寄生于主窗；配置为 detached 时改为独立 dock.html 窗口形态。
         let dock_config = {
-            let store = match runtime.dock_store.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let store = runtime
+                .dock_store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.config().clone()
         };
         if dock_config.detached {
@@ -519,10 +320,10 @@ impl ServerState {
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
-            let registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let registry = self
+                .workspace_registry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             match registry
                 .records()
                 .iter()
@@ -539,17 +340,17 @@ impl ServerState {
             }
         };
         {
-            let mut workspaces = match self.workspaces.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut workspaces = self
+                .workspaces
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             workspaces.remove(workspace_id);
         }
         let targets = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut targets: Vec<(String, PluginMode)> = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id.as_ref() != Some(workspace_id) {
@@ -576,10 +377,10 @@ impl ServerState {
             let mut open_presets = Vec::new();
             let mut dock_window_open = false;
             {
-                let tokens = match self.tokens.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let tokens = self
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 for (_, entry) in tokens.capability_entries(workspace_id) {
                     if entry.embedded {
                         continue;
@@ -606,10 +407,10 @@ impl ServerState {
         }
         self.revoke_workspace_capabilities(workspace_id);
         {
-            let mut queues = match self.batch_queues.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queues = self
+                .batch_queues
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             queues.remove(workspace_id);
         }
         self.request_window(WindowRequest::CloseWorkspace {
@@ -633,10 +434,10 @@ impl ServerState {
         open_on_startup: bool,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
-            let mut registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut registry = self
+                .workspace_registry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             registry.set_open_on_startup(workspace_id, open_on_startup)?
         };
         let open = self.is_workspace_open(workspace_id);
@@ -653,10 +454,10 @@ impl ServerState {
     pub(crate) fn startup_plan(&self) -> StartupPlan {
         let settings = self.settings.get();
         let (last_id, batch_ids) = {
-            let registry = match self.workspace_registry.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let registry = self
+                .workspace_registry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let last_id = registry
                 .last_opened_record()
                 .map(|record| record.workspace_id);
@@ -693,10 +494,10 @@ impl ServerState {
 
     /// 读取工作区显示名；未登记时退回短 ID，用于通知与确认窗口的来源标注。
     pub(crate) fn workspace_display_name(&self, workspace_id: &WorkspaceId) -> String {
-        let registry = match self.workspace_registry.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let registry = self
+            .workspace_registry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         for record in registry.records() {
             if &record.workspace_id == workspace_id {
                 return record.name.clone();
@@ -708,10 +509,10 @@ impl ServerState {
     /// 判断工作区是否已空闲：运行时存在，且没有运行中的插件实例与存活的归属窗口。
     pub(crate) fn workspace_is_idle(&self, workspace_id: &WorkspaceId) -> bool {
         let has_runtime = {
-            let workspaces = match self.workspaces.read() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let workspaces = self
+                .workspaces
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             workspaces.contains_key(workspace_id)
         };
         if !has_runtime {
@@ -731,10 +532,10 @@ impl ServerState {
             return;
         }
         let removed = {
-            let mut workspaces = match self.workspaces.write() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut workspaces = self
+                .workspaces
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             workspaces.remove(workspace_id)
         };
         if removed.is_none() {
@@ -766,10 +567,10 @@ impl ServerState {
     ) -> usize {
         let mut domains: Vec<String> = Vec::new();
         {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id.as_ref() == Some(workspace_id)
                     && entry.window_label.as_deref() == Some(window_label)
@@ -812,10 +613,10 @@ pub(super) fn spawn_ready_timeout(
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(timeout_secs)).await;
         let target = {
-            let tokens = match state.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = state
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             match tokens.find_by_domain(&domain) {
                 Some((token, entry))
                     if token == expected_token && entry.state == Some(InstanceState::Loading) =>

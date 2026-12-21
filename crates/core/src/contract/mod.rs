@@ -42,7 +42,7 @@ pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, Wor
 pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};
 pub use message::{
-    PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame, WsErrorPayload,
+    HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,
 };
 pub use plugin::{
     NetworkPermission, PluginEntry, PluginFault, PluginFaultAction, PluginFaultKind, PluginMeta,

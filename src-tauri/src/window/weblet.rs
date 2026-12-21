@@ -20,28 +20,30 @@ pub(super) fn build_weblet_window(
     port: u16,
     request: &SoloOpenRequest,
     state: &SoloWindowState,
-    appearance_css: &str,
     constraints: &SoloSizeConstraints,
+    window_background: tauri::window::Color,
 ) -> anyhow::Result<WebviewWindow> {
     let Some(weblet) = request.weblet.as_ref() else {
         return Err(anyhow::anyhow!("weblet declaration missing"));
     };
     let context = app.state::<WindowContext>();
     let found = {
-        let tokens = match context.server.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = context
+            .server
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.find_by_domain(&request.domain)
     };
     let Some((token, identity)) = found else {
         return Err(anyhow::anyhow!("weblet instance token missing"));
     };
     let asset = {
-        let assets = match context.server.plugin_assets.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let assets = context
+            .server
+            .plugin_assets
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assets.get(&request.domain).cloned()
     };
     let Some(asset) = asset else {
@@ -75,8 +77,6 @@ pub(super) fn build_weblet_window(
     let stay_in_window = weblet.stay_in_window.clone();
     let opener_app = app.clone();
     let profile = cogx_core::weblet::profile_identifier(&request.workspace_id, &request.plugin_id);
-    let appearance_script = super::appearance::initialization_script(appearance_css);
-    let page_load = super::solo::page_load_hook(app, &request.domain);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(request.title.clone())
         .inner_size(state.width, state.height)
@@ -84,12 +84,11 @@ pub(super) fn build_weblet_window(
         .position(state.x, state.y)
         .decorations(true)
         .transparent(true)
+        .background_color(window_background)
         .always_on_top(state.always_on_top)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
         .initialization_script(script)
-        .initialization_script(appearance_script)
-        .on_page_load(page_load)
         .profile_identifier(profile)
         .on_navigation(move |target| {
             let text = target.as_str();

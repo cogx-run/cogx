@@ -61,7 +61,7 @@ function createFakeTransport(options?: { failMethod?: string }): {
 
 // 构造定时回调推送帧。
 function pushFrame(data: JsonValue): PushFrame {
-  return { event: TIMER_PUSH_EVENT, sender: null, data } as PushFrame;
+  return { event: TIMER_PUSH_EVENT, sender: "CogX", data, binary: false } as PushFrame;
 }
 
 // 覆盖：every/after/at 发送正确方法名与参数，id 从 1 递增，clear 请求 timer.clear。
@@ -183,7 +183,9 @@ describe("dispatchPush", () => {
   test("非定时推送返回 false，非法载荷消费但不抛异常", async () => {
     const { transport } = createFakeTransport();
     const api = createTimerApi(transport);
-    expect(api.dispatchPush({ event: "other", sender: null, data: {} } as PushFrame)).toBe(false);
+    expect(
+      api.dispatchPush({ event: "other", sender: "CogX", data: {}, binary: false } as PushFrame),
+    ).toBe(false);
     for (const bad of [
       null,
       { id: "1", now: 1, elapsed: 1, missed: 0 },

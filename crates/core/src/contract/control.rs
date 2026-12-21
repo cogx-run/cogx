@@ -97,6 +97,8 @@ pub struct UiLabels {
     pub confirm_window_title: String,
     /// 故障弹窗标题。
     pub fault_window_title: String,
+    /// 授权提示窗标题。
+    pub auth_window_title: String,
     /// 独立程序坞窗口标题。
     pub dock_window_title: String,
     /// 托盘：显示控制中心。
@@ -142,6 +144,7 @@ impl Default for UiLabels {
             notify_window_title: "CogX".to_string(),
             confirm_window_title: "CogX".to_string(),
             fault_window_title: "CogX".to_string(),
+            auth_window_title: "CogX".to_string(),
             dock_window_title: "CogX".to_string(),
             tray_show_control: "Show Control Center".to_string(),
             tray_workspace_menu: "Workspaces".to_string(),

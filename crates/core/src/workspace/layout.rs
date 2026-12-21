@@ -21,8 +21,7 @@ pub const WORKSPACES_FILE_NAME: &str = "workspaces.json";
 /// 工作区根目录下推荐的 `.gitignore` 内容。
 ///
 /// 只忽略回收站与备份，`storage/` 留不留由用户决定；临时缓存不进工作区。
-pub const RECOMMENDED_GITIGNORE: &str =
-    "# CogX 的回收站与备份目录，storage 是否忽略由你决定\n.cogx/trash/\n.cogx/backups/\n";
+pub const RECOMMENDED_GITIGNORE: &str = "# CogX trash and backups; whether to ignore storage is up to you\n.cogx/trash/\n.cogx/backups/\n";
 
 /// `.cogx/` 下的标准子目录。
 pub const WORKSPACE_SUBDIRS: [&str; 8] = [

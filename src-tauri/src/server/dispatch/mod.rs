@@ -7,7 +7,6 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::FrameKind;
 use cogx_core::contract::HostError;
 use cogx_core::contract::PageConnectionId;
-use cogx_core::contract::PluginError;
 use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
 use cogx_core::contract::encode_frame;
@@ -16,6 +15,7 @@ use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
+use self::auth::handle_request_auth;
 use self::events::handle_events_emit;
 use self::events::handle_events_off;
 use self::events::handle_events_on;
@@ -46,6 +46,7 @@ use self::workspace::handle_workspace_write;
 use crate::host;
 use crate::state::ServerState;
 
+mod auth;
 mod events;
 mod fetch;
 mod file_params;
@@ -161,10 +162,7 @@ pub(crate) async fn process_binary_request(
                 .and_then(|value| value.get("id").and_then(Value::as_u64));
             if let Some(id) = id {
                 return encode_response_frame(
-                    ResponseFrame::host_error(
-                        id,
-                        HostError::new(ErrorCode::InvalidArgument, message),
-                    ),
+                    ResponseFrame::error(id, HostError::new(ErrorCode::InvalidArgument, message)),
                     &[],
                 );
             }
@@ -192,9 +190,9 @@ pub(crate) async fn handle_request(
         Some(value) => value,
         None => {
             if state.is_token_ended(&frame.token) {
-                return RequestResponse::empty(ResponseFrame::plugin_error(
+                return RequestResponse::empty(ResponseFrame::error(
                     frame.id,
-                    PluginError::new(ErrorCode::NotFound, "plugin instance has ended", None),
+                    HostError::new(ErrorCode::NotFound, "plugin instance has ended"),
                 ));
             }
             let auth_event = format!("{transport}.auth");
@@ -206,7 +204,7 @@ pub(crate) async fn handle_request(
                 "PERMISSION_DENIED",
                 Some("missing or invalid token"),
             );
-            return RequestResponse::empty(ResponseFrame::host_error(
+            return RequestResponse::empty(ResponseFrame::error(
                 frame.id,
                 HostError::new(ErrorCode::PermissionDenied, "missing or invalid token"),
             ));
@@ -216,7 +214,7 @@ pub(crate) async fn handle_request(
         // 宿主窗口令牌按作用域进入宿主方法表；宿主请求不接受原始二进制载荷。
         state.register_host_connection(connection_id, &identity);
         if !payload.is_empty() {
-            return RequestResponse::empty(ResponseFrame::host_error(
+            return RequestResponse::empty(ResponseFrame::error(
                 frame.id,
                 HostError::new(
                     ErrorCode::InvalidArgument,
@@ -238,22 +236,22 @@ pub(crate) async fn handle_request(
                     host_error.code.as_str(),
                     Some(host_error.message.as_str()),
                 );
-                RequestResponse::empty(ResponseFrame::host_error(frame.id, host_error))
+                RequestResponse::empty(ResponseFrame::error(frame.id, host_error))
             }
         };
     }
     let Some(domain) = identity.domain() else {
-        return RequestResponse::empty(ResponseFrame::host_error(
+        return RequestResponse::empty(ResponseFrame::error(
             frame.id,
             HostError::new(ErrorCode::Internal, "token identity is incomplete"),
         ));
     };
     // 令牌有效才把连接挂到实例上；连接本身不做身份绑定。
     {
-        let mut tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.add_connection(&domain, connection_id);
     }
     let RequestFrame {
@@ -308,7 +306,7 @@ pub(crate) async fn handle_request(
                     Some(plugin_error.message.as_str()),
                 );
             }
-            RequestResponse::empty(ResponseFrame::plugin_error(id, plugin_error))
+            RequestResponse::empty(ResponseFrame::error(id, plugin_error))
         }
     }
 }
@@ -540,6 +538,12 @@ async fn dispatch_plugin(
             &plugin_id,
             params,
         )?)),
+        "requestAuth" => Ok(DispatchOutput::json(handle_request_auth(
+            state,
+            &workspace_id,
+            &plugin_id,
+            params,
+        )?)),
         "plugin.run" => Ok(DispatchOutput::json(handle_plugin_run(
             state,
             &workspace_id,
@@ -561,18 +565,11 @@ async fn dispatch_plugin(
     }
 }
 
-// 把内部分发错误映射成插件错误结构；权限拒绝附带授权面板跳转地址。
-fn plugin_error_from(error: anyhow::Error) -> PluginError {
+// 把内部分发错误映射成统一错误载荷。
+fn plugin_error_from(error: anyhow::Error) -> HostError {
     match error.downcast::<CogxError>() {
-        Ok(cogx) => {
-            let action_url = if cogx.code == ErrorCode::PermissionDenied {
-                Some(cogx_core::permission::PERMISSION_ACTION_URL.to_string())
-            } else {
-                None
-            };
-            PluginError::new(cogx.code, cogx.message, action_url)
-        }
-        Err(other) => PluginError::new(ErrorCode::Internal, other.to_string(), None),
+        Ok(cogx) => HostError::new(cogx.code, cogx.message),
+        Err(other) => HostError::new(ErrorCode::Internal, other.to_string()),
     }
 }
 

@@ -310,7 +310,6 @@
         if (!copied || destroyed) {
           return;
         }
-        copyButton.textContent = "✓";
         copyButton.classList.add("copied");
         copyButton.disabled = true;
         if (copyResetTimer !== null) {
@@ -321,7 +320,6 @@
           if (destroyed) {
             return;
           }
-          copyButton.textContent = "复制";
           copyButton.classList.remove("copied");
           copyButton.disabled = false;
         }, COPY_FEEDBACK_MS);

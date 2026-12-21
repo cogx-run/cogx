@@ -8,28 +8,24 @@ mod dock;
 mod geometry;
 mod host;
 mod presets;
+mod request;
 mod solo;
 mod weblet;
 
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::Mutex;
 
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
-use cogx_core::contract::PluginId;
-use cogx_core::contract::PluginName;
 use cogx_core::contract::PresetId;
-use cogx_core::contract::SoloMeta;
 use cogx_core::contract::UiLabels;
-use cogx_core::contract::WebletMeta;
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::state::ServerState;
+use dialog::close_auth_window;
+use dialog::ensure_auth_window;
 use dialog::ensure_confirm_window;
 use dialog::ensure_notification_window;
 use dock::ensure_dock_window;
@@ -38,7 +34,6 @@ pub use host::ensure_control_window;
 pub use host::ensure_workspace_window;
 use presets::ensure_presets_window;
 use solo::SoloOpenRequest;
-pub use solo::SoloWindowEntry;
 pub(crate) use solo::apply_solo_appearance;
 pub(crate) use solo::center_solo_window;
 pub(crate) use solo::close_solo_window;
@@ -54,190 +49,20 @@ pub use cogx_core::address::{
     fault_window_label, notification_window_label, preset_window_label, preset_window_url,
     solo_url, solo_window_label, workspace_label, workspace_url,
 };
-
-/// 宿主窗口操作请求：由宿主 API、托盘与启动流程发出，窗口层异步消费。
-#[derive(Debug, Clone, PartialEq)]
-pub enum WindowRequest {
-    /// 打开（或聚焦）指定工作区的主窗。
-    OpenWorkspace {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-        /// 工作区名称。
-        name: String,
-    },
-    /// 关闭指定工作区的主窗。
-    CloseWorkspace {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-    },
-    /// 打开（或聚焦）Solo 插件独立窗口。
-    OpenSolo {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-        /// 插件标识。
-        plugin_id: PluginId,
-        /// 插件名，用于生成窗口标签。
-        plugin_name: PluginName,
-        /// 插件域（窗口 URL 的主机名）。
-        domain: String,
-        /// 窗口标题。
-        title: String,
-        /// 工作区根目录，用于读写 `.cogx/state/<plugin_id>.json`。
-        workspace_root: PathBuf,
-        /// 首次启动的尺寸与外观预设。
-        solo: SoloMeta,
-        /// Weblet 声明；为空表示普通 Solo 窗口。
-        weblet: Option<WebletMeta>,
-    },
-    /// 关闭指定插件域的 Solo 窗口。
-    CloseSolo {
-        /// 插件域。
-        domain: String,
-    },
-    /// 打开（或聚焦）独立分屏预设窗口。
-    OpenPresets {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-        /// 预设短 ID。
-        preset_id: PresetId,
-        /// 窗口标题使用的预设名称。
-        title: String,
-    },
-    /// 关闭指定独立分屏预设窗口。
-    ClosePresets {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-        /// 预设短 ID。
-        preset_id: PresetId,
-    },
-    /// 打开（或聚焦）独立 Dock 窗口。
-    OpenDock {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-    },
-    /// 关闭独立 Dock 窗口。
-    CloseDock {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-    },
-    /// 聚焦分屏预设：独立窗聚焦窗口，寄生窗聚焦主窗并推送切视图事件。
-    FocusPreset {
-        /// 工作区短 ID。
-        workspace_id: WorkspaceId,
-        /// 预设短 ID。
-        preset_id: PresetId,
-    },
-    /// 用系统浏览器打开已校验的外部地址。
-    OpenExternalUrl {
-        /// 已校验的 http/https 地址。
-        url: String,
-    },
-    /// 聚焦控制中心并定位工作区插件面板。
-    OpenControlSettings {
-        /// 目标工作区短 ID。
-        workspace_id: WorkspaceId,
-        /// 目标插件标识。
-        plugin_id: PluginId,
-        /// 目标面板：`permissions` 或 `config`。
-        panel: String,
-    },
-    /// 请求窗口层对指定标签的窗口调用系统拖动。
-    StartDragging {
-        /// 目标窗口标签（仅 Solo 窗口会收到）。
-        window_label: String,
-    },
-    /// 打开一张通知卡窗。
-    OpenNotification {
-        /// 通知编号，同时用于记录定位与窗口标签。
-        notification_id: String,
-        /// 发出通知的工作区。
-        workspace_id: WorkspaceId,
-        /// 发出通知的插件。
-        plugin_id: PluginId,
-        /// 通知标题（插件决定）。
-        title: String,
-        /// 通知正文（插件决定）。
-        body: String,
-        /// 宿主追加的来源标注（工作区 + 插件）。
-        source_label: String,
-    },
-    /// 关闭指定通知卡窗。
-    CloseNotification {
-        /// 通知编号。
-        notification_id: String,
-    },
-    /// 打开确认浮窗并等待用户应答。
-    OpenConfirm {
-        /// 确认请求编号。
-        request_id: String,
-        /// 发起确认的工作区。
-        workspace_id: WorkspaceId,
-        /// 发起确认的插件。
-        plugin_id: PluginId,
-        /// 弹窗标题（插件决定）。
-        title: String,
-        /// 弹窗正文（插件决定）。
-        message: String,
-        /// 确认按钮文案。
-        confirm_text: String,
-        /// 取消按钮文案。
-        cancel_text: String,
-        /// 右下角来源标注（工作区 + 插件）。
-        source_label: String,
-    },
-    /// 关闭指定确认浮窗。
-    CloseConfirm {
-        /// 确认请求编号。
-        request_id: String,
-    },
-    /// 关闭指定故障弹窗。
-    CloseFaultDialog {
-        /// 故障弹窗编号。
-        fault_id: String,
-    },
-    /// 聚焦发出通知的插件窗口；插件未运行时不创建新窗口。
-    FocusPlugin {
-        /// 所属工作区。
-        workspace_id: WorkspaceId,
-        /// 插件标识。
-        plugin_id: PluginId,
-        /// 插件域，用于查找 Solo 窗口。
-        domain: String,
-    },
-    /// 打开指定窗口当前 Webview 的开发人员工具。
-    OpenDevTools {
-        /// 目标窗口标签。
-        window_label: String,
-    },
-}
+pub use request::WindowRequest;
 
 /// 窗口层共享上下文：端口、服务状态与 Solo 窗口登记表。
 pub struct WindowContext {
     /// 本地服务端口。
     pub port: u16,
-    /// 服务端共享状态，用于终止插件实例与读取工作区登记表。
+    /// 服务端共享状态；Solo 窗口运行态也存放在其中的内存令牌表条目里。
     pub server: Arc<ServerState>,
-    /// 按插件域索引的 Solo 窗口登记表。
-    pub solos: Mutex<HashMap<String, SoloWindowEntry>>,
 }
 
 impl WindowContext {
     /// 创建窗口上下文；由 `lib.rs` 启动后托管给 Tauri。
     pub fn new(port: u16, server: Arc<ServerState>) -> Self {
-        Self {
-            port,
-            server,
-            solos: Mutex::new(HashMap::new()),
-        }
-    }
-
-    /// 按插件域查询 Solo 窗口标签；登记表未命中时返回 None。
-    pub(crate) fn solo_label(&self, domain: &str) -> Option<String> {
-        let solos = match self.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        solos.get(domain).map(|entry| entry.label.clone())
+        Self { port, server }
     }
 }
 
@@ -348,6 +173,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             title,
             body,
             source_label,
+            host_kind,
         } => {
             let port = current_port(app);
             if let Err(error) = ensure_notification_window(
@@ -359,6 +185,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 &title,
                 &body,
                 &source_label,
+                host_kind.as_deref(),
             ) {
                 eprintln!("[cogx] failed to open notification window: {error}");
             }
@@ -378,6 +205,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             confirm_text,
             cancel_text,
             source_label,
+            host_kind,
         } => {
             let port = current_port(app);
             if let Err(error) = ensure_confirm_window(
@@ -389,6 +217,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 &confirm_text,
                 &cancel_text,
                 &source_label,
+                host_kind.as_deref(),
             ) {
                 eprintln!("[cogx] failed to open confirm window: {error}");
                 // 窗口创建失败时按取消处理，避免插件请求永久挂起。
@@ -414,6 +243,18 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             domain,
         } => {
             focus_plugin_window(app, &workspace_id, &domain);
+        }
+        WindowRequest::OpenAuthPrompt {
+            workspace_id,
+            plugin_id,
+        } => {
+            let port = current_port(app);
+            if let Err(error) = ensure_auth_window(app, port, &workspace_id, &plugin_id) {
+                eprintln!("[cogx] failed to open auth dialog: {error}");
+            }
+        }
+        WindowRequest::CloseAuthDialog { window_label } => {
+            close_auth_window(app, &window_label);
         }
         WindowRequest::OpenDevTools { window_label } => {
             if let Some(window) = app.get_webview_window(&window_label) {
@@ -488,7 +329,7 @@ fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &
 // 聚焦插件窗口：优先 Solo 小窗，否则聚焦工作区主窗；窗口不存在时不新建。
 fn focus_plugin_window(app: &AppHandle, workspace_id: &WorkspaceId, domain: &str) {
     let solo_label = match app.try_state::<WindowContext>() {
-        Some(context) => context.solo_label(domain),
+        Some(context) => context.server.solo_window(domain).map(|entry| entry.label),
         None => None,
     };
     if let Some(label) = solo_label

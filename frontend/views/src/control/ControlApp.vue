@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // CogX 控制中心 Vue 根组件：全域切换器 + 左侧菜单 + 右侧单功能页。
 
-import { computed, provide } from "vue";
+import { computed, provide, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import { errorMessage } from "@src/api/error";
 import type { HostClient } from "@src/api/client";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import GlobalCachePage from "@src/control/components/GlobalCachePage.vue";
@@ -37,6 +38,45 @@ const props = defineProps<{ client: HostClient }>();
 const store = createControlStore(props.client);
 provide(CONTROL_STORE_KEY, store);
 const { domain, activeMenu, notice, selectedWorkspaceId } = store;
+
+/// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用插件。
+interface RateLimitAlert {
+  workspace_id: string;
+  plugin_id: string;
+}
+const rateLimitAlert = ref<RateLimitAlert | null>(null);
+let dismissRateLimitAlert = (): void => {};
+let disableRateLimitedPlugin = (): void => {};
+
+// 接收宿主限流提示：只保留最新一条，按钮可禁用插件。
+function handleRateLimitAlert(data: JsonValue): void {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return;
+  }
+  const workspaceId = data["workspace_id"];
+  const pluginId = data["plugin_id"];
+  if (typeof workspaceId !== "string" || typeof pluginId !== "string") {
+    return;
+  }
+  rateLimitAlert.value = { workspace_id: workspaceId, plugin_id: pluginId };
+}
+dismissRateLimitAlert = () => {
+  rateLimitAlert.value = null;
+};
+disableRateLimitedPlugin = () => {
+  const alert = rateLimitAlert.value;
+  if (alert === null) {
+    return;
+  }
+  void store.client.api
+    .setPluginEnabled(alert.workspace_id, alert.plugin_id, false)
+    .catch((error: unknown) => {
+      store.setNotice(errorMessage(error));
+    })
+    .finally(() => {
+      rateLimitAlert.value = null;
+    });
+};
 
 const menuItems = computed(() => {
   if (domain.value === "global") {
@@ -87,6 +127,9 @@ props.client.api.onPush((event, data) => {
   }
   if (event === "settings-open") {
     handleSettingsOpen(data);
+  }
+  if (event === "plugin-rate-limit") {
+    handleRateLimitAlert(data);
   }
 });
 
@@ -161,6 +204,35 @@ void store.refreshWorkspaces(null);
           </template>
         </div>
       </main>
+    </div>
+    <div
+      v-if="rateLimitAlert !== null"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-6"
+    >
+      <div
+        class="flex w-full max-w-md flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-xl"
+      >
+        <h2 class="text-sm font-semibold text-slate-900">{{ t("rateLimitAlert.title") }}</h2>
+        <p class="break-all text-xs text-slate-600">
+          {{ t("rateLimitAlert.message", { plugin: rateLimitAlert.plugin_id }) }}
+        </p>
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            class="rounded border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-slate-400"
+            @click="dismissRateLimitAlert()"
+          >
+            {{ t("rateLimitAlert.dismiss") }}
+          </button>
+          <button
+            type="button"
+            class="rounded bg-rose-600 px-3 py-1 text-xs font-medium text-white hover:bg-rose-500"
+            @click="disableRateLimitedPlugin()"
+          >
+            {{ t("rateLimitAlert.disable") }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

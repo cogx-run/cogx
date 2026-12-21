@@ -131,10 +131,10 @@ impl WorkspaceRuntime {
                 next.entry(plugin_id).or_insert(plugin);
             }
         }
-        let mut scanned = match self.scanned.write() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut scanned = self
+            .scanned
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         *scanned = next;
         Ok(())
     }
@@ -191,19 +191,19 @@ impl WorkspaceRuntime {
 
     /// 取插件导航栏的用户覆盖值；没有条目或未设置时为空。
     pub fn entry_navbar(&self, plugin_id: &PluginId) -> Option<bool> {
-        let store = match self.store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let store = self
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         store.entry(plugin_id).and_then(|entry| entry.navbar)
     }
 
     /// 判断已收藏插件是否开启了源码变化自动重载。
     pub fn entry_auto_reload(&self, plugin_id: &PluginId) -> bool {
-        let store = match self.store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let store = self
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         match store.entry(plugin_id) {
             Some(entry) => entry.auto_reload,
             None => false,
@@ -212,55 +212,55 @@ impl WorkspaceRuntime {
 
     /// 取指定插件标识对应的扫描结果快照。
     pub fn scanned_plugin(&self, plugin_id: &PluginId) -> Option<ScannedPlugin> {
-        let scanned = match self.scanned.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let scanned = self
+            .scanned
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         scanned.get(plugin_id).cloned()
     }
 
     // 列出当前扫描到的全部插件标识。
     pub fn scanned_plugin_ids(&self) -> Vec<PluginId> {
-        let scanned = match self.scanned.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let scanned = self
+            .scanned
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         scanned.keys().cloned().collect()
     }
 
     // 复制一份扫描结果，供组装列表时脱离读锁使用。
     pub fn scanned_snapshot(&self) -> HashMap<PluginId, ScannedPlugin> {
-        let scanned = match self.scanned.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let scanned = self
+            .scanned
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         scanned.clone()
     }
 
     // 复制一份收藏条目，避免在令牌表加锁期间持有清单锁。
     pub fn entries_snapshot(&self) -> Vec<PluginEntry> {
-        let store = match self.store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let store = self
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         store.entries().to_vec()
     }
 
     /// 预设清单加载警告文本。
     pub fn preset_load_warning(&self) -> Option<String> {
-        let store = match self.preset_store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let store = self
+            .preset_store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         store.load_warning().map(|value| value.to_string())
     }
 
     /// 程序坞配置加载警告文本。
     pub fn dock_load_warning(&self) -> Option<String> {
-        let store = match self.dock_store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let store = self
+            .dock_store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         store.load_warning().map(|value| value.to_string())
     }
 }

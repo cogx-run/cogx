@@ -22,7 +22,6 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::HostError;
 use cogx_core::file::resolve_within_root;
 use cogx_core::file::validate_relative_path;
-use cogx_core::identity::WindowKind;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportSessionStatus;
 use cogx_core::import::StaleSessionOutcome;
@@ -399,18 +398,15 @@ pub async fn put_directory_file(
     )
 }
 
-// 校验路由必须落在控制中心域或工作区域；dialog 浮窗域与插件域访问上传端点一律 404。
+// 上传端点只接受宿主域请求；插件域直接 404。
 fn require_host_route(route: &HostRoute) -> Result<(), Response> {
     match route {
-        HostRoute::Control | HostRoute::WorkspaceHost { .. } => Ok(()),
-        HostRoute::Dialog
-        | HostRoute::DockHost { .. }
-        | HostRoute::PresetHost { .. }
-        | HostRoute::Plugin { .. } => Err(error_response(ErrorCode::NotFound, "not found")),
+        HostRoute::Host => Ok(()),
+        HostRoute::Plugin { .. } => Err(error_response(ErrorCode::NotFound, "not found")),
     }
 }
 
-// 校验上传请求必须携带控制中心或工作区窗口令牌；dialog 浮窗与插件令牌一律拒绝。
+// 统一 host-api 鉴权：请求已落在宿主域，令牌必须是有效宿主窗口令牌（宿主窗口作用域可推导）。
 fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Response> {
     let header = headers
         .get(AUTHORIZATION)
@@ -429,10 +425,7 @@ fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Res
         state.authenticate(token_text)
     };
     let allowed = match identity {
-        Some(value) => matches!(
-            value.window_kind,
-            Some(WindowKind::Control | WindowKind::Workspace | WindowKind::Presets)
-        ),
+        Some(value) => cogx_core::HostScope::from_identity(&value).is_some(),
         None => false,
     };
     if allowed {
@@ -515,10 +508,10 @@ fn mutate_session_meta<F>(
 where
     F: FnOnce(&mut UploadSessionMeta),
 {
-    let _guard = match state.upload_meta_lock.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let _guard = state
+        .upload_meta_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut meta = load_session_meta(&state.import_root, staging_id)?;
     mutate(&mut meta);
     save_session_meta(&state.import_root, staging_id, &meta)?;

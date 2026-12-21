@@ -53,8 +53,8 @@ cogx/
 
 本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
 
-- frontend/cogx-api/API.md
-- frontend/views/src/api/API.md
+- frontend/cogx-api/cogx-api.md
+- frontend/views/src/api/host-api.md
 
 ## Rust 规范
 

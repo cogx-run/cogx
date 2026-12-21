@@ -230,10 +230,10 @@ fn run_batch_import(
     workspace_id: &WorkspaceId,
     staging_ids: &[String],
 ) -> anyhow::Result<Vec<ImportOutcomeView>> {
-    let _guard = match runtime.import_lock.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let _guard = runtime
+        .import_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let _ = runtime.rescan();
     let mut taken = build_taken_names(runtime);
     let mut outcomes: Vec<ImportOutcomeView> = Vec::new();
@@ -429,10 +429,10 @@ fn register_favorites(
 ) {
     let mut failure: Option<String> = None;
     {
-        let mut store = match runtime.store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut store = runtime
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         for plugin in imported {
             if let Err(error) =
                 store.add_favorite(plugin.source.clone(), plugin.plugin_name.clone())

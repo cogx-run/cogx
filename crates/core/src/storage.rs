@@ -84,19 +84,19 @@ impl StorageService {
 
     /// 设置单个插件的总配额（字节）；低于默认值或高于默认值都按设置值生效。
     pub fn set_quota(&self, plugin_id: &PluginId, quota_bytes: u64) {
-        let mut quotas = match self.quotas.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut quotas = self
+            .quotas
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         quotas.insert(plugin_id.clone(), quota_bytes);
     }
 
     // 取单个插件当前生效的配额：优先使用授权表同步来的独立配额，否则用默认配额。
     fn quota_for(&self, plugin_id: &PluginId) -> u64 {
-        let quotas = match self.quotas.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let quotas = self
+            .quotas
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         quotas
             .get(plugin_id)
             .copied()
@@ -109,16 +109,16 @@ impl StorageService {
 
     /// 启动时按插件扫描一次目录，写入内存占用计数。
     pub fn initialize_usage(&self, plugin_id: &PluginId) -> anyhow::Result<u64> {
-        let operation = match self.operation_lock.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let operation = self
+            .operation_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let used = self.scan_plugin_usage(plugin_id)?;
         {
-            let mut usage = match self.usage.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut usage = self
+                .usage
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             usage.insert(plugin_id.clone(), used);
         }
         drop(operation);
@@ -233,10 +233,10 @@ impl StorageService {
         if new_size > MAX_STORAGE_FILE_BYTES {
             return Err(CogxError::too_large("storage file exceeds 32 MB").into());
         }
-        let operation = match self.operation_lock.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let operation = self
+            .operation_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let root = self.ensure_plugin_root(plugin_id)?;
         let resolved = resolve_within_root(&root, &validated)?;
         let old_size = match fs::metadata(&resolved) {
@@ -256,23 +256,23 @@ impl StorageService {
         };
         let quota = self.quota_for(plugin_id);
         let after_write = {
-            let mut usage = match self.usage.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut usage = self
+                .usage
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let used = self.ensure_usage_loaded(&mut usage, plugin_id)?;
             let after = used.saturating_sub(old_size).saturating_add(new_size);
             if after > quota {
-                return Err(CogxError::too_large("存储配额已满").into());
+                return Err(CogxError::too_large("storage quota exceeded").into());
             }
             after
         };
         write_atomic(&resolved, bytes)?;
         {
-            let mut usage = match self.usage.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut usage = self
+                .usage
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             usage.insert(plugin_id.clone(), after_write);
         }
         drop(operation);
@@ -388,10 +388,10 @@ impl StorageService {
     /// 硬删除文件或目录；删不存在的路径返回成功。
     pub fn delete(&self, plugin_id: &PluginId, path: &str) -> anyhow::Result<()> {
         let validated = validate_relative_path(path)?;
-        let operation = match self.operation_lock.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let operation = self
+            .operation_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if !self.inspect_plugin_root(plugin_id)? {
             return Ok(());
         }
@@ -432,10 +432,10 @@ impl StorageService {
             size
         };
         {
-            let mut usage = match self.usage.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut usage = self
+                .usage
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let used = self.ensure_usage_loaded(&mut usage, plugin_id)?;
             usage.insert(plugin_id.clone(), used.saturating_sub(removed_bytes));
         }
@@ -447,18 +447,18 @@ impl StorageService {
     ///
     /// 存储根是符号链接或普通文件时拒绝，避免跟随链接误删目录外内容。
     pub fn reset(&self, plugin_id: &PluginId) -> anyhow::Result<u64> {
-        let operation = match self.operation_lock.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let operation = self
+            .operation_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let root = self.plugin_root(plugin_id);
         let metadata = match fs::symlink_metadata(&root) {
             Ok(value) => value,
             Err(error) if error.kind() == ErrorKind::NotFound => {
-                let mut usage = match self.usage.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut usage = self
+                    .usage
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 usage.insert(plugin_id.clone(), 0);
                 drop(operation);
                 return Ok(0);
@@ -485,10 +485,10 @@ impl StorageService {
             CogxError::internal(format!("failed to clear plugin storage: {error}"))
         })?;
         {
-            let mut usage = match self.usage.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut usage = self
+                .usage
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             usage.insert(plugin_id.clone(), 0);
         }
         drop(operation);
@@ -498,10 +498,10 @@ impl StorageService {
     /// 读取内存中的占用与配额；首次访问会扫描一次该插件目录。
     pub fn usage(&self, plugin_id: &PluginId) -> anyhow::Result<StorageUsage> {
         let cached = {
-            let usage = match self.usage.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let usage = self
+                .usage
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             usage.get(plugin_id).copied()
         };
         let used = match cached {

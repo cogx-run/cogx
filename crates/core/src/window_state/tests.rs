@@ -485,3 +485,42 @@ fn saves_and_loads_solo_state() -> anyhow::Result<()> {
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
+
+// 覆盖：窗口背景透明度只折算为背景色 alpha，透明插件无颜色时保持全透明。
+#[test]
+fn resolves_window_background_rgba() {
+    use super::WindowBackground;
+    use super::resolve_window_background;
+
+    assert_eq!(
+        resolve_window_background(0.5, Some("#112233"), false),
+        WindowBackground {
+            red: 0x11,
+            green: 0x22,
+            blue: 0x33,
+            alpha: 128,
+        }
+    );
+    assert_eq!(
+        resolve_window_background(0.8, None, false),
+        WindowBackground {
+            red: 255,
+            green: 255,
+            blue: 255,
+            alpha: 204,
+        }
+    );
+    assert_eq!(
+        resolve_window_background(0.3, None, true),
+        WindowBackground {
+            red: 0,
+            green: 0,
+            blue: 0,
+            alpha: 0,
+        }
+    );
+    assert_eq!(
+        resolve_window_background(f64::NAN, Some("bad"), false).alpha,
+        255
+    );
+}

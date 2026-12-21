@@ -254,8 +254,8 @@ describe("createWsTransport", () => {
     transport.dispose();
   });
 
-  // 覆盖：错误响应映射 code、message 与 actionUrl
-  test("错误响应映射 code、message 与 actionUrl", async () => {
+  // 覆盖：错误响应映射 code 与 message
+  test("错误响应映射 code 与 message", async () => {
     const transport = createWsTransport({ token: "t", ws_url: "ws://host/ws" });
     transport.start();
     const socket = FakeWebSocket.latest();
@@ -264,7 +264,7 @@ describe("createWsTransport", () => {
     emitResponse(socket, {
       id: 1,
       ok: false,
-      error: { code: "PERMISSION_DENIED", message: "denied", action_url: "cogx://settings" },
+      error: { code: "PERMISSION_DENIED", message: "denied" },
     });
     await expectApiError(pluginError, "PERMISSION_DENIED");
     const hostError = transport.request("events.emit", { event: "x" });
@@ -329,7 +329,7 @@ describe("createWsTransport", () => {
     socket.emitMessage(
       encodeBinaryFrame(
         FRAME_KIND_PUSH,
-        JSON.stringify({ event: "text", sender: null, data: { n: 1 }, binary: false }),
+        JSON.stringify({ event: "text", sender: "CogX", data: { n: 1 }, binary: false }),
       ),
     );
     expect(received).toHaveLength(2);

@@ -146,3 +146,64 @@ fn separates_methods_and_clears_instance() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+// 覆盖：emit 一秒最多 100 次，不节流，第 101 次直接拒绝并仅首次标记日志。
+#[test]
+fn emit_rejects_over_100_per_second() -> anyhow::Result<()> {
+    let key = sample_key("emit")?;
+    let mut limiter = RateLimiter::new();
+    for index in 0..100 {
+        assert_eq!(
+            limiter.check(key.clone(), 1_000 + index, super::EMIT_RULE),
+            RateDecision::Allow
+        );
+    }
+    assert_eq!(
+        limiter.check(key.clone(), 1_500, super::EMIT_RULE),
+        RateDecision::RateLimited {
+            first_in_window: true
+        }
+    );
+    assert_eq!(
+        limiter.check(key.clone(), 1_600, super::EMIT_RULE),
+        RateDecision::RateLimited {
+            first_in_window: false
+        }
+    );
+    assert_eq!(
+        limiter.check(key.clone(), 2_100, super::EMIT_RULE),
+        RateDecision::Allow
+    );
+    Ok(())
+}
+
+// 覆盖：授权提示 2 秒内合并（返回成功不再弹），一分钟最多 10 次。
+#[test]
+fn auth_request_merges_within_interval_and_caps_per_minute() -> anyhow::Result<()> {
+    let key = sample_key("requestAuth")?;
+    let mut limiter = RateLimiter::new();
+    assert_eq!(
+        limiter.check(key.clone(), 1_000, super::AUTH_REQUEST_RULE),
+        RateDecision::Allow
+    );
+    assert_eq!(
+        limiter.check(key.clone(), 2_000, super::AUTH_REQUEST_RULE),
+        RateDecision::Merge
+    );
+    let mut now = 3_001;
+    for _ in 0..8 {
+        assert_eq!(
+            limiter.check(key.clone(), now, super::AUTH_REQUEST_RULE),
+            RateDecision::Allow
+        );
+        now += 2_001;
+    }
+    // 第 10 次已放行；第 11 次在同一分钟窗口内超限
+    assert_eq!(
+        limiter.check(key.clone(), 30_000, super::AUTH_REQUEST_RULE),
+        RateDecision::RateLimited {
+            first_in_window: true
+        }
+    );
+    Ok(())
+}

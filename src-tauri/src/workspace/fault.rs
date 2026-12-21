@@ -102,10 +102,10 @@ impl ServerState {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> Option<PresetId> {
-        let tokens = match self.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens
             .find_plugin(workspace_id, plugin_id)
             .and_then(|(_, entry)| entry.preset_id)

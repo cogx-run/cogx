@@ -61,10 +61,10 @@ pub(super) async fn handle_workspace_data_report(
         );
     }
     {
-        let mut cache = match state.data_cache.write() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut cache = state
+            .data_cache
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         cache.insert(workspace_id.clone(), report.clone());
     }
     Ok(json!({ "report": report }))
@@ -88,13 +88,15 @@ pub(super) fn handle_workspace_reset_config(
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "workspace.reset_config")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let freed_bytes = cogx_core::clear_config(&runtime.root, &plugin_id)?;
     let schema = runtime
         .scanned_plugin(&plugin_id)
         .map(|plugin| plugin.meta.config)
         .unwrap_or_else(|| json!({}));
+    let previous = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
+    let freed_bytes = cogx_core::clear_config(&runtime.root, &plugin_id)?;
     let config = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
-    state.push_config_update(&workspace_id, &plugin_id, &config);
+    let changes = crate::state::plugin_config::changed_config_keys(&previous, &config);
+    state.push_config_update(&workspace_id, &plugin_id, &config, &changes);
     if freed_bytes > 0 {
         state.logger.log_system(
             "info",

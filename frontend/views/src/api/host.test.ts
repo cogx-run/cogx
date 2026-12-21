@@ -604,7 +604,7 @@ describe("createHostApi", () => {
     });
     emitPush({
       event: "plugins-changed",
-      sender: null,
+      sender: "CogX",
       data: { workspace_id: "w-00" },
     } as unknown as PushFrame);
     expect(received).toEqual([{ event: "plugins-changed", workspace: "w-00" }]);
@@ -629,6 +629,7 @@ describe("createHostApi", () => {
       notify_window_title: "Notify",
       confirm_window_title: "Confirm",
       fault_window_title: "Fault",
+      auth_window_title: "Auth",
       dock_window_title: "Dock",
       tray_show_control: "Show",
       tray_workspace_menu: "Workspaces",
@@ -662,7 +663,7 @@ describe("createHostApi", () => {
     });
     emitPush({
       event: "language-changed",
-      sender: null,
+      sender: "CogX",
       data: { language: "en" },
     } as unknown as PushFrame);
     expect(first).toEqual(["language-changed"]);

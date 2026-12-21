@@ -89,17 +89,17 @@ function createBootstrap(): PluginBootstrap {
       config: { key: "value" },
     },
     language: "zh-cn",
+    auth: {
+      network: [],
+      workspace: { read: [], write: [] },
+      quota_mb: 1024,
+    },
     config: { key: "value" },
   };
 }
 
 // 构造推送帧；binary 默认 false。
-function pushFrame(
-  event: string,
-  data: JsonValue,
-  sender: string | null = null,
-  binary = false,
-): PushFrame {
+function pushFrame(event: string, data: JsonValue, sender = "CogX", binary = false): PushFrame {
   return { event, sender, data, binary } as PushFrame;
 }
 
@@ -111,8 +111,6 @@ describe("createCogxWindow", () => {
     const services = createCogxWindow(fake.transport, createBootstrap(), {
       isTop: true,
       getVisible: () => true,
-      getFocused: () => true,
-      getReadyState: () => "complete",
     });
     expect(Object.isFrozen(services.cogx)).toBe(true);
     expect(Object.isFrozen(services.cogx.instance)).toBe(true);
@@ -123,29 +121,32 @@ describe("createCogxWindow", () => {
       "emit",
       "fetch",
       "instance",
-      "language",
       "meta",
       "notify",
       "off",
       "on",
       "openUrl",
       "plugin",
+      "requestAuth",
       "storage",
       "timer",
       "workspace",
     ]);
-    expect(services.cogx.language).toBe("zh-cn");
+    expect(services.cogx.instance.language).toBe("zh-cn");
+    expect(services.cogx.instance.auth).toEqual({
+      network: [],
+      workspace: { read: [], write: [] },
+      quotaMb: 1024,
+    });
     expect(services.cogx.config).toEqual({ key: "value" });
     expect(Object.isFrozen(services.cogx.config)).toBe(true);
     expect(Object.keys(services.cogx.timer).sort()).toEqual(["after", "at", "clear", "every"]);
     expect(Object.keys(services.cogx.plugin).sort()).toEqual(["exit", "run"]);
-    expect(services.cogx.instance).toEqual({
-      workspaceId: "w-00",
-      pluginId: "local.alpha",
-      source: "local",
-      pluginName: "alpha",
-      mode: "dock",
-    });
+    expect(services.cogx.instance.workspaceId).toBe("w-00");
+    expect(services.cogx.instance.pluginId).toBe("local.alpha");
+    expect(services.cogx.instance.source).toBe("local");
+    expect(services.cogx.instance.pluginName).toBe("alpha");
+    expect(services.cogx.instance.mode).toBe("dock");
     expect(services.cogx.meta.defaultMode).toBe("dock");
     expect(services.cogx.meta.config).toEqual({ key: "value" });
   });
@@ -156,8 +157,6 @@ describe("createCogxWindow", () => {
     const services = createCogxWindow(fake.transport, createBootstrap(), {
       isTop: true,
       getVisible: () => true,
-      getFocused: () => true,
-      getReadyState: () => "complete",
     });
     const pluginEvents: Array<{ event: string; data: JsonValue | ArrayBuffer }> = [];
     await services.cogx.on({
@@ -198,23 +197,42 @@ describe("createCogxWindow", () => {
     expect(rejected).not.toBeNull();
     expect(pluginEvents).toEqual([{ event: "sample", data: { n: 1 } }]);
 
-    // 语言变化推送同时更新 cogx.language 并投递给插件订阅
+    // 实例变化推送先更新 cogx.instance，再投递给插件订阅
     await services.cogx.on({
-      event: "language-changed",
+      event: "instance-change",
       handler: (context) => {
         pluginEvents.push({ event: context.event, data: context.data });
       },
     });
-    fake.emitPush(pushFrame("language-changed", { language: "en" }));
-    expect(services.cogx.language).toBe("en");
+    fake.emitPush(pushFrame("instance-change", { changes: ["language"], language: "en" }));
+    expect(services.cogx.instance.language).toBe("en");
     expect(pluginEvents).toHaveLength(2);
     expect(pluginEvents[1]).toEqual({
-      event: "language-changed",
-      data: { language: "en" },
+      event: "instance-change",
+      data: { changes: ["language"], language: "en" },
     });
     // 非法语言值被忽略，保持上次有效语言
-    fake.emitPush(pushFrame("language-changed", { language: "system" }));
-    expect(services.cogx.language).toBe("en");
+    fake.emitPush(pushFrame("instance-change", { changes: ["language"], language: "system" }));
+    expect(services.cogx.instance.language).toBe("en");
+    pluginEvents.splice(1);
+    // 授权变化推送更新 instance.auth，并通知订阅者重新读取
+    fake.emitPush(
+      pushFrame("instance-change", {
+        changes: ["auth"],
+        auth: {
+          network: ["api.example.com"],
+          workspace: { read: ["notes"], write: [] },
+          quota_mb: 2048,
+        },
+      }),
+    );
+    expect(services.cogx.instance.auth).toEqual({
+      network: ["api.example.com"],
+      workspace: { read: ["notes"], write: [] },
+      quotaMb: 2048,
+    });
+    expect(services.cogx.instance.auth.network).toContain("api.example.com");
+    expect(pluginEvents).toHaveLength(2);
     pluginEvents.splice(1);
 
     // 内部配置快照刷新 cogx.config 且不进入插件订阅；随后的公开 config 事件照常分发
@@ -227,8 +245,8 @@ describe("createCogxWindow", () => {
     fake.emitPush(pushFrame("_cogx_config", { config: { key: "next" } }));
     expect(services.cogx.config).toEqual({ key: "next" });
     expect(pluginEvents).toHaveLength(1);
-    fake.emitPush(pushFrame("config", {}));
-    expect(pluginEvents[1]).toEqual({ event: "config", data: {} });
+    fake.emitPush(pushFrame("config", { changes: ["key"] }));
+    expect(pluginEvents[1]).toEqual({ event: "config", data: { changes: ["key"] } });
     pluginEvents.splice(1);
 
     // 插件启停 API 走 plugin.run / plugin.exit，并校验 target 类型

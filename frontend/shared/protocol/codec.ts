@@ -35,8 +35,7 @@ export function decodeIncomingFrame(raw: string): IncomingFrame | null {
   }
   if (typeof parsed["event"] === "string" && !("id" in parsed)) {
     const sender = parsed["sender"];
-    const senderOk = sender === null || typeof sender === "string";
-    if (!senderOk || !("data" in parsed)) {
+    if (typeof sender !== "string" || !("data" in parsed)) {
       return null;
     }
     return parsed as unknown as PushFrame;

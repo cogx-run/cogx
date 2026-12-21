@@ -116,7 +116,8 @@ export type HostPushEvent =
   | "settings-open"
   | "permissions-changed"
   | "import-progress"
-  | "language-changed";
+  | "language-changed"
+  | "plugin-rate-limit";
 
 /// 宿主推送处理函数：事件名收窄为已知事件，负载仍按各事件约定读取 JSON 字段。
 export type HostPushHandler = (event: HostPushEvent, data: JsonValue) => void;
@@ -243,6 +244,8 @@ export interface HostApi {
   notifyDismiss(notificationId: string): Promise<void>;
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
   resolvePluginFault(faultId: string, action: PluginFaultAction): Promise<boolean>;
+  permissionOpenCenter(workspaceId: string, pluginId: string): Promise<void>;
+  dismissAuth(): Promise<void>;
   openDevtools(windowLabel: string): Promise<void>;
   pickDirectory(title?: string): Promise<string | null>;
   onPush(handler: HostPushHandler): void;

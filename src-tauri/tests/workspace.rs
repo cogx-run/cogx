@@ -50,7 +50,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     write_workspace_file(&env.workspace, "notes/a.txt", b"hello")?;
     write_workspace_file(&env.workspace, "private/secret.txt", b"secret")?;
 
-    // 1. 默认未授权：根列表为空，读取指定目录返回 PERMISSION_DENIED 且带 action_url
+    // 1. 默认未授权：根列表为空，读取指定目录返回 PERMISSION_DENIED 且不带跳转地址
     let default_root_list = request(
         &mut plugin,
         1,
@@ -72,10 +72,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     .await?;
     assert_eq!(denied_read["ok"], false);
     assert_eq!(denied_read["error"]["code"], "PERMISSION_DENIED");
-    assert_eq!(
-        denied_read["error"]["action_url"],
-        "cogx://settings/open?panel=permissions"
-    );
+    assert!(denied_read["error"].get("action_url").is_none());
     let denied_list = request(
         &mut plugin,
         3,

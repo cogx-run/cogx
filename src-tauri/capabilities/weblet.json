@@ -1,11 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "weblet",
-  "description": "Weblet 窗口：只开放 cogx 那组 IPC 命令，按远程域声明",
+  "description": "Weblet 窗口：只开放 cogx 那组 IPC 命令（含原生脚本求值），按远程域声明",
   "windows": ["weblet-*"],
   "local": false,
   "remote": {
     "urls": ["http://*", "https://*"]
   },
-  "permissions": ["allow-cogx-ipc", "allow-cogx-ipc-open"]
+  "permissions": ["allow-cogx-ipc", "allow-cogx-ipc-open", "allow-cogx-eval-script"]
 }

@@ -50,10 +50,10 @@ impl GlobalSettingsStore {
 
     /// 读取当前设置快照。
     pub fn get(&self) -> GlobalSettings {
-        let guard = match self.settings.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let guard = self
+            .settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.clone()
     }
 
@@ -64,10 +64,10 @@ impl GlobalSettingsStore {
         batch_startup_enabled: Option<bool>,
         exit_mode: Option<ExitMode>,
     ) -> anyhow::Result<GlobalSettings> {
-        let mut guard = match self.settings.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut guard = self
+            .settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut next = guard.clone();
         if let Some(mode) = startup_mode {
             next.startup_mode = mode;
@@ -88,10 +88,10 @@ impl GlobalSettingsStore {
 
     /// 写入界面语言：落盘成功后替换内存镜像并返回最新设置。
     pub fn set_language(&self, language: UiLanguage) -> anyhow::Result<GlobalSettings> {
-        let mut guard = match self.settings.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut guard = self
+            .settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut next = guard.clone();
         next.language = Some(language);
         if next == *guard {
@@ -108,10 +108,10 @@ impl GlobalSettingsStore {
             Some(raw) => Some(normalize_proxy_url(&raw)?),
             None => None,
         };
-        let mut guard = match self.settings.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut guard = self
+            .settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut next = guard.clone();
         next.network_proxy = normalized;
         if next == *guard {

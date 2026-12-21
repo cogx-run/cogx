@@ -8,6 +8,8 @@ use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 use cogx_core::contract::PluginTransportKind;
+use cogx_core::contract::PresetId;
+use cogx_core::contract::WorkspaceId;
 use cogx_core::file::is_file_within_root;
 use cogx_core::identity::HostCapability;
 use cogx_core::identity::TokenIdentity;
@@ -22,31 +24,42 @@ use crate::state::ServerState;
 /// `cogx.fetch` 本地读取的内部标记头：存在时跳过 HTML 注入，返回原始文件内容。
 pub const RAW_FETCH_HEADER: &str = "x-cogx-raw";
 
-/// 宿主域与插件域之外的所有请求都落到这里，按 Host 归属分派。
+/// 宿主域与插件域的所有请求都落到这里，按 Host 归属分派。
 pub async fn fallback(State(state): State<Arc<ServerState>>, request: Request<Body>) -> Response {
     let route = match request.extensions().get::<HostRoute>() {
         Some(value) => value.clone(),
         None => return assets::status_response(StatusCode::BAD_REQUEST),
     };
     match route {
-        HostRoute::Control
-        | HostRoute::Dialog
-        | HostRoute::WorkspaceHost { .. }
-        | HostRoute::DockHost { .. }
-        | HostRoute::PresetHost { .. } => handle_host_page(&state, &route, request).await,
+        HostRoute::Host => handle_host_page(&state, request).await,
         HostRoute::Plugin { domain, .. } => handle_plugin(&state, domain, request).await,
     }
 }
 
-// 宿主域静态资源：按域限制可访问 HTML 页面，顶层页面按窗口标签注入对应宿主窗口令牌。
-async fn handle_host_page(
-    state: &Arc<ServerState>,
-    route: &HostRoute,
-    request: Request<Body>,
-) -> Response {
+/// 宿主页面类型：全部 5 个入口都从同一个宿主域按路径提供。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HostPage {
+    Control,
+    Workspace,
+    Dock,
+    Presets,
+    Dialog,
+}
+
+/// 解析后的宿主页面目标：令牌标签与工作区/预设定位参数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HostPageTarget {
+    page: HostPage,
+    window_label: String,
+    workspace_id: Option<WorkspaceId>,
+    preset_id: Option<PresetId>,
+}
+
+// 宿主域静态资源：所有页面共用宿主根，HTML 只放行 5 个入口，并按窗口令牌校验页面归属。
+async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> Response {
     let policy = cogx_core::csp::host_csp(state.port);
     let path = request.uri().path().to_string();
-    // 宿主域只开放 /__cogxapi/ws（独立路由）；其余保留路径一律 404。
+    // 宿主域只开放 /__cogxapi/ws 与上传路由（独立路由）；其余保留路径一律 404。
     if path == "/__cogxapi" || path.starts_with("/__cogxapi/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
@@ -54,7 +67,7 @@ async fn handle_host_page(
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
-    if !host_page_allowed(route, &relative) {
+    if !host_page_allowed(&relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
     if !is_file_within_root(&state.host_root, &relative) {
@@ -75,16 +88,16 @@ async fn handle_host_page(
         .await;
     }
     let query = request.uri().query().map(|value| value.to_string());
-    let window_label = match resolve_host_window_label(route, &relative, query.as_deref()) {
+    let target = match resolve_host_page_target(&relative, query.as_deref()) {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),
     };
-    let (token, identity) = match state.host_window_identity(&window_label) {
+    let (token, identity) = match state.host_window_identity(&target.window_label) {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),
     };
-    // 令牌身份必须与访问域匹配，不能拿其他域的窗口令牌注入。
-    if !host_window_matches_route(route, &identity) {
+    // 令牌身份必须与请求页面及定位参数匹配，不能拿其他窗口或别的工作区令牌注入。
+    if !host_window_matches_page(&target, &identity) {
         return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy);
     }
     let bootstrap = match cogx_core::contract::host_bootstrap_json(
@@ -122,87 +135,127 @@ async fn handle_host_page(
     .await
 }
 
-// 宿主页面按域隔离：控制中心、dialog 浮窗、工作区域各自只服务自己的 HTML 页面，静态资源共用。
-fn host_page_allowed(route: &HostRoute, relative: &str) -> bool {
+// 宿主域 HTML 白名单：5 个页面入口，其余非 HTML 资源共用；旧子域与未知页面一律 404。
+fn host_page_allowed(relative: &str) -> bool {
     if !relative.to_ascii_lowercase().ends_with(".html") {
         return true;
     }
-    match route {
-        HostRoute::Control => relative == "control.html",
-        HostRoute::Dialog => relative == "dialog.html",
-        HostRoute::WorkspaceHost { .. } => relative == "workspace.html",
-        HostRoute::DockHost { .. } => relative == "dock.html",
-        HostRoute::PresetHost { .. } => relative == "presets.html",
-        HostRoute::Plugin { .. } => false,
+    matches!(
+        host_page_from_path(relative),
+        Some(
+            HostPage::Control
+                | HostPage::Workspace
+                | HostPage::Dock
+                | HostPage::Presets
+                | HostPage::Dialog
+        )
+    )
+}
+
+// 按路径识别 5 个宿主页面入口。
+pub(crate) fn host_page_from_path(relative: &str) -> Option<HostPage> {
+    match relative {
+        "control.html" => Some(HostPage::Control),
+        "workspace.html" => Some(HostPage::Workspace),
+        "dock.html" => Some(HostPage::Dock),
+        "presets.html" => Some(HostPage::Presets),
+        "dialog.html" => Some(HostPage::Dialog),
+        _ => None,
     }
 }
 
-// 解析当前请求对应的宿主窗口标签：控制中心与工作区支持缺省标签，dialog 浮窗必须显式携带。
-fn resolve_host_window_label(
-    route: &HostRoute,
-    relative: &str,
-    query: Option<&str>,
-) -> Option<String> {
-    let explicit = query_param(query, "window_label").filter(|value| !value.is_empty());
-    match route {
-        HostRoute::Control => Some(explicit.unwrap_or_else(|| "control".to_string())),
-        HostRoute::Dialog => explicit,
-        HostRoute::WorkspaceHost { workspace_id, .. } => {
-            if let Some(label) = explicit {
-                return Some(label);
-            }
-            if relative == "workspace.html" {
-                return Some(cogx_core::address::workspace_label(workspace_id));
-            }
-            None
+// 解析宿主页面目标：控制中心固定窗口标签；工作区/程序坞/预设由查询参数推导；dialog 必须显式携带。
+fn resolve_host_page_target(relative: &str, query: Option<&str>) -> Option<HostPageTarget> {
+    let page = host_page_from_path(relative)?;
+    match page {
+        HostPage::Control => Some(HostPageTarget {
+            page,
+            window_label: "control".to_string(),
+            workspace_id: None,
+            preset_id: None,
+        }),
+        HostPage::Workspace => {
+            let workspace_text = query_param(query, "workspace")?;
+            let workspace_id = WorkspaceId::parse(&workspace_text).ok()?;
+            let window_label = cogx_core::address::workspace_label(&workspace_id);
+            Some(HostPageTarget {
+                page,
+                window_label,
+                workspace_id: Some(workspace_id),
+                preset_id: None,
+            })
         }
-        HostRoute::DockHost { workspace_id, .. } => {
-            Some(explicit.unwrap_or_else(|| cogx_core::address::dock_window_label(workspace_id)))
+        HostPage::Dock => {
+            let workspace_text = query_param(query, "workspace")?;
+            let workspace_id = WorkspaceId::parse(&workspace_text).ok()?;
+            let window_label = cogx_core::address::dock_window_label(&workspace_id);
+            Some(HostPageTarget {
+                page,
+                window_label,
+                workspace_id: Some(workspace_id),
+                preset_id: None,
+            })
         }
-        HostRoute::PresetHost {
-            preset_id,
-            workspace_id,
-            ..
-        } => {
-            Some(explicit.unwrap_or_else(|| {
-                cogx_core::address::preset_window_label(workspace_id, preset_id)
-            }))
+        HostPage::Presets => {
+            let workspace_text = query_param(query, "workspace")?;
+            let preset_text = query_param(query, "preset")?;
+            let workspace_id = WorkspaceId::parse(&workspace_text).ok()?;
+            let preset_id = PresetId::parse(&preset_text).ok()?;
+            let window_label = cogx_core::address::preset_window_label(&workspace_id, &preset_id);
+            Some(HostPageTarget {
+                page,
+                window_label,
+                workspace_id: Some(workspace_id),
+                preset_id: Some(preset_id),
+            })
         }
-        HostRoute::Plugin { .. } => None,
+        HostPage::Dialog => {
+            let window_label =
+                query_param(query, "window_label").filter(|value| !value.is_empty())?;
+            Some(HostPageTarget {
+                page,
+                window_label,
+                workspace_id: None,
+                preset_id: None,
+            })
+        }
     }
 }
 
-// 校验窗口令牌身份与访问域匹配：跨域标签不能借用其他窗口令牌。
-fn host_window_matches_route(route: &HostRoute, identity: &TokenIdentity) -> bool {
-    match route {
-        HostRoute::Control => identity.window_kind == Some(WindowKind::Control),
-        HostRoute::Dialog => {
+// 校验窗口令牌身份与宿主页面归属：页面类型、工作区、预设与标签必须匹配。
+fn host_window_matches_page(target: &HostPageTarget, identity: &TokenIdentity) -> bool {
+    match target.page {
+        HostPage::Control => identity.window_kind == Some(WindowKind::Control),
+        HostPage::Workspace => {
+            identity.window_kind == Some(WindowKind::Workspace)
+                && identity.workspace_id == target.workspace_id
+        }
+        HostPage::Dock => {
+            identity.window_kind == Some(WindowKind::Dock)
+                && identity.workspace_id == target.workspace_id
+                && identity.capability == Some(HostCapability::Dock)
+        }
+        HostPage::Presets => {
+            identity.window_kind == Some(WindowKind::Presets)
+                && identity.workspace_id == target.workspace_id
+                && match target.preset_id.clone() {
+                    Some(preset_id) => {
+                        identity.capability == Some(HostCapability::Preset(preset_id))
+                    }
+                    None => false,
+                }
+        }
+        HostPage::Dialog => {
             matches!(
                 identity.window_kind,
                 Some(
-                    WindowKind::DialogNotify | WindowKind::DialogConfirm | WindowKind::DialogFault
+                    WindowKind::DialogNotify
+                        | WindowKind::DialogConfirm
+                        | WindowKind::DialogFault
+                        | WindowKind::DialogAuth
                 )
-            ) && identity.workspace_id.is_none()
+            ) && identity.window_label.as_deref() == Some(target.window_label.as_str())
         }
-        HostRoute::WorkspaceHost { workspace_id, .. } => {
-            identity.window_kind == Some(WindowKind::Workspace)
-                && identity.workspace_id.as_ref() == Some(workspace_id)
-        }
-        HostRoute::DockHost { workspace_id, .. } => {
-            identity.window_kind == Some(WindowKind::Dock)
-                && identity.workspace_id.as_ref() == Some(workspace_id)
-                && identity.capability == Some(HostCapability::Dock)
-        }
-        HostRoute::PresetHost {
-            preset_id,
-            workspace_id,
-            ..
-        } => {
-            identity.window_kind == Some(WindowKind::Presets)
-                && identity.workspace_id.as_ref() == Some(workspace_id)
-                && identity.capability == Some(HostCapability::Preset(preset_id.clone()))
-        }
-        HostRoute::Plugin { .. } => false,
     }
 }
 
@@ -245,10 +298,10 @@ async fn handle_plugin(
 
     // Host 唯一确定实例：按域一次取出令牌与身份快照，再取对应插件目录与元数据。
     let found = {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.find_by_domain(&domain)
     };
     let Some((token, instance)) = found else {
@@ -260,12 +313,12 @@ async fn handle_plugin(
     let Some(plugin_id) = instance.plugin_id() else {
         return assets::status_response(StatusCode::NOT_FOUND);
     };
-    let policy = cogx_core::csp::plugin_csp(state.port, workspace_id.as_str());
+    let policy = cogx_core::csp::plugin_csp(state.port);
     let asset = {
-        let assets = match state.plugin_assets.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let assets = state
+            .plugin_assets
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assets.get(&domain).cloned()
     };
     let asset = match asset {
@@ -370,10 +423,10 @@ fn plugin_auto_reload(
     plugin_id: &cogx_core::contract::PluginId,
 ) -> bool {
     let runtime = {
-        let workspaces = match state.workspaces.read() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let workspaces = state
+            .workspaces
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         workspaces.get(workspace_id).cloned()
     };
     match runtime {
@@ -436,101 +489,151 @@ fn replace_path(request: &mut Request<Body>, path: &str) {
 
 #[cfg(test)]
 mod tests {
+    use super::HostPage;
     use super::host_page_allowed;
-    use super::host_window_matches_route;
+    use super::host_window_matches_page;
     use super::query_param;
     use super::replace_path;
-    use super::resolve_host_window_label;
+    use super::resolve_host_page_target;
     use super::with_policy;
-    use crate::server::auth::HostRoute;
     use axum::body::Body;
     use axum::http::Request;
     use axum::response::Response;
+    use cogx_core::contract::PresetId;
     use cogx_core::contract::WorkspaceId;
+    use cogx_core::identity::HostCapability;
     use cogx_core::identity::TokenIdentity;
     use cogx_core::identity::WindowKind;
 
-    // 覆盖：宿主页面按域隔离，静态资源各域共用，dialog 域只服务 dialog.html。
+    // 覆盖：宿主 HTML 只放行 5 个入口，非 HTML 资源全部放行，未知页面拒绝。
     #[test]
-    fn host_page_allowed_isolates_pages_per_domain() -> anyhow::Result<()> {
-        assert!(host_page_allowed(&HostRoute::Control, "control.html"));
-        assert!(!host_page_allowed(&HostRoute::Control, "workspace.html"));
-        assert!(host_page_allowed(&HostRoute::Dialog, "dialog.html"));
-        assert!(!host_page_allowed(&HostRoute::Dialog, "control.html"));
-        let workspace_route = HostRoute::WorkspaceHost {
-            workspace_id: WorkspaceId::parse("w-00")?,
-            domain: "w-00.localhost".to_string(),
-        };
-        assert!(host_page_allowed(&workspace_route, "workspace.html"));
-        assert!(!host_page_allowed(&workspace_route, "presets.html"));
-        assert!(!host_page_allowed(&workspace_route, "control.html"));
-        assert!(host_page_allowed(&HostRoute::Control, "assets/app.js"));
-        let dock_route = HostRoute::DockHost {
-            workspace_id: WorkspaceId::parse("w-00")?,
-            domain: "dock.w-00.localhost".to_string(),
-        };
-        assert!(host_page_allowed(&dock_route, "dock.html"));
-        assert!(!host_page_allowed(&dock_route, "workspace.html"));
-        let preset_route = HostRoute::PresetHost {
-            preset_id: cogx_core::contract::PresetId::parse("p-00")?,
-            workspace_id: WorkspaceId::parse("w-00")?,
-            domain: "p-00.w-00.localhost".to_string(),
-        };
-        assert!(host_page_allowed(&preset_route, "presets.html"));
-        assert!(!host_page_allowed(&preset_route, "dock.html"));
+    fn host_page_whitelist_allows_five_entries_and_assets() {
+        for page in [
+            "control.html",
+            "workspace.html",
+            "dock.html",
+            "presets.html",
+            "dialog.html",
+            "assets/app.js",
+            "nested/style.css",
+        ] {
+            assert!(host_page_allowed(page), "should allow {page}");
+        }
+        assert!(!host_page_allowed("index.html"));
+        assert!(!host_page_allowed("other.html"));
+    }
+
+    // 覆盖：页面目标按查询参数推导令牌标签与工作区/预设定位。
+    #[test]
+    fn resolves_host_page_targets() -> anyhow::Result<()> {
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let preset_id = PresetId::parse("p-00")?;
+        assert_eq!(
+            resolve_host_page_target("control.html", None).map(|target| target.window_label),
+            Some("control".to_string())
+        );
+        let workspace = resolve_host_page_target("workspace.html", Some("workspace=w-00"))
+            .ok_or_else(|| anyhow::anyhow!("missing workspace target"))?;
+        assert_eq!(workspace.page, HostPage::Workspace);
+        assert_eq!(workspace.window_label, "workspace-w-00");
+        assert_eq!(workspace.workspace_id, Some(workspace_id.clone()));
+        let dock = resolve_host_page_target("dock.html", Some("workspace=w-00"))
+            .ok_or_else(|| anyhow::anyhow!("missing dock target"))?;
+        assert_eq!(dock.window_label, "dock-w-00");
+        let presets = resolve_host_page_target("presets.html", Some("workspace=w-00&preset=p-00"))
+            .ok_or_else(|| anyhow::anyhow!("missing presets target"))?;
+        assert_eq!(presets.window_label, "preset-w-00-p-00");
+        assert_eq!(presets.preset_id, Some(preset_id));
+        assert_eq!(
+            resolve_host_page_target("workspace.html", Some("window_label=workspace-w-00")),
+            None
+        );
+        assert_eq!(resolve_host_page_target("dialog.html", None), None);
+        assert_eq!(
+            resolve_host_page_target("dialog.html", Some("window_label=notify-n-1"))
+                .map(|target| target.window_label),
+            Some("notify-n-1".to_string())
+        );
         Ok(())
     }
 
-    // 覆盖：窗口标签解析支持控制中心与工作区缺省值，dialog 必须显式携带，查询参数会解码。
+    // 覆盖：窗口令牌身份必须与页面类型、工作区、预设和标签匹配。
     #[test]
-    fn resolves_window_label_by_domain_and_query() -> anyhow::Result<()> {
+    fn checks_window_tokens_against_host_pages() -> anyhow::Result<()> {
         let workspace_id = WorkspaceId::parse("w-00")?;
-        let workspace_route = HostRoute::WorkspaceHost {
-            workspace_id: workspace_id.clone(),
-            domain: "w-00.localhost".to_string(),
-        };
-        assert_eq!(
-            resolve_host_window_label(&HostRoute::Control, "control.html", None).as_deref(),
-            Some("control")
+        let preset_id = PresetId::parse("p-00")?;
+        let control = TokenIdentity::control("control".to_string());
+        let workspace = TokenIdentity::host_window(
+            "workspace-w-00".to_string(),
+            WindowKind::Workspace,
+            Some(workspace_id.clone()),
+            None,
         );
-        assert_eq!(
-            resolve_host_window_label(&workspace_route, "workspace.html", None).as_deref(),
-            Some("workspace-w-00")
+        let dock = TokenIdentity::host_capability(
+            HostCapability::Dock,
+            WindowKind::Dock,
+            Some("dock-w-00".to_string()),
+            workspace_id.clone(),
+            false,
         );
-        assert_eq!(
-            resolve_host_window_label(&workspace_route, "presets.html", None),
-            None
-        );
-        let dock_route = HostRoute::DockHost {
-            workspace_id: workspace_id.clone(),
-            domain: "dock.w-00.localhost".to_string(),
-        };
-        assert_eq!(
-            resolve_host_window_label(&dock_route, "dock.html", None).as_deref(),
-            Some("dock-w-00")
-        );
-        let preset_route = HostRoute::PresetHost {
-            preset_id: cogx_core::contract::PresetId::parse("p-00")?,
+        let preset = TokenIdentity::host_capability(
+            HostCapability::Preset(preset_id),
+            WindowKind::Presets,
+            Some("preset-w-00-p-00".to_string()),
             workspace_id,
-            domain: "p-00.w-00.localhost".to_string(),
-        };
-        assert_eq!(
-            resolve_host_window_label(&preset_route, "presets.html", None).as_deref(),
-            Some("preset-w-00-p-00")
+            false,
         );
-        assert_eq!(
-            resolve_host_window_label(&HostRoute::Dialog, "dialog.html", None),
-            None
+        let notify = TokenIdentity::host_window(
+            "notify-n-1".to_string(),
+            WindowKind::DialogNotify,
+            None,
+            Some("n-1".to_string()),
         );
-        assert_eq!(
-            resolve_host_window_label(
-                &HostRoute::Dialog,
-                "dialog.html",
-                Some("type=notify&window_label=notify-n-1")
-            )
-            .as_deref(),
-            Some("notify-n-1")
+        let auth = TokenIdentity::host_window(
+            "auth-w-00-local-pet".to_string(),
+            WindowKind::DialogAuth,
+            Some(WorkspaceId::parse("w-00")?),
+            Some("local.pet".to_string()),
         );
+        let control_target = resolve_host_page_target("control.html", None)
+            .ok_or_else(|| anyhow::anyhow!("missing control target"))?;
+        assert!(host_window_matches_page(&control_target, &control));
+        assert!(!host_window_matches_page(&control_target, &workspace));
+
+        let workspace_target = resolve_host_page_target("workspace.html", Some("workspace=w-00"))
+            .ok_or_else(|| anyhow::anyhow!("missing workspace target"))?;
+        assert!(host_window_matches_page(&workspace_target, &workspace));
+        assert!(!host_window_matches_page(&workspace_target, &control));
+
+        let dock_target = resolve_host_page_target("dock.html", Some("workspace=w-00"))
+            .ok_or_else(|| anyhow::anyhow!("missing dock target"))?;
+        assert!(host_window_matches_page(&dock_target, &dock));
+        assert!(!host_window_matches_page(&dock_target, &workspace));
+
+        let preset_target =
+            resolve_host_page_target("presets.html", Some("workspace=w-00&preset=p-00"))
+                .ok_or_else(|| anyhow::anyhow!("missing presets target"))?;
+        assert!(host_window_matches_page(&preset_target, &preset));
+        assert!(!host_window_matches_page(&preset_target, &dock));
+
+        let notify_target =
+            resolve_host_page_target("dialog.html", Some("window_label=notify-n-1"))
+                .ok_or_else(|| anyhow::anyhow!("missing notify target"))?;
+        assert!(host_window_matches_page(&notify_target, &notify));
+        assert!(!host_window_matches_page(&notify_target, &control));
+
+        let auth_target = resolve_host_page_target(
+            "dialog.html",
+            Some("type=auth&window_label=auth-w-00-local-pet"),
+        )
+        .ok_or_else(|| anyhow::anyhow!("missing auth target"))?;
+        assert!(host_window_matches_page(&auth_target, &auth));
+        Ok(())
+    }
+
+    // 覆盖：查询参数百分号解码与边界输入。
+    #[test]
+    fn parses_query_parameters() {
         assert_eq!(
             query_param(Some("a=1&label=workspace%2Dw%2D00"), "label").as_deref(),
             Some("workspace-w-00")
@@ -540,52 +643,6 @@ mod tests {
             query_param(Some("flag&label="), "label").as_deref(),
             Some("")
         );
-        Ok(())
-    }
-
-    // 覆盖：窗口令牌身份必须与访问域匹配，跨域标签不能借用其他窗口令牌。
-    #[test]
-    fn rejects_cross_domain_window_tokens() -> anyhow::Result<()> {
-        let workspace_id = WorkspaceId::parse("w-00")?;
-        let workspace_route = HostRoute::WorkspaceHost {
-            workspace_id: workspace_id.clone(),
-            domain: "w-00.localhost".to_string(),
-        };
-        let other_workspace_route = HostRoute::WorkspaceHost {
-            workspace_id: WorkspaceId::parse("w-01")?,
-            domain: "w-01.localhost".to_string(),
-        };
-        let control = TokenIdentity::control("control".to_string());
-        let workspace = TokenIdentity::host_window(
-            "workspace-w-00".to_string(),
-            WindowKind::Workspace,
-            Some(workspace_id),
-            None,
-        );
-        let notify = TokenIdentity::host_window(
-            "notify-n-1".to_string(),
-            WindowKind::DialogNotify,
-            None,
-            Some("n-1".to_string()),
-        );
-        let fault = TokenIdentity::host_window(
-            "fault-n-5".to_string(),
-            WindowKind::DialogFault,
-            None,
-            Some("n-5".to_string()),
-        );
-        assert!(host_window_matches_route(&HostRoute::Control, &control));
-        assert!(!host_window_matches_route(&HostRoute::Dialog, &control));
-        assert!(host_window_matches_route(&workspace_route, &workspace));
-        assert!(!host_window_matches_route(
-            &other_workspace_route,
-            &workspace
-        ));
-        assert!(!host_window_matches_route(&HostRoute::Control, &workspace));
-        assert!(host_window_matches_route(&HostRoute::Dialog, &notify));
-        assert!(host_window_matches_route(&HostRoute::Dialog, &fault));
-        assert!(!host_window_matches_route(&workspace_route, &notify));
-        Ok(())
     }
 
     // 覆盖：根路径重写为 index.html 并丢弃原查询串。

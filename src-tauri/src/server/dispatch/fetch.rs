@@ -73,7 +73,23 @@ pub(super) async fn handle_fetch(
         return Err(permission_denied("network host is not authorized"));
     }
     let timeout_ms = parsed.timeout_ms;
-    let _permit = state.acquire_fetch_permit(workspace_id, plugin_id).await?;
+    let _permit = match state.acquire_fetch_permit(workspace_id, plugin_id).await {
+        Ok(permit) => permit,
+        Err(error) => {
+            if let Some(cogx) = error.downcast_ref::<CogxError>()
+                && cogx.code == ErrorCode::RateLimited
+            {
+                state.log_rate_limited(
+                    workspace_id,
+                    plugin_id,
+                    "fetch",
+                    "concurrency limit=8 queue=32 global=64",
+                    true,
+                );
+            }
+            return Err(error);
+        }
+    };
     let proxy = state.settings.get().network_proxy;
     let fetch_future = run_fetch(parsed, url, allowed_hosts, proxy);
     let result = if timeout_ms > 0 {

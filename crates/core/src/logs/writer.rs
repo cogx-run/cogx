@@ -93,10 +93,9 @@ static NEXT_LOGGER_ID: AtomicU64 = AtomicU64::new(1);
 fn register_logger(root: &Path, sender: SyncSender<LogCommand>) -> u64 {
     let id = NEXT_LOGGER_ID.fetch_add(1, Ordering::SeqCst);
     let registry = LOG_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut guard = match registry.lock() {
-        Ok(value) => value,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut guard = registry
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     guard
         .entry(root.to_path_buf())
         .or_default()
@@ -109,10 +108,9 @@ fn unregister_logger(root: &Path, id: u64) {
     let Some(registry) = LOG_REGISTRY.get() else {
         return;
     };
-    let mut guard = match registry.lock() {
-        Ok(value) => value,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut guard = registry
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut remove_root = false;
     if let Some(entries) = guard.get_mut(root) {
         entries.retain(|entry| entry.id != id);
@@ -131,10 +129,9 @@ pub fn flush_root(root: &Path) {
         let Some(registry) = LOG_REGISTRY.get() else {
             return;
         };
-        let guard = match registry.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let guard = registry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         match guard.get(root) {
             Some(entries) => entries.iter().map(|entry| entry.sender.clone()).collect(),
             None => return,

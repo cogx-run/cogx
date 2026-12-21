@@ -6,6 +6,7 @@ use std::time::Duration;
 use cogx_core::contract::EventName;
 use cogx_core::contract::PluginFaultKind;
 
+use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PushFrame;
 use cogx_core::time::now_unix_ms;
 use serde_json::json;
@@ -31,7 +32,7 @@ pub(super) fn spawn_timer_dispatcher(
         while let Some(fire) = receiver.recv().await {
             let frame = PushFrame {
                 event: event.clone(),
-                sender: None,
+                sender: HOST_SENDER.to_string(),
                 data: json!({
                     "id": fire.id,
                     "now": fire.now_ms,
@@ -59,18 +60,18 @@ pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64)
             ticker.tick().await;
             let now = now_unix_ms();
             let faults = {
-                let mut tracker = match state.page_states.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut tracker = state
+                    .page_states
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tracker.poll_timeouts(now, timeout_ms as i64)
             };
             for connection in faults {
                 let target = {
-                    let tokens = match state.tokens.lock() {
-                        Ok(guard) => guard,
-                        Err(poisoned) => poisoned.into_inner(),
-                    };
+                    let tokens = state
+                        .tokens
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                     tokens.lookup_by_connection(connection).and_then(|entry| {
                         let workspace_id = entry.workspace_id.clone()?;
                         let plugin_id = entry.plugin_id()?;

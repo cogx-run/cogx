@@ -49,10 +49,10 @@ impl ServerState {
         }
         let mut next: Option<BatchItem> = None;
         {
-            let mut queues = match self.batch_queues.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queues = self
+                .batch_queues
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let queue = queues.entry(workspace_id.clone()).or_default();
             for item in items {
                 let duplicate =
@@ -80,10 +80,10 @@ impl ServerState {
         plugin_id: &PluginId,
     ) {
         let next = {
-            let mut queues = match self.batch_queues.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queues = self
+                .batch_queues
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let Some(queue) = queues.get_mut(workspace_id) else {
                 return;
             };
@@ -119,10 +119,10 @@ impl ServerState {
     fn arm_batch_timeout(self: &Arc<Self>, workspace_id: &WorkspaceId, item: BatchItem) {
         let timeout_secs = self.ready_timeout_secs.max(1);
         let generation = {
-            let queues = match self.batch_queues.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let queues = self
+                .batch_queues
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             queues
                 .get(workspace_id)
                 .map(|queue| queue.generation)
@@ -133,10 +133,10 @@ impl ServerState {
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
             let matched = {
-                let mut queues = match state.batch_queues.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut queues = state
+                    .batch_queues
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 let matched = match queues.get(&workspace) {
                     Some(queue) => {
                         queue.generation == generation && queue.current.as_ref() == Some(&item)
@@ -157,10 +157,10 @@ impl ServerState {
     // 超时清空当前项后启动队列里的下一项。
     fn advance_batch_after_reset(self: &Arc<Self>, workspace_id: &WorkspaceId) {
         let next = {
-            let mut queues = match self.batch_queues.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queues = self
+                .batch_queues
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let Some(queue) = queues.get_mut(workspace_id) else {
                 return;
             };
@@ -177,10 +177,10 @@ impl ServerState {
     // 当前项未进入等待（已运行/失败）时立即推进下一项。
     fn advance_batch(self: &Arc<Self>, workspace_id: &WorkspaceId, finished: &BatchItem) {
         let next = {
-            let mut queues = match self.batch_queues.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut queues = self
+                .batch_queues
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let Some(queue) = queues.get_mut(workspace_id) else {
                 return;
             };

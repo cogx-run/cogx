@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::state::ServerState;
 
+mod auth;
 mod cache;
 mod data;
 mod dock;
@@ -147,6 +148,8 @@ pub(crate) async fn dispatch_host(
         "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params).await,
         "dock.get" => dock::handle_dock_get(state, params),
         "dock.save" => dock::handle_dock_save(state, params),
+        "auth.dismiss" => auth::handle_auth_dismiss(state, identity, params),
+        "permission.open_center" => auth::handle_permission_open_center(state, identity, params),
         "permission.get" => permission::handle_permission_get(state, params),
         "permission.list_dirs" => permission::handle_permission_list_dirs(state, params),
         "permission.set_network" => permission::handle_permission_set_network(state, params),

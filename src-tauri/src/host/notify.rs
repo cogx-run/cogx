@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use cogx_core::contract::EventName;
+use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PushFrame;
 use cogx_core::plugin_domain;
 use serde::Deserialize;
@@ -44,17 +45,17 @@ pub(super) fn handle_notify_click(
     let plugin_name = record.plugin_id.plugin_name()?;
     let domain = plugin_domain(&plugin_name, &source, &record.workspace_id);
     let instance = {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(&domain)
     };
     if let Some(instance) = instance {
         let event = EventName::parse("notify-click")?;
         let frame = PushFrame {
             event,
-            sender: None,
+            sender: HOST_SENDER.to_string(),
             data: record.data,
             binary: false,
         };

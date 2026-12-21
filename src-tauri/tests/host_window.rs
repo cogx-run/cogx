@@ -40,7 +40,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         Some(workspace_id),
         None,
     )?;
-    let workspace_host = format!("w-00.localhost:{port}");
+    let workspace_host = format!("cogx.localhost:{port}");
     let mut workspace_ws = connect_ws(port, &workspace_host).await?;
     let mut observer = connect_ws(port, &workspace_host).await?;
 
@@ -181,15 +181,15 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：dialog 浮窗令牌只能应答自身 subject，不能调用工作区 API；上传端点拒绝 dialog 令牌。
+// 覆盖：dialog 浮窗令牌只能应答自身 subject，不能调用工作区 API；上传端点统一按宿主令牌放行。
 #[tokio::test]
-async fn dialog_tokens_are_scoped_and_cannot_upload() -> anyhow::Result<()> {
+async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Result<()> {
     let env = TempEnv::create("dialog-scope")?;
     env.set_open_on_startup(false)?;
     let (server, _windows) = env.start_with_windows(5).await?;
     let port = server.port;
     let control_host = format!("cogx.localhost:{port}");
-    let dialog_host = format!("dialog.cogx.localhost:{port}");
+    let dialog_host = format!("cogx.localhost:{port}");
     let notify_token = server.state.ensure_host_window_token(
         "notify-n-9",
         WindowKind::DialogNotify,
@@ -307,17 +307,8 @@ async fn dialog_tokens_are_scoped_and_cannot_upload() -> anyhow::Result<()> {
     .await?;
     assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");
 
-    // 上传端点：dialog 域直接 404，控制中心域带 dialog 令牌 401，工作区令牌允许
+    // 上传端点：统一要求宿主域与有效宿主窗口令牌，dialog 与工作区令牌都放行
     let dialog_auth = format!("Bearer {}", notify_token.as_str());
-    let response = http_request(
-        port,
-        "POST",
-        Some(&dialog_host),
-        "/__cogxapi/import/begin?name=dir",
-        &[("Authorization", dialog_auth.as_str())],
-    )
-    .await?;
-    assert_eq!(response.status, 404);
     let response = http_request(
         port,
         "POST",
@@ -326,7 +317,7 @@ async fn dialog_tokens_are_scoped_and_cannot_upload() -> anyhow::Result<()> {
         &[("Authorization", dialog_auth.as_str())],
     )
     .await?;
-    assert_eq!(response.status, 401);
+    assert_eq!(response.status, 200);
 
     let workspace_id = WorkspaceId::parse("w-00")?;
     let workspace_token = server.state.ensure_host_window_token(
@@ -335,7 +326,7 @@ async fn dialog_tokens_are_scoped_and_cannot_upload() -> anyhow::Result<()> {
         Some(workspace_id),
         None,
     )?;
-    let workspace_host = format!("w-00.localhost:{port}");
+    let workspace_host = format!("cogx.localhost:{port}");
     let workspace_auth = format!("Bearer {}", workspace_token.as_str());
     let response = http_request(
         port,

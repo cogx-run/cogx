@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::contract::PluginId;
 use crate::contract::Preset;
 use crate::contract::PresetId;
 use crate::contract::PresetInput;
@@ -15,6 +16,25 @@ use crate::file::write_json_atomic;
 
 /// 预设名称最大字符数。
 pub const MAX_PRESET_NAME_LEN: usize = 120;
+
+/// 校验普通槽不能放 Weblet 插件；`is_weblet` 由调用方根据扫描结果判定。
+pub fn validate_weblet_slot_placement<F>(input: &PresetInput, is_weblet: F) -> anyhow::Result<()>
+where
+    F: Fn(&PluginId) -> bool,
+{
+    for slot in &input.panel_slots {
+        let Some(plugin_id) = slot else {
+            continue;
+        };
+        if is_weblet(plugin_id) {
+            return Err(CogxError::invalid_argument(
+                "weblet plugin can only be placed in solo slots",
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
 
 /// 分屏预设清单内存镜像；数组顺序即预设列表顺序。
 #[derive(Debug, Clone)]

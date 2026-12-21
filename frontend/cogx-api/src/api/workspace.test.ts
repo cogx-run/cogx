@@ -132,14 +132,10 @@ describe("createWorkspaceApi", () => {
     expect(calls[1]?.params).toEqual({ path: "todo.md" });
   });
 
-  // 覆盖：宿主 PERMISSION_DENIED 透传，保留 code 与 actionUrl
-  test("权限拒绝错误保留 code 与 actionUrl", async () => {
+  // 覆盖：宿主 PERMISSION_DENIED 透传，只保留 code 与 message
+  test("权限拒绝错误保留 code 与 message", async () => {
     const { transport } = createFakeTransport(async () => {
-      throw createApiError(
-        "PERMISSION_DENIED",
-        "workspace read permission denied",
-        "cogx://settings/open?panel=permissions",
-      );
+      throw createApiError("PERMISSION_DENIED", "workspace read permission denied");
     });
     const workspace = createWorkspaceApi(transport);
     let caught: unknown = null;
@@ -151,7 +147,8 @@ describe("createWorkspaceApi", () => {
     expect(caught).not.toBeNull();
     const apiError = caught as CogxApiError;
     expect(apiError.code).toBe("PERMISSION_DENIED");
-    expect(apiError.actionUrl).toBe("cogx://settings/open?panel=permissions");
+    expect(apiError.message).toBe("workspace read permission denied");
+    expect("actionUrl" in apiError).toBe(false);
   });
 
   // 覆盖：非法路径与不可序列化内容抛 INVALID_ARGUMENT

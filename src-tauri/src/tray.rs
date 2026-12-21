@@ -281,20 +281,14 @@ fn build_model(context: &WindowContext) -> TrayModel {
         }
     }
     let mut solos: Vec<TraySolo> = Vec::new();
-    {
-        let guard = match context.solos.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        for entry in guard.values() {
-            solos.push(TraySolo {
-                domain: entry.domain.clone(),
-                title: entry.title.clone(),
-                always_on_top: entry.always_on_top,
-                click_through: entry.click_through,
-                visible: entry.visible,
-            });
-        }
+    for entry in context.server.solo_windows() {
+        solos.push(TraySolo {
+            domain: entry.domain,
+            title: entry.title,
+            always_on_top: entry.always_on_top,
+            click_through: entry.click_through,
+            visible: entry.visible,
+        });
     }
     solos.sort_by(|left, right| left.domain.cmp(&right.domain));
     TrayModel { workspaces, solos }
@@ -527,14 +521,15 @@ fn handle_action(app: &AppHandle, action: TrayAction) {
 fn set_all_visible(app: &AppHandle, visible: bool) {
     let domains: Vec<String> = {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
         let mut domains: Vec<String> = Vec::new();
-        for (domain, entry) in solos.iter_mut() {
-            entry.visible = visible;
-            domains.push(domain.clone());
+        for entry in context.server.solo_windows() {
+            if context
+                .server
+                .update_solo_window(&entry.domain, |runtime| runtime.visible = visible)
+                .is_some()
+            {
+                domains.push(entry.domain);
+            }
         }
         domains
     };
@@ -548,13 +543,9 @@ fn set_all_visible(app: &AppHandle, visible: bool) {
 fn set_solo_visible(app: &AppHandle, domain: &str, visible: bool) {
     {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some(entry) = solos.get_mut(domain) {
-            entry.visible = visible;
-        }
+        context
+            .server
+            .update_solo_window(domain, |entry| entry.visible = visible);
     }
     set_solo_window_visible(app, domain, visible);
     refresh_menu(app);
@@ -564,12 +555,8 @@ fn set_solo_visible(app: &AppHandle, domain: &str, visible: bool) {
 fn set_solo_window_visible(app: &AppHandle, domain: &str, visible: bool) {
     let label = {
         let context = app.state::<WindowContext>();
-        let solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match solos.get(domain) {
-            Some(entry) => entry.label.clone(),
+        match context.server.solo_window(domain) {
+            Some(entry) => entry.label,
             None => return,
         }
     };
@@ -587,15 +574,13 @@ fn set_solo_window_visible(app: &AppHandle, domain: &str, visible: bool) {
 fn clear_click_through(app: &AppHandle) {
     let targets: Vec<(String, WorkspaceId)> = {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
         let mut targets: Vec<(String, WorkspaceId)> = Vec::new();
-        for (domain, entry) in solos.iter_mut() {
+        for entry in context.server.solo_windows() {
             if entry.click_through {
-                entry.click_through = false;
-                targets.push((domain.clone(), entry.workspace_id.clone()));
+                context
+                    .server
+                    .update_solo_window(&entry.domain, |runtime| runtime.click_through = false);
+                targets.push((entry.domain, entry.workspace_id));
             }
         }
         targets
@@ -613,21 +598,14 @@ fn clear_click_through(app: &AppHandle) {
 fn toggle_always_on_top(app: &AppHandle, domain: &str) {
     let (next, workspace_id, label) = {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
+        let Some(entry) = context.server.solo_window(domain) else {
+            return;
         };
-        match solos.get_mut(domain) {
-            Some(entry) => {
-                entry.always_on_top = !entry.always_on_top;
-                (
-                    entry.always_on_top,
-                    entry.workspace_id.clone(),
-                    entry.label.clone(),
-                )
-            }
-            None => return,
-        }
+        let next = !entry.always_on_top;
+        context
+            .server
+            .update_solo_window(domain, |runtime| runtime.always_on_top = next);
+        (next, entry.workspace_id, entry.label)
     };
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.set_always_on_top(next);
@@ -642,17 +620,14 @@ fn toggle_always_on_top(app: &AppHandle, domain: &str) {
 fn toggle_click_through(app: &AppHandle, domain: &str) {
     let (next, workspace_id) = {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
+        let Some(entry) = context.server.solo_window(domain) else {
+            return;
         };
-        match solos.get_mut(domain) {
-            Some(entry) => {
-                entry.click_through = !entry.click_through;
-                (entry.click_through, entry.workspace_id.clone())
-            }
-            None => return,
-        }
+        let next = !entry.click_through;
+        context
+            .server
+            .update_solo_window(domain, |runtime| runtime.click_through = next);
+        (next, entry.workspace_id)
     };
     apply_click_through(app, domain, next);
     window::save_entry_state(app, domain);
@@ -665,15 +640,11 @@ fn toggle_click_through(app: &AppHandle, domain: &str) {
 fn apply_click_through(app: &AppHandle, domain: &str, enabled: bool) {
     let label = {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match solos.get_mut(domain) {
-            Some(entry) => {
-                entry.click_through = enabled;
-                entry.label.clone()
-            }
+        match context.server.update_solo_window(domain, |entry| {
+            entry.click_through = enabled;
+            entry.label.clone()
+        }) {
+            Some(label) => label,
             None => return,
         }
     };

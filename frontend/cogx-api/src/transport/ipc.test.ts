@@ -157,7 +157,7 @@ describe("createIpcTransport", () => {
     );
     const textFrame = encodeBinaryFrame(
       FRAME_KIND_PUSH,
-      JSON.stringify({ event: "text", sender: null, data: { n: 1 }, binary: false }),
+      JSON.stringify({ event: "text", sender: "CogX", data: { n: 1 }, binary: false }),
     );
     const callback = bridge.callbacks.get(callbackId);
     callback?.({ message: textFrame, index: 1 });
@@ -183,7 +183,6 @@ describe("createIpcTransport", () => {
           error: {
             code: "PERMISSION_DENIED",
             message: "denied",
-            action_url: "cogx://settings",
           },
         }),
       );

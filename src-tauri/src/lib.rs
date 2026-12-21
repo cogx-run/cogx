@@ -53,24 +53,27 @@ pub fn run() {
                 .enable_all()
                 .build()
                 .map_err(|error| {
-                    std::io::Error::other(format!("本地服务运行时创建失败：{error}"))
+                    std::io::Error::other(format!("failed to create local server runtime: {error}"))
                 })?;
             let (window_sender, window_receiver) = unbounded_channel();
             let mut server = start_local_server(&runtime, app.handle(), Some(window_sender))
-                .map_err(|error| std::io::Error::other(format!("本地服务启动失败：{error}")))?;
+                .map_err(|error| {
+                    std::io::Error::other(format!("failed to start local server: {error}"))
+                })?;
             let port = server.port;
-            println!("CogX 本地服务: http://cogx.localhost:{port}/");
+            println!("CogX local server: http://cogx.localhost:{port}/");
             // 窗口上下文同时服务窗口请求、Solo 窗口事件与托盘动作。
             app.manage(window::WindowContext::new(port, Arc::clone(&server.state)));
             app.manage(ipc::IpcRuntime::default());
             // 是否显示控制中心由启动偏好决定；要打开的工作区主窗已由服务端排入窗口请求队列。
             if server.state.should_open_startup_control() {
                 window::ensure_control_window(app.handle(), port).map_err(|error| {
-                    std::io::Error::other(format!("控制中心窗口创建失败：{error}"))
+                    std::io::Error::other(format!("failed to create control window: {error}"))
                 })?;
             }
-            tray::create_tray(app.handle())
-                .map_err(|error| std::io::Error::other(format!("系统托盘创建失败：{error}")))?;
+            tray::create_tray(app.handle()).map_err(|error| {
+                std::io::Error::other(format!("failed to create system tray: {error}"))
+            })?;
             spawn_window_dispatcher(runtime.handle(), app.handle().clone(), window_receiver);
             spawn_tray_refresher(runtime.handle(), app.handle().clone());
             // 故障通知切回主线程弹故障窗，由用户选择重启、终止或按误报忽略。

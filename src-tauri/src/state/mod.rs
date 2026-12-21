@@ -4,21 +4,25 @@
 //! `notify`（通知、确认与限流）、`fetch_limits`（出网并发闸门）和 `tests`（单元测试）子模块中维护。
 
 mod batch;
+mod dialogs;
 mod fault;
 mod fetch_limits;
 mod host_events;
 mod language;
+mod limits;
 mod memory;
 mod notify;
-mod plugin_config;
+pub(crate) mod plugin_config;
+mod solo;
 mod tokens;
 
 pub(crate) use batch::BatchItem;
 pub(crate) use batch::BatchQueue;
 pub(crate) use batch::WakePlacement;
+pub(crate) use dialogs::DialogService;
+pub(crate) use limits::LimitService;
 
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -30,7 +34,6 @@ use std::sync::atomic::Ordering;
 use cogx_core::GlobalSettingsStore;
 use cogx_core::HostScope;
 use cogx_core::MountSourceRegistry;
-use cogx_core::RateLimiter;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
@@ -45,11 +48,8 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::liveness::PageStateTracker;
 use tokio::sync::mpsc::UnboundedSender;
 
-pub(crate) use fetch_limits::FetchLimits;
 pub use tokens::RegisteredInstance;
 
-use crate::notify::NotificationRecord;
-use crate::notify::PendingConfirm;
 use crate::window::WindowRequest;
 use crate::workspace::WorkspaceRuntime;
 use cogx_core::logs::JsonlLogger;
@@ -87,8 +87,6 @@ pub struct ServerState {
     pub(crate) port: u16,
     /// 内存令牌表：以令牌为键统一管理宿主窗口与插件实例的身份、生命周期与授权快照。
     pub(crate) tokens: Mutex<TokenTable>,
-    /// 已通过 `plugin.exit` 结束的插件令牌：后续请求按 NOT_FOUND 拒绝，提示实例已结束。
-    pub(crate) ended_tokens: Mutex<HashSet<String>>,
     /// 页面连接编号到发送句柄的映射。
     pub(crate) connections: Mutex<HashMap<PageConnectionId, ConnectionHandle>>,
     /// 事件订阅表；连接断开或实例结束时按连接清理。
@@ -139,18 +137,10 @@ pub struct ServerState {
     pub(crate) startup_show_control: AtomicBool,
     /// 数据管理磁盘统计缓存；按工作区保存最近一次异步统计结果。
     pub(crate) data_cache: RwLock<HashMap<WorkspaceId, WorkspaceDataView>>,
-    /// 插件 API 限流状态（notify / confirm 等）。
-    pub(crate) rate_limiter: Mutex<RateLimiter>,
-    /// 出网 fetch 并发闸门：单实例并发 8、排队 32，全局并发 64。
-    pub(crate) fetch_limits: Mutex<FetchLimits>,
-    /// 尚未点击或自动消失的通知记录；键为通知编号。
-    pub(crate) notifications: Mutex<HashMap<String, NotificationRecord>>,
-    /// 等待用户应答的确认请求；键为请求编号。
-    pub(crate) pending_confirms: Mutex<HashMap<String, PendingConfirm>>,
-    /// 通知与确认窗口编号自增计数器。
-    pub(crate) next_notification_id: AtomicU64,
-    /// 等待用户处理的插件故障记录；键为故障编号。
-    pub(crate) pending_faults: Mutex<HashMap<String, PluginFault>>,
+    /// 限流状态集合：API 窗口计数、通知超限提示去重/暂存与出网并发闸门。
+    pub(crate) limits: LimitService,
+    /// 宿主弹窗状态：通知点击记录、挂起确认、挂起故障与弹窗编号。
+    pub(crate) dialogs: DialogService,
     /// 插件启动前的进程树内存基线（字节）；键为插件域。
     pub(crate) memory_baselines: Mutex<HashMap<String, u64>>,
     /// 插件级内存估算结果（字节）；键为插件域。
@@ -188,10 +178,10 @@ impl ServerState {
         let connection_id = self.next_connection_id();
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
         {
-            let mut connections = match self.connections.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut connections = self
+                .connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             connections.insert(connection_id, ConnectionHandle { sender: tx.clone() });
         }
         (connection_id, tx, rx)
@@ -209,10 +199,10 @@ impl ServerState {
 
     /// 当前配置是否接入了窗口层（测试或无窗口环境为 false）。
     pub(crate) fn has_window_layer(&self) -> bool {
-        let guard = match self.window_requests.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let guard = self
+            .window_requests
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.is_some()
     }
 
@@ -223,31 +213,31 @@ impl ServerState {
             timers.clear_connection(connection_id);
         }
         {
-            let mut connections = match self.connections.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut connections = self
+                .connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             connections.remove(&connection_id);
         }
         {
-            let mut bus = match self.bus.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut bus = self
+                .bus
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             bus.remove_connection(connection_id);
         }
         {
-            let mut page_states = match self.page_states.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut page_states = self
+                .page_states
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             page_states.remove(connection_id);
         }
         {
-            let mut tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.detach_connection(connection_id);
         }
     }
@@ -274,10 +264,10 @@ impl ServerState {
             Some(message),
         );
         let sender = {
-            let guard = match self.fault_sender.lock() {
-                Ok(value) => value,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let guard = self
+                .fault_sender
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.clone()
         };
         if let Some(sender) = sender {
@@ -294,10 +284,10 @@ impl ServerState {
     /// 向指定页面连接投递一条已编码的二进制帧。
     pub fn send_frame(&self, connection: PageConnectionId, bytes: Vec<u8>) -> bool {
         let sender = {
-            let connections = match self.connections.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let connections = self
+                .connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             match connections.get(&connection) {
                 Some(handle) => handle.sender.clone(),
                 None => return false,

@@ -10,13 +10,11 @@ export const INTERNAL_EVENT_PREFIX = "_cogx_";
 export const INTERNAL_RELOAD_EVENT = "_cogx_reload";
 export const INTERNAL_INJECT_EVENT = "_cogx_inject";
 
-/// 内部运行时环境：注入脚本用它上报页面可见性、焦点与文档状态。
+/// 内部运行时环境：注入脚本用它上报页面可见性。
 export interface InternalRuntimeOptions {
   transport: PluginTransport;
   isTop: boolean;
   getVisible: () => boolean;
-  getFocused: () => boolean;
-  getReadyState: () => string;
   reloadPage?: () => void;
   /// 注入帧回调：顶层与 iframe 页面都会收到，由注入管理器消费。
   onInject?: (frame: PushFrame, payload: ArrayBuffer | null) => void;
@@ -31,7 +29,7 @@ export interface InternalRuntime {
 
 // 创建内部运行时：负责 ready 握手参数与页面状态同步。
 export function createInternalRuntime(options: InternalRuntimeOptions): InternalRuntime {
-  const { transport, isTop, getVisible, getFocused, getReadyState } = options;
+  const { transport, isTop, getVisible } = options;
   const reloadPage =
     options.reloadPage ??
     (() => {
@@ -42,8 +40,6 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
     return {
       top: isTop,
       visible: getVisible(),
-      focused: getFocused(),
-      ready_state: getReadyState(),
     };
   }
 
@@ -54,10 +50,7 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
     }
     transport
       .request("internal.page_state", {
-        top: isTop,
         visible: getVisible(),
-        focused: getFocused(),
-        ready_state: getReadyState(),
       })
       .catch(() => {
         // 状态上报是旁路，失败不阻断插件。

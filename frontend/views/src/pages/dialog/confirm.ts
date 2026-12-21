@@ -1,4 +1,4 @@
-// 确认浮窗：展示插件决定的标题/正文/按钮文字，右下角固定显示插件来源，返回用户选择。
+// 确认浮窗：展示插件或宿主语义键决定的标题/正文/按钮文字，返回用户选择。
 
 import { createHostClient } from "@src/api/client";
 import { errorMessage } from "@src/api/error";
@@ -23,8 +23,10 @@ export function mountConfirmDialog(root: HTMLElement): void {
   const hostClient = client;
   initializeHostLanguage(hostClient, false);
   installDevtoolsButton(hostClient.api, params.get("window_label") ?? "dialog");
-  const title = params.get("title") ?? "";
-  const message = params.get("message") ?? "";
+  const hostKind = params.get("host_kind");
+  const isPresetReopen = hostKind === "preset_reopen";
+  const titleParam = params.get("title") ?? "";
+  const messageParam = params.get("message") ?? "";
   const confirmParam = params.get("confirm_text");
   const cancelParam = params.get("cancel_text");
   const sourceText =
@@ -36,10 +38,10 @@ export function mountConfirmDialog(root: HTMLElement): void {
   root.className =
     "flex h-screen w-screen flex-col justify-between gap-3 bg-white p-4 text-slate-900";
   const content = createElement("div", "flex min-h-0 flex-1 flex-col gap-2");
-  content.appendChild(createElement("h1", "text-sm font-semibold text-slate-900", title));
-  content.appendChild(
-    createElement("p", "whitespace-pre-wrap break-words text-xs text-slate-600", message),
-  );
+  const title = createElement("h1", "text-sm font-semibold text-slate-900", "");
+  const message = createElement("p", "whitespace-pre-wrap break-words text-xs text-slate-600", "");
+  content.appendChild(title);
+  content.appendChild(message);
   root.appendChild(content);
 
   const footer = createElement("div", "flex flex-col items-end gap-2");
@@ -47,40 +49,49 @@ export function mountConfirmDialog(root: HTMLElement): void {
   const cancelButton = createElement(
     "button",
     "rounded border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-slate-400",
-    cancelParam !== null && cancelParam.length > 0 ? cancelParam : t("confirm.defaultCancel"),
+    "",
   );
   const confirmButton = createElement(
     "button",
     "rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500",
-    confirmParam !== null && confirmParam.length > 0 ? confirmParam : t("confirm.defaultConfirm"),
+    "",
   );
   cancelButton.type = "button";
   confirmButton.type = "button";
   buttons.appendChild(cancelButton);
   buttons.appendChild(confirmButton);
   footer.appendChild(buttons);
-  const sourceLabel = createElement(
-    "p",
-    "max-w-full truncate text-[10px] text-slate-500",
-    t("confirm.from", { source: sourceText }),
-  );
+  const sourceLabel = createElement("p", "max-w-full truncate text-[10px] text-slate-500", "");
   footer.appendChild(sourceLabel);
   root.appendChild(footer);
 
   const errorBox = createElement("p", "hidden text-[11px] text-rose-600");
   root.appendChild(errorBox);
 
-  hostClient.api.onPush((event) => {
-    if (event !== "language-changed") {
-      return;
-    }
-    if (confirmParam === null || confirmParam.length === 0) {
-      confirmButton.textContent = t("confirm.defaultConfirm");
-    }
-    if (cancelParam === null || cancelParam.length === 0) {
+  // 按当前语言刷新标题、正文、按钮与来源标注。
+  function applyTexts(): void {
+    title.textContent = isPresetReopen ? t("confirm.presetReopen.title") : titleParam;
+    message.textContent = isPresetReopen ? t("confirm.presetReopen.message") : messageParam;
+    if (!isPresetReopen && cancelParam !== null && cancelParam.length > 0) {
+      cancelButton.textContent = cancelParam;
+    } else {
       cancelButton.textContent = t("confirm.defaultCancel");
     }
+    if (isPresetReopen) {
+      confirmButton.textContent = t("confirm.presetReopen.confirm");
+    } else if (confirmParam !== null && confirmParam.length > 0) {
+      confirmButton.textContent = confirmParam;
+    } else {
+      confirmButton.textContent = t("confirm.defaultConfirm");
+    }
     sourceLabel.textContent = t("confirm.from", { source: sourceText });
+  }
+  applyTexts();
+
+  hostClient.api.onPush((event) => {
+    if (event === "language-changed") {
+      applyTexts();
+    }
   });
 
   let resolved = false;

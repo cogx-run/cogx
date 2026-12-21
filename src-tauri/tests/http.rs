@@ -73,8 +73,9 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert!(csp.contains("default-src 'self'"));
     assert!(csp.contains(&format!("connect-src 'self' ws://cogx.localhost:{port}")));
     assert!(csp.contains(&format!(
-        "frame-ancestors 'self' http://cogx.localhost:{port} http://w-00.localhost:{port}"
+        "frame-ancestors 'self' http://cogx.localhost:{port}"
     )));
+    assert!(!csp.contains("w-00.localhost"));
     assert!(csp.contains("form-action 'none'"));
     assert!(csp.contains("base-uri 'none'"));
     assert_eq!(response.header("cache-control"), Some("no-store"));
@@ -176,74 +177,125 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：控制中心、dialog 浮窗与工作区域按域隔离页面，宿主令牌按窗口标签注入且校验域归属。
+// 覆盖：5 个宿主页面统一落在宿主域，按路径与窗口令牌/定位参数校验归属；旧子域一律拒绝。
 #[tokio::test]
-async fn host_domains_isolate_pages_and_inject_window_tokens() -> anyhow::Result<()> {
+async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Result<()> {
     let env = TempEnv::create("host-domains")?;
     let server = env.start().await?;
     let port = server.port;
     let control_host = format!("cogx.localhost:{port}");
-    let dialog_host = format!("dialog.cogx.localhost:{port}");
-    let workspace_host = format!("w-00.localhost:{port}");
 
-    // 各域只服务自己的 HTML 页面
-    let response = http_request(port, "GET", Some(&control_host), "/dialog.html", &[]).await?;
-    assert_eq!(response.status, 404);
-    let response = http_request(port, "GET", Some(&dialog_host), "/control.html", &[]).await?;
-    assert_eq!(response.status, 404);
-    let response = http_request(port, "GET", Some(&workspace_host), "/control.html", &[]).await?;
-    assert_eq!(response.status, 404);
+    // 旧宿主子域与工作区域域不再接受
+    for retired in [
+        format!("dialog.cogx.localhost:{port}"),
+        format!("w-00.localhost:{port}"),
+        format!("dock.w-00.localhost:{port}"),
+        format!("p-00.w-00.localhost:{port}"),
+    ] {
+        let response = http_request(port, "GET", Some(&retired), "/control.html", &[]).await?;
+        assert_eq!(response.status, 400, "retired host {retired}");
+    }
+
+    // 控制中心页面对应控制中心窗口令牌
+    let control_token = server.state.ensure_host_window_token(
+        "control",
+        cogx_core::identity::WindowKind::Control,
+        None,
+        None,
+    )?;
+    let response = http_request(port, "GET", Some(&control_host), "/control.html", &[]).await?;
+    assert_eq!(response.status, 200);
+    let bootstrap = extract_bootstrap(&response.body_text()?)?;
+    assert_eq!(bootstrap["role"], "host");
+    assert_eq!(bootstrap["token"], control_token.as_str());
+
+    // 工作区主窗：缺少 workspace 参数或令牌不匹配都拒绝
     let response = http_request(port, "GET", Some(&control_host), "/workspace.html", &[]).await?;
-    assert_eq!(response.status, 404);
-
-    // 工作区窗口未签发令牌时不能注入页面，签发对应窗口令牌后按默认标签注入
-    let response = http_request(port, "GET", Some(&workspace_host), "/workspace.html", &[]).await?;
     assert_eq!(response.status, 403);
     let workspace_id = cogx_core::contract::WorkspaceId::parse("w-00")?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&control_host),
+        "/workspace.html?workspace=w-00",
+        &[],
+    )
+    .await?;
+    assert_eq!(response.status, 403);
     let workspace_token = server.state.ensure_host_window_token(
         "workspace-w-00",
         cogx_core::identity::WindowKind::Workspace,
         Some(workspace_id.clone()),
         None,
     )?;
-    let response = http_request(port, "GET", Some(&workspace_host), "/workspace.html", &[]).await?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&control_host),
+        "/workspace.html?workspace=w-00",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 200);
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
-    assert_eq!(bootstrap["role"], "host");
     assert_eq!(bootstrap["token"], workspace_token.as_str());
 
-    // 分屏预设页只服务独立预设域，且令牌必须是该预设的独立窗口能力令牌
-    let response = http_request(port, "GET", Some(&workspace_host), "/presets.html", &[]).await?;
-    assert_eq!(response.status, 404);
-    let preset_host = format!("p-00.w-00.localhost:{port}");
-    let response = http_request(port, "GET", Some(&preset_host), "/presets.html", &[]).await?;
+    // 分屏预设窗：令牌必须是该预设的独立窗口能力令牌
+    let response = http_request(
+        port,
+        "GET",
+        Some(&control_host),
+        "/presets.html?workspace=w-00&preset=p-00",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 403);
     let preset_id = cogx_core::contract::PresetId::parse("p-00")?;
     let preset_token = server
         .state
         .ensure_preset_window_token(&workspace_id, &preset_id)?;
-    let response = http_request(port, "GET", Some(&preset_host), "/presets.html", &[]).await?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&control_host),
+        "/presets.html?workspace=w-00&preset=p-00",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 200);
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
     assert_eq!(bootstrap["token"], preset_token.as_str());
 
-    // 独立 Dock 页只服务 dock 域，令牌必须是程序坞窗口能力令牌
-    let response = http_request(port, "GET", Some(&workspace_host), "/dock.html", &[]).await?;
-    assert_eq!(response.status, 404);
-    let dock_host = format!("dock.w-00.localhost:{port}");
+    // 独立 Dock 页：令牌必须是程序坞窗口能力令牌
+    let response = http_request(
+        port,
+        "GET",
+        Some(&control_host),
+        "/dock.html?workspace=w-00",
+        &[],
+    )
+    .await?;
+    assert_eq!(response.status, 403);
     let dock_token = server.state.ensure_dock_window_token(&workspace_id)?;
-    let response = http_request(port, "GET", Some(&dock_host), "/dock.html", &[]).await?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&control_host),
+        "/dock.html?workspace=w-00",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 200);
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
     assert_eq!(bootstrap["token"], dock_token.as_str());
 
-    // dialog 域页面必须带 window_label 且令牌身份必须是通知/确认浮窗
-    let response = http_request(port, "GET", Some(&dialog_host), "/dialog.html", &[]).await?;
+    // dialog 页必须带 window_label 且令牌身份必须是通知/确认/故障/授权浮窗
+    let response = http_request(port, "GET", Some(&control_host), "/dialog.html", &[]).await?;
     assert_eq!(response.status, 403);
     let response = http_request(
         port,
         "GET",
-        Some(&dialog_host),
+        Some(&control_host),
         "/dialog.html?type=notify&window_label=workspace-w-00",
         &[],
     )
@@ -258,7 +310,7 @@ async fn host_domains_isolate_pages_and_inject_window_tokens() -> anyhow::Result
     let response = http_request(
         port,
         "GET",
-        Some(&dialog_host),
+        Some(&control_host),
         "/dialog.html?type=notify&window_label=notify-n-1",
         &[],
     )
@@ -266,9 +318,6 @@ async fn host_domains_isolate_pages_and_inject_window_tokens() -> anyhow::Result
     assert_eq!(response.status, 200);
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
     assert_eq!(bootstrap["token"], notify_token.as_str());
-    // 工作区域不服务 dialog 页面
-    let response = http_request(port, "GET", Some(&workspace_host), "/dialog.html", &[]).await?;
-    assert_eq!(response.status, 404);
     Ok(())
 }
 

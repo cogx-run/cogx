@@ -24,7 +24,8 @@ export function mountNotifyCard(root: HTMLElement): void {
   }
   initializeHostLanguage(client, false);
   installDevtoolsButton(client.api, params.get("window_label") ?? "dialog");
-  const title = params.get("title") ?? "";
+  const hostKind = params.get("host_kind");
+  const titleParam = params.get("title") ?? "";
   const body = params.get("body") ?? "";
   const sourceText =
     params.get("source") ??
@@ -35,7 +36,10 @@ export function mountNotifyCard(root: HTMLElement): void {
   root.className =
     "flex h-screen w-screen cursor-pointer flex-col justify-between bg-white p-3 text-slate-900";
   const top = createElement("div", "flex flex-col gap-1");
-  top.appendChild(createElement("p", "truncate text-sm font-semibold text-slate-900", title));
+  const titleLine = createElement("p", "truncate text-sm font-semibold text-slate-900", "");
+  titleLine.textContent =
+    hostKind === "plugin_wake_failed" ? t("notify.pluginWakeFailedTitle") : titleParam;
+  top.appendChild(titleLine);
   top.appendChild(createElement("p", "line-clamp-2 text-xs text-slate-600", body));
   root.appendChild(top);
   const sourceLine = createElement(
@@ -47,6 +51,9 @@ export function mountNotifyCard(root: HTMLElement): void {
 
   client.api.onPush((event) => {
     if (event === "language-changed") {
+      if (hostKind === "plugin_wake_failed") {
+        titleLine.textContent = t("notify.pluginWakeFailedTitle");
+      }
       sourceLine.textContent = t("notify.from", { source: sourceText });
     }
   });

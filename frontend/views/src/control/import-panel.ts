@@ -1,9 +1,7 @@
 // 控制中心的源码导入面板：页面内原生拖放/选择上传到缓存区，再批量导入到工作区。
 
 import type { HostClient } from "@src/api/client";
-import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
-import type { ImportedPluginView } from "@shared/types/ImportedPluginView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type {
   DirectoryUploadFile,
@@ -20,55 +18,31 @@ import {
   uploadSingleFile,
 } from "@src/api/upload";
 import { t } from "@src/i18n";
-import { clearElement, createElement } from "@src/ui/dom";
+import { createElement } from "@src/ui/dom";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
+import { createUploadScheduler } from "@src/control/import-panel/queue";
+import type {
+  DirectoryInputElement,
+  ImportPanel,
+  ImportPanelHooks,
+  UploadItem,
+} from "@src/control/import-panel/types";
+import {
+  DROP_ZONE_ACTIVE,
+  DROP_ZONE_BASE,
+  MAX_CONCURRENT_UPLOADS,
+} from "@src/control/import-panel/types";
+import { renderItems as renderList } from "@src/control/import-panel/view";
 
-/// 面板与所在页面之间的挂钩：当前打开的工作区与导入完成后的刷新。
-export interface ImportPanelHooks {
-  getWorkspaceId(): string | null;
-  onImported(): Promise<void>;
-}
-
-/// 导入面板对外接口：挂载元素、消费进度推送、刷新工作区可用状态与卸载清理。
-export interface ImportPanel {
-  element: HTMLElement;
-  handlePush(event: string, data: JsonValue): boolean;
-  refresh(): void;
-  dispose(): void;
-}
-
-type ItemStage = "uploading" | "extracting" | "ready" | "importing" | "done" | "failed";
-
-interface UploadItem {
-  key: string;
-  displayName: string;
-  kind: "zip" | "html" | "directory";
-  stage: ItemStage;
-  progress: number | null;
-  stagingId: string | null;
-  candidates: ImportCandidateView[];
-  results: ImportedPluginView[];
-  error: string;
-}
-
-interface DirectoryInputElement extends HTMLInputElement {
-  webkitdirectory: boolean;
-}
-
-const MAX_CONCURRENT_UPLOADS = 2;
-const DROP_ZONE_BASE =
-  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-center text-[11px] text-slate-500";
-const DROP_ZONE_ACTIVE =
-  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-sky-400 bg-sky-50 px-3 py-4 text-center text-[11px] text-sky-700";
+export type { ImportPanel, ImportPanelHooks } from "@src/control/import-panel/types";
 
 // 创建源码导入面板并返回挂载元素与推送处理入口。
 export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): ImportPanel {
   const { api, bootstrap } = client;
   let nextKey = 1;
-  let activeUploads = 0;
   let importing = false;
   const items: UploadItem[] = [];
-  const uploadQueue: Array<() => Promise<void>> = [];
+  const scheduler = createUploadScheduler(MAX_CONCURRENT_UPLOADS);
 
   const section = createElement(
     "section",
@@ -246,25 +220,6 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     renderItems();
   }
 
-  function pumpUploads(): void {
-    while (activeUploads < MAX_CONCURRENT_UPLOADS && uploadQueue.length > 0) {
-      const task = uploadQueue.shift();
-      if (task === undefined) {
-        break;
-      }
-      activeUploads += 1;
-      void task().finally(() => {
-        activeUploads -= 1;
-        pumpUploads();
-      });
-    }
-  }
-
-  function scheduleUpload(task: () => Promise<void>): void {
-    uploadQueue.push(task);
-    pumpUploads();
-  }
-
   async function prepareItem(item: UploadItem, stagingId: string): Promise<void> {
     item.stagingId = stagingId;
     item.stage = "extracting";
@@ -300,7 +255,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     nextKey += 1;
     items.push(item);
     renderItems();
-    scheduleUpload(async () => {
+    scheduler.schedule(async () => {
       try {
         const stagingId = await uploadSingleFile(file, kind, {
           token: bootstrap.token,
@@ -328,7 +283,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     nextKey += 1;
     items.push(item);
     renderItems();
-    scheduleUpload(async () => {
+    scheduler.schedule(async () => {
       try {
         const stagingId = await uploadDirectory(folderName, files, {
           token: bootstrap.token,
@@ -506,117 +461,9 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     await hooks.onImported();
   }
 
-  function stageText(item: UploadItem): string {
-    if (item.stage === "uploading") {
-      return item.progress !== null
-        ? t("importPanel.stageUploadingPct", { percent: item.progress })
-        : t("importPanel.stageUploading");
-    }
-    if (item.stage === "extracting") {
-      return item.kind === "zip"
-        ? t("importPanel.stageExtractingZip")
-        : t("importPanel.stageExtracting");
-    }
-    if (item.stage === "ready") {
-      return t("importPanel.stageReady");
-    }
-    if (item.stage === "importing") {
-      return item.progress !== null
-        ? t("importPanel.stageImportingPct", { percent: item.progress })
-        : t("importPanel.stageImporting");
-    }
-    if (item.stage === "done") {
-      return t("importPanel.stageDone");
-    }
-    return t("importPanel.stageFailed");
-  }
-
-  function appendProgressBar(container: HTMLElement, item: UploadItem): void {
-    const active =
-      item.stage === "uploading" || item.stage === "extracting" || item.stage === "importing";
-    if (!active) {
-      return;
-    }
-    const track = createElement("div", "mt-1 h-1.5 w-full overflow-hidden rounded bg-slate-200");
-    const fill = createElement("div", "h-full bg-sky-500 transition-all");
-    if (item.progress !== null) {
-      fill.style.width = `${item.progress}%`;
-    } else {
-      fill.className = "h-full w-full animate-pulse bg-sky-500/60";
-    }
-    track.appendChild(fill);
-    container.appendChild(track);
-  }
-
-  function appendSummary(container: HTMLElement, item: UploadItem): void {
-    if (item.stage === "ready") {
-      if (item.candidates.length === 0) {
-        container.appendChild(
-          createElement("p", "text-[11px] text-amber-600", t("importPanel.noCandidates")),
-        );
-        return;
-      }
-      const names: string[] = [];
-      for (const candidate of item.candidates) {
-        names.push(`${candidate.original_name} → ${candidate.plugin_name}`);
-      }
-      container.appendChild(
-        createElement(
-          "p",
-          "text-[11px] text-slate-600",
-          t("importPanel.willImport", { names: names.join(t("common.listSeparator")) }),
-        ),
-      );
-      return;
-    }
-    if (item.stage === "done") {
-      const names: string[] = [];
-      for (const result of item.results) {
-        names.push(`${result.original_name} → ${result.plugin_name}`);
-      }
-      const text =
-        names.length > 0
-          ? t("importPanel.imported", { names: names.join(t("common.listSeparator")) })
-          : t("importPanel.importDone");
-      container.appendChild(createElement("p", "text-[11px] text-emerald-600", text));
-      return;
-    }
-    if (item.stage === "failed") {
-      container.appendChild(createElement("p", "text-[11px] text-rose-600", item.error));
-    }
-  }
-
-  function stageTone(item: UploadItem): string {
-    if (item.stage === "done") {
-      return "text-emerald-600";
-    }
-    if (item.stage === "failed") {
-      return "text-rose-600";
-    }
-    return "text-slate-500";
-  }
-
+  // 列表数据在闭包内维护，渲染细节交给 view 子模块。
   function renderItems(): void {
-    clearElement(listBox);
-    if (items.length === 0) {
-      return;
-    }
-    for (const item of items) {
-      const card = createElement(
-        "div",
-        "flex flex-col gap-0.5 rounded border border-slate-200 bg-slate-50 px-2 py-1.5",
-      );
-      const row = createElement("div", "flex items-center justify-between gap-2");
-      row.appendChild(
-        createElement("span", "truncate text-[11px] font-medium text-slate-800", item.displayName),
-      );
-      const tone = stageTone(item);
-      row.appendChild(createElement("span", `shrink-0 text-[10px] ${tone}`, stageText(item)));
-      card.appendChild(row);
-      appendProgressBar(card, item);
-      appendSummary(card, item);
-      listBox.appendChild(card);
-    }
+    renderList(listBox, items);
   }
 
   function handlePush(event: string, data: JsonValue): boolean {

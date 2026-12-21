@@ -51,14 +51,14 @@ pub(super) fn handle_notify(
     let decision = state.check_rate_limit(workspace_id, plugin_id, "notify", NOTIFY_RULE);
     match decision {
         RateDecision::RateLimited { first_in_window } => {
-            log_rate_limited(
-                state,
+            state.log_rate_limited(
                 workspace_id,
                 plugin_id,
                 "notify",
                 "limit=15 window=60s",
                 first_in_window,
             );
+            state.emit_rate_limit_alert(workspace_id, plugin_id, "notify");
             return Err(
                 CogxError::new(ErrorCode::RateLimited, "notify rate limit exceeded").into(),
             );
@@ -91,6 +91,7 @@ pub(super) fn handle_notify(
         title: parsed.title,
         body: parsed.body,
         source_label,
+        host_kind: None,
     });
     Ok(json!({ "ok": true }))
 }
@@ -107,8 +108,7 @@ pub(super) async fn handle_confirm(
     let decision = state.check_rate_limit(workspace_id, plugin_id, "confirm", CONFIRM_RULE);
     match decision {
         RateDecision::RateLimited { first_in_window } => {
-            log_rate_limited(
-                state,
+            state.log_rate_limited(
                 workspace_id,
                 plugin_id,
                 "confirm",
@@ -137,11 +137,11 @@ pub(super) async fn handle_confirm(
     );
     let confirm_text = match parsed.confirm_text {
         Some(value) if !value.trim().is_empty() => value,
-        _ => "确定".to_string(),
+        _ => String::new(),
     };
     let cancel_text = match parsed.cancel_text {
         Some(value) if !value.trim().is_empty() => value,
-        _ => "取消".to_string(),
+        _ => String::new(),
     };
     let source_label = format!(
         "{} · {}",
@@ -157,29 +157,8 @@ pub(super) async fn handle_confirm(
         confirm_text,
         cancel_text,
         source_label,
+        host_kind: None,
     });
     let confirmed = receiver.await.unwrap_or_default();
     Ok(json!({ "confirmed": confirmed }))
-}
-
-// 限流拒绝日志按窗口聚合：每个实例 + 方法在统计窗口内只写一条。
-fn log_rate_limited(
-    state: &ServerState,
-    workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
-    method: &str,
-    detail: &str,
-    first_in_window: bool,
-) {
-    if !first_in_window {
-        return;
-    }
-    state.logger.log_system(
-        "warn",
-        Some(workspace_id),
-        Some(plugin_id),
-        "plugin.rate_limit",
-        "RATE_LIMITED",
-        Some(format!("method={method} {detail}").as_str()),
-    );
 }

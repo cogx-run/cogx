@@ -348,8 +348,7 @@ fn parse_permissions(value: Option<&Value>) -> PluginPermissions {
             let Some(host) = entry
                 .get("host")
                 .and_then(|value| value.as_str())
-                .map(|value| value.trim().to_ascii_lowercase())
-                .filter(|value| is_valid_host(value))
+                .and_then(crate::validation::normalize_network_host)
             else {
                 continue;
             };
@@ -513,20 +512,6 @@ fn attribute_value(attributes: &str, wanted: &str) -> Option<String> {
         return Some(attributes[value_start..value_end].to_string());
     }
     None
-}
-
-// 主机名白名单校验：只允许小写字母、数字、点和连字符，禁止首尾点与连续点。
-fn is_valid_host(host: &str) -> bool {
-    if host.is_empty() || host.len() > 253 {
-        return false;
-    }
-    let allowed = host.bytes().all(|byte| {
-        byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-'
-    });
-    if !allowed {
-        return false;
-    }
-    !host.starts_with('.') && !host.ends_with('.') && !host.contains("..")
 }
 
 // ============================================================================

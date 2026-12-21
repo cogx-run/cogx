@@ -282,7 +282,7 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
         6,
         &beta_token,
         "events.emit",
-        json!({ "event": "show" }),
+        json!({ "event": "visibility" }),
     )
     .await?;
     assert_eq!(response["ok"], false);

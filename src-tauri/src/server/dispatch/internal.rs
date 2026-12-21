@@ -1,11 +1,13 @@
 // 内部生命周期与状态同步方法分派：ready、page_ready、page_state。
 
 use cogx_core::CogxError;
+use cogx_core::contract::EventName;
+use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
+use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::liveness::ReportedPageState;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
 use serde::Deserialize;
@@ -16,53 +18,28 @@ use serde_json::json;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
 
-/// `internal.ready` 入参：页面可见性、焦点、readyState 与是否顶层。
+/// `internal.ready` 入参：页面可见性与是否顶层文档。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct ReadyParams {
     #[serde(default)]
     top: Option<bool>,
     #[serde(default)]
     visible: Option<bool>,
-    #[serde(default)]
-    focused: Option<bool>,
-    #[serde(default)]
-    ready_state: Option<String>,
 }
 
-/// `internal.page_state` 入参：页面显隐、焦点与文档状态。
+/// `internal.page_state` 入参：仅同步页面可见性。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct PageStateParams {
     visible: bool,
-    #[serde(default)]
-    top: Option<bool>,
-    #[serde(default)]
-    focused: Option<bool>,
-    #[serde(default)]
-    ready_state: Option<String>,
-}
-
-// 把入参里的可选状态字段补成完整快照。
-fn page_state_from_options(
-    visible: bool,
-    top: Option<bool>,
-    focused: Option<bool>,
-    ready_state: Option<String>,
-) -> ReportedPageState {
-    ReportedPageState {
-        visible,
-        focused: focused.unwrap_or(true),
-        ready_state: ready_state.unwrap_or_else(|| "complete".to_string()),
-        top: top.unwrap_or(true),
-    }
 }
 
 /// `internal.start_dragging`：Solo 窗口拖拽区请求宿主开始拖动；Dock iframe 直接忽略。
 pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
     let instance = {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(domain)
     };
     let Some(instance) = instance else {
@@ -82,10 +59,10 @@ pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow
 /// Dock 形态打开工作区主窗工具（iframe 在其中），Solo 形态打开对应小窗工具。
 pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
     let instance = {
-        let tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(domain)
     };
     let Some(instance) = instance else {
@@ -98,7 +75,7 @@ pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow:
     Ok(json!({ "ok": true }))
 }
 
-// 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记心跳。
+// 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记可见性基线。
 pub(super) fn handle_ready(
     state: &std::sync::Arc<ServerState>,
     connection_id: PageConnectionId,
@@ -108,10 +85,10 @@ pub(super) fn handle_ready(
     params: Value,
 ) -> anyhow::Result<Value> {
     let outcome = {
-        let mut tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.mark_ready(domain)?
     };
     if outcome.transitioned {
@@ -128,19 +105,13 @@ pub(super) fn handle_ready(
         state.spawn_memory_estimate(domain);
     }
     let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
-    let state_snapshot = page_state_from_options(
-        parsed.visible.unwrap_or(true),
-        parsed.top,
-        parsed.focused,
-        parsed.ready_state,
-    );
-    if state_snapshot.top {
+    if parsed.top.unwrap_or(true) {
         let now = now_unix_ms();
-        let mut tracker = match state.page_states.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        tracker.register(connection_id, state_snapshot, now);
+        let mut tracker = state
+            .page_states
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tracker.register(connection_id, parsed.visible.unwrap_or(true), now);
     }
     // 不论顶层还是 Dock iframe，页面 ready 后都按当前插件状态推送生效注入包。
     crate::injection::push_injections_for_ready(
@@ -156,7 +127,7 @@ pub(super) fn handle_ready(
     }))
 }
 
-// 页面状态同步：刷新最近同步时间并保存显隐、焦点与文档状态；隐藏期间暂停超时判定。
+// 页面可见性同步：刷新最近同步时间并保存可见性；可见性翻转时向该页面推送 `visibility` 事件。
 pub(super) fn handle_page_state(
     state: &ServerState,
     connection_id: PageConnectionId,
@@ -165,18 +136,24 @@ pub(super) fn handle_page_state(
     let parsed: PageStateParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid internal.page_state params: {error}"))
     })?;
-    let state_snapshot = page_state_from_options(
-        parsed.visible,
-        parsed.top,
-        parsed.focused,
-        parsed.ready_state,
-    );
     let now = now_unix_ms();
-    let mut tracker = match state.page_states.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
+    let changed = {
+        let mut tracker = state
+            .page_states
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tracker.record_state(connection_id, parsed.visible, now)
     };
-    tracker.record_state(connection_id, state_snapshot, now);
+    if let Some(visible) = changed {
+        let frame = PushFrame {
+            event: EventName::parse("visibility")?,
+            sender: HOST_SENDER.to_string(),
+            data: json!({ "visible": visible }),
+            binary: false,
+        };
+        let bytes = frame.encode_frame(&[])?;
+        state.send_frame(connection_id, bytes);
+    }
     Ok(json!({ "ok": true }))
 }
 
@@ -188,10 +165,10 @@ pub(super) fn handle_page_ready(
     plugin_id: &PluginId,
 ) -> anyhow::Result<Value> {
     let (started_at, first_record) = {
-        let mut tokens = match state.tokens.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let started_at = match tokens.lookup_by_domain(domain) {
             Some(instance) => instance.started_at.unwrap_or_else(now_unix_ms),
             None => {

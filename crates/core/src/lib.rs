@@ -37,8 +37,8 @@ pub mod workspace_files;
 
 pub use address::{
     CONTROL_WINDOW_LABEL, confirm_window_label, control_url, fault_window_label,
-    notification_window_label, solo_url, solo_window_label, weblet_window_label, workspace_domain,
-    workspace_label, workspace_url,
+    notification_window_label, solo_url, solo_window_label, weblet_window_label, workspace_label,
+    workspace_url,
 };
 pub use bus::EventBus;
 pub use cache::{
@@ -62,8 +62,7 @@ pub use file::{
 pub use host_route::{HostRoute, parse_host};
 pub use host_scope::HostScope;
 pub use identity::{
-    DIALOG_DOMAIN, HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind,
-    plugin_domain,
+    HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind, plugin_domain,
 };
 pub use import::{
     ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,
@@ -81,10 +80,8 @@ pub use logs::{
     JsonlLogger, LogCleanupFilter, LogFilter, LogKind, cleanup_logs, export_entries, flush_root,
     latest_startup_phases, read_entries,
 };
-pub use open_url::{OpenUrlTarget, SettingsPanel, parse_open_url_target};
-pub use permission::{
-    PERMISSION_ACTION_URL, PermissionService, WorkspaceAccess, quota_mb_to_bytes,
-};
+pub use open_url::{OpenUrlTarget, parse_open_url_target};
+pub use permission::{PermissionService, WorkspaceAccess, quota_mb_to_bytes};
 pub use plugin::clean::{clean_plugin_name, resolve_unique_plugin_name};
 pub use plugin::clone::{ClonedPlugin, clone_plugin};
 pub use plugin::config::{

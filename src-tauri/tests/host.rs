@@ -70,7 +70,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     assert_eq!(plugin["running"], false);
     assert_eq!(plugin["domain"], "demo.local.w-00.localhost");
 
-    // 未收藏不可打开，宿主错误不带 action_url
+    // 未收藏不可打开，错误载荷不带跳转地址
     let rejected = request(
         &mut host,
         4,
@@ -85,8 +85,14 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     // 唤醒失败时弹宿主通知窗说明原因
     let wake_failure = windows.recv().await.context("wake failure notification")?;
     match wake_failure {
-        WindowRequest::OpenNotification { title, body, .. } => {
-            assert_eq!(title, "插件无法启动");
+        WindowRequest::OpenNotification {
+            title,
+            body,
+            host_kind,
+            ..
+        } => {
+            assert!(title.is_empty());
+            assert_eq!(host_kind.as_deref(), Some("plugin_wake_failed"));
             assert!(body.contains("not favorited"));
         }
         other => anyhow::bail!("unexpected window request: {other:?}"),
@@ -109,7 +115,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     for _ in 0..4 {
         let push = recv_json(&mut observer).await?;
         if push["event"] == "plugins-changed" {
-            assert_eq!(push["sender"], serde_json::Value::Null);
+            assert_eq!(push["sender"], "CogX");
             assert_eq!(push["data"]["workspace_id"], "w-00");
             found_plugin_push = true;
             break;

@@ -21,7 +21,7 @@ export function createWsTransport(options: WsTransportOptions): PluginTransport 
     token: options.token,
     ws_url: options.ws_url,
     request_timeout_ms: options.request_timeout_ms,
-    createError: (code, message, actionUrl) => createApiError(code, message, actionUrl ?? null),
+    createError: (code, message) => createApiError(code, message),
   });
   return {
     start: () => client.start(),

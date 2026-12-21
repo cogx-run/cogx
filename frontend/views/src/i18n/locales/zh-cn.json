@@ -33,6 +33,7 @@
     "notify_window_title": "CogX 通知",
     "confirm_window_title": "CogX 确认",
     "fault_window_title": "CogX 插件故障",
+    "auth_window_title": "CogX 授权",
     "dock_window_title": "CogX 程序坞",
     "tray_show_control": "显示控制中心",
     "tray_workspace_menu": "工作区",
@@ -657,6 +658,7 @@
   "notify": {
     "missingParams": "通知参数缺失",
     "bootMissingBootstrap": "通知初始化失败：缺少宿主引导数据。",
+    "pluginWakeFailedTitle": "插件无法启动",
     "from": "来自 {source}"
   },
   "confirm": {
@@ -664,7 +666,27 @@
     "bootMissingBootstrap": "确认窗初始化失败：缺少宿主引导数据。",
     "defaultConfirm": "确定",
     "defaultCancel": "取消",
-    "from": "来自 {source}"
+    "from": "来自 {source}",
+    "presetReopen": {
+      "title": "该插件已启动",
+      "message": "该插件已在其它位置运行，是否重启到当前位置？",
+      "confirm": "重新打开"
+    }
+  },
+  "authPrompt": {
+    "missingParams": "授权提示参数缺失",
+    "bootMissingBootstrap": "授权提示初始化失败：缺少宿主引导数据。",
+    "title": "插件申请授权",
+    "message": "插件 {plugin} 申请访问权限。授权只能在控制中心由你手动确认。",
+    "open": "去授权",
+    "cancel": "取消",
+    "failed": "无法打开授权页面：{message}"
+  },
+  "rateLimitAlert": {
+    "title": "插件调用频率异常",
+    "message": "插件 {plugin} 触发频率限制，可能为恶意插件。",
+    "disable": "禁用该插件",
+    "dismiss": "关闭"
   },
   "fault": {
     "missingParams": "故障参数缺失",

@@ -54,7 +54,7 @@ describe("decodeIncomingFrame", () => {
       JSON.stringify({
         id: 3,
         ok: false,
-        error: { code: "NOT_FOUND", message: "missing", action_url: null },
+        error: { code: "NOT_FOUND", message: "missing" },
       }),
     );
     expect(pluginError).not.toBeNull();
@@ -65,8 +65,8 @@ describe("decodeIncomingFrame", () => {
     expect(hostError).not.toBeNull();
   });
 
-  // 覆盖：解析推送帧并接受 null sender
-  test("解析推送帧并接受 null sender", () => {
+  // 覆盖：解析推送帧并接受字符串 sender
+  test("解析推送帧并接受字符串 sender", () => {
     const push = decodeIncomingFrame(
       JSON.stringify({ event: "ping", sender: "local.beta", data: { n: 1 } }),
     );
@@ -79,7 +79,7 @@ describe("decodeIncomingFrame", () => {
     expect(push.data).toEqual({ n: 1 });
 
     const hostPush = decodeIncomingFrame(
-      JSON.stringify({ event: "show", sender: null, data: { cause: "wake" } }),
+      JSON.stringify({ event: "visibility", sender: "CogX", data: { visible: false } }),
     );
     expect(hostPush).not.toBeNull();
   });
@@ -97,10 +97,10 @@ describe("decodeIncomingFrame", () => {
       JSON.stringify({ id: 1, ok: false }),
       JSON.stringify({ id: 1, ok: false, error: null }),
       JSON.stringify({ id: 1, ok: false, error: { code: "X" } }),
-      JSON.stringify({ event: 1, sender: null, data: null }),
+      JSON.stringify({ event: 1, sender: "CogX", data: null }),
       JSON.stringify({ event: "ping", sender: 1, data: null }),
       JSON.stringify({ event: "ping", sender: null }),
-      JSON.stringify({ event: "ping", id: 1, sender: null, data: null }),
+      JSON.stringify({ event: "ping", id: 1, sender: "CogX", data: null }),
     ];
     for (const raw of invalid) {
       expect(decodeIncomingFrame(raw)).toBeNull();

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cogx_core::contract::EventName;
+use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
@@ -76,10 +77,10 @@ fn poll_once(state: &ServerState, snapshots: &mut HashMap<ReloadKey, DirectorySi
 // 收集当前已打开工作区里开启自动重载且已安装的插件目录（本地私有与挂载源均可）。
 fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
     let runtimes: Vec<Arc<WorkspaceRuntime>> = {
-        let workspaces = match state.workspaces.read() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let workspaces = state
+            .workspaces
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         workspaces.values().cloned().collect()
     };
     let mut targets: Vec<WatchTarget> = Vec::new();
@@ -117,10 +118,10 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
     };
     let domain = plugin_domain(&plugin_name, &source, &key.workspace_id);
     let instance = {
-        let tokens = match state.tokens.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(&domain)
     };
     let Some(instance) = instance else {
@@ -132,7 +133,7 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
     };
     let frame = PushFrame {
         event,
-        sender: None,
+        sender: HOST_SENDER.to_string(),
         data: Value::Null,
         binary: false,
     };

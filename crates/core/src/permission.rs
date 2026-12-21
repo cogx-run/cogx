@@ -17,9 +17,6 @@ use crate::file::validate_relative_path;
 use crate::file::write_json_atomic;
 use crate::workspace::COGX_DIR_NAME;
 
-/// 权限被拒时引导插件跳转控制中心授权面板的地址。
-pub const PERMISSION_ACTION_URL: &str = "cogx://settings/open?panel=permissions";
-
 /// 每 MB 的字节数，用于把 `quota_mb` 换算成运行期字节数。
 pub const BYTES_PER_MB: u64 = 1024 * 1024;
 
@@ -255,21 +252,8 @@ fn normalize_record(record: AuthRecord) -> AuthRecord {
 
 // 规整网络主机名：去空白转小写并拒绝空串、路径/查询/认证符号与空白。
 fn normalize_network_host(raw: &str) -> anyhow::Result<String> {
-    let normalized = raw.trim().to_ascii_lowercase();
-    if normalized.is_empty() {
-        return Err(CogxError::invalid_argument("network host must not be empty").into());
-    }
-    for ch in normalized.chars() {
-        let code = ch as u32;
-        let forbidden = code < 0x20
-            || code == 0x7f
-            || ch.is_whitespace()
-            || matches!(ch, '/' | '\\' | '?' | '#' | '@' | ':');
-        if forbidden {
-            return Err(CogxError::invalid_argument(format!("invalid network host: {raw}")).into());
-        }
-    }
-    Ok(normalized)
+    crate::validation::normalize_network_host(raw)
+        .ok_or_else(|| CogxError::invalid_argument(format!("invalid network host: {raw}")).into())
 }
 
 // 规整授权目录：空串或 `.` 表示工作区根，其余必须通过统一相对路径规则。

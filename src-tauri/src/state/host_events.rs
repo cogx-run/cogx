@@ -2,6 +2,7 @@
 
 use cogx_core::HostScope;
 use cogx_core::contract::EventName;
+use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PushFrame;
 use cogx_core::identity::TokenIdentity;
@@ -32,32 +33,35 @@ impl ServerState {
             scope,
         };
         {
-            let mut connections = match self.host_connections.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut connections = self
+                .host_connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             connections.insert(connection_id, entry);
         }
         if is_control {
             let pending = {
-                let mut slot = match self.pending_settings_open.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let mut slot = self
+                    .pending_settings_open
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 slot.take()
             };
             if let Some(data) = pending {
                 self.broadcast_host_event("settings-open", data);
+            }
+            for data in self.limits.take_pending_alerts() {
+                self.broadcast_host_event("plugin-rate-limit", data);
             }
         }
     }
 
     /// 页面连接断开时移除宿主连接登记。
     pub fn remove_host_connection(&self, connection_id: PageConnectionId) {
-        let mut connections = match self.host_connections.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut connections = self
+            .host_connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.remove(&connection_id);
     }
 
@@ -71,7 +75,7 @@ impl ServerState {
         };
         let frame = PushFrame {
             event: event_name,
-            sender: None,
+            sender: HOST_SENDER.to_string(),
             data: data.clone(),
             binary: false,
         };
@@ -80,10 +84,10 @@ impl ServerState {
             Err(_) => return,
         };
         let connections: Vec<HostConnection> = {
-            let guard = match self.host_connections.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let guard = self
+                .host_connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.values().cloned().collect()
         };
         for connection in connections {
@@ -108,7 +112,7 @@ impl ServerState {
         };
         let frame = PushFrame {
             event: event_name,
-            sender: None,
+            sender: HOST_SENDER.to_string(),
             data,
             binary: false,
         };
@@ -117,10 +121,10 @@ impl ServerState {
             Err(_) => return,
         };
         let connections: Vec<PageConnectionId> = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             match tokens.find_plugin(workspace_id, plugin_id) {
                 Some((_, identity)) => identity.page_connections,
                 None => return,
@@ -139,7 +143,7 @@ impl ServerState {
         };
         let frame = PushFrame {
             event: event_name,
-            sender: None,
+            sender: HOST_SENDER.to_string(),
             data,
             binary: false,
         };
@@ -148,10 +152,10 @@ impl ServerState {
             Err(_) => return,
         };
         let connections: Vec<PageConnectionId> = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut list: Vec<PageConnectionId> = Vec::new();
             for entry in tokens.plugin_instances() {
                 for connection in entry.page_connections {
@@ -207,10 +211,10 @@ impl ServerState {
     /// 推送或暂存一次控制中心插件面板定位请求。
     pub(crate) fn emit_settings_open(&self, data: Value) {
         let has_control = {
-            let connections = match self.host_connections.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let connections = self
+                .host_connections
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             connections
                 .values()
                 .any(|item| matches!(item.scope, HostScope::Control))
@@ -219,20 +223,20 @@ impl ServerState {
             self.broadcast_host_event("settings-open", data);
             return;
         }
-        let mut slot = match self.pending_settings_open.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut slot = self
+            .pending_settings_open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         *slot = Some(data);
     }
 
     // 把窗口操作发送给窗口层；测试或无窗口环境下忽略。
     pub(crate) fn request_window(&self, request: WindowRequest) {
         let sender = {
-            let guard = match self.window_requests.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let guard = self
+                .window_requests
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.clone()
         };
         if let Some(sender) = sender {

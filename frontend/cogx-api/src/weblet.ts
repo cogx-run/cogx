@@ -29,6 +29,44 @@ export function readWebletBootstrapText(): string | null {
   return typeof value === "string" ? value : null;
 }
 
+// 按扩展名推测本地文件 MIME 类型，保证与普通静态资源返回一致的 content-type。
+function guessMediaType(path: string): string {
+  const lower = path.toLowerCase();
+  const extension = lower.slice(lower.lastIndexOf(".") + 1);
+  switch (extension) {
+    case "html":
+    case "htm":
+      return "text/html; charset=utf-8";
+    case "css":
+      return "text/css; charset=utf-8";
+    case "js":
+    case "mjs":
+      return "text/javascript; charset=utf-8";
+    case "json":
+      return "application/json; charset=utf-8";
+    case "svg":
+      return "image/svg+xml";
+    case "png":
+      return "image/png";
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg";
+    case "gif":
+      return "image/gif";
+    case "webp":
+      return "image/webp";
+    case "ico":
+      return "image/x-icon";
+    case "wasm":
+      return "application/wasm";
+    case "txt":
+    case "md":
+      return "text/plain; charset=utf-8";
+    default:
+      return "application/octet-stream";
+  }
+}
+
 // Weblet 本地相对路径读取：经 IPC 分块代读插件目录文件，返回与一般插件一致的 Response。
 export function createWebletLocalFetch(
   transport: PluginTransport,
@@ -57,11 +95,19 @@ export function createWebletLocalFetch(
     const chunks: Uint8Array[] = [];
     let offset = 0;
     let totalSize = 0;
+    const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : null;
     while (true) {
+      let remaining = timeoutMs;
+      if (deadline !== null) {
+        remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          throw createApiError("TIMEOUT", "local fetch timed out");
+        }
+      }
       const outcome = await transport.requestWithPayload<LocalFetchResult>(
         "internal.weblet_local_fetch",
         { path: relative, offset },
-        timeoutMs,
+        remaining,
       );
       const status = outcome.result.status;
       if (status !== 200) {
@@ -82,6 +128,7 @@ export function createWebletLocalFetch(
       cursor += chunk.length;
     }
     const headers: Record<string, string> = {
+      "content-type": guessMediaType(relative),
       "content-length": String(merged.byteLength),
     };
     return createFetchResponse(200, headers, merged.buffer);

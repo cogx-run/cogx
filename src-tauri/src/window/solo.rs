@@ -18,6 +18,7 @@ use cogx_core::contract::SoloMeta;
 use cogx_core::contract::SoloWindowState;
 use cogx_core::contract::WebletMeta;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::identity::SoloWindowRuntime;
 use cogx_core::window_state::SoloSizeConstraints;
 use cogx_core::window_state::load_solo_state;
 use cogx_core::window_state::save_solo_state;
@@ -32,45 +33,9 @@ use tauri::WebviewUrl;
 use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
-use tauri::webview::PageLoadEvent;
 
 use super::WindowContext;
 use super::appearance;
-
-/// Solo 窗口运行时登记条目：窗口层与托盘共享。
-#[derive(Debug, Clone)]
-pub struct SoloWindowEntry {
-    /// 插件域，作为登记表键。
-    pub domain: String,
-    /// 窗口标签 `solo-<工作区短ID>-<插件名>`。
-    pub label: String,
-    /// 所属工作区。
-    pub workspace_id: WorkspaceId,
-    /// 插件标识，决定状态文件名。
-    pub plugin_id: PluginId,
-    /// 工作区根目录，状态文件落在这里。
-    pub workspace_root: PathBuf,
-    /// 窗口标题。
-    pub title: String,
-    /// 是否为 Weblet 窗口（固定系统边框，忽略无边框设置）。
-    pub is_weblet: bool,
-    /// 插件 `meta.solo.transparent` 声明的默认透明背景标记。
-    pub transparent_default: bool,
-    /// 当前开发者工具开关是否打开。
-    pub devtools_open: bool,
-    /// 当前是否置顶。
-    pub always_on_top: bool,
-    /// 当前是否鼠标穿透。
-    pub click_through: bool,
-    /// 当前是否保留系统边框；Weblet 固定为 true。
-    pub frame: bool,
-    /// 当前背景不透明度（0–1）。
-    pub opacity: f64,
-    /// 当前背景颜色（`#RRGGBB`）。
-    pub background_color: Option<String>,
-    /// 当前是否显示（托盘显示/隐藏切换记录）。
-    pub visible: bool,
-}
 
 // Solo 窗口打开所需参数集合。
 pub(super) struct SoloOpenRequest {
@@ -108,11 +73,9 @@ pub(super) fn ensure_solo_window(
         let _ = window.show();
         let _ = window.set_focus();
         let context = app.state::<WindowContext>();
-        if let Ok(mut solos) = context.solos.lock()
-            && let Some(entry) = solos.get_mut(&request.domain)
-        {
-            entry.visible = true;
-        }
+        context
+            .server
+            .update_solo_window(&request.domain, |entry| entry.visible = true);
         return Ok(());
     }
     let monitors = collect_monitor_rects(app);
@@ -130,13 +93,12 @@ pub(super) fn ensure_solo_window(
     state.sanitize();
     let fitted = state.fit_to_monitors(&constraints, &monitors);
     let transparent_default = request.solo.transparent;
-    let appearance_css = appearance::build_css(
+    let window_background = appearance::background_color(
         state.opacity,
         state.background_color.as_deref(),
         transparent_default,
     );
-    let appearance_init = appearance::initialization_script(&appearance_css);
-    // 统一用透明窗口创建，保证之后拖动透明度滑块时桌面能透出来；默认白底由外观样式补齐。
+    // 统一用透明窗口创建；原生窗口背景 RGBA 只负责窗口底色，页面背景由插件自己绘制。
     let window = if is_weblet {
         super::weblet::build_weblet_window(
             app,
@@ -144,8 +106,8 @@ pub(super) fn ensure_solo_window(
             port,
             &request,
             &state,
-            &appearance_css,
             &constraints,
+            window_background,
         )?
     } else {
         let url = solo_url(port, &request.domain)
@@ -158,17 +120,16 @@ pub(super) fn ensure_solo_window(
             .position(state.x, state.y)
             .decorations(state.frame)
             .transparent(true)
+            .background_color(window_background)
             .always_on_top(state.always_on_top)
             .browser_accelerator_keys(false)
             .disable_drag_drop_handler()
-            .initialization_script(appearance_init)
-            .on_page_load(page_load_hook(app, &request.domain))
             .build()?
     };
     if state.click_through {
         let _ = window.set_ignore_cursor_events(true);
     }
-    let entry = SoloWindowEntry {
+    let entry = SoloWindowRuntime {
         domain: request.domain.clone(),
         label: label.clone(),
         workspace_id: request.workspace_id.clone(),
@@ -187,11 +148,7 @@ pub(super) fn ensure_solo_window(
     };
     {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        solos.insert(request.domain.clone(), entry);
+        context.server.set_solo_window(&request.domain, entry);
     }
     // 首次创建或被收回屏内时立即写回规整后的状态。
     if !had_saved_state || fitted {
@@ -202,47 +159,6 @@ pub(super) fn ensure_solo_window(
     Ok(())
 }
 
-// 页面加载完成时按登记条目重新应用外观样式，覆盖重载后的初始值。
-pub(super) fn page_load_hook(
-    app: &AppHandle,
-    domain: &str,
-) -> impl Fn(WebviewWindow, tauri::webview::PageLoadPayload<'_>) + Send + Sync + 'static {
-    let app_handle = app.clone();
-    let domain_owned = domain.to_string();
-    move |window, payload| {
-        if matches!(payload.event(), PageLoadEvent::Finished) {
-            reapply_appearance(&app_handle, &window, &domain_owned);
-        }
-    }
-}
-
-// 按当前登记的外观参数重新注入页面样式。
-fn reapply_appearance(app: &AppHandle, window: &WebviewWindow, domain: &str) {
-    let css = match app.try_state::<WindowContext>() {
-        Some(context) => {
-            let solos = match context.solos.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            match solos.get(domain) {
-                Some(entry) => appearance_css_from_entry(entry),
-                None => return,
-            }
-        }
-        None => return,
-    };
-    let _ = window.eval(appearance::apply_script(&css));
-}
-
-// 由登记条目生成当前外观 CSS。
-fn appearance_css_from_entry(entry: &SoloWindowEntry) -> String {
-    appearance::build_css(
-        entry.opacity,
-        entry.background_color.as_deref(),
-        entry.transparent_default,
-    )
-}
-
 // 监听 Solo 窗口移动/缩放并节流落盘，关闭时最终保存并终止实例。
 fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
     let app_handle = app.clone();
@@ -251,10 +167,9 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
     let last_save = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(10)));
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-            let mut last = match last_save.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let mut last = last_save
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if last.elapsed() >= Duration::from_millis(300) {
                 *last = Instant::now();
                 save_entry_state(&app_handle, &domain_owned);
@@ -275,7 +190,7 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
 // 关闭指定插件域的 Solo 窗口；窗口不存在时直接清理登记。
 pub(crate) fn close_solo_window(app: &AppHandle, domain: &str) {
     let label = match app.try_state::<WindowContext>() {
-        Some(context) => context.solo_label(domain),
+        Some(context) => context.server.solo_window(domain).map(|entry| entry.label),
         None => None,
     };
     let Some(label) = label else {
@@ -292,11 +207,7 @@ pub(crate) fn close_solo_window(app: &AppHandle, domain: &str) {
 fn cleanup_solo_window(app: &AppHandle, domain: &str) {
     let removed = {
         let context = app.state::<WindowContext>();
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        solos.remove(domain)
+        context.server.take_solo_window(domain)
     };
     if let Some(entry) = removed {
         let context = app.state::<WindowContext>();
@@ -319,12 +230,8 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str) {
 pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
     let entry = {
         let context = app.state::<WindowContext>();
-        let solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match solos.get(domain) {
-            Some(value) => value.clone(),
+        match context.server.solo_window(domain) {
+            Some(value) => value,
             None => return false,
         }
     };
@@ -344,7 +251,7 @@ pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
 }
 
 // 从真实窗口读取几何并合入登记标记；读取失败返回 None。
-fn window_state(window: &WebviewWindow, entry: &SoloWindowEntry) -> Option<SoloWindowState> {
+fn window_state(window: &WebviewWindow, entry: &SoloWindowRuntime) -> Option<SoloWindowState> {
     let scale = window.scale_factor().ok()?;
     let position = window.outer_position().ok()?;
     let size = window.inner_size().ok()?;
@@ -368,20 +275,17 @@ fn window_state(window: &WebviewWindow, entry: &SoloWindowEntry) -> Option<SoloW
 ///
 /// 仅做尽力而为的窗口调用：窗口已销毁或平台不支持某项设置时只跳过，不影响已落盘状态。
 pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloWindowState) {
-    let snapshot = {
-        let Some(context) = app.try_state::<WindowContext>() else {
-            return;
-        };
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        let Some(entry) = solos.get_mut(domain) else {
-            return;
-        };
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return;
+    };
+    let runtimes = context.server.solo_window(domain);
+    let Some(runtime_is_weblet) = runtimes.as_ref().map(|entry| entry.is_weblet) else {
+        return;
+    };
+    let snapshot = context.server.update_solo_window(domain, |entry| {
         entry.always_on_top = state.always_on_top;
         entry.click_through = state.click_through;
-        entry.frame = if entry.is_weblet { true } else { state.frame };
+        entry.frame = if runtime_is_weblet { true } else { state.frame };
         entry.opacity = state.opacity;
         entry.background_color = state.background_color.clone();
         (
@@ -389,8 +293,10 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
             entry.is_weblet,
             entry.transparent_default,
         )
+    });
+    let Some((label, is_weblet, transparent_default)) = snapshot else {
+        return;
     };
-    let (label, is_weblet, transparent_default) = snapshot;
     let Some(window) = app.get_webview_window(&label) else {
         return;
     };
@@ -399,12 +305,12 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
     if !is_weblet {
         let _ = window.set_decorations(state.frame);
     }
-    let css = appearance::build_css(
+    let background = appearance::background_color(
         state.opacity,
         state.background_color.as_deref(),
         transparent_default,
     );
-    let _ = window.eval(appearance::apply_script(&css));
+    let _ = window.set_background_color(Some(background));
 }
 
 /// 读取 Solo/Weblet 窗口的实时状态（几何来自窗口，外观来自登记条目）。
@@ -414,13 +320,7 @@ pub(crate) fn live_solo_state(
 ) -> Option<SoloWindowState> {
     let app = app_handle?;
     let context = app.try_state::<WindowContext>()?;
-    let entry = {
-        let solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        solos.get(domain).cloned()?
-    };
+    let entry = context.server.solo_window(domain)?;
     let window = app.get_webview_window(&entry.label)?;
     window_state(&window, &entry)
 }
@@ -433,14 +333,11 @@ pub(crate) fn is_solo_devtools_open(app_handle: Option<&AppHandle>, domain: &str
     let Some(context) = app.try_state::<WindowContext>() else {
         return false;
     };
-    let solos = match context.solos.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    match solos.get(domain) {
-        Some(entry) => entry.devtools_open,
-        None => false,
-    }
+    context
+        .server
+        .solo_window(domain)
+        .map(|entry| entry.devtools_open)
+        .unwrap_or(false)
 }
 
 /// 把 Solo/Weblet 窗口拉回主显示器中央，显示并聚焦窗口，随后写回位置状态。
@@ -448,15 +345,9 @@ pub(crate) fn center_solo_window(app: &AppHandle, domain: &str) -> anyhow::Resul
     let Some(context) = app.try_state::<WindowContext>() else {
         return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
     };
-    let entry = {
-        let solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match solos.get(domain) {
-            Some(value) => value.clone(),
-            None => return Err(CogxError::not_found("solo window is not open").into()),
-        }
+    let entry = match context.server.solo_window(domain) {
+        Some(value) => value,
+        None => return Err(CogxError::not_found("solo window is not open").into()),
     };
     let Some(window) = app.get_webview_window(&entry.label) else {
         return Err(CogxError::not_found("solo window is not open").into());
@@ -487,15 +378,9 @@ pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> an
     let Some(context) = app.try_state::<WindowContext>() else {
         return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
     };
-    let label = {
-        let solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        match solos.get(domain) {
-            Some(entry) => entry.label.clone(),
-            None => return Err(CogxError::not_found("solo window is not open").into()),
-        }
+    let label = match context.server.solo_window(domain) {
+        Some(entry) => entry.label,
+        None => return Err(CogxError::not_found("solo window is not open").into()),
     };
     let Some(window) = app.get_webview_window(&label) else {
         return Err(CogxError::not_found("solo window is not open").into());
@@ -519,15 +404,9 @@ pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> an
             .into());
         }
     }
-    {
-        let mut solos = match context.solos.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some(entry) = solos.get_mut(domain) {
-            entry.devtools_open = open;
-        }
-    }
+    context
+        .server
+        .update_solo_window(domain, |entry| entry.devtools_open = open);
     Ok(())
 }
 

@@ -5,9 +5,10 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::error::HostError;
-use super::error::PluginError;
 use super::identifiers::EventName;
-use super::identifiers::PluginId;
+
+/// 宿主发出事件时固定填写的 sender 文本。
+pub const HOST_SENDER: &str = "CogX";
 
 /// WS 请求帧：每条请求都带令牌，宿主查内存表识别身份。
 #[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -58,7 +59,7 @@ impl ResponseOkFrame {
     }
 }
 
-/// 失败响应帧：`ok` 固定为 false，`error` 区分宿主错误与插件错误。
+/// 失败响应帧：`ok` 固定为 false，`error` 为统一错误载荷。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ResponseErrorFrame {
@@ -66,29 +67,19 @@ pub struct ResponseErrorFrame {
     pub id: u64,
     /// 固定为 false。
     pub ok: bool,
-    /// 宿主错误或插件错误载荷。
-    pub error: WsErrorPayload,
+    /// 错误载荷 `{ code, message }`。
+    pub error: HostError,
 }
 
 impl ResponseErrorFrame {
     /// 构造失败响应帧：`ok` 固定为 false。
-    pub fn new(id: u64, error: WsErrorPayload) -> Self {
+    pub fn new(id: u64, error: HostError) -> Self {
         Self {
             id,
             ok: false,
             error,
         }
     }
-}
-
-/// 插件错误带 `action_url`，宿主错误只有 `code` 与 `message`。
-/// Host 放前面并配合 `deny_unknown_fields`，反序列化时才能区分两者。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(untagged)]
-#[ts(export)]
-pub enum WsErrorPayload {
-    Host(HostError),
-    Plugin(PluginError),
 }
 
 /// 响应帧：按 `ok` 字段区分成功响应与失败响应。
@@ -106,25 +97,20 @@ impl ResponseFrame {
         Self::Ok(ResponseOkFrame::new(id, result))
     }
 
-    /// 构造插件错误响应帧，携带 `action_url` 字段。
-    pub fn plugin_error(id: u64, error: PluginError) -> Self {
-        Self::Error(ResponseErrorFrame::new(id, WsErrorPayload::Plugin(error)))
-    }
-
-    /// 构造宿主错误响应帧，只有 `code` 与 `message`。
-    pub fn host_error(id: u64, error: HostError) -> Self {
-        Self::Error(ResponseErrorFrame::new(id, WsErrorPayload::Host(error)))
+    /// 构造错误响应帧。
+    pub fn error(id: u64, error: HostError) -> Self {
+        Self::Error(ResponseErrorFrame::new(id, error))
     }
 }
 
-/// 推送帧。`sender` 为 `None` 时序列化为 `null`，表示宿主发出。
+/// 推送帧。`sender` 固定为字符串：宿主事件为 `"CogX"`，插件事件为完整插件标识。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PushFrame {
     /// 规范化后的事件名。
     pub event: EventName,
-    /// 发送方插件标识；宿主推送为 None。
-    pub sender: Option<PluginId>,
+    /// 发送方：宿主为 `"CogX"`，插件为完整插件标识。
+    pub sender: String,
     /// 事件携带的 JSON 数据；二进制事件时为空值。
     pub data: Value,
     /// 是否为二进制载荷事件；为 true 时数据在帧原始载荷中。
@@ -150,16 +136,13 @@ impl PushFrame {
 
 #[cfg(test)]
 mod tests {
+    use super::HOST_SENDER;
     use super::PushFrame;
     use super::RequestFrame;
-    use super::ResponseErrorFrame;
     use super::ResponseFrame;
-    use super::WsErrorPayload;
     use crate::contract::error::ErrorCode;
     use crate::contract::error::HostError;
-    use crate::contract::error::PluginError;
     use crate::contract::identifiers::EventName;
-    use crate::contract::identifiers::PluginId;
     use serde_json::json;
 
     // 覆盖：请求帧字段形状、JSON 往返以及 Debug 对令牌脱敏。
@@ -214,70 +197,44 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：插件错误带 action_url、宿主错误不带，二者靠字段形状区分。
+    // 覆盖：错误帧只带 code 与 message，不含 action_url。
     #[test]
-    fn response_error_distinguishes_plugin_and_host() -> anyhow::Result<()> {
-        let plugin = ResponseFrame::plugin_error(
+    fn response_error_is_uniform() -> anyhow::Result<()> {
+        let frame = ResponseFrame::error(
             2,
-            PluginError::new(ErrorCode::PermissionDenied, "not allowed", None),
+            HostError::new(ErrorCode::PermissionDenied, "not allowed"),
         );
         assert_eq!(
-            serde_json::to_value(&plugin)?,
+            serde_json::to_value(&frame)?,
             json!({
                 "id": 2,
                 "ok": false,
                 "error": {
                     "code": "PERMISSION_DENIED",
-                    "message": "not allowed",
-                    "action_url": null
+                    "message": "not allowed"
                 }
             })
         );
-        let reparsed: ResponseFrame = serde_json::from_value(serde_json::to_value(&plugin)?)?;
-        assert_eq!(reparsed, plugin);
-
-        let host = ResponseFrame::host_error(3, HostError::new(ErrorCode::Internal, "boom"));
-        assert_eq!(
-            serde_json::to_value(&host)?,
-            json!({
-                "id": 3,
-                "ok": false,
-                "error": {
-                    "code": "INTERNAL",
-                    "message": "boom"
-                }
-            })
-        );
-        let reparsed: ResponseFrame = serde_json::from_value(serde_json::to_value(&host)?)?;
-        assert_eq!(reparsed, host);
+        let reparsed: ResponseFrame = serde_json::from_value(serde_json::to_value(&frame)?)?;
+        assert_eq!(reparsed, frame);
         Ok(())
     }
 
-    // 覆盖：错误响应构造器强制把 ok 置为 false。
+    // 覆盖：宿主推送 sender 为 CogX，插件推送 sender 为完整插件标识。
     #[test]
-    fn response_error_frame_constructor_sets_ok_false() {
-        let frame = ResponseErrorFrame::new(
-            1,
-            WsErrorPayload::Host(HostError::new(ErrorCode::Timeout, "slow")),
-        );
-        assert!(!frame.ok);
-    }
-
-    // 覆盖：宿主推送 sender 为 null，插件推送为插件标识且事件名小写。
-    #[test]
-    fn push_frame_uses_null_sender_for_host() -> anyhow::Result<()> {
+    fn push_frame_uses_cogx_sender_for_host() -> anyhow::Result<()> {
         let frame = PushFrame {
-            event: EventName::parse("show")?,
-            sender: None,
-            data: json!({ "cause": "dock-switch" }),
+            event: EventName::parse("visibility")?,
+            sender: HOST_SENDER.to_string(),
+            data: json!({ "visible": false }),
             binary: false,
         };
         assert_eq!(
             serde_json::to_value(&frame)?,
             json!({
-                "event": "show",
-                "sender": null,
-                "data": { "cause": "dock-switch" },
+                "event": "visibility",
+                "sender": "CogX",
+                "data": { "visible": false },
                 "binary": false
             })
         );
@@ -286,7 +243,7 @@ mod tests {
 
         let plugin_frame = PushFrame {
             event: EventName::parse("Focus-Done")?,
-            sender: Some(PluginId::parse("local.my-tool")?),
+            sender: "local.my-tool".to_string(),
             data: json!({ "rounds": 4 }),
             binary: false,
         };

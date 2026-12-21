@@ -9,7 +9,7 @@ export interface OpenUrlOptions {
   url: string;
 }
 
-/// 外部打开 API：openUrl 交给宿主用系统浏览器或控制中心定位打开。
+/// 外部打开 API：openUrl 只接受 http/https，由宿主交给系统浏览器打开。
 export interface OpenUrlApi {
   openUrl(options: OpenUrlOptions): Promise<{ ok: true }>;
 }

@@ -33,6 +33,7 @@
     "notify_window_title": "CogX Notification",
     "confirm_window_title": "CogX Confirm",
     "fault_window_title": "CogX Plugin Fault",
+    "auth_window_title": "CogX Authorization",
     "dock_window_title": "CogX Dock",
     "tray_show_control": "Show Control Center",
     "tray_workspace_menu": "Workspaces",
@@ -657,6 +658,7 @@
   "notify": {
     "missingParams": "Missing notification parameters",
     "bootMissingBootstrap": "Notification failed to initialize: host bootstrap data is missing.",
+    "pluginWakeFailedTitle": "Plugin Failed to Start",
     "from": "From {source}"
   },
   "confirm": {
@@ -664,7 +666,27 @@
     "bootMissingBootstrap": "Confirm window failed to initialize: host bootstrap data is missing.",
     "defaultConfirm": "Confirm",
     "defaultCancel": "Cancel",
-    "from": "From {source}"
+    "from": "From {source}",
+    "presetReopen": {
+      "title": "Plugin Already Running",
+      "message": "This plugin is running somewhere else. Restart it here?",
+      "confirm": "Reopen Here"
+    }
+  },
+  "authPrompt": {
+    "missingParams": "Missing authorization prompt parameters",
+    "bootMissingBootstrap": "Authorization prompt failed to initialize: host bootstrap data is missing.",
+    "title": "Plugin Requests Authorization",
+    "message": "Plugin {plugin} is requesting access. Authorization can only be granted manually in the Control Center.",
+    "open": "Open Authorization",
+    "cancel": "Cancel",
+    "failed": "Failed to open authorization page: {message}"
+  },
+  "rateLimitAlert": {
+    "title": "Plugin Rate Limit Exceeded",
+    "message": "Plugin {plugin} triggered the rate limit and may be malicious.",
+    "disable": "Disable Plugin",
+    "dismiss": "Close"
   },
   "fault": {
     "missingParams": "Missing fault parameters",

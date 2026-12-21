@@ -116,6 +116,7 @@ export function buildUiLabels(language: UiLanguage): UiLabels {
     notify_window_title: pick("labels.notify_window_title"),
     confirm_window_title: pick("labels.confirm_window_title"),
     fault_window_title: pick("labels.fault_window_title"),
+    auth_window_title: pick("labels.auth_window_title"),
     dock_window_title: pick("labels.dock_window_title"),
     tray_show_control: pick("labels.tray_show_control"),
     tray_workspace_menu: pick("labels.tray_workspace_menu"),

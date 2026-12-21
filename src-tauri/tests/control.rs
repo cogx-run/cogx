@@ -15,6 +15,7 @@ use common::TempEnv;
 use common::connect_ws;
 use common::fetch_plugin_token;
 use common::read_system_logs;
+use common::recv_json;
 use common::recv_response;
 use common::recv_wire;
 use common::request;
@@ -660,6 +661,7 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
             title,
             body,
             source_label,
+            host_kind: _,
         } => {
             assert_eq!(workspace_id.as_str(), "w-00");
             assert_eq!(plugin_id.as_str(), "local.alpha");
@@ -747,6 +749,20 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         }
     }
     assert!(rate_log_found, "rate limit aggregated log missing");
+    // 首次超限同时向控制中心推一次提示，用于界面给出禁用按钮
+    let mut alert_found = false;
+    for _ in 0..6 {
+        let push = recv_json(&mut host).await?;
+        if push["event"] == "plugin-rate-limit"
+            && push["sender"] == "CogX"
+            && push["data"]["workspace_id"] == "w-00"
+            && push["data"]["plugin_id"] == "local.alpha"
+        {
+            alert_found = true;
+            break;
+        }
+    }
+    assert!(alert_found, "rate limit alert push missing");
 
     // confirm：挂起等待，宿主应答后返回 confirmed = true
     send_request(

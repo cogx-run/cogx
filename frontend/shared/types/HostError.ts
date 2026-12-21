@@ -2,7 +2,7 @@
 import type { ErrorCode } from "./ErrorCode";
 
 /**
- * 宿主侧错误载荷：字段固定为 `code` 与 `message`，禁止扩展未知字段。
+ * 统一错误载荷：插件与宿主共用 `{ code, message }` 两字段，不再携带跳转地址。
  */
 export type HostError = {
   /**
@@ -10,7 +10,7 @@ export type HostError = {
    */
   code: ErrorCode;
   /**
-   * 面向插件的错误说明。
+   * 面向调用方的错误说明。
    */
   message: string;
 };

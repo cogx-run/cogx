@@ -321,6 +321,47 @@ fn is_hex_color(value: &str) -> bool {
     bytes[1..].iter().all(|byte| byte.is_ascii_hexdigit())
 }
 
+/// 窗口背景 RGBA：只由窗口背景色与透明度计算，不触碰插件页面内容。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowBackground {
+    pub red: u8,
+    pub green: u8,
+    pub blue: u8,
+    pub alpha: u8,
+}
+
+/// 计算原生窗口背景色：显式颜色优先；否则非透明插件用白底、透明插件保持全透明。
+///
+/// `opacity` 只作为窗口背景颜色的 alpha（0–1），不会作用于插件页面本身。
+pub fn resolve_window_background(
+    opacity: f64,
+    background_color: Option<&str>,
+    transparent_default: bool,
+) -> WindowBackground {
+    let parsed = background_color.and_then(parse_hex_color);
+    let (red, green, blue, has_background) = match parsed {
+        Some((red, green, blue)) => (red, green, blue, true),
+        None if transparent_default => (0, 0, 0, false),
+        None => (255, 255, 255, true),
+    };
+    let alpha = if has_background {
+        let clamped = if opacity.is_finite() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        (clamped * 255.0).round() as u8
+    } else {
+        0
+    };
+    WindowBackground {
+        red,
+        green,
+        blue,
+        alpha,
+    }
+}
+
 /// 解析 `#RRGGBB` 格式的颜色字符串为 RGB 分量；格式非法返回 None。
 pub fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
     let normalized = value.trim();

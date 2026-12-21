@@ -37,10 +37,10 @@ impl ServerState {
     ) -> anyhow::Result<Vec<RunningPluginView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let instances = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut items: Vec<TokenIdentity> = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id.as_ref() == Some(workspace_id) {
@@ -218,10 +218,10 @@ impl ServerState {
         plugin_id: &PluginId,
     ) -> anyhow::Result<TokenIdentity> {
         let found = {
-            let tokens = match self.tokens.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let tokens = self
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens
                 .find_plugin(workspace_id, plugin_id)
                 .map(|(_, entry)| entry)
@@ -282,10 +282,10 @@ impl ServerState {
         plugin_id: &PluginId,
     ) -> anyhow::Result<RunningMeta> {
         let asset_meta = {
-            let assets = match self.plugin_assets.read() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
+            let assets = self
+                .plugin_assets
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             assets.get(domain).map(|asset| asset.meta.clone())
         };
         if let Some(meta) = asset_meta {

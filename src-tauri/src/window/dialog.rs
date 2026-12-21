@@ -2,7 +2,7 @@
 
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::identity::DIALOG_DOMAIN;
+use cogx_core::identity::HOST_DOMAIN;
 use cogx_core::identity::WindowKind;
 use tauri::AppHandle;
 use tauri::Manager;
@@ -42,6 +42,7 @@ pub(super) fn ensure_notification_window(
     title: &str,
     body: &str,
     source_label: &str,
+    host_kind: Option<&str>,
 ) -> anyhow::Result<()> {
     let label = super::notification_window_label(notification_id);
     if let Some(context) = app.try_state::<WindowContext>() {
@@ -55,21 +56,20 @@ pub(super) fn ensure_notification_window(
     if app.get_webview_window(&label).is_some() {
         return Ok(());
     }
-    let url = build_page_url(
-        DIALOG_DOMAIN,
-        port,
-        "/dialog.html",
-        &[
-            ("type", "notify"),
-            ("window_label", label.as_str()),
-            ("id", notification_id),
-            ("workspace_id", workspace_id.as_str()),
-            ("plugin_id", plugin_id.as_str()),
-            ("title", title),
-            ("body", body),
-            ("source", source_label),
-        ],
-    )?;
+    let mut pairs: Vec<(&str, &str)> = vec![
+        ("type", "notify"),
+        ("window_label", label.as_str()),
+        ("id", notification_id),
+        ("workspace_id", workspace_id.as_str()),
+        ("plugin_id", plugin_id.as_str()),
+        ("title", title),
+        ("body", body),
+        ("source", source_label),
+    ];
+    if let Some(kind) = host_kind {
+        pairs.push(("host_kind", kind));
+    }
+    let url = build_page_url(HOST_DOMAIN, port, "/dialog.html", &pairs)?;
     let (x, y) = next_notification_position(app);
     let notify_title = super::current_ui_labels(app).notify_window_title;
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
@@ -151,6 +151,7 @@ pub(super) fn ensure_confirm_window(
     confirm_text: &str,
     cancel_text: &str,
     source_label: &str,
+    host_kind: Option<&str>,
 ) -> anyhow::Result<()> {
     let label = super::confirm_window_label(request_id);
     if let Some(context) = app.try_state::<WindowContext>() {
@@ -166,21 +167,20 @@ pub(super) fn ensure_confirm_window(
         let _ = window.set_focus();
         return Ok(());
     }
-    let url = build_page_url(
-        DIALOG_DOMAIN,
-        port,
-        "/dialog.html",
-        &[
-            ("type", "confirm"),
-            ("window_label", label.as_str()),
-            ("request_id", request_id),
-            ("title", title),
-            ("message", message),
-            ("confirm_text", confirm_text),
-            ("cancel_text", cancel_text),
-            ("source", source_label),
-        ],
-    )?;
+    let mut pairs: Vec<(&str, &str)> = vec![
+        ("type", "confirm"),
+        ("window_label", label.as_str()),
+        ("request_id", request_id),
+        ("title", title),
+        ("message", message),
+        ("confirm_text", confirm_text),
+        ("cancel_text", cancel_text),
+        ("source", source_label),
+    ];
+    if let Some(kind) = host_kind {
+        pairs.push(("host_kind", kind));
+    }
+    let url = build_page_url(HOST_DOMAIN, port, "/dialog.html", &pairs)?;
     let confirm_title = super::current_ui_labels(app).confirm_window_title;
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(confirm_title)
@@ -242,7 +242,7 @@ pub(super) fn ensure_fault_window(
         return Ok(());
     }
     let url = build_page_url(
-        DIALOG_DOMAIN,
+        HOST_DOMAIN,
         port,
         "/dialog.html",
         &[
@@ -291,6 +291,80 @@ pub(super) fn ensure_fault_window(
     Ok(())
 }
 
+// 创建授权提示窗：文案由前端按当前语言字典渲染，窗口令牌绑定所属工作区与插件标识。
+pub(super) fn ensure_auth_window(
+    app: &AppHandle,
+    port: u16,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> anyhow::Result<()> {
+    let source = plugin_id.source()?;
+    let plugin_name = plugin_id.plugin_name()?;
+    let label = cogx_core::address::auth_window_label(workspace_id, &source, &plugin_name);
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.ensure_host_window_token(
+            &label,
+            WindowKind::DialogAuth,
+            Some(workspace_id.clone()),
+            Some(plugin_id.as_str().to_string()),
+        )?;
+    }
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let url = build_page_url(
+        HOST_DOMAIN,
+        port,
+        "/dialog.html",
+        &[
+            ("type", "auth"),
+            ("window_label", label.as_str()),
+            ("workspace_id", workspace_id.as_str()),
+            ("plugin_id", plugin_id.as_str()),
+        ],
+    )?;
+    let title = super::current_ui_labels(app).auth_window_title;
+    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title(title)
+        .inner_size(420.0, 220.0)
+        .resizable(false)
+        .always_on_top(true)
+        .center()
+        .focused(true)
+        .browser_accelerator_keys(false)
+        .disable_drag_drop_handler()
+        .build()
+    {
+        Ok(value) => value,
+        Err(error) => {
+            if let Some(context) = app.try_state::<WindowContext>() {
+                context.server.revoke_host_window(&label);
+            }
+            return Err(error.into());
+        }
+    };
+    let app_handle = app.clone();
+    let label_owned = label.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed)
+            && let Some(context) = app_handle.try_state::<WindowContext>()
+        {
+            context.server.revoke_host_window(&label_owned);
+        }
+    });
+    let _ = window.set_focus();
+    Ok(())
+}
+
+// 关闭指定授权提示窗。
+pub(super) fn close_auth_window(app: &AppHandle, window_label: &str) {
+    if let Some(window) = app.get_webview_window(window_label) {
+        let _ = window.close();
+    }
+}
+
 // ============================================================================
 // 单元测试
 // ============================================================================
@@ -298,13 +372,13 @@ pub(super) fn ensure_fault_window(
 #[cfg(test)]
 mod tests {
     use super::build_page_url;
-    use cogx_core::identity::DIALOG_DOMAIN;
+    use cogx_core::identity::HOST_DOMAIN;
 
     // 覆盖：故障弹窗 URL 只携带故障类型、插件标识与原始诊断信息，不携带 Rust 生成的文案。
     #[test]
     fn builds_fault_dialog_url_with_raw_fault_fields() -> anyhow::Result<()> {
         let url = build_page_url(
-            DIALOG_DOMAIN,
+            HOST_DOMAIN,
             51234,
             "/dialog.html",
             &[
@@ -331,16 +405,16 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：通知与确认落在 dialog.cogx.localhost，共用 dialog.html 并以 type 区分且参数正确编码。
+    // 覆盖：通知与确认落在 cogx.localhost，共用 dialog.html 并以 type 区分且参数正确编码。
     #[test]
     fn builds_dialog_urls_with_type_query() -> anyhow::Result<()> {
         let notify = build_page_url(
-            DIALOG_DOMAIN,
+            HOST_DOMAIN,
             51234,
             "/dialog.html",
             &[("type", "notify"), ("id", "n-1"), ("title", "a b")],
         )?;
-        assert_eq!(notify.host_str(), Some("dialog.cogx.localhost"));
+        assert_eq!(notify.host_str(), Some("cogx.localhost"));
         let pairs: Vec<(String, String)> = notify
             .query_pairs()
             .map(|(key, value)| (key.to_string(), value.to_string()))
@@ -348,7 +422,7 @@ mod tests {
         assert!(pairs.contains(&("type".to_string(), "notify".to_string())));
         assert!(pairs.contains(&("title".to_string(), "a b".to_string())));
         let confirm = build_page_url(
-            DIALOG_DOMAIN,
+            HOST_DOMAIN,
             51234,
             "/dialog.html",
             &[("type", "confirm"), ("request_id", "n-2")],

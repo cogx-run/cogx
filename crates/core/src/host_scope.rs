@@ -22,6 +22,11 @@ pub enum HostScope {
     DialogConfirm(String),
     /// 故障弹窗：仅自身故障编号的处理动作。
     DialogFault(String),
+    /// 授权提示窗：仅定位所属工作区插件的授权页面并关闭自身。
+    DialogAuth {
+        workspace_id: WorkspaceId,
+        plugin_id: String,
+    },
 }
 
 impl HostScope {
@@ -49,6 +54,14 @@ impl HostScope {
                 let subject_id = identity.subject_id.clone()?;
                 Some(Self::DialogFault(subject_id))
             }
+            WindowKind::DialogAuth => {
+                let workspace_id = identity.workspace_id.clone()?;
+                let plugin_id = identity.subject_id.clone()?;
+                Some(Self::DialogAuth {
+                    workspace_id,
+                    plugin_id,
+                })
+            }
             WindowKind::Solo | WindowKind::DockPlugin => None,
         }
     }
@@ -66,6 +79,10 @@ impl HostScope {
             Self::DialogNotify(subject_id) => check_dialog_notify(subject_id, method, params)?,
             Self::DialogConfirm(subject_id) => check_dialog_confirm(subject_id, method, params)?,
             Self::DialogFault(subject_id) => check_dialog_fault(subject_id, method, params)?,
+            Self::DialogAuth {
+                workspace_id,
+                plugin_id,
+            } => check_dialog_auth(workspace_id, plugin_id, method, params)?,
         }
         // 非控制中心窗口只允许打开自身窗口的开发人员工具。
         if method == "internal.open_devtools" {
@@ -108,7 +125,10 @@ impl HostScope {
                 }
                 data.get("workspace_id").and_then(Value::as_str) == Some(workspace_id.as_str())
             }
-            Self::DialogNotify(_) | Self::DialogConfirm(_) | Self::DialogFault(_) => false,
+            Self::DialogNotify(_)
+            | Self::DialogConfirm(_)
+            | Self::DialogFault(_)
+            | Self::DialogAuth { .. } => false,
         }
     }
 }
@@ -245,6 +265,33 @@ fn check_dialog_fault(subject_id: &str, method: &str, params: &Value) -> anyhow:
         "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
         _ => Err(permission_denied(format!(
             "method is not allowed for fault dialog: {method}"
+        ))),
+    }
+}
+
+// 授权提示窗只允许申请定位所属插件的授权页或关闭自身。
+fn check_dialog_auth(
+    workspace_id: &WorkspaceId,
+    plugin_id: &str,
+    method: &str,
+    params: &Value,
+) -> anyhow::Result<()> {
+    match method {
+        "permission.open_center" => {
+            let workspace_ok =
+                params.get("workspace_id").and_then(Value::as_str) == Some(workspace_id.as_str());
+            let plugin_ok = params.get("plugin_id").and_then(Value::as_str) == Some(plugin_id);
+            if workspace_ok && plugin_ok {
+                Ok(())
+            } else {
+                Err(permission_denied(
+                    "permission.open_center target does not match the auth dialog",
+                ))
+            }
+        }
+        "auth.dismiss" | "language.get" | "ui.set_labels" | "internal.open_devtools" => Ok(()),
+        _ => Err(permission_denied(format!(
+            "method is not allowed for auth dialog: {method}"
         ))),
     }
 }

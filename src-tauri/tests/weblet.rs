@@ -153,3 +153,12 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
     assert!(windows.try_recv().is_err());
     Ok(())
 }
+
+// 覆盖：Weblet capability 与构建清单同时声明 cogx_eval_script 权限，防止远程 IPC 被 ACL 拒绝。
+#[test]
+fn weblet_capability_declares_eval_script_permission() {
+    let capability = include_str!("../capabilities/weblet.json");
+    assert!(capability.contains("allow-cogx-eval-script"));
+    let manifest = include_str!("../build.rs");
+    assert!(manifest.contains("cogx_eval_script"));
+}

@@ -23,27 +23,30 @@ impl ServerState {
             "UPDATED",
             Some(format!("language={}", language.as_str()).as_str()),
         );
-        let data = json!({ "language": language });
-        self.broadcast_host_event("language-changed", data.clone());
-        self.broadcast_plugin_event("language-changed", data);
+        let host_data = json!({ "language": language });
+        self.broadcast_host_event("language-changed", host_data);
+        self.broadcast_plugin_event(
+            "instance-change",
+            json!({ "changes": ["language"], "language": language }),
+        );
         Ok(())
     }
 
     /// 读取前端下发的原生界面文案当前快照。
     pub fn ui_labels(&self) -> UiLabels {
-        let guard = match self.ui_labels.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let guard = self
+            .ui_labels
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.clone()
     }
 
     /// 保存前端下发的原生界面文案。
     pub fn set_ui_labels(&self, labels: UiLabels) {
-        let mut guard = match self.ui_labels.lock() {
-            Ok(value) => value,
-            Err(poisoned) => poisoned.into_inner(),
-        };
+        let mut guard = self
+            .ui_labels
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         *guard = labels;
     }
 }

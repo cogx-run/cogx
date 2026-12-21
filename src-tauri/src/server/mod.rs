@@ -23,7 +23,6 @@ use axum::routing::put;
 use cogx_core::CogxError;
 use cogx_core::GlobalSettingsStore;
 use cogx_core::MountSourceRegistry;
-use cogx_core::RateLimiter;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
 use cogx_core::bus::EventBus;
@@ -150,7 +149,6 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let state = Arc::new(ServerState {
         port,
         tokens: Mutex::new(token_table),
-        ended_tokens: Mutex::new(std::collections::HashSet::new()),
         connections: Mutex::new(HashMap::new()),
         bus: Mutex::new(EventBus::new()),
         page_states: Mutex::new(cogx_core::liveness::PageStateTracker::new()),
@@ -177,12 +175,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         cache_root: config.cache_root.clone(),
         startup_show_control: AtomicBool::new(true),
         data_cache: RwLock::new(HashMap::new()),
-        rate_limiter: Mutex::new(RateLimiter::new()),
-        fetch_limits: Mutex::new(crate::state::FetchLimits::default()),
-        notifications: Mutex::new(HashMap::new()),
-        pending_confirms: Mutex::new(HashMap::new()),
-        next_notification_id: AtomicU64::new(0),
-        pending_faults: Mutex::new(HashMap::new()),
+        limits: Default::default(),
+        dialogs: Default::default(),
         memory_baselines: Mutex::new(HashMap::new()),
         plugin_memory: Mutex::new(HashMap::new()),
         mount_sources,

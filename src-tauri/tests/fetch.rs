@@ -101,10 +101,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     .await?;
     assert_eq!(denied["ok"], false);
     assert_eq!(denied["error"]["code"], "PERMISSION_DENIED");
-    assert_eq!(
-        denied["error"]["action_url"],
-        "cogx://settings/open?panel=permissions"
-    );
+    assert!(denied["error"].get("action_url").is_none());
 
     // 2. 授权记录声明摘要可读取
     let fetched = request(
