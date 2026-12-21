@@ -1,0 +1,274 @@
+use std::fs;
+use std::path::PathBuf;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
+
+use anyhow::Context;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::WorkspaceRecord;
+use cogx_core::file::write_atomic;
+use cogx_tauri::server;
+use cogx_tauri::server::ServerConfig;
+use cogx_tauri::server::ServerHandle;
+use cogx_tauri::window::WindowRequest;
+use serde_json::Value;
+use serde_json::json;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::unbounded_channel;
+
+use super::http::extract_bootstrap;
+use super::http::http_request;
+
+pub struct TempEnv {
+    pub root: PathBuf,
+    pub workspace: PathBuf,
+    pub plugins: PathBuf,
+    pub built_in: PathBuf,
+    pub host: PathBuf,
+    pub inject: PathBuf,
+    pub ipc_inject: PathBuf,
+    pub logs: PathBuf,
+    pub registry: PathBuf,
+    pub state_sync_interval_ms: u64,
+    pub state_sync_timeout_ms: u64,
+}
+
+impl TempEnv {
+    pub fn create(tag: &str) -> anyhow::Result<Self> {
+        let nanos = match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(value) => value.as_nanos(),
+            Err(_) => 0,
+        };
+        let root = std::env::temp_dir().join(format!(
+            "cogx-server-test-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        let workspace = root.join("workspace");
+        let plugins = workspace.join(".cogx").join("plugins");
+        let built_in = root.join("built-in");
+        let host = root.join("host");
+        let logs = root.join("logs");
+        let inject = root.join("inject.js");
+        let ipc_inject = root.join("inject-ipc.js");
+        let registry = root.join("global").join("workspaces.json");
+        fs::create_dir_all(&plugins)?;
+        fs::create_dir_all(&built_in)?;
+        fs::create_dir_all(&host)?;
+        fs::write(
+            &inject,
+            "window.__cogxInjected = true; // fake inject script",
+        )?;
+        fs::write(
+            &ipc_inject,
+            "window.__cogxIpcInjected = true; // fake ipc inject script",
+        )?;
+        fs::write(
+            host.join("control.html"),
+            "<!DOCTYPE html><html><head><title>host</title></head><body>host</body></html>",
+        )?;
+        fs::write(
+            host.join("workspace.html"),
+            "<!DOCTYPE html><html><head><title>workspace</title></head><body>workspace</body></html>",
+        )?;
+        fs::write(
+            host.join("presets.html"),
+            "<!DOCTYPE html><html><head><title>presets</title></head><body>presets</body></html>",
+        )?;
+        fs::write(
+            host.join("dock.html"),
+            "<!DOCTYPE html><html><head><title>dock</title></head><body>dock</body></html>",
+        )?;
+        fs::write(
+            host.join("dialog.html"),
+            "<!DOCTYPE html><html><head><title>dialog</title></head><body>dialog</body></html>",
+        )?;
+        let canonical_workspace = fs::canonicalize(&workspace)?;
+        let records = vec![WorkspaceRecord {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            name: "test".to_string(),
+            path: canonical_workspace.to_string_lossy().to_string(),
+            last_opened_at: None,
+            open_on_startup: true,
+        }];
+        write_atomic(&registry, &serde_json::to_vec_pretty(&records)?)?;
+        Ok(Self {
+            root,
+            workspace,
+            plugins,
+            built_in,
+            host,
+            inject,
+            ipc_inject,
+            logs,
+            registry,
+            state_sync_interval_ms: 0,
+            state_sync_timeout_ms: 0,
+        })
+    }
+
+    pub fn with_state_sync(mut self, interval_ms: u64, timeout_ms: u64) -> Self {
+        self.state_sync_interval_ms = interval_ms;
+        self.state_sync_timeout_ms = timeout_ms;
+        self
+    }
+
+    /// 把工作区登记项改为不随启动打开，用于验证按需 workspace.open。
+    pub fn set_open_on_startup(&self, open_on_startup: bool) -> anyhow::Result<()> {
+        self.set_startup_record(open_on_startup, None)
+    }
+
+    /// 写入单条工作区登记记录，可指定最后打开时间，用于验证启动偏好。
+    pub fn set_startup_record(
+        &self,
+        open_on_startup: bool,
+        last_opened_at: Option<i64>,
+    ) -> anyhow::Result<()> {
+        let canonical_workspace = fs::canonicalize(&self.workspace)?;
+        let records = vec![WorkspaceRecord {
+            workspace_id: WorkspaceId::parse("w-00")?,
+            name: "test".to_string(),
+            path: canonical_workspace.to_string_lossy().to_string(),
+            last_opened_at,
+            open_on_startup,
+        }];
+        write_atomic(&self.registry, &serde_json::to_vec_pretty(&records)?)?;
+        Ok(())
+    }
+
+    /// 全局设置文件路径：`<temp>/global/settings.json`。
+    pub fn settings_path(&self) -> PathBuf {
+        self.root.join("global").join("settings.json")
+    }
+
+    /// 写入全局设置文件，用于验证启动模式与批量拉起偏好。
+    pub fn write_settings(&self, settings: &Value) -> anyhow::Result<()> {
+        write_atomic(&self.settings_path(), &serde_json::to_vec_pretty(settings)?)?;
+        Ok(())
+    }
+
+    pub fn add_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
+        let directory = self.plugins.join(name);
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("index.html"), index_html)?;
+        self.append_plugin_entry(name, true, true)?;
+        Ok(directory)
+    }
+
+    /// 只写插件源码目录与 index.html，不写入 plugins.json 收藏项。
+    pub fn write_plugin_source(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
+        let directory = self.plugins.join(name);
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("index.html"), index_html)?;
+        Ok(directory)
+    }
+
+    /// 写入内置插件源码目录与 index.html，不写入工作区 plugins.json。
+    pub fn add_built_in_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
+        let directory = self.built_in.join(name);
+        fs::create_dir_all(&directory)?;
+        fs::write(directory.join("index.html"), index_html)?;
+        Ok(directory)
+    }
+
+    // 向 .cogx/plugins.json 追加或更新测试插件条目。
+    fn append_plugin_entry(
+        &self,
+        name: &str,
+        enabled: bool,
+        open_with_workspace: bool,
+    ) -> anyhow::Result<()> {
+        let path = self.workspace.join(".cogx").join("plugins.json");
+        let mut entries: Vec<Value> = match fs::read_to_string(&path) {
+            Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        let mut replaced = false;
+        for entry in &mut entries {
+            if entry.get("plugin_name").and_then(Value::as_str) == Some(name) {
+                entry["enabled"] = json!(enabled);
+                entry["open_with_workspace"] = json!(open_with_workspace);
+                replaced = true;
+            }
+        }
+        if !replaced {
+            entries.push(json!({
+                "source": "local",
+                "plugin_name": name,
+                "enabled": enabled,
+                "open_with_workspace": open_with_workspace,
+            }));
+        }
+        let mut bytes = serde_json::to_vec_pretty(&entries)?;
+        bytes.push(b'\n');
+        write_atomic(&path, &bytes)?;
+        Ok(())
+    }
+
+    /// 导入上传缓存根目录：测试环境落在临时全局目录下。
+    pub fn import_root(&self) -> PathBuf {
+        self.root.join("global").join("cache").join("import")
+    }
+
+    /// 全局缓存根目录。
+    pub fn cache_root(&self) -> PathBuf {
+        self.root.join("global").join("cache")
+    }
+
+    pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
+        ServerConfig {
+            host_root: self.host.clone(),
+            built_in_root: self.built_in.clone(),
+            inject_script_path: self.inject.clone(),
+            ipc_inject_script_path: self.ipc_inject.clone(),
+            log_root: self.logs.clone(),
+            workspace_registry_path: self.registry.clone(),
+            import_cache_root: self.import_root(),
+            cache_root: self.root.join("global").join("cache"),
+            settings_path: self.root.join("global").join("settings.json"),
+            sources_root: self.root.join("global").join("sources"),
+            ready_timeout_secs: timeout_secs,
+            state_sync_interval_ms: self.state_sync_interval_ms,
+            state_sync_timeout_ms: self.state_sync_timeout_ms,
+            window_requests: None,
+            app_handle: None,
+        }
+    }
+
+    pub async fn start(&self) -> anyhow::Result<ServerHandle> {
+        self.start_with_timeout(server::READY_TIMEOUT_SECS).await
+    }
+
+    pub async fn start_with_timeout(&self, timeout_secs: u64) -> anyhow::Result<ServerHandle> {
+        let config = self.build_config(timeout_secs);
+        server::start(config).await
+    }
+
+    /// 带窗口请求通道启动，返回服务句柄与窗口请求接收端。
+    pub async fn start_with_windows(
+        &self,
+        timeout_secs: u64,
+    ) -> anyhow::Result<(ServerHandle, UnboundedReceiver<WindowRequest>)> {
+        let (sender, receiver) = unbounded_channel();
+        let mut config = self.build_config(timeout_secs);
+        config.window_requests = Some(sender);
+        let handle = server::start(config).await?;
+        Ok((handle, receiver))
+    }
+
+    /// 读取宿主页引导数据里的宿主令牌。
+    pub async fn host_token(&self, port: u16) -> anyhow::Result<String> {
+        let host = format!("cogx.localhost:{port}");
+        let page = http_request(port, "GET", Some(&host), "/control.html", &[]).await?;
+        let bootstrap = extract_bootstrap(&page.body_text()?)?;
+        bootstrap["token"]
+            .as_str()
+            .map(|value| value.to_string())
+            .context("host token missing")
+    }
+}
+
+impl Drop for TempEnv {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}

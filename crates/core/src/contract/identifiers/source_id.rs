@@ -1,0 +1,128 @@
+use std::fmt;
+use std::str::FromStr;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::validation::is_lower_hex_32;
+
+use super::invalid;
+
+/// 插件来源标识：保留内置、精品、Steam、社区、网络、挂载与本地来源。
+///
+/// 来源名是工坊源系统的保留字，解析层只校验命名规则，不按是否启用拦截；
+/// 当前实际产出插件的来源为 `built-in`、`local` 与 `mount-<32hex>`。
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(try_from = "String")]
+#[ts(export)]
+pub struct SourceId(String);
+
+impl SourceId {
+    /// 随客户端打包的内置插件来源。
+    pub const BUILT_IN: &str = "built-in";
+    /// 精品源保留标识。
+    pub const OFFICIAL: &str = "official";
+    /// Steam 创意工坊与 DLC 保留标识。
+    pub const STEAM: &str = "steam";
+    /// 社区源保留标识。
+    pub const COGX_RUN: &str = "cogx-run";
+    /// 工作区私有插件来源。
+    pub const LOCAL: &str = "local";
+    /// 挂载源前缀。
+    pub const MOUNT_PREFIX: &str = "mount-";
+    /// 网络源前缀。
+    pub const NET_PREFIX: &str = "net-";
+    /// 挂载源标识总长度：`mount-` 加 32 位小写十六进制；作为域名标签需满足 ≤63 字节上限。
+    pub const MOUNT_LEN: usize = 38;
+    /// 网络源标识总长度：`net-` 加 32 位小写十六进制。
+    pub const NET_LEN: usize = 36;
+
+    /// 解析来源标识：接受固定保留来源与 `net-<32hex>`、`mount-<32hex>`。
+    ///
+    /// 思路：先比对五个固定保留名，再按长度、前缀与 32 位小写十六进制校验哈希来源。
+    pub fn parse(value: &str) -> anyhow::Result<Self> {
+        if value == Self::BUILT_IN
+            || value == Self::OFFICIAL
+            || value == Self::STEAM
+            || value == Self::COGX_RUN
+            || value == Self::LOCAL
+        {
+            return Ok(Self(value.to_string()));
+        }
+        if value.len() == Self::MOUNT_LEN
+            && let Some(hash) = value.strip_prefix(Self::MOUNT_PREFIX)
+            && is_lower_hex_32(hash)
+        {
+            return Ok(Self(value.to_string()));
+        }
+        if value.len() == Self::NET_LEN
+            && let Some(hash) = value.strip_prefix(Self::NET_PREFIX)
+            && is_lower_hex_32(hash)
+        {
+            return Ok(Self(value.to_string()));
+        }
+        Err(invalid(format!(
+            "source id is invalid: {value}; expected built-in, official, steam, cogx-run, local, net-<32hex> or mount-<32hex>"
+        )))
+    }
+
+    /// 随客户端打包的只读内置插件来源。
+    pub fn built_in() -> Self {
+        Self(Self::BUILT_IN.to_string())
+    }
+
+    /// 工作区私有插件来源。
+    pub fn local() -> Self {
+        Self(Self::LOCAL.to_string())
+    }
+
+    /// 判断是否为内置插件来源。
+    pub fn is_built_in(&self) -> bool {
+        self.0 == Self::BUILT_IN
+    }
+
+    /// 判断是否为工作区私有来源。
+    pub fn is_local(&self) -> bool {
+        self.0 == Self::LOCAL
+    }
+
+    /// 判断是否为挂载源标识。
+    pub fn is_mount(&self) -> bool {
+        self.0.starts_with(Self::MOUNT_PREFIX)
+    }
+
+    /// 返回来源标识的原始字符串。
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+// 共享十六进制校验来自 core validation 模块，避免多处规则漂移。
+
+impl fmt::Display for SourceId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl FromStr for SourceId {
+    type Err = anyhow::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::parse(value)
+    }
+}
+
+impl TryFrom<String> for SourceId {
+    type Error = anyhow::Error;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value)
+    }
+}
+
+impl From<SourceId> for String {
+    fn from(value: SourceId) -> Self {
+        value.0
+    }
+}

@@ -26,8 +26,11 @@ fn read_store_entries(env: &TempEnv) -> anyhow::Result<Vec<Value>> {
 }
 
 // 按插件标识从插件列表结果中取出条目。
-fn find_plugin<'a>(plugins: &'a [Value], plugin_id: &str) -> Option<&'a Value> {
-    plugins.iter().find(|item| item["plugin_id"] == plugin_id)
+fn find_plugin(plugins: &[Value], plugin_id: &str) -> Option<Value> {
+    plugins
+        .iter()
+        .find(|item| item["plugin_id"] == plugin_id)
+        .cloned()
 }
 
 // 覆盖：删除生成快照 → 列表 → 关闭工作区仍可回退 → 回退前先快照当前版本 → 按条数清理。

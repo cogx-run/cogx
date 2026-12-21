@@ -86,7 +86,10 @@ fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
     assert_eq!(meta.solo.width, 420);
     assert_eq!(meta.solo.height, 240);
     assert!(meta.solo.frame);
-    let weblet = meta.weblet.as_ref().expect("weblet meta");
+    let weblet = meta
+        .weblet
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("weblet meta missing"))?;
     assert_eq!(weblet.url, "https://example.com");
     assert_eq!(weblet.stay_in_window, vec!["example.com"]);
     assert_eq!(meta.permissions.network.len(), 1);

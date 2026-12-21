@@ -1,0 +1,166 @@
+use axum::body::Body;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
+use axum::http::header::AUTHORIZATION;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::Response;
+use cogx_core::CogxError;
+use cogx_core::contract::ErrorCode;
+use cogx_core::contract::HostError;
+use cogx_core::import::ImportSessionStatus;
+use cogx_core::import::UploadSessionMeta;
+use cogx_core::import::load_session_meta;
+use cogx_core::import::save_session_meta;
+use cogx_core::time::now_unix_ms;
+use serde_json::Value;
+
+use super::super::auth::HostRoute;
+use crate::state::ServerState;
+
+// 上传端点只接受宿主域请求；插件域直接 404。
+pub(super) fn require_host_route(route: &HostRoute) -> Result<(), Response> {
+    match route {
+        HostRoute::Host => Ok(()),
+        HostRoute::Plugin { .. } => Err(error_response(ErrorCode::NotFound, "not found")),
+    }
+}
+
+// 统一 host-api 鉴权：请求已落在宿主域，令牌必须是有效宿主窗口令牌（宿主窗口作用域可推导）。
+pub(super) fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Response> {
+    let header = headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+    let token_text = match header {
+        Some(value) => value
+            .strip_prefix("Bearer ")
+            .or_else(|| value.strip_prefix("bearer "))
+            .unwrap_or("")
+            .trim(),
+        None => "",
+    };
+    let identity = if token_text.is_empty() {
+        None
+    } else {
+        state.authenticate(token_text)
+    };
+    let allowed = match identity {
+        Some(value) => cogx_core::HostScope::from_identity(&value).is_some(),
+        None => false,
+    };
+    if allowed {
+        return Ok(());
+    }
+    log_upload(
+        state,
+        "warn",
+        "DENIED",
+        "missing or invalid host window token".to_string(),
+    );
+    Err(error_response(
+        ErrorCode::PermissionDenied,
+        "missing or invalid host window token",
+    ))
+}
+
+// 在锁内读改写会话记录并原子落盘，避免并发上传互相覆盖。
+pub(super) fn mutate_session_meta<F>(
+    state: &ServerState,
+    staging_id: &str,
+    mutate: F,
+) -> anyhow::Result<UploadSessionMeta>
+where
+    F: FnOnce(&mut UploadSessionMeta),
+{
+    let _guard = state
+        .upload_meta_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut meta = load_session_meta(&state.import_root, staging_id)?;
+    mutate(&mut meta);
+    save_session_meta(&state.import_root, staging_id, &meta)?;
+    Ok(meta)
+}
+
+// 上传中断或写入失败时把进行中的会话标记为 interrupted；保留缓存文件不删除。
+pub(super) fn mark_session_interrupted(state: &ServerState, staging_id: &str, message: &str) {
+    let _ = mutate_session_meta(state, staging_id, |meta| {
+        if meta.status == ImportSessionStatus::Uploading
+            || meta.status == ImportSessionStatus::Extracting
+        {
+            meta.status = ImportSessionStatus::Interrupted;
+            meta.error = Some(message.to_string());
+            meta.updated_at = now_unix_ms();
+        }
+    });
+}
+
+// 统一写系统日志的 import.upload 事件。
+pub(super) fn log_upload(state: &ServerState, level: &str, result: &str, message: String) {
+    state.logger.log_system(
+        level,
+        None,
+        None,
+        "import.upload",
+        result,
+        Some(message.as_str()),
+    );
+}
+
+// 构造 JSON 响应并带 no-store，避免上传接口结果被缓存。
+pub(super) fn json_response(status: StatusCode, body: Value) -> Response {
+    let bytes = match serde_json::to_vec(&body) {
+        Ok(value) => value,
+        Err(_) => b"{}".to_vec(),
+    };
+    json_bytes_response(status, bytes)
+}
+
+// 构造宿主错误结构（code + message）响应。
+pub(super) fn error_response(code: ErrorCode, message: impl Into<String>) -> Response {
+    let host_error = HostError::new(code, message);
+    let bytes = match serde_json::to_vec(&host_error) {
+        Ok(value) => value,
+        Err(_) => b"{\"code\":\"INTERNAL\",\"message\":\"failed to encode error\"}".to_vec(),
+    };
+    json_bytes_response(status_for_code(code), bytes)
+}
+
+// 统一的 JSON 字节响应：设置状态码、内容类型与 no-store。
+pub(super) fn json_bytes_response(status: StatusCode, bytes: Vec<u8>) -> Response {
+    let mut response = Response::new(Body::from(bytes));
+    *response.status_mut() = status;
+    response.headers_mut().insert(
+        CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("application/json; charset=utf-8"),
+    );
+    response.headers_mut().insert(
+        CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+// 把内部分发错误收口成 HTTP 响应，保留标准错误码。
+pub(super) fn error_response_from(error: anyhow::Error) -> Response {
+    match error.downcast::<CogxError>() {
+        Ok(cogx) => error_response(cogx.code, cogx.message),
+        Err(other) => error_response(ErrorCode::Internal, other.to_string()),
+    }
+}
+
+// 错误码到 HTTP 状态码的映射，供上传接口统一使用。
+pub(super) fn status_for_code(code: ErrorCode) -> StatusCode {
+    match code {
+        ErrorCode::PermissionDenied => StatusCode::UNAUTHORIZED,
+        ErrorCode::NotFound => StatusCode::NOT_FOUND,
+        ErrorCode::InvalidArgument => StatusCode::BAD_REQUEST,
+        ErrorCode::NotSupported => StatusCode::METHOD_NOT_ALLOWED,
+        ErrorCode::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        ErrorCode::TooMany | ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+        ErrorCode::Timeout => StatusCode::REQUEST_TIMEOUT,
+        ErrorCode::Disconnected | ErrorCode::NetworkError | ErrorCode::Internal => {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    }
+}

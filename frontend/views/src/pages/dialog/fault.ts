@@ -6,7 +6,6 @@ import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
-import { installDevtoolsButton } from "@src/ui/devtools";
 
 // 按故障类型与原始诊断信息生成本地化标题与说明；未知类型回退默认标题与原始信息。
 function faultTexts(
@@ -42,7 +41,6 @@ export function mountFaultDialog(root: HTMLElement): void {
   }
   const hostClient = client;
   initializeHostLanguage(hostClient, false);
-  installDevtoolsButton(hostClient.api, params.get("window_label") ?? "dialog");
   const kind = params.get("kind") ?? "";
   const pluginId = params.get("plugin_id") ?? "";
   const detail = params.get("message") ?? "";

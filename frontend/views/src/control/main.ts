@@ -16,7 +16,6 @@ import {
   t,
 } from "@src/i18n";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
-import { installDevtoolsButton } from "@src/ui/devtools";
 
 // 初始化宿主客户端、语言与 vue-i18n 后挂载 Vue 控制中心。
 async function boot(): Promise<void> {
@@ -28,7 +27,6 @@ async function boot(): Promise<void> {
     root.textContent = t("shell.bootMissingBootstrap");
     return;
   }
-  installDevtoolsButton(client.api, "control");
   await initializeControlLanguage(client);
   const i18n = createI18n({
     legacy: false,

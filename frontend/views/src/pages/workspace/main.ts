@@ -13,17 +13,18 @@ import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { DockKeepalive } from "@src/pages/workspace/keepalive";
-import { installDevtoolsButton } from "@src/ui/devtools";
+import {
+  pickInitialActiveView,
+  pushPresetFocusId,
+  pushWorkspaceId,
+  shouldKeepPluginView,
+  shouldKeepPresetView,
+} from "@src/pages/workspace/active-view";
+import type { ActiveView } from "@src/pages/workspace/active-view";
 import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { hashTextIconColor } from "@src/ui/icon";
 import { renderPresetViewport } from "@src/ui/preset-view";
-
-/// 当前激活视图：普通插件 iframe、嵌入主窗的分屏预设或空首页。
-type ActiveView =
-  | { kind: "plugin"; pluginId: string }
-  | { kind: "preset"; presetId: string }
-  | null;
 
 // 侧边程序坞宽度 72px，内容区额外留 16px 间距。
 const DOCK_PADDING_LEFT = 88;
@@ -290,23 +291,14 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     const ids = Array.from(frames.keys());
     for (const pluginId of ids) {
       const plugin = pluginById(pluginId);
-      const keep =
-        plugin !== null &&
-        plugin.installed &&
-        plugin.favorited &&
-        plugin.enabled &&
-        plugin.running &&
-        plugin.running_preset_id === null &&
-        plugin.running_mode !== "solo";
-      if (!keep) {
+      if (!shouldKeepPluginView(plugin)) {
         removeFrame(pluginId);
       }
     }
     const presetIds = Array.from(presetContainers.keys());
     for (const presetId of presetIds) {
       const preset = presetById(presetId);
-      const keep = preset !== null && preset.running && preset.running_place === "embedded";
-      if (!keep) {
+      if (!shouldKeepPresetView(preset)) {
         removePresetContainer(presetId);
       }
     }
@@ -317,32 +309,12 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     }
     if (activeView?.kind === "preset") {
       const preset = presetById(activeView.presetId);
-      if (preset === null || !preset.running || preset.running_place !== "embedded") {
+      if (!shouldKeepPresetView(preset)) {
         activeView = null;
       }
     }
     if (activeView === null) {
-      for (const preset of presets) {
-        if (preset.running && preset.running_place === "embedded") {
-          activeView = { kind: "preset", presetId: preset.preset_id };
-          break;
-        }
-      }
-    }
-    if (activeView === null) {
-      for (const plugin of plugins) {
-        if (
-          plugin.installed &&
-          plugin.favorited &&
-          plugin.enabled &&
-          plugin.running &&
-          plugin.running_preset_id === null &&
-          plugin.running_mode !== "solo"
-        ) {
-          activeView = { kind: "plugin", pluginId: plugin.plugin_id };
-          break;
-        }
-      }
+      activeView = pickInitialActiveView(presets, plugins);
     }
   }
 
@@ -459,30 +431,17 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
       return;
     }
     if (event === "plugins-changed" || event === "presets-changed" || event === "dock-changed") {
-      let changedWorkspace: string | null = null;
-      if (typeof data === "object" && data !== null && !Array.isArray(data)) {
-        const value = data["workspace_id"];
-        if (typeof value === "string") {
-          changedWorkspace = value;
-        }
-      }
+      const changedWorkspace = pushWorkspaceId(data);
       if (changedWorkspace === null || changedWorkspace === workspaceId) {
         void refreshData();
       }
       return;
     }
     if (event === "preset-focus") {
-      if (typeof data === "object" && data !== null && !Array.isArray(data)) {
-        const changedWorkspace = data["workspace_id"];
-        const presetId = data["preset_id"];
-        if (
-          changedWorkspace === workspaceId &&
-          typeof presetId === "string" &&
-          presetId.length > 0
-        ) {
-          activeView = { kind: "preset", presetId };
-          void refreshData();
-        }
+      const presetId = pushPresetFocusId(data, workspaceId);
+      if (presetId !== null) {
+        activeView = { kind: "preset", presetId };
+        void refreshData();
       }
     }
   });
@@ -510,7 +469,6 @@ function boot(): void {
     return;
   }
   initializeHostLanguage(client);
-  installDevtoolsButton(client.api, `workspace-${workspaceId}`);
   mountWorkspacePage(client, root, workspaceId);
 }
 

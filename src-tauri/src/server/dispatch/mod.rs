@@ -4,18 +4,17 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
-use cogx_core::contract::FrameKind;
 use cogx_core::contract::HostError;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
-use cogx_core::contract::encode_frame;
-use cogx_core::contract::parse_frame_layout;
-use cogx_core::identity::Token;
 use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
-use tokio::sync::mpsc::UnboundedSender;
 
+use self::audit::audit_target_for;
+use self::audit::authorization_label;
+use self::audit::log_api_audit;
+use self::audit::log_level_for_error;
 use self::auth::handle_request_auth;
 use self::events::handle_events_emit;
 use self::events::handle_events_off;
@@ -47,10 +46,12 @@ use self::workspace::handle_workspace_write;
 use crate::host;
 use crate::state::ServerState;
 
+mod audit;
 mod auth;
 mod events;
 mod fetch;
 mod file_params;
+mod inbound;
 mod internal;
 mod notify;
 mod open_url;
@@ -59,6 +60,9 @@ mod storage;
 mod timer;
 mod weblet;
 mod workspace;
+
+pub(crate) use self::inbound::process_binary_message;
+pub(crate) use self::inbound::process_binary_request;
 
 /// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
 struct DispatchOutput {
@@ -94,91 +98,6 @@ impl RequestResponse {
             payload: Vec::new(),
         }
     }
-}
-
-/// 处理一条二进制 WS 消息：解析帧并交给与传输无关的请求入口，结果写回连接发送通道。
-pub(crate) async fn process_binary_message(
-    state: &Arc<ServerState>,
-    connection_id: PageConnectionId,
-    tx: &UnboundedSender<Vec<u8>>,
-    bytes: Vec<u8>,
-) {
-    if let Some(response) = process_binary_request(state, connection_id, bytes, "ws", None).await {
-        let _ = tx.send(response);
-    }
-}
-
-/// 解析一条二进制帧并返回编码后的响应帧；帧非法或非请求类型返回 None。
-///
-/// `transport` 只用于日志事件前缀（`ws` / `ipc`）；`token_override` 供 Weblet IPC
-/// 按 WebView 标签由宿主补全令牌，不依赖页面传入。
-pub(crate) async fn process_binary_request(
-    state: &Arc<ServerState>,
-    connection_id: PageConnectionId,
-    bytes: Vec<u8>,
-    transport: &str,
-    token_override: Option<Token>,
-) -> Option<Vec<u8>> {
-    let frame_event = format!("{transport}.frame");
-    let layout = match parse_frame_layout(&bytes) {
-        Ok(value) => value,
-        Err(error) => {
-            let message = error.to_string();
-            state.logger.log_system(
-                "warn",
-                None,
-                None,
-                frame_event.as_str(),
-                "INVALID_FRAME",
-                Some(message.as_str()),
-            );
-            return None;
-        }
-    };
-    if layout.kind != FrameKind::Request {
-        state.logger.log_system(
-            "warn",
-            None,
-            None,
-            frame_event.as_str(),
-            "INVALID_FRAME",
-            Some("inbound frame kind must be request"),
-        );
-        return None;
-    }
-    let header = &bytes[layout.header_start..layout.header_end];
-    let frame: RequestFrame = match serde_json::from_slice(header) {
-        Ok(value) => value,
-        Err(error) => {
-            let message = error.to_string();
-            let request_event = format!("{transport}.request");
-            state.logger.log_system(
-                log_level_for_error(ErrorCode::InvalidArgument),
-                None,
-                None,
-                request_event.as_str(),
-                "INVALID_ARGUMENT",
-                Some(message.as_str()),
-            );
-            let id = serde_json::from_slice::<Value>(header)
-                .ok()
-                .and_then(|value| value.get("id").and_then(Value::as_u64));
-            if let Some(id) = id {
-                return encode_response_frame(
-                    ResponseFrame::error(id, HostError::new(ErrorCode::InvalidArgument, message)),
-                    &[],
-                );
-            }
-            return None;
-        }
-    };
-    let mut frame = frame;
-    if let Some(token) = token_override {
-        frame.token = token.as_str().to_string();
-    }
-    let payload = &bytes[layout.payload_start..];
-    let response = handle_request(state, connection_id, frame, payload, transport).await;
-    encode_response_frame(response.frame, &response.payload)
 }
 
 /// 与传输无关的请求处理入口：校验令牌、挂接连接并分派宿主/插件方法表。
@@ -316,108 +235,6 @@ pub(crate) async fn handle_request(
             RequestResponse::empty(ResponseFrame::error(id, plugin_error))
         }
     }
-}
-
-// 每条经宿主分发的插件 API 调用都写审计日志：成功与失败都记录，路径只保留文件名。
-fn log_api_audit(
-    state: &ServerState,
-    identity: &TokenIdentity,
-    method: &str,
-    result: &str,
-    authorization: &str,
-    target: &str,
-    error: Option<(ErrorCode, &str)>,
-) {
-    let plugin_id = identity.plugin_id();
-    let level = match error {
-        Some((code, _)) => log_level_for_error(code),
-        None => "info",
-    };
-    let mut message = format!("target={target} auth={authorization}");
-    if let Some((_, text)) = error {
-        message.push_str(&format!(" error={text}"));
-    }
-    state.logger.log_system(
-        level,
-        identity.workspace_id.as_ref(),
-        plugin_id.as_ref(),
-        method,
-        result,
-        Some(message.as_str()),
-    );
-}
-
-// 按错误码决定日志级别：调用方/业务拒绝记 warn，系统与环境故障记 error。
-fn log_level_for_error(code: ErrorCode) -> &'static str {
-    match code {
-        ErrorCode::PermissionDenied
-        | ErrorCode::NotFound
-        | ErrorCode::InvalidArgument
-        | ErrorCode::NotSupported
-        | ErrorCode::TooLarge
-        | ErrorCode::TooMany
-        | ErrorCode::RateLimited => "warn",
-        ErrorCode::Disconnected
-        | ErrorCode::Timeout
-        | ErrorCode::NetworkError
-        | ErrorCode::Internal => "error",
-    }
-}
-
-// 从入参提取审计目标：路径类 API 只保留文件名，fetch 只记主机名，避免日志泄露细节。
-fn audit_target_for(method: &str, params: &Value) -> String {
-    if method == "fetch" {
-        let Some(raw) = params.get("url").and_then(Value::as_str) else {
-            return "-".to_string();
-        };
-        return match reqwest::Url::parse(raw) {
-            Ok(url) => url
-                .host_str()
-                .map(|host| host.to_ascii_lowercase())
-                .unwrap_or_else(|| "-".to_string()),
-            Err(_) => "-".to_string(),
-        };
-    }
-    let is_path_api = method.starts_with("storage.") || method.starts_with("workspace.");
-    if !is_path_api {
-        return "-".to_string();
-    }
-    let Some(raw) = params.get("path").and_then(Value::as_str) else {
-        return "-".to_string();
-    };
-    mask_audit_path(raw)
-}
-
-// 路径脱敏：只取最后一段文件名，空路径记 `(root)`，越界段记 `-`。
-fn mask_audit_path(raw: &str) -> String {
-    if raw.is_empty() {
-        return "(root)".to_string();
-    }
-    let normalized = raw.replace('\\', "/");
-    let mut last: Option<&str> = None;
-    for segment in normalized.split('/') {
-        if segment.is_empty() {
-            continue;
-        }
-        last = Some(segment);
-    }
-    match last {
-        Some(value) if value == "." || value == ".." => "-".to_string(),
-        Some(value) => value.to_string(),
-        None => "(root)".to_string(),
-    }
-}
-
-// 授权判断文本：workspace.* 与 fetch 需要授权，被拒时记 denied，其余记 not_required。
-fn authorization_label(method: &str, error_code: Option<ErrorCode>) -> &'static str {
-    let needs_permission = method.starts_with("workspace.") || method == "fetch";
-    if !needs_permission {
-        return "not_required";
-    }
-    if error_code == Some(ErrorCode::PermissionDenied) {
-        return "denied";
-    }
-    "allowed"
 }
 
 // 插件方法表：按 method 名分派内部握手、心跳、事件与 storage 处理。
@@ -595,12 +412,6 @@ fn plugin_error_from(error: anyhow::Error) -> HostError {
         Ok(cogx) => HostError::new(cogx.code, cogx.message),
         Err(other) => HostError::new(ErrorCode::Internal, other.to_string()),
     }
-}
-
-// 把响应头与原始载荷编码成二进制帧；序列化或编码失败返回 None。
-fn encode_response_frame(frame: ResponseFrame, payload: &[u8]) -> Option<Vec<u8>> {
-    let header = serde_json::to_string(&frame).ok()?;
-    encode_frame(FrameKind::Response, &header, payload).ok()
 }
 
 // ============================================================================

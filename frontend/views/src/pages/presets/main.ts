@@ -8,7 +8,6 @@ import { createHostClient } from "@host-api/client";
 import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
-import { installDevtoolsButton } from "@src/ui/devtools";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { hashTextIconColor } from "@src/ui/icon";
 import { renderPresetViewport } from "@src/ui/preset-view";
@@ -33,7 +32,6 @@ function mountPresetsPage(): void {
   }
   initializeHostLanguage(client);
   const { api, transport } = client;
-  installDevtoolsButton(api, `preset-${workspaceId}-${presetId}`);
   const viewport = createElement("div", "h-full w-full");
   viewport.style.borderTop = `2px solid ${hashTextIconColor(workspaceId)}`;
   root.appendChild(viewport);

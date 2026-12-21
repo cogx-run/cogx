@@ -668,10 +668,6 @@
     "reasonNotFavorited": "Not favorited",
     "reasonDisabled": "Disabled"
   },
-  "devtools": {
-    "label": "DevTools",
-    "title": "Open developer tools for the current Webview"
-  },
   "dialog": {
     "unsupported": "Unsupported dialog type: {type}",
     "bootFailed": "CogX dialog failed to start: {message}"

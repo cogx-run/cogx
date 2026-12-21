@@ -5,7 +5,6 @@ import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
-import { installDevtoolsButton } from "@src/ui/devtools";
 
 // 挂载确认浮窗并处理确认/取消应答。
 export function mountConfirmDialog(root: HTMLElement): void {
@@ -22,7 +21,6 @@ export function mountConfirmDialog(root: HTMLElement): void {
   }
   const hostClient = client;
   initializeHostLanguage(hostClient, false);
-  installDevtoolsButton(hostClient.api, params.get("window_label") ?? "dialog");
   const hostKind = params.get("host_kind");
   const isPresetReopen = hostKind === "preset_reopen";
   const titleParam = params.get("title") ?? "";

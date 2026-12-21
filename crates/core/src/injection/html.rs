@@ -65,7 +65,7 @@ pub(super) fn rewrite_html(html: &[u8]) -> anyhow::Result<(Vec<u8>, ParseState)>
         let Reference::Local(raw) = classify_reference(&href) else {
             return Ok(());
         };
-        match resolve_reference("", raw) {
+        match resolve_reference("", &raw) {
             Ok(path) => {
                 let seq = guard.next_seq;
                 guard.next_seq += 1;
@@ -139,7 +139,7 @@ pub(super) fn rewrite_html(html: &[u8]) -> anyhow::Result<(Vec<u8>, ParseState)>
                 let Reference::Local(raw) = classify_reference(&src) else {
                     return Ok(());
                 };
-                match resolve_reference("", raw) {
+                match resolve_reference("", &raw) {
                     Ok(path) => {
                         let seq = guard.next_seq;
                         guard.next_seq += 1;
@@ -193,7 +193,7 @@ pub(super) fn rewrite_html(html: &[u8]) -> anyhow::Result<(Vec<u8>, ParseState)>
         let Reference::Local(raw) = classify_reference(&src) else {
             return Ok(());
         };
-        match resolve_reference("", raw) {
+        match resolve_reference("", &raw) {
             Ok(path) => {
                 guard.img_assets.push(path.clone());
                 let placeholder = format!("{ASSET_PLACEHOLDER_PREFIX}{path}");

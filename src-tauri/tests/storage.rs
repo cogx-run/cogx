@@ -2,7 +2,16 @@
 
 mod common;
 use anyhow::Context;
-use common::*;
+use common::PLUGIN_INDEX;
+use common::TempEnv;
+use common::connect_ws;
+use common::extract_bootstrap;
+use common::fetch_plugin_token;
+use common::http_request;
+use common::recv_response;
+use common::request;
+use common::request_with_payload;
+use common::send_request_binary;
 use serde_json::json;
 
 // 覆盖：文本与二进制读写、列表排序、用量扣减、删除幂等与错误码。

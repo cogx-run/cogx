@@ -51,12 +51,13 @@ async fn favorite_and_enable(
 }
 
 // 在插件列表中查找指定插件视图。
-fn find_plugin<'a>(plugins: &'a Value, plugin_id: &str) -> anyhow::Result<&'a Value> {
+fn find_plugin(plugins: &Value, plugin_id: &str) -> anyhow::Result<Value> {
     plugins
         .as_array()
         .context("plugins array")?
         .iter()
         .find(|item| item["plugin_id"] == plugin_id)
+        .cloned()
         .with_context(|| format!("plugin missing: {plugin_id}"))
 }
 

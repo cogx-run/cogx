@@ -12,9 +12,6 @@ use crate::file::is_hidden_name;
 use crate::file::join_relative_path;
 use crate::file::validate_relative_path;
 
-/// 解压进度回调：已写入字节数与预估总字节数。
-pub type ExtractProgress<'a> = &'a mut dyn FnMut(u64, u64);
-
 /// 待解压的计划条目：校验通过后记录索引、目标相对路径与是否目录。
 struct PlannedEntry {
     index: usize,
@@ -155,7 +152,7 @@ fn reset_content_dir(content_dir: &Path) -> anyhow::Result<()> {
 pub fn extract_zip_safely(
     archive_path: &Path,
     content_dir: &Path,
-    on_progress: ExtractProgress,
+    on_progress: &mut dyn FnMut(u64, u64),
 ) -> anyhow::Result<()> {
     let file = File::open(archive_path).map_err(|error| {
         CogxError::internal(format!(

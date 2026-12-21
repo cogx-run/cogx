@@ -5,7 +5,6 @@ import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
-import { installDevtoolsButton } from "@src/ui/devtools";
 
 // 挂载授权提示窗并绑定取消/去授权操作。
 export function mountAuthDialog(root: HTMLElement): void {
@@ -23,7 +22,6 @@ export function mountAuthDialog(root: HTMLElement): void {
   }
   const hostClient = client;
   initializeHostLanguage(hostClient, false);
-  installDevtoolsButton(hostClient.api, params.get("window_label") ?? "dialog");
 
   root.className =
     "flex h-screen w-screen flex-col justify-between gap-3 bg-white p-4 text-slate-900";

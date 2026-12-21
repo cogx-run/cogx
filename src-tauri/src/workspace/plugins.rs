@@ -4,6 +4,7 @@ use cogx_core::contract::PluginMode;
 use cogx_core::contract::PresetId;
 
 mod admin;
+mod backup;
 mod list;
 mod wake;
 

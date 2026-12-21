@@ -10,7 +10,6 @@ import { createHostClient } from "@host-api/client";
 import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
-import { installDevtoolsButton } from "@src/ui/devtools";
 import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { hashTextIconColor } from "@src/ui/icon";
@@ -36,7 +35,6 @@ function mountDockPage(): void {
   }
   initializeHostLanguage(client);
   const { api, transport } = client;
-  installDevtoolsButton(api, "dock");
   let plugins: PluginView[] = [];
   let presets: PresetView[] = [];
   let dock: DockConfig = EMPTY_DOCK;

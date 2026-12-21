@@ -2,7 +2,10 @@
 
 mod common;
 use anyhow::Context;
-use common::*;
+use common::PLUGIN_INDEX;
+use common::TempEnv;
+use common::extract_bootstrap;
+use common::http_request;
 use std::fs;
 
 // 覆盖：Host 校验、插件/宿主首页注入、静态资源与 304/206、保留路径全部拦截。

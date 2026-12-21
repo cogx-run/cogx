@@ -131,8 +131,8 @@ struct ParseState {
 }
 
 // 引用分类：本地相对路径或外部地址。
-enum Reference<'a> {
-    Local(&'a str),
+enum Reference {
+    Local(String),
     External,
 }
 
@@ -323,7 +323,7 @@ pub fn load_inject_package(
 }
 
 // 区分本地相对引用与外部地址：空引用、锚点、协议相对地址与带协议地址都原样保留。
-fn classify_reference(reference: &str) -> Reference<'_> {
+fn classify_reference(reference: &str) -> Reference {
     let trimmed = reference.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") {
         return Reference::External;
@@ -333,7 +333,7 @@ fn classify_reference(reference: &str) -> Reference<'_> {
         _ => return Reference::External,
     };
     if without_query.starts_with('/') {
-        return Reference::Local(without_query);
+        return Reference::Local(without_query.to_string());
     }
     let head = match without_query.split('/').next() {
         Some(value) => value,
@@ -342,7 +342,7 @@ fn classify_reference(reference: &str) -> Reference<'_> {
     if head.contains(':') {
         return Reference::External;
     }
-    Reference::Local(without_query)
+    Reference::Local(without_query.to_string())
 }
 
 // 把引用解析为包内规范化相对路径：允许 `./` 与相对当前目录的 `..`，越界直接报错。

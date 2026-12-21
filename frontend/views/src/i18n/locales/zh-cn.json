@@ -668,10 +668,6 @@
     "reasonNotFavorited": "未收藏",
     "reasonDisabled": "已禁用"
   },
-  "devtools": {
-    "label": "开发工具",
-    "title": "打开当前 Webview 开发人员工具"
-  },
   "dialog": {
     "unsupported": "不支持的对话框类型：{type}",
     "bootFailed": "CogX 对话框启动失败：{message}"

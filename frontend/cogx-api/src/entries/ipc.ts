@@ -2,7 +2,6 @@
 // 由引擎级初始化脚本注入远程页面，调用与推送走 Tauri IPC，身份由宿主按 WebView 标签绑定。
 
 import { parsePluginBootstrap } from "@src/bootstrap";
-import { installDevtoolsButton } from "@src/devtools-button";
 import { installContextMenuGuard } from "@src/lifecycle";
 import { installNewWindowGuard, urlMatchesStayInWindow } from "@src/new-window";
 import { startCogxPage } from "@src/page";
@@ -27,7 +26,6 @@ function boot(): void {
     return;
   }
   const transport = createIpcTransport({});
-  installDevtoolsButton(transport, true);
   const baseOrigin = new URL(WEBLET_BASE_HREF).origin;
   const services = startCogxPage(transport, bootstrap, {
     isTop: true,

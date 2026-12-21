@@ -18,20 +18,16 @@ import {
   uploadSingleFile,
 } from "@src/upload";
 import { t } from "@src/i18n";
-import { createElement } from "@src/ui/dom";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
 import { createUploadScheduler } from "@src/control/import-panel/queue";
-import type {
-  DirectoryInputElement,
-  ImportPanel,
-  ImportPanelHooks,
-  UploadItem,
-} from "@src/control/import-panel/types";
 import {
-  DROP_ZONE_ACTIVE,
-  DROP_ZONE_BASE,
-  MAX_CONCURRENT_UPLOADS,
-} from "@src/control/import-panel/types";
+  bindImportPanelEvents,
+  createImportPanelElements,
+  setImportPanelNotice,
+} from "@src/control/import-panel/elements";
+import type { ImportPanelElements } from "@src/control/import-panel/elements";
+import type { ImportPanel, ImportPanelHooks, UploadItem } from "@src/control/import-panel/types";
+import { DROP_ZONE_BASE, MAX_CONCURRENT_UPLOADS } from "@src/control/import-panel/types";
 import { renderItems as renderList } from "@src/control/import-panel/view";
 
 export type { ImportPanel, ImportPanelHooks } from "@src/control/import-panel/types";
@@ -44,112 +40,26 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   const items: UploadItem[] = [];
   const scheduler = createUploadScheduler(MAX_CONCURRENT_UPLOADS);
 
-  const section = createElement(
-    "section",
-    "flex flex-col gap-3 rounded border border-slate-200 bg-slate-50/70 p-3",
-  );
-  const headerRow = createElement("div", "flex items-center justify-between gap-2");
-  const title = createElement("h2", "text-xs font-medium text-slate-600", t("importPanel.title"));
-  const hint = createElement("span", "text-[11px] text-slate-500");
-  const importButton = createElement(
-    "button",
-    "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400",
-    t("importPanel.importButton"),
-  );
-  importButton.type = "button";
-  headerRow.appendChild(title);
-  headerRow.appendChild(hint);
-  headerRow.appendChild(importButton);
-  section.appendChild(headerRow);
-
-  const dropZone = createElement("div", DROP_ZONE_BASE);
-  const dropLine = createElement("span", "", t("importPanel.dropLine"));
-  const dropSub = createElement("span", "text-[10px] text-slate-500", t("importPanel.dropSub"));
-  dropZone.appendChild(dropLine);
-  dropZone.appendChild(dropSub);
-  section.appendChild(dropZone);
-
-  const controlsRow = createElement("div", "flex flex-wrap items-center gap-2");
-  const zipButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.pickZip"),
-  );
-  zipButton.type = "button";
-  const htmlButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.pickHtml"),
-  );
-  htmlButton.type = "button";
-  const folderButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.pickFolder"),
-  );
-  folderButton.type = "button";
-  controlsRow.appendChild(zipButton);
-  controlsRow.appendChild(htmlButton);
-  controlsRow.appendChild(folderButton);
-  section.appendChild(controlsRow);
-
-  const zipInput = createElement("input");
-  zipInput.type = "file";
-  zipInput.accept = ".zip";
-  zipInput.multiple = true;
-  zipInput.className = "hidden";
-  const htmlInput = createElement("input");
-  htmlInput.type = "file";
-  htmlInput.accept = ".html,.htm";
-  htmlInput.multiple = true;
-  htmlInput.className = "hidden";
-  const folderInput = createElement("input");
-  folderInput.type = "file";
-  folderInput.multiple = true;
-  folderInput.className = "hidden";
-  (folderInput as DirectoryInputElement).webkitdirectory = true;
-  section.appendChild(zipInput);
-  section.appendChild(htmlInput);
-  section.appendChild(folderInput);
-
-  const clipboardRow = createElement("div", "flex flex-col gap-2");
-  const clipboardTop = createElement("div", "flex items-center gap-2");
-  const clipboardName = createElement(
-    "input",
-    "w-48 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
-  );
-  clipboardName.placeholder = t("importPanel.namePlaceholder");
-  const clipboardButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.clipboardButton"),
-  );
-  clipboardButton.type = "button";
-  clipboardTop.appendChild(clipboardName);
-  clipboardTop.appendChild(clipboardButton);
-  const clipboardInput = createElement(
-    "textarea",
-    "h-16 w-full resize-y rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
-  );
-  clipboardInput.placeholder = t("importPanel.clipboardPlaceholder");
-  clipboardRow.appendChild(clipboardTop);
-  clipboardRow.appendChild(clipboardInput);
-  section.appendChild(clipboardRow);
-
-  const noticeBox = createElement("div", "hidden");
-  section.appendChild(noticeBox);
-  const listBox = createElement("div", "flex flex-col gap-2");
-  section.appendChild(listBox);
+  const elements: ImportPanelElements = createImportPanelElements();
+  const {
+    section,
+    title,
+    hint,
+    importButton,
+    dropZone,
+    dropLine,
+    dropSub,
+    zipButton,
+    htmlButton,
+    folderButton,
+    clipboardName,
+    clipboardButton,
+    clipboardInput,
+    listBox,
+  } = elements;
 
   function setNotice(message: string | null): void {
-    if (message === null || message.length === 0) {
-      noticeBox.className = "hidden";
-      noticeBox.textContent = "";
-      return;
-    }
-    noticeBox.className =
-      "rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-700";
-    noticeBox.textContent = message;
+    setImportPanelNotice(elements, message);
   }
 
   function ensureWorkspaceId(): string | null {
@@ -501,48 +411,27 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     return true;
   }
 
-  zipButton.addEventListener("click", () => {
-    zipInput.click();
-  });
-  htmlButton.addEventListener("click", () => {
-    htmlInput.click();
-  });
-  folderButton.addEventListener("click", () => {
-    folderInput.click();
-  });
-  zipInput.addEventListener("change", () => {
-    const files = Array.from(zipInput.files ?? []);
-    zipInput.value = "";
-    enqueueSelectedFiles(files, "zip");
-  });
-  htmlInput.addEventListener("change", () => {
-    const files = Array.from(htmlInput.files ?? []);
-    htmlInput.value = "";
-    enqueueSelectedFiles(files, "html");
-  });
-  folderInput.addEventListener("change", () => {
-    const files = Array.from(folderInput.files ?? []);
-    folderInput.value = "";
-    enqueueFolderInput(files);
-  });
-  dropZone.addEventListener("dragover", (event) => {
-    event.preventDefault();
-    dropZone.className = DROP_ZONE_ACTIVE;
-  });
-  dropZone.addEventListener("dragleave", () => {
-    dropZone.className = DROP_ZONE_BASE;
-  });
-  dropZone.addEventListener("drop", (event) => {
-    dropZone.className = DROP_ZONE_BASE;
-    void handleDrop(event).catch((error: unknown) => {
-      setNotice(errorMessage(error));
-    });
-  });
-  importButton.addEventListener("click", () => {
-    void runBatchImport();
-  });
-  clipboardButton.addEventListener("click", () => {
-    void runClipboardImport();
+  bindImportPanelEvents(elements, {
+    onZipFiles: (files) => {
+      enqueueSelectedFiles(files, "zip");
+    },
+    onHtmlFiles: (files) => {
+      enqueueSelectedFiles(files, "html");
+    },
+    onFolderFiles: (files) => {
+      enqueueFolderInput(files);
+    },
+    onDrop: (event) => {
+      void handleDrop(event).catch((error: unknown) => {
+        setNotice(errorMessage(error));
+      });
+    },
+    onImportClick: () => {
+      void runBatchImport();
+    },
+    onClipboardClick: () => {
+      void runClipboardImport();
+    },
   });
 
   const onLanguageChanged = (): void => {

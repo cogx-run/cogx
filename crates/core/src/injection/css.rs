@@ -71,7 +71,7 @@ pub(super) fn rewrite_css_urls(css: &str, base_dir: &str) -> anyhow::Result<(Str
             .to_string();
         match classify_reference(&value) {
             Reference::Local(raw) => {
-                let path = resolve_reference(base_dir, raw)?;
+                let path = resolve_reference(base_dir, &raw)?;
                 if !asset_paths.contains(&path) {
                     asset_paths.push(path.clone());
                 }

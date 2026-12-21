@@ -8,6 +8,13 @@ import type { SoloWindowState } from "@shared/types/SoloWindowState";
 import type { WindowAppearancePatch } from "@host-api/host-types";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@host-api/error";
+import RunningSoloAppearance from "@src/control/components/RunningSoloAppearance.vue";
+import {
+  formatDuration,
+  modeText,
+  stateText,
+  withWindowPatch,
+} from "@src/control/components/running-format";
 import { formatBytes } from "@src/ui/format";
 
 const { t } = useI18n();
@@ -24,61 +31,6 @@ let refreshTimer: number | null = null;
 // 同一插件的外观更新串行发送，拖动滑块时把连续变更合并成最新一次请求。
 const pendingPatches = new Map<string, WindowAppearancePatch>();
 const applyingIds = new Set<string>();
-
-function modeText(plugin: RunningPluginView): string {
-  if (plugin.mode === "solo") {
-    return plugin.is_weblet ? t("workspaceRunning.modeWeblet") : t("workspaceRunning.modeSolo");
-  }
-  return t("workspaceRunning.modeDock");
-}
-
-function stateText(state: string): string {
-  if (state === "ready") {
-    return t("workspaceRunning.stateReady");
-  }
-  if (state === "loading") {
-    return t("workspaceRunning.stateLoading");
-  }
-  return state;
-}
-
-function opacityPercent(plugin: RunningPluginView): number {
-  if (plugin.solo_window === null) {
-    return 100;
-  }
-  return Math.round(plugin.solo_window.opacity * 100);
-}
-
-function backgroundText(plugin: RunningPluginView): string {
-  if (plugin.solo_window === null || plugin.solo_window.background_color === null) {
-    return t("workspaceRunning.defaultBackground");
-  }
-  return plugin.solo_window.background_color;
-}
-
-// 把运行时长格式化为当前语言的易读文本；缺少启动时间显示破折号。
-function formatDuration(startedAt: number | null): string {
-  if (startedAt === null) {
-    return "—";
-  }
-  const totalSeconds = Math.max(0, Math.floor((now.value - startedAt) / 1000));
-  if (totalSeconds < 60) {
-    return t("workspaceRunning.durationSeconds", { seconds: totalSeconds });
-  }
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  if (totalMinutes < 60) {
-    return t("workspaceRunning.durationMinutes", {
-      minutes: totalMinutes,
-      seconds: totalSeconds % 60,
-    });
-  }
-  const totalHours = Math.floor(totalMinutes / 60);
-  if (totalHours < 24) {
-    return t("workspaceRunning.durationHours", { hours: totalHours, minutes: totalMinutes % 60 });
-  }
-  const totalDays = Math.floor(totalHours / 24);
-  return t("workspaceRunning.durationDays", { days: totalDays, hours: totalHours % 24 });
-}
 
 async function refresh(): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
@@ -144,37 +96,6 @@ function patchLocalSoloWindow(pluginId: string, patch: Partial<SoloWindowState>)
   running.value = next;
 }
 
-// 把待发送的外观补丁合入响应结果，避免拖动过程中旧响应把滑块值顶回去。
-function withWindowPatch(
-  plugin: RunningPluginView,
-  patch: WindowAppearancePatch,
-): RunningPluginView {
-  if (plugin.solo_window === null) {
-    return plugin;
-  }
-  const solo: SoloWindowState = { ...plugin.solo_window };
-  if (patch.always_on_top !== undefined) {
-    solo.always_on_top = patch.always_on_top;
-  }
-  if (patch.click_through !== undefined) {
-    solo.click_through = patch.click_through;
-  }
-  if (patch.frame !== undefined) {
-    solo.frame = patch.frame;
-  }
-  if (patch.opacity !== undefined) {
-    solo.opacity = patch.opacity;
-  }
-  if (patch.background_color !== undefined) {
-    solo.background_color =
-      patch.background_color === null ? null : patch.background_color.toUpperCase();
-  }
-  return {
-    ...plugin,
-    solo_window: solo,
-  };
-}
-
 async function pushAppearance(
   plugin: RunningPluginView,
   patch: WindowAppearancePatch,
@@ -236,9 +157,7 @@ function setFrame(plugin: RunningPluginView, checked: boolean): void {
   void pushAppearance(plugin, { frame: checked });
 }
 
-function onOpacityInput(plugin: RunningPluginView, event: Event): void {
-  const input = event.target as HTMLInputElement;
-  const percent = Number(input.value);
+function setOpacity(plugin: RunningPluginView, percent: number): void {
   if (!Number.isFinite(percent)) {
     return;
   }
@@ -247,11 +166,10 @@ function onOpacityInput(plugin: RunningPluginView, event: Event): void {
   void pushAppearance(plugin, { opacity });
 }
 
-function onBackgroundColorInput(plugin: RunningPluginView, event: Event): void {
-  const input = event.target as HTMLInputElement;
-  const color = input.value.toUpperCase();
-  patchLocalSoloWindow(plugin.plugin_id, { background_color: color });
-  void pushAppearance(plugin, { background_color: color });
+function setBackgroundColor(plugin: RunningPluginView, color: string): void {
+  const normalized = color.toUpperCase();
+  patchLocalSoloWindow(plugin.plugin_id, { background_color: normalized });
+  void pushAppearance(plugin, { background_color: normalized });
 }
 
 function clearBackgroundColor(plugin: RunningPluginView): void {
@@ -406,7 +324,7 @@ onBeforeUnmount(() => {
                   plugin.mode === 'solo' ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'
                 "
               >
-                {{ modeText(plugin) }}
+                {{ modeText(plugin, t) }}
               </span>
               <span
                 v-if="plugin.is_weblet"
@@ -424,9 +342,11 @@ onBeforeUnmount(() => {
             <p class="truncate text-[11px] text-slate-500">
               {{ plugin.plugin_id }} ·
               {{
-                t("workspaceRunning.runningFor", { duration: formatDuration(plugin.started_at) })
+                t("workspaceRunning.runningFor", {
+                  duration: formatDuration(plugin.started_at, now, t),
+                })
               }}
-              · {{ t("workspaceRunning.stateLabel", { state: stateText(plugin.state) }) }}
+              · {{ t("workspaceRunning.stateLabel", { state: stateText(plugin.state, t) }) }}
               <template v-if="plugin.memory_bytes !== null">
                 ·
                 {{
@@ -473,83 +393,19 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div
+        <RunningSoloAppearance
           v-if="plugin.mode === 'solo' && plugin.solo_window !== null"
-          class="flex flex-col gap-2 rounded border border-slate-200 bg-white p-2.5"
-        >
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-600">
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                :checked="plugin.solo_window.always_on_top"
-                @change="setAlwaysOnTop(plugin, ($event.target as HTMLInputElement).checked)"
-              />
-              {{ t("workspaceRunning.alwaysOnTop") }}
-            </label>
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                :checked="plugin.solo_window.click_through"
-                @change="setClickThrough(plugin, ($event.target as HTMLInputElement).checked)"
-              />
-              {{ t("workspaceRunning.clickThrough") }}
-            </label>
-            <label v-if="!plugin.is_weblet" class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                :checked="plugin.solo_window.frame"
-                @change="setFrame(plugin, ($event.target as HTMLInputElement).checked)"
-              />
-              {{ t("workspaceRunning.systemFrame") }}
-            </label>
-            <span v-else class="text-slate-500">{{ t("workspaceRunning.webletFrame") }}</span>
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                :checked="plugin.devtools_open"
-                @change="toggleDevtools(plugin, ($event.target as HTMLInputElement).checked)"
-              />
-              {{ t("workspaceRunning.devtools") }}
-            </label>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <label class="flex flex-1 items-center gap-2 text-[11px] text-slate-600">
-              <span class="shrink-0">{{ t("workspaceRunning.opacity") }}</span>
-              <input
-                type="range"
-                min="10"
-                max="100"
-                step="1"
-                class="min-w-32 flex-1"
-                :value="opacityPercent(plugin)"
-                @input="onOpacityInput(plugin, $event)"
-              />
-              <span class="w-10 shrink-0 text-right tabular-nums"
-                >{{ opacityPercent(plugin) }}%</span
-              >
-            </label>
-            <div class="flex items-center gap-2 text-[11px] text-slate-600">
-              <span>{{ t("workspaceRunning.backgroundColor") }}</span>
-              <input
-                type="color"
-                class="h-6 w-8 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
-                :value="plugin.solo_window.background_color ?? '#ffffff'"
-                @input="onBackgroundColorInput(plugin, $event)"
-              />
-              <span class="w-20 font-mono text-[10px] text-slate-500">{{
-                backgroundText(plugin)
-              }}</span>
-              <button
-                type="button"
-                class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 hover:border-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
-                :disabled="plugin.solo_window.background_color === null"
-                @click="clearBackgroundColor(plugin)"
-              >
-                {{ t("workspaceRunning.defaultBackground") }}
-              </button>
-            </div>
-          </div>
-        </div>
+          :solo-window="plugin.solo_window"
+          :is-weblet="plugin.is_weblet"
+          :devtools-open="plugin.devtools_open"
+          @always-on-top="setAlwaysOnTop(plugin, $event)"
+          @click-through="setClickThrough(plugin, $event)"
+          @frame="setFrame(plugin, $event)"
+          @devtools="toggleDevtools(plugin, $event)"
+          @opacity="setOpacity(plugin, $event)"
+          @background-color="setBackgroundColor(plugin, $event)"
+          @clear-background="clearBackgroundColor(plugin)"
+        />
         <p v-else-if="plugin.mode === 'dock'" class="text-[11px] text-slate-400">
           {{ t("workspaceRunning.dockHint") }}
         </p>

@@ -4,7 +4,6 @@ import { createHostClient } from "@host-api/client";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
-import { installDevtoolsButton } from "@src/ui/devtools";
 
 /// 通知卡自动消失时间（毫秒）。
 const AUTO_DISMISS_MS = 6000;
@@ -23,7 +22,6 @@ export function mountNotifyCard(root: HTMLElement): void {
     return;
   }
   initializeHostLanguage(client, false);
-  installDevtoolsButton(client.api, params.get("window_label") ?? "dialog");
   const hostKind = params.get("host_kind");
   const titleParam = params.get("title") ?? "";
   const body = params.get("body") ?? "";

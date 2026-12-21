@@ -10,6 +10,13 @@ import type { PresetLayout } from "@shared/types/PresetLayout";
 import type { PresetView } from "@shared/types/PresetView";
 import { errorMessage } from "@host-api/error";
 import { useControlStore } from "@src/control/context";
+import {
+  buildPresetInput,
+  layoutLabel,
+  slotCountOf,
+  slotSummary,
+  usedElsewhere,
+} from "@src/control/components/presets-helpers";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -53,76 +60,6 @@ const layoutOptions = computed<Array<{ value: PresetLayout; label: string }>>(()
   { value: "three", label: t("workspacePresets.layoutThree") },
   { value: "four", label: t("workspacePresets.layoutFour") },
 ]);
-
-function slotCountOf(layout: PresetLayout): number {
-  if (layout === "two") {
-    return 2;
-  }
-  if (layout === "three") {
-    return 3;
-  }
-  return 4;
-}
-
-function layoutLabel(layout: PresetLayout): string {
-  for (const option of layoutOptions.value) {
-    if (option.value === layout) {
-      return option.label;
-    }
-  }
-  return layout;
-}
-
-function pluginTitle(pluginId: string): string {
-  for (const plugin of plugins.value) {
-    if (plugin.plugin_id === pluginId) {
-      return plugin.title;
-    }
-  }
-  return pluginId;
-}
-
-function slotSummary(preset: PresetView): string {
-  const parts: string[] = [];
-  preset.panel_slots.forEach((pluginId, index) => {
-    if (pluginId !== null) {
-      parts.push(
-        t("workspacePresets.slotLabel", {
-          index: index + 1,
-          title: pluginTitle(pluginId),
-        }),
-      );
-    }
-  });
-  for (const pluginId of preset.solo_slots) {
-    parts.push(`Solo: ${pluginTitle(pluginId)}`);
-  }
-  if (parts.length === 0) {
-    return t("workspacePresets.emptySlots");
-  }
-  return parts.join(" / ");
-}
-
-function usedElsewhere(
-  pluginId: string,
-  panelIndex: number | null,
-  soloIndex: number | null,
-): boolean {
-  if (panelIndex === null && soloIndex === null) {
-    return false;
-  }
-  for (let index = 0; index < formPanelSlots.value.length; index += 1) {
-    if (index !== panelIndex && formPanelSlots.value[index] === pluginId) {
-      return true;
-    }
-  }
-  for (let index = 0; index < formSoloSlots.value.length; index += 1) {
-    if (index !== soloIndex && formSoloSlots.value[index] === pluginId) {
-      return true;
-    }
-  }
-  return false;
-}
 
 async function refresh(): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
@@ -221,14 +158,14 @@ function save(): void {
   if (workspaceId === null) {
     return;
   }
-  const input: PresetInput = {
-    preset_id: editingId.value,
-    name: formName.value.trim(),
-    mode: formMode.value,
-    layout: formLayout.value,
-    panel_slots: formPanelSlots.value.slice(),
-    solo_slots: formSoloSlots.value.filter((id) => id.length > 0),
-  };
+  const input: PresetInput = buildPresetInput(
+    editingId.value,
+    formName.value,
+    formMode.value,
+    formLayout.value,
+    formPanelSlots.value,
+    formSoloSlots.value,
+  );
   void run(async () => {
     await api.savePreset(workspaceId, input);
     formOpen.value = false;
@@ -379,7 +316,9 @@ onBeforeUnmount(() => {
               v-for="plugin in panelCandidates"
               :key="plugin.plugin_id"
               :value="plugin.plugin_id"
-              :disabled="usedElsewhere(plugin.plugin_id, index, null)"
+              :disabled="
+                usedElsewhere(plugin.plugin_id, index, null, formPanelSlots, formSoloSlots)
+              "
             >
               {{
                 t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
@@ -418,7 +357,9 @@ onBeforeUnmount(() => {
               v-for="plugin in soloCandidates"
               :key="plugin.plugin_id"
               :value="plugin.plugin_id"
-              :disabled="usedElsewhere(plugin.plugin_id, null, index)"
+              :disabled="
+                usedElsewhere(plugin.plugin_id, null, index, formPanelSlots, formSoloSlots)
+              "
             >
               {{
                 t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
@@ -472,7 +413,7 @@ onBeforeUnmount(() => {
                   ? t("workspacePresets.modeEmbedded")
                   : t("workspacePresets.modeWindow")
               }}
-              · {{ layoutLabel(preset.layout) }}
+              · {{ layoutLabel(preset.layout, layoutOptions) }}
             </p>
           </div>
           <div class="flex shrink-0 items-center gap-1">
@@ -513,7 +454,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <p class="text-[11px] text-slate-600">{{ slotSummary(preset) }}</p>
+        <p class="text-[11px] text-slate-600">{{ slotSummary(preset, plugins, t) }}</p>
       </div>
     </div>
   </section>
