@@ -32,13 +32,7 @@ impl ServerState {
             window_label: identity.window_label.clone(),
             scope,
         };
-        {
-            let mut connections = self
-                .host_connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            connections.insert(connection_id, entry);
-        }
+        self.connections.register_host(connection_id, entry);
         if is_control {
             let pending = {
                 let mut slot = self
@@ -58,11 +52,7 @@ impl ServerState {
 
     /// 页面连接断开时移除宿主连接登记。
     pub fn remove_host_connection(&self, connection_id: PageConnectionId) {
-        let mut connections = self
-            .host_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        connections.remove(&connection_id);
+        self.connections.remove_host(connection_id);
     }
 
     /// 按作用域向宿主页面连接广播一条推送帧；无匹配连接时静默跳过。
@@ -83,13 +73,7 @@ impl ServerState {
             Ok(value) => value,
             Err(_) => return,
         };
-        let connections: Vec<HostConnection> = {
-            let guard = self
-                .host_connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            guard.values().cloned().collect()
-        };
+        let connections: Vec<HostConnection> = self.connections.host_connections_snapshot();
         for connection in connections {
             if !connection.scope.allows_event(event, &data) {
                 continue;
@@ -210,15 +194,7 @@ impl ServerState {
 
     /// 推送或暂存一次控制中心插件面板定位请求。
     pub(crate) fn emit_settings_open(&self, data: Value) {
-        let has_control = {
-            let connections = self
-                .host_connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            connections
-                .values()
-                .any(|item| matches!(item.scope, HostScope::Control))
-        };
+        let has_control = self.connections.has_control();
         if has_control {
             self.broadcast_host_event("settings-open", data);
             return;

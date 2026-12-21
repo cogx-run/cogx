@@ -70,15 +70,7 @@ impl ServerState {
             "plugin_id": plugin_id.as_str(),
             "method": method,
         });
-        let has_control = {
-            let connections = self
-                .host_connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            connections
-                .values()
-                .any(|item| matches!(item.scope, cogx_core::HostScope::Control))
-        };
+        let has_control = self.connections.has_control();
         if has_control {
             self.broadcast_host_event("plugin-rate-limit", data);
             return;

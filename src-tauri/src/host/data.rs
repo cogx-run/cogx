@@ -61,10 +61,7 @@ pub(super) async fn handle_workspace_data_report(
         );
     }
     {
-        let mut cache = state
-            .data_cache
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = state.workspace.data_cache_mut();
         cache.insert(workspace_id.clone(), report.clone());
     }
     Ok(json!({ "report": report }))

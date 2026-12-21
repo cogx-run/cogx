@@ -21,10 +21,7 @@ impl ServerState {
         external_editor: Option<ExternalEditor>,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
-            let registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let registry = self.workspace.registry();
             match registry.record(workspace_id) {
                 Some(value) => value,
                 None => {
@@ -59,10 +56,7 @@ impl ServerState {
         name: &str,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
-            let mut registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut registry = self.workspace.registry();
             registry.rename(workspace_id, name)?
         };
         self.broadcast_host_event(
@@ -79,10 +73,7 @@ impl ServerState {
     ) -> anyhow::Result<WorkspaceView> {
         let mut plugin_ids: Vec<PluginId> = Vec::new();
         {
-            let workspaces = self
-                .workspaces
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let workspaces = self.workspace.runtimes();
             if let Some(runtime) = workspaces.get(workspace_id) {
                 for plugin_id in runtime.scanned_plugin_ids() {
                     if !plugin_ids.contains(&plugin_id) {
@@ -101,10 +92,7 @@ impl ServerState {
             let _ = self.close_workspace(workspace_id);
         }
         let record = {
-            let mut registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut registry = self.workspace.registry();
             registry.unregister(workspace_id)?
         };
         self.remove_site_profiles(workspace_id, &plugin_ids);
@@ -125,10 +113,7 @@ impl ServerState {
             let _ = self.close_workspace(workspace_id);
         }
         let record = {
-            let mut registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut registry = self.workspace.registry();
             registry.move_to(workspace_id, target)?
         };
         self.broadcast_host_event(
@@ -148,10 +133,7 @@ impl ServerState {
             let _ = self.close_workspace(workspace_id);
         }
         let record = {
-            let mut registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut registry = self.workspace.registry();
             registry.relocate(workspace_id, directory)?
         };
         self.broadcast_host_event(
@@ -167,10 +149,7 @@ impl ServerState {
         ordered: &[WorkspaceId],
     ) -> anyhow::Result<Vec<WorkspaceView>> {
         let records = {
-            let mut registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut registry = self.workspace.registry();
             registry.reorder(ordered)?
         };
         self.broadcast_host_event("workspaces-changed", json!({}));
@@ -201,10 +180,7 @@ impl ServerState {
         name: Option<&str>,
         open_on_startup: bool,
     ) -> anyhow::Result<WorkspaceView> {
-        let mut registry = self
-            .workspace_registry
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut registry = self.workspace.registry();
         let record = registry.register(std::path::Path::new(directory), name, open_on_startup)?;
         drop(registry);
         let view = self.workspace_view(&record, false);

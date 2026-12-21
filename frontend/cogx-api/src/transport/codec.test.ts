@@ -79,7 +79,7 @@ describe("decodeIncomingFrame", () => {
     expect(push.data).toEqual({ n: 1 });
 
     const hostPush = decodeIncomingFrame(
-      JSON.stringify({ event: "visibility", sender: "CogX", data: { visible: false } }),
+      JSON.stringify({ event: "visibility-change", sender: "CogX", data: { visible: false } }),
     );
     expect(hostPush).not.toBeNull();
   });

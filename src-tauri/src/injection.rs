@@ -53,10 +53,7 @@ pub(crate) fn push_injections_for_ready(
     domain: &str,
 ) {
     let asset = {
-        let assets = state
-            .plugin_assets
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let assets = state.plugin_resources.assets();
         assets.get(domain).cloned()
     };
     let Some(asset) = asset else {

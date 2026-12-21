@@ -235,9 +235,9 @@ describe("createCogxWindow", () => {
     expect(pluginEvents).toHaveLength(2);
     pluginEvents.splice(1);
 
-    // 内部配置快照刷新 cogx.config 且不进入插件订阅；随后的公开 config 事件照常分发
+    // 内部配置快照刷新 cogx.config 且不进入插件订阅；随后的公开 config-change 事件照常分发
     await services.cogx.on({
-      event: "config",
+      event: "config-change",
       handler: (context) => {
         pluginEvents.push({ event: context.event, data: context.data });
       },
@@ -245,8 +245,8 @@ describe("createCogxWindow", () => {
     fake.emitPush(pushFrame("_cogx_config", { config: { key: "next" } }));
     expect(services.cogx.config).toEqual({ key: "next" });
     expect(pluginEvents).toHaveLength(1);
-    fake.emitPush(pushFrame("config", { changes: ["key"] }));
-    expect(pluginEvents[1]).toEqual({ event: "config", data: { changes: ["key"] } });
+    fake.emitPush(pushFrame("config-change", { changes: ["key"] }));
+    expect(pluginEvents[1]).toEqual({ event: "config-change", data: { changes: ["key"] } });
     pluginEvents.splice(1);
 
     // 插件启停 API 走 plugin.run / plugin.exit，并校验 target 类型

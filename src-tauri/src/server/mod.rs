@@ -6,13 +6,10 @@ mod tasks;
 pub mod upload;
 pub mod ws;
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::RwLock;
 use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU64;
 
 use anyhow::Context;
 use axum::Router;
@@ -25,7 +22,6 @@ use cogx_core::GlobalSettingsStore;
 use cogx_core::MountSourceRegistry;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
-use cogx_core::bus::EventBus;
 use cogx_core::contract::PluginFault;
 use cogx_core::identity::TokenIdentity;
 use tokio::net::TcpListener;
@@ -149,15 +145,11 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let state = Arc::new(ServerState {
         port,
         tokens: Mutex::new(token_table),
-        connections: Mutex::new(HashMap::new()),
-        bus: Mutex::new(EventBus::new()),
-        page_states: Mutex::new(cogx_core::liveness::PageStateTracker::new()),
+        connections: Default::default(),
         state_sync_interval_ms: config.state_sync_interval_ms,
         fault_sender: Mutex::new(Some(fault_sender)),
-        plugin_assets: RwLock::new(HashMap::new()),
-        workspace_registry: Mutex::new(registry),
-        workspaces: RwLock::new(HashMap::new()),
-        host_connections: Mutex::new(HashMap::new()),
+        workspace: crate::state::WorkspaceService::new(registry),
+        plugin_resources: Default::default(),
         window_requests: Mutex::new(config.window_requests),
         app_handle: config.app_handle,
         ready_timeout_secs: config.ready_timeout_secs,
@@ -168,19 +160,14 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         import_root: config.import_cache_root.clone(),
         upload_meta_lock: Mutex::new(()),
         logger: JsonlLogger::new(config.log_root.clone()),
-        next_connection_id: AtomicU64::new(0),
         timers: Some(Arc::new(timer_service)),
         settings,
         ui_labels: Mutex::new(cogx_core::contract::UiLabels::default()),
         cache_root: config.cache_root.clone(),
         startup_show_control: AtomicBool::new(true),
-        data_cache: RwLock::new(HashMap::new()),
         limits: Default::default(),
         dialogs: Default::default(),
-        memory_baselines: Mutex::new(HashMap::new()),
-        plugin_memory: Mutex::new(HashMap::new()),
         mount_sources,
-        batch_queues: Mutex::new(HashMap::new()),
         pending_settings_open: Mutex::new(None),
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);

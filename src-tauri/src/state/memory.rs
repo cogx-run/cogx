@@ -28,10 +28,7 @@ impl ServerState {
             if !state.instance_running(&domain_owned) {
                 return;
             }
-            let mut baselines = state
-                .memory_baselines
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut baselines = state.plugin_resources.memory_baselines();
             baselines.insert(domain_owned, bytes);
         });
     }
@@ -52,10 +49,7 @@ impl ServerState {
             if !state.instance_running(&domain_owned) {
                 return;
             }
-            let mut memory = state
-                .plugin_memory
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut memory = state.plugin_resources.plugin_memory();
             memory.insert(domain_owned, delta);
         });
     }
@@ -63,34 +57,22 @@ impl ServerState {
     /// 清理实例的启动基线与内存估算；实例结束或重启时调用。
     pub(crate) fn clear_plugin_memory(&self, domain: &str) {
         {
-            let mut baselines = self
-                .memory_baselines
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut baselines = self.plugin_resources.memory_baselines();
             baselines.remove(domain);
         }
-        let mut memory = self
-            .plugin_memory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut memory = self.plugin_resources.plugin_memory();
         memory.remove(domain);
     }
 
     /// 查询单个运行实例的内存估算字节数；未测量或平台不支持返回 None。
     pub(crate) fn plugin_memory_bytes(&self, domain: &str) -> Option<u64> {
-        let memory = self
-            .plugin_memory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let memory = self.plugin_resources.plugin_memory();
         memory.get(domain).copied()
     }
 
     /// 返回全部实例内存估算快照，供数据管理报告组装使用。
     pub(crate) fn plugin_memory_snapshot(&self) -> HashMap<String, u64> {
-        let memory = self
-            .plugin_memory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let memory = self.plugin_resources.plugin_memory();
         memory.clone()
     }
 
@@ -98,10 +80,7 @@ impl ServerState {
     fn wait_memory_baseline(&self, domain: &str) -> Option<u64> {
         for _ in 0..BASELINE_WAIT_ATTEMPTS {
             {
-                let mut baselines = self
-                    .memory_baselines
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut baselines = self.plugin_resources.memory_baselines();
                 if let Some(bytes) = baselines.remove(domain) {
                     return Some(bytes);
                 }

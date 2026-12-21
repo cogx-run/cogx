@@ -282,10 +282,7 @@ impl ServerState {
         plugin_id: &PluginId,
     ) -> anyhow::Result<RunningMeta> {
         let asset_meta = {
-            let assets = self
-                .plugin_assets
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let assets = self.plugin_resources.assets();
             assets.get(domain).map(|asset| asset.meta.clone())
         };
         if let Some(meta) = asset_meta {

@@ -59,13 +59,9 @@ pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64)
         loop {
             ticker.tick().await;
             let now = now_unix_ms();
-            let faults = {
-                let mut tracker = state
-                    .page_states
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tracker.poll_timeouts(now, timeout_ms as i64)
-            };
+            let faults = state
+                .connections
+                .poll_page_state_timeouts(now, timeout_ms as i64);
             for connection in faults {
                 let target = {
                     let tokens = state

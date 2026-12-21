@@ -21,7 +21,7 @@
   - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据，尚未设置时按浏览器语言归一化兜底；控制中心切换后宿主推送 `instance-change`。
   - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
 - `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值注入，导航栏独立隔离渲染，不受插件页面样式影响，切换后即时生效。
-- `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config` 事件（`data: { changes: ["<key>", ...] }`）。
+- `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
 - 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
 
 ## 命名空间与方法
@@ -40,8 +40,8 @@
 
 宿主发出的事件 `sender` 固定为 `"CogX"`，插件不能 `emit`，但可以 `on` 订阅；`_cogx_` 前缀仍是内部保留命名空间，既不能 `emit` 也不能订阅。
 
-- `visibility`：负载 `{ visible: boolean }`；只在插件页面真正可见↔隐藏切换时推送（包括 Dock 切走、主窗最小化/遮挡、Solo 窗口隐藏）。**失焦但可见不会推送**（例如挂副屏时用户在玩别的应用，动画应继续）；隐藏时插件应暂停循环，恢复后按当前状态重建。
-- `config`：负载 `{ changes: ["<key>", ...] }`；收到后以 `cogx.config` 为准。
+- `visibility-change`：负载 `{ visible: boolean }`；只在插件页面真正可见↔隐藏切换时推送（包括 Dock 切走、主窗最小化/遮挡、Solo 窗口隐藏）。**失焦但可见不会推送**（例如挂副屏时用户在玩别的应用，动画应继续）；隐藏时插件应暂停循环，恢复后按当前状态重建。
+- `config-change`：负载 `{ changes: ["<key>", ...] }`；收到后以 `cogx.config` 为准。
 - `instance-change`：负载 `{ changes: ["language" | "auth", ...], ... }`，同时携带变更字段的新值；收到后以 `cogx.instance` 为准，可据 `changes` 判断是哪个字段变化。
 - `notify-click`：负载是通知当初保存的 `data`；用户点击通知卡时宿主推送。
 

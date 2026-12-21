@@ -1,6 +1,5 @@
 // 本模块单元测试：覆盖 ServerState 的连接编号、实例登记/结束、宿主窗口令牌与连接清理。
 
-use super::ConnectionHandle;
 use super::JsonlLogger;
 use super::PluginAsset;
 use super::ServerState;
@@ -10,7 +9,6 @@ use cogx_core::MountSourceRegistry;
 use cogx_core::Token;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
-use cogx_core::bus::EventBus;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginMode;
@@ -19,16 +17,12 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::WorkspaceRecord;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
-use cogx_core::liveness::PageStateTracker;
 use futures_util::StreamExt;
-use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::RwLock;
 use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU64;
 
 // 组装最小 ServerState，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。
 fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
@@ -41,15 +35,11 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
     Ok(ServerState {
         port: 51234,
         tokens: Mutex::new(token_table),
-        connections: Mutex::new(HashMap::new()),
-        bus: Mutex::new(EventBus::new()),
-        page_states: Mutex::new(PageStateTracker::new()),
+        connections: Default::default(),
         state_sync_interval_ms: 0,
         fault_sender: Mutex::new(None),
-        plugin_assets: RwLock::new(HashMap::new()),
-        workspace_registry: Mutex::new(WorkspaceRegistry::load(registry_path)),
-        workspaces: RwLock::new(HashMap::new()),
-        host_connections: Mutex::new(HashMap::new()),
+        workspace: crate::state::WorkspaceService::new(WorkspaceRegistry::load(registry_path)),
+        plugin_resources: Default::default(),
         window_requests: Mutex::new(None),
         ready_timeout_secs: 0,
         host_root: PathBuf::new(),
@@ -59,19 +49,14 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<ServerState> {
         import_root: PathBuf::new(),
         upload_meta_lock: Mutex::new(()),
         logger: JsonlLogger::new(log_root),
-        next_connection_id: AtomicU64::new(0),
         timers: None,
         settings: GlobalSettingsStore::load(settings_path),
         ui_labels: Mutex::new(cogx_core::contract::UiLabels::default()),
         cache_root,
         startup_show_control: AtomicBool::new(true),
-        data_cache: RwLock::new(HashMap::new()),
         limits: Default::default(),
         dialogs: Default::default(),
-        memory_baselines: Mutex::new(HashMap::new()),
-        plugin_memory: Mutex::new(HashMap::new()),
         mount_sources,
-        batch_queues: Mutex::new(HashMap::new()),
         pending_settings_open: Mutex::new(None),
         app_handle: None,
     })
@@ -152,11 +137,9 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
     let connection = state.next_connection_id();
     let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
     {
-        let mut connections = state
+        state
             .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        connections.insert(connection, ConnectionHandle { sender });
+            .insert_connection_for_test(connection, sender);
     }
     {
         let mut tokens = state
@@ -165,28 +148,19 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(tokens.add_connection(&domain, connection));
     }
+    state.connections.subscribe(
+        connection,
+        workspace_id.clone(),
+        cogx_core::contract::PluginId::from_parts(
+            &cogx_core::contract::SourceId::local(),
+            &plugin_name,
+        ),
+        1,
+        1,
+        vec![cogx_core::contract::EventName::parse("ping")?],
+    )?;
     {
-        let mut bus = state
-            .bus
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        bus.subscribe(
-            connection,
-            workspace_id.clone(),
-            cogx_core::contract::PluginId::from_parts(
-                &cogx_core::contract::SourceId::local(),
-                &plugin_name,
-            ),
-            1,
-            1,
-            vec![cogx_core::contract::EventName::parse("ping")?],
-        )?;
-    }
-    {
-        let mut assets = state
-            .plugin_assets
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut assets = state.plugin_resources.assets_mut();
         assets.insert(
             domain.clone(),
             PluginAsset {
@@ -236,20 +210,9 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
         Err(poisoned) => poisoned.into_inner().len(),
     };
     assert_eq!(token_count, 1);
-    let connection_count = match state.connections.lock() {
-        Ok(table) => table.len(),
-        Err(poisoned) => poisoned.into_inner().len(),
-    };
-    assert_eq!(connection_count, 0);
-    let subscription_count = match state.bus.lock() {
-        Ok(bus) => bus.subscription_count(),
-        Err(poisoned) => poisoned.into_inner().subscription_count(),
-    };
-    assert_eq!(subscription_count, 0);
-    let asset_count = match state.plugin_assets.read() {
-        Ok(assets) => assets.len(),
-        Err(poisoned) => poisoned.into_inner().len(),
-    };
+    assert_eq!(state.connections.connection_count(), 0);
+    assert_eq!(state.connections.subscription_count(), 0);
+    let asset_count = state.plugin_resources.assets().len();
     assert_eq!(asset_count, 0);
 
     let _ = fs::remove_dir_all(&root);
@@ -309,11 +272,9 @@ fn host_window_token_reissue_revokes_stale_token_and_connections() -> anyhow::Re
     let connection = state.next_connection_id();
     let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
     {
-        let mut connections = state
+        state
             .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        connections.insert(connection, ConnectionHandle { sender });
+            .insert_connection_for_test(connection, sender);
     }
     let identity = state.host_window_identity("workspace-w-00");
     assert!(identity.is_some());
@@ -330,16 +291,8 @@ fn host_window_token_reissue_revokes_stale_token_and_connections() -> anyhow::Re
     assert_ne!(first, second);
     assert!(state.authenticate(first.as_str()).is_none());
     assert!(state.authenticate(second.as_str()).is_some());
-    let host_connection_count = match state.host_connections.lock() {
-        Ok(guard) => guard.len(),
-        Err(poisoned) => poisoned.into_inner().len(),
-    };
-    assert_eq!(host_connection_count, 0);
-    let connection_count = match state.connections.lock() {
-        Ok(guard) => guard.len(),
-        Err(poisoned) => poisoned.into_inner().len(),
-    };
-    assert_eq!(connection_count, 0);
+    assert_eq!(state.connections.host_connection_count(), 0);
+    assert_eq!(state.connections.connection_count(), 0);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
@@ -554,10 +507,7 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
         state.built_in_root.clone(),
     )?;
     {
-        let mut workspaces = state
-            .workspaces
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut workspaces = state.workspace.runtimes_mut();
         workspaces.insert(workspace_id.clone(), runtime);
     }
     assert!(state.workspace_is_idle(&workspace_id));
@@ -614,10 +564,7 @@ fn stores_and_clears_plugin_memory() -> anyhow::Result<()> {
     let state = create_state(root.join("logs"))?;
     let domain = "demo.local.w-00.localhost".to_string();
     {
-        let mut memory = state
-            .plugin_memory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut memory = state.plugin_resources.plugin_memory();
         memory.insert(domain.clone(), 4096);
     }
     assert_eq!(state.plugin_memory_bytes(&domain), Some(4096));
@@ -645,18 +592,9 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
     )?;
     let plugin_connection = state.next_connection_id();
     let (plugin_sender, mut plugin_receiver) = tokio::sync::mpsc::unbounded_channel();
-    {
-        let mut connections = state
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        connections.insert(
-            plugin_connection,
-            ConnectionHandle {
-                sender: plugin_sender,
-            },
-        );
-    }
+    state
+        .connections
+        .insert_connection_for_test(plugin_connection, plugin_sender);
     {
         let mut tokens = state
             .tokens
@@ -667,18 +605,9 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
     let host_identity = TokenIdentity::control("control".to_string());
     let host_connection = state.next_connection_id();
     let (host_sender, mut host_receiver) = tokio::sync::mpsc::unbounded_channel();
-    {
-        let mut connections = state
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        connections.insert(
-            host_connection,
-            ConnectionHandle {
-                sender: host_sender,
-            },
-        );
-    }
+    state
+        .connections
+        .insert_connection_for_test(host_connection, host_sender);
     state.register_host_connection(host_connection, &host_identity);
 
     assert_eq!(state.current_language(), None);

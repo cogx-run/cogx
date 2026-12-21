@@ -315,10 +315,7 @@ async fn handle_plugin(
     };
     let policy = cogx_core::csp::plugin_csp(state.port);
     let asset = {
-        let assets = state
-            .plugin_assets
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let assets = state.plugin_resources.assets();
         assets.get(&domain).cloned()
     };
     let asset = match asset {
@@ -423,10 +420,7 @@ fn plugin_auto_reload(
     plugin_id: &cogx_core::contract::PluginId,
 ) -> bool {
     let runtime = {
-        let workspaces = state
-            .workspaces
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let workspaces = state.workspace.runtimes();
         workspaces.get(workspace_id).cloned()
     };
     match runtime {

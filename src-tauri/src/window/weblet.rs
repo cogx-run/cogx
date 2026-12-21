@@ -39,11 +39,7 @@ pub(super) fn build_weblet_window(
         return Err(anyhow::anyhow!("weblet instance token missing"));
     };
     let asset = {
-        let assets = context
-            .server
-            .plugin_assets
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let assets = context.server.plugin_resources.assets();
         assets.get(&request.domain).cloned()
     };
     let Some(asset) = asset else {

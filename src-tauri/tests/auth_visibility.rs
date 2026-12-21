@@ -36,7 +36,7 @@ async fn collect_until_response(
     }
 }
 
-// 覆盖：visible 翻转时向该页面连接推送 visibility（sender=CogX），未变化不重复推送。
+// 覆盖：visible 翻转时向该页面连接推送 visibility-change（sender=CogX），未变化不重复推送。
 #[tokio::test]
 async fn visibility_transitions_push_reserved_event() -> anyhow::Result<()> {
     let env = TempEnv::create("visibility")?;
@@ -70,7 +70,7 @@ async fn visibility_transitions_push_reserved_event() -> anyhow::Result<()> {
     assert_eq!(response["ok"], true);
     let hidden = pushes
         .iter()
-        .find(|(event, _)| event == "visibility")
+        .find(|(event, _)| event == "visibility-change")
         .context("missing visibility push")?;
     assert_eq!(hidden.1["sender"], "CogX");
     assert_eq!(hidden.1["data"]["visible"], false);
@@ -85,7 +85,11 @@ async fn visibility_transitions_push_reserved_event() -> anyhow::Result<()> {
     )
     .await?;
     let (unchanged, _) = collect_until_response(&mut plugin, 3).await?;
-    assert!(!unchanged.iter().any(|(event, _)| event == "visibility"));
+    assert!(
+        !unchanged
+            .iter()
+            .any(|(event, _)| event == "visibility-change")
+    );
 
     send_request(
         &mut plugin,
@@ -98,7 +102,7 @@ async fn visibility_transitions_push_reserved_event() -> anyhow::Result<()> {
     let (shown, _) = collect_until_response(&mut plugin, 4).await?;
     let visible = shown
         .iter()
-        .find(|(event, _)| event == "visibility")
+        .find(|(event, _)| event == "visibility-change")
         .context("missing visibility push")?;
     assert_eq!(visible.1["data"]["visible"], true);
     Ok(())

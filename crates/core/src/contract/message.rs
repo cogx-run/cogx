@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn push_frame_uses_cogx_sender_for_host() -> anyhow::Result<()> {
         let frame = PushFrame {
-            event: EventName::parse("visibility")?,
+            event: EventName::parse("visibility-change")?,
             sender: HOST_SENDER.to_string(),
             data: json!({ "visible": false }),
             binary: false,
@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&frame)?,
             json!({
-                "event": "visibility",
+                "event": "visibility-change",
                 "sender": "CogX",
                 "data": { "visible": false },
                 "binary": false

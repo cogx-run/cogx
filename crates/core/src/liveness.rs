@@ -44,7 +44,7 @@ impl PageStateTracker {
 
     /// 记录一次页面上报的可见性；刷新最近同步时间并清除故障标记。
     ///
-    /// 返回 `Some(visible)` 表示可见性发生了翻转（调用方据此推 `visibility` 事件）；
+    /// 返回 `Some(visible)` 表示可见性发生了翻转（调用方据此推 `visibility-change` 事件）；
     /// 未知连接或状态未变化返回 `None`。
     pub fn record_state(
         &mut self,

@@ -53,7 +53,7 @@
 - `plugin.set_open_with_workspace({ workspace_id, plugin_id, open_with_workspace })` → `{ plugin }`
 - `plugin.set_default_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`；`mode` 为 `dock` / `solo` / `null`，Weblet 拒绝 `dock`
 - `plugin.get_config({ workspace_id, plugin_id })` → `{ config, schema }`；配置按 `meta.config` 校验并降级默认值
-- `plugin.set_config({ workspace_id, plugin_id, config })` → `{ config }`；校验归一化后原子写入 `.cogx/config/<plugin_id>.json`，并向运行中实例推送内部配置快照与公开 `config` 事件（负载 `{ changes: ["<key>", ...] }`）
+- `plugin.set_config({ workspace_id, plugin_id, config })` → `{ config }`；校验归一化后原子写入 `.cogx/config/<plugin_id>.json`，并向运行中实例推送内部配置快照与公开 `config-change` 事件（负载 `{ changes: ["<key>", ...] }`）
 - `plugin.get_readme({ workspace_id, plugin_id })` → `{ readme }`；`readme` 为 `{ format: "markdown" | "html", content }` 或 `null`
 - `plugin.delete({ workspace_id, plugin_id })` → `{ removed }`；仅私有插件且未运行时允许，源码先快照到 `backups/<plugin_id>/<时间戳>_<版本>/`，数据、配置与授权保留，并清理站点数据 profile
 - `plugin.open_source_dir({ workspace_id, plugin_id })` → `{ ok }`；仅私有插件可调用

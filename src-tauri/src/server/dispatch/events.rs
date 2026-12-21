@@ -64,20 +64,14 @@ pub(super) fn handle_events_on(
         Some(value) => value,
         None => parsed.id,
     };
-    {
-        let mut bus = state
-            .bus
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        bus.subscribe(
-            connection_id,
-            workspace_id.clone(),
-            plugin_id.clone(),
-            parsed.id,
-            callback_id,
-            events,
-        )?;
-    }
+    state.connections.subscribe(
+        connection_id,
+        workspace_id.clone(),
+        plugin_id.clone(),
+        parsed.id,
+        callback_id,
+        events,
+    )?;
     Ok(json!({ "id": parsed.id }))
 }
 
@@ -90,11 +84,7 @@ pub(super) fn handle_events_off(
     let parsed: EventsOffParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid events.off params: {error}"))
     })?;
-    let mut bus = state
-        .bus
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    bus.unsubscribe(connection_id, parsed.id);
+    state.connections.unsubscribe(connection_id, parsed.id);
     Ok(json!({ "ok": true }))
 }
 
@@ -186,13 +176,9 @@ pub(super) fn handle_events_emit(
         }
         _ => running_ids,
     };
-    let connections = {
-        let bus = state
-            .bus
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        bus.subscribed_connections(&event, workspace_id, &recipients)
-    };
+    let connections = state
+        .connections
+        .subscribed_connections(&event, workspace_id, &recipients);
     let push = PushFrame {
         event,
         sender: plugin_id.as_str().to_string(),

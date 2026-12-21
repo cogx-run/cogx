@@ -13,10 +13,7 @@ use crate::state::ServerState;
 impl ServerState {
     // 通过登记表找到工作区根目录，不依赖工作区运行时是否已加载。
     fn workspace_root_path(&self, workspace_id: &WorkspaceId) -> Option<PathBuf> {
-        let registry = self
-            .workspace_registry
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let registry = self.workspace.registry();
         for record in registry.records() {
             if &record.workspace_id == workspace_id {
                 return Some(PathBuf::from(&record.path));

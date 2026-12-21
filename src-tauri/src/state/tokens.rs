@@ -116,34 +116,11 @@ impl ServerState {
             entry
         };
         {
-            let mut assets = self
-                .plugin_assets
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut assets = self.plugin_resources.assets_mut();
             assets.remove(domain);
         }
         for connection in &removed.page_connections {
-            {
-                let mut bus = self
-                    .bus
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                bus.remove_connection(*connection);
-            }
-            {
-                let mut page_states = self
-                    .page_states
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                page_states.remove(*connection);
-            }
-            {
-                let mut connections = self
-                    .connections
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                connections.remove(connection);
-            }
+            self.connections.remove_runtime(*connection);
         }
         // 数据与日志先落盘，令牌作为身份根基最后吊销。
         log_before_revoke(&removed);
@@ -189,34 +166,11 @@ impl ServerState {
             tokens.find_by_domain(&domain)?
         };
         {
-            let mut assets = self
-                .plugin_assets
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut assets = self.plugin_resources.assets_mut();
             assets.remove(&domain);
         }
         for connection in &removed.page_connections {
-            {
-                let mut bus = self
-                    .bus
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                bus.remove_connection(*connection);
-            }
-            {
-                let mut page_states = self
-                    .page_states
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                page_states.remove(*connection);
-            }
-            {
-                let mut connections = self
-                    .connections
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                connections.remove(connection);
-            }
+            self.connections.remove_runtime(*connection);
         }
         if let Some(timers) = &self.timers {
             timers.clear_instance(&domain);
@@ -515,19 +469,8 @@ impl ServerState {
 
     // 清理指定窗口标签名下的宿主连接；令牌已在调用前吊销。
     fn cleanup_host_window_connections(&self, window_label: &str) {
-        let connection_ids: Vec<PageConnectionId> = {
-            let connections = self
-                .host_connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let mut ids: Vec<PageConnectionId> = Vec::new();
-            for item in connections.values() {
-                if item.window_label.as_deref() == Some(window_label) {
-                    ids.push(item.connection_id);
-                }
-            }
-            ids
-        };
+        let connection_ids: Vec<PageConnectionId> =
+            self.connections.host_connections_for_window(window_label);
         for connection_id in connection_ids {
             self.cleanup_connection(connection_id);
         }

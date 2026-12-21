@@ -77,10 +77,7 @@ fn poll_once(state: &ServerState, snapshots: &mut HashMap<ReloadKey, DirectorySi
 // 收集当前已打开工作区里开启自动重载且已安装的插件目录（本地私有与挂载源均可）。
 fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
     let runtimes: Vec<Arc<WorkspaceRuntime>> = {
-        let workspaces = state
-            .workspaces
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let workspaces = state.workspace.runtimes();
         workspaces.values().cloned().collect()
     };
     let mut targets: Vec<WatchTarget> = Vec::new();

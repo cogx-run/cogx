@@ -98,10 +98,7 @@ impl ServerState {
             });
         }
         {
-            let mut assets = self
-                .plugin_assets
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut assets = self.plugin_resources.assets_mut();
             assets.insert(
                 domain.clone(),
                 PluginAsset {

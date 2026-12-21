@@ -106,12 +106,11 @@ pub(super) fn handle_ready(
     }
     let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
     if parsed.top.unwrap_or(true) {
-        let now = now_unix_ms();
-        let mut tracker = state
-            .page_states
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tracker.register(connection_id, parsed.visible.unwrap_or(true), now);
+        state.connections.register_page_state(
+            connection_id,
+            parsed.visible.unwrap_or(true),
+            now_unix_ms(),
+        );
     }
     // 不论顶层还是 Dock iframe，页面 ready 后都按当前插件状态推送生效注入包。
     crate::injection::push_injections_for_ready(
@@ -127,7 +126,7 @@ pub(super) fn handle_ready(
     }))
 }
 
-// 页面可见性同步：刷新最近同步时间并保存可见性；可见性翻转时向该页面推送 `visibility` 事件。
+// 页面可见性同步：刷新最近同步时间并保存可见性；可见性翻转时向该页面推送 `visibility-change` 事件。
 pub(super) fn handle_page_state(
     state: &ServerState,
     connection_id: PageConnectionId,
@@ -137,16 +136,12 @@ pub(super) fn handle_page_state(
         CogxError::invalid_argument(format!("invalid internal.page_state params: {error}"))
     })?;
     let now = now_unix_ms();
-    let changed = {
-        let mut tracker = state
-            .page_states
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tracker.record_state(connection_id, parsed.visible, now)
-    };
+    let changed = state
+        .connections
+        .record_page_state(connection_id, parsed.visible, now);
     if let Some(visible) = changed {
         let frame = PushFrame {
-            event: EventName::parse("visibility")?,
+            event: EventName::parse("visibility-change")?,
             sender: HOST_SENDER.to_string(),
             data: json!({ "visible": visible }),
             binary: false,

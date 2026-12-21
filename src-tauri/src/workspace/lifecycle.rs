@@ -39,10 +39,7 @@ impl ServerState {
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<Arc<WorkspaceRuntime>> {
-        let workspaces = self
-            .workspaces
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let workspaces = self.workspace.runtimes();
         match workspaces.get(workspace_id) {
             Some(runtime) => Ok(Arc::clone(runtime)),
             None => Err(CogxError::not_found("workspace is not open").into()),
@@ -51,14 +48,8 @@ impl ServerState {
 
     /// 列出全局工作区，并标记每个工作区当前是否已打开。
     pub fn list_workspaces(&self) -> anyhow::Result<Vec<WorkspaceView>> {
-        let registry = self
-            .workspace_registry
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let workspaces = self
-            .workspaces
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let registry = self.workspace.registry();
+        let workspaces = self.workspace.runtimes();
         let mut views = Vec::new();
         for record in registry.records() {
             let open = workspaces.contains_key(&record.workspace_id);
@@ -69,10 +60,7 @@ impl ServerState {
 
     /// 判断工作区是否已打开。
     pub(crate) fn is_workspace_open(&self, workspace_id: &WorkspaceId) -> bool {
-        let workspaces = self
-            .workspaces
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let workspaces = self.workspace.runtimes();
         workspaces.contains_key(workspace_id)
     }
 
@@ -91,10 +79,7 @@ impl ServerState {
     fn workspace_plugin_titles(&self, record: &WorkspaceRecord) -> Vec<String> {
         let mut items: Vec<(String, String)> = Vec::new();
         {
-            let workspaces = self
-                .workspaces
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let workspaces = self.workspace.runtimes();
             if let Some(runtime) = workspaces.get(&record.workspace_id) {
                 let scanned = runtime.scanned_snapshot();
                 let mut names: Vec<(String, String)> = Vec::new();
@@ -139,19 +124,13 @@ impl ServerState {
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<WorkspaceView> {
         let existing = {
-            let workspaces = self
-                .workspaces
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let workspaces = self.workspace.runtimes();
             workspaces.get(workspace_id).cloned()
         };
         if let Some(runtime) = existing {
             // 已打开的工作区再次请求打开时刷新最后使用时间，供“恢复上次工作区”使用。
             let touch_result = {
-                let mut registry = self
-                    .workspace_registry
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut registry = self.workspace.registry();
                 registry.touch_opened(workspace_id)
             };
             if let Err(error) = touch_result {
@@ -176,10 +155,7 @@ impl ServerState {
         }
 
         let (record, layout_rebuilt) = {
-            let mut registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut registry = self.workspace.registry();
             let outcome = registry.open(workspace_id.as_str())?;
             (outcome.record, outcome.layout_rebuilt)
         };
@@ -246,10 +222,7 @@ impl ServerState {
             );
         }
         {
-            let mut workspaces = self
-                .workspaces
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut workspaces = self.workspace.runtimes_mut();
             workspaces.insert(workspace_id.clone(), Arc::clone(&runtime));
         }
         self.request_window(WindowRequest::OpenWorkspace {
@@ -320,10 +293,7 @@ impl ServerState {
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
-            let registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let registry = self.workspace.registry();
             match registry
                 .records()
                 .iter()
@@ -340,10 +310,7 @@ impl ServerState {
             }
         };
         {
-            let mut workspaces = self
-                .workspaces
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut workspaces = self.workspace.runtimes_mut();
             workspaces.remove(workspace_id);
         }
         let targets = {
@@ -407,10 +374,7 @@ impl ServerState {
         }
         self.revoke_workspace_capabilities(workspace_id);
         {
-            let mut queues = self
-                .batch_queues
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut queues = self.workspace.batch_queues();
             queues.remove(workspace_id);
         }
         self.request_window(WindowRequest::CloseWorkspace {
@@ -434,10 +398,7 @@ impl ServerState {
         open_on_startup: bool,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
-            let mut registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut registry = self.workspace.registry();
             registry.set_open_on_startup(workspace_id, open_on_startup)?
         };
         let open = self.is_workspace_open(workspace_id);
@@ -454,10 +415,7 @@ impl ServerState {
     pub(crate) fn startup_plan(&self) -> StartupPlan {
         let settings = self.settings.get();
         let (last_id, batch_ids) = {
-            let registry = self
-                .workspace_registry
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let registry = self.workspace.registry();
             let last_id = registry
                 .last_opened_record()
                 .map(|record| record.workspace_id);
@@ -494,10 +452,7 @@ impl ServerState {
 
     /// 读取工作区显示名；未登记时退回短 ID，用于通知与确认窗口的来源标注。
     pub(crate) fn workspace_display_name(&self, workspace_id: &WorkspaceId) -> String {
-        let registry = self
-            .workspace_registry
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let registry = self.workspace.registry();
         for record in registry.records() {
             if &record.workspace_id == workspace_id {
                 return record.name.clone();
@@ -509,10 +464,7 @@ impl ServerState {
     /// 判断工作区是否已空闲：运行时存在，且没有运行中的插件实例与存活的归属窗口。
     pub(crate) fn workspace_is_idle(&self, workspace_id: &WorkspaceId) -> bool {
         let has_runtime = {
-            let workspaces = self
-                .workspaces
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let workspaces = self.workspace.runtimes();
             workspaces.contains_key(workspace_id)
         };
         if !has_runtime {
@@ -532,10 +484,7 @@ impl ServerState {
             return;
         }
         let removed = {
-            let mut workspaces = self
-                .workspaces
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut workspaces = self.workspace.runtimes_mut();
             workspaces.remove(workspace_id)
         };
         if removed.is_none() {

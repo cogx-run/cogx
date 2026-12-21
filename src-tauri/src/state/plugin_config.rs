@@ -17,10 +17,7 @@ impl ServerState {
         schema: &Value,
     ) -> PluginConfig {
         let root = {
-            let workspaces = self
-                .workspaces
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let workspaces = self.workspace.runtimes();
             workspaces
                 .get(workspace_id)
                 .map(|runtime| runtime.root.clone())
@@ -31,7 +28,7 @@ impl ServerState {
         }
     }
 
-    /// 配置发生变化后通知运行中实例：先推内部配置快照，再推公开 `config` 事件（含变更键列表）。
+    /// 配置发生变化后通知运行中实例：先推内部配置快照，再推公开 `config-change` 事件（含变更键列表）。
     pub(crate) fn push_config_update(
         &self,
         workspace_id: &WorkspaceId,
@@ -49,7 +46,7 @@ impl ServerState {
         self.push_plugin_event_to_instance(
             workspace_id,
             plugin_id,
-            "config",
+            "config-change",
             json!({ "changes": changes }),
         );
     }

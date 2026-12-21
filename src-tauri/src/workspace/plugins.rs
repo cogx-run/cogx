@@ -301,10 +301,7 @@ impl ServerState {
                 None,
             );
             {
-                let mut assets = self
-                    .plugin_assets
-                    .write()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut assets = self.plugin_resources.assets_mut();
                 assets.insert(
                     domain.clone(),
                     PluginAsset {
@@ -505,10 +502,7 @@ impl ServerState {
     /// 挂载源登记变化后重新扫描全部已打开工作区并通知宿主前端刷新。
     pub(crate) fn rescan_open_workspaces(&self) {
         let runtimes: Vec<(WorkspaceId, Arc<WorkspaceRuntime>)> = {
-            let workspaces = self
-                .workspaces
-                .read()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let workspaces = self.workspace.runtimes();
             let mut items: Vec<(WorkspaceId, Arc<WorkspaceRuntime>)> = Vec::new();
             for (workspace_id, runtime) in workspaces.iter() {
                 items.push((workspace_id.clone(), Arc::clone(runtime)));
