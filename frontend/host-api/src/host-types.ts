@@ -13,11 +13,14 @@ import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
+import type { NotifyAckAction } from "@shared/types/NotifyAckAction";
+import type { PermissionNetworkPatch } from "@shared/types/PermissionNetworkPatch";
+import type { PermissionWorkspacePatch } from "@shared/types/PermissionWorkspacePatch";
 import type { PluginBackupView } from "@shared/types/PluginBackupView";
 import type { PluginConfig } from "@shared/types/PluginConfig";
-import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { PluginMode } from "@shared/types/PluginMode";
+import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginReadme } from "@shared/types/PluginReadme";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
@@ -28,6 +31,7 @@ import type { StartupMode } from "@shared/types/StartupMode";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { UiLabels } from "@shared/types/UiLabels";
 import type { UiLanguage } from "@shared/types/UiLanguage";
+import type { WorkspaceCleanupTarget } from "@shared/types/WorkspaceCleanupTarget";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
@@ -109,10 +113,28 @@ export interface BackupRestoreResult {
   restored: boolean;
 }
 
-/// 工作区偏好补丁：只包含需要更新的字段。
-export interface WorkspacePreferencesPatch {
+/// 工作区更新补丁：只包含需要更新的字段，至少给一项。
+export interface WorkspaceUpdatePatch {
+  name?: string;
+  open_on_startup?: boolean;
   clear_auth_on_update?: boolean;
   external_editor?: ExternalEditor;
+}
+
+/// 工作区清理结果：释放字节数与涉及的插件数。
+export interface WorkspaceCleanupResult {
+  freed_bytes: number;
+  plugin_count: number;
+}
+
+/// 插件更新补丁：只包含需要更新的字段；default_mode 传 null 清空覆盖。
+export interface PluginUpdatePatch {
+  favorited?: boolean;
+  enabled?: boolean;
+  auto_reload?: boolean;
+  navbar?: boolean;
+  open_with_workspace?: boolean;
+  default_mode?: PluginMode | null;
 }
 
 /// Solo/Weblet 窗口外观局部更新：只包含需要修改的字段，background_color 传 null 清空。
@@ -124,7 +146,14 @@ export interface WindowAppearancePatch {
   background_color?: string | null;
 }
 
-/// 宿主推送事件名：与 Rust 侧 `broadcast_host_event` 的已知事件保持一致。
+/// 授权更新补丁：只包含需要更新的项，可一次更新多项。
+export interface PermissionUpdatePatch {
+  network?: PermissionNetworkPatch;
+  workspace?: PermissionWorkspacePatch;
+  quota_mb?: number;
+}
+
+/// 宿主推送事件名：与 Rust 侧 `HOST_EVENTS` 的已知事件保持一致。
 export type HostPushEvent =
   | "workspaces-changed"
   | "plugins-changed"
@@ -140,140 +169,125 @@ export type HostPushEvent =
 /// 宿主推送处理函数：事件名收窄为已知事件，负载仍按各事件约定读取 JSON 字段。
 export type HostPushHandler = (event: HostPushEvent, data: JsonValue) => void;
 
-/// 宿主 API 方法表：全部经由 @host-api 强类型封装，禁止视图层裸写 WS 调用。
+/// 宿主 API 方法表：方法名与 `host-api.md` 的 wire 方法一一对应，禁止视图层裸写 WS 调用。
 export interface HostApi {
-  listWorkspaces(): Promise<WorkspaceView[]>;
-  registerWorkspace(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;
-  openWorkspace(workspaceId: string): Promise<WorkspaceView>;
-  closeWorkspace(workspaceId: string): Promise<WorkspaceView>;
-  setWorkspaceOpenOnStartup(workspaceId: string, openOnStartup: boolean): Promise<WorkspaceView>;
-  renameWorkspace(workspaceId: string, name: string): Promise<WorkspaceView>;
-  unregisterWorkspace(workspaceId: string): Promise<WorkspaceView>;
-  moveWorkspace(workspaceId: string, path: string): Promise<WorkspaceView>;
-  relocateWorkspace(workspaceId: string, path: string): Promise<WorkspaceView>;
-  reorderWorkspaces(workspaceIds: string[]): Promise<WorkspaceView[]>;
-  openWorkspaceDir(workspaceId: string): Promise<void>;
-  updateWorkspacePreferences(
+  workspaceList(): Promise<WorkspaceView[]>;
+  workspaceRegister(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;
+  workspaceUpdate(workspaceId: string, patch: WorkspaceUpdatePatch): Promise<WorkspaceView>;
+  workspaceOpen(workspaceId: string): Promise<WorkspaceView>;
+  workspaceClose(workspaceId: string): Promise<WorkspaceView>;
+  workspaceUnregister(workspaceId: string): Promise<WorkspaceView>;
+  workspaceMove(workspaceId: string, path: string): Promise<WorkspaceView>;
+  workspaceRelocate(workspaceId: string, path: string): Promise<WorkspaceView>;
+  workspaceReorder(workspaceIds: string[]): Promise<WorkspaceView[]>;
+  workspaceOpenDir(workspaceId: string): Promise<void>;
+  workspaceOpenEditor(workspaceId: string): Promise<void>;
+  workspaceDataReport(workspaceId: string): Promise<WorkspaceDataView>;
+  workspaceResidualList(workspaceId: string): Promise<ResidualReportView>;
+  workspaceCleanup(
     workspaceId: string,
-    patch: WorkspacePreferencesPatch,
-  ): Promise<WorkspaceView>;
-  openWorkspaceEditor(workspaceId: string): Promise<void>;
-  getProxy(): Promise<string | null>;
-  setProxy(proxy: string | null): Promise<string | null>;
-  getAutostart(): Promise<boolean>;
-  setAutostart(enabled: boolean): Promise<boolean>;
-  listPlugins(workspaceId: string): Promise<PluginView[]>;
-  setPluginFavorite(workspaceId: string, pluginId: string, favorited: boolean): Promise<PluginView>;
-  setPluginEnabled(workspaceId: string, pluginId: string, enabled: boolean): Promise<PluginView>;
-  setPluginAutoReload(
+    target: WorkspaceCleanupTarget,
+    pluginId?: string,
+  ): Promise<WorkspaceCleanupResult>;
+  pluginList(workspaceId: string): Promise<PluginView[]>;
+  pluginUpdate(
     workspaceId: string,
     pluginId: string,
-    autoReload: boolean,
+    patch: PluginUpdatePatch,
   ): Promise<PluginView>;
-  setPluginNavbar(workspaceId: string, pluginId: string, navbar: boolean): Promise<PluginView>;
-  setPluginOpenWithWorkspace(
-    workspaceId: string,
-    pluginId: string,
-    openWithWorkspace: boolean,
-  ): Promise<PluginView>;
-  setPluginDefaultMode(
-    workspaceId: string,
-    pluginId: string,
-    mode: PluginMode | null,
-  ): Promise<PluginView>;
-  getPluginConfig(workspaceId: string, pluginId: string): Promise<PluginConfigInfo>;
-  setPluginConfig(
+  pluginConfigGet(workspaceId: string, pluginId: string): Promise<PluginConfigInfo>;
+  pluginConfigSet(
     workspaceId: string,
     pluginId: string,
     config: PluginConfig,
   ): Promise<PluginConfig>;
-  getPluginReadme(workspaceId: string, pluginId: string): Promise<PluginReadme | null>;
-  deletePlugin(workspaceId: string, pluginId: string): Promise<boolean>;
-  openPluginSourceDir(workspaceId: string, pluginId: string): Promise<void>;
-  listBackups(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]>;
-  restoreBackup(workspaceId: string, pluginId: string, name: string): Promise<boolean>;
-  cleanupBackups(
-    workspaceId: string,
-    pluginId: string,
-    options: BackupCleanupOptions,
-  ): Promise<BackupCleanupResult>;
-  clearPluginSiteData(workspaceId: string, pluginId: string): Promise<boolean>;
-  openPlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
-  closePlugin(workspaceId: string, pluginId: string): Promise<PluginView>;
-  clonePlugin(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
-  listRunningPlugins(workspaceId: string): Promise<RunningPluginView[]>;
-  setWindowAppearance(
+  pluginReadme(workspaceId: string, pluginId: string): Promise<PluginReadme | null>;
+  pluginOpen(workspaceId: string, pluginId: string): Promise<PluginView>;
+  pluginClose(workspaceId: string, pluginId: string): Promise<PluginView>;
+  pluginDelete(workspaceId: string, pluginId: string): Promise<boolean>;
+  pluginClone(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
+  pluginOpenSourceDir(workspaceId: string, pluginId: string): Promise<void>;
+  pluginClearSiteData(workspaceId: string, pluginId: string): Promise<boolean>;
+  pluginRunningList(workspaceId: string): Promise<RunningPluginView[]>;
+  pluginWindowUpdate(
     workspaceId: string,
     pluginId: string,
     patch: WindowAppearancePatch,
   ): Promise<RunningPluginView>;
-  switchPluginMode(workspaceId: string, pluginId: string, mode: PluginMode): Promise<PluginView>;
-  centerPluginWindow(workspaceId: string, pluginId: string): Promise<RunningPluginView>;
-  setWindowDevtools(
+  pluginWindowSwitchMode(
+    workspaceId: string,
+    pluginId: string,
+    mode: PluginMode,
+  ): Promise<PluginView>;
+  pluginWindowCenter(workspaceId: string, pluginId: string): Promise<RunningPluginView>;
+  pluginWindowDevtools(
     workspaceId: string,
     pluginId: string,
     open: boolean,
   ): Promise<RunningPluginView>;
-  listPresets(workspaceId: string): Promise<PresetView[]>;
-  savePreset(workspaceId: string, preset: PresetInput): Promise<PresetView>;
-  deletePreset(workspaceId: string, presetId: string): Promise<boolean>;
-  openPreset(workspaceId: string, presetId: string): Promise<PresetView>;
-  reopenPresetSlot(workspaceId: string, presetId: string, pluginId: string): Promise<PluginView>;
-  getDock(workspaceId: string): Promise<DockConfig>;
-  saveDock(workspaceId: string, dock: DockConfig): Promise<DockConfig>;
-  prepareStaging(stagingId: string): Promise<PrepareStagingResult>;
-  importStaging(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
-  importClipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;
-  listTrash(workspaceId: string): Promise<TrashListResult>;
-  softDeleteToTrash(workspaceId: string, path: string): Promise<TrashEntryView>;
-  restoreTrash(workspaceId: string, trashName: string): Promise<TrashEntryView>;
-  purgeTrash(workspaceId: string, trashName: string): Promise<boolean>;
-  emptyTrash(workspaceId: string): Promise<number>;
-  getPermission(workspaceId: string, pluginId: string): Promise<PermissionInfo>;
-  setPermissionNetwork(
+  pluginImportPrepare(stagingId: string): Promise<PrepareStagingResult>;
+  pluginImportCommit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
+  pluginImportClipboard(
+    workspaceId: string,
+    html: string,
+    name?: string,
+  ): Promise<ImportOutcomeView>;
+  backupList(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]>;
+  backupRestore(workspaceId: string, pluginId: string, name: string): Promise<boolean>;
+  backupCleanup(
     workspaceId: string,
     pluginId: string,
-    host: string,
-    allowed: boolean,
-  ): Promise<AuthRecord>;
-  setPermissionWorkspace(
+    options: BackupCleanupOptions,
+  ): Promise<BackupCleanupResult>;
+  presetList(workspaceId: string): Promise<PresetView[]>;
+  presetSave(workspaceId: string, preset: PresetInput): Promise<PresetView>;
+  presetDelete(workspaceId: string, presetId: string): Promise<boolean>;
+  presetOpen(workspaceId: string, presetId: string): Promise<PresetView>;
+  presetReopenSlot(workspaceId: string, presetId: string, pluginId: string): Promise<PluginView>;
+  dockGet(workspaceId: string): Promise<DockConfig>;
+  dockSave(workspaceId: string, dock: DockConfig): Promise<DockConfig>;
+  permissionGet(workspaceId: string, pluginId: string): Promise<PermissionInfo>;
+  permissionListDirs(workspaceId: string, path: string): Promise<string[]>;
+  permissionUpdate(
     workspaceId: string,
     pluginId: string,
-    access: "read" | "write",
-    path: string,
-    allowed: boolean,
+    patch: PermissionUpdatePatch,
   ): Promise<AuthRecord>;
-  setPermissionQuota(workspaceId: string, pluginId: string, quotaMb: number): Promise<AuthRecord>;
-  listWorkspaceDirectories(workspaceId: string, path: string): Promise<string[]>;
-  nativeAlert(title: string, message: string, level?: "info" | "warning" | "error"): Promise<void>;
-  getWorkspaceDataReport(workspaceId: string): Promise<WorkspaceDataView>;
-  listResiduals(workspaceId: string): Promise<ResidualReportView>;
-  resetPluginConfig(workspaceId: string, pluginId: string): Promise<number>;
-  deletePluginStorage(workspaceId: string, pluginId: string): Promise<number>;
-  clearPluginAuth(workspaceId: string, pluginId: string): Promise<number>;
-  cleanupResiduals(workspaceId: string): Promise<{ freed_bytes: number; plugin_count: number }>;
-  queryLogs(params: LogQueryParams): Promise<LogQueryResult>;
-  exportLogs(params: LogFilterParams): Promise<LogExportResult>;
-  cleanupLogs(params: LogCleanupParams): Promise<LogCleanupResult>;
-  listCache(): Promise<CacheReportView>;
-  cleanCache(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
-  getSettings(): Promise<GlobalSettings>;
-  setSettings(patch: SettingsPatch): Promise<GlobalSettings>;
-  getLanguage(): Promise<UiLanguage | null>;
-  setLanguage(language: UiLanguage): Promise<UiLanguage>;
-  setUiLabels(labels: UiLabels): Promise<void>;
-  listMountSources(): Promise<MountSourceView[]>;
-  registerMountSource(path: string): Promise<MountSourceView>;
-  rescanMountSource(sourceId: string): Promise<MountSourceView>;
-  removeMountSource(sourceId: string): Promise<boolean>;
-  notifyClick(notificationId: string): Promise<void>;
-  notifyDismiss(notificationId: string): Promise<void>;
-  confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
-  resolvePluginFault(faultId: string, action: PluginFaultAction): Promise<boolean>;
   permissionOpenCenter(workspaceId: string, pluginId: string): Promise<void>;
-  dismissAuth(): Promise<void>;
-  openDevtools(windowLabel: string): Promise<void>;
-  pickDirectory(title?: string): Promise<string | null>;
+  trashList(workspaceId: string): Promise<TrashListResult>;
+  trashSoftDelete(workspaceId: string, path: string): Promise<TrashEntryView>;
+  trashRestore(workspaceId: string, trashName: string): Promise<TrashEntryView>;
+  trashPurge(workspaceId: string, trashName: string): Promise<boolean>;
+  trashEmpty(workspaceId: string): Promise<number>;
+  logQuery(params: LogQueryParams): Promise<LogQueryResult>;
+  logExport(params: LogFilterParams): Promise<LogExportResult>;
+  logCleanup(params: LogCleanupParams): Promise<LogCleanupResult>;
+  cacheList(): Promise<CacheReportView>;
+  cacheClean(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
+  settingsGet(): Promise<GlobalSettings>;
+  settingsSet(patch: SettingsPatch): Promise<GlobalSettings>;
+  systemProxyGet(): Promise<string | null>;
+  systemProxySet(proxy: string | null): Promise<string | null>;
+  systemAutostartGet(): Promise<boolean>;
+  systemAutostartSet(enabled: boolean): Promise<boolean>;
+  sourceMountList(): Promise<MountSourceView[]>;
+  sourceMountRegister(path: string): Promise<MountSourceView>;
+  sourceMountRescan(sourceId: string): Promise<MountSourceView>;
+  sourceMountRemove(sourceId: string): Promise<boolean>;
+  languageGet(): Promise<UiLanguage | null>;
+  languageSet(language: UiLanguage): Promise<UiLanguage>;
+  uiSetLabels(labels: UiLabels): Promise<void>;
+  uiOpenDevtools(windowLabel: string): Promise<void>;
+  dialogPickDirectory(title?: string): Promise<string | null>;
+  dialogNativeAlert(
+    title: string,
+    message: string,
+    level?: "info" | "warning" | "error",
+  ): Promise<void>;
+  notifyAck(notificationId: string, action: NotifyAckAction): Promise<void>;
+  confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
+  faultResolve(faultId: string, action: PluginFaultAction): Promise<boolean>;
+  authDismiss(): Promise<void>;
   onPush(handler: HostPushHandler): void;
 }
 
@@ -370,11 +384,6 @@ export interface WorkspaceDataReportResult {
 /// 残留报告返回解包形状。
 export interface ResidualReportResult {
   report: ResidualReportView;
-}
-
-/// 释放字节数返回解包形状。
-export interface FreedBytesResult {
-  freed_bytes: number;
 }
 
 /// 插件配置读取返回解包形状。

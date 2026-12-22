@@ -1,4 +1,4 @@
-// 插件管理：清单、收藏、启停、配置、克隆、运行窗口、外观与删除。
+// 插件管理：清单、合并更新、配置、克隆、运行窗口、外观与删除。
 
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { PluginConfig } from "@shared/types/PluginConfig";
@@ -15,113 +15,75 @@ import type {
   PluginListResult,
   PluginReadmeResult,
   PluginResult,
+  PluginUpdatePatch,
   RunningPluginListResult,
   RunningPluginResult,
   SiteDataClearResult,
   WindowAppearancePatch,
 } from "@host-api/host-types";
 
+// 把可选的插件补丁转成 wire 形状，忽略未提供的字段。
+function buildPluginPatch(patch: PluginUpdatePatch): { [key: string]: JsonValue } {
+  const body: { [key: string]: JsonValue } = {};
+  if (patch.favorited !== undefined) {
+    body["favorited"] = patch.favorited;
+  }
+  if (patch.enabled !== undefined) {
+    body["enabled"] = patch.enabled;
+  }
+  if (patch.auto_reload !== undefined) {
+    body["auto_reload"] = patch.auto_reload;
+  }
+  if (patch.navbar !== undefined) {
+    body["navbar"] = patch.navbar;
+  }
+  if (patch.open_with_workspace !== undefined) {
+    body["open_with_workspace"] = patch.open_with_workspace;
+  }
+  if (patch.default_mode === null) {
+    body["clear_default_mode"] = true;
+  } else if (patch.default_mode !== undefined) {
+    body["default_mode"] = patch.default_mode;
+  }
+  return body;
+}
+
 // 创建该域宿主 API 客户端。
 export function createPluginHostApi(transport: HostTransport) {
-  async function listPlugins(workspaceId: string): Promise<PluginView[]> {
+  async function pluginList(workspaceId: string): Promise<PluginView[]> {
     const result = await transport.request<PluginListResult>("plugin.list", {
       workspace_id: workspaceId,
     });
     return result.plugins;
   }
 
-  async function setPluginFavorite(
+  async function pluginUpdate(
     workspaceId: string,
     pluginId: string,
-    favorited: boolean,
+    patch: PluginUpdatePatch,
   ): Promise<PluginView> {
-    const result = await transport.request<PluginResult>("plugin.set_favorite", {
+    const result = await transport.request<PluginResult>("plugin.update", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
-      favorited,
+      patch: buildPluginPatch(patch),
     });
     return result.plugin;
   }
 
-  async function setPluginEnabled(
-    workspaceId: string,
-    pluginId: string,
-    enabled: boolean,
-  ): Promise<PluginView> {
-    const result = await transport.request<PluginResult>("plugin.set_enabled", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-      enabled,
-    });
-    return result.plugin;
-  }
-
-  async function setPluginAutoReload(
-    workspaceId: string,
-    pluginId: string,
-    autoReload: boolean,
-  ): Promise<PluginView> {
-    const result = await transport.request<PluginResult>("plugin.set_auto_reload", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-      auto_reload: autoReload,
-    });
-    return result.plugin;
-  }
-
-  async function setPluginNavbar(
-    workspaceId: string,
-    pluginId: string,
-    navbar: boolean,
-  ): Promise<PluginView> {
-    const result = await transport.request<PluginResult>("plugin.set_navbar", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-      navbar,
-    });
-    return result.plugin;
-  }
-
-  async function setPluginOpenWithWorkspace(
-    workspaceId: string,
-    pluginId: string,
-    openWithWorkspace: boolean,
-  ): Promise<PluginView> {
-    const result = await transport.request<PluginResult>("plugin.set_open_with_workspace", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-      open_with_workspace: openWithWorkspace,
-    });
-    return result.plugin;
-  }
-
-  async function setPluginDefaultMode(
-    workspaceId: string,
-    pluginId: string,
-    mode: PluginMode | null,
-  ): Promise<PluginView> {
-    const result = await transport.request<PluginResult>("plugin.set_default_mode", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-      mode,
-    });
-    return result.plugin;
-  }
-
-  async function getPluginConfig(workspaceId: string, pluginId: string): Promise<PluginConfigInfo> {
-    const result = await transport.request<PluginConfigResult>("plugin.get_config", {
+  async function pluginConfigGet(workspaceId: string, pluginId: string): Promise<PluginConfigInfo> {
+    const result = await transport.request<PluginConfigResult>("plugin.config.get", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
     });
     return { config: result.config, schema: result.schema };
   }
 
-  async function setPluginConfig(
+  async function pluginConfigSet(
     workspaceId: string,
     pluginId: string,
     config: PluginConfig,
   ): Promise<PluginConfig> {
-    const result = await transport.request<PluginConfigSaveResult>("plugin.set_config", {
+    const result = await transport.request<PluginConfigSaveResult>("plugin.config.set", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
       config,
@@ -129,41 +91,15 @@ export function createPluginHostApi(transport: HostTransport) {
     return result.config;
   }
 
-  async function getPluginReadme(
-    workspaceId: string,
-    pluginId: string,
-  ): Promise<PluginReadme | null> {
-    const result = await transport.request<PluginReadmeResult>("plugin.get_readme", {
+  async function pluginReadme(workspaceId: string, pluginId: string): Promise<PluginReadme | null> {
+    const result = await transport.request<PluginReadmeResult>("plugin.readme", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
     });
     return result.readme;
   }
 
-  async function deletePlugin(workspaceId: string, pluginId: string): Promise<boolean> {
-    const result = await transport.request<PluginDeleteResult>("plugin.delete", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-    });
-    return result.removed;
-  }
-
-  async function openPluginSourceDir(workspaceId: string, pluginId: string): Promise<void> {
-    await transport.request("plugin.open_source_dir", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-    });
-  }
-
-  async function clearPluginSiteData(workspaceId: string, pluginId: string): Promise<boolean> {
-    const result = await transport.request<SiteDataClearResult>("plugin.clear_site_data", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-    });
-    return result.cleared;
-  }
-
-  async function openPlugin(workspaceId: string, pluginId: string): Promise<PluginView> {
+  async function pluginOpen(workspaceId: string, pluginId: string): Promise<PluginView> {
     const result = await transport.request<PluginResult>("plugin.open", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
@@ -171,7 +107,7 @@ export function createPluginHostApi(transport: HostTransport) {
     return result.plugin;
   }
 
-  async function closePlugin(workspaceId: string, pluginId: string): Promise<PluginView> {
+  async function pluginClose(workspaceId: string, pluginId: string): Promise<PluginView> {
     const result = await transport.request<PluginResult>("plugin.close", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
@@ -179,7 +115,15 @@ export function createPluginHostApi(transport: HostTransport) {
     return result.plugin;
   }
 
-  async function clonePlugin(
+  async function pluginDelete(workspaceId: string, pluginId: string): Promise<boolean> {
+    const result = await transport.request<PluginDeleteResult>("plugin.delete", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.removed;
+  }
+
+  async function pluginClone(
     workspaceId: string,
     pluginId: string,
     copyData = false,
@@ -192,14 +136,29 @@ export function createPluginHostApi(transport: HostTransport) {
     return result.plugin;
   }
 
-  async function listRunningPlugins(workspaceId: string): Promise<RunningPluginView[]> {
+  async function pluginOpenSourceDir(workspaceId: string, pluginId: string): Promise<void> {
+    await transport.request("plugin.open_source_dir", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+  }
+
+  async function pluginClearSiteData(workspaceId: string, pluginId: string): Promise<boolean> {
+    const result = await transport.request<SiteDataClearResult>("plugin.clear_site_data", {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    return result.cleared;
+  }
+
+  async function pluginRunningList(workspaceId: string): Promise<RunningPluginView[]> {
     const result = await transport.request<RunningPluginListResult>("plugin.running_list", {
       workspace_id: workspaceId,
     });
     return result.plugins;
   }
 
-  async function setWindowAppearance(
+  async function pluginWindowUpdate(
     workspaceId: string,
     pluginId: string,
     patch: WindowAppearancePatch,
@@ -223,19 +182,16 @@ export function createPluginHostApi(transport: HostTransport) {
     if (patch.background_color !== undefined) {
       params["background_color"] = patch.background_color;
     }
-    const result = await transport.request<RunningPluginResult>(
-      "plugin.set_window_appearance",
-      params,
-    );
+    const result = await transport.request<RunningPluginResult>("plugin.window.update", params);
     return result.plugin;
   }
 
-  async function switchPluginMode(
+  async function pluginWindowSwitchMode(
     workspaceId: string,
     pluginId: string,
     mode: PluginMode,
   ): Promise<PluginView> {
-    const result = await transport.request<PluginResult>("plugin.switch_mode", {
+    const result = await transport.request<PluginResult>("plugin.window.switch_mode", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
       mode,
@@ -243,23 +199,23 @@ export function createPluginHostApi(transport: HostTransport) {
     return result.plugin;
   }
 
-  async function centerPluginWindow(
+  async function pluginWindowCenter(
     workspaceId: string,
     pluginId: string,
   ): Promise<RunningPluginView> {
-    const result = await transport.request<RunningPluginResult>("plugin.center_window", {
+    const result = await transport.request<RunningPluginResult>("plugin.window.center", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
     });
     return result.plugin;
   }
 
-  async function setWindowDevtools(
+  async function pluginWindowDevtools(
     workspaceId: string,
     pluginId: string,
     open: boolean,
   ): Promise<RunningPluginView> {
-    const result = await transport.request<RunningPluginResult>("plugin.set_window_devtools", {
+    const result = await transport.request<RunningPluginResult>("plugin.window.devtools", {
       workspace_id: workspaceId,
       plugin_id: pluginId,
       open,
@@ -268,26 +224,21 @@ export function createPluginHostApi(transport: HostTransport) {
   }
 
   return {
-    listPlugins,
-    setPluginFavorite,
-    setPluginEnabled,
-    setPluginAutoReload,
-    setPluginNavbar,
-    setPluginOpenWithWorkspace,
-    setPluginDefaultMode,
-    getPluginConfig,
-    setPluginConfig,
-    getPluginReadme,
-    deletePlugin,
-    openPluginSourceDir,
-    clearPluginSiteData,
-    openPlugin,
-    closePlugin,
-    clonePlugin,
-    listRunningPlugins,
-    setWindowAppearance,
-    switchPluginMode,
-    centerPluginWindow,
-    setWindowDevtools,
+    pluginList,
+    pluginUpdate,
+    pluginConfigGet,
+    pluginConfigSet,
+    pluginReadme,
+    pluginOpen,
+    pluginClose,
+    pluginDelete,
+    pluginClone,
+    pluginOpenSourceDir,
+    pluginClearSiteData,
+    pluginRunningList,
+    pluginWindowUpdate,
+    pluginWindowSwitchMode,
+    pluginWindowCenter,
+    pluginWindowDevtools,
   };
 }

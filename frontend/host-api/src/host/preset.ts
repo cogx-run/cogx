@@ -15,14 +15,14 @@ import type {
 
 // 创建该域宿主 API 客户端。
 export function createPresetHostApi(transport: HostTransport) {
-  async function listPresets(workspaceId: string): Promise<PresetView[]> {
+  async function presetList(workspaceId: string): Promise<PresetView[]> {
     const result = await transport.request<PresetListResult>("preset.list", {
       workspace_id: workspaceId,
     });
     return result.presets;
   }
 
-  async function savePreset(workspaceId: string, preset: PresetInput): Promise<PresetView> {
+  async function presetSave(workspaceId: string, preset: PresetInput): Promise<PresetView> {
     const result = await transport.request<PresetResult>("preset.save", {
       workspace_id: workspaceId,
       preset,
@@ -30,7 +30,7 @@ export function createPresetHostApi(transport: HostTransport) {
     return result.preset;
   }
 
-  async function deletePreset(workspaceId: string, presetId: string): Promise<boolean> {
+  async function presetDelete(workspaceId: string, presetId: string): Promise<boolean> {
     const result = await transport.request<PresetDeleteResult>("preset.delete", {
       workspace_id: workspaceId,
       preset_id: presetId,
@@ -38,7 +38,7 @@ export function createPresetHostApi(transport: HostTransport) {
     return result.removed;
   }
 
-  async function openPreset(workspaceId: string, presetId: string): Promise<PresetView> {
+  async function presetOpen(workspaceId: string, presetId: string): Promise<PresetView> {
     const result = await transport.request<PresetResult>("preset.open", {
       workspace_id: workspaceId,
       preset_id: presetId,
@@ -46,7 +46,7 @@ export function createPresetHostApi(transport: HostTransport) {
     return result.preset;
   }
 
-  async function reopenPresetSlot(
+  async function presetReopenSlot(
     workspaceId: string,
     presetId: string,
     pluginId: string,
@@ -59,14 +59,14 @@ export function createPresetHostApi(transport: HostTransport) {
     return result.plugin;
   }
 
-  async function getDock(workspaceId: string): Promise<DockConfig> {
+  async function dockGet(workspaceId: string): Promise<DockConfig> {
     const result = await transport.request<DockResult>("dock.get", {
       workspace_id: workspaceId,
     });
     return result.dock;
   }
 
-  async function saveDock(workspaceId: string, dock: DockConfig): Promise<DockConfig> {
+  async function dockSave(workspaceId: string, dock: DockConfig): Promise<DockConfig> {
     const result = await transport.request<DockResult>("dock.save", {
       workspace_id: workspaceId,
       dock,
@@ -75,12 +75,12 @@ export function createPresetHostApi(transport: HostTransport) {
   }
 
   return {
-    listPresets,
-    savePreset,
-    deletePreset,
-    openPreset,
-    reopenPresetSlot,
-    getDock,
-    saveDock,
+    presetList,
+    presetSave,
+    presetDelete,
+    presetOpen,
+    presetReopenSlot,
+    dockGet,
+    dockSave,
   };
 }

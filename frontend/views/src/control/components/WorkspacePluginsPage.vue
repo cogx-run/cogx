@@ -55,7 +55,7 @@ async function refresh(): Promise<void> {
   }
   loading.value = true;
   try {
-    plugins.value = await api.listPlugins(workspaceId);
+    plugins.value = await api.pluginList(workspaceId);
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -82,7 +82,7 @@ function setFavorite(plugin: PluginView): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.setPluginFavorite(workspaceId, plugin.plugin_id, !plugin.favorited));
+  void run(() => api.pluginUpdate(workspaceId, plugin.plugin_id, { favorited: !plugin.favorited }));
 }
 
 function setEnabled(plugin: PluginView, enabled: boolean): void {
@@ -90,7 +90,7 @@ function setEnabled(plugin: PluginView, enabled: boolean): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.setPluginEnabled(workspaceId, plugin.plugin_id, enabled));
+  void run(() => api.pluginUpdate(workspaceId, plugin.plugin_id, { enabled }));
 }
 
 function setAutoReload(plugin: PluginView, enabled: boolean): void {
@@ -99,7 +99,7 @@ function setAutoReload(plugin: PluginView, enabled: boolean): void {
     return;
   }
   void run(
-    () => api.setPluginAutoReload(workspaceId, plugin.plugin_id, enabled),
+    () => api.pluginUpdate(workspaceId, plugin.plugin_id, { auto_reload: enabled }),
     t(enabled ? "workspacePlugins.autoReloadOn" : "workspacePlugins.autoReloadOff", {
       title: plugin.title,
     }),
@@ -112,7 +112,7 @@ function setNavbar(plugin: PluginView, navbar: boolean): void {
     return;
   }
   void run(
-    () => api.setPluginNavbar(workspaceId, plugin.plugin_id, navbar),
+    () => api.pluginUpdate(workspaceId, plugin.plugin_id, { navbar }),
     t(navbar ? "workspacePlugins.navbarShown" : "workspacePlugins.navbarHidden", {
       title: plugin.title,
     }),
@@ -125,7 +125,7 @@ function setOpenWithWorkspace(plugin: PluginView, next: boolean): void {
     return;
   }
   void run(
-    () => api.setPluginOpenWithWorkspace(workspaceId, plugin.plugin_id, next),
+    () => api.pluginUpdate(workspaceId, plugin.plugin_id, { open_with_workspace: next }),
     t(next ? "workspacePlugins.openWithWorkspaceOn" : "workspacePlugins.openWithWorkspaceOff", {
       title: plugin.title,
     }),
@@ -137,7 +137,9 @@ function setDefaultMode(plugin: PluginView, next: string): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.setPluginDefaultMode(workspaceId, plugin.plugin_id, next as PluginMode));
+  void run(() =>
+    api.pluginUpdate(workspaceId, plugin.plugin_id, { default_mode: next as PluginMode }),
+  );
 }
 
 function setCloneWithData(pluginId: string, checked: boolean): void {
@@ -151,7 +153,7 @@ function clone(plugin: PluginView): void {
   }
   const withData = cloneDataFlags.value[plugin.plugin_id] === true;
   void run(async () => {
-    const cloned = await api.clonePlugin(workspaceId, plugin.plugin_id, withData);
+    const cloned = await api.pluginClone(workspaceId, plugin.plugin_id, withData);
     notice.value = t(withData ? "workspacePlugins.clonedWithData" : "workspacePlugins.cloned", {
       id: cloned.plugin_id,
     });
@@ -168,7 +170,7 @@ function deletePlugin(plugin: PluginView): void {
     return;
   }
   void run(async () => {
-    await api.deletePlugin(workspaceId, plugin.plugin_id);
+    await api.pluginDelete(workspaceId, plugin.plugin_id);
     notice.value = t("workspacePlugins.deleted", { title: plugin.title });
   });
 }
@@ -178,7 +180,7 @@ function openSourceDir(plugin: PluginView): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.openPluginSourceDir(workspaceId, plugin.plugin_id));
+  void run(() => api.pluginOpenSourceDir(workspaceId, plugin.plugin_id));
 }
 
 function open(plugin: PluginView): void {
@@ -188,16 +190,16 @@ function open(plugin: PluginView): void {
   }
   void run(async () => {
     if (!plugin.favorited) {
-      await api.setPluginFavorite(workspaceId, plugin.plugin_id, true);
+      await api.pluginUpdate(workspaceId, plugin.plugin_id, { favorited: true });
     }
     if (!plugin.enabled) {
-      await api.setPluginEnabled(workspaceId, plugin.plugin_id, true);
+      await api.pluginUpdate(workspaceId, plugin.plugin_id, { enabled: true });
     }
     const workspace = selectedWorkspace.value;
     if (workspace !== null && !workspace.open) {
-      await api.openWorkspace(workspaceId);
+      await api.workspaceOpen(workspaceId);
     }
-    await api.openPlugin(workspaceId, plugin.plugin_id);
+    await api.pluginOpen(workspaceId, plugin.plugin_id);
   });
 }
 
@@ -206,7 +208,7 @@ function close(plugin: PluginView): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.closePlugin(workspaceId, plugin.plugin_id));
+  void run(() => api.pluginClose(workspaceId, plugin.plugin_id));
 }
 
 // 展开卡片时读取插件配置与 schema 快照。
@@ -216,7 +218,7 @@ async function loadConfig(plugin: PluginView): Promise<void> {
     return;
   }
   try {
-    const info = await api.getPluginConfig(workspaceId, plugin.plugin_id);
+    const info = await api.pluginConfigGet(workspaceId, plugin.plugin_id);
     pluginConfigs.value = { ...pluginConfigs.value, [plugin.plugin_id]: info.config };
     pluginSchemas.value = { ...pluginSchemas.value, [plugin.plugin_id]: info.schema };
   } catch (error) {
@@ -233,7 +235,7 @@ async function saveConfigValue(plugin: PluginView, key: string, value: JsonValue
   const next: PluginConfig = { ...current, [key]: value };
   try {
     notice.value = null;
-    const saved = await api.setPluginConfig(workspaceId, plugin.plugin_id, next);
+    const saved = await api.pluginConfigSet(workspaceId, plugin.plugin_id, next);
     pluginConfigs.value = { ...pluginConfigs.value, [plugin.plugin_id]: saved };
     notice.value = t("workspacePlugins.configSaved", { title: plugin.title });
   } catch (error) {

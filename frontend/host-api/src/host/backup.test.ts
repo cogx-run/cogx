@@ -28,14 +28,14 @@ describe("createHostApi", () => {
     });
     const api = createHostApi(transport);
 
-    expect(await api.listBackups()).toEqual([backup]);
-    expect(await api.listBackups("w-00", "local.demo")).toEqual([backup]);
-    expect(await api.restoreBackup("w-00", "local.demo", "1000_1.0.0")).toBe(true);
-    expect(await api.cleanupBackups("w-00", "local.demo", { keep_count: 2 })).toEqual({
+    expect(await api.backupList()).toEqual([backup]);
+    expect(await api.backupList("w-00", "local.demo")).toEqual([backup]);
+    expect(await api.backupRestore("w-00", "local.demo", "1000_1.0.0")).toBe(true);
+    expect(await api.backupCleanup("w-00", "local.demo", { keep_count: 2 })).toEqual({
       deleted_backups: 2,
       freed_bytes: 64,
     });
-    expect(await api.cleanupBackups("w-00", "local.demo", { older_than_days: 30 })).toEqual({
+    expect(await api.backupCleanup("w-00", "local.demo", { older_than_days: 30 })).toEqual({
       deleted_backups: 2,
       freed_bytes: 64,
     });

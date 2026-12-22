@@ -35,9 +35,9 @@ describe("createHostApi", () => {
       return { ok: true };
     });
     const api = createHostApi(transport);
-    expect(await api.getLanguage()).toBeNull();
-    expect(await api.setLanguage("en")).toBe("en");
-    await api.setUiLabels({
+    expect(await api.languageGet()).toBeNull();
+    expect(await api.languageSet("en")).toBe("en");
+    await api.uiSetLabels({
       control_window_title: "CogX",
       notify_window_title: "Notify",
       confirm_window_title: "Confirm",
@@ -116,7 +116,7 @@ describe("createHostApi", () => {
       updated_at: 2,
     };
     const { transport, calls } = createFakeTransport((method) => {
-      if (method === "workspace.set_open_on_startup") {
+      if (method === "workspace.update") {
         return { workspace: { workspace_id: "w-00", open_on_startup: true } };
       }
       if (method === "workspace.data_report") {
@@ -125,15 +125,8 @@ describe("createHostApi", () => {
       if (method === "workspace.residual_list") {
         return { report: residual };
       }
-      if (
-        method === "workspace.reset_config" ||
-        method === "workspace.delete_storage" ||
-        method === "workspace.clear_auth"
-      ) {
-        return { freed_bytes: 12 };
-      }
-      if (method === "workspace.residual_cleanup_all") {
-        return { freed_bytes: 30, plugin_count: 2 };
+      if (method === "workspace.cleanup") {
+        return { freed_bytes: 12, plugin_count: 0 };
       }
       if (method === "log.query") {
         return logResult;
@@ -153,13 +146,19 @@ describe("createHostApi", () => {
       if (method === "settings.get" || method === "settings.set") {
         return { settings };
       }
-      if (method === "source.mount_list") {
+      if (method === "system.proxy.get" || method === "system.proxy.set") {
+        return { proxy: "http://127.0.0.1:7890" };
+      }
+      if (method === "system.autostart.get" || method === "system.autostart.set") {
+        return { enabled: true };
+      }
+      if (method === "source.mount.list") {
         return { sources: [mountSource] };
       }
-      if (method === "source.mount_register" || method === "source.mount_rescan") {
+      if (method === "source.mount.register" || method === "source.mount.rescan") {
         return { source: mountSource };
       }
-      if (method === "source.mount_remove") {
+      if (method === "source.mount.remove") {
         return { removed: true };
       }
       if (method === "confirm.respond") {
@@ -171,20 +170,32 @@ describe("createHostApi", () => {
       if (method === "dialog.pick_directory") {
         return { path: "/tmp/selected" };
       }
-      return {};
+      return { ok: true };
     });
     const api = createHostApi(transport);
-    expect(await api.setWorkspaceOpenOnStartup("w-00", true)).toMatchObject({
+    expect(await api.workspaceUpdate("w-00", { open_on_startup: true })).toMatchObject({
       open_on_startup: true,
     });
-    expect(await api.getWorkspaceDataReport("w-00")).toEqual(report);
-    expect(await api.listResiduals("w-00")).toEqual(residual);
-    expect(await api.resetPluginConfig("w-00", "local.alpha")).toBe(12);
-    expect(await api.deletePluginStorage("w-00", "local.alpha")).toBe(12);
-    expect(await api.clearPluginAuth("w-00", "local.alpha")).toBe(12);
-    expect(await api.cleanupResiduals("w-00")).toEqual({ freed_bytes: 30, plugin_count: 2 });
+    expect(await api.workspaceDataReport("w-00")).toEqual(report);
+    expect(await api.workspaceResidualList("w-00")).toEqual(residual);
+    expect(await api.workspaceCleanup("w-00", "config", "local.alpha")).toEqual({
+      freed_bytes: 12,
+      plugin_count: 0,
+    });
+    expect(await api.workspaceCleanup("w-00", "storage", "local.alpha")).toEqual({
+      freed_bytes: 12,
+      plugin_count: 0,
+    });
+    expect(await api.workspaceCleanup("w-00", "auth", "local.alpha")).toEqual({
+      freed_bytes: 12,
+      plugin_count: 0,
+    });
+    expect(await api.workspaceCleanup("w-00", "all")).toEqual({
+      freed_bytes: 12,
+      plugin_count: 0,
+    });
     expect(
-      await api.queryLogs({
+      await api.logQuery({
         log_type: "system",
         levels: ["error"],
         workspace_id: "w-00",
@@ -193,53 +204,60 @@ describe("createHostApi", () => {
         limit: 50,
       }),
     ).toEqual(logResult);
-    expect(await api.exportLogs({ log_type: "startup", levels: ["warn"] })).toEqual({
+    expect(await api.logExport({ log_type: "startup", levels: ["warn"] })).toEqual({
       path: "/logs/exports/e.jsonl",
       count: 2,
       bytes: 20,
     });
-    expect(await api.cleanupLogs({ log_type: "usage", before_date: "2026-12-01" })).toEqual({
+    expect(await api.logCleanup({ log_type: "usage", before_date: "2026-12-01" })).toEqual({
       deleted_files: 1,
       freed_bytes: 10,
     });
-    expect(await api.listCache()).toEqual(cacheReport);
-    expect(await api.cleanCache(["sid1"], false)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
-    expect(await api.cleanCache([], true)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
-    expect(await api.getSettings()).toEqual(settings);
+    expect(await api.cacheList()).toEqual(cacheReport);
+    expect(await api.cacheClean(["sid1"], false)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
+    expect(await api.cacheClean([], true)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
+    expect(await api.settingsGet()).toEqual(settings);
     expect(
-      await api.setSettings({ startup_mode: "open_control_center", batch_startup_enabled: false }),
+      await api.settingsSet({ startup_mode: "open_control_center", batch_startup_enabled: false }),
     ).toEqual(settings);
-    expect(await api.listMountSources()).toEqual([mountSource]);
-    expect(await api.registerMountSource("/tmp/dev")).toEqual(mountSource);
-    expect(await api.rescanMountSource(mountSource.source_id)).toEqual(mountSource);
-    expect(await api.removeMountSource(mountSource.source_id)).toBe(true);
-    await api.notifyClick("n-1");
-    await api.notifyDismiss("n-2");
+    expect(await api.systemProxyGet()).toBe("http://127.0.0.1:7890");
+    expect(await api.systemProxySet("http://127.0.0.1:7890")).toBe("http://127.0.0.1:7890");
+    expect(await api.systemAutostartGet()).toBe(true);
+    expect(await api.systemAutostartSet(true)).toBe(true);
+    expect(await api.sourceMountList()).toEqual([mountSource]);
+    expect(await api.sourceMountRegister("/tmp/dev")).toEqual(mountSource);
+    expect(await api.sourceMountRescan(mountSource.source_id)).toEqual(mountSource);
+    expect(await api.sourceMountRemove(mountSource.source_id)).toBe(true);
+    await api.notifyAck("n-1", "click");
+    await api.notifyAck("n-2", "dismiss");
     expect(await api.confirmRespond("n-3", true)).toBe(true);
-    expect(await api.resolvePluginFault("n-5", "restart")).toBe(true);
-    await api.openDevtools("control");
-    expect(await api.pickDirectory("选择目录")).toBe("/tmp/selected");
+    expect(await api.faultResolve("n-5", "restart")).toBe(true);
+    await api.uiOpenDevtools("control");
+    expect(await api.dialogPickDirectory("选择目录")).toBe("/tmp/selected");
 
     expect(calls).toEqual([
       {
-        method: "workspace.set_open_on_startup",
+        method: "workspace.update",
         params: { workspace_id: "w-00", open_on_startup: true },
       },
       { method: "workspace.data_report", params: { workspace_id: "w-00" } },
       { method: "workspace.residual_list", params: { workspace_id: "w-00" } },
       {
-        method: "workspace.reset_config",
-        params: { workspace_id: "w-00", plugin_id: "local.alpha" },
+        method: "workspace.cleanup",
+        params: { workspace_id: "w-00", target: "config", plugin_id: "local.alpha" },
       },
       {
-        method: "workspace.delete_storage",
-        params: { workspace_id: "w-00", plugin_id: "local.alpha" },
+        method: "workspace.cleanup",
+        params: { workspace_id: "w-00", target: "storage", plugin_id: "local.alpha" },
       },
       {
-        method: "workspace.clear_auth",
-        params: { workspace_id: "w-00", plugin_id: "local.alpha" },
+        method: "workspace.cleanup",
+        params: { workspace_id: "w-00", target: "auth", plugin_id: "local.alpha" },
       },
-      { method: "workspace.residual_cleanup_all", params: { workspace_id: "w-00" } },
+      {
+        method: "workspace.cleanup",
+        params: { workspace_id: "w-00", target: "all" },
+      },
       {
         method: "log.query",
         params: {
@@ -261,21 +279,25 @@ describe("createHostApi", () => {
         method: "settings.set",
         params: { startup_mode: "open_control_center", batch_startup_enabled: false },
       },
-      { method: "source.mount_list", params: {} },
-      { method: "source.mount_register", params: { path: "/tmp/dev" } },
+      { method: "system.proxy.get", params: {} },
+      { method: "system.proxy.set", params: { proxy: "http://127.0.0.1:7890" } },
+      { method: "system.autostart.get", params: {} },
+      { method: "system.autostart.set", params: { enabled: true } },
+      { method: "source.mount.list", params: {} },
+      { method: "source.mount.register", params: { path: "/tmp/dev" } },
       {
-        method: "source.mount_rescan",
+        method: "source.mount.rescan",
         params: { source_id: mountSource.source_id },
       },
       {
-        method: "source.mount_remove",
+        method: "source.mount.remove",
         params: { source_id: mountSource.source_id },
       },
-      { method: "notify.click", params: { notification_id: "n-1" } },
-      { method: "notify.dismiss", params: { notification_id: "n-2" } },
+      { method: "notify.ack", params: { notification_id: "n-1", action: "click" } },
+      { method: "notify.ack", params: { notification_id: "n-2", action: "dismiss" } },
       { method: "confirm.respond", params: { request_id: "n-3", confirmed: true } },
       { method: "fault.resolve", params: { fault_id: "n-5", action: "restart" } },
-      { method: "internal.open_devtools", params: { window_label: "control" } },
+      { method: "ui.open_devtools", params: { window_label: "control" } },
       { method: "dialog.pick_directory", params: { title: "选择目录" } },
     ]);
   });

@@ -321,9 +321,9 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   async function refreshData(): Promise<void> {
     try {
       const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-        api.listPlugins(workspaceId),
-        api.listPresets(workspaceId),
-        api.getDock(workspaceId),
+        api.pluginList(workspaceId),
+        api.presetList(workspaceId),
+        api.dockGet(workspaceId),
       ]);
       plugins = nextPlugins;
       presets = nextPresets;
@@ -338,7 +338,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 
   async function saveDockItems(items: DockItem[]): Promise<void> {
     try {
-      dockConfig = await api.saveDock(workspaceId, { ...dockConfig, items });
+      dockConfig = await api.dockSave(workspaceId, { ...dockConfig, items });
     } catch (error) {
       setNotice(errorMessage(error));
       return;
@@ -350,7 +350,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     setNotice(null);
     let updated: PluginView | null = null;
     try {
-      updated = await api.openPlugin(workspaceId, plugin.plugin_id);
+      updated = await api.pluginOpen(workspaceId, plugin.plugin_id);
     } catch {
       // 唤醒失败由宿主弹通知窗说明原因，这里不重复提示。
       return;
@@ -371,7 +371,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     setNotice(null);
     let updated: PresetView | null = null;
     try {
-      updated = await api.openPreset(workspaceId, preset.preset_id);
+      updated = await api.presetOpen(workspaceId, preset.preset_id);
     } catch (error) {
       setNotice(errorMessage(error));
       return;
@@ -386,7 +386,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   async function reopenSlot(presetId: string, pluginId: string): Promise<void> {
     setNotice(null);
     try {
-      await api.reopenPresetSlot(workspaceId, presetId, pluginId);
+      await api.presetReopenSlot(workspaceId, presetId, pluginId);
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
@@ -395,7 +395,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 
   async function openPluginForReason(pluginId: string): Promise<void> {
     try {
-      await api.openPlugin(workspaceId, pluginId);
+      await api.pluginOpen(workspaceId, pluginId);
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
@@ -409,7 +409,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     const pluginId = activeView.pluginId;
     setNotice(null);
     try {
-      await api.closePlugin(workspaceId, pluginId);
+      await api.pluginClose(workspaceId, pluginId);
     } catch (error) {
       setNotice(errorMessage(error));
       return;

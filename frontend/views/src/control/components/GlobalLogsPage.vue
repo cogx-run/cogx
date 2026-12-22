@@ -93,7 +93,7 @@ async function loadLogs(reset: boolean): Promise<void> {
   }
   try {
     const offset = reset ? 0 : entries.value.length;
-    const result = await api.queryLogs({ ...currentFilter(), offset, limit: 200 });
+    const result = await api.logQuery({ ...currentFilter(), offset, limit: 200 });
     entries.value = reset ? result.entries : entries.value.concat(result.entries);
     hasMore.value = result.has_more;
   } catch (error) {
@@ -105,7 +105,7 @@ async function loadLogs(reset: boolean): Promise<void> {
 
 async function exportLogs(): Promise<void> {
   try {
-    const result = await api.exportLogs(currentFilter());
+    const result = await api.logExport(currentFilter());
     const displayPath = showFullPath.value ? result.path : basename(result.path);
     exportInfo.value = t("globalLogs.exported", {
       count: result.count,
@@ -137,7 +137,7 @@ async function cleanupLogs(): Promise<void> {
     if (toDate.value.length > 0) {
       params.to_date = toDate.value;
     }
-    const result = await api.cleanupLogs(params);
+    const result = await api.logCleanup(params);
     cleanupInfo.value = t("globalLogs.cleaned", {
       files: result.deleted_files,
       size: formatBytes(result.freed_bytes),
@@ -166,7 +166,7 @@ async function disablePlugin(
     return;
   }
   try {
-    await api.setPluginEnabled(targetWorkspaceId, targetPluginId, false);
+    await api.pluginUpdate(targetWorkspaceId, targetPluginId, { enabled: false });
     notice.value = t("globalLogs.disabledNotice", { plugin: targetPluginId });
   } catch (error) {
     notice.value = errorMessage(error);

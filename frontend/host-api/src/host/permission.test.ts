@@ -7,7 +7,7 @@ import { createHostApi } from "@host-api/host";
 import { createFakeTransport } from "@host-api/host/test-support";
 
 describe("createHostApi", () => {
-  // 覆盖：权限方法参数与返回值（含声明清单与目录浏览）。
+  // 覆盖：权限查询、合并更新（网络、目录、配额）与目录浏览。
   test("权限与目录方法参数与返回值", async () => {
     const record: AuthRecord = {
       network: ["api.example.com"],
@@ -25,65 +25,67 @@ describe("createHostApi", () => {
           },
         };
       }
-      if (
-        method === "permission.set_network" ||
-        method === "permission.set_workspace" ||
-        method === "permission.set_quota"
-      ) {
+      if (method === "permission.update") {
         return { record };
       }
       if (method === "permission.list_dirs") {
         return { dirs: ["notes/sub"] };
       }
-      return {};
+      return { ok: true };
     });
     const api = createHostApi(transport);
-    expect(await api.getPermission("w-00", "local.alpha")).toEqual({
+    expect(await api.permissionGet("w-00", "local.alpha")).toEqual({
       record,
       declared: {
         network: [networkItem],
         workspace: [{ access: "read", reason: "读取笔记" }],
       },
     });
-    expect(await api.setPermissionNetwork("w-00", "local.alpha", "api.example.com", true)).toEqual(
-      record,
-    );
-    expect(await api.setPermissionWorkspace("w-00", "local.alpha", "read", "notes", true)).toEqual(
-      record,
-    );
-    expect(await api.setPermissionQuota("w-00", "local.alpha", 512)).toEqual(record);
-    expect(await api.listWorkspaceDirectories("w-00", "notes")).toEqual(["notes/sub"]);
+    expect(
+      await api.permissionUpdate("w-00", "local.alpha", {
+        network: { host: "api.example.com", allowed: true },
+      }),
+    ).toEqual(record);
+    expect(
+      await api.permissionUpdate("w-00", "local.alpha", {
+        workspace: { access: "read", path: "notes", allowed: true },
+      }),
+    ).toEqual(record);
+    expect(await api.permissionUpdate("w-00", "local.alpha", { quota_mb: 512 })).toEqual(record);
+    expect(await api.permissionListDirs("w-00", "notes")).toEqual(["notes/sub"]);
+    await api.permissionOpenCenter("w-00", "local.alpha");
 
     expect(calls[0]).toEqual({
       method: "permission.get",
       params: { workspace_id: "w-00", plugin_id: "local.alpha" },
     });
     expect(calls[1]).toEqual({
-      method: "permission.set_network",
+      method: "permission.update",
       params: {
         workspace_id: "w-00",
         plugin_id: "local.alpha",
-        host: "api.example.com",
-        allowed: true,
+        network: { host: "api.example.com", allowed: true },
       },
     });
     expect(calls[2]).toEqual({
-      method: "permission.set_workspace",
+      method: "permission.update",
       params: {
         workspace_id: "w-00",
         plugin_id: "local.alpha",
-        access: "read",
-        path: "notes",
-        allowed: true,
+        workspace: { access: "read", path: "notes", allowed: true },
       },
     });
     expect(calls[3]).toEqual({
-      method: "permission.set_quota",
+      method: "permission.update",
       params: { workspace_id: "w-00", plugin_id: "local.alpha", quota_mb: 512 },
     });
     expect(calls[4]).toEqual({
       method: "permission.list_dirs",
       params: { workspace_id: "w-00", path: "notes" },
+    });
+    expect(calls[5]).toEqual({
+      method: "permission.open_center",
+      params: { workspace_id: "w-00", plugin_id: "local.alpha" },
     });
   });
 });

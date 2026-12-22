@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { ExternalEditor } from "@shared/types/ExternalEditor";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@host-api/error";
-import type { WorkspacePreferencesPatch } from "@host-api/host-types";
+import type { WorkspaceUpdatePatch } from "@host-api/host-types";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -24,9 +24,9 @@ async function toggleOpen(): Promise<void> {
       if (!window.confirm(t("workspacePrefs.confirmClose"))) {
         return;
       }
-      await api.closeWorkspace(workspace.workspace_id);
+      await api.workspaceClose(workspace.workspace_id);
     } else {
-      await api.openWorkspace(workspace.workspace_id);
+      await api.workspaceOpen(workspace.workspace_id);
     }
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(
@@ -43,7 +43,7 @@ async function toggleStartup(next: boolean): Promise<void> {
     return;
   }
   try {
-    await api.setWorkspaceOpenOnStartup(workspace.workspace_id, next);
+    await api.workspaceUpdate(workspace.workspace_id, { open_on_startup: next });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(next ? "workspacePrefs.startupOn" : "workspacePrefs.startupOff");
   } catch (error) {
@@ -69,7 +69,7 @@ async function openDirectory(): Promise<void> {
     return;
   }
   try {
-    await api.openWorkspaceDir(workspace.workspace_id);
+    await api.workspaceOpenDir(workspace.workspace_id);
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -81,19 +81,19 @@ async function openEditor(): Promise<void> {
     return;
   }
   try {
-    await api.openWorkspaceEditor(workspace.workspace_id);
+    await api.workspaceOpenEditor(workspace.workspace_id);
   } catch (error) {
     notice.value = errorMessage(error);
   }
 }
 
-async function updatePreferences(patch: WorkspacePreferencesPatch): Promise<void> {
+async function updatePreferences(patch: WorkspaceUpdatePatch): Promise<void> {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
     return;
   }
   try {
-    await api.updateWorkspacePreferences(workspace.workspace_id, patch);
+    await api.workspaceUpdate(workspace.workspace_id, patch);
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t("workspacePrefs.prefsSaved");
   } catch (error) {

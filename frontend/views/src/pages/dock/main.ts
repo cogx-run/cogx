@@ -71,13 +71,13 @@ function mountDockPage(): void {
       activePresetId: null,
       onSelectPlugin: (plugin) => {
         setNotice(null);
-        void api.openPlugin(workspaceId, plugin.plugin_id).catch(() => {
+        void api.pluginOpen(workspaceId, plugin.plugin_id).catch(() => {
           // 唤醒失败由宿主通知窗反馈。
         });
       },
       onSelectPreset: (preset) => {
         setNotice(null);
-        void api.openPreset(workspaceId, preset.preset_id).catch((error: unknown) => {
+        void api.presetOpen(workspaceId, preset.preset_id).catch((error: unknown) => {
           setNotice(errorMessage(error));
         });
       },
@@ -90,7 +90,7 @@ function mountDockPage(): void {
 
   async function saveOrder(items: DockItem[]): Promise<void> {
     try {
-      dock = await api.saveDock(workspaceId, { ...dock, items });
+      dock = await api.dockSave(workspaceId, { ...dock, items });
     } catch (error) {
       setNotice(errorMessage(error));
       return;
@@ -101,9 +101,9 @@ function mountDockPage(): void {
   async function refresh(): Promise<void> {
     try {
       const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-        api.listPlugins(workspaceId),
-        api.listPresets(workspaceId),
-        api.getDock(workspaceId),
+        api.pluginList(workspaceId),
+        api.presetList(workspaceId),
+        api.dockGet(workspaceId),
       ]);
       plugins = nextPlugins;
       presets = nextPresets;

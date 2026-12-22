@@ -76,12 +76,12 @@ export function mountNotifyCard(root: HTMLElement): void {
 
   root.addEventListener("click", () => {
     void finish(async () => {
-      await client.api.notifyClick(notificationId);
+      await client.api.notifyAck(notificationId, "click");
     });
   });
   timer = setTimeout(() => {
     void finish(async () => {
-      await client.api.notifyDismiss(notificationId);
+      await client.api.notifyAck(notificationId, "dismiss");
     });
   }, AUTO_DISMISS_MS);
 }

@@ -75,7 +75,7 @@ export function createPermissionEditor(
 
   async function loadDirs(path: string): Promise<void> {
     state.browsePath = path;
-    state.dirs = await api.listWorkspaceDirectories(workspaceId, path);
+    state.dirs = await api.permissionListDirs(workspaceId, path);
   }
 
   async function load(): Promise<void> {
@@ -83,7 +83,7 @@ export function createPermissionEditor(
     state.message = null;
     render();
     try {
-      const permission = await api.getPermission(workspaceId, pluginId);
+      const permission = await api.permissionGet(workspaceId, pluginId);
       state.record = permission.record;
       state.declared = permission.declared;
       await loadDirs(state.browsePath);
@@ -129,7 +129,9 @@ export function createPermissionEditor(
       checkbox.addEventListener("change", () => {
         const allowed = checkbox.checked;
         void run(async () => {
-          state.record = await api.setPermissionNetwork(workspaceId, pluginId, host, allowed);
+          state.record = await api.permissionUpdate(workspaceId, pluginId, {
+            network: { host, allowed },
+          });
           state.message = t("permissionEditor.networkUpdated", { host });
         });
       });
@@ -163,13 +165,9 @@ export function createPermissionEditor(
     );
     remove.addEventListener("click", () => {
       void run(async () => {
-        state.record = await api.setPermissionWorkspace(
-          workspaceId,
-          pluginId,
-          access,
-          directory,
-          false,
-        );
+        state.record = await api.permissionUpdate(workspaceId, pluginId, {
+          workspace: { access, path: directory, allowed: false },
+        });
         state.message = t("permissionEditor.revokedNotice", {
           access,
           dir: displayName(directory),
@@ -261,13 +259,9 @@ export function createPermissionEditor(
       grantRead.addEventListener("click", () => {
         const path = state.browsePath;
         void run(async () => {
-          state.record = await api.setPermissionWorkspace(
-            workspaceId,
-            pluginId,
-            "read",
-            path,
-            true,
-          );
+          state.record = await api.permissionUpdate(workspaceId, pluginId, {
+            workspace: { access: "read", path, allowed: true },
+          });
           state.message = t("permissionEditor.readGranted", { dir: displayName(path) });
         });
       });
@@ -282,13 +276,9 @@ export function createPermissionEditor(
       grantWrite.addEventListener("click", () => {
         const path = state.browsePath;
         void run(async () => {
-          state.record = await api.setPermissionWorkspace(
-            workspaceId,
-            pluginId,
-            "write",
-            path,
-            true,
-          );
+          state.record = await api.permissionUpdate(workspaceId, pluginId, {
+            workspace: { access: "write", path, allowed: true },
+          });
           state.message = t("permissionEditor.writeGranted", { dir: displayName(path) });
         });
       });
@@ -343,7 +333,7 @@ export function createPermissionEditor(
         return;
       }
       void run(async () => {
-        state.record = await api.setPermissionQuota(workspaceId, pluginId, quota);
+        state.record = await api.permissionUpdate(workspaceId, pluginId, { quota_mb: quota });
         state.message = t("permissionEditor.quotaUpdated", { quota });
       });
     });

@@ -4,7 +4,7 @@
 
 **范围**：本轮 Rust 侧重构后 Host API 的新方法集、与旧方法的对应关系、参数形状变化与作用域调整。
 
-**目的**：给 UI 层重写留一份迁移说明；方法契约以 `crates/core/src/contract/host_api/` 为准，类型由 typegen 生成到 `frontend/shared/types`。本轮未修改任何前端 TS 代码。
+**目的**：记录 Rust 侧重构后 Host API 的迁移映射；方法契约以 `crates/core/src/contract/host_api/` 为准，类型由 typegen 生成到 `frontend/shared/types`。`frontend/host-api` 与 `frontend/views` 已完成调用适配，UI 层重写时继续参考本文。
 
 ## 设计原则
 

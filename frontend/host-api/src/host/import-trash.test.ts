@@ -37,13 +37,13 @@ describe("createHostApi", () => {
       size_bytes: 1,
     };
     const { transport, calls } = createFakeTransport((method) => {
-      if (method === "plugin.prepare_staging") {
+      if (method === "plugin.import.prepare") {
         return { staging_id: "sid", source_name: "bundle.zip", candidates: [candidate] };
       }
-      if (method === "plugin.import_staging") {
+      if (method === "plugin.import.commit") {
         return { outcomes: [outcome] };
       }
-      if (method === "plugin.import_clipboard") {
+      if (method === "plugin.import.clipboard") {
         return { outcome };
       }
       if (method === "trash.list") {
@@ -61,38 +61,38 @@ describe("createHostApi", () => {
       return {};
     });
     const api = createHostApi(transport);
-    expect(await api.prepareStaging("sid")).toEqual({
+    expect(await api.pluginImportPrepare("sid")).toEqual({
       staging_id: "sid",
       source_name: "bundle.zip",
       candidates: [candidate],
     });
-    expect(await api.importStaging("w-00", ["sid"])).toEqual([outcome]);
-    expect(await api.importClipboard("w-00", "<html></html>")).toEqual(outcome);
-    expect(await api.importClipboard("w-00", "<html></html>", "Name")).toEqual(outcome);
-    expect(await api.listTrash("w-00")).toEqual({
+    expect(await api.pluginImportCommit("w-00", ["sid"])).toEqual([outcome]);
+    expect(await api.pluginImportClipboard("w-00", "<html></html>")).toEqual(outcome);
+    expect(await api.pluginImportClipboard("w-00", "<html></html>", "Name")).toEqual(outcome);
+    expect(await api.trashList("w-00")).toEqual({
       entries: [trashEntry],
       size_bytes: 1,
       warn_bytes: 104857600,
     });
-    expect(await api.softDeleteToTrash("w-00", "a.txt")).toEqual(trashEntry);
-    expect(await api.restoreTrash("w-00", "1-1_a.txt")).toEqual(trashEntry);
-    expect(await api.purgeTrash("w-00", "1-1_a.txt")).toBe(true);
-    expect(await api.emptyTrash("w-00")).toBe(2);
+    expect(await api.trashSoftDelete("w-00", "a.txt")).toEqual(trashEntry);
+    expect(await api.trashRestore("w-00", "1-1_a.txt")).toEqual(trashEntry);
+    expect(await api.trashPurge("w-00", "1-1_a.txt")).toBe(true);
+    expect(await api.trashEmpty("w-00")).toBe(2);
 
     expect(calls[0]).toEqual({
-      method: "plugin.prepare_staging",
+      method: "plugin.import.prepare",
       params: { staging_id: "sid" },
     });
     expect(calls[1]).toEqual({
-      method: "plugin.import_staging",
+      method: "plugin.import.commit",
       params: { workspace_id: "w-00", staging_ids: ["sid"] },
     });
     expect(calls[2]).toEqual({
-      method: "plugin.import_clipboard",
+      method: "plugin.import.clipboard",
       params: { workspace_id: "w-00", html: "<html></html>" },
     });
     expect(calls[3]).toEqual({
-      method: "plugin.import_clipboard",
+      method: "plugin.import.clipboard",
       params: { workspace_id: "w-00", html: "<html></html>", name: "Name" },
     });
     expect(calls[4]).toEqual({ method: "trash.list", params: { workspace_id: "w-00" } });

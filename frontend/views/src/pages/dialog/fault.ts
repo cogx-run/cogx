@@ -125,7 +125,7 @@ export function mountFaultDialog(root: HTMLElement): void {
       button.disabled = true;
     }
     try {
-      await hostClient.api.resolvePluginFault(faultId, action);
+      await hostClient.api.faultResolve(faultId, action);
     } catch (error) {
       errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);

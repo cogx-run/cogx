@@ -136,7 +136,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     item.progress = null;
     renderItems();
     try {
-      const prepared = await api.prepareStaging(stagingId);
+      const prepared = await api.pluginImportPrepare(stagingId);
       item.candidates = prepared.candidates;
       item.stage = "ready";
       item.progress = null;
@@ -282,7 +282,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     render();
     try {
-      const outcomes = await api.importStaging(workspaceId, stagingIds);
+      const outcomes = await api.pluginImportCommit(workspaceId, stagingIds);
       const outcomeMap = new Map<string, ImportOutcomeView>();
       for (const outcome of outcomes) {
         outcomeMap.set(outcome.staging_id, outcome);
@@ -346,7 +346,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     items.push(item);
     renderItems();
     try {
-      const outcome = await api.importClipboard(
+      const outcome = await api.pluginImportClipboard(
         workspaceId,
         html,
         name.length > 0 ? name : undefined,

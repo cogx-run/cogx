@@ -1,6 +1,7 @@
-// 宿主浮窗与对话框：通知点击/关闭、确认应答、故障处理、授权窗与控制中心定位。
+// 宿主浮窗与对话框：通知应答、确认应答、故障处理、授权窗关闭与系统对话框。
 
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { NotifyAckAction } from "@shared/types/NotifyAckAction";
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { HostTransport } from "@host-api/transport";
 import type {
@@ -11,12 +12,8 @@ import type {
 
 // 创建该域宿主 API 客户端。
 export function createDialogHostApi(transport: HostTransport) {
-  async function notifyClick(notificationId: string): Promise<void> {
-    await transport.request("notify.click", { notification_id: notificationId });
-  }
-
-  async function notifyDismiss(notificationId: string): Promise<void> {
-    await transport.request("notify.dismiss", { notification_id: notificationId });
+  async function notifyAck(notificationId: string, action: NotifyAckAction): Promise<void> {
+    await transport.request("notify.ack", { notification_id: notificationId, action });
   }
 
   async function confirmRespond(requestId: string, confirmed: boolean): Promise<boolean> {
@@ -27,7 +24,7 @@ export function createDialogHostApi(transport: HostTransport) {
     return result.resolved;
   }
 
-  async function resolvePluginFault(faultId: string, action: PluginFaultAction): Promise<boolean> {
+  async function faultResolve(faultId: string, action: PluginFaultAction): Promise<boolean> {
     const result = await transport.request<FaultResolveResult>("fault.resolve", {
       fault_id: faultId,
       action,
@@ -35,23 +32,16 @@ export function createDialogHostApi(transport: HostTransport) {
     return result.resolved;
   }
 
-  async function permissionOpenCenter(workspaceId: string, pluginId: string): Promise<void> {
-    await transport.request("permission.open_center", {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-    });
-  }
-
-  async function dismissAuth(): Promise<void> {
+  async function authDismiss(): Promise<void> {
     await transport.request("auth.dismiss", {});
   }
 
-  async function openDevtools(windowLabel: string): Promise<void> {
-    await transport.request("internal.open_devtools", { window_label: windowLabel });
+  async function uiOpenDevtools(windowLabel: string): Promise<void> {
+    await transport.request("ui.open_devtools", { window_label: windowLabel });
   }
 
-  async function pickDirectory(title?: string): Promise<string | null> {
-    const params: Record<string, JsonValue> = {};
+  async function dialogPickDirectory(title?: string): Promise<string | null> {
+    const params: { [key: string]: JsonValue } = {};
     if (title !== undefined && title.length > 0) {
       params["title"] = title;
     }
@@ -59,12 +49,12 @@ export function createDialogHostApi(transport: HostTransport) {
     return result.path;
   }
 
-  async function nativeAlert(
+  async function dialogNativeAlert(
     title: string,
     message: string,
     level?: "info" | "warning" | "error",
   ): Promise<void> {
-    const params: Record<string, JsonValue> = { title, message };
+    const params: { [key: string]: JsonValue } = { title, message };
     if (level !== undefined) {
       params["level"] = level;
     }
@@ -72,14 +62,12 @@ export function createDialogHostApi(transport: HostTransport) {
   }
 
   return {
-    notifyClick,
-    notifyDismiss,
+    notifyAck,
     confirmRespond,
-    resolvePluginFault,
-    permissionOpenCenter,
-    dismissAuth,
-    openDevtools,
-    pickDirectory,
-    nativeAlert,
+    faultResolve,
+    authDismiss,
+    uiOpenDevtools,
+    dialogPickDirectory,
+    dialogNativeAlert,
   };
 }

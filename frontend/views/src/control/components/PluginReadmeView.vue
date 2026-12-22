@@ -67,7 +67,7 @@ async function load(): Promise<void> {
   status.value = "loading";
   message.value = null;
   try {
-    const readme = await api.getPluginReadme(props.workspaceId, props.pluginId);
+    const readme = await api.pluginReadme(props.workspaceId, props.pluginId);
     if (readme === null) {
       status.value = "empty";
       return;

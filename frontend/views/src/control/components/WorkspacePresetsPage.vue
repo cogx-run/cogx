@@ -71,8 +71,8 @@ async function refresh(): Promise<void> {
   loading.value = true;
   try {
     const [nextPlugins, nextPresets] = await Promise.all([
-      api.listPlugins(workspaceId),
-      api.listPresets(workspaceId),
+      api.pluginList(workspaceId),
+      api.presetList(workspaceId),
     ]);
     plugins.value = nextPlugins;
     presets.value = nextPresets;
@@ -167,7 +167,7 @@ function save(): void {
     formSoloSlots.value,
   );
   void run(async () => {
-    await api.savePreset(workspaceId, input);
+    await api.presetSave(workspaceId, input);
     formOpen.value = false;
   }, t("workspacePresets.savedNotice"));
 }
@@ -178,7 +178,7 @@ function removePreset(preset: PresetView): void {
     return;
   }
   void run(
-    () => api.deletePreset(workspaceId, preset.preset_id),
+    () => api.presetDelete(workspaceId, preset.preset_id),
     t("workspacePresets.deletedNotice", { name: preset.name }),
   );
 }
@@ -190,9 +190,9 @@ function openPreset(preset: PresetView): void {
   }
   void run(
     async () => {
-      const updated = await api.openPreset(workspaceId, preset.preset_id);
+      const updated = await api.presetOpen(workspaceId, preset.preset_id);
       if (updated.running_place === "embedded") {
-        await api.openWorkspace(workspaceId);
+        await api.workspaceOpen(workspaceId);
       }
     },
     t("workspacePresets.openedNotice", { name: preset.name }),

@@ -2,9 +2,9 @@
 
 **受众**：CogX 宿主前端维护者，以及后续重写 UI 层的人。
 
-**范围**：host-api 的传输约定、窗口作用域、方法表、推送事件与上传端点；方法契约以 `crates/core/src/contract/host_api/` 为准，类型由 typegen 生成到 `frontend/shared/types`。
+**范围**：host-api 的传输约定、窗口作用域、方法表、推送事件与上传端点；方法契约以 `crates/core/src/contract/host_api/` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。
 
-**目的**：统一宿主前端与 Rust 的调用方式。当前 TS 客户端尚未跟随本轮 Rust 重设计，等 UI 层重写时按本文与生成类型对齐。
+**目的**：统一宿主前端与 Rust 的调用方式。TS 客户端 `frontend/host-api` 已按本文对齐，`HostApi` 方法名与 wire 方法一一对应（点号转小驼峰，如 `plugin.config.get` → `pluginConfigGet`）。
 
 ## 入口与传输
 
@@ -15,7 +15,7 @@
 - 推送头：`{ event, sender, data, binary }`；宿主推送的 `sender` 固定为 `"CogX"`；`binary` 为 `true` 时 `data` 为 `null`，原始载荷在帧载荷区。
 - 所有通信字段统一 snake_case；错误结构统一为 `{ code, message }`。
 - 本地文件读取走插件域无状态 HTTP 静态资源服务，不走宿主 API。
-- 源码导入的文件字节走宿主域 `POST /__cogxapi/import` 流式上传，请求头携带有效宿主窗口令牌；上传只写暂存目录，导入由 `plugin.import.commit` 完成。
+- 源码导入的文件字节走宿主域上传端点：单文件 `POST /__cogxapi/import/upload`、目录会话 `POST /__cogxapi/import/begin`、目录内单文件 `PUT /__cogxapi/import/file`，请求头携带有效宿主窗口令牌；上传只写暂存目录，导入由 `plugin.import.commit` 完成。
 
 ## 窗口作用域
 
@@ -27,7 +27,7 @@
 - **确认浮窗**：只能调用 `confirm.respond`（`request_id` 必须匹配自身）以及同一组通用方法。
 - **故障弹窗**：只能调用 `fault.resolve`（`fault_id` 必须匹配自身）以及同一组通用方法。
 - **授权提示窗**：只能调用 `permission.open_center`（`workspace_id` 与 `plugin_id` 必须匹配自身）、`auth.dismiss` 以及同一组通用方法。
-- `ui.open_devtools` 携带 `window_label` 时，必须与当前窗口标签一致。
+- `ui.open_devtools` 的 `window_label` 必填；携带时不能为空，且必须与当前窗口标签一致。
 
 ## 方法表
 
@@ -51,34 +51,34 @@
 ### plugin
 
 - `plugin.list({ workspace_id })` → `{ plugins }`
-- `plugin.update({ workspace_id, plugin_id, patch })` → `{ plugin }`；`patch` 可含 `favorited`、`enabled`、`auto_reload`、`navbar`、`open_with_workspace`、`default_mode`、`clear_default_mode`，至少传一个字段。
+- `plugin.update({ workspace_id, plugin_id, patch })` → `{ plugin }`（`PluginView`）；`patch` 可含 `favorited`、`enabled`、`auto_reload`、`navbar`、`open_with_workspace`、`default_mode`、`clear_default_mode`；未传任何字段时返回当前视图。
 - `plugin.config.get({ workspace_id, plugin_id })` → `{ config, schema }`
 - `plugin.config.set({ workspace_id, plugin_id, config })` → `{ config }`
 - `plugin.readme({ workspace_id, plugin_id })` → `{ readme }`
 - `plugin.open({ workspace_id, plugin_id })` → `{ plugin }`
 - `plugin.close({ workspace_id, plugin_id })` → `{ plugin }`
-- `plugin.delete({ workspace_id, plugin_id })` → `{ plugin }`；只删私有插件源码，数据保留。
+- `plugin.delete({ workspace_id, plugin_id })` → `{ removed }`；只删私有插件源码，数据保留。
 - `plugin.clone({ workspace_id, plugin_id, copy_data? })` → `{ plugin }`
 - `plugin.open_source_dir({ workspace_id, plugin_id })` → `{ ok }`
-- `plugin.clear_site_data({ workspace_id, plugin_id })` → `{ ok }`
+- `plugin.clear_site_data({ workspace_id, plugin_id })` → `{ cleared }`；非 Weblet 返回 `NOT_SUPPORTED`。
 - `plugin.running_list({ workspace_id })` → `{ plugins }`
-- `plugin.window.update({ workspace_id, plugin_id, always_on_top?, click_through?, frame?, opacity?, background_color? })` → `{ plugin }`
-- `plugin.window.switch_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`
-- `plugin.window.center({ workspace_id, plugin_id })` → `{ plugin }`
-- `plugin.window.devtools({ workspace_id, plugin_id, open })` → `{ plugin }`
-- `plugin.import.prepare({ staging_id? })` → `{ staging_id, source_name, candidates }`
+- `plugin.window.update({ workspace_id, plugin_id, always_on_top?, click_through?, frame?, opacity?, background_color? })` → `{ plugin }`（`RunningPluginView`）
+- `plugin.window.switch_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`（`PluginView`）
+- `plugin.window.center({ workspace_id, plugin_id })` → `{ plugin }`（`RunningPluginView`）
+- `plugin.window.devtools({ workspace_id, plugin_id, open })` → `{ plugin }`（`RunningPluginView`）
+- `plugin.import.prepare({ staging_id })` → `{ staging_id, source_name, candidates }`
 - `plugin.import.commit({ workspace_id, staging_ids })` → `{ outcomes }`
 - `plugin.import.clipboard({ workspace_id, html, name? })` → `{ outcome }`
 
 ### backup / preset / dock
 
-- `backup.list({ workspace_id? })` → `{ backups }`
-- `backup.restore({ workspace_id, plugin_id, backup_id })` → `{ plugin }`
-- `backup.cleanup({ workspace_id, keep_count?, keep_days? })` → `{ removed, freed_bytes }`
+- `backup.list({ workspace_id?, plugin_id? })` → `{ backups }`
+- `backup.restore({ workspace_id, plugin_id, name })` → `{ restored }`
+- `backup.cleanup({ workspace_id, plugin_id, keep_count?, older_than_days? })` → `{ deleted_backups, freed_bytes }`
 - `preset.list({ workspace_id })` → `{ presets }`
 - `preset.save({ workspace_id, preset })` → `{ preset }`
-- `preset.delete({ workspace_id, preset_id })` → `{ ok }`
-- `preset.open({ workspace_id, preset_id, mode? })` → `{ preset }`
+- `preset.delete({ workspace_id, preset_id })` → `{ removed }`
+- `preset.open({ workspace_id, preset_id })` → `{ preset }`
 - `preset.reopen_slot({ workspace_id, preset_id, plugin_id })` → `{ plugin }`
 - `dock.get({ workspace_id })` → `{ dock }`
 - `dock.save({ workspace_id, dock })` → `{ dock }`
@@ -86,45 +86,45 @@
 ### permission / trash
 
 - `permission.get({ workspace_id, plugin_id })` → `{ record, declared }`
-- `permission.list_dirs({ workspace_id, plugin_id })` → `{ dirs }`
-- `permission.update({ workspace_id, plugin_id, network?, workspace?, quota_mb? })` → `{ record }`；`network` 为 `{ host, allowed }`，`workspace` 为 `{ access, path, allowed }`，可一次更新多项。
+- `permission.list_dirs({ workspace_id, path? })` → `{ dirs }`
+- `permission.update({ workspace_id, plugin_id, network?, workspace?, quota_mb? })` → `{ record }`；`network` 为 `{ host, allowed }`，`workspace` 为 `{ access, path, allowed }`，可一次更新多项；未传任何变更字段时返回当前记录。
 - `permission.open_center({ workspace_id, plugin_id })` → `{ ok }`；授权提示窗调用，目标必须匹配自身。
-- `trash.list({ workspace_id })` → `{ entries }`
+- `trash.list({ workspace_id })` → `{ entries, size_bytes, warn_bytes }`
 - `trash.soft_delete({ workspace_id, path })` → `{ entry }`
-- `trash.restore({ workspace_id, trash_id })` → `{ path }`
-- `trash.purge({ workspace_id, trash_id })` → `{ ok }`
+- `trash.restore({ workspace_id, trash_name })` → `{ entry }`
+- `trash.purge({ workspace_id, trash_name })` → `{ removed }`
 - `trash.empty({ workspace_id })` → `{ removed }`
 
 ### log / cache / settings / system / source
 
-- `log.query({ level?, kind?, workspace_id?, plugin_id?, from?, to?, limit? })` → `{ entries }`
-- `log.export({ level?, kind?, workspace_id?, plugin_id?, from?, to? })` → `{ path }`
-- `log.cleanup({ keep_days? })` → `{ removed, freed_bytes }`
-- `cache.list` → `{ entries }`
-- `cache.clean({ staging_ids? })` → `{ removed, freed_bytes }`
+- `log.query({ log_type?, levels?, workspace_id?, plugin_id?, offset?, limit? })` → `{ entries, has_more }`
+- `log.export({ log_type?, levels?, workspace_id?, plugin_id? })` → `{ path, count, bytes }`
+- `log.cleanup({ log_type?, before_date?, from_date?, to_date? })` → `{ deleted_files, freed_bytes }`
+- `cache.list` → `{ report }`
+- `cache.clean({ staging_ids?, clear_all? })` → `{ removed_sessions, freed_bytes }`；两者至少给一项。
 - `settings.get` → `{ settings }`
-- `settings.set({ settings })` → `{ settings }`
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode? })` → `{ settings }`；字段缺省保持不变。
 - `system.proxy.get` → `{ proxy }`
-- `system.proxy.set({ proxy })` → `{ proxy }`
+- `system.proxy.set({ proxy })` → `{ proxy }`；`proxy` 传 `null` 清除。
 - `system.autostart.get` → `{ enabled }`
 - `system.autostart.set({ enabled })` → `{ enabled }`
 - `source.mount.list` → `{ sources }`
 - `source.mount.register({ path })` → `{ source }`
 - `source.mount.rescan({ source_id })` → `{ source }`
-- `source.mount.remove({ source_id })` → `{ ok }`
+- `source.mount.remove({ source_id })` → `{ removed }`
 
 ### language / ui / dialog / 回调
 
-- `language.get` → `{ language }`
+- `language.get` → `{ language }`；尚未设置时为 `null`。
 - `language.set({ language })` → `{ language }`；仅控制中心。
-- `ui.set_labels({ labels })` → `{ ok }`
-- `ui.open_devtools({ window_label? })` → `{ ok }`
-- `dialog.pick_directory({ title?, initial_dir? })` → `{ path }`
-- `dialog.native_alert({ title, message })` → `{ ok }`
+- `ui.set_labels({ ...UiLabels 字段 })` → `{ ok }`；`UiLabels` 字段平铺在顶层。
+- `ui.open_devtools({ window_label })` → `{ ok }`；`window_label` 必填。
+- `dialog.pick_directory({ title? })` → `{ path }`；取消返回 `null`。
+- `dialog.native_alert({ title?, message, level? })` → `{ ok }`
 - `notify.ack({ notification_id, action })` → `{ ok }`；`action` 为 `click` / `dismiss`。
-- `confirm.respond({ request_id, confirmed })` → `{ ok }`
-- `fault.resolve({ fault_id, action })` → `{ ok }`；`action` 为 `restart` / `terminate` / `dismiss`。
-- `auth.dismiss({ workspace_id?, plugin_id? })` → `{ ok }`
+- `confirm.respond({ request_id, confirmed })` → `{ resolved }`
+- `fault.resolve({ fault_id, action })` → `{ resolved }`；`action` 为 `restart` / `terminate` / `dismiss`。
+- `auth.dismiss` → `{ ok }`
 
 ## 推送事件
 
@@ -132,6 +132,8 @@
 - `plugins-changed` / `workspaces-changed` / `permissions-changed` / `presets-changed` / `dock-changed`：按 `workspace_id` 投递给控制中心与对应工作区窗口。
 - `preset-focus`：聚焦某个预设视图，按 `workspace_id` 投递。
 - `import-progress`：导入进度，控制中心与工作区窗口接收。
+- `settings-open`：控制中心插件面板定位请求，仅控制中心接收。
+- `plugin-rate-limit`：插件调用超限提示，仅控制中心接收。
 - 通知卡、确认浮窗、故障弹窗、授权提示窗不接收上述工作区广播，只接收 `language-changed`。
 
 ## 名词与概念

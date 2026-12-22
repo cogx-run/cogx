@@ -19,7 +19,10 @@ const autostart = ref(false);
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    const [currentProxy, enabled] = await Promise.all([api.getProxy(), api.getAutostart()]);
+    const [currentProxy, enabled] = await Promise.all([
+      api.systemProxyGet(),
+      api.systemAutostartGet(),
+    ]);
     proxy.value = currentProxy ?? "";
     autostart.value = enabled;
   } catch (error) {
@@ -34,7 +37,7 @@ async function saveProxy(): Promise<void> {
   notice.value = null;
   try {
     const trimmed = proxy.value.trim();
-    const saved = await api.setProxy(trimmed.length > 0 ? trimmed : null);
+    const saved = await api.systemProxySet(trimmed.length > 0 ? trimmed : null);
     proxy.value = saved ?? "";
     notice.value = t(saved === null ? "globalSystem.proxyCleared" : "globalSystem.proxySaved");
   } catch (error) {
@@ -48,7 +51,7 @@ async function clearProxy(): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.setProxy(null);
+    await api.systemProxySet(null);
     proxy.value = "";
     notice.value = t("globalSystem.proxyCleared");
   } catch (error) {
@@ -62,7 +65,7 @@ async function toggleAutostart(next: boolean): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    autostart.value = await api.setAutostart(next);
+    autostart.value = await api.systemAutostartSet(next);
     notice.value = t(
       autostart.value ? "globalSystem.autostartOnNotice" : "globalSystem.autostartOffNotice",
     );

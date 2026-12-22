@@ -79,13 +79,13 @@ describe("createHostApi", () => {
       return { preset };
     });
     const api = createHostApi(transport);
-    expect(await api.listPresets("w-00")).toEqual([preset]);
-    expect(await api.savePreset("w-00", input)).toEqual(preset);
-    expect(await api.deletePreset("w-00", "p-00")).toBe(true);
-    expect(await api.openPreset("w-00", "p-00")).toEqual(preset);
-    expect(await api.reopenPresetSlot("w-00", "p-00", "local.demo")).toEqual(plugin);
-    expect(await api.getDock("w-00")).toEqual(dock);
-    expect(await api.saveDock("w-00", dock)).toEqual(dock);
+    expect(await api.presetList("w-00")).toEqual([preset]);
+    expect(await api.presetSave("w-00", input)).toEqual(preset);
+    expect(await api.presetDelete("w-00", "p-00")).toBe(true);
+    expect(await api.presetOpen("w-00", "p-00")).toEqual(preset);
+    expect(await api.presetReopenSlot("w-00", "p-00", "local.demo")).toEqual(plugin);
+    expect(await api.dockGet("w-00")).toEqual(dock);
+    expect(await api.dockSave("w-00", dock)).toEqual(dock);
     expect(calls[0]).toEqual({ method: "preset.list", params: { workspace_id: "w-00" } });
     expect(calls[1]).toEqual({
       method: "preset.save",

@@ -72,7 +72,7 @@ export function mountAuthDialog(root: HTMLElement): void {
   cancelButton.addEventListener("click", () => {
     cancelButton.disabled = true;
     openButton.disabled = true;
-    void hostClient.api.dismissAuth().catch((error: unknown) => {
+    void hostClient.api.authDismiss().catch((error: unknown) => {
       errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);
       cancelButton.disabled = false;

@@ -153,7 +153,7 @@ export function createControlStore(client: HostClient): ControlStore {
 
   async function refreshWorkspaces(preferredId?: string | null): Promise<void> {
     try {
-      const list = await client.api.listWorkspaces();
+      const list = await client.api.workspaceList();
       workspaces.value = list;
     } catch (error) {
       setNotice(errorMessage(error));

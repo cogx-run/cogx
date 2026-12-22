@@ -11,24 +11,24 @@ import type {
 
 // 创建该域宿主 API 客户端。
 export function createImportHostApi(transport: HostTransport) {
-  async function prepareStaging(stagingId: string): Promise<PrepareStagingResult> {
-    return transport.request<PrepareStagingResult>("plugin.prepare_staging", {
+  async function pluginImportPrepare(stagingId: string): Promise<PrepareStagingResult> {
+    return transport.request<PrepareStagingResult>("plugin.import.prepare", {
       staging_id: stagingId,
     });
   }
 
-  async function importStaging(
+  async function pluginImportCommit(
     workspaceId: string,
     stagingIds: string[],
   ): Promise<ImportOutcomeView[]> {
-    const result = await transport.request<ImportStagingResult>("plugin.import_staging", {
+    const result = await transport.request<ImportStagingResult>("plugin.import.commit", {
       workspace_id: workspaceId,
       staging_ids: stagingIds,
     });
     return result.outcomes;
   }
 
-  async function importClipboard(
+  async function pluginImportClipboard(
     workspaceId: string,
     html: string,
     name?: string,
@@ -41,15 +41,15 @@ export function createImportHostApi(transport: HostTransport) {
       params["name"] = name;
     }
     const result = await transport.request<ImportClipboardResult>(
-      "plugin.import_clipboard",
+      "plugin.import.clipboard",
       params,
     );
     return result.outcome;
   }
 
   return {
-    prepareStaging,
-    importStaging,
-    importClipboard,
+    pluginImportPrepare,
+    pluginImportCommit,
+    pluginImportClipboard,
   };
 }

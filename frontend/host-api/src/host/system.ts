@@ -46,29 +46,29 @@ export function createSystemHostApi(transport: HostTransport) {
     return result;
   }
 
-  async function getProxy(): Promise<string | null> {
-    const result = await transport.request<ProxyResult>("system.proxy_get", {});
+  async function systemProxyGet(): Promise<string | null> {
+    const result = await transport.request<ProxyResult>("system.proxy.get", {});
     return result.proxy;
   }
 
-  async function setProxy(proxy: string | null): Promise<string | null> {
-    const result = await transport.request<ProxyResult>("system.proxy_set", { proxy });
+  async function systemProxySet(proxy: string | null): Promise<string | null> {
+    const result = await transport.request<ProxyResult>("system.proxy.set", { proxy });
     return result.proxy;
   }
 
-  async function getAutostart(): Promise<boolean> {
-    const result = await transport.request<AutostartResult>("system.autostart_get", {});
+  async function systemAutostartGet(): Promise<boolean> {
+    const result = await transport.request<AutostartResult>("system.autostart.get", {});
     return result.enabled;
   }
 
-  async function setAutostart(enabled: boolean): Promise<boolean> {
-    const result = await transport.request<AutostartResult>("system.autostart_set", {
+  async function systemAutostartSet(enabled: boolean): Promise<boolean> {
+    const result = await transport.request<AutostartResult>("system.autostart.set", {
       enabled,
     });
     return result.enabled;
   }
 
-  async function queryLogs(params: LogQueryParams): Promise<LogQueryResult> {
+  async function logQuery(params: LogQueryParams): Promise<LogQueryResult> {
     const request: { [key: string]: JsonValue } = buildLogFilterJson(params);
     if (params.offset !== undefined) {
       request["offset"] = params.offset;
@@ -79,11 +79,11 @@ export function createSystemHostApi(transport: HostTransport) {
     return transport.request<LogQueryResult>("log.query", request);
   }
 
-  async function exportLogs(params: LogFilterParams): Promise<LogExportResult> {
+  async function logExport(params: LogFilterParams): Promise<LogExportResult> {
     return transport.request<LogExportResult>("log.export", buildLogFilterJson(params));
   }
 
-  async function cleanupLogs(params: LogCleanupParams): Promise<LogCleanupResult> {
+  async function logCleanup(params: LogCleanupParams): Promise<LogCleanupResult> {
     const request: { [key: string]: JsonValue } = {};
     if (params.log_type !== undefined && params.log_type.length > 0) {
       request["log_type"] = params.log_type;
@@ -100,24 +100,24 @@ export function createSystemHostApi(transport: HostTransport) {
     return transport.request<LogCleanupResult>("log.cleanup", request);
   }
 
-  async function listCache(): Promise<CacheReportView> {
+  async function cacheList(): Promise<CacheReportView> {
     const result = await transport.request<CacheReportResult>("cache.list", {});
     return result.report;
   }
 
-  async function cleanCache(stagingIds: string[], clearAll = false): Promise<CacheCleanResult> {
+  async function cacheClean(stagingIds: string[], clearAll = false): Promise<CacheCleanResult> {
     return transport.request<CacheCleanResult>("cache.clean", {
       staging_ids: stagingIds,
       clear_all: clearAll,
     });
   }
 
-  async function getSettings(): Promise<GlobalSettings> {
+  async function settingsGet(): Promise<GlobalSettings> {
     const result = await transport.request<SettingsResult>("settings.get", {});
     return result.settings;
   }
 
-  async function setSettings(patch: SettingsPatch): Promise<GlobalSettings> {
+  async function settingsSet(patch: SettingsPatch): Promise<GlobalSettings> {
     const request: { [key: string]: JsonValue } = {};
     if (patch.startup_mode !== undefined) {
       request["startup_mode"] = patch.startup_mode;
@@ -132,67 +132,67 @@ export function createSystemHostApi(transport: HostTransport) {
     return result.settings;
   }
 
-  async function getLanguage(): Promise<UiLanguage | null> {
+  async function languageGet(): Promise<UiLanguage | null> {
     const result = await transport.request<LanguageResult>("language.get", {});
     return result.language;
   }
 
-  async function setLanguage(language: UiLanguage): Promise<UiLanguage> {
+  async function languageSet(language: UiLanguage): Promise<UiLanguage> {
     const result = await transport.request<{ language: UiLanguage }>("language.set", {
       language,
     });
     return result.language;
   }
 
-  async function setUiLabels(labels: UiLabels): Promise<void> {
+  async function uiSetLabels(labels: UiLabels): Promise<void> {
     const request: { [key: string]: JsonValue } = { ...labels };
     await transport.request("ui.set_labels", request);
   }
 
-  async function listMountSources(): Promise<MountSourceView[]> {
-    const result = await transport.request<MountSourceListResult>("source.mount_list", {});
+  async function sourceMountList(): Promise<MountSourceView[]> {
+    const result = await transport.request<MountSourceListResult>("source.mount.list", {});
     return result.sources;
   }
 
-  async function registerMountSource(path: string): Promise<MountSourceView> {
-    const result = await transport.request<MountSourceResult>("source.mount_register", {
+  async function sourceMountRegister(path: string): Promise<MountSourceView> {
+    const result = await transport.request<MountSourceResult>("source.mount.register", {
       path,
     });
     return result.source;
   }
 
-  async function rescanMountSource(sourceId: string): Promise<MountSourceView> {
-    const result = await transport.request<MountSourceResult>("source.mount_rescan", {
+  async function sourceMountRescan(sourceId: string): Promise<MountSourceView> {
+    const result = await transport.request<MountSourceResult>("source.mount.rescan", {
       source_id: sourceId,
     });
     return result.source;
   }
 
-  async function removeMountSource(sourceId: string): Promise<boolean> {
-    const result = await transport.request<MountSourceRemoveResult>("source.mount_remove", {
+  async function sourceMountRemove(sourceId: string): Promise<boolean> {
+    const result = await transport.request<MountSourceRemoveResult>("source.mount.remove", {
       source_id: sourceId,
     });
     return result.removed;
   }
 
   return {
-    getProxy,
-    setProxy,
-    getAutostart,
-    setAutostart,
-    queryLogs,
-    exportLogs,
-    cleanupLogs,
-    listCache,
-    cleanCache,
-    getSettings,
-    setSettings,
-    getLanguage,
-    setLanguage,
-    setUiLabels,
-    listMountSources,
-    registerMountSource,
-    rescanMountSource,
-    removeMountSource,
+    systemProxyGet,
+    systemProxySet,
+    systemAutostartGet,
+    systemAutostartSet,
+    logQuery,
+    logExport,
+    logCleanup,
+    cacheList,
+    cacheClean,
+    settingsGet,
+    settingsSet,
+    languageGet,
+    languageSet,
+    uiSetLabels,
+    sourceMountList,
+    sourceMountRegister,
+    sourceMountRescan,
+    sourceMountRemove,
   };
 }

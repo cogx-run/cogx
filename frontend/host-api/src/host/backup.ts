@@ -11,7 +11,7 @@ import type {
 
 // 创建备份域宿主 API 客户端。
 export function createBackupHostApi(transport: HostTransport) {
-  async function listBackups(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]> {
+  async function backupList(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]> {
     const params: Record<string, string> = {};
     if (workspaceId !== undefined) {
       params["workspace_id"] = workspaceId;
@@ -23,7 +23,7 @@ export function createBackupHostApi(transport: HostTransport) {
     return result.backups;
   }
 
-  async function restoreBackup(
+  async function backupRestore(
     workspaceId: string,
     pluginId: string,
     name: string,
@@ -36,7 +36,7 @@ export function createBackupHostApi(transport: HostTransport) {
     return result.restored;
   }
 
-  async function cleanupBackups(
+  async function backupCleanup(
     workspaceId: string,
     pluginId: string,
     options: BackupCleanupOptions,
@@ -54,5 +54,5 @@ export function createBackupHostApi(transport: HostTransport) {
     return transport.request<BackupCleanupResult>("backup.cleanup", params);
   }
 
-  return { listBackups, restoreBackup, cleanupBackups };
+  return { backupList, backupRestore, backupCleanup };
 }

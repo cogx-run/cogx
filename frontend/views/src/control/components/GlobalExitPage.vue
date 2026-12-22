@@ -17,7 +17,7 @@ const loading = ref(true);
 
 async function save(): Promise<void> {
   try {
-    const settings = await api.setSettings({ exit_mode: exitMode.value });
+    const settings = await api.settingsSet({ exit_mode: exitMode.value });
     exitMode.value = settings.exit_mode;
     notice.value = t("globalExit.saved");
   } catch (error) {
@@ -27,7 +27,7 @@ async function save(): Promise<void> {
 
 onMounted(async () => {
   try {
-    const settings = await api.getSettings();
+    const settings = await api.settingsGet();
     exitMode.value = settings.exit_mode;
   } catch (error) {
     notice.value = errorMessage(error);

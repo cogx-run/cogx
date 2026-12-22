@@ -82,14 +82,14 @@ function mountPresetsPage(): void {
       plugins,
       onOpenPlugin: (pluginId) => {
         setNotice(null);
-        void api.openPlugin(workspaceId, pluginId).catch(() => {
+        void api.pluginOpen(workspaceId, pluginId).catch(() => {
           // 唤醒失败由宿主通知窗反馈。
         });
       },
       onReopenSlot: (pluginId) => {
         setNotice(null);
         void api
-          .reopenPresetSlot(workspaceId, presetId, pluginId)
+          .presetReopenSlot(workspaceId, presetId, pluginId)
           .then(() => refresh())
           .catch(() => {
             // 失败原因已由宿主通知窗反馈。
@@ -101,8 +101,8 @@ function mountPresetsPage(): void {
   async function refresh(): Promise<void> {
     try {
       const [nextPlugins, nextPresets] = await Promise.all([
-        api.listPlugins(workspaceId),
-        api.listPresets(workspaceId),
+        api.pluginList(workspaceId),
+        api.presetList(workspaceId),
       ]);
       plugins = nextPlugins;
       presets = nextPresets;

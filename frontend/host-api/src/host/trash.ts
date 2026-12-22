@@ -11,13 +11,13 @@ import type {
 
 // 创建该域宿主 API 客户端。
 export function createTrashHostApi(transport: HostTransport) {
-  async function listTrash(workspaceId: string): Promise<TrashListResult> {
+  async function trashList(workspaceId: string): Promise<TrashListResult> {
     return transport.request<TrashListResult>("trash.list", {
       workspace_id: workspaceId,
     });
   }
 
-  async function softDeleteToTrash(workspaceId: string, path: string): Promise<TrashEntryView> {
+  async function trashSoftDelete(workspaceId: string, path: string): Promise<TrashEntryView> {
     const result = await transport.request<TrashEntryResult>("trash.soft_delete", {
       workspace_id: workspaceId,
       path,
@@ -25,7 +25,7 @@ export function createTrashHostApi(transport: HostTransport) {
     return result.entry;
   }
 
-  async function restoreTrash(workspaceId: string, trashName: string): Promise<TrashEntryView> {
+  async function trashRestore(workspaceId: string, trashName: string): Promise<TrashEntryView> {
     const result = await transport.request<TrashEntryResult>("trash.restore", {
       workspace_id: workspaceId,
       trash_name: trashName,
@@ -33,7 +33,7 @@ export function createTrashHostApi(transport: HostTransport) {
     return result.entry;
   }
 
-  async function purgeTrash(workspaceId: string, trashName: string): Promise<boolean> {
+  async function trashPurge(workspaceId: string, trashName: string): Promise<boolean> {
     const result = await transport.request<TrashPurgeResult>("trash.purge", {
       workspace_id: workspaceId,
       trash_name: trashName,
@@ -41,7 +41,7 @@ export function createTrashHostApi(transport: HostTransport) {
     return result.removed;
   }
 
-  async function emptyTrash(workspaceId: string): Promise<number> {
+  async function trashEmpty(workspaceId: string): Promise<number> {
     const result = await transport.request<TrashEmptyResult>("trash.empty", {
       workspace_id: workspaceId,
     });
@@ -49,10 +49,10 @@ export function createTrashHostApi(transport: HostTransport) {
   }
 
   return {
-    listTrash,
-    softDeleteToTrash,
-    restoreTrash,
-    purgeTrash,
-    emptyTrash,
+    trashList,
+    trashSoftDelete,
+    trashRestore,
+    trashPurge,
+    trashEmpty,
   };
 }
