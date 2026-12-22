@@ -35,11 +35,19 @@ cogx/
 ├── Cargo.toml                       # Rust 工作区清单
 ├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
 ├── script                           # 工程辅助脚本，js 编写，bun 执行
+├── doc/                             # 迁移与实现说明
 ├── crates/
-│   ├── core/                        # 不依赖 Tauri、WebView、HTTP 的核心服务
+│   ├── fs/                          # 文件层：FileStore 抽象与标准实现
+│   └── core/                        # 核心层：规则、契约与运行时，不依赖 Tauri、WebView、HTTP、平台 FFI
+│       └── src/
+│           ├── contract/            # 契约类型与 Host API 方法表
+│           └── runtime/             # CoreRuntime、端口与运行时服务（Tokio 保留在此）
 ├── src-tauri/                       # 宿主适配层
 │   ├── tauri.conf.json              # 应用标识、窗口、构建与安全配置
 │   └── src/
+│       ├── platform/                # 平台实现：连续时钟、进程指标
+│       ├── server/                  # Web 服务层：静态资源、WS/IPC、事件与注入投递
+│       └── window/                  # 窗口层：Tauri 窗口与 WindowPort 实现
 └── frontend/
     ├── cogx-api/                    # 注入脚本，TypeScript 写，零依赖
     │   └── dist/
@@ -51,6 +59,12 @@ cogx/
     ├── host-api/                    # 独立宿主 API 客户端项目，导入路径 @host-api，包名 host-api
     └── views/                       # Vite 多页面项目，一个 HTML 一类窗口
 ```
+
+分层边界：
+
+- Core 不依赖 Tauri、WebView、HTTP 或平台 FFI，不直接调用 `std::fs`，文件读写走 `cogx_fs`。
+- 事件与注入由 Core 定义（`EventSink`、`HostEventSpec`、注入规则），Web 服务层负责编码、过滤与投递。
+- 平台相关能力放 `src-tauri/src/platform`，Core 通过 `ClockPort`、`MetricsPort` 等端口调用。
 
 本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
 
@@ -64,6 +78,7 @@ cogx/
 - 严禁使用 `.unwrap()` 和 `.expect()`，统一用 `?` 抛出错误，内部函数统一返回 `anyhow::Result<T>`。
 - 业务逻辑像写 Go 一样平铺，优先卫语句提前 `return`，循环统一用 `for item in items`，严禁两层以上函数式链式调用。
 - 严禁通配符导入（`use xxx::*`）；业务自定义结构体必须显式初始化全部字段。
+- `CoreRuntime` 字段私有，统一用 `CoreRuntimeConfig` 构造，外部通过访问器读取。
 - 单元测试遵循 Rust 官方惯例：常规模块内联 `#[cfg(test)] mod tests`；单测体量大的模块拆到同目录 `tests.rs` 子模块（`#[cfg(test)] mod tests;`）；跨模块黑盒集成测试放 crate 根 `tests/`，共享辅助放 `tests/common/mod.rs`。
 - 不编写深层 Trait 继承与复杂泛型。
 
@@ -104,7 +119,7 @@ cogx/
 ```bash
 # 改动 Rust 后执行：
 cargo test --workspace
-cargo clippy -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 
 # 改动前端后执行：
 bun run test
