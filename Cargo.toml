@@ -8,7 +8,6 @@ edition = "2024"
 rust-version = "1.100.1"
 version = "0.1.0"
 
-# 多个 Rust crate 共用的依赖在此统一管理版本和共享 feature。
 [workspace.dependencies]
 # 依赖的版本、路径和共享 feature 统一在这里管理；成员 crate 通过 workspace = true 引用。
 anyhow = "1.0.105"
@@ -19,7 +18,7 @@ tokio = { version = "1.55.0", features = ["full"] }
 getrandom = "0.4.4"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
 # 源码导入：zip 解压与中文转拼音命名清洗（只启用无声调拼音）。
-zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 pinyin = { version = "0.11.0", default-features = false, features = ["plain"] }
 # 插件图标转 data URL 与控制中心展示。
 base64 = "0.23.1"
