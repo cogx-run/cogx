@@ -168,3 +168,21 @@ mod tests {
         Ok(())
     }
 }
+
+/// 桌面端指标端口：包装平台进程内存读数。
+#[derive(Debug, Default, Clone, Copy)]
+pub struct PlatformMetricsPort;
+
+impl cogx_core::runtime::ports::MetricsPort for PlatformMetricsPort {
+    fn plugin_memory_supported(&self) -> bool {
+        plugin_memory_supported()
+    }
+
+    fn process_tree_memory_bytes(&self) -> Option<u64> {
+        process_tree_memory_bytes()
+    }
+
+    fn current_process_memory_bytes(&self) -> Option<u64> {
+        current_process_memory_bytes()
+    }
+}

@@ -1,6 +1,6 @@
 // 注入包解析单元测试：通过 super 访问父模块私有实现。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 
 use super::ASSET_PLACEHOLDER_PREFIX;

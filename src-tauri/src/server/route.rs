@@ -108,7 +108,7 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
-            state.logger.log_system(
+            state.logger().log_system(
                 "error",
                 None,
                 None,
@@ -299,7 +299,7 @@ async fn handle_plugin(
     // Host 唯一确定实例：按域一次取出令牌与身份快照，再取对应插件目录与元数据。
     let found = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.find_by_domain(&domain)
@@ -315,7 +315,7 @@ async fn handle_plugin(
     };
     let policy = cogx_core::csp::plugin_csp(state.port);
     let asset = {
-        let assets = state.plugin_resources.assets();
+        let assets = state.plugin_resources().assets();
         assets.get(&domain).cloned()
     };
     let asset = match asset {
@@ -382,7 +382,7 @@ async fn handle_plugin(
             Ok(value) => value,
             Err(error) => {
                 let message = error.to_string();
-                state.logger.log_system(
+                state.logger().log_system(
                     "error",
                     Some(&workspace_id),
                     Some(&plugin_id),
@@ -420,7 +420,7 @@ fn plugin_auto_reload(
     plugin_id: &cogx_core::contract::PluginId,
 ) -> bool {
     let runtime = {
-        let workspaces = state.workspace.runtimes();
+        let workspaces = state.workspace().runtimes();
         workspaces.get(workspace_id).cloned()
     };
     match runtime {
@@ -451,7 +451,7 @@ async fn serve_static(
     let response = assets::serve_dir(base_dir, request).await;
     assets::finalize_response(
         response,
-        &state.logger,
+        state.logger(),
         policy,
         injection,
         head_only,

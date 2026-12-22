@@ -1,6 +1,6 @@
 //! 目录树复制：递归复制真实目录与文件，拒绝符号链接与特殊文件。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

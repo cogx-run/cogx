@@ -9,7 +9,7 @@ use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use crate::workspace::layout::WORKSPACE_SUBDIRS;
 use crate::workspace::layout::ensure_workspace_layout;
-use std::fs;
+use cogx_fs as fs;
 
 // 覆盖：打开寻址顺序为短 ID → 名称 → 绝对路径，并更新最后打开时间。
 #[test]

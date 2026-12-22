@@ -1,7 +1,7 @@
 // 插件克隆单元测试：覆盖追号、源码复制、可选数据复制、冲突避让、内置拒绝与失败清理。
 
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 

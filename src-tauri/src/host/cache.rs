@@ -56,7 +56,7 @@ pub(super) async fn handle_cache_clean(
     })
     .await
     .map_err(|error| CogxError::internal(format!("cache clean task failed: {error}")))??;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         None,
         None,

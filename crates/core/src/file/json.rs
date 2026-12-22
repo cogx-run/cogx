@@ -1,6 +1,6 @@
 //! JSON 落盘与数组文件加载辅助：统一 pretty + 换行格式与损坏容错口径。
 
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -103,7 +103,7 @@ mod tests {
     use super::write_json_atomic;
     use crate::contract::PluginEntry;
     use crate::test_support::create_temp_root;
-    use std::fs;
+    use cogx_fs as fs;
 
     // 覆盖：pretty 字节带末尾换行，原子写可读回等价 JSON。
     #[test]

@@ -26,7 +26,7 @@ struct MountSourceParams {
 
 /// 列出全部挂载源及其当前扫描到的插件。
 pub(super) fn handle_source_mount_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let sources = state.mount_sources.list();
+    let sources = state.mount_sources().list();
     Ok(json!({ "sources": sources }))
 }
 
@@ -41,9 +41,9 @@ pub(super) fn handle_source_mount_register(
         return Err(cogx_core::CogxError::invalid_argument("mount path must not be empty").into());
     }
     let source = state
-        .mount_sources
+        .mount_sources()
         .register(Path::new(trimmed), now_unix_ms())?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         None,
         None,
@@ -70,8 +70,8 @@ pub(super) fn handle_source_mount_rescan(
 ) -> anyhow::Result<Value> {
     let parsed: MountSourceParams = parse_params(params, "source.mount_rescan")?;
     let source_id = SourceId::parse(&parsed.source_id)?;
-    let source = state.mount_sources.rescan(&source_id, now_unix_ms())?;
-    state.logger.log_system(
+    let source = state.mount_sources().rescan(&source_id, now_unix_ms())?;
+    state.logger().log_system(
         "info",
         None,
         None,
@@ -97,9 +97,9 @@ pub(super) fn handle_source_mount_remove(
 ) -> anyhow::Result<Value> {
     let parsed: MountSourceParams = parse_params(params, "source.mount_remove")?;
     let source_id = SourceId::parse(&parsed.source_id)?;
-    let removed = state.mount_sources.remove(&source_id)?;
+    let removed = state.mount_sources().remove(&source_id)?;
     if removed {
-        state.logger.log_system(
+        state.logger().log_system(
             "info",
             None,
             None,

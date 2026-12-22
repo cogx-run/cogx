@@ -1,7 +1,7 @@
 //! 导入落位辅助：把候选插件直接复制到工作区 `plugins/`，失败时清理半成品并回滚已写入项。
 
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

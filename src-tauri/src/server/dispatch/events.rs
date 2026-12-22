@@ -64,7 +64,7 @@ pub(super) fn handle_events_on(
         Some(value) => value,
         None => parsed.id,
     };
-    state.connections.subscribe(
+    state.connections().subscribe(
         connection_id,
         workspace_id.clone(),
         plugin_id.clone(),
@@ -84,7 +84,7 @@ pub(super) fn handle_events_off(
     let parsed: EventsOffParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid events.off params: {error}"))
     })?;
-    state.connections.unsubscribe(connection_id, parsed.id);
+    state.connections().unsubscribe(connection_id, parsed.id);
     Ok(json!({ "ok": true }))
 }
 
@@ -155,7 +155,7 @@ pub(super) fn handle_events_emit(
     }
     let running_ids = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.running_plugin_ids(workspace_id)
@@ -177,7 +177,7 @@ pub(super) fn handle_events_emit(
         _ => running_ids,
     };
     let connections = state
-        .connections
+        .connections()
         .subscribed_connections(&event, workspace_id, &recipients);
     let push = PushFrame {
         event,

@@ -5,9 +5,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::CoreRuntime;
-use crate::runtime::metrics::memory_delta;
-use crate::runtime::metrics::plugin_memory_supported;
-use crate::runtime::metrics::process_tree_memory_bytes;
 
 /// 等待启动前基线完成的轮询次数与间隔（仅后台估算线程内部等待）。
 const BASELINE_WAIT_ATTEMPTS: usize = 20;
@@ -16,13 +13,13 @@ const BASELINE_WAIT_INTERVAL_MS: u64 = 100;
 impl CoreRuntime {
     /// 插件启动前异步抓取进程树内存基线；非 Windows 或抓取失败时保持为空。
     pub fn spawn_memory_baseline(self: &Arc<Self>, domain: &str) {
-        if !plugin_memory_supported() {
+        if !self.metrics_port.plugin_memory_supported() {
             return;
         }
         let state = Arc::clone(self);
         let domain_owned = domain.to_string();
         std::thread::spawn(move || {
-            let Some(bytes) = process_tree_memory_bytes() else {
+            let Some(bytes) = state.metrics_port.process_tree_memory_bytes() else {
                 return;
             };
             if !state.instance_running(&domain_owned) {
@@ -35,17 +32,26 @@ impl CoreRuntime {
 
     /// 插件进入 ready 后异步抓取进程树内存，与启动前基线作差写入估算表。
     pub fn spawn_memory_estimate(self: &Arc<Self>, domain: &str) {
-        if !plugin_memory_supported() {
+        if !self.metrics_port.plugin_memory_supported() {
             return;
         }
         let state = Arc::clone(self);
         let domain_owned = domain.to_string();
         std::thread::spawn(move || {
-            let after = process_tree_memory_bytes();
+            let after = state.metrics_port.process_tree_memory_bytes();
             let before = state.wait_memory_baseline(&domain_owned);
-            let Some(delta) = memory_delta(before, after) else {
-                return;
+            let after = match after {
+                Some(value) => value,
+                None => return,
             };
+            let before = match before {
+                Some(value) => value,
+                None => return,
+            };
+            if after <= before {
+                return;
+            }
+            let delta = after - before;
             if !state.instance_running(&domain_owned) {
                 return;
             }

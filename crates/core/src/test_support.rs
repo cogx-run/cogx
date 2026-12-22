@@ -1,6 +1,6 @@
 // 单元测试共享辅助：临时目录创建、错误码提取与测试 zip 打包。
 
-use std::fs;
+use cogx_fs as fs;
 use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;

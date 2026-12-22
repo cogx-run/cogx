@@ -1,6 +1,6 @@
 //! 插件用户配置：按 `meta.config` 的 JSON Schema 常用关键字校验、降级并读写 `config/<插件标识>.json`。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -198,9 +198,9 @@ mod tests {
     use crate::contract::PluginConfig;
     use crate::contract::PluginId;
     use crate::test_support::create_temp_root;
+    use cogx_fs as fs;
     use serde_json::json;
     use std::collections::BTreeMap;
-    use std::fs;
 
     fn sample_schema() -> serde_json::Value {
         json!({

@@ -1,6 +1,6 @@
 // 工作区登记表（workspaces.json）的单元测试。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

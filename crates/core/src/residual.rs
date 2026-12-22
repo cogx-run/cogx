@@ -3,9 +3,9 @@
 //! 扫描来源：`storage/<插件标识>/`、`auth/<插件标识>.json`、`config/<插件标识>.json`、
 //! `backups/<插件标识>/`；减去收藏清单后得到待清理条目。所有删除都不跟随符号链接。
 
+use cogx_fs as fs;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

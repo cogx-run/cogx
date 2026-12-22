@@ -2,7 +2,15 @@
 //!
 //! Core 只定义端口，具体实现由 `src-tauri` 的窗口/平台适配层提供；测试环境使用空实现。
 
+use std::time::Instant;
+use std::time::SystemTime;
+
+use serde_json::Value;
+
+use crate::contract::PluginId;
 use crate::contract::SoloWindowState;
+use crate::contract::WorkspaceId;
+use crate::runtime::state::CoreRuntime;
 
 /// 窗口与平台副作用端口。
 ///
@@ -52,3 +60,113 @@ pub trait WindowPort: Send + Sync {
 pub struct NoopWindowPort;
 
 impl WindowPort for NoopWindowPort {}
+
+/// 连续时钟端口：把系统休眠时间也算进去的计时基准。
+pub trait ClockPort: Send + Sync {
+    /// 返回连续时钟毫秒值；只用于计算时间差，绝对值没有业务含义。
+    fn continuous_now_ms(&self) -> u64;
+}
+
+/// 零 FFI 回退时钟：单调时钟与墙上时钟各取一个差值，取较大者近似包含休眠时长。
+#[derive(Debug, Default)]
+pub struct FallbackClockPort;
+
+impl ClockPort for FallbackClockPort {
+    fn continuous_now_ms(&self) -> u64 {
+        use std::sync::OnceLock;
+
+        struct FallbackClock {
+            origin: Instant,
+            wall_origin: SystemTime,
+        }
+        static CLOCK: OnceLock<FallbackClock> = OnceLock::new();
+        let clock = CLOCK.get_or_init(|| FallbackClock {
+            origin: Instant::now(),
+            wall_origin: SystemTime::now(),
+        });
+        let monotonic = u64::try_from(clock.origin.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let wall = match SystemTime::now().duration_since(clock.wall_origin) {
+            Ok(duration) => u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
+            Err(_) => monotonic,
+        };
+        monotonic.max(wall)
+    }
+}
+
+/// 平台指标端口：进程内存等平台相关读数，实现留在平台适配层。
+pub trait MetricsPort: Send + Sync {
+    /// 当前平台是否支持插件级内存估算。
+    fn plugin_memory_supported(&self) -> bool {
+        false
+    }
+
+    /// 进程树当前内存字节数；不支持或读取失败返回 None。
+    fn process_tree_memory_bytes(&self) -> Option<u64> {
+        None
+    }
+
+    /// 当前 CogX 进程内存字节数；不支持或读取失败返回 None。
+    fn current_process_memory_bytes(&self) -> Option<u64> {
+        None
+    }
+}
+
+/// 空指标端口：测试与不支持平台使用。
+#[derive(Debug, Default)]
+pub struct NoopMetricsPort;
+
+impl MetricsPort for NoopMetricsPort {}
+
+/// 事件与注入投递端口：Core 决定事件语义与接收范围，Web 服务层负责编码与发送。
+pub trait EventSink: Send + Sync {
+    /// 向符合作用域的宿主页面连接广播事件。
+    fn broadcast_host_event(&self, core: &CoreRuntime, event: &str, data: Value);
+    /// 向指定运行实例的页面连接推送事件。
+    fn push_plugin_event_to_instance(
+        &self,
+        core: &CoreRuntime,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        event: &str,
+        data: Value,
+    );
+    /// 向全部运行中的插件页面连接广播宿主保留事件。
+    fn broadcast_plugin_event(&self, core: &CoreRuntime, event: &str, data: Value);
+    /// 导航栏开关变化后向运行实例推送注入挂载或卸载。
+    fn push_injection_change(
+        &self,
+        core: &CoreRuntime,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        enabled: bool,
+    );
+}
+
+/// 空事件端口：测试环境使用，所有投递静默丢弃。
+#[derive(Debug, Default)]
+pub struct NoopEventSink;
+
+impl EventSink for NoopEventSink {
+    fn broadcast_host_event(&self, _core: &CoreRuntime, _event: &str, _data: Value) {}
+
+    fn push_plugin_event_to_instance(
+        &self,
+        _core: &CoreRuntime,
+        _workspace_id: &WorkspaceId,
+        _plugin_id: &PluginId,
+        _event: &str,
+        _data: Value,
+    ) {
+    }
+
+    fn broadcast_plugin_event(&self, _core: &CoreRuntime, _event: &str, _data: Value) {}
+
+    fn push_injection_change(
+        &self,
+        _core: &CoreRuntime,
+        _workspace_id: &WorkspaceId,
+        _plugin_id: &PluginId,
+        _enabled: bool,
+    ) {
+    }
+}

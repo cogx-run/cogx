@@ -9,8 +9,8 @@ use super::clear_storage;
 use super::scan_residuals;
 use crate::contract::PluginId;
 use crate::test_support::create_temp_root;
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 
 // 在 `.cogx/<dir>/` 下写入测试残留内容。
 fn write_residual(

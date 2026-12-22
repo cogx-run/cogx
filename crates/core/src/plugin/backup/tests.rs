@@ -5,7 +5,7 @@ use super::list_backups;
 use super::restore_backup_source;
 use super::snapshot_plugin_source;
 use crate::test_support::create_temp_root;
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 
 // 写入一个最小插件源码目录，供快照与回退测试使用。
@@ -22,15 +22,15 @@ fn allocates_unique_backup_directories() -> anyhow::Result<()> {
     let root = create_temp_root("plugin-backup")?;
     let first = allocate_backup_directory(&root, 1000, "1.2.3");
     assert_eq!(first, root.join("1000_1.2.3"));
-    std::fs::create_dir_all(&first)?;
+    cogx_fs::create_dir_all(&first)?;
     let second = allocate_backup_directory(&root, 1000, "1.2.3");
     assert_eq!(second, root.join("1000_1.2.3-1"));
-    std::fs::create_dir_all(&second)?;
+    cogx_fs::create_dir_all(&second)?;
     assert_eq!(
         allocate_backup_directory(&root, 1000, "1.2.3"),
         root.join("1000_1.2.3-2")
     );
-    let _ = std::fs::remove_dir_all(&root);
+    let _ = cogx_fs::remove_dir_all(&root);
     Ok(())
 }
 

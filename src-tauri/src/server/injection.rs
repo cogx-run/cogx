@@ -5,24 +5,24 @@
 //! 帧顺序固定为 `begin`、若干 `file`、`commit`；卸载只发 `unmount`。
 //! 注入加载或编码失败只记日志，不影响插件页面的正常 ready 流程。
 
-use crate::contract::EventName;
-use crate::contract::HOST_SENDER;
-use crate::contract::PageConnectionId;
-use crate::contract::PluginId;
-use crate::contract::PluginMeta;
-use crate::contract::PushFrame;
-use crate::contract::WorkspaceId;
-use crate::injection::INJECT_EVENT;
-use crate::injection::InjectPackage;
-use crate::injection::ScriptMode;
-use crate::injection::load_inject_package;
-use crate::injection::scan_inject_items;
-use crate::plugin_domain;
+use cogx_core::contract::EventName;
+use cogx_core::contract::HOST_SENDER;
+use cogx_core::contract::PageConnectionId;
+use cogx_core::contract::PluginId;
+use cogx_core::contract::PluginMeta;
+use cogx_core::contract::PushFrame;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::injection::INJECT_EVENT;
+use cogx_core::injection::InjectPackage;
+use cogx_core::injection::ScriptMode;
+use cogx_core::injection::load_inject_package;
+use cogx_core::injection::scan_inject_items;
+use cogx_core::plugin_domain;
 use serde_json::Map;
 use serde_json::Value;
 use serde_json::json;
 
-use crate::runtime::state::CoreRuntime;
+use cogx_core::runtime::state::CoreRuntime;
 
 /// 内置导航栏注入项标识。
 pub const NAVBAR_ID: &str = "navbar";
@@ -53,14 +53,14 @@ pub fn push_injections_for_ready(
     domain: &str,
 ) {
     let asset = {
-        let assets = state.plugin_resources.assets();
+        let assets = state.plugin_resources().assets();
         assets.get(domain).cloned()
     };
     let Some(asset) = asset else {
         return;
     };
     let navbar_enabled = effective_navbar_enabled(state, workspace_id, plugin_id, &asset.meta);
-    for (id, directory) in scan_inject_items(&state.built_in_root) {
+    for (id, directory) in scan_inject_items(state.built_in_root()) {
         if id == NAVBAR_ID && !navbar_enabled {
             continue;
         }
@@ -109,7 +109,7 @@ pub fn push_navbar_change(
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
     let connections = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match tokens.lookup_by_domain(&domain) {
@@ -119,13 +119,13 @@ pub fn push_navbar_change(
     };
     let connections: Vec<PageConnectionId> = connections
         .into_iter()
-        .filter(|connection| state.connections.is_top_connection(*connection))
+        .filter(|connection| state.connections().is_top_connection(*connection))
         .collect();
     if connections.is_empty() {
         return;
     }
     let frames = if enabled {
-        let items = scan_inject_items(&state.built_in_root);
+        let items = scan_inject_items(state.built_in_root());
         let found = items
             .into_iter()
             .find(|(id, _)| id == NAVBAR_ID)
@@ -288,7 +288,7 @@ fn log_inject_failure(
     plugin_id: &PluginId,
     message: &str,
 ) {
-    state.logger.log_system(
+    state.logger().log_system(
         "warn",
         Some(workspace_id),
         Some(plugin_id),
@@ -306,11 +306,11 @@ fn log_inject_failure(
 mod tests {
     use super::encode_package_frames;
     use super::encode_unmount_frames;
-    use crate::contract::parse_frame_layout;
-    use crate::injection::InjectFile;
-    use crate::injection::InjectPackage;
-    use crate::injection::InjectRole;
-    use crate::injection::ScriptMode;
+    use cogx_core::contract::parse_frame_layout;
+    use cogx_core::injection::InjectFile;
+    use cogx_core::injection::InjectPackage;
+    use cogx_core::injection::InjectRole;
+    use cogx_core::injection::ScriptMode;
 
     // 覆盖：注入包按 begin、逐文件 file、commit 编码，文件帧带原始载荷与脚本模式。
     #[test]

@@ -77,7 +77,7 @@ fn poll_once(state: &ServerState, snapshots: &mut HashMap<ReloadKey, DirectorySi
 // 收集当前已打开工作区里开启自动重载且已安装的插件目录（本地私有与挂载源均可）。
 fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
     let runtimes: Vec<Arc<WorkspaceRuntime>> = {
-        let workspaces = state.workspace.runtimes();
+        let workspaces = state.workspace().runtimes();
         workspaces.values().cloned().collect()
     };
     let mut targets: Vec<WatchTarget> = Vec::new();
@@ -116,7 +116,7 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
     let domain = plugin_domain(&plugin_name, &source, &key.workspace_id);
     let instance = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(&domain)
@@ -141,7 +141,7 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
     for connection in instance.page_connections {
         state.send_frame(connection, encoded.clone());
     }
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&key.workspace_id),
         Some(&key.plugin_id),

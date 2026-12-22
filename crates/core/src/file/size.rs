@@ -1,6 +1,6 @@
 //! 目录体积与最近修改时间统计：跳过符号链接，缺失路径按 0 处理。
 
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
@@ -104,7 +104,7 @@ fn merge_latest(latest: &mut Option<i64>, candidate: Option<i64>) {
 mod tests {
     use super::directory_stats;
     use crate::test_support::create_temp_root;
-    use std::fs;
+    use cogx_fs as fs;
 
     // 覆盖：目录统计累加普通文件字节并跳过符号链接，缺失路径返回零。
     #[test]

@@ -1,5 +1,5 @@
-use std::fs;
-use std::fs::OpenOptions;
+use cogx_fs as fs;
+use cogx_fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;

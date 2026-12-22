@@ -25,7 +25,7 @@ struct AutostartSetParams {
 
 /// 读取当前网络代理配置；未配置时为 null。
 pub(super) fn handle_system_proxy_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let settings = state.settings.get();
+    let settings = state.settings().get();
     Ok(json!({ "proxy": settings.network_proxy }))
 }
 
@@ -35,8 +35,8 @@ pub(super) fn handle_system_proxy_set(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ProxySetParams = parse_params(params, "system.proxy_set")?;
-    let updated = state.settings.set_network_proxy(parsed.proxy)?;
-    state.logger.log_system(
+    let updated = state.settings().set_network_proxy(parsed.proxy)?;
+    state.logger().log_system(
         "info",
         None,
         None,
@@ -65,7 +65,7 @@ pub(super) fn handle_system_autostart_set(
 ) -> anyhow::Result<Value> {
     let parsed: AutostartSetParams = parse_params(params, "system.autostart_set")?;
     platform::set_enabled(parsed.enabled)?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         None,
         None,

@@ -1,7 +1,7 @@
 //! zip 安全解压：先整体校验条目路径与链接类型，再流式写入 `content/` 并回报字节进度。
 
-use std::fs;
-use std::fs::File;
+use cogx_fs as fs;
+use cogx_fs::File;
 use std::io::ErrorKind;
 use std::io::Read;
 use std::io::Write;
@@ -221,7 +221,7 @@ mod tests {
     use super::normalize_entry_name;
     use crate::test_support::create_temp_root;
     use crate::test_support::write_zip;
-    use std::fs;
+    use cogx_fs as fs;
 
     // 覆盖：正常多层级 zip 解压到 content，目录与文件内容一致。
     #[test]

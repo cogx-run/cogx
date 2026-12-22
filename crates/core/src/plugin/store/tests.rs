@@ -1,6 +1,6 @@
 // 工作区插件收藏清单的单元测试：覆盖加载降级、收藏开关与落盘顺序。
 
-use std::fs;
+use cogx_fs as fs;
 
 use super::PluginStore;
 use crate::contract::ErrorCode;

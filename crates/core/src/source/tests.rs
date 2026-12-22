@@ -3,7 +3,7 @@
 use super::MountSourceRegistry;
 use super::mount_source_id_for;
 use crate::test_support::create_temp_root;
-use std::fs;
+use cogx_fs as fs;
 
 // 在目录里写入一个最小插件（index.html）。
 fn write_plugin(root: &std::path::Path, relative: &str, title: &str) -> anyhow::Result<()> {

@@ -6,7 +6,7 @@ use super::super::solo_state_path;
 use crate::contract::PluginId;
 use crate::contract::SoloWindowState;
 use crate::test_support::create_temp_root;
-use std::fs;
+use cogx_fs as fs;
 
 // 覆盖：sanitize 规整透明度边界、非有限值与颜色格式。
 #[test]

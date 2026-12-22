@@ -94,7 +94,7 @@ pub(super) async fn handle_fetch(
             return Err(error);
         }
     };
-    let proxy = state.settings.get().network_proxy;
+    let proxy = state.settings().get().network_proxy;
     let fetch_future = run_fetch(parsed, url, allowed_hosts, proxy);
     let result = if timeout_ms > 0 {
         match tokio::time::timeout(Duration::from_millis(timeout_ms), fetch_future).await {

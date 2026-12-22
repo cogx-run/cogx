@@ -3,7 +3,7 @@
 //! 状态文件位于 `<工作区>/.cogx/state/<plugin_id>.json`，顶层是 `solo_window`，
 //! 由宿主维护；文件内部不重复存 plugin_id。缺失或损坏按没有保存状态处理。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

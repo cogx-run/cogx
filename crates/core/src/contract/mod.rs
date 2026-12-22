@@ -8,6 +8,7 @@ pub mod fallback;
 pub mod frame;
 pub mod host;
 pub mod host_api;
+pub mod host_event;
 pub mod identifiers;
 pub mod import;
 pub mod instance;
@@ -47,6 +48,7 @@ pub use host_api::{
     SystemProxySetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceRule,
     WorkspaceUpdateParams, host_method_spec,
 };
+pub use host_event::{HOST_EVENTS, HostEventAudience, HostEventSpec, host_event_spec};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};

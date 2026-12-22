@@ -97,7 +97,7 @@ pub(super) fn mark_session_interrupted(state: &ServerState, staging_id: &str, me
 
 // 统一写系统日志的 import.upload 事件。
 pub(super) fn log_upload(state: &ServerState, level: &str, result: &str, message: String) {
-    state.logger.log_system(
+    state.logger().log_system(
         level,
         None,
         None,

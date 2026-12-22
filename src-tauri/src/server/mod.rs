@@ -1,6 +1,8 @@
 pub mod assets;
 pub mod auth;
 pub(crate) mod dispatch;
+pub mod events;
+pub mod injection;
 pub mod route;
 mod tasks;
 pub mod upload;
@@ -9,7 +11,6 @@ pub mod ws;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
 
 use anyhow::Context;
 use axum::Router;
@@ -30,7 +31,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
 
-use crate::state::{CoreRuntime, ServerState, WorkspaceService};
+use crate::state::{CoreRuntime, CoreRuntimeConfig, ServerState, WorkspaceService};
 use crate::window::WindowRequest;
 use cogx_core::logs::JsonlLogger;
 use cogx_core::runtime::timer::TimerService;
@@ -135,7 +136,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         token_table.issue(TokenIdentity::control("control".to_string()))?;
     }
     let (fault_sender, fault_receiver) = unbounded_channel::<PluginFault>();
-    let (timer_service, timer_receiver) = TimerService::start()?;
+    let clock = Arc::new(crate::platform::clock::PlatformClockPort);
+    let (timer_service, timer_receiver) = TimerService::start(clock)?;
     let registry = WorkspaceRegistry::load(config.workspace_registry_path.clone());
     let registry_warning = registry.load_warning().map(|value| value.to_string());
     let settings = GlobalSettingsStore::load(config.settings_path.clone());
@@ -145,27 +147,29 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let window_port = Arc::new(crate::window::TauriWindowPort::new(
         config.app_handle.clone(),
     ));
-    let core = Arc::new(CoreRuntime {
-        tokens: Mutex::new(token_table),
+    let core = Arc::new(CoreRuntime::new(CoreRuntimeConfig {
+        tokens: token_table,
         connections: Default::default(),
         state_sync_interval_ms: config.state_sync_interval_ms,
-        fault_sender: Mutex::new(Some(fault_sender)),
+        fault_sender: Some(fault_sender),
         workspace: WorkspaceService::new(registry),
         plugin_resources: Default::default(),
-        window_requests: Mutex::new(config.window_requests),
+        window_requests: config.window_requests,
         ready_timeout_secs: config.ready_timeout_secs,
         built_in_root: config.built_in_root.clone(),
         logger: JsonlLogger::new(config.log_root.clone()),
         timers: Some(Arc::new(timer_service)),
         settings,
-        ui_labels: Mutex::new(cogx_core::contract::UiLabels::default()),
-        startup_show_control: AtomicBool::new(true),
+        ui_labels: cogx_core::contract::UiLabels::default(),
+        startup_show_control: true,
         limits: Default::default(),
         dialogs: Default::default(),
         mount_sources,
-        pending_settings_open: Mutex::new(None),
+        pending_settings_open: None,
         window_port,
-    });
+        metrics_port: Arc::new(crate::platform::metrics::PlatformMetricsPort),
+        event_sink: Arc::new(crate::server::events::WebEventSink),
+    }));
     let state = Arc::new(ServerState {
         core: Arc::clone(&core),
         port,
@@ -182,7 +186,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     // 启动扫描只标记被退出打断的上传会话并记日志，不删除任何缓存文件。
     upload::log_stale_sessions(&state);
     if let Some(warning) = registry_warning {
-        state.logger.log_system(
+        state.logger().log_system(
             "warn",
             None,
             None,
@@ -192,7 +196,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         );
     }
     if let Some(warning) = settings_warning {
-        state.logger.log_system(
+        state.logger().log_system(
             "warn",
             None,
             None,
@@ -202,7 +206,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         );
     }
     if let Some(warning) = mount_warning {
-        state.logger.log_system(
+        state.logger().log_system(
             "warn",
             None,
             None,
@@ -219,7 +223,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         match state.core.open_workspace(&workspace_id) {
             Ok(_) => opened_any = true,
             Err(error) => {
-                state.logger.log_system(
+                state.logger().log_system(
                     "error",
                     Some(&workspace_id),
                     None,
@@ -256,7 +260,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let accept_task = tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app).await {
             let message = error.to_string();
-            fatal_state.logger.log_system(
+            fatal_state.logger().log_system(
                 "error",
                 None,
                 None,

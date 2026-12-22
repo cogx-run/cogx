@@ -1,4 +1,4 @@
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
@@ -202,7 +202,7 @@ mod tests {
     use super::ScannedPlugin;
     use super::scan_plugins;
     use crate::test_support::create_temp_root;
-    use std::fs;
+    use cogx_fs as fs;
     use std::path::PathBuf;
 
     // 在临时目录写入最小 index.html，构造一个合法插件目录。

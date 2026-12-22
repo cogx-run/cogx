@@ -40,7 +40,7 @@ pub(super) fn handle_weblet_local_fetch(
         )
     })?;
     let directory = {
-        let assets = state.plugin_resources.assets();
+        let assets = state.plugin_resources().assets();
         assets.get(domain).map(|asset| asset.directory.clone())
     };
     let Some(directory) = directory else {

@@ -14,7 +14,7 @@ use crate::import::ImportedPluginRecord;
 use crate::import::create_session;
 use crate::import::save_session_meta;
 use crate::test_support::create_temp_root;
-use std::fs;
+use cogx_fs as fs;
 
 // 覆盖：列出会话（含导入历史）、损坏会话单独标记，按会话清理与清空缓存生效。
 #[test]

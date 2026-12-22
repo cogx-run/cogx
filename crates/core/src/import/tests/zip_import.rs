@@ -10,8 +10,8 @@ use crate::contract::ErrorCode;
 use crate::contract::WorkspaceId;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 
 // 覆盖：zip 解压准备后可导入多个插件，文件完整落盘并追加导入历史与进度。
 #[test]

@@ -1,7 +1,7 @@
 //! 插件管理操作：克隆、默认形态、配置读写与私有插件删除。
 
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 use std::sync::Arc;
 
 use crate::CogxError;
@@ -76,9 +76,9 @@ impl CoreRuntime {
             store.add_favorite(new_source, cloned.plugin_name.clone())
         };
         if let Err(error) = record_result {
-            let _ = std::fs::remove_dir_all(&cloned.directory);
+            let _ = cogx_fs::remove_dir_all(&cloned.directory);
             if let Some(directory) = &cloned.storage_directory {
-                let _ = std::fs::remove_dir_all(directory);
+                let _ = cogx_fs::remove_dir_all(directory);
             }
             return Err(error);
         }

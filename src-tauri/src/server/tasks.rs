@@ -60,12 +60,12 @@ pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64)
             ticker.tick().await;
             let now = now_unix_ms();
             let faults = state
-                .connections
+                .connections()
                 .poll_page_state_timeouts(now, timeout_ms as i64);
             for connection in faults {
                 let target = {
                     let tokens = state
-                        .tokens
+                        .tokens()
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
                     tokens.lookup_by_connection(connection).and_then(|entry| {

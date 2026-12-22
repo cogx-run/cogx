@@ -13,7 +13,7 @@ use crate::contract::MainWindowState;
 use crate::contract::WorkspaceMeta;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

@@ -25,7 +25,7 @@ struct SettingsSetParams {
 
 /// 读取当前全局设置。
 pub(super) fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let settings = state.settings.get();
+    let settings = state.settings().get();
     Ok(json!({ "settings": settings }))
 }
 
@@ -56,9 +56,9 @@ pub(super) fn handle_settings_set(
         None => None,
     };
     let updated = state
-        .settings
+        .settings()
         .update(startup_mode, parsed.batch_startup_enabled, exit_mode)?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         None,
         None,

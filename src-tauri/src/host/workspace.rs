@@ -190,7 +190,7 @@ pub(super) fn handle_workspace_open_editor(
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.open_editor")?;
     let record = {
-        let registry = state.workspace.registry();
+        let registry = state.workspace().registry();
         match registry.record(&workspace_id) {
             Some(value) => value,
             None => {
@@ -285,7 +285,7 @@ pub(super) fn handle_workspace_open_dir(
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.open_dir")?;
     let path = {
-        let registry = state.workspace.registry();
+        let registry = state.workspace().registry();
         match registry.record(&workspace_id) {
             Some(record) => record.path,
             None => {

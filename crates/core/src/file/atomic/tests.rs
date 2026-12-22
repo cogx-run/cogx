@@ -3,7 +3,7 @@
 use super::AtomicFileWriter;
 use super::write_atomic;
 use crate::test_support::create_temp_root;
-use std::fs;
+use cogx_fs as fs;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;

@@ -3,7 +3,7 @@
 //! 深度固定为根目录与一级子目录（0–1）：根含 `index.html` 时根目录算一个插件，
 //! 否则扫描一级子目录中含 `index.html` 的目录；含保留项 `__cogxapi` 的目录整目录拒绝。
 
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

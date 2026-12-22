@@ -1,6 +1,7 @@
 pub mod host;
 pub mod ipc;
 pub mod native_prompt;
+pub mod platform;
 pub mod reload;
 pub mod server;
 pub mod state;

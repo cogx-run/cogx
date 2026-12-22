@@ -59,7 +59,7 @@ mod tests {
     use super::scan_plugin_disk_stats;
     use crate::contract::PluginId;
     use crate::test_support::create_temp_root;
-    use std::fs;
+    use cogx_fs as fs;
 
     // 覆盖：按插件标识统计源码与存储目录，缺失时返回零。
     #[test]

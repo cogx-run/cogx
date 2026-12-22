@@ -4,7 +4,7 @@ use super::create_state;
 use crate::contract::PageConnectionId;
 use crate::contract::WorkspaceId;
 use crate::identity::WindowKind;
-use std::fs;
+use cogx_fs as fs;
 
 // 覆盖：页面连接编号从 1 开始单调递增。
 #[test]

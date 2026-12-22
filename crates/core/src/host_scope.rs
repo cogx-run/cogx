@@ -9,6 +9,8 @@ use crate::contract::host_api::HostScopeKind;
 use crate::contract::host_api::SubjectRule;
 use crate::contract::host_api::WorkspaceRule;
 use crate::contract::host_api::host_method_spec;
+use crate::contract::host_event::HostEventAudience;
+use crate::contract::host_event::host_event_spec;
 use crate::error::CogxError;
 use crate::identity::TokenIdentity;
 use crate::identity::WindowKind;
@@ -117,32 +119,27 @@ impl HostScope {
 
     /// 判断一条宿主广播是否应投递给本作用域的连接。
     pub fn allows_event(&self, event: &str, data: &Value) -> bool {
-        if event == "language-changed" {
+        if matches!(self, HostScope::Control) {
             return true;
         }
+        let Some(spec) = host_event_spec(event) else {
+            return false;
+        };
         match self {
             HostScope::Control => true,
             HostScope::Workspace(workspace_id) => {
-                if event == "import-progress" {
-                    return true;
-                }
-                if !matches!(
-                    event,
-                    "plugins-changed"
-                        | "workspaces-changed"
-                        | "permissions-changed"
-                        | "presets-changed"
-                        | "dock-changed"
-                        | "preset-focus"
-                ) {
+                if spec.audience == HostEventAudience::ControlOnly {
                     return false;
+                }
+                if spec.audience == HostEventAudience::Global || !spec.workspace_scoped {
+                    return true;
                 }
                 data.get("workspace_id").and_then(Value::as_str) == Some(workspace_id.as_str())
             }
             HostScope::DialogNotify(_)
             | HostScope::DialogConfirm(_)
             | HostScope::DialogFault(_)
-            | HostScope::DialogAuth { .. } => false,
+            | HostScope::DialogAuth { .. } => spec.audience == HostEventAudience::Global,
         }
     }
 }

@@ -7,7 +7,7 @@ use super::create_session;
 use super::raw_file_path;
 use super::save_session_meta;
 use crate::test_support::write_zip;
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

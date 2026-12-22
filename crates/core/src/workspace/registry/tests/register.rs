@@ -11,7 +11,7 @@ use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use crate::workspace::layout::RECOMMENDED_GITIGNORE;
 use crate::workspace::layout::WORKSPACE_SUBDIRS;
-use std::fs;
+use cogx_fs as fs;
 
 // 覆盖：登记时重建 .cogx 布局、顺序分配短 ID、写盘并可重新加载。
 #[test]

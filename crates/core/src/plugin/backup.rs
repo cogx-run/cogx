@@ -3,8 +3,8 @@
 //! 目录结构为 `backups/<插件标识>/<时间戳>_<版本>/`，同级 `index.json` 记录每条快照的
 //! 时间、版本与体积；索引缺失或损坏时按目录名兜底扫描，保证旧快照仍可列出与清理。
 
+use cogx_fs as fs;
 use std::collections::HashSet;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

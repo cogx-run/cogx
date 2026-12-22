@@ -2,8 +2,8 @@
 //!
 //! 新插件标识固定为 `local.<追号名>`；授权、配置与窗口状态不在此处理，始终从零开始。
 
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

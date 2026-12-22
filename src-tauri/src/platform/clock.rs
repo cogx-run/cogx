@@ -127,3 +127,13 @@ mod tests {
         assert!(second >= first);
     }
 }
+
+/// 桌面端连续时钟端口：使用平台连续时钟，非支持平台自动回退到零 FFI 方案。
+#[derive(Debug, Default, Clone, Copy)]
+pub struct PlatformClockPort;
+
+impl cogx_core::runtime::ports::ClockPort for PlatformClockPort {
+    fn continuous_now_ms(&self) -> u64 {
+        continuous_now_ms()
+    }
+}

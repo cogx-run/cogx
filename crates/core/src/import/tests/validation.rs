@@ -11,8 +11,8 @@ use crate::contract::ErrorCode;
 use crate::contract::WorkspaceId;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 
 // 覆盖：没有 index.html 与含保留项 __cogxapi 给出不同的失败原因并标记导入失败。
 #[test]

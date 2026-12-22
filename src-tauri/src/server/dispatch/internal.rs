@@ -37,7 +37,7 @@ struct PageStateParams {
 pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
     let instance = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(domain)
@@ -60,7 +60,7 @@ pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow
 pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
     let instance = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(domain)
@@ -94,14 +94,14 @@ pub(super) fn handle_ready(
     }
     let outcome = {
         let mut tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.mark_ready(domain)?
     };
     if outcome.transitioned {
         let elapsed = elapsed_ms_since(outcome.started_at);
-        state.logger.log_startup(
+        state.logger().log_startup(
             "info",
             workspace_id,
             plugin_id,
@@ -115,12 +115,12 @@ pub(super) fn handle_ready(
             .notify_plugin_ready_for_batch(workspace_id, plugin_id);
         state.core.spawn_memory_estimate(domain);
     }
-    state.connections.register_page_state(
+    state.connections().register_page_state(
         connection_id,
         parsed.visible.unwrap_or(true),
         now_unix_ms(),
     );
-    cogx_core::runtime::injection::push_injections_for_ready(
+    crate::server::injection::push_injections_for_ready(
         state.as_ref(),
         connection_id,
         workspace_id,
@@ -129,7 +129,7 @@ pub(super) fn handle_ready(
     );
     Ok(json!({
         "ok": true,
-        "state_sync_interval_ms": state.state_sync_interval_ms,
+        "state_sync_interval_ms": state.state_sync_interval_ms(),
     }))
 }
 
@@ -144,7 +144,7 @@ pub(super) fn handle_page_state(
     })?;
     let now = now_unix_ms();
     let changed = state
-        .connections
+        .connections()
         .record_page_state(connection_id, parsed.visible, now);
     if let Some(visible) = changed {
         let frame = PushFrame {
@@ -173,7 +173,7 @@ pub(super) fn handle_page_ready(
     }
     let (started_at, first_record) = {
         let mut tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let started_at = match tokens.lookup_by_domain(domain) {
@@ -190,7 +190,7 @@ pub(super) fn handle_page_ready(
     }
     let elapsed = elapsed_ms_since(started_at);
     if elapsed > 10_000 {
-        state.logger.log_startup(
+        state.logger().log_startup(
             "warn",
             workspace_id,
             plugin_id,
@@ -200,7 +200,7 @@ pub(super) fn handle_page_ready(
             started_at,
         );
     } else {
-        state.logger.log_startup(
+        state.logger().log_startup(
             "info",
             workspace_id,
             plugin_id,

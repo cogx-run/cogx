@@ -44,7 +44,7 @@ pub(crate) async fn process_binary_request(
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
-            state.logger.log_system(
+            state.logger().log_system(
                 "warn",
                 None,
                 None,
@@ -56,7 +56,7 @@ pub(crate) async fn process_binary_request(
         }
     };
     if layout.kind != FrameKind::Request {
-        state.logger.log_system(
+        state.logger().log_system(
             "warn",
             None,
             None,
@@ -72,7 +72,7 @@ pub(crate) async fn process_binary_request(
         Err(error) => {
             let message = error.to_string();
             let request_event = format!("{transport}.request");
-            state.logger.log_system(
+            state.logger().log_system(
                 log_level_for_error(ErrorCode::InvalidArgument),
                 None,
                 None,

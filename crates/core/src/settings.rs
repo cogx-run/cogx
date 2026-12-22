@@ -2,7 +2,7 @@
 //!
 //! 缺失或损坏统一按默认设置处理并记录警告；写入先落盘成功再替换内存。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -186,7 +186,7 @@ mod tests {
     use crate::contract::StartupMode;
     use crate::contract::UiLanguage;
     use crate::test_support::create_temp_root;
-    use std::fs;
+    use cogx_fs as fs;
 
     // 覆盖：缺失文件落默认设置且无警告，更新后落盘可被新实例读回。
     #[test]

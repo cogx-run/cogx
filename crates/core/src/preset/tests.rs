@@ -1,6 +1,6 @@
 // 分屏预设存储与校验单元测试：覆盖短 ID 分配回收、校验、持久化与损坏容错。
 
-use std::fs;
+use cogx_fs as fs;
 
 use super::PresetStore;
 use crate::contract::ErrorCode;

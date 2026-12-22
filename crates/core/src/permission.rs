@@ -4,7 +4,7 @@
 //! 运行中的插件由令牌表条目保存内存快照，未运行的插件不读、不驻留；
 //! `workspace` 授权按目录集合生效，越界判定基于已解析真实路径。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;

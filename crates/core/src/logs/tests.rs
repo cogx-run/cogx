@@ -10,7 +10,7 @@ use super::read_entries;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::test_support::create_temp_root;
-use std::fs;
+use cogx_fs as fs;
 use std::time::SystemTime;
 
 // 写入一条指定目录与日期文件的 JSONL 记录。

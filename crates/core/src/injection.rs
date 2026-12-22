@@ -4,9 +4,9 @@
 //! 静态资源改成 `cogx-asset://<path>` 占位，页面侧再替换成 Blob URL。
 //! 解析结果由宿主沿双向通信线路的页面连接推送，插件不能发送也不能订阅注入事件。
 
+use cogx_fs as fs;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 

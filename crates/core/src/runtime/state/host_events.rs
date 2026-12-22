@@ -1,10 +1,9 @@
-//! 宿主页面连接与广播：登记连接作用域、按规则过滤推送，以及窗口操作请求出口。
+//! 宿主页面连接与事件决定：登记连接作用域、决定事件何时触发，以及窗口操作请求出口。
+//!
+//! 帧编码、作用域过滤与连接发送由 Web 服务层通过 `EventSink` 完成。
 
 use crate::HostScope;
-use crate::contract::EventName;
-use crate::contract::HOST_SENDER;
 use crate::contract::PageConnectionId;
-use crate::contract::PushFrame;
 use crate::identity::TokenIdentity;
 use serde_json::Value;
 use serde_json::json;
@@ -55,34 +54,12 @@ impl CoreRuntime {
         self.connections.remove_host(connection_id);
     }
 
-    /// 按作用域向宿主页面连接广播一条推送帧；无匹配连接时静默跳过。
-    ///
-    /// 控制中心接收全部事件，工作区窗口只接收本工作区相关事件与导入进度，dialog 浮窗不接收广播。
+    /// 按作用域向宿主页面连接广播一条事件；投递细节由 Web 服务层的 `EventSink` 负责。
     pub fn broadcast_host_event(&self, event: &str, data: Value) {
-        let event_name = match EventName::parse(event) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let frame = PushFrame {
-            event: event_name,
-            sender: HOST_SENDER.to_string(),
-            data: data.clone(),
-            binary: false,
-        };
-        let bytes = match frame.encode_frame(&[]) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let connections: Vec<HostConnection> = self.connections.host_connections_snapshot();
-        for connection in connections {
-            if !connection.scope.allows_event(event, &data) {
-                continue;
-            }
-            self.send_frame(connection.connection_id, bytes.clone());
-        }
+        self.event_sink.broadcast_host_event(self, event, data);
     }
 
-    /// 向指定运行中插件的全部页面连接推送一条事件。
+    /// 向指定运行中插件的全部页面连接推送一条事件；接收者判定由 Core 给出。
     pub fn push_plugin_event_to_instance(
         &self,
         workspace_id: &crate::contract::WorkspaceId,
@@ -90,67 +67,13 @@ impl CoreRuntime {
         event: &str,
         data: Value,
     ) {
-        let event_name = match EventName::parse(event) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let frame = PushFrame {
-            event: event_name,
-            sender: HOST_SENDER.to_string(),
-            data,
-            binary: false,
-        };
-        let bytes = match frame.encode_frame(&[]) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let connections: Vec<PageConnectionId> = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            match tokens.find_plugin(workspace_id, plugin_id) {
-                Some((_, identity)) => identity.page_connections,
-                None => return,
-            }
-        };
-        for connection in connections {
-            self.send_frame(connection, bytes.clone());
-        }
+        self.event_sink
+            .push_plugin_event_to_instance(self, workspace_id, plugin_id, event, data);
     }
 
-    /// 向全部运行中的插件页面连接广播一条宿主保留事件。
+    /// 向全部运行中的插件页面连接广播一条宿主保留事件；投递由 Web 服务层完成。
     pub fn broadcast_plugin_event(&self, event: &str, data: Value) {
-        let event_name = match EventName::parse(event) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let frame = PushFrame {
-            event: event_name,
-            sender: HOST_SENDER.to_string(),
-            data,
-            binary: false,
-        };
-        let bytes = match frame.encode_frame(&[]) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let connections: Vec<PageConnectionId> = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let mut list: Vec<PageConnectionId> = Vec::new();
-            for entry in tokens.plugin_instances() {
-                for connection in entry.page_connections {
-                    list.push(connection);
-                }
-            }
-            list
-        };
-        for connection in connections {
-            self.send_frame(connection, bytes.clone());
-        }
+        self.event_sink.broadcast_plugin_event(self, event, data);
     }
 
     /// 通知宿主前端当前工作区的插件状态有变化。

@@ -2,8 +2,8 @@
 //!
 //! 路径规则复用文件底座；usage 在内存中增量维护，启动时扫描一次，写盘成功才更新。
 
+use cogx_fs as fs;
 use std::collections::HashMap;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;

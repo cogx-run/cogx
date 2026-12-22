@@ -212,7 +212,7 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str) {
             .server
             .terminate_instance_if_in_window(domain, &entry.label);
         context.server.notify_plugins_changed(&entry.workspace_id);
-        context.server.logger.log_system(
+        context.server.logger().log_system(
             "info",
             Some(&entry.workspace_id),
             Some(&entry.plugin_id),

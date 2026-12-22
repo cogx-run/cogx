@@ -2,7 +2,7 @@
 //!
 //! 与插件存储的差异：根目录是工作区根、操作前按授权表判定、没有配额、删除走回收站软删。
 
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

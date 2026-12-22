@@ -23,7 +23,7 @@ pub(super) fn log_api_audit(
     if let Some((_, text)) = error {
         message.push_str(&format!(" error={text}"));
     }
-    state.logger.log_system(
+    state.logger().log_system(
         level,
         identity.workspace_id.as_ref(),
         plugin_id.as_ref(),

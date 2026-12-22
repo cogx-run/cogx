@@ -49,7 +49,7 @@ pub(super) fn handle_plugin_run(
     match decision {
         RateDecision::RateLimited { first_in_window } => {
             if first_in_window {
-                state.logger.log_system(
+                state.logger().log_system(
                     "warn",
                     Some(workspace_id),
                     Some(sender_plugin_id),
@@ -98,7 +98,7 @@ pub(super) fn handle_plugin_run(
     }
     let already_running = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.find_plugin(workspace_id, &target_id).is_some()
@@ -117,7 +117,7 @@ pub(super) fn handle_plugin_run(
             let label = cogx_core::address::workspace_label(workspace_id);
             let main_open = {
                 let tokens = state
-                    .tokens
+                    .tokens()
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.lookup_by_label(&label).is_some()
@@ -161,7 +161,7 @@ pub(super) fn handle_plugin_exit(
 ) -> anyhow::Result<Value> {
     let token_text = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens
@@ -175,7 +175,7 @@ pub(super) fn handle_plugin_exit(
     if let Some(token) = token_text {
         state.mark_token_ended(&token);
     }
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(workspace_id),
         Some(plugin_id),

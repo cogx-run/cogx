@@ -1,6 +1,6 @@
 // 工作区文件服务单元测试：覆盖授权判定、目录过滤、软删恢复、路径安全与大小上限。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -3,7 +3,7 @@
 //! 目录结构：`<import_root>/<staging_id>/` 下放 `meta.json`、原始 zip/html 文件与 `content/` 展开目录。
 //! 缓存目录不主动清除；启动扫描只把中断的会话状态标记为 `interrupted` 并交给上层记日志。
 
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

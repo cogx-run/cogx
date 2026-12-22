@@ -85,7 +85,7 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
                     }
                     Some(Ok(Message::Text(_))) => {
                         // 统一走二进制帧；文本帧直接忽略并记警告，不关闭连接。
-                        state.logger.log_system(
+                        state.logger().log_system(
                             "warn",
                             None,
                             None,

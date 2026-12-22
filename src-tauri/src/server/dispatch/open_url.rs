@@ -37,7 +37,7 @@ pub(super) fn handle_open_url(
     match decision {
         RateDecision::RateLimited { first_in_window } => {
             if first_in_window {
-                state.logger.log_system(
+                state.logger().log_system(
                     "warn",
                     Some(workspace_id),
                     Some(plugin_id),

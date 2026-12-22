@@ -123,7 +123,7 @@ pub(super) fn handle_timer_clear(
 fn require_timers(
     state: &ServerState,
 ) -> anyhow::Result<std::sync::Arc<cogx_core::runtime::timer::TimerService>> {
-    match &state.timers {
+    match &state.timers() {
         Some(value) => Ok(std::sync::Arc::clone(value)),
         None => Err(CogxError::internal("timer service is not available").into()),
     }

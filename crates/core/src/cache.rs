@@ -2,7 +2,7 @@
 //!
 //! 缓存目录不主动清除，所有删除都由控制中心手动触发；删除不影响已导入的工作区插件。
 
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 

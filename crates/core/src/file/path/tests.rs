@@ -12,7 +12,7 @@ use super::validate_relative_path;
 use crate::contract::ErrorCode;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

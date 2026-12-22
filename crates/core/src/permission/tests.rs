@@ -1,6 +1,6 @@
 // 权限单元测试：覆盖按需读取容错、授予/撤回落盘、目录范围判定与配额。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

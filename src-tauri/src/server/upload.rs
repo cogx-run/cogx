@@ -411,7 +411,7 @@ pub(crate) fn log_stale_sessions(state: &ServerState) {
                         source_name,
                         size_bytes,
                     } => {
-                        state.logger.log_system(
+                        state.logger().log_system(
                             "warn",
                             None,
                             None,
@@ -430,7 +430,7 @@ pub(crate) fn log_stale_sessions(state: &ServerState) {
                         );
                     }
                     StaleSessionOutcome::Corrupted { staging_id } => {
-                        state.logger.log_system(
+                        state.logger().log_system(
                             "warn",
                             None,
                             None,
@@ -443,7 +443,7 @@ pub(crate) fn log_stale_sessions(state: &ServerState) {
             }
         }
         Err(error) => {
-            state.logger.log_system(
+            state.logger().log_system(
                 "warn",
                 None,
                 None,

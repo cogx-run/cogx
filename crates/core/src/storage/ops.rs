@@ -1,4 +1,4 @@
-use std::fs;
+use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::time::UNIX_EPOCH;
 

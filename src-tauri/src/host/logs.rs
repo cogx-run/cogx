@@ -115,12 +115,11 @@ pub(super) async fn handle_log_query(
     let offset = parsed.offset.unwrap_or(0);
     let limit = parsed.limit.unwrap_or(200).min(1000);
     let task_state = Arc::clone(state);
-    let result =
-        tokio::task::spawn_blocking(move || task_state.logger.read_entries(&filter, offset, limit))
-            .await
-            .map_err(|error| {
-                cogx_core::CogxError::internal(format!("log query task failed: {error}"))
-            })??;
+    let result = tokio::task::spawn_blocking(move || {
+        task_state.logger().read_entries(&filter, offset, limit)
+    })
+    .await
+    .map_err(|error| cogx_core::CogxError::internal(format!("log query task failed: {error}")))??;
     Ok(serde_json::to_value(&result)?)
 }
 
@@ -138,13 +137,15 @@ pub(super) async fn handle_log_export(
     )?;
     let task_state = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
-        task_state.logger.export_entries(&filter, SystemTime::now())
+        task_state
+            .logger()
+            .export_entries(&filter, SystemTime::now())
     })
     .await
     .map_err(|error| {
         cogx_core::CogxError::internal(format!("log export task failed: {error}"))
     })??;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         None,
         None,
@@ -174,12 +175,12 @@ pub(super) async fn handle_log_cleanup(
         to_date: normalize_filter_text(parsed.to_date.as_deref()),
     };
     let task_state = Arc::clone(state);
-    let result = tokio::task::spawn_blocking(move || task_state.logger.cleanup_logs(&filter))
+    let result = tokio::task::spawn_blocking(move || task_state.logger().cleanup_logs(&filter))
         .await
         .map_err(|error| {
             cogx_core::CogxError::internal(format!("log cleanup task failed: {error}"))
         })??;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         None,
         None,

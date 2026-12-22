@@ -6,7 +6,7 @@ use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
 use crate::identity::TokenIdentity;
-use std::fs;
+use cogx_fs as fs;
 
 // 覆盖：设置界面语言落盘，宿主窗口收到 language-changed，插件页面收到 instance-change。
 #[test]

@@ -1,6 +1,6 @@
 // 存储服务单元测试：覆盖读写、列表、配额、取消/软链边界与并发写入。
 
-use std::fs;
+use cogx_fs as fs;
 
 use super::MAX_STORAGE_FILE_BYTES;
 use super::StorageService;

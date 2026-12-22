@@ -1,6 +1,6 @@
 // 程序坞配置存储单元测试：覆盖默认值、排序项过滤去重与持久化。
 
-use std::fs;
+use cogx_fs as fs;
 
 use super::DockStore;
 use crate::contract::DockConfig;

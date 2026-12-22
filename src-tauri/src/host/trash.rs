@@ -53,7 +53,7 @@ pub(super) fn handle_trash_soft_delete(
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let entry = runtime.trash.soft_delete(&parsed.path, now_unix_ms())?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&workspace_id),
         None,
@@ -78,7 +78,7 @@ pub(super) fn handle_trash_restore(
     let (workspace_id, trash_name) = parse_entry_target(params, "trash.restore")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let entry = runtime.trash.restore(&trash_name)?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&workspace_id),
         None,
@@ -100,7 +100,7 @@ pub(super) fn handle_trash_purge(state: &Arc<ServerState>, params: Value) -> any
     let (workspace_id, trash_name) = parse_entry_target(params, "trash.purge")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let removed = runtime.trash.purge(&trash_name)?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&workspace_id),
         None,
@@ -116,7 +116,7 @@ pub(super) fn handle_trash_empty(state: &Arc<ServerState>, params: Value) -> any
     let workspace_id = parse_workspace_id(params, "trash.empty")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let removed = runtime.trash.empty()?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&workspace_id),
         None,

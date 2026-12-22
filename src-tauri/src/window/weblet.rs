@@ -30,7 +30,7 @@ pub(super) fn build_weblet_window(
     let found = {
         let tokens = context
             .server
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.find_by_domain(&request.domain)
@@ -39,7 +39,7 @@ pub(super) fn build_weblet_window(
         return Err(anyhow::anyhow!("weblet instance token missing"));
     };
     let asset = {
-        let assets = context.server.plugin_resources.assets();
+        let assets = context.server.plugin_resources().assets();
         assets.get(&request.domain).cloned()
     };
     let Some(asset) = asset else {

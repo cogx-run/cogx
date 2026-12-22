@@ -308,7 +308,7 @@ fn save_workspace_window_state(
         .server
         .save_workspace_main_window_state(workspace_id, state)
     {
-        context.server.logger.log_system(
+        context.server.logger().log_system(
             "warn",
             Some(workspace_id),
             None,
@@ -333,7 +333,8 @@ fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId
     }
     crate::tray::refresh_menu(app);
     // 退出偏好为“关掉最后一个窗口后彻底退出”时，最后一个窗口销毁后直接退出应用。
-    if context.server.settings.get().exit_mode == cogx_core::contract::ExitMode::QuitOnLastWindow {
+    if context.server.settings().get().exit_mode == cogx_core::contract::ExitMode::QuitOnLastWindow
+    {
         let has_other_window = app
             .webview_windows()
             .keys()

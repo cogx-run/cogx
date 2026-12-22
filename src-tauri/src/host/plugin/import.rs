@@ -83,7 +83,7 @@ pub(crate) async fn handle_plugin_prepare_staging(
     match prepared {
         Ok(value) => {
             if before.kind == ImportKind::Zip {
-                state.logger.log_system(
+                state.logger().log_system(
                     "info",
                     None,
                     None,
@@ -94,7 +94,7 @@ pub(crate) async fn handle_plugin_prepare_staging(
             } else if before.kind == ImportKind::Directory
                 && before.status == ImportSessionStatus::Uploading
             {
-                state.logger.log_system(
+                state.logger().log_system(
                     "info",
                     None,
                     None,
@@ -128,7 +128,7 @@ pub(crate) async fn handle_plugin_prepare_staging(
             } else {
                 "import.upload"
             };
-            state.logger.log_system(
+            state.logger().log_system(
                 "error",
                 None,
                 None,
@@ -190,7 +190,7 @@ pub(crate) async fn handle_plugin_import_clipboard(
         let now = now_unix_ms();
         let (staging_id, meta) =
             create_clipboard_session(&state_clone.import_root, name.as_deref(), &html, now)?;
-        state_clone.logger.log_system(
+        state_clone.logger().log_system(
             "info",
             None,
             None,
@@ -332,7 +332,7 @@ fn import_one_staging(
                     plugin_name: plugin.plugin_name.clone(),
                 });
             }
-            state.logger.log_system(
+            state.logger().log_system(
                 "info",
                 Some(workspace_id),
                 None,
@@ -359,7 +359,7 @@ fn import_one_staging(
         }
         Err(error) => {
             let host_error = host_error_from(error);
-            state.logger.log_system(
+            state.logger().log_system(
                 "error",
                 Some(workspace_id),
                 None,
@@ -395,7 +395,7 @@ fn failed_outcome_without_meta(
     error: anyhow::Error,
 ) -> ImportOutcomeView {
     let host_error = host_error_from(error);
-    state.logger.log_system(
+    state.logger().log_system(
         "error",
         Some(workspace_id),
         None,
@@ -443,7 +443,7 @@ fn register_favorites(
         }
     }
     if let Some(message) = failure {
-        state.logger.log_system(
+        state.logger().log_system(
             "error",
             Some(workspace_id),
             None,
@@ -461,7 +461,7 @@ fn finish_workspace_import(
     workspace_id: &WorkspaceId,
 ) {
     if let Err(error) = runtime.rescan() {
-        state.logger.log_system(
+        state.logger().log_system(
             "warn",
             Some(workspace_id),
             None,

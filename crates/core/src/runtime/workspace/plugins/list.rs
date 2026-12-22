@@ -152,7 +152,8 @@ impl CoreRuntime {
         }
         let view = self.plugin_view(workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
-        crate::runtime::injection::push_navbar_change(self, workspace_id, plugin_id, navbar);
+        self.event_sink
+            .push_injection_change(self, workspace_id, plugin_id, navbar);
         self.logger.log_system(
             "info",
             Some(workspace_id),

@@ -1,6 +1,6 @@
 //! 插件图标读取：把插件目录内的相对图标文件转成 data URL，供控制中心卡片展示。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 
 use base64::Engine;
@@ -66,7 +66,7 @@ fn media_type_for_path(path: &str) -> Option<&'static str> {
 mod tests {
     use super::read_icon_data_url;
     use crate::test_support::create_temp_root;
-    use std::fs;
+    use cogx_fs as fs;
 
     // 覆盖：目录内合法图标转成 data URL；越界、缺失与不支持扩展名返回 None。
     #[test]

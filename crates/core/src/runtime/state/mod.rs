@@ -29,6 +29,7 @@ pub use limits::LimitService;
 pub use plugin_resources::PluginResourceService;
 pub use workspace_service::WorkspaceService;
 
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -50,6 +51,8 @@ use tokio::sync::mpsc::UnboundedSender;
 pub use tokens::RegisteredInstance;
 
 use crate::logs::JsonlLogger;
+use crate::runtime::ports::EventSink;
+use crate::runtime::ports::MetricsPort;
 use crate::runtime::ports::WindowPort;
 use crate::runtime::window_request::WindowRequest;
 
@@ -66,52 +69,168 @@ pub struct PluginAsset {
     pub meta: PluginMeta,
 }
 
-/// Core 运行时：领域状态、规则与平台无关的编排都在这里。
-///
-/// 字段对 Web 服务层可见，是为了让适配层通过 `Deref` 读取状态；
-/// 新代码应优先调用 `CoreRuntime` 的方法，不要直接改内部容器。
-pub struct CoreRuntime {
-    /// 内存令牌表：以令牌为键统一管理宿主窗口与插件实例的身份、生命周期与授权快照。
-    pub tokens: Mutex<TokenTable>,
-    /// 页面连接服务：连接句柄、宿主连接作用域、事件订阅总线与页面可见性状态。
+/// Core 运行时构造配置：由 Web 服务层或测试装配。
+pub struct CoreRuntimeConfig {
+    /// 内存令牌表。
+    pub tokens: TokenTable,
+    /// 页面连接服务。
     pub connections: ConnectionService,
-    /// 下发给插件页面的状态同步间隔（毫秒）；为 0 表示不要求周期同步。
+    /// 插件页面状态同步间隔（毫秒）。
     pub state_sync_interval_ms: u64,
-    /// 故障事件出口；窗口层监听后弹窗让用户选择关闭/重启。
-    pub fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
-    /// 工作区状态服务：登记表、已打开运行时、统计缓存与批量启动队列。
+    /// 故障事件出口。
+    pub fault_sender: Option<UnboundedSender<PluginFault>>,
+    /// 工作区状态服务。
     pub workspace: WorkspaceService,
-    /// 插件运行资源服务：静态资源映射与内存统计。
+    /// 插件运行资源服务。
     pub plugin_resources: PluginResourceService,
-    /// 窗口操作请求出口；测试或无窗口环境下为空。
-    pub window_requests: Mutex<Option<UnboundedSender<WindowRequest>>>,
-    /// 新实例 ready 握手超时秒数；为 0 时不看护。
+    /// 窗口操作请求出口。
+    pub window_requests: Option<UnboundedSender<WindowRequest>>,
+    /// 新实例 ready 握手超时秒数。
     pub ready_timeout_secs: u64,
-    /// 随客户端打包的只读内置插件源码根目录。
+    /// 内置插件源码根目录。
     pub built_in_root: PathBuf,
     /// JSONL 日志写入器。
     pub logger: JsonlLogger,
-    /// 宿主唯一计时服务；单元测试直接构造状态时可为空。
+    /// 宿主计时服务。
     pub timers: Option<Arc<crate::runtime::timer::TimerService>>,
-    /// 全局设置存储（`settings.json`）。
+    /// 全局设置存储。
     pub settings: GlobalSettingsStore,
-    /// 前端下发的原生界面文案：托盘菜单与 Rust 创建的窗口标题。
-    pub ui_labels: Mutex<UiLabels>,
-    /// 启动流程计算出的“是否打开控制中心”标记，供窗口层初始化使用。
-    pub startup_show_control: AtomicBool,
-    /// 限流状态集合：API 窗口计数、通知超限提示去重/暂存与出网并发闸门。
+    /// 前端下发的原生界面文案。
+    pub ui_labels: UiLabels,
+    /// 启动时是否打开控制中心。
+    pub startup_show_control: bool,
+    /// 限流状态集合。
     pub limits: LimitService,
-    /// 宿主弹窗状态：通知点击记录、挂起确认、挂起故障与弹窗编号。
+    /// 宿主弹窗状态。
     pub dialogs: DialogService,
     /// 全局挂载源登记表。
     pub mount_sources: Arc<MountSourceRegistry>,
-    /// 控制中心尚未连接时暂存的一次插件面板定位请求。
-    pub pending_settings_open: Mutex<Option<serde_json::Value>>,
-    /// 窗口与平台副作用端口；由 Web 服务层/平台适配层注入。
+    /// 控制中心尚未连接时暂存的插件面板定位请求。
+    pub pending_settings_open: Option<serde_json::Value>,
+    /// 窗口与平台副作用端口。
     pub window_port: Arc<dyn WindowPort>,
+    /// 平台指标端口。
+    pub metrics_port: Arc<dyn MetricsPort>,
+    /// 事件与注入投递端口。
+    pub event_sink: Arc<dyn EventSink>,
+}
+
+/// Core 运行时：领域状态、规则与平台无关的编排都在这里。
+///
+/// 字段只在 Core 内部可见；Web 服务层通过访问器读取状态，
+/// 不直接操作内部容器，避免跨层改状态。
+pub struct CoreRuntime {
+    pub(crate) tokens: Mutex<TokenTable>,
+    pub(crate) connections: ConnectionService,
+    pub(crate) state_sync_interval_ms: u64,
+    pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
+    pub(crate) workspace: WorkspaceService,
+    pub(crate) plugin_resources: PluginResourceService,
+    pub(crate) window_requests: Mutex<Option<UnboundedSender<WindowRequest>>>,
+    pub(crate) ready_timeout_secs: u64,
+    pub(crate) built_in_root: PathBuf,
+    pub(crate) logger: JsonlLogger,
+    pub(crate) timers: Option<Arc<crate::runtime::timer::TimerService>>,
+    pub(crate) settings: GlobalSettingsStore,
+    pub(crate) ui_labels: Mutex<UiLabels>,
+    pub(crate) startup_show_control: AtomicBool,
+    pub(crate) limits: LimitService,
+    pub(crate) dialogs: DialogService,
+    pub(crate) mount_sources: Arc<MountSourceRegistry>,
+    pub(crate) pending_settings_open: Mutex<Option<serde_json::Value>>,
+    pub(crate) window_port: Arc<dyn WindowPort>,
+    pub(crate) metrics_port: Arc<dyn MetricsPort>,
+    pub(crate) event_sink: Arc<dyn EventSink>,
 }
 
 impl CoreRuntime {
+    /// 用配置构造 Core 运行时。
+    pub fn new(config: CoreRuntimeConfig) -> Self {
+        Self {
+            tokens: Mutex::new(config.tokens),
+            connections: config.connections,
+            state_sync_interval_ms: config.state_sync_interval_ms,
+            fault_sender: Mutex::new(config.fault_sender),
+            workspace: config.workspace,
+            plugin_resources: config.plugin_resources,
+            window_requests: Mutex::new(config.window_requests),
+            ready_timeout_secs: config.ready_timeout_secs,
+            built_in_root: config.built_in_root,
+            logger: config.logger,
+            timers: config.timers,
+            settings: config.settings,
+            ui_labels: Mutex::new(config.ui_labels),
+            startup_show_control: AtomicBool::new(config.startup_show_control),
+            limits: config.limits,
+            dialogs: config.dialogs,
+            mount_sources: config.mount_sources,
+            pending_settings_open: Mutex::new(config.pending_settings_open),
+            window_port: config.window_port,
+            metrics_port: config.metrics_port,
+            event_sink: config.event_sink,
+        }
+    }
+
+    /// 内存令牌表。
+    pub fn tokens(&self) -> &Mutex<TokenTable> {
+        &self.tokens
+    }
+
+    /// 页面连接服务。
+    pub fn connections(&self) -> &ConnectionService {
+        &self.connections
+    }
+
+    /// 工作区状态服务。
+    pub fn workspace(&self) -> &WorkspaceService {
+        &self.workspace
+    }
+
+    /// 插件运行资源服务。
+    pub fn plugin_resources(&self) -> &PluginResourceService {
+        &self.plugin_resources
+    }
+
+    /// 日志写入器。
+    pub fn logger(&self) -> &JsonlLogger {
+        &self.logger
+    }
+
+    /// 宿主计时服务。
+    pub fn timers(&self) -> &Option<Arc<crate::runtime::timer::TimerService>> {
+        &self.timers
+    }
+
+    /// 全局设置存储。
+    pub fn settings(&self) -> &GlobalSettingsStore {
+        &self.settings
+    }
+
+    /// 全局挂载源登记表。
+    pub fn mount_sources(&self) -> &Arc<MountSourceRegistry> {
+        &self.mount_sources
+    }
+
+    /// 内置插件源码根目录。
+    pub fn built_in_root(&self) -> &Path {
+        &self.built_in_root
+    }
+
+    /// 窗口操作请求出口。
+    pub fn window_requests(&self) -> &Mutex<Option<UnboundedSender<WindowRequest>>> {
+        &self.window_requests
+    }
+
+    /// 插件页面状态同步间隔（毫秒）。
+    pub fn state_sync_interval_ms(&self) -> u64 {
+        self.state_sync_interval_ms
+    }
+
+    /// 平台指标端口。
+    pub fn metrics_port(&self) -> &Arc<dyn MetricsPort> {
+        &self.metrics_port
+    }
+
     /// 刷出日志写线程队列；日志查询、测试读取日志文件前使用。
     pub fn flush_logs(&self) {
         self.logger.flush();

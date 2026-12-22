@@ -3,8 +3,8 @@
 //! 挂载源标识为 `mount-<32hex>`，由规范化后的本地目录路径做 128 位 FNV-1a 哈希得到；
 //! 不合规目录名直接忽略，任何操作都不写入用户的挂载目录。
 
+use cogx_fs as fs;
 use std::collections::HashMap;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;

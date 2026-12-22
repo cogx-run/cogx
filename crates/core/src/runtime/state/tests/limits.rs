@@ -4,8 +4,8 @@ use super::create_state;
 use crate::CogxError;
 use crate::contract::ErrorCode;
 use crate::contract::WorkspaceId;
+use cogx_fs as fs;
 use futures_util::StreamExt;
-use std::fs;
 
 // 覆盖：出网 fetch 并发闸门限制单实例并发并允许释放后继续获取。
 #[tokio::test]

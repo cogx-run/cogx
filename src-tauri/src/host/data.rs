@@ -28,9 +28,9 @@ use serde_json::json;
 use super::params::parse_workspace_id;
 use super::params::parse_workspace_plugin;
 use super::parse_params;
+use crate::platform::metrics::current_process_memory_bytes;
 use crate::state::ServerState;
 use cogx_core::runtime::WorkspaceRuntime;
-use cogx_core::runtime::metrics::current_process_memory_bytes;
 
 /// 生成工作区数据管理报告：异步扫描磁盘占用、读取启动阶段与内存指标并写入 usage 快照日志。
 pub(super) async fn handle_workspace_data_report(
@@ -40,8 +40,8 @@ pub(super) async fn handle_workspace_data_report(
     let workspace_id = parse_workspace_id(params, "workspace.data_report")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     // 报告要读取启动日志，先刷出写线程队列避免漏掉最近一次启动。
-    state.logger.flush();
-    let log_root = state.logger.root().to_path_buf();
+    state.logger().flush();
+    let log_root = state.logger().root().to_path_buf();
     let report_workspace = workspace_id.clone();
     let memory_snapshot = state.plugin_memory_snapshot();
     let report = tokio::task::spawn_blocking(move || {
@@ -53,7 +53,7 @@ pub(super) async fn handle_workspace_data_report(
     })??;
     // 占用快照写入 usage 日志；CogX 自身内存只留在响应里，不落盘。
     for plugin in &report.plugins {
-        state.logger.log_usage(
+        state.logger().log_usage(
             &workspace_id,
             &plugin.plugin_id,
             plugin.code_bytes,
@@ -64,7 +64,7 @@ pub(super) async fn handle_workspace_data_report(
         );
     }
     {
-        let mut cache = state.workspace.data_cache_mut();
+        let mut cache = state.workspace().data_cache_mut();
         cache.insert(workspace_id.clone(), report.clone());
     }
     Ok(json!({ "report": report }))
@@ -131,7 +131,7 @@ pub(super) fn handle_workspace_reset_config(
     let changes = cogx_core::runtime::state::plugin_config::changed_config_keys(&previous, &config);
     state.push_config_update(&workspace_id, &plugin_id, &config, &changes);
     if freed_bytes > 0 {
-        state.logger.log_system(
+        state.logger().log_system(
             "info",
             Some(&workspace_id),
             Some(&plugin_id),
@@ -161,7 +161,7 @@ pub(super) async fn handle_plugin_clear_site_data(
     state.terminate_plugin_instance(&workspace_id, &plugin_id);
     state.notify_plugins_changed(&workspace_id);
     let cleared = remove_weblet_profile(state, &workspace_id, &plugin_id).await?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&workspace_id),
         Some(&plugin_id),
@@ -210,7 +210,7 @@ pub(super) fn handle_workspace_delete_storage(
     let runtime = state.workspace_runtime(&workspace_id)?;
     state.terminate_plugin_instance(&workspace_id, &plugin_id);
     let freed_bytes = runtime.storage.reset(&plugin_id)?;
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&workspace_id),
         Some(&plugin_id),
@@ -239,7 +239,7 @@ pub(super) fn handle_workspace_clear_auth(
         .storage
         .set_quota(&plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
     if freed_bytes > 0 {
-        state.logger.log_system(
+        state.logger().log_system(
             "info",
             Some(&workspace_id),
             Some(&plugin_id),
@@ -291,7 +291,7 @@ pub(super) async fn handle_workspace_residual_cleanup_all(
             state.terminate_plugin_instance(&workspace_id, &entry.plugin_id);
             if let Err(error) = remove_weblet_profile(state, &workspace_id, &entry.plugin_id).await
             {
-                state.logger.log_system(
+                state.logger().log_system(
                     "warn",
                     Some(&workspace_id),
                     Some(&entry.plugin_id),
@@ -302,7 +302,7 @@ pub(super) async fn handle_workspace_residual_cleanup_all(
             }
         }
     }
-    state.logger.log_system(
+    state.logger().log_system(
         "info",
         Some(&workspace_id),
         None,

@@ -6,7 +6,7 @@ use super::write_dropped_summary;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::time::format_timestamp;
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;

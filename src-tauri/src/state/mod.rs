@@ -11,9 +11,9 @@ use std::sync::Mutex;
 use tauri::AppHandle;
 
 pub use cogx_core::runtime::state::{
-    BatchItem, BatchQueue, ConnectionHandle, ConnectionService, CoreRuntime, DialogService,
-    HostConnection, LimitService, PluginAsset, PluginResourceService, RegisteredInstance,
-    WakePlacement, WorkspaceService,
+    BatchItem, BatchQueue, ConnectionHandle, ConnectionService, CoreRuntime, CoreRuntimeConfig,
+    DialogService, HostConnection, LimitService, PluginAsset, PluginResourceService,
+    RegisteredInstance, WakePlacement, WorkspaceService,
 };
 pub use cogx_core::runtime::workspace::WakeOptions;
 pub use cogx_core::runtime::workspace::WorkspaceRuntime;

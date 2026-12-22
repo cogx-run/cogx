@@ -595,6 +595,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "cogx-fs"
+version = "0.1.0"
+
+[[package]]
 name = "combine"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -644,6 +648,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "cogx-fs",
  "futures-util",
  "getrandom 0.4.4",
  "lol_html",

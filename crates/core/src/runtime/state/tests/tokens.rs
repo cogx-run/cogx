@@ -10,7 +10,7 @@ use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
 use crate::runtime::state::PluginAsset;
-use std::fs;
+use cogx_fs as fs;
 use std::sync::Arc;
 
 // 覆盖：登记本地实例不写启动日志，同域重复登记被拒并回收临时令牌。

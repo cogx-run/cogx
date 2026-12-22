@@ -19,16 +19,17 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 
-use crate::runtime::continuous_clock::continuous_now_ms;
+use crate::runtime::ports::ClockPort;
 
 /// 心跳唤醒上限：即使没有近期到期项，也每秒醒一次采样时钟，发现休眠或系统时间调整。
 const HEARTBEAT_WAIT_MS: u64 = 1000;
 
-/// 后台线程共享状态：队列、唤醒条件变量、回调用通道与退出标记。
+/// 后台线程共享状态：队列、唤醒条件变量、回调用通道、时钟端口与退出标记。
 struct TimerShared {
     queue: Mutex<TimerQueue>,
     wake: Condvar,
     fire_sender: UnboundedSender<TimerFire>,
+    clock: Arc<dyn ClockPort>,
     shutdown: AtomicBool,
 }
 
@@ -39,12 +40,15 @@ pub struct TimerService {
 
 impl TimerService {
     /// 启动后台计时线程，返回服务句柄与回调用接收端。
-    pub fn start() -> anyhow::Result<(Self, UnboundedReceiver<TimerFire>)> {
+    pub fn start(
+        clock: Arc<dyn ClockPort>,
+    ) -> anyhow::Result<(Self, UnboundedReceiver<TimerFire>)> {
         let (fire_sender, fire_receiver) = unbounded_channel::<TimerFire>();
         let shared = Arc::new(TimerShared {
             queue: Mutex::new(TimerQueue::new()),
             wake: Condvar::new(),
             fire_sender,
+            clock,
             shutdown: AtomicBool::new(false),
         });
         let worker_shared = Arc::clone(&shared);
@@ -66,7 +70,7 @@ impl TimerService {
         id: u64,
         kind: TimerKind,
     ) -> anyhow::Result<()> {
-        let now_continuous = continuous_now_ms();
+        let now_continuous = self.shared.clock.continuous_now_ms();
         let now_wall = now_unix_ms();
         {
             let mut queue = self
@@ -150,7 +154,11 @@ fn worker_loop(shared: Arc<TimerShared>) {
                 .queue
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let wait = queue.next_wait_ms(continuous_now_ms(), now_unix_ms(), HEARTBEAT_WAIT_MS);
+            let wait = queue.next_wait_ms(
+                shared.clock.continuous_now_ms(),
+                now_unix_ms(),
+                HEARTBEAT_WAIT_MS,
+            );
             if wait > 0 {
                 let waited = shared.wake.wait_timeout(queue, Duration::from_millis(wait));
                 let (guard, _timeout) = match waited {
@@ -163,7 +171,7 @@ fn worker_loop(shared: Arc<TimerShared>) {
                 }
             }
             // 每次醒来都重新采样时钟：休眠或改时间后的错峰会在 collect_due 中合并。
-            queue.collect_due(continuous_now_ms(), now_unix_ms())
+            queue.collect_due(shared.clock.continuous_now_ms(), now_unix_ms())
         };
         for fire in fires {
             if shared.fire_sender.send(fire).is_err() {

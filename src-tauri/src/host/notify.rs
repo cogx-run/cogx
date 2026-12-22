@@ -58,7 +58,7 @@ pub(super) fn handle_notify_click(
     let domain = plugin_domain(&plugin_name, &source, &record.workspace_id);
     let instance = {
         let tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(&domain)

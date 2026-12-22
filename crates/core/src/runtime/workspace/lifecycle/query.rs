@@ -9,7 +9,7 @@ use crate::contract::WorkspaceRecord;
 use crate::contract::WorkspaceView;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::workspace::WorkspaceRuntime;
-use std::fs;
+use cogx_fs as fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 

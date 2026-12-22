@@ -126,7 +126,7 @@ pub(crate) async fn handle_request(
                 ));
             }
             let auth_event = format!("{transport}.auth");
-            state.logger.log_system(
+            state.logger().log_system(
                 "warn",
                 None,
                 None,
@@ -158,7 +158,7 @@ pub(crate) async fn handle_request(
             Ok(result) => RequestResponse::empty(ResponseFrame::ok(frame.id, result)),
             Err(error) => {
                 let host_error = host::host_error_from(error);
-                state.logger.log_system(
+                state.logger().log_system(
                     log_level_for_error(host_error.code),
                     None,
                     None,
@@ -179,7 +179,7 @@ pub(crate) async fn handle_request(
     // 令牌有效才把连接挂到实例上；连接本身不做身份绑定。
     {
         let mut tokens = state
-            .tokens
+            .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.add_connection(&domain, connection_id);

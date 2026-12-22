@@ -6,7 +6,7 @@ use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
 use crate::identity::WindowKind;
-use std::fs;
+use cogx_fs as fs;
 use std::sync::Arc;
 
 // 覆盖：工作区空闲判断综合存活窗口令牌与运行实例，任一存在都不算空闲。

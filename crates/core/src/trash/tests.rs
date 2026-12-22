@@ -1,6 +1,6 @@
 // 回收站单元测试：覆盖软删除、列表、复原、冲突保护、目录、彻底删除、清空与索引容错。
 
-use std::fs;
+use cogx_fs as fs;
 use std::path::Path;
 use std::path::PathBuf;
 

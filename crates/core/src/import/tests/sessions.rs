@@ -16,8 +16,8 @@ use crate::contract::ErrorCode;
 use crate::contract::WorkspaceId;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
+use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::fs;
 
 // 覆盖：会话记录落盘字段完整往返，staging_id 校验挡住越界名。
 #[test]
