@@ -45,7 +45,7 @@ cogx/
 ├── src-tauri/                       # 宿主适配层
 │   ├── tauri.conf.json              # 应用标识、窗口、构建与安全配置
 │   └── src/
-│       ├── platform/                # 平台能力层：OS 差异唯一收口（时钟/指标/自启/编辑器/打开器/选择器/提示）
+│       ├── platform/                # 平台能力层：OS 差异唯一收口
 │       ├── server/                  # Web 服务层：静态资源、WS/IPC、事件与注入投递
 │       └── window/                  # 窗口层：Tauri 窗口与 WindowPort 实现
 └── frontend/
@@ -64,21 +64,12 @@ cogx/
 
 - Core 不依赖 Tauri、WebView、HTTP 或平台 FFI，不直接调用 `std::fs`，文件读写走 `cogx_fs`。
 - 事件与注入由 Core 定义（`EventSink`、`HostEventSpec`、注入规则），Web 服务层负责编码、过滤与投递。
-- 平台能力统一收口在 `src-tauri/src/platform`（平台能力层），Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用；强制规则见下方「平台层规范」。
+- 平台能力统一收口在 `src-tauri/src/platform`，Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用。
 
 本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
 
 - frontend/cogx-api/cogx-api.md
 - frontend/host-api/src/host-api.md
-
-## 平台层规范
-
-- 平台能力层只有一个位置：`src-tauri/src/platform/`。后续一切平台 API 调用与操作系统差异，全部在这一层实现；`host`、`server`、`window`、`tray` 等业务模块只调用平台层暴露的平铺函数与端口实现，不直接写平台分支与系统调用。
-- 必须收口的内容：`#[cfg(target_os = ...)]`、`cfg!(target_os = ...)` 等平台分支；`std::process::Command` 调系统命令；注册表与系统设置读写；开机自启；系统文件管理器、外链与外部编辑器打开；原生文件选择器与消息框；系统通知与全局快捷键；平台连续时钟与进程内存指标。
-- Core 不反向依赖平台层。Core 只定义 `ClockPort`、`MetricsPort`、`WindowPort`、`EventSink` 等端口；桌面端实现放在 `platform/`（窗口端口实现在 `window/port.rs`），启动时注入 CoreRuntime。
-- 允许留在原处的例外：Tauri Builder 与插件注册等应用组装代码留在 `lib.rs`、`main.rs`；窗口、托盘、Dock 的产品交互与 Tauri 窗口 API 留在 `window/`、`tray/`，但其中触发 OS 能力的调用（如打开外链、弹原生框）必须改调平台层；`notify`、`reqwest` 等跨平台库的常规使用不强制迁入。
-- 新增平台能力时，在 `platform/` 按能力新建 `<名称>.rs`，一文件只做一件事，在 `platform/mod.rs` 挂载并写清模块注释；函数命名平铺直白，错误处理遵循下方 Rust 规范，不重复造公共方法。
-- 各平台能力的支持矩阵与准入基线以文档仓《4.1.平台兼容与应用标识》为准；平台层模块地图与实现落点同步到《4.2.工程蓝图》《4.3.运行时实现细节》。
 
 ## Rust 规范
 
