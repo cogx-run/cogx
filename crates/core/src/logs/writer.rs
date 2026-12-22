@@ -35,6 +35,7 @@ use super::latest_startup_phases;
 use super::read_entries;
 mod record;
 
+use record::LogSink;
 use record::QueuedRecord;
 use record::write_dropped_summary;
 use record::write_queued_record;
@@ -321,18 +322,21 @@ impl Drop for JsonlLogger {
 
 // 写线程主循环：串行序列化与写盘，Flush 命令保证此前记录全部落盘后应答。
 fn writer_loop(root: PathBuf, receiver: Receiver<LogCommand>, dropped: Arc<AtomicU64>) {
+    let mut sink = LogSink::new();
     loop {
         match receiver.recv() {
             Ok(LogCommand::Record(record)) => {
-                write_queued_record(&root, &record);
-                write_dropped_summary(&root, &dropped);
+                write_queued_record(&root, &record, &mut sink);
+                write_dropped_summary(&root, &dropped, &mut sink);
             }
             Ok(LogCommand::Flush(done)) => {
-                write_dropped_summary(&root, &dropped);
+                write_dropped_summary(&root, &dropped, &mut sink);
+                sink.flush_all();
                 let _ = done.send(());
             }
             Err(_) => {
-                write_dropped_summary(&root, &dropped);
+                write_dropped_summary(&root, &dropped, &mut sink);
+                sink.flush_all();
                 break;
             }
         }

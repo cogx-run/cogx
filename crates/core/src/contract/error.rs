@@ -20,6 +20,20 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
+    /// 按错误性质映射日志级别：调用方/业务拒绝记 warn，系统与环境故障记 error。
+    pub fn log_level(&self) -> &'static str {
+        match self {
+            Self::PermissionDenied
+            | Self::NotFound
+            | Self::InvalidArgument
+            | Self::NotSupported
+            | Self::TooLarge
+            | Self::TooMany
+            | Self::RateLimited => "warn",
+            Self::Disconnected | Self::Timeout | Self::NetworkError | Self::Internal => "error",
+        }
+    }
+
     /// 错误码的稳定文本名（SCREAMING_SNAKE_CASE），用于日志字段与界面按码映射。
     pub fn as_str(&self) -> &'static str {
         match self {

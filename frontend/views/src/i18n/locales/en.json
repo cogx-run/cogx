@@ -426,6 +426,7 @@
     "layoutThree": "3 slots · left column + stacked right",
     "layoutFour": "4 slots · 2×2 grid",
     "slotLabel": "Slot {index}: {title}",
+    "soloSlotLabel": "Solo: {title}",
     "emptySlots": "No plugins assigned yet",
     "formNew": "New Split Preset",
     "formEdit": "Edit preset {id}",

@@ -4,6 +4,7 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetLayout } from "@shared/types/PresetLayout";
 import type { PresetView } from "@shared/types/PresetView";
+import { findPluginById } from "@src/ui/lookup";
 
 /// 组件传入的翻译函数签名：只需要按 key 与命名参数取文案。
 export type PresetsTranslate = (key: string, named?: Record<string, unknown>) => string;
@@ -37,12 +38,8 @@ export function layoutLabel(layout: PresetLayout, options: PresetLayoutOption[])
 
 // 按插件标识取展示标题；找不到时退回插件标识。
 export function pluginTitle(pluginId: string, plugins: PluginView[]): string {
-  for (const plugin of plugins) {
-    if (plugin.plugin_id === pluginId) {
-      return plugin.title;
-    }
-  }
-  return pluginId;
+  const plugin = findPluginById(plugins, pluginId);
+  return plugin !== null ? plugin.title : pluginId;
 }
 
 // 生成预设槽位摘要文本，用于列表展示。
@@ -63,7 +60,7 @@ export function slotSummary(
     }
   });
   for (const pluginId of preset.solo_slots) {
-    parts.push(`Solo: ${pluginTitle(pluginId, plugins)}`);
+    parts.push(t("workspacePresets.soloSlotLabel", { title: pluginTitle(pluginId, plugins) }));
   }
   if (parts.length === 0) {
     return t("workspacePresets.emptySlots");

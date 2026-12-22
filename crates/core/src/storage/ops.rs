@@ -1,11 +1,9 @@
 use cogx_fs as fs;
 use std::io::ErrorKind;
-use std::time::UNIX_EPOCH;
 
 use crate::contract::PluginId;
 use crate::error::CogxError;
 use crate::file::directory_stats;
-use crate::file::is_hidden_name;
 use crate::file::resolve_within_root;
 use crate::file::validate_relative_path;
 use crate::file::write_atomic;
@@ -107,104 +105,11 @@ impl StorageService {
         plugin_id: &PluginId,
         path: &str,
     ) -> anyhow::Result<(Vec<StorageEntry>, bool)> {
-        let base_path = if path.is_empty() {
-            String::new()
-        } else {
-            validate_relative_path(path)?
-        };
         if !self.inspect_plugin_root(plugin_id)? {
             return Ok((Vec::new(), false));
         }
         let root = self.plugin_root(plugin_id);
-        let target = if base_path.is_empty() {
-            root
-        } else {
-            let resolved = resolve_within_root(&root, &base_path)?;
-            match fs::symlink_metadata(&resolved) {
-                Ok(metadata) => {
-                    if metadata.file_type().is_symlink() {
-                        return Ok((Vec::new(), false));
-                    }
-                    if !metadata.is_dir() {
-                        return Err(CogxError::invalid_argument(
-                            "storage list target is not a directory",
-                        )
-                        .into());
-                    }
-                }
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    return Ok((Vec::new(), false));
-                }
-                Err(error) => {
-                    return Err(CogxError::internal(format!(
-                        "failed to inspect list target: {error}"
-                    ))
-                    .into());
-                }
-            }
-            resolved
-        };
-        let entries = match fs::read_dir(&target) {
-            Ok(value) => value,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), false)),
-            Err(error) => {
-                return Err(CogxError::internal(format!(
-                    "failed to list storage directory: {error}"
-                ))
-                .into());
-            }
-        };
-        let mut items: Vec<StorageEntry> = Vec::new();
-        for entry in entries {
-            let entry = match entry {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            let file_name = match entry.file_name().into_string() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if is_hidden_name(&file_name) {
-                continue;
-            }
-            let file_type = match entry.file_type() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if file_type.is_symlink() {
-                continue;
-            }
-            let entry_path = if base_path.is_empty() {
-                file_name
-            } else {
-                format!("{base_path}/{file_name}")
-            };
-            if file_type.is_dir() {
-                items.push(StorageEntry {
-                    path: entry_path,
-                    is_directory: true,
-                    size: None,
-                    modified: None,
-                });
-            } else if file_type.is_file() {
-                let metadata = entry.metadata().ok();
-                let size = metadata.as_ref().map(|value| value.len());
-                let modified = metadata
-                    .and_then(|value| value.modified().ok())
-                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                    .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX));
-                items.push(StorageEntry {
-                    path: entry_path,
-                    is_directory: false,
-                    size,
-                    modified,
-                });
-            }
-        }
-        items.sort_by(|left, right| left.path.cmp(&right.path));
-        let truncated = items.len() > self.max_list_entries;
-        items.truncate(self.max_list_entries);
-        Ok((items, truncated))
+        super::list_entries(&root, path, self.max_list_entries, &|_, _| true)
     }
 
     /// 硬删除文件或目录；删不存在的路径返回成功。

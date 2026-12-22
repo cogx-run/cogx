@@ -12,7 +12,7 @@ import { createHostClient } from "@host-api/client";
 import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
-import { DockKeepalive } from "@src/pages/workspace/keepalive";
+import { WorkspaceFrames } from "@src/pages/workspace/frames";
 import {
   pickInitialActiveView,
   pushPresetFocusId,
@@ -22,6 +22,8 @@ import {
 } from "@src/pages/workspace/active-view";
 import type { ActiveView } from "@src/pages/workspace/active-view";
 import { renderDock } from "@src/ui/dock";
+import { findPluginById, findPresetById } from "@src/ui/lookup";
+import { createNoticeBar } from "@src/ui/notice";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { hashTextIconColor } from "@src/ui/icon";
 import { renderPresetViewport } from "@src/ui/preset-view";
@@ -40,10 +42,6 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   let presets: PresetView[] = [];
   let dockConfig: DockConfig = EMPTY_DOCK;
   let activeView: ActiveView = null;
-  let notice: string | null = null;
-  const frames = new Map<string, HTMLIFrameElement>();
-  const keepalive = new DockKeepalive();
-  const presetContainers = new Map<string, HTMLElement>();
 
   root.className = "relative h-screen w-screen overflow-hidden bg-slate-50 text-sm text-slate-900";
   clearElement(root);
@@ -65,13 +63,13 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   );
   header.appendChild(headerTitle);
   header.appendChild(closeButton);
-  const noticeBox = createElement(
-    "div",
-    "hidden shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1 text-[11px] text-amber-700",
+  const noticeBar = createNoticeBar(
+    "shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1 text-[11px] text-amber-700",
   );
   const viewport = createElement("div", "relative min-h-0 flex-1 overflow-hidden bg-white");
+  const frames = new WorkspaceFrames(viewport);
   content.appendChild(header);
-  content.appendChild(noticeBox);
+  content.appendChild(noticeBar.element);
   content.appendChild(viewport);
   root.appendChild(content);
 
@@ -110,93 +108,12 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     emptyDesc.textContent = t("workspacePage.emptyDesc");
   }
 
-  function setNotice(message: string | null): void {
-    notice = message;
-    if (message === null || message.length === 0) {
-      noticeBox.className = "hidden shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1";
-      noticeBox.textContent = "";
-      return;
-    }
-    noticeBox.className =
-      "shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1 text-[11px] text-amber-700";
-    noticeBox.textContent = notice;
-  }
-
   function pluginById(pluginId: string): PluginView | null {
-    for (const plugin of plugins) {
-      if (plugin.plugin_id === pluginId) {
-        return plugin;
-      }
-    }
-    return null;
+    return findPluginById(plugins, pluginId);
   }
 
   function presetById(presetId: string): PresetView | null {
-    for (const preset of presets) {
-      if (preset.preset_id === presetId) {
-        return preset;
-      }
-    }
-    return null;
-  }
-
-  function removeFrame(pluginId: string): void {
-    const frame = frames.get(pluginId);
-    if (frame !== undefined) {
-      frame.remove();
-      frames.delete(pluginId);
-    }
-    keepalive.remove(pluginId);
-  }
-
-  function createFrame(plugin: PluginView): HTMLIFrameElement {
-    const frame = document.createElement("iframe");
-    frame.className = "absolute inset-0 h-full w-full border-0 bg-white";
-    frame.title = plugin.title;
-    frame.dataset["pluginId"] = plugin.plugin_id;
-    frame.src = `http://${plugin.domain}:${window.location.port}/`;
-    frame.style.display = "none";
-    viewport.appendChild(frame);
-    frames.set(plugin.plugin_id, frame);
-    return frame;
-  }
-
-  // 懒创建或复用普通插件视图 iframe；超出保活上限回收最久未用的非当前页。
-  function mountPluginFrame(plugin: PluginView): void {
-    const existing = frames.get(plugin.plugin_id);
-    if (existing !== undefined) {
-      existing.title = plugin.title;
-      keepalive.touch(plugin.plugin_id);
-      return;
-    }
-    createFrame(plugin);
-    keepalive.touch(plugin.plugin_id);
-    const activePluginId = activeView?.kind === "plugin" ? activeView.pluginId : null;
-    const evicted = keepalive.pickEviction(activePluginId);
-    if (evicted !== null) {
-      removeFrame(evicted);
-    }
-  }
-
-  function ensurePresetContainer(presetId: string): HTMLElement {
-    const existing = presetContainers.get(presetId);
-    if (existing !== undefined) {
-      return existing;
-    }
-    const container = createElement("div", "absolute inset-0 hidden overflow-hidden");
-    container.dataset["presetContainer"] = presetId;
-    container.style.display = "none";
-    viewport.appendChild(container);
-    presetContainers.set(presetId, container);
-    return container;
-  }
-
-  function removePresetContainer(presetId: string): void {
-    const container = presetContainers.get(presetId);
-    if (container !== undefined) {
-      container.remove();
-      presetContainers.delete(presetId);
-    }
+    return findPresetById(presets, presetId);
   }
 
   function renderDockBar(): void {
@@ -257,8 +174,8 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     if (activeView?.kind === "plugin") {
       const plugin = pluginById(activeView.pluginId);
       if (plugin !== null) {
-        mountPluginFrame(plugin);
-        const frame = frames.get(plugin.plugin_id);
+        frames.mountPluginFrame(plugin, activeView?.kind === "plugin" ? activeView.pluginId : null);
+        const frame = frames.frame(plugin.plugin_id);
         if (frame !== undefined) {
           frame.style.display = "block";
         }
@@ -267,7 +184,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     if (activeView?.kind === "preset") {
       const preset = presetById(activeView.presetId);
       if (preset !== null) {
-        const container = ensurePresetContainer(preset.preset_id);
+        const container = frames.ensurePresetContainer(preset.preset_id);
         container.style.display = "block";
         renderPresetViewport(container, {
           preset,
@@ -288,22 +205,22 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 
   // 清理已失效的插件 iframe 与预设容器，保证保活内容与当前状态一致。
   function reconcileViews(): void {
-    const ids = Array.from(frames.keys());
+    const ids = frames.pluginIds();
     for (const pluginId of ids) {
       const plugin = pluginById(pluginId);
       if (!shouldKeepPluginView(plugin)) {
-        removeFrame(pluginId);
+        frames.removeFrame(pluginId);
       }
     }
-    const presetIds = Array.from(presetContainers.keys());
+    const presetIds = frames.presetIds();
     for (const presetId of presetIds) {
       const preset = presetById(presetId);
       if (!shouldKeepPresetView(preset)) {
-        removePresetContainer(presetId);
+        frames.removePresetContainer(presetId);
       }
     }
     if (activeView?.kind === "plugin") {
-      if (!frames.has(activeView.pluginId)) {
+      if (!frames.hasFrame(activeView.pluginId)) {
         activeView = null;
       }
     }
@@ -329,7 +246,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
       presets = nextPresets;
       dockConfig = nextDock;
     } catch (error) {
-      setNotice(errorMessage(error));
+      noticeBar.setNotice(errorMessage(error));
       return;
     }
     reconcileViews();
@@ -340,14 +257,14 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     try {
       dockConfig = await api.dockSave(workspaceId, { ...dockConfig, items });
     } catch (error) {
-      setNotice(errorMessage(error));
+      noticeBar.setNotice(errorMessage(error));
       return;
     }
     await refreshData();
   }
 
   async function selectPlugin(plugin: PluginView): Promise<void> {
-    setNotice(null);
+    noticeBar.setNotice(null);
     let updated: PluginView | null = null;
     try {
       updated = await api.pluginOpen(workspaceId, plugin.plugin_id);
@@ -368,12 +285,12 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   }
 
   async function selectPreset(preset: PresetView): Promise<void> {
-    setNotice(null);
+    noticeBar.setNotice(null);
     let updated: PresetView | null = null;
     try {
       updated = await api.presetOpen(workspaceId, preset.preset_id);
     } catch (error) {
-      setNotice(errorMessage(error));
+      noticeBar.setNotice(errorMessage(error));
       return;
     }
     await refreshData();
@@ -384,7 +301,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   }
 
   async function reopenSlot(presetId: string, pluginId: string): Promise<void> {
-    setNotice(null);
+    noticeBar.setNotice(null);
     try {
       await api.presetReopenSlot(workspaceId, presetId, pluginId);
     } catch {
@@ -407,14 +324,14 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
       return;
     }
     const pluginId = activeView.pluginId;
-    setNotice(null);
+    noticeBar.setNotice(null);
     try {
       await api.pluginClose(workspaceId, pluginId);
     } catch (error) {
-      setNotice(errorMessage(error));
+      noticeBar.setNotice(errorMessage(error));
       return;
     }
-    removeFrame(pluginId);
+    frames.removeFrame(pluginId);
     activeView = null;
     await refreshData();
   }
@@ -425,7 +342,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 
   api.onPush((event: string, data: JsonValue) => {
     if (event === "language-changed") {
-      setNotice(null);
+      noticeBar.setNotice(null);
       applyTranslations();
       renderActiveView();
       return;

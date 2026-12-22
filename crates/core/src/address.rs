@@ -12,6 +12,47 @@ use crate::identity::HOST_DOMAIN;
 /// 控制中心窗口标签，固定为 `control`。
 pub const CONTROL_WINDOW_LABEL: &str = "control";
 
+/// 各窗口标签前缀：与下面的生成函数保持一致，宿主层按前缀识别窗口类型。
+pub const WORKSPACE_LABEL_PREFIX: &str = "workspace-";
+pub const SOLO_LABEL_PREFIX: &str = "solo-";
+pub const WEBLET_LABEL_PREFIX: &str = "weblet-";
+pub const DOCK_LABEL_PREFIX: &str = "dock-";
+pub const PRESET_LABEL_PREFIX: &str = "preset-";
+pub const NOTIFY_LABEL_PREFIX: &str = "notify-";
+pub const CONFIRM_LABEL_PREFIX: &str = "confirm-";
+pub const FAULT_LABEL_PREFIX: &str = "fault-";
+pub const AUTH_LABEL_PREFIX: &str = "auth-";
+
+/// 判断窗口标签是否为工作区主窗。
+pub fn is_workspace_label(label: &str) -> bool {
+    label.starts_with(WORKSPACE_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为 Weblet 窗口。
+pub fn is_weblet_label(label: &str) -> bool {
+    label.starts_with(WEBLET_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为独立 Dock 窗口。
+pub fn is_dock_label(label: &str) -> bool {
+    label.starts_with(DOCK_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为通知卡窗。
+pub fn is_notify_label(label: &str) -> bool {
+    label.starts_with(NOTIFY_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为确认浮窗。
+pub fn is_confirm_label(label: &str) -> bool {
+    label.starts_with(CONFIRM_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为故障弹窗。
+pub fn is_fault_label(label: &str) -> bool {
+    label.starts_with(FAULT_LABEL_PREFIX)
+}
+
 /// 工作区主窗标签：`workspace-<短ID>`，与 Dock 实例记录的窗口标签保持一致。
 pub fn workspace_label(workspace_id: &WorkspaceId) -> String {
     format!("workspace-{}", workspace_id.as_str())

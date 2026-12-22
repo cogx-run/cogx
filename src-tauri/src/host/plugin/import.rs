@@ -1,24 +1,18 @@
-// 宿主导入 API：暂存准备、批量导入与剪贴板导入，含进度推送与结果组装。
+// 宿主导入 API：暂存准备、批量导入与剪贴板导入的薄适配层。
 //
-// 上传走 HTTP 写入全局缓存区，本模块负责触发解压/扫描与复制进工作区，并写导入日志。
+// 上传走 HTTP 写入全局缓存区；解压、扫描、批量导入与进度推送的领域逻辑在 Core 完成。
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::clean_plugin_name;
 use cogx_core::contract::ImportCandidateView;
 use cogx_core::contract::ImportOutcomeView;
-use cogx_core::contract::ImportedPluginView;
-use cogx_core::contract::PluginName;
-use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
 use cogx_core::import::ImportSessionStatus;
-use cogx_core::import::UploadSessionMeta;
 use cogx_core::import::create_clipboard_session;
-use cogx_core::import::import_staging;
 use cogx_core::import::load_session_meta;
 use cogx_core::import::prepare_staging;
 use cogx_core::import::validate_staging_id;
@@ -27,12 +21,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
-use crate::host::host_error_from;
 use crate::host::parse_params;
 use crate::state::ServerState;
-use cogx_core::runtime::WorkspaceRuntime;
 
-/// `plugin.prepare_staging` 入参。
+/// `plugin.import.prepare` 入参。
 #[derive(Debug, Deserialize)]
 struct StagingIdParams {
     /// 上传会话 ID。
@@ -73,10 +65,8 @@ pub(crate) async fn handle_plugin_prepare_staging(
     let blocking_state = Arc::clone(state);
     let blocking_id = staging_id.clone();
     let prepared = tokio::task::spawn_blocking(move || {
-        let progress_state = blocking_state;
-        let progress_id = blocking_id.clone();
-        let mut on_progress = move |event: ImportProgress| {
-            broadcast_import_progress(&progress_state, &progress_id, event);
+        let mut on_progress = |event: ImportProgress| {
+            broadcast_import_progress(&blocking_state, &blocking_id, event);
         };
         prepare_staging(&import_root, &blocking_id, now_unix_ms(), &mut on_progress)
     })
@@ -164,11 +154,14 @@ pub(crate) async fn handle_plugin_import_staging(
     }
     let runtime = state.workspace_runtime(&workspace_id)?;
     let state_clone = Arc::clone(state);
-    let runtime_clone = Arc::clone(&runtime);
-    let workspace_clone = workspace_id;
     let staging_ids = parsed.staging_ids;
     let outcomes = tokio::task::spawn_blocking(move || {
-        run_batch_import(&state_clone, &runtime_clone, &workspace_clone, &staging_ids)
+        state_clone.core.run_import_batch(
+            &runtime,
+            &workspace_id,
+            &staging_ids,
+            &state_clone.import_root,
+        )
     })
     .await
     .map_err(|error| CogxError::internal(format!("import staging task failed: {error}")))??;
@@ -184,8 +177,6 @@ pub(crate) async fn handle_plugin_import_clipboard(
     let workspace_id = parsed.workspace_id;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let state_clone = Arc::clone(state);
-    let runtime_clone = Arc::clone(&runtime);
-    let workspace_clone = workspace_id;
     let name = parsed.name;
     let html = parsed.html;
     let outcome = tokio::task::spawn_blocking(move || -> anyhow::Result<ImportOutcomeView> {
@@ -206,11 +197,11 @@ pub(crate) async fn handle_plugin_import_clipboard(
                 .as_str(),
             ),
         );
-        let mut outcomes = run_batch_import(
-            &state_clone,
-            &runtime_clone,
-            &workspace_clone,
+        let mut outcomes = state_clone.core.run_import_batch(
+            &runtime,
+            &workspace_id,
             &[staging_id],
+            &state_clone.import_root,
         )?;
         if outcomes.len() != 1 {
             return Err(CogxError::internal("clipboard import produced no outcome").into());
@@ -225,58 +216,6 @@ pub(crate) async fn handle_plugin_import_clipboard(
     Ok(json!({ "outcome": outcome }))
 }
 
-// 在已持有的导入锁内批量串行导入，保证同批插件名追号连续且不互相抢名。
-fn run_batch_import(
-    state: &Arc<ServerState>,
-    runtime: &Arc<WorkspaceRuntime>,
-    workspace_id: &WorkspaceId,
-    staging_ids: &[String],
-) -> anyhow::Result<Vec<ImportOutcomeView>> {
-    let _guard = runtime.lock_import();
-    let _ = runtime.rescan();
-    let mut taken = build_taken_names(runtime);
-    let mut outcomes: Vec<ImportOutcomeView> = Vec::new();
-    for staging_id in staging_ids {
-        let before = match load_session_meta(&state.import_root, staging_id) {
-            Ok(value) => value,
-            Err(error) => {
-                outcomes.push(failed_outcome_without_meta(
-                    state,
-                    workspace_id,
-                    staging_id,
-                    error,
-                ));
-                continue;
-            }
-        };
-        let outcome = import_one_staging(
-            state,
-            runtime,
-            workspace_id,
-            staging_id,
-            &before,
-            &mut taken,
-        );
-        outcomes.push(outcome);
-    }
-    finish_workspace_import(state, runtime, workspace_id);
-    Ok(outcomes)
-}
-
-// 收集工作区内已占用的插件名：扫描到的源码目录与收藏清单合并去重。
-fn build_taken_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
-    let mut taken: BTreeSet<String> = BTreeSet::new();
-    for entry in runtime.entries_snapshot() {
-        taken.insert(entry.plugin_name.as_str().to_string());
-    }
-    for (plugin_id, _) in runtime.scanned_snapshot() {
-        if let Ok(name) = plugin_id.plugin_name() {
-            taken.insert(name.as_str().to_string());
-        }
-    }
-    taken
-}
-
 // 向全部宿主连接推送一条导入进度事件。
 fn broadcast_import_progress(state: &ServerState, staging_id: &str, event: ImportProgress) {
     state.broadcast_host_event(
@@ -288,175 +227,4 @@ fn broadcast_import_progress(state: &ServerState, staging_id: &str, event: Impor
             "total": event.total,
         }),
     );
-}
-
-// 导入单个会话；成功时登记收藏、推送日志并组装视图，失败时写 IMPORT_FAILED 日志。
-fn import_one_staging(
-    state: &Arc<ServerState>,
-    runtime: &Arc<WorkspaceRuntime>,
-    workspace_id: &WorkspaceId,
-    staging_id: &str,
-    before: &UploadSessionMeta,
-    taken: &mut BTreeSet<String>,
-) -> ImportOutcomeView {
-    let progress_state = Arc::clone(state);
-    let progress_id = staging_id.to_string();
-    let mut on_progress = move |event: ImportProgress| {
-        broadcast_import_progress(&progress_state, &progress_id, event);
-    };
-    let result = import_staging(
-        &state.import_root,
-        runtime.root(),
-        workspace_id,
-        staging_id,
-        taken,
-        now_unix_ms(),
-        &mut on_progress,
-    );
-    match result {
-        Ok(imported) => {
-            register_favorites(state, runtime, workspace_id, &imported);
-            let mut views: Vec<ImportedPluginView> = Vec::new();
-            let mut names: Vec<String> = Vec::new();
-            for plugin in &imported {
-                names.push(format!(
-                    "{}->{}",
-                    plugin.original_name,
-                    plugin.plugin_name.as_str()
-                ));
-                views.push(ImportedPluginView {
-                    original_name: plugin.original_name.clone(),
-                    plugin_id: plugin.plugin_id(),
-                    source: plugin.source.clone(),
-                    plugin_name: plugin.plugin_name.clone(),
-                });
-            }
-            state.logger().log_system(
-                "info",
-                Some(workspace_id),
-                None,
-                "plugin.import",
-                "IMPORTED",
-                Some(
-                    format!(
-                        "staging={staging_id} name={} count={} names={}",
-                        before.source_name,
-                        imported.len(),
-                        names.join(",")
-                    )
-                    .as_str(),
-                ),
-            );
-            ImportOutcomeView {
-                staging_id: staging_id.to_string(),
-                source_name: before.source_name.clone(),
-                ok: true,
-                error_code: None,
-                error_message: None,
-                plugins: views,
-            }
-        }
-        Err(error) => {
-            let host_error = host_error_from(error);
-            state.logger().log_system(
-                "error",
-                Some(workspace_id),
-                None,
-                "plugin.import",
-                "IMPORT_FAILED",
-                Some(
-                    format!(
-                        "staging={staging_id} name={} code={} error={}",
-                        before.source_name,
-                        host_error.code.as_str(),
-                        host_error.message
-                    )
-                    .as_str(),
-                ),
-            );
-            ImportOutcomeView {
-                staging_id: staging_id.to_string(),
-                source_name: before.source_name.clone(),
-                ok: false,
-                error_code: Some(host_error.code),
-                error_message: Some(host_error.message),
-                plugins: Vec::new(),
-            }
-        }
-    }
-}
-
-// 会话记录读取失败时直接组装失败结果并记日志。
-fn failed_outcome_without_meta(
-    state: &Arc<ServerState>,
-    workspace_id: &WorkspaceId,
-    staging_id: &str,
-    error: anyhow::Error,
-) -> ImportOutcomeView {
-    let host_error = host_error_from(error);
-    state.logger().log_system(
-        "error",
-        Some(workspace_id),
-        None,
-        "plugin.import",
-        "IMPORT_FAILED",
-        Some(
-            format!(
-                "staging={staging_id} code={} error={}",
-                host_error.code.as_str(),
-                host_error.message
-            )
-            .as_str(),
-        ),
-    );
-    ImportOutcomeView {
-        staging_id: staging_id.to_string(),
-        source_name: String::new(),
-        ok: false,
-        error_code: Some(host_error.code),
-        error_message: Some(host_error.message),
-        plugins: Vec::new(),
-    }
-}
-
-// 导入成功后的自动收藏：默认禁用，失败只记日志，不回滚已落盘的插件源码。
-fn register_favorites(
-    state: &Arc<ServerState>,
-    runtime: &WorkspaceRuntime,
-    workspace_id: &WorkspaceId,
-    imported: &[cogx_core::import::ImportedPlugin],
-) {
-    let mut items: Vec<(SourceId, PluginName)> = Vec::new();
-    for plugin in imported {
-        items.push((plugin.source.clone(), plugin.plugin_name.clone()));
-    }
-    if let Err(error) = runtime.add_favorites(&items) {
-        state.logger().log_system(
-            "error",
-            Some(workspace_id),
-            None,
-            "plugin.import",
-            "REGISTER_FAILED",
-            Some(error.to_string().as_str()),
-        );
-    }
-}
-
-// 批量结束后刷新扫描缓存并通知宿主页面刷新插件列表。
-fn finish_workspace_import(
-    state: &Arc<ServerState>,
-    runtime: &WorkspaceRuntime,
-    workspace_id: &WorkspaceId,
-) {
-    if let Err(error) = runtime.rescan() {
-        state.logger().log_system(
-            "warn",
-            Some(workspace_id),
-            None,
-            "plugin.import",
-            "RESCAN_FAILED",
-            Some(error.to_string().as_str()),
-        );
-    }
-    state.notify_plugins_changed(workspace_id);
 }

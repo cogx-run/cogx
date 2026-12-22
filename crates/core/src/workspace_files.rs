@@ -6,7 +6,6 @@ use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
-use std::time::UNIX_EPOCH;
 
 use crate::contract::AuthRecord;
 use crate::contract::ErrorCode;
@@ -140,103 +139,21 @@ impl WorkspaceFiles {
         let canonical_root = fs::canonicalize(&self.root).map_err(|error| {
             CogxError::internal(format!("failed to resolve workspace root: {error}"))
         })?;
-        let target = if base_path.is_empty() {
-            canonical_root
-        } else {
-            let resolved = resolve_within_root(&self.root, &base_path)?;
+        if !base_path.is_empty() {
+            let resolved = resolve_within_root(&canonical_root, &base_path)?;
             if !permissions.allows_resolved_path(auth, WorkspaceAccess::Read, &resolved) {
                 return Err(permission_denied(WorkspaceAccess::Read));
             }
-            match fs::symlink_metadata(&resolved) {
-                Ok(metadata) => {
-                    if metadata.file_type().is_symlink() {
-                        return Ok((Vec::new(), false));
-                    }
-                    if !metadata.is_dir() {
-                        return Err(CogxError::invalid_argument(
-                            "workspace list target is not a directory",
-                        )
-                        .into());
-                    }
-                }
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    return Ok((Vec::new(), false));
-                }
-                Err(error) => {
-                    return Err(CogxError::internal(format!(
-                        "failed to inspect workspace list target: {error}"
-                    ))
-                    .into());
-                }
-            }
-            resolved
-        };
-        let entries = match fs::read_dir(&target) {
-            Ok(value) => value,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), false)),
-            Err(error) => {
-                return Err(CogxError::internal(format!(
-                    "failed to list workspace directory: {error}"
-                ))
-                .into());
-            }
-        };
-        let mut items: Vec<StorageEntry> = Vec::new();
-        for entry in entries {
-            let entry = match entry {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            let file_name = match entry.file_name().into_string() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if is_hidden_name(&file_name) {
-                continue;
-            }
-            let file_type = match entry.file_type() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if file_type.is_symlink() {
-                continue;
-            }
-            let child_path = join_child(&target, &file_name);
-            // 未授权条目等于不存在：根目录下列表也只露出已授权的路径。
-            if !permissions.allows_resolved_path(auth, WorkspaceAccess::Read, &child_path) {
-                continue;
-            }
-            let entry_path = if base_path.is_empty() {
-                file_name
-            } else {
-                format!("{base_path}/{file_name}")
-            };
-            if file_type.is_dir() {
-                items.push(StorageEntry {
-                    path: entry_path,
-                    is_directory: true,
-                    size: None,
-                    modified: None,
-                });
-            } else if file_type.is_file() {
-                let metadata = entry.metadata().ok();
-                let size = metadata.as_ref().map(|value| value.len());
-                let modified = metadata
-                    .and_then(|value| value.modified().ok())
-                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                    .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX));
-                items.push(StorageEntry {
-                    path: entry_path,
-                    is_directory: false,
-                    size,
-                    modified,
-                });
-            }
         }
-        items.sort_by(|left, right| left.path.cmp(&right.path));
-        let truncated = items.len() > MAX_STORAGE_LIST_ENTRIES;
-        items.truncate(MAX_STORAGE_LIST_ENTRIES);
-        Ok((items, truncated))
+        // 未授权条目等于不存在：根目录下列表也只露出已授权的路径。
+        crate::storage::list_entries(
+            &canonical_root,
+            &base_path,
+            MAX_STORAGE_LIST_ENTRIES,
+            &|child_path, _| {
+                permissions.allows_resolved_path(auth, WorkspaceAccess::Read, child_path)
+            },
+        )
     }
 
     /// 软删除用户文件或目录到回收站；未授权拒绝，不存在视为成功（与 storage.delete 一致）。
@@ -336,11 +253,6 @@ fn permission_denied(access: WorkspaceAccess) -> anyhow::Error {
         format!("workspace {} permission denied", access.as_str()),
     )
     .into()
-}
-
-// 拼接目录下的直接子项路径，用于授权范围判定。
-fn join_child(directory: &Path, name: &str) -> PathBuf {
-    directory.join(name)
 }
 
 // ============================================================================

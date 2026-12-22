@@ -29,6 +29,8 @@ pub trait FileStore: Send + Sync {
     fn read_to_string(&self, path: &Path) -> io::Result<String>;
     /// 创建或截断文件并写入全部字节。
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
+    /// 创建或截断文件并返回可写句柄，供流式上传等场景分块写入。
+    fn create_file(&self, path: &Path) -> io::Result<File>;
     /// 创建单层目录。
     fn create_dir(&self, path: &Path) -> io::Result<()>;
     /// 递归创建目录。
@@ -66,6 +68,10 @@ impl FileStore for StdFileStore {
 
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         std::fs::write(path, bytes)
+    }
+
+    fn create_file(&self, path: &Path) -> io::Result<File> {
+        std::fs::File::create(path)
     }
 
     fn create_dir(&self, path: &Path) -> io::Result<()> {
@@ -139,6 +145,11 @@ pub fn read_to_string<P: AsRef<Path>>(path: P) -> io::Result<String> {
 /// 创建或截断文件并写入全部字节（默认桌面后端）。
 pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, bytes: C) -> io::Result<()> {
     active_store().write(path.as_ref(), bytes.as_ref())
+}
+
+/// 创建或截断文件并返回可写句柄（默认桌面后端），供流式写入分块使用。
+pub fn create_file<P: AsRef<Path>>(path: P) -> io::Result<File> {
+    active_store().create_file(path.as_ref())
 }
 
 /// 递归创建目录（默认桌面后端）。

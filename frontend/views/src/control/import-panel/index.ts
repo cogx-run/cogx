@@ -1,7 +1,6 @@
 // 控制中心的源码导入面板：页面内原生拖放/选择上传到缓存区，再批量导入到工作区。
 
 import type { HostClient } from "@host-api/client";
-import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type {
   DirectoryUploadFile,
@@ -11,12 +10,7 @@ import type {
   UploadProgress,
 } from "@src/upload";
 import { errorMessage } from "@host-api/error";
-import {
-  describeImportFailure,
-  normalizeFolderEntries,
-  uploadDirectory,
-  uploadSingleFile,
-} from "@src/upload";
+import { normalizeFolderEntries, uploadDirectory, uploadSingleFile } from "@src/upload";
 import { t } from "@src/i18n";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
 import { createUploadScheduler } from "@src/control/import-panel/queue";
@@ -29,6 +23,8 @@ import type { ImportPanelElements } from "@src/control/import-panel/elements";
 import type { ImportPanel, ImportPanelHooks, UploadItem } from "@src/control/import-panel/types";
 import { DROP_ZONE_BASE, MAX_CONCURRENT_UPLOADS } from "@src/control/import-panel/types";
 import { renderItems as renderList } from "@src/control/import-panel/view";
+import { applyClipboardOutcome, applyImportOutcomes } from "@src/control/import-panel/outcomes";
+import { applyImportProgress } from "@src/control/import-panel/progress";
 
 export type { ImportPanel, ImportPanelHooks } from "@src/control/import-panel/types";
 
@@ -283,28 +279,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     render();
     try {
       const outcomes = await api.pluginImportCommit(workspaceId, stagingIds);
-      const outcomeMap = new Map<string, ImportOutcomeView>();
-      for (const outcome of outcomes) {
-        outcomeMap.set(outcome.staging_id, outcome);
-      }
-      for (const item of readyItems) {
-        const outcome = item.stagingId !== null ? outcomeMap.get(item.stagingId) : undefined;
-        if (outcome === undefined) {
-          item.stage = "failed";
-          item.error = t("importPanel.missingOutcome");
-          continue;
-        }
-        if (outcome.ok) {
-          item.stage = "done";
-          item.progress = 100;
-          item.results = outcome.plugins;
-          item.candidates = [];
-          continue;
-        }
-        item.stage = "failed";
-        item.progress = null;
-        item.error = describeImportFailure(outcome.error_code, outcome.error_message);
-      }
+      applyImportOutcomes(readyItems, outcomes);
     } catch (error) {
       for (const item of readyItems) {
         if (item.stage === "importing") {
@@ -351,16 +326,10 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
         html,
         name.length > 0 ? name : undefined,
       );
-      item.displayName = outcome.source_name;
+      applyClipboardOutcome(item, outcome);
       if (outcome.ok) {
-        item.stage = "done";
-        item.progress = 100;
-        item.results = outcome.plugins;
         clipboardInput.value = "";
         clipboardName.value = "";
-      } else {
-        item.stage = "failed";
-        item.error = describeImportFailure(outcome.error_code, outcome.error_message);
       }
     } catch (error) {
       item.stage = "failed";
@@ -380,33 +349,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     if (event !== "import-progress") {
       return false;
     }
-    if (typeof data !== "object" || data === null || Array.isArray(data)) {
-      return true;
-    }
-    const stagingId = data["staging_id"];
-    const phase = data["phase"];
-    const current = data["current"];
-    const total = data["total"];
-    if (typeof stagingId !== "string") {
-      return true;
-    }
-    let percent: number | null = null;
-    if (typeof current === "number" && typeof total === "number" && total > 0) {
-      percent = Math.min(100, Math.max(0, Math.round((current / total) * 100)));
-    }
-    for (const item of items) {
-      if (item.stagingId !== stagingId) {
-        continue;
-      }
-      if (phase === "extracting") {
-        item.stage = "extracting";
-        item.progress = percent;
-      } else if (phase === "importing") {
-        item.stage = "importing";
-        item.progress = percent;
-      }
-      break;
-    }
+    applyImportProgress(items, data);
     renderItems();
     return true;
   }

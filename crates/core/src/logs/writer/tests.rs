@@ -2,6 +2,7 @@
 
 use super::JsonlLogger;
 use super::flush_root;
+use super::record::LogSink;
 use super::write_dropped_summary;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
@@ -320,7 +321,9 @@ fn sanitizes_absolute_paths_before_writing() -> anyhow::Result<()> {
 fn writes_dropped_summary_and_resets_counter() -> anyhow::Result<()> {
     let root = crate::test_support::create_temp_root("log-dropped")?;
     let dropped = Arc::new(AtomicU64::new(3));
-    write_dropped_summary(&root, &dropped);
+    let mut sink = LogSink::new();
+    write_dropped_summary(&root, &dropped, &mut sink);
+    sink.flush_all();
     assert_eq!(dropped.load(Ordering::Relaxed), 0);
     let mut found = false;
     for entry in fs::read_dir(&root)? {
@@ -343,7 +346,7 @@ fn writes_dropped_summary_and_resets_counter() -> anyhow::Result<()> {
     }
     assert!(found);
     // 计数已清零时再次调用不写任何记录。
-    write_dropped_summary(&root, &dropped);
+    write_dropped_summary(&root, &dropped, &mut sink);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

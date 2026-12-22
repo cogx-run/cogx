@@ -39,6 +39,23 @@ mod support;
 use support::error_response;
 use support::error_response_from;
 use support::json_response;
+
+// 通过文件层创建上传目标文件，再交给 tokio 异步写入；文件句柄创建走阻塞线程。
+async fn open_upload_file(path: &std::path::Path) -> std::io::Result<tokio::fs::File> {
+    let owned = path.to_path_buf();
+    let file = tokio::task::spawn_blocking(move || cogx_fs::create_file(&owned))
+        .await
+        .map_err(std::io::Error::other)??;
+    Ok(tokio::fs::File::from_std(file))
+}
+
+// 通过文件层递归创建上传目录。
+async fn create_upload_dir(path: &std::path::Path) -> std::io::Result<()> {
+    let owned = path.to_path_buf();
+    tokio::task::spawn_blocking(move || cogx_fs::create_dir_all(&owned))
+        .await
+        .map_err(std::io::Error::other)?
+}
 use support::log_upload;
 use support::mark_session_interrupted;
 use support::mutate_session_meta;
@@ -127,7 +144,7 @@ pub async fn upload_single(
         }
         Err(error) => return error_response_from(error),
     };
-    let mut file = match tokio::fs::File::create(&raw_path).await {
+    let mut file = match open_upload_file(&raw_path).await {
         Ok(value) => value,
         Err(error) => {
             let message = format!("failed to create upload file: {error}");
@@ -330,12 +347,12 @@ pub async fn put_directory_file(
         Err(error) => return error_response_from(error),
     };
     if let Some(parent) = target.parent()
-        && let Err(error) = tokio::fs::create_dir_all(parent).await
+        && let Err(error) = create_upload_dir(parent).await
     {
         let message = format!("failed to create upload directory: {error}");
         return error_response(ErrorCode::Internal, message);
     }
-    let mut file = match tokio::fs::File::create(&target).await {
+    let mut file = match open_upload_file(&target).await {
         Ok(value) => value,
         Err(error) => {
             return error_response(

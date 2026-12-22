@@ -2,7 +2,6 @@
 //!
 //! 宿主适配层只做参数解析与结果包装，不再自己拼「写盘 → 改内存 → 广播 → 记日志」流程。
 
-use crate::CogxError;
 use crate::WorkspaceAccess;
 use crate::contract::AuthRecord;
 use crate::contract::PluginId;
@@ -109,12 +108,6 @@ impl CoreRuntime {
             Some(format!("quota_mb={quota_mb}").as_str()),
         );
         Ok(record)
-    }
-
-    /// 把配额入参校验成 u32，超范围按参数错误返回。
-    pub fn parse_quota_mb(quota_mb: u64) -> anyhow::Result<u32> {
-        u32::try_from(quota_mb)
-            .map_err(|_| CogxError::invalid_argument("quota_mb is out of range").into())
     }
 
     // 通知宿主前端某插件的授权记录发生变化。

@@ -113,7 +113,7 @@ pub(super) fn ensure_notification_window(
 fn next_notification_position(app: &AppHandle) -> (f64, f64) {
     let mut existing = 0usize;
     for label in app.webview_windows().keys() {
-        if label.starts_with("notify-") {
+        if cogx_core::address::is_notify_label(label) {
             existing += 1;
         }
     }

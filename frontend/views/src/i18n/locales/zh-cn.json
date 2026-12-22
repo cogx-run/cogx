@@ -426,6 +426,7 @@
     "layoutThree": "3 槽 · 左侧整列 + 右侧上下",
     "layoutFour": "4 槽 · 2×2 均分",
     "slotLabel": "槽{index}: {title}",
+    "soloSlotLabel": "Solo: {title}",
     "emptySlots": "尚未分配插件",
     "formNew": "新建分屏预设",
     "formEdit": "编辑预设 {id}",

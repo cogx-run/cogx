@@ -362,13 +362,13 @@ pub fn apply_ui_labels(app: &AppHandle) {
     for (label, window) in app.webview_windows() {
         let title = if label == CONTROL_WINDOW_LABEL {
             labels.control_window_title.as_str()
-        } else if label.starts_with("dock-") {
+        } else if cogx_core::address::is_dock_label(&label) {
             labels.dock_window_title.as_str()
-        } else if label.starts_with("notify-") {
+        } else if cogx_core::address::is_notify_label(&label) {
             labels.notify_window_title.as_str()
-        } else if label.starts_with("confirm-") {
+        } else if cogx_core::address::is_confirm_label(&label) {
             labels.confirm_window_title.as_str()
-        } else if label.starts_with("fault-") {
+        } else if cogx_core::address::is_fault_label(&label) {
             labels.fault_window_title.as_str()
         } else {
             continue;

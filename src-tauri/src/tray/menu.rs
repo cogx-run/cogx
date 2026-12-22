@@ -15,7 +15,7 @@ use crate::window::WindowContext;
 use super::actions::handle_action;
 use super::model::{
     MENU_CLEAR_CLICK, MENU_HIDE_ALL, MENU_NOOP, MENU_QUIT, MENU_SHOW_ALL, MENU_SHOW_CONTROL,
-    TRAY_ID, WORKSPACE_WINDOW_PREFIX, build_model, parse_menu_id, solo_menu_id, workspace_menu_id,
+    TRAY_ID, build_model, parse_menu_id, solo_menu_id, workspace_menu_id,
 };
 
 /// 创建常驻托盘图标与首版菜单；失败时返回错误由启动流程记录。
@@ -60,7 +60,7 @@ fn wake_main_window(app: &AppHandle) {
 pub(super) fn select_wake_window_label(labels: &[String]) -> Option<String> {
     let mut workspace_labels: Vec<&String> = labels
         .iter()
-        .filter(|label| label.starts_with(WORKSPACE_WINDOW_PREFIX))
+        .filter(|label| cogx_core::address::is_workspace_label(label))
         .collect();
     workspace_labels.sort();
     if let Some(label) = workspace_labels.first() {

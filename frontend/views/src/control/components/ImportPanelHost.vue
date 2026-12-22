@@ -3,7 +3,7 @@
 
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import { createImportPanel } from "@src/control/import-panel";
+import { createImportPanel } from "@src/control/import-panel/index";
 import { useControlStore } from "@src/control/context";
 
 const store = useControlStore();

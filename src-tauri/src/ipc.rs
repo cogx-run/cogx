@@ -149,7 +149,7 @@ fn weblet_eval_allowed(
     };
     identity.is_plugin()
         && identity.window_label.as_deref() == Some(window_label)
-        && window_label.starts_with("weblet-")
+        && cogx_core::address::is_weblet_label(window_label)
 }
 
 /// `cogx_ipc`：接收一帧二进制请求，复用统一分发后返回编码好的二进制响应帧。

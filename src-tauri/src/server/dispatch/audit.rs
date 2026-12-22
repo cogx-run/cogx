@@ -73,19 +73,7 @@ pub(super) fn log_api_audit(
 
 // 按错误码决定日志级别：调用方/业务拒绝记 warn，系统与环境故障记 error。
 pub(super) fn log_level_for_error(code: ErrorCode) -> &'static str {
-    match code {
-        ErrorCode::PermissionDenied
-        | ErrorCode::NotFound
-        | ErrorCode::InvalidArgument
-        | ErrorCode::NotSupported
-        | ErrorCode::TooLarge
-        | ErrorCode::TooMany
-        | ErrorCode::RateLimited => "warn",
-        ErrorCode::Disconnected
-        | ErrorCode::Timeout
-        | ErrorCode::NetworkError
-        | ErrorCode::Internal => "error",
-    }
+    code.log_level()
 }
 
 // 从入参提取审计目标：路径类 API 只保留文件名，fetch 只记主机名，避免日志泄露细节。

@@ -10,6 +10,8 @@ import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { hashTextIconColor } from "@src/ui/icon";
+import { findPresetById } from "@src/ui/lookup";
+import { createNoticeBar } from "@src/ui/notice";
 import { renderPresetViewport } from "@src/ui/preset-view";
 
 // 挂载独立分屏预设页面并接入插件与预设推送。
@@ -35,32 +37,15 @@ function mountPresetsPage(): void {
   const viewport = createElement("div", "h-full w-full");
   viewport.style.borderTop = `2px solid ${hashTextIconColor(workspaceId)}`;
   root.appendChild(viewport);
-  const noticeBox = createElement(
-    "div",
-    "fixed bottom-2 left-1/2 z-50 hidden -translate-x-1/2 rounded bg-amber-100 px-3 py-1 text-xs text-amber-800 shadow",
+  const noticeBar = createNoticeBar(
+    "fixed bottom-2 left-1/2 z-50 -translate-x-1/2 rounded bg-amber-100 px-3 py-1 text-xs text-amber-800 shadow",
   );
-  root.appendChild(noticeBox);
+  root.appendChild(noticeBar.element);
   let plugins: PluginView[] = [];
   let presets: PresetView[] = [];
 
-  function setNotice(message: string | null): void {
-    if (message === null || message.length === 0) {
-      noticeBox.className = "hidden";
-      noticeBox.textContent = "";
-      return;
-    }
-    noticeBox.className =
-      "fixed bottom-2 left-1/2 z-50 -translate-x-1/2 rounded bg-amber-100 px-3 py-1 text-xs text-amber-800 shadow";
-    noticeBox.textContent = message;
-  }
-
   function currentPreset(): PresetView | null {
-    for (const preset of presets) {
-      if (preset.preset_id === presetId) {
-        return preset;
-      }
-    }
-    return null;
+    return findPresetById(presets, presetId);
   }
 
   function render(): void {
@@ -81,13 +66,13 @@ function mountPresetsPage(): void {
       preset,
       plugins,
       onOpenPlugin: (pluginId) => {
-        setNotice(null);
+        noticeBar.setNotice(null);
         void api.pluginOpen(workspaceId, pluginId).catch(() => {
           // 唤醒失败由宿主通知窗反馈。
         });
       },
       onReopenSlot: (pluginId) => {
-        setNotice(null);
+        noticeBar.setNotice(null);
         void api
           .presetReopenSlot(workspaceId, presetId, pluginId)
           .then(() => refresh())
@@ -107,7 +92,7 @@ function mountPresetsPage(): void {
       plugins = nextPlugins;
       presets = nextPresets;
     } catch (error) {
-      setNotice(errorMessage(error));
+      noticeBar.setNotice(errorMessage(error));
       return;
     }
     render();
@@ -115,7 +100,7 @@ function mountPresetsPage(): void {
 
   api.onPush((event: string, _data: JsonValue) => {
     if (event === "language-changed") {
-      setNotice(null);
+      noticeBar.setNotice(null);
       render();
       return;
     }

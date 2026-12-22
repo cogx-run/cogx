@@ -1,0 +1,271 @@
+//! 源码导入批量管线：串行导入、进度推送、自动收藏、结果视图与导入日志统一在 Core 完成。
+//!
+//! 宿主适配层只负责参数解析与调用；上传字节写入暂存区由 Web 服务层处理，这里消费暂存会话。
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use crate::CogxError;
+use crate::contract::ErrorCode;
+use crate::contract::HostError;
+use crate::contract::ImportOutcomeView;
+use crate::contract::ImportedPluginView;
+use crate::contract::PluginName;
+use crate::contract::SourceId;
+use crate::contract::WorkspaceId;
+use crate::import::ImportProgress;
+use crate::import::UploadSessionMeta;
+use crate::import::import_staging;
+use crate::import::load_session_meta;
+use crate::time::now_unix_ms;
+use serde_json::json;
+
+use super::super::state::CoreRuntime;
+use super::WorkspaceRuntime;
+
+// 把内部分发错误映射成统一错误载荷。
+fn import_error_from(error: anyhow::Error) -> HostError {
+    match error.downcast::<CogxError>() {
+        Ok(cogx) => HostError::new(cogx.code, cogx.message),
+        Err(other) => HostError::new(ErrorCode::Internal, other.to_string()),
+    }
+}
+
+impl CoreRuntime {
+    /// 在已持有的导入锁内批量串行导入暂存会话，保证同批插件名追号连续。
+    pub fn run_import_batch(
+        &self,
+        runtime: &Arc<WorkspaceRuntime>,
+        workspace_id: &WorkspaceId,
+        staging_ids: &[String],
+        import_root: &Path,
+    ) -> anyhow::Result<Vec<ImportOutcomeView>> {
+        let _guard = runtime.lock_import();
+        if let Err(error) = runtime.rescan() {
+            self.logger().log_system(
+                "warn",
+                Some(workspace_id),
+                None,
+                "plugin.import",
+                "RESCAN_FAILED",
+                Some(error.to_string().as_str()),
+            );
+        }
+        let mut taken = build_taken_names(runtime);
+        let mut outcomes: Vec<ImportOutcomeView> = Vec::new();
+        for staging_id in staging_ids {
+            let before = match load_session_meta(import_root, staging_id) {
+                Ok(value) => value,
+                Err(error) => {
+                    outcomes.push(self.failed_outcome_without_meta(
+                        workspace_id,
+                        staging_id,
+                        error,
+                    ));
+                    continue;
+                }
+            };
+            let outcome = self.import_one_staging(
+                runtime,
+                workspace_id,
+                staging_id,
+                &before,
+                &mut taken,
+                import_root,
+            );
+            outcomes.push(outcome);
+        }
+        self.finish_workspace_import(runtime, workspace_id);
+        Ok(outcomes)
+    }
+
+    // 导入单个会话；成功时登记收藏、推送日志并组装视图，失败时按错误码级别写日志。
+    fn import_one_staging(
+        &self,
+        runtime: &Arc<WorkspaceRuntime>,
+        workspace_id: &WorkspaceId,
+        staging_id: &str,
+        before: &UploadSessionMeta,
+        taken: &mut BTreeSet<String>,
+        import_root: &Path,
+    ) -> ImportOutcomeView {
+        let progress_id = staging_id.to_string();
+        let mut on_progress = move |event: ImportProgress| {
+            self.broadcast_host_event(
+                "import-progress",
+                json!({
+                    "staging_id": progress_id,
+                    "phase": event.phase.as_str(),
+                    "current": event.current,
+                    "total": event.total,
+                }),
+            );
+        };
+        let result = import_staging(
+            import_root,
+            runtime.root(),
+            workspace_id,
+            staging_id,
+            taken,
+            now_unix_ms(),
+            &mut on_progress,
+        );
+        match result {
+            Ok(imported) => {
+                self.register_favorites(runtime, workspace_id, &imported);
+                let mut views: Vec<ImportedPluginView> = Vec::new();
+                let mut names: Vec<String> = Vec::new();
+                for plugin in &imported {
+                    names.push(format!(
+                        "{}->{}",
+                        plugin.original_name,
+                        plugin.plugin_name.as_str()
+                    ));
+                    views.push(ImportedPluginView {
+                        original_name: plugin.original_name.clone(),
+                        plugin_id: plugin.plugin_id(),
+                        source: plugin.source.clone(),
+                        plugin_name: plugin.plugin_name.clone(),
+                    });
+                }
+                self.logger().log_system(
+                    "info",
+                    Some(workspace_id),
+                    None,
+                    "plugin.import",
+                    "IMPORTED",
+                    Some(
+                        format!(
+                            "staging={staging_id} name={} count={} names={}",
+                            before.source_name,
+                            imported.len(),
+                            names.join(",")
+                        )
+                        .as_str(),
+                    ),
+                );
+                ImportOutcomeView {
+                    staging_id: staging_id.to_string(),
+                    source_name: before.source_name.clone(),
+                    ok: true,
+                    error_code: None,
+                    error_message: None,
+                    plugins: views,
+                }
+            }
+            Err(error) => {
+                let host_error = import_error_from(error);
+                self.logger().log_system(
+                    host_error.code.log_level(),
+                    Some(workspace_id),
+                    None,
+                    "plugin.import",
+                    "IMPORT_FAILED",
+                    Some(
+                        format!(
+                            "staging={staging_id} name={} code={} error={}",
+                            before.source_name,
+                            host_error.code.as_str(),
+                            host_error.message
+                        )
+                        .as_str(),
+                    ),
+                );
+                ImportOutcomeView {
+                    staging_id: staging_id.to_string(),
+                    source_name: before.source_name.clone(),
+                    ok: false,
+                    error_code: Some(host_error.code),
+                    error_message: Some(host_error.message),
+                    plugins: Vec::new(),
+                }
+            }
+        }
+    }
+
+    // 会话记录读取失败时直接组装失败结果并记日志。
+    fn failed_outcome_without_meta(
+        &self,
+        workspace_id: &WorkspaceId,
+        staging_id: &str,
+        error: anyhow::Error,
+    ) -> ImportOutcomeView {
+        let host_error = import_error_from(error);
+        self.logger().log_system(
+            host_error.code.log_level(),
+            Some(workspace_id),
+            None,
+            "plugin.import",
+            "IMPORT_FAILED",
+            Some(
+                format!(
+                    "staging={staging_id} code={} error={}",
+                    host_error.code.as_str(),
+                    host_error.message
+                )
+                .as_str(),
+            ),
+        );
+        ImportOutcomeView {
+            staging_id: staging_id.to_string(),
+            source_name: String::new(),
+            ok: false,
+            error_code: Some(host_error.code),
+            error_message: Some(host_error.message),
+            plugins: Vec::new(),
+        }
+    }
+
+    // 导入成功后的自动收藏：默认禁用，失败只记日志，不回滚已落盘的插件源码。
+    fn register_favorites(
+        &self,
+        runtime: &WorkspaceRuntime,
+        workspace_id: &WorkspaceId,
+        imported: &[crate::import::ImportedPlugin],
+    ) {
+        let mut items: Vec<(SourceId, PluginName)> = Vec::new();
+        for plugin in imported {
+            items.push((plugin.source.clone(), plugin.plugin_name.clone()));
+        }
+        if let Err(error) = runtime.add_favorites(&items) {
+            self.logger().log_system(
+                "error",
+                Some(workspace_id),
+                None,
+                "plugin.import",
+                "REGISTER_FAILED",
+                Some(error.to_string().as_str()),
+            );
+        }
+    }
+
+    // 批量结束后刷新扫描缓存并通知宿主页面刷新插件列表。
+    fn finish_workspace_import(&self, runtime: &WorkspaceRuntime, workspace_id: &WorkspaceId) {
+        if let Err(error) = runtime.rescan() {
+            self.logger().log_system(
+                "warn",
+                Some(workspace_id),
+                None,
+                "plugin.import",
+                "RESCAN_FAILED",
+                Some(error.to_string().as_str()),
+            );
+        }
+        self.notify_plugins_changed(workspace_id);
+    }
+}
+
+// 收集工作区内已占用的插件名：扫描到的源码目录与收藏清单合并去重。
+fn build_taken_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    for entry in runtime.entries_snapshot() {
+        taken.insert(entry.plugin_name.as_str().to_string());
+    }
+    for (plugin_id, _) in runtime.scanned_snapshot() {
+        if let Ok(name) = plugin_id.plugin_name() {
+            taken.insert(name.as_str().to_string());
+        }
+    }
+    taken
+}

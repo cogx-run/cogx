@@ -4,9 +4,6 @@ use crate::window::WindowContext;
 
 /// 托盘图标与菜单固定标识。
 pub(super) const TRAY_ID: &str = "cogx-tray";
-/// 工作区主窗标签前缀，用于托盘左键优先唤起工作区主窗。
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(super) const WORKSPACE_WINDOW_PREFIX: &str = "workspace-";
 /// 菜单项：显示/聚焦控制中心。
 pub(super) const MENU_SHOW_CONTROL: &str = "show-control";
 /// 菜单项：显示全部 Solo 挂件。

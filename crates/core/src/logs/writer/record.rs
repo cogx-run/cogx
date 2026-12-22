@@ -1,5 +1,7 @@
 use cogx_fs as fs;
+use cogx_fs::File;
 use cogx_fs::OpenOptions;
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
@@ -46,8 +48,64 @@ pub(super) enum QueuedRecord {
     },
 }
 
+// 写线程持有的日志文件句柄表：按（子目录、日期）复用打开的文件，切日时回收旧句柄。
+#[derive(Default)]
+pub(super) struct LogSink {
+    /// 键为（相对目录、日期），值为以追加模式打开的文件句柄。
+    files: HashMap<(String, String), File>,
+}
+
+impl LogSink {
+    /// 创建空的句柄表。
+    pub(super) fn new() -> Self {
+        Self::default()
+    }
+
+    // 追加一行 JSONL 到对应按日文件；首次打开时创建目录并复用后续句柄。
+    pub(super) fn append(&mut self, root: &Path, relative_dir: &str, date: &str, line: &str) {
+        let mut payload = line.to_string();
+        payload.push('\n');
+        let key = (relative_dir.to_string(), date.to_string());
+        if !self.files.contains_key(&key) {
+            let directory = if relative_dir.is_empty() {
+                root.to_path_buf()
+            } else {
+                root.join(relative_dir)
+            };
+            if let Err(error) = fs::create_dir_all(&directory) {
+                eprintln!("[cogx] failed to create log directory: {error}");
+                return;
+            }
+            let path = directory.join(format!("{date}.jsonl"));
+            match OpenOptions::new().create(true).append(true).open(&path) {
+                Ok(file) => {
+                    // 切到新日期后关闭旧日期句柄，避免长期运行句柄堆积。
+                    self.files.retain(|(_, old_date), _| old_date == date);
+                    self.files.insert(key.clone(), file);
+                }
+                Err(error) => {
+                    eprintln!("[cogx] failed to open log file: {error}");
+                    return;
+                }
+            }
+        }
+        if let Some(file) = self.files.get_mut(&key)
+            && let Err(error) = file.write_all(payload.as_bytes())
+        {
+            eprintln!("[cogx] failed to write log record: {error}");
+        }
+    }
+
+    /// 把所有已打开的日志句柄刷到磁盘；Flush 屏障与线程退出前调用。
+    pub(super) fn flush_all(&mut self) {
+        for file in self.files.values_mut() {
+            let _ = file.flush();
+        }
+    }
+}
+
 // 把队列记录序列化为 JSON 行并追加到对应按日文件。
-pub(super) fn write_queued_record(root: &Path, record: &QueuedRecord) {
+pub(super) fn write_queued_record(root: &Path, record: &QueuedRecord, sink: &mut LogSink) {
     let (relative_dir, date, value) = match record {
         QueuedRecord::System {
             time,
@@ -141,11 +199,11 @@ pub(super) fn write_queued_record(root: &Path, record: &QueuedRecord) {
         Ok(value) => value,
         Err(_) => return,
     };
-    append_line(root, relative_dir, &date, &line);
+    sink.append(root, relative_dir, &date, &line);
 }
 
 // 若队列曾满，把累计丢弃数写成一条系统摘要记录。
-pub(super) fn write_dropped_summary(root: &Path, dropped: &Arc<AtomicU64>) {
+pub(super) fn write_dropped_summary(root: &Path, dropped: &Arc<AtomicU64>, sink: &mut LogSink) {
     let count = dropped.swap(0, Ordering::Relaxed);
     if count == 0 {
         return;
@@ -162,33 +220,6 @@ pub(super) fn write_dropped_summary(root: &Path, dropped: &Arc<AtomicU64>) {
         "message": format!("dropped {count} log record(s) because the log queue was full"),
     });
     if let Ok(line) = serde_json::to_string(&record) {
-        append_line(root, "", &date, &line);
-    }
-}
-
-// 追加一行 JSONL 到对应按日文件；失败只在终端提示，不影响业务。
-fn append_line(root: &Path, relative_dir: &str, date: &str, line: &str) {
-    let mut payload = line.to_string();
-    payload.push('\n');
-    let directory = if relative_dir.is_empty() {
-        root.to_path_buf()
-    } else {
-        root.join(relative_dir)
-    };
-    if let Err(error) = fs::create_dir_all(&directory) {
-        eprintln!("[cogx] failed to create log directory: {error}");
-        return;
-    }
-    let path = directory.join(format!("{date}.jsonl"));
-    let file = OpenOptions::new().create(true).append(true).open(&path);
-    let mut file = match file {
-        Ok(value) => value,
-        Err(error) => {
-            eprintln!("[cogx] failed to open log file: {error}");
-            return;
-        }
-    };
-    if let Err(error) = file.write_all(payload.as_bytes()) {
-        eprintln!("[cogx] failed to write log record: {error}");
+        sink.append(root, "", &date, &line);
     }
 }

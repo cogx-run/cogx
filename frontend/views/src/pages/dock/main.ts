@@ -13,6 +13,7 @@ import { t } from "@src/i18n";
 import { renderDock } from "@src/ui/dock";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { hashTextIconColor } from "@src/ui/icon";
+import { createNoticeBar } from "@src/ui/notice";
 
 const EMPTY_DOCK: DockConfig = { detached: true, edge: "left", items: [], hidden: [] };
 
@@ -45,22 +46,10 @@ function mountDockPage(): void {
   bar.style.borderRightColor = hashTextIconColor(workspaceId);
   bar.style.borderRightWidth = "2px";
   root.appendChild(bar);
-  const noticeBox = createElement(
-    "div",
-    "fixed bottom-1 left-1 right-1 z-50 hidden rounded bg-amber-50 px-2 py-1 text-[10px] text-amber-700",
+  const noticeBar = createNoticeBar(
+    "fixed bottom-1 left-1 right-1 z-50 rounded bg-amber-50 px-2 py-1 text-[10px] text-amber-700",
   );
-  root.appendChild(noticeBox);
-
-  function setNotice(message: string | null): void {
-    if (message === null || message.length === 0) {
-      noticeBox.className = "hidden";
-      noticeBox.textContent = "";
-      return;
-    }
-    noticeBox.className =
-      "fixed bottom-1 left-1 right-1 z-50 rounded bg-amber-50 px-2 py-1 text-[10px] text-amber-700";
-    noticeBox.textContent = message;
-  }
+  root.appendChild(noticeBar.element);
 
   function render(): void {
     renderDock(bar, {
@@ -70,15 +59,15 @@ function mountDockPage(): void {
       activePluginId: null,
       activePresetId: null,
       onSelectPlugin: (plugin) => {
-        setNotice(null);
+        noticeBar.setNotice(null);
         void api.pluginOpen(workspaceId, plugin.plugin_id).catch(() => {
           // 唤醒失败由宿主通知窗反馈。
         });
       },
       onSelectPreset: (preset) => {
-        setNotice(null);
+        noticeBar.setNotice(null);
         void api.presetOpen(workspaceId, preset.preset_id).catch((error: unknown) => {
-          setNotice(errorMessage(error));
+          noticeBar.setNotice(errorMessage(error));
         });
       },
       onReorder: (items) => {
@@ -92,7 +81,7 @@ function mountDockPage(): void {
     try {
       dock = await api.dockSave(workspaceId, { ...dock, items });
     } catch (error) {
-      setNotice(errorMessage(error));
+      noticeBar.setNotice(errorMessage(error));
       return;
     }
     await refresh();
@@ -109,7 +98,7 @@ function mountDockPage(): void {
       presets = nextPresets;
       dock = nextDock;
     } catch (error) {
-      setNotice(errorMessage(error));
+      noticeBar.setNotice(errorMessage(error));
       return;
     }
     render();
@@ -117,7 +106,7 @@ function mountDockPage(): void {
 
   api.onPush((event: string, _data: JsonValue) => {
     if (event === "language-changed") {
-      setNotice(null);
+      noticeBar.setNotice(null);
       render();
       return;
     }

@@ -45,7 +45,7 @@ pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow
     };
     if instance.plugin_mode == Some(PluginMode::Solo)
         && let Some(window_label) = instance.window_label.clone()
-        && !window_label.starts_with("weblet-")
+        && !cogx_core::address::is_weblet_label(&window_label)
     {
         state.request_window(crate::window::WindowRequest::StartDragging { window_label });
     }
