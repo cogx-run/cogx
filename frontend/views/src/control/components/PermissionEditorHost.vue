@@ -2,7 +2,7 @@
 // 权限编辑器桥接：复用现有 permission-editor 原生 TS 模块。
 
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import { createPermissionEditor } from "@src/control/permission-editor";
+import { createPermissionEditor } from "@src/control/components/permission-editor";
 import { useControlStore } from "@src/control/context";
 
 const props = defineProps<{ workspaceId: string; pluginId: string }>();

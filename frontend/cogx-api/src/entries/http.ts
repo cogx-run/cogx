@@ -1,21 +1,13 @@
 // 注入脚本入口：一般插件（→ cogx-http.min.js）。
 // 页面经 HTTP 静态资源与 WS 与宿主通信，令牌保存在闭包里。
 
+import { readBootstrapText } from "@shared/bootstrap";
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { installDragRegion } from "@src/drag-region";
 import { installContextMenuGuard } from "@src/lifecycle";
 import { installNewWindowGuard } from "@src/new-window";
 import { startCogxPage } from "@src/page";
 import { createWsTransport } from "@src/transport/ws";
-
-// 读取服务端注入的引导数据文本；标签缺失时返回 null。
-function readBootstrapText(): string | null {
-  const element = document.getElementById("cogx-bootstrap");
-  if (element === null || !(element instanceof HTMLScriptElement)) {
-    return null;
-  }
-  return element.textContent ?? "";
-}
 
 // 初始化 window.cogx，连接 WS，完成内部 ready 握手并挂载插件侧监听器。
 function boot(): void {

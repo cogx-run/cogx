@@ -1,22 +1,23 @@
 <script setup lang="ts">
 // 工作区 → 工作区回收站：软删除文件列表、原路复原、彻底删除与清空。
 
-import { onMounted, ref, watch } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
+import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@host-api/error";
 import { formatBytes, formatTime } from "@src/ui/format";
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, domain, activeMenu } = store;
+const { selectedWorkspaceId } = store;
 
 const entries = ref<TrashEntryView[]>([]);
 const sizeBytes = ref(0);
 const warnBytes = ref(0);
-const notice = ref<string | null>(null);
 const loading = ref(false);
 
 async function refresh(): Promise<void> {
@@ -39,18 +40,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-async function run(operation: () => Promise<unknown>, message?: string): Promise<void> {
-  notice.value = null;
-  try {
-    await operation();
-    if (message !== undefined) {
-      notice.value = message;
-    }
-    await refresh();
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
-}
+const { notice, run } = usePageNotice(refresh);
 
 function restore(entry: TrashEntryView): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -91,14 +81,10 @@ function empty(): void {
   });
 }
 
-watch([selectedWorkspaceId, domain, activeMenu], () => {
-  if (domain.value === "workspace" && activeMenu.value === "trash") {
-    void refresh();
-  }
-});
-
-onMounted(() => {
-  void refresh();
+useActivePage({
+  domain: "workspace",
+  menu: "trash",
+  refresh,
 });
 </script>
 

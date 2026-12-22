@@ -1,25 +1,21 @@
-// 宿主 API 类型定义：按 Rust 域划分的命名空间接口、参数别名与 wire 结果形状，字段保持 snake_case。
+// 宿主 API 类型定义：按 Rust 域划分的命名空间接口、公开入参别名与推送类型。
 
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { BackupCleanupResult } from "@shared/types/BackupCleanupResult";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { DockConfig } from "@shared/types/DockConfig";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
-import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
 import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
 import type { LogExportResult } from "@shared/types/LogExportResult";
 import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { NotifyAckAction } from "@shared/types/NotifyAckAction";
-import type { PermissionNetworkPatch } from "@shared/types/PermissionNetworkPatch";
 import type { PermissionUpdateParams } from "@shared/types/PermissionUpdateParams";
-import type { PermissionWorkspacePatch } from "@shared/types/PermissionWorkspacePatch";
 import type { PluginBackupView } from "@shared/types/PluginBackupView";
 import type { PluginConfig } from "@shared/types/PluginConfig";
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { PluginMode } from "@shared/types/PluginMode";
-import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginReadme } from "@shared/types/PluginReadme";
 import type { PluginUpdatePatch as PluginUpdatePatchWire } from "@shared/types/PluginUpdatePatch";
 import type { PluginView } from "@shared/types/PluginView";
@@ -36,26 +32,14 @@ import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { WorkspaceUpdateParams } from "@shared/types/WorkspaceUpdateParams";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-
-/// 暂存区准备结果：候选来源名与可导入项。
-export interface PrepareStagingResult {
-  staging_id: string;
-  source_name: string;
-  candidates: ImportCandidateView[];
-}
-
-/// 回收站列表返回：条目、占用与提醒阈值。
-export interface TrashListResult {
-  entries: TrashEntryView[];
-  size_bytes: number;
-  warn_bytes: number;
-}
-
-/// 权限读取返回：用户授权记录与插件声明权限。
-export interface PermissionInfo {
-  record: AuthRecord;
-  declared: PluginPermissions | null;
-}
+import type {
+  CacheCleanResult,
+  PermissionInfo,
+  PluginConfigInfo,
+  PrepareStagingResult,
+  TrashListResult,
+  WorkspaceCleanupResult,
+} from "@host-api/host-wire";
 
 /// 日志筛选条件：类型、级别、工作区与插件。
 export interface LogFilterParams {
@@ -79,23 +63,11 @@ export interface LogCleanupParams {
   to_date?: string;
 }
 
-/// 缓存清理结果：清理的会话数与释放字节数。
-export interface CacheCleanResult {
-  removed_sessions: number;
-  freed_bytes: number;
-}
-
 /// 全局设置补丁：只包含需要更新的字段；network_proxy 传 null 清除代理。
 export type SettingsPatch = Partial<SettingsSetParams>;
 
 /// 插件更新补丁：只包含需要更新的字段；default_mode 传 null 清空默认形态覆盖。
 export type PluginUpdatePatch = Partial<PluginUpdatePatchWire>;
-
-/// 插件配置读取结果：生效值与 schema 定义。
-export interface PluginConfigInfo {
-  config: PluginConfig;
-  schema: JsonValue;
-}
 
 /// 备份清理参数：保留条数与过期天数至少给一项。
 export interface BackupCleanupOptions {
@@ -103,24 +75,8 @@ export interface BackupCleanupOptions {
   older_than_days?: number;
 }
 
-/// 备份列表返回解包形状。
-export interface BackupListResult {
-  backups: PluginBackupView[];
-}
-
-/// 备份回退返回解包形状。
-export interface BackupRestoreResult {
-  restored: boolean;
-}
-
 /// 工作区更新补丁：只包含需要更新的字段，至少给一项。
 export type WorkspaceUpdatePatch = Partial<Omit<WorkspaceUpdateParams, "workspace_id">>;
-
-/// 工作区清理结果：释放字节数与涉及的插件数。
-export interface WorkspaceCleanupResult {
-  freed_bytes: number;
-  plugin_count: number;
-}
 
 /// Solo/Weblet 窗口外观局部更新：只包含需要修改的字段，background_color 传 null 清空。
 export type WindowAppearancePatch = {
@@ -348,189 +304,3 @@ export interface HostApi {
   dialog: DialogApi;
   onPush(handler: HostPushHandler): void;
 }
-
-/// 工作区列表返回解包形状。
-export interface WorkspaceListResult {
-  workspaces: WorkspaceView[];
-}
-
-/// 单个工作区返回解包形状。
-export interface WorkspaceResult {
-  workspace: WorkspaceView;
-}
-
-/// 插件列表返回解包形状。
-export interface PluginListResult {
-  plugins: PluginView[];
-}
-
-/// 单个插件返回解包形状。
-export interface PluginResult {
-  plugin: PluginView;
-}
-
-/// 运行中插件列表返回解包形状。
-export interface RunningPluginListResult {
-  plugins: RunningPluginView[];
-}
-
-/// 单个运行中插件返回解包形状。
-export interface RunningPluginResult {
-  plugin: RunningPluginView;
-}
-
-/// 分屏预设列表返回解包形状。
-export interface PresetListResult {
-  presets: PresetView[];
-}
-
-/// 单个分屏预设返回解包形状。
-export interface PresetResult {
-  preset: PresetView;
-}
-
-/// 删除分屏预设返回解包形状。
-export interface PresetDeleteResult {
-  removed: boolean;
-}
-
-/// 程序坞配置返回解包形状。
-export interface DockResult {
-  dock: DockConfig;
-}
-
-/// 批量导入返回解包形状。
-export interface ImportStagingResult {
-  outcomes: ImportOutcomeView[];
-}
-
-/// 剪贴板导入返回解包形状。
-export interface ImportClipboardResult {
-  outcome: ImportOutcomeView;
-}
-
-/// 回收站条目返回解包形状。
-export interface TrashEntryResult {
-  entry: TrashEntryView;
-}
-
-/// 回收站清除单个条目返回解包形状。
-export interface TrashPurgeResult {
-  removed: boolean;
-}
-
-/// 回收站清空返回解包形状。
-export interface TrashEmptyResult {
-  removed: number;
-}
-
-/// 权限记录返回解包形状。
-export interface PermissionRecordResult {
-  record: AuthRecord;
-}
-
-/// 目录列表返回解包形状。
-export interface PermissionDirsResult {
-  dirs: string[];
-}
-
-/// 数据报告返回解包形状。
-export interface WorkspaceDataReportResult {
-  report: WorkspaceDataView;
-}
-
-/// 残留报告返回解包形状。
-export interface ResidualReportResult {
-  report: ResidualReportView;
-}
-
-/// 插件配置读取返回解包形状。
-export interface PluginConfigResult {
-  config: PluginConfig;
-  schema: JsonValue;
-}
-
-/// 插件配置保存返回解包形状。
-export interface PluginConfigSaveResult {
-  config: PluginConfig;
-}
-
-/// 插件说明书返回解包形状。
-export interface PluginReadmeResult {
-  readme: PluginReadme | null;
-}
-
-/// 删除插件返回解包形状。
-export interface PluginDeleteResult {
-  removed: boolean;
-}
-
-/// 清除站点数据返回解包形状。
-export interface SiteDataClearResult {
-  cleared: boolean;
-}
-
-/// 全局设置返回解包形状。
-export interface SettingsResult {
-  settings: GlobalSettings;
-}
-
-/// 当前语言查询返回解包形状；尚未设置时为 null。
-export interface LanguageResult {
-  language: UiLanguage | null;
-}
-
-/// 挂载源列表返回解包形状。
-export interface MountSourceListResult {
-  sources: MountSourceView[];
-}
-
-/// 单个挂载源返回解包形状。
-export interface MountSourceResult {
-  source: MountSourceView;
-}
-
-/// 移除挂载源返回解包形状。
-export interface MountSourceRemoveResult {
-  removed: boolean;
-}
-
-/// 目录选择返回解包形状。
-export interface PickDirectoryResult {
-  path: string | null;
-}
-
-/// 开机自启读取/设置返回解包形状。
-export interface AutostartResult {
-  enabled: boolean;
-}
-
-/// 缓存报告返回解包形状。
-export interface CacheReportResult {
-  report: CacheReportView;
-}
-
-/// 确认应答返回解包形状。
-export interface ConfirmRespondResult {
-  resolved: boolean;
-}
-
-/// 故障处理返回解包形状。
-export interface FaultResolveResult {
-  resolved: boolean;
-}
-
-// 重新导出常用参数类型，供 api 实现文件直接引用。
-export type {
-  NotifyAckAction,
-  PermissionNetworkPatch,
-  PermissionWorkspacePatch,
-  PluginConfig,
-  PluginFaultAction,
-  PluginMode,
-  PluginPermissions,
-  PluginReadme,
-  UiLabels,
-  UiLanguage,
-  WorkspaceCleanupTarget,
-};

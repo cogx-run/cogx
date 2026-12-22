@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 全局管理 → 系统接入：网络代理与开机自启。
 
-import { onMounted, ref } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@host-api/error";
 
 const { t } = useI18n();
@@ -77,9 +78,7 @@ async function toggleAutostart(next: boolean): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void load();
-});
+useActivePage({ domain: "global", menu: "system", refresh: load });
 </script>
 
 <template>

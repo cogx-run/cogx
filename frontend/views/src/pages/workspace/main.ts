@@ -12,7 +12,6 @@ import { createHostClient } from "@host-api/client";
 import { errorMessage } from "@host-api/error";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
-import { WorkspaceFrames } from "@src/pages/workspace/frames";
 import {
   pickInitialActiveView,
   pushPresetFocusId,
@@ -21,92 +20,32 @@ import {
   shouldKeepPresetView,
 } from "@src/pages/workspace/active-view";
 import type { ActiveView } from "@src/pages/workspace/active-view";
+import {
+  closeWorkspacePlugin,
+  loadWorkspaceData,
+  openWorkspacePlugin,
+  openWorkspacePreset,
+  reopenWorkspacePresetSlot,
+  saveWorkspaceDock,
+} from "@src/pages/workspace/workspace-actions";
+import { createWorkspaceShell } from "@src/pages/workspace/workspace-shell";
 import { renderDock } from "@src/ui/dock";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
-import { createNoticeBar } from "@src/ui/notice";
-import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
-import { hashTextIconColor } from "@src/ui/icon";
+import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { renderPresetViewport } from "@src/ui/preset-view";
-
-// 侧边程序坞宽度 72px，内容区额外留 16px 间距。
-const DOCK_PADDING_LEFT = 88;
 
 const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidden: [] };
 
 // 挂载工作区主窗界面并接入插件、预设与程序坞推送。
 function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: string): void {
   const { api, transport } = client;
-  // 工作区主题色按短 ID 哈希映射到固定色板，与插件文字图标规则一致。
-  const themeColor = hashTextIconColor(workspaceId);
   let plugins: PluginView[] = [];
   let presets: PresetView[] = [];
   let dockConfig: DockConfig = EMPTY_DOCK;
   let activeView: ActiveView = null;
 
-  root.className = "relative h-screen w-screen overflow-hidden bg-slate-50 text-sm text-slate-900";
-  clearElement(root);
-
-  const content = createElement("div", "flex h-full min-w-0 flex-col");
-  content.dataset["content"] = "true";
-  content.style.paddingLeft = `${DOCK_PADDING_LEFT}px`;
-  const header = createElement(
-    "header",
-    "flex h-11 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3",
-  );
-  header.style.borderBottomColor = themeColor;
-  header.style.borderBottomWidth = "2px";
-  const headerTitle = createElement("span", "truncate text-xs font-medium text-slate-700", "CogX");
-  const closeButton = createElement(
-    "button",
-    "hidden rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-rose-400 hover:text-rose-600",
-    t("workspacePage.closePlugin"),
-  );
-  header.appendChild(headerTitle);
-  header.appendChild(closeButton);
-  const noticeBar = createNoticeBar(
-    "shrink-0 border-b border-amber-300 bg-amber-50 px-3 py-1 text-[11px] text-amber-700",
-  );
-  const viewport = createElement("div", "relative min-h-0 flex-1 overflow-hidden bg-white");
-  const frames = new WorkspaceFrames(viewport);
-  content.appendChild(header);
-  content.appendChild(noticeBar.element);
-  content.appendChild(viewport);
-  root.appendChild(content);
-
-  // 浮动程序坞：position fixed 覆盖在内容与 iframe 之上，不占据页面布局。
-  const dockHost = createElement(
-    "aside",
-    "fixed bottom-0 left-0 top-0 z-50 flex w-[72px] flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white/95 px-2 py-2 shadow-sm backdrop-blur",
-  );
-  dockHost.dataset["dockHost"] = "true";
-  dockHost.style.borderRightColor = themeColor;
-  root.appendChild(dockHost);
-
-  const emptyHome = createElement(
-    "div",
-    "absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white p-6 text-center",
-  );
-  emptyHome.dataset["emptyHome"] = "true";
-  const emptyTitle = createElement(
-    "h2",
-    "text-base font-semibold text-slate-800",
-    t("workspacePage.emptyTitle"),
-  );
-  const emptyDesc = createElement(
-    "p",
-    "max-w-md text-xs text-slate-500",
-    t("workspacePage.emptyDesc"),
-  );
-  emptyHome.appendChild(emptyTitle);
-  emptyHome.appendChild(emptyDesc);
-  viewport.appendChild(emptyHome);
-
-  // 语言切换后刷新静态文案并重绘标题、程序坞与预设占位。
-  function applyTranslations(): void {
-    closeButton.textContent = t("workspacePage.closePlugin");
-    emptyTitle.textContent = t("workspacePage.emptyTitle");
-    emptyDesc.textContent = t("workspacePage.emptyDesc");
-  }
+  const shell = createWorkspaceShell(root, workspaceId);
+  const { frames, noticeBar, viewport } = shell;
 
   function pluginById(pluginId: string): PluginView | null {
     return findPluginById(plugins, pluginId);
@@ -117,9 +56,8 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   }
 
   function renderDockBar(): void {
-    dockHost.style.display = dockConfig.detached ? "none" : "flex";
-    content.style.paddingLeft = dockConfig.detached ? "0px" : `${DOCK_PADDING_LEFT}px`;
-    renderDock(dockHost, {
+    shell.setDockDetached(dockConfig.detached);
+    renderDock(shell.dockHost, {
       plugins,
       presets,
       dock: dockConfig,
@@ -140,19 +78,15 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   function renderHeader(): void {
     if (activeView?.kind === "plugin") {
       const plugin = pluginById(activeView.pluginId);
-      headerTitle.textContent = plugin?.title ?? "CogX";
-      closeButton.className =
-        "rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-rose-400 hover:text-rose-600";
+      shell.setHeader(plugin?.title ?? "CogX", true);
       return;
     }
     if (activeView?.kind === "preset") {
       const preset = presetById(activeView.presetId);
-      headerTitle.textContent = preset?.name ?? t("workspacePage.presetFallback");
-      closeButton.className = "hidden";
+      shell.setHeader(preset?.name ?? t("workspacePage.presetFallback"), false);
       return;
     }
-    headerTitle.textContent = "CogX";
-    closeButton.className = "hidden";
+    shell.setHeader("CogX", false);
   }
 
   function renderActiveView(): void {
@@ -198,7 +132,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
         });
       }
     }
-    emptyHome.style.display = activeView === null ? "flex" : "none";
+    shell.setEmptyVisible(activeView === null);
     renderHeader();
     renderDockBar();
   }
@@ -237,14 +171,10 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 
   async function refreshData(): Promise<void> {
     try {
-      const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-        api.plugin.list(workspaceId),
-        api.preset.list(workspaceId),
-        api.dock.get(workspaceId),
-      ]);
-      plugins = nextPlugins;
-      presets = nextPresets;
-      dockConfig = nextDock;
+      const snapshot = await loadWorkspaceData(api, workspaceId);
+      plugins = snapshot.plugins;
+      presets = snapshot.presets;
+      dockConfig = snapshot.dock;
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -255,7 +185,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 
   async function saveDockItems(items: DockItem[]): Promise<void> {
     try {
-      dockConfig = await api.dock.save(workspaceId, { ...dockConfig, items });
+      dockConfig = await saveWorkspaceDock(api, workspaceId, dockConfig, items);
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -267,7 +197,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     noticeBar.setNotice(null);
     let updated: PluginView | null = null;
     try {
-      updated = await api.plugin.open(workspaceId, plugin.plugin_id);
+      updated = await openWorkspacePlugin(api, workspaceId, plugin.plugin_id);
     } catch {
       // 唤醒失败由宿主弹通知窗说明原因，这里不重复提示。
       return;
@@ -288,7 +218,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     noticeBar.setNotice(null);
     let updated: PresetView | null = null;
     try {
-      updated = await api.preset.open(workspaceId, preset.preset_id);
+      updated = await openWorkspacePreset(api, workspaceId, preset.preset_id);
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -303,7 +233,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   async function reopenSlot(presetId: string, pluginId: string): Promise<void> {
     noticeBar.setNotice(null);
     try {
-      await api.preset.reopenSlot(workspaceId, presetId, pluginId);
+      await reopenWorkspacePresetSlot(api, workspaceId, presetId, pluginId);
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
@@ -312,7 +242,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 
   async function openPluginForReason(pluginId: string): Promise<void> {
     try {
-      await api.plugin.open(workspaceId, pluginId);
+      await openWorkspacePlugin(api, workspaceId, pluginId);
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
@@ -326,7 +256,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     const pluginId = activeView.pluginId;
     noticeBar.setNotice(null);
     try {
-      await api.plugin.close(workspaceId, pluginId);
+      await closeWorkspacePlugin(api, workspaceId, pluginId);
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -336,14 +266,14 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     await refreshData();
   }
 
-  closeButton.addEventListener("click", () => {
+  shell.closeButton.addEventListener("click", () => {
     void closeCurrent();
   });
 
   api.onPush((event: string, data: JsonValue) => {
     if (event === "language-changed") {
       noticeBar.setNotice(null);
-      applyTranslations();
+      shell.applyTranslations();
       renderActiveView();
       return;
     }

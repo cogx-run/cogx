@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // 工作区 → 程序坞：形态切换与独立排序设置。
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { DockConfig } from "@shared/types/DockConfig";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetView } from "@shared/types/PresetView";
 import { errorMessage } from "@host-api/error";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
+import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
 import { hashTextIconColor } from "@src/ui/icon";
@@ -17,12 +19,11 @@ const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidde
 
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace, domain, activeMenu } = store;
+const { selectedWorkspaceId, selectedWorkspace } = store;
 
 const dock = ref<DockConfig>(EMPTY_DOCK);
 const plugins = ref<PluginView[]>([]);
 const presets = ref<PresetView[]>([]);
-const notice = ref<string | null>(null);
 const loading = ref(false);
 
 const entries = computed(() => buildAllDockEntries(plugins.value, presets.value, dock.value.items));
@@ -73,21 +74,14 @@ async function refresh(): Promise<void> {
   }
 }
 
+const { notice, run } = usePageNotice(refresh);
+
 async function saveDock(next: DockConfig, message?: string): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  notice.value = null;
-  try {
-    await api.dock.save(workspaceId, next);
-    if (message !== undefined) {
-      notice.value = message;
-    }
-    await refresh();
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  await run(() => api.dock.save(workspaceId, next), message);
 }
 
 function toggleDetached(): void {
@@ -112,25 +106,11 @@ function move(entry: DockEntry, delta: number): void {
   void saveDock({ ...dock.value, items });
 }
 
-const listener = (event: string): void => {
-  if (event === "plugins-changed" || event === "presets-changed" || event === "dock-changed") {
-    void refresh();
-  }
-};
-
-watch([selectedWorkspaceId, domain, activeMenu], () => {
-  if (domain.value === "workspace" && activeMenu.value === "dock") {
-    void refresh();
-  }
-});
-
-onMounted(() => {
-  store.pushListeners.add(listener);
-  void refresh();
-});
-
-onBeforeUnmount(() => {
-  store.pushListeners.delete(listener);
+useActivePage({
+  domain: "workspace",
+  menu: "dock",
+  refresh,
+  pushEvents: ["plugins-changed", "presets-changed", "dock-changed"],
 });
 </script>
 

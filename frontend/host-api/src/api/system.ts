@@ -1,7 +1,8 @@
 // 系统接入域宿主 API：开机自启开关。
 
 import type { HostTransport } from "@host-api/transport";
-import type { AutostartResult, SystemApi } from "@host-api/host-types";
+import type { SystemApi } from "@host-api/host-types";
+import type { AutostartResult } from "@host-api/host-wire";
 
 // 创建系统接入域客户端：system.autostart.* 子命名空间。
 export function createSystemApi(transport: HostTransport): SystemApi {

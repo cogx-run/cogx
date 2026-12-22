@@ -15,6 +15,15 @@ export interface PresetLayoutOption {
   label: string;
 }
 
+// 生成布局下拉选项：布局值与当前语言的展示名称。
+export function presetLayoutOptions(t: PresetsTranslate): PresetLayoutOption[] {
+  return [
+    { value: "two", label: t("workspacePresets.layoutTwo") },
+    { value: "three", label: t("workspacePresets.layoutThree") },
+    { value: "four", label: t("workspacePresets.layoutFour") },
+  ];
+}
+
 // 布局对应的面板槽位数量：两分屏 2 个、三分屏 3 个、四分屏 4 个。
 export function slotCountOf(layout: PresetLayout): number {
   if (layout === "two") {

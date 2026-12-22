@@ -9,10 +9,10 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@host-api/transport";
+import type { PluginApi, WindowAppearancePatch } from "@host-api/host-types";
 import type {
   ImportClipboardResult,
   ImportStagingResult,
-  PluginApi,
   PluginConfigInfo,
   PluginConfigResult,
   PluginConfigSaveResult,
@@ -23,8 +23,7 @@ import type {
   PrepareStagingResult,
   RunningPluginListResult,
   RunningPluginResult,
-  WindowAppearancePatch,
-} from "@host-api/host-types";
+} from "@host-api/host-wire";
 
 // 把可选的插件补丁转成 wire 形状，忽略未提供的字段。
 function buildPluginPatch(patch: PluginUpdatePatch): { [key: string]: JsonValue } {
@@ -48,6 +47,9 @@ function buildPluginPatch(patch: PluginUpdatePatch): { [key: string]: JsonValue 
     body["clear_default_mode"] = true;
   } else if (patch.default_mode !== undefined) {
     body["default_mode"] = patch.default_mode;
+  }
+  if (patch.clear_default_mode === true) {
+    body["clear_default_mode"] = true;
   }
   return body;
 }

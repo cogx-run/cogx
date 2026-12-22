@@ -2,7 +2,8 @@
 
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { HostTransport } from "@host-api/transport";
-import type { CacheApi, CacheCleanResult, CacheReportResult } from "@host-api/host-types";
+import type { CacheApi } from "@host-api/host-types";
+import type { CacheCleanResult, CacheReportResult } from "@host-api/host-wire";
 
 // 创建缓存域客户端：方法名与 wire 的 cache.* 一一对应。
 export function createCacheApi(transport: HostTransport): CacheApi {

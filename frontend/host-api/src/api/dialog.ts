@@ -4,12 +4,12 @@ import type { NotifyAckAction } from "@shared/types/NotifyAckAction";
 import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@host-api/transport";
+import type { DialogApi } from "@host-api/host-types";
 import type {
   ConfirmRespondResult,
-  DialogApi,
   FaultResolveResult,
   PickDirectoryResult,
-} from "@host-api/host-types";
+} from "@host-api/host-wire";
 
 // 创建对话框域客户端：方法名与 wire 的 dialog.* 一一对应。
 export function createDialogApi(transport: HostTransport): DialogApi {

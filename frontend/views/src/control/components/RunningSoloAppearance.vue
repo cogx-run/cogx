@@ -3,7 +3,7 @@
 
 import { useI18n } from "vue-i18n";
 import type { SoloWindowState } from "@shared/types/SoloWindowState";
-import { backgroundText, opacityPercent } from "@src/control/components/running-format";
+import { backgroundText, opacityPercent } from "@src/control/pages/workspace/running-format";
 
 const { t } = useI18n();
 defineProps<{

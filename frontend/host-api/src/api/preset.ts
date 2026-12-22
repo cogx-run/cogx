@@ -4,13 +4,13 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetView } from "@shared/types/PresetView";
 import type { HostTransport } from "@host-api/transport";
+import type { PresetApi } from "@host-api/host-types";
 import type {
   PluginResult,
-  PresetApi,
   PresetDeleteResult,
   PresetListResult,
   PresetResult,
-} from "@host-api/host-types";
+} from "@host-api/host-wire";
 
 // 创建分屏预设域客户端：方法名与 wire 的 preset.* 一一对应。
 export function createPresetApi(transport: HostTransport): PresetApi {

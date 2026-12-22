@@ -1,29 +1,24 @@
 <script setup lang="ts">
 // 工作区 → 运行中的插件：展示运行形态与时长，控制 Solo/Weblet 窗口外观、形态切换与关闭禁用。
 
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@shared/types/RunningPluginView";
 import type { SoloWindowState } from "@shared/types/SoloWindowState";
 import type { WindowAppearancePatch } from "@host-api/host-types";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
+import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@host-api/error";
-import RunningSoloAppearance from "@src/control/components/RunningSoloAppearance.vue";
-import {
-  formatDuration,
-  modeText,
-  stateText,
-  withWindowPatch,
-} from "@src/control/components/running-format";
-import { formatBytes } from "@src/ui/format";
+import RunningPluginCard from "@src/control/pages/workspace/RunningPluginCard.vue";
+import { withWindowPatch } from "@src/control/pages/workspace/running-format";
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, domain, activeMenu } = store;
+const { selectedWorkspaceId } = store;
 
 const running = ref<RunningPluginView[]>([]);
-const notice = ref<string | null>(null);
 const loading = ref(false);
 const now = ref(Date.now());
 let clockTimer: number | null = null;
@@ -53,6 +48,8 @@ async function refresh(): Promise<void> {
     loading.value = false;
   }
 }
+
+const { notice } = usePageNotice(refresh);
 
 // 合并推送触发的短时间多次刷新，避免拖动滑块时反复重建列表。
 function scheduleRefresh(): void {
@@ -260,29 +257,24 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
   }
 }
 
-const listener = (event: string): void => {
-  if (event === "plugins-changed") {
-    scheduleRefresh();
-  }
-};
-
-watch([selectedWorkspaceId, domain, activeMenu], () => {
-  if (domain.value === "workspace" && activeMenu.value === "running") {
+useActivePage({
+  domain: "workspace",
+  menu: "running",
+  refresh,
+  pushEvents: ["plugins-changed"],
+  onPush: scheduleRefresh,
+  onActivate: () => {
     notice.value = null;
-    void refresh();
-  }
+  },
 });
 
 onMounted(() => {
-  store.pushListeners.add(listener);
   clockTimer = window.setInterval(() => {
     now.value = Date.now();
   }, 1000);
-  void refresh();
 });
 
 onBeforeUnmount(() => {
-  store.pushListeners.delete(listener);
   if (clockTimer !== null) {
     window.clearInterval(clockTimer);
   }
@@ -313,107 +305,23 @@ onBeforeUnmount(() => {
       {{ t("workspaceRunning.empty") }}
     </p>
     <div class="flex flex-col gap-2">
-      <div
+      <RunningPluginCard
         v-for="plugin in running"
         :key="plugin.plugin_id"
-        class="flex flex-col gap-2 rounded border border-slate-200 bg-slate-50/70 p-3"
-      >
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <p class="truncate text-xs font-medium text-slate-900">{{ plugin.title }}</p>
-              <span
-                class="rounded px-1.5 py-0.5 text-[10px]"
-                :class="
-                  plugin.mode === 'solo' ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-600'
-                "
-              >
-                {{ modeText(plugin, t) }}
-              </span>
-              <span
-                v-if="plugin.is_weblet"
-                class="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] text-indigo-700"
-              >
-                Weblet
-              </span>
-              <span
-                v-if="plugin.preset_id !== null"
-                class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
-              >
-                {{ t("workspaceRunning.presetTag", { id: plugin.preset_id }) }}
-              </span>
-            </div>
-            <p class="truncate text-[11px] text-slate-500">
-              {{ plugin.plugin_id }} ·
-              {{
-                t("workspaceRunning.runningFor", {
-                  duration: formatDuration(plugin.started_at, now, t),
-                })
-              }}
-              · {{ t("workspaceRunning.stateLabel", { state: stateText(plugin.state, t) }) }}
-              <template v-if="plugin.memory_bytes !== null">
-                ·
-                {{
-                  t("workspaceRunning.memoryEstimate", { size: formatBytes(plugin.memory_bytes) })
-                }}
-              </template>
-            </p>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              v-if="!plugin.is_weblet"
-              type="button"
-              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-              @click="switchMode(plugin)"
-            >
-              {{
-                plugin.mode === "solo"
-                  ? t("workspaceRunning.switchToDock")
-                  : t("workspaceRunning.switchToSolo")
-              }}
-            </button>
-            <button
-              v-if="plugin.mode === 'solo'"
-              type="button"
-              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-              @click="centerWindow(plugin)"
-            >
-              {{ t("workspaceRunning.center") }}
-            </button>
-            <button
-              type="button"
-              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-              @click="closePlugin(plugin)"
-            >
-              {{ t("workspaceRunning.closePlugin") }}
-            </button>
-            <button
-              type="button"
-              class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-              @click="disablePlugin(plugin)"
-            >
-              {{ t("workspaceRunning.disablePlugin") }}
-            </button>
-          </div>
-        </div>
-
-        <RunningSoloAppearance
-          v-if="plugin.mode === 'solo' && plugin.solo_window !== null"
-          :solo-window="plugin.solo_window"
-          :is-weblet="plugin.is_weblet"
-          :devtools-open="plugin.devtools_open"
-          @always-on-top="setAlwaysOnTop(plugin, $event)"
-          @click-through="setClickThrough(plugin, $event)"
-          @frame="setFrame(plugin, $event)"
-          @devtools="toggleDevtools(plugin, $event)"
-          @opacity="setOpacity(plugin, $event)"
-          @background-color="setBackgroundColor(plugin, $event)"
-          @clear-background="clearBackgroundColor(plugin)"
-        />
-        <p v-else-if="plugin.mode === 'dock'" class="text-[11px] text-slate-400">
-          {{ t("workspaceRunning.dockHint") }}
-        </p>
-      </div>
+        :plugin="plugin"
+        :now="now"
+        @switch-mode="switchMode(plugin)"
+        @center="centerWindow(plugin)"
+        @close="closePlugin(plugin)"
+        @disable="disablePlugin(plugin)"
+        @always-on-top="setAlwaysOnTop(plugin, $event)"
+        @click-through="setClickThrough(plugin, $event)"
+        @frame="setFrame(plugin, $event)"
+        @devtools="toggleDevtools(plugin, $event)"
+        @opacity="setOpacity(plugin, $event)"
+        @background-color="setBackgroundColor(plugin, $event)"
+        @clear-background="clearBackgroundColor(plugin)"
+      />
     </div>
   </section>
 </template>

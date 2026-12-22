@@ -2,14 +2,7 @@
 
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { UiLanguage } from "@shared/types/UiLanguage";
-
-/// 把浏览器语言标识归一化为 CogX 支持的具体语言：zh 开头为简体中文，其余为英文。
-export function normalizeLanguage(tag: string | null | undefined): UiLanguage {
-  if (typeof tag === "string" && tag.toLowerCase().startsWith("zh")) {
-    return "zh-cn";
-  }
-  return "en";
-}
+import { isUiLanguage, normalizeLanguage } from "@shared/language";
 
 // 读取当前页面的浏览器语言；非浏览器测试环境回退英文。
 function detectLanguage(): UiLanguage {
@@ -37,7 +30,7 @@ export function createLanguageState(initial: UiLanguage | null): LanguageState {
         return;
       }
       const value = (data as Record<string, unknown>)["language"];
-      if (value === "zh-cn" || value === "en") {
+      if (isUiLanguage(value)) {
         current = value;
       }
     },

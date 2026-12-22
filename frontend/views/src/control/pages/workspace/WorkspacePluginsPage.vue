@@ -2,29 +2,31 @@
 // 工作区 → 插件管理：卡片图标/占用/权限标签、原地展开配置表单与授权、说明书单屏、
 // 收藏/启停/打开/克隆/删除/查看源码/随工作区启用/默认形态与自动重载。
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@shared/types/PluginConfig";
 import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginView } from "@shared/types/PluginView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
+import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@host-api/error";
 import PluginCard from "@src/control/components/PluginCard.vue";
 import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
-import { collectPluginSources, filterPlugins } from "@src/control/plugin-filter";
-import type { EnabledFilter } from "@src/control/plugin-filter";
+import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
+import { collectPluginSources, filterPlugins } from "@src/control/pages/workspace/plugin-filter";
+import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace, domain, activeMenu, settingsFocus } = store;
+const { selectedWorkspaceId, selectedWorkspace, settingsFocus } = store;
 
 const plugins = ref<PluginView[]>([]);
 const searchText = ref("");
 const sourceFilter = ref("all");
 const enabledFilter = ref<EnabledFilter>("all");
-const notice = ref<string | null>(null);
 const loading = ref(false);
 // 每张插件卡片的「连同数据一起克隆」选项，默认不勾选。
 const cloneDataFlags = ref<{ [key: string]: boolean }>({});
@@ -63,19 +65,13 @@ async function refresh(): Promise<void> {
   }
 }
 
-async function run(operation: () => Promise<unknown>, message?: string): Promise<void> {
-  notice.value = null;
-  try {
-    await operation();
-    if (message !== undefined) {
-      notice.value = message;
-    }
-    await refresh();
-    await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+// 插件变更后同步刷新工作区列表，更新插件数量等摘要信息。
+async function refreshWithWorkspaces(): Promise<void> {
+  await refresh();
+  await store.refreshWorkspaces(store.selectedWorkspaceId.value);
 }
+
+const { notice, run } = usePageNotice(refreshWithWorkspaces);
 
 function setFavorite(plugin: PluginView): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -274,16 +270,11 @@ function pluginById(pluginId: string): PluginView | null {
   return null;
 }
 
-const listener = (event: string): void => {
-  if (event === "plugins-changed") {
-    void refresh();
-  }
-};
-
-watch([selectedWorkspaceId, domain, activeMenu], () => {
-  if (domain.value === "workspace" && activeMenu.value === "plugins") {
-    void refresh();
-  }
+useActivePage({
+  domain: "workspace",
+  menu: "plugins",
+  refresh,
+  pushEvents: ["plugins-changed"],
 });
 
 // 滚动到指定插件卡片；列表渲染完成后执行。
@@ -313,15 +304,6 @@ watch(
   },
   { immediate: true },
 );
-
-onMounted(() => {
-  store.pushListeners.add(listener);
-  void refresh();
-});
-
-onBeforeUnmount(() => {
-  store.pushListeners.delete(listener);
-});
 </script>
 
 <template>
@@ -346,36 +328,17 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <div class="flex flex-wrap items-center gap-2">
-      <input
-        v-model="searchText"
-        class="w-64 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400"
-        :placeholder="t('workspacePlugins.searchPlaceholder')"
-      />
-      <select
-        v-model="sourceFilter"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-      >
-        <option value="all">{{ t("workspacePlugins.allSources") }}</option>
-        <option v-for="source in sources" :key="source" :value="source">{{ source }}</option>
-      </select>
-      <select
-        v-model="enabledFilter"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-      >
-        <option value="all">{{ t("workspacePlugins.allStates") }}</option>
-        <option value="enabled">{{ t("workspacePlugins.enabled") }}</option>
-        <option value="disabled">{{ t("workspacePlugins.disabled") }}</option>
-      </select>
-      <span class="text-[11px] text-slate-500">
-        {{
-          t("workspacePlugins.count", {
-            shown: filtered.length,
-            total: plugins.length,
-          })
-        }}
-      </span>
-    </div>
+    <PluginToolbar
+      :search-text="searchText"
+      :source-filter="sourceFilter"
+      :enabled-filter="enabledFilter"
+      :sources="sources"
+      :shown="filtered.length"
+      :total="plugins.length"
+      @search="searchText = $event"
+      @source="sourceFilter = $event"
+      @enabled="enabledFilter = $event"
+    />
     <p v-if="loading" class="text-xs text-slate-400">{{ t("workspacePlugins.loading") }}</p>
     <p v-else-if="plugins.length === 0" class="text-xs text-slate-400">
       {{ t("workspacePlugins.emptyDir") }}

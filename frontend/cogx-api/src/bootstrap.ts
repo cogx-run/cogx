@@ -6,6 +6,7 @@ import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
 import type { PluginMeta } from "@shared/types/PluginMeta";
 import type { UiLanguage } from "@shared/types/UiLanguage";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import { parseUiLanguage } from "@shared/language";
 import type { CogxAuth } from "@src/auth";
 import { toCogxAuth } from "@src/auth";
 
@@ -94,14 +95,6 @@ function isPermissionList(value: unknown, key: string): boolean {
     }
   }
   return true;
-}
-
-// 解析可选界面语言字段：只接受 zh-cn 与 en，缺省或非法值统一视为 null。
-function parseLanguage(value: unknown): UiLanguage | null {
-  if (value === "zh-cn" || value === "en") {
-    return value;
-  }
-  return null;
 }
 
 // 解析引导数据里的授权记录；缺失或异常时回落默认未授权记录。
@@ -246,7 +239,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   if (!isPluginMeta(meta)) {
     return null;
   }
-  const language = parseLanguage(parsed["language"]);
+  const language = parseUiLanguage(parsed["language"]);
   const auth = parseAuthRecord(parsed["auth"]);
   const configValue = parsed["config"];
   const config: Record<string, JsonValue> =

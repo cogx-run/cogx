@@ -3,7 +3,8 @@
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@host-api/transport";
-import type { SettingsApi, SettingsPatch, SettingsResult } from "@host-api/host-types";
+import type { SettingsApi, SettingsPatch } from "@host-api/host-types";
+import type { SettingsResult } from "@host-api/host-wire";
 
 // 创建设置域客户端：方法名与 wire 的 settings.* 一一对应。
 export function createSettingsApi(transport: HostTransport): SettingsApi {

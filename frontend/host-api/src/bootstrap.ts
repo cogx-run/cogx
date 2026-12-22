@@ -1,14 +1,8 @@
 // 宿主页引导数据解析：只接受服务端注入的 host 角色数据。
 
 import type { HostBootstrap } from "@shared/types/HostBootstrap";
-
-// 解析可选界面语言字段：只接受 zh-cn 与 en，空值或非法值统一视为 null。
-function parseLanguage(value: unknown): "zh-cn" | "en" | null {
-  if (value === "zh-cn" || value === "en") {
-    return value;
-  }
-  return null;
-}
+import { readBootstrapText } from "@shared/bootstrap";
+import { parseUiLanguage } from "@shared/language";
 
 // 校验并解析引导 JSON；角色不符或字段缺失返回 null。
 export function parseHostBootstrap(raw: string): HostBootstrap | null {
@@ -33,15 +27,15 @@ export function parseHostBootstrap(raw: string): HostBootstrap | null {
   if (typeof wsUrl !== "string" || wsUrl.length === 0) {
     return null;
   }
-  const language = parseLanguage(record["language"]);
+  const language = parseUiLanguage(record["language"]);
   return { role: "host", token, ws_url: wsUrl, language };
 }
 
 // 从页面里的 `#cogx-bootstrap` 脚本读取并解析引导数据。
 export function readHostBootstrap(): HostBootstrap | null {
-  const element = document.getElementById("cogx-bootstrap");
-  if (element === null || !(element instanceof HTMLScriptElement)) {
+  const raw = readBootstrapText();
+  if (raw === null) {
     return null;
   }
-  return parseHostBootstrap(element.textContent ?? "");
+  return parseHostBootstrap(raw);
 }

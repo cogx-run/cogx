@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // 全局管理 → 安全备份：按工作区与插件分组展示源码快照，支持一键回退与按条数/天数清理。
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginBackupView } from "@shared/types/PluginBackupView";
-import type { BackupCleanupOptions, HostPushHandler } from "@host-api/host-types";
+import type { BackupCleanupOptions } from "@host-api/host-types";
 import { errorMessage } from "@host-api/error";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
+import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { formatBytes, formatTime } from "@src/ui/format";
 
 interface BackupGroup {
@@ -21,11 +23,10 @@ interface BackupGroup {
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { activeMenu, domain, workspaces } = store;
+const { workspaces } = store;
 
 const backups = ref<PluginBackupView[]>([]);
 const loading = ref(false);
-const notice = ref<string | null>(null);
 const keepCounts = ref<{ [key: string]: string }>({});
 const olderDays = ref<{ [key: string]: string }>({});
 
@@ -66,13 +67,14 @@ async function refresh(): Promise<void> {
   loading.value = true;
   try {
     backups.value = await api.backup.list();
-    notice.value = null;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
     loading.value = false;
   }
 }
+
+const { notice, run } = usePageNotice(refresh);
 
 function setKeepCount(key: string, value: string): void {
   keepCounts.value = { ...keepCounts.value, [key]: value };
@@ -105,31 +107,25 @@ async function restore(group: BackupGroup, backup: PluginBackupView): Promise<vo
   if (!confirmed) {
     return;
   }
-  try {
+  await run(async () => {
     await api.backup.restore(group.workspaceId, group.pluginId, backup.name);
     notice.value = t("globalBackups.restored", {
       plugin: group.pluginId,
       version: backup.version,
     });
-    await refresh();
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
 async function cleanup(group: BackupGroup, options: BackupCleanupOptions): Promise<void> {
-  try {
+  await run(async () => {
     const result = await api.backup.cleanup(group.workspaceId, group.pluginId, options);
     notice.value = t("globalBackups.cleanupNotice", {
       plugin: group.pluginId,
       deleted: result.deleted_backups,
       size: formatBytes(result.freed_bytes),
     });
-    await refresh();
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
 function cleanupByKeepCount(group: BackupGroup): void {
@@ -164,27 +160,11 @@ function cleanupByDays(group: BackupGroup): void {
   void cleanup(group, { older_than_days: days });
 }
 
-const pushListener: HostPushHandler = (event) => {
-  if (event === "plugins-changed") {
-    void refresh();
-  }
-};
-
-watch([domain, activeMenu], () => {
-  if (domain.value === "global" && activeMenu.value === "backups") {
-    void refresh();
-  }
-});
-
-onMounted(() => {
-  store.pushListeners.add(pushListener);
-  if (domain.value === "global" && activeMenu.value === "backups") {
-    void refresh();
-  }
-});
-
-onBeforeUnmount(() => {
-  store.pushListeners.delete(pushListener);
+useActivePage({
+  domain: "global",
+  menu: "backups",
+  refresh,
+  pushEvents: ["plugins-changed"],
 });
 </script>
 

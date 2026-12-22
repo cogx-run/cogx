@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { ImportSessionView } from "@shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@host-api/error";
 import { formatBytes, formatTime } from "@src/ui/format";
 
@@ -134,8 +135,9 @@ watch(openWorkspaces, (list) => {
 
 onMounted(() => {
   targetWorkspaceId.value = openWorkspaces.value[0]?.workspace_id ?? "";
-  void loadCache();
 });
+
+useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
 </script>
 
 <template>

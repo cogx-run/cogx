@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 全局管理 → 退出偏好：常驻托盘或关掉最后一个窗口后彻底退出。
 
-import { onMounted, ref } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ExitMode } from "@shared/types/ExitMode";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@host-api/error";
 
 const { t } = useI18n();
@@ -25,7 +26,7 @@ async function save(): Promise<void> {
   }
 }
 
-onMounted(async () => {
+async function load(): Promise<void> {
   try {
     const settings = await api.settings.get();
     exitMode.value = settings.exit_mode;
@@ -34,7 +35,9 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
-});
+}
+
+useActivePage({ domain: "global", menu: "exit", refresh: load });
 </script>
 
 <template>

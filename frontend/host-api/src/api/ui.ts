@@ -4,7 +4,8 @@ import type { UiLabels } from "@shared/types/UiLabels";
 import type { UiLanguage } from "@shared/types/UiLanguage";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@host-api/transport";
-import type { LanguageResult, UiApi } from "@host-api/host-types";
+import type { UiApi } from "@host-api/host-types";
+import type { LanguageResult } from "@host-api/host-wire";
 
 // 创建界面域客户端：方法名与 wire 的 ui.* 一一对应。
 export function createUiApi(transport: HostTransport): UiApi {

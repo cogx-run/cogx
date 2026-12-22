@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // 全局管理 → 全局日志：筛选、分页加载、导出与按日期清理。
 
-import { onMounted, ref, watch } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LogEntryView } from "@shared/types/LogEntryView";
 import type { LogFilterParams } from "@host-api/host-types";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@host-api/error";
 import { basename, formatBytes } from "@src/ui/format";
+import { phaseText } from "@src/ui/phase";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -48,20 +50,6 @@ function logTypeText(value: string): string {
     return t("globalLogs.logTypeUsage");
   }
   return t("globalLogs.logTypeSystem");
-}
-
-// 启动日志阶段名按字典展示；未知阶段保留原名。
-function phaseText(phase: string): string {
-  if (phase === "token_ready") {
-    return t("phase.token_ready");
-  }
-  if (phase === "cogx_api_ready") {
-    return t("phase.cogx_api_ready");
-  }
-  if (phase === "page_ready") {
-    return t("phase.page_ready");
-  }
-  return phase;
 }
 
 function currentFilter(): LogFilterParams {
@@ -181,17 +169,10 @@ function toggleLevel(value: string, checked: boolean): void {
   levels.value = next;
 }
 
-watch(
-  () => [store.domain.value, store.activeMenu.value] as const,
-  ([domain, menu]) => {
-    if (domain === "global" && menu === "logs") {
-      void loadLogs(true);
-    }
-  },
-);
-
-onMounted(() => {
-  void store.refreshWorkspaces(store.selectedWorkspaceId.value);
+useActivePage({
+  domain: "global",
+  menu: "logs",
+  refresh: () => loadLogs(true),
 });
 </script>
 
@@ -304,7 +285,7 @@ onMounted(() => {
             {{ logTypeText(entry.log_type) }}
           </span>
           <span v-if="entry.event" class="font-medium text-slate-800">{{
-            entry.log_type === "startup" ? phaseText(entry.event) : entry.event
+            entry.log_type === "startup" ? phaseText(entry.event, t) : entry.event
           }}</span>
           <span v-if="entry.result" class="text-slate-600">{{ entry.result }}</span>
           <span v-if="entry.elapsed_ms !== null" class="text-slate-500"

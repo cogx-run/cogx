@@ -2,7 +2,8 @@
 
 import type { DockConfig } from "@shared/types/DockConfig";
 import type { HostTransport } from "@host-api/transport";
-import type { DockApi, DockResult } from "@host-api/host-types";
+import type { DockApi } from "@host-api/host-types";
+import type { DockResult } from "@host-api/host-wire";
 
 // 创建程序坞域客户端：方法名与 wire 的 dock.* 一一对应。
 export function createDockApi(transport: HostTransport): DockApi {

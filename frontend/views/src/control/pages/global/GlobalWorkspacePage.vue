@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // 全局管理 → 工作区管理：登记、打开/关闭、随启动、重命名、注销、移动、重定位、排序与目录入口。
 
-import { nextTick, onMounted, ref, watch } from "vue";
+import { nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import { useControlStore } from "@src/control/context";
+import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@host-api/error";
-import { formatTime } from "@src/ui/format";
+import WorkspaceListItem from "@src/control/pages/global/WorkspaceListItem.vue";
+import WorkspaceRegisterForm from "@src/control/pages/global/WorkspaceRegisterForm.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -16,14 +18,10 @@ const { api } = client;
 const pathValue = ref("");
 const nameValue = ref("");
 const openOnStartup = ref(false);
-const notice = ref<string | null>(null);
 const picking = ref(false);
-const chooseButton = ref<HTMLButtonElement | null>(null);
+const registerForm = ref<InstanceType<typeof WorkspaceRegisterForm> | null>(null);
 const dragIndex = ref<number | null>(null);
-
-function setNotice(message: string | null): void {
-  notice.value = message;
-}
+const { notice, setNotice } = usePageNotice();
 
 async function pickDirectory(title: string): Promise<string | null> {
   picking.value = true;
@@ -201,13 +199,9 @@ watch(
   () => store.focusWorkspaceAdd.value,
   async () => {
     await nextTick();
-    chooseButton.value?.focus();
+    registerForm.value?.focusChoose();
   },
 );
-
-onMounted(() => {
-  void store.refreshWorkspaces(store.selectedWorkspaceId.value);
-});
 </script>
 
 <template>
@@ -219,160 +213,33 @@ onMounted(() => {
       <p v-if="workspaces.length === 0" class="text-xs text-slate-400">
         {{ t("globalWorkspaces.empty") }}
       </p>
-      <div
+      <WorkspaceListItem
         v-for="(workspace, index) in workspaces"
         :key="workspace.workspace_id"
-        class="flex flex-wrap items-center justify-between gap-2 rounded border bg-slate-50/70 p-3"
-        :class="workspace.missing ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'"
-        draggable="true"
-        :style="{ borderLeftWidth: '4px', borderLeftColor: workspace.theme_color }"
-        @dragstart="onDragStart(index)"
-        @dragover.prevent
+        :workspace="workspace"
+        @enter="enterWorkspace(workspace.workspace_id)"
+        @toggle-open="toggleOpen(workspace)"
+        @open-dir="openWorkspaceDir(workspace)"
+        @rename="renameWorkspace(workspace)"
+        @move="moveWorkspace(workspace)"
+        @relocate="relocateWorkspace(workspace)"
+        @unregister="unregisterWorkspace(workspace)"
+        @toggle-startup="toggleStartup(workspace.workspace_id, $event)"
+        @drag-start="onDragStart(index)"
         @drop="onDrop(index)"
-      >
-        <button
-          type="button"
-          class="min-w-0 text-left"
-          @click="enterWorkspace(workspace.workspace_id)"
-        >
-          <div class="flex flex-wrap items-center gap-2">
-            <span
-              class="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-              :style="{ backgroundColor: workspace.theme_color }"
-            ></span>
-            <span class="truncate text-xs font-medium text-slate-900">{{ workspace.name }}</span>
-            <span
-              class="rounded px-1.5 py-0.5 text-[10px]"
-              :class="
-                workspace.open ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
-              "
-            >
-              {{ workspace.open ? t("globalWorkspaces.open") : t("globalWorkspaces.closed") }}
-            </span>
-            <span
-              v-if="workspace.missing"
-              class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700"
-            >
-              {{ t("globalWorkspaces.missingTag") }}
-            </span>
-          </div>
-          <p class="truncate text-[11px] text-slate-500">
-            {{ workspace.workspace_id }} · {{ workspace.path }}
-          </p>
-          <p class="truncate text-[11px] text-slate-500">
-            {{
-              t("globalWorkspaces.metaLine", {
-                time: formatTime(workspace.last_opened_at),
-                count: workspace.plugin_count,
-              })
-            }}
-          </p>
-          <p
-            class="truncate text-[11px] text-slate-500"
-            :title="workspace.plugin_titles.join(t('common.listSeparator'))"
-          >
-            {{
-              workspace.plugin_titles.length > 0
-                ? t("globalWorkspaces.pluginsList", {
-                    names: workspace.plugin_titles.join(t("common.listSeparator")),
-                  })
-                : t("globalWorkspaces.emptyPlugins")
-            }}
-          </p>
-        </button>
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-            @click="toggleOpen(workspace)"
-          >
-            {{
-              workspace.open ? t("globalWorkspaces.closeAction") : t("globalWorkspaces.openAction")
-            }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-            :disabled="workspace.missing"
-            @click="openWorkspaceDir(workspace)"
-          >
-            {{ t("globalWorkspaces.openDirAction") }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-            @click="renameWorkspace(workspace)"
-          >
-            {{ t("globalWorkspaces.renameAction") }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-            @click="moveWorkspace(workspace)"
-          >
-            {{ t("globalWorkspaces.moveAction") }}
-          </button>
-          <button
-            v-if="workspace.missing"
-            type="button"
-            class="rounded border border-amber-300 bg-white px-2 py-1 text-xs text-amber-700 hover:border-amber-500"
-            @click="relocateWorkspace(workspace)"
-          >
-            {{ t("globalWorkspaces.relocateAction") }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-            @click="unregisterWorkspace(workspace)"
-          >
-            {{ t("globalWorkspaces.unregisterAction") }}
-          </button>
-          <label class="flex items-center gap-1 text-[11px] text-slate-600">
-            <input
-              type="checkbox"
-              :checked="workspace.open_on_startup"
-              @change="
-                toggleStartup(workspace.workspace_id, ($event.target as HTMLInputElement).checked)
-              "
-            />
-            {{ t("globalWorkspaces.startupLabel") }}
-          </label>
-        </div>
-      </div>
+      />
     </div>
     <p class="text-[11px] text-slate-400">{{ t("globalWorkspaces.reorderHint") }}</p>
-    <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-      <input
-        ref="chooseButton"
-        class="min-w-64 flex-1 rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-700"
-        readonly
-        :placeholder="t('globalWorkspaces.pathPlaceholder')"
-        :value="pathValue"
-      />
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700 disabled:opacity-50"
-        :disabled="picking"
-        @click="chooseDirectory"
-      >
-        {{ picking ? t("globalWorkspaces.choosing") : t("globalWorkspaces.chooseDir") }}
-      </button>
-      <input
-        v-model="nameValue"
-        class="w-40 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
-        :placeholder="t('globalWorkspaces.namePlaceholder')"
-      />
-      <label class="flex items-center gap-1.5 text-xs text-slate-600">
-        <input v-model="openOnStartup" type="checkbox" />
-        {{ t("globalWorkspaces.openOnStartup") }}
-      </label>
-      <button
-        type="button"
-        class="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500"
-        @click="register"
-      >
-        {{ t("globalWorkspaces.registerAction") }}
-      </button>
-    </div>
+    <WorkspaceRegisterForm
+      ref="registerForm"
+      :path-value="pathValue"
+      :name-value="nameValue"
+      :open-on-startup="openOnStartup"
+      :picking="picking"
+      @update-name="nameValue = $event"
+      @update-open-on-startup="openOnStartup = $event"
+      @choose-dir="chooseDirectory"
+      @register="register"
+    />
   </section>
 </template>

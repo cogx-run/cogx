@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { PluginView } from "@shared/types/PluginView";
-import { collectPluginSources, filterPlugins } from "@src/control/plugin-filter";
+import { collectPluginSources, filterPlugins } from "@src/control/pages/workspace/plugin-filter";
 
 // 构造测试插件视图。
 function makePlugin(

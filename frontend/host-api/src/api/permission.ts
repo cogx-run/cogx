@@ -3,13 +3,12 @@
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@host-api/transport";
+import type { PermissionApi, PermissionUpdatePatch } from "@host-api/host-types";
 import type {
-  PermissionApi,
   PermissionDirsResult,
   PermissionInfo,
   PermissionRecordResult,
-  PermissionUpdatePatch,
-} from "@host-api/host-types";
+} from "@host-api/host-wire";
 
 // 创建授权域客户端：方法名与 wire 的 permission.* 一一对应。
 export function createPermissionApi(transport: HostTransport): PermissionApi {

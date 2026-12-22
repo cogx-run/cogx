@@ -4,10 +4,8 @@
 import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 
-import { parseInstanceChanges } from "@src/auth";
-import { createAuthState } from "@src/auth";
-import { toCogxInstance } from "@src/bootstrap";
-import { toCogxMeta } from "@src/bootstrap";
+import { createAuthState, parseInstanceChanges } from "@src/auth";
+import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createConfigState } from "@src/config";
 import { createLanguageState } from "@src/language";
 import { createEventsApi } from "@src/api/events";

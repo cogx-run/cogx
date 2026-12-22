@@ -21,13 +21,14 @@ import { createWorkspaceApi } from "@host-api/api/workspace";
 // 创建宿主 API 客户端：各域只做参数整形与结果解包，推送统一由 onPush 转发。
 export function createHostApi(transport: HostTransport): HostApi {
   const pushHandlers: HostPushHandler[] = [];
+  transport.setPushHandler((frame) => {
+    for (const item of pushHandlers) {
+      item(frame.event as HostPushEvent, frame.data);
+    }
+  });
+
   function onPush(handler: HostPushHandler): void {
     pushHandlers.push(handler);
-    transport.setPushHandler((frame) => {
-      for (const item of pushHandlers) {
-        item(frame.event as HostPushEvent, frame.data);
-      }
-    });
   }
 
   return {

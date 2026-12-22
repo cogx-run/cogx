@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 全局管理 → 启动偏好。
 
-import { onMounted, ref } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { StartupMode } from "@shared/types/StartupMode";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@host-api/error";
 
 const { t } = useI18n();
@@ -30,7 +31,7 @@ async function save(): Promise<void> {
   }
 }
 
-onMounted(async () => {
+async function load(): Promise<void> {
   try {
     const settings = await api.settings.get();
     startupMode.value = settings.startup_mode;
@@ -40,7 +41,9 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
-});
+}
+
+useActivePage({ domain: "global", menu: "startup", refresh: load });
 </script>
 
 <template>

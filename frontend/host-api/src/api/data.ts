@@ -5,13 +5,13 @@ import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { WorkspaceCleanupTarget } from "@shared/types/WorkspaceCleanupTarget";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
 import type { HostTransport } from "@host-api/transport";
+import type { DataApi } from "@host-api/host-types";
 import type {
-  DataApi,
   ResidualReportResult,
   SiteDataClearResult,
   WorkspaceCleanupResult,
   WorkspaceDataReportResult,
-} from "@host-api/host-types";
+} from "@host-api/host-wire";
 
 // 创建数据管理域客户端：方法名与 wire 的 data.* 一一对应。
 export function createDataApi(transport: HostTransport): DataApi {

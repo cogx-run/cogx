@@ -5,9 +5,12 @@ import { ref } from "vue";
 import type { Ref } from "vue";
 import type { UiLabels } from "@shared/types/UiLabels";
 import type { UiLanguage } from "@shared/types/UiLanguage";
+import { isUiLanguage, normalizeLanguage } from "@shared/language";
 import zhCn from "@src/i18n/locales/zh-cn.json";
 import en from "@src/i18n/locales/en.json";
 import { setHostErrorTranslator } from "@host-api/error";
+
+export { isUiLanguage, normalizeLanguage };
 
 /// 支持的语言列表：只含具体语言，没有 system 选项。
 export const SUPPORTED_LANGUAGES: readonly UiLanguage[] = ["zh-cn", "en"];
@@ -26,14 +29,6 @@ export const i18nMessages: { "zh-cn": typeof zhCn; en: typeof en } = {
 
 /// 当前界面语言；控制中心与原生窗口共用同一份响应式状态。
 export const currentLanguage: Ref<UiLanguage> = ref("zh-cn");
-
-/// 把浏览器语言标识归一化为具体语言：zh 开头为简体中文，其余为英文。
-export function normalizeLanguage(tag: string | null | undefined): UiLanguage {
-  if (typeof tag === "string" && tag.toLowerCase().startsWith("zh")) {
-    return "zh-cn";
-  }
-  return "en";
-}
 
 /// 读取浏览器语言并归一化；仅在 Rust 未存储语言时用于兜底。
 export function detectNavigatorLanguage(): UiLanguage {
@@ -106,11 +101,6 @@ export function applyLanguage(language: UiLanguage): void {
 
 // 把视图层字典接入 host-api 错误翻译器，保持 host-api 不反向依赖界面模块。
 setHostErrorTranslator((code) => translate(currentLanguage.value, `errors.${code}`));
-
-/// 判定任意值是否为受支持的语言代码。
-export function isUiLanguage(value: unknown): value is UiLanguage {
-  return value === "zh-cn" || value === "en";
-}
 
 /// 按指定语言构造下发 Rust 的原生界面文案（托盘菜单与窗口标题）。
 export function buildUiLabels(language: UiLanguage): UiLabels {

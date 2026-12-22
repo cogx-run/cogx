@@ -2,13 +2,13 @@
 
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { HostTransport } from "@host-api/transport";
+import type { TrashApi } from "@host-api/host-types";
 import type {
-  TrashApi,
   TrashEmptyResult,
   TrashEntryResult,
   TrashListResult,
   TrashPurgeResult,
-} from "@host-api/host-types";
+} from "@host-api/host-wire";
 
 // 创建回收站域客户端：方法名与 wire 的 trash.* 一一对应。
 export function createTrashApi(transport: HostTransport): TrashApi {

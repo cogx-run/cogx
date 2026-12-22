@@ -111,6 +111,9 @@ describe("plugin 域", () => {
     expect(await api.plugin.clone("w-00", "local.demo")).toEqual(plugin);
     expect(await api.plugin.clone("w-00", "local.demo", true)).toEqual(plugin);
     await api.plugin.openSourceDir("w-00", "local.demo");
+    expect(await api.plugin.update("w-00", "local.demo", { clear_default_mode: true })).toEqual(
+      plugin,
+    );
     expect(calls[0]).toEqual({ method: "plugin.list", params: { workspace_id: "w-00" } });
     expect(calls[1]).toEqual({
       method: "plugin.update",
@@ -183,6 +186,14 @@ describe("plugin 域", () => {
     expect(calls[16]).toEqual({
       method: "plugin.open_source_dir",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
+    });
+    expect(calls[17]).toEqual({
+      method: "plugin.update",
+      params: {
+        workspace_id: "w-00",
+        plugin_id: "local.demo",
+        patch: { clear_default_mode: true },
+      },
     });
   });
 
