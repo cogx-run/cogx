@@ -23,7 +23,7 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
         "workspace-w-00".to_string(),
     )?;
     let plugin_connection = state.next_connection_id();
-    let (plugin_sender, mut plugin_receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (plugin_sender, mut plugin_receiver) = tokio::sync::mpsc::channel(64);
     state
         .connections
         .insert_connection_for_test(plugin_connection, plugin_sender);
@@ -36,7 +36,7 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
     }
     let host_identity = TokenIdentity::control("control".to_string());
     let host_connection = state.next_connection_id();
-    let (host_sender, mut host_receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (host_sender, mut host_receiver) = tokio::sync::mpsc::channel(64);
     state
         .connections
         .insert_connection_for_test(host_connection, host_sender);

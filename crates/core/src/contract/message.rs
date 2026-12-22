@@ -101,6 +101,14 @@ impl ResponseFrame {
     pub fn error(id: u64, error: HostError) -> Self {
         Self::Error(ResponseErrorFrame::new(id, error))
     }
+
+    /// 取出响应帧对应的请求编号。
+    pub fn id(&self) -> u64 {
+        match self {
+            Self::Ok(frame) => frame.id,
+            Self::Error(frame) => frame.id,
+        }
+    }
 }
 
 /// 推送帧。`sender` 固定为字符串：宿主事件为 `"CogX"`，插件事件为完整插件标识。

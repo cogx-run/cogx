@@ -6,6 +6,14 @@ import { createApiError } from "@src/api/error";
 import { INTERNAL_EVENT_PREFIX } from "@src/internal";
 import type { PluginTransport } from "@src/transport/types";
 
+// 宿主保留事件名：插件可以订阅，但不能 emit；与服务端 EventName::parse_for_emit 保持一致。
+const RESERVED_EVENT_NAMES = [
+  "visibility-change",
+  "config-change",
+  "instance-change",
+  "notify-click",
+];
+
 /// 事件回调上下文：事件名、发送方与 JSON 或二进制数据。
 export interface EventHandlerContext {
   event: string;
@@ -138,8 +146,12 @@ export function createEventsApi(transport: PluginTransport): EventsApi {
     if (typeof options.event !== "string" || options.event.length === 0) {
       throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string", null);
     }
-    if (options.event.toLowerCase().startsWith(INTERNAL_EVENT_PREFIX)) {
+    const normalizedEvent = options.event.toLowerCase();
+    if (normalizedEvent.startsWith(INTERNAL_EVENT_PREFIX)) {
       throw createApiError("INVALID_ARGUMENT", "internal event name cannot be emitted", null);
+    }
+    if (RESERVED_EVENT_NAMES.includes(normalizedEvent)) {
+      throw createApiError("INVALID_ARGUMENT", "reserved event name cannot be emitted", null);
     }
     const params: { [key: string]: JsonValue } = { event: options.event };
     let binaryData: ArrayBuffer | null = null;

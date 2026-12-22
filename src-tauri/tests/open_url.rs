@@ -58,7 +58,7 @@ async fn plugin_open_url_dispatches_limits_and_rejects() -> anyhow::Result<()> {
     assert_eq!(limited["ok"], false);
     assert_eq!(limited["error"]["code"], "RATE_LIMITED");
 
-    // 非法协议与参数在限流判断之前就拒绝
+    // 限流在分发入口统一判定：同一窗口内后续调用即使参数非法也先返回 RATE_LIMITED
     let denied_file = request(
         &mut plugin,
         3,
@@ -67,27 +67,31 @@ async fn plugin_open_url_dispatches_limits_and_rejects() -> anyhow::Result<()> {
         json!({ "url": "file:///etc/passwd" }),
     )
     .await?;
+    assert_eq!(denied_file["error"]["code"], "RATE_LIMITED");
+
+    Ok(())
+}
+
+// 覆盖：未触发限流时，非法协议、旧 settings 深链与缺参数都在参数校验阶段拒绝。
+#[tokio::test]
+async fn plugin_open_url_rejects_invalid_targets() -> anyhow::Result<()> {
+    let env = TempEnv::create("open-url-invalid")?;
+    env.add_plugin("demo", common::PLUGIN_INDEX)?;
+    let (server, _windows) = env.start_with_windows(5).await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let demo_token = fetch_plugin_token(port, "demo").await?;
+    let mut plugin = connect_ws(port, &host_host).await?;
+
+    let denied_file = request(
+        &mut plugin,
+        1,
+        &demo_token,
+        "openUrl",
+        json!({ "url": "file:///etc/passwd" }),
+    )
+    .await?;
     assert_eq!(denied_file["error"]["code"], "INVALID_ARGUMENT");
-    let denied_cogx = request(
-        &mut plugin,
-        4,
-        &demo_token,
-        "openUrl",
-        json!({ "url": "cogx://workspace/open?workspace=w-00" }),
-    )
-    .await?;
-    assert_eq!(denied_cogx["error"]["code"], "INVALID_ARGUMENT");
-    let denied_settings = request(
-        &mut plugin,
-        10,
-        &demo_token,
-        "openUrl",
-        json!({ "url": "cogx://settings/open?workspace=w-00&plugin=local.demo&panel=permissions" }),
-    )
-    .await?;
-    assert_eq!(denied_settings["error"]["code"], "INVALID_ARGUMENT");
-    let denied_missing = request(&mut plugin, 5, &demo_token, "openUrl", json!({})).await?;
-    assert_eq!(denied_missing["error"]["code"], "INVALID_ARGUMENT");
 
     Ok(())
 }

@@ -1,16 +1,13 @@
 // 事件 API 分派：订阅、解绑、广播与目标解析。
 
 use cogx_core::CogxError;
-use cogx_core::RateDecision;
 use cogx_core::bus::MAX_EMIT_DATA_BYTES;
 use cogx_core::bus::resolve_targets;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::EventName;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
-use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::rate_limit::EMIT_RULE;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -138,21 +135,6 @@ pub(super) fn handle_events_emit(
             .into());
         }
     };
-    let decision = state.check_rate_limit(workspace_id, plugin_id, "emit", EMIT_RULE);
-    if let RateDecision::RateLimited { first_in_window } = decision {
-        state.log_rate_limited(
-            workspace_id,
-            plugin_id,
-            "emit",
-            "limit=100 window=1s",
-            first_in_window,
-        );
-        return Err(CogxError::new(
-            ErrorCode::RateLimited,
-            "emit rate limit exceeded: at most 100 per second",
-        )
-        .into());
-    }
     let running_ids = {
         let tokens = state
             .tokens()
@@ -179,13 +161,13 @@ pub(super) fn handle_events_emit(
     let connections = state
         .connections()
         .subscribed_connections(&event, workspace_id, &recipients);
-    let push = PushFrame {
-        event,
-        sender: plugin_id.as_str().to_string(),
+    let encoded = crate::server::push::encode_push_with_sender(
+        plugin_id.as_str(),
+        &event,
         data,
         binary,
-    };
-    let encoded = push.encode_frame(&payload_bytes)?;
+        &payload_bytes,
+    )?;
     for connection in connections {
         state.send_frame(connection, encoded.clone());
     }

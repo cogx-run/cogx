@@ -10,6 +10,7 @@ pub use reader::cleanup_logs;
 pub use reader::export_entries;
 pub use reader::latest_startup_phases;
 pub use reader::read_entries;
+pub(crate) use redact::sanitize_json_strings;
 pub use redact::sanitize_log_text;
 pub use writer::JsonlLogger;
 pub use writer::flush_root;
@@ -76,6 +77,53 @@ pub struct LogFilter {
     pub plugin_id: Option<String>,
 }
 
+impl LogFilter {
+    /// 由查询参数构造筛选条件：空串视为不过滤，级别统一转小写，类型支持空串与 `all`。
+    pub fn from_parts(
+        log_type: Option<&str>,
+        levels: &[String],
+        workspace_id: Option<&str>,
+        plugin_id: Option<&str>,
+    ) -> anyhow::Result<Self> {
+        let log_type = parse_log_kind(log_type)?;
+        let mut normalized_levels: Vec<String> = Vec::new();
+        for level in levels {
+            let trimmed = level.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            normalized_levels.push(trimmed.to_ascii_lowercase());
+        }
+        Ok(Self {
+            log_type,
+            levels: normalized_levels,
+            workspace_id: normalize_filter_text(workspace_id),
+            plugin_id: normalize_filter_text(plugin_id),
+        })
+    }
+}
+
+// 把可选字符串字段规范化：空串视为不过滤。
+fn normalize_filter_text(value: Option<&str>) -> Option<String> {
+    let text = value?;
+    if text.is_empty() {
+        return None;
+    }
+    Some(text.to_string())
+}
+
+// 把可选日志类型文本解析成枚举；空串与 `all` 视为全部类型。
+fn parse_log_kind(value: Option<&str>) -> anyhow::Result<Option<LogKind>> {
+    let Some(text) = value else {
+        return Ok(None);
+    };
+    if text.is_empty() || text == "all" {
+        return Ok(None);
+    }
+    let kind = LogKind::parse(text)?;
+    Ok(Some(kind))
+}
+
 /// 日志清理条件：按日期范围删除。
 #[derive(Debug, Clone, Default)]
 pub struct LogCleanupFilter {
@@ -87,6 +135,23 @@ pub struct LogCleanupFilter {
     pub from_date: Option<String>,
     /// 结束日期（含当日）。
     pub to_date: Option<String>,
+}
+
+impl LogCleanupFilter {
+    /// 由清理参数构造条件：空串视为不限制，类型支持空串与 `all`。
+    pub fn from_parts(
+        log_type: Option<&str>,
+        before_date: Option<&str>,
+        from_date: Option<&str>,
+        to_date: Option<&str>,
+    ) -> anyhow::Result<Self> {
+        Ok(Self {
+            log_type: parse_log_kind(log_type)?,
+            before_date: normalize_filter_text(before_date),
+            from_date: normalize_filter_text(from_date),
+            to_date: normalize_filter_text(to_date),
+        })
+    }
 }
 
 // ============================================================================

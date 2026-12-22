@@ -56,6 +56,26 @@ fn replace_path(captures: &Captures<'_>, path_index: usize, prefix_index: Option
     }
 }
 
+/// 递归清洗 JSON 值中的所有字符串字段，用于日志落盘与读取时统一脱敏。
+pub fn sanitize_json_strings(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(text) => {
+            *text = sanitize_log_text(text);
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                sanitize_json_strings(item);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for item in map.values_mut() {
+                sanitize_json_strings(item);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// 脱敏单条日志文本：绝对路径只保留文件名，不暴露系统用户名与中间目录。
 pub fn sanitize_log_text(text: &str) -> String {
     let mut output = text.to_string();
@@ -95,6 +115,7 @@ pub fn sanitize_log_text(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::sanitize_json_strings;
     use super::sanitize_log_text;
 
     // 覆盖：Unix 用户目录与普通绝对路径脱敏，保留文件名。
@@ -118,5 +139,18 @@ mod tests {
         assert_eq!(sanitize_log_text(text), "export <path>/export.jsonl done");
         let text = "GET http://cogx.localhost:51234/__cogxapi/ws";
         assert_eq!(sanitize_log_text(text), text);
+    }
+
+    // 覆盖：JSON 记录内所有字符串字段统一脱敏，不遗漏 event/result 等字段。
+    #[test]
+    fn sanitizes_all_json_string_fields() {
+        let mut value = serde_json::json!({
+            "event": "storage.read",
+            "result": "NOT_FOUND",
+            "message": "open /Users/alice/ws/a.txt failed",
+        });
+        sanitize_json_strings(&mut value);
+        assert_eq!(value["event"], "storage.read");
+        assert_eq!(value["message"], "open <path>/a.txt failed");
     }
 }

@@ -20,7 +20,7 @@
   - `workspaceId`、`pluginId`、`source`、`pluginName`、`mode`：身份信息。
   - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据，尚未设置时按浏览器语言归一化兜底；控制中心切换后宿主推送 `instance-change`。
   - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值注入，导航栏独立隔离渲染，不受插件页面样式影响，切换后即时生效。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时逐字段降级。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值注入，导航栏独立隔离渲染，不受插件页面样式影响，切换后即时生效。
 - `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
 - 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
 

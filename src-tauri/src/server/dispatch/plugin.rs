@@ -3,13 +3,11 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::RateDecision;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginName;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::rate_limit::PLUGIN_RUN_RULE;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -40,31 +38,6 @@ pub(super) fn handle_plugin_run(
         );
     }
     let target_id = resolve_target(sender_plugin_id, raw_target)?;
-    let decision = state.check_rate_limit(
-        workspace_id,
-        sender_plugin_id,
-        "plugin.run",
-        PLUGIN_RUN_RULE,
-    );
-    match decision {
-        RateDecision::RateLimited { first_in_window } => {
-            if first_in_window {
-                state.logger().log_system(
-                    "warn",
-                    Some(workspace_id),
-                    Some(sender_plugin_id),
-                    "plugin.rate_limit",
-                    "RATE_LIMITED",
-                    Some("method=plugin.run limit=60 window=60s interval=300ms"),
-                );
-            }
-            return Err(
-                CogxError::new(ErrorCode::RateLimited, "plugin.run rate limit exceeded").into(),
-            );
-        }
-        RateDecision::Merge => return Ok(json!({ "ok": true })),
-        RateDecision::Allow => {}
-    }
     let runtime = state.workspace_runtime(workspace_id)?;
     runtime.rescan()?;
     let scanned = match runtime.scanned_plugin(&target_id) {
@@ -73,13 +46,7 @@ pub(super) fn handle_plugin_run(
             return Err(CogxError::not_found("plugin is not installed in this workspace").into());
         }
     };
-    let entry = {
-        let store = runtime
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        store.entry(&target_id).cloned()
-    };
+    let entry = runtime.entry(&target_id);
     let source = target_id.source()?;
     let is_built_in = source.is_built_in();
     let (favorited, enabled) = match &entry {

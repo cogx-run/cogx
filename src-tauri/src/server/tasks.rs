@@ -5,15 +5,13 @@ use std::time::Duration;
 
 use cogx_core::contract::EventName;
 use cogx_core::contract::PluginFaultKind;
-
-use cogx_core::contract::HOST_SENDER;
-use cogx_core::contract::PushFrame;
 use cogx_core::time::now_unix_ms;
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
+use crate::server::push::encode_push;
 use crate::state::ServerState;
 
 /// 定时回调推送使用的保留事件名，与注入脚本侧常量保持一致。
@@ -30,19 +28,25 @@ pub(super) fn spawn_timer_dispatcher(
             Err(_) => return,
         };
         while let Some(fire) = receiver.recv().await {
-            let frame = PushFrame {
-                event: event.clone(),
-                sender: HOST_SENDER.to_string(),
-                data: json!({
-                    "id": fire.id,
-                    "now": fire.now_ms,
-                    "elapsed": fire.elapsed_ms,
-                    "missed": fire.missed,
-                }),
-                binary: false,
-            };
-            let Ok(encoded) = frame.encode_frame(&[]) else {
-                continue;
+            let data = json!({
+                "id": fire.id,
+                "now": fire.now_ms,
+                "elapsed": fire.elapsed_ms,
+                "missed": fire.missed,
+            });
+            let encoded = match encode_push(&event, data, false, &[]) {
+                Ok(value) => value,
+                Err(error) => {
+                    state.logger().log_system(
+                        "warn",
+                        None,
+                        None,
+                        "timer.push",
+                        "INTERNAL",
+                        Some(error.to_string().as_str()),
+                    );
+                    continue;
+                }
             };
             state.send_frame(fire.connection_id, encoded);
         }

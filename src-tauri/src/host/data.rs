@@ -70,10 +70,9 @@ pub(super) async fn handle_workspace_data_report(
             plugin.memory_bytes,
         );
     }
-    {
-        let mut cache = state.workspace().data_cache_mut();
-        cache.insert(workspace_id.clone(), report.clone());
-    }
+    state
+        .workspace()
+        .cache_data_report(&workspace_id, report.clone());
     Ok(json!({ "report": report }))
 }
 
@@ -126,9 +125,9 @@ fn reset_plugin_config(
         .scanned_plugin(plugin_id)
         .map(|plugin| plugin.meta.config)
         .unwrap_or_else(|| json!({}));
-    let previous = cogx_core::effective_config(&runtime.root, plugin_id, &schema);
-    let freed_bytes = cogx_core::clear_config(&runtime.root, plugin_id)?;
-    let config = cogx_core::effective_config(&runtime.root, plugin_id, &schema);
+    let previous = cogx_core::effective_config(runtime.root(), plugin_id, &schema);
+    let freed_bytes = cogx_core::clear_config(runtime.root(), plugin_id)?;
+    let config = cogx_core::effective_config(runtime.root(), plugin_id, &schema);
     state.update_plugin_config(workspace_id, plugin_id, config.clone());
     let changes = cogx_core::runtime::state::plugin_config::changed_config_keys(&previous, &config);
     state.push_config_update(workspace_id, plugin_id, &config, &changes);
@@ -211,7 +210,7 @@ fn delete_plugin_storage(
 ) -> anyhow::Result<u64> {
     let runtime = state.workspace_runtime(workspace_id)?;
     state.terminate_plugin_instance(workspace_id, plugin_id);
-    let freed_bytes = runtime.storage.reset(plugin_id)?;
+    let freed_bytes = runtime.storage().reset(plugin_id)?;
     state.logger().log_system(
         "info",
         Some(workspace_id),
@@ -231,14 +230,14 @@ fn clear_plugin_auth(
     plugin_id: &PluginId,
 ) -> anyhow::Result<u64> {
     let runtime = state.workspace_runtime(workspace_id)?;
-    let freed_bytes = runtime.permissions.clear_record(plugin_id)?;
+    let freed_bytes = runtime.permissions().clear_record(plugin_id)?;
     state.update_plugin_auth(
         workspace_id,
         plugin_id,
         cogx_core::contract::AuthRecord::default(),
     );
     runtime
-        .storage
+        .storage()
         .set_quota(plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
     if freed_bytes > 0 {
         state.logger().log_system(
@@ -266,13 +265,13 @@ async fn cleanup_residuals(
         .map(|entry| entry.plugin_id())
         .collect();
     let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();
-    let entries = scan_residuals(&runtime.root, &favorited, &installed)?;
-    let outcome = cleanup_all_residuals(&runtime.root, &entries)?;
+    let entries = scan_residuals(runtime.root(), &favorited, &installed)?;
+    let outcome = cleanup_all_residuals(runtime.root(), &entries)?;
     // 同步内存服务：授权记录回默认、存储占用归零、运行实例结束；Weblet 附带清理站点数据。
     for entry in &entries {
         if entry.has_storage {
             state.terminate_plugin_instance(workspace_id, &entry.plugin_id);
-            runtime.storage.reset(&entry.plugin_id)?;
+            runtime.storage().reset(&entry.plugin_id)?;
         }
         if entry.has_auth {
             state.update_plugin_auth(
@@ -281,7 +280,7 @@ async fn cleanup_residuals(
                 cogx_core::contract::AuthRecord::default(),
             );
             runtime
-                .storage
+                .storage()
                 .set_quota(&entry.plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
         }
         let is_weblet = runtime
@@ -340,8 +339,8 @@ fn build_data_report(
             Some(item) => title_or_name(&item.meta.title, &plugin_id),
             None => plugin_id.plugin_name()?.as_str().to_string(),
         };
-        let stats = scan_plugin_disk_stats(&runtime.root, &plugin_id, code_dir.as_deref())?;
-        let quota_mb = runtime.permissions.read_record(&plugin_id).quota_mb;
+        let stats = scan_plugin_disk_stats(runtime.root(), &plugin_id, code_dir.as_deref())?;
+        let quota_mb = runtime.permissions().read_record(&plugin_id).quota_mb;
         let startup_phases = latest_startup_phases(log_root, workspace_id, &plugin_id)?;
         total_code_bytes = total_code_bytes.saturating_add(stats.code_bytes);
         total_data_bytes = total_data_bytes.saturating_add(stats.data_bytes);
@@ -403,7 +402,7 @@ fn build_residual_report(
         .map(|entry| entry.plugin_id())
         .collect();
     let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();
-    let entries = scan_residuals(&runtime.root, &favorited, &installed)?;
+    let entries = scan_residuals(runtime.root(), &favorited, &installed)?;
     let mut total_bytes: u64 = 0;
     for entry in &entries {
         total_bytes = total_bytes.saturating_add(entry.size_bytes);

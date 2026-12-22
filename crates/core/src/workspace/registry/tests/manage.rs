@@ -18,8 +18,8 @@ fn open_resolves_in_priority_order_and_updates_timestamp() -> anyhow::Result<()>
     let path = registry_path(&root);
     let dir_a = create_workspace_dir(&root, "dir-a")?;
     let dir_b = create_workspace_dir(&root, "dir-b")?;
-    ensure_workspace_layout(&dir_a, 1)?;
-    ensure_workspace_layout(&dir_b, 1)?;
+    ensure_workspace_layout(&dir_a, 1, true)?;
+    ensure_workspace_layout(&dir_b, 1, true)?;
     let canonical_a = fs::canonicalize(&dir_a)?.to_string_lossy().to_string();
     let canonical_b = fs::canonicalize(&dir_b)?.to_string_lossy().to_string();
     let records = vec![

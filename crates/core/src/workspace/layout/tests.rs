@@ -28,9 +28,9 @@ fn create_workspace_dir(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
 #[test]
 fn ensure_layout_reports_created_and_existing() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout")?;
-    let created = ensure_workspace_layout(&root, 100)?;
+    let created = ensure_workspace_layout(&root, 100, true)?;
     assert_eq!(created, WorkspaceLayoutOutcome::Created);
-    let existing = ensure_workspace_layout(&root, 200)?;
+    let existing = ensure_workspace_layout(&root, 200, false)?;
     assert_eq!(existing, WorkspaceLayoutOutcome::Existing);
     // 已有 workspace.json 不被覆盖，created_at 保持首次值
     let meta_raw = fs::read_to_string(root.join(".cogx").join("workspace.json"))?;
@@ -40,11 +40,11 @@ fn ensure_layout_reports_created_and_existing() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：新建布局补齐 8 个子目录、三个默认登记文件与推荐 .gitignore。
+// 覆盖：新建布局补齐 7 个子目录、三个默认登记文件与推荐 .gitignore。
 #[test]
 fn ensure_layout_creates_default_dirs_files_and_gitignore() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout-create")?;
-    let outcome = ensure_workspace_layout(&root, 42)?;
+    let outcome = ensure_workspace_layout(&root, 42, true)?;
     assert_eq!(outcome, WorkspaceLayoutOutcome::Created);
     for subdir in WORKSPACE_SUBDIRS {
         assert!(
@@ -86,7 +86,7 @@ fn ensure_layout_preserves_existing_files_and_gitignore() -> anyhow::Result<()> 
     fs::write(cogx_dir.join("workspace.json"), "{\"created_at\":7}\n")?;
     fs::write(cogx_dir.join("plugins.json"), "[\"keep\"]\n")?;
 
-    let outcome = ensure_workspace_layout(&root, 99)?;
+    let outcome = ensure_workspace_layout(&root, 99, true)?;
     assert_eq!(outcome, WorkspaceLayoutOutcome::Existing);
     assert_eq!(
         fs::read_to_string(root.join(".gitignore"))?,
@@ -109,12 +109,23 @@ fn ensure_layout_preserves_existing_files_and_gitignore() -> anyhow::Result<()> 
     Ok(())
 }
 
+// 覆盖：write_gitignore=false（打开已有工作区）时不写 .gitignore。
+#[test]
+fn ensure_layout_skips_gitignore_when_not_registering() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-layout-open")?;
+    let outcome = ensure_workspace_layout(&root, 7, false)?;
+    assert_eq!(outcome, WorkspaceLayoutOutcome::Created);
+    assert!(!root.join(".gitignore").exists());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：缺失目录、文件、被占用的 .cogx 与软链 .cogx 都按对应错误码拒绝。
 #[test]
 fn ensure_layout_rejects_invalid_workspace_roots() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-layout-invalid")?;
     let missing = root.join("missing");
-    let missing_result = ensure_workspace_layout(&missing, 1);
+    let missing_result = ensure_workspace_layout(&missing, 1, true);
     assert!(missing_result.is_err());
     if let Err(error) = missing_result {
         assert_eq!(error_code(&error), Some(ErrorCode::NotFound));
@@ -122,7 +133,7 @@ fn ensure_layout_rejects_invalid_workspace_roots() -> anyhow::Result<()> {
 
     let file_path = root.join("not-a-dir.txt");
     fs::write(&file_path, "x")?;
-    let file_result = ensure_workspace_layout(&file_path, 1);
+    let file_result = ensure_workspace_layout(&file_path, 1, true);
     assert!(file_result.is_err());
     if let Err(error) = file_result {
         assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
@@ -130,7 +141,7 @@ fn ensure_layout_rejects_invalid_workspace_roots() -> anyhow::Result<()> {
 
     let broken = create_workspace_dir(&root, "broken")?;
     fs::write(broken.join(".cogx"), "not a directory")?;
-    let broken_result = ensure_workspace_layout(&broken, 1);
+    let broken_result = ensure_workspace_layout(&broken, 1, true);
     assert!(broken_result.is_err());
     if let Err(error) = broken_result {
         assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
@@ -141,7 +152,7 @@ fn ensure_layout_rejects_invalid_workspace_roots() -> anyhow::Result<()> {
         let linked = create_workspace_dir(&root, "linked")?;
         let target = create_workspace_dir(&root, "target")?;
         std::os::unix::fs::symlink(&target, linked.join(".cogx"))?;
-        let linked_result = ensure_workspace_layout(&linked, 1);
+        let linked_result = ensure_workspace_layout(&linked, 1, true);
         assert!(linked_result.is_err());
         if let Err(error) = linked_result {
             assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
@@ -165,7 +176,7 @@ fn detects_hidden_path_components() {
 #[test]
 fn updates_main_window_state_preserving_other_meta_fields() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-meta-window")?;
-    ensure_workspace_layout(&root, 100)?;
+    ensure_workspace_layout(&root, 100, true)?;
     let mut meta = read_workspace_meta(&root);
     meta.preferences.clear_auth_on_update = false;
     write_workspace_meta(&root, &meta)?;

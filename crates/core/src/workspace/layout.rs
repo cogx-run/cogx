@@ -24,8 +24,8 @@ pub const WORKSPACES_FILE_NAME: &str = "workspaces.json";
 pub const RECOMMENDED_GITIGNORE: &str = "# CogX trash and backups; whether to ignore storage is up to you\n.cogx/trash/\n.cogx/backups/\n";
 
 /// `.cogx/` 下的标准子目录。
-pub const WORKSPACE_SUBDIRS: [&str; 8] = [
-    "plugins", "storage", "config", "sources", "auth", "state", "trash", "backups",
+pub const WORKSPACE_SUBDIRS: [&str; 7] = [
+    "plugins", "storage", "config", "auth", "state", "trash", "backups",
 ];
 
 /// `.cogx/` 下的元数据文件名。
@@ -82,10 +82,11 @@ fn write_if_missing(path: &Path, bytes: &[u8]) -> anyhow::Result<bool> {
 /// 规则：
 /// - 工作区目录必须已存在且是目录；
 /// - `.cogx/` 缺失时重建默认结构，已有文件一律不覆盖；
-/// - 仅在本次新建结构且根目录没有 `.gitignore` 时写入推荐内容。
+/// - 仅登记工作区（`write_gitignore = true`）且根目录没有 `.gitignore` 时写入推荐内容。
 pub fn ensure_workspace_layout(
     workspace_root: &Path,
     now_ms: i64,
+    write_gitignore: bool,
 ) -> anyhow::Result<WorkspaceLayoutOutcome> {
     let root_metadata = match fs::metadata(workspace_root) {
         Ok(value) => value,
@@ -157,7 +158,7 @@ pub fn ensure_workspace_layout(
     write_if_missing(&cogx_dir.join(PRESETS_FILE), b"[]\n")?;
     let dock_payload = json_pretty_bytes(&DockConfig::default())?;
     write_if_missing(&cogx_dir.join(DOCK_FILE), &dock_payload)?;
-    if !existed {
+    if write_gitignore {
         write_if_missing(
             &workspace_root.join(GITIGNORE_FILE),
             RECOMMENDED_GITIGNORE.as_bytes(),

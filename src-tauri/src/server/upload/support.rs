@@ -84,7 +84,7 @@ where
 
 // 上传中断或写入失败时把进行中的会话标记为 interrupted；保留缓存文件不删除。
 pub(super) fn mark_session_interrupted(state: &ServerState, staging_id: &str, message: &str) {
-    let _ = mutate_session_meta(state, staging_id, |meta| {
+    if let Err(error) = mutate_session_meta(state, staging_id, |meta| {
         if meta.status == ImportSessionStatus::Uploading
             || meta.status == ImportSessionStatus::Extracting
         {
@@ -92,7 +92,14 @@ pub(super) fn mark_session_interrupted(state: &ServerState, staging_id: &str, me
             meta.error = Some(message.to_string());
             meta.updated_at = now_unix_ms();
         }
-    });
+    }) {
+        log_upload(
+            state,
+            "warn",
+            "INTERNAL",
+            format!("failed to mark upload session interrupted: {error}"),
+        );
+    }
 }
 
 // 统一写系统日志的 import.upload 事件。

@@ -63,11 +63,13 @@ impl WorkspaceService {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// 获取数据统计缓存的写守卫。
-    pub fn data_cache_mut(&self) -> RwLockWriteGuard<'_, HashMap<WorkspaceId, WorkspaceDataView>> {
-        self.data_cache
+    /// 缓存指定工作区最近一次数据统计结果，供后续查询直接复用。
+    pub fn cache_data_report(&self, workspace_id: &WorkspaceId, report: WorkspaceDataView) {
+        let mut cache = self
+            .data_cache
             .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        cache.insert(workspace_id.clone(), report);
     }
 
     /// 获取工作区批量启动队列的锁守卫。

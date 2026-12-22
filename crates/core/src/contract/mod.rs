@@ -33,7 +33,7 @@ pub use control::{
     StartupPhaseView, UiLabels, UiLanguage, WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
-pub use error::{ErrorCode, HostError, PluginError};
+pub use error::{ErrorCode, HostError};
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use frame::{
     FRAME_HEADER_MAX_BYTES, FRAME_MESSAGE_MAX_BYTES, FRAME_PREFIX_LEN, FRAME_VERSION, FrameKind,

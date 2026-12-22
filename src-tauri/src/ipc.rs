@@ -53,6 +53,19 @@ impl IpcRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections.remove(label)
     }
+
+    // 仅当映射仍指向指定连接时移除，避免旧连接的收尾误删新连接。
+    fn remove_if_matches(&self, label: &str, connection_id: PageConnectionId) -> bool {
+        let mut connections = self
+            .connections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if connections.get(label) != Some(&connection_id) {
+            return false;
+        }
+        connections.remove(label);
+        true
+    }
 }
 
 /// `cogx_ipc_open`：Weblet 注入脚本登记推送通道，创建页面连接并转发后续二进制推送帧。
@@ -72,11 +85,20 @@ pub async fn cogx_ipc_open(
     if let Some(previous) = previous {
         context.server.cleanup_connection(previous);
     }
+    let cleanup_app = app.clone();
+    let cleanup_label = label.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(bytes) = rx.recv().await {
             if channel.send(InvokeResponseBody::Raw(bytes)).is_err() {
                 break;
             }
+        }
+        // 通道断开：只清理仍指向本连接的映射与页面连接，不影响重新打开的新连接。
+        if let Some(runtime) = cleanup_app.try_state::<IpcRuntime>()
+            && runtime.remove_if_matches(&cleanup_label, connection_id)
+            && let Some(context) = cleanup_app.try_state::<WindowContext>()
+        {
+            context.server.cleanup_connection(connection_id);
         }
     });
     Ok(())
@@ -231,5 +253,16 @@ mod tests {
         ));
         assert!(!weblet_eval_allowed(None, "weblet-w-00-site"));
         Ok(())
+    }
+
+    // 覆盖：仅当映射仍指向指定连接时才移除，旧连接收尾不误删新连接。
+    #[test]
+    fn remove_if_matches_keeps_newer_connection() {
+        let runtime = IpcRuntime::default();
+        runtime.replace("weblet-a".to_string(), PageConnectionId(1));
+        assert!(!runtime.remove_if_matches("weblet-a", PageConnectionId(2)));
+        assert_eq!(runtime.connection_id("weblet-a"), Some(PageConnectionId(1)));
+        assert!(runtime.remove_if_matches("weblet-a", PageConnectionId(1)));
+        assert_eq!(runtime.connection_id("weblet-a"), None);
     }
 }

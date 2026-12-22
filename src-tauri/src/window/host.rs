@@ -38,9 +38,7 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         )?;
     }
     if let Some(window) = app.get_webview_window(CONTROL_WINDOW_LABEL) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return Ok(());
     }
     let control_title = super::current_ui_labels(app).control_window_title;
@@ -96,9 +94,7 @@ pub fn ensure_workspace_window(
         )?;
     }
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return Ok(());
     }
     let title = format!("CogX · {name} ({})", workspace_id.as_str());

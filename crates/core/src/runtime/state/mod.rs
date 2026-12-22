@@ -15,6 +15,7 @@ mod language;
 mod limits;
 mod memory;
 pub mod notify;
+mod permissions;
 pub mod plugin_config;
 mod plugin_resources;
 mod solo;
@@ -236,8 +237,8 @@ impl CoreRuntime {
         &self,
     ) -> (
         PageConnectionId,
-        UnboundedSender<Vec<u8>>,
-        tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+        tokio::sync::mpsc::Sender<Vec<u8>>,
+        tokio::sync::mpsc::Receiver<Vec<u8>>,
     ) {
         self.connections.register()
     }

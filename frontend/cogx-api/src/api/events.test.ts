@@ -483,4 +483,12 @@ describe("events.dispatchPush", () => {
     }
     expect(new Uint8Array(value)).toEqual(new Uint8Array([9, 8, 7]));
   });
+
+  // 覆盖：宿主保留事件名不能 emit，与前端/服务端校验保持一致
+  test("emit 拒绝宿主保留事件名", async () => {
+    const { transport, requests } = createFakeTransport();
+    const api = createEventsApi(transport);
+    await expect(api.emit({ event: "visibility-change" })).rejects.toThrow();
+    expect(requests.length).toBe(0);
+  });
 });

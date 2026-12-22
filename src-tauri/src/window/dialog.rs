@@ -163,8 +163,7 @@ pub(super) fn ensure_confirm_window(
         )?;
     }
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return Ok(());
     }
     let mut pairs: Vec<(&str, &str)> = vec![
@@ -237,8 +236,7 @@ pub(super) fn ensure_fault_window(
         )?;
     }
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return Ok(());
     }
     let url = build_page_url(
@@ -310,8 +308,7 @@ pub(super) fn ensure_auth_window(
         )?;
     }
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return Ok(());
     }
     let url = build_page_url(

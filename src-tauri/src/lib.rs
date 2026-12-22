@@ -59,10 +59,22 @@ pub fn run() {
                     std::io::Error::other(format!("failed to create local server runtime: {error}"))
                 })?;
             let (window_sender, window_receiver) = unbounded_channel();
-            let mut server = start_local_server(&runtime, app.handle(), Some(window_sender))
-                .map_err(|error| {
-                    std::io::Error::other(format!("failed to start local server: {error}"))
-                })?;
+            let mut server = match start_local_server(&runtime, app.handle(), Some(window_sender)) {
+                Ok(value) => value,
+                Err(error) => {
+                    // 本地服务启动失败：日志器尚未创建，错误写到 stderr 并弹系统原生提示后退出。
+                    let message = format!("failed to start local server: {error}");
+                    eprintln!("[cogx] {message}");
+                    let _ = platform::prompt::show_native_alert(
+                        app.handle(),
+                        "CogX",
+                        &message,
+                        "error",
+                    );
+                    app.handle().exit(0);
+                    return Ok(());
+                }
+            };
             let port = server.port;
             println!("CogX local server: http://cogx.localhost:{port}/");
             // 窗口上下文同时服务窗口请求、Solo 窗口事件与托盘动作。

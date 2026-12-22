@@ -67,8 +67,7 @@ pub(super) fn ensure_solo_window(
         solo_window_label(&request.workspace_id, &request.plugin_id)
     };
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         let context = app.state::<WindowContext>();
         context
             .server
@@ -123,7 +122,13 @@ pub(super) fn ensure_solo_window(
             .disable_drag_drop_handler()
             .build()?
     };
-    if state.click_through {
+    // Weblet 不参与鼠标穿透，数据字段保持同构但逻辑中锁死为不启用。
+    let click_through = if is_weblet {
+        false
+    } else {
+        state.click_through
+    };
+    if click_through {
         let _ = window.set_ignore_cursor_events(true);
     }
     let entry = SoloWindowRuntime {
@@ -137,7 +142,7 @@ pub(super) fn ensure_solo_window(
         transparent_default,
         devtools_open: false,
         always_on_top: state.always_on_top,
-        click_through: state.click_through,
+        click_through,
         frame: state.frame,
         opacity: state.opacity,
         background_color: state.background_color.clone(),
@@ -241,7 +246,15 @@ pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
     match save_solo_state(&entry.workspace_root, &entry.plugin_id, &state) {
         Ok(()) => true,
         Err(error) => {
-            eprintln!("[cogx] failed to save solo window state: {error}");
+            let message = error.to_string();
+            app.state::<WindowContext>().server.logger().log_system(
+                "warn",
+                Some(&entry.workspace_id),
+                Some(&entry.plugin_id),
+                "window.solo",
+                "SAVE_FAILED",
+                Some(message.as_str()),
+            );
             false
         }
     }
@@ -279,9 +292,15 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
     let Some(runtime_is_weblet) = runtimes.as_ref().map(|entry| entry.is_weblet) else {
         return;
     };
+    // Weblet 不参与鼠标穿透；置顶与其余外观照常生效。
+    let click_through = if runtime_is_weblet {
+        false
+    } else {
+        state.click_through
+    };
     let snapshot = context.server.update_solo_window(domain, |entry| {
         entry.always_on_top = state.always_on_top;
-        entry.click_through = state.click_through;
+        entry.click_through = click_through;
         entry.frame = if runtime_is_weblet { true } else { state.frame };
         entry.opacity = state.opacity;
         entry.background_color = state.background_color.clone();
@@ -298,7 +317,7 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
         return;
     };
     let _ = window.set_always_on_top(state.always_on_top);
-    let _ = window.set_ignore_cursor_events(state.click_through);
+    let _ = window.set_ignore_cursor_events(click_through);
     if !is_weblet {
         let _ = window.set_decorations(state.frame);
     }
@@ -363,9 +382,7 @@ pub(crate) fn center_solo_window(app: &AppHandle, domain: &str) -> anyhow::Resul
         .map_err(|error| anyhow::anyhow!("failed to center solo window: {error}"))?;
     let size = Size::Logical(LogicalSize::new(state.width, state.height));
     let _ = window.set_size(size);
-    let _ = window.show();
-    let _ = window.unminimize();
-    let _ = window.set_focus();
+    crate::window::focus_window(&window);
     save_solo_state(&entry.workspace_root, &entry.plugin_id, &state)?;
     Ok(state)
 }

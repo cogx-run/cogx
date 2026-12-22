@@ -306,7 +306,7 @@ fn import_one_staging(
     };
     let result = import_staging(
         &state.import_root,
-        &runtime.root,
+        runtime.root(),
         workspace_id,
         staging_id,
         taken,

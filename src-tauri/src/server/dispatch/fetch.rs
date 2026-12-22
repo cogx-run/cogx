@@ -184,12 +184,15 @@ fn check_scheme(url: &Url) -> anyhow::Result<()> {
     }
 }
 
-// 取规范化主机名（小写、去尾点），缺失主机名视为参数错误。
+// 取规范化主机名（复用 Core 的主机名规则），缺失或非法主机名视为参数错误。
 fn normalized_host(url: &Url) -> anyhow::Result<String> {
     let Some(host) = url.host_str() else {
         return Err(CogxError::invalid_argument("fetch url has no host").into());
     };
-    Ok(host.trim().trim_end_matches('.').to_ascii_lowercase())
+    let Some(normalized) = cogx_core::validation::normalize_network_host(host) else {
+        return Err(CogxError::invalid_argument("fetch url has an invalid host").into());
+    };
+    Ok(normalized)
 }
 
 // 计算允许访问的主机集合：meta.permissions.network 声明与用户授权表的交集。
@@ -206,19 +209,16 @@ fn build_allowed_hosts(
     };
     let mut granted: Vec<String> = Vec::new();
     for host in &auth.network {
-        let normalized = host.trim().trim_end_matches('.').to_ascii_lowercase();
-        if !normalized.is_empty() {
+        if let Some(normalized) = cogx_core::validation::normalize_network_host(host) {
             granted.push(normalized);
         }
     }
     let mut allowed: Vec<String> = Vec::new();
     for declared in &scanned.meta.permissions.network {
-        let host = declared
-            .host
-            .trim()
-            .trim_end_matches('.')
-            .to_ascii_lowercase();
-        if host.is_empty() || allowed.contains(&host) {
+        let Some(host) = cogx_core::validation::normalize_network_host(&declared.host) else {
+            continue;
+        };
+        if allowed.contains(&host) {
             continue;
         }
         // 必须同时出现在用户放行清单里，缺一不可。
@@ -326,7 +326,9 @@ fn check_redirect_target(url: &Url, allowed_hosts: &[String]) -> anyhow::Result<
     let Some(host) = url.host_str() else {
         return Err(permission_denied("redirect target has no host"));
     };
-    let normalized = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    let Some(normalized) = cogx_core::validation::normalize_network_host(host) else {
+        return Err(permission_denied("redirect target host is not authorized"));
+    };
     if !allowed_hosts.contains(&normalized) {
         return Err(permission_denied("redirect target host is not authorized"));
     }

@@ -42,8 +42,11 @@ pub struct TargetResolution {
 
 /// 解析后的目标模式：来源、名称（可带前缀通配）以及是否广播。
 struct TargetPattern {
+    /// 目标来源前缀；为空表示当前插件的来源。
     source: String,
+    /// 目标插件名，可带末尾 `*` 前缀通配。
     name: String,
+    /// 是否广播到全部运行中的插件。
     all: bool,
 }
 

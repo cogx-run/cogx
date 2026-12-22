@@ -24,8 +24,8 @@ pub(super) fn handle_workspace_read(
     let parsed = parse_read_request("workspace.read", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
     let bytes = runtime
-        .files
-        .read(&runtime.permissions, auth, &parsed.path)?;
+        .files()
+        .read(runtime.permissions(), auth, &parsed.path)?;
     if parsed.binary {
         return Ok(DispatchOutput {
             result: json!({ "byte_length": bytes.len() }),
@@ -50,13 +50,16 @@ pub(super) fn handle_workspace_write(
     match parsed.content {
         WriteContent::Binary => {
             runtime
-                .files
-                .write(&runtime.permissions, auth, &parsed.path, payload)?;
+                .files()
+                .write(runtime.permissions(), auth, &parsed.path, payload)?;
         }
         WriteContent::Text(content) => {
-            runtime
-                .files
-                .write(&runtime.permissions, auth, &parsed.path, content.as_bytes())?;
+            runtime.files().write(
+                runtime.permissions(),
+                auth,
+                &parsed.path,
+                content.as_bytes(),
+            )?;
         }
     }
     Ok(DispatchOutput::json(json!({ "ok": true })))
@@ -71,7 +74,7 @@ pub(super) fn handle_workspace_list(
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("workspace.list", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
-    let (entries, truncated) = runtime.files.list(&runtime.permissions, auth, &path)?;
+    let (entries, truncated) = runtime.files().list(runtime.permissions(), auth, &path)?;
     let mut output = Vec::new();
     for entry in entries {
         output.push(json!({
@@ -96,11 +99,11 @@ pub(super) fn handle_workspace_delete(
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("workspace.delete", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
-    runtime.files.delete(
-        &runtime.permissions,
+    runtime.files().delete(
+        runtime.permissions(),
         auth,
         &path,
-        &runtime.trash,
+        runtime.trash(),
         now_unix_ms(),
     )?;
     Ok(DispatchOutput::json(json!({ "ok": true })))

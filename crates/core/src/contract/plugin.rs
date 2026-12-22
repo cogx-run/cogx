@@ -184,6 +184,9 @@ pub struct PluginEntry {
     pub source: SourceId,
     /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
+    /// 插件来自的源地址，用于换机恢复；本地、内置与挂载来源为空。
+    #[serde(default)]
+    pub source_url: Option<String>,
     /// 是否收藏进当前工作区；旧文件缺失该字段时按已收藏处理（数组原本只存收藏项）。
     #[serde(default = "default_favorited")]
     pub favorited: bool,
@@ -296,6 +299,7 @@ mod tests {
             serde_json::json!({
                 "source": "local",
                 "plugin_name": "my-tool",
+                "source_url": null,
                 "favorited": true,
                 "enabled": false,
                 "default_mode": null,
@@ -326,6 +330,7 @@ mod tests {
         let entry = PluginEntry {
             source: SourceId::local(),
             plugin_name: PluginName::parse("my-tool")?,
+            source_url: None,
             favorited: true,
             enabled: true,
             default_mode: Some(PluginMode::Solo),

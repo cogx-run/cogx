@@ -2,11 +2,9 @@
 
 use cogx_core::CogxError;
 use cogx_core::contract::EventName;
-use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMode;
-use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::time::elapsed_ms_since;
 use cogx_core::time::now_unix_ms;
@@ -147,13 +145,9 @@ pub(super) fn handle_page_state(
         .connections()
         .record_page_state(connection_id, parsed.visible, now);
     if let Some(visible) = changed {
-        let frame = PushFrame {
-            event: EventName::parse("visibility-change")?,
-            sender: HOST_SENDER.to_string(),
-            data: json!({ "visible": visible }),
-            binary: false,
-        };
-        let bytes = frame.encode_frame(&[])?;
+        let event = EventName::parse("visibility-change")?;
+        let bytes =
+            crate::server::push::encode_push(&event, json!({ "visible": visible }), false, &[])?;
         state.send_frame(connection_id, bytes);
     }
     Ok(json!({ "ok": true }))
@@ -189,7 +183,16 @@ pub(super) fn handle_page_ready(
         return Ok(json!({ "ok": true }));
     }
     let elapsed = elapsed_ms_since(started_at);
-    if elapsed > 10_000 {
+    // Weblet 加载远程站点，慢启动阈值放宽到 30 秒；本地插件为 10 秒。
+    let is_weblet = {
+        let assets = state.plugin_resources().assets();
+        assets
+            .get(domain)
+            .map(|asset| asset.meta.weblet.is_some())
+            .unwrap_or(false)
+    };
+    let slow_threshold_ms = if is_weblet { 30_000 } else { 10_000 };
+    if elapsed > slow_threshold_ms {
         state.logger().log_startup(
             "warn",
             workspace_id,

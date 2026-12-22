@@ -4,6 +4,44 @@ use serde_json::Value;
 
 use crate::state::ServerState;
 
+// 公开插件 API 方法白名单：未知方法统一记 unknown，避免插件把任意文本写进审计 event。
+const AUDIT_EVENTS: &[&str] = &[
+    "events.on",
+    "events.off",
+    "events.emit",
+    "storage.read",
+    "storage.write",
+    "storage.list",
+    "storage.delete",
+    "storage.usage",
+    "workspace.read",
+    "workspace.write",
+    "workspace.list",
+    "workspace.delete",
+    "timer.every",
+    "timer.after",
+    "timer.at",
+    "timer.clear",
+    "notify",
+    "confirm",
+    "openUrl",
+    "requestAuth",
+    "plugin.run",
+    "plugin.exit",
+    "fetch",
+    "internal.weblet_local_fetch",
+];
+
+// 把请求方法名归一化成审计 event；不在白名单里的一律记 unknown。
+pub(super) fn audit_event_for_method(method: &str) -> &str {
+    for item in AUDIT_EVENTS {
+        if *item == method {
+            return item;
+        }
+    }
+    "unknown"
+}
+
 // 每条经宿主分发的插件 API 调用都写审计日志：成功与失败都记录，路径只保留文件名。
 pub(super) fn log_api_audit(
     state: &ServerState,
@@ -27,7 +65,7 @@ pub(super) fn log_api_audit(
         level,
         identity.workspace_id.as_ref(),
         plugin_id.as_ref(),
-        method,
+        audit_event_for_method(method),
         result,
         Some(message.as_str()),
     );

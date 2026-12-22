@@ -21,6 +21,7 @@ struct PageStateEntry {
 /// 插件页面状态跟踪器。
 #[derive(Debug, Default)]
 pub struct PageStateTracker {
+    /// 页面连接编号到可见性/同步时间/故障标记的映射。
     entries: HashMap<PageConnectionId, PageStateEntry>,
 }
 

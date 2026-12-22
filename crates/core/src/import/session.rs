@@ -367,7 +367,7 @@ pub fn scan_stale_sessions(
         meta.status = ImportSessionStatus::Interrupted;
         meta.error = Some("interrupted by application exit".to_string());
         meta.updated_at = now_ms;
-        let _ = save_session_meta(import_root, &directory_name, &meta);
+        save_session_meta(import_root, &directory_name, &meta)?;
         outcomes.push(StaleSessionOutcome::Interrupted {
             staging_id: directory_name,
             kind: previous_kind,

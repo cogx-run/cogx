@@ -70,7 +70,16 @@ impl CoreRuntime {
 
     /// 独立 Dock 窗口销毁后的收尾：能力令牌降回主窗寄生形态并把配置写回未拆出。
     pub fn handle_dock_window_destroyed(&self, workspace_id: &WorkspaceId) {
-        let _ = self.ensure_dock_embedded_capability(workspace_id);
+        if let Err(error) = self.ensure_dock_embedded_capability(workspace_id) {
+            self.logger.log_system(
+                "warn",
+                Some(workspace_id),
+                None,
+                "dock.manage",
+                "EMBED_FAILED",
+                Some(error.to_string().as_str()),
+            );
+        }
         let Ok(runtime) = self.workspace_runtime(workspace_id) else {
             return;
         };

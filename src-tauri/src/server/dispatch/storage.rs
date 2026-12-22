@@ -24,7 +24,7 @@ pub(super) fn handle_storage_read(
 ) -> anyhow::Result<DispatchOutput> {
     let parsed = parse_read_request("storage.read", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
-    let bytes = runtime.storage.read(plugin_id, &parsed.path)?;
+    let bytes = runtime.storage().read(plugin_id, &parsed.path)?;
     if parsed.binary {
         return Ok(DispatchOutput {
             result: json!({ "byte_length": bytes.len() }),
@@ -48,11 +48,11 @@ pub(super) fn handle_storage_write(
     let runtime = state.workspace_runtime(workspace_id)?;
     match parsed.content {
         WriteContent::Binary => {
-            runtime.storage.write(plugin_id, &parsed.path, payload)?;
+            runtime.storage().write(plugin_id, &parsed.path, payload)?;
         }
         WriteContent::Text(content) => {
             runtime
-                .storage
+                .storage()
                 .write(plugin_id, &parsed.path, content.as_bytes())?;
         }
     }
@@ -68,7 +68,7 @@ pub(super) fn handle_storage_list(
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("storage.list", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
-    let (entries, truncated) = runtime.storage.list(plugin_id, &path)?;
+    let (entries, truncated) = runtime.storage().list(plugin_id, &path)?;
     let mut output = Vec::new();
     for entry in entries {
         output.push(json!({
@@ -93,7 +93,7 @@ pub(super) fn handle_storage_delete(
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("storage.delete", params)?;
     let runtime = state.workspace_runtime(workspace_id)?;
-    runtime.storage.delete(plugin_id, &path)?;
+    runtime.storage().delete(plugin_id, &path)?;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
@@ -105,7 +105,7 @@ pub(super) fn handle_storage_usage(
     auth: &AuthRecord,
 ) -> anyhow::Result<DispatchOutput> {
     let runtime = state.workspace_runtime(workspace_id)?;
-    let usage = runtime.storage.usage(plugin_id)?;
+    let usage = runtime.storage().usage(plugin_id)?;
     Ok(DispatchOutput::json(json!({
         "used": usage.used,
         "quota": quota_mb_to_bytes(auth.quota_mb),

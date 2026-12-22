@@ -69,7 +69,7 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
 
     // 挂一条连接与订阅，模拟运行中的页面
     let connection = state.next_connection_id();
-    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (sender, _receiver) = tokio::sync::mpsc::channel(64);
     {
         state
             .connections

@@ -155,7 +155,7 @@ impl WorkspaceRegistry {
         }
         let workspace_id = WorkspaceId::allocate(&used_ids)?;
         let now_ms = now_unix_ms();
-        ensure_workspace_layout(&canonical, now_ms)?;
+        ensure_workspace_layout(&canonical, now_ms, true)?;
         let record = WorkspaceRecord {
             workspace_id,
             name: workspace_name,
@@ -215,7 +215,7 @@ impl WorkspaceRegistry {
         }
         let path_text = path_to_text(&canonical)?;
         let now_ms = now_unix_ms();
-        let outcome = ensure_workspace_layout(&canonical, now_ms)?;
+        let outcome = ensure_workspace_layout(&canonical, now_ms, false)?;
         let mut next_records = self.records.clone();
         next_records[index].path = path_text;
         next_records[index].last_opened_at = Some(now_ms);

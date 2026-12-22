@@ -89,8 +89,7 @@ fn set_solo_window_visible(app: &AppHandle, domain: &str, visible: bool) {
     };
     if let Some(window) = app.get_webview_window(&label) {
         if visible {
-            let _ = window.show();
-            let _ = window.set_focus();
+            crate::window::focus_window(&window);
         } else {
             let _ = window.hide();
         }

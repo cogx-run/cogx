@@ -109,7 +109,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         .local_addr()
         .context("failed to read local server address")?;
     let port = address.port();
-    let inject_script = match std::fs::read_to_string(&config.inject_script_path) {
+    let inject_script = match cogx_fs::read_to_string(&config.inject_script_path) {
         Ok(value) => value,
         Err(error) => {
             return Err(CogxError::internal(format!(
@@ -119,7 +119,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             .into());
         }
     };
-    let ipc_inject_script = match std::fs::read_to_string(&config.ipc_inject_script_path) {
+    let ipc_inject_script = match cogx_fs::read_to_string(&config.ipc_inject_script_path) {
         Ok(value) => value,
         Err(error) => {
             return Err(CogxError::internal(format!(

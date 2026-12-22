@@ -27,9 +27,7 @@ pub(super) fn ensure_presets_window(
             .ensure_preset_window_token(workspace_id, preset_id)?;
     }
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return Ok(());
     }
     let url = preset_window_url(port, workspace_id, preset_id)

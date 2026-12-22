@@ -3,13 +3,16 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::RateDecision;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::HostError;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
 use cogx_core::identity::TokenIdentity;
+use cogx_core::rate_limit::method_rate_limit;
 use serde_json::Value;
+use serde_json::json;
 
 use self::audit::audit_target_for;
 use self::audit::authorization_label;
@@ -280,6 +283,30 @@ async fn dispatch_plugin(
         )
         .into());
     }
+    // 限流统一在分发入口按规则表判定：命中高风险方法才检查，正常业务方法不限流。
+    if let Some(spec) = method_rate_limit(method) {
+        match state.check_rate_limit(&workspace_id, &plugin_id, spec.key, spec.rule) {
+            RateDecision::RateLimited { first_in_window } => {
+                state.log_rate_limited(
+                    &workspace_id,
+                    &plugin_id,
+                    spec.key,
+                    spec.detail,
+                    first_in_window,
+                );
+                if spec.alert {
+                    state.emit_rate_limit_alert(&workspace_id, &plugin_id, spec.key);
+                }
+                return Err(CogxError::new(
+                    ErrorCode::RateLimited,
+                    format!("{} rate limit exceeded", spec.key),
+                )
+                .into());
+            }
+            RateDecision::Merge => return Ok(DispatchOutput::json(json!({ "ok": true }))),
+            RateDecision::Allow => {}
+        }
+    }
     match method {
         "internal.ready" => Ok(DispatchOutput::json(handle_ready(
             state,
@@ -362,7 +389,9 @@ async fn dispatch_plugin(
             connection_id,
             params,
         )?)),
-        "internal.weblet_local_fetch" => weblet::handle_weblet_local_fetch(state, &domain, params),
+        "internal.weblet_local_fetch" => {
+            weblet::handle_weblet_local_fetch(state, &domain, params).await
+        }
         "notify" => Ok(DispatchOutput::json(handle_notify(
             state,
             &workspace_id,

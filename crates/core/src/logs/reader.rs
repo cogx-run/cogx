@@ -22,7 +22,7 @@ use super::LOG_DIR_EXPORTS;
 use super::LogCleanupFilter;
 use super::LogFilter;
 use super::LogKind;
-use super::sanitize_log_text;
+use super::sanitize_json_strings;
 
 struct LogFile {
     path: PathBuf,
@@ -320,31 +320,28 @@ fn record_to_entry(record: &Value, fallback_kind: LogKind) -> Option<LogEntryVie
     if !record.is_object() {
         return None;
     }
-    let log_type = match json_string(record, "type") {
+    // 读取时统一清洗所有字符串字段，保证旧日志导出同样脱敏。
+    let mut raw = record.clone();
+    sanitize_json_strings(&mut raw);
+    let log_type = match json_string(&raw, "type") {
         Some(value) => value,
         None => fallback_kind.as_str().to_string(),
     };
-    let mut event = json_string(record, "event");
+    let mut event = json_string(&raw, "event");
     if event.is_none() {
-        event = json_string(record, "phase");
+        event = json_string(&raw, "phase");
     }
-    let message = json_string(record, "message").map(|text| sanitize_log_text(&text));
-    let mut raw = record.clone();
-    if let Some(text) = &message
-        && let Some(object) = raw.as_object_mut()
-    {
-        object.insert("message".to_string(), Value::String(text.clone()));
-    }
+    let message = json_string(&raw, "message");
     Some(LogEntryView {
-        time: json_string(record, "time").unwrap_or_default(),
-        level: json_string(record, "level").unwrap_or_else(|| "info".to_string()),
+        time: json_string(&raw, "time").unwrap_or_default(),
+        level: json_string(&raw, "level").unwrap_or_else(|| "info".to_string()),
         log_type,
-        workspace_id: json_string(record, "workspace_id"),
-        plugin_id: json_string(record, "plugin_id"),
+        workspace_id: json_string(&raw, "workspace_id"),
+        plugin_id: json_string(&raw, "plugin_id"),
         event,
-        result: json_string(record, "result"),
+        result: json_string(&raw, "result"),
         message,
-        elapsed_ms: record.get("elapsed_ms").and_then(Value::as_u64),
+        elapsed_ms: raw.get("elapsed_ms").and_then(Value::as_u64),
         raw,
     })
 }

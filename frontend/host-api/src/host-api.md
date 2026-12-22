@@ -131,7 +131,7 @@
 - `language-changed`：界面语言变化，全部宿主窗口接收。
 - `plugins-changed` / `workspaces-changed` / `permissions-changed` / `presets-changed` / `dock-changed`：按 `workspace_id` 投递给控制中心与对应工作区窗口。
 - `preset-focus`：聚焦某个预设视图，按 `workspace_id` 投递。
-- `import-progress`：导入进度，控制中心与工作区窗口接收。
+- `import-progress`：导入进度，仅控制中心接收。
 - `settings-open`：控制中心插件面板定位请求，仅控制中心接收。
 - `plugin-rate-limit`：插件调用超限提示，仅控制中心接收。
 - 通知卡、确认浮窗、故障弹窗、授权提示窗不接收上述工作区广播，只接收 `language-changed`。

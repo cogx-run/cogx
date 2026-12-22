@@ -48,10 +48,10 @@ pub use cache::{
 pub use contract::{
     CacheReportView, ErrorCode, EventName, ExternalEditor, GlobalSettings, HostError,
     ImportHistoryPluginView, ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView,
-    LogExportResult, LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginError,
-    PluginId, PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView,
-    RunningPluginView, SoloWindowState, SourceId, StartupMode, StartupPhaseView, UiLabels,
-    UiLanguage, WorkspaceDataView, WorkspaceId,
+    LogExportResult, LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginId,
+    PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView, RunningPluginView,
+    SoloWindowState, SourceId, StartupMode, StartupPhaseView, UiLabels, UiLanguage,
+    WorkspaceDataView, WorkspaceId,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;

@@ -57,7 +57,9 @@ pub struct TimerFire {
 /// 最小堆条目：按到期时刻升序，`seq` 用于区分同一 deadline 的先后并排除已取消项。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct HeapItem {
+    /// 到期时刻：连续堆用连续时钟毫秒，墙上堆用墙上时钟毫秒。
     deadline: u64,
+    /// 注册序号：同一 deadline 时按先后排序，并用于定位已取消的记录。
     seq: u64,
 }
 
@@ -79,12 +81,19 @@ impl PartialOrd for HeapItem {
 /// 队列内部记录：完整保存注册信息与两种时钟域的进度。
 #[derive(Debug, Clone)]
 struct TimerRecord {
+    /// 队列内唯一序号，对应最小堆条目与活跃记录表的键。
     seq: u64,
+    /// 插件侧定时器编号。
     id: u64,
+    /// 绑定页面连接：连接断开或重载后定时器作废。
     connection_id: PageConnectionId,
+    /// 所属工作区短 ID。
     workspace_id: WorkspaceId,
+    /// 所属插件标识。
     plugin_id: PluginId,
+    /// 所属插件域，用于推送回调。
     domain: String,
+    /// 定时类型：every / after / at。
     kind: TimerKind,
     /// 连续时钟域的下一次到期时刻（毫秒）。
     continuous_deadline_ms: u64,

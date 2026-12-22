@@ -69,7 +69,7 @@ fn host_window_token_reissue_revokes_stale_token_and_connections() -> anyhow::Re
     )?;
     // 模拟旧窗口仍挂着一条宿主连接
     let connection = state.next_connection_id();
-    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (sender, _receiver) = tokio::sync::mpsc::channel(64);
     {
         state
             .connections

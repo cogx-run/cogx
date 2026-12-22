@@ -12,12 +12,22 @@ use tower_http::services::ServeDir;
 use cogx_core::logs::JsonlLogger;
 
 /// 交给 tower-http 的 `ServeDir` 端出静态资源，自动处理 Content-Type、ETag、Range 与 304。
-pub async fn serve_dir(base_dir: &Path, request: Request<Body>) -> Response {
+pub async fn serve_dir(base_dir: &Path, request: Request<Body>, logger: &JsonlLogger) -> Response {
     let service = ServeDir::new(base_dir).append_index_html_on_directories(false);
     let response = match service.oneshot(request).await {
         Ok(value) => value,
         Err(_) => return status_response(StatusCode::INTERNAL_SERVER_ERROR),
     };
+    if response.status().is_server_error() {
+        logger.log_system(
+            "error",
+            None,
+            None,
+            "http.static",
+            "INTERNAL",
+            Some(format!("static response status {}", response.status().as_u16()).as_str()),
+        );
+    }
     let (parts, body) = response.into_parts();
     Response::from_parts(parts, Body::new(body))
 }

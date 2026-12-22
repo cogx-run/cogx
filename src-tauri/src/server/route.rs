@@ -366,7 +366,11 @@ async fn handle_plugin(
     }
     // cogx.fetch 本地读取带内部标记头：跳过引导数据注入，返回原始文件内容。
     let raw_fetch = request.headers().get(RAW_FETCH_HEADER).is_some();
-    let injection = if raw_fetch {
+    // 只有 HTML 才需要引导数据；图片、脚本、样式等静态资源直接透传，避免白算 bootstrap。
+    let lower_relative = relative.to_ascii_lowercase();
+    let is_html_candidate =
+        path == "/" || lower_relative.ends_with(".html") || lower_relative.ends_with(".htm");
+    let injection = if raw_fetch || !is_html_candidate {
         String::new()
     } else {
         let config = state.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
@@ -448,7 +452,7 @@ async fn serve_static(
         headers.remove(axum::http::header::IF_MODIFIED_SINCE);
         headers.remove(axum::http::header::IF_RANGE);
     }
-    let response = assets::serve_dir(base_dir, request).await;
+    let response = assets::serve_dir(base_dir, request, state.logger()).await;
     assets::finalize_response(
         response,
         state.logger(),

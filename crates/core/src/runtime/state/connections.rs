@@ -16,14 +16,17 @@ use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::liveness::PageStateTracker;
-use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::Receiver;
+use tokio::sync::mpsc::Sender;
+
+/// 单条页面连接的发送队列容量；队列满时丢弃新帧，避免慢客户端拖垮内存。
+pub const CONNECTION_CHANNEL_CAPACITY: usize = 256;
 
 /// 一条页面连接的发送句柄：WS 或 IPC 任务从通道读出已编码的二进制帧并发送。
 #[derive(Debug, Clone)]
 pub struct ConnectionHandle {
-    /// 无界发送端；业务层只投递字节帧，不关心底层 socket 状态。
-    pub sender: UnboundedSender<Vec<u8>>,
+    /// 有界发送端；业务层只投递字节帧，不关心底层 socket 状态。
+    pub sender: Sender<Vec<u8>>,
 }
 
 /// 一条宿主页面连接的登记：所属窗口标签与由令牌推导的作用域。
@@ -74,15 +77,9 @@ impl ConnectionService {
     }
 
     /// 登记一条页面连接并返回发送通道；调用方持有接收端消费发送帧。
-    pub fn register(
-        &self,
-    ) -> (
-        PageConnectionId,
-        UnboundedSender<Vec<u8>>,
-        UnboundedReceiver<Vec<u8>>,
-    ) {
+    pub fn register(&self) -> (PageConnectionId, Sender<Vec<u8>>, Receiver<Vec<u8>>) {
         let connection_id = self.next_connection_id();
-        let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+        let (tx, rx) = tokio::sync::mpsc::channel::<Vec<u8>>(CONNECTION_CHANNEL_CAPACITY);
         {
             let mut connections = self
                 .connections
@@ -93,7 +90,7 @@ impl ConnectionService {
         (connection_id, tx, rx)
     }
 
-    /// 向指定页面连接投递一条已编码的二进制帧。
+    /// 向指定页面连接投递一条已编码的二进制帧；队列满或连接已关闭时返回 false。
     pub fn send_frame(&self, connection: PageConnectionId, bytes: Vec<u8>) -> bool {
         let sender = {
             let connections = self
@@ -105,7 +102,7 @@ impl ConnectionService {
                 None => return false,
             }
         };
-        sender.send(bytes).is_ok()
+        sender.try_send(bytes).is_ok()
     }
 
     /// 移除页面连接句柄、其全部订阅与页面可见性记录（不触碰宿主连接登记）。
@@ -291,7 +288,7 @@ impl ConnectionService {
     pub fn insert_connection_for_test(
         &self,
         connection_id: PageConnectionId,
-        sender: UnboundedSender<Vec<u8>>,
+        sender: Sender<Vec<u8>>,
     ) {
         let mut connections = self
             .connections

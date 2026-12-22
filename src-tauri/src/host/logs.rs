@@ -5,7 +5,6 @@ use std::time::SystemTime;
 
 use cogx_core::LogCleanupFilter;
 use cogx_core::LogFilter;
-use cogx_core::LogKind;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -56,48 +55,14 @@ struct LogCleanupParams {
     to_date: Option<String>,
 }
 
-// 把可选日志类型文本解析成枚举；空串视为全部类型。
-fn parse_log_kind(value: Option<&str>) -> anyhow::Result<Option<LogKind>> {
-    let Some(text) = value else {
-        return Ok(None);
-    };
-    if text.is_empty() || text == "all" {
-        return Ok(None);
-    }
-    let kind = LogKind::parse(text)?;
-    Ok(Some(kind))
-}
-
-// 把可选字符串字段规范化：空串视为不过滤。
-fn normalize_filter_text(value: Option<&str>) -> Option<String> {
-    let text = value?;
-    if text.is_empty() {
-        return None;
-    }
-    Some(text.to_string())
-}
-
-// 构造查询/导出共用的筛选条件。
+// 构造查询/导出共用的筛选条件：归一化规则在 Core 的 LogFilter 里。
 fn build_filter(
     log_type: Option<&str>,
     levels: &[String],
     workspace_id: Option<&str>,
     plugin_id: Option<&str>,
 ) -> anyhow::Result<LogFilter> {
-    let mut normalized_levels: Vec<String> = Vec::new();
-    for level in levels {
-        let trimmed = level.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        normalized_levels.push(trimmed.to_ascii_lowercase());
-    }
-    Ok(LogFilter {
-        log_type: parse_log_kind(log_type)?,
-        levels: normalized_levels,
-        workspace_id: normalize_filter_text(workspace_id),
-        plugin_id: normalize_filter_text(plugin_id),
-    })
+    LogFilter::from_parts(log_type, levels, workspace_id, plugin_id)
 }
 
 /// 查询日志：按时间倒序返回匹配记录，支持 offset/limit 分页。
@@ -168,12 +133,12 @@ pub(super) async fn handle_log_cleanup(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: LogCleanupParams = parse_params(params, "log.cleanup")?;
-    let filter = LogCleanupFilter {
-        log_type: parse_log_kind(parsed.log_type.as_deref())?,
-        before_date: normalize_filter_text(parsed.before_date.as_deref()),
-        from_date: normalize_filter_text(parsed.from_date.as_deref()),
-        to_date: normalize_filter_text(parsed.to_date.as_deref()),
-    };
+    let filter = LogCleanupFilter::from_parts(
+        parsed.log_type.as_deref(),
+        parsed.before_date.as_deref(),
+        parsed.from_date.as_deref(),
+        parsed.to_date.as_deref(),
+    )?;
     let task_state = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || task_state.logger().cleanup_logs(&filter))
         .await

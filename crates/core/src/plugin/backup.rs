@@ -222,8 +222,13 @@ pub fn restore_backup_source(root: &Path, name: &str, target_dir: &Path) -> anyh
     }
     if let Err(error) = fs::rename(&staged, target_dir) {
         let _ = fs::remove_dir_all(&staged);
-        if let Some(previous) = &old_dir {
-            let _ = fs::rename(previous, target_dir);
+        if let Some(previous) = &old_dir
+            && let Err(rollback_error) = fs::rename(previous, target_dir)
+        {
+            return Err(CogxError::internal(format!(
+                "failed to replace plugin source with backup: {error}; rollback failed: {rollback_error}"
+            ))
+            .into());
         }
         return Err(CogxError::internal(format!(
             "failed to replace plugin source with backup: {error}"

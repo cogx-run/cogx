@@ -47,9 +47,7 @@ fn wake_main_window(app: &AppHandle) {
     if let Some(target) = select_wake_window_label(&labels)
         && let Some(window) = windows.get(&target)
     {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(window);
         return;
     }
     let context = app.state::<WindowContext>();

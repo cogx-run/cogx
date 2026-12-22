@@ -66,6 +66,73 @@ pub const AUTH_REQUEST_RULE: RateRule = RateRule {
     max_per_window: 10,
 };
 
+/// 分发层按方法查表使用的限流规格：方法名、限流键、规则、日志细节与是否提示控制中心。
+///
+/// 规则表集中放在这里，后续做“按工作区覆盖”时只需替换查表结果，不改分发逻辑。
+pub struct MethodRateLimit {
+    /// 插件 API 方法名。
+    pub method: &'static str,
+    /// 限流键与日志里使用的方法名（与 `method` 不同时取业务名，如 `events.emit` 记 `emit`）。
+    pub key: &'static str,
+    /// 具体规则。
+    pub rule: RateRule,
+    /// 限流日志里的规则摘要。
+    pub detail: &'static str,
+    /// 首次触发拒绝时是否通知控制中心弹出提示。
+    pub alert: bool,
+}
+
+/// 各插件方法的默认限流规则：只覆盖高风险方法，正常读写类 API 不限流。
+pub const METHOD_RATE_LIMITS: [MethodRateLimit; 6] = [
+    MethodRateLimit {
+        method: "notify",
+        key: "notify",
+        rule: NOTIFY_RULE,
+        detail: "limit=15 window=60s",
+        alert: true,
+    },
+    MethodRateLimit {
+        method: "confirm",
+        key: "confirm",
+        rule: CONFIRM_RULE,
+        detail: "limit=30 window=60s interval=500ms",
+        alert: false,
+    },
+    MethodRateLimit {
+        method: "openUrl",
+        key: "openUrl",
+        rule: OPEN_URL_RULE,
+        detail: "limit=15 window=60s interval=1000ms",
+        alert: false,
+    },
+    MethodRateLimit {
+        method: "requestAuth",
+        key: "requestAuth",
+        rule: AUTH_REQUEST_RULE,
+        detail: "limit=10 window=60s interval=2000ms",
+        alert: false,
+    },
+    MethodRateLimit {
+        method: "plugin.run",
+        key: "plugin.run",
+        rule: PLUGIN_RUN_RULE,
+        detail: "limit=60 window=60s interval=300ms",
+        alert: false,
+    },
+    MethodRateLimit {
+        method: "events.emit",
+        key: "emit",
+        rule: EMIT_RULE,
+        detail: "limit=100 window=1s",
+        alert: false,
+    },
+];
+
+/// 按分发方法名查默认限流规则；没有规则返回 `None`（不限流）。
+pub fn method_rate_limit(method: &str) -> Option<&'static MethodRateLimit> {
+    METHOD_RATE_LIMITS.iter().find(|item| item.method == method)
+}
+
 /// 限流判定结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateDecision {

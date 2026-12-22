@@ -13,6 +13,7 @@ use cogx_core::contract::FRAME_MESSAGE_MAX_BYTES;
 use cogx_core::contract::PageConnectionId;
 use futures_util::SinkExt;
 use futures_util::StreamExt;
+use tokio::sync::Semaphore;
 use tokio::time::MissedTickBehavior;
 
 use super::auth::HostRoute;
@@ -21,6 +22,9 @@ use crate::state::ServerState;
 
 /// 协议层 ping 间隔；一个周期没回 pong 就关闭连接。
 const PING_INTERVAL_SECS: u64 = 15;
+
+/// 单条连接允许同时处理的请求上限；超出的请求在读取循环里排队等待，形成背压。
+const MAX_CONCURRENT_REQUESTS: usize = 64;
 
 /// `/__cogxapi/ws` 入口：宿主域允许升级为 WebSocket，插件域拒绝。
 ///
@@ -54,6 +58,7 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
     );
     ping_interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut awaiting_pong = false;
+    let request_permits = Arc::new(Semaphore::new(MAX_CONCURRENT_REQUESTS));
     loop {
         tokio::select! {
             outgoing = rx.recv() => {
@@ -72,8 +77,13 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
                         let raw = bytes.to_vec();
                         let task_state = state.clone();
                         let task_tx = tx.clone();
-                        // 单条连接上的请求并发处理，慢调用不堵后面的快调用。
+                        // 单条连接上的请求并发处理，慢调用不堵后面的快调用；并发数受信号量约束。
+                        let permit = match request_permits.clone().acquire_owned().await {
+                            Ok(value) => value,
+                            Err(_) => break,
+                        };
                         tokio::spawn(async move {
+                            let _permit = permit;
                             dispatch::process_binary_message(
                                 &task_state,
                                 connection_id,

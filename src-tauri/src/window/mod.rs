@@ -14,6 +14,13 @@ mod weblet;
 
 use std::sync::Arc;
 
+/// 显示、取消最小化并聚焦指定窗口；窗口已销毁等尽力而为的错误直接忽略。
+pub(crate) fn focus_window(window: &tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+}
+
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PresetId;
@@ -303,9 +310,7 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
 fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &PresetId) {
     let preset_label = preset_window_label(workspace_id, preset_id);
     if let Some(window) = app.get_webview_window(&preset_label) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return;
     }
     if let Some(context) = app.try_state::<WindowContext>() {
@@ -313,9 +318,7 @@ fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &
     }
     let workspace_window = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&workspace_window) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
     }
 }
 
@@ -328,16 +331,12 @@ fn focus_plugin_window(app: &AppHandle, workspace_id: &WorkspaceId, domain: &str
     if let Some(label) = solo_label
         && let Some(window) = app.get_webview_window(&label)
     {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return;
     }
     let label = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
     }
 }
 

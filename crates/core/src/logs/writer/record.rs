@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use crate::time::format_timestamp;
 
-use super::super::sanitize_log_text;
+use super::super::sanitize_json_strings;
 
 /// 投递到写线程的日志记录：已拥有字段与事件时间，序列化留给写线程。
 #[derive(Debug)]
@@ -73,7 +73,7 @@ pub(super) fn write_queued_record(root: &Path, record: &QueuedRecord) {
             {
                 object.insert(
                     "message".to_string(),
-                    serde_json::Value::String(sanitize_log_text(text)),
+                    serde_json::Value::String(text.clone()),
                 );
             }
             ("", date, value)
@@ -104,7 +104,7 @@ pub(super) fn write_queued_record(root: &Path, record: &QueuedRecord) {
             {
                 object.insert(
                     "message".to_string(),
-                    serde_json::Value::String(sanitize_log_text(text)),
+                    serde_json::Value::String(text.clone()),
                 );
             }
             ("startup", date, value)
@@ -135,6 +135,8 @@ pub(super) fn write_queued_record(root: &Path, record: &QueuedRecord) {
             ("usage", date, value)
         }
     };
+    let mut value = value;
+    sanitize_json_strings(&mut value);
     let line = match serde_json::to_string(&value) {
         Ok(value) => value,
         Err(_) => return,

@@ -18,7 +18,7 @@ use crate::file::write_json_atomic;
 pub struct PluginStore {
     /// `plugins.json` 的落盘路径。
     path: PathBuf,
-    /// 当前条目，顺序决定 Dock 顺序与批量启动顺序。
+    /// 当前条目，顺序决定批量启动顺序；Dock 排列由 `dock.json` 决定。
     entries: Vec<PluginEntry>,
     /// 加载阶段发现损坏或无效记录时的警告，供上层记日志。
     load_warning: Option<String>,
@@ -96,6 +96,7 @@ impl PluginStore {
         next.push(PluginEntry {
             source,
             plugin_name,
+            source_url: None,
             favorited: true,
             enabled,
             default_mode: None,
@@ -163,6 +164,7 @@ impl PluginStore {
         next.push(PluginEntry {
             source,
             plugin_name,
+            source_url: None,
             favorited: false,
             enabled: false,
             default_mode: None,
@@ -190,6 +192,7 @@ impl PluginStore {
             next.push(PluginEntry {
                 source,
                 plugin_name,
+                source_url: None,
                 favorited: false,
                 enabled,
                 default_mode: None,
@@ -232,6 +235,7 @@ impl PluginStore {
         next.push(PluginEntry {
             source,
             plugin_name,
+            source_url: None,
             favorited: false,
             enabled: true,
             default_mode: None,
@@ -273,6 +277,7 @@ impl PluginStore {
         next.push(PluginEntry {
             source,
             plugin_name,
+            source_url: None,
             favorited: false,
             enabled: true,
             default_mode: mode,

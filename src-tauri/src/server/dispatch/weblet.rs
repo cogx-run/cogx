@@ -1,9 +1,9 @@
 //! Weblet 内部文件读取：经 IPC 分块代读插件目录内的原始文件，供相对路径 `cogx.fetch` 使用。
 
-use std::fs;
 use std::io::Read;
 use std::io::Seek;
 use std::io::SeekFrom;
+use std::path::PathBuf;
 
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
@@ -28,7 +28,7 @@ struct LocalFetchParams {
 /// `internal.weblet_local_fetch`：按偏移读取插件文件分块；文件不存在返回 404 状态而非错误。
 ///
 /// 思路：按插件域查源码目录，规范化相对路径并限制在目录内，再按 8 MB 分块读取。
-pub(super) fn handle_weblet_local_fetch(
+pub(super) async fn handle_weblet_local_fetch(
     state: &ServerState,
     domain: &str,
     params: Value,
@@ -51,12 +51,20 @@ pub(super) fn handle_weblet_local_fetch(
         Ok(value) => value,
         Err(_) => return Ok(not_found_output()),
     };
-    let metadata = match fs::metadata(&resolved) {
+    // 文件读取走阻塞线程，避免在异步分发里同步读盘阻塞工作线程。
+    tokio::task::spawn_blocking(move || read_local_chunk(resolved, parsed.offset))
+        .await
+        .map_err(|error| CogxError::internal(format!("weblet fetch task failed: {error}")))?
+}
+
+// 从插件目录读取指定偏移的分块内容；文件不存在或不是普通文件返回 404 结构。
+fn read_local_chunk(resolved: PathBuf, offset: u64) -> anyhow::Result<DispatchOutput> {
+    let metadata = match cogx_fs::metadata(&resolved) {
         Ok(value) if value.is_file() => value,
         _ => return Ok(not_found_output()),
     };
     let total = metadata.len();
-    if parsed.offset >= total && total > 0 {
+    if offset >= total && total > 0 {
         return Ok(DispatchOutput {
             result: json!({
                 "status": 200,
@@ -67,11 +75,13 @@ pub(super) fn handle_weblet_local_fetch(
             payload: Some(Vec::new()),
         });
     }
-    let remaining = total.saturating_sub(parsed.offset) as usize;
+    let remaining = total.saturating_sub(offset) as usize;
     let read_len = remaining.min(WEBLET_LOCAL_CHUNK_BYTES);
-    let mut file = fs::File::open(&resolved)
+    let mut file = cogx_fs::open_options()
+        .read(true)
+        .open(&resolved)
         .map_err(|error| CogxError::internal(format!("failed to open weblet file: {error}")))?;
-    file.seek(SeekFrom::Start(parsed.offset))
+    file.seek(SeekFrom::Start(offset))
         .map_err(|error| CogxError::internal(format!("failed to seek weblet file: {error}")))?;
     let mut buffer = vec![0u8; read_len];
     let mut filled = 0usize;
@@ -85,7 +95,7 @@ pub(super) fn handle_weblet_local_fetch(
         filled += count;
     }
     buffer.truncate(filled);
-    let next = parsed.offset.saturating_add(filled as u64);
+    let next = offset.saturating_add(filled as u64);
     let eof = next >= total;
     Ok(DispatchOutput {
         result: json!({

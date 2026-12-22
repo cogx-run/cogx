@@ -10,7 +10,7 @@ use cogx_core::contract::encode_frame;
 use cogx_core::contract::parse_frame_layout;
 use cogx_core::identity::Token;
 use serde_json::Value;
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::Sender;
 
 use super::audit::log_level_for_error;
 use super::handle_request;
@@ -20,11 +20,20 @@ use crate::state::ServerState;
 pub(crate) async fn process_binary_message(
     state: &Arc<ServerState>,
     connection_id: PageConnectionId,
-    tx: &UnboundedSender<Vec<u8>>,
+    tx: &Sender<Vec<u8>>,
     bytes: Vec<u8>,
 ) {
-    if let Some(response) = process_binary_request(state, connection_id, bytes, "ws", None).await {
-        let _ = tx.send(response);
+    if let Some(response) = process_binary_request(state, connection_id, bytes, "ws", None).await
+        && tx.send(response).await.is_err()
+    {
+        state.logger().log_system(
+            "warn",
+            None,
+            None,
+            "ws.send",
+            "DISCONNECTED",
+            Some("connection closed before response was sent"),
+        );
     }
 }
 
@@ -98,7 +107,27 @@ pub(crate) async fn process_binary_request(
     }
     let payload = &bytes[layout.payload_start..];
     let response = handle_request(state, connection_id, frame, payload, transport).await;
-    encode_response_frame(response.frame, &response.payload)
+    let id = response.frame.id();
+    if let Some(bytes) = encode_response_frame(response.frame, &response.payload) {
+        return Some(bytes);
+    }
+    // 编码失败时记录日志并回一个最小错误帧，避免客户端只能等到超时。
+    let event = format!("{transport}.response");
+    state.logger().log_system(
+        "error",
+        None,
+        None,
+        event.as_str(),
+        "INTERNAL",
+        Some("failed to encode response frame"),
+    );
+    encode_response_frame(
+        ResponseFrame::error(
+            id,
+            HostError::new(ErrorCode::Internal, "response encoding failed"),
+        ),
+        &[],
+    )
 }
 
 // 把响应头与原始载荷编码成二进制帧；序列化或编码失败返回 None。

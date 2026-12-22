@@ -22,9 +22,7 @@ pub(super) fn ensure_dock_window(
         context.server.ensure_dock_window_token(workspace_id)?;
     }
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        crate::window::focus_window(&window);
         return Ok(());
     }
     let url = dock_window_url(port, workspace_id)

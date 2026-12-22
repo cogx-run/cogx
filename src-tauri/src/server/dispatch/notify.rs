@@ -3,12 +3,8 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::RateDecision;
-use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
-use cogx_core::rate_limit::CONFIRM_RULE;
-use cogx_core::rate_limit::NOTIFY_RULE;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -48,24 +44,6 @@ pub(super) fn handle_notify(
 ) -> anyhow::Result<Value> {
     let parsed: NotifyParams = serde_json::from_value(params)
         .map_err(|error| CogxError::invalid_argument(format!("invalid notify params: {error}")))?;
-    let decision = state.check_rate_limit(workspace_id, plugin_id, "notify", NOTIFY_RULE);
-    match decision {
-        RateDecision::RateLimited { first_in_window } => {
-            state.log_rate_limited(
-                workspace_id,
-                plugin_id,
-                "notify",
-                "limit=15 window=60s",
-                first_in_window,
-            );
-            state.emit_rate_limit_alert(workspace_id, plugin_id, "notify");
-            return Err(
-                CogxError::new(ErrorCode::RateLimited, "notify rate limit exceeded").into(),
-            );
-        }
-        RateDecision::Merge => return Ok(json!({ "ok": true })),
-        RateDecision::Allow => {}
-    }
     let notification_id = state.next_notification_id();
     let data = match parsed.data {
         Some(value) => value,
@@ -105,22 +83,6 @@ pub(super) async fn handle_confirm(
 ) -> anyhow::Result<Value> {
     let parsed: ConfirmParams = serde_json::from_value(params)
         .map_err(|error| CogxError::invalid_argument(format!("invalid confirm params: {error}")))?;
-    let decision = state.check_rate_limit(workspace_id, plugin_id, "confirm", CONFIRM_RULE);
-    match decision {
-        RateDecision::RateLimited { first_in_window } => {
-            state.log_rate_limited(
-                workspace_id,
-                plugin_id,
-                "confirm",
-                "limit=30 window=60s interval=500ms",
-                first_in_window,
-            );
-            return Err(
-                CogxError::new(ErrorCode::RateLimited, "confirm rate limit exceeded").into(),
-            );
-        }
-        RateDecision::Merge | RateDecision::Allow => {}
-    }
     // 无窗口层（测试或无界面环境）时无法弹窗，直接按取消返回。
     if !state.has_window_layer() {
         return Ok(json!({ "confirmed": false }));

@@ -38,7 +38,7 @@ macro_rules! host_event {
 /// 全部宿主推送事件。
 pub const HOST_EVENTS: &[HostEventSpec] = &[
     host_event!("language-changed", Global, false),
-    host_event!("import-progress", Workspace, false),
+    host_event!("import-progress", ControlOnly, false),
     host_event!("plugins-changed", Workspace, true),
     host_event!("workspaces-changed", Workspace, true),
     host_event!("permissions-changed", Workspace, true),

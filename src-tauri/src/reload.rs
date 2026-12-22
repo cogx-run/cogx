@@ -8,9 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cogx_core::contract::EventName;
-use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PluginId;
-use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::file::directory_stats;
 use cogx_core::plugin_domain;
@@ -93,7 +91,7 @@ fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
             };
             targets.push(WatchTarget {
                 key: ReloadKey {
-                    workspace_id: runtime.record.workspace_id.clone(),
+                    workspace_id: runtime.record().workspace_id.clone(),
                     plugin_id,
                 },
                 directory: scanned.directory.clone(),
@@ -128,15 +126,19 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
         Ok(value) => value,
         Err(_) => return,
     };
-    let frame = PushFrame {
-        event,
-        sender: HOST_SENDER.to_string(),
-        data: Value::Null,
-        binary: false,
-    };
-    let encoded = match frame.encode_frame(&[]) {
+    let encoded = match crate::server::push::encode_push(&event, Value::Null, false, &[]) {
         Ok(value) => value,
-        Err(_) => return,
+        Err(error) => {
+            state.logger().log_system(
+                "warn",
+                Some(&key.workspace_id),
+                Some(&key.plugin_id),
+                "plugin.reload",
+                "INTERNAL",
+                Some(error.to_string().as_str()),
+            );
+            return;
+        }
     };
     for connection in instance.page_connections {
         state.send_frame(connection, encoded.clone());

@@ -78,7 +78,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
   const requestTimeoutMs =
     typeof options.request_timeout_ms === "number" &&
     Number.isFinite(options.request_timeout_ms) &&
-    options.request_timeout_ms > 0
+    options.request_timeout_ms >= 0
       ? options.request_timeout_ms
       : DEFAULT_REQUEST_TIMEOUT_MS;
   let socket: WebSocket | null = null;

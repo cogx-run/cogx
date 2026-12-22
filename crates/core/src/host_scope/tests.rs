@@ -281,7 +281,7 @@ fn event_filter_targets_matching_workspace_only() -> anyhow::Result<()> {
     assert!(workspace_scope.allows_event("plugins-changed", &data));
     assert!(!workspace_scope.allows_event("plugins-changed", &json!({ "workspace_id": "w-01" })));
     assert!(!workspace_scope.allows_event("workspaces-changed", &json!({})));
-    assert!(workspace_scope.allows_event("import-progress", &json!({})));
+    assert!(!workspace_scope.allows_event("import-progress", &json!({})));
     assert!(HostScope::Control.allows_event("anything", &json!({})));
     assert!(!HostScope::DialogNotify("n-1".to_string()).allows_event("plugins-changed", &data));
     assert!(workspace_scope.allows_event("language-changed", &json!({ "language": "en" })));

@@ -35,35 +35,78 @@ pub struct PluginTarget {
 }
 
 /// 一个已打开工作区的运行时状态：收藏清单、扫描目录与各项服务。
+///
+/// 字段只在 Core 内部可见，外部（宿主适配层）统一通过访问器读取。
 pub struct WorkspaceRuntime {
     /// 全局登记表里的工作区记录。
-    pub record: WorkspaceRecord,
+    pub(crate) record: WorkspaceRecord,
     /// 工作区根目录。
-    pub root: PathBuf,
+    pub(crate) root: PathBuf,
     /// `.cogx/plugins/` 扫描根。
-    pub plugins_root: PathBuf,
+    pub(crate) plugins_root: PathBuf,
     /// 随客户端打包的只读内置插件源码根目录。
-    pub built_in_root: PathBuf,
+    pub(crate) built_in_root: PathBuf,
     /// `plugins.json` 内存镜像。
-    pub store: Mutex<PluginStore>,
+    pub(crate) store: Mutex<PluginStore>,
     /// `presets.json` 内存镜像。
-    pub preset_store: Mutex<PresetStore>,
+    pub(crate) preset_store: Mutex<PresetStore>,
     /// `dock.json` 内存镜像。
-    pub dock_store: Mutex<DockStore>,
+    pub(crate) dock_store: Mutex<DockStore>,
     /// 本地扫描结果，按插件标识索引。
-    pub scanned: RwLock<HashMap<PluginId, ScannedPlugin>>,
+    pub(crate) scanned: RwLock<HashMap<PluginId, ScannedPlugin>>,
     /// 该工作区的存储服务。
-    pub storage: StorageService,
+    pub(crate) storage: StorageService,
     /// 该工作区的回收站服务。
-    pub trash: TrashService,
+    pub(crate) trash: TrashService,
     /// 该工作区的授权文件服务：按需读写磁盘，不在工作区打开时常驻授权表。
-    pub permissions: PermissionService,
+    pub(crate) permissions: PermissionService,
     /// 该工作区的用户文件服务（按授权表判定访问范围）。
-    pub files: WorkspaceFiles,
+    pub(crate) files: WorkspaceFiles,
     /// 导入互斥锁：同一工作区的批量导入串行执行，避免插件名追号竞争。
-    pub import_lock: Mutex<()>,
+    pub(crate) import_lock: Mutex<()>,
     /// 全局挂载源登记表：工作区原路径扫描挂载目录插件。
-    pub mount_sources: Arc<MountSourceRegistry>,
+    pub(crate) mount_sources: Arc<MountSourceRegistry>,
+}
+
+impl WorkspaceRuntime {
+    /// 工作区登记记录。
+    pub fn record(&self) -> &WorkspaceRecord {
+        &self.record
+    }
+
+    /// 工作区根目录。
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
+    /// 工作区插件存储服务。
+    pub fn storage(&self) -> &StorageService {
+        &self.storage
+    }
+
+    /// 工作区回收站服务。
+    pub fn trash(&self) -> &TrashService {
+        &self.trash
+    }
+
+    /// 工作区授权文件服务。
+    pub fn permissions(&self) -> &PermissionService {
+        &self.permissions
+    }
+
+    /// 工作区用户文件服务。
+    pub fn files(&self) -> &WorkspaceFiles {
+        &self.files
+    }
+
+    /// 按插件标识查收藏清单条目。
+    pub fn entry(&self, plugin_id: &PluginId) -> Option<PluginEntry> {
+        let store = self
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        store.entry(plugin_id).cloned()
+    }
 }
 
 impl WorkspaceRuntime {

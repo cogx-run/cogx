@@ -36,7 +36,7 @@ struct TrashEntryParams {
 pub(super) fn handle_trash_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "trash.list")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let snapshot = runtime.trash.snapshot();
+    let snapshot = runtime.trash().snapshot();
     Ok(json!({
         "entries": snapshot.entries,
         "size_bytes": snapshot.size_bytes,
@@ -51,7 +51,7 @@ pub(super) fn handle_trash_soft_delete(
 ) -> anyhow::Result<Value> {
     let parsed: SoftDeleteParams = parse_params(params, "trash.soft_delete")?;
     let runtime = state.workspace_runtime(&parsed.workspace_id)?;
-    let entry = runtime.trash.soft_delete(&parsed.path, now_unix_ms())?;
+    let entry = runtime.trash().soft_delete(&parsed.path, now_unix_ms())?;
     state.logger().log_system(
         "info",
         Some(&parsed.workspace_id),
@@ -76,7 +76,7 @@ pub(super) fn handle_trash_restore(
 ) -> anyhow::Result<Value> {
     let (workspace_id, trash_name) = parse_entry_target(params, "trash.restore")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let entry = runtime.trash.restore(&trash_name)?;
+    let entry = runtime.trash().restore(&trash_name)?;
     state.logger().log_system(
         "info",
         Some(&workspace_id),
@@ -98,7 +98,7 @@ pub(super) fn handle_trash_restore(
 pub(super) fn handle_trash_purge(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let (workspace_id, trash_name) = parse_entry_target(params, "trash.purge")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let removed = runtime.trash.purge(&trash_name)?;
+    let removed = runtime.trash().purge(&trash_name)?;
     state.logger().log_system(
         "info",
         Some(&workspace_id),
@@ -114,7 +114,7 @@ pub(super) fn handle_trash_purge(state: &Arc<ServerState>, params: Value) -> any
 pub(super) fn handle_trash_empty(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "trash.empty")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
-    let removed = runtime.trash.empty()?;
+    let removed = runtime.trash().empty()?;
     state.logger().log_system(
         "info",
         Some(&workspace_id),

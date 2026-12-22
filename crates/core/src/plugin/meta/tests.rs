@@ -257,3 +257,39 @@ fn missing_or_empty_readme_returns_none() {
     assert_eq!(parse_index_readme(html.as_bytes()), None);
     assert_eq!(parse_index_readme(b"<html></html>"), None);
 }
+
+// 覆盖：宽松 JSON（注释、尾逗号、无引号键名）能正常解析，字符串内的注释符号不被误删。
+#[test]
+fn accepts_lenient_jsonc_meta() -> anyhow::Result<()> {
+    let name = plugin_name()?;
+    let html = r#"<html><head>
+        <script id="cogx-meta" type="application/json">
+        {
+          // 行注释
+          title: "极简番茄钟",
+          description: "带 // 与 /* 符号的说明",
+          defaultMode: "solo",
+          solo: {
+            width: 320,
+            height: 240,
+            frame: false,
+          },
+          /* 块注释 */
+          permissions: {
+            network: [
+              { host: "api.example.com", reason: "同步" },
+            ],
+          },
+        }
+        </script>
+    </head></html>"#;
+    let meta = parse_index_meta(&name, html.as_bytes());
+    assert_eq!(meta.title, "极简番茄钟");
+    assert_eq!(meta.description, "带 // 与 /* 符号的说明");
+    assert_eq!(meta.default_mode, PluginMode::Solo);
+    assert_eq!(meta.solo.width, 320);
+    assert_eq!(meta.solo.height, 240);
+    assert_eq!(meta.permissions.network.len(), 1);
+    assert_eq!(meta.permissions.network[0].host, "api.example.com");
+    Ok(())
+}

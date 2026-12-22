@@ -15,6 +15,7 @@ tauri-build.workspace = true
 
 [dependencies]
 core.workspace = true
+cogx-fs = { path = "../crates/fs" }
 tauri.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-single-instance.workspace = true
