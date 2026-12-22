@@ -122,7 +122,7 @@ pub(super) fn handle_timer_clear(
 // 取出计时服务；未启动时按内部错误返回。
 fn require_timers(
     state: &ServerState,
-) -> anyhow::Result<std::sync::Arc<crate::timer::TimerService>> {
+) -> anyhow::Result<std::sync::Arc<cogx_core::runtime::timer::TimerService>> {
     match &state.timers {
         Some(value) => Ok(std::sync::Arc::clone(value)),
         None => Err(CogxError::internal("timer service is not available").into()),

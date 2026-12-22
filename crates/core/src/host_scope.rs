@@ -1,9 +1,14 @@
 //! 宿主 API 作用域规则：按窗口令牌限制可调用方法，并决定广播投递范围。
 //!
-//! 规则只依赖令牌身份与 JSON 参数，与传输层无关，放在核心层统一维护。
+//! 方法清单与作用域要求统一来自 `contract::host_api::HOST_METHODS`，这里只做通用校验，
+//! 不再维护第二份硬编码方法表。
 
 use crate::contract::ErrorCode;
 use crate::contract::WorkspaceId;
+use crate::contract::host_api::HostScopeKind;
+use crate::contract::host_api::SubjectRule;
+use crate::contract::host_api::WorkspaceRule;
+use crate::contract::host_api::host_method_spec;
 use crate::error::CogxError;
 use crate::identity::TokenIdentity;
 use crate::identity::WindowKind;
@@ -37,27 +42,27 @@ impl HostScope {
         }
         let kind = identity.window_kind?;
         match kind {
-            WindowKind::Control => Some(Self::Control),
+            WindowKind::Control => Some(HostScope::Control),
             WindowKind::Workspace | WindowKind::Dock | WindowKind::Presets => {
                 let workspace_id = identity.workspace_id.clone()?;
-                Some(Self::Workspace(workspace_id))
+                Some(HostScope::Workspace(workspace_id))
             }
             WindowKind::DialogNotify => {
                 let subject_id = identity.subject_id.clone()?;
-                Some(Self::DialogNotify(subject_id))
+                Some(HostScope::DialogNotify(subject_id))
             }
             WindowKind::DialogConfirm => {
                 let subject_id = identity.subject_id.clone()?;
-                Some(Self::DialogConfirm(subject_id))
+                Some(HostScope::DialogConfirm(subject_id))
             }
             WindowKind::DialogFault => {
                 let subject_id = identity.subject_id.clone()?;
-                Some(Self::DialogFault(subject_id))
+                Some(HostScope::DialogFault(subject_id))
             }
             WindowKind::DialogAuth => {
                 let workspace_id = identity.workspace_id.clone()?;
                 let plugin_id = identity.subject_id.clone()?;
-                Some(Self::DialogAuth {
+                Some(HostScope::DialogAuth {
                     workspace_id,
                     plugin_id,
                 })
@@ -66,38 +71,47 @@ impl HostScope {
         }
     }
 
-    /// 校验一次宿主 API 调用是否落在作用域内；跨窗口回调、跨工作区访问一律拒绝。
+    /// 校验一次宿主 API 调用是否落在作用域内；未登记方法、跨窗口回调、跨工作区访问一律拒绝。
     pub fn check_method(
         &self,
         identity: &TokenIdentity,
         method: &str,
         params: &Value,
     ) -> anyhow::Result<()> {
-        match self {
-            Self::Control => return Ok(()),
-            Self::Workspace(workspace_id) => check_workspace_method(workspace_id, method, params)?,
-            Self::DialogNotify(subject_id) => check_dialog_notify(subject_id, method, params)?,
-            Self::DialogConfirm(subject_id) => check_dialog_confirm(subject_id, method, params)?,
-            Self::DialogFault(subject_id) => check_dialog_fault(subject_id, method, params)?,
-            Self::DialogAuth {
-                workspace_id,
-                plugin_id,
-            } => check_dialog_auth(workspace_id, plugin_id, method, params)?,
+        let spec = host_method_spec(method).ok_or_else(|| {
+            CogxError::new(
+                ErrorCode::NotSupported,
+                format!("method is not supported: {method}"),
+            )
+        })?;
+        if matches!(self, HostScope::Control) {
+            return Ok(());
         }
-        // 非控制中心窗口只允许打开自身窗口的开发人员工具。
-        if method == "internal.open_devtools" {
-            let requested = params
-                .get("window_label")
-                .and_then(Value::as_str)
-                .filter(|value| !value.is_empty());
-            if let Some(label) = requested
-                && identity.window_label.as_deref() != Some(label)
-            {
-                return Err(permission_denied(
-                    "window_label does not match the current window",
-                ));
+        let scope_allowed = match (self, spec.scope) {
+            (_, HostScopeKind::ControlOnly) => false,
+            (HostScope::Workspace(_), HostScopeKind::Workspace | HostScopeKind::AnyHost) => true,
+            (HostScope::DialogNotify(_), HostScopeKind::DialogNotify | HostScopeKind::AnyHost) => {
+                true
             }
+            (
+                HostScope::DialogConfirm(_),
+                HostScopeKind::DialogConfirm | HostScopeKind::AnyHost,
+            ) => true,
+            (HostScope::DialogFault(_), HostScopeKind::DialogFault | HostScopeKind::AnyHost) => {
+                true
+            }
+            (HostScope::DialogAuth { .. }, HostScopeKind::DialogAuth | HostScopeKind::AnyHost) => {
+                true
+            }
+            _ => false,
+        };
+        if !scope_allowed {
+            return Err(permission_denied(format!(
+                "method is not allowed for this window scope: {method}"
+            )));
         }
+        check_workspace_param(self, spec.workspace, params)?;
+        check_subject(self, spec.subject, identity, params)?;
         Ok(())
     }
 
@@ -107,8 +121,8 @@ impl HostScope {
             return true;
         }
         match self {
-            Self::Control => true,
-            Self::Workspace(workspace_id) => {
+            HostScope::Control => true,
+            HostScope::Workspace(workspace_id) => {
                 if event == "import-progress" {
                     return true;
                 }
@@ -125,103 +139,54 @@ impl HostScope {
                 }
                 data.get("workspace_id").and_then(Value::as_str) == Some(workspace_id.as_str())
             }
-            Self::DialogNotify(_)
-            | Self::DialogConfirm(_)
-            | Self::DialogFault(_)
-            | Self::DialogAuth { .. } => false,
+            HostScope::DialogNotify(_)
+            | HostScope::DialogConfirm(_)
+            | HostScope::DialogFault(_)
+            | HostScope::DialogAuth { .. } => false,
         }
     }
 }
 
-// 工作区窗口允许的方法表与 workspace_id 入参校验。
-fn check_workspace_method(
-    workspace_id: &WorkspaceId,
-    method: &str,
+// 校验 workspace_id 入参：工作区窗口只能操作自身工作区。
+fn check_workspace_param(
+    scope: &HostScope,
+    rule: WorkspaceRule,
     params: &Value,
 ) -> anyhow::Result<()> {
-    let allowed = matches!(
-        method,
-        "workspace.list"
-            | "workspace.open"
-            | "workspace.data_report"
-            | "workspace.residual_list"
-            | "workspace.reset_config"
-            | "workspace.delete_storage"
-            | "workspace.clear_auth"
-            | "workspace.residual_cleanup_all"
-            | "plugin.list"
-            | "plugin.set_favorite"
-            | "plugin.set_enabled"
-            | "plugin.set_auto_reload"
-            | "plugin.set_navbar"
-            | "plugin.open"
-            | "plugin.close"
-            | "plugin.clone"
-            | "plugin.running_list"
-            | "plugin.set_window_appearance"
-            | "plugin.switch_mode"
-            | "plugin.center_window"
-            | "plugin.set_window_devtools"
-            | "plugin.prepare_staging"
-            | "plugin.import_staging"
-            | "plugin.import_clipboard"
-            | "backup.list"
-            | "backup.restore"
-            | "backup.cleanup"
-            | "preset.list"
-            | "preset.save"
-            | "preset.delete"
-            | "preset.open"
-            | "preset.reopen_slot"
-            | "dock.get"
-            | "dock.save"
-            | "permission.get"
-            | "permission.list_dirs"
-            | "permission.set_network"
-            | "permission.set_workspace"
-            | "permission.set_quota"
-            | "trash.list"
-            | "trash.soft_delete"
-            | "trash.restore"
-            | "trash.purge"
-            | "trash.empty"
-            | "dialog.pick_directory"
-            | "dialog.native_alert"
-            | "language.get"
-            | "ui.set_labels"
-            | "internal.open_devtools"
-    );
-    if !allowed {
-        return Err(permission_denied(format!(
-            "method is not allowed for workspace window: {method}"
-        )));
+    let HostScope::Workspace(workspace_id) = scope else {
+        return Ok(());
+    };
+    let requested = params.get("workspace_id").and_then(Value::as_str);
+    if rule == WorkspaceRule::Required && requested.is_none() {
+        return Err(permission_denied("workspace_id is required"));
     }
-    let needs_workspace_id = !matches!(
-        method,
-        "workspace.list"
-            | "plugin.prepare_staging"
-            | "dialog.pick_directory"
-            | "dialog.native_alert"
-            | "language.get"
-            | "ui.set_labels"
-            | "internal.open_devtools"
-    );
-    if needs_workspace_id {
-        let requested = params.get("workspace_id").and_then(Value::as_str);
-        if requested != Some(workspace_id.as_str()) {
-            return Err(permission_denied(
-                "workspace_id does not match the window workspace",
-            ));
-        }
+    if rule == WorkspaceRule::None || requested.is_none() {
+        return Ok(());
+    }
+    if requested != Some(workspace_id.as_str()) {
+        return Err(permission_denied(
+            "workspace_id does not match the window workspace",
+        ));
     }
     Ok(())
 }
 
-// 通知卡窗只允许操作自身通知编号。
-fn check_dialog_notify(subject_id: &str, method: &str, params: &Value) -> anyhow::Result<()> {
-    match method {
-        "notify.click" | "notify.dismiss" => {
-            if params.get("notification_id").and_then(Value::as_str) == Some(subject_id) {
+// 校验弹窗主体字段：通知/确认/故障只能操作自身编号，授权提示窗只能定位自身目标。
+fn check_subject(
+    scope: &HostScope,
+    rule: SubjectRule,
+    identity: &TokenIdentity,
+    params: &Value,
+) -> anyhow::Result<()> {
+    match rule {
+        SubjectRule::None => Ok(()),
+        SubjectRule::NotificationId => {
+            let HostScope::DialogNotify(subject) = scope else {
+                return Err(permission_denied(
+                    "notification callback is not allowed for this window",
+                ));
+            };
+            if params.get("notification_id").and_then(Value::as_str) == Some(subject.as_str()) {
                 Ok(())
             } else {
                 Err(permission_denied(
@@ -229,20 +194,13 @@ fn check_dialog_notify(subject_id: &str, method: &str, params: &Value) -> anyhow
                 ))
             }
         }
-        "language.get" | "ui.set_labels" | "internal.open_devtools" | "dialog.native_alert" => {
-            Ok(())
-        }
-        _ => Err(permission_denied(format!(
-            "method is not allowed for notify dialog: {method}"
-        ))),
-    }
-}
-
-// 确认浮窗只允许应答自身请求编号。
-fn check_dialog_confirm(subject_id: &str, method: &str, params: &Value) -> anyhow::Result<()> {
-    match method {
-        "confirm.respond" => {
-            if params.get("request_id").and_then(Value::as_str) == Some(subject_id) {
+        SubjectRule::ConfirmRequestId => {
+            let HostScope::DialogConfirm(subject) = scope else {
+                return Err(permission_denied(
+                    "confirm callback is not allowed for this window",
+                ));
+            };
+            if params.get("request_id").and_then(Value::as_str) == Some(subject.as_str()) {
                 Ok(())
             } else {
                 Err(permission_denied(
@@ -250,20 +208,13 @@ fn check_dialog_confirm(subject_id: &str, method: &str, params: &Value) -> anyho
                 ))
             }
         }
-        "language.get" | "ui.set_labels" | "internal.open_devtools" | "dialog.native_alert" => {
-            Ok(())
-        }
-        _ => Err(permission_denied(format!(
-            "method is not allowed for confirm dialog: {method}"
-        ))),
-    }
-}
-
-// 故障弹窗只允许处理自身故障编号。
-fn check_dialog_fault(subject_id: &str, method: &str, params: &Value) -> anyhow::Result<()> {
-    match method {
-        "fault.resolve" => {
-            if params.get("fault_id").and_then(Value::as_str) == Some(subject_id) {
+        SubjectRule::FaultId => {
+            let HostScope::DialogFault(subject) = scope else {
+                return Err(permission_denied(
+                    "fault callback is not allowed for this window",
+                ));
+            };
+            if params.get("fault_id").and_then(Value::as_str) == Some(subject.as_str()) {
                 Ok(())
             } else {
                 Err(permission_denied(
@@ -271,24 +222,16 @@ fn check_dialog_fault(subject_id: &str, method: &str, params: &Value) -> anyhow:
                 ))
             }
         }
-        "language.get" | "ui.set_labels" | "internal.open_devtools" | "dialog.native_alert" => {
-            Ok(())
-        }
-        _ => Err(permission_denied(format!(
-            "method is not allowed for fault dialog: {method}"
-        ))),
-    }
-}
-
-// 授权提示窗只允许申请定位所属插件的授权页或关闭自身。
-fn check_dialog_auth(
-    workspace_id: &WorkspaceId,
-    plugin_id: &str,
-    method: &str,
-    params: &Value,
-) -> anyhow::Result<()> {
-    match method {
-        "permission.open_center" => {
+        SubjectRule::AuthTarget => {
+            let HostScope::DialogAuth {
+                workspace_id,
+                plugin_id,
+            } = scope
+            else {
+                return Err(permission_denied(
+                    "auth prompt action is not allowed for this window",
+                ));
+            };
             let workspace_ok =
                 params.get("workspace_id").and_then(Value::as_str) == Some(workspace_id.as_str());
             let plugin_ok = params.get("plugin_id").and_then(Value::as_str) == Some(plugin_id);
@@ -300,14 +243,20 @@ fn check_dialog_auth(
                 ))
             }
         }
-        "auth.dismiss"
-        | "language.get"
-        | "ui.set_labels"
-        | "internal.open_devtools"
-        | "dialog.native_alert" => Ok(()),
-        _ => Err(permission_denied(format!(
-            "method is not allowed for auth dialog: {method}"
-        ))),
+        SubjectRule::SelfWindowLabel => {
+            let requested = params
+                .get("window_label")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty());
+            if let Some(label) = requested
+                && identity.window_label.as_deref() != Some(label)
+            {
+                return Err(permission_denied(
+                    "window_label does not match the current window",
+                ));
+            }
+            Ok(())
+        }
     }
 }
 

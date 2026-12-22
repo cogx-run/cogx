@@ -36,6 +36,6 @@ pub(super) fn handle_dock_get(state: &Arc<ServerState>, params: Value) -> anyhow
 pub(super) fn handle_dock_save(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: DockSaveParams = parse_params(params, "dock.save")?;
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let dock = state.save_dock(&workspace_id, parsed.dock)?;
+    let dock = state.core.save_dock(&workspace_id, parsed.dock)?;
     Ok(json!({ "dock": dock }))
 }

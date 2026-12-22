@@ -64,7 +64,7 @@ pub(super) fn handle_preset_delete(
 ) -> anyhow::Result<Value> {
     let parsed: PresetTargetParams = parse_params(params, "preset.delete")?;
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let removed = state.delete_preset(&workspace_id, &parsed.preset_id)?;
+    let removed = state.core.delete_preset(&workspace_id, &parsed.preset_id)?;
     Ok(json!({ "removed": removed }))
 }
 
@@ -72,7 +72,7 @@ pub(super) fn handle_preset_delete(
 pub(super) fn handle_preset_open(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: PresetTargetParams = parse_params(params, "preset.open")?;
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let preset = state.open_preset(&workspace_id, &parsed.preset_id)?;
+    let preset = state.core.open_preset(&workspace_id, &parsed.preset_id)?;
     Ok(json!({ "preset": preset }))
 }
 
@@ -84,6 +84,7 @@ pub(super) async fn handle_preset_reopen_slot(
     let parsed: PresetSlotParams = parse_params(params, "preset.reopen_slot")?;
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
     let plugin = state
+        .core
         .reopen_preset_slot(&workspace_id, &parsed.preset_id, &parsed.plugin_id)
         .await?;
     Ok(json!({ "plugin": plugin }))

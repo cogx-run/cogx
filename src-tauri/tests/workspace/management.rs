@@ -29,14 +29,8 @@ async fn permission_api_rejects_invalid_parameters() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "permission.set_workspace",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
-            "access": "delete",
-            "path": "notes",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "delete", "path": "notes", "allowed": true } }),
     )
     .await?;
     assert_eq!(bad_access["ok"], false);
@@ -46,14 +40,8 @@ async fn permission_api_rejects_invalid_parameters() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "permission.set_workspace",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
-            "access": "read",
-            "path": ".git",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "read", "path": ".git", "allowed": true } }),
     )
     .await?;
     assert_eq!(bad_path["ok"], false);
@@ -63,7 +51,7 @@ async fn permission_api_rejects_invalid_parameters() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "permission.set_quota",
+        "permission.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "quota_mb": 0 }),
     )
     .await?;
@@ -74,13 +62,8 @@ async fn permission_api_rejects_invalid_parameters() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "permission.set_network",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
-            "host": "https://api.example.com",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "network": { "host": "https://api.example.com", "allowed": true } }),
     )
     .await?;
     assert_eq!(bad_host["ok"], false);
@@ -113,7 +96,7 @@ async fn host_management_actions_write_audit_logs() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "workspace.rename",
+        "workspace.update",
         json!({ "workspace_id": "w-00", "name": "renamed" }),
     )
     .await?;
@@ -122,13 +105,8 @@ async fn host_management_actions_write_audit_logs() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "permission.set_network",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
-            "host": "example.com",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "network": { "host": "example.com", "allowed": true } }),
     )
     .await?;
     assert_eq!(network["ok"], true);
@@ -136,8 +114,8 @@ async fn host_management_actions_write_audit_logs() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "enabled": false }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "patch": { "enabled": false } }),
     )
     .await?;
     assert_eq!(disabled["ok"], true);
@@ -146,7 +124,7 @@ async fn host_management_actions_write_audit_logs() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "workspace.rename",
+        "workspace.update",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -190,7 +168,7 @@ async fn host_management_actions_write_audit_logs() -> anyhow::Result<()> {
         {
             enabled_found = true;
         }
-        if log["event"] == "workspace.rename" && log["result"] == "INVALID_ARGUMENT" {
+        if log["event"] == "workspace.update" && log["result"] == "INVALID_ARGUMENT" {
             assert_eq!(log["level"], "warn");
             invalid_found = true;
         }

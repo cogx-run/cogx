@@ -1,17 +1,11 @@
-pub mod continuous_clock;
 pub mod host;
-pub mod injection;
 pub mod ipc;
-pub mod metrics;
 pub mod native_prompt;
-pub mod notify;
 pub mod reload;
 pub mod server;
 pub mod state;
-pub mod timer;
 pub mod tray;
 pub mod window;
-pub mod workspace;
 
 use std::path::PathBuf;
 use std::sync::Arc;

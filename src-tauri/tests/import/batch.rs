@@ -49,7 +49,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.prepare_staging",
+        "plugin.import.prepare",
         json!({ "staging_id": good_staging }),
     )
     .await?;
@@ -85,7 +85,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.prepare_staging",
+        "plugin.import.prepare",
         json!({ "staging_id": bad_staging }),
     )
     .await?;
@@ -95,7 +95,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.import_staging",
+        "plugin.import.commit",
         json!({
             "workspace_id": "w-00",
             "staging_ids": [good_staging, bad_staging]
@@ -160,7 +160,7 @@ async fn import_broadcasts_progress_and_plugin_changes() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.prepare_staging",
+        "plugin.import.prepare",
         json!({ "staging_id": staging_id }),
     )
     .await?;
@@ -183,7 +183,7 @@ async fn import_broadcasts_progress_and_plugin_changes() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.import_staging",
+        "plugin.import.commit",
         json!({ "workspace_id": "w-00", "staging_ids": [staging_id] }),
     )
     .await?;

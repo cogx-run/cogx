@@ -107,8 +107,8 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         5,
         &host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": false }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "enabled": false } }),
     )
     .await?;
     assert_eq!(disabled["ok"], true);
@@ -136,8 +136,8 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         7,
         &host_token,
-        "plugin.set_favorite",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "favorited": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "favorited": true } }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
@@ -147,8 +147,8 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         8,
         &host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "enabled": true } }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);
@@ -157,8 +157,8 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         9,
         &host_token,
-        "plugin.set_favorite",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "favorited": false }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "favorited": false } }),
     )
     .await?;
     assert_eq!(unfavorited["ok"], true);

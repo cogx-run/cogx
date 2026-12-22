@@ -84,14 +84,8 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         2,
         &host_token,
-        "permission.set_workspace",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
-            "access": "read",
-            "path": "notes",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "read", "path": "notes", "allowed": true } }),
     )
     .await?;
     assert_eq!(granted["ok"], true);
@@ -168,14 +162,8 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         3,
         &host_token,
-        "permission.set_workspace",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
-            "access": "write",
-            "path": "notes",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "write", "path": "notes", "allowed": true } }),
     )
     .await?;
     assert_eq!(write_granted["ok"], true);
@@ -297,7 +285,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         6,
         &host_token,
-        "permission.set_quota",
+        "permission.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "quota_mb": 2 }),
     )
     .await?;
@@ -312,14 +300,8 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         7,
         &host_token,
-        "permission.set_workspace",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
-            "access": "read",
-            "path": "notes",
-            "allowed": false
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "read", "path": "notes", "allowed": false } }),
     )
     .await?;
     assert_eq!(revoked["ok"], true);

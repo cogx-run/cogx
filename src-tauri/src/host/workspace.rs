@@ -7,6 +7,7 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::ExternalEditor;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::WorkspaceUpdateParams;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -26,20 +27,6 @@ struct WorkspaceRegisterParams {
     open_on_startup: bool,
 }
 
-/// `workspace.set_open_on_startup` 入参。
-#[derive(Debug, Deserialize)]
-struct WorkspaceStartupParams {
-    workspace_id: String,
-    open_on_startup: bool,
-}
-
-/// `workspace.rename` 入参。
-#[derive(Debug, Deserialize)]
-struct WorkspaceRenameParams {
-    workspace_id: String,
-    name: String,
-}
-
 /// `workspace.move` / `workspace.relocate` 入参。
 #[derive(Debug, Deserialize)]
 struct WorkspacePathParams {
@@ -51,16 +38,6 @@ struct WorkspacePathParams {
 #[derive(Debug, Deserialize)]
 struct WorkspaceReorderParams {
     workspace_ids: Vec<String>,
-}
-
-/// `workspace.update_preferences` 入参：只更新提供的偏好字段。
-#[derive(Debug, Deserialize)]
-struct WorkspacePreferencesParams {
-    workspace_id: String,
-    #[serde(default)]
-    clear_auth_on_update: Option<bool>,
-    #[serde(default)]
-    external_editor: Option<String>,
 }
 
 /// 列出工作区及打开状态；工作区窗口只能看到自身工作区，控制中心看全部。
@@ -92,18 +69,57 @@ pub(super) fn handle_workspace_open(
     params: Value,
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.open")?;
-    let workspace = state.open_workspace(&workspace_id)?;
+    let workspace = state.core.open_workspace(&workspace_id)?;
     Ok(json!({ "workspace": workspace }))
 }
 
-/// 设置工作区是否随 CogX 启动自动打开。
-pub(super) fn handle_workspace_set_open_on_startup(
+/// 合并更新工作区信息与偏好：只改传入的字段，返回最新工作区视图。
+pub(super) fn handle_workspace_update(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceStartupParams = parse_params(params, "workspace.set_open_on_startup")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let workspace = state.set_workspace_open_on_startup(&workspace_id, parsed.open_on_startup)?;
+    let parsed: WorkspaceUpdateParams = parse_params(params, "workspace.update")?;
+    if parsed.name.is_none()
+        && parsed.open_on_startup.is_none()
+        && parsed.clear_auth_on_update.is_none()
+        && parsed.external_editor.is_none()
+    {
+        return Err(CogxError::invalid_argument(
+            "workspace.update requires at least one field to update",
+        )
+        .into());
+    }
+    let mut current = None;
+    if let Some(name) = parsed.name.as_deref() {
+        current = Some(state.rename_workspace(&parsed.workspace_id, name)?);
+    }
+    if let Some(open_on_startup) = parsed.open_on_startup {
+        current = Some(
+            state
+                .core
+                .set_workspace_open_on_startup(&parsed.workspace_id, open_on_startup)?,
+        );
+    }
+    if parsed.clear_auth_on_update.is_some() || parsed.external_editor.is_some() {
+        current = Some(state.update_workspace_preferences(
+            &parsed.workspace_id,
+            parsed.clear_auth_on_update,
+            parsed.external_editor,
+        )?);
+    }
+    let workspace = match current {
+        Some(value) => value,
+        None => state
+            .list_workspaces()?
+            .into_iter()
+            .find(|item| item.workspace_id == parsed.workspace_id)
+            .ok_or_else(|| {
+                CogxError::not_found(format!(
+                    "workspace not found: {}",
+                    parsed.workspace_id.as_str()
+                ))
+            })?,
+    };
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -113,18 +129,7 @@ pub(super) fn handle_workspace_close(
     params: Value,
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.close")?;
-    let workspace = state.close_workspace(&workspace_id)?;
-    Ok(json!({ "workspace": workspace }))
-}
-
-/// 重命名工作区显示名；名称必须非空且唯一。
-pub(super) fn handle_workspace_rename(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: WorkspaceRenameParams = parse_params(params, "workspace.rename")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let workspace = state.rename_workspace(&workspace_id, &parsed.name)?;
+    let workspace = state.core.close_workspace(&workspace_id)?;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -134,7 +139,7 @@ pub(super) fn handle_workspace_unregister(
     params: Value,
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.unregister")?;
-    let workspace = state.unregister_workspace(&workspace_id)?;
+    let workspace = state.core.unregister_workspace(&workspace_id)?;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -145,7 +150,9 @@ pub(super) fn handle_workspace_move(
 ) -> anyhow::Result<Value> {
     let parsed: WorkspacePathParams = parse_params(params, "workspace.move")?;
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let workspace = state.move_workspace(&workspace_id, Path::new(&parsed.path))?;
+    let workspace = state
+        .core
+        .move_workspace(&workspace_id, Path::new(&parsed.path))?;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -156,7 +163,9 @@ pub(super) fn handle_workspace_relocate(
 ) -> anyhow::Result<Value> {
     let parsed: WorkspacePathParams = parse_params(params, "workspace.relocate")?;
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let workspace = state.relocate_workspace(&workspace_id, Path::new(&parsed.path))?;
+    let workspace = state
+        .core
+        .relocate_workspace(&workspace_id, Path::new(&parsed.path))?;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -172,32 +181,6 @@ pub(super) fn handle_workspace_reorder(
     }
     let workspaces = state.reorder_workspaces(&ids)?;
     Ok(json!({ "workspaces": workspaces }))
-}
-
-/// 更新工作区偏好（清空授权开关与外部编辑器）。
-pub(super) fn handle_workspace_update_preferences(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: WorkspacePreferencesParams = parse_params(params, "workspace.update_preferences")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let external_editor = match parsed.external_editor.as_deref() {
-        Some("vscode") => Some(ExternalEditor::Vscode),
-        Some("cursor") => Some(ExternalEditor::Cursor),
-        Some(other) => {
-            return Err(CogxError::invalid_argument(format!(
-                "unsupported external editor: {other}"
-            ))
-            .into());
-        }
-        None => None,
-    };
-    let workspace = state.update_workspace_preferences(
-        &workspace_id,
-        parsed.clear_auth_on_update,
-        external_editor,
-    )?;
-    Ok(json!({ "workspace": workspace }))
 }
 
 /// 用工作区选择的外部编辑器（VS Code / Cursor）打开工作区目录。

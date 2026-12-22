@@ -7,6 +7,7 @@ pub mod error;
 pub mod fallback;
 pub mod frame;
 pub mod host;
+pub mod host_api;
 pub mod identifiers;
 pub mod import;
 pub mod instance;
@@ -38,6 +39,14 @@ pub use frame::{
     FrameLayout, encode_frame, parse_frame_layout,
 };
 pub use host::{BackupCleanupResult, PluginBackupView, PluginView, WorkspaceView};
+pub use host_api::{
+    HOST_METHODS, HostMethodSpec, HostScopeKind, NotifyAckAction, NotifyAckParams,
+    PermissionNetworkPatch, PermissionUpdateParams, PermissionWorkspacePatch,
+    PluginConfigSetParams, PluginUpdateParams, PluginUpdatePatch, PluginWindowUpdateParams,
+    SourceMountIdParams, SourceMountRegisterParams, SubjectRule, SystemAutostartSetParams,
+    SystemProxySetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceRule,
+    WorkspaceUpdateParams, host_method_spec,
+};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};

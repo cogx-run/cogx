@@ -14,10 +14,10 @@ use serde_json::Value;
 use serde_json::json;
 use tokio::sync::oneshot;
 
-use crate::notify::NotificationRecord;
-use crate::notify::PendingConfirm;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
+use cogx_core::runtime::state::notify::NotificationRecord;
+use cogx_core::runtime::state::notify::PendingConfirm;
 
 /// `notify` 入参：标题、正文与可选原样保存的数据。
 #[derive(Debug, Deserialize)]

@@ -12,6 +12,8 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginDataView;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::ResidualReportView;
+use cogx_core::contract::WorkspaceCleanupParams;
+use cogx_core::contract::WorkspaceCleanupTarget;
 use cogx_core::contract::WorkspaceDataView;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::latest_startup_phases;
@@ -25,9 +27,10 @@ use serde_json::json;
 
 use super::params::parse_workspace_id;
 use super::params::parse_workspace_plugin;
-use crate::metrics::current_process_memory_bytes;
+use super::parse_params;
 use crate::state::ServerState;
-use crate::workspace::WorkspaceRuntime;
+use cogx_core::runtime::WorkspaceRuntime;
+use cogx_core::runtime::metrics::current_process_memory_bytes;
 
 /// 生成工作区数据管理报告：异步扫描磁盘占用、读取启动阶段与内存指标并写入 usage 快照日志。
 pub(super) async fn handle_workspace_data_report(
@@ -78,6 +81,38 @@ pub(super) fn handle_workspace_residual_list(
     Ok(json!({ "report": report }))
 }
 
+/// 合并清理入口：按目标选择重置配置、删除数据、清除授权或清理全部残留。
+pub(super) async fn handle_workspace_cleanup(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceCleanupParams = parse_params(params, "workspace.cleanup")?;
+    if parsed.target == WorkspaceCleanupTarget::All {
+        return handle_workspace_residual_cleanup_all(
+            state,
+            json!({ "workspace_id": parsed.workspace_id.as_str() }),
+        )
+        .await;
+    }
+    let plugin_id = parsed.plugin_id.ok_or_else(|| {
+        CogxError::invalid_argument("plugin_id is required for workspace.cleanup")
+    })?;
+    let request = json!({
+        "workspace_id": parsed.workspace_id.as_str(),
+        "plugin_id": plugin_id.as_str(),
+    });
+    let result = match parsed.target {
+        WorkspaceCleanupTarget::Config => handle_workspace_reset_config(state, request)?,
+        WorkspaceCleanupTarget::Storage => handle_workspace_delete_storage(state, request)?,
+        WorkspaceCleanupTarget::Auth => handle_workspace_clear_auth(state, request)?,
+        WorkspaceCleanupTarget::All => unreachable!("all target handled above"),
+    };
+    Ok(json!({
+        "freed_bytes": result["freed_bytes"],
+        "plugin_count": 0,
+    }))
+}
+
 /// 重置单个插件的配置文件（删除 `config/<plugin_id>.json`），并向运行中实例推送默认配置。
 pub(super) fn handle_workspace_reset_config(
     state: &Arc<ServerState>,
@@ -93,7 +128,7 @@ pub(super) fn handle_workspace_reset_config(
     let freed_bytes = cogx_core::clear_config(&runtime.root, &plugin_id)?;
     let config = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
     state.update_plugin_config(&workspace_id, &plugin_id, config.clone());
-    let changes = crate::state::plugin_config::changed_config_keys(&previous, &config);
+    let changes = cogx_core::runtime::state::plugin_config::changed_config_keys(&previous, &config);
     state.push_config_update(&workspace_id, &plugin_id, &config, &changes);
     if freed_bytes > 0 {
         state.logger.log_system(

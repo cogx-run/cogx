@@ -88,7 +88,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         &mut host,
         2,
         &host_token,
-        "plugin.prepare_staging",
+        "plugin.import.prepare",
         json!({ "staging_id": staging_id }),
     )
     .await?;
@@ -106,7 +106,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         &mut host,
         3,
         &host_token,
-        "plugin.import_staging",
+        "plugin.import.commit",
         json!({ "workspace_id": "w-00", "staging_ids": [staging_id] }),
     )
     .await?;

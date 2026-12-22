@@ -64,6 +64,10 @@ mod workspace;
 pub(crate) use self::inbound::process_binary_message;
 pub(crate) use self::inbound::process_binary_request;
 
+/// 允许携带原始二进制载荷的插件方法；新增方法只改这一处。
+const BINARY_PAYLOAD_METHODS: &[&str] =
+    &["storage.write", "workspace.write", "fetch", "events.emit"];
+
 /// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
 struct DispatchOutput {
     /// 写入响应帧头 `result` 字段的 JSON。
@@ -270,12 +274,7 @@ async fn dispatch_plugin(
             return Err(CogxError::invalid_argument("plugin token missing domain").into());
         }
     };
-    if !payload.is_empty()
-        && method != "storage.write"
-        && method != "workspace.write"
-        && method != "fetch"
-        && method != "events.emit"
-    {
+    if !payload.is_empty() && !BINARY_PAYLOAD_METHODS.contains(&method) {
         return Err(CogxError::invalid_argument(
             "binary payload is only supported by storage.write, workspace.write, fetch and events.emit",
         )

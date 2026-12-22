@@ -123,8 +123,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         3,
         &host_token,
-        "plugin.set_navbar",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "patch": { "navbar": false } }),
     )
     .await?;
     assert_eq!(updated["ok"], true);
@@ -139,8 +139,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         4,
         &host_token,
-        "plugin.set_navbar",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "patch": { "navbar": true } }),
     )
     .await?;
     assert_eq!(enabled["result"]["plugin"]["navbar"], true);
@@ -159,8 +159,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         5,
         &host_token,
-        "plugin.set_navbar",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.plain", "navbar": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.plain", "patch": { "navbar": true } }),
     )
     .await?;
     assert_eq!(plain_on["result"]["plugin"]["navbar"], true);
@@ -226,8 +226,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         7,
         &host_token,
-        "plugin.set_navbar",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.site", "navbar": false }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.site", "patch": { "navbar": false } }),
     )
     .await?;
     assert_eq!(weblet_off["result"]["plugin"]["navbar"], false);
@@ -240,8 +240,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         8,
         &host_token,
-        "plugin.set_navbar",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "navbar": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "navbar": true } }),
     )
     .await?;
     assert_eq!(built_in["ok"], true);

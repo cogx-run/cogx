@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use cogx_core::contract::PluginConfig;
-use cogx_core::contract::PluginMode;
+use cogx_core::contract::PluginUpdateParams;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -16,36 +16,6 @@ use super::parse_params;
 use crate::state::ServerState;
 
 pub(crate) mod import;
-
-/// `plugin.set_favorite` 入参：插件定位加收藏开关。
-#[derive(Debug, Deserialize)]
-struct PluginFavoriteParams {
-    /// 目标工作区与插件标识。
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    /// 是否收藏。
-    favorited: bool,
-}
-
-/// `plugin.set_enabled` 入参：插件定位加启用开关。
-#[derive(Debug, Deserialize)]
-struct PluginEnabledParams {
-    /// 目标工作区与插件标识。
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    /// 是否启用。
-    enabled: bool,
-}
-
-/// `plugin.set_auto_reload` 入参：插件定位加自动重载开关。
-#[derive(Debug, Deserialize)]
-struct PluginAutoReloadParams {
-    /// 目标工作区与插件标识。
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    /// 是否开启源码变化自动重载。
-    auto_reload: bool,
-}
 
 /// `plugin.clone` 入参：插件定位加是否连同数据复制。
 #[derive(Debug, Deserialize)]
@@ -65,62 +35,76 @@ pub(super) fn handle_plugin_list(state: &Arc<ServerState>, params: Value) -> any
     Ok(json!({ "plugins": plugins }))
 }
 
-/// 收藏或取消收藏插件；取消收藏会结束运行中的实例。
-pub(super) fn handle_plugin_set_favorite(
+/// 合并更新插件状态与偏好：只处理传入的补丁字段，返回最新插件视图。
+pub(super) fn handle_plugin_update(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginFavoriteParams = parse_params(params, "plugin.set_favorite")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.set_plugin_favorite(&workspace_id, &plugin_id, parsed.favorited)?;
-    Ok(json!({ "plugin": plugin }))
-}
-
-/// 启用或禁用插件；禁用会结束运行中的实例。
-pub(super) fn handle_plugin_set_enabled(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PluginEnabledParams = parse_params(params, "plugin.set_enabled")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.set_plugin_enabled(&workspace_id, &plugin_id, parsed.enabled)?;
-    Ok(json!({ "plugin": plugin }))
-}
-
-/// 设置插件源码变化自动重载开关；不改变授权与运行实例。
-pub(super) fn handle_plugin_set_auto_reload(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PluginAutoReloadParams = parse_params(params, "plugin.set_auto_reload")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.set_plugin_auto_reload(&workspace_id, &plugin_id, parsed.auto_reload)?;
-    Ok(json!({ "plugin": plugin }))
-}
-
-/// `plugin.set_navbar` 入参：插件定位加导航栏显示开关。
-#[derive(Debug, Deserialize)]
-struct PluginNavbarParams {
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    navbar: bool,
-}
-
-/// 设置导航栏用户覆盖开关；对之后加载或重载的页面生效。
-pub(super) fn handle_plugin_set_navbar(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PluginNavbarParams = parse_params(params, "plugin.set_navbar")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.set_plugin_navbar(&workspace_id, &plugin_id, parsed.navbar)?;
+    let parsed: PluginUpdateParams = parse_params(params, "plugin.update")?;
+    let patch = &parsed.patch;
+    let mut view = None;
+    if let Some(favorited) = patch.favorited {
+        view = Some(state.core.set_plugin_favorite(
+            &parsed.workspace_id,
+            &parsed.plugin_id,
+            favorited,
+        )?);
+    }
+    if let Some(enabled) = patch.enabled {
+        view = Some(state.core.set_plugin_enabled(
+            &parsed.workspace_id,
+            &parsed.plugin_id,
+            enabled,
+        )?);
+    }
+    if let Some(auto_reload) = patch.auto_reload {
+        view = Some(state.core.set_plugin_auto_reload(
+            &parsed.workspace_id,
+            &parsed.plugin_id,
+            auto_reload,
+        )?);
+    }
+    if let Some(navbar) = patch.navbar {
+        view = Some(state.core.set_plugin_navbar(
+            &parsed.workspace_id,
+            &parsed.plugin_id,
+            navbar,
+        )?);
+    }
+    if let Some(open_with_workspace) = patch.open_with_workspace {
+        view = Some(state.core.set_plugin_open_with_workspace(
+            &parsed.workspace_id,
+            &parsed.plugin_id,
+            open_with_workspace,
+        )?);
+    }
+    if let Some(mode) = patch.default_mode {
+        view = Some(state.core.set_plugin_default_mode(
+            &parsed.workspace_id,
+            &parsed.plugin_id,
+            Some(mode),
+        )?);
+    }
+    if patch.clear_default_mode == Some(true) {
+        view = Some(state.core.set_plugin_default_mode(
+            &parsed.workspace_id,
+            &parsed.plugin_id,
+            None,
+        )?);
+    }
+    let plugin = match view {
+        Some(value) => value,
+        None => state
+            .core
+            .plugin_view(&parsed.workspace_id, &parsed.plugin_id)?,
+    };
     Ok(json!({ "plugin": plugin }))
 }
 
 /// 打开插件实例；要求已收藏且启用。
 pub(super) fn handle_plugin_open(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.open")?;
-    let plugin = state.open_plugin(&workspace_id, &plugin_id)?;
+    let plugin = state.core.open_plugin(&workspace_id, &plugin_id)?;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -130,7 +114,7 @@ pub(super) fn handle_plugin_close(
     params: Value,
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.close")?;
-    let plugin = state.close_plugin(&workspace_id, &plugin_id)?;
+    let plugin = state.core.close_plugin(&workspace_id, &plugin_id)?;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -141,25 +125,10 @@ pub(super) fn handle_plugin_clone(
 ) -> anyhow::Result<Value> {
     let parsed: PluginCloneParams = parse_params(params, "plugin.clone")?;
     let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.clone_plugin(&workspace_id, &plugin_id, parsed.copy_data)?;
+    let plugin = state
+        .core
+        .clone_plugin(&workspace_id, &plugin_id, parsed.copy_data)?;
     Ok(json!({ "plugin": plugin }))
-}
-
-/// `plugin.set_open_with_workspace` 入参：插件定位加随工作区启用开关。
-#[derive(Debug, Deserialize)]
-struct PluginOpenWithWorkspaceParams {
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    open_with_workspace: bool,
-}
-
-/// `plugin.set_default_mode` 入参：插件定位加默认形态。
-#[derive(Debug, Deserialize)]
-struct PluginDefaultModeParams {
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    #[serde(default)]
-    mode: Option<PluginMode>,
 }
 
 /// `plugin.set_config` 入参：插件定位加提交的配置值。
@@ -168,33 +137,6 @@ struct PluginSetConfigParams {
     #[serde(flatten)]
     target: WorkspacePluginParams,
     config: PluginConfig,
-}
-
-/// 设置插件随工作区启用开关。
-pub(super) fn handle_plugin_set_open_with_workspace(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PluginOpenWithWorkspaceParams =
-        parse_params(params, "plugin.set_open_with_workspace")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.set_plugin_open_with_workspace(
-        &workspace_id,
-        &plugin_id,
-        parsed.open_with_workspace,
-    )?;
-    Ok(json!({ "plugin": plugin }))
-}
-
-/// 设置插件默认运行形态。
-pub(super) fn handle_plugin_set_default_mode(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PluginDefaultModeParams = parse_params(params, "plugin.set_default_mode")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.set_plugin_default_mode(&workspace_id, &plugin_id, parsed.mode)?;
-    Ok(json!({ "plugin": plugin }))
 }
 
 /// 读取插件配置当前生效值与 schema。
@@ -214,7 +156,9 @@ pub(super) fn handle_plugin_set_config(
 ) -> anyhow::Result<Value> {
     let parsed: PluginSetConfigParams = parse_params(params, "plugin.set_config")?;
     let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let config = state.save_plugin_config(&workspace_id, &plugin_id, &parsed.config)?;
+    let config = state
+        .core
+        .save_plugin_config(&workspace_id, &plugin_id, &parsed.config)?;
     Ok(json!({ "config": config }))
 }
 
@@ -234,7 +178,7 @@ pub(super) fn handle_plugin_delete(
     params: Value,
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.delete")?;
-    state.delete_plugin(&workspace_id, &plugin_id)?;
+    state.core.delete_plugin(&workspace_id, &plugin_id)?;
     Ok(json!({ "removed": true }))
 }
 

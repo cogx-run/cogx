@@ -23,7 +23,7 @@ pub(super) fn handle_action(app: &AppHandle, action: TrayAction) {
         TrayAction::OpenWorkspace(raw_id) => {
             if let Ok(workspace_id) = WorkspaceId::parse(&raw_id) {
                 let context = app.state::<WindowContext>();
-                if let Err(error) = context.server.open_workspace(&workspace_id) {
+                if let Err(error) = context.server.core.open_workspace(&workspace_id) {
                     eprintln!("[cogx] failed to open workspace from tray: {error}");
                 }
             }

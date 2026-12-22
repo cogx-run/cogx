@@ -130,8 +130,8 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut workspace_ws,
         7,
         token.as_str(),
-        "plugin.set_favorite",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "favorited": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "favorited": true } }),
     )
     .await?;
     assert_eq!(favorite["ok"], true);
@@ -150,7 +150,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut workspace_ws,
         8,
         token.as_str(),
-        "internal.open_devtools",
+        "ui.open_devtools",
         json!({ "window_label": "control" }),
     )
     .await?;
@@ -159,7 +159,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut workspace_ws,
         9,
         token.as_str(),
-        "internal.open_devtools",
+        "ui.open_devtools",
         json!({ "window_label": "workspace-w-00" }),
     )
     .await?;
@@ -207,8 +207,8 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut notify_ws,
         1,
         notify_token.as_str(),
-        "notify.dismiss",
-        json!({ "notification_id": "n-8" }),
+        "notify.ack",
+        json!({ "notification_id": "n-8", "action": "dismiss" }),
     )
     .await?;
     assert_eq!(wrong["error"]["code"], "PERMISSION_DENIED");
@@ -216,8 +216,8 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut notify_ws,
         2,
         notify_token.as_str(),
-        "notify.dismiss",
-        json!({ "notification_id": "n-9" }),
+        "notify.ack",
+        json!({ "notification_id": "n-9", "action": "dismiss" }),
     )
     .await?;
     assert_eq!(right["ok"], true);
@@ -234,7 +234,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut notify_ws,
         4,
         notify_token.as_str(),
-        "internal.open_devtools",
+        "ui.open_devtools",
         json!({ "window_label": "control" }),
     )
     .await?;
@@ -270,8 +270,8 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut confirm_ws,
         3,
         confirm_token.as_str(),
-        "notify.dismiss",
-        json!({ "notification_id": "n-3" }),
+        "notify.ack",
+        json!({ "notification_id": "n-3", "action": "dismiss" }),
     )
     .await?;
     assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");
@@ -306,8 +306,8 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut fault_ws,
         3,
         fault_token.as_str(),
-        "notify.dismiss",
-        json!({ "notification_id": "n-5" }),
+        "notify.ack",
+        json!({ "notification_id": "n-5", "action": "dismiss" }),
     )
     .await?;
     assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");

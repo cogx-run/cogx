@@ -7,8 +7,8 @@ mod dialog;
 mod dock;
 mod geometry;
 mod host;
+mod port;
 mod presets;
-mod request;
 mod solo;
 mod weblet;
 
@@ -34,22 +34,17 @@ pub use host::ensure_control_window;
 pub use host::ensure_workspace_window;
 use presets::ensure_presets_window;
 use solo::SoloOpenRequest;
-pub(crate) use solo::apply_solo_appearance;
-pub(crate) use solo::center_solo_window;
 pub(crate) use solo::close_solo_window;
 use solo::ensure_solo_window;
-pub(crate) use solo::is_solo_devtools_open;
-pub(crate) use solo::live_solo_state;
 pub(crate) use solo::save_entry_state;
-pub(crate) use solo::set_solo_devtools;
 
-pub(crate) use cogx_core::address::weblet_window_label;
 pub use cogx_core::address::{
     CONTROL_WINDOW_LABEL, confirm_window_label, control_url, dock_window_label, dock_window_url,
     fault_window_label, notification_window_label, preset_window_label, preset_window_url,
     solo_url, solo_window_label, workspace_label, workspace_url,
 };
-pub use request::WindowRequest;
+pub use cogx_core::runtime::WindowRequest;
+pub use port::TauriWindowPort;
 
 /// 窗口层共享上下文：端口、服务状态与 Solo 窗口登记表。
 pub struct WindowContext {

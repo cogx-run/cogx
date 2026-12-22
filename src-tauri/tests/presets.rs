@@ -33,8 +33,8 @@ async fn favorite_and_enable(
         host,
         base_id,
         host_token,
-        "plugin.set_favorite",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "favorited": true } }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
@@ -42,8 +42,8 @@ async fn favorite_and_enable(
         host,
         base_id + 1,
         host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "enabled": true } }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);

@@ -99,8 +99,8 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.set_navbar",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "patch": { "navbar": false } }),
     )
     .await?;
     assert_eq!(disabled["result"]["plugin"]["navbar"], false);

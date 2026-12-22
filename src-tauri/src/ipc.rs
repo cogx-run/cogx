@@ -17,6 +17,7 @@ use tauri::ipc::Request;
 use tauri::ipc::Response;
 
 use crate::server::dispatch;
+use crate::state::ServerState;
 use crate::window::WindowContext;
 
 /// Weblet IPC 运行时状态：webview 标签到页面连接的映射。
@@ -63,16 +64,7 @@ pub async fn cogx_ipc_open(
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
-    let (_, identity) = context
-        .server
-        .plugin_window_identity(&label)
-        .ok_or_else(|| "weblet window has no plugin instance".to_string())?;
-    if !identity.is_plugin()
-        || identity.window_label.as_deref() != Some(label.as_str())
-        || !label.starts_with("weblet-")
-    {
-        return Err("window is not a weblet plugin".to_string());
-    }
+    weblet_plugin_identity(&context.server, &label)?;
     let (connection_id, _tx, mut rx) = context.server.register_connection();
     let previous = app
         .state::<IpcRuntime>()
@@ -101,14 +93,28 @@ pub async fn cogx_eval_script(
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
-    let identity = context
-        .server
-        .plugin_window_identity(&label)
-        .map(|(_, entry)| entry);
-    if !weblet_eval_allowed(identity.as_ref(), label.as_str()) {
+    weblet_plugin_identity(&context.server, &label)?;
+    webview.eval(script).map_err(|error| error.to_string())
+}
+
+// 取当前 WebView 的 Weblet 插件令牌与身份；非 Weblet 或标签不匹配一律拒绝。
+fn weblet_plugin_identity(
+    server: &ServerState,
+    window_label: &str,
+) -> Result<
+    (
+        cogx_core::identity::Token,
+        cogx_core::identity::TokenIdentity,
+    ),
+    String,
+> {
+    let (token, identity) = server
+        .plugin_window_identity(window_label)
+        .ok_or_else(|| "weblet window has no plugin instance".to_string())?;
+    if !weblet_eval_allowed(Some(&identity), window_label) {
         return Err("window is not a weblet plugin".to_string());
     }
-    webview.eval(script).map_err(|error| error.to_string())
+    Ok((token, identity))
 }
 
 // 校验脚本求值身份：必须是插件实例、窗口标签匹配且承载在 Weblet 窗口内。
@@ -140,23 +146,10 @@ pub async fn cogx_ipc(
         .state::<IpcRuntime>()
         .connection_id(&label)
         .ok_or_else(|| "ipc channel is not open".to_string())?;
-    let (token, identity) = {
+    let (token, server) = {
         let context = app.state::<WindowContext>();
-        let found = context.server.plugin_window_identity(&label);
-        (
-            found.as_ref().map(|(token, _)| token.clone()),
-            found.map(|(_, entry)| entry),
-        )
-    };
-    if !weblet_eval_allowed(identity.as_ref(), label.as_str()) {
-        return Err("window is not a weblet plugin".to_string());
-    }
-    let Some(token) = token else {
-        return Err("weblet window has no plugin instance".to_string());
-    };
-    let server = {
-        let context = app.state::<WindowContext>();
-        Arc::clone(&context.server)
+        let (token, _identity) = weblet_plugin_identity(&context.server, &label)?;
+        (token, Arc::clone(&context.server))
     };
     let response =
         dispatch::process_binary_request(&server, connection_id, body, "ipc", Some(token))

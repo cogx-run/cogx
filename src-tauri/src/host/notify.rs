@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use cogx_core::contract::EventName;
 use cogx_core::contract::HOST_SENDER;
+use cogx_core::contract::NotifyAckAction;
+use cogx_core::contract::NotifyAckParams;
 use cogx_core::contract::PushFrame;
 use cogx_core::plugin_domain;
 use serde::Deserialize;
@@ -25,6 +27,16 @@ struct NotificationParams {
 struct ConfirmRespondParams {
     request_id: String,
     confirmed: bool,
+}
+
+/// 合并通知回调：按 action 分发点击或关闭。
+pub(super) fn handle_notify_ack(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+    let parsed: NotifyAckParams = parse_params(params, "notify.ack")?;
+    let request = json!({ "notification_id": parsed.notification_id });
+    match parsed.action {
+        NotifyAckAction::Click => handle_notify_click(state, request),
+        NotifyAckAction::Dismiss => handle_notify_dismiss(state, request),
+    }
 }
 
 /// 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。

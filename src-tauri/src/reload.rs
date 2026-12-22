@@ -18,7 +18,7 @@ use serde_json::Value;
 use tokio::task::JoinHandle;
 
 use crate::state::ServerState;
-use crate::workspace::WorkspaceRuntime;
+use cogx_core::runtime::WorkspaceRuntime;
 
 /// 自动重载目录轮询间隔（毫秒）。
 pub const AUTO_RELOAD_POLL_MS: u64 = 200;

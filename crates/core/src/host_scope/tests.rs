@@ -100,7 +100,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "plugin.set_window_appearance",
+                "plugin.window.update",
                 &json!({ "workspace_id": "w-00", "plugin_id": "local.demo" })
             )
             .is_ok()
@@ -109,7 +109,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "internal.open_devtools",
+                "ui.open_devtools",
                 &json!({ "window_label": "control" })
             )
             .is_err()
@@ -118,7 +118,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "internal.open_devtools",
+                "ui.open_devtools",
                 &json!({ "window_label": "workspace-w-00" })
             )
             .is_ok()
@@ -155,8 +155,8 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "notify.click",
-                &json!({ "notification_id": "n-1" })
+                "notify.ack",
+                &json!({ "notification_id": "n-1", "action": "click" })
             )
             .is_ok()
     );
@@ -164,8 +164,8 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "notify.dismiss",
-                &json!({ "notification_id": "n-2" })
+                "notify.ack",
+                &json!({ "notification_id": "n-2", "action": "dismiss" })
             )
             .is_err()
     );
@@ -179,7 +179,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "internal.open_devtools",
+                "ui.open_devtools",
                 &json!({ "window_label": "notify-n-1" })
             )
             .is_ok()
@@ -188,7 +188,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "internal.open_devtools",
+                "ui.open_devtools",
                 &json!({ "window_label": "control" })
             )
             .is_err()
@@ -213,8 +213,8 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         confirm_scope
             .check_method(
                 &confirm_identity,
-                "notify.click",
-                &json!({ "notification_id": "n-2" })
+                "notify.ack",
+                &json!({ "notification_id": "n-2", "action": "click" })
             )
             .is_err()
     );

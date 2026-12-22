@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
+use cogx_core::CogxError;
 use cogx_core::WorkspaceAccess;
+use cogx_core::contract::PermissionUpdateParams;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::quota_mb_to_bytes;
@@ -94,6 +96,67 @@ pub(super) fn handle_permission_list_dirs(
     let runtime = state.workspace_runtime(&workspace_id)?;
     let dirs = runtime.files.list_directories(&parsed.path)?;
     Ok(json!({ "dirs": dirs }))
+}
+
+/// 合并更新授权：按补丁依次处理网络、目录与配额，返回最新授权记录。
+pub(super) fn handle_permission_update(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionUpdateParams = parse_params(params, "permission.update")?;
+    let mut record = None;
+    if let Some(network) = parsed.network {
+        let value = handle_permission_set_network(
+            state,
+            json!({
+                "workspace_id": parsed.workspace_id.as_str(),
+                "plugin_id": parsed.plugin_id.as_str(),
+                "host": network.host,
+                "allowed": network.allowed,
+            }),
+        )?;
+        record = Some(value["record"].clone());
+    }
+    if let Some(workspace) = parsed.workspace {
+        let value = handle_permission_set_workspace(
+            state,
+            json!({
+                "workspace_id": parsed.workspace_id.as_str(),
+                "plugin_id": parsed.plugin_id.as_str(),
+                "access": workspace.access,
+                "path": workspace.path,
+                "allowed": workspace.allowed,
+            }),
+        )?;
+        record = Some(value["record"].clone());
+    }
+    if let Some(quota_mb) = parsed.quota_mb {
+        let quota_mb = u32::try_from(quota_mb)
+            .map_err(|_| CogxError::invalid_argument("quota_mb is out of range"))?;
+        let value = handle_permission_set_quota(
+            state,
+            json!({
+                "workspace_id": parsed.workspace_id.as_str(),
+                "plugin_id": parsed.plugin_id.as_str(),
+                "quota_mb": quota_mb,
+            }),
+        )?;
+        record = Some(value["record"].clone());
+    }
+    let record = match record {
+        Some(value) => value,
+        None => {
+            let value = handle_permission_get(
+                state,
+                json!({
+                    "workspace_id": parsed.workspace_id.as_str(),
+                    "plugin_id": parsed.plugin_id.as_str(),
+                }),
+            )?;
+            value["record"].clone()
+        }
+    };
+    Ok(json!({ "record": record }))
 }
 
 /// 授予或撤回单个网络主机，持久化后广播权限变更。

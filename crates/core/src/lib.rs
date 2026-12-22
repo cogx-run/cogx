@@ -21,6 +21,7 @@ pub mod plugin;
 pub mod preset;
 pub mod rate_limit;
 pub mod residual;
+pub mod runtime;
 pub mod settings;
 pub mod source;
 pub mod storage;
@@ -120,11 +121,8 @@ pub use workspace::{
 };
 pub use workspace_files::WorkspaceFiles;
 
-/// 微内核门面结构体，所有核心模块围绕它挂载。
-///
-/// 设计约束：此类型及其所有子模块 **严禁** 依赖 Tauri / Webview / 任何平台 UI 库。
-/// 纯净微内核只做协议契约、核心算法、调度状态机与无平台绑定的安全文件 IO。
-pub struct CoreContext;
+// 设计约束：本 crate 及其所有子模块 **严禁** 依赖 Tauri / Webview / 任何平台 UI 库。
+// 纯净微内核只做协议契约、核心算法、调度状态机与无平台绑定的安全文件 IO。
 
 // ============================================================================
 // 测试辅助模块

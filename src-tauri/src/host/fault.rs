@@ -25,6 +25,8 @@ pub(super) fn handle_fault_resolve(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: FaultResolveParams = parse_params(params, "fault.resolve")?;
-    let resolved = state.resolve_plugin_fault(&parsed.fault_id, parsed.action)?;
+    let resolved = state
+        .core
+        .resolve_plugin_fault(&parsed.fault_id, parsed.action)?;
     Ok(json!({ "resolved": resolved }))
 }

@@ -110,15 +110,17 @@ pub(super) fn handle_ready(
             None,
             outcome.started_at,
         );
-        state.notify_plugin_ready_for_batch(workspace_id, plugin_id);
-        state.spawn_memory_estimate(domain);
+        state
+            .core
+            .notify_plugin_ready_for_batch(workspace_id, plugin_id);
+        state.core.spawn_memory_estimate(domain);
     }
     state.connections.register_page_state(
         connection_id,
         parsed.visible.unwrap_or(true),
         now_unix_ms(),
     );
-    crate::injection::push_injections_for_ready(
+    cogx_core::runtime::injection::push_injections_for_ready(
         state.as_ref(),
         connection_id,
         workspace_id,

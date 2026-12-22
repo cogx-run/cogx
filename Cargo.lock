@@ -644,6 +644,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "futures-util",
  "getrandom 0.4.4",
  "lol_html",
  "percent-encoding",
@@ -652,6 +653,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
  "ts-rs",
  "zip",
 ]

@@ -1,0 +1,381 @@
+//! 页面注入通道的宿主实现：扫描内置注入包、按插件状态组装并推送 `_cogx_inject` 帧。
+//!
+//! 复用双向二进制通信线路的 WS / IPC 推送帧，不另建连接；帧本身不逐帧携带令牌，
+//! 只发往已通过令牌认证并登记到实例的页面连接。插件不能发送也不能订阅 `_cogx_*`。
+//! 帧顺序固定为 `begin`、若干 `file`、`commit`；卸载只发 `unmount`。
+//! 注入加载或编码失败只记日志，不影响插件页面的正常 ready 流程。
+
+use crate::contract::EventName;
+use crate::contract::HOST_SENDER;
+use crate::contract::PageConnectionId;
+use crate::contract::PluginId;
+use crate::contract::PluginMeta;
+use crate::contract::PushFrame;
+use crate::contract::WorkspaceId;
+use crate::injection::INJECT_EVENT;
+use crate::injection::InjectPackage;
+use crate::injection::ScriptMode;
+use crate::injection::load_inject_package;
+use crate::injection::scan_inject_items;
+use crate::plugin_domain;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
+
+use crate::runtime::state::CoreRuntime;
+
+/// 内置导航栏注入项标识。
+pub const NAVBAR_ID: &str = "navbar";
+
+/// Weblet 自身 `index.html` 内容的注入项标识。
+pub const WEBLET_CONTENT_ID: &str = "weblet-content";
+
+/// 计算导航栏有效开关：用户覆盖优先，其次 Weblet 默认开启，一般插件按 `meta.navbar`。
+pub fn effective_navbar_enabled(
+    state: &CoreRuntime,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    meta: &PluginMeta,
+) -> bool {
+    let user_override = match state.workspace_runtime(workspace_id) {
+        Ok(runtime) => runtime.entry_navbar(plugin_id),
+        Err(_) => None,
+    };
+    meta.resolve_navbar_enabled(user_override)
+}
+
+/// 页面 `internal.ready` 后推送当前生效的注入包：内置注入项在前，Weblet 内容包在后。
+pub fn push_injections_for_ready(
+    state: &CoreRuntime,
+    connection_id: PageConnectionId,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    domain: &str,
+) {
+    let asset = {
+        let assets = state.plugin_resources.assets();
+        assets.get(domain).cloned()
+    };
+    let Some(asset) = asset else {
+        return;
+    };
+    let navbar_enabled = effective_navbar_enabled(state, workspace_id, plugin_id, &asset.meta);
+    for (id, directory) in scan_inject_items(&state.built_in_root) {
+        if id == NAVBAR_ID && !navbar_enabled {
+            continue;
+        }
+        match load_inject_package(&id, &directory, ScriptMode::Host) {
+            Ok(package) => {
+                push_package(state, connection_id, workspace_id, plugin_id, &package);
+            }
+            Err(error) => log_inject_failure(
+                state,
+                workspace_id,
+                plugin_id,
+                &format!("load built-in inject package {id} failed: {error}"),
+            ),
+        }
+    }
+    if asset.meta.weblet.is_some() {
+        match load_inject_package(WEBLET_CONTENT_ID, &asset.directory, ScriptMode::Page) {
+            Ok(package) => {
+                push_package(state, connection_id, workspace_id, plugin_id, &package);
+            }
+            Err(error) => log_inject_failure(
+                state,
+                workspace_id,
+                plugin_id,
+                &format!("load weblet content package failed: {error}"),
+            ),
+        }
+    }
+}
+
+/// 导航栏开关变化后向运行实例的全部页面连接即时推送挂载或卸载。
+pub fn push_navbar_change(
+    state: &CoreRuntime,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    enabled: bool,
+) {
+    let source = match plugin_id.source() {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let plugin_name = match plugin_id.plugin_name() {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let domain = plugin_domain(&plugin_name, &source, workspace_id);
+    let connections = {
+        let tokens = state
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match tokens.lookup_by_domain(&domain) {
+            Some(instance) => instance.page_connections,
+            None => Vec::new(),
+        }
+    };
+    let connections: Vec<PageConnectionId> = connections
+        .into_iter()
+        .filter(|connection| state.connections.is_top_connection(*connection))
+        .collect();
+    if connections.is_empty() {
+        return;
+    }
+    let frames = if enabled {
+        let items = scan_inject_items(&state.built_in_root);
+        let found = items
+            .into_iter()
+            .find(|(id, _)| id == NAVBAR_ID)
+            .map(|(_, directory)| directory);
+        let Some(directory) = found else {
+            log_inject_failure(
+                state,
+                workspace_id,
+                plugin_id,
+                "built-in navbar package missing",
+            );
+            return;
+        };
+        match load_inject_package(NAVBAR_ID, &directory, ScriptMode::Host) {
+            Ok(package) => match encode_package_frames(&package) {
+                Ok(frames) => frames,
+                Err(error) => {
+                    log_inject_failure(
+                        state,
+                        workspace_id,
+                        plugin_id,
+                        &format!("encode navbar package failed: {error}"),
+                    );
+                    return;
+                }
+            },
+            Err(error) => {
+                log_inject_failure(
+                    state,
+                    workspace_id,
+                    plugin_id,
+                    &format!("load navbar package failed: {error}"),
+                );
+                return;
+            }
+        }
+    } else {
+        match encode_unmount_frames(NAVBAR_ID) {
+            Ok(frames) => frames,
+            Err(error) => {
+                log_inject_failure(
+                    state,
+                    workspace_id,
+                    plugin_id,
+                    &format!("encode navbar unmount failed: {error}"),
+                );
+                return;
+            }
+        }
+    };
+    for connection in connections {
+        for frame in &frames {
+            state.send_frame(connection, frame.clone());
+        }
+    }
+}
+
+// 把一个注入包的全部帧投递到指定连接；编码失败只记日志。
+fn push_package(
+    state: &CoreRuntime,
+    connection_id: PageConnectionId,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    package: &InjectPackage,
+) {
+    let frames = match encode_package_frames(package) {
+        Ok(value) => value,
+        Err(error) => {
+            log_inject_failure(
+                state,
+                workspace_id,
+                plugin_id,
+                &format!("encode inject package {} failed: {error}", package.id),
+            );
+            return;
+        }
+    };
+    for frame in frames {
+        state.send_frame(connection_id, frame);
+    }
+}
+
+// 编码完整注入包：begin、逐文件 file、commit；先全部编码再发送，避免半套帧留在页面暂存区。
+fn encode_package_frames(package: &InjectPackage) -> anyhow::Result<Vec<Vec<u8>>> {
+    let event = EventName::parse(INJECT_EVENT)?;
+    let mut frames: Vec<Vec<u8>> = Vec::new();
+    frames.push(encode_push_frame(
+        &event,
+        json!({ "action": "begin", "id": package.id, "shadow": package.shadow }),
+        false,
+        &[],
+    )?);
+    for file in &package.files {
+        let mut header = Map::new();
+        header.insert("action".to_string(), Value::String("file".to_string()));
+        header.insert("id".to_string(), Value::String(package.id.clone()));
+        header.insert("path".to_string(), Value::String(file.path.clone()));
+        header.insert(
+            "media_type".to_string(),
+            Value::String(file.media_type.clone()),
+        );
+        header.insert(
+            "role".to_string(),
+            Value::String(file.role.as_str().to_string()),
+        );
+        if let Some(mode) = file.script_mode {
+            header.insert(
+                "script_mode".to_string(),
+                Value::String(mode.as_str().to_string()),
+            );
+        }
+        header.insert("order".to_string(), json!(file.order));
+        frames.push(encode_push_frame(
+            &event,
+            Value::Object(header),
+            true,
+            &file.bytes,
+        )?);
+    }
+    frames.push(encode_push_frame(
+        &event,
+        json!({ "action": "commit", "id": package.id }),
+        false,
+        &[],
+    )?);
+    Ok(frames)
+}
+
+// 编码卸载帧：只发一条 unmount。
+fn encode_unmount_frames(id: &str) -> anyhow::Result<Vec<Vec<u8>>> {
+    let event = EventName::parse(INJECT_EVENT)?;
+    Ok(vec![encode_push_frame(
+        &event,
+        json!({ "action": "unmount", "id": id }),
+        false,
+        &[],
+    )?])
+}
+
+// 构造一条宿主推送帧并编码成二进制。
+fn encode_push_frame(
+    event: &EventName,
+    data: Value,
+    binary: bool,
+    payload: &[u8],
+) -> anyhow::Result<Vec<u8>> {
+    let frame = PushFrame {
+        event: event.clone(),
+        sender: HOST_SENDER.to_string(),
+        data,
+        binary,
+    };
+    frame.encode_frame(payload)
+}
+
+// 记录注入失败日志，调用方不向页面或插件传播错误。
+fn log_inject_failure(
+    state: &CoreRuntime,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    message: &str,
+) {
+    state.logger.log_system(
+        "warn",
+        Some(workspace_id),
+        Some(plugin_id),
+        "injection.package",
+        "LOAD_FAILED",
+        Some(message),
+    );
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::encode_package_frames;
+    use super::encode_unmount_frames;
+    use crate::contract::parse_frame_layout;
+    use crate::injection::InjectFile;
+    use crate::injection::InjectPackage;
+    use crate::injection::InjectRole;
+    use crate::injection::ScriptMode;
+
+    // 覆盖：注入包按 begin、逐文件 file、commit 编码，文件帧带原始载荷与脚本模式。
+    #[test]
+    fn encodes_begin_file_commit_and_unmount_frames() -> anyhow::Result<()> {
+        let package = InjectPackage {
+            id: "navbar".to_string(),
+            shadow: true,
+            files: vec![
+                InjectFile {
+                    path: "navbar.css".to_string(),
+                    media_type: "text/css".to_string(),
+                    role: InjectRole::Style,
+                    script_mode: None,
+                    order: 1,
+                    bytes: b"body{}".to_vec(),
+                },
+                InjectFile {
+                    path: "navbar.js".to_string(),
+                    media_type: "text/javascript".to_string(),
+                    role: InjectRole::Script,
+                    script_mode: Some(ScriptMode::Host),
+                    order: 2,
+                    bytes: b"ctx.onCleanup(function(){});".to_vec(),
+                },
+            ],
+        };
+        let frames = encode_package_frames(&package)?;
+        assert_eq!(frames.len(), 4);
+        let first = parse_frame_layout(&frames[0])?;
+        let first_header: serde_json::Value =
+            serde_json::from_slice(&frames[0][first.header_start..first.header_end])?;
+        assert_eq!(first_header["event"], "_cogx_inject");
+        assert_eq!(first_header["data"]["action"], "begin");
+        assert_eq!(first_header["data"]["id"], "navbar");
+        assert_eq!(first_header["data"]["shadow"], true);
+
+        let file = parse_frame_layout(&frames[1])?;
+        let file_header: serde_json::Value =
+            serde_json::from_slice(&frames[1][file.header_start..file.header_end])?;
+        assert_eq!(file_header["binary"], true);
+        assert_eq!(file_header["data"]["role"], "style");
+        assert!(file_header["data"].get("script_mode").is_none());
+        assert_eq!(&frames[1][file.payload_start..], b"body{}");
+
+        let script = parse_frame_layout(&frames[2])?;
+        let script_header: serde_json::Value =
+            serde_json::from_slice(&frames[2][script.header_start..script.header_end])?;
+        assert_eq!(script_header["data"]["script_mode"], "host");
+        assert_eq!(
+            &frames[2][script.payload_start..],
+            b"ctx.onCleanup(function(){});"
+        );
+
+        let commit = parse_frame_layout(&frames[3])?;
+        let commit_header: serde_json::Value =
+            serde_json::from_slice(&frames[3][commit.header_start..commit.header_end])?;
+        assert_eq!(commit_header["data"]["action"], "commit");
+
+        let unmount = encode_unmount_frames("navbar")?;
+        assert_eq!(unmount.len(), 1);
+        let layout = parse_frame_layout(&unmount[0])?;
+        let header: serde_json::Value =
+            serde_json::from_slice(&unmount[0][layout.header_start..layout.header_end])?;
+        assert_eq!(header["data"]["action"], "unmount");
+        assert_eq!(header["data"]["id"], "navbar");
+        Ok(())
+    }
+}

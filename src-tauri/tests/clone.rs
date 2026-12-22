@@ -179,8 +179,8 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo-2", "enabled": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo-2", "patch": { "enabled": true } }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);

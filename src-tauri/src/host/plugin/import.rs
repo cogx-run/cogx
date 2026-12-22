@@ -28,7 +28,7 @@ use serde_json::json;
 use crate::host::host_error_from;
 use crate::host::parse_params;
 use crate::state::ServerState;
-use crate::workspace::WorkspaceRuntime;
+use cogx_core::runtime::WorkspaceRuntime;
 
 /// `plugin.prepare_staging` 入参。
 #[derive(Debug, Deserialize)]

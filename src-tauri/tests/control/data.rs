@@ -119,8 +119,8 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "workspace.reset_config",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost" }),
+        "workspace.cleanup",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "target": "config" }),
     )
     .await?;
     assert_eq!(reset_config["ok"], true);
@@ -131,8 +131,8 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "workspace.delete_storage",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost" }),
+        "workspace.cleanup",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "target": "storage" }),
     )
     .await?;
     assert_eq!(delete_storage["ok"], true);
@@ -143,8 +143,8 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "workspace.clear_auth",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost" }),
+        "workspace.cleanup",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "target": "auth" }),
     )
     .await?;
     assert_eq!(clear_auth["ok"], true);
@@ -155,8 +155,8 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "workspace.residual_cleanup_all",
-        json!({ "workspace_id": "w-00" }),
+        "workspace.cleanup",
+        json!({ "workspace_id": "w-00", "target": "all" }),
     )
     .await?;
     assert_eq!(cleanup_all["ok"], true);
@@ -179,8 +179,8 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         8,
         &host_token,
-        "workspace.delete_storage",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+        "workspace.cleanup",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "target": "storage" }),
     )
     .await?;
     assert_eq!(reset_alpha["ok"], true);

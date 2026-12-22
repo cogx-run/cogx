@@ -30,10 +30,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
 
-use crate::state::ServerState;
-use crate::timer::TimerService;
+use crate::state::{CoreRuntime, ServerState, WorkspaceService};
 use crate::window::WindowRequest;
 use cogx_core::logs::JsonlLogger;
+use cogx_core::runtime::timer::TimerService;
 
 /// 本地插件 ready 握手超时时间（秒）。
 pub const READY_TIMEOUT_SECS: u64 = 5;
@@ -142,33 +142,40 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let settings_warning = settings.load_warning().map(|value| value.to_string());
     let mount_sources = Arc::new(MountSourceRegistry::load(config.sources_root.clone()));
     let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
-    let state = Arc::new(ServerState {
-        port,
+    let window_port = Arc::new(crate::window::TauriWindowPort::new(
+        config.app_handle.clone(),
+    ));
+    let core = Arc::new(CoreRuntime {
         tokens: Mutex::new(token_table),
         connections: Default::default(),
         state_sync_interval_ms: config.state_sync_interval_ms,
         fault_sender: Mutex::new(Some(fault_sender)),
-        workspace: crate::state::WorkspaceService::new(registry),
+        workspace: WorkspaceService::new(registry),
         plugin_resources: Default::default(),
         window_requests: Mutex::new(config.window_requests),
-        app_handle: config.app_handle,
         ready_timeout_secs: config.ready_timeout_secs,
-        host_root: config.host_root.clone(),
         built_in_root: config.built_in_root.clone(),
-        inject_script,
-        ipc_inject_script,
-        import_root: config.import_cache_root.clone(),
-        upload_meta_lock: Mutex::new(()),
         logger: JsonlLogger::new(config.log_root.clone()),
         timers: Some(Arc::new(timer_service)),
         settings,
         ui_labels: Mutex::new(cogx_core::contract::UiLabels::default()),
-        cache_root: config.cache_root.clone(),
         startup_show_control: AtomicBool::new(true),
         limits: Default::default(),
         dialogs: Default::default(),
         mount_sources,
         pending_settings_open: Mutex::new(None),
+        window_port,
+    });
+    let state = Arc::new(ServerState {
+        core: Arc::clone(&core),
+        port,
+        host_root: config.host_root.clone(),
+        inject_script,
+        ipc_inject_script,
+        import_root: config.import_cache_root.clone(),
+        cache_root: config.cache_root.clone(),
+        upload_meta_lock: Mutex::new(()),
+        app_handle: config.app_handle,
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
@@ -209,7 +216,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let show_control_window = startup_plan.show_control_window;
     let mut opened_any = false;
     for workspace_id in startup_plan.workspace_ids {
-        match state.open_workspace(&workspace_id) {
+        match state.core.open_workspace(&workspace_id) {
             Ok(_) => opened_any = true,
             Err(error) => {
                 state.logger.log_system(

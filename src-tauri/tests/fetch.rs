@@ -124,13 +124,8 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
         &mut host,
         2,
         &host_token,
-        "permission.set_network",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.net",
-            "host": "localhost",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.net", "network": { "host": "localhost", "allowed": true } }),
     )
     .await?;
     assert_eq!(localhost_granted["ok"], true);
@@ -149,13 +144,8 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
         &mut host,
         3,
         &host_token,
-        "permission.set_network",
-        json!({
-            "workspace_id": "w-00",
-            "plugin_id": "local.net",
-            "host": "127.0.0.1",
-            "allowed": true
-        }),
+        "permission.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.net", "network": { "host": "127.0.0.1", "allowed": true } }),
     )
     .await?;
     assert_eq!(granted["ok"], true);

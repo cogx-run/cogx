@@ -1,0 +1,338 @@
+//! 工作区管理：偏好、重命名、注销、移动、重新定位、排序、站点数据清理与登记。
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use crate::CogxError;
+use crate::contract::ExternalEditor;
+use crate::contract::PluginId;
+use crate::contract::WorkspaceId;
+use crate::contract::WorkspaceRecord;
+use crate::contract::WorkspaceView;
+use serde_json::json;
+
+use crate::runtime::state::CoreRuntime;
+use crate::runtime::workspace::WorkspaceRuntime;
+
+// 把运行时里扫描到的插件与收藏条目收集进去重列表。
+fn collect_runtime_plugin_ids(runtime: &WorkspaceRuntime, plugin_ids: &mut Vec<PluginId>) {
+    for plugin_id in runtime.scanned_plugin_ids() {
+        if !plugin_ids.contains(&plugin_id) {
+            plugin_ids.push(plugin_id);
+        }
+    }
+    for entry in runtime.entries_snapshot() {
+        let plugin_id = entry.plugin_id();
+        if !plugin_ids.contains(&plugin_id) {
+            plugin_ids.push(plugin_id);
+        }
+    }
+}
+
+impl CoreRuntime {
+    /// 更新工作区偏好（清空授权开关、外部编辑器）并写回 `workspace.json`。
+    pub fn update_workspace_preferences(
+        &self,
+        workspace_id: &WorkspaceId,
+        clear_auth_on_update: Option<bool>,
+        external_editor: Option<ExternalEditor>,
+    ) -> anyhow::Result<WorkspaceView> {
+        let record = {
+            let registry = self.workspace.registry();
+            match registry.record(workspace_id) {
+                Some(value) => value,
+                None => {
+                    return Err(CogxError::not_found(format!(
+                        "workspace not found: {}",
+                        workspace_id.as_str()
+                    ))
+                    .into());
+                }
+            }
+        };
+        let root = PathBuf::from(&record.path);
+        let mut meta = crate::read_workspace_meta(&root);
+        if let Some(value) = clear_auth_on_update {
+            meta.preferences.clear_auth_on_update = value;
+        }
+        if let Some(value) = external_editor {
+            meta.preferences.external_editor = value;
+        }
+        crate::write_workspace_meta(&root, &meta)?;
+        let mut details: Vec<String> = Vec::new();
+        if let Some(value) = clear_auth_on_update {
+            details.push(format!("clear_auth_on_update={value}"));
+        }
+        if let Some(value) = external_editor {
+            details.push(format!("external_editor={}", value.command()));
+        }
+        let detail = details.join(" ");
+        let message = if detail.is_empty() {
+            None
+        } else {
+            Some(detail.as_str())
+        };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "PREFERENCES_UPDATED",
+            message,
+        );
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
+    }
+
+    /// 重命名工作区：写盘后广播，返回最新视图。
+    pub fn rename_workspace(
+        &self,
+        workspace_id: &WorkspaceId,
+        name: &str,
+    ) -> anyhow::Result<WorkspaceView> {
+        let record = {
+            let mut registry = self.workspace.registry();
+            registry.rename(workspace_id, name)?
+        };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "RENAMED",
+            Some(format!("name={}", record.name).as_str()),
+        );
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
+    }
+
+    /// 注销工作区：先关闭运行时并清理站点数据，再从索引移除；磁盘文件保留。
+    ///
+    /// 工作区未打开时临时加载运行时扫描一次，确保残留的 Weblet 站点数据也能清理。
+    pub fn unregister_workspace(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<WorkspaceView> {
+        let existing = {
+            let registry = self.workspace.registry();
+            match registry.record(workspace_id) {
+                Some(value) => value,
+                None => {
+                    return Err(CogxError::not_found(format!(
+                        "workspace not found: {}",
+                        workspace_id.as_str()
+                    ))
+                    .into());
+                }
+            }
+        };
+        let plugin_ids = self.collect_site_profile_plugin_ids(workspace_id, &existing);
+        if self.is_workspace_open(workspace_id) {
+            let _ = self.close_workspace(workspace_id);
+        }
+        let record = {
+            let mut registry = self.workspace.registry();
+            registry.unregister(workspace_id)?
+        };
+        self.remove_site_profiles(workspace_id, &plugin_ids);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "UNREGISTERED",
+            Some(format!("name={} plugins={}", record.name, plugin_ids.len()).as_str()),
+        );
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, false))
+    }
+
+    /// 移动工作区目录：先关闭运行时，再移动目录并更新索引路径；短 ID 与站点数据保留。
+    pub fn move_workspace(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        target: &std::path::Path,
+    ) -> anyhow::Result<WorkspaceView> {
+        if self.is_workspace_open(workspace_id) {
+            let _ = self.close_workspace(workspace_id);
+        }
+        let record = {
+            let mut registry = self.workspace.registry();
+            registry.move_to(workspace_id, target)?
+        };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "MOVED",
+            Some(format!("name={}", record.name).as_str()),
+        );
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, false))
+    }
+
+    /// 重新定位失效工作区：关闭运行时并更新登记路径，短 ID 不变。
+    pub fn relocate_workspace(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        directory: &std::path::Path,
+    ) -> anyhow::Result<WorkspaceView> {
+        if self.is_workspace_open(workspace_id) {
+            let _ = self.close_workspace(workspace_id);
+        }
+        let record = {
+            let mut registry = self.workspace.registry();
+            registry.relocate(workspace_id, directory)?
+        };
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.manage",
+            "RELOCATED",
+            Some(format!("name={}", record.name).as_str()),
+        );
+        self.broadcast_host_event(
+            "workspaces-changed",
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        Ok(self.workspace_view(&record, false))
+    }
+
+    /// 调整工作区顺序：数组顺序即启动顺序，写盘后广播。
+    pub fn reorder_workspaces(
+        &self,
+        ordered: &[WorkspaceId],
+    ) -> anyhow::Result<Vec<WorkspaceView>> {
+        let records = {
+            let mut registry = self.workspace.registry();
+            registry.reorder(ordered)?
+        };
+        self.logger.log_system(
+            "info",
+            None,
+            None,
+            "workspace.manage",
+            "REORDERED",
+            Some(format!("count={}", ordered.len()).as_str()),
+        );
+        self.broadcast_host_event("workspaces-changed", json!({}));
+        Ok(records
+            .iter()
+            .map(|record| self.workspace_view(record, self.is_workspace_open(&record.workspace_id)))
+            .collect())
+    }
+
+    /// 收集工作区注销时需要清理站点数据的插件标识：已打开直接读运行时，未打开临时加载扫描一次。
+    pub fn collect_site_profile_plugin_ids(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        record: &WorkspaceRecord,
+    ) -> Vec<PluginId> {
+        let existing = {
+            let workspaces = self.workspace.runtimes();
+            workspaces.get(workspace_id).cloned()
+        };
+        if let Some(runtime) = existing {
+            let mut plugin_ids: Vec<PluginId> = Vec::new();
+            collect_runtime_plugin_ids(&runtime, &mut plugin_ids);
+            return plugin_ids;
+        }
+        match WorkspaceRuntime::load(
+            record.clone(),
+            Arc::clone(&self.mount_sources),
+            self.built_in_root.clone(),
+        ) {
+            Ok(runtime) => {
+                let mut plugin_ids: Vec<PluginId> = Vec::new();
+                collect_runtime_plugin_ids(&runtime, &mut plugin_ids);
+                plugin_ids
+            }
+            Err(error) => {
+                self.logger.log_system(
+                    "warn",
+                    Some(workspace_id),
+                    None,
+                    "workspace.site_data",
+                    "SCAN_FAILED",
+                    Some(error.to_string().as_str()),
+                );
+                Vec::new()
+            }
+        }
+    }
+
+    /// 在后台清理指定工作区若干插件的 Weblet 站点数据 profile；失败记警告日志。
+    pub fn remove_site_profiles(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_ids: &[PluginId],
+    ) {
+        if !self.window_port.has_window_layer() {
+            return;
+        }
+        for plugin_id in plugin_ids {
+            let profile = crate::weblet::profile_identifier(workspace_id, plugin_id);
+            let state = Arc::clone(self);
+            let workspace = workspace_id.clone();
+            let plugin = plugin_id.clone();
+            self.window_port.remove_webview_profile(
+                profile,
+                Box::new(move |result| match result {
+                    Ok(()) => state.logger.log_system(
+                        "info",
+                        Some(&workspace),
+                        Some(&plugin),
+                        "plugin.site_data",
+                        "CLEANED",
+                        None,
+                    ),
+                    Err(error) => state.logger.log_system(
+                        "warn",
+                        Some(&workspace),
+                        Some(&plugin),
+                        "plugin.site_data",
+                        "CLEAN_FAILED",
+                        Some(error.to_string().as_str()),
+                    ),
+                }),
+            );
+        }
+    }
+
+    /// 登记工作区：初始化 `.cogx/` 并写入全局登记表，不自动打开。
+    pub fn register_workspace(
+        &self,
+        directory: &str,
+        name: Option<&str>,
+        open_on_startup: bool,
+    ) -> anyhow::Result<WorkspaceView> {
+        let mut registry = self.workspace.registry();
+        let record = registry.register(std::path::Path::new(directory), name, open_on_startup)?;
+        drop(registry);
+        self.logger.log_system(
+            "info",
+            Some(&record.workspace_id),
+            None,
+            "workspace.manage",
+            "REGISTERED",
+            Some(format!("name={}", record.name).as_str()),
+        );
+        let view = self.workspace_view(&record, false);
+        self.broadcast_host_event("workspaces-changed", json!({}));
+        Ok(view)
+    }
+}

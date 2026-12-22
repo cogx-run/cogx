@@ -81,7 +81,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.prepare_staging",
+        "plugin.import.prepare",
         json!({ "staging_id": dir_staging }),
     )
     .await?;
@@ -91,7 +91,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.import_staging",
+        "plugin.import.commit",
         json!({ "workspace_id": "w-00", "staging_ids": [dir_staging] }),
     )
     .await?;
@@ -130,7 +130,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.prepare_staging",
+        "plugin.import.prepare",
         json!({ "staging_id": plain_staging }),
     )
     .await?;
@@ -140,7 +140,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.import_staging",
+        "plugin.import.commit",
         json!({ "workspace_id": "w-00", "staging_ids": [plain_staging] }),
     )
     .await?;
@@ -170,7 +170,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.import_clipboard",
+        "plugin.import.clipboard",
         json!({ "workspace_id": "w-00", "html": clipboard_html }),
     )
     .await?;

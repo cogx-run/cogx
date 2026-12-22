@@ -108,8 +108,8 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         5,
         &host_token,
-        "plugin.set_favorite",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "favorited": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "favorited": true } }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
@@ -132,8 +132,8 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         6,
         &host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "enabled": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "enabled": true } }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);
@@ -231,8 +231,8 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         10,
         &host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "enabled": false }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "enabled": false } }),
     )
     .await?;
     assert_eq!(disabled["result"]["plugin"]["enabled"], false);
@@ -357,8 +357,8 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut first_host,
         2,
         &first_host_token,
-        "plugin.set_favorite",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "favorited": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "patch": { "favorited": true } }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
@@ -366,8 +366,8 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut first_host,
         3,
         &first_host_token,
-        "plugin.set_enabled",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "enabled": true }),
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "patch": { "enabled": true } }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);

@@ -99,8 +99,8 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "notify.click",
-        json!({ "notification_id": notification_id }),
+        "notify.ack",
+        json!({ "notification_id": notification_id, "action": "click" }),
     )
     .await?;
     assert_eq!(clicked["ok"], true);

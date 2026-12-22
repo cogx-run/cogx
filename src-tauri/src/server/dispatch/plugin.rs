@@ -15,7 +15,7 @@ use serde_json::Value;
 use serde_json::json;
 
 use crate::state::ServerState;
-use crate::workspace::WakeOptions;
+use crate::state::WakeOptions;
 
 /// `plugin.run` 入参：目标插件标识或同源插件名。
 #[derive(Debug, Deserialize)]
@@ -136,7 +136,9 @@ pub(super) fn handle_plugin_run(
         notify_failure: false,
         ..WakeOptions::default()
     };
-    state.open_plugin_internal(workspace_id, &target_id, options)?;
+    state
+        .core
+        .open_plugin_internal(workspace_id, &target_id, options)?;
     Ok(json!({ "ok": true }))
 }
 

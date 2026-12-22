@@ -62,7 +62,9 @@ pub(super) fn handle_backup_restore(
     let parsed: BackupRestoreParams = parse_params(params, "backup.restore")?;
     let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
     let plugin_id = PluginId::parse(&parsed.plugin_id)?;
-    state.restore_plugin_backup(&workspace_id, &plugin_id, &parsed.name)?;
+    state
+        .core
+        .restore_plugin_backup(&workspace_id, &plugin_id, &parsed.name)?;
     Ok(json!({ "restored": true }))
 }
 

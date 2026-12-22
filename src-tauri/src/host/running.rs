@@ -84,7 +84,9 @@ pub(super) fn handle_plugin_set_window_appearance(
         opacity: parsed.opacity,
         background_color,
     };
-    let plugin = state.set_plugin_window_appearance(&workspace_id, &plugin_id, patch)?;
+    let plugin = state
+        .core
+        .set_plugin_window_appearance(&workspace_id, &plugin_id, patch)?;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -95,7 +97,9 @@ pub(super) fn handle_plugin_switch_mode(
 ) -> anyhow::Result<Value> {
     let parsed: SwitchModeParams = parse_params(params, "plugin.switch_mode")?;
     let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.switch_plugin_mode(&workspace_id, &plugin_id, parsed.mode)?;
+    let plugin = state
+        .core
+        .switch_plugin_mode(&workspace_id, &plugin_id, parsed.mode)?;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -105,7 +109,7 @@ pub(super) fn handle_plugin_center_window(
     params: Value,
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.center_window")?;
-    let plugin = state.center_plugin_window(&workspace_id, &plugin_id)?;
+    let plugin = state.core.center_plugin_window(&workspace_id, &plugin_id)?;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -116,7 +120,9 @@ pub(super) fn handle_plugin_set_window_devtools(
 ) -> anyhow::Result<Value> {
     let parsed: WindowDevtoolsParams = parse_params(params, "plugin.set_window_devtools")?;
     let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state.set_plugin_window_devtools(&workspace_id, &plugin_id, parsed.open)?;
+    let plugin = state
+        .core
+        .set_plugin_window_devtools(&workspace_id, &plugin_id, parsed.open)?;
     Ok(json!({ "plugin": plugin }))
 }
 

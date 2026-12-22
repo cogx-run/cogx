@@ -1,0 +1,158 @@
+//! Host 方法描述表：方法名、窗口作用域、workspace 参数与主体校验规则。
+
+/// 宿主方法允许的窗口作用域类别。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostScopeKind {
+    /// 仅控制中心可调用。
+    ControlOnly,
+    /// 工作区窗口可调用，控制中心始终可调用。
+    Workspace,
+    /// 任意宿主窗口可调用（含全部 dialog 浮窗）。
+    AnyHost,
+    /// 通知卡窗专用。
+    DialogNotify,
+    /// 确认浮窗专用。
+    DialogConfirm,
+    /// 故障弹窗专用。
+    DialogFault,
+    /// 授权提示窗专用。
+    DialogAuth,
+}
+
+/// 方法对 `workspace_id` 入参的要求。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceRule {
+    /// 不要求 workspace_id。
+    None,
+    /// 必须携带 workspace_id，且工作区窗口必须与自身工作区一致。
+    Required,
+    /// 可选携带 workspace_id；携带时工作区窗口必须与自身工作区一致。
+    Optional,
+}
+
+/// 弹窗作用域需要校验的主体字段。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubjectRule {
+    /// 不校验主体字段。
+    None,
+    /// 校验 `notification_id`。
+    NotificationId,
+    /// 校验 `request_id`。
+    ConfirmRequestId,
+    /// 校验 `fault_id`。
+    FaultId,
+    /// 校验 `workspace_id` 与 `plugin_id` 均匹配授权提示窗。
+    AuthTarget,
+    /// `window_label` 非空时必须与当前窗口标签一致。
+    SelfWindowLabel,
+}
+
+/// 一条宿主方法描述：名称、允许作用域、workspace 参数要求与主体校验规则。
+#[derive(Debug, Clone, Copy)]
+pub struct HostMethodSpec {
+    /// 线上传输的方法名。
+    pub name: &'static str,
+    /// 允许的窗口作用域类别。
+    pub scope: HostScopeKind,
+    /// `workspace_id` 入参要求。
+    pub workspace: WorkspaceRule,
+    /// 主体字段校验规则。
+    pub subject: SubjectRule,
+}
+
+// 宿主方法总表：新增或调整方法只改这里与分发处理器。
+macro_rules! host_method {
+    ($name:literal, $scope:ident, $workspace:ident, $subject:ident) => {
+        HostMethodSpec {
+            name: $name,
+            scope: HostScopeKind::$scope,
+            workspace: WorkspaceRule::$workspace,
+            subject: SubjectRule::$subject,
+        }
+    };
+}
+
+pub const HOST_METHODS: &[HostMethodSpec] = &[
+    host_method!("workspace.list", Workspace, Optional, None),
+    host_method!("workspace.register", ControlOnly, None, None),
+    host_method!("workspace.update", ControlOnly, Required, None),
+    host_method!("workspace.open", Workspace, Required, None),
+    host_method!("workspace.close", ControlOnly, Required, None),
+    host_method!("workspace.unregister", ControlOnly, Required, None),
+    host_method!("workspace.move", ControlOnly, Required, None),
+    host_method!("workspace.relocate", ControlOnly, Required, None),
+    host_method!("workspace.reorder", ControlOnly, None, None),
+    host_method!("workspace.open_dir", ControlOnly, Required, None),
+    host_method!("workspace.open_editor", ControlOnly, Required, None),
+    host_method!("workspace.data_report", Workspace, Required, None),
+    host_method!("workspace.residual_list", Workspace, Required, None),
+    host_method!("workspace.cleanup", Workspace, Required, None),
+    host_method!("plugin.list", Workspace, Required, None),
+    host_method!("plugin.update", Workspace, Required, None),
+    host_method!("plugin.config.get", ControlOnly, Required, None),
+    host_method!("plugin.config.set", ControlOnly, Required, None),
+    host_method!("plugin.readme", ControlOnly, Required, None),
+    host_method!("plugin.open", Workspace, Required, None),
+    host_method!("plugin.close", Workspace, Required, None),
+    host_method!("plugin.delete", ControlOnly, Required, None),
+    host_method!("plugin.clone", Workspace, Required, None),
+    host_method!("plugin.open_source_dir", ControlOnly, Required, None),
+    host_method!("plugin.clear_site_data", ControlOnly, Required, None),
+    host_method!("plugin.running_list", Workspace, Required, None),
+    host_method!("plugin.window.update", Workspace, Required, None),
+    host_method!("plugin.window.switch_mode", Workspace, Required, None),
+    host_method!("plugin.window.center", Workspace, Required, None),
+    host_method!("plugin.window.devtools", Workspace, Required, None),
+    host_method!("plugin.import.prepare", Workspace, Optional, None),
+    host_method!("plugin.import.commit", Workspace, Required, None),
+    host_method!("plugin.import.clipboard", Workspace, Required, None),
+    host_method!("backup.list", Workspace, Required, None),
+    host_method!("backup.restore", Workspace, Required, None),
+    host_method!("backup.cleanup", Workspace, Required, None),
+    host_method!("preset.list", Workspace, Required, None),
+    host_method!("preset.save", Workspace, Required, None),
+    host_method!("preset.delete", Workspace, Required, None),
+    host_method!("preset.open", Workspace, Required, None),
+    host_method!("preset.reopen_slot", Workspace, Required, None),
+    host_method!("dock.get", Workspace, Required, None),
+    host_method!("dock.save", Workspace, Required, None),
+    host_method!("permission.get", Workspace, Required, None),
+    host_method!("permission.list_dirs", Workspace, Required, None),
+    host_method!("permission.update", Workspace, Required, None),
+    host_method!("permission.open_center", DialogAuth, None, AuthTarget),
+    host_method!("trash.list", Workspace, Required, None),
+    host_method!("trash.soft_delete", Workspace, Required, None),
+    host_method!("trash.restore", Workspace, Required, None),
+    host_method!("trash.purge", Workspace, Required, None),
+    host_method!("trash.empty", Workspace, Required, None),
+    host_method!("log.query", ControlOnly, Optional, None),
+    host_method!("log.export", ControlOnly, Optional, None),
+    host_method!("log.cleanup", ControlOnly, Optional, None),
+    host_method!("cache.list", ControlOnly, None, None),
+    host_method!("cache.clean", ControlOnly, None, None),
+    host_method!("settings.get", ControlOnly, None, None),
+    host_method!("settings.set", ControlOnly, None, None),
+    host_method!("system.proxy.get", ControlOnly, None, None),
+    host_method!("system.proxy.set", ControlOnly, None, None),
+    host_method!("system.autostart.get", ControlOnly, None, None),
+    host_method!("system.autostart.set", ControlOnly, None, None),
+    host_method!("source.mount.list", ControlOnly, None, None),
+    host_method!("source.mount.register", ControlOnly, None, None),
+    host_method!("source.mount.rescan", ControlOnly, None, None),
+    host_method!("source.mount.remove", ControlOnly, None, None),
+    host_method!("language.get", AnyHost, None, None),
+    host_method!("language.set", ControlOnly, None, None),
+    host_method!("ui.set_labels", AnyHost, None, None),
+    host_method!("ui.open_devtools", AnyHost, None, SelfWindowLabel),
+    host_method!("dialog.pick_directory", Workspace, Optional, None),
+    host_method!("dialog.native_alert", AnyHost, None, None),
+    host_method!("notify.ack", DialogNotify, None, NotificationId),
+    host_method!("confirm.respond", DialogConfirm, None, ConfirmRequestId),
+    host_method!("fault.resolve", DialogFault, None, FaultId),
+    host_method!("auth.dismiss", DialogAuth, None, None),
+];
+
+/// 按方法名查描述表；未登记的方法一律拒绝。
+pub fn host_method_spec(name: &str) -> Option<&'static HostMethodSpec> {
+    HOST_METHODS.iter().find(|spec| spec.name == name)
+}
