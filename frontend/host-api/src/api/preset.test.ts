@@ -1,4 +1,4 @@
-// 宿主 API 客户端单元测试：校验参数映射与返回值解包。
+// 分屏预设与程序坞域单元测试：校验入参映射与结果解包。
 
 import { describe, expect, test } from "bun:test";
 import type { DockConfig } from "@shared/types/DockConfig";
@@ -6,9 +6,9 @@ import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetView } from "@shared/types/PresetView";
 import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/host/test-support";
+import { createFakeTransport } from "@host-api/test-support";
 
-describe("createHostApi", () => {
+describe("preset 与 dock 域", () => {
   // 覆盖：分屏预设与程序坞方法的入参与结果解包。
   test("分屏预设与程序坞方法参数与返回值", async () => {
     const preset: PresetView = {
@@ -79,13 +79,13 @@ describe("createHostApi", () => {
       return { preset };
     });
     const api = createHostApi(transport);
-    expect(await api.presetList("w-00")).toEqual([preset]);
-    expect(await api.presetSave("w-00", input)).toEqual(preset);
-    expect(await api.presetDelete("w-00", "p-00")).toBe(true);
-    expect(await api.presetOpen("w-00", "p-00")).toEqual(preset);
-    expect(await api.presetReopenSlot("w-00", "p-00", "local.demo")).toEqual(plugin);
-    expect(await api.dockGet("w-00")).toEqual(dock);
-    expect(await api.dockSave("w-00", dock)).toEqual(dock);
+    expect(await api.preset.list("w-00")).toEqual([preset]);
+    expect(await api.preset.save("w-00", input)).toEqual(preset);
+    expect(await api.preset.delete("w-00", "p-00")).toBe(true);
+    expect(await api.preset.open("w-00", "p-00")).toEqual(preset);
+    expect(await api.preset.reopenSlot("w-00", "p-00", "local.demo")).toEqual(plugin);
+    expect(await api.dock.get("w-00")).toEqual(dock);
+    expect(await api.dock.save("w-00", dock)).toEqual(dock);
     expect(calls[0]).toEqual({ method: "preset.list", params: { workspace_id: "w-00" } });
     expect(calls[1]).toEqual({
       method: "preset.save",

@@ -132,7 +132,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     item.progress = null;
     renderItems();
     try {
-      const prepared = await api.pluginImportPrepare(stagingId);
+      const prepared = await api.plugin.import.prepare(stagingId);
       item.candidates = prepared.candidates;
       item.stage = "ready";
       item.progress = null;
@@ -278,7 +278,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     render();
     try {
-      const outcomes = await api.pluginImportCommit(workspaceId, stagingIds);
+      const outcomes = await api.plugin.import.commit(workspaceId, stagingIds);
       applyImportOutcomes(readyItems, outcomes);
     } catch (error) {
       for (const item of readyItems) {
@@ -321,7 +321,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     items.push(item);
     renderItems();
     try {
-      const outcome = await api.pluginImportClipboard(
+      const outcome = await api.plugin.import.clipboard(
         workspaceId,
         html,
         name.length > 0 ? name : undefined,

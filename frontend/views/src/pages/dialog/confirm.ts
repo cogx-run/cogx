@@ -101,7 +101,7 @@ export function mountConfirmDialog(root: HTMLElement): void {
     cancelButton.disabled = true;
     confirmButton.disabled = true;
     try {
-      await hostClient.api.confirmRespond(requestId, confirmed);
+      await hostClient.api.dialog.confirmRespond(requestId, confirmed);
     } catch (error) {
       errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);

@@ -22,11 +22,11 @@ use super::parse_params;
 use crate::state::ServerState;
 
 /// 生成工作区数据管理报告：异步扫描磁盘占用、读取启动阶段与内存指标并写入 usage 快照日志。
-pub(super) async fn handle_workspace_data_report(
+pub(super) async fn handle_data_report(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let workspace_id = parse_workspace_id(params, "workspace.data_report")?;
+    let workspace_id = parse_workspace_id(params, "data.report")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     // 报告要读取启动日志，先刷出写线程队列避免漏掉最近一次启动。
     state.logger().flush();
@@ -64,22 +64,22 @@ pub(super) async fn handle_workspace_data_report(
 }
 
 /// 扫描工作区残留数据（未收藏插件的存储、授权、配置与备份）。
-pub(super) fn handle_workspace_residual_list(
+pub(super) fn handle_data_residuals(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let workspace_id = parse_workspace_id(params, "workspace.residual_list")?;
+    let workspace_id = parse_workspace_id(params, "data.residuals")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let report = build_residual_report(&runtime, &workspace_id)?;
     Ok(json!({ "report": report }))
 }
 
 /// 合并清理入口：按目标选择重置配置、删除数据、清除授权或清理全部残留。
-pub(super) async fn handle_workspace_cleanup(
+pub(super) async fn handle_data_cleanup(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceCleanupParams = parse_params(params, "workspace.cleanup")?;
+    let parsed: WorkspaceCleanupParams = parse_params(params, "data.cleanup")?;
     let target = parsed.target;
     if target == WorkspaceCleanupTarget::All {
         let outcome = cleanup_residuals(state, &parsed.workspace_id).await?;
@@ -88,9 +88,9 @@ pub(super) async fn handle_workspace_cleanup(
             "plugin_count": outcome.plugin_count,
         }));
     }
-    let plugin_id = parsed.plugin_id.ok_or_else(|| {
-        CogxError::invalid_argument("plugin_id is required for workspace.cleanup")
-    })?;
+    let plugin_id = parsed
+        .plugin_id
+        .ok_or_else(|| CogxError::invalid_argument("plugin_id is required for data.cleanup"))?;
     let freed_bytes = if target == WorkspaceCleanupTarget::Config {
         state
             .core
@@ -108,11 +108,11 @@ pub(super) async fn handle_workspace_cleanup(
 }
 
 /// 清除单个 Weblet 插件按工作区隔离的站点数据 profile；先结束运行实例再清理。
-pub(super) async fn handle_plugin_clear_site_data(
+pub(super) async fn handle_data_clear_site_data(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.clear_site_data")?;
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "data.clear_site_data")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
     runtime.rescan()?;
     let is_weblet = runtime

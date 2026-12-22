@@ -5,6 +5,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::contract::config::PluginConfig;
+use crate::contract::control::ExitMode;
+use crate::contract::control::StartupMode;
 use crate::contract::identifiers::PluginId;
 use crate::contract::identifiers::PluginMode;
 use crate::contract::identifiers::SourceId;
@@ -31,7 +33,7 @@ pub struct WorkspaceUpdateParams {
     pub external_editor: Option<ExternalEditor>,
 }
 
-/// `workspace.cleanup` 的清理目标。
+/// `data.cleanup` 的清理目标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -46,7 +48,7 @@ pub enum WorkspaceCleanupTarget {
     All,
 }
 
-/// `workspace.cleanup` 请求。
+/// `data.cleanup` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct WorkspaceCleanupParams {
@@ -118,7 +120,7 @@ where
     Option::<String>::deserialize(deserializer).map(Some)
 }
 
-/// `plugin.window.update` 请求。
+/// `plugin.runtime.window.update` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct PluginWindowUpdateParams {
@@ -184,7 +186,7 @@ pub struct PermissionUpdateParams {
     pub quota_mb: Option<u64>,
 }
 
-/// `notify.ack` 的动作。
+/// `dialog.notify_ack` 的动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -195,7 +197,7 @@ pub enum NotifyAckAction {
     Dismiss,
 }
 
-/// `notify.ack` 请求。
+/// `dialog.notify_ack` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct NotifyAckParams {
@@ -205,13 +207,22 @@ pub struct NotifyAckParams {
     pub action: NotifyAckAction,
 }
 
-/// `system.proxy.set` 请求。
+/// `settings.set` 请求：未提供的字段保持不变；`network_proxy` 传 `null` 清除代理。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct SystemProxySetParams {
-    /// 代理地址；传 `null` 清除。
+pub struct SettingsSetParams {
+    /// 启动模式；不传表示不改。
     #[serde(default)]
-    pub proxy: Option<String>,
+    pub startup_mode: Option<StartupMode>,
+    /// 随启动批量拉起开关；不传表示不改。
+    #[serde(default)]
+    pub batch_startup_enabled: Option<bool>,
+    /// 退出偏好；不传表示不改。
+    #[serde(default)]
+    pub exit_mode: Option<ExitMode>,
+    /// 网络代理地址；不传表示不改，传 `null` 清除。
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub network_proxy: Option<Option<String>>,
 }
 
 /// `system.autostart.set` 请求。

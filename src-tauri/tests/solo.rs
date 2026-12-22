@@ -246,7 +246,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.running_list",
+        "plugin.runtime.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -266,7 +266,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.window.update",
+        "plugin.runtime.window.update",
         json!({
             "workspace_id": "w-00",
             "plugin_id": "local.pet",
@@ -298,7 +298,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.window.update",
+        "plugin.runtime.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": null }),
     )
     .await?;
@@ -312,7 +312,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.window.update",
+        "plugin.runtime.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "opacity": 0.05 }),
     )
     .await?;
@@ -322,7 +322,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.window.update",
+        "plugin.runtime.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": "red" }),
     )
     .await?;
@@ -333,7 +333,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "plugin.window.center",
+        "plugin.runtime.window.center",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
     )
     .await?;
@@ -343,7 +343,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         8,
         &host_token,
-        "plugin.window.devtools",
+        "plugin.runtime.window.devtools",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "open": true }),
     )
     .await?;
@@ -354,7 +354,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         9,
         &host_token,
-        "plugin.window.switch_mode",
+        "plugin.runtime.window.switch_mode",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "mode": "dock" }),
     )
     .await?;
@@ -375,7 +375,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         10,
         &host_token,
-        "plugin.window.update",
+        "plugin.runtime.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "always_on_top": true }),
     )
     .await?;

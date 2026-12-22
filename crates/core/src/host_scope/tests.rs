@@ -91,7 +91,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "plugin.running_list",
+                "plugin.runtime.list",
                 &json!({ "workspace_id": "w-00" })
             )
             .is_ok()
@@ -100,7 +100,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "plugin.window.update",
+                "plugin.runtime.window.update",
                 &json!({ "workspace_id": "w-00", "plugin_id": "local.demo" })
             )
             .is_ok()
@@ -125,7 +125,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
     );
     assert!(
         scope
-            .check_method(&identity, "language.get", &json!({}))
+            .check_method(&identity, "ui.get_language", &json!({}))
             .is_ok()
     );
     assert!(
@@ -135,7 +135,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
     );
     assert!(
         scope
-            .check_method(&identity, "language.set", &json!({ "language": "en" }))
+            .check_method(&identity, "ui.set_language", &json!({ "language": "en" }))
             .is_err()
     );
     Ok(())
@@ -155,7 +155,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "notify.ack",
+                "dialog.notify_ack",
                 &json!({ "notification_id": "n-1", "action": "click" })
             )
             .is_ok()
@@ -164,7 +164,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "notify.ack",
+                "dialog.notify_ack",
                 &json!({ "notification_id": "n-2", "action": "dismiss" })
             )
             .is_err()
@@ -204,7 +204,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         confirm_scope
             .check_method(
                 &confirm_identity,
-                "confirm.respond",
+                "dialog.confirm_respond",
                 &json!({ "request_id": "n-2", "confirmed": true })
             )
             .is_ok()
@@ -213,7 +213,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         confirm_scope
             .check_method(
                 &confirm_identity,
-                "notify.ack",
+                "dialog.notify_ack",
                 &json!({ "notification_id": "n-2", "action": "click" })
             )
             .is_err()
@@ -239,7 +239,7 @@ fn fault_scope_enforces_fault_id_and_method() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "fault.resolve",
+                "dialog.fault_resolve",
                 &json!({ "fault_id": "n-5", "action": "restart" })
             )
             .is_ok()
@@ -248,7 +248,7 @@ fn fault_scope_enforces_fault_id_and_method() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "fault.resolve",
+                "dialog.fault_resolve",
                 &json!({ "fault_id": "n-6", "action": "restart" })
             )
             .is_err()
@@ -260,12 +260,12 @@ fn fault_scope_enforces_fault_id_and_method() -> anyhow::Result<()> {
     );
     assert!(
         scope
-            .check_method(&identity, "language.get", &json!({}))
+            .check_method(&identity, "ui.get_language", &json!({}))
             .is_ok()
     );
     assert!(
         scope
-            .check_method(&identity, "language.set", &json!({ "language": "en" }))
+            .check_method(&identity, "ui.set_language", &json!({ "language": "en" }))
             .is_err()
     );
     assert!(!scope.allows_event("plugins-changed", &json!({ "workspace_id": "w-00" })));

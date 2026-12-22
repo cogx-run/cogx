@@ -1,0 +1,225 @@
+//! 宿主对话框与弹窗回调 API：目录选择、原生提示、通知/确认/故障/授权提示窗回调。
+
+use std::sync::Arc;
+
+use cogx_core::CogxError;
+use cogx_core::contract::ErrorCode;
+use cogx_core::contract::NotifyAckAction;
+use cogx_core::contract::NotifyAckParams;
+use cogx_core::contract::PluginFaultAction;
+use cogx_core::contract::PluginId;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::identity::TokenIdentity;
+use cogx_core::plugin_domain;
+use serde::Deserialize;
+use serde_json::Value;
+use serde_json::json;
+
+use super::parse_params;
+use crate::state::ServerState;
+use crate::window::WindowRequest;
+
+/// `dialog.pick_directory` 入参。
+#[derive(Debug, Default, Deserialize)]
+struct PickDirectoryParams {
+    #[serde(default)]
+    title: Option<String>,
+}
+
+/// `dialog.native_alert` 入参。
+#[derive(Debug, Deserialize)]
+struct NativeAlertParams {
+    #[serde(default)]
+    title: Option<String>,
+    message: String,
+    #[serde(default)]
+    level: Option<String>,
+}
+
+/// 确认窗口回传入参：请求编号与用户选择。
+#[derive(Debug, Deserialize)]
+struct ConfirmRespondParams {
+    request_id: String,
+    confirmed: bool,
+}
+
+/// `dialog.fault_resolve` 入参：故障编号与处理动作。
+#[derive(Debug, Deserialize)]
+struct FaultResolveParams {
+    /// 故障弹窗编号。
+    fault_id: String,
+    /// 处理动作：重启、终止或按误报忽略。
+    action: PluginFaultAction,
+}
+
+/// `dialog.permission_open_center` 入参：目标工作区与插件。
+#[derive(Debug, Deserialize)]
+struct PermissionOpenCenterParams {
+    workspace_id: WorkspaceId,
+    plugin_id: PluginId,
+}
+
+/// 弹出系统原生消息框；供宿主页面与启动/崩溃提示共用。
+pub(super) async fn handle_dialog_native_alert(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: NativeAlertParams = parse_params(params, "dialog.native_alert")?;
+    let Some(app) = state.app_handle.clone() else {
+        return Err(CogxError::new(
+            ErrorCode::NotSupported,
+            "native alert is unavailable without a window layer",
+        )
+        .into());
+    };
+    let title = parsed
+        .title
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "CogX".to_string());
+    let message = parsed.message.trim().to_string();
+    if message.is_empty() {
+        return Err(CogxError::invalid_argument("message is required").into());
+    }
+    let level = parsed.level.unwrap_or_else(|| "info".to_string());
+    tokio::task::spawn_blocking(move || {
+        crate::platform::prompt::show_native_alert(&app, &title, &message, &level);
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("native alert task failed: {error}")))?;
+    Ok(json!({ "ok": true }))
+}
+
+/// 调用系统原生文件夹选择器，返回用户选中的目录绝对路径；取消返回 null。
+pub(super) async fn handle_dialog_pick_directory(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PickDirectoryParams = parse_params(params, "dialog.pick_directory")?;
+    let Some(app) = state.app_handle.clone() else {
+        return Err(CogxError::new(
+            ErrorCode::NotSupported,
+            "directory picker is unavailable without a window layer",
+        )
+        .into());
+    };
+    let selected = crate::platform::picker::pick_directory(&app, parsed.title.as_deref()).await?;
+    Ok(json!({ "path": selected }))
+}
+
+/// 合并通知回调：按 action 分发点击或关闭。
+pub(super) fn handle_dialog_notify_ack(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: NotifyAckParams = parse_params(params, "dialog.notify_ack")?;
+    match parsed.action {
+        NotifyAckAction::Click => ack_notify_click(state, &parsed.notification_id)?,
+        NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id),
+    }
+    Ok(json!({ "ok": true }))
+}
+
+// 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。
+fn ack_notify_click(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
+    state.request_window(WindowRequest::CloseNotification {
+        notification_id: notification_id.to_string(),
+    });
+    let Some(record) = state.take_notification(notification_id) else {
+        return Ok(());
+    };
+    let source = record.plugin_id.source()?;
+    let plugin_name = record.plugin_id.plugin_name()?;
+    let domain = plugin_domain(&plugin_name, &source, &record.workspace_id);
+    if !state.has_plugin_instance(&record.workspace_id, &record.plugin_id) {
+        return Ok(());
+    }
+    state.push_plugin_event_to_instance(
+        &record.workspace_id,
+        &record.plugin_id,
+        "notify-click",
+        record.data,
+    );
+    state.request_window(WindowRequest::FocusPlugin {
+        workspace_id: record.workspace_id,
+        plugin_id: record.plugin_id,
+        domain,
+    });
+    Ok(())
+}
+
+// 通知卡自动消失：移除记录并关闭窗口。
+fn ack_notify_dismiss(state: &ServerState, notification_id: &str) {
+    state.forget_notification(notification_id);
+    state.request_window(WindowRequest::CloseNotification {
+        notification_id: notification_id.to_string(),
+    });
+}
+
+/// 确认窗口回传用户选择：解析挂起请求并关闭窗口。
+pub(super) fn handle_dialog_confirm_respond(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: ConfirmRespondParams = parse_params(params, "dialog.confirm_respond")?;
+    let resolved = state.resolve_pending_confirm(&parsed.request_id, parsed.confirmed);
+    if resolved {
+        state.request_window(WindowRequest::CloseConfirm {
+            request_id: parsed.request_id,
+        });
+    }
+    Ok(json!({ "resolved": resolved }))
+}
+
+/// 故障弹窗回传用户选择：仅处理仍挂起的故障编号。
+pub(super) fn handle_dialog_fault_resolve(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: FaultResolveParams = parse_params(params, "dialog.fault_resolve")?;
+    let resolved = state
+        .core
+        .resolve_plugin_fault(&parsed.fault_id, parsed.action)?;
+    Ok(json!({ "resolved": resolved }))
+}
+
+/// 从授权提示窗定位控制中心对应插件的授权面板，并关闭当前提示窗。
+pub(super) fn handle_dialog_permission_open_center(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionOpenCenterParams = parse_params(params, "dialog.permission_open_center")?;
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    state.emit_settings_open(json!({
+        "workspace_id": workspace_id.as_str(),
+        "plugin_id": plugin_id.as_str(),
+        "panel": "permissions",
+    }));
+    state.request_window(WindowRequest::OpenControlSettings {
+        workspace_id,
+        plugin_id,
+        panel: "permissions".to_string(),
+    });
+    if let Some(label) = identity.window_label.clone() {
+        state.request_window(WindowRequest::CloseAuthDialog {
+            window_label: label,
+        });
+    }
+    Ok(json!({ "ok": true }))
+}
+
+/// 关闭当前授权提示窗。
+pub(super) fn handle_dialog_auth_dismiss(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    _params: Value,
+) -> anyhow::Result<Value> {
+    if let Some(label) = identity.window_label.clone() {
+        state.request_window(WindowRequest::CloseAuthDialog {
+            window_label: label,
+        });
+    }
+    Ok(json!({ "ok": true }))
+}

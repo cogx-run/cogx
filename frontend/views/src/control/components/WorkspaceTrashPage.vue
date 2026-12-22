@@ -28,7 +28,7 @@ async function refresh(): Promise<void> {
   }
   loading.value = true;
   try {
-    const result = await api.trashList(workspaceId);
+    const result = await api.trash.list(workspaceId);
     entries.value = result.entries;
     sizeBytes.value = result.size_bytes;
     warnBytes.value = result.warn_bytes;
@@ -58,7 +58,7 @@ function restore(entry: TrashEntryView): void {
     return;
   }
   void run(
-    () => api.trashRestore(workspaceId, entry.trash_name),
+    () => api.trash.restore(workspaceId, entry.trash_name),
     t("workspaceTrash.restoredNotice", { path: entry.original_path }),
   );
 }
@@ -72,7 +72,7 @@ function purge(entry: TrashEntryView): void {
     return;
   }
   void run(
-    () => api.trashPurge(workspaceId, entry.trash_name),
+    () => api.trash.purge(workspaceId, entry.trash_name),
     t("workspaceTrash.purgedNotice", { path: entry.original_path }),
   );
 }
@@ -86,7 +86,7 @@ function empty(): void {
     return;
   }
   void run(async () => {
-    const removed = await api.trashEmpty(workspaceId);
+    const removed = await api.trash.empty(workspaceId);
     notice.value = t("workspaceTrash.emptiedNotice", { count: removed });
   });
 }

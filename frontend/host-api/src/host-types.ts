@@ -1,11 +1,9 @@
-// 宿主 API 类型定义：公开方法表、参数与 wire 结果形状，字段保持 snake_case。
+// 宿主 API 类型定义：按 Rust 域划分的命名空间接口、参数别名与 wire 结果形状，字段保持 snake_case。
 
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { BackupCleanupResult } from "@shared/types/BackupCleanupResult";
 import type { CacheReportView } from "@shared/types/CacheReportView";
 import type { DockConfig } from "@shared/types/DockConfig";
-import type { ExitMode } from "@shared/types/ExitMode";
-import type { ExternalEditor } from "@shared/types/ExternalEditor";
 import type { GlobalSettings } from "@shared/types/GlobalSettings";
 import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
@@ -15,6 +13,7 @@ import type { LogQueryResult } from "@shared/types/LogQueryResult";
 import type { MountSourceView } from "@shared/types/MountSourceView";
 import type { NotifyAckAction } from "@shared/types/NotifyAckAction";
 import type { PermissionNetworkPatch } from "@shared/types/PermissionNetworkPatch";
+import type { PermissionUpdateParams } from "@shared/types/PermissionUpdateParams";
 import type { PermissionWorkspacePatch } from "@shared/types/PermissionWorkspacePatch";
 import type { PluginBackupView } from "@shared/types/PluginBackupView";
 import type { PluginConfig } from "@shared/types/PluginConfig";
@@ -22,17 +21,19 @@ import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
 import type { PluginMode } from "@shared/types/PluginMode";
 import type { PluginPermissions } from "@shared/types/PluginPermissions";
 import type { PluginReadme } from "@shared/types/PluginReadme";
+import type { PluginUpdatePatch as PluginUpdatePatchWire } from "@shared/types/PluginUpdatePatch";
 import type { PluginView } from "@shared/types/PluginView";
 import type { PresetInput } from "@shared/types/PresetInput";
 import type { PresetView } from "@shared/types/PresetView";
 import type { ResidualReportView } from "@shared/types/ResidualReportView";
 import type { RunningPluginView } from "@shared/types/RunningPluginView";
-import type { StartupMode } from "@shared/types/StartupMode";
+import type { SettingsSetParams } from "@shared/types/SettingsSetParams";
 import type { TrashEntryView } from "@shared/types/TrashEntryView";
 import type { UiLabels } from "@shared/types/UiLabels";
 import type { UiLanguage } from "@shared/types/UiLanguage";
 import type { WorkspaceCleanupTarget } from "@shared/types/WorkspaceCleanupTarget";
 import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
+import type { WorkspaceUpdateParams } from "@shared/types/WorkspaceUpdateParams";
 import type { WorkspaceView } from "@shared/types/WorkspaceView";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 
@@ -84,12 +85,11 @@ export interface CacheCleanResult {
   freed_bytes: number;
 }
 
-/// 全局设置补丁：只包含需要更新的字段。
-export interface SettingsPatch {
-  startup_mode?: StartupMode;
-  batch_startup_enabled?: boolean;
-  exit_mode?: ExitMode;
-}
+/// 全局设置补丁：只包含需要更新的字段；network_proxy 传 null 清除代理。
+export type SettingsPatch = Partial<SettingsSetParams>;
+
+/// 插件更新补丁：只包含需要更新的字段；default_mode 传 null 清空默认形态覆盖。
+export type PluginUpdatePatch = Partial<PluginUpdatePatchWire>;
 
 /// 插件配置读取结果：生效值与 schema 定义。
 export interface PluginConfigInfo {
@@ -114,12 +114,7 @@ export interface BackupRestoreResult {
 }
 
 /// 工作区更新补丁：只包含需要更新的字段，至少给一项。
-export interface WorkspaceUpdatePatch {
-  name?: string;
-  open_on_startup?: boolean;
-  clear_auth_on_update?: boolean;
-  external_editor?: ExternalEditor;
-}
+export type WorkspaceUpdatePatch = Partial<Omit<WorkspaceUpdateParams, "workspace_id">>;
 
 /// 工作区清理结果：释放字节数与涉及的插件数。
 export interface WorkspaceCleanupResult {
@@ -127,31 +122,19 @@ export interface WorkspaceCleanupResult {
   plugin_count: number;
 }
 
-/// 插件更新补丁：只包含需要更新的字段；default_mode 传 null 清空覆盖。
-export interface PluginUpdatePatch {
-  favorited?: boolean;
-  enabled?: boolean;
-  auto_reload?: boolean;
-  navbar?: boolean;
-  open_with_workspace?: boolean;
-  default_mode?: PluginMode | null;
-}
-
 /// Solo/Weblet 窗口外观局部更新：只包含需要修改的字段，background_color 传 null 清空。
-export interface WindowAppearancePatch {
+export type WindowAppearancePatch = {
   always_on_top?: boolean;
   click_through?: boolean;
   frame?: boolean;
   opacity?: number;
   background_color?: string | null;
-}
+};
 
 /// 授权更新补丁：只包含需要更新的项，可一次更新多项。
-export interface PermissionUpdatePatch {
-  network?: PermissionNetworkPatch;
-  workspace?: PermissionWorkspacePatch;
-  quota_mb?: number;
-}
+export type PermissionUpdatePatch = Partial<
+  Omit<PermissionUpdateParams, "workspace_id" | "plugin_id">
+>;
 
 /// 宿主推送事件名：与 Rust 侧 `HOST_EVENTS` 的已知事件保持一致。
 export type HostPushEvent =
@@ -169,125 +152,200 @@ export type HostPushEvent =
 /// 宿主推送处理函数：事件名收窄为已知事件，负载仍按各事件约定读取 JSON 字段。
 export type HostPushHandler = (event: HostPushEvent, data: JsonValue) => void;
 
-/// 宿主 API 方法表：方法名与 `host-api.md` 的 wire 方法一一对应，禁止视图层裸写 WS 调用。
-export interface HostApi {
-  workspaceList(): Promise<WorkspaceView[]>;
-  workspaceRegister(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;
-  workspaceUpdate(workspaceId: string, patch: WorkspaceUpdatePatch): Promise<WorkspaceView>;
-  workspaceOpen(workspaceId: string): Promise<WorkspaceView>;
-  workspaceClose(workspaceId: string): Promise<WorkspaceView>;
-  workspaceUnregister(workspaceId: string): Promise<WorkspaceView>;
-  workspaceMove(workspaceId: string, path: string): Promise<WorkspaceView>;
-  workspaceRelocate(workspaceId: string, path: string): Promise<WorkspaceView>;
-  workspaceReorder(workspaceIds: string[]): Promise<WorkspaceView[]>;
-  workspaceOpenDir(workspaceId: string): Promise<void>;
-  workspaceOpenEditor(workspaceId: string): Promise<void>;
-  workspaceDataReport(workspaceId: string): Promise<WorkspaceDataView>;
-  workspaceResidualList(workspaceId: string): Promise<ResidualReportView>;
-  workspaceCleanup(
+/// 工作区域 API。
+export interface WorkspaceApi {
+  list(): Promise<WorkspaceView[]>;
+  register(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;
+  update(workspaceId: string, patch: WorkspaceUpdatePatch): Promise<WorkspaceView>;
+  open(workspaceId: string): Promise<WorkspaceView>;
+  close(workspaceId: string): Promise<WorkspaceView>;
+  unregister(workspaceId: string): Promise<WorkspaceView>;
+  move(workspaceId: string, path: string): Promise<WorkspaceView>;
+  relocate(workspaceId: string, path: string): Promise<WorkspaceView>;
+  reorder(workspaceIds: string[]): Promise<WorkspaceView[]>;
+  openDir(workspaceId: string): Promise<void>;
+  openEditor(workspaceId: string): Promise<void>;
+}
+
+/// 数据管理域 API。
+export interface DataApi {
+  report(workspaceId: string): Promise<WorkspaceDataView>;
+  residuals(workspaceId: string): Promise<ResidualReportView>;
+  cleanup(
     workspaceId: string,
     target: WorkspaceCleanupTarget,
     pluginId?: string,
   ): Promise<WorkspaceCleanupResult>;
-  pluginList(workspaceId: string): Promise<PluginView[]>;
-  pluginUpdate(
-    workspaceId: string,
-    pluginId: string,
-    patch: PluginUpdatePatch,
-  ): Promise<PluginView>;
-  pluginConfigGet(workspaceId: string, pluginId: string): Promise<PluginConfigInfo>;
-  pluginConfigSet(
-    workspaceId: string,
-    pluginId: string,
-    config: PluginConfig,
-  ): Promise<PluginConfig>;
-  pluginReadme(workspaceId: string, pluginId: string): Promise<PluginReadme | null>;
-  pluginOpen(workspaceId: string, pluginId: string): Promise<PluginView>;
-  pluginClose(workspaceId: string, pluginId: string): Promise<PluginView>;
-  pluginDelete(workspaceId: string, pluginId: string): Promise<boolean>;
-  pluginClone(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
-  pluginOpenSourceDir(workspaceId: string, pluginId: string): Promise<void>;
-  pluginClearSiteData(workspaceId: string, pluginId: string): Promise<boolean>;
-  pluginRunningList(workspaceId: string): Promise<RunningPluginView[]>;
-  pluginWindowUpdate(
+  clearSiteData(workspaceId: string, pluginId: string): Promise<boolean>;
+}
+
+/// 插件配置子域 API。
+export interface PluginConfigApi {
+  get(workspaceId: string, pluginId: string): Promise<PluginConfigInfo>;
+  set(workspaceId: string, pluginId: string, config: PluginConfig): Promise<PluginConfig>;
+}
+
+/// 插件导入子域 API。
+export interface PluginImportApi {
+  prepare(stagingId: string): Promise<PrepareStagingResult>;
+  commit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
+  clipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;
+}
+
+/// 插件运行窗口子域 API。
+export interface PluginRuntimeWindowApi {
+  update(
     workspaceId: string,
     pluginId: string,
     patch: WindowAppearancePatch,
   ): Promise<RunningPluginView>;
-  pluginWindowSwitchMode(
-    workspaceId: string,
-    pluginId: string,
-    mode: PluginMode,
-  ): Promise<PluginView>;
-  pluginWindowCenter(workspaceId: string, pluginId: string): Promise<RunningPluginView>;
-  pluginWindowDevtools(
-    workspaceId: string,
-    pluginId: string,
-    open: boolean,
-  ): Promise<RunningPluginView>;
-  pluginImportPrepare(stagingId: string): Promise<PrepareStagingResult>;
-  pluginImportCommit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
-  pluginImportClipboard(
-    workspaceId: string,
-    html: string,
-    name?: string,
-  ): Promise<ImportOutcomeView>;
-  backupList(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]>;
-  backupRestore(workspaceId: string, pluginId: string, name: string): Promise<boolean>;
-  backupCleanup(
+  switchMode(workspaceId: string, pluginId: string, mode: PluginMode): Promise<PluginView>;
+  center(workspaceId: string, pluginId: string): Promise<RunningPluginView>;
+  devtools(workspaceId: string, pluginId: string, open: boolean): Promise<RunningPluginView>;
+}
+
+/// 插件运行实例子域 API。
+export interface PluginRuntimeApi {
+  list(workspaceId: string): Promise<RunningPluginView[]>;
+  window: PluginRuntimeWindowApi;
+}
+
+/// 插件域 API。
+export interface PluginApi {
+  list(workspaceId: string): Promise<PluginView[]>;
+  update(workspaceId: string, pluginId: string, patch: PluginUpdatePatch): Promise<PluginView>;
+  config: PluginConfigApi;
+  readme(workspaceId: string, pluginId: string): Promise<PluginReadme | null>;
+  open(workspaceId: string, pluginId: string): Promise<PluginView>;
+  close(workspaceId: string, pluginId: string): Promise<PluginView>;
+  delete(workspaceId: string, pluginId: string): Promise<boolean>;
+  clone(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
+  openSourceDir(workspaceId: string, pluginId: string): Promise<void>;
+  import: PluginImportApi;
+  runtime: PluginRuntimeApi;
+}
+
+/// 备份域 API。
+export interface BackupApi {
+  list(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]>;
+  restore(workspaceId: string, pluginId: string, name: string): Promise<boolean>;
+  cleanup(
     workspaceId: string,
     pluginId: string,
     options: BackupCleanupOptions,
   ): Promise<BackupCleanupResult>;
-  presetList(workspaceId: string): Promise<PresetView[]>;
-  presetSave(workspaceId: string, preset: PresetInput): Promise<PresetView>;
-  presetDelete(workspaceId: string, presetId: string): Promise<boolean>;
-  presetOpen(workspaceId: string, presetId: string): Promise<PresetView>;
-  presetReopenSlot(workspaceId: string, presetId: string, pluginId: string): Promise<PluginView>;
-  dockGet(workspaceId: string): Promise<DockConfig>;
-  dockSave(workspaceId: string, dock: DockConfig): Promise<DockConfig>;
-  permissionGet(workspaceId: string, pluginId: string): Promise<PermissionInfo>;
-  permissionListDirs(workspaceId: string, path: string): Promise<string[]>;
-  permissionUpdate(
-    workspaceId: string,
-    pluginId: string,
-    patch: PermissionUpdatePatch,
-  ): Promise<AuthRecord>;
-  permissionOpenCenter(workspaceId: string, pluginId: string): Promise<void>;
-  trashList(workspaceId: string): Promise<TrashListResult>;
-  trashSoftDelete(workspaceId: string, path: string): Promise<TrashEntryView>;
-  trashRestore(workspaceId: string, trashName: string): Promise<TrashEntryView>;
-  trashPurge(workspaceId: string, trashName: string): Promise<boolean>;
-  trashEmpty(workspaceId: string): Promise<number>;
-  logQuery(params: LogQueryParams): Promise<LogQueryResult>;
-  logExport(params: LogFilterParams): Promise<LogExportResult>;
-  logCleanup(params: LogCleanupParams): Promise<LogCleanupResult>;
-  cacheList(): Promise<CacheReportView>;
-  cacheClean(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
-  settingsGet(): Promise<GlobalSettings>;
-  settingsSet(patch: SettingsPatch): Promise<GlobalSettings>;
-  systemProxyGet(): Promise<string | null>;
-  systemProxySet(proxy: string | null): Promise<string | null>;
-  systemAutostartGet(): Promise<boolean>;
-  systemAutostartSet(enabled: boolean): Promise<boolean>;
-  sourceMountList(): Promise<MountSourceView[]>;
-  sourceMountRegister(path: string): Promise<MountSourceView>;
-  sourceMountRescan(sourceId: string): Promise<MountSourceView>;
-  sourceMountRemove(sourceId: string): Promise<boolean>;
-  languageGet(): Promise<UiLanguage | null>;
-  languageSet(language: UiLanguage): Promise<UiLanguage>;
-  uiSetLabels(labels: UiLabels): Promise<void>;
-  uiOpenDevtools(windowLabel: string): Promise<void>;
-  dialogPickDirectory(title?: string): Promise<string | null>;
-  dialogNativeAlert(
-    title: string,
-    message: string,
-    level?: "info" | "warning" | "error",
-  ): Promise<void>;
+}
+
+/// 分屏预设域 API。
+export interface PresetApi {
+  list(workspaceId: string): Promise<PresetView[]>;
+  save(workspaceId: string, preset: PresetInput): Promise<PresetView>;
+  delete(workspaceId: string, presetId: string): Promise<boolean>;
+  open(workspaceId: string, presetId: string): Promise<PresetView>;
+  reopenSlot(workspaceId: string, presetId: string, pluginId: string): Promise<PluginView>;
+}
+
+/// 程序坞域 API。
+export interface DockApi {
+  get(workspaceId: string): Promise<DockConfig>;
+  save(workspaceId: string, dock: DockConfig): Promise<DockConfig>;
+}
+
+/// 授权域 API。
+export interface PermissionApi {
+  get(workspaceId: string, pluginId: string): Promise<PermissionInfo>;
+  listDirs(workspaceId: string, path: string): Promise<string[]>;
+  update(workspaceId: string, pluginId: string, patch: PermissionUpdatePatch): Promise<AuthRecord>;
+}
+
+/// 回收站域 API。
+export interface TrashApi {
+  list(workspaceId: string): Promise<TrashListResult>;
+  softDelete(workspaceId: string, path: string): Promise<TrashEntryView>;
+  restore(workspaceId: string, trashName: string): Promise<TrashEntryView>;
+  purge(workspaceId: string, trashName: string): Promise<boolean>;
+  empty(workspaceId: string): Promise<number>;
+}
+
+/// 日志域 API。
+export interface LogApi {
+  query(params: LogQueryParams): Promise<LogQueryResult>;
+  export(params: LogFilterParams): Promise<LogExportResult>;
+  cleanup(params: LogCleanupParams): Promise<LogCleanupResult>;
+}
+
+/// 缓存域 API。
+export interface CacheApi {
+  list(): Promise<CacheReportView>;
+  clean(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
+}
+
+/// 全局设置域 API。
+export interface SettingsApi {
+  get(): Promise<GlobalSettings>;
+  set(patch: SettingsPatch): Promise<GlobalSettings>;
+}
+
+/// 系统接入子域 API。
+export interface SystemAutostartApi {
+  get(): Promise<boolean>;
+  set(enabled: boolean): Promise<boolean>;
+}
+
+/// 系统接入域 API。
+export interface SystemApi {
+  autostart: SystemAutostartApi;
+}
+
+/// 挂载源子域 API。
+export interface SourceMountApi {
+  list(): Promise<MountSourceView[]>;
+  register(path: string): Promise<MountSourceView>;
+  rescan(sourceId: string): Promise<MountSourceView>;
+  remove(sourceId: string): Promise<boolean>;
+}
+
+/// 挂载源域 API。
+export interface SourceApi {
+  mount: SourceMountApi;
+}
+
+/// 宿主界面域 API。
+export interface UiApi {
+  getLanguage(): Promise<UiLanguage | null>;
+  setLanguage(language: UiLanguage): Promise<UiLanguage>;
+  setLabels(labels: UiLabels): Promise<void>;
+  openDevtools(windowLabel: string): Promise<void>;
+}
+
+/// 对话框与弹窗回调域 API。
+export interface DialogApi {
+  pickDirectory(title?: string): Promise<string | null>;
+  nativeAlert(title: string, message: string, level?: "info" | "warning" | "error"): Promise<void>;
   notifyAck(notificationId: string, action: NotifyAckAction): Promise<void>;
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
   faultResolve(faultId: string, action: PluginFaultAction): Promise<boolean>;
   authDismiss(): Promise<void>;
+  permissionOpenCenter(workspaceId: string, pluginId: string): Promise<void>;
+}
+
+/// 宿主 API 根对象：按 Rust 域分命名空间，wire 方法名与 `host-api.md` 一一对应。
+export interface HostApi {
+  workspace: WorkspaceApi;
+  data: DataApi;
+  plugin: PluginApi;
+  backup: BackupApi;
+  preset: PresetApi;
+  dock: DockApi;
+  permission: PermissionApi;
+  trash: TrashApi;
+  log: LogApi;
+  cache: CacheApi;
+  settings: SettingsApi;
+  system: SystemApi;
+  source: SourceApi;
+  ui: UiApi;
+  dialog: DialogApi;
   onPush(handler: HostPushHandler): void;
 }
 
@@ -442,11 +500,6 @@ export interface PickDirectoryResult {
   path: string | null;
 }
 
-/// 网络代理读取/设置返回解包形状。
-export interface ProxyResult {
-  proxy: string | null;
-}
-
 /// 开机自启读取/设置返回解包形状。
 export interface AutostartResult {
   enabled: boolean;
@@ -466,3 +519,18 @@ export interface ConfirmRespondResult {
 export interface FaultResolveResult {
   resolved: boolean;
 }
+
+// 重新导出常用参数类型，供 api 实现文件直接引用。
+export type {
+  NotifyAckAction,
+  PermissionNetworkPatch,
+  PermissionWorkspacePatch,
+  PluginConfig,
+  PluginFaultAction,
+  PluginMode,
+  PluginPermissions,
+  PluginReadme,
+  UiLabels,
+  UiLanguage,
+  WorkspaceCleanupTarget,
+};

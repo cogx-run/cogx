@@ -1,18 +1,24 @@
-// 宿主 API 客户端装配：把各域方法按 HostApi 契约组合成统一客户端，并转发推送事件。
+// 宿主 API 客户端装配：按 Rust 域组合命名空间对象，并统一转发推送事件。
 
 import type { HostApi, HostPushEvent, HostPushHandler } from "@host-api/host-types";
 import type { HostTransport } from "@host-api/transport";
-import { createBackupHostApi } from "@host-api/host/backup";
-import { createDialogHostApi } from "@host-api/host/dialog";
-import { createImportHostApi } from "@host-api/host/import";
-import { createPermissionHostApi } from "@host-api/host/permission";
-import { createPluginHostApi } from "@host-api/host/plugin";
-import { createPresetHostApi } from "@host-api/host/preset";
-import { createSystemHostApi } from "@host-api/host/system";
-import { createTrashHostApi } from "@host-api/host/trash";
-import { createWorkspaceHostApi } from "@host-api/host/workspace";
+import { createBackupApi } from "@host-api/api/backup";
+import { createCacheApi } from "@host-api/api/cache";
+import { createDataApi } from "@host-api/api/data";
+import { createDialogApi } from "@host-api/api/dialog";
+import { createDockApi } from "@host-api/api/dock";
+import { createLogApi } from "@host-api/api/log";
+import { createPermissionApi } from "@host-api/api/permission";
+import { createPluginApi } from "@host-api/api/plugin";
+import { createPresetApi } from "@host-api/api/preset";
+import { createSettingsApi } from "@host-api/api/settings";
+import { createSourceApi } from "@host-api/api/source";
+import { createSystemApi } from "@host-api/api/system";
+import { createTrashApi } from "@host-api/api/trash";
+import { createUiApi } from "@host-api/api/ui";
+import { createWorkspaceApi } from "@host-api/api/workspace";
 
-// 创建宿主 API 客户端：各域方法只做参数整形与结果解包，推送统一由 onPush 转发。
+// 创建宿主 API 客户端：各域只做参数整形与结果解包，推送统一由 onPush 转发。
 export function createHostApi(transport: HostTransport): HostApi {
   const pushHandlers: HostPushHandler[] = [];
   function onPush(handler: HostPushHandler): void {
@@ -25,15 +31,21 @@ export function createHostApi(transport: HostTransport): HostApi {
   }
 
   return {
-    ...createWorkspaceHostApi(transport),
-    ...createSystemHostApi(transport),
-    ...createPluginHostApi(transport),
-    ...createBackupHostApi(transport),
-    ...createPresetHostApi(transport),
-    ...createImportHostApi(transport),
-    ...createTrashHostApi(transport),
-    ...createPermissionHostApi(transport),
-    ...createDialogHostApi(transport),
+    workspace: createWorkspaceApi(transport),
+    data: createDataApi(transport),
+    plugin: createPluginApi(transport),
+    backup: createBackupApi(transport),
+    preset: createPresetApi(transport),
+    dock: createDockApi(transport),
+    permission: createPermissionApi(transport),
+    trash: createTrashApi(transport),
+    log: createLogApi(transport),
+    cache: createCacheApi(transport),
+    settings: createSettingsApi(transport),
+    system: createSystemApi(transport),
+    source: createSourceApi(transport),
+    ui: createUiApi(transport),
+    dialog: createDialogApi(transport),
     onPush,
   };
 }

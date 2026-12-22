@@ -86,7 +86,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "workspace.data_report",
+        "data.report",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;

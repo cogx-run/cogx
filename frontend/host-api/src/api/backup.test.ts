@@ -1,11 +1,11 @@
-// 宿主 API 客户端单元测试：校验备份方法的参数映射与返回值解包。
+// 备份域单元测试：校验备份列表、回退与清理的参数映射和返回值解包。
 
 import { describe, expect, test } from "bun:test";
 import type { PluginBackupView } from "@shared/types/PluginBackupView";
 import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/host/test-support";
+import { createFakeTransport } from "@host-api/test-support";
 
-describe("createHostApi", () => {
+describe("backup 域", () => {
   // 覆盖：备份列表、回退与清理的参数映射和返回值。
   test("备份方法参数与返回值", async () => {
     const backup: PluginBackupView = {
@@ -28,14 +28,14 @@ describe("createHostApi", () => {
     });
     const api = createHostApi(transport);
 
-    expect(await api.backupList()).toEqual([backup]);
-    expect(await api.backupList("w-00", "local.demo")).toEqual([backup]);
-    expect(await api.backupRestore("w-00", "local.demo", "1000_1.0.0")).toBe(true);
-    expect(await api.backupCleanup("w-00", "local.demo", { keep_count: 2 })).toEqual({
+    expect(await api.backup.list()).toEqual([backup]);
+    expect(await api.backup.list("w-00", "local.demo")).toEqual([backup]);
+    expect(await api.backup.restore("w-00", "local.demo", "1000_1.0.0")).toBe(true);
+    expect(await api.backup.cleanup("w-00", "local.demo", { keep_count: 2 })).toEqual({
       deleted_backups: 2,
       freed_bytes: 64,
     });
-    expect(await api.backupCleanup("w-00", "local.demo", { older_than_days: 30 })).toEqual({
+    expect(await api.backup.cleanup("w-00", "local.demo", { older_than_days: 30 })).toEqual({
       deleted_backups: 2,
       freed_bytes: 64,
     });

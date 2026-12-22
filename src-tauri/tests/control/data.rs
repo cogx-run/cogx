@@ -58,7 +58,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "workspace.data_report",
+        "data.report",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -98,7 +98,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "workspace.residual_list",
+        "data.residuals",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -119,7 +119,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "workspace.cleanup",
+        "data.cleanup",
         json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "target": "config" }),
     )
     .await?;
@@ -131,7 +131,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "workspace.cleanup",
+        "data.cleanup",
         json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "target": "storage" }),
     )
     .await?;
@@ -143,7 +143,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "workspace.cleanup",
+        "data.cleanup",
         json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "target": "auth" }),
     )
     .await?;
@@ -155,7 +155,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "workspace.cleanup",
+        "data.cleanup",
         json!({ "workspace_id": "w-00", "target": "all" }),
     )
     .await?;
@@ -168,7 +168,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "workspace.residual_list",
+        "data.residuals",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -179,7 +179,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         8,
         &host_token,
-        "workspace.cleanup",
+        "data.cleanup",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "target": "storage" }),
     )
     .await?;
@@ -190,7 +190,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         &mut host,
         9,
         &host_token,
-        "workspace.data_report",
+        "data.report",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;

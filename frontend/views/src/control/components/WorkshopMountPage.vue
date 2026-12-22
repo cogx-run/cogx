@@ -19,7 +19,7 @@ const picking = ref(false);
 
 async function loadSources(): Promise<void> {
   try {
-    sources.value = await api.sourceMountList();
+    sources.value = await api.source.mount.list();
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -28,7 +28,7 @@ async function loadSources(): Promise<void> {
 async function pickDirectory(): Promise<void> {
   picking.value = true;
   try {
-    const selected = await api.dialogPickDirectory(t("workshopMount.pickDirTitle"));
+    const selected = await api.dialog.pickDirectory(t("workshopMount.pickDirTitle"));
     if (selected !== null && selected.length > 0) {
       pathValue.value = selected;
       notice.value = null;
@@ -46,7 +46,7 @@ async function register(): Promise<void> {
     return;
   }
   try {
-    const source = await api.sourceMountRegister(pathValue.value.trim());
+    const source = await api.source.mount.register(pathValue.value.trim());
     pathValue.value = "";
     await loadSources();
     notice.value = t("workshopMount.registered", {
@@ -61,7 +61,7 @@ async function register(): Promise<void> {
 
 async function rescan(sourceId: string): Promise<void> {
   try {
-    const updated = await api.sourceMountRescan(sourceId);
+    const updated = await api.source.mount.rescan(sourceId);
     await loadSources();
     notice.value = t("workshopMount.rescanned", {
       id: sourceId,
@@ -78,7 +78,7 @@ async function remove(source: MountSourceView): Promise<void> {
     return;
   }
   try {
-    await api.sourceMountRemove(source.source_id);
+    await api.source.mount.remove(source.source_id);
     await loadSources();
     notice.value = t("workshopMount.removed", { id: source.source_id });
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);

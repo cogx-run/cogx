@@ -59,9 +59,9 @@ async function refresh(): Promise<void> {
   loading.value = true;
   try {
     const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-      api.pluginList(workspaceId),
-      api.presetList(workspaceId),
-      api.dockGet(workspaceId),
+      api.plugin.list(workspaceId),
+      api.preset.list(workspaceId),
+      api.dock.get(workspaceId),
     ]);
     plugins.value = nextPlugins;
     presets.value = nextPresets;
@@ -80,7 +80,7 @@ async function saveDock(next: DockConfig, message?: string): Promise<void> {
   }
   notice.value = null;
   try {
-    await api.dockSave(workspaceId, next);
+    await api.dock.save(workspaceId, next);
     if (message !== undefined) {
       notice.value = message;
     }

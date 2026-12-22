@@ -207,7 +207,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut notify_ws,
         1,
         notify_token.as_str(),
-        "notify.ack",
+        "dialog.notify_ack",
         json!({ "notification_id": "n-8", "action": "dismiss" }),
     )
     .await?;
@@ -216,7 +216,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut notify_ws,
         2,
         notify_token.as_str(),
-        "notify.ack",
+        "dialog.notify_ack",
         json!({ "notification_id": "n-9", "action": "dismiss" }),
     )
     .await?;
@@ -251,7 +251,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut confirm_ws,
         1,
         confirm_token.as_str(),
-        "confirm.respond",
+        "dialog.confirm_respond",
         json!({ "request_id": "n-4", "confirmed": true }),
     )
     .await?;
@@ -260,7 +260,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut confirm_ws,
         2,
         confirm_token.as_str(),
-        "confirm.respond",
+        "dialog.confirm_respond",
         json!({ "request_id": "n-3", "confirmed": false }),
     )
     .await?;
@@ -270,7 +270,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut confirm_ws,
         3,
         confirm_token.as_str(),
-        "notify.ack",
+        "dialog.notify_ack",
         json!({ "notification_id": "n-3", "action": "dismiss" }),
     )
     .await?;
@@ -287,7 +287,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut fault_ws,
         1,
         fault_token.as_str(),
-        "fault.resolve",
+        "dialog.fault_resolve",
         json!({ "fault_id": "n-6", "action": "restart" }),
     )
     .await?;
@@ -296,7 +296,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut fault_ws,
         2,
         fault_token.as_str(),
-        "fault.resolve",
+        "dialog.fault_resolve",
         json!({ "fault_id": "n-5", "action": "dismiss" }),
     )
     .await?;
@@ -306,7 +306,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut fault_ws,
         3,
         fault_token.as_str(),
-        "notify.ack",
+        "dialog.notify_ack",
         json!({ "notification_id": "n-5", "action": "dismiss" }),
     )
     .await?;

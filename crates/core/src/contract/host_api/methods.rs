@@ -73,6 +73,7 @@ macro_rules! host_method {
 }
 
 pub const HOST_METHODS: &[HostMethodSpec] = &[
+    // workspace：工作区登记、打开与外部目录
     host_method!("workspace.list", Workspace, Optional, None),
     host_method!("workspace.register", ControlOnly, None, None),
     host_method!("workspace.update", ControlOnly, Required, None),
@@ -84,9 +85,12 @@ pub const HOST_METHODS: &[HostMethodSpec] = &[
     host_method!("workspace.reorder", ControlOnly, None, None),
     host_method!("workspace.open_dir", ControlOnly, Required, None),
     host_method!("workspace.open_editor", ControlOnly, Required, None),
-    host_method!("workspace.data_report", Workspace, Required, None),
-    host_method!("workspace.residual_list", Workspace, Required, None),
-    host_method!("workspace.cleanup", Workspace, Required, None),
+    // data：工作区数据管理
+    host_method!("data.report", Workspace, Required, None),
+    host_method!("data.residuals", Workspace, Required, None),
+    host_method!("data.cleanup", Workspace, Required, None),
+    host_method!("data.clear_site_data", ControlOnly, Required, None),
+    // plugin：插件列表、配置与源码操作
     host_method!("plugin.list", Workspace, Required, None),
     host_method!("plugin.update", Workspace, Required, None),
     host_method!("plugin.config.get", ControlOnly, Required, None),
@@ -97,15 +101,22 @@ pub const HOST_METHODS: &[HostMethodSpec] = &[
     host_method!("plugin.delete", ControlOnly, Required, None),
     host_method!("plugin.clone", Workspace, Required, None),
     host_method!("plugin.open_source_dir", ControlOnly, Required, None),
-    host_method!("plugin.clear_site_data", ControlOnly, Required, None),
-    host_method!("plugin.running_list", Workspace, Required, None),
-    host_method!("plugin.window.update", Workspace, Required, None),
-    host_method!("plugin.window.switch_mode", Workspace, Required, None),
-    host_method!("plugin.window.center", Workspace, Required, None),
-    host_method!("plugin.window.devtools", Workspace, Required, None),
+    // plugin.import：源码导入
     host_method!("plugin.import.prepare", Workspace, Optional, None),
     host_method!("plugin.import.commit", Workspace, Required, None),
     host_method!("plugin.import.clipboard", Workspace, Required, None),
+    // plugin.runtime：运行实例与窗口控制
+    host_method!("plugin.runtime.list", Workspace, Required, None),
+    host_method!("plugin.runtime.window.update", Workspace, Required, None),
+    host_method!(
+        "plugin.runtime.window.switch_mode",
+        Workspace,
+        Required,
+        None
+    ),
+    host_method!("plugin.runtime.window.center", Workspace, Required, None),
+    host_method!("plugin.runtime.window.devtools", Workspace, Required, None),
+    // backup / preset / dock
     host_method!("backup.list", Workspace, Required, None),
     host_method!("backup.restore", Workspace, Required, None),
     host_method!("backup.cleanup", Workspace, Required, None),
@@ -116,15 +127,16 @@ pub const HOST_METHODS: &[HostMethodSpec] = &[
     host_method!("preset.reopen_slot", Workspace, Required, None),
     host_method!("dock.get", Workspace, Required, None),
     host_method!("dock.save", Workspace, Required, None),
+    // permission / trash
     host_method!("permission.get", Workspace, Required, None),
     host_method!("permission.list_dirs", Workspace, Required, None),
     host_method!("permission.update", Workspace, Required, None),
-    host_method!("permission.open_center", DialogAuth, None, AuthTarget),
     host_method!("trash.list", Workspace, Required, None),
     host_method!("trash.soft_delete", Workspace, Required, None),
     host_method!("trash.restore", Workspace, Required, None),
     host_method!("trash.purge", Workspace, Required, None),
     host_method!("trash.empty", Workspace, Required, None),
+    // log / cache / settings / system / source
     host_method!("log.query", ControlOnly, Optional, None),
     host_method!("log.export", ControlOnly, Optional, None),
     host_method!("log.cleanup", ControlOnly, Optional, None),
@@ -132,24 +144,35 @@ pub const HOST_METHODS: &[HostMethodSpec] = &[
     host_method!("cache.clean", ControlOnly, None, None),
     host_method!("settings.get", ControlOnly, None, None),
     host_method!("settings.set", ControlOnly, None, None),
-    host_method!("system.proxy.get", ControlOnly, None, None),
-    host_method!("system.proxy.set", ControlOnly, None, None),
     host_method!("system.autostart.get", ControlOnly, None, None),
     host_method!("system.autostart.set", ControlOnly, None, None),
     host_method!("source.mount.list", ControlOnly, None, None),
     host_method!("source.mount.register", ControlOnly, None, None),
     host_method!("source.mount.rescan", ControlOnly, None, None),
     host_method!("source.mount.remove", ControlOnly, None, None),
-    host_method!("language.get", AnyHost, None, None),
-    host_method!("language.set", ControlOnly, None, None),
+    // ui：语言、原生文案与开发者工具
+    host_method!("ui.get_language", AnyHost, None, None),
+    host_method!("ui.set_language", ControlOnly, None, None),
     host_method!("ui.set_labels", AnyHost, None, None),
     host_method!("ui.open_devtools", AnyHost, None, SelfWindowLabel),
+    // dialog：系统对话框与弹窗回调
     host_method!("dialog.pick_directory", Workspace, Optional, None),
     host_method!("dialog.native_alert", AnyHost, None, None),
-    host_method!("notify.ack", DialogNotify, None, NotificationId),
-    host_method!("confirm.respond", DialogConfirm, None, ConfirmRequestId),
-    host_method!("fault.resolve", DialogFault, None, FaultId),
-    host_method!("auth.dismiss", DialogAuth, None, None),
+    host_method!("dialog.notify_ack", DialogNotify, None, NotificationId),
+    host_method!(
+        "dialog.confirm_respond",
+        DialogConfirm,
+        None,
+        ConfirmRequestId
+    ),
+    host_method!("dialog.fault_resolve", DialogFault, None, FaultId),
+    host_method!("dialog.auth_dismiss", DialogAuth, None, None),
+    host_method!(
+        "dialog.permission_open_center",
+        DialogAuth,
+        None,
+        AuthTarget
+    ),
 ];
 
 /// 按方法名查描述表；未登记的方法一律拒绝。

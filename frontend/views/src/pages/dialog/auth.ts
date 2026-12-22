@@ -72,7 +72,7 @@ export function mountAuthDialog(root: HTMLElement): void {
   cancelButton.addEventListener("click", () => {
     cancelButton.disabled = true;
     openButton.disabled = true;
-    void hostClient.api.authDismiss().catch((error: unknown) => {
+    void hostClient.api.dialog.authDismiss().catch((error: unknown) => {
       errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);
       cancelButton.disabled = false;
@@ -82,11 +82,13 @@ export function mountAuthDialog(root: HTMLElement): void {
   openButton.addEventListener("click", () => {
     cancelButton.disabled = true;
     openButton.disabled = true;
-    void hostClient.api.permissionOpenCenter(workspaceId, pluginId).catch((error: unknown) => {
-      errorBox.className = "text-[11px] text-rose-600";
-      errorBox.textContent = t("authPrompt.failed", { message: errorMessage(error) });
-      cancelButton.disabled = false;
-      openButton.disabled = false;
-    });
+    void hostClient.api.dialog
+      .permissionOpenCenter(workspaceId, pluginId)
+      .catch((error: unknown) => {
+        errorBox.className = "text-[11px] text-rose-600";
+        errorBox.textContent = t("authPrompt.failed", { message: errorMessage(error) });
+        cancelButton.disabled = false;
+        openButton.disabled = false;
+      });
   });
 }

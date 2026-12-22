@@ -1,12 +1,12 @@
-// 宿主 API 客户端单元测试：校验参数映射与返回值解包。
+// 授权域单元测试：校验权限读取、合并更新与目录浏览的方法名、参数与解包。
 
 import { describe, expect, test } from "bun:test";
 import type { AuthRecord } from "@shared/types/AuthRecord";
 import type { NetworkPermission } from "@shared/types/NetworkPermission";
 import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/host/test-support";
+import { createFakeTransport } from "@host-api/test-support";
 
-describe("createHostApi", () => {
+describe("permission 域", () => {
   // 覆盖：权限查询、合并更新（网络、目录、配额）与目录浏览。
   test("权限与目录方法参数与返回值", async () => {
     const record: AuthRecord = {
@@ -34,7 +34,7 @@ describe("createHostApi", () => {
       return { ok: true };
     });
     const api = createHostApi(transport);
-    expect(await api.permissionGet("w-00", "local.alpha")).toEqual({
+    expect(await api.permission.get("w-00", "local.alpha")).toEqual({
       record,
       declared: {
         network: [networkItem],
@@ -42,18 +42,17 @@ describe("createHostApi", () => {
       },
     });
     expect(
-      await api.permissionUpdate("w-00", "local.alpha", {
+      await api.permission.update("w-00", "local.alpha", {
         network: { host: "api.example.com", allowed: true },
       }),
     ).toEqual(record);
     expect(
-      await api.permissionUpdate("w-00", "local.alpha", {
+      await api.permission.update("w-00", "local.alpha", {
         workspace: { access: "read", path: "notes", allowed: true },
       }),
     ).toEqual(record);
-    expect(await api.permissionUpdate("w-00", "local.alpha", { quota_mb: 512 })).toEqual(record);
-    expect(await api.permissionListDirs("w-00", "notes")).toEqual(["notes/sub"]);
-    await api.permissionOpenCenter("w-00", "local.alpha");
+    expect(await api.permission.update("w-00", "local.alpha", { quota_mb: 512 })).toEqual(record);
+    expect(await api.permission.listDirs("w-00", "notes")).toEqual(["notes/sub"]);
 
     expect(calls[0]).toEqual({
       method: "permission.get",
@@ -82,10 +81,6 @@ describe("createHostApi", () => {
     expect(calls[4]).toEqual({
       method: "permission.list_dirs",
       params: { workspace_id: "w-00", path: "notes" },
-    });
-    expect(calls[5]).toEqual({
-      method: "permission.open_center",
-      params: { workspace_id: "w-00", plugin_id: "local.alpha" },
     });
   });
 });

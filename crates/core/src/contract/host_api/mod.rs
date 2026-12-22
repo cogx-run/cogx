@@ -12,8 +12,8 @@ pub use methods::{
 pub use params::{
     NotifyAckAction, NotifyAckParams, PermissionNetworkPatch, PermissionUpdateParams,
     PermissionWorkspacePatch, PluginConfigSetParams, PluginUpdateParams, PluginUpdatePatch,
-    PluginWindowUpdateParams, SourceMountIdParams, SourceMountRegisterParams,
-    SystemAutostartSetParams, SystemProxySetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget,
+    PluginWindowUpdateParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
+    SystemAutostartSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget,
     WorkspaceUpdateParams,
 };
 

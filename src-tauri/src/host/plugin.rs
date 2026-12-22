@@ -16,6 +16,7 @@ use super::parse_params;
 use crate::state::ServerState;
 
 pub(crate) mod import;
+pub(crate) mod runtime;
 
 /// `plugin.clone` 入参：插件定位加是否连同数据复制。
 #[derive(Debug, Deserialize)]

@@ -99,7 +99,7 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "notify.ack",
+        "dialog.notify_ack",
         json!({ "notification_id": notification_id, "action": "click" }),
     )
     .await?;
@@ -208,7 +208,7 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "confirm.respond",
+        "dialog.confirm_respond",
         json!({ "request_id": confirm_request_id, "confirmed": true }),
     )
     .await?;
@@ -238,7 +238,7 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "confirm.respond",
+        "dialog.confirm_respond",
         json!({ "request_id": second_confirm_id, "confirmed": false }),
     )
     .await?;

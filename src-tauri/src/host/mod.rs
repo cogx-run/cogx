@@ -1,4 +1,4 @@
-//! 宿主 API 分发：按窗口作用域校验后进入方法表，按资源分组。
+//! 宿主 API 分发：按窗口作用域校验后进入方法表，按域分组。
 //!
 //! 作用域规则在核心层 `cogx_core::HostScope` 维护，这里只做方法分发与错误收口；
 //! 宿主错误只带 `code` 与 `message`，不带 `action_url`。
@@ -13,25 +13,21 @@ use serde_json::Value;
 
 use crate::state::ServerState;
 
-mod auth;
 mod backup;
 mod cache;
 mod data;
+mod dialog;
 mod dock;
-mod fault;
-mod language;
 mod logs;
-mod notify;
 mod params;
 mod permission;
 mod plugin;
 mod preset;
-mod running;
 mod settings;
 mod source;
 mod system;
 mod trash;
-mod window;
+mod ui;
 mod workspace;
 
 /// 分发一条宿主请求：先按窗口令牌作用域校验方法，再进入方法表。
@@ -70,11 +66,10 @@ pub(crate) async fn dispatch_host(
         "workspace.reorder" => workspace::handle_workspace_reorder(state, params),
         "workspace.open_dir" => workspace::handle_workspace_open_dir(state, params),
         "workspace.open_editor" => workspace::handle_workspace_open_editor(state, params),
-        "workspace.data_report" => data::handle_workspace_data_report(state, params).await,
-        "workspace.residual_list" => data::handle_workspace_residual_list(state, params),
-        "workspace.cleanup" => data::handle_workspace_cleanup(state, params).await,
-        "system.proxy.get" => system::handle_system_proxy_get(state),
-        "system.proxy.set" => system::handle_system_proxy_set(state, params),
+        "data.report" => data::handle_data_report(state, params).await,
+        "data.residuals" => data::handle_data_residuals(state, params),
+        "data.cleanup" => data::handle_data_cleanup(state, params).await,
+        "data.clear_site_data" => data::handle_data_clear_site_data(state, params).await,
         "system.autostart.get" => system::handle_system_autostart_get(state),
         "system.autostart.set" => system::handle_system_autostart_set(state, params),
         "log.query" => logs::handle_log_query(state, params).await,
@@ -84,19 +79,23 @@ pub(crate) async fn dispatch_host(
         "cache.clean" => cache::handle_cache_clean(state, params).await,
         "settings.get" => settings::handle_settings_get(state),
         "settings.set" => settings::handle_settings_set(state, params),
-        "language.get" => language::handle_language_get(state),
-        "language.set" => language::handle_language_set(state, params),
-        "ui.set_labels" => language::handle_ui_set_labels(state, params),
-        "ui.open_devtools" => window::handle_ui_open_devtools(state, params),
+        "ui.get_language" => ui::handle_ui_get_language(state),
+        "ui.set_language" => ui::handle_ui_set_language(state, params),
+        "ui.set_labels" => ui::handle_ui_set_labels(state, params),
+        "ui.open_devtools" => ui::handle_ui_open_devtools(state, params),
         "source.mount.list" => source::handle_source_mount_list(state),
         "source.mount.register" => source::handle_source_mount_register(state, params),
         "source.mount.rescan" => source::handle_source_mount_rescan(state, params),
         "source.mount.remove" => source::handle_source_mount_remove(state, params),
-        "notify.ack" => notify::handle_notify_ack(state, params),
-        "confirm.respond" => notify::handle_confirm_respond(state, params),
-        "fault.resolve" => fault::handle_fault_resolve(state, params),
-        "dialog.pick_directory" => window::handle_dialog_pick_directory(state, params).await,
-        "dialog.native_alert" => window::handle_dialog_native_alert(state, params).await,
+        "dialog.notify_ack" => dialog::handle_dialog_notify_ack(state, params),
+        "dialog.confirm_respond" => dialog::handle_dialog_confirm_respond(state, params),
+        "dialog.fault_resolve" => dialog::handle_dialog_fault_resolve(state, params),
+        "dialog.pick_directory" => dialog::handle_dialog_pick_directory(state, params).await,
+        "dialog.native_alert" => dialog::handle_dialog_native_alert(state, params).await,
+        "dialog.permission_open_center" => {
+            dialog::handle_dialog_permission_open_center(state, identity, params)
+        }
+        "dialog.auth_dismiss" => dialog::handle_dialog_auth_dismiss(state, identity, params),
         "plugin.list" => plugin::handle_plugin_list(state, params),
         "plugin.update" => plugin::handle_plugin_update(state, params),
         "plugin.config.get" => plugin::handle_plugin_get_config(state, params),
@@ -107,12 +106,19 @@ pub(crate) async fn dispatch_host(
         "plugin.delete" => plugin::handle_plugin_delete(state, params),
         "plugin.clone" => plugin::handle_plugin_clone(state, params),
         "plugin.open_source_dir" => plugin::handle_plugin_open_source_dir(state, params),
-        "plugin.clear_site_data" => data::handle_plugin_clear_site_data(state, params).await,
-        "plugin.running_list" => running::handle_plugin_running_list(state, params),
-        "plugin.window.update" => running::handle_plugin_set_window_appearance(state, params),
-        "plugin.window.switch_mode" => running::handle_plugin_switch_mode(state, params),
-        "plugin.window.center" => running::handle_plugin_center_window(state, params),
-        "plugin.window.devtools" => running::handle_plugin_set_window_devtools(state, params),
+        "plugin.runtime.list" => plugin::runtime::handle_plugin_runtime_list(state, params),
+        "plugin.runtime.window.update" => {
+            plugin::runtime::handle_plugin_runtime_window_update(state, params)
+        }
+        "plugin.runtime.window.switch_mode" => {
+            plugin::runtime::handle_plugin_runtime_window_switch_mode(state, params)
+        }
+        "plugin.runtime.window.center" => {
+            plugin::runtime::handle_plugin_runtime_window_center(state, params)
+        }
+        "plugin.runtime.window.devtools" => {
+            plugin::runtime::handle_plugin_runtime_window_devtools(state, params)
+        }
         "plugin.import.prepare" => {
             plugin::import::handle_plugin_prepare_staging(state, params).await
         }
@@ -130,8 +136,6 @@ pub(crate) async fn dispatch_host(
         "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params).await,
         "dock.get" => dock::handle_dock_get(state, params),
         "dock.save" => dock::handle_dock_save(state, params),
-        "auth.dismiss" => auth::handle_auth_dismiss(state, identity, params),
-        "permission.open_center" => auth::handle_permission_open_center(state, identity, params),
         "permission.get" => permission::handle_permission_get(state, params),
         "permission.list_dirs" => permission::handle_permission_list_dirs(state, params),
         "permission.update" => permission::handle_permission_update(state, params),

@@ -169,7 +169,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         &mut auth_ws,
         1,
         auth_token.as_str(),
-        "permission.open_center",
+        "dialog.permission_open_center",
         json!({ "workspace_id": "w-00", "plugin_id": "local.beta" }),
     )
     .await?;
@@ -195,7 +195,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         &mut auth_ws,
         3,
         auth_token.as_str(),
-        "permission.open_center",
+        "dialog.permission_open_center",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;
@@ -232,7 +232,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         &mut auth_ws,
         4,
         auth_token.as_str(),
-        "auth.dismiss",
+        "dialog.auth_dismiss",
         json!({}),
     )
     .await?;

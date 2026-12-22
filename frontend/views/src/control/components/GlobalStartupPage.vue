@@ -18,7 +18,7 @@ const loading = ref(true);
 
 async function save(): Promise<void> {
   try {
-    const settings = await api.settingsSet({
+    const settings = await api.settings.set({
       startup_mode: startupMode.value,
       batch_startup_enabled: batchEnabled.value,
     });
@@ -32,7 +32,7 @@ async function save(): Promise<void> {
 
 onMounted(async () => {
   try {
-    const settings = await api.settingsGet();
+    const settings = await api.settings.get();
     startupMode.value = settings.startup_mode;
     batchEnabled.value = settings.batch_startup_enabled;
   } catch (error) {

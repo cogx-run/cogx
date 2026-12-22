@@ -28,7 +28,7 @@ function setNotice(message: string | null): void {
 async function pickDirectory(title: string): Promise<string | null> {
   picking.value = true;
   try {
-    const selected = await api.dialogPickDirectory(title);
+    const selected = await api.dialog.pickDirectory(title);
     if (selected !== null && selected.length > 0) {
       setNotice(null);
       return selected;
@@ -56,12 +56,12 @@ async function register(): Promise<void> {
   }
   try {
     const name = nameValue.value.trim();
-    const workspace = await api.workspaceRegister(
+    const workspace = await api.workspace.register(
       pathValue.value.trim(),
       name.length > 0 ? name : undefined,
       openOnStartup.value,
     );
-    await api.workspaceOpen(workspace.workspace_id);
+    await api.workspace.open(workspace.workspace_id);
     pathValue.value = "";
     nameValue.value = "";
     openOnStartup.value = false;
@@ -80,9 +80,9 @@ async function register(): Promise<void> {
 async function toggleOpen(workspace: WorkspaceView): Promise<void> {
   try {
     if (workspace.open) {
-      await api.workspaceClose(workspace.workspace_id);
+      await api.workspace.close(workspace.workspace_id);
     } else {
-      await api.workspaceOpen(workspace.workspace_id);
+      await api.workspace.open(workspace.workspace_id);
     }
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(
@@ -95,7 +95,7 @@ async function toggleOpen(workspace: WorkspaceView): Promise<void> {
 
 async function toggleStartup(workspaceId: string, next: boolean): Promise<void> {
   try {
-    await api.workspaceUpdate(workspaceId, { open_on_startup: next });
+    await api.workspace.update(workspaceId, { open_on_startup: next });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t(next ? "globalWorkspaces.noticeStartupOn" : "globalWorkspaces.noticeStartupOff"));
   } catch (error) {
@@ -109,7 +109,7 @@ async function renameWorkspace(workspace: WorkspaceView): Promise<void> {
     return;
   }
   try {
-    const updated = await api.workspaceUpdate(workspace.workspace_id, { name: next });
+    const updated = await api.workspace.update(workspace.workspace_id, { name: next });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeRenamed", { name: updated.name }));
   } catch (error) {
@@ -122,7 +122,7 @@ async function unregisterWorkspace(workspace: WorkspaceView): Promise<void> {
     return;
   }
   try {
-    await api.workspaceUnregister(workspace.workspace_id);
+    await api.workspace.unregister(workspace.workspace_id);
     await store.refreshWorkspaces(null);
     setNotice(t("globalWorkspaces.noticeUnregistered", { name: workspace.name }));
   } catch (error) {
@@ -136,7 +136,7 @@ async function moveWorkspace(workspace: WorkspaceView): Promise<void> {
     return;
   }
   try {
-    const updated = await api.workspaceMove(workspace.workspace_id, target);
+    const updated = await api.workspace.move(workspace.workspace_id, target);
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeMoved", { path: updated.path }));
   } catch (error) {
@@ -150,7 +150,7 @@ async function relocateWorkspace(workspace: WorkspaceView): Promise<void> {
     return;
   }
   try {
-    await api.workspaceRelocate(workspace.workspace_id, target);
+    await api.workspace.relocate(workspace.workspace_id, target);
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeRelocated"));
   } catch (error) {
@@ -160,7 +160,7 @@ async function relocateWorkspace(workspace: WorkspaceView): Promise<void> {
 
 async function openWorkspaceDir(workspace: WorkspaceView): Promise<void> {
   try {
-    await api.workspaceOpenDir(workspace.workspace_id);
+    await api.workspace.openDir(workspace.workspace_id);
   } catch (error) {
     setNotice(errorMessage(error));
   }
@@ -185,7 +185,7 @@ async function onDrop(targetIndex: number): Promise<void> {
   ids.splice(sourceIndex, 1);
   ids.splice(targetIndex, 0, moved);
   try {
-    await api.workspaceReorder(ids);
+    await api.workspace.reorder(ids);
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeReordered"));
   } catch (error) {

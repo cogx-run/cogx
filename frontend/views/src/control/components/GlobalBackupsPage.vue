@@ -65,7 +65,7 @@ const groups = computed<BackupGroup[]>(() => {
 async function refresh(): Promise<void> {
   loading.value = true;
   try {
-    backups.value = await api.backupList();
+    backups.value = await api.backup.list();
     notice.value = null;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -106,7 +106,7 @@ async function restore(group: BackupGroup, backup: PluginBackupView): Promise<vo
     return;
   }
   try {
-    await api.backupRestore(group.workspaceId, group.pluginId, backup.name);
+    await api.backup.restore(group.workspaceId, group.pluginId, backup.name);
     notice.value = t("globalBackups.restored", {
       plugin: group.pluginId,
       version: backup.version,
@@ -120,7 +120,7 @@ async function restore(group: BackupGroup, backup: PluginBackupView): Promise<vo
 
 async function cleanup(group: BackupGroup, options: BackupCleanupOptions): Promise<void> {
   try {
-    const result = await api.backupCleanup(group.workspaceId, group.pluginId, options);
+    const result = await api.backup.cleanup(group.workspaceId, group.pluginId, options);
     notice.value = t("globalBackups.cleanupNotice", {
       plugin: group.pluginId,
       deleted: result.deleted_backups,

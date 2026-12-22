@@ -44,8 +44,8 @@ pub use host_api::{
     HOST_METHODS, HostMethodSpec, HostScopeKind, NotifyAckAction, NotifyAckParams,
     PermissionNetworkPatch, PermissionUpdateParams, PermissionWorkspacePatch,
     PluginConfigSetParams, PluginUpdateParams, PluginUpdatePatch, PluginWindowUpdateParams,
-    SourceMountIdParams, SourceMountRegisterParams, SubjectRule, SystemAutostartSetParams,
-    SystemProxySetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceRule,
+    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SubjectRule,
+    SystemAutostartSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceRule,
     WorkspaceUpdateParams, host_method_spec,
 };
 pub use host_event::{HOST_EVENTS, HostEventAudience, HostEventSpec, host_event_spec};

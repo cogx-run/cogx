@@ -1,27 +1,15 @@
-// 宿主全局设置 API：读取与更新启动偏好。
+// 宿主全局设置 API：读取与更新启动偏好、退出偏好与网络代理。
 
 use std::sync::Arc;
 
-use cogx_core::CogxError;
 use cogx_core::contract::ExitMode;
 use cogx_core::contract::StartupMode;
-use serde::Deserialize;
+use cogx_core::contract::host_api::SettingsSetParams;
 use serde_json::Value;
 use serde_json::json;
 
 use super::parse_params;
 use crate::state::ServerState;
-
-/// `settings.set` 入参：未提供的字段保持不变。
-#[derive(Debug, Deserialize)]
-struct SettingsSetParams {
-    #[serde(default)]
-    startup_mode: Option<String>,
-    #[serde(default)]
-    batch_startup_enabled: Option<bool>,
-    #[serde(default)]
-    exit_mode: Option<String>,
-}
 
 /// 读取当前全局设置。
 pub(super) fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
@@ -29,35 +17,18 @@ pub(super) fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Va
     Ok(json!({ "settings": settings }))
 }
 
-/// 更新启动模式或批量拉起开关；写盘成功后返回最新设置。
+/// 更新启动模式、批量拉起开关、退出偏好或网络代理；写盘成功后返回最新设置。
 pub(super) fn handle_settings_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SettingsSetParams = parse_params(params, "settings.set")?;
-    let startup_mode = match parsed.startup_mode.as_deref() {
-        Some("restore_last_workspace") => Some(StartupMode::RestoreLastWorkspace),
-        Some("open_control_center") => Some(StartupMode::OpenControlCenter),
-        Some(other) => {
-            return Err(
-                CogxError::invalid_argument(format!("unsupported startup mode: {other}")).into(),
-            );
-        }
-        None => None,
-    };
-    let exit_mode = match parsed.exit_mode.as_deref() {
-        Some("keep_in_tray") => Some(ExitMode::KeepInTray),
-        Some("quit_on_last_window") => Some(ExitMode::QuitOnLastWindow),
-        Some(other) => {
-            return Err(
-                CogxError::invalid_argument(format!("unsupported exit mode: {other}")).into(),
-            );
-        }
-        None => None,
-    };
-    let updated = state
-        .settings()
-        .update(startup_mode, parsed.batch_startup_enabled, exit_mode)?;
+    let updated = state.settings().update(
+        parsed.startup_mode,
+        parsed.batch_startup_enabled,
+        parsed.exit_mode,
+        parsed.network_proxy,
+    )?;
     state.logger().log_system(
         "info",
         None,
@@ -66,10 +37,15 @@ pub(super) fn handle_settings_set(
         "UPDATED",
         Some(
             format!(
-                "startup_mode={} batch_startup={} exit_mode={}",
+                "startup_mode={} batch_startup={} exit_mode={} proxy={}",
                 startup_mode_text(updated.startup_mode),
                 updated.batch_startup_enabled,
-                exit_mode_text(updated.exit_mode)
+                exit_mode_text(updated.exit_mode),
+                if updated.network_proxy.is_some() {
+                    "set"
+                } else {
+                    "none"
+                }
             )
             .as_str(),
         ),

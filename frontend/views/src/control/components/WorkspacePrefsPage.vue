@@ -24,9 +24,9 @@ async function toggleOpen(): Promise<void> {
       if (!window.confirm(t("workspacePrefs.confirmClose"))) {
         return;
       }
-      await api.workspaceClose(workspace.workspace_id);
+      await api.workspace.close(workspace.workspace_id);
     } else {
-      await api.workspaceOpen(workspace.workspace_id);
+      await api.workspace.open(workspace.workspace_id);
     }
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(
@@ -43,7 +43,7 @@ async function toggleStartup(next: boolean): Promise<void> {
     return;
   }
   try {
-    await api.workspaceUpdate(workspace.workspace_id, { open_on_startup: next });
+    await api.workspace.update(workspace.workspace_id, { open_on_startup: next });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(next ? "workspacePrefs.startupOn" : "workspacePrefs.startupOff");
   } catch (error) {
@@ -69,7 +69,7 @@ async function openDirectory(): Promise<void> {
     return;
   }
   try {
-    await api.workspaceOpenDir(workspace.workspace_id);
+    await api.workspace.openDir(workspace.workspace_id);
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -81,7 +81,7 @@ async function openEditor(): Promise<void> {
     return;
   }
   try {
-    await api.workspaceOpenEditor(workspace.workspace_id);
+    await api.workspace.openEditor(workspace.workspace_id);
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -93,7 +93,7 @@ async function updatePreferences(patch: WorkspaceUpdatePatch): Promise<void> {
     return;
   }
   try {
-    await api.workspaceUpdate(workspace.workspace_id, patch);
+    await api.workspace.update(workspace.workspace_id, patch);
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t("workspacePrefs.prefsSaved");
   } catch (error) {

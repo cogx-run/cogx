@@ -69,8 +69,8 @@ disableRateLimitedPlugin = () => {
   if (alert === null) {
     return;
   }
-  void store.client.api
-    .pluginUpdate(alert.workspace_id, alert.plugin_id, { enabled: false })
+  void store.client.api.plugin
+    .update(alert.workspace_id, alert.plugin_id, { enabled: false })
     .catch((error: unknown) => {
       store.setNotice(errorMessage(error));
     })

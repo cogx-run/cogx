@@ -4,6 +4,7 @@ import type { PushFrame } from "@shared/types/PushFrame";
 import type { JsonValue } from "@shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@host-api/transport";
 
+/// 单次请求记录：wire 方法名与 JSON 参数。
 export interface RecordedCall {
   method: string;
   params: JsonValue;

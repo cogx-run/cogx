@@ -57,7 +57,7 @@ function canReimport(session: ImportSessionView): boolean {
 
 async function loadCache(): Promise<void> {
   try {
-    report.value = await api.cacheList();
+    report.value = await api.cache.list();
     notice.value = null;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -70,8 +70,8 @@ async function reimport(session: ImportSessionView): Promise<void> {
     return;
   }
   try {
-    await api.pluginImportPrepare(session.staging_id);
-    const outcomes = await api.pluginImportCommit(targetWorkspaceId.value, [session.staging_id]);
+    await api.plugin.import.prepare(session.staging_id);
+    const outcomes = await api.plugin.import.commit(targetWorkspaceId.value, [session.staging_id]);
     const outcome = outcomes[0];
     if (outcome === undefined || !outcome.ok) {
       notice.value = outcome?.error_message ?? t("globalCache.importFailed");
@@ -101,7 +101,7 @@ async function cleanSession(session: ImportSessionView): Promise<void> {
     return;
   }
   try {
-    const result = await api.cacheClean([session.staging_id], false);
+    const result = await api.cache.clean([session.staging_id], false);
     notice.value = t("globalCache.cleanedSession", { size: formatBytes(result.freed_bytes) });
     await loadCache();
   } catch (error) {
@@ -118,7 +118,7 @@ async function clearAll(): Promise<void> {
     return;
   }
   try {
-    const result = await api.cacheClean([], true);
+    const result = await api.cache.clean([], true);
     notice.value = t("globalCache.clearedAll", { size: formatBytes(result.freed_bytes) });
     await loadCache();
   } catch (error) {

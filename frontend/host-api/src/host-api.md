@@ -2,13 +2,13 @@
 
 **受众**：CogX 宿主前端维护者，以及后续重写 UI 层的人。
 
-**范围**：host-api 的传输约定、窗口作用域、方法表、推送事件与上传端点；方法契约以 `crates/core/src/contract/host_api/` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。
+**范围**：host-api 的传输约定、窗口作用域、命名空间方法表、推送事件与上传端点；方法契约以 `crates/core/src/contract/host_api/` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。
 
-**目的**：统一宿主前端与 Rust 的调用方式。TS 客户端 `frontend/host-api` 已按本文对齐，`HostApi` 方法名与 wire 方法一一对应（点号转小驼峰，如 `plugin.config.get` → `pluginConfigGet`）。
+**目的**：统一宿主前端与 Rust 的调用方式。TS 客户端 `frontend/host-api` 按 Rust 域组织为命名空间对象，wire 方法名统一为 `域.动作`（如 `plugin.runtime.window.update` → `api.plugin.runtime.window.update()`）。
 
 ## 入口与传输
 
-- 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`，拿到 `bootstrap`（`token`、`ws_url`、`language`）、`transport` 与 `api`；业务代码只调用 `client.api.*`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
+- 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`，拿到 `bootstrap`（`token`、`ws_url`、`language`）、`transport` 与 `api`；业务代码只调用 `client.api.<域>.<方法>`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__cogxapi/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`；文本帧直接忽略并记警告。
 - 请求头：`{ id, token, method, params }`。
 - 响应头：`{ id, ok: true, result }` 或 `{ id, ok: false, error: { code, message } }`。
@@ -22,14 +22,16 @@
 作用域规则来自 `HOST_METHODS` 描述表，由 `HostScope::check_method` 统一校验；未登记方法返回 `NOT_SUPPORTED`，越权返回 `PERMISSION_DENIED`。
 
 - **控制中心**：可调用全部宿主方法，接收全部推送。
-- **工作区窗口**（`workspace.html`、`dock.html`、`presets.html`）：只允许本工作区的方法；`workspace_id` 必填的方法必须与自身工作区一致，可选方法携带时也必须一致。可调用 `workspace.list/open/data_report/residual_list/cleanup`、`plugin.list/update/open/close/clone/running_list/window.*/import.*`、`backup.*`、`preset.*`、`dock.*`、`permission.get/list_dirs/update`、`trash.*`、`dialog.pick_directory`、`dialog.native_alert`、`language.get`、`ui.set_labels`、`ui.open_devtools`。
-- **通知卡窗**：只能调用 `notify.ack`（`notification_id` 必须匹配自身）以及 `language.get`、`ui.set_labels`、`dialog.native_alert`、`ui.open_devtools`。
-- **确认浮窗**：只能调用 `confirm.respond`（`request_id` 必须匹配自身）以及同一组通用方法。
-- **故障弹窗**：只能调用 `fault.resolve`（`fault_id` 必须匹配自身）以及同一组通用方法。
-- **授权提示窗**：只能调用 `permission.open_center`（`workspace_id` 与 `plugin_id` 必须匹配自身）、`auth.dismiss` 以及同一组通用方法。
+- **工作区窗口**（`workspace.html`、`dock.html`、`presets.html`）：只允许本工作区的方法；`workspace_id` 必填的方法必须与自身工作区一致，可选方法携带时也必须一致。可调用 `workspace.list/open`、`data.report/residuals/cleanup`、`plugin.list/update/open/close/clone`、`plugin.import.*`、`plugin.runtime.*`、`backup.*`、`preset.*`、`dock.*`、`permission.get/list_dirs/update`、`trash.*`、`dialog.pick_directory`、`ui.get_language`、`ui.set_labels`、`ui.open_devtools`、`dialog.native_alert`。
+- **通知卡窗**：只能调用 `dialog.notify_ack`（`notification_id` 必须匹配自身）以及 `ui.get_language`、`ui.set_labels`、`ui.open_devtools`、`dialog.native_alert`。
+- **确认浮窗**：只能调用 `dialog.confirm_respond`（`request_id` 必须匹配自身）以及同一组通用方法。
+- **故障弹窗**：只能调用 `dialog.fault_resolve`（`fault_id` 必须匹配自身）以及同一组通用方法。
+- **授权提示窗**：只能调用 `dialog.permission_open_center`（`workspace_id` 与 `plugin_id` 必须匹配自身）、`dialog.auth_dismiss` 以及同一组通用方法。
 - `ui.open_devtools` 的 `window_label` 必填；携带时不能为空，且必须与当前窗口标签一致。
 
 ## 方法表
+
+TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应 `workspace.list`，`api.plugin.runtime.window.update()` 对应 `plugin.runtime.window.update`。
 
 ### workspace
 
@@ -44,9 +46,13 @@
 - `workspace.reorder({ workspace_ids })` → `{ workspaces }`
 - `workspace.open_dir({ workspace_id })` → `{ ok }`
 - `workspace.open_editor({ workspace_id })` → `{ ok }`
-- `workspace.data_report({ workspace_id })` → `{ report }`
-- `workspace.residual_list({ workspace_id })` → `{ report }`
-- `workspace.cleanup({ workspace_id, plugin_id?, target })` → `{ freed_bytes, plugin_count }`；`target` 为 `config` / `storage` / `auth` / `all`。前三个必须带 `plugin_id`，`all` 忽略 `plugin_id`。
+
+### data
+
+- `data.report({ workspace_id })` → `{ report }`
+- `data.residuals({ workspace_id })` → `{ report }`
+- `data.cleanup({ workspace_id, plugin_id?, target })` → `{ freed_bytes, plugin_count }`；`target` 为 `config` / `storage` / `auth` / `all`。前三个必须带 `plugin_id`，`all` 忽略 `plugin_id`。
+- `data.clear_site_data({ workspace_id, plugin_id })` → `{ cleared }`；非 Weblet 返回 `NOT_SUPPORTED`。
 
 ### plugin
 
@@ -60,15 +66,20 @@
 - `plugin.delete({ workspace_id, plugin_id })` → `{ removed }`；只删私有插件源码，数据保留。
 - `plugin.clone({ workspace_id, plugin_id, copy_data? })` → `{ plugin }`
 - `plugin.open_source_dir({ workspace_id, plugin_id })` → `{ ok }`
-- `plugin.clear_site_data({ workspace_id, plugin_id })` → `{ cleared }`；非 Weblet 返回 `NOT_SUPPORTED`。
-- `plugin.running_list({ workspace_id })` → `{ plugins }`
-- `plugin.window.update({ workspace_id, plugin_id, always_on_top?, click_through?, frame?, opacity?, background_color? })` → `{ plugin }`（`RunningPluginView`）
-- `plugin.window.switch_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`（`PluginView`）
-- `plugin.window.center({ workspace_id, plugin_id })` → `{ plugin }`（`RunningPluginView`）
-- `plugin.window.devtools({ workspace_id, plugin_id, open })` → `{ plugin }`（`RunningPluginView`）
+
+### plugin.import
+
 - `plugin.import.prepare({ staging_id })` → `{ staging_id, source_name, candidates }`
 - `plugin.import.commit({ workspace_id, staging_ids })` → `{ outcomes }`
 - `plugin.import.clipboard({ workspace_id, html, name? })` → `{ outcome }`
+
+### plugin.runtime
+
+- `plugin.runtime.list({ workspace_id })` → `{ plugins }`
+- `plugin.runtime.window.update({ workspace_id, plugin_id, always_on_top?, click_through?, frame?, opacity?, background_color? })` → `{ plugin }`（`RunningPluginView`）
+- `plugin.runtime.window.switch_mode({ workspace_id, plugin_id, mode })` → `{ plugin }`（`PluginView`）
+- `plugin.runtime.window.center({ workspace_id, plugin_id })` → `{ plugin }`（`RunningPluginView`）
+- `plugin.runtime.window.devtools({ workspace_id, plugin_id, open })` → `{ plugin }`（`RunningPluginView`）
 
 ### backup / preset / dock
 
@@ -88,14 +99,13 @@
 - `permission.get({ workspace_id, plugin_id })` → `{ record, declared }`
 - `permission.list_dirs({ workspace_id, path? })` → `{ dirs }`
 - `permission.update({ workspace_id, plugin_id, network?, workspace?, quota_mb? })` → `{ record }`；`network` 为 `{ host, allowed }`，`workspace` 为 `{ access, path, allowed }`，可一次更新多项；未传任何变更字段时返回当前记录。
-- `permission.open_center({ workspace_id, plugin_id })` → `{ ok }`；授权提示窗调用，目标必须匹配自身。
 - `trash.list({ workspace_id })` → `{ entries, size_bytes, warn_bytes }`
 - `trash.soft_delete({ workspace_id, path })` → `{ entry }`
 - `trash.restore({ workspace_id, trash_name })` → `{ entry }`
 - `trash.purge({ workspace_id, trash_name })` → `{ removed }`
 - `trash.empty({ workspace_id })` → `{ removed }`
 
-### log / cache / settings / system / source
+### log / cache / settings
 
 - `log.query({ log_type?, levels?, workspace_id?, plugin_id?, offset?, limit? })` → `{ entries, has_more }`
 - `log.export({ log_type?, levels?, workspace_id?, plugin_id? })` → `{ path, count, bytes }`
@@ -103,9 +113,10 @@
 - `cache.list` → `{ report }`
 - `cache.clean({ staging_ids?, clear_all? })` → `{ removed_sessions, freed_bytes }`；两者至少给一项。
 - `settings.get` → `{ settings }`
-- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode? })` → `{ settings }`；字段缺省保持不变。
-- `system.proxy.get` → `{ proxy }`
-- `system.proxy.set({ proxy })` → `{ proxy }`；`proxy` 传 `null` 清除。
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy? })` → `{ settings }`；字段缺省保持不变，`network_proxy` 传 `null` 清除代理。
+
+### system / source
+
 - `system.autostart.get` → `{ enabled }`
 - `system.autostart.set({ enabled })` → `{ enabled }`
 - `source.mount.list` → `{ sources }`
@@ -113,18 +124,22 @@
 - `source.mount.rescan({ source_id })` → `{ source }`
 - `source.mount.remove({ source_id })` → `{ removed }`
 
-### language / ui / dialog / 回调
+### ui
 
-- `language.get` → `{ language }`；尚未设置时为 `null`。
-- `language.set({ language })` → `{ language }`；仅控制中心。
+- `ui.get_language` → `{ language }`；尚未设置时为 `null`。
+- `ui.set_language({ language })` → `{ language }`；仅控制中心。
 - `ui.set_labels({ ...UiLabels 字段 })` → `{ ok }`；`UiLabels` 字段平铺在顶层。
 - `ui.open_devtools({ window_label })` → `{ ok }`；`window_label` 必填。
+
+### dialog
+
 - `dialog.pick_directory({ title? })` → `{ path }`；取消返回 `null`。
 - `dialog.native_alert({ title?, message, level? })` → `{ ok }`
-- `notify.ack({ notification_id, action })` → `{ ok }`；`action` 为 `click` / `dismiss`。
-- `confirm.respond({ request_id, confirmed })` → `{ resolved }`
-- `fault.resolve({ fault_id, action })` → `{ resolved }`；`action` 为 `restart` / `terminate` / `dismiss`。
-- `auth.dismiss` → `{ ok }`
+- `dialog.notify_ack({ notification_id, action })` → `{ ok }`；`action` 为 `click` / `dismiss`。
+- `dialog.confirm_respond({ request_id, confirmed })` → `{ resolved }`
+- `dialog.fault_resolve({ fault_id, action })` → `{ resolved }`；`action` 为 `restart` / `terminate` / `dismiss`。
+- `dialog.auth_dismiss` → `{ ok }`
+- `dialog.permission_open_center({ workspace_id, plugin_id })` → `{ ok }`；授权提示窗调用，目标必须匹配自身。
 
 ## 推送事件
 
@@ -135,12 +150,14 @@
 - `settings-open`：控制中心插件面板定位请求，仅控制中心接收。
 - `plugin-rate-limit`：插件调用超限提示，仅控制中心接收。
 - 通知卡、确认浮窗、故障弹窗、授权提示窗不接收上述工作区广播，只接收 `language-changed`。
+- TS 侧统一用 `api.onPush(handler)` 注册推送处理器；同一客户端可注册多个处理器，事件名收窄为已知事件。
 
 ## 名词与概念
 
 - **宿主域**：`cogx.localhost`，承载控制中心、工作区、Dock、预设等宿主页面。
 - **窗口作用域**：由宿主窗口令牌推导的权限边界，决定可调用方法与可接收推送。
 - **方法描述表**：`crates/core/src/contract/host_api/` 里的 `HOST_METHODS`，集中声明方法名、作用域类别、`workspace_id` 要求与主体校验规则。
+- **命名空间对象**：TS 客户端按 Rust 域（`workspace`、`data`、`plugin`、`settings` 等）分组的强类型对象，方法名与 wire 方法一一对应。
 - **主体校验**：通知/确认/故障/授权弹窗只能操作自身编号或自身工作区插件，防止跨窗口越权。
 - **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌，只能操作自身工作区。
 - **契约类型**：`contract/host_api/` 里带 `#[derive(TS)]` 的请求参数结构，由 typegen 生成到 `frontend/shared/types`。

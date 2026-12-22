@@ -236,7 +236,7 @@ fn check_subject(
                 Ok(())
             } else {
                 Err(permission_denied(
-                    "permission.open_center target does not match the auth dialog",
+                    "dialog.permission_open_center target does not match the auth dialog",
                 ))
             }
         }

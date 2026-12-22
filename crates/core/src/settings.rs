@@ -63,6 +63,7 @@ impl GlobalSettingsStore {
         startup_mode: Option<StartupMode>,
         batch_startup_enabled: Option<bool>,
         exit_mode: Option<ExitMode>,
+        network_proxy: Option<Option<String>>,
     ) -> anyhow::Result<GlobalSettings> {
         let mut guard = self
             .settings
@@ -77,6 +78,12 @@ impl GlobalSettingsStore {
         }
         if let Some(mode) = exit_mode {
             next.exit_mode = mode;
+        }
+        if let Some(proxy) = network_proxy {
+            next.network_proxy = match proxy {
+                Some(raw) => Some(normalize_proxy_url(&raw)?),
+                None => None,
+            };
         }
         if next == *guard {
             return Ok(next);
@@ -197,13 +204,19 @@ mod tests {
         assert_eq!(store.get(), GlobalSettings::default());
         assert!(store.load_warning().is_none());
 
-        let updated = store.update(Some(StartupMode::OpenControlCenter), Some(false), None)?;
+        let updated = store.update(
+            Some(StartupMode::OpenControlCenter),
+            Some(false),
+            None,
+            None,
+        )?;
         assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
         assert!(!updated.batch_startup_enabled);
         let updated = store.update(
             None,
             None,
             Some(crate::contract::ExitMode::QuitOnLastWindow),
+            None,
         )?;
         assert_eq!(
             updated.exit_mode,
