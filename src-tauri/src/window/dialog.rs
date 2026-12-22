@@ -31,6 +31,38 @@ fn build_page_url(
     Ok(url)
 }
 
+// 为弹窗登记宿主窗口令牌。
+fn ensure_dialog_token(
+    app: &AppHandle,
+    label: &str,
+    kind: WindowKind,
+    workspace_id: Option<WorkspaceId>,
+    subject: Option<String>,
+) -> anyhow::Result<()> {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context
+            .server
+            .ensure_host_window_token(label, kind, workspace_id, subject)?;
+    }
+    Ok(())
+}
+
+// 弹窗创建失败时回收刚签发的令牌。
+fn revoke_dialog_token(app: &AppHandle, label: &str) {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.revoke_host_window(label);
+    }
+}
+
+// 聚焦已存在的弹窗；命中返回 true。
+fn focus_existing_dialog(app: &AppHandle, label: &str) -> bool {
+    if let Some(window) = app.get_webview_window(label) {
+        crate::window::focus_window(&window);
+        return true;
+    }
+    false
+}
+
 /// 在宿主窗口中创建一张通知卡：无边框、置顶、不抢焦点并叠在右下角；归属控制中心 dialog 子域。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ensure_notification_window(
@@ -45,14 +77,13 @@ pub(super) fn ensure_notification_window(
     host_kind: Option<&str>,
 ) -> anyhow::Result<()> {
     let label = super::notification_window_label(notification_id);
-    if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.ensure_host_window_token(
-            &label,
-            WindowKind::DialogNotify,
-            None,
-            Some(notification_id.to_string()),
-        )?;
-    }
+    ensure_dialog_token(
+        app,
+        &label,
+        WindowKind::DialogNotify,
+        None,
+        Some(notification_id.to_string()),
+    )?;
     if app.get_webview_window(&label).is_some() {
         return Ok(());
     }
@@ -88,9 +119,7 @@ pub(super) fn ensure_notification_window(
         Ok(value) => value,
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
-            if let Some(context) = app.try_state::<WindowContext>() {
-                context.server.revoke_host_window(&label);
-            }
+            revoke_dialog_token(app, &label);
             return Err(error.into());
         }
     };
@@ -154,16 +183,14 @@ pub(super) fn ensure_confirm_window(
     host_kind: Option<&str>,
 ) -> anyhow::Result<()> {
     let label = super::confirm_window_label(request_id);
-    if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.ensure_host_window_token(
-            &label,
-            WindowKind::DialogConfirm,
-            None,
-            Some(request_id.to_string()),
-        )?;
-    }
-    if let Some(window) = app.get_webview_window(&label) {
-        crate::window::focus_window(&window);
+    ensure_dialog_token(
+        app,
+        &label,
+        WindowKind::DialogConfirm,
+        None,
+        Some(request_id.to_string()),
+    )?;
+    if focus_existing_dialog(app, &label) {
         return Ok(());
     }
     let mut pairs: Vec<(&str, &str)> = vec![
@@ -195,9 +222,7 @@ pub(super) fn ensure_confirm_window(
         Ok(value) => value,
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
-            if let Some(context) = app.try_state::<WindowContext>() {
-                context.server.revoke_host_window(&label);
-            }
+            revoke_dialog_token(app, &label);
             return Err(error.into());
         }
     };
@@ -227,16 +252,14 @@ pub(super) fn ensure_fault_window(
     source_label: &str,
 ) -> anyhow::Result<()> {
     let label = super::fault_window_label(fault_id);
-    if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.ensure_host_window_token(
-            &label,
-            WindowKind::DialogFault,
-            None,
-            Some(fault_id.to_string()),
-        )?;
-    }
-    if let Some(window) = app.get_webview_window(&label) {
-        crate::window::focus_window(&window);
+    ensure_dialog_token(
+        app,
+        &label,
+        WindowKind::DialogFault,
+        None,
+        Some(fault_id.to_string()),
+    )?;
+    if focus_existing_dialog(app, &label) {
         return Ok(());
     }
     let url = build_page_url(
@@ -268,9 +291,7 @@ pub(super) fn ensure_fault_window(
         Ok(value) => value,
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
-            if let Some(context) = app.try_state::<WindowContext>() {
-                context.server.revoke_host_window(&label);
-            }
+            revoke_dialog_token(app, &label);
             return Err(error.into());
         }
     };
@@ -299,16 +320,14 @@ pub(super) fn ensure_auth_window(
     let source = plugin_id.source()?;
     let plugin_name = plugin_id.plugin_name()?;
     let label = cogx_core::address::auth_window_label(workspace_id, &source, &plugin_name);
-    if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.ensure_host_window_token(
-            &label,
-            WindowKind::DialogAuth,
-            Some(workspace_id.clone()),
-            Some(plugin_id.as_str().to_string()),
-        )?;
-    }
-    if let Some(window) = app.get_webview_window(&label) {
-        crate::window::focus_window(&window);
+    ensure_dialog_token(
+        app,
+        &label,
+        WindowKind::DialogAuth,
+        Some(workspace_id.clone()),
+        Some(plugin_id.as_str().to_string()),
+    )?;
+    if focus_existing_dialog(app, &label) {
         return Ok(());
     }
     let url = build_page_url(
@@ -336,9 +355,7 @@ pub(super) fn ensure_auth_window(
     {
         Ok(value) => value,
         Err(error) => {
-            if let Some(context) = app.try_state::<WindowContext>() {
-                context.server.revoke_host_window(&label);
-            }
+            revoke_dialog_token(app, &label);
             return Err(error.into());
         }
     };
@@ -357,9 +374,7 @@ pub(super) fn ensure_auth_window(
 
 /// 关闭指定授权提示窗。
 pub(super) fn close_auth_window(app: &AppHandle, window_label: &str) {
-    if let Some(window) = app.get_webview_window(window_label) {
-        let _ = window.close();
-    }
+    crate::window::close_window_by_label(app, window_label);
 }
 
 // ============================================================================

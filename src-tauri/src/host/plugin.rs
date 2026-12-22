@@ -42,63 +42,10 @@ pub(super) fn handle_plugin_update(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginUpdateParams = parse_params(params, "plugin.update")?;
-    let patch = &parsed.patch;
-    let mut view = None;
-    if let Some(favorited) = patch.favorited {
-        view = Some(state.core.set_plugin_favorite(
-            &parsed.workspace_id,
-            &parsed.plugin_id,
-            favorited,
-        )?);
-    }
-    if let Some(enabled) = patch.enabled {
-        view = Some(state.core.set_plugin_enabled(
-            &parsed.workspace_id,
-            &parsed.plugin_id,
-            enabled,
-        )?);
-    }
-    if let Some(auto_reload) = patch.auto_reload {
-        view = Some(state.core.set_plugin_auto_reload(
-            &parsed.workspace_id,
-            &parsed.plugin_id,
-            auto_reload,
-        )?);
-    }
-    if let Some(navbar) = patch.navbar {
-        view = Some(state.core.set_plugin_navbar(
-            &parsed.workspace_id,
-            &parsed.plugin_id,
-            navbar,
-        )?);
-    }
-    if let Some(open_with_workspace) = patch.open_with_workspace {
-        view = Some(state.core.set_plugin_open_with_workspace(
-            &parsed.workspace_id,
-            &parsed.plugin_id,
-            open_with_workspace,
-        )?);
-    }
-    if let Some(mode) = patch.default_mode {
-        view = Some(state.core.set_plugin_default_mode(
-            &parsed.workspace_id,
-            &parsed.plugin_id,
-            Some(mode),
-        )?);
-    }
-    if patch.clear_default_mode == Some(true) {
-        view = Some(state.core.set_plugin_default_mode(
-            &parsed.workspace_id,
-            &parsed.plugin_id,
-            None,
-        )?);
-    }
-    let plugin = match view {
-        Some(value) => value,
-        None => state
+    let plugin =
+        state
             .core
-            .plugin_view(&parsed.workspace_id, &parsed.plugin_id)?,
-    };
+            .update_plugin(&parsed.workspace_id, &parsed.plugin_id, &parsed.patch)?;
     Ok(json!({ "plugin": plugin }))
 }
 

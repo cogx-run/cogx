@@ -1,6 +1,7 @@
 use thiserror::Error;
 
 use crate::contract::ErrorCode;
+use crate::contract::HostError;
 
 /// 标准错误结构，跨 crate 统一语义。
 #[derive(Debug, Error)]
@@ -50,5 +51,13 @@ impl CogxError {
 impl From<std::io::Error> for CogxError {
     fn from(error: std::io::Error) -> Self {
         Self::new(ErrorCode::Internal, error.to_string())
+    }
+}
+
+/// 把任意内部错误收口成宿主错误结构：CogxError 保留错误码与消息，未知错误归 INTERNAL。
+pub fn host_error_from(error: anyhow::Error) -> HostError {
+    match error.downcast::<CogxError>() {
+        Ok(cogx) => HostError::new(cogx.code, cogx.message),
+        Err(other) => HostError::new(ErrorCode::Internal, other.to_string()),
     }
 }

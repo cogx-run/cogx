@@ -266,6 +266,21 @@ impl WorkspaceRegistry {
             .cloned()
     }
 
+    /// 按短 ID 取登记记录；未登记返回 NOT_FOUND。
+    pub fn record_or_not_found(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<WorkspaceRecord> {
+        match self.record(workspace_id) {
+            Some(value) => Ok(value),
+            None => Err(CogxError::not_found(format!(
+                "workspace not found: {}",
+                workspace_id.as_str()
+            ))
+            .into()),
+        }
+    }
+
     /// 重命名工作区：名称去空白后必须非空且全局唯一；只改显示名，不动路径与短 ID。
     pub fn rename(
         &mut self,

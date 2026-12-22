@@ -21,6 +21,13 @@ pub(crate) fn focus_window(window: &tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
+/// 按窗口标签关闭窗口；窗口不存在时忽略。
+pub(crate) fn close_window_by_label(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.close();
+    }
+}
+
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PresetId;
@@ -127,9 +134,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             preset_id,
         } => {
             let label = preset_window_label(&workspace_id, &preset_id);
-            if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.close();
-            }
+            close_window_by_label(app, &label);
         }
         WindowRequest::OpenDock { workspace_id } => {
             let port = current_port(app);
@@ -140,9 +145,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::CloseDock { workspace_id } => {
             let label = dock_window_label(&workspace_id);
-            if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.close();
-            }
+            close_window_by_label(app, &label);
         }
         WindowRequest::FocusPreset {
             workspace_id,
@@ -192,9 +195,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::CloseNotification { notification_id } => {
             let label = notification_window_label(&notification_id);
-            if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.close();
-            }
+            close_window_by_label(app, &label);
         }
         WindowRequest::OpenConfirm {
             request_id,
@@ -227,15 +228,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::CloseConfirm { request_id } => {
             let label = confirm_window_label(&request_id);
-            if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.close();
-            }
+            close_window_by_label(app, &label);
         }
         WindowRequest::CloseFaultDialog { fault_id } => {
             let label = fault_window_label(&fault_id);
-            if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.close();
-            }
+            close_window_by_label(app, &label);
         }
         WindowRequest::FocusPlugin {
             workspace_id,

@@ -7,11 +7,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cogx_core::contract::EventName;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::file::directory_stats;
-use cogx_core::plugin_domain;
 use serde_json::Value;
 use tokio::task::JoinHandle;
 
@@ -103,46 +101,15 @@ fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
 
 // 向运行中实例的全部页面连接推送内部 reload 事件并写系统日志。
 fn trigger_reload(state: &ServerState, key: &ReloadKey) {
-    let source = match key.plugin_id.source() {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    let plugin_name = match key.plugin_id.plugin_name() {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    let domain = plugin_domain(&plugin_name, &source, &key.workspace_id);
-    let instance = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.lookup_by_domain(&domain)
-    };
-    let Some(instance) = instance else {
+    if !state.has_plugin_instance(&key.workspace_id, &key.plugin_id) {
         return;
-    };
-    let event = match EventName::parse("_cogx_reload") {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    let encoded = match crate::server::push::encode_push(&event, Value::Null, false, &[]) {
-        Ok(value) => value,
-        Err(error) => {
-            state.logger().log_system(
-                "warn",
-                Some(&key.workspace_id),
-                Some(&key.plugin_id),
-                "plugin.reload",
-                "INTERNAL",
-                Some(error.to_string().as_str()),
-            );
-            return;
-        }
-    };
-    for connection in instance.page_connections {
-        state.send_frame(connection, encoded.clone());
     }
+    state.push_plugin_event_to_instance(
+        &key.workspace_id,
+        &key.plugin_id,
+        "_cogx_reload",
+        Value::Null,
+    );
     state.logger().log_system(
         "info",
         Some(&key.workspace_id),

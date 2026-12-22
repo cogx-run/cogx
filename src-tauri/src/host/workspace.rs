@@ -77,40 +77,7 @@ pub(super) fn handle_workspace_update(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceUpdateParams = parse_params(params, "workspace.update")?;
-    if parsed.name.is_none()
-        && parsed.open_on_startup.is_none()
-        && parsed.clear_auth_on_update.is_none()
-        && parsed.external_editor.is_none()
-    {
-        return Err(CogxError::invalid_argument(
-            "workspace.update requires at least one field to update",
-        )
-        .into());
-    }
-    let mut current = None;
-    if let Some(name) = parsed.name.as_deref() {
-        current = Some(state.rename_workspace(&parsed.workspace_id, name)?);
-    }
-    if let Some(open_on_startup) = parsed.open_on_startup {
-        current = Some(
-            state
-                .core
-                .set_workspace_open_on_startup(&parsed.workspace_id, open_on_startup)?,
-        );
-    }
-    if parsed.clear_auth_on_update.is_some() || parsed.external_editor.is_some() {
-        current = Some(state.update_workspace_preferences(
-            &parsed.workspace_id,
-            parsed.clear_auth_on_update,
-            parsed.external_editor,
-        )?);
-    }
-    let workspace = match current {
-        Some(value) => value,
-        None => {
-            return Err(CogxError::internal("workspace update produced no result").into());
-        }
-    };
+    let workspace = state.core.update_workspace(&parsed)?;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -176,16 +143,7 @@ pub(super) fn handle_workspace_open_editor(
     let workspace_id = parse_workspace_id(params, "workspace.open_editor")?;
     let record = {
         let registry = state.workspace().registry();
-        match registry.record(&workspace_id) {
-            Some(value) => value,
-            None => {
-                return Err(CogxError::not_found(format!(
-                    "workspace not found: {}",
-                    workspace_id.as_str()
-                ))
-                .into());
-            }
-        }
+        registry.record_or_not_found(&workspace_id)?
     };
     let path = Path::new(&record.path);
     if !path.is_dir() {
@@ -205,19 +163,10 @@ pub(super) fn handle_workspace_open_dir(
     params: Value,
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "workspace.open_dir")?;
-    let path = {
+    let record = {
         let registry = state.workspace().registry();
-        match registry.record(&workspace_id) {
-            Some(record) => record.path,
-            None => {
-                return Err(CogxError::not_found(format!(
-                    "workspace not found: {}",
-                    workspace_id.as_str()
-                ))
-                .into());
-            }
-        }
+        registry.record_or_not_found(&workspace_id)?
     };
-    crate::platform::opener::open_directory(state.app_handle.as_ref(), Path::new(&path))?;
+    crate::platform::opener::open_directory(state.app_handle.as_ref(), Path::new(&record.path))?;
     Ok(json!({ "ok": true }))
 }

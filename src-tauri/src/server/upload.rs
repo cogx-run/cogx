@@ -26,41 +26,25 @@ use cogx_core::import::scan_stale_sessions;
 use cogx_core::import::validate_source_name;
 use cogx_core::import::validate_staging_id;
 use cogx_core::time::now_unix_ms;
-use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::json;
-use tokio::io::AsyncWriteExt;
 
 use super::auth::HostRoute;
 use crate::state::ServerState;
 
 mod support;
 
+use support::create_upload_dir;
 use support::error_response;
 use support::error_response_from;
 use support::json_response;
-
-// 通过文件层创建上传目标文件，再交给 tokio 异步写入；文件句柄创建走阻塞线程。
-async fn open_upload_file(path: &std::path::Path) -> std::io::Result<tokio::fs::File> {
-    let owned = path.to_path_buf();
-    let file = tokio::task::spawn_blocking(move || cogx_fs::create_file(&owned))
-        .await
-        .map_err(std::io::Error::other)??;
-    Ok(tokio::fs::File::from_std(file))
-}
-
-// 通过文件层递归创建上传目录。
-async fn create_upload_dir(path: &std::path::Path) -> std::io::Result<()> {
-    let owned = path.to_path_buf();
-    tokio::task::spawn_blocking(move || cogx_fs::create_dir_all(&owned))
-        .await
-        .map_err(std::io::Error::other)?
-}
 use support::log_upload;
 use support::mark_session_interrupted;
 use support::mutate_session_meta;
+use support::open_upload_file;
 use support::require_host_auth;
 use support::require_host_route;
+use support::stream_request_to_file;
 
 /// `POST /__cogxapi/import/upload` 查询参数：kind 为 zip 或 html，name 为源文件名。
 #[derive(Debug, Deserialize)]
@@ -144,7 +128,7 @@ pub async fn upload_single(
         }
         Err(error) => return error_response_from(error),
     };
-    let mut file = match open_upload_file(&raw_path).await {
+    let file = match open_upload_file(&raw_path).await {
         Ok(value) => value,
         Err(error) => {
             let message = format!("failed to create upload file: {error}");
@@ -163,45 +147,27 @@ pub async fn upload_single(
             return error_response(ErrorCode::Internal, message);
         }
     };
-    let mut received: u64 = 0;
-    let mut stream_failure: Option<String> = None;
-    let mut stream = request.into_body().into_data_stream();
-    while let Some(chunk) = stream.next().await {
-        let bytes = match chunk {
-            Ok(value) => value,
-            Err(error) => {
-                stream_failure = Some(format!("upload stream interrupted: {error}"));
-                break;
-            }
-        };
-        if let Err(error) = file.write_all(&bytes).await {
-            stream_failure = Some(format!("failed to write upload file: {error}"));
-            break;
+    let received = match stream_request_to_file(request, file).await {
+        Ok(value) => value,
+        Err(failure) => {
+            let message = failure.message;
+            let received = failure.received;
+            // 上传中断不删缓存文件，只更新状态并记日志，由缓存管理手动清理。
+            mark_session_interrupted(&state, &staging_id, &message);
+            log_upload(
+                &state,
+                "warn",
+                "ABORTED",
+                format!(
+                    "kind={} name={} staging={} bytes={received} error={message}",
+                    kind.as_str(),
+                    meta.source_name,
+                    staging_id
+                ),
+            );
+            return error_response(ErrorCode::InvalidArgument, message);
         }
-        received = received.saturating_add(bytes.len() as u64);
-    }
-    if let Err(error) = file.flush().await
-        && stream_failure.is_none()
-    {
-        stream_failure = Some(format!("failed to flush upload file: {error}"));
-    }
-    drop(file);
-    if let Some(message) = stream_failure {
-        // 上传中断不删缓存文件，只更新状态并记日志，由缓存管理手动清理。
-        mark_session_interrupted(&state, &staging_id, &message);
-        log_upload(
-            &state,
-            "warn",
-            "ABORTED",
-            format!(
-                "kind={} name={} staging={} bytes={received} error={message}",
-                kind.as_str(),
-                meta.source_name,
-                staging_id
-            ),
-        );
-        return error_response(ErrorCode::InvalidArgument, message);
-    }
+    };
     let next_status = if kind == ImportKind::Zip {
         ImportSessionStatus::Uploaded
     } else {
@@ -352,7 +318,7 @@ pub async fn put_directory_file(
         let message = format!("failed to create upload directory: {error}");
         return error_response(ErrorCode::Internal, message);
     }
-    let mut file = match open_upload_file(&target).await {
+    let file = match open_upload_file(&target).await {
         Ok(value) => value,
         Err(error) => {
             return error_response(
@@ -361,43 +327,25 @@ pub async fn put_directory_file(
             );
         }
     };
-    let mut received: u64 = 0;
-    let mut stream_failure: Option<String> = None;
-    let mut stream = request.into_body().into_data_stream();
-    while let Some(chunk) = stream.next().await {
-        let bytes = match chunk {
-            Ok(value) => value,
-            Err(error) => {
-                stream_failure = Some(format!("upload stream interrupted: {error}"));
-                break;
-            }
-        };
-        if let Err(error) = file.write_all(&bytes).await {
-            stream_failure = Some(format!("failed to write upload file: {error}"));
-            break;
+    let received = match stream_request_to_file(request, file).await {
+        Ok(value) => value,
+        Err(failure) => {
+            let message = failure.message;
+            let received = failure.received;
+            mark_session_interrupted(&state, &query.staging_id, &message);
+            let file_name = validated_path.rsplit('/').next().unwrap_or(&validated_path);
+            log_upload(
+                &state,
+                "warn",
+                "ABORTED",
+                format!(
+                    "kind=directory name={} staging={} file={file_name} bytes={received} error={message}",
+                    meta.source_name, query.staging_id
+                ),
+            );
+            return error_response(ErrorCode::InvalidArgument, message);
         }
-        received = received.saturating_add(bytes.len() as u64);
-    }
-    if let Err(error) = file.flush().await
-        && stream_failure.is_none()
-    {
-        stream_failure = Some(format!("failed to flush upload file: {error}"));
-    }
-    drop(file);
-    if let Some(message) = stream_failure {
-        mark_session_interrupted(&state, &query.staging_id, &message);
-        let file_name = validated_path.rsplit('/').next().unwrap_or(&validated_path);
-        log_upload(
-            &state,
-            "warn",
-            "ABORTED",
-            format!(
-                "kind=directory name={} staging={} file={file_name} bytes={received} error={message}",
-                meta.source_name, query.staging_id
-            ),
-        );
-        return error_response(ErrorCode::InvalidArgument, message);
-    }
+    };
     let updated = match mutate_session_meta(&state, &query.staging_id, |meta| {
         meta.size_bytes = meta.size_bytes.saturating_add(received);
         meta.file_count = meta.file_count.saturating_add(1);

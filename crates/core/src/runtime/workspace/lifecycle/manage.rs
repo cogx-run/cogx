@@ -8,6 +8,7 @@ use crate::contract::ExternalEditor;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
+use crate::contract::WorkspaceUpdateParams;
 use crate::contract::WorkspaceView;
 use serde_json::json;
 
@@ -30,6 +31,42 @@ fn collect_runtime_plugin_ids(runtime: &WorkspaceRuntime, plugin_ids: &mut Vec<P
 }
 
 impl CoreRuntime {
+    /// 合并应用工作区更新参数：至少传一个字段，返回最新工作区视图。
+    pub fn update_workspace(
+        self: &Arc<Self>,
+        params: &WorkspaceUpdateParams,
+    ) -> anyhow::Result<WorkspaceView> {
+        if params.name.is_none()
+            && params.open_on_startup.is_none()
+            && params.clear_auth_on_update.is_none()
+            && params.external_editor.is_none()
+        {
+            return Err(CogxError::invalid_argument(
+                "workspace.update requires at least one field to update",
+            )
+            .into());
+        }
+        let mut current = None;
+        if let Some(name) = params.name.as_deref() {
+            current = Some(self.rename_workspace(&params.workspace_id, name)?);
+        }
+        if let Some(open_on_startup) = params.open_on_startup {
+            current =
+                Some(self.set_workspace_open_on_startup(&params.workspace_id, open_on_startup)?);
+        }
+        if params.clear_auth_on_update.is_some() || params.external_editor.is_some() {
+            current = Some(self.update_workspace_preferences(
+                &params.workspace_id,
+                params.clear_auth_on_update,
+                params.external_editor,
+            )?);
+        }
+        match current {
+            Some(value) => Ok(value),
+            None => Err(CogxError::internal("workspace update produced no result").into()),
+        }
+    }
+
     /// 更新工作区偏好（清空授权开关、外部编辑器）并写回 `workspace.json`。
     pub fn update_workspace_preferences(
         &self,
@@ -39,16 +76,7 @@ impl CoreRuntime {
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
             let registry = self.workspace.registry();
-            match registry.record(workspace_id) {
-                Some(value) => value,
-                None => {
-                    return Err(CogxError::not_found(format!(
-                        "workspace not found: {}",
-                        workspace_id.as_str()
-                    ))
-                    .into());
-                }
-            }
+            registry.record_or_not_found(workspace_id)?
         };
         let root = PathBuf::from(&record.path);
         let mut meta = crate::read_workspace_meta(&root);
@@ -121,16 +149,7 @@ impl CoreRuntime {
     ) -> anyhow::Result<WorkspaceView> {
         let existing = {
             let registry = self.workspace.registry();
-            match registry.record(workspace_id) {
-                Some(value) => value,
-                None => {
-                    return Err(CogxError::not_found(format!(
-                        "workspace not found: {}",
-                        workspace_id.as_str()
-                    ))
-                    .into());
-                }
-            }
+            registry.record_or_not_found(workspace_id)?
         };
         let plugin_ids = self.collect_site_profile_plugin_ids(workspace_id, &existing);
         if self.is_workspace_open(workspace_id) {

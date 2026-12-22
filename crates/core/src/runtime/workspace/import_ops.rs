@@ -6,9 +6,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::CogxError;
-use crate::contract::ErrorCode;
-use crate::contract::HostError;
 use crate::contract::ImportOutcomeView;
 use crate::contract::ImportedPluginView;
 use crate::contract::PluginName;
@@ -23,14 +20,6 @@ use serde_json::json;
 
 use super::super::state::CoreRuntime;
 use super::WorkspaceRuntime;
-
-// 把内部分发错误映射成统一错误载荷。
-fn import_error_from(error: anyhow::Error) -> HostError {
-    match error.downcast::<CogxError>() {
-        Ok(cogx) => HostError::new(cogx.code, cogx.message),
-        Err(other) => HostError::new(ErrorCode::Internal, other.to_string()),
-    }
-}
 
 impl CoreRuntime {
     /// 在已持有的导入锁内批量串行导入暂存会话，保证同批插件名追号连续。
@@ -155,7 +144,7 @@ impl CoreRuntime {
                 }
             }
             Err(error) => {
-                let host_error = import_error_from(error);
+                let host_error = crate::host_error_from(error);
                 self.logger().log_system(
                     host_error.code.log_level(),
                     Some(workspace_id),
@@ -191,7 +180,7 @@ impl CoreRuntime {
         staging_id: &str,
         error: anyhow::Error,
     ) -> ImportOutcomeView {
-        let host_error = import_error_from(error);
+        let host_error = crate::host_error_from(error);
         self.logger().log_system(
             host_error.code.log_level(),
             Some(workspace_id),

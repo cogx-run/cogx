@@ -260,17 +260,6 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<WorkspaceRecord> {
         let registry = self.workspace.registry();
-        match registry
-            .records()
-            .iter()
-            .find(|item| &item.workspace_id == workspace_id)
-        {
-            Some(record) => Ok(record.clone()),
-            None => Err(CogxError::not_found(format!(
-                "workspace not found: {}",
-                workspace_id.as_str()
-            ))
-            .into()),
-        }
+        registry.record_or_not_found(workspace_id)
     }
 }

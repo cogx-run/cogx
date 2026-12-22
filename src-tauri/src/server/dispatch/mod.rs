@@ -9,6 +9,7 @@ use cogx_core::contract::HostError;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
+use cogx_core::host_error_from;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::rate_limit::method_rate_limit;
 use serde_json::Value;
@@ -160,7 +161,7 @@ pub(crate) async fn handle_request(
         {
             Ok(result) => RequestResponse::empty(ResponseFrame::ok(frame.id, result)),
             Err(error) => {
-                let host_error = host::host_error_from(error);
+                let host_error = host_error_from(error);
                 state.logger().log_system(
                     log_level_for_error(host_error.code),
                     None,
@@ -225,7 +226,7 @@ pub(crate) async fn handle_request(
             }
         }
         Err(error) => {
-            let plugin_error = plugin_error_from(error);
+            let plugin_error = host_error_from(error);
             // 限流拒绝已由分发方法按窗口聚合记录，这里不再逐条写审计日志。
             if plugin_error.code != ErrorCode::RateLimited && !is_internal {
                 let authorization = authorization_label(method.as_str(), Some(plugin_error.code));
@@ -431,14 +432,6 @@ async fn dispatch_plugin(
             format!("method not supported: {other}"),
         )
         .into()),
-    }
-}
-
-// 把内部分发错误映射成统一错误载荷。
-fn plugin_error_from(error: anyhow::Error) -> HostError {
-    match error.downcast::<CogxError>() {
-        Ok(cogx) => HostError::new(cogx.code, cogx.message),
-        Err(other) => HostError::new(ErrorCode::Internal, other.to_string()),
     }
 }
 

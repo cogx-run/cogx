@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
-use cogx_core::contract::HostError;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -149,14 +148,6 @@ pub(crate) async fn dispatch_host(
             format!("method not supported: {other}"),
         )
         .into()),
-    }
-}
-
-/// 把任意内部错误收口成宿主错误结构，未知错误归 INTERNAL。
-pub(crate) fn host_error_from(error: anyhow::Error) -> HostError {
-    match error.downcast::<CogxError>() {
-        Ok(cogx) => HostError::new(cogx.code, cogx.message),
-        Err(other) => HostError::new(ErrorCode::Internal, other.to_string()),
     }
 }
 

@@ -10,6 +10,7 @@ use crate::contract::PluginConfig;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginReadme;
+use crate::contract::PluginUpdatePatch;
 use crate::contract::PluginView;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
@@ -20,6 +21,45 @@ use serde_json::json;
 use crate::runtime::state::CoreRuntime;
 
 impl CoreRuntime {
+    /// 合并应用插件更新补丁：只处理传入字段，返回最新插件视图。
+    pub fn update_plugin(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        patch: &PluginUpdatePatch,
+    ) -> anyhow::Result<PluginView> {
+        let mut view = None;
+        if let Some(favorited) = patch.favorited {
+            view = Some(self.set_plugin_favorite(workspace_id, plugin_id, favorited)?);
+        }
+        if let Some(enabled) = patch.enabled {
+            view = Some(self.set_plugin_enabled(workspace_id, plugin_id, enabled)?);
+        }
+        if let Some(auto_reload) = patch.auto_reload {
+            view = Some(self.set_plugin_auto_reload(workspace_id, plugin_id, auto_reload)?);
+        }
+        if let Some(navbar) = patch.navbar {
+            view = Some(self.set_plugin_navbar(workspace_id, plugin_id, navbar)?);
+        }
+        if let Some(open_with_workspace) = patch.open_with_workspace {
+            view = Some(self.set_plugin_open_with_workspace(
+                workspace_id,
+                plugin_id,
+                open_with_workspace,
+            )?);
+        }
+        if let Some(mode) = patch.default_mode {
+            view = Some(self.set_plugin_default_mode(workspace_id, plugin_id, Some(mode))?);
+        }
+        if patch.clear_default_mode == Some(true) {
+            view = Some(self.set_plugin_default_mode(workspace_id, plugin_id, None)?);
+        }
+        match view {
+            Some(value) => Ok(value),
+            None => self.plugin_view(workspace_id, plugin_id),
+        }
+    }
+
     /// 克隆插件：复制源码并追号登记为新的本地插件，默认收藏且禁用。
     ///
     /// `copy_data` 为真时附加复制存储数据；授权、配置、窗口状态始终不继承。

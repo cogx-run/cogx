@@ -1,6 +1,5 @@
 //! 工作区打开/关闭：加载与卸载运行时、随工作区启动、空闲自动关闭与按窗口终止实例。
 
-use crate::CogxError;
 use crate::contract::PluginMode;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceView;
@@ -200,20 +199,7 @@ impl CoreRuntime {
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
             let registry = self.workspace.registry();
-            match registry
-                .records()
-                .iter()
-                .find(|item| &item.workspace_id == workspace_id)
-            {
-                Some(value) => value.clone(),
-                None => {
-                    return Err(CogxError::not_found(format!(
-                        "workspace not found: {}",
-                        workspace_id.as_str()
-                    ))
-                    .into());
-                }
-            }
+            registry.record_or_not_found(workspace_id)?
         };
         {
             let mut workspaces = self.workspace.runtimes_mut();
