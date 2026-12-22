@@ -64,7 +64,7 @@ cogx/
 
 - Core 不依赖 Tauri、WebView、HTTP 或平台 FFI，不直接调用 `std::fs`，文件读写走 `cogx_fs`。
 - 事件与注入由 Core 定义（`EventSink`、`HostEventSpec`、注入规则），Web 服务层负责编码、过滤与投递。
-- 平台能力统一收口在 `src-tauri/src/platform`，Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用。
+- 平台能力统一收口在 `src-tauri/src/platform`，后续平台 API 调用全部在该层实现；Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用。
 
 本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
 

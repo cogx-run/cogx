@@ -20,18 +20,6 @@ fn current_exe_text() -> anyhow::Result<String> {
     Ok(path.to_string_lossy().to_string())
 }
 
-// 取当前用户主目录：优先 HOME，其次 USERPROFILE。
-fn home_directory() -> Option<std::path::PathBuf> {
-    let home = match std::env::var("HOME") {
-        Ok(value) if !value.is_empty() => Some(value),
-        _ => match std::env::var("USERPROFILE") {
-            Ok(value) if !value.is_empty() => Some(value),
-            _ => None,
-        },
-    };
-    home.map(std::path::PathBuf::from)
-}
-
 #[cfg(target_os = "macos")]
 mod imp {
     use std::fs;
@@ -41,7 +29,7 @@ mod imp {
     use cogx_core::CogxError;
 
     use super::current_exe_text;
-    use super::home_directory;
+    use crate::platform::paths::home_directory;
 
     const LAUNCH_AGENT_LABEL: &str = "run.cogx.client";
 
@@ -166,7 +154,7 @@ mod imp {
     use cogx_core::CogxError;
 
     use super::current_exe_text;
-    use super::home_directory;
+    use crate::platform::paths::home_directory;
 
     fn desktop_path() -> anyhow::Result<PathBuf> {
         let home = home_directory()

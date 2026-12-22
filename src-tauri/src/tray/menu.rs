@@ -22,7 +22,7 @@ use super::model::{
 pub fn create_tray(app: &AppHandle) -> anyhow::Result<()> {
     let menu = build_menu(app)?;
     let icon = tauri::image::Image::from_bytes(include_bytes!("../../icons/32x32.png"))?;
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+    let builder = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .tooltip("CogX")
         .menu(&menu)
@@ -30,50 +30,17 @@ pub fn create_tray(app: &AppHandle) -> anyhow::Result<()> {
             let action = parse_menu_id(event.id.as_ref());
             handle_action(app, action);
         })
-        .on_tray_icon_event(|_tray, event| {
-            // Windows 左键唤起主窗；macOS 与 Linux 继续由系统/菜单处理。
-            #[cfg(target_os = "windows")]
-            {
-                handle_windows_tray_click(_tray.app_handle(), &event);
-            }
-            #[cfg(not(target_os = "windows"))]
-            {
-                let _ = event;
+        .on_tray_icon_event(|tray, event| {
+            if crate::platform::tray::is_wake_click(&event) {
+                wake_main_window(tray.app_handle());
             }
         });
-    #[cfg(target_os = "macos")]
-    {
-        // macOS 左右键都出菜单。
-        builder = builder
-            .show_menu_on_left_click(true)
-            .show_menu_on_right_click(true);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        // Windows 左键留给主窗唤醒，右键出菜单。
-        builder = builder
-            .show_menu_on_left_click(false)
-            .show_menu_on_right_click(true);
-    }
+    let builder = crate::platform::tray::configure_click_policy(builder);
     builder.build(app)?;
     Ok(())
 }
 
-// Windows 托盘左键抬起时唤起主窗；其它事件忽略。
-#[cfg(target_os = "windows")]
-fn handle_windows_tray_click(app: &AppHandle, event: &tauri::tray::TrayIconEvent) {
-    if let tauri::tray::TrayIconEvent::Click {
-        button: tauri::tray::MouseButton::Left,
-        button_state: tauri::tray::MouseButtonState::Up,
-        ..
-    } = event
-    {
-        wake_main_window(app);
-    }
-}
-
 // 托盘左键唤起主窗：优先第一个工作区主窗，其次控制中心，都没有时打开控制中心。
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn wake_main_window(app: &AppHandle) {
     let windows = app.webview_windows();
     let labels: Vec<String> = windows.keys().cloned().collect();
@@ -92,7 +59,6 @@ fn wake_main_window(app: &AppHandle) {
 }
 
 /// 选择托盘左键唤起的目标窗口标签：工作区主窗优先，其次控制中心，都没有返回 None。
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(super) fn select_wake_window_label(labels: &[String]) -> Option<String> {
     let mut workspace_labels: Vec<&String> = labels
         .iter()

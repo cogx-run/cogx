@@ -132,7 +132,7 @@ fn server_config(
 ) -> anyhow::Result<ServerConfig> {
     let (host_root, inject_script_path, ipc_inject_script_path) = resolve_host_assets(app)?;
     let built_in_root = resolve_built_in_root(app)?;
-    let global_root = global_cogx_root();
+    let global_root = platform::paths::global_cogx_root();
     Ok(ServerConfig {
         host_root,
         built_in_root,
@@ -205,25 +205,6 @@ fn resolve_built_in_root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
     }
     let resource_dir = app.path().resource_dir()?;
     Ok(resource_dir.join("_up_").join("built-in"))
-}
-
-// 解析全局保留区目录：优先 HOME，其次 USERPROFILE，最后退回系统临时目录。
-fn global_cogx_root() -> PathBuf {
-    let home = match std::env::var("HOME") {
-        Ok(value) if !value.is_empty() => Some(PathBuf::from(value)),
-        _ => None,
-    };
-    let home = match home {
-        Some(value) => Some(value),
-        None => match std::env::var("USERPROFILE") {
-            Ok(value) if !value.is_empty() => Some(PathBuf::from(value)),
-            _ => None,
-        },
-    };
-    match home {
-        Some(directory) => directory.join(".cogx_global"),
-        None => std::env::temp_dir().join(".cogx_global"),
-    }
 }
 
 // 消费窗口请求并切回主线程执行真实窗口操作。
