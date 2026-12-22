@@ -8,7 +8,6 @@ use tauri::Manager;
 use tauri::WebviewUrl;
 use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
-use tauri_plugin_opener::OpenerExt;
 
 use super::WindowContext;
 use super::solo::SoloOpenRequest;
@@ -103,7 +102,7 @@ pub(super) fn build_weblet_window(
             if allowed {
                 return true;
             }
-            let _ = opener_app.opener().open_url(text.to_string(), None::<&str>);
+            let _ = crate::platform::opener::open_external_url(Some(&opener_app), text);
             false
         });
     if let Some(user_agent) = &weblet.user_agent

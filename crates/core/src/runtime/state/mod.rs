@@ -54,7 +54,6 @@ use crate::logs::JsonlLogger;
 use crate::runtime::ports::EventSink;
 use crate::runtime::ports::MetricsPort;
 use crate::runtime::ports::WindowPort;
-use crate::runtime::window_request::WindowRequest;
 
 pub use connections::ConnectionHandle;
 pub use connections::ConnectionService;
@@ -83,8 +82,6 @@ pub struct CoreRuntimeConfig {
     pub workspace: WorkspaceService,
     /// 插件运行资源服务。
     pub plugin_resources: PluginResourceService,
-    /// 窗口操作请求出口。
-    pub window_requests: Option<UnboundedSender<WindowRequest>>,
     /// 新实例 ready 握手超时秒数。
     pub ready_timeout_secs: u64,
     /// 内置插件源码根目录。
@@ -126,7 +123,6 @@ pub struct CoreRuntime {
     pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
     pub(crate) workspace: WorkspaceService,
     pub(crate) plugin_resources: PluginResourceService,
-    pub(crate) window_requests: Mutex<Option<UnboundedSender<WindowRequest>>>,
     pub(crate) ready_timeout_secs: u64,
     pub(crate) built_in_root: PathBuf,
     pub(crate) logger: JsonlLogger,
@@ -153,7 +149,6 @@ impl CoreRuntime {
             fault_sender: Mutex::new(config.fault_sender),
             workspace: config.workspace,
             plugin_resources: config.plugin_resources,
-            window_requests: Mutex::new(config.window_requests),
             ready_timeout_secs: config.ready_timeout_secs,
             built_in_root: config.built_in_root,
             logger: config.logger,
@@ -216,11 +211,6 @@ impl CoreRuntime {
         &self.built_in_root
     }
 
-    /// 窗口操作请求出口。
-    pub fn window_requests(&self) -> &Mutex<Option<UnboundedSender<WindowRequest>>> {
-        &self.window_requests
-    }
-
     /// 插件页面状态同步间隔（毫秒）。
     pub fn state_sync_interval_ms(&self) -> u64 {
         self.state_sync_interval_ms
@@ -262,16 +252,9 @@ impl CoreRuntime {
         self.startup_show_control.load(Ordering::SeqCst)
     }
 
-    /// 当前配置是否接入了窗口层（测试或无窗口环境为 false）。
+    /// 当前配置是否可以向窗口层发送请求（测试或无窗口环境为 false）。
     pub fn has_window_layer(&self) -> bool {
-        if self.window_port.has_window_layer() {
-            return true;
-        }
-        let guard = self
-            .window_requests
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        guard.is_some()
+        self.window_port.can_request_window()
     }
 
     /// 清理一条连接上的全部运行时记录：宿主登记、连接句柄、订阅、心跳、定时器与实例连接。

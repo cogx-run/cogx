@@ -6,11 +6,9 @@
 //! 注入加载或编码失败只记日志，不影响插件页面的正常 ready 流程。
 
 use cogx_core::contract::EventName;
-use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMeta;
-use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::injection::INJECT_EVENT;
 use cogx_core::injection::InjectPackage;
@@ -23,6 +21,8 @@ use serde_json::Value;
 use serde_json::json;
 
 use cogx_core::runtime::state::CoreRuntime;
+
+use super::push::encode_push;
 
 /// 内置导航栏注入项标识。
 pub const NAVBAR_ID: &str = "navbar";
@@ -107,17 +107,8 @@ pub fn push_navbar_change(
         Err(_) => return,
     };
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
-    let connections = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match tokens.lookup_by_domain(&domain) {
-            Some(instance) => instance.page_connections,
-            None => Vec::new(),
-        }
-    };
-    let connections: Vec<PageConnectionId> = connections
+    let connections: Vec<PageConnectionId> = state
+        .plugin_page_connections_by_domain(&domain)
         .into_iter()
         .filter(|connection| state.connections().is_top_connection(*connection))
         .collect();
@@ -212,7 +203,7 @@ fn push_package(
 fn encode_package_frames(package: &InjectPackage) -> anyhow::Result<Vec<Vec<u8>>> {
     let event = EventName::parse(INJECT_EVENT)?;
     let mut frames: Vec<Vec<u8>> = Vec::new();
-    frames.push(encode_push_frame(
+    frames.push(encode_push(
         &event,
         json!({ "action": "begin", "id": package.id, "shadow": package.shadow }),
         false,
@@ -238,14 +229,14 @@ fn encode_package_frames(package: &InjectPackage) -> anyhow::Result<Vec<Vec<u8>>
             );
         }
         header.insert("order".to_string(), json!(file.order));
-        frames.push(encode_push_frame(
+        frames.push(encode_push(
             &event,
             Value::Object(header),
             true,
             &file.bytes,
         )?);
     }
-    frames.push(encode_push_frame(
+    frames.push(encode_push(
         &event,
         json!({ "action": "commit", "id": package.id }),
         false,
@@ -257,28 +248,12 @@ fn encode_package_frames(package: &InjectPackage) -> anyhow::Result<Vec<Vec<u8>>
 // 编码卸载帧：只发一条 unmount。
 fn encode_unmount_frames(id: &str) -> anyhow::Result<Vec<Vec<u8>>> {
     let event = EventName::parse(INJECT_EVENT)?;
-    Ok(vec![encode_push_frame(
+    Ok(vec![encode_push(
         &event,
         json!({ "action": "unmount", "id": id }),
         false,
         &[],
     )?])
-}
-
-// 构造一条宿主推送帧并编码成二进制。
-fn encode_push_frame(
-    event: &EventName,
-    data: Value,
-    binary: bool,
-    payload: &[u8],
-) -> anyhow::Result<Vec<u8>> {
-    let frame = PushFrame {
-        event: event.clone(),
-        sender: HOST_SENDER.to_string(),
-        data,
-        binary,
-    };
-    frame.encode_frame(payload)
 }
 
 // 记录注入失败日志，调用方不向页面或插件传播错误。

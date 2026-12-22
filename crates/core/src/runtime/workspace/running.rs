@@ -151,7 +151,7 @@ impl CoreRuntime {
                     "info",
                     Some(workspace_id),
                     Some(plugin_id),
-                    "plugin.switch_mode",
+                    "plugin.window.switch_mode",
                     "OK",
                     Some(mode_label(mode)),
                 );
@@ -162,7 +162,7 @@ impl CoreRuntime {
                     "error",
                     Some(workspace_id),
                     Some(plugin_id),
-                    "plugin.switch_mode",
+                    "plugin.window.switch_mode",
                     "FAILED",
                     Some(error.to_string().as_str()),
                 );

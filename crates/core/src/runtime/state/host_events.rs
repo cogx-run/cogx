@@ -129,17 +129,8 @@ impl CoreRuntime {
         *slot = Some(data);
     }
 
-    /// 把窗口操作发送给窗口层；测试或无窗口环境下忽略。
+    /// 把窗口操作交给窗口层端口；测试或无窗口环境下忽略。
     pub fn request_window(&self, request: WindowRequest) {
-        let sender = {
-            let guard = self
-                .window_requests
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            guard.clone()
-        };
-        if let Some(sender) = sender {
-            let _ = sender.send(request);
-        }
+        self.window_port.request_window(request);
     }
 }

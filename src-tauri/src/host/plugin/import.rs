@@ -10,6 +10,8 @@ use cogx_core::clean_plugin_name;
 use cogx_core::contract::ImportCandidateView;
 use cogx_core::contract::ImportOutcomeView;
 use cogx_core::contract::ImportedPluginView;
+use cogx_core::contract::PluginName;
+use cogx_core::contract::SourceId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
@@ -37,20 +39,20 @@ struct StagingIdParams {
     staging_id: String,
 }
 
-/// `plugin.import_staging` 入参：批量待导入会话列表。
+/// `plugin.import.commit` 入参：批量待导入会话列表。
 #[derive(Debug, Deserialize)]
 struct ImportStagingParams {
     /// 目标工作区短 ID。
-    workspace_id: String,
+    workspace_id: WorkspaceId,
     /// 待导入的上传会话 ID 列表，按顺序串行导入。
     staging_ids: Vec<String>,
 }
 
-/// `plugin.import_clipboard` 入参。
+/// `plugin.import.clipboard` 入参。
 #[derive(Debug, Deserialize)]
 struct ImportClipboardParams {
     /// 目标工作区短 ID。
-    workspace_id: String,
+    workspace_id: WorkspaceId,
     /// 可选插件名；为空时取 HTML 标题或兜底 `clipboard`。
     #[serde(default)]
     name: Option<String>,
@@ -63,7 +65,7 @@ pub(crate) async fn handle_plugin_prepare_staging(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: StagingIdParams = parse_params(params, "plugin.prepare_staging")?;
+    let parsed: StagingIdParams = parse_params(params, "plugin.import.prepare")?;
     validate_staging_id(&parsed.staging_id)?;
     let staging_id = parsed.staging_id;
     let before = load_session_meta(&state.import_root, &staging_id)?;
@@ -152,8 +154,8 @@ pub(crate) async fn handle_plugin_import_staging(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ImportStagingParams = parse_params(params, "plugin.import_staging")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let parsed: ImportStagingParams = parse_params(params, "plugin.import.commit")?;
+    let workspace_id = parsed.workspace_id;
     for staging_id in &parsed.staging_ids {
         validate_staging_id(staging_id)?;
     }
@@ -178,8 +180,8 @@ pub(crate) async fn handle_plugin_import_clipboard(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ImportClipboardParams = parse_params(params, "plugin.import_clipboard")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
+    let parsed: ImportClipboardParams = parse_params(params, "plugin.import.clipboard")?;
+    let workspace_id = parsed.workspace_id;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let state_clone = Arc::clone(state);
     let runtime_clone = Arc::clone(&runtime);
@@ -230,10 +232,7 @@ fn run_batch_import(
     workspace_id: &WorkspaceId,
     staging_ids: &[String],
 ) -> anyhow::Result<Vec<ImportOutcomeView>> {
-    let _guard = runtime
-        .import_lock
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = runtime.lock_import();
     let _ = runtime.rescan();
     let mut taken = build_taken_names(runtime);
     let mut outcomes: Vec<ImportOutcomeView> = Vec::new();
@@ -427,29 +426,18 @@ fn register_favorites(
     workspace_id: &WorkspaceId,
     imported: &[cogx_core::import::ImportedPlugin],
 ) {
-    let mut failure: Option<String> = None;
-    {
-        let mut store = runtime
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        for plugin in imported {
-            if let Err(error) =
-                store.add_favorite(plugin.source.clone(), plugin.plugin_name.clone())
-            {
-                failure = Some(error.to_string());
-                break;
-            }
-        }
+    let mut items: Vec<(SourceId, PluginName)> = Vec::new();
+    for plugin in imported {
+        items.push((plugin.source.clone(), plugin.plugin_name.clone()));
     }
-    if let Some(message) = failure {
+    if let Err(error) = runtime.add_favorites(&items) {
         state.logger().log_system(
             "error",
             Some(workspace_id),
             None,
             "plugin.import",
             "REGISTER_FAILED",
-            Some(message.as_str()),
+            Some(error.to_string().as_str()),
         );
     }
 }

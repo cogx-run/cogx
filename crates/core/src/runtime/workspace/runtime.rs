@@ -16,6 +16,7 @@ use crate::TrashService;
 use crate::WorkspaceFiles;
 use crate::contract::PluginEntry;
 use crate::contract::PluginId;
+use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceRecord;
 use crate::plugin::ScannedPlugin;
@@ -262,5 +263,24 @@ impl WorkspaceRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         store.load_warning().map(|value| value.to_string())
+    }
+
+    /// 独占执行一次工作区导入；持有导入互斥锁期间其它导入操作排队等待。
+    pub fn lock_import(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.import_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// 批量登记收藏条目；遇到第一个错误立即返回，已成功的条目保留。
+    pub fn add_favorites(&self, items: &[(SourceId, PluginName)]) -> anyhow::Result<()> {
+        let mut store = self
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        for (source, plugin_name) in items {
+            store.add_favorite(source.clone(), plugin_name.clone())?;
+        }
+        Ok(())
     }
 }

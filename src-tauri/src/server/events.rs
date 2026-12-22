@@ -3,14 +3,13 @@
 use serde_json::Value;
 
 use cogx_core::contract::EventName;
-use cogx_core::contract::HOST_SENDER;
-use cogx_core::contract::PageConnectionId;
 use cogx_core::contract::PluginId;
-use cogx_core::contract::PushFrame;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::runtime::ports::EventSink;
 use cogx_core::runtime::state::CoreRuntime;
 use cogx_core::runtime::state::HostConnection;
+
+use super::push::encode_push;
 
 /// Web 服务层事件端口实现：Core 决定事件与接收范围，这里负责帧编码、过滤与发送。
 #[derive(Debug, Default)]
@@ -18,19 +17,11 @@ pub struct WebEventSink;
 
 impl EventSink for WebEventSink {
     fn broadcast_host_event(&self, core: &CoreRuntime, event: &str, data: Value) {
-        let event_name = match EventName::parse(event) {
-            Ok(value) => value,
-            Err(_) => return,
+        let Ok(event_name) = EventName::parse(event) else {
+            return;
         };
-        let frame = PushFrame {
-            event: event_name,
-            sender: HOST_SENDER.to_string(),
-            data: data.clone(),
-            binary: false,
-        };
-        let bytes = match frame.encode_frame(&[]) {
-            Ok(value) => value,
-            Err(_) => return,
+        let Ok(bytes) = encode_push(&event_name, data.clone(), false, &[]) else {
+            return;
         };
         let connections: Vec<HostConnection> = core.connections().host_connections_snapshot();
         for connection in connections {
@@ -49,63 +40,26 @@ impl EventSink for WebEventSink {
         event: &str,
         data: Value,
     ) {
-        let event_name = match EventName::parse(event) {
-            Ok(value) => value,
-            Err(_) => return,
+        let Ok(event_name) = EventName::parse(event) else {
+            return;
         };
-        let frame = PushFrame {
-            event: event_name,
-            sender: HOST_SENDER.to_string(),
-            data,
-            binary: false,
+        let Ok(bytes) = encode_push(&event_name, data, false, &[]) else {
+            return;
         };
-        let bytes = match frame.encode_frame(&[]) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let connections: Vec<PageConnectionId> = {
-            let tokens = core
-                .tokens()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            match tokens.find_plugin(workspace_id, plugin_id) {
-                Some((_, identity)) => identity.page_connections,
-                None => return,
-            }
-        };
+        let connections = core.plugin_page_connections(workspace_id, plugin_id);
         for connection in connections {
             core.send_frame(connection, bytes.clone());
         }
     }
 
     fn broadcast_plugin_event(&self, core: &CoreRuntime, event: &str, data: Value) {
-        let event_name = match EventName::parse(event) {
-            Ok(value) => value,
-            Err(_) => return,
+        let Ok(event_name) = EventName::parse(event) else {
+            return;
         };
-        let frame = PushFrame {
-            event: event_name,
-            sender: HOST_SENDER.to_string(),
-            data,
-            binary: false,
+        let Ok(bytes) = encode_push(&event_name, data, false, &[]) else {
+            return;
         };
-        let bytes = match frame.encode_frame(&[]) {
-            Ok(value) => value,
-            Err(_) => return,
-        };
-        let connections: Vec<PageConnectionId> = {
-            let tokens = core
-                .tokens()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let mut list: Vec<PageConnectionId> = Vec::new();
-            for entry in tokens.plugin_instances() {
-                for connection in entry.page_connections {
-                    list.push(connection);
-                }
-            }
-            list
-        };
+        let connections = core.all_plugin_page_connections();
         for connection in connections {
             core.send_frame(connection, bytes.clone());
         }

@@ -87,7 +87,7 @@ pub(crate) async fn dispatch_host(
         "language.get" => language::handle_language_get(state),
         "language.set" => language::handle_language_set(state, params),
         "ui.set_labels" => language::handle_ui_set_labels(state, params),
-        "ui.open_devtools" => window::handle_internal_open_devtools(state, params),
+        "ui.open_devtools" => window::handle_ui_open_devtools(state, params),
         "source.mount.list" => source::handle_source_mount_list(state),
         "source.mount.register" => source::handle_source_mount_register(state, params),
         "source.mount.rescan" => source::handle_source_mount_rescan(state, params),

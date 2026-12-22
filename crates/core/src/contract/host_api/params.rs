@@ -110,6 +110,14 @@ pub struct PluginConfigSetParams {
     pub config: PluginConfig,
 }
 
+/// 区分背景色字段的三种状态：缺省不修改、`null` 清空、字符串设置。
+fn deserialize_nullable_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
 /// `plugin.window.update` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
@@ -131,7 +139,7 @@ pub struct PluginWindowUpdateParams {
     #[serde(default)]
     pub opacity: Option<f64>,
     /// 窗口背景色 `#RRGGBB`；传 `null` 清空。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
     pub background_color: Option<Option<String>>,
 }
 

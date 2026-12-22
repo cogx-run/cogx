@@ -1,6 +1,6 @@
 [package]
 name = "core"
-description = "CogX pure microkernel — zero Webview, zero UI, algorithms + contracts + filesystem primitives"
+description = "CogX pure microkernel — zero Webview, zero UI, algorithms + contracts + runtime primitives"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true

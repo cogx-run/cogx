@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
@@ -14,8 +15,8 @@ use crate::window::WindowRequest;
 /// `permission.open_center` 入参：目标工作区与插件。
 #[derive(Debug, serde::Deserialize)]
 struct PermissionOpenCenterParams {
-    workspace_id: String,
-    plugin_id: String,
+    workspace_id: WorkspaceId,
+    plugin_id: PluginId,
 }
 
 /// 从授权提示窗定位控制中心对应插件的授权面板，并关闭当前提示窗。
@@ -25,8 +26,8 @@ pub(super) fn handle_permission_open_center(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PermissionOpenCenterParams = parse_params(params, "permission.open_center")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let plugin_id = cogx_core::contract::PluginId::parse(&parsed.plugin_id)?;
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
     state.emit_settings_open(json!({
         "workspace_id": workspace_id.as_str(),
         "plugin_id": plugin_id.as_str(),

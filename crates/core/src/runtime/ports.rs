@@ -11,6 +11,7 @@ use crate::contract::PluginId;
 use crate::contract::SoloWindowState;
 use crate::contract::WorkspaceId;
 use crate::runtime::state::CoreRuntime;
+use crate::runtime::window_request::WindowRequest;
 
 /// 窗口与平台副作用端口。
 ///
@@ -21,6 +22,14 @@ pub trait WindowPort: Send + Sync {
     fn has_window_layer(&self) -> bool {
         false
     }
+
+    /// 当前是否可以向窗口层发送窗口请求；测试或无窗口环境返回 false。
+    fn can_request_window(&self) -> bool {
+        self.has_window_layer()
+    }
+
+    /// 向窗口层发送一条窗口操作请求；无窗口环境忽略。
+    fn request_window(&self, _request: WindowRequest) {}
 
     /// 读取 Solo/Weblet 窗口的实时状态；窗口不存在时返回 None。
     fn live_solo_state(&self, _domain: &str) -> Option<SoloWindowState> {

@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use cogx_core::CogxError;
 use cogx_core::contract::PluginMode;
+use cogx_core::contract::PluginWindowUpdateParams;
 use cogx_core::window_state::SoloAppearancePatch;
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,30 +15,7 @@ use super::params::parse_workspace_plugin;
 use super::parse_params;
 use crate::state::ServerState;
 
-/// `plugin.set_window_appearance` 入参：插件定位加可选的局部外观字段。
-#[derive(Debug, Deserialize)]
-struct WindowAppearanceParams {
-    /// 目标工作区与插件标识。
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    /// 是否置顶；缺省不修改。
-    #[serde(default)]
-    always_on_top: Option<bool>,
-    /// 是否鼠标穿透；缺省不修改。
-    #[serde(default)]
-    click_through: Option<bool>,
-    /// 是否保留系统边框；Weblet 忽略；缺省不修改。
-    #[serde(default)]
-    frame: Option<bool>,
-    /// 背景不透明度（0.1–1.0）；缺省不修改。
-    #[serde(default)]
-    opacity: Option<f64>,
-    /// 背景颜色 `#RRGGBB`；缺省不修改，`null` 清空为默认背景。
-    #[serde(default)]
-    background_color: Option<Value>,
-}
-
-/// `plugin.switch_mode` 入参：插件定位加目标运行形态。
+/// `plugin.window.switch_mode` 入参：插件定位加目标运行形态。
 #[derive(Debug, Deserialize)]
 struct SwitchModeParams {
     /// 目标工作区与插件标识。
@@ -48,7 +25,7 @@ struct SwitchModeParams {
     mode: PluginMode,
 }
 
-/// `plugin.set_window_devtools` 入参：插件定位加开发者工具开关。
+/// `plugin.window.devtools` 入参：插件定位加开发者工具开关。
 #[derive(Debug, Deserialize)]
 struct WindowDevtoolsParams {
     /// 目标工作区与插件标识。
@@ -73,20 +50,18 @@ pub(super) fn handle_plugin_set_window_appearance(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let background_present = params.get("background_color").is_some();
-    let parsed: WindowAppearanceParams = parse_params(params, "plugin.set_window_appearance")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let background_color = parse_background_color(background_present, parsed.background_color)?;
+    let parsed: PluginWindowUpdateParams = parse_params(params, "plugin.window.update")?;
     let patch = SoloAppearancePatch {
         always_on_top: parsed.always_on_top,
         click_through: parsed.click_through,
         frame: parsed.frame,
         opacity: parsed.opacity,
-        background_color,
+        background_color: parsed.background_color,
     };
-    let plugin = state
-        .core
-        .set_plugin_window_appearance(&workspace_id, &plugin_id, patch)?;
+    let plugin =
+        state
+            .core
+            .set_plugin_window_appearance(&parsed.workspace_id, &parsed.plugin_id, patch)?;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -95,11 +70,12 @@ pub(super) fn handle_plugin_switch_mode(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SwitchModeParams = parse_params(params, "plugin.switch_mode")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state
-        .core
-        .switch_plugin_mode(&workspace_id, &plugin_id, parsed.mode)?;
+    let parsed: SwitchModeParams = parse_params(params, "plugin.window.switch_mode")?;
+    let plugin = state.core.switch_plugin_mode(
+        &parsed.target.workspace_id,
+        &parsed.target.plugin_id,
+        parsed.mode,
+    )?;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -108,7 +84,7 @@ pub(super) fn handle_plugin_center_window(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.center_window")?;
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.window.center")?;
     let plugin = state.core.center_plugin_window(&workspace_id, &plugin_id)?;
     Ok(json!({ "plugin": plugin }))
 }
@@ -118,27 +94,11 @@ pub(super) fn handle_plugin_set_window_devtools(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WindowDevtoolsParams = parse_params(params, "plugin.set_window_devtools")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state
-        .core
-        .set_plugin_window_devtools(&workspace_id, &plugin_id, parsed.open)?;
+    let parsed: WindowDevtoolsParams = parse_params(params, "plugin.window.devtools")?;
+    let plugin = state.core.set_plugin_window_devtools(
+        &parsed.target.workspace_id,
+        &parsed.target.plugin_id,
+        parsed.open,
+    )?;
     Ok(json!({ "plugin": plugin }))
-}
-
-// 解析背景色参数：字段缺失不改、出现 null 清空、字符串交给核心校验。
-fn parse_background_color(
-    present: bool,
-    value: Option<Value>,
-) -> anyhow::Result<Option<Option<String>>> {
-    if !present {
-        return Ok(None);
-    }
-    match value {
-        None | Some(Value::Null) => Ok(Some(None)),
-        Some(Value::String(text)) => Ok(Some(Some(text))),
-        Some(_) => {
-            Err(CogxError::invalid_argument("background_color must be #RRGGBB or null").into())
-        }
-    }
 }

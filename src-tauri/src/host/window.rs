@@ -7,13 +7,12 @@ use cogx_core::contract::ErrorCode;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
-use tauri_plugin_dialog::DialogExt;
 
 use super::parse_params;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
 
-/// `internal.open_devtools` 入参。
+/// `ui.open_devtools` 入参。
 #[derive(Debug, Deserialize)]
 struct OpenDevtoolsParams {
     #[serde(default)]
@@ -61,7 +60,7 @@ pub(super) async fn handle_dialog_native_alert(
     }
     let level = parsed.level.unwrap_or_else(|| "info".to_string());
     tokio::task::spawn_blocking(move || {
-        crate::native_prompt::show_native_alert(&app, &title, &message, &level);
+        crate::platform::prompt::show_native_alert(&app, &title, &message, &level);
     })
     .await
     .map_err(|error| CogxError::internal(format!("native alert task failed: {error}")))?;
@@ -81,32 +80,16 @@ pub(super) async fn handle_dialog_pick_directory(
         )
         .into());
     };
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    let mut builder = app.dialog().file();
-    if let Some(title) = parsed.title {
-        let trimmed = title.trim();
-        if !trimmed.is_empty() {
-            builder = builder.set_title(trimmed);
-        }
-    }
-    builder.pick_folder(move |folder| {
-        let selected = folder
-            .and_then(|item| item.into_path().ok())
-            .map(|path| path.to_string_lossy().to_string());
-        let _ = sender.send(selected);
-    });
-    let selected = receiver
-        .await
-        .map_err(|_| CogxError::internal("directory picker did not return a selection"))?;
+    let selected = crate::platform::picker::pick_directory(&app, parsed.title.as_deref()).await?;
     Ok(json!({ "path": selected }))
 }
 
 /// 打开指定窗口标签对应的 Webview 开发人员工具。
-pub(super) fn handle_internal_open_devtools(
+pub(super) fn handle_ui_open_devtools(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: OpenDevtoolsParams = parse_params(params, "internal.open_devtools")?;
+    let parsed: OpenDevtoolsParams = parse_params(params, "ui.open_devtools")?;
     let label = match parsed.window_label {
         Some(value) if !value.trim().is_empty() => value.trim().to_string(),
         _ => {

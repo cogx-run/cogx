@@ -307,6 +307,58 @@ impl CoreRuntime {
             .and_then(|(_, entry)| entry.config)
     }
 
+    /// 判断指定插件实例当前是否在运行。
+    pub fn has_plugin_instance(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) -> bool {
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        tokens.find_plugin(workspace_id, plugin_id).is_some()
+    }
+
+    /// 读取指定运行中插件的全部页面连接编号。
+    pub fn plugin_page_connections(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> Vec<PageConnectionId> {
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match tokens.find_plugin(workspace_id, plugin_id) {
+            Some((_, identity)) => identity.page_connections,
+            None => Vec::new(),
+        }
+    }
+
+    /// 按插件域读取运行实例的全部页面连接编号。
+    pub fn plugin_page_connections_by_domain(&self, domain: &str) -> Vec<PageConnectionId> {
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match tokens.lookup_by_domain(domain) {
+            Some(instance) => instance.page_connections,
+            None => Vec::new(),
+        }
+    }
+
+    /// 读取全部运行中插件的页面连接编号。
+    pub fn all_plugin_page_connections(&self) -> Vec<PageConnectionId> {
+        let tokens = self
+            .tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut list: Vec<PageConnectionId> = Vec::new();
+        for entry in tokens.plugin_instances() {
+            for connection in entry.page_connections {
+                list.push(connection);
+            }
+        }
+        list
+    }
+
     /// 写入磁盘成功后同步运行中插件的配置快照；未运行时只落盘。
     pub fn update_plugin_config(
         &self,

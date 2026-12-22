@@ -1,6 +1,5 @@
 pub mod host;
 pub mod ipc;
-pub mod native_prompt;
 pub mod platform;
 pub mod reload;
 pub mod server;
@@ -45,9 +44,10 @@ pub fn run() {
         ])
         .setup(|app| {
             // 平台准入检测在启动本地服务与创建窗口之前执行；不达标用系统原生提示后退出。
-            if let Err(message) = native_prompt::check_platform_baseline() {
+            if let Err(message) = platform::prompt::check_platform_baseline() {
                 eprintln!("[cogx] platform baseline check failed: {message}");
-                let _ = native_prompt::show_native_alert(app.handle(), "CogX", &message, "error");
+                let _ =
+                    platform::prompt::show_native_alert(app.handle(), "CogX", &message, "error");
                 app.handle().exit(0);
                 return Ok(());
             }

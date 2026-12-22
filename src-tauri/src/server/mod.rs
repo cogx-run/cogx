@@ -3,6 +3,7 @@ pub mod auth;
 pub(crate) mod dispatch;
 pub mod events;
 pub mod injection;
+pub(crate) mod push;
 pub mod route;
 mod tasks;
 pub mod upload;
@@ -146,6 +147,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
     let window_port = Arc::new(crate::window::TauriWindowPort::new(
         config.app_handle.clone(),
+        config.window_requests,
     ));
     let core = Arc::new(CoreRuntime::new(CoreRuntimeConfig {
         tokens: token_table,
@@ -154,7 +156,6 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         fault_sender: Some(fault_sender),
         workspace: WorkspaceService::new(registry),
         plugin_resources: Default::default(),
-        window_requests: config.window_requests,
         ready_timeout_secs: config.ready_timeout_secs,
         built_in_root: config.built_in_root.clone(),
         logger: JsonlLogger::new(config.log_root.clone()),

@@ -21,7 +21,6 @@ use cogx_core::contract::UiLabels;
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
 use tauri::Manager;
-use tauri_plugin_opener::OpenerExt;
 
 use crate::state::ServerState;
 use dialog::close_auth_window;
@@ -145,7 +144,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             focus_preset_window(app, &workspace_id, &preset_id);
         }
         WindowRequest::OpenExternalUrl { url } => {
-            if let Err(error) = app.opener().open_url(url, None::<&str>) {
+            if let Err(error) = crate::platform::opener::open_external_url(Some(app), &url) {
                 eprintln!("[cogx] failed to open external url: {error}");
             }
         }

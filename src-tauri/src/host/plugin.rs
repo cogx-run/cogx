@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use cogx_core::contract::PluginConfig;
+use cogx_core::contract::PluginConfigSetParams;
 use cogx_core::contract::PluginUpdateParams;
 use serde::Deserialize;
 use serde_json::Value;
@@ -124,19 +124,12 @@ pub(super) fn handle_plugin_clone(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginCloneParams = parse_params(params, "plugin.clone")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let plugin = state
-        .core
-        .clone_plugin(&workspace_id, &plugin_id, parsed.copy_data)?;
+    let plugin = state.core.clone_plugin(
+        &parsed.target.workspace_id,
+        &parsed.target.plugin_id,
+        parsed.copy_data,
+    )?;
     Ok(json!({ "plugin": plugin }))
-}
-
-/// `plugin.set_config` 入参：插件定位加提交的配置值。
-#[derive(Debug, Deserialize)]
-struct PluginSetConfigParams {
-    #[serde(flatten)]
-    target: WorkspacePluginParams,
-    config: PluginConfig,
 }
 
 /// 读取插件配置当前生效值与 schema。
@@ -144,7 +137,7 @@ pub(super) fn handle_plugin_get_config(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.get_config")?;
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.config.get")?;
     let (config, schema) = state.plugin_config(&workspace_id, &plugin_id)?;
     Ok(json!({ "config": config, "schema": schema }))
 }
@@ -154,11 +147,11 @@ pub(super) fn handle_plugin_set_config(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginSetConfigParams = parse_params(params, "plugin.set_config")?;
-    let (workspace_id, plugin_id) = parsed.target.parse_ids()?;
-    let config = state
-        .core
-        .save_plugin_config(&workspace_id, &plugin_id, &parsed.config)?;
+    let parsed: PluginConfigSetParams = parse_params(params, "plugin.config.set")?;
+    let config =
+        state
+            .core
+            .save_plugin_config(&parsed.workspace_id, &parsed.plugin_id, &parsed.config)?;
     Ok(json!({ "config": config }))
 }
 
@@ -167,7 +160,7 @@ pub(super) fn handle_plugin_get_readme(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.get_readme")?;
+    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.readme")?;
     let readme = state.plugin_readme(&workspace_id, &plugin_id)?;
     Ok(json!({ "readme": readme }))
 }
@@ -189,6 +182,6 @@ pub(super) fn handle_plugin_open_source_dir(
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "plugin.open_source_dir")?;
     let directory = state.plugin_source_directory(&workspace_id, &plugin_id)?;
-    super::workspace::open_directory_in_file_manager(state, &directory)?;
+    crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
     Ok(json!({ "ok": true }))
 }

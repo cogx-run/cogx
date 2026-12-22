@@ -18,7 +18,7 @@ use crate::state::ServerState;
 #[derive(Debug, Deserialize)]
 struct SoftDeleteParams {
     /// 目标工作区短 ID。
-    workspace_id: String,
+    workspace_id: WorkspaceId,
     /// 相对工作区根的待删除路径。
     path: String,
 }
@@ -27,7 +27,7 @@ struct SoftDeleteParams {
 #[derive(Debug, Deserialize)]
 struct TrashEntryParams {
     /// 目标工作区短 ID。
-    workspace_id: String,
+    workspace_id: WorkspaceId,
     /// 回收站内的实际文件名。
     trash_name: String,
 }
@@ -50,12 +50,11 @@ pub(super) fn handle_trash_soft_delete(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SoftDeleteParams = parse_params(params, "trash.soft_delete")?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    let runtime = state.workspace_runtime(&workspace_id)?;
+    let runtime = state.workspace_runtime(&parsed.workspace_id)?;
     let entry = runtime.trash.soft_delete(&parsed.path, now_unix_ms())?;
     state.logger().log_system(
         "info",
-        Some(&workspace_id),
+        Some(&parsed.workspace_id),
         None,
         "trash.manage",
         "SOFT_DELETED",
@@ -130,6 +129,5 @@ pub(super) fn handle_trash_empty(state: &Arc<ServerState>, params: Value) -> any
 // 解析工作区与回收站条目名。
 fn parse_entry_target(params: Value, method: &str) -> anyhow::Result<(WorkspaceId, String)> {
     let parsed: TrashEntryParams = parse_params(params, method)?;
-    let workspace_id = WorkspaceId::parse(&parsed.workspace_id)?;
-    Ok((workspace_id, parsed.trash_name))
+    Ok((parsed.workspace_id, parsed.trash_name))
 }

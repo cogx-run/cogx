@@ -2,11 +2,8 @@
 
 use std::sync::Arc;
 
-use cogx_core::contract::EventName;
-use cogx_core::contract::HOST_SENDER;
 use cogx_core::contract::NotifyAckAction;
 use cogx_core::contract::NotifyAckParams;
-use cogx_core::contract::PushFrame;
 use cogx_core::plugin_domain;
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,12 +12,6 @@ use serde_json::json;
 use super::parse_params;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
-
-/// 通知窗口回传入参：通知编号。
-#[derive(Debug, Deserialize)]
-struct NotificationParams {
-    notification_id: String,
-}
 
 /// 确认窗口回传入参：请求编号与用户选择。
 #[derive(Debug, Deserialize)]
@@ -32,69 +23,47 @@ struct ConfirmRespondParams {
 /// 合并通知回调：按 action 分发点击或关闭。
 pub(super) fn handle_notify_ack(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: NotifyAckParams = parse_params(params, "notify.ack")?;
-    let request = json!({ "notification_id": parsed.notification_id });
     match parsed.action {
-        NotifyAckAction::Click => handle_notify_click(state, request),
-        NotifyAckAction::Dismiss => handle_notify_dismiss(state, request),
+        NotifyAckAction::Click => ack_notify_click(state, &parsed.notification_id)?,
+        NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id),
     }
+    Ok(json!({ "ok": true }))
 }
 
-/// 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。
-pub(super) fn handle_notify_click(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: NotificationParams = parse_params(params, "notify.click")?;
-    let notification_id = parsed.notification_id;
-    let Some(record) = state.take_notification(&notification_id) else {
-        state.request_window(WindowRequest::CloseNotification { notification_id });
-        return Ok(json!({ "ok": true }));
-    };
+// 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。
+fn ack_notify_click(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
     state.request_window(WindowRequest::CloseNotification {
-        notification_id: notification_id.clone(),
+        notification_id: notification_id.to_string(),
     });
+    let Some(record) = state.take_notification(notification_id) else {
+        return Ok(());
+    };
     let source = record.plugin_id.source()?;
     let plugin_name = record.plugin_id.plugin_name()?;
     let domain = plugin_domain(&plugin_name, &source, &record.workspace_id);
-    let instance = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.lookup_by_domain(&domain)
-    };
-    if let Some(instance) = instance {
-        let event = EventName::parse("notify-click")?;
-        let frame = PushFrame {
-            event,
-            sender: HOST_SENDER.to_string(),
-            data: record.data,
-            binary: false,
-        };
-        let encoded = frame.encode_frame(&[])?;
-        for connection in instance.page_connections {
-            state.send_frame(connection, encoded.clone());
-        }
-        state.request_window(WindowRequest::FocusPlugin {
-            workspace_id: record.workspace_id,
-            plugin_id: record.plugin_id,
-            domain,
-        });
+    if !state.has_plugin_instance(&record.workspace_id, &record.plugin_id) {
+        return Ok(());
     }
-    Ok(json!({ "ok": true }))
+    state.push_plugin_event_to_instance(
+        &record.workspace_id,
+        &record.plugin_id,
+        "notify-click",
+        record.data,
+    );
+    state.request_window(WindowRequest::FocusPlugin {
+        workspace_id: record.workspace_id,
+        plugin_id: record.plugin_id,
+        domain,
+    });
+    Ok(())
 }
 
-/// 通知卡自动消失：移除记录并关闭窗口。
-pub(super) fn handle_notify_dismiss(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: NotificationParams = parse_params(params, "notify.dismiss")?;
-    state.forget_notification(&parsed.notification_id);
+// 通知卡自动消失：移除记录并关闭窗口。
+fn ack_notify_dismiss(state: &ServerState, notification_id: &str) {
+    state.forget_notification(notification_id);
     state.request_window(WindowRequest::CloseNotification {
-        notification_id: parsed.notification_id,
+        notification_id: notification_id.to_string(),
     });
-    Ok(json!({ "ok": true }))
 }
 
 /// 确认窗口回传用户选择：解析挂起请求并关闭窗口。

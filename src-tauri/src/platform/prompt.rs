@@ -1,4 +1,4 @@
-// 系统原生提示与平台基线检测：不依赖 WebView，可在窗口创建前和渲染崩溃后使用。
+//! 平台能力：系统原生提示与平台基线检测，不依赖 WebView，可在窗口创建前和渲染崩溃后使用。
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::process::Command;

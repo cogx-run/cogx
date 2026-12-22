@@ -3,26 +3,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use cogx_core::contract::SourceId;
+use cogx_core::contract::SourceMountIdParams;
+use cogx_core::contract::SourceMountRegisterParams;
 use cogx_core::time::now_unix_ms;
-use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
 use super::parse_params;
 use crate::state::ServerState;
-
-/// `source.mount_register` 入参。
-#[derive(Debug, Deserialize)]
-struct MountRegisterParams {
-    path: String,
-}
-
-/// `source.mount_rescan` / `source.mount_remove` 入参。
-#[derive(Debug, Deserialize)]
-struct MountSourceParams {
-    source_id: String,
-}
 
 /// 列出全部挂载源及其当前扫描到的插件。
 pub(super) fn handle_source_mount_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
@@ -35,7 +23,7 @@ pub(super) fn handle_source_mount_register(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: MountRegisterParams = parse_params(params, "source.mount_register")?;
+    let parsed: SourceMountRegisterParams = parse_params(params, "source.mount.register")?;
     let trimmed = parsed.path.trim();
     if trimmed.is_empty() {
         return Err(cogx_core::CogxError::invalid_argument("mount path must not be empty").into());
@@ -68,9 +56,10 @@ pub(super) fn handle_source_mount_rescan(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: MountSourceParams = parse_params(params, "source.mount_rescan")?;
-    let source_id = SourceId::parse(&parsed.source_id)?;
-    let source = state.mount_sources().rescan(&source_id, now_unix_ms())?;
+    let parsed: SourceMountIdParams = parse_params(params, "source.mount.rescan")?;
+    let source = state
+        .mount_sources()
+        .rescan(&parsed.source_id, now_unix_ms())?;
     state.logger().log_system(
         "info",
         None,
@@ -95,9 +84,8 @@ pub(super) fn handle_source_mount_remove(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: MountSourceParams = parse_params(params, "source.mount_remove")?;
-    let source_id = SourceId::parse(&parsed.source_id)?;
-    let removed = state.mount_sources().remove(&source_id)?;
+    let parsed: SourceMountIdParams = parse_params(params, "source.mount.remove")?;
+    let removed = state.mount_sources().remove(&parsed.source_id)?;
     if removed {
         state.logger().log_system(
             "info",
@@ -105,9 +93,9 @@ pub(super) fn handle_source_mount_remove(
             None,
             "source.mount",
             "REMOVED",
-            Some(format!("source={}", source_id.as_str()).as_str()),
+            Some(format!("source={}", parsed.source_id.as_str()).as_str()),
         );
-        state.terminate_instances_for_source(&source_id);
+        state.terminate_instances_for_source(&parsed.source_id);
         state.rescan_open_workspaces();
     }
     Ok(json!({ "removed": removed }))

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::DEFAULT_STORAGE_QUOTA_BYTES;
+use cogx_core::ResidualCleanupOutcome;
 use cogx_core::cleanup_all_residuals;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginDataView;
@@ -28,7 +29,6 @@ use serde_json::json;
 use super::params::parse_workspace_id;
 use super::params::parse_workspace_plugin;
 use super::parse_params;
-use crate::platform::metrics::current_process_memory_bytes;
 use crate::state::ServerState;
 use cogx_core::runtime::WorkspaceRuntime;
 
@@ -44,8 +44,15 @@ pub(super) async fn handle_workspace_data_report(
     let log_root = state.logger().root().to_path_buf();
     let report_workspace = workspace_id.clone();
     let memory_snapshot = state.plugin_memory_snapshot();
+    let cogx_memory_bytes = state.metrics_port().current_process_memory_bytes();
     let report = tokio::task::spawn_blocking(move || {
-        build_data_report(&runtime, &report_workspace, &log_root, &memory_snapshot)
+        build_data_report(
+            &runtime,
+            &report_workspace,
+            &log_root,
+            &memory_snapshot,
+            cogx_memory_bytes,
+        )
     })
     .await
     .map_err(|error| {
@@ -87,60 +94,55 @@ pub(super) async fn handle_workspace_cleanup(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceCleanupParams = parse_params(params, "workspace.cleanup")?;
-    if parsed.target == WorkspaceCleanupTarget::All {
-        return handle_workspace_residual_cleanup_all(
-            state,
-            json!({ "workspace_id": parsed.workspace_id.as_str() }),
-        )
-        .await;
+    let target = parsed.target;
+    if target == WorkspaceCleanupTarget::All {
+        let outcome = cleanup_residuals(state, &parsed.workspace_id).await?;
+        return Ok(json!({
+            "freed_bytes": outcome.freed_bytes,
+            "plugin_count": outcome.plugin_count,
+        }));
     }
     let plugin_id = parsed.plugin_id.ok_or_else(|| {
         CogxError::invalid_argument("plugin_id is required for workspace.cleanup")
     })?;
-    let request = json!({
-        "workspace_id": parsed.workspace_id.as_str(),
-        "plugin_id": plugin_id.as_str(),
-    });
-    let result = match parsed.target {
-        WorkspaceCleanupTarget::Config => handle_workspace_reset_config(state, request)?,
-        WorkspaceCleanupTarget::Storage => handle_workspace_delete_storage(state, request)?,
-        WorkspaceCleanupTarget::Auth => handle_workspace_clear_auth(state, request)?,
-        WorkspaceCleanupTarget::All => unreachable!("all target handled above"),
+    let freed_bytes = if target == WorkspaceCleanupTarget::Config {
+        reset_plugin_config(state, &parsed.workspace_id, &plugin_id)?
+    } else if target == WorkspaceCleanupTarget::Storage {
+        delete_plugin_storage(state, &parsed.workspace_id, &plugin_id)?
+    } else {
+        clear_plugin_auth(state, &parsed.workspace_id, &plugin_id)?
     };
-    Ok(json!({
-        "freed_bytes": result["freed_bytes"],
-        "plugin_count": 0,
-    }))
+    Ok(json!({ "freed_bytes": freed_bytes, "plugin_count": 0 }))
 }
 
-/// 重置单个插件的配置文件（删除 `config/<plugin_id>.json`），并向运行中实例推送默认配置。
-pub(super) fn handle_workspace_reset_config(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "workspace.reset_config")?;
-    let runtime = state.workspace_runtime(&workspace_id)?;
+// 重置单个插件的配置文件（删除 `config/<plugin_id>.json`），并向运行中实例推送默认配置。
+fn reset_plugin_config(
+    state: &ServerState,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> anyhow::Result<u64> {
+    let runtime = state.workspace_runtime(workspace_id)?;
     let schema = runtime
-        .scanned_plugin(&plugin_id)
+        .scanned_plugin(plugin_id)
         .map(|plugin| plugin.meta.config)
         .unwrap_or_else(|| json!({}));
-    let previous = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
-    let freed_bytes = cogx_core::clear_config(&runtime.root, &plugin_id)?;
-    let config = cogx_core::effective_config(&runtime.root, &plugin_id, &schema);
-    state.update_plugin_config(&workspace_id, &plugin_id, config.clone());
+    let previous = cogx_core::effective_config(&runtime.root, plugin_id, &schema);
+    let freed_bytes = cogx_core::clear_config(&runtime.root, plugin_id)?;
+    let config = cogx_core::effective_config(&runtime.root, plugin_id, &schema);
+    state.update_plugin_config(workspace_id, plugin_id, config.clone());
     let changes = cogx_core::runtime::state::plugin_config::changed_config_keys(&previous, &config);
-    state.push_config_update(&workspace_id, &plugin_id, &config, &changes);
+    state.push_config_update(workspace_id, plugin_id, &config, &changes);
     if freed_bytes > 0 {
         state.logger().log_system(
             "info",
-            Some(&workspace_id),
-            Some(&plugin_id),
+            Some(workspace_id),
+            Some(plugin_id),
             "workspace.data",
             "CONFIG_RESET",
             Some(format!("freed_bytes={freed_bytes}").as_str()),
         );
     }
-    Ok(json!({ "freed_bytes": freed_bytes }))
+    Ok(freed_bytes)
 }
 
 /// 清除单个 Weblet 插件按工作区隔离的站点数据 profile；先结束运行实例再清理。
@@ -201,63 +203,62 @@ async fn remove_weblet_profile(
     .into())
 }
 
-/// 删除单个插件的存储目录（等于恢复出厂数据）；运行中的实例先结束。
-pub(super) fn handle_workspace_delete_storage(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "workspace.delete_storage")?;
-    let runtime = state.workspace_runtime(&workspace_id)?;
-    state.terminate_plugin_instance(&workspace_id, &plugin_id);
-    let freed_bytes = runtime.storage.reset(&plugin_id)?;
+// 删除单个插件的存储目录（等于恢复出厂数据）；运行中的实例先结束。
+fn delete_plugin_storage(
+    state: &ServerState,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> anyhow::Result<u64> {
+    let runtime = state.workspace_runtime(workspace_id)?;
+    state.terminate_plugin_instance(workspace_id, plugin_id);
+    let freed_bytes = runtime.storage.reset(plugin_id)?;
     state.logger().log_system(
         "info",
-        Some(&workspace_id),
-        Some(&plugin_id),
+        Some(workspace_id),
+        Some(plugin_id),
         "workspace.data",
         "STORAGE_DELETED",
         Some(format!("freed_bytes={freed_bytes}").as_str()),
     );
-    state.notify_plugins_changed(&workspace_id);
-    Ok(json!({ "freed_bytes": freed_bytes }))
+    state.notify_plugins_changed(workspace_id);
+    Ok(freed_bytes)
 }
 
-/// 清除单个插件的授权记录与配额设置（恢复未授权 + 默认配额）。
-pub(super) fn handle_workspace_clear_auth(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "workspace.clear_auth")?;
-    let runtime = state.workspace_runtime(&workspace_id)?;
-    let freed_bytes = runtime.permissions.clear_record(&plugin_id)?;
+// 清除单个插件的授权记录与配额设置（恢复未授权 + 默认配额）。
+fn clear_plugin_auth(
+    state: &ServerState,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> anyhow::Result<u64> {
+    let runtime = state.workspace_runtime(workspace_id)?;
+    let freed_bytes = runtime.permissions.clear_record(plugin_id)?;
     state.update_plugin_auth(
-        &workspace_id,
-        &plugin_id,
+        workspace_id,
+        plugin_id,
         cogx_core::contract::AuthRecord::default(),
     );
     runtime
         .storage
-        .set_quota(&plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
+        .set_quota(plugin_id, DEFAULT_STORAGE_QUOTA_BYTES);
     if freed_bytes > 0 {
         state.logger().log_system(
             "info",
-            Some(&workspace_id),
-            Some(&plugin_id),
+            Some(workspace_id),
+            Some(plugin_id),
             "workspace.data",
             "AUTH_CLEARED",
             Some(format!("freed_bytes={freed_bytes}").as_str()),
         );
     }
-    Ok(json!({ "freed_bytes": freed_bytes }))
+    Ok(freed_bytes)
 }
 
 /// 一键清理工作区全部残留数据（未收藏插件的存储、授权、配置与备份），并清理 Weblet 站点数据。
-pub(super) async fn handle_workspace_residual_cleanup_all(
+async fn cleanup_residuals(
     state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let workspace_id = parse_workspace_id(params, "workspace.residual_cleanup_all")?;
-    let runtime = state.workspace_runtime(&workspace_id)?;
+    workspace_id: &WorkspaceId,
+) -> anyhow::Result<ResidualCleanupOutcome> {
+    let runtime = state.workspace_runtime(workspace_id)?;
     runtime.rescan()?;
     let favorited: BTreeSet<PluginId> = runtime
         .entries_snapshot()
@@ -270,12 +271,12 @@ pub(super) async fn handle_workspace_residual_cleanup_all(
     // 同步内存服务：授权记录回默认、存储占用归零、运行实例结束；Weblet 附带清理站点数据。
     for entry in &entries {
         if entry.has_storage {
-            state.terminate_plugin_instance(&workspace_id, &entry.plugin_id);
+            state.terminate_plugin_instance(workspace_id, &entry.plugin_id);
             runtime.storage.reset(&entry.plugin_id)?;
         }
         if entry.has_auth {
             state.update_plugin_auth(
-                &workspace_id,
+                workspace_id,
                 &entry.plugin_id,
                 cogx_core::contract::AuthRecord::default(),
             );
@@ -288,12 +289,11 @@ pub(super) async fn handle_workspace_residual_cleanup_all(
             .map(|plugin| plugin.meta.weblet.is_some())
             .unwrap_or(false);
         if is_weblet {
-            state.terminate_plugin_instance(&workspace_id, &entry.plugin_id);
-            if let Err(error) = remove_weblet_profile(state, &workspace_id, &entry.plugin_id).await
-            {
+            state.terminate_plugin_instance(workspace_id, &entry.plugin_id);
+            if let Err(error) = remove_weblet_profile(state, workspace_id, &entry.plugin_id).await {
                 state.logger().log_system(
                     "warn",
-                    Some(&workspace_id),
+                    Some(workspace_id),
                     Some(&entry.plugin_id),
                     "workspace.data",
                     "SITE_DATA_CLEAR_FAILED",
@@ -304,7 +304,7 @@ pub(super) async fn handle_workspace_residual_cleanup_all(
     }
     state.logger().log_system(
         "info",
-        Some(&workspace_id),
+        Some(workspace_id),
         None,
         "workspace.data",
         "RESIDUAL_CLEANED",
@@ -316,11 +316,8 @@ pub(super) async fn handle_workspace_residual_cleanup_all(
             .as_str(),
         ),
     );
-    state.notify_plugins_changed(&workspace_id);
-    Ok(json!({
-        "freed_bytes": outcome.freed_bytes,
-        "plugin_count": outcome.plugin_count,
-    }))
+    state.notify_plugins_changed(workspace_id);
+    Ok(outcome)
 }
 
 // 在阻塞线程中组装数据管理报告：收藏条目在前，未收藏的已安装插件在后。
@@ -329,6 +326,7 @@ fn build_data_report(
     workspace_id: &WorkspaceId,
     log_root: &Path,
     memory: &HashMap<String, u64>,
+    cogx_memory_bytes: Option<u64>,
 ) -> anyhow::Result<WorkspaceDataView> {
     runtime.rescan()?;
     let targets = runtime.ordered_targets();
@@ -376,7 +374,7 @@ fn build_data_report(
         plugins,
         total_code_bytes,
         total_data_bytes,
-        cogx_memory_bytes: current_process_memory_bytes(),
+        cogx_memory_bytes,
         collected_at: now_unix_ms(),
     })
 }

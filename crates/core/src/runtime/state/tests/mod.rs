@@ -43,7 +43,6 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
             registry_path,
         )),
         plugin_resources: Default::default(),
-        window_requests: None,
         ready_timeout_secs: 0,
         built_in_root: PathBuf::new(),
         logger: JsonlLogger::new(log_root),
