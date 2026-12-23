@@ -1,6 +1,6 @@
 // 外部打开 API：把目标地址交给宿主判定并打开，不直接操作浏览器窗口。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 

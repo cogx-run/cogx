@@ -33,11 +33,15 @@
       "version": "0.1.0",
     },
     "frontend/host-api": {
-      "name": "host-api",
+      "name": "@cogx/host-api",
       "version": "0.1.0",
     },
-    "frontend/views": {
-      "name": "@cogx/views",
+    "frontend/host-ui": {
+      "name": "@cogx/host-ui",
+      "version": "0.1.0",
+    },
+    "frontend/shared": {
+      "name": "@cogx/shared",
       "version": "0.1.0",
     },
   },
@@ -52,7 +56,11 @@
 
     "@cogx/cogx-api": ["@cogx/cogx-api@workspace:frontend/cogx-api"],
 
-    "@cogx/views": ["@cogx/views@workspace:frontend/views"],
+    "@cogx/host-api": ["@cogx/host-api@workspace:frontend/host-api"],
+
+    "@cogx/host-ui": ["@cogx/host-ui@workspace:frontend/host-ui"],
+
+    "@cogx/shared": ["@cogx/shared@workspace:frontend/shared"],
 
     "@intlify/core-base": ["@intlify/core-base@11.5.3", "", { "dependencies": { "@intlify/devtools-types": "11.5.3", "@intlify/message-compiler": "11.5.3", "@intlify/shared": "11.5.3" } }, "sha512-xlTkSbe4+leUsiX6m5BpgfO3suzg+N+AukIpSfLYHA4cKm2Mzd/tZwHXC6xa+s04peL1j6zTNmymMmYXcKp9sQ=="],
 
@@ -381,8 +389,6 @@
     "graceful-fs": ["graceful-fs@4.2.12", "", {}, "sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw=="],
 
     "he": ["he@1.2.0", "", { "bin": { "he": "bin/he" } }, "sha512-F/1DnUGPopORZi0ni+CvrCgHQ5FyEAHRLSApuYWMmrbSwoN2Mn/7k+Gl38gJnR7yyDZk6WLXwiGod1JOWNDKGw=="],
-
-    "host-api": ["host-api@workspace:frontend/host-api"],
 
     "html-minifier-terser": ["html-minifier-terser@6.1.0", "", { "dependencies": { "camel-case": "^4.1.2", "clean-css": "^5.2.2", "commander": "^8.3.0", "he": "^1.2.0", "param-case": "^3.0.4", "relateurl": "^0.2.7", "terser": "^5.10.0" }, "bin": { "html-minifier-terser": "cli.js" } }, "sha512-YXxSlJBZTP7RS3tWnQw74ooKa6L9b9i9QYXY21eUEvhZ3u9XLfv6OnFsQq6RxkhHygsaUMvYsZRV5rU/OVNZxw=="],
 

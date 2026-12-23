@@ -1,12 +1,12 @@
 // 插件域单元测试：校验清单、配置、导入与运行实例窗口的方法名、参数与解包。
 
 import { describe, expect, test } from "bun:test";
-import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
-import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
-import type { PluginView } from "@shared/types/PluginView";
-import type { RunningPluginView } from "@shared/types/RunningPluginView";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { ImportCandidateView } from "@cogx/shared/types/ImportCandidateView";
+import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
+import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 // 构造插件视图测试数据。
 function buildPluginView(): PluginView {

@@ -1,10 +1,10 @@
 // 工作区域宿主 API：登记、合并更新、打开、关闭、排序、移动与外部打开。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { WorkspaceView } from "@shared/types/WorkspaceView";
-import type { HostTransport } from "@host-api/transport";
-import type { WorkspaceApi, WorkspaceUpdatePatch } from "@host-api/host-types";
-import type { WorkspaceListResult, WorkspaceResult } from "@host-api/host-wire";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { WorkspaceApi, WorkspaceUpdatePatch } from "@cogx/host-api/host-types";
+import type { WorkspaceListResult, WorkspaceResult } from "@cogx/host-api/host-wire";
 
 // 创建工作区域客户端：方法名与 wire 的 workspace.* 一一对应。
 export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {

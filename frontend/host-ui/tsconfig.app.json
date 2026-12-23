@@ -1,0 +1,34 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  // 前端源码。
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.vue",
+    "../host-api/src/**/*.ts",
+    "../shared/**/*.ts"
+  ],
+  "compilerOptions": {
+    // 锁定 ES2023。
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+
+    // 使用 Vite 类型与 Bun 测试类型，不引入 Node 全局类型。
+    "types": ["vite/client", "bun"],
+
+    // 允许直接导入 i18n JSON 字典。
+    "resolveJsonModule": true,
+
+    // 路径别名统一使用 @cogx 作用域：@src 指向本包源码，@cogx/host-api 指向宿主 API 源码，
+    // @cogx/shared 指向共享根目录，@cogx 兜底指向 frontend 根。
+    "paths": {
+      "@src/*": ["./src/*"],
+      "@cogx/host-api/*": ["../host-api/src/*"],
+      "@cogx/shared/*": ["../shared/*"],
+      "@cogx/*": ["../*"]
+    },
+
+    // 将增量缓存放在 node_modules。
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo"
+  }
+}

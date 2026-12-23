@@ -1,37 +1,37 @@
 // 宿主 API 类型定义：按 Rust 域划分的命名空间接口、公开入参别名与推送类型。
 
-import type { AuthRecord } from "@shared/types/AuthRecord";
-import type { BackupCleanupResult } from "@shared/types/BackupCleanupResult";
-import type { CacheReportView } from "@shared/types/CacheReportView";
-import type { DockConfig } from "@shared/types/DockConfig";
-import type { GlobalSettings } from "@shared/types/GlobalSettings";
-import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
-import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
-import type { LogExportResult } from "@shared/types/LogExportResult";
-import type { LogQueryResult } from "@shared/types/LogQueryResult";
-import type { MountSourceView } from "@shared/types/MountSourceView";
-import type { NotifyAckAction } from "@shared/types/NotifyAckAction";
-import type { PermissionUpdateParams } from "@shared/types/PermissionUpdateParams";
-import type { PluginBackupView } from "@shared/types/PluginBackupView";
-import type { PluginConfig } from "@shared/types/PluginConfig";
-import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
-import type { PluginMode } from "@shared/types/PluginMode";
-import type { PluginReadme } from "@shared/types/PluginReadme";
-import type { PluginUpdatePatch as PluginUpdatePatchWire } from "@shared/types/PluginUpdatePatch";
-import type { PluginView } from "@shared/types/PluginView";
-import type { PresetInput } from "@shared/types/PresetInput";
-import type { PresetView } from "@shared/types/PresetView";
-import type { ResidualReportView } from "@shared/types/ResidualReportView";
-import type { RunningPluginView } from "@shared/types/RunningPluginView";
-import type { SettingsSetParams } from "@shared/types/SettingsSetParams";
-import type { TrashEntryView } from "@shared/types/TrashEntryView";
-import type { UiLabels } from "@shared/types/UiLabels";
-import type { UiLanguage } from "@shared/types/UiLanguage";
-import type { WorkspaceCleanupTarget } from "@shared/types/WorkspaceCleanupTarget";
-import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
-import type { WorkspaceUpdateParams } from "@shared/types/WorkspaceUpdateParams";
-import type { WorkspaceView } from "@shared/types/WorkspaceView";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { BackupCleanupResult } from "@cogx/shared/types/BackupCleanupResult";
+import type { CacheReportView } from "@cogx/shared/types/CacheReportView";
+import type { DockConfig } from "@cogx/shared/types/DockConfig";
+import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
+import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
+import type { LogCleanupResult } from "@cogx/shared/types/LogCleanupResult";
+import type { LogExportResult } from "@cogx/shared/types/LogExportResult";
+import type { LogQueryResult } from "@cogx/shared/types/LogQueryResult";
+import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
+import type { NotifyAckAction } from "@cogx/shared/types/NotifyAckAction";
+import type { PermissionUpdateParams } from "@cogx/shared/types/PermissionUpdateParams";
+import type { PluginBackupView } from "@cogx/shared/types/PluginBackupView";
+import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
+import type { PluginFaultAction } from "@cogx/shared/types/PluginFaultAction";
+import type { PluginMode } from "@cogx/shared/types/PluginMode";
+import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
+import type { PluginUpdatePatch as PluginUpdatePatchWire } from "@cogx/shared/types/PluginUpdatePatch";
+import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PresetInput } from "@cogx/shared/types/PresetInput";
+import type { PresetView } from "@cogx/shared/types/PresetView";
+import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
+import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
+import type { SettingsSetParams } from "@cogx/shared/types/SettingsSetParams";
+import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
+import type { UiLabels } from "@cogx/shared/types/UiLabels";
+import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
+import type { WorkspaceCleanupTarget } from "@cogx/shared/types/WorkspaceCleanupTarget";
+import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
+import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
+import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type {
   CacheCleanResult,
   PermissionInfo,
@@ -39,7 +39,7 @@ import type {
   PrepareStagingResult,
   TrashListResult,
   WorkspaceCleanupResult,
-} from "@host-api/host-wire";
+} from "@cogx/host-api/host-wire";
 
 /// 日志筛选条件：类型、级别、工作区与插件。
 export interface LogFilterParams {

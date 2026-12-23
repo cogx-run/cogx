@@ -1,7 +1,7 @@
 // Weblet 运行时辅助单元测试：覆盖本地相对路径 fetch 的分块读取、路径规整与 404。
 
 import { describe, expect, test } from "bun:test";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { CogxApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 import { createWebletLocalFetch } from "@src/weblet";

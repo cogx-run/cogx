@@ -1,9 +1,9 @@
 // 回收站域单元测试：校验方法名、snake_case 参数与结果解包。
 
 import { describe, expect, test } from "bun:test";
-import type { TrashEntryView } from "@shared/types/TrashEntryView";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("trash 域", () => {
   // 覆盖：列表、软删除、恢复、彻底删除与清空。

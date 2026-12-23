@@ -1,7 +1,7 @@
 // 注入管理器测试辅助：假 DOM、Blob URL 模拟、推送帧构造与样式表回退开关。
 
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 export interface FakeParentNode {
   children: FakeElement[];

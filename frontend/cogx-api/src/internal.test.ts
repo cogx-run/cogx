@@ -2,8 +2,8 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { PushFrame } from "@shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 import { INTERNAL_INJECT_EVENT, INTERNAL_RELOAD_EVENT, createInternalRuntime } from "@src/internal";

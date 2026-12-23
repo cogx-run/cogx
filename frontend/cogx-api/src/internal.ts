@@ -1,8 +1,8 @@
 // 插件侧内部监听器：上报页面状态、处理保留控制事件。
 // 不依赖 DOM 全局对象，便于单测；页面事件的挂载放在 lifecycle.ts。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { PushFrame } from "@shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import type { PluginTransport } from "@src/transport/types";
 
 export const INTERNAL_EVENT_PREFIX = "_cogx_";

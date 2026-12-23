@@ -1,9 +1,9 @@
 // 工作区域与数据管理域单元测试：校验方法名、snake_case 参数与返回值解包。
 
 import { describe, expect, test } from "bun:test";
-import type { WorkspaceView } from "@shared/types/WorkspaceView";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("workspace 与 data 域", () => {
   // 覆盖：工作区列表、登记、合并更新、开关、移动、排序、外部打开与清理。

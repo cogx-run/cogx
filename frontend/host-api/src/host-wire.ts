@@ -1,25 +1,25 @@
 // 宿主 API wire 结果形状：与 Rust 返回的 JSON 结构一一对应，字段保持 snake_case。
 
-import type { AuthRecord } from "@shared/types/AuthRecord";
-import type { CacheReportView } from "@shared/types/CacheReportView";
-import type { DockConfig } from "@shared/types/DockConfig";
-import type { GlobalSettings } from "@shared/types/GlobalSettings";
-import type { ImportCandidateView } from "@shared/types/ImportCandidateView";
-import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
-import type { MountSourceView } from "@shared/types/MountSourceView";
-import type { PluginBackupView } from "@shared/types/PluginBackupView";
-import type { PluginConfig } from "@shared/types/PluginConfig";
-import type { PluginPermissions } from "@shared/types/PluginPermissions";
-import type { PluginReadme } from "@shared/types/PluginReadme";
-import type { PluginView } from "@shared/types/PluginView";
-import type { PresetView } from "@shared/types/PresetView";
-import type { ResidualReportView } from "@shared/types/ResidualReportView";
-import type { RunningPluginView } from "@shared/types/RunningPluginView";
-import type { TrashEntryView } from "@shared/types/TrashEntryView";
-import type { UiLanguage } from "@shared/types/UiLanguage";
-import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
-import type { WorkspaceView } from "@shared/types/WorkspaceView";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { CacheReportView } from "@cogx/shared/types/CacheReportView";
+import type { DockConfig } from "@cogx/shared/types/DockConfig";
+import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
+import type { ImportCandidateView } from "@cogx/shared/types/ImportCandidateView";
+import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
+import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
+import type { PluginBackupView } from "@cogx/shared/types/PluginBackupView";
+import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
+import type { PluginPermissions } from "@cogx/shared/types/PluginPermissions";
+import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
+import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PresetView } from "@cogx/shared/types/PresetView";
+import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
+import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
+import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
+import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
+import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
+import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 /// 暂存区准备结果：候选来源名与可导入项。
 export interface PrepareStagingResult {

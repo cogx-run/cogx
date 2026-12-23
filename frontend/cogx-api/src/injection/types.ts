@@ -1,6 +1,6 @@
 // 注入管理器共享类型与常量：注入包暂存、组装、挂载与清理所需的数据形状。
 
-import type { PushFrame } from "@shared/types/PushFrame";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import type { PluginTransport } from "@src/transport/types";
 
 export const ASSET_PLACEHOLDER_PATTERN = /cogx-asset:\/\/([^\s"'<>)]+)/g;

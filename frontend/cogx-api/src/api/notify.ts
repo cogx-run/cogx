@@ -1,6 +1,6 @@
 // 通知与确认 API：notify 发通知卡，confirm 弹出宿主确认浮窗并等待用户应答。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 

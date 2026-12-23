@@ -14,7 +14,7 @@ import type {
   ScriptMode,
   StagedPackage,
 } from "@src/injection/types";
-import type { PushFrame } from "@shared/types/PushFrame";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
 
 /// 创建注入管理器；未传环境时使用浏览器默认全局对象。
 export function createInjectionManager(options: InjectionManagerOptions): InjectionManager {

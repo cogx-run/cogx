@@ -1,8 +1,8 @@
 // 传输编解码辅助单元测试：覆盖请求头编码与入站 JSON 结构校验。
 
 import { describe, expect, test } from "bun:test";
-import type { RequestFrame } from "@shared/types/RequestFrame";
-import { decodeIncomingFrame, encodeRequestFrame } from "@shared/protocol/codec";
+import type { RequestFrame } from "@cogx/shared/types/RequestFrame";
+import { decodeIncomingFrame, encodeRequestFrame } from "@cogx/shared/protocol/codec";
 
 // 请求帧头只输出固定信封字段，序列化失败直接抛给调用方处理。
 describe("encodeRequestFrame", () => {

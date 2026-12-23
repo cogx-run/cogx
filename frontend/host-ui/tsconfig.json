@@ -1,0 +1,14 @@
+{
+  // 工作区根引用，分别检查前端源码和 Node/Vite 配置。
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }],
+  // 供 bun test 解析测试文件里的路径别名。
+  "compilerOptions": {
+    "paths": {
+      "@src/*": ["./src/*"],
+      "@cogx/host-api/*": ["../host-api/src/*"],
+      "@cogx/shared/*": ["../shared/*"],
+      "@cogx/*": ["../*"]
+    }
+  }
+}

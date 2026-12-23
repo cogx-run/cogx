@@ -12,8 +12,9 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "paths": {
-      "@host-api/*": ["./src/*"],
-      "@shared/*": ["../shared/*"]
+      "@cogx/host-api/*": ["./src/*"],
+      "@cogx/shared/*": ["../shared/*"],
+      "@cogx/*": ["../*"]
     }
   },
   "include": ["src/**/*.ts", "../shared/**/*.ts"]

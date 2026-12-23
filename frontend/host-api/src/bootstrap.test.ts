@@ -1,7 +1,7 @@
 // 宿主页引导数据解析单元测试。
 
 import { describe, expect, test } from "bun:test";
-import { parseHostBootstrap } from "@host-api/bootstrap";
+import { parseHostBootstrap } from "@cogx/host-api/bootstrap";
 
 // 覆盖：合法 host 引导数据保留 token 与 ws_url。
 describe("parseHostBootstrap", () => {

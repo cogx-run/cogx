@@ -1,12 +1,12 @@
 // 分屏预设与程序坞域单元测试：校验入参映射与结果解包。
 
 import { describe, expect, test } from "bun:test";
-import type { DockConfig } from "@shared/types/DockConfig";
-import type { PluginView } from "@shared/types/PluginView";
-import type { PresetInput } from "@shared/types/PresetInput";
-import type { PresetView } from "@shared/types/PresetView";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { DockConfig } from "@cogx/shared/types/DockConfig";
+import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PresetInput } from "@cogx/shared/types/PresetInput";
+import type { PresetView } from "@cogx/shared/types/PresetView";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("preset 与 dock 域", () => {
   // 覆盖：分屏预设与程序坞方法的入参与结果解包。

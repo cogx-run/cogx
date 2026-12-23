@@ -1,9 +1,9 @@
 // 宿主前端 WS 传输适配器：连接与帧处理复用 shared/protocol 的共享 WS 客户端。
 
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import { createWsClient } from "@shared/protocol/ws-client";
-import { createHostError } from "@host-api/error";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { createWsClient } from "@cogx/shared/protocol/ws-client";
+import { createHostError } from "@cogx/host-api/error";
 
 /// 宿主 WS 传输配置：令牌、WS 地址与默认请求超时。
 export interface HostTransportOptions {

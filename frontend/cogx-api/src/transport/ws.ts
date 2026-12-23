@@ -1,7 +1,7 @@
 // 插件侧 WS 传输适配器：连接与帧处理复用 shared/protocol 的共享 WS 客户端。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import { createWsClient } from "@shared/protocol/ws-client";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { createWsClient } from "@cogx/shared/protocol/ws-client";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 

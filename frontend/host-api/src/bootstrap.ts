@@ -1,8 +1,8 @@
 // 宿主页引导数据解析：只接受服务端注入的 host 角色数据。
 
-import type { HostBootstrap } from "@shared/types/HostBootstrap";
-import { readBootstrapText } from "@shared/bootstrap";
-import { parseUiLanguage } from "@shared/language";
+import type { HostBootstrap } from "@cogx/shared/types/HostBootstrap";
+import { readBootstrapText } from "@cogx/shared/bootstrap";
+import { parseUiLanguage } from "@cogx/shared/language";
 
 // 校验并解析引导 JSON；角色不符或字段缺失返回 null。
 export function parseHostBootstrap(raw: string): HostBootstrap | null {

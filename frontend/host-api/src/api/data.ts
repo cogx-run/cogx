@@ -1,17 +1,17 @@
 // 数据管理域宿主 API：占用报告、残留扫描、清理与 Weblet 站点数据清除。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { ResidualReportView } from "@shared/types/ResidualReportView";
-import type { WorkspaceCleanupTarget } from "@shared/types/WorkspaceCleanupTarget";
-import type { WorkspaceDataView } from "@shared/types/WorkspaceDataView";
-import type { HostTransport } from "@host-api/transport";
-import type { DataApi } from "@host-api/host-types";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
+import type { WorkspaceCleanupTarget } from "@cogx/shared/types/WorkspaceCleanupTarget";
+import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { DataApi } from "@cogx/host-api/host-types";
 import type {
   ResidualReportResult,
   SiteDataClearResult,
   WorkspaceCleanupResult,
   WorkspaceDataReportResult,
-} from "@host-api/host-wire";
+} from "@cogx/host-api/host-wire";
 
 // 创建数据管理域客户端：方法名与 wire 的 data.* 一一对应。
 export function createDataApi(transport: HostTransport): DataApi {

@@ -6,7 +6,7 @@ import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
 import { createFetch, parseFetchTimeout, resolveFetchTarget } from "@src/api/fetch";
 import type { PluginTransport } from "@src/transport/types";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 const PAGE_URL = "http://demo.local.w-00.localhost:43120/app/index.html";
 

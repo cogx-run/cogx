@@ -87,6 +87,8 @@ pub struct CoreRuntimeConfig {
     pub ready_timeout_secs: u64,
     /// 内置插件源码根目录。
     pub built_in_root: PathBuf,
+    /// 内置注入包根目录（扫描 `_inject*` 子目录）。
+    pub built_in_inject_root: PathBuf,
     /// JSONL 日志写入器。
     pub logger: JsonlLogger,
     /// 宿主计时服务。
@@ -126,6 +128,7 @@ pub struct CoreRuntime {
     pub(crate) plugin_resources: PluginResourceService,
     pub(crate) ready_timeout_secs: u64,
     pub(crate) built_in_root: PathBuf,
+    pub(crate) built_in_inject_root: PathBuf,
     pub(crate) logger: JsonlLogger,
     pub(crate) timers: Option<Arc<crate::runtime::timer::TimerService>>,
     pub(crate) settings: GlobalSettingsStore,
@@ -152,6 +155,7 @@ impl CoreRuntime {
             plugin_resources: config.plugin_resources,
             ready_timeout_secs: config.ready_timeout_secs,
             built_in_root: config.built_in_root,
+            built_in_inject_root: config.built_in_inject_root,
             logger: config.logger,
             timers: config.timers,
             settings: config.settings,
@@ -210,6 +214,11 @@ impl CoreRuntime {
     /// 内置插件源码根目录。
     pub fn built_in_root(&self) -> &Path {
         &self.built_in_root
+    }
+
+    /// 内置注入包根目录。
+    pub fn built_in_inject_root(&self) -> &Path {
+        &self.built_in_inject_root
     }
 
     /// 插件页面状态同步间隔（毫秒）。

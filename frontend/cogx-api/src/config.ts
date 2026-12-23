@@ -1,6 +1,6 @@
 // 用户配置状态：初值来自引导数据，宿主推送内部快照后整体替换为新的只读对象。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 /// 只读配置状态：属性直读返回当前冻结配置对象。
 export interface ConfigState {

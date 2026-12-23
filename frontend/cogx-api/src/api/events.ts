@@ -1,7 +1,7 @@
 // 事件 API：on / off / emit；订阅登记在页面本地，断线重连后自动重放。
 
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
 import { INTERNAL_EVENT_PREFIX } from "@src/internal";
 import type { PluginTransport } from "@src/transport/types";

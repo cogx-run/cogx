@@ -1,15 +1,15 @@
 // 对话框与弹窗回调域宿主 API：目录选择、原生提示与通知/确认/故障/授权提示窗回调。
 
-import type { NotifyAckAction } from "@shared/types/NotifyAckAction";
-import type { PluginFaultAction } from "@shared/types/PluginFaultAction";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@host-api/transport";
-import type { DialogApi } from "@host-api/host-types";
+import type { NotifyAckAction } from "@cogx/shared/types/NotifyAckAction";
+import type { PluginFaultAction } from "@cogx/shared/types/PluginFaultAction";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { DialogApi } from "@cogx/host-api/host-types";
 import type {
   ConfirmRespondResult,
   FaultResolveResult,
   PickDirectoryResult,
-} from "@host-api/host-wire";
+} from "@cogx/host-api/host-wire";
 
 // 创建对话框域客户端：方法名与 wire 的 dialog.* 一一对应。
 export function createDialogApi(transport: HostTransport): DialogApi {

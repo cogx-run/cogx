@@ -12,10 +12,12 @@
     "types": ["bun"],
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    // 路径别名统一使用 @+目录名：@src 指向本包源码，@shared 指向共享类型根目录。
+    // 路径别名统一使用 @cogx 作用域：@src 指向本包源码，@cogx/shared 指向共享根目录，
+    // @cogx 兜底指向 frontend 根。
     "paths": {
       "@src/*": ["./src/*"],
-      "@shared/*": ["../shared/*"]
+      "@cogx/shared/*": ["../shared/*"],
+      "@cogx/*": ["../*"]
     }
   },
   "include": ["src/**/*.ts", "../shared/**/*.ts"]

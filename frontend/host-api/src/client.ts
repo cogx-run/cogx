@@ -1,11 +1,11 @@
 // 宿主前端客户端装配：读取引导数据、启动 WS 传输并暴露强类型 API。
 
-import type { HostBootstrap } from "@shared/types/HostBootstrap";
-import { readHostBootstrap } from "@host-api/bootstrap";
-import { createHostApi } from "@host-api/host";
-import type { HostApi } from "@host-api/host-types";
-import { createHostTransport } from "@host-api/transport";
-import type { HostTransport } from "@host-api/transport";
+import type { HostBootstrap } from "@cogx/shared/types/HostBootstrap";
+import { readHostBootstrap } from "@cogx/host-api/bootstrap";
+import { createHostApi } from "@cogx/host-api/host";
+import type { HostApi } from "@cogx/host-api/host-types";
+import { createHostTransport } from "@cogx/host-api/transport";
+import type { HostTransport } from "@cogx/host-api/transport";
 
 export interface HostClient {
   bootstrap: HostBootstrap;

@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "identifier": "run.cogx.client",
   "build": {
-    "beforeDevCommand": "bun run views:dev",
+    "beforeDevCommand": "bun run host-ui:dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "bun run views:build",
-    "frontendDist": "../assets/views"
+    "beforeBuildCommand": "bun run host-ui:build",
+    "frontendDist": "../assets/built-in/host-ui"
   },
   "app": {
     "windows": [],

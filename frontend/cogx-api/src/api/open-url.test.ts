@@ -1,7 +1,7 @@
 // 外部打开 API 单元测试：覆盖参数校验与 wire 字段。
 
 import { describe, expect, test } from "bun:test";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createOpenUrlApi } from "@src/api/open-url";
 import type { PluginTransport } from "@src/transport/types";
 

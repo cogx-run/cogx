@@ -1,9 +1,9 @@
 // 日志、缓存、设置、系统接入、挂载源与界面域单元测试：校验方法名与参数映射。
 
 import { describe, expect, test } from "bun:test";
-import type { GlobalSettings } from "@shared/types/GlobalSettings";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("log / cache / settings / system / source / ui 域", () => {
   // 覆盖：日志查询导出清理、缓存、设置（含代理合并）、自启、挂载源与界面语言。

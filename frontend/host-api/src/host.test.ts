@@ -1,9 +1,9 @@
 // 宿主 API 根对象单元测试：校验推送事件映射与多处理器共存。
 
 import { describe, expect, test } from "bun:test";
-import type { PushFrame } from "@shared/types/PushFrame";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("createHostApi", () => {
   // 覆盖：推送帧映射为事件名与数据回调。

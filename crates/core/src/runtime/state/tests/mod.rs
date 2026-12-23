@@ -45,6 +45,7 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
         plugin_resources: Default::default(),
         ready_timeout_secs: 0,
         built_in_root: PathBuf::new(),
+        built_in_inject_root: PathBuf::new(),
         logger: JsonlLogger::new(log_root),
         timers: None,
         settings: GlobalSettingsStore::load(settings_path),

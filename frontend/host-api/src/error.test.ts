@@ -1,7 +1,7 @@
 // 宿主错误映射单元测试：已知错误码按当前语言解释，未知错误码回退后端诊断信息。
 
 import { describe, expect, test } from "bun:test";
-import { createHostError, errorMessage, setHostErrorTranslator } from "@host-api/error";
+import { createHostError, errorMessage, setHostErrorTranslator } from "@cogx/host-api/error";
 
 describe("errorMessage", () => {
   // 覆盖：注册翻译器后按错误码映射文案，未知错误码回退原始 message

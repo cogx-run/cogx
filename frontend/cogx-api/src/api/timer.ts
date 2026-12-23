@@ -1,7 +1,7 @@
 // 定时器 API：计时在宿主侧完成，页面只保存注册表用于断线重放与回调分发。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { PushFrame } from "@shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 

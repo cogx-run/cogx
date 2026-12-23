@@ -2,7 +2,7 @@
 
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 export interface FetchOptions {
   url: string;

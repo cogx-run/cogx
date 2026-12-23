@@ -24,6 +24,7 @@ pub struct TempEnv {
     pub workspace: PathBuf,
     pub plugins: PathBuf,
     pub built_in: PathBuf,
+    pub built_in_plugins: PathBuf,
     pub host: PathBuf,
     pub inject: PathBuf,
     pub ipc_inject: PathBuf,
@@ -46,6 +47,7 @@ impl TempEnv {
         let workspace = root.join("workspace");
         let plugins = workspace.join(".cogx").join("plugins");
         let built_in = root.join("built-in");
+        let built_in_plugins = built_in.join("plugins");
         let host = root.join("host");
         let logs = root.join("logs");
         let inject = root.join("inject.js");
@@ -53,6 +55,7 @@ impl TempEnv {
         let registry = root.join("global").join("workspaces.json");
         fs::create_dir_all(&plugins)?;
         fs::create_dir_all(&built_in)?;
+        fs::create_dir_all(&built_in_plugins)?;
         fs::create_dir_all(&host)?;
         fs::write(
             &inject,
@@ -96,6 +99,7 @@ impl TempEnv {
             workspace,
             plugins,
             built_in,
+            built_in_plugins,
             host,
             inject,
             ipc_inject,
@@ -164,7 +168,7 @@ impl TempEnv {
 
     /// 写入内置插件源码目录与 index.html，不写入工作区 plugins.json。
     pub fn add_built_in_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
-        let directory = self.built_in.join(name);
+        let directory = self.built_in_plugins.join(name);
         fs::create_dir_all(&directory)?;
         fs::write(directory.join("index.html"), index_html)?;
         Ok(directory)
@@ -217,7 +221,8 @@ impl TempEnv {
     pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
         ServerConfig {
             host_root: self.host.clone(),
-            built_in_root: self.built_in.clone(),
+            built_in_root: self.built_in_plugins.clone(),
+            built_in_inject_root: self.built_in.clone(),
             inject_script_path: self.inject.clone(),
             ipc_inject_script_path: self.ipc_inject.clone(),
             log_root: self.logs.clone(),

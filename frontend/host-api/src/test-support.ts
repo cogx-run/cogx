@@ -1,8 +1,8 @@
 // 宿主 API 客户端测试辅助：记录请求参数的假传输层与推送触发器。
 
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@host-api/transport";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { HostTransport } from "@cogx/host-api/transport";
 
 /// 单次请求记录：wire 方法名与 JSON 参数。
 export interface RecordedCall {

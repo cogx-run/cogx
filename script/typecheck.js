@@ -32,7 +32,7 @@ run("bunx", ["tsc", "-p", "frontend/cogx-api/tsconfig.json", "--noEmit"], root);
 console.info("\n── host-api ──");
 run("bunx", ["tsc", "-p", "frontend/host-api/tsconfig.json", "--noEmit"], root);
 
-console.info("\n── views ──");
-run("bunx", ["vue-tsc", "-b", "frontend/views/tsconfig.json"], root);
+console.info("\n── host-ui ──");
+run("bunx", ["vue-tsc", "-b", "frontend/host-ui/tsconfig.json"], root);
 
 console.info("\n完成，全部通过。");

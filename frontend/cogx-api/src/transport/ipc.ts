@@ -1,11 +1,11 @@
 // Tauri IPC 传输实现：二进制请求帧经 invoke 发送，推送经私有 Channel 回调；
 // 业务 API 与 WS 共用同一个 PluginTransport 接口。
 
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { RequestFrame } from "@shared/types/RequestFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import { encodeRequestBytes } from "@shared/protocol/codec";
-import { decodeIncomingMessage } from "@shared/protocol/incoming";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { RequestFrame } from "@cogx/shared/types/RequestFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { encodeRequestBytes } from "@cogx/shared/protocol/codec";
+import { decodeIncomingMessage } from "@cogx/shared/protocol/incoming";
 import { apiErrorFromPayload, createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 

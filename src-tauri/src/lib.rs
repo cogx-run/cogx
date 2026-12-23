@@ -143,14 +143,16 @@ fn server_config(
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
 ) -> anyhow::Result<ServerConfig> {
     let assets_root = resolve_assets_root(app)?;
-    let host_root = assets_root.join("views");
+    let host_root = assets_root.join("built-in").join("host-ui");
     let inject_script_path = assets_root.join("cogx-api").join("cogx-http.min.js");
     let ipc_inject_script_path = assets_root.join("cogx-api").join("cogx-ipc.min.js");
-    let built_in_root = assets_root.join("built-in");
+    let built_in_root = assets_root.join("built-in").join("plugins");
+    let built_in_inject_root = assets_root.join("built-in");
     let global_root = platform::paths::global_cogx_root();
     Ok(ServerConfig {
         host_root,
         built_in_root,
+        built_in_inject_root,
         inject_script_path,
         ipc_inject_script_path,
         log_root: global_root.join("logs"),

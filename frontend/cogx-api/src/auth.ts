@@ -1,7 +1,7 @@
 // 插件授权状态：把引导数据/推送里的 AuthRecord 映射为公开 camelCase 快照。
 
-import type { AuthRecord } from "@shared/types/AuthRecord";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 /// 公开授权快照：仅包含宿主实际授予的权限与配额。
 export interface CogxAuth {

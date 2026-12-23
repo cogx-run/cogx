@@ -6,8 +6,8 @@ import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
 import { TIMER_PUSH_EVENT, createTimerApi, publicTimerApi } from "@src/api/timer";
 import type { TimerHandlerContext } from "@src/api/timer";
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PluginTransport } from "@src/transport/types";
 
 interface RecordedCall {

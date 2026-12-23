@@ -1,6 +1,6 @@
 // API 错误对象：对外只暴露 code 与 message，与宿主/插件统一的 wire 错误载荷一致。
 
-import type { HostError } from "@shared/types/HostError";
+import type { HostError } from "@cogx/shared/types/HostError";
 
 export interface CogxApiError extends Error {
   code: string;

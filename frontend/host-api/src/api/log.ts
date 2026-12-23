@@ -1,16 +1,16 @@
 // 日志域宿主 API：查询、导出与清理。
 
-import type { LogCleanupResult } from "@shared/types/LogCleanupResult";
-import type { LogExportResult } from "@shared/types/LogExportResult";
-import type { LogQueryResult } from "@shared/types/LogQueryResult";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@host-api/transport";
+import type { LogCleanupResult } from "@cogx/shared/types/LogCleanupResult";
+import type { LogExportResult } from "@cogx/shared/types/LogExportResult";
+import type { LogQueryResult } from "@cogx/shared/types/LogQueryResult";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { HostTransport } from "@cogx/host-api/transport";
 import type {
   LogApi,
   LogCleanupParams,
   LogFilterParams,
   LogQueryParams,
-} from "@host-api/host-types";
+} from "@cogx/host-api/host-types";
 
 // 把日志筛选条件转成 snake_case JSON 参数，忽略未提供的字段。
 function buildLogFilterJson(params: LogFilterParams): { [key: string]: JsonValue } {

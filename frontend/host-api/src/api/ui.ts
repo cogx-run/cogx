@@ -1,11 +1,11 @@
 // 宿主界面域 API：语言查询/设置、原生文案下发与开发者工具。
 
-import type { UiLabels } from "@shared/types/UiLabels";
-import type { UiLanguage } from "@shared/types/UiLanguage";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@host-api/transport";
-import type { UiApi } from "@host-api/host-types";
-import type { LanguageResult } from "@host-api/host-wire";
+import type { UiLabels } from "@cogx/shared/types/UiLabels";
+import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { UiApi } from "@cogx/host-api/host-types";
+import type { LanguageResult } from "@cogx/host-api/host-wire";
 
 // 创建界面域客户端：方法名与 wire 的 ui.* 一一对应。
 export function createUiApi(transport: HostTransport): UiApi {

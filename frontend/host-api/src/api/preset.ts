@@ -1,16 +1,16 @@
 // 分屏预设域宿主 API：列表、保存、删除、打开与重开槽位。
 
-import type { PluginView } from "@shared/types/PluginView";
-import type { PresetInput } from "@shared/types/PresetInput";
-import type { PresetView } from "@shared/types/PresetView";
-import type { HostTransport } from "@host-api/transport";
-import type { PresetApi } from "@host-api/host-types";
+import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PresetInput } from "@cogx/shared/types/PresetInput";
+import type { PresetView } from "@cogx/shared/types/PresetView";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { PresetApi } from "@cogx/host-api/host-types";
 import type {
   PluginResult,
   PresetDeleteResult,
   PresetListResult,
   PresetResult,
-} from "@host-api/host-wire";
+} from "@cogx/host-api/host-wire";
 
 // 创建分屏预设域客户端：方法名与 wire 的 preset.* 一一对应。
 export function createPresetApi(transport: HostTransport): PresetApi {

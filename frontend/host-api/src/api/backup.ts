@@ -1,10 +1,10 @@
 // 备份域宿主 API：安全备份列表、回退与过期清理。
 
-import type { BackupCleanupResult } from "@shared/types/BackupCleanupResult";
-import type { PluginBackupView } from "@shared/types/PluginBackupView";
-import type { HostTransport } from "@host-api/transport";
-import type { BackupApi, BackupCleanupOptions } from "@host-api/host-types";
-import type { BackupListResult, BackupRestoreResult } from "@host-api/host-wire";
+import type { BackupCleanupResult } from "@cogx/shared/types/BackupCleanupResult";
+import type { PluginBackupView } from "@cogx/shared/types/PluginBackupView";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { BackupApi, BackupCleanupOptions } from "@cogx/host-api/host-types";
+import type { BackupListResult, BackupRestoreResult } from "@cogx/host-api/host-wire";
 
 // 创建备份域客户端：方法名与 wire 的 backup.* 一一对应。
 export function createBackupApi(transport: HostTransport): BackupApi {

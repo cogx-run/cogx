@@ -1,8 +1,8 @@
 // 对话框与弹窗回调域单元测试：校验通知应答、确认应答、故障处理、授权提示与系统对话框。
 
 import { describe, expect, test } from "bun:test";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("dialog 域", () => {
   // 覆盖：通知/确认/故障/授权提示回调、目录选择与原生提示的参数映射。

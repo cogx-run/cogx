@@ -1,7 +1,7 @@
 // 授权申请 API 单元测试：覆盖请求方法与错误透传。
 
 import { describe, expect, test } from "bun:test";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createPluginAuthApi } from "@src/api/auth";
 import type { PluginTransport } from "@src/transport/types";
 

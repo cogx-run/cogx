@@ -1,9 +1,9 @@
 // 备份域单元测试：校验备份列表、回退与清理的参数映射和返回值解包。
 
 import { describe, expect, test } from "bun:test";
-import type { PluginBackupView } from "@shared/types/PluginBackupView";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { PluginBackupView } from "@cogx/shared/types/PluginBackupView";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("backup 域", () => {
   // 覆盖：备份列表、回退与清理的参数映射和返回值。

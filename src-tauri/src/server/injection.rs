@@ -60,7 +60,7 @@ pub fn push_injections_for_ready(
         return;
     };
     let navbar_enabled = effective_navbar_enabled(state, workspace_id, plugin_id, &asset.meta);
-    for (id, directory) in scan_inject_items(state.built_in_root()) {
+    for (id, directory) in scan_inject_items(state.built_in_inject_root()) {
         if id == NAVBAR_ID && !navbar_enabled {
             continue;
         }
@@ -116,7 +116,7 @@ pub fn push_navbar_change(
         return;
     }
     let frames = if enabled {
-        let items = scan_inject_items(state.built_in_root());
+        let items = scan_inject_items(state.built_in_inject_root());
         let found = items
             .into_iter()
             .find(|(id, _)| id == NAVBAR_ID)

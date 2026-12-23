@@ -64,7 +64,7 @@ pub struct PluginBootstrap {
     pub config: PluginConfig,
 }
 
-/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@host-api` 初始化。
+/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@cogx/host-api` 初始化。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct HostBootstrap {

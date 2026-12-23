@@ -1,10 +1,10 @@
 // 授权域单元测试：校验权限读取、合并更新与目录浏览的方法名、参数与解包。
 
 import { describe, expect, test } from "bun:test";
-import type { AuthRecord } from "@shared/types/AuthRecord";
-import type { NetworkPermission } from "@shared/types/NetworkPermission";
-import { createHostApi } from "@host-api/host";
-import { createFakeTransport } from "@host-api/test-support";
+import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { NetworkPermission } from "@cogx/shared/types/NetworkPermission";
+import { createHostApi } from "@cogx/host-api/host";
+import { createFakeTransport } from "@cogx/host-api/test-support";
 
 describe("permission 域", () => {
   // 覆盖：权限查询、合并更新（网络、目录、配额）与目录浏览。

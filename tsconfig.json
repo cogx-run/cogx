@@ -2,5 +2,5 @@
   // 工作区根引用，仅指向需要 project references 的子包。
   // types / runtime 只跑 tsc --noEmit，不走 tsc -b，不需列入引用。
   "files": [],
-  "references": [{ "path": "./frontend/views" }]
+  "references": [{ "path": "./frontend/host-ui" }]
 }

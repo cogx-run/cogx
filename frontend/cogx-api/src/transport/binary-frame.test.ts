@@ -9,7 +9,7 @@ import {
   FRAME_KIND_RESPONSE,
   decodeBinaryFrame,
   encodeBinaryFrame,
-} from "@shared/protocol/frame";
+} from "@cogx/shared/protocol/frame";
 
 // 编解码器主流程：正常往返、固定字节样例与非法输入拦截。
 describe("二进制帧编解码", () => {

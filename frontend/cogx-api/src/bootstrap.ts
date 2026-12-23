@@ -1,12 +1,12 @@
 // 插件引导数据解析与实例/元数据快照映射：纯逻辑，不依赖页面 DOM。
 // wire 结构以 Rust 契约生成的 PluginBootstrap 为准，这里只做最小结构校验，不重复默认规则。
 
-import type { AuthRecord } from "@shared/types/AuthRecord";
-import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
-import type { PluginMeta } from "@shared/types/PluginMeta";
-import type { UiLanguage } from "@shared/types/UiLanguage";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import { parseUiLanguage } from "@shared/language";
+import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
+import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
+import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { parseUiLanguage } from "@cogx/shared/language";
 import type { CogxAuth } from "@src/auth";
 import { toCogxAuth } from "@src/auth";
 

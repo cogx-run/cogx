@@ -1,6 +1,6 @@
 // Solo 窗口拖拽区：插件给元素标 `data-cogx-drag-region`，左键按下时经内部方法请宿主拖动窗口。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 /// 拖拽区属性名；插件通过该属性声明可拖拽区域。
 export const DRAG_REGION_ATTR = "data-cogx-drag-region";

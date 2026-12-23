@@ -1,10 +1,10 @@
 // 全局设置域宿主 API：读取与合并更新启动、退出偏好及网络代理。
 
-import type { GlobalSettings } from "@shared/types/GlobalSettings";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@host-api/transport";
-import type { SettingsApi, SettingsPatch } from "@host-api/host-types";
-import type { SettingsResult } from "@host-api/host-wire";
+import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { SettingsApi, SettingsPatch } from "@cogx/host-api/host-types";
+import type { SettingsResult } from "@cogx/host-api/host-wire";
 
 // 创建设置域客户端：方法名与 wire 的 settings.* 一一对应。
 export function createSettingsApi(transport: HostTransport): SettingsApi {

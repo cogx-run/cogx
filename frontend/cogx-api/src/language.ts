@@ -1,8 +1,8 @@
 // 界面语言状态：读取引导数据里的语言，并随宿主推送 language-changed 同步更新。
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { UiLanguage } from "@shared/types/UiLanguage";
-import { isUiLanguage, normalizeLanguage } from "@shared/language";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
+import { isUiLanguage, normalizeLanguage } from "@cogx/shared/language";
 
 // 读取当前页面的浏览器语言；非浏览器测试环境回退英文。
 function detectLanguage(): UiLanguage {

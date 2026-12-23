@@ -1,7 +1,7 @@
 // 通知与确认 API 单元测试：参数校验、snake_case wire 字段与确认长等待超时关闭。
 
 import { describe, expect, test } from "bun:test";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createNotifyApi } from "@src/api/notify";
 import type { PluginTransport } from "@src/transport/types";
 

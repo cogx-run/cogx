@@ -1,14 +1,14 @@
 // 授权域宿主 API：读取授权记录、按目录浏览与合并更新。
 
-import type { AuthRecord } from "@shared/types/AuthRecord";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@host-api/transport";
-import type { PermissionApi, PermissionUpdatePatch } from "@host-api/host-types";
+import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { PermissionApi, PermissionUpdatePatch } from "@cogx/host-api/host-types";
 import type {
   PermissionDirsResult,
   PermissionInfo,
   PermissionRecordResult,
-} from "@host-api/host-wire";
+} from "@cogx/host-api/host-wire";
 
 // 创建授权域客户端：方法名与 wire 的 permission.* 一一对应。
 export function createPermissionApi(transport: HostTransport): PermissionApi {

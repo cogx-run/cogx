@@ -1,14 +1,14 @@
 // IPC 传输层单元测试：覆盖二进制 invoke 收发、私有推送通道顺序、错误映射与清理。
 
 import { describe, expect, test } from "bun:test";
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import {
   FRAME_KIND_PUSH,
   FRAME_KIND_RESPONSE,
   decodeBinaryFrame,
   encodeBinaryFrame,
-} from "@shared/protocol/frame";
+} from "@cogx/shared/protocol/frame";
 import type { CogxApiError } from "@src/api/error";
 import { createIpcTransport } from "@src/transport/ipc";
 import type { TauriIpcBridge } from "@src/transport/ipc";

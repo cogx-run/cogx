@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { CogxApiError } from "@src/api/error";
 import { createApiError } from "@src/api/error";
 import { serializeFileContent } from "@src/api/files";

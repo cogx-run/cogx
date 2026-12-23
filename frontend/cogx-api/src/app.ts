@@ -1,8 +1,8 @@
 // 插件窗口装配：把传输实现、引导数据与页面运行环境组装成同一套 window.cogx。
 // 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
 
-import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 import { createAuthState, parseInstanceChanges } from "@src/auth";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";

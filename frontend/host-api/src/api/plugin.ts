@@ -1,15 +1,15 @@
 // 插件域宿主 API：清单、更新、配置、源码操作、导入与运行实例窗口。
 
-import type { ImportOutcomeView } from "@shared/types/ImportOutcomeView";
-import type { PluginConfig } from "@shared/types/PluginConfig";
-import type { PluginMode } from "@shared/types/PluginMode";
-import type { PluginReadme } from "@shared/types/PluginReadme";
-import type { PluginUpdatePatch } from "@shared/types/PluginUpdatePatch";
-import type { PluginView } from "@shared/types/PluginView";
-import type { RunningPluginView } from "@shared/types/RunningPluginView";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@host-api/transport";
-import type { PluginApi, WindowAppearancePatch } from "@host-api/host-types";
+import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
+import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
+import type { PluginMode } from "@cogx/shared/types/PluginMode";
+import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
+import type { PluginUpdatePatch } from "@cogx/shared/types/PluginUpdatePatch";
+import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { HostTransport } from "@cogx/host-api/transport";
+import type { PluginApi, WindowAppearancePatch } from "@cogx/host-api/host-types";
 import type {
   ImportClipboardResult,
   ImportStagingResult,
@@ -23,7 +23,7 @@ import type {
   PrepareStagingResult,
   RunningPluginListResult,
   RunningPluginResult,
-} from "@host-api/host-wire";
+} from "@cogx/host-api/host-wire";
 
 // 把可选的插件补丁转成 wire 形状，忽略未提供的字段。
 function buildPluginPatch(patch: PluginUpdatePatch): { [key: string]: JsonValue } {

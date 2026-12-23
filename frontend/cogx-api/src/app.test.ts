@@ -1,9 +1,9 @@
 // 插件窗口装配单元测试：覆盖 window.cogx 形状冻结、推送分发顺序与二进制载荷透传。
 
 import { describe, expect, test } from "bun:test";
-import type { PluginBootstrap } from "@shared/types/PluginBootstrap";
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createCogxWindow } from "@src/app";
 import type { PluginTransport } from "@src/transport/types";
 

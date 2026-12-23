@@ -1,8 +1,8 @@
 // events API 单元测试：覆盖订阅、解绑、广播、重放与推送分发的参数与错误边界。
 
 import { describe, expect, test } from "bun:test";
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createEventsApi } from "@src/api/events";
 import type { EventHandler } from "@src/api/events";
 import type { OnOptions } from "@src/api/events";

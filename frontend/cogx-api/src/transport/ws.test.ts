@@ -2,8 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { JsonValue } from "@shared/types/serde_json/JsonValue";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { CogxApiError } from "@src/api/error";
 import {
   FRAME_KIND_PUSH,
@@ -11,8 +11,8 @@ import {
   FRAME_KIND_RESPONSE,
   decodeBinaryFrame,
   encodeBinaryFrame,
-} from "@shared/protocol/frame";
-import { computeReconnectDelay } from "@shared/protocol/reconnect";
+} from "@cogx/shared/protocol/frame";
+import { computeReconnectDelay } from "@cogx/shared/protocol/reconnect";
 import { createWsTransport } from "@src/transport/ws";
 
 type Listener = (event: { data?: unknown }) => void;

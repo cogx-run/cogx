@@ -1,15 +1,15 @@
 // 宿主 WS 传输适配器单元测试：覆盖连接握手、二进制请求、推送分发与错误映射。
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { PushFrame } from "@shared/types/PushFrame";
-import type { HostApiError } from "@host-api/error";
+import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import type { HostApiError } from "@cogx/host-api/error";
 import {
   FRAME_KIND_PUSH,
   FRAME_KIND_RESPONSE,
   decodeBinaryFrame,
   encodeBinaryFrame,
-} from "@shared/protocol/frame";
-import { createHostTransport } from "@host-api/transport";
+} from "@cogx/shared/protocol/frame";
+import { createHostTransport } from "@cogx/host-api/transport";
 
 type Listener = (event: { data?: unknown }) => void;
 
