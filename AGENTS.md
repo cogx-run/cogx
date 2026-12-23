@@ -36,7 +36,7 @@ cogx/
 ├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
 ├── script                           # 工程辅助脚本，js 编写，bun 执行
 ├── doc/                             # 迁移与实现说明
-├── assets/                          # 随包资源：built-in 内置插件与注入包、themes 预留主题、views/cogx-api 构建产物
+├── assets/                          # 随包资源：built-in 内置插件与注入包、themes 预留主题、system/icons 系统图标、views/cogx-api 构建产物
 ├── crates/
 │   ├── fs/                          # 文件层：FileStore 抽象与标准实现
 │   └── core/                        # 核心层：规则、契约与运行时，不依赖 Tauri、WebView、HTTP、平台 FFI

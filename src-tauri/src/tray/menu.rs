@@ -21,7 +21,8 @@ use super::model::{
 /// 创建常驻托盘图标与首版菜单；失败时返回错误由启动流程记录。
 pub fn create_tray(app: &AppHandle) -> anyhow::Result<()> {
     let menu = build_menu(app)?;
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../../icons/32x32.png"))?;
+    let icon =
+        tauri::image::Image::from_bytes(include_bytes!("../../../assets/system/icons/32x32.png"))?;
     let builder = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .tooltip("CogX")
