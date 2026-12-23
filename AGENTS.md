@@ -36,7 +36,7 @@ cogx/
 ├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
 ├── script                           # 工程辅助脚本，js 编写，bun 执行
 ├── doc/                             # 迁移与实现说明
-├── assets/                          # 随包资源：built-in（host-ui 宿主界面、themes 主题、plugins 插件、_inject 注入包）、system/icons 系统图标、cogx-api 注入脚本构建产物
+├── assets/                          # 随包资源：plugins 内置插件、themes 内置主题、host-ui 内置宿主界面、_inject 内置注入包、system/icons 系统图标、cogx-api 注入脚本构建产物；内置来源隐式 built-in
 ├── crates/
 │   ├── fs/                          # 文件层：FileStore 抽象与标准实现
 │   └── core/                        # 核心层：规则、契约与运行时，不依赖 Tauri、WebView、HTTP、平台 FFI
@@ -55,7 +55,7 @@ cogx/
     │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改，不纳入版本管理
     │   └── protocol/                # 手写共享协议层：二进制帧编解码与重连退避
     ├── host-api/                    # 独立宿主 API 客户端项目，包名与导入路径 @cogx/host-api
-    └── host-ui/                     # 宿主界面 Vite 多页面项目，包名 @cogx/host-ui，构建到 assets/built-in/host-ui
+    └── host-ui/                     # 宿主界面 Vite 多页面项目，包名 @cogx/host-ui，构建到 assets/host-ui
 ```
 
 分层边界：

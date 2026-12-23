@@ -45,9 +45,9 @@ pub const READY_TIMEOUT_SECS: u64 = 5;
 pub struct ServerConfig {
     /// 宿主页静态资源根目录。
     pub host_root: PathBuf,
-    /// 随客户端打包的只读内置插件源码根目录（`assets/built-in/plugins`）。
+    /// 随客户端打包的只读内置插件源码根目录（`assets/plugins`）。
     pub built_in_root: PathBuf,
-    /// 随客户端打包的只读内置注入包根目录（`assets/built-in`，扫描 `_inject*`）。
+    /// 随客户端打包的只读内置注入包根目录（`assets` 根，扫描 `_inject*`）。
     pub built_in_inject_root: PathBuf,
     /// 插件注入脚本 `cogx-http.min.js` 的路径。
     pub inject_script_path: PathBuf,
@@ -309,8 +309,8 @@ mod tests {
         let root = create_temp_root("server-missing-inject")?;
         let config = ServerConfig {
             host_root: root.join("host"),
-            built_in_root: root.join("built-in").join("plugins"),
-            built_in_inject_root: root.join("built-in"),
+            built_in_root: root.join("assets").join("plugins"),
+            built_in_inject_root: root.join("assets"),
             inject_script_path: root.join("missing.js"),
             ipc_inject_script_path: root.join("missing-ipc.js"),
             log_root: root.join("logs"),
@@ -359,8 +359,8 @@ mod tests {
         write_atomic(&registry_path, &serde_json::to_vec_pretty(&records)?)?;
         let config = ServerConfig {
             host_root: root.join("host"),
-            built_in_root: root.join("built-in").join("plugins"),
-            built_in_inject_root: root.join("built-in"),
+            built_in_root: root.join("assets").join("plugins"),
+            built_in_inject_root: root.join("assets"),
             inject_script_path: inject_path,
             ipc_inject_script_path: ipc_inject_path,
             log_root: root.join("logs"),

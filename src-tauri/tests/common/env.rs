@@ -46,7 +46,7 @@ impl TempEnv {
         ));
         let workspace = root.join("workspace");
         let plugins = workspace.join(".cogx").join("plugins");
-        let built_in = root.join("built-in");
+        let built_in = root.join("assets");
         let built_in_plugins = built_in.join("plugins");
         let host = root.join("host");
         let logs = root.join("logs");

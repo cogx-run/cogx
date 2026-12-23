@@ -67,8 +67,8 @@ export default defineConfig({
   },
 
   build: {
-    // 构建产物统一输出到仓库根 assets/built-in/host-ui，作为内置宿主界面。
-    outDir: fileURLToPath(new URL("../../assets/built-in/host-ui", import.meta.url)),
+    // 构建产物统一输出到仓库根 assets/host-ui，作为内置宿主界面。
+    outDir: fileURLToPath(new URL("../../assets/host-ui", import.meta.url)),
     emptyOutDir: true,
 
     // MPA：5 个 HTML 物理入口统一编译。
