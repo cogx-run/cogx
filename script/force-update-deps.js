@@ -45,8 +45,8 @@ for (const path of [
   "Cargo.lock",
   "target",
   "src-tauri/target",
-  "frontend/views/dist",
-  "frontend/cogx-api/dist",
+  "assets/views",
+  "assets/cogx-api",
 ]) {
   remove(path);
 }

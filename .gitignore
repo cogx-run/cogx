@@ -7,6 +7,10 @@ dist
 node_modules
 .cache/
 .env.local
+
+# 随包资源构建产物：源码与内置资源在 assets/ 下纳入版本管理，只忽略构建产物
+/assets/views/
+/assets/cogx-api/
 # ts-rs 生成的共享类型：由 bun run typegen 在 dev/build 前重新生成
 frontend/shared/types/
 

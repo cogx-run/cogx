@@ -1,21 +1,23 @@
 /**
- * 构建 cogx-api 两份注入脚本，输出到 frontend/cogx-api/dist。
+ * 构建 cogx-api 两份注入脚本，输出到仓库根 assets/cogx-api。
  * 顺序：cogx-http.min.js → cogx-ipc.min.js。
  *
  * 运行：bun run cogx-api:build（或 bun script/build-cogx-api.js）
  */
 
 import { spawnSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDirectory, "..");
 const packageDirectory = join(root, "frontend", "cogx-api");
+const outputDirectory = join(root, "assets", "cogx-api");
 
 const targets = [
-  { entry: "src/entries/http.ts", outfile: "dist/cogx-http.min.js" },
-  { entry: "src/entries/ipc.ts", outfile: "dist/cogx-ipc.min.js" },
+  { entry: "src/entries/http.ts", outfile: join(outputDirectory, "cogx-http.min.js") },
+  { entry: "src/entries/ipc.ts", outfile: join(outputDirectory, "cogx-ipc.min.js") },
 ];
 
 function runBuild(target) {
@@ -37,8 +39,10 @@ function runBuild(target) {
   }
 }
 
+mkdirSync(outputDirectory, { recursive: true });
+
 for (const target of targets) {
   runBuild(target);
 }
 
-console.info("完成，注入脚本已输出到 frontend/cogx-api/dist。");
+console.info("完成，注入脚本已输出到 assets/cogx-api。");

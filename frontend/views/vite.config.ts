@@ -56,6 +56,10 @@ export default defineConfig({
   },
 
   build: {
+    // 构建产物统一输出到仓库根 assets/views，与 Rust 其他随包资源放在一起。
+    outDir: fileURLToPath(new URL("../../assets/views", import.meta.url)),
+    emptyOutDir: true,
+
     // MPA：5 个 HTML 物理入口统一编译。
     rollupOptions: {
       input: entries,

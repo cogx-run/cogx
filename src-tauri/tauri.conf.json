@@ -7,7 +7,7 @@
     "beforeDevCommand": "bun run views:dev",
     "devUrl": "http://localhost:5173",
     "beforeBuildCommand": "bun run views:build",
-    "frontendDist": "../frontend/views/dist"
+    "frontendDist": "../assets/views"
   },
   "app": {
     "windows": [],
@@ -26,6 +26,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["../frontend/cogx-api/dist/", "../frontend/views/dist/", "../built-in/"]
+    "resources": ["../assets/"]
   }
 }

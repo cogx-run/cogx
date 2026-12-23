@@ -137,13 +137,16 @@ fn start_local_server(
     runtime.block_on(server::start(config))
 }
 
-/// 组装服务配置：全局登记表与日志位于 `~/.cogx_global/`，宿主资源来自前端构建产物。
+/// 组装服务配置：全局登记表与日志位于 `~/.cogx_global/`，随包资源统一来自仓库根 `assets/`。
 fn server_config(
     app: &tauri::AppHandle,
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
 ) -> anyhow::Result<ServerConfig> {
-    let (host_root, inject_script_path, ipc_inject_script_path) = resolve_host_assets(app)?;
-    let built_in_root = resolve_built_in_root(app)?;
+    let assets_root = resolve_assets_root(app)?;
+    let host_root = assets_root.join("views");
+    let inject_script_path = assets_root.join("cogx-api").join("cogx-http.min.js");
+    let ipc_inject_script_path = assets_root.join("cogx-api").join("cogx-ipc.min.js");
+    let built_in_root = assets_root.join("built-in");
     let global_root = platform::paths::global_cogx_root();
     Ok(ServerConfig {
         host_root,
@@ -164,59 +167,15 @@ fn server_config(
     })
 }
 
-// 解析宿主资源目录与注入脚本：开发环境用仓库构建产物，安装包用打包资源。
-fn resolve_host_assets(app: &tauri::AppHandle) -> anyhow::Result<(PathBuf, PathBuf, PathBuf)> {
+// 解析随包资源根目录：开发环境读仓库 assets，安装包读资源目录 _up_/assets。
+fn resolve_assets_root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let dev_host = manifest_dir
-        .join("..")
-        .join("frontend")
-        .join("views")
-        .join("dist");
-    let dev_inject = manifest_dir
-        .join("..")
-        .join("frontend")
-        .join("cogx-api")
-        .join("dist")
-        .join("cogx-http.min.js");
-    let dev_ipc_inject = manifest_dir
-        .join("..")
-        .join("frontend")
-        .join("cogx-api")
-        .join("dist")
-        .join("cogx-ipc.min.js");
-    if dev_inject.is_file() && dev_ipc_inject.is_file() && dev_host.is_dir() {
-        return Ok((dev_host, dev_inject, dev_ipc_inject));
+    let dev_root = manifest_dir.join("..").join("assets");
+    if dev_root.is_dir() {
+        return Ok(dev_root);
     }
     let resource_dir = app.path().resource_dir()?;
-    let resource_host = resource_dir
-        .join("_up_")
-        .join("frontend")
-        .join("views")
-        .join("dist");
-    let resource_inject = resource_dir
-        .join("_up_")
-        .join("frontend")
-        .join("cogx-api")
-        .join("dist")
-        .join("cogx-http.min.js");
-    let resource_ipc_inject = resource_dir
-        .join("_up_")
-        .join("frontend")
-        .join("cogx-api")
-        .join("dist")
-        .join("cogx-ipc.min.js");
-    Ok((resource_host, resource_inject, resource_ipc_inject))
-}
-
-// 解析随客户端打包的内置插件源码根目录：开发环境读仓库 built-in，安装包读资源目录 built-in。
-fn resolve_built_in_root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let dev_built_in = manifest_dir.join("..").join("built-in");
-    if dev_built_in.is_dir() {
-        return Ok(dev_built_in);
-    }
-    let resource_dir = app.path().resource_dir()?;
-    Ok(resource_dir.join("_up_").join("built-in"))
+    Ok(resource_dir.join("_up_").join("assets"))
 }
 
 // 消费窗口请求并切回主线程执行真实窗口操作。

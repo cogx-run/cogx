@@ -36,6 +36,7 @@ cogx/
 ├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
 ├── script                           # 工程辅助脚本，js 编写，bun 执行
 ├── doc/                             # 迁移与实现说明
+├── assets/                          # 随包资源：built-in 内置插件与注入包、themes 预留主题、views/cogx-api 构建产物
 ├── crates/
 │   ├── fs/                          # 文件层：FileStore 抽象与标准实现
 │   └── core/                        # 核心层：规则、契约与运行时，不依赖 Tauri、WebView、HTTP、平台 FFI
@@ -49,10 +50,7 @@ cogx/
 │       ├── server/                  # Web 服务层：静态资源、WS/IPC、事件与注入投递
 │       └── window/                  # 窗口层：Tauri 窗口与 WindowPort 实现
 └── frontend/
-    ├── cogx-api/                    # 注入脚本，TypeScript 写，零依赖
-    │   └── dist/
-    │       ├── cogx-http.min.js
-    │       └── cogx-ipc.min.js
+    ├── cogx-api/                    # 注入脚本源码，TypeScript 写，零依赖
     ├── shared/
     │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改，不纳入版本管理
     │   └── protocol/                # 手写共享协议层：二进制帧编解码与重连退避
