@@ -2,7 +2,7 @@
 
 ## 技术基准
 
-- rustc >= 1.100
+- rustc >= 1.101
 - Tauri >= v2.13
 - bun >= 1.5
 - Vue >= 3.5
@@ -10,7 +10,7 @@
 - Tailwind CSS >= 4.3
 - shadcn-vue >= 2.9 (当前阶段不引入)
 
-详细依赖版本详见 `package.json` 和 `Cargo.toml`。
+其余依赖和版本遵循 `./package.json` 和 `./Cargo.toml`。
 
 ## 核心哲学
 
@@ -19,8 +19,9 @@
 
 ## 执行规范
 
-- 遇到信息缺失或有歧义时，立即暂停并直接追问。
 - 我的输入如果存在事实或逻辑错误，优先指出。
+- 遇到信息缺失或有歧义时，立即暂停并直接追问。
+- 存在更好更优的方案一定要即时提出来。
 - 任何文件改动前，先罗列改动清单与摘要，明确收到“开始执行”后方可动工。
 - 每次改动前先执行一遍【交付验证协议】，确认基线通过后再修改代码。
 - 关键的函数、定义、方法、单元测试要有注释。
@@ -35,27 +36,27 @@ cogx/
 ├── Cargo.toml                       # Rust 工作区清单
 ├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
 ├── script                           # 工程辅助脚本，js 编写，bun 执行
-├── doc/                             # 迁移与实现说明
-├── assets/                          # 随包资源：plugins 内置插件、themes 内置主题、ui 内置 UI、system/icons 系统图标、plugin-api 注入脚本构建产物；内置包统一带 built-in.<name> 来源前缀
+├── doc/                             # 文档与说明
+├── assets/                          # 随包资源：内置插件、内置主题、内置 UI、图标、构建产物
 ├── crates/
 │   ├── fs/                          # 文件层：FileStore 抽象与标准实现
-│   └── core/                        # 核心层：规则、契约与运行时，不依赖 Tauri、WebView、HTTP、平台 FFI
+│   └── core/                        # 核心层：规则、契约与运行时
 │       └── src/
 │           ├── contract/            # 契约类型与 Host API 方法表
 │           └── runtime/             # CoreRuntime、端口与运行时服务（Tokio 保留在此）
 ├── src-tauri/                       # 宿主适配层
 │   ├── tauri.conf.json              # 应用标识、窗口、构建与安全配置
 │   └── src/
-│       ├── platform/                # 平台能力层：OS 差异唯一收口
+│       ├── platform/                # 平台能力层：OS 差异收口
 │       ├── server/                  # Web 服务层：静态资源、WS/IPC、事件与注入投递
 │       └── window/                  # 窗口层：Tauri 窗口与 WindowPort 实现
 └── frontend/
-    ├── plugin-api/                    # 注入脚本源码，包名 @cogx/plugin-api，TypeScript 写，零依赖
-    ├── shared/                      # 共享包 @cogx/shared，导入路径 @cogx/shared
+    ├── plugin-api/                  # 注入脚本源码
+    ├── shared/                      # 共享包 导入路径 @cogx/shared
     │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改，不纳入版本管理
     │   └── protocol/                # 手写共享协议层：二进制帧编解码与重连退避
-    ├── ui-api/                    # 独立宿主 API 客户端项目，包名与导入路径 @cogx/ui-api
-    └── ui-origin/                     # 宿主界面 Vite 多页面项目，包名 @cogx/ui-origin，构建到 assets/ui/built-in.origin
+    ├── ui-api/                      # UI层API封装
+    └── ui-origin/                   # UI层，Vite 多页面项目
 ```
 
 分层边界：
@@ -64,7 +65,7 @@ cogx/
 - 事件与注入由 Core 定义（`EventSink`、`HostEventSpec`、注入规则），Web 服务层负责编码、过滤与投递。
 - 平台能力统一收口在 `src-tauri/src/platform`，后续平台 API 调用全部在该层实现；Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用。
 
-本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
+本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订 Api 文档：
 
 - frontend/plugin-api/plugin-api.md
 - frontend/ui-api/src/ui-api.md
@@ -94,7 +95,7 @@ cogx/
 - 代码风格严格遵循 `./.oxlintrc.json`。
 - 前后端通信、IPC 传参、DTO 与 JSON 字段强制统一使用 snake_case。
 - 前端 TS 接口字段严格与 Rust 结构体同名，严禁做二次转换。
-- 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有宿主 API 调用必须在 `@cogx/ui-api`（`frontend/ui-api`）下做强类型平铺封装。
+- 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有宿主 API 调用必须在`frontend/ui-api`下做强类型平铺封装。
 
 ## Vue 规范
 
