@@ -1,7 +1,7 @@
 /// 插件页注入片段：引导数据在前，同源注入脚本在后。
 pub fn build_plugin_injection(bootstrap_json: &str) -> String {
     format!(
-        "<script id=\"cogx-bootstrap\" type=\"application/json\">{}</script><script src=\"/__cogxapi/inject.js\"></script>",
+        "<script id=\"cogx-bootstrap\" type=\"application/json\">{}</script><script src=\"/__plugin_api/inject.js\"></script>",
         escape_json_for_html(bootstrap_json)
     )
 }
@@ -12,6 +12,35 @@ pub fn build_host_injection(bootstrap_json: &str) -> String {
         "<script id=\"cogx-bootstrap\" type=\"application/json\">{}</script>",
         escape_json_for_html(bootstrap_json)
     )
+}
+
+/// 组装主题样式链接：统一标记 `name="cogx-theme"`，方便前端整体删除与替换。
+pub fn build_theme_link_tags(links: &[String]) -> String {
+    let mut output = String::new();
+    for link in links {
+        let escaped = link.replace('&', "&amp;").replace('"', "&quot;");
+        output.push_str(&format!(
+            "<link rel=\"stylesheet\" name=\"cogx-theme\" href=\"{escaped}\">"
+        ));
+    }
+    output
+}
+
+/// 把主题样式链接插到 `</head>` 前，确保排在 UI 自身样式之后；没有 head 时退回文档开头注入。
+pub fn inject_head_html(html: &[u8], head_injection: &str) -> Vec<u8> {
+    if head_injection.is_empty() {
+        return html.to_vec();
+    }
+    let lower = String::from_utf8_lossy(html).to_ascii_lowercase();
+    let lower_bytes = lower.as_bytes();
+    if let Some(index) = crate::text::find_ascii_case_insensitive(lower_bytes, b"</head>", 0) {
+        let mut output = Vec::with_capacity(html.len() + head_injection.len());
+        output.extend_from_slice(&html[..index]);
+        output.extend_from_slice(head_injection.as_bytes());
+        output.extend_from_slice(&html[index..]);
+        return output;
+    }
+    inject_html(html, head_injection)
 }
 
 /// 转义 JSON 里会破坏 `<script>` 的字符，同时保持 JSON 语义不变。
@@ -86,7 +115,7 @@ mod tests {
         let text = String::from_utf8(output)?;
         let doctype_end = text.find("<!DOCTYPE html>").unwrap_or(usize::MAX) + 15;
         let bootstrap_index = text.find("cogx-bootstrap").unwrap_or(usize::MAX);
-        let script_index = text.find("/__cogxapi/inject.js").unwrap_or(usize::MAX);
+        let script_index = text.find("/__plugin_api/inject.js").unwrap_or(usize::MAX);
         let html_index = text.find("<html>").unwrap_or(usize::MAX);
         assert!(doctype_end <= bootstrap_index);
         assert!(bootstrap_index < script_index);

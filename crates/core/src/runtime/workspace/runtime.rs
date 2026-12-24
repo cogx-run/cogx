@@ -21,6 +21,7 @@ use crate::contract::SourceId;
 use crate::contract::WorkspaceRecord;
 use crate::plugin::ScannedPlugin;
 use crate::plugin::scan_plugins;
+use crate::plugin::scan_prefixed_plugins;
 use crate::storage::StorageService;
 use crate::workspace::COGX_DIR_NAME;
 
@@ -166,12 +167,14 @@ impl WorkspaceRuntime {
                 next.entry(plugin_id).or_insert(plugin);
             }
         }
-        // 内置插件根目录随客户端打包，只读且来源固定 built-in；目录缺失时按空集合处理。
+        // 内置插件根目录随客户端打包，只读且目录名必须携带 built-in 来源前缀。
         if !self.built_in_root.as_os_str().is_empty()
-            && let Ok(built_in_plugins) = scan_plugins(&self.built_in_root)
+            && let Ok(built_in_plugins) =
+                scan_prefixed_plugins(&self.built_in_root, Some(&SourceId::built_in()))
         {
             for plugin in built_in_plugins {
-                let plugin_id = PluginId::from_parts(&SourceId::built_in(), &plugin.plugin_name);
+                let source = plugin.source.clone().unwrap_or_else(SourceId::built_in);
+                let plugin_id = PluginId::from_parts(&source, &plugin.plugin_name);
                 next.entry(plugin_id).or_insert(plugin);
             }
         }

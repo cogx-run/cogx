@@ -52,7 +52,8 @@ impl CoreRuntime {
             }
             let backups_root = std::path::Path::new(&record.path)
                 .join(crate::workspace::COGX_DIR_NAME)
-                .join("backups");
+                .join("backups")
+                .join("plugins");
             let entries = match fs::read_dir(&backups_root) {
                 Ok(value) => value,
                 Err(_) => continue,
@@ -154,6 +155,7 @@ impl CoreRuntime {
             .root
             .join(crate::workspace::COGX_DIR_NAME)
             .join("backups")
+            .join("plugins")
             .join(plugin_id.as_str());
         let backup_path = backup_root.join(name);
         let backup_exists = match fs::symlink_metadata(&backup_path) {
@@ -228,6 +230,7 @@ impl CoreRuntime {
         let backup_root = std::path::Path::new(&record.path)
             .join(crate::workspace::COGX_DIR_NAME)
             .join("backups")
+            .join("plugins")
             .join(plugin_id.as_str());
         let result = crate::plugin::backup::cleanup_backups(
             &backup_root,

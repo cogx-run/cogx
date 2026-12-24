@@ -66,7 +66,7 @@ impl TempEnv {
             "window.__cogxIpcInjected = true; // fake ipc inject script",
         )?;
         fs::write(
-            host.join("control.html"),
+            host.join("index.html"),
             "<!DOCTYPE html><html><head><title>host</title></head><body>host</body></html>",
         )?;
         fs::write(
@@ -168,7 +168,7 @@ impl TempEnv {
 
     /// 写入内置插件源码目录与 index.html，不写入工作区 plugins.json。
     pub fn add_built_in_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
-        let directory = self.built_in_plugins.join(name);
+        let directory = self.built_in_plugins.join(format!("built-in.{name}"));
         fs::create_dir_all(&directory)?;
         fs::write(directory.join("index.html"), index_html)?;
         Ok(directory)
@@ -263,7 +263,7 @@ impl TempEnv {
     /// 读取宿主页引导数据里的宿主令牌。
     pub async fn host_token(&self, port: u16) -> anyhow::Result<String> {
         let host = format!("cogx.localhost:{port}");
-        let page = http_request(port, "GET", Some(&host), "/control.html", &[]).await?;
+        let page = http_request(port, "GET", Some(&host), "/index.html", &[]).await?;
         let bootstrap = extract_bootstrap(&page.body_text()?)?;
         bootstrap["token"]
             .as_str()

@@ -1,7 +1,6 @@
 use super::NAV_HTML;
-use super::assert_navbar_package;
 use super::ready_and_collect;
-use super::recv_inject_until;
+use super::recv_navbar_state;
 use super::write_navbar_package;
 use crate::common::TempEnv;
 use crate::common::connect_ws;
@@ -51,7 +50,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, false).await?;
     assert_eq!(ready["ok"], true);
     assert_eq!(ready["result"]["state_sync_interval_ms"], 0);
-    assert!(pushes.is_empty());
+    assert_eq!(pushes, 0);
     // 子页面 page_ready 同样不写启动日志
     let page_ready = request(
         &mut nav_ws,
@@ -66,16 +65,20 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     assert!(!has_log_record(
         &startup_logs,
         "local.nav",
-        "cogx_api_ready"
+        "plugin_api_ready"
     ));
     assert!(!has_log_record(&startup_logs, "local.nav", "page_ready"));
 
-    // 顶层页面随后 ready：正常进入 ready 并收到导航栏注入包
+    // 顶层页面随后 ready：正常进入 ready，未选择主题时不推送 navbar 主题样式
     let (ready, pushes) = ready_and_collect(&mut nav_ws, 3, &nav_token, true).await?;
     assert_eq!(ready["ok"], true);
-    assert_navbar_package(&pushes)?;
+    assert_eq!(pushes, 0);
     let startup_logs = read_startup_logs(&env.logs)?;
-    assert!(has_log_record(&startup_logs, "local.nav", "cogx_api_ready"));
+    assert!(has_log_record(
+        &startup_logs,
+        "local.nav",
+        "plugin_api_ready"
+    ));
 
     // 顶层 page_ready 才记录启动阶段
     let page_ready = request(
@@ -94,7 +97,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     let mut sub_ws = connect_ws(port, &host_host).await?;
     let (ready, pushes) = ready_and_collect(&mut sub_ws, 5, &nav_token, false).await?;
     assert_eq!(ready["ok"], true);
-    assert!(pushes.is_empty());
+    assert_eq!(pushes, 0);
     let disabled = request(
         &mut host,
         3,
@@ -104,8 +107,8 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(disabled["result"]["plugin"]["navbar"], false);
-    let pushes = recv_inject_until(&mut nav_ws, "unmount").await?;
-    assert_eq!(pushes.len(), 1);
+    let state = recv_navbar_state(&mut nav_ws).await?;
+    assert_eq!(state["enabled"], false);
     let unexpected = tokio::time::timeout(Duration::from_millis(200), recv_wire(&mut sub_ws))
         .await
         .is_err();

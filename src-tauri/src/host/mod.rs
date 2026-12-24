@@ -25,6 +25,7 @@ mod preset;
 mod settings;
 mod source;
 mod system;
+mod theme;
 mod trash;
 mod ui;
 mod workspace;
@@ -82,6 +83,14 @@ pub(crate) async fn dispatch_host(
         "ui.set_language" => ui::handle_ui_set_language(state, params),
         "ui.set_labels" => ui::handle_ui_set_labels(state, params),
         "ui.open_devtools" => ui::handle_ui_open_devtools(state, params),
+        "theme.list" => theme::handle_theme_list(state, params),
+        "theme.set" => theme::handle_theme_set(state, params),
+        "theme.readme" => theme::handle_theme_readme(state, params),
+        "theme.clone" => theme::handle_theme_clone(state, params),
+        "theme.delete" => theme::handle_theme_delete(state, params),
+        "ui.list" => theme::handle_ui_list(state),
+        "ui.set" => theme::handle_ui_set(state, params),
+        "ui.readme" => theme::handle_ui_readme(state, params),
         "source.mount.list" => source::handle_source_mount_list(state),
         "source.mount.register" => source::handle_source_mount_register(state, params),
         "source.mount.rescan" => source::handle_source_mount_rescan(state, params),

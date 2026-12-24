@@ -14,7 +14,7 @@ use crate::test_support::error_code;
 use cogx_fs as fs;
 use std::collections::BTreeSet;
 
-// 覆盖：没有 index.html 与含保留项 __cogxapi 给出不同的失败原因并标记导入失败。
+// 覆盖：没有 index.html 与含保留项 __plugin_api 给出不同的失败原因并标记导入失败。
 #[test]
 fn missing_index_and_reserved_entry_are_rejected() -> anyhow::Result<()> {
     let root = create_temp_root("import-invalid")?;
@@ -54,7 +54,7 @@ fn missing_index_and_reserved_entry_are_rejected() -> anyhow::Result<()> {
         "bundle",
         &[
             ("bad/index.html", b"<html></html>"),
-            ("bad/__cogxapi/secret.txt", b"nope"),
+            ("bad/__plugin_api/secret.txt", b"nope"),
         ],
         1000,
     )?;
@@ -71,7 +71,7 @@ fn missing_index_and_reserved_entry_are_rejected() -> anyhow::Result<()> {
     );
     match result {
         Ok(_) => return Err(anyhow::anyhow!("reserved entry should fail")),
-        Err(error) => assert!(error.to_string().contains("__cogxapi")),
+        Err(error) => assert!(error.to_string().contains("__plugin_api")),
     }
     assert!(!workspace.join(".cogx").join("plugins").join("bad").exists());
     let _ = fs::remove_dir_all(&root);

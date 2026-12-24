@@ -150,6 +150,15 @@ pub const HOST_METHODS: &[HostMethodSpec] = &[
     host_method!("source.mount.register", ControlOnly, None, None),
     host_method!("source.mount.rescan", ControlOnly, None, None),
     host_method!("source.mount.remove", ControlOnly, None, None),
+    // theme / ui：主题与 UI 管理
+    host_method!("theme.list", Workspace, Optional, None),
+    host_method!("theme.set", Workspace, Optional, None),
+    host_method!("theme.readme", Workspace, Optional, None),
+    host_method!("theme.clone", Workspace, Required, None),
+    host_method!("theme.delete", Workspace, Optional, None),
+    host_method!("ui.list", ControlOnly, None, None),
+    host_method!("ui.set", ControlOnly, None, None),
+    host_method!("ui.readme", ControlOnly, None, None),
     // ui：语言、原生文案与开发者工具
     host_method!("ui.get_language", AnyHost, None, None),
     host_method!("ui.set_language", ControlOnly, None, None),

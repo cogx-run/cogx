@@ -27,9 +27,9 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     env.set_open_on_startup(false)?;
     env.add_built_in_plugin("clock", BUILT_IN_HTML)?;
     // 非插件文档目录没有 index.html，应被扫描器忽略
-    std::fs::create_dir_all(env.built_in_plugins.join("docs"))?;
+    std::fs::create_dir_all(env.built_in_plugins.join("built-in.docs"))?;
     std::fs::write(
-        env.built_in_plugins.join("docs").join("readme.md"),
+        env.built_in_plugins.join("built-in.docs").join("readme.md"),
         b"# docs",
     )?;
     let server = env.start().await?;

@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(sanitize_log_text(text), "open <path>/a.jsonl failed");
         let text = "export file:///Users/alice/out/export.jsonl done";
         assert_eq!(sanitize_log_text(text), "export <path>/export.jsonl done");
-        let text = "GET http://cogx.localhost:51234/__cogxapi/ws";
+        let text = "GET http://cogx.localhost:51234/__plugin_api/ws";
         assert_eq!(sanitize_log_text(text), text);
     }
 

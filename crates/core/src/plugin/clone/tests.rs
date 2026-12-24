@@ -5,10 +5,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 
-use crate::contract::ErrorCode;
 use crate::contract::PluginId;
 use crate::test_support::create_temp_root;
-use crate::test_support::error_code;
 
 use super::clone_plugin;
 
@@ -191,29 +189,25 @@ fn missing_source_storage_creates_no_directory() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：内置插件来源直接拒绝克隆，且不产生目标目录。
+// 覆盖：内置插件来源允许克隆为本地插件，目标名自动追号。
 #[test]
-fn rejects_built_in_source() -> anyhow::Result<()> {
+fn clones_built_in_source_to_local() -> anyhow::Result<()> {
     let root = create_temp_root("clone-built-in")?;
     let plugins_root = root.join("plugins");
     let storage_root = root.join("storage");
     let source = write_source_plugin(&root, "<html>clock</html>")?;
     let source_id = PluginId::parse("built-in.clock")?;
 
-    let result = clone_plugin(
+    let cloned = clone_plugin(
         &source_id,
         &source,
         &plugins_root,
         &storage_root,
         &taken_names(&["clock"]),
         false,
-    );
-    let error = match result {
-        Ok(_) => anyhow::bail!("built-in clone should fail"),
-        Err(error) => error,
-    };
-    assert_eq!(error_code(&error), Some(ErrorCode::NotSupported));
-    assert!(!plugins_root.exists());
+    )?;
+    assert_eq!(cloned.plugin_name.as_str(), "clock-1");
+    assert!(cloned.directory.exists());
 
     let _ = fs::remove_dir_all(&root);
     Ok(())

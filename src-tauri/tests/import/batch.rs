@@ -35,7 +35,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/upload?kind=zip&name=alpha.zip",
+        "/__plugin_api/import/upload?kind=zip&name=alpha.zip",
         &[("Authorization", auth_header.as_str())],
         &good_bytes,
     )
@@ -60,7 +60,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/begin?name=plain",
+        "/__plugin_api/import/begin?name=plain",
         &[("Authorization", auth_header.as_str())],
         &[],
     )
@@ -75,7 +75,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
         port,
         "PUT",
         Some(&host_host),
-        &format!("/__cogxapi/import/file?staging_id={bad_staging}&path=docs/readme.txt"),
+        &format!("/__plugin_api/import/file?staging_id={bad_staging}&path=docs/readme.txt"),
         &[("Authorization", auth_header.as_str())],
         b"text",
     )
@@ -146,7 +146,7 @@ async fn import_broadcasts_progress_and_plugin_changes() -> anyhow::Result<()> {
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/upload?kind=zip&name=alpha.zip",
+        "/__plugin_api/import/upload?kind=zip&name=alpha.zip",
         &[("Authorization", format!("Bearer {host_token}").as_str())],
         &zip_bytes,
     )

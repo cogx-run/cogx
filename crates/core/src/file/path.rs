@@ -230,7 +230,7 @@ pub fn join_relative_path(root: &Path, relative: &str) -> PathBuf {
 
 /// 解码并校验静态资源请求路径，返回资源根内的相对路径；不合法返回 None。
 ///
-/// 规则：拒绝 `..`、`.`、任意以点开头的段、空段、反斜杠、NUL 与保留段 `__cogxapi`；
+/// 规则：拒绝 `..`、`.`、任意以点开头的段、空段、反斜杠、NUL 与保留段 `__plugin_api`；
 /// 根路径 `/` 映射到 `index.html`，目录路径（结尾 `/`）直接拒绝。
 pub fn decode_static_path(raw_path: &str) -> Option<String> {
     if !raw_path.starts_with('/') {

@@ -1,5 +1,5 @@
 /* 脚本：全工作区类型检查
-顺序：cogx-api → views（vue-tsc）
+顺序：plugin-api → ui-api → ui-origin（vue-tsc）
 任一失败立即终止。
 
 运行：bun script/typecheck.js
@@ -26,13 +26,13 @@ function run(command, args, cwd) {
   }
 }
 
-console.info("── cogx-api ──");
-run("bunx", ["tsc", "-p", "frontend/cogx-api/tsconfig.json", "--noEmit"], root);
+console.info("── plugin-api ──");
+run("bunx", ["tsc", "-p", "frontend/plugin-api/tsconfig.json", "--noEmit"], root);
 
-console.info("\n── host-api ──");
-run("bunx", ["tsc", "-p", "frontend/host-api/tsconfig.json", "--noEmit"], root);
+console.info("\n── ui-api ──");
+run("bunx", ["tsc", "-p", "frontend/ui-api/tsconfig.json", "--noEmit"], root);
 
-console.info("\n── host-ui ──");
-run("bunx", ["vue-tsc", "-b", "frontend/host-ui/tsconfig.json"], root);
+console.info("\n── ui-origin ──");
+run("bunx", ["vue-tsc", "-b", "frontend/ui-origin/tsconfig.json"], root);
 
 console.info("\n完成，全部通过。");

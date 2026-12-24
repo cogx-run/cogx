@@ -206,7 +206,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     assert_eq!(page.status, 200);
     assert!(page.body_text()?.contains("demo body"));
 
-    // 内置插件拒绝克隆；未安装插件返回 NOT_FOUND
+    // 内置插件允许克隆为本地插件；未安装插件返回 NOT_FOUND
     let built_in = request(
         &mut host,
         7,
@@ -215,9 +215,9 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "copy_data": true }),
     )
     .await?;
-    assert_eq!(built_in["ok"], false);
-    assert_eq!(built_in["error"]["code"], "NOT_SUPPORTED");
-    assert!(!env.plugins.join("clock-1").exists());
+    assert_eq!(built_in["ok"], true);
+    assert_eq!(built_in["result"]["plugin"]["plugin_id"], "local.clock-1");
+    assert!(env.plugins.join("clock-1").exists());
     let missing = request(
         &mut host,
         8,

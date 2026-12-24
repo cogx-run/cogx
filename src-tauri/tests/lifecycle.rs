@@ -42,7 +42,14 @@ async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> 
 
     let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
     assert_eq!(page.status, 200);
-    let inject = http_request(port, "GET", Some(&plugin_host), "/__cogxapi/inject.js", &[]).await?;
+    let inject = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/__plugin_api/inject.js",
+        &[],
+    )
+    .await?;
     assert_eq!(inject.status, 200);
 
     // 令牌仍然有效，用户未选择关闭前实例不结束
@@ -55,7 +62,7 @@ async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> 
     assert!(has_error_log(
         &records,
         "local.slow",
-        "cogx_api_ready",
+        "plugin_api_ready",
         "timed out"
     ));
     let system_records = read_system_logs(&env.logs)?;

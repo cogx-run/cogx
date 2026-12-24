@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::contract::PluginMeta;
 use crate::contract::PluginName;
 use crate::contract::PluginReadme;
+use crate::contract::SourceId;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
 
@@ -21,7 +22,7 @@ pub mod store;
 pub const MAX_SCAN_DEPTH: u8 = 1;
 
 /// 注入脚本与 API 的保留路径，插件目录里不允许出现同名项。
-pub const RESERVED_API_SEGMENT: &str = "__cogxapi";
+pub const RESERVED_API_SEGMENT: &str = "__plugin_api";
 
 /// 内置注入包目录前缀；插件扫描器显式跳过，避免把注入包当作插件。
 pub const INJECT_PACKAGE_PREFIX: &str = "_inject";
@@ -31,10 +32,12 @@ pub fn is_inject_package_name(name: &str) -> bool {
     name.starts_with(INJECT_PACKAGE_PREFIX)
 }
 
-/// 扫描到的本地插件：目录名就是插件名，元数据只从 index.html 解析。
+/// 扫描到的本地插件：目录名就是插件名（带来源前缀的根目录会解析出 source），元数据只从 index.html 解析。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScannedPlugin {
-    /// 插件名（即磁盘目录名）。
+    /// 目录名携带的来源标识；本地与挂载目录为空，由调用方按扫描根决定来源。
+    pub source: Option<SourceId>,
+    /// 插件名（即目录名去掉来源前缀后的部分）。
     pub plugin_name: PluginName,
     /// 插件根目录的真实路径。
     pub directory: PathBuf,
@@ -44,14 +47,34 @@ pub struct ScannedPlugin {
     pub readme: Option<PluginReadme>,
 }
 
+/// 目录名解析方式：裸插件名用于工作区与挂载源，带来源前缀用于内置与全局目录。
+#[derive(Clone, Copy)]
+enum ScanNameMode<'a> {
+    Bare,
+    Prefixed(Option<&'a SourceId>),
+}
+
 /// 扫描根目录及其下一级，返回含 `index.html` 且目录名合规的插件。
 ///
 /// 规则：
 /// - 目录名即插件名，不合规直接忽略；
-/// - 目录内出现 `__cogxapi` 项时整目录拒绝；
+/// - 目录内出现 `__plugin_api` 项时整目录拒绝；
 /// - 含 `index.html` 的目录视为插件根，不再继续向下扫描；
 /// - 同名插件只保留先扫描到的那个。
 pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
+    scan_with_mode(root, ScanNameMode::Bare)
+}
+
+/// 扫描带完整来源前缀的插件根目录；目录名必须是 `<source>.<plugin-name>`，没有来源前缀一律忽略。
+pub fn scan_prefixed_plugins(
+    root: &Path,
+    expected_source: Option<&SourceId>,
+) -> anyhow::Result<Vec<ScannedPlugin>> {
+    scan_with_mode(root, ScanNameMode::Prefixed(expected_source))
+}
+
+// 按指定目录名解析方式扫描插件根目录。
+fn scan_with_mode(root: &Path, mode: ScanNameMode<'_>) -> anyhow::Result<Vec<ScannedPlugin>> {
     let root_metadata = match fs::symlink_metadata(root) {
         Ok(value) => value,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -79,9 +102,9 @@ pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
         .into());
     }
     let mut found: Vec<ScannedPlugin> = Vec::new();
-    // 第 0 层：根目录本身
-    if has_index_entry(root) {
-        try_push_plugin(root, &mut found);
+    // 第 0 层：根目录本身（裸名模式才允许根目录就是插件）。
+    if matches!(mode, ScanNameMode::Bare) && has_index_entry(root) {
+        try_push_plugin(root, mode, &mut found);
         found.sort_by(|left, right| left.plugin_name.cmp(&right.plugin_name));
         return Ok(found);
     }
@@ -93,7 +116,7 @@ pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
             let children = child_directories(directory);
             for child in children {
                 if has_index_entry(&child) {
-                    try_push_plugin(&child, &mut found);
+                    try_push_plugin(&child, mode, &mut found);
                     continue;
                 }
                 if depth < MAX_SCAN_DEPTH {
@@ -146,8 +169,8 @@ pub(crate) fn child_directories(directory: &Path) -> Vec<PathBuf> {
 }
 
 // 校验目录名与保留路径后读取 `index.html` 生成有效插件；同名插件只保留先到者。
-fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
-    // 保留路径 __cogxapi 出现在插件目录里时整目录拒绝。
+fn try_push_plugin(directory: &Path, mode: ScanNameMode<'_>, found: &mut Vec<ScannedPlugin>) {
+    // 保留路径 __plugin_api 出现在插件目录里时整目录拒绝。
     if has_reserved_entry(directory) {
         return;
     }
@@ -159,12 +182,12 @@ fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
         Some(value) => value,
         None => return,
     };
-    let plugin_name = match PluginName::parse(name) {
-        Ok(value) => value,
-        Err(_) => return,
+    let (source, plugin_name) = match parse_scan_name(name, mode) {
+        Some(value) => value,
+        None => return,
     };
     for existing in found.iter() {
-        if existing.plugin_name == plugin_name {
+        if existing.plugin_name == plugin_name && existing.source == source {
             return;
         }
     }
@@ -173,11 +196,36 @@ fn try_push_plugin(directory: &Path, found: &mut Vec<ScannedPlugin>) {
     let meta = meta::parse_index_meta(&plugin_name, &bytes);
     let readme = meta::parse_index_readme(&bytes);
     found.push(ScannedPlugin {
+        source,
         plugin_name,
         directory: directory.to_path_buf(),
         meta,
         readme,
     });
+}
+
+// 按扫描模式解析目录名：裸名模式只接受无点插件名；带前缀模式必须解析出合法来源。
+fn parse_scan_name(name: &str, mode: ScanNameMode<'_>) -> Option<(Option<SourceId>, PluginName)> {
+    match mode {
+        ScanNameMode::Bare => {
+            let plugin_name = PluginName::parse(name).ok()?;
+            Some((None, plugin_name))
+        }
+        ScanNameMode::Prefixed(expected_source) => {
+            let (source_text, name_text) = name.split_once('.')?;
+            if name_text.contains('.') {
+                return None;
+            }
+            let source = SourceId::parse(source_text).ok()?;
+            if let Some(expected) = expected_source
+                && &source != expected
+            {
+                return None;
+            }
+            let plugin_name = PluginName::parse(name_text).ok()?;
+            Some((Some(source), plugin_name))
+        }
+    }
 }
 
 /// 只认普通文件形态的 `index.html`，目录或符号链接都不算入口文件。
@@ -188,7 +236,7 @@ pub fn has_index_entry(directory: &Path) -> bool {
     }
 }
 
-/// 判断目录内是否存在保留段 `__cogxapi`；目录扫描与 HTTP 路由共用。
+/// 判断目录内是否存在保留段 `__plugin_api`；目录扫描与 HTTP 路由共用。
 pub fn has_reserved_entry(directory: &Path) -> bool {
     fs::symlink_metadata(directory.join(RESERVED_API_SEGMENT)).is_ok()
 }
@@ -236,11 +284,11 @@ mod tests {
         // 非法目录名直接忽略
         write_index(&root.join("Bad_Name"))?;
 
-        // 目录内含保留项 __cogxapi，整目录拒绝
+        // 目录内含保留项 __plugin_api，整目录拒绝
         let reserved = root.join("reserved");
         write_index(&reserved)?;
-        fs::create_dir_all(reserved.join("__cogxapi"))?;
-        fs::write(reserved.join("__cogxapi").join("secret.txt"), "nope")?;
+        fs::create_dir_all(reserved.join("__plugin_api"))?;
+        fs::write(reserved.join("__plugin_api").join("secret.txt"), "nope")?;
 
         // 没有 index.html 的目录不是插件
         fs::create_dir_all(root.join("plain"))?;

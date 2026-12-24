@@ -23,10 +23,7 @@ use crate::contract::WorkspaceId;
 #[test]
 fn builds_host_window_urls_and_labels() -> anyhow::Result<()> {
     assert_eq!(CONTROL_WINDOW_LABEL, "control");
-    assert_eq!(
-        control_url(51234),
-        "http://cogx.localhost:51234/control.html"
-    );
+    assert_eq!(control_url(51234), "http://cogx.localhost:51234/index.html");
     let workspace_id = WorkspaceId::parse("w-00")?;
     let preset_id = PresetId::parse("p-00")?;
     assert_eq!(workspace_label(&workspace_id), "workspace-w-00");

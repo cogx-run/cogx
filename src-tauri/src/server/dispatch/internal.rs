@@ -103,7 +103,7 @@ pub(super) fn handle_ready(
             "info",
             workspace_id,
             plugin_id,
-            "cogx_api_ready",
+            "plugin_api_ready",
             elapsed,
             None,
             outcome.started_at,

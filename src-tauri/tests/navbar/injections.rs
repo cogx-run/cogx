@@ -2,12 +2,10 @@ use super::BUILT_IN_HTML;
 use super::NAV_HTML;
 use super::PLAIN_HTML;
 use super::WEBLET_HTML;
-use super::assert_navbar_package;
 use super::find_plugin;
-use super::package_entries;
 use super::read_store_entries;
 use super::ready_and_collect;
-use super::recv_inject_until;
+use super::recv_navbar_state;
 use super::write_navbar_package;
 use crate::common::TempEnv;
 use crate::common::connect_ws;
@@ -76,10 +74,10 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         .await?;
         assert_eq!(opened_plugin["ok"], true);
     }
-    // 引导数据不再携带旧的导航栏与正文注入字段
+    // 引导数据携带导航栏有效开关，不再携带旧的正文注入字段
     let nav_page = http_request(port, "GET", Some(&plugin_host(port, "nav")), "/", &[]).await?;
     let bootstrap = extract_bootstrap(&nav_page.body_text()?)?;
-    assert!(bootstrap.get("navbar_enabled").is_none());
+    assert_eq!(bootstrap["navbar_enabled"], true);
     assert!(bootstrap.get("weblet_body").is_none());
 
     let nav_token = fetch_plugin_token(port, "nav").await?;
@@ -87,14 +85,13 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     let mut nav_ws = connect_ws(port, &host_host).await?;
     let mut plain_ws = connect_ws(port, &host_host).await?;
 
-    // nav 默认开启：ready 后收到 navbar 注入包
+    // 未选择主题时不推送 navbar 主题样式；结构由 plugin-api 自身挂载
     let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, true).await?;
     assert_eq!(ready["ok"], true);
-    assert_navbar_package(&pushes)?;
-    // plain 默认关闭：ready 后不收到注入包
+    assert_eq!(pushes, 0);
     let (ready, pushes) = ready_and_collect(&mut plain_ws, 1, &plain_token, true).await?;
     assert_eq!(ready["ok"], true);
-    assert!(pushes.is_empty());
+    assert_eq!(pushes, 0);
 
     // 内部保留事件不能订阅，也不能发送
     let denied = request(
@@ -129,12 +126,10 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     .await?;
     assert_eq!(updated["ok"], true);
     assert_eq!(updated["result"]["plugin"]["navbar"], false);
-    let pushes = recv_inject_until(&mut nav_ws, "unmount").await?;
-    assert_eq!(pushes.len(), 1);
-    assert_eq!(pushes[0].data["action"], "unmount");
-    assert_eq!(pushes[0].data["id"], "navbar");
+    let state = recv_navbar_state(&mut nav_ws).await?;
+    assert_eq!(state["enabled"], false);
 
-    // 重新开启：即时挂载完整 navbar 包
+    // 重新开启：即时推送开关状态
     let enabled = request(
         &mut host,
         4,
@@ -144,8 +139,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     )
     .await?;
     assert_eq!(enabled["result"]["plugin"]["navbar"], true);
-    let pushes = recv_inject_until(&mut nav_ws, "commit").await?;
-    assert_navbar_package(&pushes)?;
+    let state = recv_navbar_state(&mut nav_ws).await?;
+    assert_eq!(state["enabled"], true);
     let entries = read_store_entries(&env)?;
     let nav_entry = entries
         .iter()
@@ -164,10 +159,10 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     )
     .await?;
     assert_eq!(plain_on["result"]["plugin"]["navbar"], true);
-    let pushes = recv_inject_until(&mut plain_ws, "commit").await?;
-    assert_navbar_package(&pushes)?;
+    let state = recv_navbar_state(&mut plain_ws).await?;
+    assert_eq!(state["enabled"], true);
 
-    // Weblet：打开后 ready 收到导航栏包与 weblet-content 内容包
+    // Weblet：不再异步推送正文内容包，导航栏开关走内部事件
     let opened_site = request(
         &mut host,
         6,
@@ -181,47 +176,9 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     let mut site_ws = connect_ws(port, &host_host).await?;
     let (ready, pushes) = ready_and_collect(&mut site_ws, 1, &site_token, true).await?;
     assert_eq!(ready["ok"], true);
-    assert_navbar_package(&pushes)?;
-    let content_actions: Vec<&str> = pushes
-        .iter()
-        .filter(|push| push.data["id"] == "weblet-content")
-        .filter_map(|push| push.data["action"].as_str())
-        .collect();
-    assert_eq!(content_actions.first().copied(), Some("begin"));
-    assert_eq!(content_actions.last().copied(), Some("commit"));
-    let entries = package_entries(&pushes, "weblet-content");
-    let mut saw_template = false;
-    let mut saw_style = false;
-    let mut saw_script = false;
-    let mut saw_asset = false;
-    for (role, path, text, data) in &entries {
-        match role.as_str() {
-            "template" => {
-                saw_template = true;
-                assert!(text.contains("cogx-asset://img/logo.png"));
-                assert!(!text.contains("cogx-meta"));
-            }
-            "style" => {
-                saw_style = true;
-                assert_eq!(path, "site.css");
-            }
-            "script" => {
-                saw_script = true;
-                assert_eq!(data["script_mode"], "page");
-                assert!(text.contains("window.__site = 1;"));
-            }
-            "asset" => {
-                saw_asset = true;
-                assert_eq!(path, "img/logo.png");
-                assert_eq!(data["media_type"], "image/png");
-                assert_eq!(text, "PNG");
-            }
-            other => return Err(anyhow::anyhow!("unexpected weblet role: {other}")),
-        }
-    }
-    assert!(saw_template && saw_style && saw_script && saw_asset);
+    assert_eq!(pushes, 0);
 
-    // Weblet 可关闭默认开启的导航栏：只卸载 navbar，不影响插件内容包
+    // Weblet 可关闭默认开启的导航栏
     let weblet_off = request(
         &mut host,
         7,
@@ -231,9 +188,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     )
     .await?;
     assert_eq!(weblet_off["result"]["plugin"]["navbar"], false);
-    let pushes = recv_inject_until(&mut site_ws, "unmount").await?;
-    assert_eq!(pushes.len(), 1);
-    assert_eq!(pushes[0].data["id"], "navbar");
+    let state = recv_navbar_state(&mut site_ws).await?;
+    assert_eq!(state["enabled"], false);
 
     // 内置插件仅切导航栏时保持默认启用语义并写入覆盖条目
     let built_in = request(

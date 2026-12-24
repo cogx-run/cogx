@@ -46,20 +46,20 @@ use support::require_host_auth;
 use support::require_host_route;
 use support::stream_request_to_file;
 
-/// `POST /__cogxapi/import/upload` 查询参数：kind 为 zip 或 html，name 为源文件名。
+/// `POST /__plugin_api/import/upload` 查询参数：kind 为 zip 或 html，name 为源文件名。
 #[derive(Debug, Deserialize)]
 pub struct SingleUploadQuery {
     kind: String,
     name: String,
 }
 
-/// `POST /__cogxapi/import/begin` 查询参数：name 为上传文件夹名。
+/// `POST /__plugin_api/import/begin` 查询参数：name 为上传文件夹名。
 #[derive(Debug, Deserialize)]
 pub struct BeginDirectoryQuery {
     name: String,
 }
 
-/// `PUT /__cogxapi/import/file` 查询参数：会话 ID 与文件夹内相对路径。
+/// `PUT /__plugin_api/import/file` 查询参数：会话 ID 与文件夹内相对路径。
 #[derive(Debug, Deserialize)]
 pub struct PutFileQuery {
     staging_id: String,
@@ -281,11 +281,11 @@ pub async fn put_directory_file(
     // 保留路径不允许进入插件目录，在上传阶段直接拒绝。
     let reserved = validated_path
         .split('/')
-        .any(|segment| segment == "__cogxapi");
+        .any(|segment| segment == "__plugin_api");
     if reserved {
         return error_response(
             ErrorCode::InvalidArgument,
-            "path uses reserved __cogxapi segment",
+            "path uses reserved __plugin_api segment",
         );
     }
     let meta = match load_session_meta(&state.import_root, &query.staging_id) {

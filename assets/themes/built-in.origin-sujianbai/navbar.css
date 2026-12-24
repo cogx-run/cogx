@@ -1,0 +1,14 @@
+/* 导航栏皮肤：覆盖 plugin-api 基础样式中的配色。 */
+.cogx-navbar-capsule,
+.cogx-navbar-ball {
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.12);
+}
+.cogx-navbar-button:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.08);
+}
+.cogx-navbar-address {
+  color: #475569;
+}

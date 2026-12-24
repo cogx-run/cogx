@@ -28,20 +28,20 @@
         "vue-tsc": "^3.4.4",
       },
     },
-    "frontend/cogx-api": {
-      "name": "@cogx/cogx-api",
-      "version": "0.1.0",
-    },
-    "frontend/host-api": {
-      "name": "@cogx/host-api",
-      "version": "0.1.0",
-    },
-    "frontend/host-ui": {
-      "name": "@cogx/host-ui",
+    "frontend/plugin-api": {
+      "name": "@cogx/plugin-api",
       "version": "0.1.0",
     },
     "frontend/shared": {
       "name": "@cogx/shared",
+      "version": "0.1.0",
+    },
+    "frontend/ui-api": {
+      "name": "@cogx/ui-api",
+      "version": "0.1.0",
+    },
+    "frontend/ui-origin": {
+      "name": "@cogx/ui-origin",
       "version": "0.1.0",
     },
   },
@@ -54,13 +54,13 @@
 
     "@babel/types": ["@babel/types@7.29.20", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.20", "@babel/helper-validator-identifier": "^7.29.20" } }, "sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg=="],
 
-    "@cogx/cogx-api": ["@cogx/cogx-api@workspace:frontend/cogx-api"],
-
-    "@cogx/host-api": ["@cogx/host-api@workspace:frontend/host-api"],
-
-    "@cogx/host-ui": ["@cogx/host-ui@workspace:frontend/host-ui"],
+    "@cogx/plugin-api": ["@cogx/plugin-api@workspace:frontend/plugin-api"],
 
     "@cogx/shared": ["@cogx/shared@workspace:frontend/shared"],
+
+    "@cogx/ui-api": ["@cogx/ui-api@workspace:frontend/ui-api"],
+
+    "@cogx/ui-origin": ["@cogx/ui-origin@workspace:frontend/ui-origin"],
 
     "@intlify/core-base": ["@intlify/core-base@11.5.3", "", { "dependencies": { "@intlify/devtools-types": "11.5.3", "@intlify/message-compiler": "11.5.3", "@intlify/shared": "11.5.3" } }, "sha512-xlTkSbe4+leUsiX6m5BpgfO3suzg+N+AukIpSfLYHA4cKm2Mzd/tZwHXC6xa+s04peL1j6zTNmymMmYXcKp9sQ=="],
 

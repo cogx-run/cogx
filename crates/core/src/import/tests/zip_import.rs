@@ -349,7 +349,7 @@ fn imports_chinese_and_uppercase_names_with_cleaning() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：zip 中插件目录含保留项 __cogxapi 时整个目录被拒绝。
+// 覆盖：zip 中插件目录含保留项 __plugin_api 时整个目录被拒绝。
 #[test]
 fn zip_reserved_entry_plugin_is_rejected() -> anyhow::Result<()> {
     let root = create_temp_root("import-zip-reserved")?;
@@ -361,7 +361,7 @@ fn zip_reserved_entry_plugin_is_rejected() -> anyhow::Result<()> {
         "bundle.zip",
         &[
             ("bad/index.html", b"<html></html>"),
-            ("bad/__cogxapi/secret.txt", b"nope"),
+            ("bad/__plugin_api/secret.txt", b"nope"),
         ],
         1000,
     )?;
@@ -379,7 +379,7 @@ fn zip_reserved_entry_plugin_is_rejected() -> anyhow::Result<()> {
     );
     match result {
         Ok(_) => return Err(anyhow::anyhow!("reserved zip plugin should fail")),
-        Err(error) => assert!(error.to_string().contains("__cogxapi")),
+        Err(error) => assert!(error.to_string().contains("__plugin_api")),
     }
     let _ = fs::remove_dir_all(&root);
     Ok(())

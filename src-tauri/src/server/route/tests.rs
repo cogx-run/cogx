@@ -18,7 +18,7 @@ use cogx_core::identity::WindowKind;
 #[test]
 fn host_page_whitelist_allows_five_entries_and_assets() {
     for page in [
-        "control.html",
+        "index.html",
         "workspace.html",
         "dock.html",
         "presets.html",
@@ -28,7 +28,7 @@ fn host_page_whitelist_allows_five_entries_and_assets() {
     ] {
         assert!(host_page_allowed(page), "should allow {page}");
     }
-    assert!(!host_page_allowed("index.html"));
+    assert!(!host_page_allowed("control.html"));
     assert!(!host_page_allowed("other.html"));
 }
 
@@ -38,7 +38,7 @@ fn resolves_host_page_targets() -> anyhow::Result<()> {
     let workspace_id = WorkspaceId::parse("w-00")?;
     let preset_id = PresetId::parse("p-00")?;
     assert_eq!(
-        resolve_host_page_target("control.html", None).map(|target| target.window_label),
+        resolve_host_page_target("index.html", None).map(|target| target.window_label),
         Some("control".to_string())
     );
     let workspace = resolve_host_page_target("workspace.html", Some("workspace=w-00"))
@@ -104,7 +104,7 @@ fn checks_window_tokens_against_host_pages() -> anyhow::Result<()> {
         Some(WorkspaceId::parse("w-00")?),
         Some("local.pet".to_string()),
     );
-    let control_target = resolve_host_page_target("control.html", None)
+    let control_target = resolve_host_page_target("index.html", None)
         .ok_or_else(|| anyhow::anyhow!("missing control target"))?;
     assert!(host_window_matches_page(&control_target, &control));
     assert!(!host_window_matches_page(&control_target, &workspace));

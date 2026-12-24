@@ -68,7 +68,7 @@ pub fn scan_residuals(
         builder.size_bytes = builder.size_bytes.saturating_add(size);
     })?;
 
-    let backups_root = cogx_dir.join("backups");
+    let backups_root = cogx_dir.join("backups").join("plugins");
     for (plugin_id, path) in list_plugin_dirs(&backups_root)? {
         let builder = builders.entry(plugin_id).or_default();
         builder.has_backups = true;
@@ -116,9 +116,13 @@ pub fn clear_auth(workspace_root: &Path, plugin_id: &PluginId) -> anyhow::Result
     remove_path_safely(&path)
 }
 
-/// 删除插件的备份目录 `backups/<plugin_id>/`，返回释放字节数。
+/// 删除插件的备份目录 `backups/plugins/<plugin_id>/`，返回释放字节数。
 pub fn clear_backups(workspace_root: &Path, plugin_id: &PluginId) -> anyhow::Result<u64> {
-    let path = plugin_dir_path(workspace_root, "backups", plugin_id);
+    let path = workspace_root
+        .join(crate::workspace::COGX_DIR_NAME)
+        .join("backups")
+        .join("plugins")
+        .join(plugin_id.as_str());
     remove_path_safely(&path)
 }
 

@@ -5,6 +5,7 @@
 //! `limits`（限流与 fetch 并发闸门）、`dialogs`（通知/确认/故障）、`host_events`（宿主事件广播）；
 //! 单元测试在 `tests` 子模块中维护。
 
+mod appearance;
 mod batch;
 mod connections;
 mod dialogs;

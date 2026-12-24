@@ -37,11 +37,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![
-            ipc::cogx_ipc,
-            ipc::cogx_ipc_open,
-            ipc::cogx_eval_script
-        ])
+        .invoke_handler(tauri::generate_handler![ipc::cogx_ipc, ipc::cogx_ipc_open])
         .setup(|app| {
             // 平台准入检测在启动本地服务与创建窗口之前执行；不达标用系统原生提示后退出。
             if let Err(message) = platform::prompt::check_platform_baseline() {
@@ -77,6 +73,14 @@ pub fn run() {
             };
             let port = server.port;
             println!("CogX local server: http://cogx.localhost:{port}/");
+            if let Some(notice) = server.state.take_startup_notice() {
+                let _ = platform::prompt::show_native_alert(
+                    app.handle(),
+                    "CogX",
+                    &format!("UI 加载失败，已恢复为内置默认界面：{notice}"),
+                    "error",
+                );
+            }
             // 窗口上下文同时服务窗口请求、Solo 窗口事件与托盘动作。
             app.manage(window::WindowContext::new(port, Arc::clone(&server.state)));
             app.manage(ipc::IpcRuntime::default());
@@ -143,9 +147,11 @@ fn server_config(
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
 ) -> anyhow::Result<ServerConfig> {
     let assets_root = resolve_assets_root(app)?;
-    let host_root = assets_root.join("host-ui");
-    let inject_script_path = assets_root.join("cogx-api").join("cogx-http.min.js");
-    let ipc_inject_script_path = assets_root.join("cogx-api").join("cogx-ipc.min.js");
+    let host_root = assets_root.join("ui").join("built-in.origin");
+    let inject_script_path = assets_root
+        .join("plugin-api")
+        .join("plugin-api-http.min.js");
+    let ipc_inject_script_path = assets_root.join("plugin-api").join("plugin-api-ipc.min.js");
     let built_in_root = assets_root.join("plugins");
     let built_in_inject_root = assets_root;
     let global_root = platform::paths::global_cogx_root();

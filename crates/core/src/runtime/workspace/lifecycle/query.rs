@@ -83,7 +83,10 @@ impl CoreRuntime {
             }
         }
         if !self.built_in_root.as_os_str().is_empty()
-            && let Ok(plugins) = crate::scan_plugins(&self.built_in_root)
+            && let Ok(plugins) = crate::scan_prefixed_plugins(
+                &self.built_in_root,
+                Some(&crate::contract::SourceId::built_in()),
+            )
         {
             for plugin in plugins {
                 items.push((

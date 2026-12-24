@@ -17,6 +17,7 @@ pub mod plugin;
 pub mod preset;
 pub mod source;
 pub mod state;
+pub mod theme;
 pub mod trash;
 pub mod workspace;
 
@@ -62,6 +63,10 @@ pub use plugin::{
 pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
 pub use source::{MountPluginView, MountSourceView};
 pub use state::{PluginState, SoloWindowState};
+pub use theme::{
+    DEFAULT_UI_ID, ThemeCloneParams, ThemeDeleteParams, ThemeReadmeParams, ThemeSetParams,
+    ThemeView, UiReadmeParams, UiSetParams, UiView,
+};
 pub use trash::TrashEntryView;
 pub use workspace::{
     ExternalEditor, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,

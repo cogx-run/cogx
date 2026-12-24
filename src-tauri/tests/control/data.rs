@@ -41,9 +41,13 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         cogx_dir.join("config").join("local.ghost.json"),
         b"{\"a\":1}",
     )?;
-    fs::create_dir_all(cogx_dir.join("backups").join("local.ghost"))?;
+    fs::create_dir_all(cogx_dir.join("backups").join("plugins").join("local.ghost"))?;
     fs::write(
-        cogx_dir.join("backups").join("local.ghost").join("old.txt"),
+        cogx_dir
+            .join("backups")
+            .join("plugins")
+            .join("local.ghost")
+            .join("old.txt"),
         b"old",
     )?;
 
@@ -162,7 +166,13 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     assert_eq!(cleanup_all["ok"], true);
     assert_eq!(cleanup_all["result"]["plugin_count"], 1);
     assert!(cleanup_all["result"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
-    assert!(!cogx_dir.join("backups").join("local.ghost").exists());
+    assert!(
+        !cogx_dir
+            .join("backups")
+            .join("plugins")
+            .join("local.ghost")
+            .exists()
+    );
     assert!(cogx_dir.join("storage").join("local.alpha").exists());
     let residual_after = request(
         &mut host,

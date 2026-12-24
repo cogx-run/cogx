@@ -7,6 +7,7 @@ use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::RwLock;
 
 use tauri::AppHandle;
 
@@ -24,8 +25,8 @@ pub struct ServerState {
     pub core: Arc<CoreRuntime>,
     /// 本地服务实际监听端口。
     pub(crate) port: u16,
-    /// 宿主页静态资源根目录。
-    pub(crate) host_root: PathBuf,
+    /// 宿主页静态资源根目录：随当前 UI 热切换。
+    pub(crate) host_root: RwLock<PathBuf>,
     /// 插件注入脚本内容。
     pub(crate) inject_script: String,
     /// Weblet 的 IPC 注入脚本内容。
@@ -38,6 +39,8 @@ pub struct ServerState {
     pub(crate) upload_meta_lock: Mutex<()>,
     /// Tauri 应用句柄；测试或无窗口环境为空。
     pub(crate) app_handle: Option<AppHandle>,
+    /// 启动阶段 UI 校验失败时的提示文本，由启动流程弹出系统提示。
+    pub(crate) startup_notice: Mutex<Option<String>>,
 }
 
 impl Deref for ServerState {
@@ -45,5 +48,33 @@ impl Deref for ServerState {
 
     fn deref(&self) -> &CoreRuntime {
         &self.core
+    }
+}
+
+impl ServerState {
+    /// 读取当前 UI 静态资源根目录快照。
+    pub(crate) fn host_root(&self) -> PathBuf {
+        self.host_root
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// 切换当前 UI 静态资源根目录。
+    pub(crate) fn set_host_root(&self, root: PathBuf) {
+        let mut guard = self
+            .host_root
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = root;
+    }
+
+    /// 取出启动阶段的 UI 校验提示；只能取一次。
+    pub fn take_startup_notice(&self) -> Option<String> {
+        let mut guard = self
+            .startup_notice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.take()
     }
 }

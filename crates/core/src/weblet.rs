@@ -1,7 +1,15 @@
-//! Weblet 纯规则：站点数据 profile 标识派生与 `index.html` 的 body 片段提取。
+//! Weblet 纯规则：站点数据 profile 标识派生、`index.html` 内容提取与同步初始化脚本组装。
+
+use std::path::Path;
+
+use base64::Engine;
 
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
+use crate::injection::ASSET_PLACEHOLDER_PREFIX;
+use crate::injection::InjectRole;
+use crate::injection::ScriptMode;
+use crate::injection::load_inject_package;
 use crate::text::find_ascii_case_insensitive;
 
 /// 由工作区短 ID 与插件标识派生稳定的 Weblet 站点数据 profile 标识（16 字节）。
@@ -60,18 +68,110 @@ pub fn host_matches_stay_in_window(host: &str, patterns: &[String]) -> bool {
     false
 }
 
-/// 组装 Weblet 初始化脚本：顶层帧守卫 + 临时引导数据 + IPC 注入脚本，执行后立即清理引导全局。
+/// Weblet 同步注入内容：正文模板、样式、脚本与内联后的 navbar 样式。
+#[derive(Debug, Clone, Default)]
+pub struct WebletInitContent {
+    /// 正文 HTML（资源占位已替换为 data URL）。
+    pub template_html: String,
+    /// 样式文本列表（资源占位已替换为 data URL）。
+    pub styles: Vec<String>,
+    /// 插件自身脚本源码列表。
+    pub scripts: Vec<String>,
+    /// 当前工作区主题的 navbar 样式（已内联资源）。
+    pub navbar_css: String,
+}
+
+/// 读取 Weblet 插件 `index.html` 并组装同步注入内容。
+pub fn load_weblet_content(package_dir: &Path) -> anyhow::Result<WebletInitContent> {
+    let package = load_inject_package("weblet-content", package_dir, ScriptMode::Page)?;
+    let mut assets: Vec<(String, String)> = Vec::new();
+    for file in &package.files {
+        if file.role != InjectRole::Asset {
+            continue;
+        }
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&file.bytes);
+        assets.push((
+            file.path.clone(),
+            format!("data:{};base64,{encoded}", file.media_type),
+        ));
+    }
+    let mut template_html = String::new();
+    let mut styles: Vec<String> = Vec::new();
+    let mut scripts: Vec<String> = Vec::new();
+    for file in &package.files {
+        match file.role {
+            InjectRole::Template => {
+                template_html =
+                    replace_asset_placeholders(&String::from_utf8_lossy(&file.bytes), &assets);
+            }
+            InjectRole::Style => {
+                styles.push(replace_asset_placeholders(
+                    &String::from_utf8_lossy(&file.bytes),
+                    &assets,
+                ));
+            }
+            InjectRole::Script => {
+                scripts.push(String::from_utf8_lossy(&file.bytes).into_owned());
+            }
+            InjectRole::Asset => {}
+        }
+    }
+    Ok(WebletInitContent {
+        template_html,
+        styles,
+        scripts,
+        navbar_css: String::new(),
+    })
+}
+
+// 把 `cogx-asset://path` 占位替换成对应 data URL。
+fn replace_asset_placeholders(text: &str, assets: &[(String, String)]) -> String {
+    let mut output = text.to_string();
+    for (path, data_url) in assets {
+        let placeholder = format!("{ASSET_PLACEHOLDER_PREFIX}{path}");
+        output = output.replace(&placeholder, data_url);
+    }
+    output
+}
+
+/// 组装 Weblet 初始化脚本：顶层帧守卫 + 引导数据 + plugin-api + 同步内容 + navbar 样式。
+pub fn build_weblet_initialization_script(
+    bootstrap_json: &str,
+    ipc_script: &str,
+    content: &WebletInitContent,
+) -> String {
+    let bootstrap_literal = js_string_literal(bootstrap_json);
+    let navbar_literal = js_string_literal(&content.navbar_css);
+    let template_literal = js_string_literal(&content.template_html);
+    let styles_literal = match serde_json::to_string(&content.styles) {
+        Ok(value) => value,
+        Err(_) => "[]".to_string(),
+    };
+    let mut script_blocks = String::new();
+    for source in &content.scripts {
+        script_blocks.push_str("      try {\n        (function () {\n");
+        script_blocks.push_str(source);
+        script_blocks.push_str("\n        }).call(window);\n      } catch (error) {\n        console.error(\"[cogx] weblet script failed\", error);\n      }\n");
+    }
+    format!(
+        "(function () {{\n  try {{ if (window.top !== window) {{ return; }} }} catch (_) {{ return; }}\n  Object.defineProperty(window, \"__COGX_IPC_BOOTSTRAP__\", {{\n    value: {bootstrap_literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  Object.defineProperty(window, \"__COGX_NAVBAR_THEME_CSS__\", {{\n    value: {navbar_literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  try {{\n{ipc_script}\n  }} finally {{\n    try {{ delete window.__COGX_IPC_BOOTSTRAP__; }} catch (_) {{}}\n    try {{ delete window.__COGX_NAVBAR_THEME_CSS__; }} catch (_) {{}}\n  }}\n  function __cogxMountWebletContent() {{\n    const styleTexts = {styles_literal};\n    for (let i = 0; i < styleTexts.length; i += 1) {{\n      const style = document.createElement(\"style\");\n      style.textContent = styleTexts[i];\n      document.head.appendChild(style);\n    }}\n    const container = document.createElement(\"div\");\n    container.setAttribute(\"data-cogx-weblet-content\", \"\");\n    container.innerHTML = {template_literal};\n    document.body.appendChild(container);\n{script_blocks}  }}\n  if (document.readyState === \"loading\") {{\n    document.addEventListener(\"DOMContentLoaded\", __cogxMountWebletContent, {{ once: true }});\n  }} else {{\n    __cogxMountWebletContent();\n  }}\n}})();"
+    )
+}
+
+// 组装旧的仅含引导数据与 IPC 脚本的初始化脚本，保留给单测与兼容调用。
 pub fn build_initialization_script(bootstrap_json: &str, ipc_script: &str) -> String {
-    let literal = match serde_json::to_string(bootstrap_json) {
+    build_weblet_initialization_script(bootstrap_json, ipc_script, &WebletInitContent::default())
+}
+
+// 生成安全的 JS 字符串字面量，额外转义行分隔符。
+fn js_string_literal(value: &str) -> String {
+    let literal = match serde_json::to_string(value) {
         Ok(value) => value,
         Err(_) => "\"\"".to_string(),
     };
-    let literal = literal
+    literal
         .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029");
-    format!(
-        "(function () {{\n  try {{ if (window.top !== window) {{ return; }} }} catch (_) {{ return; }}\n  Object.defineProperty(window, \"__COGX_IPC_BOOTSTRAP__\", {{\n    value: {literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  try {{\n{ipc_script}\n  }} finally {{\n    try {{ delete window.__COGX_IPC_BOOTSTRAP__; }} catch (_) {{}}\n  }}\n}})();"
-    )
+        .replace('\u{2029}', "\\u2029")
 }
 
 /// 提取 `index.html` 中 `<body>` 的内部 HTML 作为 Weblet 注入内容。

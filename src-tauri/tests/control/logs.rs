@@ -63,7 +63,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
             "type": "startup",
             "workspace_id": "w-00",
             "plugin_id": "local.alpha",
-            "phase": "cogx_api_ready",
+            "phase": "plugin_api_ready",
             "elapsed_ms": 25
         }),
     )?;

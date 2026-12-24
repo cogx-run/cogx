@@ -26,7 +26,7 @@ const PING_INTERVAL_SECS: u64 = 15;
 /// 单条连接允许同时处理的请求上限；超出的请求在读取循环里排队等待，形成背压。
 const MAX_CONCURRENT_REQUESTS: usize = 64;
 
-/// `/__cogxapi/ws` 入口：宿主域允许升级为 WebSocket，插件域拒绝。
+/// `/__plugin_api/ws` 入口：宿主域允许升级为 WebSocket，插件域拒绝。
 ///
 /// 连接本身不做身份绑定，每条请求按令牌识别身份与作用域；
 /// 本模块只负责传输层：升级、收发二进制帧、连接生命周期与关闭清理；帧格式与业务分派交给 dispatch。

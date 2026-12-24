@@ -119,7 +119,7 @@ pub fn auth_window_label(
 
 /// 控制中心页面地址。
 pub fn control_url(port: u16) -> String {
-    format!("http://{HOST_DOMAIN}:{port}/control.html")
+    format!("http://{HOST_DOMAIN}:{port}/index.html")
 }
 
 /// 工作区主窗页面地址：统一落在宿主域，以查询参数与窗口标签定位工作区。

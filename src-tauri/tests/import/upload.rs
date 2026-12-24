@@ -42,7 +42,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/upload?kind=zip&name=bundle.zip",
+        "/__plugin_api/import/upload?kind=zip&name=bundle.zip",
         &[],
         &zip_bytes,
     )
@@ -55,7 +55,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/upload?kind=zip&name=bundle.zip",
+        "/__plugin_api/import/upload?kind=zip&name=bundle.zip",
         &[("Authorization", auth_header.as_str())],
         &zip_bytes,
     )
@@ -202,7 +202,7 @@ async fn large_html_upload_streams_without_size_limit() -> anyhow::Result<()> {
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/upload?kind=html&name=large.html",
+        "/__plugin_api/import/upload?kind=html&name=large.html",
         &[("Authorization", auth_header.as_str())],
         &body,
     )
@@ -239,7 +239,7 @@ async fn upload_routes_reject_plugin_domain_and_unsafe_paths() -> anyhow::Result
         port,
         "POST",
         Some(&plugin_host),
-        "/__cogxapi/import/upload?kind=zip&name=bundle.zip",
+        "/__plugin_api/import/upload?kind=zip&name=bundle.zip",
         &[("Authorization", auth_header.as_str())],
         b"data",
     )
@@ -251,7 +251,7 @@ async fn upload_routes_reject_plugin_domain_and_unsafe_paths() -> anyhow::Result
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/begin?name=bundle",
+        "/__plugin_api/import/begin?name=bundle",
         &[("Authorization", auth_header.as_str())],
         &[],
     )
@@ -265,14 +265,14 @@ async fn upload_routes_reject_plugin_domain_and_unsafe_paths() -> anyhow::Result
     for bad_path in [
         "..%2Fescape.txt",
         ".hidden",
-        "plugin/__cogxapi/x.txt",
+        "plugin/__plugin_api/x.txt",
         "a%2F..%2Fb.txt",
     ] {
         let response = http_request_with_body(
             port,
             "PUT",
             Some(&host_host),
-            &format!("/__cogxapi/import/file?staging_id={staging_id}&path={bad_path}"),
+            &format!("/__plugin_api/import/file?staging_id={staging_id}&path={bad_path}"),
             &[("Authorization", auth_header.as_str())],
             b"x",
         )
@@ -284,7 +284,7 @@ async fn upload_routes_reject_plugin_domain_and_unsafe_paths() -> anyhow::Result
         port,
         "PUT",
         Some(&host_host),
-        &format!("/__cogxapi/import/file?staging_id={staging_id}&path=ok/index.html"),
+        &format!("/__plugin_api/import/file?staging_id={staging_id}&path=ok/index.html"),
         &[("Authorization", auth_header.as_str())],
         b"<html>ok</html>",
     )

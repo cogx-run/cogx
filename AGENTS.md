@@ -36,7 +36,7 @@ cogx/
 ├── package.json                     # bun 工作区清单，workspaces 指向 frontend/*
 ├── script                           # 工程辅助脚本，js 编写，bun 执行
 ├── doc/                             # 迁移与实现说明
-├── assets/                          # 随包资源：plugins 内置插件、themes 内置主题、host-ui 内置宿主界面、_inject 内置注入包、system/icons 系统图标、cogx-api 注入脚本构建产物；内置来源隐式 built-in
+├── assets/                          # 随包资源：plugins 内置插件、themes 内置主题、ui 内置 UI、system/icons 系统图标、plugin-api 注入脚本构建产物；内置包统一带 built-in.<name> 来源前缀
 ├── crates/
 │   ├── fs/                          # 文件层：FileStore 抽象与标准实现
 │   └── core/                        # 核心层：规则、契约与运行时，不依赖 Tauri、WebView、HTTP、平台 FFI
@@ -50,12 +50,12 @@ cogx/
 │       ├── server/                  # Web 服务层：静态资源、WS/IPC、事件与注入投递
 │       └── window/                  # 窗口层：Tauri 窗口与 WindowPort 实现
 └── frontend/
-    ├── cogx-api/                    # 注入脚本源码，包名 @cogx/cogx-api，TypeScript 写，零依赖
+    ├── plugin-api/                    # 注入脚本源码，包名 @cogx/plugin-api，TypeScript 写，零依赖
     ├── shared/                      # 共享包 @cogx/shared，导入路径 @cogx/shared
     │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改，不纳入版本管理
     │   └── protocol/                # 手写共享协议层：二进制帧编解码与重连退避
-    ├── host-api/                    # 独立宿主 API 客户端项目，包名与导入路径 @cogx/host-api
-    └── host-ui/                     # 宿主界面 Vite 多页面项目，包名 @cogx/host-ui，构建到 assets/host-ui
+    ├── ui-api/                    # 独立宿主 API 客户端项目，包名与导入路径 @cogx/ui-api
+    └── ui-origin/                     # 宿主界面 Vite 多页面项目，包名 @cogx/ui-origin，构建到 assets/ui/built-in.origin
 ```
 
 分层边界：
@@ -66,8 +66,8 @@ cogx/
 
 本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订一下 Api 文档：
 
-- frontend/cogx-api/cogx-api.md
-- frontend/host-api/src/host-api.md
+- frontend/plugin-api/plugin-api.md
+- frontend/ui-api/src/ui-api.md
 
 ## Rust 规范
 
@@ -94,7 +94,7 @@ cogx/
 - 代码风格严格遵循 `./.oxlintrc.json`。
 - 前后端通信、IPC 传参、DTO 与 JSON 字段强制统一使用 snake_case。
 - 前端 TS 接口字段严格与 Rust 结构体同名，严禁做二次转换。
-- 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有宿主 API 调用必须在 `@cogx/host-api`（`frontend/host-api`）下做强类型平铺封装。
+- 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有宿主 API 调用必须在 `@cogx/ui-api`（`frontend/ui-api`）下做强类型平铺封装。
 
 ## Vue 规范
 

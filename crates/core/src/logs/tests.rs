@@ -291,7 +291,7 @@ fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
             "type": "startup",
             "workspace_id": "w-00",
             "plugin_id": "local.alpha",
-            "phase": "cogx_api_ready",
+            "phase": "plugin_api_ready",
             "elapsed_ms": 100
         }),
     )?;
@@ -305,7 +305,7 @@ fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
             "type": "startup",
             "workspace_id": "w-00",
             "plugin_id": "local.alpha",
-            "phase": "cogx_api_ready",
+            "phase": "plugin_api_ready",
             "elapsed_ms": 20
         }),
     )?;
@@ -334,7 +334,7 @@ fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
             "type": "startup",
             "workspace_id": "w-00",
             "plugin_id": "local.beta",
-            "phase": "cogx_api_ready",
+            "phase": "plugin_api_ready",
             "elapsed_ms": 5
         }),
     )?;
@@ -343,7 +343,7 @@ fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
     let plugin_id = PluginId::parse("local.alpha")?;
     let phases = latest_startup_phases(&root, &workspace_id, &plugin_id)?;
     assert_eq!(phases.len(), 2);
-    assert_eq!(phases[0].phase, "cogx_api_ready");
+    assert_eq!(phases[0].phase, "plugin_api_ready");
     assert_eq!(phases[0].elapsed_ms, 20);
     assert_eq!(phases[1].phase, "page_ready");
     assert_eq!(phases[1].elapsed_ms, 80);
@@ -385,7 +385,7 @@ fn extracts_only_latest_startup_batch_phases() -> anyhow::Result<()> {
             "type": "startup",
             "workspace_id": "w-00",
             "plugin_id": "local.alpha",
-            "phase": "cogx_api_ready",
+            "phase": "plugin_api_ready",
             "elapsed_ms": 100,
             "started_at": 1000
         }),
@@ -405,7 +405,7 @@ fn extracts_only_latest_startup_batch_phases() -> anyhow::Result<()> {
             "started_at": 1000
         }),
     )?;
-    // 新一次启动：只完成到 cogx_api_ready。
+    // 新一次启动：只完成到 plugin_api_ready。
     append_line(
         &root,
         "startup",
@@ -431,7 +431,7 @@ fn extracts_only_latest_startup_batch_phases() -> anyhow::Result<()> {
             "type": "startup",
             "workspace_id": "w-00",
             "plugin_id": "local.alpha",
-            "phase": "cogx_api_ready",
+            "phase": "plugin_api_ready",
             "elapsed_ms": 30,
             "started_at": 2000
         }),
@@ -443,7 +443,7 @@ fn extracts_only_latest_startup_batch_phases() -> anyhow::Result<()> {
     assert_eq!(phases.len(), 2);
     assert_eq!(phases[0].phase, "token_ready");
     assert_eq!(phases[0].elapsed_ms, 0);
-    assert_eq!(phases[1].phase, "cogx_api_ready");
+    assert_eq!(phases[1].phase, "plugin_api_ready");
     assert_eq!(phases[1].elapsed_ms, 30);
     let _ = fs::remove_dir_all(&root);
     Ok(())

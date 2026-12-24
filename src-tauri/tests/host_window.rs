@@ -318,7 +318,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         port,
         "POST",
         Some(&control_host),
-        "/__cogxapi/import/begin?name=dir",
+        "/__plugin_api/import/begin?name=dir",
         &[("Authorization", dialog_auth.as_str())],
     )
     .await?;
@@ -337,7 +337,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         port,
         "POST",
         Some(&workspace_host),
-        "/__cogxapi/import/begin?name=dir",
+        "/__plugin_api/import/begin?name=dir",
         &[("Authorization", workspace_auth.as_str())],
     )
     .await?;

@@ -1,7 +1,0 @@
-{
-  "name": "@cogx/host-api",
-  "version": "0.1.0",
-  "private": true,
-  "description": "CogX — 宿主前端 API 客户端（WS 二进制帧、宿主方法表与类型封装）",
-  "type": "module"
-}

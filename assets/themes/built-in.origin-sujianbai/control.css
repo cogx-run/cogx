@@ -1,0 +1,4 @@
+/* 控制中心：浅色卡片与强调色边线。 */
+body {
+  background: var(--cogx-theme-surface-muted);
+}

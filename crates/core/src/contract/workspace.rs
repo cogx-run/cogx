@@ -54,6 +54,8 @@ pub struct WorkspacePreferences {
     pub clear_auth_on_update: bool,
     /// 外部编辑器选择，默认 VS Code。
     pub external_editor: ExternalEditor,
+    /// 工作区选用的主题标识；为空表示无主题，使用 UI 默认外观。
+    pub theme: String,
 }
 
 impl Default for WorkspacePreferences {
@@ -61,6 +63,7 @@ impl Default for WorkspacePreferences {
         Self {
             clear_auth_on_update: true,
             external_editor: ExternalEditor::Vscode,
+            theme: String::new(),
         }
     }
 }
@@ -207,6 +210,7 @@ mod tests {
             preferences: WorkspacePreferences {
                 clear_auth_on_update: false,
                 external_editor: super::ExternalEditor::Cursor,
+                theme: "local.dark".to_string(),
             },
             main_window: Some(MainWindowState {
                 x: 10.0,

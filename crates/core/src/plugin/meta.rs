@@ -67,6 +67,7 @@ pub fn parse_index_meta(plugin_name: &PluginName, html: &[u8]) -> PluginMeta {
     } else {
         keywords
     };
+    let author = read_string(meta_object, "author").unwrap_or_default();
     let icon = read_string(meta_object, "icon")
         .and_then(|value| sanitize_icon(&value))
         .or_else(|| raw.icon_href.and_then(|value| sanitize_icon(&value)));
@@ -92,6 +93,7 @@ pub fn parse_index_meta(plugin_name: &PluginName, html: &[u8]) -> PluginMeta {
         description,
         version,
         keywords,
+        author,
         icon,
         default_mode,
         navbar,

@@ -1,7 +1,7 @@
 //! 导入候选扫描：在暂存会话的 `content/` 或单 HTML 文件里找出待导入插件。
 //!
 //! 深度固定为根目录与一级子目录（0–1）：根含 `index.html` 时根目录算一个插件，
-//! 否则扫描一级子目录中含 `index.html` 的目录；含保留项 `__cogxapi` 的目录整目录拒绝。
+//! 否则扫描一级子目录中含 `index.html` 的目录；含保留项 `__plugin_api` 的目录整目录拒绝。
 
 use cogx_fs as fs;
 use std::io::ErrorKind;
@@ -40,7 +40,7 @@ pub struct ScanResult {
     pub candidates: Vec<ImportCandidate>,
     /// 见过含 `index.html` 的目录数量（含被保留项拒绝的）。
     pub index_dir_count: usize,
-    /// 是否出现因 `__cogxapi` 被整体拒绝的插件目录。
+    /// 是否出现因 `__plugin_api` 被整体拒绝的插件目录。
     pub reserved_rejected: bool,
 }
 
@@ -50,7 +50,7 @@ impl ScanResult {
         if self.index_dir_count == 0 {
             "no index.html detected"
         } else {
-            "plugin directory contains reserved __cogxapi"
+            "plugin directory contains reserved __plugin_api"
         }
     }
 }

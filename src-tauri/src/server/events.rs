@@ -74,4 +74,8 @@ impl EventSink for WebEventSink {
     ) {
         crate::server::injection::push_navbar_change(core, workspace_id, plugin_id, enabled);
     }
+
+    fn push_theme_change(&self, core: &CoreRuntime, workspace_id: Option<&WorkspaceId>) {
+        crate::server::injection::push_theme_change(core, workspace_id);
+    }
 }

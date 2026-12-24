@@ -104,21 +104,6 @@ pub async fn cogx_ipc_open(
     Ok(())
 }
 
-/// `cogx_eval_script`：Weblet 页面脚本经宿主 WebView 原生求值执行，绕过远程站点 `script-src` 限制。
-///
-/// 令牌必须属于当前 WebView 对应的 Weblet 插件实例，避免页面其他脚本借道执行任意脚本。
-#[tauri::command]
-pub async fn cogx_eval_script(
-    app: AppHandle,
-    webview: Webview,
-    script: String,
-) -> Result<(), String> {
-    let label = webview.label().to_string();
-    let context = app.state::<WindowContext>();
-    weblet_plugin_identity(&context.server, &label)?;
-    webview.eval(script).map_err(|error| error.to_string())
-}
-
 // 取当前 WebView 的 Weblet 插件令牌与身份；非 Weblet 或标签不匹配一律拒绝。
 fn weblet_plugin_identity(
     server: &ServerState,

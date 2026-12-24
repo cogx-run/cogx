@@ -38,7 +38,12 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     write_residual(&root, "storage", "local.ghost/data.bin", b"123456")?;
     write_residual(&root, "auth", "local.ghost.json", b"{\"quota_mb\":1024}")?;
     write_residual(&root, "config", "local.ghost.json", b"{\"a\":1}")?;
-    write_residual(&root, "backups", "local.ghost/v1/index.html", b"backup")?;
+    write_residual(
+        &root,
+        "backups/plugins",
+        "local.ghost/v1/index.html",
+        b"backup",
+    )?;
     // 已收藏但本机有代码的 local.installed 有残留也不该被扫出来
     write_residual(&root, "storage", "local.installed/data", b"x")?;
     // 非法目录名直接忽略
@@ -107,6 +112,7 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
         !root
             .join(".cogx")
             .join("backups")
+            .join("plugins")
             .join("local.ghost")
             .exists()
     );

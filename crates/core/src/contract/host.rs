@@ -7,7 +7,6 @@ use super::preset::PresetId;
 use super::workspace::ExternalEditor;
 use super::workspace::WorkspacePreferences;
 use super::workspace::WorkspaceRecord;
-use crate::theme::workspace_theme_color;
 
 /// 宿主前端看到的工作区条目：登记信息加当前是否已打开与派生展示信息。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -25,8 +24,8 @@ pub struct WorkspaceView {
     pub open_on_startup: bool,
     /// 当前是否已在内存中打开。
     pub open: bool,
-    /// 主题色：按短 ID 哈希映射到固定色板，不落盘。
-    pub theme_color: String,
+    /// 工作区当前选用的主题标识；为空表示无主题。
+    pub theme: String,
     /// 磁盘路径当前是否不可用（失效提醒）。
     pub missing: bool,
     /// 当前工作区可识别的插件数量。
@@ -66,7 +65,7 @@ impl WorkspaceView {
             last_opened_at: record.last_opened_at,
             open_on_startup: record.open_on_startup,
             open,
-            theme_color: workspace_theme_color(&record.workspace_id).to_string(),
+            theme: preferences.theme.clone(),
             missing,
             plugin_count: plugin_titles.len() as u32,
             plugin_titles,
@@ -197,10 +196,7 @@ mod tests {
         assert_eq!(view.last_opened_at, Some(123));
         assert!(view.open_on_startup);
         assert!(view.open);
-        assert_eq!(
-            view.theme_color,
-            crate::workspace_theme_color(&record.workspace_id)
-        );
+        assert_eq!(view.theme, "");
         assert!(!view.missing);
         assert_eq!(view.plugin_count, 0);
         assert!(view.plugin_titles.is_empty());

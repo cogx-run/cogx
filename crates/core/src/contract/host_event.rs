@@ -47,6 +47,7 @@ pub const HOST_EVENTS: &[HostEventSpec] = &[
     host_event!("preset-focus", Workspace, true),
     host_event!("settings-open", ControlOnly, false),
     host_event!("plugin-rate-limit", ControlOnly, false),
+    host_event!("theme-changed", Workspace, true),
 ];
 
 /// 按事件名查描述表。

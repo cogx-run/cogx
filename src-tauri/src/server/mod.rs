@@ -6,6 +6,7 @@ pub mod injection;
 pub(crate) mod push;
 pub mod route;
 mod tasks;
+pub(crate) mod theme;
 pub mod upload;
 pub mod ws;
 
@@ -49,9 +50,9 @@ pub struct ServerConfig {
     pub built_in_root: PathBuf,
     /// 随客户端打包的只读内置注入包根目录（`assets` 根，扫描 `_inject*`）。
     pub built_in_inject_root: PathBuf,
-    /// 插件注入脚本 `cogx-http.min.js` 的路径。
+    /// 插件注入脚本 `plugin-api-http.min.js` 的路径。
     pub inject_script_path: PathBuf,
-    /// Weblet IPC 注入脚本 `cogx-ipc.min.js` 的路径。
+    /// Weblet IPC 注入脚本 `plugin-api-ipc.min.js` 的路径。
     pub ipc_inject_script_path: PathBuf,
     /// JSONL 日志根目录。
     pub log_root: PathBuf,
@@ -174,16 +175,26 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         metrics_port: Arc::new(crate::platform::metrics::PlatformMetricsPort),
         event_sink: Arc::new(crate::server::events::WebEventSink),
     }));
+    // 启动时校验当前 UI：缺失或页面不全时回退内置默认 UI，并记录提示文本供启动流程弹窗。
+    let ui_error = core
+        .ensure_active_ui_valid()
+        .err()
+        .map(|error| error.to_string());
+    let host_root = core
+        .resolve_ui(&core.settings().get().ui)
+        .map(|ui| ui.directory)
+        .unwrap_or_else(|| config.host_root.clone());
     let state = Arc::new(ServerState {
         core: Arc::clone(&core),
         port,
-        host_root: config.host_root.clone(),
+        host_root: std::sync::RwLock::new(host_root),
         inject_script,
         ipc_inject_script,
         import_root: config.import_cache_root.clone(),
         cache_root: config.cache_root.clone(),
         upload_meta_lock: Mutex::new(()),
         app_handle: config.app_handle,
+        startup_notice: Mutex::new(ui_error),
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
@@ -250,10 +261,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     };
 
     let app = Router::new()
-        .route("/__cogxapi/ws", get(ws::handler))
-        .route("/__cogxapi/import/upload", post(upload::upload_single))
-        .route("/__cogxapi/import/begin", post(upload::begin_directory))
-        .route("/__cogxapi/import/file", put(upload::put_directory_file))
+        .route("/__plugin_api/ws", get(ws::handler))
+        .route("/__plugin_api/import/upload", post(upload::upload_single))
+        .route("/__plugin_api/import/begin", post(upload::begin_directory))
+        .route("/__plugin_api/import/file", put(upload::put_directory_file))
         .fallback(route::fallback)
         .with_state(state.clone())
         .layer(middleware::from_fn_with_state(

@@ -62,9 +62,11 @@ pub struct PluginBootstrap {
     pub auth: AuthRecord,
     /// 当前生效的用户配置值（已按 `meta.config` 校验与默认值降级）。
     pub config: PluginConfig,
+    /// 导航栏有效开关：用户覆盖 > Weblet 默认开启 > 一般插件 `meta.navbar`。
+    pub navbar_enabled: bool,
 }
 
-/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@cogx/host-api` 初始化。
+/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@cogx/ui-api` 初始化。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct HostBootstrap {
@@ -80,6 +82,7 @@ pub struct HostBootstrap {
 }
 
 /// 由令牌身份与插件元数据组装插件页引导数据；供一般插件与 Weblet 页面下载共用。
+#[allow(clippy::too_many_arguments)]
 pub fn build_plugin_bootstrap(
     port: u16,
     token: &Token,
@@ -88,9 +91,10 @@ pub fn build_plugin_bootstrap(
     transport: PluginTransportKind,
     language: Option<UiLanguage>,
     config: PluginConfig,
+    navbar_enabled: bool,
 ) -> anyhow::Result<PluginBootstrap> {
     let ws_url = match transport {
-        PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws")),
+        PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__plugin_api/ws")),
         PluginTransportKind::Ipc => None,
     };
     let Some(workspace_id) = instance.workspace_id.clone() else {
@@ -123,6 +127,7 @@ pub fn build_plugin_bootstrap(
         language,
         auth: instance.auth.clone().unwrap_or_default(),
         config,
+        navbar_enabled,
     })
 }
 
@@ -131,12 +136,13 @@ pub fn build_host_bootstrap(port: u16, token: &str, language: Option<UiLanguage>
     HostBootstrap {
         role: "host".to_string(),
         token: token.to_string(),
-        ws_url: format!("ws://{HOST_DOMAIN}:{port}/__cogxapi/ws"),
+        ws_url: format!("ws://{HOST_DOMAIN}:{port}/__plugin_api/ws"),
         language,
     }
 }
 
 /// 组装并序列化插件页引导 JSON，供宿主 HTTP 响应与 Weblet 初始化脚本共用。
+#[allow(clippy::too_many_arguments)]
 pub fn plugin_bootstrap_json(
     port: u16,
     token: &Token,
@@ -145,9 +151,18 @@ pub fn plugin_bootstrap_json(
     transport: PluginTransportKind,
     language: Option<UiLanguage>,
     config: PluginConfig,
+    navbar_enabled: bool,
 ) -> anyhow::Result<String> {
-    let bootstrap =
-        build_plugin_bootstrap(port, token, instance, meta, transport, language, config)?;
+    let bootstrap = build_plugin_bootstrap(
+        port,
+        token,
+        instance,
+        meta,
+        transport,
+        language,
+        config,
+        navbar_enabled,
+    )?;
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
@@ -194,6 +209,7 @@ mod tests {
             description: String::new(),
             version: "0.0.0".to_string(),
             keywords: Vec::new(),
+            author: String::new(),
             icon: None,
             default_mode: PluginMode::Dock,
             navbar: false,
@@ -215,7 +231,7 @@ mod tests {
             role: "plugin".to_string(),
             transport: PluginTransportKind::Ws,
             token: "0123456789abcdef0123456789abcdef".to_string(),
-            ws_url: Some("ws://cogx.localhost:51234/__cogxapi/ws".to_string()),
+            ws_url: Some("ws://cogx.localhost:51234/__plugin_api/ws".to_string()),
             instance: PluginBootstrapInstance {
                 workspace_id: WorkspaceId::parse("w-00")?,
                 plugin_id: PluginId::parse("local.demo")?,
@@ -227,6 +243,7 @@ mod tests {
             language: Some(UiLanguage::ZhCn),
             auth: crate::contract::AuthRecord::default(),
             config: config.clone(),
+            navbar_enabled: false,
         };
         let value = serde_json::to_value(&bootstrap)?;
         assert_eq!(value["role"], "plugin");
@@ -237,7 +254,7 @@ mod tests {
         assert_eq!(value["instance"]["mode"], "dock");
         assert_eq!(value["meta"]["solo"]["min_width"], 200);
         assert!(value.get("weblet_body").is_none());
-        assert!(value.get("navbar_enabled").is_none());
+        assert_eq!(value["navbar_enabled"], false);
         let reparsed: PluginBootstrap = serde_json::from_value(value)?;
         assert_eq!(reparsed, bootstrap);
 
@@ -257,13 +274,14 @@ mod tests {
             language: None,
             auth: crate::contract::AuthRecord::default(),
             config,
+            navbar_enabled: true,
         };
         let ipc_value = serde_json::to_value(&ipc)?;
         assert!(ipc_value["language"].is_null());
         assert_eq!(ipc_value["transport"], "ipc");
         assert!(ipc_value["ws_url"].is_null());
         assert!(ipc_value.get("weblet_body").is_none());
-        assert!(ipc_value.get("navbar_enabled").is_none());
+        assert_eq!(ipc_value["navbar_enabled"], true);
         Ok(())
     }
 
@@ -273,7 +291,7 @@ mod tests {
         let bootstrap = HostBootstrap {
             role: "host".to_string(),
             token: "token".to_string(),
-            ws_url: "ws://cogx.localhost:51234/__cogxapi/ws".to_string(),
+            ws_url: "ws://cogx.localhost:51234/__plugin_api/ws".to_string(),
             language: Some(UiLanguage::En),
         };
         let value = serde_json::to_value(&bootstrap)?;
@@ -282,7 +300,7 @@ mod tests {
             serde_json::json!({
                 "role": "host",
                 "token": "token",
-                "ws_url": "ws://cogx.localhost:51234/__cogxapi/ws",
+                "ws_url": "ws://cogx.localhost:51234/__plugin_api/ws",
                 "language": "en"
             })
         );
@@ -313,6 +331,7 @@ mod tests {
             PluginTransportKind::Ipc,
             None,
             PluginConfig::default(),
+            true,
         )?;
         assert_eq!(ipc.transport, PluginTransportKind::Ipc);
         assert_eq!(ipc.token, "");
@@ -325,6 +344,7 @@ mod tests {
             PluginTransportKind::Ipc,
             None,
             PluginConfig::default(),
+            true,
         )?;
         assert!(!ipc_json.contains(token.as_str()));
 
@@ -336,12 +356,13 @@ mod tests {
             PluginTransportKind::Ws,
             None,
             PluginConfig::default(),
+            false,
         )?;
         assert_eq!(ws.transport, PluginTransportKind::Ws);
         assert_eq!(ws.token, token.as_str());
         assert_eq!(
             ws.ws_url.as_deref(),
-            Some("ws://cogx.localhost:51234/__cogxapi/ws")
+            Some("ws://cogx.localhost:51234/__plugin_api/ws")
         );
         Ok(())
     }

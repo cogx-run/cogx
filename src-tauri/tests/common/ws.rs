@@ -37,7 +37,7 @@ pub async fn fetch_plugin_token(port: u16, plugin: &str) -> anyhow::Result<Strin
 
 pub async fn connect_ws(port: u16, host: &str) -> anyhow::Result<WsStream> {
     let stream = TcpStream::connect(("127.0.0.1", port)).await?;
-    let url = format!("ws://{host}/__cogxapi/ws");
+    let url = format!("ws://{host}/__plugin_api/ws");
     let (ws_stream, _response) = tokio_tungstenite::client_async(url, stream).await?;
     Ok(ws_stream)
 }

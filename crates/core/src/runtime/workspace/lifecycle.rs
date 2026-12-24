@@ -70,7 +70,7 @@ pub(super) fn spawn_ready_timeout(
             "error",
             &workspace_id,
             &plugin_id,
-            "cogx_api_ready",
+            "plugin_api_ready",
             elapsed,
             Some("ready handshake timed out"),
             started_at,

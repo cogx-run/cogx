@@ -68,6 +68,10 @@ pub struct GlobalSettings {
     pub exit_mode: ExitMode,
     /// 网络代理地址（HTTP 或 SOCKS5）；为空表示直连。
     pub network_proxy: Option<String>,
+    /// 当前启用的 UI 标识，缺省为内置 `built-in.origin`。
+    pub ui: String,
+    /// 控制中心自身使用的主题标识；为空表示无主题。
+    pub theme: String,
 }
 
 impl Default for GlobalSettings {
@@ -78,6 +82,8 @@ impl Default for GlobalSettings {
             language: None,
             exit_mode: ExitMode::KeepInTray,
             network_proxy: None,
+            ui: crate::contract::DEFAULT_UI_ID.to_string(),
+            theme: String::new(),
         }
     }
 }
@@ -178,7 +184,7 @@ impl UiLabels {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct StartupPhaseView {
-    /// 阶段名：`cogx_api_ready` / `page_ready` 等。
+    /// 阶段名：`plugin_api_ready` / `page_ready` 等。
     pub phase: String,
     /// 距实例登记时刻的耗时（毫秒）。
     pub elapsed_ms: u64,

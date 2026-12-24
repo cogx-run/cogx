@@ -8,7 +8,6 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
-use crate::contract::ErrorCode;
 use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
@@ -41,12 +40,6 @@ pub fn clone_plugin(
     taken: &BTreeSet<String>,
     copy_data: bool,
 ) -> anyhow::Result<ClonedPlugin> {
-    let source = source_id.source()?;
-    if source.is_built_in() {
-        return Err(
-            CogxError::new(ErrorCode::NotSupported, "built-in plugin cannot be cloned").into(),
-        );
-    }
     let source_name = source_id.plugin_name()?;
     inspect_source_directory(source_directory)?;
     let new_name = resolve_clone_name(&source_name, plugins_root, storage_root, taken);

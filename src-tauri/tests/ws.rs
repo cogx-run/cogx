@@ -44,7 +44,7 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
         .as_str()
         .context("alpha token")?
         .to_string();
-    let host_page = http_request(port, "GET", Some(&host_host), "/control.html", &[]).await?;
+    let host_page = http_request(port, "GET", Some(&host_host), "/index.html", &[]).await?;
     let host_bootstrap = extract_bootstrap(&host_page.body_text()?)?;
     let host_token = host_bootstrap["token"]
         .as_str()
@@ -116,8 +116,8 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     let response = request(&mut beta, 1, &beta_token, "internal.ready", json!({})).await?;
     assert_eq!(response["ok"], true);
     let records = read_startup_logs(&env.logs)?;
-    assert!(has_log_record(&records, "local.alpha", "cogx_api_ready"));
-    assert!(has_log_record(&records, "local.beta", "cogx_api_ready"));
+    assert!(has_log_record(&records, "local.alpha", "plugin_api_ready"));
+    assert!(has_log_record(&records, "local.beta", "plugin_api_ready"));
 
     // 两边订阅同一事件
     let response = request(
@@ -318,12 +318,12 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], "TOO_LARGE");
 
-    // 插件域不允许升级 /__cogxapi/ws（拒绝即可，不返回 101）
+    // 插件域不允许升级 /__plugin_api/ws（拒绝即可，不返回 101）
     let response = http_request(
         port,
         "GET",
         Some(&alpha_host),
-        "/__cogxapi/ws",
+        "/__plugin_api/ws",
         &[
             ("Connection", "Upgrade"),
             ("Upgrade", "websocket"),

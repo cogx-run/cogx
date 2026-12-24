@@ -49,6 +49,12 @@ pub(super) fn build_weblet_window(
         &request.plugin_id,
         &asset.meta.config,
     );
+    let navbar_enabled = crate::server::injection::effective_navbar_enabled(
+        context.server.core.as_ref(),
+        &request.workspace_id,
+        &request.plugin_id,
+        &asset.meta,
+    );
     let bootstrap_json = cogx_core::contract::plugin_bootstrap_json(
         port,
         &token,
@@ -57,10 +63,29 @@ pub(super) fn build_weblet_window(
         PluginTransportKind::Ipc,
         context.server.current_language(),
         config,
+        navbar_enabled,
     )?;
-    let script = cogx_core::weblet::build_initialization_script(
+    let mut content = match cogx_core::weblet::load_weblet_content(&asset.directory) {
+        Ok(value) => value,
+        Err(error) => {
+            context.server.logger().log_system(
+                "warn",
+                Some(&request.workspace_id),
+                Some(&request.plugin_id),
+                "weblet.inject",
+                "LOAD_FAILED",
+                Some(error.to_string().as_str()),
+            );
+            cogx_core::weblet::WebletInitContent::default()
+        }
+    };
+    content.navbar_css =
+        crate::server::theme::navbar_theme_css(context.server.core.as_ref(), &request.workspace_id)
+            .unwrap_or_default();
+    let script = cogx_core::weblet::build_weblet_initialization_script(
         &bootstrap_json,
         context.server.ipc_inject_script.as_str(),
+        &content,
     );
     let url = weblet
         .url

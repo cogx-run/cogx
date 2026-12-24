@@ -1,0 +1,10 @@
+/* 素简白公共变量：只声明主题色与圆角，不覆盖 UI 结构。 */
+:root {
+  --cogx-theme-accent: #0ea5e9;
+  --cogx-theme-surface: #ffffff;
+  --cogx-theme-surface-muted: #f8fafc;
+  --cogx-theme-border: #e2e8f0;
+  --cogx-theme-text: #0f172a;
+  --cogx-theme-text-muted: #64748b;
+  --cogx-theme-radius: 10px;
+}

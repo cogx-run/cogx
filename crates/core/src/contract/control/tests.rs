@@ -23,7 +23,9 @@ fn global_settings_defaults_and_round_trips() -> anyhow::Result<()> {
             "batch_startup_enabled": true,
             "language": null,
             "exit_mode": "keep_in_tray",
-            "network_proxy": null
+            "network_proxy": null,
+            "ui": "built-in.origin",
+            "theme": ""
         })
     );
     let parsed: GlobalSettings = serde_json::from_value(value)?;

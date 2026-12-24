@@ -45,6 +45,7 @@ pub async fn finalize_response(
     logger: &JsonlLogger,
     policy: &str,
     injection: &str,
+    head_injection: &str,
     head_only: bool,
     no_store: bool,
 ) -> Response {
@@ -81,6 +82,7 @@ pub async fn finalize_response(
             }
         };
         let rewritten = cogx_core::html_inject::inject_html(&bytes, injection);
+        let rewritten = cogx_core::html_inject::inject_head_html(&rewritten, head_injection);
         // 注入后原长度与校验头失效，统一改成不缓存。
         parts.headers.remove(CONTENT_LENGTH);
         parts.headers.remove(axum::http::header::ETAG);

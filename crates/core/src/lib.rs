@@ -30,6 +30,7 @@ pub mod theme;
 pub mod time;
 pub mod timer;
 pub mod trash;
+pub mod ui;
 pub mod validation;
 pub mod weblet;
 pub mod window_state;
@@ -91,7 +92,7 @@ pub use plugin::config::{
 pub use plugin::icon::read_icon_data_url;
 pub use plugin::meta::{parse_index_meta, parse_index_readme};
 pub use plugin::store::PluginStore;
-pub use plugin::{ScannedPlugin, scan_plugins};
+pub use plugin::{ScannedPlugin, scan_plugins, scan_prefixed_plugins};
 pub use preset::PresetStore;
 pub use rate_limit::{
     CONFIRM_RULE, NOTIFY_RULE, OPEN_URL_RULE, PLUGIN_RUN_RULE, RateDecision, RateKey, RateLimiter,
@@ -107,9 +108,13 @@ pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
     StorageService, StorageUsage,
 };
-pub use theme::{TEXT_ICON_COLORS, hash_text_icon_color, workspace_theme_color};
+pub use theme::{
+    ScannedTheme, ThemeMeta, ThemeScope, ThemeStyle, find_theme, inline_css_url_assets,
+    read_theme_readme, scan_themes, validate_theme_css, validate_theme_id,
+};
 pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
+pub use ui::{ScannedUi, find_ui, read_ui_readme, scan_uis, validate_ui_directory};
 pub use window_state::{
     MAIN_WINDOW_MAX_SIZE, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, MonitorRect,
     SoloAppearancePatch, SoloSizeConstraints, load_solo_state, parse_hex_color, save_solo_state,

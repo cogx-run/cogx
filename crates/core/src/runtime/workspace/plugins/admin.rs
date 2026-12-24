@@ -75,14 +75,6 @@ impl CoreRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         runtime.rescan()?;
-        let source = plugin_id.source()?;
-        if source.is_built_in() {
-            return Err(CogxError::new(
-                ErrorCode::NotSupported,
-                "built-in plugin cannot be cloned",
-            )
-            .into());
-        }
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,
             None => return Err(CogxError::not_found("plugin is not installed").into()),
@@ -332,6 +324,7 @@ impl CoreRuntime {
             .root
             .join(crate::workspace::COGX_DIR_NAME)
             .join("backups")
+            .join("plugins")
             .join(plugin_id.as_str());
         let snapshot = crate::plugin::backup::snapshot_plugin_source(
             &backup_root,

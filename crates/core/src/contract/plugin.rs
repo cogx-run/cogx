@@ -99,6 +99,8 @@ pub struct PluginMeta {
     pub version: String,
     /// 搜索与分类关键字。
     pub keywords: Vec<String>,
+    /// 作者；缺省为空字符串。
+    pub author: String,
     /// 插件目录内的相对图标路径，非法地址会被丢弃。
     pub icon: Option<String>,
     /// 默认打开形态。
@@ -242,6 +244,7 @@ mod tests {
             description: String::new(),
             version: "0.0.0".to_string(),
             keywords: Vec::new(),
+            author: String::new(),
             icon: None,
             default_mode: PluginMode::Dock,
             navbar,

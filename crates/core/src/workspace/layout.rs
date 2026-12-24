@@ -24,8 +24,8 @@ pub const WORKSPACES_FILE_NAME: &str = "workspaces.json";
 pub const RECOMMENDED_GITIGNORE: &str = "# CogX trash and backups; whether to ignore storage is up to you\n.cogx/trash/\n.cogx/backups/\n";
 
 /// `.cogx/` 下的标准子目录。
-pub const WORKSPACE_SUBDIRS: [&str; 7] = [
-    "plugins", "storage", "config", "auth", "state", "trash", "backups",
+pub const WORKSPACE_SUBDIRS: [&str; 8] = [
+    "plugins", "themes", "storage", "config", "auth", "state", "trash", "backups",
 ];
 
 /// `.cogx/` 下的元数据文件名。

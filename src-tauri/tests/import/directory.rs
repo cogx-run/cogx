@@ -42,7 +42,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/begin?name=bundle",
+        "/__plugin_api/import/begin?name=bundle",
         &[("Authorization", auth_header.as_str())],
         &[],
     )
@@ -57,7 +57,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         port,
         "PUT",
         Some(&host_host),
-        &format!("/__cogxapi/import/file?staging_id={dir_staging}&path=sub/index.html"),
+        &format!("/__plugin_api/import/file?staging_id={dir_staging}&path=sub/index.html"),
         &[("Authorization", auth_header.as_str())],
         b"<html>sub</html>",
     )
@@ -70,7 +70,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         port,
         "PUT",
         Some(&host_host),
-        &format!("/__cogxapi/import/file?staging_id={dir_staging}&path=sub/style.css"),
+        &format!("/__plugin_api/import/file?staging_id={dir_staging}&path=sub/style.css"),
         &[("Authorization", auth_header.as_str())],
         b"body{}",
     )
@@ -106,7 +106,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         port,
         "POST",
         Some(&host_host),
-        "/__cogxapi/import/begin?name=plain",
+        "/__plugin_api/import/begin?name=plain",
         &[("Authorization", auth_header.as_str())],
         &[],
     )
@@ -120,7 +120,7 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
         port,
         "PUT",
         Some(&host_host),
-        &format!("/__cogxapi/import/file?staging_id={plain_staging}&path=docs/readme.txt"),
+        &format!("/__plugin_api/import/file?staging_id={plain_staging}&path=docs/readme.txt"),
         &[("Authorization", auth_header.as_str())],
         b"text",
     )
@@ -247,7 +247,7 @@ async fn aborted_upload_is_marked_and_logged() -> anyhow::Result<()> {
 
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
     let request_text = format!(
-        "POST /__cogxapi/import/upload?kind=zip&name=broken.zip HTTP/1.1\r\nHost: {host_host}\r\nAuthorization: {auth_header}\r\nContent-Length: 100000\r\nConnection: close\r\n\r\n"
+        "POST /__plugin_api/import/upload?kind=zip&name=broken.zip HTTP/1.1\r\nHost: {host_host}\r\nAuthorization: {auth_header}\r\nContent-Length: 100000\r\nConnection: close\r\n\r\n"
     );
     stream.write_all(request_text.as_bytes()).await?;
     stream.write_all(b"partial-bytes").await?;

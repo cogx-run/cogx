@@ -19,6 +19,7 @@ use percent_encoding::percent_decode_str;
 
 use super::assets;
 use super::auth::HostRoute;
+use super::theme;
 use crate::state::ServerState;
 
 /// `cogx.fetch` 本地读取的内部标记头：存在时跳过 HTML 注入，返回原始文件内容。
@@ -59,10 +60,59 @@ struct HostPageTarget {
 async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> Response {
     let policy = cogx_core::csp::host_csp(state.port);
     let path = request.uri().path().to_string();
-    // 宿主域只开放 /__cogxapi/ws 与上传路由（独立路由）；其余保留路径一律 404。
-    if path == "/__cogxapi" || path.starts_with("/__cogxapi/") {
+    // 主题只读资源路由：宿主域路径包含页面作用域、归属工作区/控制中心与主题标识。
+    if theme::is_theme_path(&path) {
+        let segments = match theme::decode_theme_segments(&path) {
+            Some(value) => value,
+            None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
+        };
+        if segments.len() < 4 {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        let page_scope = segments[0].as_str();
+        let owner = segments[1].as_str();
+        let theme_id = segments[2].as_str();
+        let relative = segments[3..].join("/");
+        if !theme::is_allowed_theme_asset(&relative) {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        let workspace_id = if owner == "cogx-control" {
+            None
+        } else {
+            match WorkspaceId::parse(owner) {
+                Ok(value) => Some(value),
+                Err(_) => {
+                    return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+                }
+            }
+        };
+        let valid_scope = matches!(
+            page_scope,
+            "theme-control" | "theme-workspace" | "theme-dock" | "theme-presets" | "theme-dialog"
+        );
+        if !valid_scope {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        if page_scope == "theme-control" && workspace_id.is_some() {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        if page_scope != "theme-control" && workspace_id.is_none() && page_scope != "theme-dialog" {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        return theme::serve_theme_asset(
+            state,
+            workspace_id.as_ref(),
+            theme_id,
+            &relative,
+            request,
+        )
+        .await;
+    }
+    // 宿主域只开放 /__plugin_api/ws 与上传路由（独立路由）；其余保留路径一律 404。
+    if path == "/__plugin_api" || path.starts_with("/__plugin_api/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
+    let host_root = state.host_root();
     let relative = match cogx_core::file::decode_static_path(&path) {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
@@ -70,20 +120,14 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
     if !host_page_allowed(&relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
-    if !is_file_within_root(&state.host_root, &relative) {
+    if !is_file_within_root(&host_root, &relative) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
     let head_only = request.method() == axum::http::Method::HEAD;
     // 脚本、样式、图片等静态资源不注入令牌，只有顶层宿主 HTML 页面才注入引导数据。
     if !relative.to_ascii_lowercase().ends_with(".html") {
         return serve_static(
-            state,
-            &state.host_root,
-            &policy,
-            "",
-            request,
-            head_only,
-            false,
+            state, &host_root, &policy, "", "", request, head_only, false,
         )
         .await;
     }
@@ -123,11 +167,35 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         }
     };
     let injection = cogx_core::html_inject::build_host_injection(&bootstrap);
+    let (page_scope, page_target) = match target.page {
+        HostPage::Control => ("theme-control", "control"),
+        HostPage::Workspace => ("theme-workspace", "workspace"),
+        HostPage::Dock => ("theme-dock", "dock"),
+        HostPage::Presets => ("theme-presets", "presets"),
+        HostPage::Dialog => ("theme-dialog", "dialog"),
+    };
+    let theme_workspace = target
+        .workspace_id
+        .clone()
+        .or_else(|| identity.workspace_id.clone());
+    let owner = match &theme_workspace {
+        Some(workspace_id) => workspace_id.as_str().to_string(),
+        None => "cogx-control".to_string(),
+    };
+    let links = theme::host_theme_links(
+        state,
+        page_scope,
+        &owner,
+        theme_workspace.as_ref(),
+        page_target,
+    );
+    let head_injection = cogx_core::html_inject::build_theme_link_tags(&links);
     serve_static(
         state,
-        &state.host_root,
+        &host_root,
         &policy,
         &injection,
+        &head_injection,
         request,
         head_only,
         false,
@@ -155,7 +223,7 @@ fn host_page_allowed(relative: &str) -> bool {
 /// 按路径识别 5 个宿主页面入口。
 pub(crate) fn host_page_from_path(relative: &str) -> Option<HostPage> {
     match relative {
-        "control.html" => Some(HostPage::Control),
+        "index.html" => Some(HostPage::Control),
         "workspace.html" => Some(HostPage::Workspace),
         "dock.html" => Some(HostPage::Dock),
         "presets.html" => Some(HostPage::Presets),
@@ -314,6 +382,23 @@ async fn handle_plugin(
         return assets::status_response(StatusCode::NOT_FOUND);
     };
     let policy = cogx_core::csp::plugin_csp(state.port);
+    // 插件域主题只读资源路由：Host 已确定工作区，路径只需主题标识与资源路径。
+    if theme::is_theme_path(&path) {
+        let segments = match theme::decode_theme_segments(&path) {
+            Some(value) => value,
+            None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
+        };
+        if segments.len() < 2 {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        let theme_id = segments[0].as_str();
+        let relative = segments[1..].join("/");
+        if !theme::is_allowed_theme_asset(&relative) {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        return theme::serve_theme_asset(state, Some(&workspace_id), theme_id, &relative, request)
+            .await;
+    }
     let asset = {
         let assets = state.plugin_resources().assets();
         assets.get(&domain).cloned()
@@ -329,7 +414,7 @@ async fn handle_plugin(
     }
 
     // 唯一的插件域保留路径：注入脚本本身；未登记或已过期实例不发放。
-    if path == "/__cogxapi/inject.js" {
+    if path == "/__plugin_api/inject.js" {
         if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
             return with_policy(
                 assets::status_response(StatusCode::METHOD_NOT_ALLOWED),
@@ -352,8 +437,8 @@ async fn handle_plugin(
         );
         return with_policy(response, &policy);
     }
-    // 插件目录里的 __cogxapi 不参与路由。
-    if path == "/__cogxapi" || path.starts_with("/__cogxapi/") {
+    // 插件目录里的 __plugin_api 不参与路由。
+    if path == "/__plugin_api" || path.starts_with("/__plugin_api/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
 
@@ -370,6 +455,12 @@ async fn handle_plugin(
     let lower_relative = relative.to_ascii_lowercase();
     let is_html_candidate =
         path == "/" || lower_relative.ends_with(".html") || lower_relative.ends_with(".htm");
+    let navbar_enabled = crate::server::injection::effective_navbar_enabled(
+        state,
+        &workspace_id,
+        &plugin_id,
+        &asset.meta,
+    );
     let injection = if raw_fetch || !is_html_candidate {
         String::new()
     } else {
@@ -382,6 +473,7 @@ async fn handle_plugin(
             PluginTransportKind::Ws,
             state.current_language(),
             config,
+            navbar_enabled,
         ) {
             Ok(value) => value,
             Err(error) => {
@@ -402,6 +494,12 @@ async fn handle_plugin(
         };
         cogx_core::html_inject::build_plugin_injection(&bootstrap)
     };
+    let head_injection = if raw_fetch || !is_html_candidate {
+        String::new()
+    } else {
+        let links = theme::plugin_theme_links(state.core.as_ref(), &domain, &workspace_id);
+        cogx_core::html_inject::build_theme_link_tags(&links)
+    };
     let head_only = method == axum::http::Method::HEAD;
     // 开启自动重载的插件统一 no-store，并忽略条件请求，保证保存后刷新拿到新资源。
     let auto_reload = plugin_auto_reload(state, &workspace_id, &plugin_id);
@@ -410,6 +508,7 @@ async fn handle_plugin(
         &plugin_dir,
         &policy,
         &injection,
+        &head_injection,
         request,
         head_only,
         auto_reload,
@@ -434,11 +533,13 @@ fn plugin_auto_reload(
 }
 
 // 公共静态资源出口：根路径改写为 index.html，交给 ServeDir 并按策略完成注入与响应头处理。
+#[allow(clippy::too_many_arguments)]
 async fn serve_static(
     state: &ServerState,
     base_dir: &std::path::Path,
     policy: &str,
     injection: &str,
+    head_injection: &str,
     mut request: Request<Body>,
     head_only: bool,
     no_store: bool,
@@ -458,6 +559,7 @@ async fn serve_static(
         state.logger(),
         policy,
         injection,
+        head_injection,
         head_only,
         no_store,
     )

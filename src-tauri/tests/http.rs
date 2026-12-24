@@ -38,7 +38,8 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     let response = http_request(port, "GET", Some(&unknown), "/", &[]).await?;
     assert_eq!(response.status, 404);
     // 未登记实例的插件域也不能拿到注入脚本
-    let response = http_request(port, "GET", Some(&unknown), "/__cogxapi/inject.js", &[]).await?;
+    let response =
+        http_request(port, "GET", Some(&unknown), "/__plugin_api/inject.js", &[]).await?;
     assert_eq!(response.status, 404);
 
     // 插件首页注入引导数据与 inject.js，位置在 </head> 前
@@ -54,7 +55,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert_eq!(token.len(), 32);
     assert_eq!(
         bootstrap["ws_url"],
-        format!("ws://cogx.localhost:{port}/__cogxapi/ws")
+        format!("ws://cogx.localhost:{port}/__plugin_api/ws")
     );
     assert_eq!(bootstrap["instance"]["workspace_id"], "w-00");
     assert_eq!(bootstrap["instance"]["plugin_id"], "local.pet");
@@ -65,7 +66,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
         .find("cogx-bootstrap")
         .context("bootstrap not in html")?;
     let script_index = html
-        .find("/__cogxapi/inject.js")
+        .find("/__plugin_api/inject.js")
         .context("inject script not in html")?;
     let head_end = html.find("</head>").context("head end missing")?;
     assert!(bootstrap_index < script_index);
@@ -134,15 +135,21 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
         port,
         "GET",
         Some(&plugin_host),
-        "/__cogxapi/secret.txt",
+        "/__plugin_api/secret.txt",
         &[],
     )
     .await?;
     assert_eq!(response.status, 404);
 
     // 注入脚本本身
-    let response =
-        http_request(port, "GET", Some(&plugin_host), "/__cogxapi/inject.js", &[]).await?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/__plugin_api/inject.js",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 200);
     assert!(
         response
@@ -153,7 +160,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert!(response.body_text()?.contains("__cogxInjected"));
 
     // 宿主页面：只注入宿主令牌引导数据，不注入插件脚本
-    let response = http_request(port, "GET", Some(&host_host), "/control.html", &[]).await?;
+    let response = http_request(port, "GET", Some(&host_host), "/index.html", &[]).await?;
     assert_eq!(response.status, 200);
     let host_html = response.body_text()?;
     let host_bootstrap = extract_bootstrap(&host_html)?;
@@ -163,9 +170,9 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert_ne!(host_token, token);
     assert_eq!(
         host_bootstrap["ws_url"],
-        format!("ws://cogx.localhost:{port}/__cogxapi/ws")
+        format!("ws://cogx.localhost:{port}/__plugin_api/ws")
     );
-    assert!(!host_html.contains("/__cogxapi/inject.js"));
+    assert!(!host_html.contains("/__plugin_api/inject.js"));
     let host_csp = response
         .header("content-security-policy")
         .context("missing host csp")?;
@@ -175,7 +182,14 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert_eq!(response.header("referrer-policy"), Some("no-referrer"));
 
     // 宿主域不允许访问插件注入脚本
-    let response = http_request(port, "GET", Some(&host_host), "/__cogxapi/inject.js", &[]).await?;
+    let response = http_request(
+        port,
+        "GET",
+        Some(&host_host),
+        "/__plugin_api/inject.js",
+        &[],
+    )
+    .await?;
     assert_eq!(response.status, 404);
     Ok(())
 }
@@ -195,7 +209,7 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
         format!("dock.w-00.localhost:{port}"),
         format!("p-00.w-00.localhost:{port}"),
     ] {
-        let response = http_request(port, "GET", Some(&retired), "/control.html", &[]).await?;
+        let response = http_request(port, "GET", Some(&retired), "/index.html", &[]).await?;
         assert_eq!(response.status, 400, "retired host {retired}");
     }
 
@@ -206,7 +220,7 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
         None,
         None,
     )?;
-    let response = http_request(port, "GET", Some(&control_host), "/control.html", &[]).await?;
+    let response = http_request(port, "GET", Some(&control_host), "/index.html", &[]).await?;
     assert_eq!(response.status, 200);
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
     assert_eq!(bootstrap["role"], "host");
@@ -337,17 +351,17 @@ async fn html_without_head_or_body_still_gets_injected() -> anyhow::Result<()> {
     let bootstrap_index = html.find("cogx-bootstrap").context("bootstrap missing")?;
     let content_index = html.find("<div>hi</div>").context("content missing")?;
     assert!(bootstrap_index < content_index);
-    assert!(html.contains("/__cogxapi/inject.js"));
+    assert!(html.contains("/__plugin_api/inject.js"));
     Ok(())
 }
 
-// 覆盖：插件目录里出现 __cogxapi 保留项时整目录拒绝访问。
+// 覆盖：插件目录里出现 __plugin_api 保留项时整目录拒绝访问。
 #[tokio::test]
 async fn plugin_directory_with_reserved_entry_is_rejected() -> anyhow::Result<()> {
     let env = TempEnv::create("reserved")?;
     let bad_dir = env.add_plugin("bad", PLUGIN_INDEX)?;
-    fs::create_dir_all(bad_dir.join("__cogxapi"))?;
-    fs::write(bad_dir.join("__cogxapi").join("secret.txt"), "secret")?;
+    fs::create_dir_all(bad_dir.join("__plugin_api"))?;
+    fs::write(bad_dir.join("__plugin_api").join("secret.txt"), "secret")?;
     let server = env.start().await?;
     let host = format!("bad.local.w-00.localhost:{}", server.port);
     let response = http_request(server.port, "GET", Some(&host), "/", &[]).await?;
@@ -356,7 +370,7 @@ async fn plugin_directory_with_reserved_entry_is_rejected() -> anyhow::Result<()
         server.port,
         "GET",
         Some(&host),
-        "/__cogxapi/secret.txt",
+        "/__plugin_api/secret.txt",
         &[],
     )
     .await?;
