@@ -1,7 +1,5 @@
 //! 程序坞配置管理：读取与保存 `dock.json`，拆出与收回独立 `dock.html` 窗口。
 
-use std::sync::Arc;
-
 use crate::contract::DockConfig;
 use crate::contract::PresetId;
 use crate::contract::WorkspaceId;
@@ -22,7 +20,7 @@ impl CoreRuntime {
 
     /// 保存程序坞配置：落盘后按 `detached` 切换独立 Dock 窗口并更新能力令牌形态。
     pub fn save_dock(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         next: DockConfig,
     ) -> anyhow::Result<DockConfig> {

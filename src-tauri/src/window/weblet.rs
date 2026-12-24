@@ -26,42 +26,54 @@ pub(super) fn build_weblet_window(
         return Err(anyhow::anyhow!("weblet declaration missing"));
     };
     let context = app.state::<WindowContext>();
-    let found = {
-        let tokens = context
-            .server
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.find_by_domain(&request.domain)
-    };
-    let Some((token, identity)) = found else {
-        return Err(anyhow::anyhow!("weblet instance token missing"));
-    };
-    let asset = {
-        let assets = context.server.plugin_resources().assets();
-        assets.get(&request.domain).cloned()
-    };
-    let Some(asset) = asset else {
-        return Err(anyhow::anyhow!("weblet plugin asset missing"));
-    };
-    let config = context.server.effective_plugin_config(
-        &request.workspace_id,
-        &request.plugin_id,
-        &asset.meta.config,
-    );
-    let navbar_enabled = crate::server::injection::effective_navbar_enabled(
-        context.server.core.as_ref(),
-        &request.workspace_id,
-        &request.plugin_id,
-        &asset.meta,
-    );
+    let domain = request.domain.clone();
+    let workspace_id = request.workspace_id.clone();
+    let plugin_id = request.plugin_id.clone();
+    let (token, identity, asset, config, navbar_enabled, language, navbar_css) = context
+        .server
+        .core
+        .call_blocking(move |core| -> anyhow::Result<_> {
+            let found = {
+                let tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens.find_by_domain(&domain)
+            };
+            let Some((token, identity)) = found else {
+                return Err(anyhow::anyhow!("weblet instance token missing"));
+            };
+            let Some(asset) = core.plugin_asset(&domain) else {
+                return Err(anyhow::anyhow!("weblet plugin asset missing"));
+            };
+            let config =
+                core.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
+            let navbar_enabled = crate::server::injection::effective_navbar_enabled(
+                core,
+                &workspace_id,
+                &plugin_id,
+                &asset.meta,
+            );
+            let language = core.current_language();
+            let navbar_css =
+                crate::server::theme::navbar_theme_css(core, &workspace_id).unwrap_or_default();
+            Ok((
+                token,
+                identity,
+                asset,
+                config,
+                navbar_enabled,
+                language,
+                navbar_css,
+            ))
+        })??;
     let bootstrap_json = cogx_core::contract::plugin_bootstrap_json(
         port,
         &token,
         &identity,
         &asset.meta,
         PluginTransportKind::Ipc,
-        context.server.current_language(),
+        language,
         config,
         navbar_enabled,
     )?;
@@ -79,9 +91,7 @@ pub(super) fn build_weblet_window(
             cogx_core::weblet::WebletInitContent::default()
         }
     };
-    content.navbar_css =
-        crate::server::theme::navbar_theme_css(context.server.core.as_ref(), &request.workspace_id)
-            .unwrap_or_default();
+    content.navbar_css = navbar_css;
     let script = cogx_core::weblet::build_weblet_initialization_script(
         &bootstrap_json,
         context.server.ipc_inject_script.as_str(),

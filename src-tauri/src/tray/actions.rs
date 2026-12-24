@@ -27,7 +27,16 @@ pub(super) fn handle_action(app: &AppHandle, action: TrayAction) {
         TrayAction::OpenWorkspace(raw_id) => {
             if let Ok(workspace_id) = WorkspaceId::parse(&raw_id) {
                 let context = app.state::<WindowContext>();
-                if let Err(error) = context.server.core.open_workspace(&workspace_id) {
+                let result = context
+                    .server
+                    .core
+                    .call_blocking(move |core| core.open_workspace(&workspace_id));
+                let error = match result {
+                    Ok(Ok(_)) => None,
+                    Ok(Err(error)) => Some(error),
+                    Err(error) => Some(error),
+                };
+                if let Some(error) = error {
                     window::log_failure(
                         app,
                         "tray.open_workspace",
@@ -56,17 +65,22 @@ pub(super) fn handle_action(app: &AppHandle, action: TrayAction) {
 fn set_all_visible(app: &AppHandle, visible: bool) {
     let domains: Vec<String> = {
         let context = app.state::<WindowContext>();
-        let mut domains: Vec<String> = Vec::new();
-        for entry in context.server.solo_windows() {
-            if context
-                .server
-                .update_solo_window(&entry.domain, |runtime| runtime.visible = visible)
-                .is_some()
-            {
-                domains.push(entry.domain);
-            }
-        }
-        domains
+        context
+            .server
+            .core
+            .call_blocking(move |core| {
+                let mut domains: Vec<String> = Vec::new();
+                for entry in core.solo_windows() {
+                    if core
+                        .update_solo_window(&entry.domain, |runtime| runtime.visible = visible)
+                        .is_some()
+                    {
+                        domains.push(entry.domain);
+                    }
+                }
+                domains
+            })
+            .unwrap_or_default()
     };
     for domain in domains {
         set_solo_window_visible(app, &domain, visible);
@@ -78,9 +92,10 @@ fn set_all_visible(app: &AppHandle, visible: bool) {
 fn set_solo_visible(app: &AppHandle, domain: &str, visible: bool) {
     {
         let context = app.state::<WindowContext>();
-        context
-            .server
-            .update_solo_window(domain, |entry| entry.visible = visible);
+        let domain = domain.to_string();
+        let _ = context.server.core.call_blocking(move |core| {
+            core.update_solo_window(&domain, |entry| entry.visible = visible)
+        });
     }
     set_solo_window_visible(app, domain, visible);
     refresh_menu(app);
@@ -90,7 +105,13 @@ fn set_solo_visible(app: &AppHandle, domain: &str, visible: bool) {
 fn set_solo_window_visible(app: &AppHandle, domain: &str, visible: bool) {
     let label = {
         let context = app.state::<WindowContext>();
-        match context.server.solo_window(domain) {
+        let domain = domain.to_string();
+        match context
+            .server
+            .core
+            .call_blocking(move |core| core.solo_window(&domain))
+            .unwrap_or(None)
+        {
             Some(entry) => entry.label,
             None => return,
         }
@@ -108,65 +129,93 @@ fn set_solo_window_visible(app: &AppHandle, domain: &str, visible: bool) {
 fn clear_click_through(app: &AppHandle) {
     let targets: Vec<(String, WorkspaceId)> = {
         let context = app.state::<WindowContext>();
-        let mut targets: Vec<(String, WorkspaceId)> = Vec::new();
-        for entry in context.server.solo_windows() {
-            if entry.click_through {
-                context
-                    .server
-                    .update_solo_window(&entry.domain, |runtime| runtime.click_through = false);
-                targets.push((entry.domain, entry.workspace_id));
-            }
-        }
-        targets
+        context
+            .server
+            .core
+            .call_blocking(|core| {
+                let mut targets: Vec<(String, WorkspaceId)> = Vec::new();
+                for entry in core.solo_windows() {
+                    if entry.click_through {
+                        core.update_solo_window(&entry.domain, |runtime| {
+                            runtime.click_through = false
+                        });
+                        targets.push((entry.domain, entry.workspace_id));
+                    }
+                }
+                targets
+            })
+            .unwrap_or_default()
     };
     for (domain, workspace_id) in &targets {
         apply_click_through(app, domain, false);
         window::save_entry_state(app, domain);
         let context = app.state::<WindowContext>();
-        context.server.notify_plugins_changed(workspace_id);
+        let workspace_owned = workspace_id.clone();
+        let _ = context
+            .server
+            .core
+            .call_blocking(move |core| core.notify_plugins_changed(&workspace_owned));
     }
     refresh_menu(app);
 }
 
 // 切换单个挂件的置顶状态并落盘。
 fn toggle_always_on_top(app: &AppHandle, domain: &str) {
-    let (next, workspace_id, label) = {
+    let snapshot = {
         let context = app.state::<WindowContext>();
-        let Some(entry) = context.server.solo_window(domain) else {
-            return;
-        };
-        let next = !entry.always_on_top;
+        let domain = domain.to_string();
         context
             .server
-            .update_solo_window(domain, |runtime| runtime.always_on_top = next);
-        (next, entry.workspace_id, entry.label)
+            .core
+            .call_blocking(move |core| {
+                let entry = core.solo_window(&domain)?;
+                let next = !entry.always_on_top;
+                core.update_solo_window(&domain, |runtime| runtime.always_on_top = next);
+                Some((next, entry.workspace_id, entry.label))
+            })
+            .unwrap_or(None)
+    };
+    let Some((next, workspace_id, label)) = snapshot else {
+        return;
     };
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.set_always_on_top(next);
     }
     window::save_entry_state(app, domain);
     let context = app.state::<WindowContext>();
-    context.server.notify_plugins_changed(&workspace_id);
+    let _ = context
+        .server
+        .core
+        .call_blocking(move |core| core.notify_plugins_changed(&workspace_id));
     refresh_menu(app);
 }
 
 // 切换单个挂件的鼠标穿透状态并落盘。
 fn toggle_click_through(app: &AppHandle, domain: &str) {
-    let (next, workspace_id) = {
+    let snapshot = {
         let context = app.state::<WindowContext>();
-        let Some(entry) = context.server.solo_window(domain) else {
-            return;
-        };
-        let next = !entry.click_through;
+        let domain = domain.to_string();
         context
             .server
-            .update_solo_window(domain, |runtime| runtime.click_through = next);
-        (next, entry.workspace_id)
+            .core
+            .call_blocking(move |core| {
+                let entry = core.solo_window(&domain)?;
+                let next = !entry.click_through;
+                core.update_solo_window(&domain, |runtime| runtime.click_through = next);
+                Some((next, entry.workspace_id))
+            })
+            .unwrap_or(None)
+    };
+    let Some((next, workspace_id)) = snapshot else {
+        return;
     };
     apply_click_through(app, domain, next);
     window::save_entry_state(app, domain);
     let context = app.state::<WindowContext>();
-    context.server.notify_plugins_changed(&workspace_id);
+    let _ = context
+        .server
+        .core
+        .call_blocking(move |core| core.notify_plugins_changed(&workspace_id));
     refresh_menu(app);
 }
 
@@ -174,13 +223,20 @@ fn toggle_click_through(app: &AppHandle, domain: &str) {
 fn apply_click_through(app: &AppHandle, domain: &str, enabled: bool) {
     let label = {
         let context = app.state::<WindowContext>();
-        match context.server.update_solo_window(domain, |entry| {
-            entry.click_through = enabled;
-            entry.label.clone()
-        }) {
-            Some(label) => label,
-            None => return,
-        }
+        let domain = domain.to_string();
+        context
+            .server
+            .core
+            .call_blocking(move |core| {
+                core.update_solo_window(&domain, |entry| {
+                    entry.click_through = enabled;
+                    entry.label.clone()
+                })
+            })
+            .unwrap_or(None)
+    };
+    let Some(label) = label else {
+        return;
     };
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.set_ignore_cursor_events(enabled);

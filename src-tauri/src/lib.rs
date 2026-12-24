@@ -85,7 +85,12 @@ pub fn run() {
             app.manage(window::WindowContext::new(port, Arc::clone(&server.state)));
             app.manage(ipc::IpcRuntime::default());
             // 是否显示控制中心由启动偏好决定；要打开的工作区主窗已由服务端排入窗口请求队列。
-            if server.state.should_open_startup_control() {
+            let open_control = server
+                .state
+                .core
+                .call_blocking(|core| core.should_open_startup_control())
+                .unwrap_or(true);
+            if open_control {
                 window::ensure_control_window(app.handle(), port).map_err(|error| {
                     std::io::Error::other(format!("failed to create control window: {error}"))
                 })?;

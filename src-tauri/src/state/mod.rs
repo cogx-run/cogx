@@ -1,9 +1,8 @@
 //! Web 服务层状态：在 Core 运行时之外，只保留传输与平台适配需要的字段。
 //!
-//! 领域状态、规则与内存令牌表都在 `cogx_core::runtime::CoreRuntime`；
-//! `ServerState` 通过 `Deref` 暴露 Core 运行时，方便 Web 服务层读取状态与调用领域方法。
+//! 领域状态、规则与内存令牌表都在 `cogx_core::runtime::CoreRuntime`，由 Core 线程独占；
+//! `ServerState` 只持有 `CoreHandle` 句柄，所有 Core 读写都通过命令队列排队执行。
 
-use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -11,18 +10,23 @@ use std::sync::RwLock;
 
 use tauri::AppHandle;
 
+use cogx_core::MountSourceRegistry;
+use cogx_core::logs::JsonlLogger;
+pub use cogx_core::runtime::CoreHandle;
+use cogx_core::runtime::ports::MetricsPort;
 pub use cogx_core::runtime::state::{
     BatchItem, BatchQueue, ConnectionHandle, ConnectionService, CoreRuntime, CoreRuntimeConfig,
-    DialogService, HostConnection, LimitService, PluginAsset, PluginResourceService,
-    RegisteredInstance, WakePlacement, WorkspaceService,
+    DialogService, FetchGate, FetchPermit, HostConnection, LimitService, PluginAsset,
+    PluginResourceService, RegisteredInstance, WakePlacement, WorkspaceService,
 };
+use cogx_core::runtime::timer::TimerService;
 pub use cogx_core::runtime::workspace::WakeOptions;
 pub use cogx_core::runtime::workspace::WorkspaceRuntime;
 
-/// Web 服务层状态：Core 运行时 + 本地服务资源与 Tauri 句柄。
+/// Web 服务层状态：Core 句柄 + 本地服务资源与 Tauri 句柄。
 pub struct ServerState {
-    /// Core 运行时：领域状态、规则与内存令牌表。
-    pub core: Arc<CoreRuntime>,
+    /// Core 单写者句柄：领域操作全部排队到 Core 线程执行。
+    pub core: CoreHandle,
     /// 本地服务实际监听端口。
     pub(crate) port: u16,
     /// 宿主页静态资源根目录：随当前 UI 热切换。
@@ -43,15 +47,32 @@ pub struct ServerState {
     pub(crate) startup_notice: Mutex<Option<String>>,
 }
 
-impl Deref for ServerState {
-    type Target = CoreRuntime;
-
-    fn deref(&self) -> &CoreRuntime {
-        &self.core
-    }
-}
-
 impl ServerState {
+    /// 日志器：独立写线程运行，直接共享给传输与窗口层。
+    pub fn logger(&self) -> Arc<JsonlLogger> {
+        self.core.logger()
+    }
+
+    /// 计时服务；未启用时返回 None。
+    pub fn timers(&self) -> Option<Arc<TimerService>> {
+        self.core.timers()
+    }
+
+    /// 全局挂载源登记表。
+    pub fn mount_sources(&self) -> Arc<MountSourceRegistry> {
+        self.core.mount_sources()
+    }
+
+    /// 平台指标端口。
+    pub fn metrics_port(&self) -> Arc<dyn MetricsPort> {
+        self.core.metrics_port()
+    }
+
+    /// 刷出日志写线程队列；日志查询、测试读取日志文件前使用。
+    pub fn flush_logs(&self) {
+        self.logger().flush();
+    }
+
     /// 读取当前 UI 静态资源根目录快照。
     pub(crate) fn host_root(&self) -> PathBuf {
         self.host_root

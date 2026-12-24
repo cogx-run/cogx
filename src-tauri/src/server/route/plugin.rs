@@ -32,13 +32,17 @@ pub(super) async fn handle_plugin(
     let path = request.uri().path().to_string();
 
     // Host 唯一确定实例：按域一次取出令牌与身份快照，再取对应插件目录与元数据。
-    let found = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.find_by_domain(&domain)
-    };
+    let lookup_domain = domain.clone();
+    let found = state
+        .core
+        .call_blocking(move |core| {
+            let tokens = core
+                .tokens()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            tokens.find_by_domain(&lookup_domain)
+        })
+        .unwrap_or(None);
     let Some((token, instance)) = found else {
         return assets::status_response(StatusCode::NOT_FOUND);
     };
@@ -66,10 +70,11 @@ pub(super) async fn handle_plugin(
         return theme::serve_theme_asset(state, Some(&workspace_id), theme_id, &relative, request)
             .await;
     }
-    let asset = {
-        let assets = state.plugin_resources().assets();
-        assets.get(&domain).cloned()
-    };
+    let asset_domain = domain.clone();
+    let asset = state
+        .core
+        .call_blocking(move |core| core.plugin_asset(&asset_domain))
+        .unwrap_or(None);
     let asset = match asset {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
@@ -122,23 +127,37 @@ pub(super) async fn handle_plugin(
     let lower_relative = relative.to_ascii_lowercase();
     let is_html_candidate =
         path == "/" || lower_relative.ends_with(".html") || lower_relative.ends_with(".htm");
-    let navbar_enabled = crate::server::injection::effective_navbar_enabled(
-        state,
-        &workspace_id,
-        &plugin_id,
-        &asset.meta,
-    );
+    let bootstrap_meta = asset.meta.clone();
+    let bootstrap_workspace = workspace_id.clone();
+    let bootstrap_plugin = plugin_id.clone();
+    let (navbar_enabled, config, language) = state
+        .core
+        .call_blocking(move |core| {
+            let navbar = crate::server::injection::effective_navbar_enabled(
+                core,
+                &bootstrap_workspace,
+                &bootstrap_plugin,
+                &bootstrap_meta,
+            );
+            let config = core.effective_plugin_config(
+                &bootstrap_workspace,
+                &bootstrap_plugin,
+                &bootstrap_meta.config,
+            );
+            let language = core.current_language();
+            (navbar, config, language)
+        })
+        .unwrap_or_else(|_| (false, cogx_core::contract::PluginConfig::default(), None));
     let injection = if raw_fetch || !is_html_candidate {
         String::new()
     } else {
-        let config = state.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
         let bootstrap = match cogx_core::contract::plugin_bootstrap_json(
             state.port,
             &token,
             &instance,
             &asset.meta,
             PluginTransportKind::Ws,
-            state.current_language(),
+            language,
             config,
             navbar_enabled,
         ) {
@@ -164,7 +183,14 @@ pub(super) async fn handle_plugin(
     let head_injection = if raw_fetch || !is_html_candidate {
         String::new()
     } else {
-        let links = theme::plugin_theme_links(state.core.as_ref(), &domain, &workspace_id);
+        let link_domain = domain.clone();
+        let link_workspace = workspace_id.clone();
+        let links = state
+            .core
+            .call_blocking(move |core| {
+                theme::plugin_theme_links(core, &link_domain, &link_workspace)
+            })
+            .unwrap_or_default();
         cogx_core::html_inject::build_theme_link_tags(&links)
     };
     let head_only = method == axum::http::Method::HEAD;
@@ -189,12 +215,13 @@ fn plugin_auto_reload(
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
 ) -> bool {
-    let runtime = {
-        let workspaces = state.workspace().runtimes();
-        workspaces.get(workspace_id).cloned()
-    };
-    match runtime {
-        Some(runtime) => runtime.entry_auto_reload(plugin_id),
-        None => false,
-    }
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    state
+        .core
+        .call_blocking(move |core| match core.workspace_runtime(&workspace_id) {
+            Ok(runtime) => runtime.entry_auto_reload(&plugin_id),
+            Err(_) => false,
+        })
+        .unwrap_or(false)
 }

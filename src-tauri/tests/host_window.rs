@@ -39,12 +39,15 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
     assert_eq!(registered["ok"], true);
 
     let workspace_id = WorkspaceId::parse("w-00")?;
-    let token = server.state.ensure_host_window_token(
-        "workspace-w-00",
-        WindowKind::Workspace,
-        Some(workspace_id),
-        None,
-    )?;
+    let token_workspace = workspace_id.clone();
+    let token = server.state.core.call_blocking(move |core| {
+        core.ensure_host_window_token(
+            "workspace-w-00",
+            WindowKind::Workspace,
+            Some(token_workspace),
+            None,
+        )
+    })??;
     let workspace_host = format!("cogx.localhost:{port}");
     let mut workspace_ws = connect_ws(port, &workspace_host).await?;
     let mut observer = connect_ws(port, &workspace_host).await?;
@@ -154,7 +157,11 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
     );
 
     // 吊销窗口令牌后同一连接上的后续请求全部拒绝
-    assert!(server.state.revoke_host_window("workspace-w-00").is_some());
+    let revoked = server
+        .state
+        .core
+        .call_blocking(|core| core.revoke_host_window("workspace-w-00"))?;
+    assert!(revoked.is_some());
     let after_revoke = request(
         &mut workspace_ws,
         8,
@@ -176,12 +183,14 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
     let port = server.port;
     let control_host = format!("cogx.localhost:{port}");
     let dialog_host = format!("cogx.localhost:{port}");
-    let notify_token = server.state.ensure_host_window_token(
-        "notify-n-9",
-        WindowKind::DialogNotify,
-        None,
-        Some("n-9".to_string()),
-    )?;
+    let notify_token = server.state.core.call_blocking(|core| {
+        core.ensure_host_window_token(
+            "notify-n-9",
+            WindowKind::DialogNotify,
+            None,
+            Some("n-9".to_string()),
+        )
+    })??;
     let mut notify_ws = connect_ws(port, &dialog_host).await?;
     // 通知回调可处理任意编号；其它宿主方法同样可用
     let wrong = request(
@@ -212,12 +221,14 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
     .await?;
     assert_eq!(devtools["ok"], true);
 
-    let confirm_token = server.state.ensure_host_window_token(
-        "confirm-n-3",
-        WindowKind::DialogConfirm,
-        None,
-        Some("n-3".to_string()),
-    )?;
+    let confirm_token = server.state.core.call_blocking(|core| {
+        core.ensure_host_window_token(
+            "confirm-n-3",
+            WindowKind::DialogConfirm,
+            None,
+            Some("n-3".to_string()),
+        )
+    })??;
     let mut confirm_ws = connect_ws(port, &dialog_host).await?;
     let wrong = request(
         &mut confirm_ws,
@@ -240,12 +251,14 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
     assert_eq!(right["ok"], true);
     assert_eq!(right["result"]["resolved"], false);
 
-    let fault_token = server.state.ensure_host_window_token(
-        "fault-n-5",
-        WindowKind::DialogFault,
-        None,
-        Some("n-5".to_string()),
-    )?;
+    let fault_token = server.state.core.call_blocking(|core| {
+        core.ensure_host_window_token(
+            "fault-n-5",
+            WindowKind::DialogFault,
+            None,
+            Some("n-5".to_string()),
+        )
+    })??;
     let mut fault_ws = connect_ws(port, &dialog_host).await?;
     let missing = request(
         &mut fault_ws,
@@ -271,12 +284,14 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
     assert_eq!(response.status, 200);
 
     let workspace_id = WorkspaceId::parse("w-00")?;
-    let workspace_token = server.state.ensure_host_window_token(
-        "workspace-w-00",
-        WindowKind::Workspace,
-        Some(workspace_id),
-        None,
-    )?;
+    let workspace_token = server.state.core.call_blocking(move |core| {
+        core.ensure_host_window_token(
+            "workspace-w-00",
+            WindowKind::Workspace,
+            Some(workspace_id),
+            None,
+        )
+    })??;
     let workspace_host = format!("cogx.localhost:{port}");
     let workspace_auth = format!("Bearer {}", workspace_token.as_str());
     let response = http_request(

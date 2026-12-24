@@ -1,7 +1,5 @@
 //! 运行中的插件：实例视图、Solo/Weblet 外观更新、形态切换、出界居中与开发者工具开关。
 
-use std::sync::Arc;
-
 use crate::CogxError;
 use crate::TokenIdentity;
 use crate::contract::ErrorCode;
@@ -69,7 +67,7 @@ impl CoreRuntime {
 
     /// 局部更新 Solo/Weblet 窗口外观：校验后写盘并实时应用到窗口。
     pub fn set_plugin_window_appearance(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         patch: SoloAppearancePatch,
@@ -121,7 +119,7 @@ impl CoreRuntime {
 
     /// 在 Solo/Weblet 与 Dock 之间切换形态：保留令牌重启，失败不回滚并弹一次提示。
     pub fn switch_plugin_mode(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         mode: PluginMode,
@@ -175,7 +173,7 @@ impl CoreRuntime {
 
     /// 把 Solo/Weblet 窗口拉回主显示器中央并刷新落盘位置。
     pub fn center_plugin_window(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<RunningPluginView> {
@@ -202,7 +200,7 @@ impl CoreRuntime {
 
     /// 控制 Solo/Weblet 窗口的开发者工具开关；Dock 形态拒绝。
     pub fn set_plugin_window_devtools(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         open: bool,

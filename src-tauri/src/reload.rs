@@ -10,11 +10,11 @@ use std::time::Duration;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::file::directory_stats;
+use cogx_core::runtime::WorkspaceRuntime;
 use serde_json::Value;
 use tokio::task::JoinHandle;
 
 use crate::state::ServerState;
-use cogx_core::runtime::WorkspaceRuntime;
 
 /// 自动重载目录轮询间隔（毫秒）。
 pub const AUTO_RELOAD_POLL_MS: u64 = 200;
@@ -72,50 +72,54 @@ fn poll_once(state: &ServerState, snapshots: &mut HashMap<ReloadKey, DirectorySi
 
 // 收集当前已打开工作区里开启自动重载且已安装的插件目录（本地私有与挂载源均可）。
 fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
-    let runtimes: Vec<Arc<WorkspaceRuntime>> = {
-        let workspaces = state.workspace().runtimes();
-        workspaces.values().cloned().collect()
-    };
-    let mut targets: Vec<WatchTarget> = Vec::new();
-    for runtime in runtimes {
-        let entries = runtime.entries_snapshot();
-        for entry in entries {
-            if !entry.auto_reload {
-                continue;
-            }
-            let plugin_id = entry.plugin_id();
-            let Some(scanned) = runtime.scanned_plugin(&plugin_id) else {
-                continue;
+    state
+        .core
+        .call_blocking(|core| {
+            let runtimes: Vec<Arc<WorkspaceRuntime>> = {
+                let workspaces = core.workspace().runtimes();
+                workspaces.values().cloned().collect()
             };
-            targets.push(WatchTarget {
-                key: ReloadKey {
-                    workspace_id: runtime.record().workspace_id.clone(),
-                    plugin_id,
-                },
-                directory: scanned.directory.clone(),
-            });
-        }
-    }
-    targets
+            let mut targets: Vec<WatchTarget> = Vec::new();
+            for runtime in runtimes {
+                let entries = runtime.entries_snapshot();
+                for entry in entries {
+                    if !entry.auto_reload {
+                        continue;
+                    }
+                    let plugin_id = entry.plugin_id();
+                    let Some(scanned) = runtime.scanned_plugin(&plugin_id) else {
+                        continue;
+                    };
+                    targets.push(WatchTarget {
+                        key: ReloadKey {
+                            workspace_id: runtime.record().workspace_id.clone(),
+                            plugin_id,
+                        },
+                        directory: scanned.directory.clone(),
+                    });
+                }
+            }
+            targets
+        })
+        .unwrap_or_default()
 }
 
 // 向运行中实例的全部页面连接推送内部 reload 事件并写系统日志。
 fn trigger_reload(state: &ServerState, key: &ReloadKey) {
-    if !state.has_plugin_instance(&key.workspace_id, &key.plugin_id) {
-        return;
-    }
-    state.push_plugin_event_to_instance(
-        &key.workspace_id,
-        &key.plugin_id,
-        "_cogx_reload",
-        Value::Null,
-    );
-    state.logger().log_system(
-        "info",
-        Some(&key.workspace_id),
-        Some(&key.plugin_id),
-        "plugin.reload",
-        "RELOADED",
-        Some("trigger=auto"),
-    );
+    let workspace_id = key.workspace_id.clone();
+    let plugin_id = key.plugin_id.clone();
+    let _ = state.core.call_blocking(move |core| {
+        if !core.has_plugin_instance(&workspace_id, &plugin_id) {
+            return;
+        }
+        core.push_plugin_event_to_instance(&workspace_id, &plugin_id, "_cogx_reload", Value::Null);
+        core.logger().log_system(
+            "info",
+            Some(&workspace_id),
+            Some(&plugin_id),
+            "plugin.reload",
+            "RELOADED",
+            Some("trigger=auto"),
+        );
+    });
 }

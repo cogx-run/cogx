@@ -29,7 +29,7 @@ use crate::workspace::read_workspace_meta;
 impl CoreRuntime {
     /// 回退备份到指定目标：插件备份需工作区且目标未运行；主题备份按作用域写回主题目录。
     pub fn restore_backup(
-        self: &Arc<Self>,
+        &self,
         kind: BackupKind,
         workspace_id: Option<&WorkspaceId>,
         target_id: &str,
@@ -72,7 +72,7 @@ impl CoreRuntime {
 
     // 回退插件源码到指定备份快照：运行中拒绝；当前有源码时先快照当前版本再替换。
     fn restore_plugin_backup(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         name: &str,

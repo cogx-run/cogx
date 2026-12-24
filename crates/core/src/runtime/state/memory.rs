@@ -1,4 +1,6 @@
 //! 插件级内存估算：记录启动前后进程树内存基线，差值作为粗估并随实例生命周期清理。
+//!
+//! 进程树内存采集在独立线程执行，采集结果通过 Core 队列回写，状态仍只由 Core 线程修改。
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,51 +14,57 @@ const BASELINE_WAIT_INTERVAL_MS: u64 = 100;
 
 impl CoreRuntime {
     /// 插件启动前异步抓取进程树内存基线；非 Windows 或抓取失败时保持为空。
-    pub fn spawn_memory_baseline(self: &Arc<Self>, domain: &str) {
+    pub fn spawn_memory_baseline(&self, domain: &str) {
         if !self.metrics_port.plugin_memory_supported() {
             return;
         }
-        let state = Arc::clone(self);
+        let Some(handle) = self.self_handle() else {
+            return;
+        };
+        let metrics_port = Arc::clone(&self.metrics_port);
         let domain_owned = domain.to_string();
         std::thread::spawn(move || {
-            let Some(bytes) = state.metrics_port.process_tree_memory_bytes() else {
+            let Some(bytes) = metrics_port.process_tree_memory_bytes() else {
                 return;
             };
-            if !state.instance_running(&domain_owned) {
-                return;
-            }
-            let mut baselines = state.plugin_resources.memory_baselines();
-            baselines.insert(domain_owned, bytes);
+            let _ = handle.call_blocking(move |core| {
+                if !core.instance_running(&domain_owned) {
+                    return;
+                }
+                let mut baselines = core.plugin_resources.memory_baselines();
+                baselines.insert(domain_owned, bytes);
+            });
         });
     }
 
     /// 插件进入 ready 后异步抓取进程树内存，与启动前基线作差写入估算表。
-    pub fn spawn_memory_estimate(self: &Arc<Self>, domain: &str) {
+    pub fn spawn_memory_estimate(&self, domain: &str) {
         if !self.metrics_port.plugin_memory_supported() {
             return;
         }
-        let state = Arc::clone(self);
+        let Some(handle) = self.self_handle() else {
+            return;
+        };
+        let metrics_port = Arc::clone(&self.metrics_port);
         let domain_owned = domain.to_string();
         std::thread::spawn(move || {
-            let after = state.metrics_port.process_tree_memory_bytes();
-            let before = state.wait_memory_baseline(&domain_owned);
-            let after = match after {
-                Some(value) => value,
-                None => return,
+            let Some(after) = metrics_port.process_tree_memory_bytes() else {
+                return;
             };
-            let before = match before {
-                Some(value) => value,
-                None => return,
+            let Some(before) = wait_memory_baseline(&handle, &domain_owned) else {
+                return;
             };
             if after <= before {
                 return;
             }
             let delta = after - before;
-            if !state.instance_running(&domain_owned) {
-                return;
-            }
-            let mut memory = state.plugin_resources.plugin_memory();
-            memory.insert(domain_owned, delta);
+            let _ = handle.call_blocking(move |core| {
+                if !core.instance_running(&domain_owned) {
+                    return;
+                }
+                let mut memory = core.plugin_resources.plugin_memory();
+                memory.insert(domain_owned, delta);
+            });
         });
     }
 
@@ -82,23 +90,6 @@ impl CoreRuntime {
         memory.clone()
     }
 
-    // 等待启动前基线写入；实例已结束或超时未抓到时返回 None。
-    fn wait_memory_baseline(&self, domain: &str) -> Option<u64> {
-        for _ in 0..BASELINE_WAIT_ATTEMPTS {
-            {
-                let mut baselines = self.plugin_resources.memory_baselines();
-                if let Some(bytes) = baselines.remove(domain) {
-                    return Some(bytes);
-                }
-            }
-            if !self.instance_running(domain) {
-                return None;
-            }
-            std::thread::sleep(Duration::from_millis(BASELINE_WAIT_INTERVAL_MS));
-        }
-        None
-    }
-
     // 检查插件域当前是否仍有运行实例。
     fn instance_running(&self, domain: &str) -> bool {
         let tokens = self
@@ -107,4 +98,28 @@ impl CoreRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens.lookup_by_domain(domain).is_some()
     }
+}
+
+// 后台线程轮询 Core 线程取启动前基线；实例已结束或超时未抓到时返回 None。
+fn wait_memory_baseline(handle: &crate::runtime::actor::CoreHandle, domain: &str) -> Option<u64> {
+    for _ in 0..BASELINE_WAIT_ATTEMPTS {
+        let domain_owned = domain.to_string();
+        let (baseline, running) = handle
+            .call_blocking(move |core| {
+                let mut baselines = core.plugin_resources.memory_baselines();
+                if let Some(bytes) = baselines.remove(&domain_owned) {
+                    return (Some(bytes), true);
+                }
+                (None, core.instance_running(&domain_owned))
+            })
+            .ok()?;
+        if let Some(bytes) = baseline {
+            return Some(bytes);
+        }
+        if !running {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(BASELINE_WAIT_INTERVAL_MS));
+    }
+    None
 }

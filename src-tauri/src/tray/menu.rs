@@ -111,7 +111,11 @@ pub fn menu_fingerprint(app: &AppHandle) -> String {
 fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     let context = app.state::<WindowContext>();
     let model = build_model(&context);
-    let labels = context.server.ui_labels();
+    let labels = context
+        .server
+        .core
+        .call_blocking(|core| core.ui_labels())
+        .unwrap_or_default();
     let show_control = MenuItem::with_id(
         app,
         MENU_SHOW_CONTROL,

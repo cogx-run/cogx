@@ -214,12 +214,14 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     }
 
     // 控制中心页面对应控制中心窗口令牌
-    let control_token = server.state.ensure_host_window_token(
-        "control",
-        cogx_core::identity::WindowKind::Control,
-        None,
-        None,
-    )?;
+    let control_token = server.state.core.call_blocking(|core| {
+        core.ensure_host_window_token(
+            "control",
+            cogx_core::identity::WindowKind::Control,
+            None,
+            None,
+        )
+    })??;
     let response = http_request(port, "GET", Some(&control_host), "/index.html", &[]).await?;
     assert_eq!(response.status, 200);
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
@@ -239,12 +241,15 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     )
     .await?;
     assert_eq!(response.status, 403);
-    let workspace_token = server.state.ensure_host_window_token(
-        "workspace-w-00",
-        cogx_core::identity::WindowKind::Workspace,
-        Some(workspace_id.clone()),
-        None,
-    )?;
+    let token_workspace = workspace_id.clone();
+    let workspace_token = server.state.core.call_blocking(move |core| {
+        core.ensure_host_window_token(
+            "workspace-w-00",
+            cogx_core::identity::WindowKind::Workspace,
+            Some(token_workspace),
+            None,
+        )
+    })??;
     let response = http_request(
         port,
         "GET",
@@ -268,9 +273,11 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     .await?;
     assert_eq!(response.status, 403);
     let preset_id = cogx_core::contract::PresetId::parse("p-00")?;
-    let preset_token = server
-        .state
-        .ensure_preset_window_token(&workspace_id, &preset_id)?;
+    let token_workspace = workspace_id.clone();
+    let token_preset = preset_id.clone();
+    let preset_token = server.state.core.call_blocking(move |core| {
+        core.ensure_preset_window_token(&token_workspace, &token_preset)
+    })??;
     let response = http_request(
         port,
         "GET",
@@ -293,7 +300,11 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     )
     .await?;
     assert_eq!(response.status, 403);
-    let dock_token = server.state.ensure_dock_window_token(&workspace_id)?;
+    let token_workspace = workspace_id.clone();
+    let dock_token = server
+        .state
+        .core
+        .call_blocking(move |core| core.ensure_dock_window_token(&token_workspace))??;
     let response = http_request(
         port,
         "GET",
@@ -318,12 +329,14 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     )
     .await?;
     assert_eq!(response.status, 403);
-    let notify_token = server.state.ensure_host_window_token(
-        "notify-n-1",
-        cogx_core::identity::WindowKind::DialogNotify,
-        None,
-        Some("n-1".to_string()),
-    )?;
+    let notify_token = server.state.core.call_blocking(|core| {
+        core.ensure_host_window_token(
+            "notify-n-1",
+            cogx_core::identity::WindowKind::DialogNotify,
+            None,
+            Some("n-1".to_string()),
+        )
+    })??;
     let response = http_request(
         port,
         "GET",

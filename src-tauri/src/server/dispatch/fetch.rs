@@ -74,27 +74,39 @@ pub(super) async fn handle_fetch(
         return Err(permission_denied("network host is not authorized"));
     }
     let timeout_ms = parsed.timeout_ms;
-    let _permit = match state.acquire_fetch_permit(workspace_id, plugin_id).await {
+    let gate_workspace = workspace_id.clone();
+    let gate_plugin = plugin_id.clone();
+    let gate = state
+        .core
+        .call(move |core| core.prepare_fetch_gate(&gate_workspace, &gate_plugin))
+        .await?;
+    let _permit = match gate.acquire().await {
         Ok(permit) => permit,
         Err(error) => {
             if let Some(cogx) = error.downcast_ref::<CogxError>()
                 && cogx.code == ErrorCode::RateLimited
             {
                 // 并发/排队/全局拒绝共用同一个 60 秒日志窗口，窗口内只在首次拒绝时记一条。
-                let first_in_window =
-                    state.claim_fetch_rate_limit_log(workspace_id, plugin_id, now_unix_ms());
-                state.log_rate_limited(
-                    workspace_id,
-                    plugin_id,
-                    "fetch",
-                    "concurrency limit=8 queue=32 global=64",
-                    first_in_window,
-                );
+                let log_workspace = workspace_id.clone();
+                let log_plugin = plugin_id.clone();
+                state.core.call_blocking(move |core| {
+                    let first_in_window =
+                        core.claim_fetch_rate_limit_log(&log_workspace, &log_plugin, now_unix_ms());
+                    core.log_rate_limited(
+                        &log_workspace,
+                        &log_plugin,
+                        "fetch",
+                        "concurrency limit=8 queue=32 global=64",
+                        first_in_window,
+                    );
+                })?;
             }
             return Err(error);
         }
     };
-    let proxy = state.settings().get().network_proxy;
+    let proxy = state
+        .core
+        .call_blocking(|core| core.settings().get().network_proxy)?;
     let fetch_future = run_fetch(parsed, url, allowed_hosts, proxy);
     let result = if timeout_ms > 0 {
         match tokio::time::timeout(Duration::from_millis(timeout_ms), fetch_future).await {
@@ -202,30 +214,39 @@ fn build_allowed_hosts(
     plugin_id: &PluginId,
     auth: &AuthRecord,
 ) -> anyhow::Result<Vec<String>> {
-    let runtime = state.workspace_runtime(workspace_id)?;
-    let scanned = match runtime.scanned_plugin(plugin_id) {
-        Some(value) => value,
-        None => return Err(CogxError::not_found("plugin is not installed").into()),
-    };
-    let mut granted: Vec<String> = Vec::new();
-    for host in &auth.network {
-        if let Some(normalized) = cogx_core::validation::normalize_network_host(host) {
-            granted.push(normalized);
-        }
-    }
-    let mut allowed: Vec<String> = Vec::new();
-    for declared in &scanned.meta.permissions.network {
-        let Some(host) = cogx_core::validation::normalize_network_host(&declared.host) else {
-            continue;
-        };
-        if allowed.contains(&host) {
-            continue;
-        }
-        // 必须同时出现在用户放行清单里，缺一不可。
-        if granted.contains(&host) {
-            allowed.push(host);
-        }
-    }
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let granted_hosts = auth.network.clone();
+    let allowed = state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<Vec<String>> {
+            let runtime = core.workspace_runtime(&workspace_id)?;
+            let scanned = match runtime.scanned_plugin(&plugin_id) {
+                Some(value) => value,
+                None => return Err(CogxError::not_found("plugin is not installed").into()),
+            };
+            let mut granted: Vec<String> = Vec::new();
+            for host in &granted_hosts {
+                if let Some(normalized) = cogx_core::validation::normalize_network_host(host) {
+                    granted.push(normalized);
+                }
+            }
+            let mut allowed: Vec<String> = Vec::new();
+            for declared in &scanned.meta.permissions.network {
+                let Some(host) = cogx_core::validation::normalize_network_host(&declared.host)
+                else {
+                    continue;
+                };
+                if allowed.contains(&host) {
+                    continue;
+                }
+                // 必须同时出现在用户放行清单里，缺一不可。
+                if granted.contains(&host) {
+                    allowed.push(host);
+                }
+            }
+            Ok(allowed)
+        })??;
     Ok(allowed)
 }
 

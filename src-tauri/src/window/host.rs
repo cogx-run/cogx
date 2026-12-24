@@ -30,12 +30,9 @@ const WINDOW_STATE_SAVE_DEBOUNCE_MS: u64 = 300;
 /// 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
 pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
     if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.ensure_host_window_token(
-            CONTROL_WINDOW_LABEL,
-            WindowKind::Control,
-            None,
-            None,
-        )?;
+        context.server.core.call_blocking(|core| {
+            core.ensure_host_window_token(CONTROL_WINDOW_LABEL, WindowKind::Control, None, None)
+        })??;
     }
     if let Some(window) = app.get_webview_window(CONTROL_WINDOW_LABEL) {
         crate::window::focus_window(&window);
@@ -55,7 +52,10 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌。
             if let Some(context) = app.try_state::<WindowContext>() {
-                context.server.revoke_host_window(CONTROL_WINDOW_LABEL);
+                let _ = context
+                    .server
+                    .core
+                    .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL));
             }
             return Err(error);
         }
@@ -72,7 +72,10 @@ fn attach_control_window_events(app: &AppHandle, window: &WebviewWindow) {
             return;
         }
         if let Some(context) = app_handle.try_state::<WindowContext>() {
-            context.server.revoke_host_window(CONTROL_WINDOW_LABEL);
+            let _ = context
+                .server
+                .core
+                .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL));
         }
     });
 }
@@ -86,12 +89,16 @@ pub fn ensure_workspace_window(
 ) -> anyhow::Result<()> {
     let label = workspace_label(workspace_id);
     if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.ensure_host_window_token(
-            &label,
-            WindowKind::Workspace,
-            Some(workspace_id.clone()),
-            None,
-        )?;
+        let label_owned = label.clone();
+        let workspace_owned = workspace_id.clone();
+        context.server.core.call_blocking(move |core| {
+            core.ensure_host_window_token(
+                &label_owned,
+                WindowKind::Workspace,
+                Some(workspace_owned),
+                None,
+            )
+        })??;
     }
     if let Some(window) = app.get_webview_window(&label) {
         crate::window::focus_window(&window);
@@ -101,7 +108,14 @@ pub fn ensure_workspace_window(
     let monitors = available_monitor_rects(app);
     let restored = app
         .try_state::<WindowContext>()
-        .and_then(|context| context.server.workspace_main_window_state(workspace_id))
+        .and_then(|context| {
+            let workspace_owned = workspace_id.clone();
+            context
+                .server
+                .core
+                .call_blocking(move |core| core.workspace_main_window_state(&workspace_owned))
+                .unwrap_or(None)
+        })
         .and_then(|state| restore_main_window_state(&state, &monitors));
     let placement_for_track = restored;
     let window = match build_host_window(
@@ -117,7 +131,11 @@ pub fn ensure_workspace_window(
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌，避免工作区被误判为仍有存活窗口。
             if let Some(context) = app.try_state::<WindowContext>() {
-                context.server.revoke_host_window(&label);
+                let label_owned = label.clone();
+                let _ = context
+                    .server
+                    .core
+                    .call_blocking(move |core| core.revoke_host_window(&label_owned));
             }
             return Err(error);
         }
@@ -300,19 +318,24 @@ fn save_workspace_window_state(
     let Some(context) = app.try_state::<WindowContext>() else {
         return;
     };
-    if let Err(error) = context
+    let workspace_owned = workspace_id.clone();
+    let saved = context
         .server
-        .save_workspace_main_window_state(workspace_id, state)
-    {
-        context.server.logger().log_system(
-            "warn",
-            Some(workspace_id),
-            None,
-            "workspace.window",
-            "SAVE_FAILED",
-            Some(error.to_string().as_str()),
-        );
-    }
+        .core
+        .call_blocking(move |core| core.save_workspace_main_window_state(&workspace_owned, state));
+    let error = match saved {
+        Ok(Ok(())) => return,
+        Ok(Err(error)) => error,
+        Err(error) => error,
+    };
+    context.server.logger().log_system(
+        "warn",
+        Some(workspace_id),
+        None,
+        "workspace.window",
+        "SAVE_FAILED",
+        Some(error.to_string().as_str()),
+    );
 }
 
 // 工作区主窗关闭后的收尾：吊销令牌、终止该窗口承载的 Dock 实例；无剩余窗口与实例时自动卸载工作区。
@@ -321,16 +344,24 @@ fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId
         return;
     };
     let server = Arc::clone(&context.server);
-    server.revoke_host_window(label);
-    let terminated = server.terminate_instances_in_window(workspace_id, label);
-    server.unload_workspace_if_idle(workspace_id);
-    if terminated > 0 {
-        server.notify_plugins_changed(workspace_id);
-    }
+    let label_owned = label.to_string();
+    let workspace_owned = workspace_id.clone();
+    let _ = server.core.call_blocking(move |core| {
+        core.revoke_host_window(&label_owned);
+        let terminated = core.terminate_instances_in_window(&workspace_owned, &label_owned);
+        core.unload_workspace_if_idle(&workspace_owned);
+        if terminated > 0 {
+            core.notify_plugins_changed(&workspace_owned);
+        }
+    });
     crate::tray::refresh_menu(app);
     // 退出偏好为“关掉最后一个窗口后彻底退出”时，最后一个窗口销毁后直接退出应用。
-    if context.server.settings().get().exit_mode == cogx_core::contract::ExitMode::QuitOnLastWindow
-    {
+    let exit_mode = context
+        .server
+        .core
+        .call_blocking(|core| core.settings().get().exit_mode)
+        .unwrap_or(cogx_core::contract::ExitMode::KeepInTray);
+    if exit_mode == cogx_core::contract::ExitMode::QuitOnLastWindow {
         let has_other_window = app
             .webview_windows()
             .keys()

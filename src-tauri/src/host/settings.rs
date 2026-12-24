@@ -13,7 +13,7 @@ use crate::state::ServerState;
 
 /// 读取当前全局设置。
 pub(super) fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let settings = state.settings().get();
+    let settings = state.core.call_blocking(|core| core.settings().get())?;
     Ok(json!({ "settings": settings }))
 }
 
@@ -23,12 +23,18 @@ pub(super) fn handle_settings_set(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SettingsSetParams = parse_params(params, "settings.set")?;
-    let updated = state.settings().update(
-        parsed.startup_mode,
-        parsed.batch_startup_enabled,
-        parsed.exit_mode,
-        parsed.network_proxy,
-    )?;
+    let startup_mode = parsed.startup_mode;
+    let batch_startup_enabled = parsed.batch_startup_enabled;
+    let exit_mode = parsed.exit_mode;
+    let network_proxy = parsed.network_proxy;
+    let updated = state.core.call_blocking(move |core| {
+        core.settings().update(
+            startup_mode,
+            batch_startup_enabled,
+            exit_mode,
+            network_proxy,
+        )
+    })??;
     state.logger().log_system(
         "info",
         None,

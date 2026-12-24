@@ -134,7 +134,12 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),
     };
-    let (token, identity) = match state.host_window_identity(&target.window_label) {
+    let identity_label = target.window_label.clone();
+    let identity = state
+        .core
+        .call_blocking(move |core| core.host_window_identity(&identity_label))
+        .unwrap_or(None);
+    let (token, identity) = match identity {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),
     };
@@ -142,28 +147,29 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
     if !host_window_matches_page(&target, &identity) {
         return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy);
     }
-    let bootstrap = match cogx_core::contract::host_bootstrap_json(
-        state.port,
-        token.as_str(),
-        state.current_language(),
-    ) {
-        Ok(value) => value,
-        Err(error) => {
-            let message = error.to_string();
-            state.logger().log_system(
-                "error",
-                None,
-                None,
-                "http.host",
-                "INTERNAL",
-                Some(message.as_str()),
-            );
-            return with_policy(
-                assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
-                &policy,
-            );
-        }
-    };
+    let language = state
+        .core
+        .call_blocking(|core| core.current_language())
+        .unwrap_or(None);
+    let bootstrap =
+        match cogx_core::contract::host_bootstrap_json(state.port, token.as_str(), language) {
+            Ok(value) => value,
+            Err(error) => {
+                let message = error.to_string();
+                state.logger().log_system(
+                    "error",
+                    None,
+                    None,
+                    "http.host",
+                    "INTERNAL",
+                    Some(message.as_str()),
+                );
+                return with_policy(
+                    assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
+                    &policy,
+                );
+            }
+        };
     let injection = cogx_core::html_inject::build_host_injection(&bootstrap);
     let (page_scope, page_target) = match target.page {
         HostPage::Control => ("theme-control", "control"),
@@ -371,10 +377,10 @@ async fn serve_static(
         headers.remove(axum::http::header::IF_MODIFIED_SINCE);
         headers.remove(axum::http::header::IF_RANGE);
     }
-    let response = assets::serve_dir(base_dir, request, state.logger()).await;
+    let response = assets::serve_dir(base_dir, request, &state.logger()).await;
     assets::finalize_response(
         response,
-        state.logger(),
+        &state.logger(),
         policy,
         injection,
         head_injection,

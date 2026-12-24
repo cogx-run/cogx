@@ -33,7 +33,7 @@ fn collect_runtime_plugin_ids(runtime: &WorkspaceRuntime, plugin_ids: &mut Vec<P
 impl CoreRuntime {
     /// 合并应用工作区更新参数：至少传一个字段，返回最新工作区视图。
     pub fn update_workspace(
-        self: &Arc<Self>,
+        &self,
         params: &WorkspaceUpdateParams,
     ) -> anyhow::Result<WorkspaceView> {
         if params.name.is_none()
@@ -144,7 +144,7 @@ impl CoreRuntime {
     ///
     /// 工作区未打开时临时加载运行时扫描一次，确保残留的 Weblet 站点数据也能清理。
     pub fn unregister_workspace(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<WorkspaceView> {
         let existing = {
@@ -177,7 +177,7 @@ impl CoreRuntime {
 
     /// 移动工作区目录：先关闭运行时，再移动目录并更新索引路径；短 ID 与站点数据保留。
     pub fn move_workspace(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         target: &std::path::Path,
     ) -> anyhow::Result<WorkspaceView> {
@@ -205,7 +205,7 @@ impl CoreRuntime {
 
     /// 重新定位失效工作区：关闭运行时并更新登记路径，短 ID 不变。
     pub fn relocate_workspace(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         directory: &std::path::Path,
     ) -> anyhow::Result<WorkspaceView> {
@@ -257,7 +257,7 @@ impl CoreRuntime {
 
     /// 收集工作区注销时需要清理站点数据的插件标识：已打开直接读运行时，未打开临时加载扫描一次。
     pub fn collect_site_profile_plugin_ids(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         record: &WorkspaceRecord,
     ) -> Vec<PluginId> {
@@ -295,23 +295,19 @@ impl CoreRuntime {
     }
 
     /// 在后台清理指定工作区若干插件的 Weblet 站点数据 profile；失败记警告日志。
-    pub fn remove_site_profiles(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-        plugin_ids: &[PluginId],
-    ) {
+    pub fn remove_site_profiles(&self, workspace_id: &WorkspaceId, plugin_ids: &[PluginId]) {
         if !self.window_port.has_window_layer() {
             return;
         }
         for plugin_id in plugin_ids {
             let profile = crate::weblet::profile_identifier(workspace_id, plugin_id);
-            let state = Arc::clone(self);
+            let logger = Arc::clone(&self.logger);
             let workspace = workspace_id.clone();
             let plugin = plugin_id.clone();
             self.window_port.remove_webview_profile(
                 profile,
                 Box::new(move |result| match result {
-                    Ok(()) => state.logger.log_system(
+                    Ok(()) => logger.log_system(
                         "info",
                         Some(&workspace),
                         Some(&plugin),
@@ -319,7 +315,7 @@ impl CoreRuntime {
                         "CLEANED",
                         None,
                     ),
-                    Err(error) => state.logger.log_system(
+                    Err(error) => logger.log_system(
                         "warn",
                         Some(&workspace),
                         Some(&plugin),

@@ -33,44 +33,56 @@ struct PageStateParams {
 
 /// `internal.start_dragging`：Solo 窗口拖拽区请求宿主开始拖动；Dock iframe 直接忽略。
 pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
-    let instance = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.lookup_by_domain(domain)
-    };
-    let Some(instance) = instance else {
-        return Err(CogxError::not_found("plugin instance not found").into());
-    };
-    if instance.plugin_mode() == Some(PluginMode::Solo)
-        && let Some(window_label) = instance.window_label().map(str::to_string)
-        && !cogx_core::address::is_weblet_label(&window_label)
-    {
-        state.request_window(crate::window::WindowRequest::StartDragging { window_label });
-    }
-    Ok(json!({ "ok": true }))
+    let domain = domain.to_string();
+    let result = state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<Value> {
+            let instance = {
+                let tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens.lookup_by_domain(&domain)
+            };
+            let Some(instance) = instance else {
+                return Err(CogxError::not_found("plugin instance not found").into());
+            };
+            if instance.plugin_mode() == Some(PluginMode::Solo)
+                && let Some(window_label) = instance.window_label().map(str::to_string)
+                && !cogx_core::address::is_weblet_label(&window_label)
+            {
+                core.request_window(WindowRequest::StartDragging { window_label });
+            }
+            Ok(json!({ "ok": true }))
+        })??;
+    Ok(result)
 }
 
 /// `internal.open_devtools`：打开承载当前插件实例的 Webview 开发人员工具。
 ///
 /// Dock 形态打开工作区主窗工具（iframe 在其中），Solo 形态打开对应小窗工具。
 pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
-    let instance = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.lookup_by_domain(domain)
-    };
-    let Some(instance) = instance else {
-        return Err(CogxError::not_found("plugin instance not found").into());
-    };
-    let Some(window_label) = instance.window_label().map(str::to_string) else {
-        return Err(CogxError::not_found("plugin instance window not found").into());
-    };
-    state.request_window(WindowRequest::OpenDevTools { window_label });
-    Ok(json!({ "ok": true }))
+    let domain = domain.to_string();
+    let result = state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<Value> {
+            let instance = {
+                let tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens.lookup_by_domain(&domain)
+            };
+            let Some(instance) = instance else {
+                return Err(CogxError::not_found("plugin instance not found").into());
+            };
+            let Some(window_label) = instance.window_label().map(str::to_string) else {
+                return Err(CogxError::not_found("plugin instance window not found").into());
+            };
+            core.request_window(WindowRequest::OpenDevTools { window_label });
+            Ok(json!({ "ok": true }))
+        })??;
+    Ok(result)
 }
 
 /// 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记可见性基线。
@@ -90,45 +102,49 @@ pub(super) fn handle_ready(
             "state_sync_interval_ms": 0,
         }));
     }
-    let outcome = {
-        let mut tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.mark_ready(domain)?
-    };
-    if outcome.transitioned {
-        let elapsed = elapsed_ms_since(outcome.started_at);
-        state.logger().log_startup(
-            "info",
-            workspace_id,
-            plugin_id,
-            "plugin_api_ready",
-            elapsed,
-            None,
-            outcome.started_at,
-        );
-        state
-            .core
-            .notify_plugin_ready_for_batch(workspace_id, plugin_id);
-        state.core.spawn_memory_estimate(domain);
-    }
-    state.connections().register_page_state(
-        connection_id,
-        parsed.visible.unwrap_or(true),
-        now_unix_ms(),
-    );
-    crate::server::injection::push_injections_for_ready(
-        state.as_ref(),
-        connection_id,
-        workspace_id,
-        plugin_id,
-        domain,
-    );
-    Ok(json!({
-        "ok": true,
-        "state_sync_interval_ms": state.state_sync_interval_ms(),
-    }))
+    let domain = domain.to_string();
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let visible = parsed.visible.unwrap_or(true);
+    let result = state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<Value> {
+            let outcome = {
+                let mut tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens.mark_ready(&domain)?
+            };
+            if outcome.transitioned {
+                let elapsed = elapsed_ms_since(outcome.started_at);
+                core.logger().log_startup(
+                    "info",
+                    &workspace_id,
+                    &plugin_id,
+                    "plugin_api_ready",
+                    elapsed,
+                    None,
+                    outcome.started_at,
+                );
+                core.notify_plugin_ready_for_batch(&workspace_id, &plugin_id);
+                core.spawn_memory_estimate(&domain);
+            }
+            core.connections()
+                .register_page_state(connection_id, visible, now_unix_ms());
+            crate::server::injection::push_injections_for_ready(
+                core,
+                connection_id,
+                &workspace_id,
+                &plugin_id,
+                &domain,
+            );
+            Ok(json!({
+                "ok": true,
+                "state_sync_interval_ms": core.state_sync_interval_ms(),
+            }))
+        })??;
+    Ok(result)
 }
 
 /// 页面可见性同步：刷新最近同步时间并保存可见性；可见性翻转时向该页面推送 `visibility-change` 事件。
@@ -140,16 +156,26 @@ pub(super) fn handle_page_state(
     let parsed: PageStateParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid internal.page_state params: {error}"))
     })?;
-    let now = now_unix_ms();
-    let changed = state
-        .connections()
-        .record_page_state(connection_id, parsed.visible, now);
-    if let Some(visible) = changed {
-        let event = EventName::parse("visibility-change")?;
-        let bytes =
-            crate::server::push::encode_push(&event, json!({ "visible": visible }), false, &[])?;
-        state.send_frame(connection_id, bytes);
-    }
+    let visible = parsed.visible;
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            let now = now_unix_ms();
+            let changed = core
+                .connections()
+                .record_page_state(connection_id, visible, now);
+            if let Some(visible) = changed {
+                let event = EventName::parse("visibility-change")?;
+                let bytes = crate::server::push::encode_push(
+                    &event,
+                    json!({ "visible": visible }),
+                    false,
+                    &[],
+                )?;
+                core.send_frame(connection_id, bytes);
+            }
+            Ok(())
+        })??;
     Ok(json!({ "ok": true }))
 }
 
@@ -165,53 +191,58 @@ pub(super) fn handle_page_ready(
     if !parsed.top.unwrap_or(true) {
         return Ok(json!({ "ok": true }));
     }
-    let (started_at, first_record) = {
-        let mut tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let started_at = match tokens.lookup_by_domain(domain) {
-            Some(instance) => instance.started_at().unwrap_or_else(now_unix_ms),
-            None => {
-                return Err(CogxError::not_found("instance not found").into());
+    let domain = domain.to_string();
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            let (started_at, first_record) = {
+                let mut tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let started_at = match tokens.lookup_by_domain(&domain) {
+                    Some(instance) => instance.started_at().unwrap_or_else(now_unix_ms),
+                    None => {
+                        return Err(CogxError::not_found("instance not found").into());
+                    }
+                };
+                let first = tokens.mark_page_ready(&domain)?;
+                (started_at, first)
+            };
+            if !first_record {
+                return Ok(());
             }
-        };
-        let first = tokens.mark_page_ready(domain)?;
-        (started_at, first)
-    };
-    if !first_record {
-        return Ok(json!({ "ok": true }));
-    }
-    let elapsed = elapsed_ms_since(started_at);
-    // Weblet 加载远程站点，慢启动阈值放宽到 30 秒；本地插件为 10 秒。
-    let is_weblet = {
-        let assets = state.plugin_resources().assets();
-        assets
-            .get(domain)
-            .map(|asset| asset.meta.weblet.is_some())
-            .unwrap_or(false)
-    };
-    let slow_threshold_ms = if is_weblet { 30_000 } else { 10_000 };
-    if elapsed > slow_threshold_ms {
-        state.logger().log_startup(
-            "warn",
-            workspace_id,
-            plugin_id,
-            "page_ready",
-            elapsed,
-            Some("slow page load"),
-            started_at,
-        );
-    } else {
-        state.logger().log_startup(
-            "info",
-            workspace_id,
-            plugin_id,
-            "page_ready",
-            elapsed,
-            None,
-            started_at,
-        );
-    }
+            let elapsed = elapsed_ms_since(started_at);
+            // Weblet 加载远程站点，慢启动阈值放宽到 30 秒；本地插件为 10 秒。
+            let is_weblet = core
+                .plugin_asset(&domain)
+                .map(|asset| asset.meta.weblet.is_some())
+                .unwrap_or(false);
+            let slow_threshold_ms = if is_weblet { 30_000 } else { 10_000 };
+            if elapsed > slow_threshold_ms {
+                core.logger().log_startup(
+                    "warn",
+                    &workspace_id,
+                    &plugin_id,
+                    "page_ready",
+                    elapsed,
+                    Some("slow page load"),
+                    started_at,
+                );
+            } else {
+                core.logger().log_startup(
+                    "info",
+                    &workspace_id,
+                    &plugin_id,
+                    "page_ready",
+                    elapsed,
+                    None,
+                    started_at,
+                );
+            }
+            Ok(())
+        })??;
     Ok(json!({ "ok": true }))
 }

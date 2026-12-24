@@ -1,7 +1,6 @@
 //! 批量启动队列：按工作区串行，等待上一个插件 `window.cogx` ready 后再启动下一个。
 
 use std::collections::VecDeque;
-use std::sync::Arc;
 use std::time::Duration;
 
 use crate::contract::PluginId;
@@ -43,7 +42,7 @@ pub struct BatchQueue {
 
 impl CoreRuntime {
     /// 把一批插件追加到工作区批量队列，并在空闲时启动第一项。
-    pub fn enqueue_batch(self: &Arc<Self>, workspace_id: &WorkspaceId, items: Vec<BatchItem>) {
+    pub fn enqueue_batch(&self, workspace_id: &WorkspaceId, items: Vec<BatchItem>) {
         if items.is_empty() {
             return;
         }
@@ -71,11 +70,7 @@ impl CoreRuntime {
     }
 
     /// 插件 ready 后推进批量队列；只有匹配当前项才推进。
-    pub fn notify_plugin_ready_for_batch(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-        plugin_id: &PluginId,
-    ) {
+    pub fn notify_plugin_ready_for_batch(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
         let next = {
             let mut queues = self.workspace.batch_queues();
             let Some(queue) = queues.get_mut(workspace_id) else {
@@ -100,7 +95,7 @@ impl CoreRuntime {
     }
 
     // 启动当前队列项；已运行或无法启动时立即推进下一项，新启动的等待 ready 或超时。
-    fn run_batch_item(self: &Arc<Self>, workspace_id: &WorkspaceId, item: BatchItem) {
+    fn run_batch_item(&self, workspace_id: &WorkspaceId, item: BatchItem) {
         let started = self.start_batch_wake(workspace_id, &item);
         if started {
             self.arm_batch_timeout(workspace_id, item);
@@ -110,7 +105,7 @@ impl CoreRuntime {
     }
 
     // 等待 ready 超时后推进下一项；用代际编号防止旧定时器干扰新队列。
-    fn arm_batch_timeout(self: &Arc<Self>, workspace_id: &WorkspaceId, item: BatchItem) {
+    fn arm_batch_timeout(&self, workspace_id: &WorkspaceId, item: BatchItem) {
         let timeout_secs = self.ready_timeout_secs.max(1);
         let generation = {
             let queues = self.workspace.batch_queues();
@@ -119,12 +114,10 @@ impl CoreRuntime {
                 .map(|queue| queue.generation)
                 .unwrap_or(0)
         };
-        let state = Arc::clone(self);
         let workspace = workspace_id.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
+        self.schedule_after(Duration::from_secs(timeout_secs), move |core| {
             let matched = {
-                let mut queues = state.workspace.batch_queues();
+                let mut queues = core.workspace.batch_queues();
                 let matched = match queues.get(&workspace) {
                     Some(queue) => {
                         queue.generation == generation && queue.current.as_ref() == Some(&item)
@@ -137,13 +130,13 @@ impl CoreRuntime {
                 matched
             };
             if matched {
-                state.advance_batch_after_reset(&workspace);
+                core.advance_batch_after_reset(&workspace);
             }
         });
     }
 
     // 超时清空当前项后启动队列里的下一项。
-    fn advance_batch_after_reset(self: &Arc<Self>, workspace_id: &WorkspaceId) {
+    fn advance_batch_after_reset(&self, workspace_id: &WorkspaceId) {
         let next = {
             let mut queues = self.workspace.batch_queues();
             let Some(queue) = queues.get_mut(workspace_id) else {
@@ -160,7 +153,7 @@ impl CoreRuntime {
     }
 
     // 当前项未进入等待（已运行/失败）时立即推进下一项。
-    fn advance_batch(self: &Arc<Self>, workspace_id: &WorkspaceId, finished: &BatchItem) {
+    fn advance_batch(&self, workspace_id: &WorkspaceId, finished: &BatchItem) {
         let next = {
             let mut queues = self.workspace.batch_queues();
             let Some(queue) = queues.get_mut(workspace_id) else {

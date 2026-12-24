@@ -69,9 +69,10 @@ pub(super) fn ensure_solo_window(
     if let Some(window) = app.get_webview_window(&label) {
         crate::window::focus_window(&window);
         let context = app.state::<WindowContext>();
-        context
-            .server
-            .update_solo_window(&request.domain, |entry| entry.visible = true);
+        let domain = request.domain.clone();
+        let _ = context.server.core.call_blocking(move |core| {
+            core.update_solo_window(&domain, |entry| entry.visible = true)
+        });
         return Ok(());
     }
     let monitors = collect_monitor_rects(app);
@@ -150,7 +151,11 @@ pub(super) fn ensure_solo_window(
     };
     {
         let context = app.state::<WindowContext>();
-        context.server.set_solo_window(&request.domain, entry);
+        let domain = request.domain.clone();
+        let _ = context
+            .server
+            .core
+            .call_blocking(move |core| core.set_solo_window(&domain, entry));
     }
     // 首次创建或被收回屏内时立即写回规整后的状态。
     if !had_saved_state || fitted {
@@ -192,7 +197,14 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
 /// 关闭指定插件域的 Solo 窗口；窗口不存在时直接清理登记。
 pub(crate) fn close_solo_window(app: &AppHandle, domain: &str) {
     let label = match app.try_state::<WindowContext>() {
-        Some(context) => context.server.solo_window(domain).map(|entry| entry.label),
+        Some(context) => {
+            let domain = domain.to_string();
+            context
+                .server
+                .core
+                .call_blocking(move |core| core.solo_window(&domain).map(|entry| entry.label))
+                .unwrap_or(None)
+        }
         None => None,
     };
     let Some(label) = label else {
@@ -209,14 +221,22 @@ pub(crate) fn close_solo_window(app: &AppHandle, domain: &str) {
 fn cleanup_solo_window(app: &AppHandle, domain: &str) {
     let removed = {
         let context = app.state::<WindowContext>();
-        context.server.take_solo_window(domain)
+        let domain = domain.to_string();
+        context
+            .server
+            .core
+            .call_blocking(move |core| core.take_solo_window(&domain))
+            .unwrap_or(None)
     };
     if let Some(entry) = removed {
         let context = app.state::<WindowContext>();
-        context
-            .server
-            .terminate_instance_if_in_window(domain, &entry.label);
-        context.server.notify_plugins_changed(&entry.workspace_id);
+        let domain_owned = domain.to_string();
+        let label_owned = entry.label.clone();
+        let workspace_owned = entry.workspace_id.clone();
+        let _ = context.server.core.call_blocking(move |core| {
+            core.terminate_instance_if_in_window(&domain_owned, &label_owned);
+            core.notify_plugins_changed(&workspace_owned);
+        });
         context.server.logger().log_system(
             "info",
             Some(&entry.workspace_id),
@@ -232,7 +252,13 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str) {
 pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
     let entry = {
         let context = app.state::<WindowContext>();
-        match context.server.solo_window(domain) {
+        let domain = domain.to_string();
+        match context
+            .server
+            .core
+            .call_blocking(move |core| core.solo_window(&domain))
+            .unwrap_or(None)
+        {
             Some(value) => value,
             None => return false,
         }
@@ -288,7 +314,14 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
     let Some(context) = app.try_state::<WindowContext>() else {
         return;
     };
-    let runtimes = context.server.solo_window(domain);
+    let runtimes = {
+        let domain = domain.to_string();
+        context
+            .server
+            .core
+            .call_blocking(move |core| core.solo_window(&domain))
+            .unwrap_or(None)
+    };
     let Some(runtime_is_weblet) = runtimes.as_ref().map(|entry| entry.is_weblet) else {
         return;
     };
@@ -298,18 +331,32 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
     } else {
         state.click_through
     };
-    let snapshot = context.server.update_solo_window(domain, |entry| {
-        entry.always_on_top = state.always_on_top;
-        entry.click_through = click_through;
-        entry.frame = if runtime_is_weblet { true } else { state.frame };
-        entry.opacity = state.opacity;
-        entry.background_color = state.background_color.clone();
-        (
-            entry.label.clone(),
-            entry.is_weblet,
-            entry.transparent_default,
-        )
-    });
+    let state_owned = state.clone();
+    let snapshot = {
+        let domain = domain.to_string();
+        context
+            .server
+            .core
+            .call_blocking(move |core| {
+                core.update_solo_window(&domain, |entry| {
+                    entry.always_on_top = state_owned.always_on_top;
+                    entry.click_through = click_through;
+                    entry.frame = if runtime_is_weblet {
+                        true
+                    } else {
+                        state_owned.frame
+                    };
+                    entry.opacity = state_owned.opacity;
+                    entry.background_color = state_owned.background_color.clone();
+                    (
+                        entry.label.clone(),
+                        entry.is_weblet,
+                        entry.transparent_default,
+                    )
+                })
+            })
+            .unwrap_or(None)
+    };
     let Some((label, is_weblet, transparent_default)) = snapshot else {
         return;
     };
@@ -336,7 +383,12 @@ pub(crate) fn live_solo_state(
 ) -> Option<SoloWindowState> {
     let app = app_handle?;
     let context = app.try_state::<WindowContext>()?;
-    let entry = context.server.solo_window(domain)?;
+    let domain = domain.to_string();
+    let entry = context
+        .server
+        .core
+        .call_blocking(move |core| core.solo_window(&domain))
+        .unwrap_or(None)?;
     let window = app.get_webview_window(&entry.label)?;
     window_state(&window, &entry)
 }
@@ -349,9 +401,12 @@ pub(crate) fn is_solo_devtools_open(app_handle: Option<&AppHandle>, domain: &str
     let Some(context) = app.try_state::<WindowContext>() else {
         return false;
     };
+    let domain = domain.to_string();
     context
         .server
-        .solo_window(domain)
+        .core
+        .call_blocking(move |core| core.solo_window(&domain))
+        .unwrap_or(None)
         .map(|entry| entry.devtools_open)
         .unwrap_or(false)
 }
@@ -361,7 +416,13 @@ pub(crate) fn center_solo_window(app: &AppHandle, domain: &str) -> anyhow::Resul
     let Some(context) = app.try_state::<WindowContext>() else {
         return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
     };
-    let entry = match context.server.solo_window(domain) {
+    let domain_owned = domain.to_string();
+    let entry = match context
+        .server
+        .core
+        .call_blocking(move |core| core.solo_window(&domain_owned))
+        .unwrap_or(None)
+    {
         Some(value) => value,
         None => return Err(CogxError::not_found("solo window is not open").into()),
     };
@@ -392,7 +453,13 @@ pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> an
     let Some(context) = app.try_state::<WindowContext>() else {
         return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
     };
-    let label = match context.server.solo_window(domain) {
+    let domain_owned = domain.to_string();
+    let label = match context
+        .server
+        .core
+        .call_blocking(move |core| core.solo_window(&domain_owned))
+        .unwrap_or(None)
+    {
         Some(entry) => entry.label,
         None => return Err(CogxError::not_found("solo window is not open").into()),
     };
@@ -418,9 +485,10 @@ pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> an
             .into());
         }
     }
-    context
-        .server
-        .update_solo_window(domain, |entry| entry.devtools_open = open);
+    let domain = domain.to_string();
+    let _ = context.server.core.call_blocking(move |core| {
+        core.update_solo_window(&domain, |entry| entry.devtools_open = open)
+    });
     Ok(())
 }
 

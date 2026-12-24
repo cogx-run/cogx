@@ -22,15 +22,14 @@ use super::super::state::CoreRuntime;
 use super::WorkspaceRuntime;
 
 impl CoreRuntime {
-    /// 在已持有的导入锁内批量串行导入暂存会话，保证同批插件名追号连续。
+    /// 在 Core 线程批量串行导入暂存会话，保证同批插件名追号连续。
     pub fn run_import_batch(
         &self,
-        runtime: &Arc<WorkspaceRuntime>,
         workspace_id: &WorkspaceId,
         staging_ids: &[String],
         import_root: &Path,
     ) -> anyhow::Result<Vec<ImportOutcomeView>> {
-        let _guard = runtime.lock_import();
+        let runtime = self.workspace_runtime(workspace_id)?;
         if let Err(error) = runtime.rescan() {
             self.logger().log_system(
                 "warn",
@@ -41,7 +40,7 @@ impl CoreRuntime {
                 Some(error.to_string().as_str()),
             );
         }
-        let mut taken = build_taken_names(runtime);
+        let mut taken = build_taken_names(&runtime);
         let mut outcomes: Vec<ImportOutcomeView> = Vec::new();
         for staging_id in staging_ids {
             let before = match load_session_meta(import_root, staging_id) {
@@ -56,7 +55,7 @@ impl CoreRuntime {
                 }
             };
             let outcome = self.import_one_staging(
-                runtime,
+                &runtime,
                 workspace_id,
                 staging_id,
                 &before,
@@ -65,7 +64,7 @@ impl CoreRuntime {
             );
             outcomes.push(outcome);
         }
-        self.finish_workspace_import(runtime, workspace_id);
+        self.finish_workspace_import(&runtime, workspace_id);
         Ok(outcomes)
     }
 

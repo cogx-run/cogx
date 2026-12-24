@@ -17,7 +17,7 @@ use crate::state::ServerState;
 
 /// 列出全部工作区及打开状态。
 pub(super) fn handle_workspace_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let workspaces = state.list_workspaces()?;
+    let workspaces = state.core.call_blocking(|core| core.list_workspaces())??;
     Ok(json!({ "workspaces": workspaces }))
 }
 
@@ -27,12 +27,15 @@ pub(super) fn handle_workspace_detail(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "workspace.detail")?;
-    let record = {
-        let registry = state.workspace().registry();
-        registry.record_or_not_found(&parsed.workspace_id)?
-    };
-    let open = state.is_workspace_open(&parsed.workspace_id);
-    let workspace = state.workspace_view(&record, open);
+    let workspace_id = parsed.workspace_id;
+    let workspace = state.core.call_blocking(move |core| {
+        let record = {
+            let registry = core.workspace().registry();
+            registry.record_or_not_found(&workspace_id)?
+        };
+        let open = core.is_workspace_open(&workspace_id);
+        Ok::<_, anyhow::Error>(core.workspace_view(&record, open))
+    })??;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -42,8 +45,9 @@ pub(super) fn handle_workspace_create(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceCreateParams = parse_params(params, "workspace.create")?;
-    let workspace =
-        state.register_workspace(&parsed.path, parsed.name.as_deref(), parsed.open_on_startup)?;
+    let workspace = state.core.call_blocking(move |core| {
+        core.register_workspace(&parsed.path, parsed.name.as_deref(), parsed.open_on_startup)
+    })??;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -53,7 +57,10 @@ pub(super) fn handle_workspace_open(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "workspace.open")?;
-    let workspace = state.core.open_workspace(&parsed.workspace_id)?;
+    let workspace_id = parsed.workspace_id;
+    let workspace = state
+        .core
+        .call_blocking(move |core| core.open_workspace(&workspace_id))??;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -63,7 +70,9 @@ pub(super) fn handle_workspace_set(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceUpdateParams = parse_params(params, "workspace.set")?;
-    let workspace = state.core.update_workspace(&parsed)?;
+    let workspace = state
+        .core
+        .call_blocking(move |core| core.update_workspace(&parsed))??;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -73,7 +82,10 @@ pub(super) fn handle_workspace_close(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "workspace.close")?;
-    let workspace = state.core.close_workspace(&parsed.workspace_id)?;
+    let workspace_id = parsed.workspace_id;
+    let workspace = state
+        .core
+        .call_blocking(move |core| core.close_workspace(&workspace_id))??;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -83,7 +95,10 @@ pub(super) fn handle_workspace_delete(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "workspace.delete")?;
-    state.core.unregister_workspace(&parsed.workspace_id)?;
+    let workspace_id = parsed.workspace_id;
+    state
+        .core
+        .call_blocking(move |core| core.unregister_workspace(&workspace_id))??;
     Ok(json!({ "ok": true }))
 }
 
@@ -93,9 +108,9 @@ pub(super) fn handle_workspace_move(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspacePathParams = parse_params(params, "workspace.move")?;
-    let workspace = state
-        .core
-        .move_workspace(&parsed.workspace_id, Path::new(&parsed.path))?;
+    let workspace = state.core.call_blocking(move |core| {
+        core.move_workspace(&parsed.workspace_id, Path::new(&parsed.path))
+    })??;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -105,9 +120,9 @@ pub(super) fn handle_workspace_relocate(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspacePathParams = parse_params(params, "workspace.relocate")?;
-    let workspace = state
-        .core
-        .relocate_workspace(&parsed.workspace_id, Path::new(&parsed.path))?;
+    let workspace = state.core.call_blocking(move |core| {
+        core.relocate_workspace(&parsed.workspace_id, Path::new(&parsed.path))
+    })??;
     Ok(json!({ "workspace": workspace }))
 }
 
@@ -117,7 +132,9 @@ pub(super) fn handle_workspace_reorder(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceReorderParams = parse_params(params, "workspace.reorder")?;
-    let workspaces = state.reorder_workspaces(&parsed.workspace_ids)?;
+    let workspaces = state
+        .core
+        .call_blocking(move |core| core.reorder_workspaces(&parsed.workspace_ids))??;
     Ok(json!({ "workspaces": workspaces }))
 }
 
@@ -127,10 +144,11 @@ pub(super) fn handle_workspace_open_editor(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "workspace.open_editor")?;
-    let record = {
-        let registry = state.workspace().registry();
-        registry.record_or_not_found(&parsed.workspace_id)?
-    };
+    let workspace_id = parsed.workspace_id;
+    let record = state.core.call_blocking(move |core| {
+        let registry = core.workspace().registry();
+        registry.record_or_not_found(&workspace_id)
+    })??;
     let path = Path::new(&record.path);
     if !path.is_dir() {
         return Err(
@@ -149,10 +167,11 @@ pub(super) fn handle_workspace_open_dir(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "workspace.open_dir")?;
-    let record = {
-        let registry = state.workspace().registry();
-        registry.record_or_not_found(&parsed.workspace_id)?
-    };
+    let workspace_id = parsed.workspace_id;
+    let record = state.core.call_blocking(move |core| {
+        let registry = core.workspace().registry();
+        registry.record_or_not_found(&workspace_id)
+    })??;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), Path::new(&record.path))?;
     Ok(json!({ "ok": true }))
 }

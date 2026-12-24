@@ -1,7 +1,5 @@
 //! 保留令牌的插件重启：关闭旧展示面、从磁盘重载数据、原地更新令牌表参数后重新唤起。
 
-use std::sync::Arc;
-
 use crate::CogxError;
 use crate::contract::InstanceState;
 use crate::contract::PluginId;
@@ -21,7 +19,7 @@ use crate::runtime::window_request::WindowRequest;
 impl CoreRuntime {
     /// 在指定位置重启插件：保留原令牌，从磁盘重新加载数据并更新令牌表后重新启动。
     pub fn restart_plugin_with_options(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         options: WakeOptions,
@@ -121,12 +119,7 @@ impl CoreRuntime {
             started_at,
         );
         if self.ready_timeout_secs > 0 {
-            spawn_ready_timeout(
-                Arc::clone(self),
-                domain.clone(),
-                token.clone(),
-                self.ready_timeout_secs,
-            );
+            spawn_ready_timeout(self, domain.clone(), token.clone(), self.ready_timeout_secs);
         }
         self.spawn_memory_baseline(&domain);
         // 关闭旧 Solo 窗口（目标窗口标签变化时）；Dock 旧展示面由前端刷新移除。

@@ -30,17 +30,26 @@ pub(super) async fn handle_data_report(
 ) -> anyhow::Result<Value> {
     let parsed: DataReportParams = parse_params(params, "data.report")?;
     let workspace_id = parsed.workspace_id;
-    let runtime = state.workspace_runtime(&workspace_id)?;
-    let quota_runtime = Arc::clone(&runtime);
+    let snapshot = {
+        let workspace_id = workspace_id.clone();
+        state
+            .core
+            .call(move |core| core.data_report_snapshot(&workspace_id))
+            .await??
+    };
     // 报告要读取启动日志，先刷出写线程队列避免漏掉最近一次启动。
     state.logger().flush();
     let log_root = state.logger().root().to_path_buf();
     let report_workspace = workspace_id.clone();
-    let memory_snapshot = state.plugin_memory_snapshot();
+    let memory_snapshot = state
+        .core
+        .call(|core| core.plugin_memory_snapshot())
+        .await?;
     let cogx_memory_bytes = state.metrics_port().current_process_memory_bytes();
     let report = tokio::task::spawn_blocking(move || {
         build_data_report(
-            &runtime,
+            &snapshot.root,
+            &snapshot.targets,
             &report_workspace,
             &log_root,
             &memory_snapshot,
@@ -51,11 +60,26 @@ pub(super) async fn handle_data_report(
     .map_err(|error| CogxError::internal(format!("data report task failed: {error}")))??;
     // 占用快照只在显式采样时写入 usage 日志；配额从授权记录读取，CogX 自身内存只留在响应里，不落盘。
     if parsed.record_usage {
-        for plugin in &report.plugins {
-            let quota_mb = quota_runtime
-                .permissions()
-                .read_record(&plugin.plugin_id)
-                .quota_mb;
+        let plugin_ids: Vec<PluginId> = report
+            .plugins
+            .iter()
+            .map(|plugin| plugin.plugin_id.clone())
+            .collect();
+        let quota_workspace = workspace_id.clone();
+        let quotas = state
+            .core
+            .call(move |core| {
+                let mut quotas: Vec<u32> = Vec::new();
+                for plugin_id in plugin_ids {
+                    quotas.push(
+                        core.read_permission_record(&quota_workspace, &plugin_id)?
+                            .quota_mb,
+                    );
+                }
+                Ok::<_, anyhow::Error>(quotas)
+            })
+            .await??;
+        for (plugin, quota_mb) in report.plugins.iter().zip(quotas) {
             state.logger().log_usage(
                 &workspace_id,
                 &plugin.plugin_id,
@@ -67,9 +91,17 @@ pub(super) async fn handle_data_report(
             );
         }
     }
-    state
-        .workspace()
-        .cache_data_report(&workspace_id, report.clone());
+    {
+        let cache_workspace = workspace_id.clone();
+        let cache_report = report.clone();
+        state
+            .core
+            .call(move |core| {
+                core.workspace()
+                    .cache_data_report(&cache_workspace, cache_report)
+            })
+            .await?;
+    }
     Ok(json!({ "report": report }))
 }
 
@@ -79,8 +111,16 @@ pub(super) fn handle_data_residuals(
     params: Value,
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "data.residuals")?;
-    let runtime = state.workspace_runtime(&workspace_id)?;
-    let report = build_residual_report(&runtime, &workspace_id)?;
+    let snapshot_workspace = workspace_id.clone();
+    let snapshot = state
+        .core
+        .call_blocking(move |core| core.residual_report_snapshot(&snapshot_workspace))??;
+    let report = build_residual_report(
+        &snapshot.root,
+        &snapshot.favorited,
+        &snapshot.installed,
+        &workspace_id,
+    )?;
     Ok(json!({ "report": report }))
 }
 
@@ -102,18 +142,22 @@ pub(super) async fn handle_data_cleanup(
     let plugin_id = parsed
         .plugin_id
         .ok_or_else(|| CogxError::invalid_argument("plugin_id is required for data.cleanup"))?;
+    let workspace_id = parsed.workspace_id;
     let freed_bytes = if target == WorkspaceCleanupTarget::Config {
         state
             .core
-            .reset_plugin_config(&parsed.workspace_id, &plugin_id)?
+            .call(move |core| core.reset_plugin_config(&workspace_id, &plugin_id))
+            .await??
     } else if target == WorkspaceCleanupTarget::Storage {
         state
             .core
-            .delete_plugin_storage(&parsed.workspace_id, &plugin_id)?
+            .call(move |core| core.delete_plugin_storage(&workspace_id, &plugin_id))
+            .await??
     } else {
         state
             .core
-            .clear_plugin_auth(&parsed.workspace_id, &plugin_id)?
+            .call(move |core| core.clear_plugin_auth(&workspace_id, &plugin_id))
+            .await??
     };
     Ok(json!({ "freed_bytes": freed_bytes, "plugin_count": 0, "theme_backup_count": 0 }))
 }
@@ -124,17 +168,26 @@ pub(super) async fn handle_data_clear_site_data(
     params: Value,
 ) -> anyhow::Result<Value> {
     let (workspace_id, plugin_id) = parse_workspace_plugin(params, "data.clear_site_data")?;
-    let runtime = state.workspace_runtime(&workspace_id)?;
-    runtime.rescan()?;
-    let is_weblet = runtime
-        .scanned_plugin(&plugin_id)
-        .map(|plugin| plugin.meta.weblet.is_some())
-        .unwrap_or(false);
-    if !is_weblet {
-        return Err(CogxError::new(ErrorCode::NotSupported, "plugin is not a weblet").into());
+    {
+        let check_workspace = workspace_id.clone();
+        let check_plugin = plugin_id.clone();
+        let is_weblet = state
+            .core
+            .call(move |core| {
+                let runtime = core.workspace_runtime(&check_workspace)?;
+                runtime.rescan()?;
+                let is_weblet = core.plugin_is_weblet(&check_workspace, &check_plugin);
+                if is_weblet {
+                    core.terminate_plugin_instance(&check_workspace, &check_plugin);
+                    core.notify_plugins_changed(&check_workspace);
+                }
+                Ok::<_, anyhow::Error>(is_weblet)
+            })
+            .await??;
+        if !is_weblet {
+            return Err(CogxError::new(ErrorCode::NotSupported, "plugin is not a weblet").into());
+        }
     }
-    state.terminate_plugin_instance(&workspace_id, &plugin_id);
-    state.notify_plugins_changed(&workspace_id);
     let cleared = remove_weblet_profile(state, &workspace_id, &plugin_id).await?;
     state.logger().log_system(
         "info",
@@ -181,18 +234,30 @@ async fn cleanup_residuals(
     state: &Arc<ServerState>,
     workspace_id: &WorkspaceId,
 ) -> anyhow::Result<ResidualCleanupOutcome> {
-    let runtime = state.workspace_runtime(workspace_id)?;
-    let (entries, outcome) = state.core.cleanup_residuals(workspace_id, &runtime)?;
+    let cleanup_workspace = workspace_id.clone();
+    let (entries, outcome) = state
+        .core
+        .call(move |core| core.cleanup_residuals(&cleanup_workspace))
+        .await??;
     // Weblet 站点数据由运行环境管理，需要逐个调用 remove_profile；失败只记警告不阻断清理。
     for entry in &entries {
-        let is_weblet = runtime
-            .scanned_plugin(&entry.plugin_id)
-            .map(|plugin| plugin.meta.weblet.is_some())
-            .unwrap_or(false);
+        let check_workspace = workspace_id.clone();
+        let check_plugin = entry.plugin_id.clone();
+        let is_weblet = state
+            .core
+            .call(move |core| core.plugin_is_weblet(&check_workspace, &check_plugin))
+            .await?;
         if !is_weblet {
             continue;
         }
-        state.terminate_plugin_instance(workspace_id, &entry.plugin_id);
+        let terminate_workspace = workspace_id.clone();
+        let terminate_plugin = entry.plugin_id.clone();
+        state
+            .core
+            .call(move |core| {
+                core.terminate_plugin_instance(&terminate_workspace, &terminate_plugin)
+            })
+            .await?;
         if let Err(error) = remove_weblet_profile(state, workspace_id, &entry.plugin_id).await {
             state.logger().log_system(
                 "warn",

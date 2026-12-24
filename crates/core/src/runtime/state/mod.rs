@@ -28,6 +28,8 @@ pub use batch::BatchItem;
 pub use batch::BatchQueue;
 pub use batch::WakePlacement;
 pub use dialogs::DialogService;
+pub use fetch_limits::FetchGate;
+pub use fetch_limits::FetchPermit;
 pub use limits::LimitService;
 pub use plugin_resources::PluginResourceService;
 pub use workspace_service::WorkspaceService;
@@ -38,6 +40,10 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use crate::runtime::actor::CoreHandle;
+use crate::runtime::actor::WeakCoreHandle;
 
 use crate::GlobalSettingsStore;
 use crate::MountSourceRegistry;
@@ -131,7 +137,7 @@ pub struct CoreRuntime {
     pub(crate) plugin_resources: PluginResourceService,
     pub(crate) ready_timeout_secs: u64,
     pub(crate) built_in_root: PathBuf,
-    pub(crate) logger: JsonlLogger,
+    pub(crate) logger: Arc<JsonlLogger>,
     pub(crate) timers: Option<Arc<crate::runtime::timer::TimerService>>,
     pub(crate) clock: Arc<dyn ClockPort>,
     pub(crate) settings: GlobalSettingsStore,
@@ -144,6 +150,8 @@ pub struct CoreRuntime {
     pub(crate) window_port: Arc<dyn WindowPort>,
     pub(crate) metrics_port: Arc<dyn MetricsPort>,
     pub(crate) event_sink: Arc<dyn EventSink>,
+    /// Core 句柄弱引用：由 Core 线程装配，供运行时内部安排延迟任务。
+    pub(crate) self_handle: Mutex<Option<WeakCoreHandle>>,
 }
 
 impl CoreRuntime {
@@ -158,7 +166,7 @@ impl CoreRuntime {
             plugin_resources: config.plugin_resources,
             ready_timeout_secs: config.ready_timeout_secs,
             built_in_root: config.built_in_root,
-            logger: config.logger,
+            logger: Arc::new(config.logger),
             timers: config.timers,
             clock: config.clock,
             settings: config.settings,
@@ -171,7 +179,37 @@ impl CoreRuntime {
             window_port: config.window_port,
             metrics_port: config.metrics_port,
             event_sink: config.event_sink,
+            self_handle: Mutex::new(None),
         }
+    }
+
+    /// 装配 Core 句柄弱引用；只在 `CoreHandle::spawn` 的 Core 线程启动时调用一次。
+    pub(crate) fn attach_self_handle(&self, handle: WeakCoreHandle) {
+        let mut slot = self
+            .self_handle
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *slot = Some(handle);
+    }
+
+    /// 取当前 Core 句柄；未接入 Core 线程（直接构造的测试实例）时返回 None。
+    pub fn self_handle(&self) -> Option<CoreHandle> {
+        let guard = self
+            .self_handle
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.as_ref().and_then(|weak| weak.upgrade())
+    }
+
+    /// 安排一项延迟任务进入 Core 线程队列；未接入 Core 线程时忽略。
+    pub fn schedule_after<F>(&self, delay: Duration, job: F)
+    where
+        F: FnOnce(&mut CoreRuntime) + Send + 'static,
+    {
+        let Some(handle) = self.self_handle() else {
+            return;
+        };
+        let _ = handle.schedule_after(delay, job);
     }
 
     /// 内存令牌表。
@@ -336,4 +374,4 @@ impl CoreRuntime {
 // ============================================================================
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

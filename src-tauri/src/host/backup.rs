@@ -14,11 +14,13 @@ use crate::state::ServerState;
 /// 列出备份快照：可按工作区、类别与目标标识过滤。
 pub(super) fn handle_backup_list(state: &ServerState, params: Value) -> anyhow::Result<Value> {
     let parsed: BackupListParams = parse_params(params, "backup.list")?;
-    let backups = state.list_backups(
-        parsed.workspace_id.as_ref(),
-        parsed.kind,
-        parsed.target_id.as_deref(),
-    )?;
+    let backups = state.core.call_blocking(move |core| {
+        core.list_backups(
+            parsed.workspace_id.as_ref(),
+            parsed.kind,
+            parsed.target_id.as_deref(),
+        )
+    })??;
     Ok(json!({ "backups": backups }))
 }
 
@@ -28,12 +30,14 @@ pub(super) fn handle_backup_restore(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: BackupRestoreParams = parse_params(params, "backup.restore")?;
-    state.core.restore_backup(
-        parsed.kind,
-        parsed.workspace_id.as_ref(),
-        &parsed.target_id,
-        &parsed.name,
-    )?;
+    state.core.call_blocking(move |core| {
+        core.restore_backup(
+            parsed.kind,
+            parsed.workspace_id.as_ref(),
+            &parsed.target_id,
+            &parsed.name,
+        )
+    })??;
     Ok(json!({ "restored": true }))
 }
 
@@ -43,12 +47,14 @@ pub(super) fn handle_backup_cleanup(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: BackupCleanupParams = parse_params(params, "backup.cleanup")?;
-    let result = state.cleanup_backups(
-        parsed.kind,
-        parsed.workspace_id.as_ref(),
-        &parsed.target_id,
-        parsed.keep_count,
-        parsed.older_than_days,
-    )?;
+    let result = state.core.call_blocking(move |core| {
+        core.cleanup_backups(
+            parsed.kind,
+            parsed.workspace_id.as_ref(),
+            &parsed.target_id,
+            parsed.keep_count,
+            parsed.older_than_days,
+        )
+    })??;
     Ok(serde_json::to_value(result)?)
 }

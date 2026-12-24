@@ -2,7 +2,6 @@
 
 use cogx_fs as fs;
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use crate::CogxError;
 use crate::contract::ErrorCode;
@@ -25,7 +24,7 @@ impl CoreRuntime {
     ///
     /// 多字段补丁一次写入 `plugins.json`，只构建一次视图并通知一次；日志仍按字段分别记录。
     pub fn update_plugin(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         patch: &PluginUpdateParams,
@@ -182,7 +181,7 @@ impl CoreRuntime {
     ///
     /// `copy_data` 为真时附加复制存储数据；授权、配置、窗口状态始终不继承。
     pub fn clone_plugin(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         copy_data: bool,
@@ -266,7 +265,7 @@ impl CoreRuntime {
 
     /// 保存插件配置：按 schema 校验归一化、原子写盘并推送运行中实例。
     pub fn save_plugin_config(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         values: &PluginConfig,
@@ -317,7 +316,7 @@ impl CoreRuntime {
 
     /// 删除私有插件：先快照到 `backups/`，再删源码与清单条目；数据、配置与授权保留。
     pub fn delete_plugin(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<()> {

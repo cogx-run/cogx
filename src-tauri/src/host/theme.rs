@@ -31,7 +31,9 @@ struct ThemeListParams {
 /// `theme.list`：返回当前作用域可见的主题资源。
 pub(super) fn handle_theme_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: ThemeListParams = parse_params(params, "theme.list")?;
-    let themes = state.core.list_themes(parsed.workspace_id.as_ref())?;
+    let themes = state
+        .core
+        .call_blocking(move |core| core.list_themes(parsed.workspace_id.as_ref()))??;
     Ok(json!({ "themes": themes }))
 }
 
@@ -41,18 +43,18 @@ pub(super) fn handle_theme_detail(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeDetailParams = parse_params(params, "theme.detail")?;
-    let detail = state
-        .core
-        .theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id)?;
+    let detail = state.core.call_blocking(move |core| {
+        core.theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id)
+    })??;
     Ok(json!({ "theme": detail.theme, "readme": detail.readme }))
 }
 
 /// `theme.set`：设置控制中心或工作区主题；空字符串表示清空。
 pub(super) fn handle_theme_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: ThemeSetParams = parse_params(params, "theme.set")?;
-    state
-        .core
-        .select_theme(parsed.workspace_id.as_ref(), &parsed.theme)?;
+    state.core.call_blocking(move |core| {
+        core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme)
+    })??;
     Ok(json!({ "ok": true }))
 }
 
@@ -64,7 +66,7 @@ pub(super) fn handle_theme_schedule_get(
     let parsed: ThemeScheduleGetParams = parse_params(params, "theme.schedule.get")?;
     let schedule = state
         .core
-        .get_theme_schedule(parsed.workspace_id.as_ref())?;
+        .call_blocking(move |core| core.get_theme_schedule(parsed.workspace_id.as_ref()))??;
     Ok(json!({ "schedule": schedule }))
 }
 
@@ -74,9 +76,9 @@ pub(super) fn handle_theme_schedule_set(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeScheduleSetParams = parse_params(params, "theme.schedule.set")?;
-    let schedule = state
-        .core
-        .set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule)?;
+    let schedule = state.core.call_blocking(move |core| {
+        core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule)
+    })??;
     Ok(json!({ "schedule": schedule }))
 }
 
@@ -85,7 +87,7 @@ pub(super) fn handle_theme_clone(state: &Arc<ServerState>, params: Value) -> any
     let parsed: ThemeCloneParams = parse_params(params, "theme.clone")?;
     let theme = state
         .core
-        .clone_theme(&parsed.workspace_id, &parsed.theme_id)?;
+        .call_blocking(move |core| core.clone_theme(&parsed.workspace_id, &parsed.theme_id))??;
     Ok(json!({ "theme": theme }))
 }
 
@@ -95,35 +97,42 @@ pub(super) fn handle_theme_delete(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeDeleteParams = parse_params(params, "theme.delete")?;
-    state
-        .core
-        .delete_theme(parsed.workspace_id.as_ref(), &parsed.theme_id)?;
+    state.core.call_blocking(move |core| {
+        core.delete_theme(parsed.workspace_id.as_ref(), &parsed.theme_id)
+    })??;
     Ok(json!({ "ok": true }))
 }
 
 /// `ui.list`：列出内置与全局 UI 资源。
 pub(super) fn handle_ui_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let uis = state.core.list_uis();
+    let uis = state.core.call_blocking(|core| core.list_uis())?;
     Ok(json!({ "uis": uis }))
 }
 
 /// `ui.detail`：读取 UI 资源与说明书原文。
 pub(super) fn handle_ui_detail(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: UiDetailParams = parse_params(params, "ui.detail")?;
-    let detail = state.core.ui_detail(&parsed.ui_id)?;
+    let detail = state
+        .core
+        .call_blocking(move |core| core.ui_detail(&parsed.ui_id))??;
     Ok(json!({ "ui": detail.ui, "readme": detail.readme }))
 }
 
 /// `ui.set`：切换 UI；成功后切换 host_root 并重载所有窗口，失败时弹系统提示并回落内置 UI。
 pub(super) fn handle_ui_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: UiSetParams = parse_params(params, "ui.set")?;
-    match state.core.select_ui(&parsed.ui_id) {
-        Ok(()) => {
-            apply_ui_host_root(state, &parsed.ui_id);
+    let ui_id = parsed.ui_id;
+    let select_id = ui_id.clone();
+    match state
+        .core
+        .call_blocking(move |core| core.select_ui(&select_id))
+    {
+        Ok(Ok(())) => {
+            apply_ui_host_root(state, &ui_id);
             reload_all_windows(state);
             Ok(json!({ "ok": true }))
         }
-        Err(error) => {
+        Ok(Err(error)) => {
             // select_ui 已把 settings.json 重置为内置默认 UI 并清空所有主题。
             apply_ui_host_root(state, DEFAULT_UI_ID);
             if let Some(app) = &state.app_handle {
@@ -137,15 +146,21 @@ pub(super) fn handle_ui_set(state: &Arc<ServerState>, params: Value) -> anyhow::
             reload_all_windows(state);
             Err(error)
         }
+        Err(error) => Err(error),
     }
 }
 
 // 按 UI 标识更新运行时 host_root；找不到时回落内置默认 UI 目录。
 fn apply_ui_host_root(state: &Arc<ServerState>, ui_id: &str) {
+    let ui_id = ui_id.to_string();
     let ui = state
         .core
-        .resolve_ui(ui_id)
-        .or_else(|| state.core.resolve_ui(DEFAULT_UI_ID));
+        .call_blocking(move |core| {
+            core.resolve_ui(&ui_id)
+                .or_else(|| core.resolve_ui(DEFAULT_UI_ID))
+        })
+        .ok()
+        .flatten();
     if let Some(ui) = ui {
         state.set_host_root(ui.directory);
     }

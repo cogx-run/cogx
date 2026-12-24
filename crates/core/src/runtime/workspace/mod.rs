@@ -13,7 +13,11 @@ mod runtime;
 mod view;
 mod window_state;
 
+pub use data::DataReportSnapshot;
+pub use data::ResidualReportSnapshot;
 pub use data::build_data_report;
 pub use data::build_residual_report;
 pub use plugins::WakeOptions;
+pub use presets::PresetReopenStep;
+pub use runtime::PluginTarget;
 pub use runtime::WorkspaceRuntime;

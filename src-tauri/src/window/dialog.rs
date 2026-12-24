@@ -40,9 +40,10 @@ fn ensure_dialog_token(
     subject: Option<String>,
 ) -> anyhow::Result<()> {
     if let Some(context) = app.try_state::<WindowContext>() {
-        context
-            .server
-            .ensure_host_window_token(label, kind, workspace_id, subject)?;
+        let label = label.to_string();
+        context.server.core.call_blocking(move |core| {
+            core.ensure_host_window_token(&label, kind, workspace_id, subject)
+        })??;
     }
     Ok(())
 }
@@ -50,7 +51,11 @@ fn ensure_dialog_token(
 // 弹窗创建失败时回收刚签发的令牌。
 fn revoke_dialog_token(app: &AppHandle, label: &str) {
     if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.revoke_host_window(label);
+        let label = label.to_string();
+        let _ = context
+            .server
+            .core
+            .call_blocking(move |core| core.revoke_host_window(&label));
     }
 }
 
@@ -130,8 +135,12 @@ pub(super) fn ensure_notification_window(
         if matches!(event, WindowEvent::Destroyed)
             && let Some(context) = app_handle.try_state::<WindowContext>()
         {
-            context.server.revoke_host_window(&label_owned);
-            context.server.forget_notification(&id_owned);
+            let label_inner = label_owned.clone();
+            let id_inner = id_owned.clone();
+            let _ = context.server.core.call_blocking(move |core| {
+                core.revoke_host_window(&label_inner);
+                core.forget_notification(&id_inner);
+            });
         }
     });
     let _ = window.show();
@@ -232,8 +241,12 @@ pub(super) fn ensure_confirm_window(
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
             let context = app_handle.state::<WindowContext>();
-            context.server.revoke_host_window(&label_owned);
-            context.server.cancel_pending_confirm(&request_owned);
+            let label_inner = label_owned.clone();
+            let request_inner = request_owned.clone();
+            let _ = context.server.core.call_blocking(move |core| {
+                core.revoke_host_window(&label_inner);
+                core.cancel_pending_confirm(&request_inner);
+            });
         }
     });
     let _ = window.set_focus();
@@ -302,8 +315,12 @@ pub(super) fn ensure_fault_window(
         if matches!(event, WindowEvent::Destroyed)
             && let Some(context) = app_handle.try_state::<WindowContext>()
         {
-            context.server.revoke_host_window(&label_owned);
-            context.server.forget_fault(&fault_owned);
+            let label_inner = label_owned.clone();
+            let fault_inner = fault_owned.clone();
+            let _ = context.server.core.call_blocking(move |core| {
+                core.revoke_host_window(&label_inner);
+                core.forget_fault(&fault_inner);
+            });
         }
     });
     let _ = window.set_focus();
@@ -365,7 +382,11 @@ pub(super) fn ensure_auth_window(
         if matches!(event, WindowEvent::Destroyed)
             && let Some(context) = app_handle.try_state::<WindowContext>()
         {
-            context.server.revoke_host_window(&label_owned);
+            let label_inner = label_owned.clone();
+            let _ = context
+                .server
+                .core
+                .call_blocking(move |core| core.revoke_host_window(&label_inner));
         }
     });
     let _ = window.set_focus();

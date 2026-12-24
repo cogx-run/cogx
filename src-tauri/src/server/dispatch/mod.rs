@@ -132,10 +132,20 @@ pub(crate) async fn handle_request(
     transport: &str,
 ) -> RequestResponse {
     // 第一道与第二道门：Host 已由中间件校验，这里查令牌表识别身份。
-    let identity = match state.authenticate(&frame.token) {
+    let token_text = frame.token.clone();
+    let identity = state
+        .core
+        .call_blocking(move |core| core.authenticate(&token_text))
+        .unwrap_or(None);
+    let identity = match identity {
         Some(value) => value,
         None => {
-            if state.is_token_ended(&frame.token) {
+            let token_text = frame.token.clone();
+            let ended = state
+                .core
+                .call_blocking(move |core| core.is_token_ended(&token_text))
+                .unwrap_or(false);
+            if ended {
                 return RequestResponse::empty(ResponseFrame::error(
                     frame.id,
                     HostError::new(ErrorCode::NotFound, "plugin instance has ended"),
@@ -158,7 +168,20 @@ pub(crate) async fn handle_request(
     };
     if identity.is_host_window() {
         // 宿主窗口令牌按作用域进入宿主方法表；宿主请求不接受原始二进制载荷。
-        state.register_host_connection(connection_id, &identity);
+        let host_identity = identity.clone();
+        if let Err(error) = state
+            .core
+            .call_blocking(move |core| core.register_host_connection(connection_id, &host_identity))
+        {
+            state.logger().log_system(
+                "error",
+                None,
+                None,
+                "dispatch.host",
+                "INTERNAL",
+                Some(error.to_string().as_str()),
+            );
+        }
         if !payload.is_empty() {
             state.logger().log_system(
                 "warn",
@@ -209,12 +232,22 @@ pub(crate) async fn handle_request(
         ));
     };
     // 令牌有效才把连接挂到实例上；连接本身不做身份绑定。
-    {
-        let mut tokens = state
+    let connection_domain = domain.clone();
+    if let Err(error) = state.core.call_blocking(move |core| {
+        let mut tokens = core
             .tokens()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.add_connection(&domain, connection_id);
+        tokens.add_connection(&connection_domain, connection_id);
+    }) {
+        state.logger().log_system(
+            "error",
+            None,
+            None,
+            "dispatch.plugin",
+            "INTERNAL",
+            Some(error.to_string().as_str()),
+        );
     }
     let RequestFrame {
         id,
@@ -324,18 +357,27 @@ async fn dispatch_plugin(
     }
     // 限流统一在分发入口按注册表判定：命中高风险方法才检查，正常业务方法不限流。
     if let Some(limit) = spec.rate_limit {
-        match state.check_rate_limit(&workspace_id, &plugin_id, limit.key, limit.rule) {
-            RateDecision::RateLimited { first_in_window } => {
-                state.log_rate_limited(
-                    &workspace_id,
-                    &plugin_id,
+        let check_workspace = workspace_id.clone();
+        let check_plugin = plugin_id.clone();
+        let decision = state.core.call_blocking(move |core| {
+            let decision =
+                core.check_rate_limit(&check_workspace, &check_plugin, limit.key, limit.rule);
+            if let RateDecision::RateLimited { first_in_window } = decision {
+                core.log_rate_limited(
+                    &check_workspace,
+                    &check_plugin,
                     limit.key,
                     limit.detail,
                     first_in_window,
                 );
                 if limit.alert {
-                    state.emit_rate_limit_alert(&workspace_id, &plugin_id, limit.key);
+                    core.emit_rate_limit_alert(&check_workspace, &check_plugin, limit.key);
                 }
+            }
+            decision
+        })?;
+        match decision {
+            RateDecision::RateLimited { .. } => {
                 return Err(CogxError::new(
                     ErrorCode::RateLimited,
                     format!("{} rate limit exceeded", limit.key),

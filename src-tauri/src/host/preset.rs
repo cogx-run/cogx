@@ -7,6 +7,7 @@ use cogx_core::contract::PresetSetParams;
 use cogx_core::contract::PresetSlotParams;
 use cogx_core::contract::PresetTargetParams;
 use cogx_core::contract::WorkspaceIdParams;
+use cogx_core::runtime::workspace::PresetReopenStep;
 use serde_json::Value;
 use serde_json::json;
 
@@ -16,7 +17,9 @@ use crate::state::ServerState;
 /// 列出工作区分屏预设。
 pub(super) fn handle_preset_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "preset.list")?;
-    let presets = state.list_presets(&parsed.workspace_id)?;
+    let presets = state
+        .core
+        .call_blocking(move |core| core.list_presets(&parsed.workspace_id))??;
     Ok(json!({ "presets": presets }))
 }
 
@@ -26,9 +29,13 @@ pub(super) fn handle_preset_detail(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PresetTargetParams = parse_params(params, "preset.detail")?;
-    let presets = state.list_presets(&parsed.workspace_id)?;
+    let preset_id = parsed.preset_id.clone();
+    let workspace_id = parsed.workspace_id;
+    let presets = state
+        .core
+        .call_blocking(move |core| core.list_presets(&workspace_id))??;
     for preset in presets {
-        if preset.preset_id == parsed.preset_id {
+        if preset.preset_id == preset_id {
             return Ok(json!({ "preset": preset }));
         }
     }
@@ -38,7 +45,9 @@ pub(super) fn handle_preset_detail(
 /// 新建或更新分屏预设。
 pub(super) fn handle_preset_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: PresetSetParams = parse_params(params, "preset.set")?;
-    let preset = state.save_preset(&parsed.workspace_id, parsed.preset)?;
+    let preset = state
+        .core
+        .call_blocking(move |core| core.save_preset(&parsed.workspace_id, parsed.preset))??;
     Ok(json!({ "preset": preset }))
 }
 
@@ -50,7 +59,7 @@ pub(super) fn handle_preset_delete(
     let parsed: PresetTargetParams = parse_params(params, "preset.delete")?;
     let removed = state
         .core
-        .delete_preset(&parsed.workspace_id, &parsed.preset_id)?;
+        .call_blocking(move |core| core.delete_preset(&parsed.workspace_id, &parsed.preset_id))??;
     Ok(json!({ "removed": removed }))
 }
 
@@ -59,7 +68,7 @@ pub(super) fn handle_preset_open(state: &Arc<ServerState>, params: Value) -> any
     let parsed: PresetTargetParams = parse_params(params, "preset.open")?;
     let preset = state
         .core
-        .open_preset(&parsed.workspace_id, &parsed.preset_id)?;
+        .call_blocking(move |core| core.open_preset(&parsed.workspace_id, &parsed.preset_id))??;
     Ok(json!({ "preset": preset }))
 }
 
@@ -69,9 +78,24 @@ pub(super) async fn handle_preset_reopen_slot(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PresetSlotParams = parse_params(params, "preset.reopen_slot")?;
-    state
+    let workspace_id = parsed.workspace_id;
+    let preset_id = parsed.preset_id;
+    let plugin_id = parsed.plugin_id;
+    let begin_workspace = workspace_id.clone();
+    let begin_preset = preset_id.clone();
+    let begin_plugin = plugin_id.clone();
+    let step = state
         .core
-        .reopen_preset_slot(&parsed.workspace_id, &parsed.preset_id, &parsed.plugin_id)
-        .await?;
+        .call(move |core| core.begin_preset_reopen(&begin_workspace, &begin_preset, &begin_plugin))
+        .await??;
+    if let PresetReopenStep::AwaitConfirm { receiver } = step {
+        let confirmed = receiver.await.unwrap_or(false);
+        state
+            .core
+            .call(move |core| {
+                core.finish_preset_reopen(&workspace_id, &preset_id, &plugin_id, confirmed)
+            })
+            .await??;
+    }
     Ok(json!({ "ok": true }))
 }

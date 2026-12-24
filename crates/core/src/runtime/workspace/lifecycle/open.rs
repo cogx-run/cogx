@@ -16,10 +16,7 @@ impl CoreRuntime {
     /// 打开工作区：校验并刷新登记信息、加载运行时、自动打开随工作区启用的插件。
     ///
     /// 已打开时只重新请求窗口层聚焦，不重复加载。
-    pub fn open_workspace(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-    ) -> anyhow::Result<WorkspaceView> {
+    pub fn open_workspace(&self, workspace_id: &WorkspaceId) -> anyhow::Result<WorkspaceView> {
         let existing = {
             let workspaces = self.workspace.runtimes();
             workspaces.get(workspace_id).cloned()
@@ -193,10 +190,7 @@ impl CoreRuntime {
     }
 
     /// 关闭工作区：结束该工作区全部运行实例并卸载运行时，磁盘文件保持不动。
-    pub fn close_workspace(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-    ) -> anyhow::Result<WorkspaceView> {
+    pub fn close_workspace(&self, workspace_id: &WorkspaceId) -> anyhow::Result<WorkspaceView> {
         let record = {
             let registry = self.workspace.registry();
             registry.record_or_not_found(workspace_id)?
@@ -295,7 +289,7 @@ impl CoreRuntime {
 
     /// 设置工作区是否随 CogX 启动自动打开，并广播工作区列表变化。
     pub fn set_workspace_open_on_startup(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         open_on_startup: bool,
     ) -> anyhow::Result<WorkspaceView> {

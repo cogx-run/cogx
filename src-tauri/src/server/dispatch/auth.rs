@@ -17,9 +17,13 @@ pub(super) fn handle_request_auth(
     plugin_id: &PluginId,
     _params: Value,
 ) -> anyhow::Result<Value> {
-    state.request_window(WindowRequest::OpenAuthPrompt {
-        workspace_id: workspace_id.clone(),
-        plugin_id: plugin_id.clone(),
-    });
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    state.core.call_blocking(move |core| {
+        core.request_window(WindowRequest::OpenAuthPrompt {
+            workspace_id,
+            plugin_id,
+        })
+    })?;
     Ok(json!({ "ok": true }))
 }

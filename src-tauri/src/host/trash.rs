@@ -18,8 +18,10 @@ use crate::state::ServerState;
 /// 列出回收站条目与标黄阈值；总占用由前端累加条目体积。
 pub(super) fn handle_trash_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "trash.list")?;
-    let runtime = state.workspace_runtime(&parsed.workspace_id)?;
-    let snapshot = runtime.trash().snapshot();
+    let snapshot = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+        Ok::<_, anyhow::Error>(runtime.trash().snapshot())
+    })??;
     let view = TrashListView {
         entries: snapshot.entries,
         warn_bytes: TRASH_WARN_BYTES,
@@ -33,11 +35,15 @@ pub(super) fn handle_trash_soft_delete(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: TrashSoftDeleteParams = parse_params(params, "trash.soft_delete")?;
-    let runtime = state.workspace_runtime(&parsed.workspace_id)?;
-    let entry = runtime.trash().soft_delete(&parsed.path, now_unix_ms())?;
+    let workspace_id = parsed.workspace_id;
+    let log_workspace = workspace_id.clone();
+    let entry = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&workspace_id)?;
+        runtime.trash().soft_delete(&parsed.path, now_unix_ms())
+    })??;
     state.logger().log_system(
         "info",
-        Some(&parsed.workspace_id),
+        Some(&log_workspace),
         None,
         "trash.manage",
         "SOFT_DELETED",
@@ -58,11 +64,14 @@ pub(super) fn handle_trash_restore(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: TrashEntryParams = parse_params(params, "trash.restore")?;
-    let runtime = state.workspace_runtime(&parsed.workspace_id)?;
-    let entry = runtime.trash().restore(&parsed.trash_name)?;
+    let log_workspace = parsed.workspace_id.clone();
+    let entry = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+        runtime.trash().restore(&parsed.trash_name)
+    })??;
     state.logger().log_system(
         "info",
-        Some(&parsed.workspace_id),
+        Some(&log_workspace),
         None,
         "trash.manage",
         "RESTORED",
@@ -80,15 +89,19 @@ pub(super) fn handle_trash_restore(
 /// 彻底删除单个回收站条目；条目不存在时返回 removed = false。
 pub(super) fn handle_trash_purge(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: TrashEntryParams = parse_params(params, "trash.purge")?;
-    let runtime = state.workspace_runtime(&parsed.workspace_id)?;
-    let removed = runtime.trash().purge(&parsed.trash_name)?;
+    let log_workspace = parsed.workspace_id.clone();
+    let log_trash_name = parsed.trash_name.clone();
+    let removed = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+        runtime.trash().purge(&parsed.trash_name)
+    })??;
     state.logger().log_system(
         "info",
-        Some(&parsed.workspace_id),
+        Some(&log_workspace),
         None,
         "trash.manage",
         "PURGED",
-        Some(format!("trash_name={} removed={removed}", parsed.trash_name).as_str()),
+        Some(format!("trash_name={log_trash_name} removed={removed}").as_str()),
     );
     Ok(json!({ "removed": removed }))
 }
@@ -96,11 +109,14 @@ pub(super) fn handle_trash_purge(state: &Arc<ServerState>, params: Value) -> any
 /// 清空回收站并返回清理的条目数。
 pub(super) fn handle_trash_empty(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "trash.empty")?;
-    let runtime = state.workspace_runtime(&parsed.workspace_id)?;
-    let removed = runtime.trash().empty()?;
+    let log_workspace = parsed.workspace_id.clone();
+    let removed = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+        runtime.trash().empty()
+    })??;
     state.logger().log_system(
         "info",
-        Some(&parsed.workspace_id),
+        Some(&log_workspace),
         None,
         "trash.manage",
         "EMPTIED",

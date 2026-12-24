@@ -22,9 +22,11 @@ pub(super) fn ensure_presets_window(
 ) -> anyhow::Result<()> {
     let label = preset_window_label(workspace_id, preset_id);
     if let Some(context) = app.try_state::<WindowContext>() {
-        context
-            .server
-            .ensure_preset_window_token(workspace_id, preset_id)?;
+        let workspace_owned = workspace_id.clone();
+        let preset_owned = preset_id.clone();
+        context.server.core.call_blocking(move |core| {
+            core.ensure_preset_window_token(&workspace_owned, &preset_owned)
+        })??;
     }
     if let Some(window) = app.get_webview_window(&label) {
         crate::window::focus_window(&window);
@@ -43,9 +45,16 @@ pub(super) fn ensure_presets_window(
         Ok(value) => value,
         Err(error) => {
             if let Some(context) = app.try_state::<WindowContext>() {
-                context
-                    .server
-                    .handle_preset_window_destroyed(workspace_id, preset_id, &label);
+                let workspace_owned = workspace_id.clone();
+                let preset_owned = preset_id.clone();
+                let label_owned = label.clone();
+                let _ = context.server.core.call_blocking(move |core| {
+                    core.handle_preset_window_destroyed(
+                        &workspace_owned,
+                        &preset_owned,
+                        &label_owned,
+                    );
+                });
             }
             return Err(error.into());
         }
@@ -59,12 +68,13 @@ pub(super) fn ensure_presets_window(
             return;
         }
         if let Some(context) = app_handle.try_state::<WindowContext>() {
-            context.server.revoke_host_window(&label_owned);
-            context.server.handle_preset_window_destroyed(
-                &workspace_owned,
-                &preset_owned,
-                &label_owned,
-            );
+            let workspace_owned = workspace_owned.clone();
+            let preset_owned = preset_owned.clone();
+            let label_owned = label_owned.clone();
+            let _ = context.server.core.call_blocking(move |core| {
+                core.revoke_host_window(&label_owned);
+                core.handle_preset_window_destroyed(&workspace_owned, &preset_owned, &label_owned);
+            });
             crate::tray::refresh_menu(&app_handle);
         }
     });

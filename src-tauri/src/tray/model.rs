@@ -155,26 +155,33 @@ pub(super) fn solo_menu_id(domain: &str, action: &str) -> String {
 
 /// 从窗口上下文组装托盘模型：工作区按登记顺序、挂件按域排序。
 pub(super) fn build_model(context: &WindowContext) -> TrayModel {
-    let mut workspaces: Vec<TrayWorkspace> = Vec::new();
-    if let Ok(list) = context.server.list_workspaces() {
-        for workspace in list {
-            workspaces.push(TrayWorkspace {
-                workspace_id: workspace.workspace_id.as_str().to_string(),
-                name: workspace.name,
-                open: workspace.open,
-            });
-        }
-    }
-    let mut solos: Vec<TraySolo> = Vec::new();
-    for entry in context.server.solo_windows() {
-        solos.push(TraySolo {
-            domain: entry.domain,
-            title: entry.title,
-            always_on_top: entry.always_on_top,
-            click_through: entry.click_through,
-            visible: entry.visible,
-        });
-    }
+    let (workspaces, mut solos) = context
+        .server
+        .core
+        .call_blocking(|core| {
+            let mut workspaces: Vec<TrayWorkspace> = Vec::new();
+            if let Ok(list) = core.list_workspaces() {
+                for workspace in list {
+                    workspaces.push(TrayWorkspace {
+                        workspace_id: workspace.workspace_id.as_str().to_string(),
+                        name: workspace.name,
+                        open: workspace.open,
+                    });
+                }
+            }
+            let mut solos: Vec<TraySolo> = Vec::new();
+            for entry in core.solo_windows() {
+                solos.push(TraySolo {
+                    domain: entry.domain,
+                    title: entry.title,
+                    always_on_top: entry.always_on_top,
+                    click_through: entry.click_through,
+                    visible: entry.visible,
+                });
+            }
+            (workspaces, solos)
+        })
+        .unwrap_or_default();
     solos.sort_by(|left, right| left.domain.cmp(&right.domain));
     TrayModel { workspaces, solos }
 }

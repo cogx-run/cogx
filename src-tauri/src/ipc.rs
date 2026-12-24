@@ -78,12 +78,19 @@ pub async fn cogx_ipc_open(
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
     weblet_plugin_identity(&context.server, &label)?;
-    let (connection_id, _tx, mut rx) = context.server.register_connection();
+    let (connection_id, _tx, mut rx) = context
+        .server
+        .core
+        .call_blocking(|core| core.register_connection())
+        .map_err(|error| error.to_string())?;
     let previous = app
         .state::<IpcRuntime>()
         .replace(label.clone(), connection_id);
     if let Some(previous) = previous {
-        context.server.cleanup_connection(previous);
+        let _ = context
+            .server
+            .core
+            .call_blocking(move |core| core.cleanup_connection(previous));
     }
     let cleanup_app = app.clone();
     let cleanup_label = label.clone();
@@ -98,7 +105,10 @@ pub async fn cogx_ipc_open(
             && runtime.remove_if_matches(&cleanup_label, connection_id)
             && let Some(context) = cleanup_app.try_state::<WindowContext>()
         {
-            context.server.cleanup_connection(connection_id);
+            let _ = context
+                .server
+                .core
+                .call_blocking(move |core| core.cleanup_connection(connection_id));
         }
     });
     Ok(())
@@ -115,9 +125,13 @@ fn weblet_plugin_identity(
     ),
     String,
 > {
-    let (token, identity) = server
-        .plugin_window_identity(window_label)
-        .ok_or_else(|| "weblet window has no plugin instance".to_string())?;
+    let lookup_label = window_label.to_string();
+    let found = server
+        .core
+        .call_blocking(move |core| core.plugin_window_identity(&lookup_label))
+        .map_err(|error| error.to_string())?;
+    let (token, identity) =
+        found.ok_or_else(|| "weblet window has no plugin instance".to_string())?;
     if !weblet_ipc_allowed(Some(&identity), window_label) {
         return Err("window is not a weblet plugin".to_string());
     }
@@ -174,7 +188,10 @@ pub(crate) fn cleanup_weblet(app: &AppHandle, label: &str) {
         return;
     };
     if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.cleanup_connection(connection_id);
+        let _ = context
+            .server
+            .core
+            .call_blocking(move |core| core.cleanup_connection(connection_id));
     }
 }
 

@@ -23,9 +23,15 @@ pub(super) fn handle_storage_read(
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let parsed = parse_read_request("storage.read", params)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    let bytes = runtime.storage().read(plugin_id, &parsed.path)?;
-    if parsed.binary {
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let path = parsed.path;
+    let binary = parsed.binary;
+    let bytes = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&workspace_id)?;
+        runtime.storage().read(&plugin_id, &path)
+    })??;
+    if binary {
         return Ok(DispatchOutput {
             result: json!({ "byte_length": bytes.len() }),
             payload: Some(bytes),
@@ -45,17 +51,27 @@ pub(super) fn handle_storage_write(
     payload: &[u8],
 ) -> anyhow::Result<DispatchOutput> {
     let parsed = parse_write_request("storage.write", params, payload)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    match parsed.content {
-        WriteContent::Binary => {
-            runtime.storage().write(plugin_id, &parsed.path, payload)?;
-        }
-        WriteContent::Text(content) => {
-            runtime
-                .storage()
-                .write(plugin_id, &parsed.path, content.as_bytes())?;
-        }
-    }
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let payload_owned = payload.to_vec();
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            let runtime = core.workspace_runtime(&workspace_id)?;
+            match parsed.content {
+                WriteContent::Binary => {
+                    runtime
+                        .storage()
+                        .write(&plugin_id, &parsed.path, &payload_owned)?;
+                }
+                WriteContent::Text(content) => {
+                    runtime
+                        .storage()
+                        .write(&plugin_id, &parsed.path, content.as_bytes())?;
+                }
+            }
+            Ok(())
+        })??;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
@@ -67,8 +83,12 @@ pub(super) fn handle_storage_list(
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("storage.list", params)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    let (entries, truncated) = runtime.storage().list(plugin_id, &path)?;
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let (entries, truncated) = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&workspace_id)?;
+        runtime.storage().list(&plugin_id, &path)
+    })??;
     let mut output = Vec::new();
     for entry in entries {
         output.push(json!({
@@ -92,8 +112,14 @@ pub(super) fn handle_storage_delete(
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("storage.delete", params)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    runtime.storage().delete(plugin_id, &path)?;
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            let runtime = core.workspace_runtime(&workspace_id)?;
+            runtime.storage().delete(&plugin_id, &path)
+        })??;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
@@ -104,10 +130,14 @@ pub(super) fn handle_storage_usage(
     plugin_id: &PluginId,
     auth: &AuthRecord,
 ) -> anyhow::Result<DispatchOutput> {
-    let runtime = state.workspace_runtime(workspace_id)?;
-    let usage = runtime.storage().usage(plugin_id)?;
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let used = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&workspace_id)?;
+        runtime.storage().usage(&plugin_id)
+    })??;
     Ok(DispatchOutput::json(json!({
-        "used": usage.used,
+        "used": used.used,
         "quota": quota_mb_to_bytes(auth.quota_mb),
     })))
 }

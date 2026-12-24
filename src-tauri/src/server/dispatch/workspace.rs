@@ -22,11 +22,15 @@ pub(super) fn handle_workspace_read(
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let parsed = parse_read_request("workspace.read", params)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    let bytes = runtime
-        .files()
-        .read(runtime.permissions(), auth, &parsed.path)?;
-    if parsed.binary {
+    let workspace_id = workspace_id.clone();
+    let auth = auth.clone();
+    let path = parsed.path;
+    let binary = parsed.binary;
+    let bytes = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&workspace_id)?;
+        runtime.files().read(runtime.permissions(), &auth, &path)
+    })??;
+    if binary {
         return Ok(DispatchOutput {
             result: json!({ "byte_length": bytes.len() }),
             payload: Some(bytes),
@@ -46,22 +50,33 @@ pub(super) fn handle_workspace_write(
     payload: &[u8],
 ) -> anyhow::Result<DispatchOutput> {
     let parsed = parse_write_request("workspace.write", params, payload)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    match parsed.content {
-        WriteContent::Binary => {
-            runtime
-                .files()
-                .write(runtime.permissions(), auth, &parsed.path, payload)?;
-        }
-        WriteContent::Text(content) => {
-            runtime.files().write(
-                runtime.permissions(),
-                auth,
-                &parsed.path,
-                content.as_bytes(),
-            )?;
-        }
-    }
+    let workspace_id = workspace_id.clone();
+    let auth = auth.clone();
+    let payload_owned = payload.to_vec();
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            let runtime = core.workspace_runtime(&workspace_id)?;
+            match parsed.content {
+                WriteContent::Binary => {
+                    runtime.files().write(
+                        runtime.permissions(),
+                        &auth,
+                        &parsed.path,
+                        &payload_owned,
+                    )?;
+                }
+                WriteContent::Text(content) => {
+                    runtime.files().write(
+                        runtime.permissions(),
+                        &auth,
+                        &parsed.path,
+                        content.as_bytes(),
+                    )?;
+                }
+            }
+            Ok(())
+        })??;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
@@ -73,8 +88,12 @@ pub(super) fn handle_workspace_list(
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("workspace.list", params)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    let (entries, truncated) = runtime.files().list(runtime.permissions(), auth, &path)?;
+    let workspace_id = workspace_id.clone();
+    let auth = auth.clone();
+    let (entries, truncated) = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&workspace_id)?;
+        runtime.files().list(runtime.permissions(), &auth, &path)
+    })??;
     let mut output = Vec::new();
     for entry in entries {
         output.push(json!({
@@ -98,13 +117,19 @@ pub(super) fn handle_workspace_delete(
     params: Value,
 ) -> anyhow::Result<DispatchOutput> {
     let path = parse_path_request("workspace.delete", params)?;
-    let runtime = state.workspace_runtime(workspace_id)?;
-    runtime.files().delete(
-        runtime.permissions(),
-        auth,
-        &path,
-        runtime.trash(),
-        now_unix_ms(),
-    )?;
+    let workspace_id = workspace_id.clone();
+    let auth = auth.clone();
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            let runtime = core.workspace_runtime(&workspace_id)?;
+            runtime.files().delete(
+                runtime.permissions(),
+                &auth,
+                &path,
+                runtime.trash(),
+                now_unix_ms(),
+            )
+        })??;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }

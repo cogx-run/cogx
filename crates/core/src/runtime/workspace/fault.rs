@@ -1,7 +1,5 @@
 //! 插件故障处理：按弹窗用户选择重启、终止或按误报忽略，并记录系统日志。
 
-use std::sync::Arc;
-
 use crate::contract::PluginFault;
 use crate::contract::PluginFaultAction;
 use crate::contract::PluginId;
@@ -15,7 +13,7 @@ use crate::runtime::window_request::WindowRequest;
 impl CoreRuntime {
     /// 处理故障弹窗的用户选择；返回是否找到了对应挂起故障。
     pub fn resolve_plugin_fault(
-        self: &Arc<Self>,
+        &self,
         fault_id: &str,
         action: PluginFaultAction,
     ) -> anyhow::Result<bool> {

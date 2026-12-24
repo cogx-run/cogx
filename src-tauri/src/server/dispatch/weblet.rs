@@ -39,10 +39,11 @@ pub(super) async fn handle_weblet_local_fetch(
             format!("invalid weblet_local_fetch params: {error}"),
         )
     })?;
-    let directory = {
-        let assets = state.plugin_resources().assets();
-        assets.get(domain).map(|asset| asset.directory.clone())
-    };
+    let lookup_domain = domain.to_string();
+    let directory = state.core.call_blocking(move |core| {
+        core.plugin_asset(&lookup_domain)
+            .map(|asset| asset.directory)
+    })?;
     let Some(directory) = directory else {
         return Ok(not_found_output());
     };

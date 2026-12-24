@@ -29,7 +29,7 @@ mod theme_schedule;
 mod tokens;
 
 // 组装最小 CoreRuntime，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。
-fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
+pub(crate) fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
     let mut token_table = TokenTable::new();
     token_table.issue(TokenIdentity::control("control".to_string()))?;
     let registry_path = log_root.join("workspaces.json");

@@ -125,19 +125,12 @@ pub(crate) async fn handle_plugin_import_staging(
     if parsed.staging_ids.is_empty() {
         return Ok(json!({ "outcomes": [] }));
     }
-    let runtime = state.workspace_runtime(&workspace_id)?;
-    let state_clone = Arc::clone(state);
     let staging_ids = parsed.staging_ids;
-    let outcomes = tokio::task::spawn_blocking(move || {
-        state_clone.core.run_import_batch(
-            &runtime,
-            &workspace_id,
-            &staging_ids,
-            &state_clone.import_root,
-        )
-    })
-    .await
-    .map_err(|error| CogxError::internal(format!("import staging task failed: {error}")))??;
+    let import_root = state.import_root.clone();
+    let outcomes = state
+        .core
+        .call(move |core| core.run_import_batch(&workspace_id, &staging_ids, &import_root))
+        .await??;
     Ok(json!({ "outcomes": outcomes }))
 }
 
@@ -148,15 +141,16 @@ pub(crate) async fn handle_plugin_import_clipboard(
 ) -> anyhow::Result<Value> {
     let parsed: PluginImportClipboardParams = parse_params(params, "plugin.import.clipboard")?;
     let workspace_id = parsed.workspace_id;
-    let runtime = state.workspace_runtime(&workspace_id)?;
-    let state_clone = Arc::clone(state);
+    let import_root = state.import_root.clone();
+    let logger = state.logger();
     let name = parsed.name;
     let html = parsed.html;
-    let outcome = tokio::task::spawn_blocking(move || -> anyhow::Result<ImportOutcomeView> {
+    let session_root = import_root.clone();
+    let staging_id = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
         let now = now_unix_ms();
         let (staging_id, meta) =
-            create_clipboard_session(&state_clone.import_root, name.as_deref(), &html, now)?;
-        state_clone.logger().log_system(
+            create_clipboard_session(&session_root, name.as_deref(), &html, now)?;
+        logger.log_system(
             "info",
             None,
             None,
@@ -170,34 +164,33 @@ pub(crate) async fn handle_plugin_import_clipboard(
                 .as_str(),
             ),
         );
-        let mut outcomes = state_clone.core.run_import_batch(
-            &runtime,
-            &workspace_id,
-            &[staging_id],
-            &state_clone.import_root,
-        )?;
-        if outcomes.len() != 1 {
-            return Err(CogxError::internal("clipboard import produced no outcome").into());
-        }
-        let Some(outcome) = outcomes.pop() else {
-            return Err(CogxError::internal("clipboard import produced no outcome").into());
-        };
-        Ok(outcome)
+        Ok(staging_id)
     })
     .await
     .map_err(|error| CogxError::internal(format!("clipboard import task failed: {error}")))??;
+    let batch_id = staging_id.clone();
+    let mut outcomes = state
+        .core
+        .call(move |core| core.run_import_batch(&workspace_id, &[batch_id], &import_root))
+        .await??;
+    if outcomes.len() != 1 {
+        return Err(CogxError::internal("clipboard import produced no outcome").into());
+    }
+    let Some(outcome): Option<ImportOutcomeView> = outcomes.pop() else {
+        return Err(CogxError::internal("clipboard import produced no outcome").into());
+    };
     Ok(json!({ "outcome": outcome }))
 }
 
-// 向全部宿主连接推送一条导入进度事件。
+// 向全部宿主连接推送一条导入进度事件；进度来自后台解压线程，通过 Core 队列投递。
 fn broadcast_import_progress(state: &ServerState, staging_id: &str, event: ImportProgress) {
-    state.broadcast_host_event(
-        "import-progress",
-        json!({
-            "staging_id": staging_id,
-            "phase": event.phase.as_str(),
-            "current": event.current,
-            "total": event.total,
-        }),
-    );
+    let data = json!({
+        "staging_id": staging_id,
+        "phase": event.phase.as_str(),
+        "current": event.current,
+        "total": event.total,
+    });
+    let _ = state
+        .core
+        .call_blocking(move |core| core.broadcast_host_event("import-progress", data));
 }

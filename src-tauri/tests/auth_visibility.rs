@@ -158,12 +158,15 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
 
     // 授权提示窗与其它宿主窗口权限等效：可调用宿主方法，也可定位任意插件授权页
     let auth_label = "auth-w-00-local-alpha";
-    let auth_token = server.state.ensure_host_window_token(
-        auth_label,
-        WindowKind::DialogAuth,
-        Some(WorkspaceId::parse("w-00")?),
-        Some("local.alpha".to_string()),
-    )?;
+    let auth_workspace = WorkspaceId::parse("w-00")?;
+    let auth_token = server.state.core.call_blocking(move |core| {
+        core.ensure_host_window_token(
+            auth_label,
+            WindowKind::DialogAuth,
+            Some(auth_workspace),
+            Some("local.alpha".to_string()),
+        )
+    })??;
     let mut auth_ws = connect_ws(port, &host_host).await?;
     let allowed_target = request(
         &mut auth_ws,

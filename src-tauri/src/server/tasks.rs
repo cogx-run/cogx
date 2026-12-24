@@ -37,13 +37,13 @@ pub(super) fn spawn_timer_dispatcher(
             Err(_) => return,
         };
         // 启动先按当前时间套用一次主题时间表，再对齐到下一个整分钟持续检查。
-        state.apply_theme_schedules(now_unix_ms());
+        apply_theme_schedules(&state, now_unix_ms()).await;
         schedule_next_theme_tick(&state);
         while let Some(fire) = receiver.recv().await {
             match fire.owner {
                 TimerOwner::Internal => {
                     if fire.domain == THEME_SCHEDULE_DOMAIN {
-                        state.apply_theme_schedules(fire.now_ms);
+                        apply_theme_schedules(&state, fire.now_ms).await;
                         schedule_next_theme_tick(&state);
                     }
                 }
@@ -68,11 +68,43 @@ pub(super) fn spawn_timer_dispatcher(
                             continue;
                         }
                     };
-                    state.send_frame(connection_id, encoded);
+                    if let Err(error) = state
+                        .core
+                        .call(move |core| core.send_frame(connection_id, encoded))
+                        .await
+                    {
+                        state.logger().log_system(
+                            "error",
+                            None,
+                            None,
+                            "timer.push",
+                            "INTERNAL",
+                            Some(error.to_string().as_str()),
+                        );
+                        break;
+                    }
                 }
             }
         }
     })
+}
+
+// 通过 Core 队列按当前时间套用一次主题时间表。
+async fn apply_theme_schedules(state: &ServerState, now_ms: i64) {
+    if let Err(error) = state
+        .core
+        .call(move |core| core.apply_theme_schedules(now_ms))
+        .await
+    {
+        state.logger().log_system(
+            "error",
+            None,
+            None,
+            "theme.schedule",
+            "INTERNAL",
+            Some(error.to_string().as_str()),
+        );
+    }
 }
 
 // 注册下一个整分钟到期的内部定时任务；注册失败只记日志，不影响插件定时器。
@@ -112,32 +144,48 @@ pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64)
         ticker.tick().await;
         loop {
             ticker.tick().await;
-            let now = now_unix_ms();
-            let faults = state
-                .connections()
-                .poll_page_state_timeouts(now, timeout_ms as i64);
-            for connection in faults {
-                let target = {
-                    let tokens = state
-                        .tokens()
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    tokens.lookup_by_connection(connection).and_then(|entry| {
-                        let workspace_id = entry.workspace_id().cloned()?;
-                        let plugin_id = entry.plugin_id()?;
-                        let domain = entry.domain()?;
-                        Some((workspace_id, plugin_id, domain))
-                    })
-                };
-                if let Some((workspace_id, plugin_id, domain)) = target {
-                    state.report_fault(
-                        PluginFaultKind::PageStateTimeout,
-                        workspace_id,
-                        plugin_id,
-                        domain,
-                        "plugin page state sync timed out",
-                    );
-                }
+            let result = state
+                .core
+                .call(move |core| {
+                    let now = now_unix_ms();
+                    let faults = core
+                        .connections()
+                        .poll_page_state_timeouts(now, timeout_ms as i64);
+                    for connection in faults {
+                        let target = {
+                            let tokens = core
+                                .tokens()
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                            tokens.lookup_by_connection(connection).and_then(|entry| {
+                                let workspace_id = entry.workspace_id().cloned()?;
+                                let plugin_id = entry.plugin_id()?;
+                                let domain = entry.domain()?;
+                                Some((workspace_id, plugin_id, domain))
+                            })
+                        };
+                        if let Some((workspace_id, plugin_id, domain)) = target {
+                            core.report_fault(
+                                PluginFaultKind::PageStateTimeout,
+                                workspace_id,
+                                plugin_id,
+                                domain,
+                                "plugin page state sync timed out",
+                            );
+                        }
+                    }
+                })
+                .await;
+            if let Err(error) = result {
+                state.logger().log_system(
+                    "error",
+                    None,
+                    None,
+                    "state_sync",
+                    "INTERNAL",
+                    Some(error.to_string().as_str()),
+                );
+                break;
             }
         }
     })

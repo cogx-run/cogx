@@ -24,13 +24,17 @@ pub(super) fn handle_source_mount_register(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SourceMountRegisterParams = parse_params(params, "source.mount.register")?;
-    let trimmed = parsed.path.trim();
+    let trimmed = parsed.path.trim().to_string();
     if trimmed.is_empty() {
         return Err(cogx_core::CogxError::invalid_argument("mount path must not be empty").into());
     }
-    let source = state
-        .mount_sources()
-        .register(Path::new(trimmed), now_unix_ms())?;
+    let source = state.core.call_blocking(move |core| {
+        let source = core
+            .mount_sources()
+            .register(Path::new(&trimmed), now_unix_ms())?;
+        core.rescan_open_workspaces();
+        Ok::<_, anyhow::Error>(source)
+    })??;
     state.logger().log_system(
         "info",
         None,
@@ -47,7 +51,6 @@ pub(super) fn handle_source_mount_register(
             .as_str(),
         ),
     );
-    state.rescan_open_workspaces();
     Ok(json!({ "source": source }))
 }
 
@@ -57,9 +60,12 @@ pub(super) fn handle_source_mount_rescan(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SourceMountIdParams = parse_params(params, "source.mount.rescan")?;
-    let source = state
-        .mount_sources()
-        .rescan(&parsed.source_id, now_unix_ms())?;
+    let source_id = parsed.source_id;
+    let source = state.core.call_blocking(move |core| {
+        let source = core.mount_sources().rescan(&source_id, now_unix_ms())?;
+        core.rescan_open_workspaces();
+        Ok::<_, anyhow::Error>(source)
+    })??;
     state.logger().log_system(
         "info",
         None,
@@ -75,7 +81,6 @@ pub(super) fn handle_source_mount_rescan(
             .as_str(),
         ),
     );
-    state.rescan_open_workspaces();
     Ok(json!({ "source": source }))
 }
 
@@ -85,7 +90,16 @@ pub(super) fn handle_source_mount_remove(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SourceMountIdParams = parse_params(params, "source.mount.remove")?;
-    let removed = state.mount_sources().remove(&parsed.source_id)?;
+    let source_id_text = parsed.source_id.as_str().to_string();
+    let source_id = parsed.source_id;
+    let removed = state.core.call_blocking(move |core| {
+        let removed = core.mount_sources().remove(&source_id)?;
+        if removed {
+            core.terminate_instances_for_source(&source_id);
+            core.rescan_open_workspaces();
+        }
+        Ok::<_, anyhow::Error>(removed)
+    })??;
     if removed {
         state.logger().log_system(
             "info",
@@ -93,10 +107,8 @@ pub(super) fn handle_source_mount_remove(
             None,
             "source.mount",
             "REMOVED",
-            Some(format!("source={}", parsed.source_id.as_str()).as_str()),
+            Some(format!("source={source_id_text}").as_str()),
         );
-        state.terminate_instances_for_source(&parsed.source_id);
-        state.rescan_open_workspaces();
     }
     Ok(json!({ "removed": removed }))
 }

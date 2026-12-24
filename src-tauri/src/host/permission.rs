@@ -21,7 +21,10 @@ pub(super) fn handle_permission_list(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "permission.list")?;
-    let records = state.core.list_permission_records(&parsed.workspace_id)?;
+    let workspace_id = parsed.workspace_id;
+    let records = state
+        .core
+        .call_blocking(move |core| core.list_permission_records(&workspace_id))??;
     Ok(json!({ "records": records }))
 }
 
@@ -31,9 +34,9 @@ pub(super) fn handle_permission_detail(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginScopedParams = parse_params(params, "permission.detail")?;
-    let record = state
-        .core
-        .read_permission_record(&parsed.workspace_id, &parsed.plugin_id)?;
+    let record = state.core.call_blocking(move |core| {
+        core.read_permission_record(&parsed.workspace_id, &parsed.plugin_id)
+    })??;
     Ok(json!({ "record": record }))
 }
 
@@ -43,8 +46,10 @@ pub(super) fn handle_permission_list_dirs(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PermissionListDirsParams = parse_params(params, "permission.list_dirs")?;
-    let runtime = state.workspace_runtime(&parsed.workspace_id)?;
-    let dirs = runtime.files().list_directories(&parsed.path)?;
+    let dirs = state.core.call_blocking(move |core| {
+        let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+        runtime.files().list_directories(&parsed.path)
+    })??;
     Ok(json!({ "dirs": dirs }))
 }
 
@@ -61,37 +66,33 @@ pub(super) fn handle_permission_set(
         workspace,
         quota_mb,
     } = parsed;
-    let mut record: Option<AuthRecord> = None;
-    if let Some(network) = network {
-        record = Some(state.core.set_permission_network(
-            &workspace_id,
-            &plugin_id,
-            &network.host,
-            network.allowed,
-        )?);
-    }
-    if let Some(workspace) = workspace {
-        record = Some(state.core.set_permission_workspace(
-            &workspace_id,
-            &plugin_id,
-            &workspace.access,
-            &workspace.path,
-            workspace.allowed,
-        )?);
-    }
-    if let Some(quota_mb) = quota_mb {
-        let quota_mb = cogx_core::runtime::state::CoreRuntime::parse_quota_mb(quota_mb)?;
-        record = Some(
-            state
-                .core
-                .set_permission_quota(&workspace_id, &plugin_id, quota_mb)?,
-        );
-    }
-    let record = match record {
-        Some(value) => value,
-        None => state
-            .core
-            .read_permission_record(&workspace_id, &plugin_id)?,
-    };
+    let record = state.core.call_blocking(move |core| {
+        let mut record: Option<AuthRecord> = None;
+        if let Some(network) = network {
+            record = Some(core.set_permission_network(
+                &workspace_id,
+                &plugin_id,
+                &network.host,
+                network.allowed,
+            )?);
+        }
+        if let Some(workspace) = workspace {
+            record = Some(core.set_permission_workspace(
+                &workspace_id,
+                &plugin_id,
+                &workspace.access,
+                &workspace.path,
+                workspace.allowed,
+            )?);
+        }
+        if let Some(quota_mb) = quota_mb {
+            let quota_mb = cogx_core::runtime::state::CoreRuntime::parse_quota_mb(quota_mb)?;
+            record = Some(core.set_permission_quota(&workspace_id, &plugin_id, quota_mb)?);
+        }
+        match record {
+            Some(value) => Ok(value),
+            None => core.read_permission_record(&workspace_id, &plugin_id),
+        }
+    })??;
     Ok(json!({ "record": record }))
 }

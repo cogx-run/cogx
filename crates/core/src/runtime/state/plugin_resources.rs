@@ -7,7 +7,16 @@ use std::sync::RwLock;
 use std::sync::RwLockReadGuard;
 use std::sync::RwLockWriteGuard;
 
+use super::CoreRuntime;
 use super::PluginAsset;
+
+impl CoreRuntime {
+    /// 取插件域对应的静态资源目录与元数据快照；未登记返回 None。
+    pub fn plugin_asset(&self, domain: &str) -> Option<PluginAsset> {
+        let assets = self.plugin_resources.assets();
+        assets.get(domain).cloned()
+    }
+}
 
 /// 插件运行资源服务：按插件域索引静态资源目录与内存统计。
 #[derive(Default)]

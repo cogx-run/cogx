@@ -32,7 +32,9 @@ pub(super) fn handle_open_url(
     let target = parse_open_url_target(&parsed.url)?;
     match target {
         OpenUrlTarget::External(url) => {
-            state.request_window(WindowRequest::OpenExternalUrl { url });
+            state.core.call_blocking(move |core| {
+                core.request_window(WindowRequest::OpenExternalUrl { url })
+            })?;
         }
     }
     Ok(json!({ "ok": true }))

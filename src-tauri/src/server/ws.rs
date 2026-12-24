@@ -50,7 +50,11 @@ pub async fn handler(
 
 // 单条页面连接的生命周期：注册连接、并发接收二进制帧、发送响应/推送与协议层心跳。
 async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
-    let (connection_id, tx, mut rx) = state.register_connection();
+    let (connection_id, tx, mut rx) = match state.core.call(|core| core.register_connection()).await
+    {
+        Ok(value) => value,
+        Err(_) => return,
+    };
     let (mut sender, mut receiver) = socket.split();
     let mut ping_interval = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_secs(PING_INTERVAL_SECS),
@@ -131,5 +135,7 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
 
 // 连接断开时清理连接句柄、宿主连接登记、该连接的全部订阅、心跳状态、定时器与实例页面连接记录。
 fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId) {
-    state.cleanup_connection(connection_id);
+    let _ = state
+        .core
+        .call_blocking(move |core| core.cleanup_connection(connection_id));
 }

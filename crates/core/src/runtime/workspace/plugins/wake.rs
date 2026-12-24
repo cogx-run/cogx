@@ -14,12 +14,11 @@ use crate::runtime::state::CoreRuntime;
 use crate::runtime::state::PluginAsset;
 use crate::runtime::state::WakePlacement;
 use crate::runtime::window_request::WindowRequest;
-use std::sync::Arc;
 
 impl CoreRuntime {
     /// 打开插件：要求已收藏且已启用；已在运行则按当前所在位置聚焦。
     pub fn open_plugin(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
@@ -42,7 +41,7 @@ impl CoreRuntime {
 
     /// 统一唤醒核心：失败时按参数决定是否弹宿主通知窗。
     pub fn open_plugin_internal(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         options: WakeOptions,
@@ -58,7 +57,7 @@ impl CoreRuntime {
 
     // 唤醒核心实现：预检、运行中聚焦、按令牌表参数登记实例并唤起展示面。
     fn open_plugin_inner(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         options: &WakeOptions,
@@ -201,7 +200,7 @@ impl CoreRuntime {
             }
             if self.ready_timeout_secs > 0 {
                 spawn_ready_timeout(
-                    Arc::clone(self),
+                    self,
                     domain.clone(),
                     registered.token.clone(),
                     self.ready_timeout_secs,
@@ -275,11 +274,7 @@ impl CoreRuntime {
     }
 
     /// 批量启动队列执行单项唤醒：新登记返回 true（等待 ready），已运行或失败返回 false。
-    pub fn start_batch_wake(
-        self: &Arc<Self>,
-        workspace_id: &WorkspaceId,
-        item: &BatchItem,
-    ) -> bool {
+    pub fn start_batch_wake(&self, workspace_id: &WorkspaceId, item: &BatchItem) -> bool {
         let already_running = {
             let tokens = self
                 .tokens

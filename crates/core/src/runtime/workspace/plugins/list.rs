@@ -90,7 +90,7 @@ impl CoreRuntime {
 
     /// 关闭插件实例；插件保持启用与收藏状态，下次打开会重新登记实例。
     pub fn close_plugin(
-        self: &Arc<Self>,
+        &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {

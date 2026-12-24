@@ -19,7 +19,11 @@ pub(super) fn ensure_dock_window(
 ) -> anyhow::Result<()> {
     let label = dock_window_label(workspace_id);
     if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.ensure_dock_window_token(workspace_id)?;
+        let workspace_owned = workspace_id.clone();
+        context
+            .server
+            .core
+            .call_blocking(move |core| core.ensure_dock_window_token(&workspace_owned))??;
     }
     if let Some(window) = app.get_webview_window(&label) {
         crate::window::focus_window(&window);
@@ -40,7 +44,11 @@ pub(super) fn ensure_dock_window(
         Ok(value) => value,
         Err(error) => {
             if let Some(context) = app.try_state::<WindowContext>() {
-                context.server.handle_dock_window_destroyed(workspace_id);
+                let workspace_owned = workspace_id.clone();
+                let _ = context
+                    .server
+                    .core
+                    .call_blocking(move |core| core.handle_dock_window_destroyed(&workspace_owned));
             }
             return Err(error.into());
         }
@@ -52,9 +60,11 @@ pub(super) fn ensure_dock_window(
             return;
         }
         if let Some(context) = app_handle.try_state::<WindowContext>() {
-            context
+            let workspace_owned = workspace_owned.clone();
+            let _ = context
                 .server
-                .handle_dock_window_destroyed(&workspace_owned);
+                .core
+                .call_blocking(move |core| core.handle_dock_window_destroyed(&workspace_owned));
             crate::tray::refresh_menu(&app_handle);
         }
     });

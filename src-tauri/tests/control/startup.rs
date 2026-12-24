@@ -22,8 +22,16 @@ async fn startup_preferences_decide_startup_windows() -> anyhow::Result<()> {
         }
         other => return Err(anyhow::anyhow!("unexpected startup request: {other:?}")),
     }
-    assert!(!restore_server.state.should_open_startup_control());
-    let workspaces = restore_server.state.list_workspaces()?;
+    assert!(
+        !restore_server
+            .state
+            .core
+            .call_blocking(|core| core.should_open_startup_control())?
+    );
+    let workspaces = restore_server
+        .state
+        .core
+        .call_blocking(|core| core.list_workspaces())??;
     assert_eq!(workspaces.len(), 1);
     assert!(workspaces[0].open);
 
@@ -35,10 +43,18 @@ async fn startup_preferences_decide_startup_windows() -> anyhow::Result<()> {
         "batch_startup_enabled": false
     }))?;
     let (control_server, mut control_rx) = control_env.start_with_windows(5).await?;
-    assert!(control_server.state.should_open_startup_control());
+    assert!(
+        control_server
+            .state
+            .core
+            .call_blocking(|core| core.should_open_startup_control())?
+    );
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(control_rx.try_recv().is_err());
-    let control_workspaces = control_server.state.list_workspaces()?;
+    let control_workspaces = control_server
+        .state
+        .core
+        .call_blocking(|core| core.list_workspaces())??;
     assert_eq!(control_workspaces.len(), 1);
     assert!(!control_workspaces[0].open);
 
@@ -50,7 +66,12 @@ async fn startup_preferences_decide_startup_windows() -> anyhow::Result<()> {
         "batch_startup_enabled": true
     }))?;
     let (batch_server, mut batch_rx) = batch_env.start_with_windows(5).await?;
-    assert!(batch_server.state.should_open_startup_control());
+    assert!(
+        batch_server
+            .state
+            .core
+            .call_blocking(|core| core.should_open_startup_control())?
+    );
     let batch_first = recv_window_request(&mut batch_rx).await?;
     assert!(matches!(batch_first, WindowRequest::OpenWorkspace { .. }));
     Ok(())

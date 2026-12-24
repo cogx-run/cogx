@@ -20,7 +20,9 @@ pub(crate) mod runtime;
 /// 列出工作区插件资源（收藏在前、未收藏已安装在后）。
 pub(super) fn handle_plugin_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "plugin.list")?;
-    let plugins = state.list_plugins(&parsed.workspace_id)?;
+    let plugins = state
+        .core
+        .call_blocking(move |core| core.list_plugins(&parsed.workspace_id))??;
     Ok(json!({ "plugins": plugins }))
 }
 
@@ -32,16 +34,16 @@ pub(super) fn handle_plugin_detail(
     let parsed: PluginScopedParams = parse_params(params, "plugin.detail")?;
     let detail = state
         .core
-        .plugin_detail(&parsed.workspace_id, &parsed.plugin_id)?;
+        .call_blocking(move |core| core.plugin_detail(&parsed.workspace_id, &parsed.plugin_id))??;
     Ok(json!({ "plugin": detail.plugin, "readme": detail.readme }))
 }
 
 /// 合并更新插件状态与偏好：只处理传入的字段，返回最新插件资源。
 pub(super) fn handle_plugin_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: PluginUpdateParams = parse_params(params, "plugin.set")?;
-    let plugin = state
-        .core
-        .update_plugin(&parsed.workspace_id, &parsed.plugin_id, &parsed)?;
+    let plugin = state.core.call_blocking(move |core| {
+        core.update_plugin(&parsed.workspace_id, &parsed.plugin_id, &parsed)
+    })??;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -50,7 +52,7 @@ pub(super) fn handle_plugin_open(state: &Arc<ServerState>, params: Value) -> any
     let parsed: PluginScopedParams = parse_params(params, "plugin.open")?;
     state
         .core
-        .open_plugin(&parsed.workspace_id, &parsed.plugin_id)?;
+        .call_blocking(move |core| core.open_plugin(&parsed.workspace_id, &parsed.plugin_id))??;
     Ok(json!({ "ok": true }))
 }
 
@@ -62,7 +64,7 @@ pub(super) fn handle_plugin_close(
     let parsed: PluginScopedParams = parse_params(params, "plugin.close")?;
     state
         .core
-        .close_plugin(&parsed.workspace_id, &parsed.plugin_id)?;
+        .call_blocking(move |core| core.close_plugin(&parsed.workspace_id, &parsed.plugin_id))??;
     Ok(json!({ "ok": true }))
 }
 
@@ -72,10 +74,9 @@ pub(super) fn handle_plugin_clone(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginCloneParams = parse_params(params, "plugin.clone")?;
-    let plugin =
-        state
-            .core
-            .clone_plugin(&parsed.workspace_id, &parsed.plugin_id, parsed.copy_data)?;
+    let plugin = state.core.call_blocking(move |core| {
+        core.clone_plugin(&parsed.workspace_id, &parsed.plugin_id, parsed.copy_data)
+    })??;
     Ok(json!({ "plugin": plugin }))
 }
 
@@ -85,7 +86,9 @@ pub(super) fn handle_plugin_get_config(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginScopedParams = parse_params(params, "plugin.config.get")?;
-    let (config, _schema) = state.plugin_config(&parsed.workspace_id, &parsed.plugin_id)?;
+    let (config, _schema) = state
+        .core
+        .call_blocking(move |core| core.plugin_config(&parsed.workspace_id, &parsed.plugin_id))??;
     Ok(json!({ "config": config }))
 }
 
@@ -95,10 +98,9 @@ pub(super) fn handle_plugin_set_config(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginConfigSetParams = parse_params(params, "plugin.config.set")?;
-    let config =
-        state
-            .core
-            .save_plugin_config(&parsed.workspace_id, &parsed.plugin_id, &parsed.config)?;
+    let config = state.core.call_blocking(move |core| {
+        core.save_plugin_config(&parsed.workspace_id, &parsed.plugin_id, &parsed.config)
+    })??;
     Ok(json!({ "config": config }))
 }
 
@@ -110,7 +112,7 @@ pub(super) fn handle_plugin_delete(
     let parsed: PluginScopedParams = parse_params(params, "plugin.delete")?;
     state
         .core
-        .delete_plugin(&parsed.workspace_id, &parsed.plugin_id)?;
+        .call_blocking(move |core| core.delete_plugin(&parsed.workspace_id, &parsed.plugin_id))??;
     Ok(json!({ "removed": true }))
 }
 
@@ -120,7 +122,9 @@ pub(super) fn handle_plugin_open_source_dir(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginScopedParams = parse_params(params, "plugin.open_source_dir")?;
-    let directory = state.plugin_source_directory(&parsed.workspace_id, &parsed.plugin_id)?;
+    let directory = state.core.call_blocking(move |core| {
+        core.plugin_source_directory(&parsed.workspace_id, &parsed.plugin_id)
+    })??;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
     Ok(json!({ "ok": true }))
 }

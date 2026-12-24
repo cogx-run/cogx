@@ -61,15 +61,20 @@ pub(super) fn handle_events_on(
         Some(value) => value,
         None => parsed.id,
     };
-    state.connections().subscribe(
-        connection_id,
-        workspace_id.clone(),
-        plugin_id.clone(),
-        parsed.id,
-        callback_id,
-        events,
-    )?;
-    Ok(json!({ "id": parsed.id }))
+    let id = parsed.id;
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    state.core.call_blocking(move |core| {
+        core.connections().subscribe(
+            connection_id,
+            workspace_id,
+            plugin_id,
+            id,
+            callback_id,
+            events,
+        )
+    })??;
+    Ok(json!({ "id": id }))
 }
 
 /// 解绑当前连接上的指定订阅；不存在的 id 保持幂等成功。
@@ -81,7 +86,10 @@ pub(super) fn handle_events_off(
     let parsed: EventsOffParams = serde_json::from_value(params).map_err(|error| {
         CogxError::invalid_argument(format!("invalid events.off params: {error}"))
     })?;
-    state.connections().unsubscribe(connection_id, parsed.id);
+    let id = parsed.id;
+    state.core.call_blocking(move |core| {
+        core.connections().unsubscribe(connection_id, id);
+    })?;
     Ok(json!({ "ok": true }))
 }
 
@@ -135,41 +143,49 @@ pub(super) fn handle_events_emit(
             .into());
         }
     };
-    let running_ids = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.running_plugin_ids(workspace_id)
-    };
-    let recipients = match parsed.targets {
-        Some(patterns) if !patterns.is_empty() => {
-            // 来源解析失败直接报错上抛，由分发层记录日志并返回插件错误。
-            let source = plugin_id.source()?;
-            let resolution = resolve_targets(&patterns, &source, &running_ids)?;
-            if !resolution.missing.is_empty() {
-                let message = format!(
-                    "target plugins not running: {}",
-                    resolution.missing.join(", ")
-                );
-                return Err(CogxError::not_found(message).into());
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let targets = parsed.targets;
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            let running_ids = {
+                let tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens.running_plugin_ids(&workspace_id)
+            };
+            let recipients = match targets {
+                Some(patterns) if !patterns.is_empty() => {
+                    // 来源解析失败直接报错上抛，由分发层记录日志并返回插件错误。
+                    let source = plugin_id.source()?;
+                    let resolution = resolve_targets(&patterns, &source, &running_ids)?;
+                    if !resolution.missing.is_empty() {
+                        let message = format!(
+                            "target plugins not running: {}",
+                            resolution.missing.join(", ")
+                        );
+                        return Err(CogxError::not_found(message).into());
+                    }
+                    resolution.recipients
+                }
+                _ => running_ids,
+            };
+            let connections =
+                core.connections()
+                    .subscribed_connections(&event, &workspace_id, &recipients);
+            let encoded = crate::server::push::encode_push_with_sender(
+                plugin_id.as_str(),
+                &event,
+                data,
+                binary,
+                &payload_bytes,
+            )?;
+            for connection in connections {
+                core.send_frame(connection, encoded.clone());
             }
-            resolution.recipients
-        }
-        _ => running_ids,
-    };
-    let connections = state
-        .connections()
-        .subscribed_connections(&event, workspace_id, &recipients);
-    let encoded = crate::server::push::encode_push_with_sender(
-        plugin_id.as_str(),
-        &event,
-        data,
-        binary,
-        &payload_bytes,
-    )?;
-    for connection in connections {
-        state.send_frame(connection, encoded.clone());
-    }
+            Ok(())
+        })??;
     Ok(json!({ "ok": true }))
 }

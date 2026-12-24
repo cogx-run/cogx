@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::path::PathBuf;
 
 use crate::CogxError;
 use crate::DEFAULT_STORAGE_QUOTA_BYTES;
@@ -24,23 +24,24 @@ use crate::scan_residuals;
 use crate::time::now_unix_ms;
 
 use super::super::state::CoreRuntime;
-use super::WorkspaceRuntime;
+use super::runtime::PluginTarget;
 
 /// 在阻塞线程中组装数据管理报告：收藏条目在前，未收藏的已安装插件在后。
+///
+/// 目标列表与根目录由 Core 线程快照提供，本函数只做磁盘统计与视图拼装。
 pub fn build_data_report(
-    runtime: &Arc<WorkspaceRuntime>,
+    root: &Path,
+    targets: &[PluginTarget],
     workspace_id: &WorkspaceId,
     log_root: &Path,
     memory: &HashMap<String, u64>,
     cogx_memory_bytes: Option<u64>,
 ) -> anyhow::Result<WorkspaceDataView> {
-    runtime.rescan()?;
-    let targets = runtime.ordered_targets();
     let mut plugins: Vec<PluginUsageView> = Vec::new();
     for target in targets {
-        let plugin_id = target.plugin_id;
+        let plugin_id = target.plugin_id.clone();
         let code_dir = target.scanned.as_ref().map(|item| item.directory.clone());
-        let stats = scan_plugin_disk_stats(runtime.root(), &plugin_id, code_dir.as_deref())?;
+        let stats = scan_plugin_disk_stats(root, &plugin_id, code_dir.as_deref())?;
         let startup_phases = latest_startup_phases(log_root, workspace_id, &plugin_id)?;
         let source = plugin_id.source()?;
         let plugin_name = plugin_id.plugin_name()?;
@@ -71,11 +72,15 @@ pub fn build_data_report(
 }
 
 /// 组装残留数据报告：扫描结果按插件标识排序并汇总体积。
+///
+/// 根目录与收藏/已安装集合由 Core 线程快照提供，本函数只做磁盘扫描与视图拼装。
 pub fn build_residual_report(
-    runtime: &Arc<WorkspaceRuntime>,
+    root: &Path,
+    favorited: &BTreeSet<PluginId>,
+    installed: &BTreeSet<PluginId>,
     workspace_id: &WorkspaceId,
 ) -> anyhow::Result<ResidualReportView> {
-    let scan = scan_residual_entries(runtime)?;
+    let scan = scan_residuals(root, favorited, installed)?;
     let mut total_bytes: u64 = 0;
     for entry in &scan.entries {
         total_bytes = total_bytes.saturating_add(entry.size_bytes);
@@ -92,19 +97,69 @@ pub fn build_residual_report(
     })
 }
 
-// 重新扫描后收集收藏与已安装集合，再扫描残留条目与残留主题备份。
-fn scan_residual_entries(runtime: &Arc<WorkspaceRuntime>) -> anyhow::Result<crate::ResidualScan> {
-    runtime.rescan()?;
-    let favorited: BTreeSet<PluginId> = runtime
-        .entries_snapshot()
-        .into_iter()
-        .map(|entry| entry.plugin_id())
-        .collect();
-    let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();
-    scan_residuals(runtime.root(), &favorited, &installed)
+/// 数据报告快照：重扫工作区并取出根目录与插件目标，供阻塞线程做磁盘统计。
+pub struct DataReportSnapshot {
+    /// 工作区根目录。
+    pub root: PathBuf,
+    /// 收藏在前、已安装在后的插件目标列表。
+    pub targets: Vec<PluginTarget>,
+}
+
+/// 残留报告快照：重扫工作区并取出根目录、收藏集合与已安装集合。
+pub struct ResidualReportSnapshot {
+    /// 工作区根目录。
+    pub root: PathBuf,
+    /// 已收藏插件标识集合。
+    pub favorited: BTreeSet<PluginId>,
+    /// 已安装插件标识集合。
+    pub installed: BTreeSet<PluginId>,
 }
 
 impl CoreRuntime {
+    /// 取数据报告输入快照：在 Core 线程重扫工作区并复制目标列表。
+    pub fn data_report_snapshot(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<DataReportSnapshot> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        Ok(DataReportSnapshot {
+            root: runtime.root().to_path_buf(),
+            targets: runtime.ordered_targets(),
+        })
+    }
+
+    /// 取残留报告输入快照：在 Core 线程重扫工作区并复制收藏/已安装集合。
+    pub fn residual_report_snapshot(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<ResidualReportSnapshot> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let favorited: BTreeSet<PluginId> = runtime
+            .entries_snapshot()
+            .into_iter()
+            .map(|entry| entry.plugin_id())
+            .collect();
+        let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();
+        Ok(ResidualReportSnapshot {
+            root: runtime.root().to_path_buf(),
+            favorited,
+            installed,
+        })
+    }
+
+    /// 判断工作区已安装插件是否为 Weblet；用于清理站点数据前的判定。
+    pub fn plugin_is_weblet(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) -> bool {
+        let Ok(runtime) = self.workspace_runtime(workspace_id) else {
+            return false;
+        };
+        runtime
+            .scanned_plugin(plugin_id)
+            .map(|plugin| plugin.meta.weblet.is_some())
+            .unwrap_or(false)
+    }
+
     /// 重置单个插件的配置文件并推送默认配置。
     pub fn reset_plugin_config(
         &self,
@@ -185,12 +240,13 @@ impl CoreRuntime {
     pub fn cleanup_residuals(
         &self,
         workspace_id: &WorkspaceId,
-        runtime: &Arc<WorkspaceRuntime>,
     ) -> anyhow::Result<(Vec<ResidualEntryView>, ResidualCleanupOutcome)> {
-        let scan = scan_residual_entries(runtime)?;
+        let runtime = self.workspace_runtime(workspace_id)?;
+        let snapshot = self.residual_report_snapshot(workspace_id)?;
+        let scan = scan_residuals(&snapshot.root, &snapshot.favorited, &snapshot.installed)?;
         let entries = scan.entries;
         let theme_backups = scan.theme_backups;
-        let outcome = crate::cleanup_all_residuals(runtime.root(), &entries, &theme_backups)?;
+        let outcome = crate::cleanup_all_residuals(&snapshot.root, &entries, &theme_backups)?;
         // 同步内存服务：授权记录回默认、存储占用归零、运行实例结束。
         for entry in &entries {
             if entry.has_storage {

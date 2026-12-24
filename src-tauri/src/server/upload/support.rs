@@ -103,7 +103,11 @@ pub(super) fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Res
     let identity = if token_text.is_empty() {
         None
     } else {
-        state.authenticate(token_text)
+        let token_text = token_text.to_string();
+        state
+            .core
+            .call_blocking(move |core| core.authenticate(&token_text))
+            .unwrap_or(None)
     };
     let allowed = match identity {
         Some(value) => value.is_host_window(),

@@ -33,7 +33,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::JoinHandle;
 
-use crate::state::{CoreRuntime, CoreRuntimeConfig, ServerState, WorkspaceService};
+use crate::state::{CoreHandle, CoreRuntime, CoreRuntimeConfig, ServerState, WorkspaceService};
 use crate::window::WindowRequest;
 use cogx_core::logs::JsonlLogger;
 use cogx_core::runtime::timer::TimerService;
@@ -151,7 +151,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         config.app_handle.clone(),
         config.window_requests,
     ));
-    let core = Arc::new(CoreRuntime::new(CoreRuntimeConfig {
+    let runtime = CoreRuntime::new(CoreRuntimeConfig {
         tokens: token_table,
         connections: Default::default(),
         state_sync_interval_ms: config.state_sync_interval_ms,
@@ -173,18 +173,25 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         window_port,
         metrics_port: Arc::new(crate::platform::metrics::PlatformMetricsPort),
         event_sink: Arc::new(crate::server::events::WebEventSink),
-    }));
+    });
+    let core = CoreHandle::spawn(runtime)?;
     // 启动时校验当前 UI：缺失或页面不全时回退内置默认 UI，并记录提示文本供启动流程弹窗。
-    let ui_error = core
-        .ensure_active_ui_valid()
-        .err()
-        .map(|error| error.to_string());
-    let host_root = core
-        .resolve_ui(&core.settings().get().ui)
-        .map(|ui| ui.directory)
-        .unwrap_or_else(|| config.host_root.clone());
+    let fallback_host_root = config.host_root.clone();
+    let (ui_error, host_root) = core
+        .call(move |core| {
+            let ui_error = core
+                .ensure_active_ui_valid()
+                .err()
+                .map(|error| error.to_string());
+            let host_root = core
+                .resolve_ui(&core.settings().get().ui)
+                .map(|ui| ui.directory)
+                .unwrap_or(fallback_host_root);
+            (ui_error, host_root)
+        })
+        .await?;
     let state = Arc::new(ServerState {
-        core: Arc::clone(&core),
+        core,
         port,
         host_root: std::sync::RwLock::new(host_root),
         inject_script,
@@ -230,16 +237,21 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         );
     }
     // 启动偏好：恢复上次工作区 / 打开控制中心 + 可选批量拉起；单个工作区失败只记日志。
-    let startup_plan = state.startup_plan();
+    let startup_plan = state.core.call(|core| core.startup_plan()).await?;
     let show_control_window = startup_plan.show_control_window;
     let mut opened_any = false;
     for workspace_id in startup_plan.workspace_ids {
-        match state.core.open_workspace(&workspace_id) {
+        let id = workspace_id.clone();
+        match state
+            .core
+            .call(move |core| core.open_workspace(&workspace_id))
+            .await?
+        {
             Ok(_) => opened_any = true,
             Err(error) => {
                 state.logger().log_system(
                     "error",
-                    Some(&workspace_id),
+                    Some(&id),
                     None,
                     "workspace.open",
                     "INTERNAL",
@@ -249,7 +261,11 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         }
     }
     // 恢复模式下一个工作区都没打开成功时退回控制中心，避免只剩托盘图标。
-    state.set_startup_show_control(show_control_window || !opened_any);
+    let show_control = show_control_window || !opened_any;
+    state
+        .core
+        .call(move |core| core.set_startup_show_control(show_control))
+        .await?;
     let state_sync_task = if config.state_sync_timeout_ms > 0 {
         Some(tasks::spawn_state_sync_monitor(
             Arc::clone(&state),

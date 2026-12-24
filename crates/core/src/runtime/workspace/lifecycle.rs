@@ -5,7 +5,7 @@ use crate::contract::InstanceState;
 use crate::contract::WorkspaceId;
 use crate::runtime::state::CoreRuntime;
 use crate::time::elapsed_ms_since;
-use std::sync::Arc;
+use std::time::Duration;
 
 mod manage;
 mod open;
@@ -21,16 +21,18 @@ pub struct StartupPlan {
 }
 
 /// 启动阶段看护：超时未完成内部 ready 握手只记录故障并通知窗口层，不自动关闭插件。
+///
+/// 超时检查通过 Core 延迟任务在 Core 线程执行，不另起后台线程持有运行时。
 pub(super) fn spawn_ready_timeout(
-    state: Arc<CoreRuntime>,
+    state: &CoreRuntime,
     domain: String,
     expected_token: Token,
     timeout_secs: u64,
 ) {
-    tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(timeout_secs)).await;
+    let delay = Duration::from_secs(timeout_secs);
+    state.schedule_after(delay, move |core| {
         let target = {
-            let tokens = state
+            let tokens = core
                 .tokens
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -56,7 +58,7 @@ pub(super) fn spawn_ready_timeout(
             return;
         };
         let elapsed = elapsed_ms_since(started_at);
-        state.logger.log_startup(
+        core.logger.log_startup(
             "error",
             &workspace_id,
             &plugin_id,
@@ -65,7 +67,7 @@ pub(super) fn spawn_ready_timeout(
             Some("ready handshake timed out"),
             started_at,
         );
-        state.report_fault(
+        core.report_fault(
             crate::contract::PluginFaultKind::ReadyTimeout,
             workspace_id,
             plugin_id,

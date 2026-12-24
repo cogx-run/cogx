@@ -116,45 +116,52 @@ pub(super) fn handle_dialog_notify_ack(
     let parsed: NotifyAckParams = parse_params(params, "dialog.notify_ack")?;
     match parsed.action {
         NotifyAckAction::Click => ack_notify_click(state, &parsed.notification_id)?,
-        NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id),
+        NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id)?,
     }
     Ok(json!({ "ok": true }))
 }
 
 // 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。
 fn ack_notify_click(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
-    state.request_window(WindowRequest::CloseNotification {
-        notification_id: notification_id.to_string(),
-    });
-    let Some(record) = state.take_notification(notification_id) else {
-        return Ok(());
-    };
-    let source = record.plugin_id.source()?;
-    let plugin_name = record.plugin_id.plugin_name()?;
-    let domain = plugin_domain(&plugin_name, &source, &record.workspace_id);
-    if !state.has_plugin_instance(&record.workspace_id, &record.plugin_id) {
-        return Ok(());
-    }
-    state.push_plugin_event_to_instance(
-        &record.workspace_id,
-        &record.plugin_id,
-        "notify-click",
-        record.data,
-    );
-    state.request_window(WindowRequest::FocusPlugin {
-        workspace_id: record.workspace_id,
-        plugin_id: record.plugin_id,
-        domain,
-    });
-    Ok(())
+    let notification_id = notification_id.to_string();
+    state
+        .core
+        .call_blocking(move |core| -> anyhow::Result<()> {
+            core.request_window(WindowRequest::CloseNotification {
+                notification_id: notification_id.clone(),
+            });
+            let Some(record) = core.take_notification(&notification_id) else {
+                return Ok(());
+            };
+            let source = record.plugin_id.source()?;
+            let plugin_name = record.plugin_id.plugin_name()?;
+            let domain = plugin_domain(&plugin_name, &source, &record.workspace_id);
+            if !core.has_plugin_instance(&record.workspace_id, &record.plugin_id) {
+                return Ok(());
+            }
+            core.push_plugin_event_to_instance(
+                &record.workspace_id,
+                &record.plugin_id,
+                "notify-click",
+                record.data,
+            );
+            core.request_window(WindowRequest::FocusPlugin {
+                workspace_id: record.workspace_id,
+                plugin_id: record.plugin_id,
+                domain,
+            });
+            Ok(())
+        })?
 }
 
 // 通知卡自动消失：移除记录并关闭窗口。
-fn ack_notify_dismiss(state: &ServerState, notification_id: &str) {
-    state.forget_notification(notification_id);
-    state.request_window(WindowRequest::CloseNotification {
-        notification_id: notification_id.to_string(),
-    });
+fn ack_notify_dismiss(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
+    let notification_id = notification_id.to_string();
+    state.core.call_blocking(move |core| {
+        core.forget_notification(&notification_id);
+        core.request_window(WindowRequest::CloseNotification { notification_id });
+    })?;
+    Ok(())
 }
 
 /// 确认窗口回传用户选择：解析挂起请求并关闭窗口。
@@ -163,12 +170,17 @@ pub(super) fn handle_dialog_confirm_respond(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ConfirmRespondParams = parse_params(params, "dialog.confirm_respond")?;
-    let resolved = state.resolve_pending_confirm(&parsed.request_id, parsed.confirmed);
-    if resolved {
-        state.request_window(WindowRequest::CloseConfirm {
-            request_id: parsed.request_id,
-        });
-    }
+    let request_id = parsed.request_id;
+    let confirmed = parsed.confirmed;
+    let resolved = state.core.call_blocking(move |core| {
+        let resolved = core.resolve_pending_confirm(&request_id, confirmed);
+        if resolved {
+            core.request_window(WindowRequest::CloseConfirm {
+                request_id: request_id.clone(),
+            });
+        }
+        resolved
+    })?;
     Ok(json!({ "resolved": resolved }))
 }
 
@@ -178,9 +190,11 @@ pub(super) fn handle_dialog_fault_resolve(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: FaultResolveParams = parse_params(params, "dialog.fault_resolve")?;
+    let fault_id = parsed.fault_id;
+    let action = parsed.action;
     let resolved = state
         .core
-        .resolve_plugin_fault(&parsed.fault_id, parsed.action)?;
+        .call_blocking(move |core| core.resolve_plugin_fault(&fault_id, action))??;
     Ok(json!({ "resolved": resolved }))
 }
 
@@ -193,23 +207,29 @@ pub(super) fn handle_dialog_permission_open_center(
     let parsed: PermissionOpenCenterParams = parse_params(params, "dialog.permission_open_center")?;
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
-    state.emit_settings_open(json!({
+    let panel_data = json!({
         "workspace_id": workspace_id.as_str(),
         "plugin_id": plugin_id.as_str(),
         "panel": "permissions",
-    }));
-    state.request_window(WindowRequest::OpenControlSettings {
-        workspace_id,
-        plugin_id,
-        panel: "permissions".to_string(),
     });
-    if identity.window_kind() == WindowKind::DialogAuth
-        && let Some(label) = identity.window_label().map(str::to_string)
-    {
-        state.request_window(WindowRequest::CloseAuthDialog {
-            window_label: label,
+    let auth_label = if identity.window_kind() == WindowKind::DialogAuth {
+        identity.window_label().map(str::to_string)
+    } else {
+        None
+    };
+    state.core.call_blocking(move |core| {
+        core.emit_settings_open(panel_data);
+        core.request_window(WindowRequest::OpenControlSettings {
+            workspace_id,
+            plugin_id,
+            panel: "permissions".to_string(),
         });
-    }
+        if let Some(label) = auth_label {
+            core.request_window(WindowRequest::CloseAuthDialog {
+                window_label: label,
+            });
+        }
+    })?;
     Ok(json!({ "ok": true }))
 }
 
@@ -222,9 +242,11 @@ pub(super) fn handle_dialog_auth_dismiss(
     if identity.window_kind() == WindowKind::DialogAuth
         && let Some(label) = identity.window_label().map(str::to_string)
     {
-        state.request_window(WindowRequest::CloseAuthDialog {
-            window_label: label,
-        });
+        state.core.call_blocking(move |core| {
+            core.request_window(WindowRequest::CloseAuthDialog {
+                window_label: label,
+            });
+        })?;
     }
     Ok(json!({ "ok": true }))
 }

@@ -255,7 +255,10 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 );
                 // 窗口创建失败时按取消处理，避免插件请求永久挂起。
                 let context = app.state::<WindowContext>();
-                context.server.cancel_pending_confirm(&request_id);
+                let _ = context
+                    .server
+                    .core
+                    .call_blocking(move |core| core.cancel_pending_confirm(&request_id));
             }
         }
         WindowRequest::CloseConfirm { request_id } => {
@@ -314,22 +317,33 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
     let Some(context) = app.try_state::<WindowContext>() else {
         return;
     };
-    if context.server.has_pending_fault(&fault) {
-        return;
-    }
-    let fault_id = context.server.next_notification_id();
     let kind_text = match fault.kind {
         PluginFaultKind::ReadyTimeout => "ready_timeout",
         PluginFaultKind::PageStateTimeout => "page_state_timeout",
     };
     let plugin_id = fault.plugin_id.as_str().to_string();
     let detail = fault.message.clone();
-    let source_label = format!(
-        "{} · {}",
-        context.server.workspace_display_name(&fault.workspace_id),
-        plugin_id
-    );
-    context.server.remember_fault(fault_id.clone(), fault);
+    let prepare_fault = fault.clone();
+    let prepared = context
+        .server
+        .core
+        .call_blocking(move |core| {
+            if core.has_pending_fault(&prepare_fault) {
+                return None;
+            }
+            let fault_id = core.next_notification_id();
+            let source_label = format!(
+                "{} · {}",
+                core.workspace_display_name(&prepare_fault.workspace_id),
+                prepare_fault.plugin_id.as_str()
+            );
+            core.remember_fault(fault_id.clone(), prepare_fault);
+            Some((fault_id, source_label))
+        })
+        .unwrap_or(None);
+    let Some((fault_id, source_label)) = prepared else {
+        return;
+    };
     let port = context.port;
     if let Err(error) = dialog::ensure_fault_window(
         app,
@@ -340,7 +354,10 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
         &detail,
         &source_label,
     ) {
-        context.server.forget_fault(&fault_id);
+        let _ = context
+            .server
+            .core
+            .call_blocking(move |core| core.forget_fault(&fault_id));
         log_failure(
             app,
             "window.open_fault",
@@ -357,7 +374,11 @@ fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &
         return;
     }
     if let Some(context) = app.try_state::<WindowContext>() {
-        context.server.notify_preset_focus(workspace_id, preset_id);
+        let workspace_owned = workspace_id.clone();
+        let preset_owned = preset_id.clone();
+        let _ = context.server.core.call_blocking(move |core| {
+            core.notify_preset_focus(&workspace_owned, &preset_owned);
+        });
     }
     let workspace_window = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&workspace_window) {
@@ -368,7 +389,14 @@ fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &
 // 聚焦插件窗口：优先 Solo 小窗，否则聚焦工作区主窗；窗口不存在时不新建。
 fn focus_plugin_window(app: &AppHandle, workspace_id: &WorkspaceId, domain: &str) {
     let solo_label = match app.try_state::<WindowContext>() {
-        Some(context) => context.server.solo_window(domain).map(|entry| entry.label),
+        Some(context) => {
+            let domain = domain.to_string();
+            context
+                .server
+                .core
+                .call_blocking(move |core| core.solo_window(&domain).map(|entry| entry.label))
+                .unwrap_or(None)
+        }
         None => None,
     };
     if let Some(label) = solo_label
@@ -410,7 +438,11 @@ fn current_port(app: &AppHandle) -> u16 {
 /// 读取前端下发的原生界面文案；无窗口上下文时返回默认兜底文案。
 pub(crate) fn current_ui_labels(app: &AppHandle) -> UiLabels {
     match app.try_state::<WindowContext>() {
-        Some(context) => context.server.ui_labels(),
+        Some(context) => context
+            .server
+            .core
+            .call_blocking(|core| core.ui_labels())
+            .unwrap_or_default(),
         None => UiLabels::default(),
     }
 }

@@ -20,7 +20,9 @@ pub(crate) fn handle_plugin_runtime_list(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "plugin.runtime.list")?;
-    let instances = state.list_running_plugins(&parsed.workspace_id)?;
+    let instances = state
+        .core
+        .call_blocking(move |core| core.list_running_plugins(&parsed.workspace_id))??;
     Ok(json!({ "instances": instances }))
 }
 
@@ -37,10 +39,9 @@ pub(crate) fn handle_plugin_runtime_window_set(
         opacity: parsed.opacity,
         background_color: parsed.background_color,
     };
-    let instance =
-        state
-            .core
-            .set_plugin_window_appearance(&parsed.workspace_id, &parsed.plugin_id, patch)?;
+    let instance = state.core.call_blocking(move |core| {
+        core.set_plugin_window_appearance(&parsed.workspace_id, &parsed.plugin_id, patch)
+    })??;
     Ok(json!({ "instance": instance }))
 }
 
@@ -51,9 +52,9 @@ pub(crate) fn handle_plugin_runtime_window_switch_mode(
 ) -> anyhow::Result<Value> {
     let parsed: PluginRuntimeWindowModeParams =
         parse_params(params, "plugin.runtime.window.switch_mode")?;
-    state
-        .core
-        .switch_plugin_mode(&parsed.workspace_id, &parsed.plugin_id, parsed.mode)?;
+    state.core.call_blocking(move |core| {
+        core.switch_plugin_mode(&parsed.workspace_id, &parsed.plugin_id, parsed.mode)
+    })??;
     Ok(json!({ "ok": true }))
 }
 
@@ -63,9 +64,9 @@ pub(crate) fn handle_plugin_runtime_window_center(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginScopedParams = parse_params(params, "plugin.runtime.window.center")?;
-    let instance = state
-        .core
-        .center_plugin_window(&parsed.workspace_id, &parsed.plugin_id)?;
+    let instance = state.core.call_blocking(move |core| {
+        core.center_plugin_window(&parsed.workspace_id, &parsed.plugin_id)
+    })??;
     Ok(json!({ "instance": instance }))
 }
 
@@ -76,10 +77,8 @@ pub(crate) fn handle_plugin_runtime_window_devtools(
 ) -> anyhow::Result<Value> {
     let parsed: PluginRuntimeWindowDevtoolsParams =
         parse_params(params, "plugin.runtime.window.devtools")?;
-    let instance = state.core.set_plugin_window_devtools(
-        &parsed.workspace_id,
-        &parsed.plugin_id,
-        parsed.open,
-    )?;
+    let instance = state.core.call_blocking(move |core| {
+        core.set_plugin_window_devtools(&parsed.workspace_id, &parsed.plugin_id, parsed.open)
+    })??;
     Ok(json!({ "instance": instance }))
 }

@@ -26,8 +26,17 @@ pub fn host_theme_links(
     target: &str,
 ) -> Vec<String> {
     let theme = match workspace_id {
-        Some(id) => state.resolve_workspace_theme(id),
-        None => state.resolve_control_theme(),
+        Some(id) => {
+            let id = id.clone();
+            state
+                .core
+                .call_blocking(move |core| core.resolve_workspace_theme(&id))
+                .unwrap_or(None)
+        }
+        None => state
+            .core
+            .call_blocking(|core| core.resolve_control_theme())
+            .unwrap_or(None),
     };
     let Some(theme) = theme else {
         return Vec::new();
@@ -89,7 +98,15 @@ pub async fn serve_theme_asset(
     relative: &str,
     mut request: Request<Body>,
 ) -> Response {
-    let theme = match state.resolve_visible_theme(workspace_id, theme_id) {
+    let lookup_workspace = workspace_id.cloned();
+    let lookup_theme = theme_id.to_string();
+    let theme = match state
+        .core
+        .call_blocking(move |core| {
+            core.resolve_visible_theme(lookup_workspace.as_ref(), &lookup_theme)
+        })
+        .unwrap_or(None)
+    {
         Some(value) => value,
         None => return assets::status_response(StatusCode::NOT_FOUND),
     };
@@ -110,7 +127,7 @@ pub async fn serve_theme_asset(
         return assets::status_response(StatusCode::BAD_REQUEST);
     };
     *request.uri_mut() = uri;
-    let mut response = assets::serve_dir(&theme.directory, request, state.logger()).await;
+    let mut response = assets::serve_dir(&theme.directory, request, &state.logger()).await;
     let headers = response.headers_mut();
     headers.insert(
         "x-content-type-options",
