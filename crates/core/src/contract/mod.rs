@@ -28,9 +28,9 @@ pub use bootstrap::{
 };
 pub use config::PluginConfig;
 pub use control::{
-    CacheReportView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryView,
+    CacheListView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryView,
     ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult,
-    PluginDataView, ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode,
+    PluginUsageView, ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode,
     StartupPhaseView, UiLabels, UiLanguage, WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
@@ -40,14 +40,23 @@ pub use frame::{
     FRAME_HEADER_MAX_BYTES, FRAME_MESSAGE_MAX_BYTES, FRAME_PREFIX_LEN, FRAME_VERSION, FrameKind,
     FrameLayout, encode_frame, parse_frame_layout,
 };
-pub use host::{BackupCleanupResult, PluginBackupView, PluginView, WorkspaceView};
+pub use host::{
+    BackupCleanupResult, PermissionRecordView, PluginBackupView, PluginDetailView, PluginView,
+    WorkspaceView,
+};
 pub use host_api::{
-    HOST_METHODS, HostMethodSpec, HostScopeKind, NotifyAckAction, NotifyAckParams,
-    PermissionNetworkPatch, PermissionUpdateParams, PermissionWorkspacePatch,
-    PluginConfigSetParams, PluginUpdateParams, PluginUpdatePatch, PluginWindowUpdateParams,
-    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SubjectRule,
-    SystemAutostartSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceRule,
-    WorkspaceUpdateParams, host_method_spec,
+    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DockSetParams,
+    HOST_METHODS, HostMethodSpec, HostScopeKind, LogCleanupParams, LogExportParams, LogListParams,
+    NotifyAckAction, NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch,
+    PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
+    PluginImportClipboardParams, PluginImportCommitParams, PluginImportPrepareParams,
+    PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
+    PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams, PresetSlotParams,
+    PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
+    SubjectRule, SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams,
+    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceRule, WorkspaceUpdateParams,
+    host_method_spec,
 };
 pub use host_event::{HOST_EVENTS, HostEventAudience, HostEventSpec, host_event_spec};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
@@ -64,10 +73,12 @@ pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, Prese
 pub use source::{MountPluginView, MountSourceView};
 pub use state::{PluginState, SoloWindowState};
 pub use theme::{
-    DEFAULT_UI_ID, ThemeCloneParams, ThemeDeleteParams, ThemeReadmeParams, ThemeSetParams,
-    ThemeView, UiReadmeParams, UiSetParams, UiView,
+    DEFAULT_UI_ID, ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeDetailView,
+    ThemeScheduleConfig, ThemeScheduleGetParams, ThemeScheduleRule, ThemeScheduleSetParams,
+    ThemeSetParams, ThemeView, UiDetailParams, UiDetailView, UiDevtoolsOpenParams,
+    UiLanguageSetParams, UiSetParams, UiView,
 };
-pub use trash::TrashEntryView;
+pub use trash::{TrashEntryView, TrashListView};
 pub use workspace::{
     ExternalEditor, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
 };

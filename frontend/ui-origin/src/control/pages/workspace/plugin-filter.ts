@@ -1,6 +1,6 @@
 // 控制中心插件搜索与筛选的纯前端过滤逻辑。
 
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 
 export type EnabledFilter = "all" | "enabled" | "disabled";
 
@@ -12,9 +12,12 @@ export interface PluginFilterState {
 }
 
 // 按名称/标识搜索，按来源与启用状态过滤；不修改原数组。
-export function filterPlugins(plugins: PluginView[], filter: PluginFilterState): PluginView[] {
+export function filterPlugins(
+  plugins: PluginViewModel[],
+  filter: PluginFilterState,
+): PluginViewModel[] {
   const query = filter.search.trim().toLowerCase();
-  const result: PluginView[] = [];
+  const result: PluginViewModel[] = [];
   for (const plugin of plugins) {
     if (filter.source !== "all" && plugin.source !== filter.source) {
       continue;
@@ -39,7 +42,7 @@ export function filterPlugins(plugins: PluginView[], filter: PluginFilterState):
 }
 
 // 收集插件列表里出现的来源集合，供来源下拉框展示。
-export function collectPluginSources(plugins: PluginView[]): string[] {
+export function collectPluginSources(plugins: PluginViewModel[]): string[] {
   const sources = new Set<string>();
   for (const plugin of plugins) {
     sources.add(plugin.source);

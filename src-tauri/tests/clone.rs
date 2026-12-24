@@ -82,8 +82,8 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     assert_eq!(first_plugin["plugin_name"], "demo-1");
     assert_eq!(first_plugin["source"], "local");
     assert_eq!(first_plugin["installed"], true);
-    assert_eq!(first_plugin["favorited"], true);
-    assert_eq!(first_plugin["enabled"], false);
+    assert_eq!(first_plugin["record"]["favorited"], true);
+    assert_eq!(first_plugin["record"]["enabled"], false);
     assert_eq!(
         std::fs::read_to_string(env.plugins.join("demo-1").join("index.html"))?,
         DEMO_HTML
@@ -123,7 +123,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "permission.get",
+        "permission.detail",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo-1" }),
     )
     .await?;
@@ -147,8 +147,8 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     assert_eq!(second["ok"], true);
     let second_plugin = &second["result"]["plugin"];
     assert_eq!(second_plugin["plugin_id"], "local.demo-2");
-    assert_eq!(second_plugin["favorited"], true);
-    assert_eq!(second_plugin["enabled"], false);
+    assert_eq!(second_plugin["record"]["favorited"], true);
+    assert_eq!(second_plugin["record"]["enabled"], false);
     assert_eq!(
         std::fs::read_to_string(
             env.workspace
@@ -179,12 +179,12 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo-2", "patch": { "enabled": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo-2", "enabled": true }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);
-    assert_eq!(enabled["result"]["plugin"]["enabled"], true);
+    assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
     let opened_plugin = request(
         &mut host,
         6,
@@ -194,7 +194,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert_eq!(opened_plugin["result"]["plugin"]["running"], true);
+    assert_eq!(opened_plugin["result"]["ok"], true);
     let page = http_request(
         port,
         "GET",

@@ -46,16 +46,10 @@ pub struct ScannedTheme {
 }
 
 impl ScannedTheme {
-    /// 是否允许删除：内置主题只读，其余允许删除。
-    pub fn removable(&self) -> bool {
-        self.scope != ThemeScope::BuiltIn
-    }
-
-    /// 转成宿主前端视图。
+    /// 转成宿主前端看到的主题资源。
     pub fn to_view(&self) -> ThemeView {
         ThemeView {
             theme_id: self.theme_id.clone(),
-            theme_name: self.theme_name.as_str().to_string(),
             source: self.source.as_str().to_string(),
             title: self.meta.title.clone(),
             version: self.meta.version.clone(),
@@ -63,8 +57,6 @@ impl ScannedTheme {
             description: self.meta.description.clone(),
             keywords: self.meta.keywords.clone(),
             ui: self.meta.ui.clone(),
-            built_in: self.scope == ThemeScope::BuiltIn,
-            removable: self.removable(),
         }
     }
 }

@@ -47,12 +47,13 @@ pub use cache::{
     CacheCleanOutcome, cache_report, clean_import_sessions, clear_cache, list_import_sessions,
 };
 pub use contract::{
-    CacheReportView, ErrorCode, EventName, ExternalEditor, GlobalSettings, HostError,
+    CacheListView, ErrorCode, EventName, ExternalEditor, GlobalSettings, HostError,
     ImportHistoryPluginView, ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView,
-    LogExportResult, LogQueryResult, MountPluginView, MountSourceView, PluginDataView, PluginId,
-    PluginMode, PluginName, PluginState, ResidualEntryView, ResidualReportView, RunningPluginView,
-    SoloWindowState, SourceId, StartupMode, StartupPhaseView, UiLabels, UiLanguage,
-    WorkspaceDataView, WorkspaceId,
+    LogExportResult, LogQueryResult, MountPluginView, MountSourceView, PermissionRecordView,
+    PluginDetailView, PluginId, PluginMode, PluginName, PluginState, PluginUsageView, PluginView,
+    ResidualEntryView, ResidualReportView, RunningPluginView, SoloWindowState, SourceId,
+    StartupMode, StartupPhaseView, ThemeDetailView, ThemeView, UiDetailView, UiLabels, UiLanguage,
+    UiView, WorkspaceDataView, WorkspaceId, WorkspaceView,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
@@ -74,8 +75,8 @@ pub use import::{
     validate_staging_id,
 };
 pub use injection::{
-    ASSET_PLACEHOLDER_PREFIX, INJECT_ENTRY_FILE, INJECT_EVENT, InjectFile, InjectPackage,
-    InjectRole, ScriptMode, load_inject_package, scan_inject_items,
+    ASSET_PLACEHOLDER_PREFIX, INJECT_EVENT, WebletAsset, WebletPageContent,
+    load_weblet_page_content,
 };
 pub use liveness::PageStateTracker;
 pub use logs::{
@@ -110,9 +111,11 @@ pub use storage::{
 };
 pub use theme::{
     ScannedTheme, ThemeMeta, ThemeScope, ThemeStyle, find_theme, inline_css_url_assets,
-    read_theme_readme, scan_themes, validate_theme_css, validate_theme_id,
+    minute_in_schedule_range, normalize_theme_schedule, parse_time_text, read_theme_readme,
+    remove_theme_from_schedule, scan_themes, scheduled_theme_for_minute, validate_theme_css,
+    validate_theme_id, validate_theme_schedule,
 };
-pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerQueue};
+pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerOwner, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use ui::{ScannedUi, find_ui, read_ui_readme, scan_uis, validate_ui_directory};
 pub use window_state::{

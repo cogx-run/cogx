@@ -100,7 +100,7 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
         .iter()
         .find(|item| item["plugin_id"] == "local.site")
         .context("site plugin view")?;
-    assert_eq!(site["default_mode"], "solo");
+    assert!(site["meta"]["weblet"]["url"].is_string());
 
     // 与分发层一致的内部文件代读：按偏移分块返回原始字节
     let token = fetch_plugin_token(port, "site").await?;

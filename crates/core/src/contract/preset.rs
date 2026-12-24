@@ -203,7 +203,7 @@ pub struct PresetView {
     pub running_place: Option<PresetPlace>,
 }
 
-/// `preset.save` 入参：`preset_id` 为空表示新建。
+/// `preset.set` 入参：`preset_id` 为空表示新建。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetInput {

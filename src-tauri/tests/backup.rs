@@ -144,9 +144,9 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         .context("plugin list")?;
     let demo = find_plugin(plugins, "local.demo").context("demo plugin view")?;
     assert_eq!(demo["installed"], true);
-    assert_eq!(demo["favorited"], true);
-    assert_eq!(demo["enabled"], false);
-    assert_eq!(demo["version"], "1.0.0");
+    assert_eq!(demo["record"]["favorited"], true);
+    assert_eq!(demo["record"]["enabled"], false);
+    assert_eq!(demo["meta"]["version"], "1.0.0");
 
     // 当前版本已是 2.0.0：回退旧快照前先自动快照当前版本
     fs::write(plugin_dir.join("index.html"), DEMO_HTML_V2)?;

@@ -1,56 +1,43 @@
-// 宿主分屏预设 API：列表、保存、删除、打开与槽位占位确认重启。
+// 宿主分屏预设 API：列表、详情、保存、删除、打开与槽位占位确认重启。
 
 use std::sync::Arc;
 
-use cogx_core::contract::PluginId;
-use cogx_core::contract::PresetId;
-use cogx_core::contract::PresetInput;
-use cogx_core::contract::WorkspaceId;
-use serde::Deserialize;
+use cogx_core::CogxError;
+use cogx_core::contract::PresetSetParams;
+use cogx_core::contract::PresetSlotParams;
+use cogx_core::contract::PresetTargetParams;
+use cogx_core::contract::WorkspaceIdParams;
 use serde_json::Value;
 use serde_json::json;
 
 use super::parse_params;
 use crate::state::ServerState;
 
-/// 只携带工作区短 ID 的入参。
-#[derive(Debug, Deserialize)]
-struct PresetWorkspaceParams {
-    workspace_id: WorkspaceId,
-}
-
-/// `preset.save` 入参：目标工作区与完整预设输入。
-#[derive(Debug, Deserialize)]
-struct PresetSaveParams {
-    workspace_id: WorkspaceId,
-    preset: PresetInput,
-}
-
-/// 定位单个分屏预设的入参。
-#[derive(Debug, Deserialize)]
-struct PresetTargetParams {
-    workspace_id: WorkspaceId,
-    preset_id: PresetId,
-}
-
-/// `preset.reopen_slot` 入参：目标工作区、预设与槽位插件。
-#[derive(Debug, Deserialize)]
-struct PresetSlotParams {
-    workspace_id: WorkspaceId,
-    preset_id: PresetId,
-    plugin_id: PluginId,
-}
-
 /// 列出工作区分屏预设。
 pub(super) fn handle_preset_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
-    let parsed: PresetWorkspaceParams = parse_params(params, "preset.list")?;
+    let parsed: WorkspaceIdParams = parse_params(params, "preset.list")?;
     let presets = state.list_presets(&parsed.workspace_id)?;
     Ok(json!({ "presets": presets }))
 }
 
+/// 读取单个分屏预设。
+pub(super) fn handle_preset_detail(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PresetTargetParams = parse_params(params, "preset.detail")?;
+    let presets = state.list_presets(&parsed.workspace_id)?;
+    for preset in presets {
+        if preset.preset_id == parsed.preset_id {
+            return Ok(json!({ "preset": preset }));
+        }
+    }
+    Err(CogxError::not_found("preset not found").into())
+}
+
 /// 新建或更新分屏预设。
-pub(super) fn handle_preset_save(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
-    let parsed: PresetSaveParams = parse_params(params, "preset.save")?;
+pub(super) fn handle_preset_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+    let parsed: PresetSetParams = parse_params(params, "preset.set")?;
     let preset = state.save_preset(&parsed.workspace_id, parsed.preset)?;
     Ok(json!({ "preset": preset }))
 }
@@ -82,9 +69,9 @@ pub(super) async fn handle_preset_reopen_slot(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PresetSlotParams = parse_params(params, "preset.reopen_slot")?;
-    let plugin = state
+    state
         .core
         .reopen_preset_slot(&parsed.workspace_id, &parsed.preset_id, &parsed.plugin_id)
         .await?;
-    Ok(json!({ "plugin": plugin }))
+    Ok(json!({ "ok": true }))
 }

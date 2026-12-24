@@ -1,7 +1,7 @@
 // 程序坞数据模型：合并插件与预设、按 dock.json items 排序并支持重排回写。
 
 import type { DockItem } from "@cogx/shared/types/DockItem";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 
 /// 程序坞中的一个可见入口。
@@ -11,7 +11,7 @@ export type DockEntry =
       id: string;
       key: string;
       title: string;
-      plugin: PluginView;
+      plugin: PluginViewModel;
     }
   | {
       kind: "preset";
@@ -28,7 +28,7 @@ export function dockKey(kind: "plugin" | "preset", id: string): string {
 
 /// 全部可停留入口：已安装、已收藏且启用的插件（无论形态）与全部预设；顺序按 dock.items 优先，余下按清单顺序追加。
 export function buildAllDockEntries(
-  plugins: PluginView[],
+  plugins: PluginViewModel[],
   presets: PresetView[],
   items: DockItem[],
 ): DockEntry[] {
@@ -82,7 +82,7 @@ export function buildAllDockEntries(
 
 /// 可见项：在全部可停留入口中过滤掉 hidden 集合里的条目。
 export function buildDockEntries(
-  plugins: PluginView[],
+  plugins: PluginViewModel[],
   presets: PresetView[],
   items: DockItem[],
   hidden: DockItem[] = [],

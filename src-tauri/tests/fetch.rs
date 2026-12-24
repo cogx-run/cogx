@@ -108,23 +108,32 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
         &mut host,
         1,
         &host_token,
-        "permission.get",
+        "permission.detail",
         json!({ "workspace_id": "w-00", "plugin_id": "local.net" }),
     )
     .await?;
     assert_eq!(fetched["ok"], true);
+    assert_eq!(fetched["result"]["record"]["network"], json!([]));
+    let detail = request(
+        &mut host,
+        10,
+        &host_token,
+        "plugin.detail",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.net" }),
+    )
+    .await?;
+    assert_eq!(detail["ok"], true);
     assert_eq!(
-        fetched["result"]["declared"]["network"][0]["host"],
+        detail["result"]["plugin"]["meta"]["permissions"]["network"][0]["host"],
         "127.0.0.1"
     );
-    assert_eq!(fetched["result"]["record"]["network"], json!([]));
 
     // 3. 只授权了未声明的主机 localhost：仍拒绝（双重授权）
     let localhost_granted = request(
         &mut host,
         2,
         &host_token,
-        "permission.update",
+        "permission.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.net", "network": { "host": "localhost", "allowed": true } }),
     )
     .await?;
@@ -144,7 +153,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
         &mut host,
         3,
         &host_token,
-        "permission.update",
+        "permission.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.net", "network": { "host": "127.0.0.1", "allowed": true } }),
     )
     .await?;

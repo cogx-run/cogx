@@ -54,7 +54,7 @@ async function register(): Promise<void> {
   }
   try {
     const name = nameValue.value.trim();
-    const workspace = await api.workspace.register(
+    const workspace = await api.workspace.create(
       pathValue.value.trim(),
       name.length > 0 ? name : undefined,
       openOnStartup.value,
@@ -93,7 +93,7 @@ async function toggleOpen(workspace: WorkspaceView): Promise<void> {
 
 async function toggleStartup(workspaceId: string, next: boolean): Promise<void> {
   try {
-    await api.workspace.update(workspaceId, { open_on_startup: next });
+    await api.workspace.set(workspaceId, { open_on_startup: next });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t(next ? "globalWorkspaces.noticeStartupOn" : "globalWorkspaces.noticeStartupOff"));
   } catch (error) {
@@ -107,7 +107,7 @@ async function renameWorkspace(workspace: WorkspaceView): Promise<void> {
     return;
   }
   try {
-    const updated = await api.workspace.update(workspace.workspace_id, { name: next });
+    const updated = await api.workspace.set(workspace.workspace_id, { name: next });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeRenamed", { name: updated.name }));
   } catch (error) {
@@ -120,7 +120,7 @@ async function unregisterWorkspace(workspace: WorkspaceView): Promise<void> {
     return;
   }
   try {
-    await api.workspace.unregister(workspace.workspace_id);
+    await api.workspace.delete(workspace.workspace_id);
     await store.refreshWorkspaces(null);
     setNotice(t("globalWorkspaces.noticeUnregistered", { name: workspace.name }));
   } catch (error) {

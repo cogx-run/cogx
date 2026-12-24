@@ -27,7 +27,7 @@ function parseLanguagePayload(data: JsonValue): UiLanguage | null {
 /// 下发当前语言的原生界面文案（托盘菜单与 Rust 窗口标题）。
 export async function pushUiLabels(client: HostClient, language: UiLanguage): Promise<void> {
   try {
-    await client.api.ui.setLabels(buildUiLabels(language));
+    await client.api.ui.labels.set(buildUiLabels(language));
   } catch (error) {
     console.warn("[cogx] failed to push ui labels", error);
   }
@@ -48,9 +48,9 @@ function bindLanguagePush(client: HostClient): void {
 
 /// 控制中心语言初始化：查询 Rust 存储值，为空时按浏览器语言写入并广播给其他窗口与插件。
 export async function initializeControlLanguage(client: HostClient): Promise<UiLanguage> {
-  let language = await client.api.ui.getLanguage();
+  let language = await client.api.ui.language.get();
   if (language === null) {
-    language = await client.api.ui.setLanguage(detectNavigatorLanguage());
+    language = await client.api.ui.language.set(detectNavigatorLanguage());
   }
   applyLanguage(language);
   bindLanguagePush(client);
@@ -63,7 +63,7 @@ export async function switchLanguage(
   client: HostClient,
   language: UiLanguage,
 ): Promise<UiLanguage> {
-  const next = await client.api.ui.setLanguage(language);
+  const next = await client.api.ui.language.set(language);
   applyLanguage(next);
   await pushUiLabels(client, next);
   return next;

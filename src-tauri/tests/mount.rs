@@ -150,9 +150,8 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         .find(|item| item["plugin_id"] == plugin_id)
         .context("mounted plugin missing from workspace list")?;
     assert_eq!(alpha["installed"], true);
-    assert_eq!(alpha["favorited"], false);
+    assert!(alpha["record"].is_null());
     assert_eq!(alpha["source"], source_id);
-    assert_eq!(alpha["auto_reload"], false);
     assert!(
         !plugins
             .iter()
@@ -164,21 +163,21 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         4,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "favorited": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
-    assert_eq!(favorited["result"]["plugin"]["favorited"], true);
+    assert_eq!(favorited["result"]["plugin"]["record"]["favorited"], true);
     let enabled = request(
         &mut host,
         5,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "enabled": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;
-    assert_eq!(enabled["result"]["plugin"]["enabled"], true);
+    assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
     let opened = request(
         &mut host,
         6,
@@ -188,18 +187,21 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(opened["ok"], true);
-    assert_eq!(opened["result"]["plugin"]["running"], true);
+    assert_eq!(opened["result"]["ok"], true);
 
     let auto_reload = request(
         &mut host,
         7,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "auto_reload": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "auto_reload": true }),
     )
     .await?;
     assert_eq!(auto_reload["ok"], true);
-    assert_eq!(auto_reload["result"]["plugin"]["auto_reload"], true);
+    assert_eq!(
+        auto_reload["result"]["plugin"]["record"]["auto_reload"],
+        true
+    );
 
     // 原路径加载：插件页与静态资源都能从挂载目录读取
     let plugin_host = format!("alpha.{source_id}.w-00.localhost:{port}");
@@ -280,7 +282,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         .context("favorited mount plugin should remain as pending")
         .cloned()?;
     assert_eq!(alpha_after["installed"], false);
-    assert_eq!(alpha_after["favorited"], true);
+    assert_eq!(alpha_after["record"]["favorited"], true);
     assert_eq!(snapshot_directory(&mount_dir)?, with_beta_snapshot);
     Ok(())
 }
@@ -315,16 +317,16 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         2,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "favorited": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
     )
     .await?;
     request(
         &mut host,
         3,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "enabled": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;
     request(
@@ -355,8 +357,8 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         5,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "auto_reload": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "auto_reload": true }),
     )
     .await?;
     assert_eq!(auto_reload["ok"], true);
@@ -398,8 +400,8 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         6,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "auto_reload": false } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "auto_reload": false }),
     )
     .await?;
     tokio::time::sleep(Duration::from_millis(300)).await;

@@ -1,13 +1,13 @@
 // 插件搜索与筛选纯前端逻辑的单元测试。
 
 import { describe, expect, test } from "bun:test";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import { collectPluginSources, filterPlugins } from "@src/control/pages/workspace/plugin-filter";
 
 // 构造测试插件视图。
 function makePlugin(
-  overrides: Partial<PluginView> & { plugin_id: string; title: string },
-): PluginView {
+  overrides: Partial<PluginViewModel> & { plugin_id: string; title: string },
+): PluginViewModel {
   return {
     plugin_id: overrides.plugin_id,
     source: overrides.source ?? "local",
@@ -35,10 +35,14 @@ function makePlugin(
     running_preset_id: overrides.running_preset_id ?? null,
     state: overrides.state ?? null,
     domain: overrides.domain ?? "plugin.local.w-00.localhost",
+    meta: overrides.meta ?? null,
+    record: overrides.record ?? null,
+    author: overrides.author ?? "",
+    keywords: overrides.keywords ?? [],
   };
 }
 
-const plugins: PluginView[] = [
+const plugins: PluginViewModel[] = [
   makePlugin({ plugin_id: "local.alpha", title: "Alpha 工具", enabled: true, source: "local" }),
   makePlugin({
     plugin_id: "local.beta",

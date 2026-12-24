@@ -4,6 +4,7 @@
 
 use crate::WorkspaceAccess;
 use crate::contract::AuthRecord;
+use crate::contract::PermissionRecordView;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::quota_mb_to_bytes;
@@ -23,6 +24,15 @@ impl CoreRuntime {
             .plugin_auth_snapshot(workspace_id, plugin_id)
             .unwrap_or_else(|| runtime.permissions().read_record(plugin_id));
         Ok(record)
+    }
+
+    /// 列出工作区全部已落盘授权记录，供前端与插件资源组合授权标记。
+    pub fn list_permission_records(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<Vec<PermissionRecordView>> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        Ok(runtime.permissions().list_records())
     }
 
     /// 授予或撤回单个网络主机：落盘后同步快照、广播变更并记审计日志。

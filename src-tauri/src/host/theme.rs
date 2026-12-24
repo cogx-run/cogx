@@ -1,4 +1,4 @@
-//! 宿主主题与 UI 管理 API：列表、选择、说明书、克隆、删除与 UI 热切换。
+//! 宿主主题与 UI 管理 API：列表、详情、选择、克隆、删除、时间表与 UI 热切换。
 //!
 //! Rust 只提供字段、校验、持久化与分发；兼容性过滤、置灰与展示组合由前端完成。
 
@@ -7,9 +7,11 @@ use std::sync::Arc;
 use cogx_core::contract::DEFAULT_UI_ID;
 use cogx_core::contract::ThemeCloneParams;
 use cogx_core::contract::ThemeDeleteParams;
-use cogx_core::contract::ThemeReadmeParams;
+use cogx_core::contract::ThemeDetailParams;
+use cogx_core::contract::ThemeScheduleGetParams;
+use cogx_core::contract::ThemeScheduleSetParams;
 use cogx_core::contract::ThemeSetParams;
-use cogx_core::contract::UiReadmeParams;
+use cogx_core::contract::UiDetailParams;
 use cogx_core::contract::UiSetParams;
 use cogx_core::contract::WorkspaceId;
 use serde::Deserialize;
@@ -26,11 +28,23 @@ struct ThemeListParams {
     workspace_id: Option<WorkspaceId>,
 }
 
-/// `theme.list`：返回当前作用域可见的主题条目。
+/// `theme.list`：返回当前作用域可见的主题资源。
 pub(super) fn handle_theme_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: ThemeListParams = parse_params(params, "theme.list")?;
     let themes = state.core.list_themes(parsed.workspace_id.as_ref())?;
     Ok(json!({ "themes": themes }))
+}
+
+/// `theme.detail`：读取主题资源与说明书原文。
+pub(super) fn handle_theme_detail(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: ThemeDetailParams = parse_params(params, "theme.detail")?;
+    let detail = state
+        .core
+        .theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id)?;
+    Ok(json!({ "theme": detail.theme, "readme": detail.readme }))
 }
 
 /// `theme.set`：设置控制中心或工作区主题；空字符串表示清空。
@@ -42,19 +56,31 @@ pub(super) fn handle_theme_set(state: &Arc<ServerState>, params: Value) -> anyho
     Ok(json!({ "ok": true }))
 }
 
-/// `theme.readme`：读取主题说明书（Markdown 或已清洗 HTML）。
-pub(super) fn handle_theme_readme(
+/// `theme.schedule.get`：读取控制中心或工作区主题时间表。
+pub(super) fn handle_theme_schedule_get(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeReadmeParams = parse_params(params, "theme.readme")?;
-    let readme = state
+    let parsed: ThemeScheduleGetParams = parse_params(params, "theme.schedule.get")?;
+    let schedule = state
         .core
-        .theme_readme(parsed.workspace_id.as_ref(), &parsed.theme_id)?;
-    Ok(json!({ "readme": readme }))
+        .get_theme_schedule(parsed.workspace_id.as_ref())?;
+    Ok(json!({ "schedule": schedule }))
 }
 
-/// `theme.clone`：把主题克隆到工作区私有目录并返回新主题视图。
+/// `theme.schedule.set`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。
+pub(super) fn handle_theme_schedule_set(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: ThemeScheduleSetParams = parse_params(params, "theme.schedule.set")?;
+    let schedule = state
+        .core
+        .set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule)?;
+    Ok(json!({ "schedule": schedule }))
+}
+
+/// `theme.clone`：把主题克隆到工作区私有目录并返回新主题资源。
 pub(super) fn handle_theme_clone(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
     let parsed: ThemeCloneParams = parse_params(params, "theme.clone")?;
     let theme = state
@@ -75,10 +101,17 @@ pub(super) fn handle_theme_delete(
     Ok(json!({ "ok": true }))
 }
 
-/// `ui.list`：列出内置与全局 UI 及当前启用项。
+/// `ui.list`：列出内置与全局 UI 资源。
 pub(super) fn handle_ui_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let uis = state.core.list_uis();
     Ok(json!({ "uis": uis }))
+}
+
+/// `ui.detail`：读取 UI 资源与说明书原文。
+pub(super) fn handle_ui_detail(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+    let parsed: UiDetailParams = parse_params(params, "ui.detail")?;
+    let detail = state.core.ui_detail(&parsed.ui_id)?;
+    Ok(json!({ "ui": detail.ui, "readme": detail.readme }))
 }
 
 /// `ui.set`：切换 UI；成功后切换 host_root 并重载所有窗口，失败时弹系统提示并回落内置 UI。
@@ -105,13 +138,6 @@ pub(super) fn handle_ui_set(state: &Arc<ServerState>, params: Value) -> anyhow::
             Err(error)
         }
     }
-}
-
-/// `ui.readme`：读取 UI 的 `#cogx-readme` 内容。
-pub(super) fn handle_ui_readme(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
-    let parsed: UiReadmeParams = parse_params(params, "ui.readme")?;
-    let readme = state.core.ui_readme(&parsed.ui_id)?;
-    Ok(json!({ "readme": readme }))
 }
 
 // 按 UI 标识更新运行时 host_root；找不到时回落内置默认 UI 目录。

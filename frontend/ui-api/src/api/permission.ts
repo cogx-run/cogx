@@ -1,24 +1,32 @@
-// 授权域宿主 API：读取授权记录、按目录浏览与合并更新。
+// 授权域宿主 API：列表、读取授权记录、按目录浏览与合并更新。
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { PermissionRecordView } from "@cogx/shared/types/PermissionRecordView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@cogx/ui-api/transport";
 import type { PermissionApi, PermissionUpdatePatch } from "@cogx/ui-api/host-types";
 import type {
+  PermissionDetailResult,
   PermissionDirsResult,
-  PermissionInfo,
-  PermissionRecordResult,
+  PermissionListResult,
 } from "@cogx/ui-api/host-wire";
 
 // 创建授权域客户端：方法名与 wire 的 permission.* 一一对应。
 export function createPermissionApi(transport: HostTransport): PermissionApi {
   return {
-    async get(workspaceId: string, pluginId: string): Promise<PermissionInfo> {
-      const result = await transport.request<PermissionInfo>("permission.get", {
+    async list(workspaceId: string): Promise<PermissionRecordView[]> {
+      const result = await transport.request<PermissionListResult>("permission.list", {
+        workspace_id: workspaceId,
+      });
+      return result.records;
+    },
+
+    async detail(workspaceId: string, pluginId: string): Promise<AuthRecord> {
+      const result = await transport.request<PermissionDetailResult>("permission.detail", {
         workspace_id: workspaceId,
         plugin_id: pluginId,
       });
-      return { record: result.record, declared: result.declared ?? null };
+      return result.record;
     },
 
     async listDirs(workspaceId: string, path: string): Promise<string[]> {
@@ -29,7 +37,7 @@ export function createPermissionApi(transport: HostTransport): PermissionApi {
       return result.dirs;
     },
 
-    async update(
+    async set(
       workspaceId: string,
       pluginId: string,
       patch: PermissionUpdatePatch,
@@ -51,7 +59,7 @@ export function createPermissionApi(transport: HostTransport): PermissionApi {
       if (patch.quota_mb !== undefined) {
         params["quota_mb"] = patch.quota_mb;
       }
-      const result = await transport.request<PermissionRecordResult>("permission.update", params);
+      const result = await transport.request<PermissionDetailResult>("permission.set", params);
       return result.record;
     },
   };

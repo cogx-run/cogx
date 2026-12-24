@@ -42,7 +42,7 @@ impl CoreRuntime {
             && params.external_editor.is_none()
         {
             return Err(CogxError::invalid_argument(
-                "workspace.update requires at least one field to update",
+                "workspace.set requires at least one field to update",
             )
             .into());
         }

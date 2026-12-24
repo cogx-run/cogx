@@ -108,13 +108,14 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "log.query",
+        "log.list",
         json!({
             "log_type": "system",
             "levels": ["error"],
             "workspace_id": "w-00",
             "plugin_id": "local.alpha",
-            "limit": 100
+            "page": 1,
+            "page_size": 100
         }),
     )
     .await?;
@@ -137,7 +138,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "log.query",
+        "log.list",
         json!({ "log_type": "usage", "plugin_id": "local.alpha" }),
     )
     .await?;
@@ -204,7 +205,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "log.query",
+        "log.list",
         json!({ "log_type": "unknown" }),
     )
     .await?;

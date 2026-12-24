@@ -68,7 +68,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         1,
         &host_token,
-        "permission.get",
+        "permission.detail",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;
@@ -84,7 +84,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         2,
         &host_token,
-        "permission.update",
+        "permission.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "read", "path": "notes", "allowed": true } }),
     )
     .await?;
@@ -162,7 +162,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         3,
         &host_token,
-        "permission.update",
+        "permission.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "write", "path": "notes", "allowed": true } }),
     )
     .await?;
@@ -285,7 +285,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         6,
         &host_token,
-        "permission.update",
+        "permission.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "quota_mb": 2 }),
     )
     .await?;
@@ -300,7 +300,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         7,
         &host_token,
-        "permission.update",
+        "permission.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "workspace": { "access": "read", "path": "notes", "allowed": false } }),
     )
     .await?;

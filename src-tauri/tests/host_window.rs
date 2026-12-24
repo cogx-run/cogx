@@ -32,7 +32,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut control,
         1,
         &control_token,
-        "workspace.register",
+        "workspace.create",
         json!({ "path": second.to_string_lossy(), "name": "second" }),
     )
     .await?;
@@ -110,7 +110,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut workspace_ws,
         5,
         token.as_str(),
-        "workspace.register",
+        "workspace.create",
         json!({ "path": second.to_string_lossy() }),
     )
     .await?;
@@ -130,8 +130,8 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut workspace_ws,
         7,
         token.as_str(),
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "favorited": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "favorited": true }),
     )
     .await?;
     assert_eq!(favorite["ok"], true);
@@ -150,7 +150,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut workspace_ws,
         8,
         token.as_str(),
-        "ui.open_devtools",
+        "ui.devtools.open",
         json!({ "window_label": "control" }),
     )
     .await?;
@@ -159,7 +159,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
         &mut workspace_ws,
         9,
         token.as_str(),
-        "ui.open_devtools",
+        "ui.devtools.open",
         json!({ "window_label": "workspace-w-00" }),
     )
     .await?;
@@ -234,7 +234,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         &mut notify_ws,
         4,
         notify_token.as_str(),
-        "ui.open_devtools",
+        "ui.devtools.open",
         json!({ "window_label": "control" }),
     )
     .await?;

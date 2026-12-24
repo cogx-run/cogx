@@ -93,6 +93,22 @@ impl TimerService {
         Ok(())
     }
 
+    /// 注册宿主内部定时任务并唤醒调度线程；与插件定时器共用同一队列与心跳。
+    pub fn register_internal(&self, domain: &str, id: u64, kind: TimerKind) -> anyhow::Result<()> {
+        let now_continuous = self.shared.clock.continuous_now_ms();
+        let now_wall = now_unix_ms();
+        {
+            let mut queue = self
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            queue.register_internal(domain, id, kind, now_continuous, now_wall)?;
+        }
+        self.shared.wake.notify_all();
+        Ok(())
+    }
+
     /// 取消指定连接上的定时器；不存在时返回 `false`。
     pub fn clear(&self, connection_id: PageConnectionId, id: u64) -> bool {
         let removed = {

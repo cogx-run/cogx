@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 工作区 → 数据管理：占用指标、插件数据重置与残留数据清理。
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PluginDataView } from "@cogx/shared/types/PluginDataView";
+import type { PermissionRecordView } from "@cogx/shared/types/PermissionRecordView";
+import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
 import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
@@ -14,6 +15,8 @@ import { errorMessage } from "@cogx/ui-api/error";
 import DataUsageCard from "@src/control/pages/workspace/DataUsageCard.vue";
 import ResidualEntryCard from "@src/control/pages/workspace/ResidualEntryCard.vue";
 import { formatBytes, formatTime } from "@src/ui/format";
+import { buildPluginModel } from "@src/ui/plugin-model";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -22,18 +25,62 @@ const { selectedWorkspaceId } = store;
 
 const dataReport = ref<WorkspaceDataView | null>(null);
 const residualReport = ref<ResidualReportView | null>(null);
-const plugins = ref<PluginView[]>([]);
+const plugins = ref<PluginViewModel[]>([]);
+const quotaMap = ref<Map<string, number>>(new Map());
 const loading = ref(false);
 
-// 判断插件是否为 Weblet：只有 Weblet 才有独立站点数据可清。
+// 数据卡片展示行：把占用指标与前端组合的插件标题、配额与 Weblet 判断拼在一起。
+interface UsageRow {
+  usage: PluginUsageView;
+  title: string;
+  quotaBytes: number;
+  isWeblet: boolean;
+}
+
+const usageRows = computed<UsageRow[]>(() => {
+  if (dataReport.value === null) {
+    return [];
+  }
+  const modelMap = new Map<string, PluginViewModel>();
+  for (const model of plugins.value) {
+    modelMap.set(model.plugin_id, model);
+  }
+  const rows: UsageRow[] = [];
+  for (const usage of dataReport.value.plugins) {
+    const model = modelMap.get(usage.plugin_id);
+    const quotaMb = quotaMap.value.get(usage.plugin_id) ?? 1024;
+    rows.push({
+      usage,
+      title: model?.title ?? usage.plugin_id,
+      quotaBytes: quotaMb * 1024 * 1024,
+      isWeblet: model?.is_weblet ?? false,
+    });
+  }
+  return rows;
+});
+
 function isWeblet(pluginId: string): boolean {
-  for (const plugin of plugins.value) {
-    if (plugin.plugin_id === pluginId) {
-      return plugin.is_weblet;
+  for (const model of plugins.value) {
+    if (model.plugin_id === pluginId) {
+      return model.is_weblet;
     }
   }
   return false;
 }
+
+const totalCodeBytes = computed(() => {
+  if (dataReport.value === null) {
+    return 0;
+  }
+  return dataReport.value.plugins.reduce((sum, item) => sum + item.code_bytes, 0);
+});
+
+const totalDataBytes = computed(() => {
+  if (dataReport.value === null) {
+    return 0;
+  }
+  return dataReport.value.plugins.reduce((sum, item) => sum + item.data_bytes, 0);
+});
 
 async function clearSiteData(pluginId: string, title: string): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
@@ -59,18 +106,40 @@ async function refresh(): Promise<void> {
   if (workspaceId === null) {
     dataReport.value = null;
     residualReport.value = null;
+    plugins.value = [];
     return;
   }
   loading.value = true;
   try {
-    const [report, residuals, list] = await Promise.all([
+    const [report, residuals, list, permissions] = await Promise.all([
       api.data.report(workspaceId),
       api.data.residuals(workspaceId),
       api.plugin.list(workspaceId),
+      api.permission.list(workspaceId),
     ]);
     dataReport.value = report;
     residualReport.value = residuals;
-    plugins.value = list;
+    const usageMap = new Map<string, PluginUsageView>();
+    for (const item of report.plugins) {
+      usageMap.set(item.plugin_id, item);
+    }
+    const permissionMap = new Map<string, PermissionRecordView>();
+    const quotas = new Map<string, number>();
+    for (const item of permissions) {
+      permissionMap.set(item.plugin_id, item);
+      quotas.set(item.plugin_id, item.record.quota_mb);
+    }
+    quotaMap.value = quotas;
+    const models: PluginViewModel[] = [];
+    for (const plugin of list) {
+      models.push(
+        buildPluginModel(plugin, {
+          permission: permissionMap.get(plugin.plugin_id)?.record ?? null,
+          usage: usageMap.get(plugin.plugin_id) ?? null,
+        }),
+      );
+    }
+    plugins.value = models;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -80,7 +149,7 @@ async function refresh(): Promise<void> {
 
 const { notice, run } = usePageNotice(refresh);
 
-function resetPluginData(plugin: PluginDataView): void {
+function resetPluginData(row: UsageRow): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -88,17 +157,17 @@ function resetPluginData(plugin: PluginDataView): void {
   if (
     !window.confirm(
       t("workspaceData.confirmResetData", {
-        title: plugin.title,
-        size: formatBytes(plugin.data_bytes),
+        title: row.title,
+        size: formatBytes(row.usage.data_bytes),
       }),
     )
   ) {
     return;
   }
   void run(async () => {
-    const result = await api.data.cleanup(workspaceId, "storage", plugin.plugin_id);
+    const result = await api.data.cleanup(workspaceId, "storage", row.usage.plugin_id);
     notice.value = t("workspaceData.resetDataNotice", {
-      title: plugin.title,
+      title: row.title,
       size: formatBytes(result.freed_bytes),
     });
   });
@@ -206,8 +275,8 @@ useActivePage({
         <span v-if="dataReport !== null" class="font-medium">
           {{
             t("workspaceData.summary", {
-              code: formatBytes(dataReport.total_code_bytes),
-              data: formatBytes(dataReport.total_data_bytes),
+              code: formatBytes(totalCodeBytes),
+              data: formatBytes(totalDataBytes),
               count: dataReport.plugins.length,
             })
           }}
@@ -227,17 +296,19 @@ useActivePage({
       </div>
     </div>
 
-    <p v-if="dataReport !== null && dataReport.plugins.length === 0" class="text-xs text-slate-400">
+    <p v-if="dataReport !== null && usageRows.length === 0" class="text-xs text-slate-400">
       {{ t("workspaceData.empty") }}
     </p>
     <div class="flex flex-col gap-2">
       <DataUsageCard
-        v-for="plugin in dataReport?.plugins ?? []"
-        :key="plugin.plugin_id"
-        :plugin="plugin"
-        :is-weblet="isWeblet(plugin.plugin_id)"
-        @reset-data="resetPluginData(plugin)"
-        @clear-site-data="clearSiteData(plugin.plugin_id, plugin.title)"
+        v-for="row in usageRows"
+        :key="row.usage.plugin_id"
+        :usage="row.usage"
+        :title="row.title"
+        :quota-bytes="row.quotaBytes"
+        :is-weblet="row.isWeblet"
+        @reset-data="resetPluginData(row)"
+        @clear-site-data="clearSiteData(row.usage.plugin_id, row.title)"
       />
     </div>
 
@@ -262,12 +333,6 @@ useActivePage({
         {{ t("workspaceData.cleanupAll") }}
       </button>
     </div>
-    <p
-      v-if="residualReport !== null && residualReport.entries.length === 0"
-      class="text-xs text-slate-400"
-    >
-      {{ t("workspaceData.residualEmpty") }}
-    </p>
     <div class="flex flex-col gap-2">
       <ResidualEntryCard
         v-for="entry in residualReport?.entries ?? []"
@@ -277,7 +342,6 @@ useActivePage({
         @reset-config="resetConfig(entry.plugin_id)"
         @delete-storage="deleteStorage(entry.plugin_id)"
         @clear-auth="clearAuth(entry.plugin_id)"
-        @clear-site-data="clearSiteData(entry.plugin_id, entry.plugin_id)"
       />
     </div>
   </section>

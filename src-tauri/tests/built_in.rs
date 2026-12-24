@@ -65,9 +65,8 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         .context("built-in plugin missing from list")?;
     assert_eq!(clock["source"], "built-in");
     assert_eq!(clock["installed"], true);
-    assert_eq!(clock["favorited"], false);
-    assert_eq!(clock["enabled"], true);
-    assert_eq!(clock["title"], "Clock");
+    assert!(clock["record"].is_null());
+    assert_eq!(clock["meta"]["title"], "Clock");
     assert!(
         plugins
             .iter()
@@ -84,7 +83,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert_eq!(opened_plugin["result"]["plugin"]["running"], true);
+    assert_eq!(opened_plugin["result"]["ok"], true);
     let page = http_request(
         port,
         "GET",
@@ -110,13 +109,13 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         5,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "enabled": false } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": false }),
     )
     .await?;
     assert_eq!(disabled["ok"], true);
-    assert_eq!(disabled["result"]["plugin"]["enabled"], false);
-    assert_eq!(disabled["result"]["plugin"]["favorited"], false);
+    assert_eq!(disabled["result"]["plugin"]["record"]["enabled"], false);
+    assert_eq!(disabled["result"]["plugin"]["record"]["favorited"], false);
     let entries = read_store_entries(&env)?;
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["source"], "built-in");
@@ -139,34 +138,33 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         7,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "favorited": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "favorited": true }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
-    assert_eq!(favorited["result"]["plugin"]["favorited"], true);
-    assert_eq!(favorited["result"]["plugin"]["enabled"], false);
+    assert_eq!(favorited["result"]["plugin"]["record"]["favorited"], true);
+    assert_eq!(favorited["result"]["plugin"]["record"]["enabled"], false);
     let enabled = request(
         &mut host,
         8,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "enabled": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": true }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);
-    assert_eq!(enabled["result"]["plugin"]["enabled"], true);
+    assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
     let unfavorited = request(
         &mut host,
         9,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "favorited": false } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "favorited": false }),
     )
     .await?;
     assert_eq!(unfavorited["ok"], true);
-    assert_eq!(unfavorited["result"]["plugin"]["favorited"], false);
-    assert_eq!(unfavorited["result"]["plugin"]["enabled"], true);
+    assert!(unfavorited["result"]["plugin"]["record"].is_null());
     assert!(read_store_entries(&env)?.is_empty());
     Ok(())
 }

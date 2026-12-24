@@ -17,7 +17,7 @@ describe("trash 域", () => {
     };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "trash.list") {
-        return { entries: [entry], size_bytes: 1, warn_bytes: 104857600 };
+        return { entries: [entry], warn_bytes: 104857600 };
       }
       if (method === "trash.soft_delete" || method === "trash.restore") {
         return { entry };
@@ -33,7 +33,6 @@ describe("trash 域", () => {
     const api = createHostApi(transport);
     expect(await api.trash.list("w-00")).toEqual({
       entries: [entry],
-      size_bytes: 1,
       warn_bytes: 104857600,
     });
     expect(await api.trash.softDelete("w-00", "a.txt")).toEqual(entry);

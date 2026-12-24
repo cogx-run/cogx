@@ -3,7 +3,8 @@
 import "../../style/globals.css";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import { loadPluginModels } from "@src/ui/plugin-model";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createHostClient } from "@cogx/ui-api/client";
@@ -35,7 +36,7 @@ function mountDockPage(): void {
   }
   initializeHostLanguage(client);
   const { api, transport } = client;
-  let plugins: PluginView[] = [];
+  let plugins: PluginViewModel[] = [];
   let presets: PresetView[] = [];
   let dock: DockConfig = EMPTY_DOCK;
   const bar = createElement(
@@ -76,7 +77,7 @@ function mountDockPage(): void {
 
   async function saveOrder(items: DockItem[]): Promise<void> {
     try {
-      dock = await api.dock.save(workspaceId, { ...dock, items });
+      dock = await api.dock.set(workspaceId, { ...dock, items });
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -87,7 +88,7 @@ function mountDockPage(): void {
   async function refresh(): Promise<void> {
     try {
       const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-        api.plugin.list(workspaceId),
+        loadPluginModels(api, workspaceId),
         api.preset.list(workspaceId),
         api.dock.get(workspaceId),
       ]);

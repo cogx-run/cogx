@@ -72,6 +72,8 @@ pub struct GlobalSettings {
     pub ui: String,
     /// 控制中心自身使用的主题标识；为空表示无主题。
     pub theme: String,
+    /// 控制中心主题时间表，由 Rust 统一调度。
+    pub theme_schedule: crate::contract::ThemeScheduleConfig,
 }
 
 impl Default for GlobalSettings {
@@ -84,6 +86,7 @@ impl Default for GlobalSettings {
             network_proxy: None,
             ui: crate::contract::DEFAULT_UI_ID.to_string(),
             theme: String::new(),
+            theme_schedule: crate::contract::ThemeScheduleConfig::default(),
         }
     }
 }
@@ -196,24 +199,16 @@ pub struct StartupPhaseView {
     pub time: String,
 }
 
-/// 数据管理里单个插件的占用与指标视图。
+/// 数据管理里单个插件的原始占用与指标。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginDataView {
+pub struct PluginUsageView {
     /// 插件标识 `<source>.<plugin-name>`。
     pub plugin_id: PluginId,
-    /// 插件名（标识中点后的部分）。
-    pub plugin_name: PluginName,
-    /// 插件来源标识。
-    pub source: SourceId,
-    /// 展示名称；没有源码时退化为插件名。
-    pub title: String,
     /// 插件源码目录占用字节数。
     pub code_bytes: u64,
     /// 插件存储目录占用字节数。
     pub data_bytes: u64,
-    /// 存储配额字节数（来自授权记录，缺省 1024 MB）。
-    pub quota_bytes: u64,
     /// 存储目录最近一次写入时间（Unix 毫秒）；从未写入为空。
     pub last_write_at: Option<i64>,
     /// 按实例内存估算字节数；平台拿不到时为空。
@@ -222,18 +217,14 @@ pub struct PluginDataView {
     pub startup_phases: Vec<StartupPhaseView>,
 }
 
-/// 工作区数据管理汇总视图。
+/// 工作区数据管理报告：只含 Rust 采集的原始占用数据，合计与展示由前端组合。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceDataView {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
-    /// 按占用从大到小排序的插件指标列表。
-    pub plugins: Vec<PluginDataView>,
-    /// 全部插件源码占用合计字节数。
-    pub total_code_bytes: u64,
-    /// 全部插件数据占用合计字节数。
-    pub total_data_bytes: u64,
+    /// 按占用从大到小排序的插件占用列表。
+    pub plugins: Vec<PluginUsageView>,
     /// CogX 自身进程内存占用；只在界面展示，不写入日志。
     pub cogx_memory_bytes: Option<u64>,
     /// 本次采集时间（Unix 毫秒）。
@@ -354,14 +345,12 @@ pub struct ImportSessionView {
     pub imports: Vec<ImportHistoryView>,
 }
 
-/// 全局缓存管理报告。
+/// 全局缓存管理列表：缓存根目录与导入会话列表；总占用由前端累加。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct CacheReportView {
+pub struct CacheListView {
     /// 全局缓存根目录文本。
     pub cache_root: String,
-    /// 全部缓存会话占用合计字节数。
-    pub total_bytes: u64,
     /// 当前缓存中的导入会话列表。
     pub sessions: Vec<ImportSessionView>,
 }
@@ -393,13 +382,19 @@ pub struct LogEntryView {
     pub raw: Value,
 }
 
-/// 日志查询结果（按时间倒序）。
+/// 日志分页查询结果（按时间倒序）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LogQueryResult {
     /// 当前页的日志记录。
     pub entries: Vec<LogEntryView>,
-    /// 是否还有更多匹配记录未返回。
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配筛选条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
     pub has_more: bool,
 }
 

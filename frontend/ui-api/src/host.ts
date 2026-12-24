@@ -7,6 +7,7 @@ import { createCacheApi } from "@cogx/ui-api/api/cache";
 import { createDataApi } from "@cogx/ui-api/api/data";
 import { createDialogApi } from "@cogx/ui-api/api/dialog";
 import { createDockApi } from "@cogx/ui-api/api/dock";
+import { createFileApi } from "@cogx/ui-api/api/file";
 import { createLogApi } from "@cogx/ui-api/api/log";
 import { createPermissionApi } from "@cogx/ui-api/api/permission";
 import { createPluginApi } from "@cogx/ui-api/api/plugin";
@@ -33,6 +34,7 @@ export function createHostApi(transport: HostTransport): HostApi {
   }
 
   return {
+    file: createFileApi(transport),
     workspace: createWorkspaceApi(transport),
     data: createDataApi(transport),
     plugin: createPluginApi(transport),

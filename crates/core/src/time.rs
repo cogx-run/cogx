@@ -11,6 +11,13 @@ pub fn now_unix_ms() -> i64 {
     }
 }
 
+/// 把 Unix 毫秒换算成 UTC 当日分钟数（0..1440）；平台无本地时区能力时作为回退。
+pub fn utc_minute_of_day(now_ms: i64) -> u16 {
+    let total_minutes = now_ms.div_euclid(60_000);
+    let minute = total_minutes.rem_euclid(1440);
+    minute as u16
+}
+
 /// 从启动时间算到当前经过的毫秒数；启动时间在未来时返回 0。
 pub fn elapsed_ms_since(started_at: i64) -> u64 {
     let now = now_unix_ms();

@@ -57,10 +57,13 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     let plugins = listed["result"]["plugins"]
         .as_array()
         .context("plugin list")?;
-    assert_eq!(find_plugin(plugins, "local.plain")?["navbar"], false);
-    assert_eq!(find_plugin(plugins, "local.nav")?["navbar"], true);
-    // Weblet 即使 meta 未声明 navbar 也默认开启
-    assert_eq!(find_plugin(plugins, "local.site")?["navbar"], true);
+    assert_eq!(
+        find_plugin(plugins, "local.plain")?["meta"]["navbar"],
+        false
+    );
+    assert_eq!(find_plugin(plugins, "local.nav")?["meta"]["navbar"], true);
+    // Weblet 声明存在时前端按默认开启计算有效开关
+    assert!(find_plugin(plugins, "local.site")?["meta"]["weblet"]["url"].is_string());
 
     // 打开一般插件，后续验证页面 ready 与即时开关推送
     for (index, plugin_id) in ["local.plain", "local.nav"].iter().enumerate() {
@@ -120,12 +123,12 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         3,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "patch": { "navbar": false } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
     )
     .await?;
     assert_eq!(updated["ok"], true);
-    assert_eq!(updated["result"]["plugin"]["navbar"], false);
+    assert_eq!(updated["result"]["plugin"]["record"]["navbar"], false);
     let state = recv_navbar_state(&mut nav_ws).await?;
     assert_eq!(state["enabled"], false);
 
@@ -134,11 +137,11 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         4,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "patch": { "navbar": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": true }),
     )
     .await?;
-    assert_eq!(enabled["result"]["plugin"]["navbar"], true);
+    assert_eq!(enabled["result"]["plugin"]["record"]["navbar"], true);
     let state = recv_navbar_state(&mut nav_ws).await?;
     assert_eq!(state["enabled"], true);
     let entries = read_store_entries(&env)?;
@@ -154,11 +157,11 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         5,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.plain", "patch": { "navbar": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.plain", "navbar": true }),
     )
     .await?;
-    assert_eq!(plain_on["result"]["plugin"]["navbar"], true);
+    assert_eq!(plain_on["result"]["plugin"]["record"]["navbar"], true);
     let state = recv_navbar_state(&mut plain_ws).await?;
     assert_eq!(state["enabled"], true);
 
@@ -183,11 +186,11 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         7,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.site", "patch": { "navbar": false } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.site", "navbar": false }),
     )
     .await?;
-    assert_eq!(weblet_off["result"]["plugin"]["navbar"], false);
+    assert_eq!(weblet_off["result"]["plugin"]["record"]["navbar"], false);
     let state = recv_navbar_state(&mut site_ws).await?;
     assert_eq!(state["enabled"], false);
 
@@ -196,13 +199,13 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         8,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "patch": { "navbar": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "navbar": true }),
     )
     .await?;
     assert_eq!(built_in["ok"], true);
-    assert_eq!(built_in["result"]["plugin"]["navbar"], true);
-    assert_eq!(built_in["result"]["plugin"]["enabled"], true);
+    assert_eq!(built_in["result"]["plugin"]["record"]["navbar"], true);
+    assert_eq!(built_in["result"]["plugin"]["record"]["enabled"], true);
     let entries = read_store_entries(&env)?;
     let clock_entry = entries
         .iter()

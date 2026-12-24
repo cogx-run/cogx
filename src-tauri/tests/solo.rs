@@ -109,8 +109,7 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
         .iter()
         .find(|item| item["plugin_id"] == "local.pet")
         .context("pet plugin view")?;
-    assert_eq!(pet["default_mode"], "solo");
-    assert_eq!(pet["running"], true);
+    assert_eq!(pet["meta"]["default_mode"], "solo");
 
     // 注入脚本拖拽区经 internal.start_dragging 请求宿主拖动 Solo 窗口
     let plugin_token = fetch_plugin_token(port, "pet").await?;
@@ -251,7 +250,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(running["ok"], true);
-    let instances = running["result"]["plugins"]
+    let instances = running["result"]["instances"]
         .as_array()
         .context("running list")?;
     assert_eq!(instances.len(), 1);
@@ -266,7 +265,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.runtime.window.update",
+        "plugin.runtime.window.set",
         json!({
             "workspace_id": "w-00",
             "plugin_id": "local.pet",
@@ -279,7 +278,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(updated["ok"], true);
-    let window = &updated["result"]["plugin"]["solo_window"];
+    let window = &updated["result"]["instance"]["solo_window"];
     assert_eq!(window["always_on_top"], true);
     assert_eq!(window["click_through"], true);
     assert_eq!(window["opacity"], 0.5);
@@ -298,13 +297,13 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.runtime.window.update",
+        "plugin.runtime.window.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": null }),
     )
     .await?;
     assert_eq!(cleared["ok"], true);
     assert_eq!(
-        cleared["result"]["plugin"]["solo_window"]["background_color"],
+        cleared["result"]["instance"]["solo_window"]["background_color"],
         serde_json::Value::Null
     );
 
@@ -312,7 +311,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.runtime.window.update",
+        "plugin.runtime.window.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "opacity": 0.05 }),
     )
     .await?;
@@ -322,7 +321,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.runtime.window.update",
+        "plugin.runtime.window.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": "red" }),
     )
     .await?;
@@ -359,7 +358,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(switched["ok"], true);
-    assert_eq!(switched["result"]["plugin"]["running_mode"], "dock");
+    assert_eq!(switched["result"]["ok"], true);
     let closed = wait_for_request(&mut windows, |request| {
         matches!(request, WindowRequest::CloseSolo { .. })
     })
@@ -375,7 +374,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         10,
         &host_token,
-        "plugin.runtime.window.update",
+        "plugin.runtime.window.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "always_on_top": true }),
     )
     .await?;

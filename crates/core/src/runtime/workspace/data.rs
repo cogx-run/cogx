@@ -11,15 +11,14 @@ use crate::CogxError;
 use crate::DEFAULT_STORAGE_QUOTA_BYTES;
 use crate::ResidualCleanupOutcome;
 use crate::contract::AuthRecord;
-use crate::contract::PluginDataView;
 use crate::contract::PluginId;
+use crate::contract::PluginUsageView;
 use crate::contract::ResidualEntryView;
 use crate::contract::ResidualReportView;
 use crate::contract::WorkspaceDataView;
 use crate::contract::WorkspaceId;
 use crate::latest_startup_phases;
 use crate::plugin_domain;
-use crate::quota_mb_to_bytes;
 use crate::scan_plugin_disk_stats;
 use crate::scan_residuals;
 use crate::time::now_unix_ms;
@@ -37,32 +36,19 @@ pub fn build_data_report(
 ) -> anyhow::Result<WorkspaceDataView> {
     runtime.rescan()?;
     let targets = runtime.ordered_targets();
-    let mut plugins: Vec<PluginDataView> = Vec::new();
-    let mut total_code_bytes: u64 = 0;
-    let mut total_data_bytes: u64 = 0;
+    let mut plugins: Vec<PluginUsageView> = Vec::new();
     for target in targets {
         let plugin_id = target.plugin_id;
         let code_dir = target.scanned.as_ref().map(|item| item.directory.clone());
-        let title = match &target.scanned {
-            Some(item) => title_or_name(&item.meta.title, &plugin_id),
-            None => plugin_id.plugin_name()?.as_str().to_string(),
-        };
         let stats = scan_plugin_disk_stats(runtime.root(), &plugin_id, code_dir.as_deref())?;
-        let quota_mb = runtime.permissions().read_record(&plugin_id).quota_mb;
         let startup_phases = latest_startup_phases(log_root, workspace_id, &plugin_id)?;
-        total_code_bytes = total_code_bytes.saturating_add(stats.code_bytes);
-        total_data_bytes = total_data_bytes.saturating_add(stats.data_bytes);
         let source = plugin_id.source()?;
         let plugin_name = plugin_id.plugin_name()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
-        plugins.push(PluginDataView {
+        plugins.push(PluginUsageView {
             plugin_id,
-            plugin_name,
-            source,
-            title,
             code_bytes: stats.code_bytes,
             data_bytes: stats.data_bytes,
-            quota_bytes: quota_mb_to_bytes(quota_mb),
             last_write_at: stats.last_write_at,
             // 按实例内存估算平台拿不到或尚未采样时返回 null，界面上不显示假数字。
             memory_bytes: memory.get(&domain).copied(),
@@ -79,23 +65,9 @@ pub fn build_data_report(
     Ok(WorkspaceDataView {
         workspace_id: workspace_id.clone(),
         plugins,
-        total_code_bytes,
-        total_data_bytes,
         cogx_memory_bytes,
         collected_at: now_unix_ms(),
     })
-}
-
-// 标题为空时回退插件名。
-fn title_or_name(title: &str, plugin_id: &PluginId) -> String {
-    let trimmed = title.trim();
-    if !trimmed.is_empty() {
-        return trimmed.to_string();
-    }
-    match plugin_id.plugin_name() {
-        Ok(name) => name.as_str().to_string(),
-        Err(_) => plugin_id.as_str().to_string(),
-    }
 }
 
 /// 组装残留数据报告：扫描结果按插件标识排序并汇总体积。

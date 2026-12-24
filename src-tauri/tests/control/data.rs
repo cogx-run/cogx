@@ -76,9 +76,12 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         .context("alpha data entry missing")?;
     assert_eq!(alpha["data_bytes"], 10);
     assert!(alpha["code_bytes"].as_u64().unwrap_or(0) > 0);
-    assert_eq!(alpha["quota_bytes"], 1024 * 1024 * 1024);
     assert!(alpha["last_write_at"].is_number());
-    assert_eq!(report_resp["result"]["report"]["total_data_bytes"], 10);
+    let total_data: u64 = plugins
+        .iter()
+        .map(|item| item["data_bytes"].as_u64().unwrap_or(0))
+        .sum();
+    assert_eq!(total_data, 10);
     server.state.flush_logs();
     let usage_dir = env.logs.join("usage");
     assert!(usage_dir.is_dir());
@@ -221,7 +224,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )?;
     let cache_list = request(&mut host, 10, &host_token, "cache.list", json!({})).await?;
     assert_eq!(cache_list["ok"], true);
-    let sessions = cache_list["result"]["report"]["sessions"]
+    let sessions = cache_list["result"]["sessions"]
         .as_array()
         .context("cache sessions")?;
     assert_eq!(sessions.len(), 1);
@@ -240,6 +243,6 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     assert!(cache_clean["result"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
     assert!(!env.import_root().join(&staging_id).exists());
     let cache_empty = request(&mut host, 12, &host_token, "cache.list", json!({})).await?;
-    assert_eq!(cache_empty["result"]["report"]["sessions"], json!([]));
+    assert_eq!(cache_empty["result"]["sessions"], json!([]));
     Ok(())
 }

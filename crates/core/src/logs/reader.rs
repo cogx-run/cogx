@@ -30,29 +30,37 @@ struct LogFile {
     kind: LogKind,
 }
 
-/// 按时间倒序读取匹配日志；`offset` 为跳过的匹配条数，`limit` 为本次最多条数。
+/// 按时间倒序分页读取匹配日志；`page` 从 1 开始，`page_size` 为每页条数。
 pub fn read_entries(
     root: &Path,
     filter: &LogFilter,
-    offset: usize,
-    limit: usize,
+    page: usize,
+    page_size: usize,
 ) -> anyhow::Result<LogQueryResult> {
     let mut entries = collect_filtered_entries(root, filter)?;
+    let total = entries.len() as u64;
+    let page_size = page_size.max(1);
+    let page = page.max(1);
+    let offset = page.saturating_sub(1).saturating_mul(page_size);
+    let has_more = offset.saturating_add(page_size) < entries.len();
     if offset >= entries.len() {
         return Ok(LogQueryResult {
             entries: Vec::new(),
+            page: page as u64,
+            page_size: page_size as u64,
+            total,
             has_more: false,
         });
     }
-    if offset > 0 {
-        entries.drain(0..offset);
-    }
-    let mut has_more = false;
-    if limit > 0 && entries.len() > limit {
-        entries.truncate(limit);
-        has_more = true;
-    }
-    Ok(LogQueryResult { entries, has_more })
+    entries.drain(0..offset);
+    entries.truncate(page_size);
+    Ok(LogQueryResult {
+        entries,
+        page: page as u64,
+        page_size: page_size as u64,
+        total,
+        has_more,
+    })
 }
 
 /// 把当前筛选结果导出成 JSONL 文件，落在 `<logs>/exports/` 下并返回文件路径。

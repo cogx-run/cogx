@@ -4,14 +4,14 @@
 
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
-import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import PluginCardDetails from "@src/control/components/PluginCardDetails.vue";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import { formatBytes } from "@src/ui/format";
 import { hashPluginIconColor, textIconInitial } from "@src/ui/icon";
 
 const props = defineProps<{
-  plugin: PluginView;
+  plugin: PluginViewModel;
   expanded: boolean;
   highlighted: boolean;
   cloneWithData: boolean;
@@ -41,36 +41,36 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 // 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
-function isBuiltIn(plugin: PluginView): boolean {
+function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
 }
 
-function toggleExpand(plugin: PluginView): void {
+function toggleExpand(plugin: PluginViewModel): void {
   void plugin;
   emit("toggle");
 }
 
-function setFavorite(plugin: PluginView): void {
+function setFavorite(plugin: PluginViewModel): void {
   void plugin;
   emit("favorite");
 }
 
-function setEnabled(plugin: PluginView, enabled: boolean): void {
+function setEnabled(plugin: PluginViewModel, enabled: boolean): void {
   void plugin;
   emit("set-enabled", enabled);
 }
 
-function open(plugin: PluginView): void {
+function open(plugin: PluginViewModel): void {
   void plugin;
   emit("open");
 }
 
-function close(plugin: PluginView): void {
+function close(plugin: PluginViewModel): void {
   void plugin;
   emit("close");
 }
 
-function openReadme(plugin: PluginView): void {
+function openReadme(plugin: PluginViewModel): void {
   void plugin;
   emit("readme");
 }

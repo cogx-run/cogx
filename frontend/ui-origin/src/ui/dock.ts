@@ -2,7 +2,7 @@
 
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import { t } from "@src/i18n";
 import { buildDockEntries, buildDockItemsAfterReorder } from "@src/ui/dock-model";
@@ -12,12 +12,12 @@ import { hashPluginIconColor, textIconInitial } from "@src/ui/icon";
 
 /// 程序坞渲染参数与交互回调。
 export interface DockRenderOptions {
-  plugins: PluginView[];
+  plugins: PluginViewModel[];
   presets: PresetView[];
   dock: DockConfig;
   activePluginId: string | null;
   activePresetId: string | null;
-  onSelectPlugin(plugin: PluginView): void;
+  onSelectPlugin(plugin: PluginViewModel): void;
   onSelectPreset(preset: PresetView): void;
   onReorder(items: DockItem[]): void;
   /// 独立 Dock 窗开启：内容超出一屏时末尾显示“更多”与完整入口列表。
@@ -228,7 +228,7 @@ function appendMoreButton(
 }
 
 // 插件有可用图标时优先显示图标，否则退回首字文字图标。
-function appendPluginIcon(button: HTMLButtonElement, plugin: PluginView): void {
+function appendPluginIcon(button: HTMLButtonElement, plugin: PluginViewModel): void {
   const fallback = createElement(
     "span",
     "text-base font-semibold text-white",

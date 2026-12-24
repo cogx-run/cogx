@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
@@ -17,13 +17,14 @@ import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
 import { collectPluginSources, filterPlugins } from "@src/control/pages/workspace/plugin-filter";
 import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";
+import { loadPluginModels } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId, selectedWorkspace, settingsFocus } = store;
 
-const plugins = ref<PluginView[]>([]);
+const plugins = ref<PluginViewModel[]>([]);
 const searchText = ref("");
 const sourceFilter = ref("all");
 const enabledFilter = ref<EnabledFilter>("all");
@@ -38,7 +39,7 @@ const expandedPluginId = ref<string | null>(null);
 const pluginConfigs = ref<{ [key: string]: PluginConfig }>({});
 const pluginSchemas = ref<{ [key: string]: JsonValue }>({});
 // 说明书单屏视图当前展示的插件。
-const readmePlugin = ref<PluginView | null>(null);
+const readmePlugin = ref<PluginViewModel | null>(null);
 
 const sources = computed(() => collectPluginSources(plugins.value));
 const filtered = computed(() =>
@@ -57,7 +58,11 @@ async function refresh(): Promise<void> {
   }
   loading.value = true;
   try {
-    plugins.value = await api.plugin.list(workspaceId);
+    plugins.value = await loadPluginModels(api, workspaceId, {
+      includeRuntime: true,
+      includePermissions: true,
+      includeUsage: true,
+    });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -73,70 +78,68 @@ async function refreshWithWorkspaces(): Promise<void> {
 
 const { notice, run } = usePageNotice(refreshWithWorkspaces);
 
-function setFavorite(plugin: PluginView): void {
+function setFavorite(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
-    api.plugin.update(workspaceId, plugin.plugin_id, { favorited: !plugin.favorited }),
-  );
+  void run(() => api.plugin.set(workspaceId, plugin.plugin_id, { favorited: !plugin.favorited }));
 }
 
-function setEnabled(plugin: PluginView, enabled: boolean): void {
+function setEnabled(plugin: PluginViewModel, enabled: boolean): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.plugin.update(workspaceId, plugin.plugin_id, { enabled }));
+  void run(() => api.plugin.set(workspaceId, plugin.plugin_id, { enabled }));
 }
 
-function setAutoReload(plugin: PluginView, enabled: boolean): void {
+function setAutoReload(plugin: PluginViewModel, enabled: boolean): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
   void run(
-    () => api.plugin.update(workspaceId, plugin.plugin_id, { auto_reload: enabled }),
+    () => api.plugin.set(workspaceId, plugin.plugin_id, { auto_reload: enabled }),
     t(enabled ? "workspacePlugins.autoReloadOn" : "workspacePlugins.autoReloadOff", {
       title: plugin.title,
     }),
   );
 }
 
-function setNavbar(plugin: PluginView, navbar: boolean): void {
+function setNavbar(plugin: PluginViewModel, navbar: boolean): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
   void run(
-    () => api.plugin.update(workspaceId, plugin.plugin_id, { navbar }),
+    () => api.plugin.set(workspaceId, plugin.plugin_id, { navbar }),
     t(navbar ? "workspacePlugins.navbarShown" : "workspacePlugins.navbarHidden", {
       title: plugin.title,
     }),
   );
 }
 
-function setOpenWithWorkspace(plugin: PluginView, next: boolean): void {
+function setOpenWithWorkspace(plugin: PluginViewModel, next: boolean): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
   void run(
-    () => api.plugin.update(workspaceId, plugin.plugin_id, { open_with_workspace: next }),
+    () => api.plugin.set(workspaceId, plugin.plugin_id, { open_with_workspace: next }),
     t(next ? "workspacePlugins.openWithWorkspaceOn" : "workspacePlugins.openWithWorkspaceOff", {
       title: plugin.title,
     }),
   );
 }
 
-function setDefaultMode(plugin: PluginView, next: string): void {
+function setDefaultMode(plugin: PluginViewModel, next: string): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
   void run(() =>
-    api.plugin.update(workspaceId, plugin.plugin_id, { default_mode: next as PluginMode }),
+    api.plugin.set(workspaceId, plugin.plugin_id, { default_mode: next as PluginMode }),
   );
 }
 
@@ -144,7 +147,7 @@ function setCloneWithData(pluginId: string, checked: boolean): void {
   cloneDataFlags.value = { ...cloneDataFlags.value, [pluginId]: checked };
 }
 
-function clone(plugin: PluginView): void {
+function clone(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -159,7 +162,7 @@ function clone(plugin: PluginView): void {
   });
 }
 
-function deletePlugin(plugin: PluginView): void {
+function deletePlugin(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -173,7 +176,7 @@ function deletePlugin(plugin: PluginView): void {
   });
 }
 
-function openSourceDir(plugin: PluginView): void {
+function openSourceDir(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -181,17 +184,17 @@ function openSourceDir(plugin: PluginView): void {
   void run(() => api.plugin.openSourceDir(workspaceId, plugin.plugin_id));
 }
 
-function open(plugin: PluginView): void {
+function open(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
   void run(async () => {
     if (!plugin.favorited) {
-      await api.plugin.update(workspaceId, plugin.plugin_id, { favorited: true });
+      await api.plugin.set(workspaceId, plugin.plugin_id, { favorited: true });
     }
     if (!plugin.enabled) {
-      await api.plugin.update(workspaceId, plugin.plugin_id, { enabled: true });
+      await api.plugin.set(workspaceId, plugin.plugin_id, { enabled: true });
     }
     const workspace = selectedWorkspace.value;
     if (workspace !== null && !workspace.open) {
@@ -201,7 +204,7 @@ function open(plugin: PluginView): void {
   });
 }
 
-function close(plugin: PluginView): void {
+function close(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -210,21 +213,28 @@ function close(plugin: PluginView): void {
 }
 
 // 展开卡片时读取插件配置与 schema 快照。
-async function loadConfig(plugin: PluginView): Promise<void> {
+async function loadConfig(plugin: PluginViewModel): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null || !plugin.configurable) {
     return;
   }
   try {
-    const info = await api.plugin.config.get(workspaceId, plugin.plugin_id);
-    pluginConfigs.value = { ...pluginConfigs.value, [plugin.plugin_id]: info.config };
-    pluginSchemas.value = { ...pluginSchemas.value, [plugin.plugin_id]: info.schema };
+    const config = await api.plugin.config.get(workspaceId, plugin.plugin_id);
+    pluginConfigs.value = { ...pluginConfigs.value, [plugin.plugin_id]: config };
+    pluginSchemas.value = {
+      ...pluginSchemas.value,
+      [plugin.plugin_id]: (plugin.meta?.config ?? {}) as JsonValue,
+    };
   } catch (error) {
     notice.value = errorMessage(error);
   }
 }
 
-async function saveConfigValue(plugin: PluginView, key: string, value: JsonValue): Promise<void> {
+async function saveConfigValue(
+  plugin: PluginViewModel,
+  key: string,
+  value: JsonValue,
+): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -242,11 +252,11 @@ async function saveConfigValue(plugin: PluginView, key: string, value: JsonValue
 }
 
 // 配置表单保存事件：更新插件配置并给出保存提示。
-function onSaveConfig(plugin: PluginView, payload: { key: string; value: JsonValue }): void {
+function onSaveConfig(plugin: PluginViewModel, payload: { key: string; value: JsonValue }): void {
   void saveConfigValue(plugin, payload.key, payload.value);
 }
 
-function toggleExpand(plugin: PluginView): void {
+function toggleExpand(plugin: PluginViewModel): void {
   if (expandedPluginId.value === plugin.plugin_id) {
     expandedPluginId.value = null;
     return;
@@ -257,11 +267,11 @@ function toggleExpand(plugin: PluginView): void {
   }
 }
 
-function openReadme(plugin: PluginView): void {
+function openReadme(plugin: PluginViewModel): void {
   readmePlugin.value = plugin;
 }
 
-function pluginById(pluginId: string): PluginView | null {
+function pluginById(pluginId: string): PluginViewModel | null {
   for (const plugin of plugins.value) {
     if (plugin.plugin_id === pluginId) {
       return plugin;

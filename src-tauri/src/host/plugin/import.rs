@@ -8,7 +8,9 @@ use cogx_core::CogxError;
 use cogx_core::clean_plugin_name;
 use cogx_core::contract::ImportCandidateView;
 use cogx_core::contract::ImportOutcomeView;
-use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::PluginImportClipboardParams;
+use cogx_core::contract::PluginImportCommitParams;
+use cogx_core::contract::PluginImportPrepareParams;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
 use cogx_core::import::ImportSessionStatus;
@@ -17,47 +19,18 @@ use cogx_core::import::load_session_meta;
 use cogx_core::import::prepare_staging;
 use cogx_core::import::validate_staging_id;
 use cogx_core::time::now_unix_ms;
-use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
 use crate::host::parse_params;
 use crate::state::ServerState;
 
-/// `plugin.import.prepare` 入参。
-#[derive(Debug, Deserialize)]
-struct StagingIdParams {
-    /// 上传会话 ID。
-    staging_id: String,
-}
-
-/// `plugin.import.commit` 入参：批量待导入会话列表。
-#[derive(Debug, Deserialize)]
-struct ImportStagingParams {
-    /// 目标工作区短 ID。
-    workspace_id: WorkspaceId,
-    /// 待导入的上传会话 ID 列表，按顺序串行导入。
-    staging_ids: Vec<String>,
-}
-
-/// `plugin.import.clipboard` 入参。
-#[derive(Debug, Deserialize)]
-struct ImportClipboardParams {
-    /// 目标工作区短 ID。
-    workspace_id: WorkspaceId,
-    /// 可选插件名；为空时取 HTML 标题或兜底 `clipboard`。
-    #[serde(default)]
-    name: Option<String>,
-    /// 粘贴的 HTML 源码。
-    html: String,
-}
-
 /// 准备暂存会话：zip 解压到 `content/` 并返回候选预览，进度通过宿主推送更新。
 pub(crate) async fn handle_plugin_prepare_staging(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: StagingIdParams = parse_params(params, "plugin.import.prepare")?;
+    let parsed: PluginImportPrepareParams = parse_params(params, "plugin.import.prepare")?;
     validate_staging_id(&parsed.staging_id)?;
     let staging_id = parsed.staging_id;
     let before = load_session_meta(&state.import_root, &staging_id)?;
@@ -144,7 +117,7 @@ pub(crate) async fn handle_plugin_import_staging(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ImportStagingParams = parse_params(params, "plugin.import.commit")?;
+    let parsed: PluginImportCommitParams = parse_params(params, "plugin.import.commit")?;
     let workspace_id = parsed.workspace_id;
     for staging_id in &parsed.staging_ids {
         validate_staging_id(staging_id)?;
@@ -173,7 +146,7 @@ pub(crate) async fn handle_plugin_import_clipboard(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ImportClipboardParams = parse_params(params, "plugin.import.clipboard")?;
+    let parsed: PluginImportClipboardParams = parse_params(params, "plugin.import.clipboard")?;
     let workspace_id = parsed.workspace_id;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let state_clone = Arc::clone(state);

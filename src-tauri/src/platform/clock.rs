@@ -128,6 +128,90 @@ mod tests {
     }
 }
 
+/// 返回指定墙上时刻在本地时区的当日分钟数（0..1440）；平台接口不可用时回退 UTC。
+pub fn local_minute_of_day(now_ms: i64) -> u16 {
+    #[cfg(unix)]
+    {
+        if let Some(value) = unix_local_minute_of_day(now_ms) {
+            return value;
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(value) = windows_local_minute_of_day() {
+            return value;
+        }
+    }
+    cogx_core::time::utc_minute_of_day(now_ms)
+}
+
+// Unix 平台调用本地时区转换函数读取时分；缓冲区足够容纳各平台 struct tm。
+#[cfg(unix)]
+fn unix_local_minute_of_day(now_ms: i64) -> Option<u16> {
+    #[repr(C)]
+    struct TmPrefix {
+        tm_sec: i32,
+        tm_min: i32,
+        tm_hour: i32,
+    }
+
+    unsafe extern "C" {
+        fn localtime_r(timep: *const i64, result: *mut u64) -> *mut u64;
+    }
+
+    let seconds = now_ms.div_euclid(1000);
+    let mut buffer = [0u64; 16];
+    // SAFETY: 传入合法时间指针与足够大的对齐缓冲区，返回非空指针表示转换成功。
+    let result = unsafe { localtime_r(&seconds, buffer.as_mut_ptr()) };
+    if result.is_null() {
+        return None;
+    }
+    // SAFETY: struct tm 前三个字段在所有目标 Unix 平台都是三个 int，且 buffer 已对齐。
+    let prefix = unsafe { &*(buffer.as_ptr() as *const TmPrefix) };
+    if !(0..=23).contains(&prefix.tm_hour) || !(0..=59).contains(&prefix.tm_min) {
+        return None;
+    }
+    Some((prefix.tm_hour as u16) * 60 + (prefix.tm_min as u16))
+}
+
+// Windows 平台调用 GetLocalTime 读取当前本地时分。
+#[cfg(target_os = "windows")]
+fn windows_local_minute_of_day() -> Option<u16> {
+    #[repr(C)]
+    struct SystemTime {
+        year: u16,
+        month: u16,
+        day_of_week: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        milliseconds: u16,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLocalTime(lp_system_time: *mut SystemTime);
+    }
+
+    let mut value = SystemTime {
+        year: 0,
+        month: 0,
+        day_of_week: 0,
+        day: 0,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        milliseconds: 0,
+    };
+    // SAFETY: 传入合法栈指针，GetLocalTime 不返回错误码。
+    unsafe { GetLocalTime(&mut value) };
+    if value.hour > 23 || value.minute > 59 {
+        return None;
+    }
+    Some(value.hour * 60 + value.minute)
+}
+
 /// 桌面端连续时钟端口：使用平台连续时钟，非支持平台自动回退到零 FFI 方案。
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PlatformClockPort;
@@ -135,5 +219,9 @@ pub struct PlatformClockPort;
 impl cogx_core::runtime::ports::ClockPort for PlatformClockPort {
     fn continuous_now_ms(&self) -> u64 {
         continuous_now_ms()
+    }
+
+    fn local_minute_of_day(&self, now_ms: i64) -> u16 {
+        local_minute_of_day(now_ms)
     }
 }

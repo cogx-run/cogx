@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::identifiers::{PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
-use super::instance::InstanceState;
-use super::preset::PresetId;
-use super::workspace::ExternalEditor;
+use super::auth::AuthRecord;
+use super::identifiers::{PluginId, PluginName, SourceId, WorkspaceId};
+use super::plugin::{PluginEntry, PluginMeta, PluginReadme};
 use super::workspace::WorkspacePreferences;
 use super::workspace::WorkspaceRecord;
 
-/// 宿主前端看到的工作区条目：登记信息加当前是否已打开与派生展示信息。
+/// 宿主前端看到的工作区资源：登记信息、运行时状态与工作区偏好。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceView {
@@ -24,38 +23,23 @@ pub struct WorkspaceView {
     pub open_on_startup: bool,
     /// 当前是否已在内存中打开。
     pub open: bool,
-    /// 工作区当前选用的主题标识；为空表示无主题。
-    pub theme: String,
     /// 磁盘路径当前是否不可用（失效提醒）。
     pub missing: bool,
-    /// 当前工作区可识别的插件数量。
-    pub plugin_count: u32,
-    /// 当前工作区可识别的插件展示名称列表。
-    pub plugin_titles: Vec<String>,
-    /// 升级或重新导入时是否清空授权。
-    pub clear_auth_on_update: bool,
-    /// 打开工作区使用的外部编辑器。
-    pub external_editor: ExternalEditor,
+    /// 工作区级偏好：主题、主题时间表、更新清授权与外部编辑器。
+    pub preferences: WorkspacePreferences,
 }
 
 impl WorkspaceView {
-    /// 由登记记录与运行时打开状态拼出视图（派生字段按默认值）。
+    /// 由登记记录与运行时打开状态拼出视图（偏好按默认值）。
     pub fn from_record(record: &WorkspaceRecord, open: bool) -> Self {
-        Self::from_record_details(
-            record,
-            open,
-            false,
-            Vec::new(),
-            &WorkspacePreferences::default(),
-        )
+        Self::from_record_details(record, open, false, &WorkspacePreferences::default())
     }
 
-    /// 由登记记录、打开状态、插件名称列表与工作区偏好拼出视图。
+    /// 由登记记录、打开状态、失效状态与工作区偏好拼出视图。
     pub fn from_record_details(
         record: &WorkspaceRecord,
         open: bool,
         missing: bool,
-        plugin_titles: Vec<String>,
         preferences: &WorkspacePreferences,
     ) -> Self {
         Self {
@@ -65,17 +49,13 @@ impl WorkspaceView {
             last_opened_at: record.last_opened_at,
             open_on_startup: record.open_on_startup,
             open,
-            theme: preferences.theme.clone(),
             missing,
-            plugin_count: plugin_titles.len() as u32,
-            plugin_titles,
-            clear_auth_on_update: preferences.clear_auth_on_update,
-            external_editor: preferences.external_editor,
+            preferences: preferences.clone(),
         }
     }
 }
 
-/// 宿主前端看到的插件条目：扫描结果、收藏与运行状态合并后的快照。
+/// 宿主前端看到的插件资源：原始扫描元数据与登记记录，不做有效状态与占用计算。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginView {
@@ -85,52 +65,36 @@ pub struct PluginView {
     pub source: SourceId,
     /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
-    /// 展示名称。
-    pub title: String,
-    /// 插件描述。
-    pub description: String,
-    /// 插件版本号。
-    pub version: String,
-    /// 插件目录内的相对图标路径。
-    pub icon: Option<String>,
-    /// 图标文件内容生成的 data URL；无图标或读取失败时为空。
-    pub icon_data_url: Option<String>,
-    /// 插件元数据声明的默认形态。
-    pub default_mode: PluginMode,
-    /// 是否为 Weblet（网页小窗）；Weblet 只能放进分屏预设的 Solo 槽。
-    pub is_weblet: bool,
-    /// 导航栏有效开关：用户覆盖 > Weblet 默认开启 > 一般插件 meta.navbar。
-    pub navbar: bool,
-    /// 是否有可配置项（meta.config 含至少一个字段）。
-    pub configurable: bool,
-    /// 是否随工作区启动自动打开。
-    pub open_with_workspace: bool,
-    /// 是否已授权网络权限。
-    pub authorized_network: bool,
-    /// 是否已授权工作区权限。
-    pub authorized_workspace: bool,
-    /// 插件源码目录占用字节数。
-    pub code_bytes: u64,
-    /// 插件存储目录占用字节数。
-    pub data_bytes: u64,
-    /// 本机是否存在可用的插件源码目录。
+    /// 本机是否存在可用源码目录；`false` 时表示待安装插件。
     pub installed: bool,
-    /// 是否已收藏（存在于 plugins.json）。
-    pub favorited: bool,
-    /// 是否已启用；只有收藏且启用的插件才会出现在 Dock 栏。
-    pub enabled: bool,
-    /// 源码变化时是否自动重载页面（按插件单独开启）。
-    pub auto_reload: bool,
-    /// 当前是否有运行实例。
-    pub running: bool,
-    /// 运行实例实际形态；未运行时为空。
-    pub running_mode: Option<PluginMode>,
-    /// 运行实例由哪个分屏预设启动；不是预设启动为空。
-    pub running_preset_id: Option<PresetId>,
-    /// 运行实例的状态；未运行时为空。
-    pub state: Option<InstanceState>,
     /// 插件域（不含端口），用于拼插件页面地址。
     pub domain: String,
+    /// 图标文件内容生成的 data URL；无图标或读取失败时为空。
+    pub icon_data_url: Option<String>,
+    /// 扫描得到的原始元数据；未安装为空。
+    pub meta: Option<PluginMeta>,
+    /// `plugins.json` 中的原始登记项；未登记为空。
+    pub record: Option<PluginEntry>,
+}
+
+/// 插件详情：原始插件资源加说明书原文。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginDetailView {
+    /// 插件原始资源。
+    pub plugin: PluginView,
+    /// 插件说明书原文；未声明或读取失败为空。
+    pub readme: Option<PluginReadme>,
+}
+
+/// 插件授权记录条目：插件标识与原始授权记录。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PermissionRecordView {
+    /// 插件标识 `<source>.<plugin-name>`。
+    pub plugin_id: PluginId,
+    /// 落盘的授权记录。
+    pub record: AuthRecord,
 }
 
 /// 单个插件源码备份快照视图：用于控制中心安全备份列表。
@@ -169,17 +133,19 @@ pub struct BackupCleanupResult {
 
 #[cfg(test)]
 mod tests {
+    use super::PermissionRecordView;
     use super::PluginView;
     use super::WorkspaceView;
+    use crate::contract::AuthRecord;
     use crate::contract::identifiers::PluginId;
-    use crate::contract::identifiers::PluginMode;
     use crate::contract::identifiers::PluginName;
     use crate::contract::identifiers::SourceId;
     use crate::contract::identifiers::WorkspaceId;
-    use crate::contract::instance::InstanceState;
+    use crate::contract::plugin::PluginEntry;
+    use crate::contract::workspace::WorkspacePreferences;
     use crate::contract::workspace::WorkspaceRecord;
 
-    // 覆盖：工作区记录转视图时保留字段，并按传入状态标记 open。
+    // 覆盖：工作区记录转视图时保留字段，并按传入状态标记 open 与偏好。
     #[test]
     fn workspace_view_maps_record_fields() -> anyhow::Result<()> {
         let record = WorkspaceRecord {
@@ -189,72 +155,76 @@ mod tests {
             last_opened_at: Some(123),
             open_on_startup: true,
         };
-        let view = WorkspaceView::from_record(&record, true);
+        let preferences = WorkspacePreferences {
+            clear_auth_on_update: false,
+            external_editor: crate::contract::ExternalEditor::Cursor,
+            theme: "local.dark".to_string(),
+            theme_schedule: crate::contract::ThemeScheduleConfig::default(),
+        };
+        let view = WorkspaceView::from_record_details(&record, true, false, &preferences);
         assert_eq!(view.workspace_id.as_str(), "w-00");
         assert_eq!(view.name, "demo");
         assert_eq!(view.path, "/tmp/demo");
         assert_eq!(view.last_opened_at, Some(123));
         assert!(view.open_on_startup);
         assert!(view.open);
-        assert_eq!(view.theme, "");
         assert!(!view.missing);
-        assert_eq!(view.plugin_count, 0);
-        assert!(view.plugin_titles.is_empty());
-        assert!(view.clear_auth_on_update);
-        assert_eq!(
-            view.external_editor,
-            crate::contract::ExternalEditor::Vscode
-        );
+        assert_eq!(view.preferences, preferences);
+
+        let default_view = WorkspaceView::from_record(&record, false);
+        assert!(!default_view.open);
+        assert_eq!(default_view.preferences, WorkspacePreferences::default());
         Ok(())
     }
 
-    // 覆盖：插件视图 JSON 字段与契约一致，状态缺省为 null。
+    // 覆盖：插件资源只携带原始元数据与登记记录，不再输出派生字段。
     #[test]
-    fn plugin_view_serializes_expected_fields() -> anyhow::Result<()> {
-        let view = PluginView {
-            plugin_id: PluginId::parse("local.demo")?,
+    fn plugin_view_serializes_raw_resources() -> anyhow::Result<()> {
+        let plugin_id = PluginId::parse("local.demo")?;
+        let record = PluginEntry {
             source: SourceId::local(),
             plugin_name: PluginName::parse("demo")?,
-            title: "Demo".to_string(),
-            description: "desc".to_string(),
-            version: "1.0.0".to_string(),
-            icon: Some("./icon.png".to_string()),
-            icon_data_url: None,
-            default_mode: PluginMode::Dock,
-            is_weblet: false,
-            navbar: true,
-            configurable: true,
-            open_with_workspace: true,
-            authorized_network: true,
-            authorized_workspace: false,
-            code_bytes: 128,
-            data_bytes: 64,
-            installed: true,
+            source_url: None,
             favorited: true,
             enabled: true,
+            default_mode: None,
+            open_with_workspace: false,
+            navbar: None,
             auto_reload: false,
-            running: true,
-            running_mode: Some(PluginMode::Dock),
-            running_preset_id: None,
-            state: Some(InstanceState::Ready),
+        };
+        let view = PluginView {
+            plugin_id: plugin_id.clone(),
+            source: SourceId::local(),
+            plugin_name: PluginName::parse("demo")?,
+            installed: false,
             domain: "demo.local.w-00.localhost".to_string(),
+            icon_data_url: None,
+            meta: None,
+            record: Some(record.clone()),
         };
         let value = serde_json::to_value(&view)?;
         assert_eq!(value["plugin_id"], "local.demo");
-        assert_eq!(value["default_mode"], "dock");
-        assert_eq!(value["is_weblet"], false);
-        assert_eq!(value["navbar"], true);
-        assert_eq!(value["configurable"], true);
-        assert_eq!(value["open_with_workspace"], true);
-        assert_eq!(value["authorized_network"], true);
-        assert_eq!(value["authorized_workspace"], false);
-        assert_eq!(value["code_bytes"], 128);
-        assert_eq!(value["data_bytes"], 64);
-        assert_eq!(value["running_mode"], "dock");
-        assert_eq!(value["state"], "ready");
+        assert_eq!(value["installed"], false);
         assert_eq!(value["domain"], "demo.local.w-00.localhost");
+        assert!(value.get("meta").is_some());
+        assert_eq!(value["record"]["favorited"], true);
+        assert!(value.get("title").is_none());
+        assert!(value.get("running").is_none());
         let parsed: PluginView = serde_json::from_value(value)?;
         assert_eq!(parsed, view);
+        Ok(())
+    }
+
+    // 覆盖：授权记录条目按插件标识与记录序列化。
+    #[test]
+    fn permission_record_serializes_plugin_id_and_record() -> anyhow::Result<()> {
+        let view = PermissionRecordView {
+            plugin_id: PluginId::parse("local.demo")?,
+            record: AuthRecord::default(),
+        };
+        let value = serde_json::to_value(&view)?;
+        assert_eq!(value["plugin_id"], "local.demo");
+        assert_eq!(value["record"]["quota_mb"], 1024);
         Ok(())
     }
 }

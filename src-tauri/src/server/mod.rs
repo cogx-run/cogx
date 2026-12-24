@@ -48,8 +48,6 @@ pub struct ServerConfig {
     pub host_root: PathBuf,
     /// 随客户端打包的只读内置插件源码根目录（`assets/plugins`）。
     pub built_in_root: PathBuf,
-    /// 随客户端打包的只读内置注入包根目录（`assets` 根，扫描 `_inject*`）。
-    pub built_in_inject_root: PathBuf,
     /// 插件注入脚本 `plugin-api-http.min.js` 的路径。
     pub inject_script_path: PathBuf,
     /// Weblet IPC 注入脚本 `plugin-api-ipc.min.js` 的路径。
@@ -141,7 +139,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     }
     let (fault_sender, fault_receiver) = unbounded_channel::<PluginFault>();
     let clock = Arc::new(crate::platform::clock::PlatformClockPort);
-    let (timer_service, timer_receiver) = TimerService::start(clock)?;
+    let (timer_service, timer_receiver) =
+        TimerService::start(Arc::clone(&clock) as Arc<dyn cogx_core::runtime::ports::ClockPort>)?;
     let registry = WorkspaceRegistry::load(config.workspace_registry_path.clone());
     let registry_warning = registry.load_warning().map(|value| value.to_string());
     let settings = GlobalSettingsStore::load(config.settings_path.clone());
@@ -161,9 +160,9 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         plugin_resources: Default::default(),
         ready_timeout_secs: config.ready_timeout_secs,
         built_in_root: config.built_in_root.clone(),
-        built_in_inject_root: config.built_in_inject_root.clone(),
         logger: JsonlLogger::new(config.log_root.clone()),
         timers: Some(Arc::new(timer_service)),
+        clock: Arc::clone(&clock) as Arc<dyn cogx_core::runtime::ports::ClockPort>,
         settings,
         ui_labels: cogx_core::contract::UiLabels::default(),
         startup_show_control: true,
@@ -321,7 +320,6 @@ mod tests {
         let config = ServerConfig {
             host_root: root.join("host"),
             built_in_root: root.join("assets").join("plugins"),
-            built_in_inject_root: root.join("assets"),
             inject_script_path: root.join("missing.js"),
             ipc_inject_script_path: root.join("missing-ipc.js"),
             log_root: root.join("logs"),
@@ -371,7 +369,6 @@ mod tests {
         let config = ServerConfig {
             host_root: root.join("host"),
             built_in_root: root.join("assets").join("plugins"),
-            built_in_inject_root: root.join("assets"),
             inject_script_path: inject_path,
             ipc_inject_script_path: ipc_inject_path,
             log_root: root.join("logs"),

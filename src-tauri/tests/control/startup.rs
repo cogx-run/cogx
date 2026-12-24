@@ -111,7 +111,7 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "workspace.update",
+        "workspace.set",
         json!({ "workspace_id": "w-00", "open_on_startup": true }),
     )
     .await?;

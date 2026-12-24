@@ -2,42 +2,14 @@
 
 use std::sync::Arc;
 
-use cogx_core::contract::PluginId;
-use cogx_core::contract::WorkspaceId;
-use serde::Deserialize;
+use cogx_core::contract::BackupCleanupParams;
+use cogx_core::contract::BackupListParams;
+use cogx_core::contract::BackupRestoreParams;
 use serde_json::Value;
 use serde_json::json;
 
 use super::parse_params;
 use crate::state::ServerState;
-
-/// `backup.list` 入参：可选工作区与插件过滤。
-#[derive(Debug, Deserialize)]
-struct BackupListParams {
-    #[serde(default)]
-    workspace_id: Option<WorkspaceId>,
-    #[serde(default)]
-    plugin_id: Option<PluginId>,
-}
-
-/// `backup.restore` 入参。
-#[derive(Debug, Deserialize)]
-struct BackupRestoreParams {
-    workspace_id: WorkspaceId,
-    plugin_id: PluginId,
-    name: String,
-}
-
-/// `backup.cleanup` 入参：按保留条数或天数清理。
-#[derive(Debug, Deserialize)]
-struct BackupCleanupParams {
-    workspace_id: WorkspaceId,
-    plugin_id: PluginId,
-    #[serde(default)]
-    keep_count: Option<u32>,
-    #[serde(default)]
-    older_than_days: Option<u32>,
-}
 
 /// 列出备份快照：控制中心可查全部，工作区窗口只能查本工作区。
 pub(super) fn handle_backup_list(state: &ServerState, params: Value) -> anyhow::Result<Value> {

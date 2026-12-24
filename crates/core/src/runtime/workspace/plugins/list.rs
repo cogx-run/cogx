@@ -1,11 +1,10 @@
 //! 插件列表与状态操作：列表视图、收藏启停、导航栏/自动重载、源变更刷新与实例结束。
 
-use super::super::view::InstanceSnapshot;
 use super::super::view::build_plugin_view;
 use crate::CogxError;
 use crate::TokenIdentity;
 use crate::contract::ErrorCode;
-use crate::contract::InstanceState;
+use crate::contract::PluginDetailView;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginView;
@@ -15,27 +14,21 @@ use crate::plugin_domain;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
 use crate::runtime::workspace::WorkspaceRuntime;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 impl CoreRuntime {
-    /// 列出工作区插件：收藏条目按清单顺序在前，未收藏的已安装插件按名称在后。
+    /// 列出工作区插件资源：收藏条目按清单顺序在前，未收藏的已安装插件按名称在后。
     pub fn list_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PluginView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         runtime.rescan()?;
         let targets = runtime.ordered_targets();
-        let instances = self.instance_states_snapshot();
         let mut views: Vec<PluginView> = Vec::new();
         for target in &targets {
-            let auth = runtime.permissions.read_record(&target.plugin_id);
             views.push(build_plugin_view(
                 workspace_id,
                 &target.plugin_id,
                 target.entry.as_ref(),
                 target.scanned.as_ref(),
-                &instances,
-                &runtime.root,
-                &auth,
             )?);
         }
         Ok(views)
@@ -269,7 +262,7 @@ impl CoreRuntime {
         Ok(view)
     }
 
-    /// 取单个插件的最新视图；找不到时返回 `NOT_FOUND`。
+    /// 取单个插件的最新资源；找不到时返回 `NOT_FOUND`。
     pub fn plugin_view(
         &self,
         workspace_id: &WorkspaceId,
@@ -282,6 +275,17 @@ impl CoreRuntime {
             }
         }
         Err(CogxError::not_found("plugin not found in workspace").into())
+    }
+
+    /// 读取插件详情：原始资源加说明书原文。
+    pub fn plugin_detail(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<PluginDetailView> {
+        let plugin = self.plugin_view(workspace_id, plugin_id)?;
+        let readme = self.plugin_readme(workspace_id, plugin_id)?;
+        Ok(PluginDetailView { plugin, readme })
     }
 
     /// 结束指定插件标识对应的运行实例，不存在时静默返回；Solo 实例同时请求关闭独立窗口。
@@ -302,28 +306,5 @@ impl CoreRuntime {
             });
         }
         terminated
-    }
-
-    // 令牌表快照：插件域到实例状态的映射，供列表组装脱离令牌表锁。
-    fn instance_states_snapshot(&self) -> HashMap<String, InstanceSnapshot> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let mut map = HashMap::new();
-        for entry in tokens.plugin_instances() {
-            let Some(domain) = entry.domain() else {
-                continue;
-            };
-            map.insert(
-                domain,
-                InstanceSnapshot {
-                    state: entry.state.unwrap_or(InstanceState::Loading),
-                    mode: entry.plugin_mode,
-                    preset_id: entry.preset_id.clone(),
-                },
-            );
-        }
-        map
     }
 }

@@ -48,19 +48,16 @@ pub struct ScannedUi {
 }
 
 impl ScannedUi {
-    /// 转成宿主前端视图。
-    pub fn to_view(&self, active: bool) -> UiView {
+    /// 转成宿主前端看到的 UI 资源。
+    pub fn to_view(&self) -> UiView {
         UiView {
             ui_id: self.ui_id.clone(),
-            ui_name: self.ui_name.as_str().to_string(),
             source: self.source.as_str().to_string(),
             title: self.meta.title.clone(),
             version: self.meta.version.clone(),
             author: self.meta.author.clone(),
             description: self.meta.description.clone(),
             keywords: self.meta.keywords.clone(),
-            built_in: self.built_in,
-            active,
         }
     }
 }

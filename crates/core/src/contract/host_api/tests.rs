@@ -24,14 +24,14 @@ fn method_specs_carry_scope_and_subject_rules() -> anyhow::Result<()> {
     let notify = host_method_spec("dialog.notify_ack")
         .ok_or_else(|| anyhow::anyhow!("missing dialog.notify_ack spec"))?;
     assert_eq!(notify.scope, HostScopeKind::DialogNotify);
-    let open_devtools = host_method_spec("ui.open_devtools")
-        .ok_or_else(|| anyhow::anyhow!("missing ui.open_devtools spec"))?;
+    let open_devtools = host_method_spec("ui.devtools.open")
+        .ok_or_else(|| anyhow::anyhow!("missing ui.devtools.open spec"))?;
     assert_eq!(open_devtools.scope, HostScopeKind::AnyHost);
     assert!(host_method_spec("not.exist").is_none());
     Ok(())
 }
 
-// 覆盖：plugin.runtime.window.update 能区分 background_color 缺省、null 清空与字符串设置。
+// 覆盖：plugin.runtime.window.set 能区分 background_color 缺省、null 清空与字符串设置。
 #[test]
 fn window_update_distinguishes_missing_and_null_background() -> anyhow::Result<()> {
     let missing: PluginWindowUpdateParams = serde_json::from_value(serde_json::json!({

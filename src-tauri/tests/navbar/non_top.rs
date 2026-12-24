@@ -102,11 +102,11 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "patch": { "navbar": false } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
     )
     .await?;
-    assert_eq!(disabled["result"]["plugin"]["navbar"], false);
+    assert_eq!(disabled["result"]["plugin"]["record"]["navbar"], false);
     let state = recv_navbar_state(&mut nav_ws).await?;
     assert_eq!(state["enabled"], false);
     let unexpected = tokio::time::timeout(Duration::from_millis(200), recv_wire(&mut sub_ws))

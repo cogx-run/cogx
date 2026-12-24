@@ -10,7 +10,7 @@ use crate::contract::PluginConfig;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginReadme;
-use crate::contract::PluginUpdatePatch;
+use crate::contract::PluginUpdateParams;
 use crate::contract::PluginView;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
@@ -21,12 +21,12 @@ use serde_json::json;
 use crate::runtime::state::CoreRuntime;
 
 impl CoreRuntime {
-    /// 合并应用插件更新补丁：只处理传入字段，返回最新插件视图。
+    /// 合并应用插件更新补丁：只处理传入字段，返回最新插件资源。
     pub fn update_plugin(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
-        patch: &PluginUpdatePatch,
+        patch: &PluginUpdateParams,
     ) -> anyhow::Result<PluginView> {
         let mut view = None;
         if let Some(favorited) = patch.favorited {

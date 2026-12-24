@@ -1,21 +1,18 @@
-// 宿主前端的源码上传封装：用 XHR 流式发送 File 到本机 HTTP 缓存区并汇报读取进度。
-// 上传与导入分离：本模块只负责把字节落进 `~/.cogx_global/cache/import/<staging_id>/`。
+// 宿主前端的源码上传封装：纯路径规整与上传编排，HTTP 传输统一交给 `api.file`。
 
-import { createHostError } from "@cogx/ui-api/error";
-import type { HostApiError } from "@cogx/ui-api/error";
+import type { FileApi, FileUploadMessages } from "@cogx/ui-api/api/file";
 import { t } from "@src/i18n";
 
 export type ImportUploadKind = "zip" | "html";
 
-/// 上传进度：当前阶段、已上传文件数与字节数。
+/// 上传进度：已上传字节与总字节。
 export interface UploadProgress {
   loaded: number;
   total: number;
 }
 
-/// 上传配置：宿主令牌、来源名与进度回调。
+/// 上传配置：进度回调与中止信号；令牌由 `api.file` 内部携带。
 export interface UploadOptions {
-  token: string;
   onProgress?: (progress: UploadProgress) => void;
   signal?: AbortSignal;
 }
@@ -36,11 +33,6 @@ export interface RawFolderEntry {
 export interface FolderUploadPlan {
   folderName: string;
   files: DirectoryUploadFile[];
-}
-
-interface UploadHttpOptions extends UploadOptions {
-  body?: File | null;
-  contentType?: string;
 }
 
 // 按扩展名识别单文件上传类型：zip 或单个 HTML，其它返回 null。
@@ -124,123 +116,43 @@ export function describeImportFailure(code: string | null, message: string | nul
   return t("upload.failureDefault");
 }
 
-// 解析服务端 JSON 响应；非 JSON 返回 null。
-function parseJsonObject(text: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-// 从失败响应提取宿主错误结构，缺失字段时回退通用文案。
-function errorFromXhr(xhr: XMLHttpRequest): HostApiError {
-  const parsed = parseJsonObject(xhr.responseText);
-  if (parsed !== null) {
-    const code = typeof parsed["code"] === "string" ? parsed["code"] : "INTERNAL";
-    const message =
-      typeof parsed["message"] === "string"
-        ? parsed["message"]
-        : t("upload.uploadFailedStatus", { status: xhr.status });
-    return createHostError(code, message);
-  }
-  return createHostError("INTERNAL", t("upload.uploadFailedStatus", { status: xhr.status }));
-}
-
-// 用 XHR 发送一次上传请求：File 原样流式发送，不上传进度回调由 upload.onprogress 驱动。
-function sendUploadRequest<T>(method: string, url: string, options: UploadHttpOptions): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    if (options.signal !== undefined && options.signal.aborted) {
-      reject(createHostError("DISCONNECTED", t("upload.uploadCancelled")));
-      return;
-    }
-    const xhr = new XMLHttpRequest();
-    xhr.open(method, url, true);
-    xhr.setRequestHeader("Authorization", `Bearer ${options.token}`);
-    if (options.contentType !== undefined) {
-      xhr.setRequestHeader("Content-Type", options.contentType);
-    }
-    xhr.responseType = "text";
-    if (options.onProgress !== undefined) {
-      xhr.upload.addEventListener("progress", (event) => {
-        const total = event.lengthComputable ? event.total : event.loaded;
-        options.onProgress?.({ loaded: event.loaded, total });
-      });
-    }
-    xhr.addEventListener("load", () => {
-      if (xhr.status < 200 || xhr.status >= 300) {
-        reject(errorFromXhr(xhr));
-        return;
-      }
-      const parsed = parseJsonObject(xhr.responseText);
-      if (parsed === null) {
-        reject(createHostError("INTERNAL", t("upload.uploadBadResponse")));
-        return;
-      }
-      resolve(parsed as T);
-    });
-    xhr.addEventListener("error", () => {
-      reject(createHostError("DISCONNECTED", t("upload.uploadRequestFailed")));
-    });
-    xhr.addEventListener("abort", () => {
-      reject(createHostError("DISCONNECTED", t("upload.uploadCancelled")));
-    });
-    if (options.signal !== undefined) {
-      options.signal.addEventListener(
-        "abort",
-        () => {
-          xhr.abort();
-        },
-        { once: true },
-      );
-    }
-    xhr.send(options.body ?? null);
-  });
+// 组装当前语言的上传错误文案，交给 `api.file` 在传输失败时使用。
+function uploadMessages(): FileUploadMessages {
+  return {
+    cancelled: t("upload.uploadCancelled"),
+    requestFailed: t("upload.uploadRequestFailed"),
+    badResponse: t("upload.uploadBadResponse"),
+    missingStaging: t("upload.uploadMissingStaging"),
+    beginFailed: t("upload.uploadBeginFailed"),
+    failedStatus: (status) => t("upload.uploadFailedStatus", { status }),
+  };
 }
 
 // 上传单个 zip 或 HTML 文件到缓存区，返回 staging_id。
 export async function uploadSingleFile(
+  fileApi: FileApi,
   file: File,
   kind: ImportUploadKind,
   options: UploadOptions,
 ): Promise<string> {
-  const query = `kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(file.name)}`;
-  const result = await sendUploadRequest<{ staging_id?: unknown }>(
-    "POST",
-    `/__plugin_api/import/upload?${query}`,
-    {
-      token: options.token,
-      onProgress: options.onProgress,
-      signal: options.signal,
-      body: file,
-      contentType: "application/octet-stream",
-    },
-  );
-  if (typeof result.staging_id !== "string") {
-    throw createHostError("INTERNAL", t("upload.uploadMissingStaging"));
-  }
-  return result.staging_id;
+  return fileApi.uploadSingle(file, kind, {
+    onProgress: options.onProgress,
+    signal: options.signal,
+    messages: uploadMessages(),
+  });
 }
 
-// 上传整个文件夹到缓存区：先 begin 建立会话，再按顺序逐文件 PUT，汇报聚合进度。
+// 上传整个文件夹到缓存区：先建立会话，再按顺序逐文件上传并汇报聚合进度。
 export async function uploadDirectory(
+  fileApi: FileApi,
   folderName: string,
   files: DirectoryUploadFile[],
   options: UploadOptions,
 ): Promise<string> {
-  const begun = await sendUploadRequest<{ staging_id?: unknown }>(
-    "POST",
-    `/__plugin_api/import/begin?name=${encodeURIComponent(folderName)}`,
-    { token: options.token, signal: options.signal, body: null },
-  );
-  if (typeof begun.staging_id !== "string") {
-    throw createHostError("INTERNAL", t("upload.uploadBeginFailed"));
-  }
-  const stagingId = begun.staging_id;
+  const stagingId = await fileApi.beginDirectory(folderName, {
+    signal: options.signal,
+    messages: uploadMessages(),
+  });
   let totalBytes = 0;
   for (const entry of files) {
     totalBytes += entry.file.size;
@@ -248,12 +160,9 @@ export async function uploadDirectory(
   let uploadedBefore = 0;
   options.onProgress?.({ loaded: 0, total: totalBytes });
   for (const entry of files) {
-    const url = `/__plugin_api/import/file?staging_id=${encodeURIComponent(stagingId)}&path=${encodeURIComponent(entry.path)}`;
-    await sendUploadRequest<Record<string, unknown>>("PUT", url, {
-      token: options.token,
+    await fileApi.putDirectoryFile(stagingId, entry.path, entry.file, {
       signal: options.signal,
-      body: entry.file,
-      contentType: "application/octet-stream",
+      messages: uploadMessages(),
       onProgress: (progress) => {
         options.onProgress?.({
           loaded: uploadedBefore + progress.loaded,

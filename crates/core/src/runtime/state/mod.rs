@@ -20,6 +20,7 @@ mod permissions;
 pub mod plugin_config;
 mod plugin_resources;
 mod solo;
+mod theme_schedule;
 mod tokens;
 mod workspace_service;
 
@@ -53,6 +54,7 @@ use tokio::sync::mpsc::UnboundedSender;
 pub use tokens::RegisteredInstance;
 
 use crate::logs::JsonlLogger;
+use crate::runtime::ports::ClockPort;
 use crate::runtime::ports::EventSink;
 use crate::runtime::ports::MetricsPort;
 use crate::runtime::ports::WindowPort;
@@ -88,12 +90,12 @@ pub struct CoreRuntimeConfig {
     pub ready_timeout_secs: u64,
     /// 内置插件源码根目录。
     pub built_in_root: PathBuf,
-    /// 内置注入包根目录（扫描 `_inject*` 子目录）。
-    pub built_in_inject_root: PathBuf,
     /// JSONL 日志写入器。
     pub logger: JsonlLogger,
     /// 宿主计时服务。
     pub timers: Option<Arc<crate::runtime::timer::TimerService>>,
+    /// 连续时钟与本地时间端口。
+    pub clock: Arc<dyn ClockPort>,
     /// 全局设置存储。
     pub settings: GlobalSettingsStore,
     /// 前端下发的原生界面文案。
@@ -129,9 +131,9 @@ pub struct CoreRuntime {
     pub(crate) plugin_resources: PluginResourceService,
     pub(crate) ready_timeout_secs: u64,
     pub(crate) built_in_root: PathBuf,
-    pub(crate) built_in_inject_root: PathBuf,
     pub(crate) logger: JsonlLogger,
     pub(crate) timers: Option<Arc<crate::runtime::timer::TimerService>>,
+    pub(crate) clock: Arc<dyn ClockPort>,
     pub(crate) settings: GlobalSettingsStore,
     pub(crate) ui_labels: Mutex<UiLabels>,
     pub(crate) startup_show_control: AtomicBool,
@@ -156,9 +158,9 @@ impl CoreRuntime {
             plugin_resources: config.plugin_resources,
             ready_timeout_secs: config.ready_timeout_secs,
             built_in_root: config.built_in_root,
-            built_in_inject_root: config.built_in_inject_root,
             logger: config.logger,
             timers: config.timers,
+            clock: config.clock,
             settings: config.settings,
             ui_labels: Mutex::new(config.ui_labels),
             startup_show_control: AtomicBool::new(config.startup_show_control),
@@ -202,6 +204,11 @@ impl CoreRuntime {
         &self.timers
     }
 
+    /// 连续时钟与本地时间端口。
+    pub fn clock(&self) -> &Arc<dyn ClockPort> {
+        &self.clock
+    }
+
     /// 全局设置存储。
     pub fn settings(&self) -> &GlobalSettingsStore {
         &self.settings
@@ -215,11 +222,6 @@ impl CoreRuntime {
     /// 内置插件源码根目录。
     pub fn built_in_root(&self) -> &Path {
         &self.built_in_root
-    }
-
-    /// 内置注入包根目录。
-    pub fn built_in_inject_root(&self) -> &Path {
-        &self.built_in_inject_root
     }
 
     /// 插件页面状态同步间隔（毫秒）。

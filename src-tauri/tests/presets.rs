@@ -33,8 +33,8 @@ async fn favorite_and_enable(
         host,
         base_id,
         host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "favorited": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
@@ -42,23 +42,41 @@ async fn favorite_and_enable(
         host,
         base_id + 1,
         host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "patch": { "enabled": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);
     Ok(())
 }
 
-// 在插件列表中查找指定插件视图。
-fn find_plugin(plugins: &Value, plugin_id: &str) -> anyhow::Result<Value> {
-    plugins
+// 在运行实例列表中查找指定插件的实例。
+fn find_instance(instances: &Value, plugin_id: &str) -> anyhow::Result<Value> {
+    instances
         .as_array()
-        .context("plugins array")?
+        .context("instances array")?
         .iter()
         .find(|item| item["plugin_id"] == plugin_id)
         .cloned()
-        .with_context(|| format!("plugin missing: {plugin_id}"))
+        .with_context(|| format!("instance missing: {plugin_id}"))
+}
+
+// 查询工作区当前运行实例列表。
+async fn running_instances(
+    host: &mut common::WsStream,
+    host_token: &str,
+    request_id: u64,
+) -> anyhow::Result<Value> {
+    let response = request(
+        host,
+        request_id,
+        host_token,
+        "plugin.runtime.list",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(response["ok"], true);
+    Ok(response["result"]["instances"].clone())
 }
 
 // 覆盖：预设校验、打开嵌入、普通槽等 ready 后启动 Solo 槽、占位重启保留令牌与删除。
@@ -92,7 +110,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "preset.save",
+        "preset.set",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -114,7 +132,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "preset.save",
+        "preset.set",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -136,7 +154,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         8,
         &host_token,
-        "preset.save",
+        "preset.set",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -158,7 +176,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         9,
         &host_token,
-        "preset.save",
+        "preset.set",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -206,38 +224,21 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         "embedded"
     );
 
-    let plugins = request(
-        &mut host,
-        12,
-        &host_token,
-        "plugin.list",
-        json!({ "workspace_id": "w-00" }),
-    )
-    .await?;
-    let alpha = find_plugin(&plugins["result"]["plugins"], "local.alpha")?;
-    assert_eq!(alpha["running"], true);
-    assert_eq!(alpha["running_mode"], "dock");
-    assert_eq!(alpha["running_preset_id"], "p-00");
-    let beta = find_plugin(&plugins["result"]["plugins"], "local.beta")?;
-    assert_eq!(beta["running"], false);
+    let instances = running_instances(&mut host, &host_token, 12).await?;
+    let alpha = find_instance(&instances, "local.alpha")?;
+    assert_eq!(alpha["mode"], "dock");
+    assert_eq!(alpha["preset_id"], "p-00");
+    assert!(find_instance(&instances, "local.beta").is_err());
 
     // alpha 完成 window.cogx ready 后才启动 Solo 槽 beta
     let alpha_token = fetch_plugin_token(port, "alpha").await?;
     let mut alpha_ws = connect_ws(port, &host_host).await?;
     let alpha_ready = request(&mut alpha_ws, 1, &alpha_token, "internal.ready", json!({})).await?;
     assert_eq!(alpha_ready["ok"], true);
-    let plugins = request(
-        &mut host,
-        13,
-        &host_token,
-        "plugin.list",
-        json!({ "workspace_id": "w-00" }),
-    )
-    .await?;
-    let beta = find_plugin(&plugins["result"]["plugins"], "local.beta")?;
-    assert_eq!(beta["running"], true);
-    assert_eq!(beta["running_mode"], "solo");
-    assert_eq!(beta["running_preset_id"], "p-00");
+    let instances = running_instances(&mut host, &host_token, 13).await?;
+    let beta = find_instance(&instances, "local.beta")?;
+    assert_eq!(beta["mode"], "solo");
+    assert_eq!(beta["preset_id"], "p-00");
     let beta_token_before = fetch_plugin_token(port, "beta").await?;
 
     // 第二个嵌入预设包含已在别处运行的 beta：启动时不抢占、不重复启动
@@ -245,7 +246,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         14,
         &host_token,
-        "preset.save",
+        "preset.set",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -269,17 +270,10 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(opened_second["ok"], true);
-    let plugins = request(
-        &mut host,
-        16,
-        &host_token,
-        "plugin.list",
-        json!({ "workspace_id": "w-00" }),
-    )
-    .await?;
-    let beta = find_plugin(&plugins["result"]["plugins"], "local.beta")?;
-    assert_eq!(beta["running_mode"], "solo");
-    assert_eq!(beta["running_preset_id"], "p-00");
+    let instances = running_instances(&mut host, &host_token, 16).await?;
+    let beta = find_instance(&instances, "local.beta")?;
+    assert_eq!(beta["mode"], "solo");
+    assert_eq!(beta["preset_id"], "p-00");
 
     // 占位页【在此处重新打开】：确认后保留原令牌并切换到新槽位 Dock 形态
     let reopened = request(
@@ -291,33 +285,26 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(reopened["ok"], true);
-    assert_eq!(reopened["result"]["plugin"]["running"], true);
-    assert_eq!(reopened["result"]["plugin"]["running_mode"], "dock");
-    assert_eq!(reopened["result"]["plugin"]["running_preset_id"], "p-01");
+    let instances = running_instances(&mut host, &host_token, 18).await?;
+    let beta = find_instance(&instances, "local.beta")?;
+    assert_eq!(beta["mode"], "dock");
+    assert_eq!(beta["preset_id"], "p-01");
     let beta_token_after = fetch_plugin_token(port, "beta").await?;
     assert_eq!(beta_token_before, beta_token_after);
 
     // 删除预设后清空插件的预设归属，插件实例继续运行
     let deleted = request(
         &mut host,
-        18,
+        19,
         &host_token,
         "preset.delete",
         json!({ "workspace_id": "w-00", "preset_id": "p-01" }),
     )
     .await?;
     assert_eq!(deleted["result"]["removed"], true);
-    let plugins = request(
-        &mut host,
-        19,
-        &host_token,
-        "plugin.list",
-        json!({ "workspace_id": "w-00" }),
-    )
-    .await?;
-    let beta = find_plugin(&plugins["result"]["plugins"], "local.beta")?;
-    assert_eq!(beta["running"], true);
-    assert_eq!(beta["running_preset_id"], Value::Null);
+    let instances = running_instances(&mut host, &host_token, 20).await?;
+    let beta = find_instance(&instances, "local.beta")?;
+    assert_eq!(beta["preset_id"], Value::Null);
     Ok(())
 }
 
@@ -363,7 +350,7 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "dock.save",
+        "dock.set",
         json!({
             "workspace_id": "w-00",
             "dock": {
@@ -397,7 +384,7 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "dock.save",
+        "dock.set",
         json!({
             "workspace_id": "w-00",
             "dock": {

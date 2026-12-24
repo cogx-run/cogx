@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 工作区 → 工作区回收站：软删除文件列表、原路复原、彻底删除与清空。
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
 import { useControlStore } from "@src/control/context";
@@ -16,22 +16,22 @@ const { api } = store.client;
 const { selectedWorkspaceId } = store;
 
 const entries = ref<TrashEntryView[]>([]);
-const sizeBytes = ref(0);
 const warnBytes = ref(0);
 const loading = ref(false);
+const sizeBytes = computed(() => {
+  return entries.value.reduce((sum, entry) => sum + entry.size_bytes, 0);
+});
 
 async function refresh(): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     entries.value = [];
-    sizeBytes.value = 0;
     return;
   }
   loading.value = true;
   try {
     const result = await api.trash.list(workspaceId);
     entries.value = result.entries;
-    sizeBytes.value = result.size_bytes;
     warnBytes.value = result.warn_bytes;
   } catch (error) {
     notice.value = errorMessage(error);

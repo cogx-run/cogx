@@ -3,7 +3,8 @@
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import { loadPluginModels } from "@src/ui/plugin-model";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import { errorMessage } from "@cogx/ui-api/error";
@@ -19,7 +20,7 @@ const { api } = store.client;
 const { selectedWorkspaceId, selectedWorkspace } = store;
 
 const presets = ref<PresetView[]>([]);
-const plugins = ref<PluginView[]>([]);
+const plugins = ref<PluginViewModel[]>([]);
 const loading = ref(false);
 const formOpen = ref(false);
 const editingPreset = ref<PresetView | null>(null);
@@ -34,7 +35,7 @@ async function refresh(): Promise<void> {
   loading.value = true;
   try {
     const [nextPlugins, nextPresets] = await Promise.all([
-      api.plugin.list(workspaceId),
+      loadPluginModels(api, workspaceId),
       api.preset.list(workspaceId),
     ]);
     plugins.value = nextPlugins;
@@ -69,7 +70,7 @@ function savePreset(input: PresetInput): void {
     return;
   }
   void run(async () => {
-    await api.preset.save(workspaceId, input);
+    await api.preset.set(workspaceId, input);
     formOpen.value = false;
   }, t("workspacePresets.savedNotice"));
 }

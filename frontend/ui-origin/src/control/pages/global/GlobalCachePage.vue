@@ -3,7 +3,7 @@
 
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { CacheReportView } from "@cogx/shared/types/CacheReportView";
+import type { CacheListView } from "@cogx/shared/types/CacheListView";
 import type { ImportSessionView } from "@cogx/shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
@@ -15,11 +15,17 @@ const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
 
-const report = ref<CacheReportView | null>(null);
+const report = ref<CacheListView | null>(null);
 const notice = ref<string | null>(null);
 const targetWorkspaceId = ref("");
 
 const openWorkspaces = computed(() => workspaces.value.filter((item) => item.open));
+const totalBytes = computed(() => {
+  if (report.value === null) {
+    return 0;
+  }
+  return report.value.sessions.reduce((sum, session) => sum + session.dir_bytes, 0);
+});
 
 // 把会话状态码映射为当前语言的状态文案。
 function sessionStatusText(status: string): string {
@@ -114,7 +120,7 @@ async function clearAll(): Promise<void> {
   if (report.value === null) {
     await loadCache();
   }
-  const total = report.value === null ? 0 : report.value.total_bytes;
+  const total = totalBytes.value;
   if (!window.confirm(t("globalCache.confirmClearAll", { size: formatBytes(total) }))) {
     return;
   }
@@ -149,7 +155,7 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
         <span v-if="report !== null" class="text-xs font-medium text-slate-800">
           {{
             t("globalCache.total", {
-              size: formatBytes(report.total_bytes),
+              size: formatBytes(totalBytes),
               sessions: report.sessions.length,
             })
           }}

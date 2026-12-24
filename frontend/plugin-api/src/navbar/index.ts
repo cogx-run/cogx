@@ -1,5 +1,6 @@
 // 导航栏控制器：plugin-api 固定结构与行为，主题只提供 Shadow DOM 内的追加样式。
 // 一般插件与 Weblet 共用同一套接口，样式到达方式差异在内部消化。
+// 导航栏不做任何存储：每次启动历史栈清空，默认展开。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
 import { NAVBAR_BASE_CSS } from "@src/navbar/base-css";
@@ -157,7 +158,6 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   ) {
     return null;
   }
-  const pluginId = bootstrap.instance.plugin_id;
   const weblet = bootstrap.meta.weblet;
   const isWeblet = weblet !== null;
   const homeUrl = isWeblet ? weblet.url : `${window.location.origin}/`;
@@ -165,49 +165,9 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   let destroyed = false;
   let copyResetTimer: number | null = null;
   let addressVisible = window.location.href;
-
-  let storage: Storage | null = null;
-  try {
-    storage = window.sessionStorage ?? null;
-  } catch {
-    storage = null;
-  }
-  const historyKey = `cogx.navbar.history:${pluginId}`;
-  const collapsedKey = `cogx.navbar.collapsed:${pluginId}`;
+  // 导航栏不做任何持久化：每次页面启动历史栈从当前地址重新开始，默认展开。
   let entries: string[] = [window.location.href];
   let index = 0;
-
-  function saveHistory(): void {
-    if (storage === null) {
-      return;
-    }
-    try {
-      storage.setItem(historyKey, JSON.stringify({ entries, index }));
-    } catch {
-      // 存储被禁用时只保留当前文档会话内的跟踪。
-    }
-  }
-
-  if (storage !== null) {
-    try {
-      const raw = storage.getItem(historyKey);
-      if (raw !== null) {
-        const parsed = JSON.parse(raw) as { entries?: unknown; index?: unknown };
-        if (Array.isArray(parsed.entries) && typeof parsed.index === "number") {
-          const parsedEntries = parsed.entries.filter(
-            (item): item is string => typeof item === "string",
-          );
-          if (parsedEntries.length > 0) {
-            entries = parsedEntries;
-            index = Math.max(0, Math.min(Math.trunc(parsed.index), entries.length - 1));
-          }
-        }
-      }
-    } catch {
-      entries = [window.location.href];
-      index = 0;
-    }
-  }
 
   function trimHistory(): void {
     if (entries.length <= MAX_HISTORY_ENTRIES) {
@@ -221,43 +181,7 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   function resetHistory(url: string): void {
     entries = [url];
     index = 0;
-    saveHistory();
   }
-
-  function readNavigationType(): string {
-    try {
-      const records = window.performance.getEntriesByType("navigation");
-      const first = records[0] as PerformanceNavigationTiming | undefined;
-      return typeof first?.type === "string" ? first.type : "navigate";
-    } catch {
-      return "navigate";
-    }
-  }
-
-  const initialUrl = window.location.href;
-  const navigationType = readNavigationType();
-  if (navigationType === "reload") {
-    if (entries[index] !== initialUrl) {
-      entries = entries.slice(0, index);
-      entries.push(initialUrl);
-    }
-  } else if (navigationType === "back_forward") {
-    if (index > 0 && entries[index - 1] === initialUrl) {
-      index -= 1;
-    } else if (index + 1 < entries.length && entries[index + 1] === initialUrl) {
-      index += 1;
-    } else {
-      resetHistory(initialUrl);
-    }
-  } else if (!(entries.length === 1 && entries[0] === initialUrl)) {
-    if (entries[index] !== initialUrl) {
-      entries = entries.slice(0, index + 1);
-      entries.push(initialUrl);
-      index = entries.length - 1;
-    }
-  }
-  trimHistory();
-  saveHistory();
 
   function truncateMiddle(text: string, maxLength: number): string {
     const characters = Array.from(text);
@@ -297,24 +221,9 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     if (ball !== null) {
       ball.hidden = !collapsed;
     }
-    if (storage !== null) {
-      try {
-        storage.setItem(collapsedKey, collapsed ? "1" : "0");
-      } catch {
-        // 存储不可用时只影响会话恢复。
-      }
-    }
   }
 
-  let initiallyCollapsed = false;
-  if (storage !== null) {
-    try {
-      initiallyCollapsed = storage.getItem(collapsedKey) === "1";
-    } catch {
-      initiallyCollapsed = false;
-    }
-  }
-  applyCollapsed(initiallyCollapsed);
+  applyCollapsed(false);
   refreshControls();
 
   function onHistoryPush(url: string): void {
@@ -322,12 +231,10 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     entries.push(url);
     index = entries.length - 1;
     trimHistory();
-    saveHistory();
   }
 
   function onHistoryReplace(url: string): void {
     entries[index] = url;
-    saveHistory();
   }
 
   function onHistoryPop(url: string): void {
@@ -336,12 +243,9 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     } else if (index + 1 < entries.length && entries[index + 1] === url) {
       index += 1;
     } else if (entries[index] !== url) {
-      entries = entries.slice(0, index + 1);
-      entries.push(url);
-      index = entries.length - 1;
+      resetHistory(url);
     }
     trimHistory();
-    saveHistory();
   }
 
   function copyToClipboard(text: string): Promise<boolean> {

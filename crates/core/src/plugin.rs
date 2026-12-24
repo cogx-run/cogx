@@ -24,14 +24,6 @@ pub const MAX_SCAN_DEPTH: u8 = 1;
 /// 注入脚本与 API 的保留路径，插件目录里不允许出现同名项。
 pub const RESERVED_API_SEGMENT: &str = "__plugin_api";
 
-/// 内置注入包目录前缀；插件扫描器显式跳过，避免把注入包当作插件。
-pub const INJECT_PACKAGE_PREFIX: &str = "_inject";
-
-/// 判断目录名是否属于内置注入包前缀。
-pub fn is_inject_package_name(name: &str) -> bool {
-    name.starts_with(INJECT_PACKAGE_PREFIX)
-}
-
 /// 扫描到的本地插件：目录名就是插件名（带来源前缀的根目录会解析出 source），元数据只从 index.html 解析。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScannedPlugin {
@@ -158,8 +150,8 @@ pub(crate) fn child_directories(directory: &Path) -> Vec<PathBuf> {
             Some(value) => value,
             None => continue,
         };
-        // 隐藏目录与 `_inject*` 注入包目录不参与插件扫描，也不向下钻取。
-        if is_hidden_name(name) || is_inject_package_name(name) {
+        // 隐藏目录不参与插件扫描，也不向下钻取。
+        if is_hidden_name(name) {
             continue;
         }
         child_dirs.push(entry.path());
@@ -392,19 +384,6 @@ mod tests {
         std::os::unix::fs::symlink(&real, &link)?;
         assert!(scan_plugins(&link).is_err());
         let _ = fs::remove_dir_all(&root);
-        Ok(())
-    }
-
-    // 覆盖：`_inject*` 注入包目录被显式跳过，不当作插件也不向下扫描其中内容。
-    #[test]
-    fn scan_skips_inject_package_directories() -> anyhow::Result<()> {
-        let root = create_temp_root("inject")?;
-        write_index(&root.join("_inject").join("navbar"))?;
-        write_index(&root.join("_inject-theme").join("dark"))?;
-        write_index(&root.join("alpha"))?;
-        let plugins = scan_and_cleanup(&root)?;
-        assert_eq!(plugins.len(), 1);
-        assert_eq!(plugins[0].plugin_name.as_str(), "alpha");
         Ok(())
     }
 }

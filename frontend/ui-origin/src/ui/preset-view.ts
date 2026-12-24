@@ -1,7 +1,7 @@
 // 分屏预设视口渲染：主窗内嵌与独立 presets.html 共用。
 // 2/3/4 槽固定均分：two = 左右各半；three = 左侧整列 + 右侧上下；four = 2×2。
 
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
@@ -9,7 +9,7 @@ import { createElement } from "@src/ui/dom";
 /// 预设视口渲染参数。
 export interface PresetViewportOptions {
   preset: PresetView;
-  plugins: PluginView[];
+  plugins: PluginViewModel[];
   onOpenPlugin(pluginId: string): void;
   onReopenSlot(pluginId: string): void;
 }
@@ -17,7 +17,7 @@ export interface PresetViewportOptions {
 /// 渲染预设视口：骨架按预设与布局固定，单元格就地更新，已显示的 iframe 不重复加载。
 export function renderPresetViewport(container: HTMLElement, options: PresetViewportOptions): void {
   const { preset } = options;
-  const pluginById = new Map<string, PluginView>();
+  const pluginById = new Map<string, PluginViewModel>();
   for (const plugin of options.plugins) {
     pluginById.set(plugin.plugin_id, plugin);
   }
@@ -68,7 +68,7 @@ function updatePanelCell(
   cell: HTMLElement,
   pluginId: string | null,
   options: PresetViewportOptions,
-  pluginById: Map<string, PluginView>,
+  pluginById: Map<string, PluginViewModel>,
 ): void {
   const { preset } = options;
   if (pluginId === null) {
@@ -157,7 +157,7 @@ function renderPlaceholder(
 function updateSoloBar(
   soloBar: HTMLElement,
   options: PresetViewportOptions,
-  pluginById: Map<string, PluginView>,
+  pluginById: Map<string, PluginViewModel>,
 ): void {
   const { preset } = options;
   soloBar.textContent = "";
@@ -215,7 +215,7 @@ function updateSoloBar(
 }
 
 // 返回插件无法启动的当前语言原因；可启动时返回 null。
-function describeInvalid(plugin: PluginView | undefined): string | null {
+function describeInvalid(plugin: PluginViewModel | undefined): string | null {
   if (plugin === undefined || !plugin.installed) {
     return t("presetView.reasonNotInstalled");
   }

@@ -153,12 +153,10 @@ fn server_config(
         .join("plugin-api-http.min.js");
     let ipc_inject_script_path = assets_root.join("plugin-api").join("plugin-api-ipc.min.js");
     let built_in_root = assets_root.join("plugins");
-    let built_in_inject_root = assets_root;
     let global_root = platform::paths::global_cogx_root();
     Ok(ServerConfig {
         host_root,
         built_in_root,
-        built_in_inject_root,
         inject_script_path,
         ipc_inject_script_path,
         log_root: global_root.join("logs"),

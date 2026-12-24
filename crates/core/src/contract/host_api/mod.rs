@@ -10,11 +10,17 @@ pub use methods::{
     HOST_METHODS, HostMethodSpec, HostScopeKind, SubjectRule, WorkspaceRule, host_method_spec,
 };
 pub use params::{
-    NotifyAckAction, NotifyAckParams, PermissionNetworkPatch, PermissionUpdateParams,
-    PermissionWorkspacePatch, PluginConfigSetParams, PluginUpdateParams, PluginUpdatePatch,
-    PluginWindowUpdateParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
-    SystemAutostartSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget,
-    WorkspaceUpdateParams,
+    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DockSetParams,
+    LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction, NotifyAckParams,
+    PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
+    PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
+    PluginImportClipboardParams, PluginImportCommitParams, PluginImportPrepareParams,
+    PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
+    PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams, PresetSlotParams,
+    PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
+    SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams, WorkspaceCleanupParams,
+    WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceUpdateParams,
 };
 
 #[cfg(test)]

@@ -1,6 +1,16 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// 回收站列表视图：条目列表与提醒阈值；总占用由前端累加。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TrashListView {
+    /// 回收站条目列表。
+    pub entries: Vec<TrashEntryView>,
+    /// 提醒阈值（字节）；超过时前端提示用户清理。
+    pub warn_bytes: u64,
+}
+
 /// 回收站条目视图：索引字段加上从磁盘实时读取的类型与体积。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

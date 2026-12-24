@@ -28,6 +28,7 @@ pub(super) async fn handle_data_report(
 ) -> anyhow::Result<Value> {
     let workspace_id = parse_workspace_id(params, "data.report")?;
     let runtime = state.workspace_runtime(&workspace_id)?;
+    let quota_runtime = Arc::clone(&runtime);
     // 报告要读取启动日志，先刷出写线程队列避免漏掉最近一次启动。
     state.logger().flush();
     let log_root = state.logger().root().to_path_buf();
@@ -45,14 +46,18 @@ pub(super) async fn handle_data_report(
     })
     .await
     .map_err(|error| CogxError::internal(format!("data report task failed: {error}")))??;
-    // 占用快照写入 usage 日志；CogX 自身内存只留在响应里，不落盘。
+    // 占用快照写入 usage 日志；配额从授权记录读取，CogX 自身内存只留在响应里，不落盘。
     for plugin in &report.plugins {
+        let quota_mb = quota_runtime
+            .permissions()
+            .read_record(&plugin.plugin_id)
+            .quota_mb;
         state.logger().log_usage(
             &workspace_id,
             &plugin.plugin_id,
             plugin.code_bytes,
             plugin.data_bytes,
-            plugin.quota_bytes,
+            cogx_core::quota_mb_to_bytes(quota_mb),
             plugin.last_write_at,
             plugin.memory_bytes,
         );

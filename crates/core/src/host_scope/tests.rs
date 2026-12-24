@@ -100,7 +100,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "plugin.runtime.window.update",
+                "plugin.runtime.window.set",
                 &json!({ "workspace_id": "w-00", "plugin_id": "local.demo" })
             )
             .is_ok()
@@ -109,7 +109,7 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "ui.open_devtools",
+                "ui.devtools.open",
                 &json!({ "window_label": "control" })
             )
             .is_err()
@@ -118,24 +118,24 @@ fn workspace_scope_enforces_method_and_workspace_id() -> anyhow::Result<()> {
         scope
             .check_method(
                 &identity,
-                "ui.open_devtools",
+                "ui.devtools.open",
                 &json!({ "window_label": "workspace-w-00" })
             )
             .is_ok()
     );
     assert!(
         scope
-            .check_method(&identity, "ui.get_language", &json!({}))
+            .check_method(&identity, "ui.language.get", &json!({}))
             .is_ok()
     );
     assert!(
         scope
-            .check_method(&identity, "ui.set_labels", &json!({}))
+            .check_method(&identity, "ui.labels.set", &json!({}))
             .is_ok()
     );
     assert!(
         scope
-            .check_method(&identity, "ui.set_language", &json!({ "language": "en" }))
+            .check_method(&identity, "ui.language.set", &json!({ "language": "en" }))
             .is_err()
     );
     Ok(())
@@ -179,7 +179,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "ui.open_devtools",
+                "ui.devtools.open",
                 &json!({ "window_label": "notify-n-1" })
             )
             .is_ok()
@@ -188,7 +188,7 @@ fn dialog_scope_enforces_subject_and_method() -> anyhow::Result<()> {
         notify_scope
             .check_method(
                 &notify_identity,
-                "ui.open_devtools",
+                "ui.devtools.open",
                 &json!({ "window_label": "control" })
             )
             .is_err()
@@ -260,12 +260,12 @@ fn fault_scope_enforces_fault_id_and_method() -> anyhow::Result<()> {
     );
     assert!(
         scope
-            .check_method(&identity, "ui.get_language", &json!({}))
+            .check_method(&identity, "ui.language.get", &json!({}))
             .is_ok()
     );
     assert!(
         scope
-            .check_method(&identity, "ui.set_language", &json!({ "language": "en" }))
+            .check_method(&identity, "ui.language.set", &json!({ "language": "en" }))
             .is_err()
     );
     assert!(!scope.allows_event("plugins-changed", &json!({ "workspace_id": "w-00" })));

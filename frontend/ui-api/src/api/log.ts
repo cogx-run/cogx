@@ -1,4 +1,4 @@
-// 日志域宿主 API：查询、导出与清理。
+// 日志域宿主 API：分页查询、导出与清理。
 
 import type { LogCleanupResult } from "@cogx/shared/types/LogCleanupResult";
 import type { LogExportResult } from "@cogx/shared/types/LogExportResult";
@@ -7,9 +7,9 @@ import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@cogx/ui-api/transport";
 import type {
   LogApi,
-  LogCleanupParams,
+  LogCleanupQuery,
   LogFilterParams,
-  LogQueryParams,
+  LogListQuery,
 } from "@cogx/ui-api/host-types";
 
 // 把日志筛选条件转成 snake_case JSON 参数，忽略未提供的字段。
@@ -33,22 +33,22 @@ function buildLogFilterJson(params: LogFilterParams): { [key: string]: JsonValue
 // 创建日志域客户端：方法名与 wire 的 log.* 一一对应。
 export function createLogApi(transport: HostTransport): LogApi {
   return {
-    async query(params: LogQueryParams): Promise<LogQueryResult> {
+    async list(params: LogListQuery): Promise<LogQueryResult> {
       const request: { [key: string]: JsonValue } = buildLogFilterJson(params);
-      if (params.offset !== undefined) {
-        request["offset"] = params.offset;
+      if (params.page !== undefined) {
+        request["page"] = params.page;
       }
-      if (params.limit !== undefined) {
-        request["limit"] = params.limit;
+      if (params.page_size !== undefined) {
+        request["page_size"] = params.page_size;
       }
-      return transport.request<LogQueryResult>("log.query", request);
+      return transport.request<LogQueryResult>("log.list", request);
     },
 
     async export(params: LogFilterParams): Promise<LogExportResult> {
       return transport.request<LogExportResult>("log.export", buildLogFilterJson(params));
     },
 
-    async cleanup(params: LogCleanupParams): Promise<LogCleanupResult> {
+    async cleanup(params: LogCleanupQuery): Promise<LogCleanupResult> {
       const request: { [key: string]: JsonValue } = {};
       if (params.log_type !== undefined && params.log_type.length > 0) {
         request["log_type"] = params.log_type;

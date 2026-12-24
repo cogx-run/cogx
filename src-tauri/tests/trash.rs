@@ -5,6 +5,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
+use anyhow::Context;
 use common::TempEnv;
 use common::connect_ws;
 use common::request;
@@ -78,7 +79,13 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         listed["result"]["entries"].as_array().map(|v| v.len()),
         Some(1)
     );
-    assert_eq!(listed["result"]["size_bytes"], 5);
+    let listed_total: u64 = listed["result"]["entries"]
+        .as_array()
+        .context("trash entries")?
+        .iter()
+        .map(|item| item["size_bytes"].as_u64().unwrap_or(0))
+        .sum();
+    assert_eq!(listed_total, 5);
     assert_eq!(listed["result"]["warn_bytes"], 100 * 1024 * 1024);
 
     // 原父目录缺失时复原会自动重建
@@ -198,6 +205,5 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(final_list["result"]["entries"], json!([]));
-    assert_eq!(final_list["result"]["size_bytes"], 0);
     Ok(())
 }

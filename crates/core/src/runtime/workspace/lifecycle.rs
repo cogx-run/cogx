@@ -20,16 +20,6 @@ pub struct StartupPlan {
     pub show_control_window: bool,
 }
 
-// 插件展示名称：标题为空时回退插件名。
-fn plugin_title(title: &str, plugin_name: &str) -> String {
-    let trimmed = title.trim();
-    if trimmed.is_empty() {
-        plugin_name.to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
 /// 启动阶段看护：超时未完成内部 ready 握手只记录故障并通知窗口层，不自动关闭插件。
 pub(super) fn spawn_ready_timeout(
     state: Arc<CoreRuntime>,

@@ -1,7 +1,8 @@
 // CogX 独立分屏预设窗口入口：按槽位渲染多个插件 iframe 与 Solo 槽状态栏。
 
 import "../../style/globals.css";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import { loadPluginModels } from "@src/ui/plugin-model";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createHostClient } from "@cogx/ui-api/client";
@@ -39,7 +40,7 @@ function mountPresetsPage(): void {
     "fixed bottom-2 left-1/2 z-50 -translate-x-1/2 rounded bg-amber-100 px-3 py-1 text-xs text-amber-800 shadow",
   );
   root.appendChild(noticeBar.element);
-  let plugins: PluginView[] = [];
+  let plugins: PluginViewModel[] = [];
   let presets: PresetView[] = [];
 
   function currentPreset(): PresetView | null {
@@ -84,7 +85,7 @@ function mountPresetsPage(): void {
   async function refresh(): Promise<void> {
     try {
       const [nextPlugins, nextPresets] = await Promise.all([
-        api.plugin.list(workspaceId),
+        loadPluginModels(api, workspaceId),
         api.preset.list(workspaceId),
       ]);
       plugins = nextPlugins;

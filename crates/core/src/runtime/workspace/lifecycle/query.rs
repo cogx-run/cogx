@@ -1,7 +1,6 @@
 //! 工作区查询与启动计划：打开状态、视图组装、显示名、空闲判断与启动排序。
 
 use super::StartupPlan;
-use super::plugin_title;
 use crate::CogxError;
 use crate::contract::StartupMode;
 use crate::contract::WorkspaceId;
@@ -44,59 +43,14 @@ impl CoreRuntime {
         workspaces.contains_key(workspace_id)
     }
 
-    /// 组装工作区视图：补齐主题色、失效状态、插件名称列表与偏好。
+    /// 组装工作区视图：只补齐失效状态与偏好，插件数量与标题由前端按需组合。
     pub fn workspace_view(&self, record: &WorkspaceRecord, open: bool) -> WorkspaceView {
         let missing = match fs::metadata(&record.path) {
             Ok(metadata) => !metadata.is_dir(),
             Err(_) => true,
         };
         let meta = crate::read_workspace_meta(PathBuf::from(&record.path).as_path());
-        let plugin_titles = self.workspace_plugin_titles(record);
-        WorkspaceView::from_record_details(record, open, missing, plugin_titles, &meta.preferences)
-    }
-
-    // 收集工作区可识别的插件展示名称：已打开用运行时快照，未打开扫描本地私有目录与内置目录。
-    fn workspace_plugin_titles(&self, record: &WorkspaceRecord) -> Vec<String> {
-        let mut items: Vec<(String, String)> = Vec::new();
-        {
-            let workspaces = self.workspace.runtimes();
-            if let Some(runtime) = workspaces.get(&record.workspace_id) {
-                let scanned = runtime.scanned_snapshot();
-                let mut names: Vec<(String, String)> = Vec::new();
-                for plugin in scanned.values() {
-                    names.push((
-                        plugin.plugin_name.as_str().to_string(),
-                        plugin_title(&plugin.meta.title, plugin.plugin_name.as_str()),
-                    ));
-                }
-                names.sort_by(|left, right| left.0.cmp(&right.0));
-                return names.into_iter().map(|(_, title)| title).collect();
-            }
-        }
-        let root = PathBuf::from(&record.path);
-        if let Ok(plugins) = crate::scan_plugins(&root.join(".cogx").join("plugins")) {
-            for plugin in plugins {
-                items.push((
-                    plugin.plugin_name.as_str().to_string(),
-                    plugin_title(&plugin.meta.title, plugin.plugin_name.as_str()),
-                ));
-            }
-        }
-        if !self.built_in_root.as_os_str().is_empty()
-            && let Ok(plugins) = crate::scan_prefixed_plugins(
-                &self.built_in_root,
-                Some(&crate::contract::SourceId::built_in()),
-            )
-        {
-            for plugin in plugins {
-                items.push((
-                    plugin.plugin_name.as_str().to_string(),
-                    plugin_title(&plugin.meta.title, plugin.plugin_name.as_str()),
-                ));
-            }
-        }
-        items.sort_by(|left, right| left.0.cmp(&right.0));
-        items.into_iter().map(|(_, title)| title).collect()
+        WorkspaceView::from_record_details(record, open, missing, &meta.preferences)
     }
 
     /// 读取工作区显示名；未登记时退回短 ID，用于通知与确认窗口的来源标注。

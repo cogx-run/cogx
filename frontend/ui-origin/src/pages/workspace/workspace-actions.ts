@@ -2,24 +2,25 @@
 
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
-import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostApi } from "@cogx/ui-api/host-types";
+import { loadPluginModels } from "@src/ui/plugin-model";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 
 /// 主窗一次刷新的数据快照。
 export interface WorkspaceDataSnapshot {
-  plugins: PluginView[];
+  plugins: PluginViewModel[];
   presets: PresetView[];
   dock: DockConfig;
 }
 
-// 并行读取工作区的插件、预设与程序坞配置。
+// 并行读取工作区的插件模型、预设与程序坞配置。
 export async function loadWorkspaceData(
   api: HostApi,
   workspaceId: string,
 ): Promise<WorkspaceDataSnapshot> {
   const [plugins, presets, dock] = await Promise.all([
-    api.plugin.list(workspaceId),
+    loadPluginModels(api, workspaceId),
     api.preset.list(workspaceId),
     api.dock.get(workspaceId),
   ]);
@@ -33,16 +34,16 @@ export async function saveWorkspaceDock(
   dock: DockConfig,
   items: DockItem[],
 ): Promise<DockConfig> {
-  return api.dock.save(workspaceId, { ...dock, items });
+  return api.dock.set(workspaceId, { ...dock, items });
 }
 
-// 打开插件并返回更新后的插件视图。
+// 打开插件实例；最新运行状态由调用方刷新数据后读取。
 export async function openWorkspacePlugin(
   api: HostApi,
   workspaceId: string,
   pluginId: string,
-): Promise<PluginView> {
-  return api.plugin.open(workspaceId, pluginId);
+): Promise<void> {
+  await api.plugin.open(workspaceId, pluginId);
 }
 
 // 打开分屏预设并返回更新后的预设视图。

@@ -17,6 +17,8 @@ export interface HostTransportOptions {
 
 /// 宿主传输接口：请求/响应 JSON 头与字节帧收发，由共用 WS 实现。
 export interface HostTransport {
+  /// 当前宿主窗口令牌；文件上传端点复用同一令牌。
+  readonly token: string;
   /// 发起连接，断线后自动重连。
   start(): void;
   /// 停止重连、关闭连接并拒绝在途请求。
@@ -38,6 +40,7 @@ export function createHostTransport(options: HostTransportOptions): HostTranspor
     createError: (code, message) => createHostError(code, message),
   });
   return {
+    token: options.token,
     start: () => client.start(),
     dispose: () => client.dispose(),
     async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {

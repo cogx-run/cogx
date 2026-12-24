@@ -72,7 +72,8 @@ fn lists_cleans_and_clears_cache_sessions() -> anyhow::Result<()> {
     assert_eq!(corrupted.dir_bytes, 4);
 
     let report = cache_report(&cache_root, &import_root)?;
-    assert!(report.total_bytes >= 20);
+    let total_bytes: u64 = report.sessions.iter().map(|item| item.dir_bytes).sum();
+    assert!(total_bytes >= 20);
     assert_eq!(report.sessions.len(), 3);
     assert!(report.cache_root.ends_with("cache"));
 

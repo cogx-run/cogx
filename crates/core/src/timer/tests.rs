@@ -2,6 +2,7 @@
 
 use super::MAX_TIMERS_PER_INSTANCE;
 use super::TimerKind;
+use super::TimerOwner;
 use super::TimerQueue;
 use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
@@ -241,6 +242,41 @@ fn enforces_instance_timer_limit_and_replaces_on_replay() -> anyhow::Result<()> 
         WALL_BASE,
     )?;
     assert_eq!(queue.domain_count(domain), MAX_TIMERS_PER_INSTANCE);
+    Ok(())
+}
+
+// 覆盖：内部定时任务与插件定时器共用队列，触发后携带内部归属与调度域。
+#[test]
+fn internal_timer_fires_with_internal_owner() -> anyhow::Result<()> {
+    let mut queue = TimerQueue::new();
+    queue.register_internal(
+        "internal.theme_schedule",
+        1,
+        TimerKind::At {
+            time_ms: WALL_BASE + 60_000,
+        },
+        0,
+        WALL_BASE,
+    )?;
+    assert_eq!(queue.domain_count("internal.theme_schedule"), 1);
+    assert_eq!(queue.next_wait_ms(0, WALL_BASE, 1000), 1000);
+    // 同一内部任务重复注册直接替换，不增加记录数。
+    queue.register_internal(
+        "internal.theme_schedule",
+        1,
+        TimerKind::At {
+            time_ms: WALL_BASE + 60_000,
+        },
+        0,
+        WALL_BASE,
+    )?;
+    assert_eq!(queue.len(), 1);
+    let fires = queue.collect_due(0, WALL_BASE + 60_000);
+    assert_eq!(fires.len(), 1);
+    assert_eq!(fires[0].id, 1);
+    assert_eq!(fires[0].domain, "internal.theme_schedule");
+    assert_eq!(fires[0].owner, TimerOwner::Internal);
+    assert!(queue.is_empty());
     Ok(())
 }
 

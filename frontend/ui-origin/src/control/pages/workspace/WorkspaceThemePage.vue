@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
+import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api/error";
 import { useControlStore } from "@src/control/context";
@@ -21,7 +22,11 @@ const readme = ref<PluginReadme | null>(null);
 const notice = ref<string | null>(null);
 const busy = ref(false);
 
-const activeTheme = computed<string>(() => selectedWorkspace.value?.theme ?? "");
+const activeTheme = computed<string>(() => selectedWorkspace.value?.preferences.theme ?? "");
+const emptySchedule: ThemeScheduleConfig = { enabled: false, rules: [] };
+const schedule = computed<ThemeScheduleConfig>(
+  () => selectedWorkspace.value?.preferences.theme_schedule ?? emptySchedule,
+);
 
 function isCompatible(theme: ThemeView): boolean {
   return theme.ui.includes("*") || theme.ui.includes(activeUi.value);
@@ -117,10 +122,20 @@ async function showReadme(themeId: string): Promise<void> {
   }
   notice.value = null;
   try {
-    readme.value = await api.theme.readme(themeId, workspaceId);
+    const detail = await api.theme.detail(themeId, workspaceId);
+    readme.value = detail.readme;
   } catch (error) {
     notice.value = errorMessage(error);
   }
+}
+
+async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  await api.theme.schedule.set(next, workspaceId);
+  await store.refreshWorkspaces(workspaceId);
 }
 
 watch(selectedWorkspaceId, () => {
@@ -200,9 +215,9 @@ onMounted(() => {
 
     <ThemeScheduleEditor
       v-if="selectedWorkspaceId !== null"
-      :scope="`workspace:${selectedWorkspaceId}`"
+      :schedule="schedule"
       :themes="themes.filter(isCompatible)"
-      :apply-theme="(themeId) => chooseTheme(themeId)"
+      :submit="saveSchedule"
     />
     <ThemeReadmePanel v-if="readme !== null" :readme="readme" />
   </section>

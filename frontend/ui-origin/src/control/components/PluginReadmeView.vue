@@ -67,12 +67,12 @@ async function load(): Promise<void> {
   status.value = "loading";
   message.value = null;
   try {
-    const readme = await api.plugin.readme(props.workspaceId, props.pluginId);
-    if (readme === null) {
+    const detail = await api.plugin.detail(props.workspaceId, props.pluginId);
+    if (detail.readme === null) {
       status.value = "empty";
       return;
     }
-    paint(renderReadmeHtml(readme));
+    paint(renderReadmeHtml(detail.readme));
     status.value = "ready";
   } catch (error) {
     status.value = "error";

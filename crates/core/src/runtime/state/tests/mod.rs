@@ -25,6 +25,7 @@ mod connections;
 mod language;
 mod limits;
 mod runtime;
+mod theme_schedule;
 mod tokens;
 
 // 组装最小 CoreRuntime，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。
@@ -45,9 +46,9 @@ fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
         plugin_resources: Default::default(),
         ready_timeout_secs: 0,
         built_in_root: PathBuf::new(),
-        built_in_inject_root: PathBuf::new(),
         logger: JsonlLogger::new(log_root),
         timers: None,
+        clock: Arc::new(crate::runtime::ports::FallbackClockPort),
         settings: GlobalSettingsStore::load(settings_path),
         ui_labels: crate::contract::UiLabels::default(),
         startup_show_control: true,

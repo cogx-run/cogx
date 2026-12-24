@@ -1,24 +1,25 @@
-// 插件域宿主 API：清单、更新、配置、源码操作、导入与运行实例窗口。
+// 插件域宿主 API：清单、详情、偏好设置、配置、源码操作、导入与运行实例窗口。
 
 import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
-import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
-import type { PluginUpdatePatch } from "@cogx/shared/types/PluginUpdatePatch";
 import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@cogx/ui-api/transport";
-import type { PluginApi, WindowAppearancePatch } from "@cogx/ui-api/host-types";
+import type {
+  PluginApi,
+  PluginDetailResult,
+  PluginUpdatePatch,
+  WindowAppearancePatch,
+} from "@cogx/ui-api/host-types";
 import type {
   ImportClipboardResult,
   ImportStagingResult,
-  PluginConfigInfo,
   PluginConfigResult,
-  PluginConfigSaveResult,
   PluginDeleteResult,
+  PluginDetailResult as PluginDetailWireResult,
   PluginListResult,
-  PluginReadmeResult,
   PluginResult,
   PrepareStagingResult,
   RunningPluginListResult,
@@ -64,26 +65,34 @@ export function createPluginApi(transport: HostTransport): PluginApi {
       return result.plugins;
     },
 
-    async update(
+    async detail(workspaceId: string, pluginId: string): Promise<PluginDetailResult> {
+      const result = await transport.request<PluginDetailWireResult>("plugin.detail", {
+        workspace_id: workspaceId,
+        plugin_id: pluginId,
+      });
+      return { plugin: result.plugin, readme: result.readme };
+    },
+
+    async set(
       workspaceId: string,
       pluginId: string,
       patch: PluginUpdatePatch,
     ): Promise<PluginView> {
-      const result = await transport.request<PluginResult>("plugin.update", {
+      const result = await transport.request<PluginResult>("plugin.set", {
         workspace_id: workspaceId,
         plugin_id: pluginId,
-        patch: buildPluginPatch(patch),
+        ...buildPluginPatch(patch),
       });
       return result.plugin;
     },
 
     config: {
-      async get(workspaceId: string, pluginId: string): Promise<PluginConfigInfo> {
+      async get(workspaceId: string, pluginId: string): Promise<PluginConfig> {
         const result = await transport.request<PluginConfigResult>("plugin.config.get", {
           workspace_id: workspaceId,
           plugin_id: pluginId,
         });
-        return { config: result.config, schema: result.schema };
+        return result.config;
       },
 
       async set(
@@ -91,7 +100,7 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         pluginId: string,
         config: PluginConfig,
       ): Promise<PluginConfig> {
-        const result = await transport.request<PluginConfigSaveResult>("plugin.config.set", {
+        const result = await transport.request<PluginConfigResult>("plugin.config.set", {
           workspace_id: workspaceId,
           plugin_id: pluginId,
           config,
@@ -100,28 +109,18 @@ export function createPluginApi(transport: HostTransport): PluginApi {
       },
     },
 
-    async readme(workspaceId: string, pluginId: string): Promise<PluginReadme | null> {
-      const result = await transport.request<PluginReadmeResult>("plugin.readme", {
+    async open(workspaceId: string, pluginId: string): Promise<void> {
+      await transport.request("plugin.open", {
         workspace_id: workspaceId,
         plugin_id: pluginId,
       });
-      return result.readme;
     },
 
-    async open(workspaceId: string, pluginId: string): Promise<PluginView> {
-      const result = await transport.request<PluginResult>("plugin.open", {
+    async close(workspaceId: string, pluginId: string): Promise<void> {
+      await transport.request("plugin.close", {
         workspace_id: workspaceId,
         plugin_id: pluginId,
       });
-      return result.plugin;
-    },
-
-    async close(workspaceId: string, pluginId: string): Promise<PluginView> {
-      const result = await transport.request<PluginResult>("plugin.close", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-      return result.plugin;
     },
 
     async delete(workspaceId: string, pluginId: string): Promise<boolean> {
@@ -188,11 +187,11 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         const result = await transport.request<RunningPluginListResult>("plugin.runtime.list", {
           workspace_id: workspaceId,
         });
-        return result.plugins;
+        return result.instances;
       },
 
       window: {
-        async update(
+        async set(
           workspaceId: string,
           pluginId: string,
           patch: WindowAppearancePatch,
@@ -217,26 +216,18 @@ export function createPluginApi(transport: HostTransport): PluginApi {
             params["background_color"] = patch.background_color;
           }
           const result = await transport.request<RunningPluginResult>(
-            "plugin.runtime.window.update",
+            "plugin.runtime.window.set",
             params,
           );
-          return result.plugin;
+          return result.instance;
         },
 
-        async switchMode(
-          workspaceId: string,
-          pluginId: string,
-          mode: PluginMode,
-        ): Promise<PluginView> {
-          const result = await transport.request<PluginResult>(
-            "plugin.runtime.window.switch_mode",
-            {
-              workspace_id: workspaceId,
-              plugin_id: pluginId,
-              mode,
-            },
-          );
-          return result.plugin;
+        async switchMode(workspaceId: string, pluginId: string, mode: PluginMode): Promise<void> {
+          await transport.request("plugin.runtime.window.switch_mode", {
+            workspace_id: workspaceId,
+            plugin_id: pluginId,
+            mode,
+          });
         },
 
         async center(workspaceId: string, pluginId: string): Promise<RunningPluginView> {
@@ -247,7 +238,7 @@ export function createPluginApi(transport: HostTransport): PluginApi {
               plugin_id: pluginId,
             },
           );
-          return result.plugin;
+          return result.instance;
         },
 
         async devtools(
@@ -263,7 +254,7 @@ export function createPluginApi(transport: HostTransport): PluginApi {
               open,
             },
           );
-          return result.plugin;
+          return result.instance;
         },
       },
     },

@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
+import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
 import { errorMessage } from "@cogx/ui-api/error";
@@ -19,6 +20,7 @@ const uis = ref<UiView[]>([]);
 const themes = ref<ThemeView[]>([]);
 const activeUi = ref("");
 const activeTheme = ref("");
+const schedule = ref<ThemeScheduleConfig>({ enabled: false, rules: [] });
 const readme = ref<PluginReadme | null>(null);
 const notice = ref<string | null>(null);
 const busy = ref(false);
@@ -43,9 +45,15 @@ async function refresh(): Promise<void> {
     themes.value = themeList;
     activeUi.value = settings.ui;
     activeTheme.value = settings.theme;
+    schedule.value = settings.theme_schedule;
   } catch (error) {
     notice.value = errorMessage(error);
   }
+}
+
+async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
+  const saved = await api.theme.schedule.set(next);
+  schedule.value = saved;
 }
 
 async function chooseUi(uiId: string): Promise<void> {
@@ -91,14 +99,15 @@ function isCompatibleThemeId(themeId: string): boolean {
 async function showReadme(themeId: string): Promise<void> {
   notice.value = null;
   try {
-    readme.value = await api.theme.readme(themeId);
+    const detail = await api.theme.detail(themeId);
+    readme.value = detail.readme;
   } catch (error) {
     notice.value = errorMessage(error);
   }
 }
 
 async function removeTheme(theme: ThemeView): Promise<void> {
-  if (!theme.removable || busy.value) {
+  if (theme.source === "built-in" || busy.value) {
     return;
   }
   if (!window.confirm(t("appearance.confirmDelete", { title: theme.title }))) {
@@ -190,7 +199,7 @@ onMounted(() => {
           {{ t("appearance.readme") }}
         </button>
         <button
-          v-if="theme.removable"
+          v-if="theme.source !== 'built-in'"
           type="button"
           class="rounded border border-rose-300 bg-white px-2 py-0.5 text-[11px] text-rose-600 hover:border-rose-500"
           :disabled="busy"
@@ -202,9 +211,9 @@ onMounted(() => {
     </div>
 
     <ThemeScheduleEditor
-      scope="control"
+      :schedule="schedule"
       :themes="themes.filter(isCompatible)"
-      :apply-theme="(themeId) => api.theme.set(themeId)"
+      :submit="saveSchedule"
     />
     <ThemeReadmePanel v-if="readme !== null" :readme="readme" />
   </section>

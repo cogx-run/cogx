@@ -222,7 +222,6 @@ impl TempEnv {
         ServerConfig {
             host_root: self.host.clone(),
             built_in_root: self.built_in_plugins.clone(),
-            built_in_inject_root: self.built_in.clone(),
             inject_script_path: self.inject.clone(),
             ipc_inject_script_path: self.ipc_inject.clone(),
             log_root: self.logs.clone(),

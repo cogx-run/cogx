@@ -4,7 +4,7 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetLayout } from "@cogx/shared/types/PresetLayout";
 import type { PresetView } from "@cogx/shared/types/PresetView";
@@ -17,7 +17,7 @@ import {
 
 const props = defineProps<{
   preset: PresetView | null;
-  plugins: PluginView[];
+  plugins: PluginViewModel[];
 }>();
 
 const emit = defineEmits<{
@@ -35,7 +35,7 @@ const soloSlots = ref<string[]>([]);
 const layoutOptions = computed(() => presetLayoutOptions(t));
 
 const panelCandidates = computed(() => {
-  const result: PluginView[] = [];
+  const result: PluginViewModel[] = [];
   for (const plugin of props.plugins) {
     if (plugin.installed && !plugin.is_weblet) {
       result.push(plugin);
@@ -45,7 +45,7 @@ const panelCandidates = computed(() => {
 });
 
 const soloCandidates = computed(() => {
-  const result: PluginView[] = [];
+  const result: PluginViewModel[] = [];
   for (const plugin of props.plugins) {
     if (plugin.installed) {
       result.push(plugin);

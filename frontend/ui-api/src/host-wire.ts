@@ -1,25 +1,20 @@
 // 宿主 API wire 结果形状：与 Rust 返回的 JSON 结构一一对应，字段保持 snake_case。
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
-import type { CacheReportView } from "@cogx/shared/types/CacheReportView";
-import type { DockConfig } from "@cogx/shared/types/DockConfig";
-import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
 import type { ImportCandidateView } from "@cogx/shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
-import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
-import type { PluginBackupView } from "@cogx/shared/types/PluginBackupView";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
-import type { PluginPermissions } from "@cogx/shared/types/PluginPermissions";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
+import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
+import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
-import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
+import type { UiView } from "@cogx/shared/types/UiView";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { PermissionRecordView } from "@cogx/shared/types/PermissionRecordView";
 
 /// 暂存区准备结果：候选来源名与可导入项。
 export interface PrepareStagingResult {
@@ -28,39 +23,25 @@ export interface PrepareStagingResult {
   candidates: ImportCandidateView[];
 }
 
-/// 回收站列表返回：条目、占用与提醒阈值。
-export interface TrashListResult {
-  entries: TrashEntryView[];
-  size_bytes: number;
-  warn_bytes: number;
+/// 插件详情结果。
+export interface PluginDetailResult {
+  plugin: PluginView;
+  readme: PluginReadme | null;
 }
 
-/// 权限读取返回：用户授权记录与插件声明权限。
-export interface PermissionInfo {
+/// 权限读取返回：用户授权记录。
+export interface PermissionDetailResult {
   record: AuthRecord;
-  declared: PluginPermissions | null;
 }
 
-/// 缓存清理结果：清理的会话数与释放字节数。
-export interface CacheCleanResult {
-  removed_sessions: number;
-  freed_bytes: number;
+/// 权限列表返回。
+export interface PermissionListResult {
+  records: PermissionRecordView[];
 }
 
-/// 插件配置读取结果：生效值与 schema 定义。
-export interface PluginConfigInfo {
+/// 插件配置读取/保存返回。
+export interface PluginConfigResult {
   config: PluginConfig;
-  schema: JsonValue;
-}
-
-/// 备份列表返回解包形状。
-export interface BackupListResult {
-  backups: PluginBackupView[];
-}
-
-/// 备份回退返回解包形状。
-export interface BackupRestoreResult {
-  restored: boolean;
 }
 
 /// 工作区清理结果：释放字节数与涉及的插件数。
@@ -91,12 +72,12 @@ export interface PluginResult {
 
 /// 运行中插件列表返回解包形状。
 export interface RunningPluginListResult {
-  plugins: RunningPluginView[];
+  instances: RunningPluginView[];
 }
 
 /// 单个运行中插件返回解包形状。
 export interface RunningPluginResult {
-  plugin: RunningPluginView;
+  instance: RunningPluginView;
 }
 
 /// 分屏预设列表返回解包形状。
@@ -116,7 +97,7 @@ export interface PresetDeleteResult {
 
 /// 程序坞配置返回解包形状。
 export interface DockResult {
-  dock: DockConfig;
+  dock: import("@cogx/shared/types/DockConfig").DockConfig;
 }
 
 /// 批量导入返回解包形状。
@@ -144,11 +125,6 @@ export interface TrashEmptyResult {
   removed: number;
 }
 
-/// 权限记录返回解包形状。
-export interface PermissionRecordResult {
-  record: AuthRecord;
-}
-
 /// 目录列表返回解包形状。
 export interface PermissionDirsResult {
   dirs: string[];
@@ -156,23 +132,12 @@ export interface PermissionDirsResult {
 
 /// 数据报告返回解包形状。
 export interface WorkspaceDataReportResult {
-  report: WorkspaceDataView;
+  report: import("@cogx/shared/types/WorkspaceDataView").WorkspaceDataView;
 }
 
 /// 残留报告返回解包形状。
 export interface ResidualReportResult {
-  report: ResidualReportView;
-}
-
-/// 插件配置读取返回解包形状。
-export interface PluginConfigResult {
-  config: PluginConfig;
-  schema: JsonValue;
-}
-
-/// 插件配置保存返回解包形状。
-export interface PluginConfigSaveResult {
-  config: PluginConfig;
+  report: import("@cogx/shared/types/ResidualReportView").ResidualReportView;
 }
 
 /// 插件说明书返回解包形状。
@@ -190,11 +155,6 @@ export interface SiteDataClearResult {
   cleared: boolean;
 }
 
-/// 全局设置返回解包形状。
-export interface SettingsResult {
-  settings: GlobalSettings;
-}
-
 /// 当前语言查询返回解包形状；尚未设置时为 null。
 export interface LanguageResult {
   language: UiLanguage | null;
@@ -202,12 +162,12 @@ export interface LanguageResult {
 
 /// 挂载源列表返回解包形状。
 export interface MountSourceListResult {
-  sources: MountSourceView[];
+  sources: import("@cogx/shared/types/MountSourceView").MountSourceView[];
 }
 
 /// 单个挂载源返回解包形状。
 export interface MountSourceResult {
-  source: MountSourceView;
+  source: import("@cogx/shared/types/MountSourceView").MountSourceView;
 }
 
 /// 移除挂载源返回解包形状。
@@ -225,11 +185,6 @@ export interface AutostartResult {
   enabled: boolean;
 }
 
-/// 缓存报告返回解包形状。
-export interface CacheReportResult {
-  report: CacheReportView;
-}
-
 /// 确认应答返回解包形状。
 export interface ConfirmRespondResult {
   resolved: boolean;
@@ -238,4 +193,42 @@ export interface ConfirmRespondResult {
 /// 故障处理返回解包形状。
 export interface FaultResolveResult {
   resolved: boolean;
+}
+
+/// 主题详情返回解包形状。
+export interface ThemeDetailResult {
+  theme: ThemeView;
+  readme: PluginReadme | null;
+}
+
+/// UI 详情返回解包形状。
+export interface UiDetailResult {
+  ui: UiView;
+  readme: PluginReadme | null;
+}
+
+/// 主题时间表返回解包形状。
+export interface ThemeScheduleResult {
+  schedule: ThemeScheduleConfig;
+}
+
+/// 全局设置返回解包形状。
+export interface SettingsResult {
+  settings: import("@cogx/shared/types/GlobalSettings").GlobalSettings;
+}
+
+/// 备份列表返回解包形状。
+export interface BackupListResult {
+  backups: import("@cogx/shared/types/PluginBackupView").PluginBackupView[];
+}
+
+/// 备份回退返回解包形状。
+export interface BackupRestoreResult {
+  restored: boolean;
+}
+
+/// 缓存清理结果：清理的会话数与释放字节数。
+export interface CacheCleanResult {
+  removed_sessions: number;
+  freed_bytes: number;
 }

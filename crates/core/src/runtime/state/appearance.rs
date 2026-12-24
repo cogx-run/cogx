@@ -10,8 +10,10 @@ use cogx_fs as fs;
 
 use crate::contract::DEFAULT_UI_ID;
 use crate::contract::ErrorCode;
-use crate::contract::PluginReadme;
+use crate::contract::ThemeDetailView;
+use crate::contract::ThemeScheduleConfig;
 use crate::contract::ThemeView;
+use crate::contract::UiDetailView;
 use crate::contract::UiView;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
@@ -21,6 +23,7 @@ use crate::runtime::state::CoreRuntime;
 use crate::theme::ScannedTheme;
 use crate::theme::find_theme;
 use crate::theme::read_theme_readme;
+use crate::theme::remove_theme_from_schedule;
 use crate::theme::scan_themes;
 use crate::time::now_unix_ms;
 use crate::ui::find_ui;
@@ -101,30 +104,37 @@ impl CoreRuntime {
         Ok(themes.iter().map(ScannedTheme::to_view).collect())
     }
 
-    /// 列出 UI：内置与全局 UI，标记当前启用项。
+    /// 列出 UI 资源：内置与全局 UI，不标记启用项（由前端对比 settings.ui）。
     pub fn list_uis(&self) -> Vec<UiView> {
-        let active = self.settings.get().ui;
         scan_uis(&self.built_in_ui_root(), &self.global_ui_root())
             .iter()
-            .map(|ui| ui.to_view(ui.ui_id == active))
+            .map(|ui| ui.to_view())
             .collect()
     }
 
-    /// 读取主题说明书。
-    pub fn theme_readme(
+    /// 读取主题详情：主题资源加说明书原文。
+    pub fn theme_detail(
         &self,
         workspace_id: Option<&WorkspaceId>,
         theme_id: &str,
-    ) -> anyhow::Result<Option<PluginReadme>> {
+    ) -> anyhow::Result<ThemeDetailView> {
         let theme = self.find_visible_theme(workspace_id, theme_id)?;
-        Ok(read_theme_readme(&theme.directory, &theme.meta))
+        let readme = read_theme_readme(&theme.directory, &theme.meta);
+        Ok(ThemeDetailView {
+            theme: theme.to_view(),
+            readme,
+        })
     }
 
-    /// 读取 UI 说明书。
-    pub fn ui_readme(&self, ui_id: &str) -> anyhow::Result<Option<PluginReadme>> {
+    /// 读取 UI 详情：UI 资源加说明书原文。
+    pub fn ui_detail(&self, ui_id: &str) -> anyhow::Result<UiDetailView> {
         let ui = find_ui(&self.built_in_ui_root(), &self.global_ui_root(), ui_id)
             .ok_or_else(|| CogxError::not_found(format!("ui not found: {ui_id}")))?;
-        Ok(read_ui_readme(&ui.directory))
+        let readme = read_ui_readme(&ui.directory);
+        Ok(UiDetailView {
+            ui: ui.to_view(),
+            readme,
+        })
     }
 
     /// 选择主题：控制中心写 settings.json，工作区写 workspace.json 的 preferences.theme。
@@ -329,8 +339,16 @@ impl CoreRuntime {
                 )?;
                 fs::remove_dir_all(&theme.directory)?;
                 let mut meta = read_workspace_meta(&root);
+                let mut changed = false;
                 if meta.preferences.theme == theme.theme_id {
                     meta.preferences.theme.clear();
+                    changed = true;
+                }
+                if remove_theme_from_schedule(&mut meta.preferences.theme_schedule, &theme.theme_id)
+                {
+                    changed = true;
+                }
+                if changed {
                     write_workspace_meta(&root, &meta)?;
                 }
                 self.logger.log_system(
@@ -371,6 +389,10 @@ impl CoreRuntime {
                 fs::remove_dir_all(&theme.directory)?;
                 if self.settings.get().theme == theme.theme_id {
                     self.settings.set_theme("")?;
+                }
+                let mut control_schedule = self.settings.get().theme_schedule;
+                if remove_theme_from_schedule(&mut control_schedule, &theme.theme_id) {
+                    self.settings.set_theme_schedule(control_schedule)?;
                 }
                 self.clear_workspace_theme_references(&theme.theme_id)?;
                 self.logger.log_system(
@@ -429,7 +451,7 @@ impl CoreRuntime {
     }
 
     // 在可见范围内查找主题；工作区场景优先工作区私有，其次全局与内置。
-    fn find_visible_theme(
+    pub(super) fn find_visible_theme(
         &self,
         workspace_id: Option<&WorkspaceId>,
         theme_id: &str,
@@ -448,7 +470,7 @@ impl CoreRuntime {
     }
 
     // 校验主题与当前 UI 兼容：`ui` 含 `*` 或当前 UI 标识。
-    fn ensure_theme_ui_compatible(&self, theme: &ScannedTheme) -> anyhow::Result<()> {
+    pub(super) fn ensure_theme_ui_compatible(&self, theme: &ScannedTheme) -> anyhow::Result<()> {
         let active = self.settings.get().ui;
         let compatible = theme
             .meta
@@ -483,9 +505,14 @@ impl CoreRuntime {
         Ok(())
     }
 
-    // 清空控制中心与所有工作区的主题选择。
+    // 清空控制中心与所有工作区的主题选择及主题时间表。
     fn clear_all_themes(&self) -> anyhow::Result<()> {
         self.settings.set_theme("")?;
+        let control_schedule = self.settings.get().theme_schedule;
+        if control_schedule.enabled || !control_schedule.rules.is_empty() {
+            self.settings
+                .set_theme_schedule(ThemeScheduleConfig::default())?;
+        }
         let records = {
             let registry = self.workspace.registry();
             registry.records().to_vec()
@@ -493,22 +520,28 @@ impl CoreRuntime {
         for record in records {
             let root = PathBuf::from(&record.path);
             let mut meta = read_workspace_meta(&root);
-            if meta.preferences.theme.is_empty() {
+            let theme_cleared = !meta.preferences.theme.is_empty();
+            let schedule_changed = meta.preferences.theme_schedule.enabled
+                || !meta.preferences.theme_schedule.rules.is_empty();
+            if !theme_cleared && !schedule_changed {
                 continue;
             }
             meta.preferences.theme.clear();
+            meta.preferences.theme_schedule = ThemeScheduleConfig::default();
             write_workspace_meta(&root, &meta)?;
-            self.broadcast_host_event(
-                "theme-changed",
-                serde_json::json!({ "workspace_id": record.workspace_id.as_str(), "theme": "" }),
-            );
-            self.event_sink
-                .push_theme_change(self, Some(&record.workspace_id));
+            if theme_cleared {
+                self.broadcast_host_event(
+                    "theme-changed",
+                    serde_json::json!({ "workspace_id": record.workspace_id.as_str(), "theme": "" }),
+                );
+                self.event_sink
+                    .push_theme_change(self, Some(&record.workspace_id));
+            }
         }
         Ok(())
     }
 
-    // 清空引用指定主题的工作区选择。
+    // 清空引用指定主题的工作区选择与时间表规则。
     fn clear_workspace_theme_references(&self, theme_id: &str) -> anyhow::Result<()> {
         let records = {
             let registry = self.workspace.registry();
@@ -517,17 +550,25 @@ impl CoreRuntime {
         for record in records {
             let root = PathBuf::from(&record.path);
             let mut meta = read_workspace_meta(&root);
-            if meta.preferences.theme != theme_id {
+            let mut theme_cleared = false;
+            if meta.preferences.theme == theme_id {
+                meta.preferences.theme.clear();
+                theme_cleared = true;
+            }
+            let schedule_changed =
+                remove_theme_from_schedule(&mut meta.preferences.theme_schedule, theme_id);
+            if !theme_cleared && !schedule_changed {
                 continue;
             }
-            meta.preferences.theme.clear();
             write_workspace_meta(&root, &meta)?;
-            self.broadcast_host_event(
-                "theme-changed",
-                serde_json::json!({ "workspace_id": record.workspace_id.as_str(), "theme": "" }),
-            );
-            self.event_sink
-                .push_theme_change(self, Some(&record.workspace_id));
+            if theme_cleared {
+                self.broadcast_host_event(
+                    "theme-changed",
+                    serde_json::json!({ "workspace_id": record.workspace_id.as_str(), "theme": "" }),
+                );
+                self.event_sink
+                    .push_theme_change(self, Some(&record.workspace_id));
+            }
         }
         Ok(())
     }

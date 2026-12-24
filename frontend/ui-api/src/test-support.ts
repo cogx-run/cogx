@@ -19,6 +19,7 @@ export function createFakeTransport(responder: (method: string, params: JsonValu
   const calls: RecordedCall[] = [];
   let pushHandler: ((frame: PushFrame) => void) | null = null;
   const transport: HostTransport = {
+    token: "test-token",
     start() {},
     dispose() {},
     async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {

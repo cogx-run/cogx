@@ -6,30 +6,21 @@ use cogx_core::CogxError;
 use cogx_core::cache_report;
 use cogx_core::clean_import_sessions;
 use cogx_core::clear_cache;
-use serde::Deserialize;
+use cogx_core::contract::CacheCleanParams;
 use serde_json::Value;
 use serde_json::json;
 
 use super::parse_params;
 use crate::state::ServerState;
 
-/// `cache.clean` 入参：按会话清理或清空全部缓存。
-#[derive(Debug, Deserialize)]
-struct CacheCleanParams {
-    #[serde(default)]
-    staging_ids: Vec<String>,
-    #[serde(default)]
-    clear_all: bool,
-}
-
-/// 汇总缓存根目录与全部导入会话。
+/// 汇总缓存根目录与全部导入会话；总占用由前端累加会话体积。
 pub(super) async fn handle_cache_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let cache_root = state.cache_root.clone();
     let import_root = state.import_root.clone();
     let report = tokio::task::spawn_blocking(move || cache_report(&cache_root, &import_root))
         .await
         .map_err(|error| CogxError::internal(format!("cache list task failed: {error}")))??;
-    Ok(json!({ "report": report }))
+    Ok(serde_json::to_value(&report)?)
 }
 
 /// 清理指定导入会话，或清空整个缓存目录；两种方式互斥。

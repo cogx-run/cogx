@@ -7,9 +7,7 @@ use base64::Engine;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::injection::ASSET_PLACEHOLDER_PREFIX;
-use crate::injection::InjectRole;
-use crate::injection::ScriptMode;
-use crate::injection::load_inject_package;
+use crate::injection::load_weblet_page_content;
 use crate::text::find_ascii_case_insensitive;
 
 /// 由工作区短 ID 与插件标识派生稳定的 Weblet 站点数据 profile 标识（16 字节）。
@@ -83,43 +81,25 @@ pub struct WebletInitContent {
 
 /// 读取 Weblet 插件 `index.html` 并组装同步注入内容。
 pub fn load_weblet_content(package_dir: &Path) -> anyhow::Result<WebletInitContent> {
-    let package = load_inject_package("weblet-content", package_dir, ScriptMode::Page)?;
+    let content = load_weblet_page_content(package_dir)?;
     let mut assets: Vec<(String, String)> = Vec::new();
-    for file in &package.files {
-        if file.role != InjectRole::Asset {
-            continue;
-        }
-        let encoded = base64::engine::general_purpose::STANDARD.encode(&file.bytes);
+    for asset in &content.assets {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&asset.bytes);
         assets.push((
-            file.path.clone(),
-            format!("data:{};base64,{encoded}", file.media_type),
+            asset.path.clone(),
+            format!("data:{};base64,{encoded}", asset.media_type),
         ));
     }
-    let mut template_html = String::new();
-    let mut styles: Vec<String> = Vec::new();
-    let mut scripts: Vec<String> = Vec::new();
-    for file in &package.files {
-        match file.role {
-            InjectRole::Template => {
-                template_html =
-                    replace_asset_placeholders(&String::from_utf8_lossy(&file.bytes), &assets);
-            }
-            InjectRole::Style => {
-                styles.push(replace_asset_placeholders(
-                    &String::from_utf8_lossy(&file.bytes),
-                    &assets,
-                ));
-            }
-            InjectRole::Script => {
-                scripts.push(String::from_utf8_lossy(&file.bytes).into_owned());
-            }
-            InjectRole::Asset => {}
-        }
-    }
+    let template_html = replace_asset_placeholders(&content.template_html, &assets);
+    let styles: Vec<String> = content
+        .styles
+        .iter()
+        .map(|style| replace_asset_placeholders(style, &assets))
+        .collect();
     Ok(WebletInitContent {
         template_html,
         styles,
-        scripts,
+        scripts: content.scripts,
         navbar_css: String::new(),
     })
 }

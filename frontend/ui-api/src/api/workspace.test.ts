@@ -6,7 +6,7 @@ import { createHostApi } from "@cogx/ui-api/host";
 import { createFakeTransport } from "@cogx/ui-api/test-support";
 
 describe("workspace 与 data 域", () => {
-  // 覆盖：工作区列表、登记、合并更新、开关、移动、排序、外部打开与清理。
+  // 覆盖：工作区列表、详情、登记、合并更新、开关、删除、移动、排序与外部打开。
   test("工作区方法参数与返回值", async () => {
     const workspace: WorkspaceView = {
       workspace_id: "w-00",
@@ -15,12 +15,13 @@ describe("workspace 与 data 域", () => {
       last_opened_at: null,
       open_on_startup: false,
       open: false,
-      theme: "",
       missing: false,
-      plugin_count: 0,
-      plugin_titles: [],
-      clear_auth_on_update: true,
-      external_editor: "vscode",
+      preferences: {
+        clear_auth_on_update: true,
+        external_editor: "vscode",
+        theme: "",
+        theme_schedule: { enabled: false, rules: [] },
+      },
     };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "workspace.list" || method === "workspace.reorder") {
@@ -29,15 +30,19 @@ describe("workspace 与 data 域", () => {
       if (method === "data.cleanup") {
         return { freed_bytes: 12, plugin_count: 0 };
       }
+      if (method === "workspace.delete") {
+        return { ok: true };
+      }
       return { workspace: { ...workspace, open: method === "workspace.open" } };
     });
     const api = createHostApi(transport);
     expect(await api.workspace.list()).toEqual([workspace]);
-    expect(await api.workspace.register("/tmp/demo", "demo", true)).toMatchObject({ name: "demo" });
-    expect(await api.workspace.register("/tmp/demo")).toMatchObject({ name: "demo" });
+    expect(await api.workspace.detail("w-00")).toMatchObject({ workspace_id: "w-00" });
+    expect(await api.workspace.create("/tmp/demo", "demo", true)).toMatchObject({ name: "demo" });
+    expect(await api.workspace.create("/tmp/demo")).toMatchObject({ name: "demo" });
     expect(await api.workspace.open("w-00")).toMatchObject({ open: true });
     expect(await api.workspace.close("w-00")).toMatchObject({ open: false });
-    expect(await api.workspace.unregister("w-00")).toMatchObject({ workspace_id: "w-00" });
+    await api.workspace.delete("w-00");
     expect(await api.workspace.move("w-00", "/tmp/moved")).toMatchObject({ workspace_id: "w-00" });
     expect(await api.workspace.relocate("w-00", "/tmp/relocated")).toMatchObject({
       workspace_id: "w-00",
@@ -46,7 +51,7 @@ describe("workspace 与 data 域", () => {
     await api.workspace.openDir("w-00");
     await api.workspace.openEditor("w-00");
     expect(
-      await api.workspace.update("w-00", {
+      await api.workspace.set("w-00", {
         name: "renamed",
         open_on_startup: true,
         clear_auth_on_update: false,
@@ -62,36 +67,37 @@ describe("workspace 与 data 域", () => {
       plugin_count: 0,
     });
     expect(calls[0]).toEqual({ method: "workspace.list", params: {} });
-    expect(calls[1]).toEqual({
-      method: "workspace.register",
+    expect(calls[1]).toEqual({ method: "workspace.detail", params: { workspace_id: "w-00" } });
+    expect(calls[2]).toEqual({
+      method: "workspace.create",
       params: { path: "/tmp/demo", name: "demo", open_on_startup: true },
     });
-    expect(calls[2]).toEqual({
-      method: "workspace.register",
+    expect(calls[3]).toEqual({
+      method: "workspace.create",
       params: { path: "/tmp/demo", open_on_startup: false },
     });
-    expect(calls[3]).toEqual({ method: "workspace.open", params: { workspace_id: "w-00" } });
-    expect(calls[4]).toEqual({ method: "workspace.close", params: { workspace_id: "w-00" } });
-    expect(calls[5]).toEqual({ method: "workspace.unregister", params: { workspace_id: "w-00" } });
-    expect(calls[6]).toEqual({
+    expect(calls[4]).toEqual({ method: "workspace.open", params: { workspace_id: "w-00" } });
+    expect(calls[5]).toEqual({ method: "workspace.close", params: { workspace_id: "w-00" } });
+    expect(calls[6]).toEqual({ method: "workspace.delete", params: { workspace_id: "w-00" } });
+    expect(calls[7]).toEqual({
       method: "workspace.move",
       params: { workspace_id: "w-00", path: "/tmp/moved" },
     });
-    expect(calls[7]).toEqual({
+    expect(calls[8]).toEqual({
       method: "workspace.relocate",
       params: { workspace_id: "w-00", path: "/tmp/relocated" },
     });
-    expect(calls[8]).toEqual({
+    expect(calls[9]).toEqual({
       method: "workspace.reorder",
       params: { workspace_ids: ["w-00"] },
     });
-    expect(calls[9]).toEqual({ method: "workspace.open_dir", params: { workspace_id: "w-00" } });
-    expect(calls[10]).toEqual({
+    expect(calls[10]).toEqual({ method: "workspace.open_dir", params: { workspace_id: "w-00" } });
+    expect(calls[11]).toEqual({
       method: "workspace.open_editor",
       params: { workspace_id: "w-00" },
     });
-    expect(calls[11]).toEqual({
-      method: "workspace.update",
+    expect(calls[12]).toEqual({
+      method: "workspace.set",
       params: {
         workspace_id: "w-00",
         name: "renamed",
@@ -100,11 +106,11 @@ describe("workspace 与 data 域", () => {
         external_editor: "cursor",
       },
     });
-    expect(calls[12]).toEqual({
+    expect(calls[13]).toEqual({
       method: "data.cleanup",
       params: { workspace_id: "w-00", target: "config", plugin_id: "local.demo" },
     });
-    expect(calls[13]).toEqual({
+    expect(calls[14]).toEqual({
       method: "data.cleanup",
       params: { workspace_id: "w-00", target: "all" },
     });
@@ -115,8 +121,6 @@ describe("workspace 与 data 域", () => {
     const report = {
       workspace_id: "w-00",
       plugins: [],
-      total_code_bytes: 0,
-      total_data_bytes: 0,
       cogx_memory_bytes: null,
       collected_at: 1,
     };

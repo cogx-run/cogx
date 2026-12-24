@@ -6,9 +6,15 @@ import { createHostApi } from "@cogx/ui-api/host";
 import { createFakeTransport } from "@cogx/ui-api/test-support";
 
 describe("log / cache / settings / system / source / ui 域", () => {
-  // 覆盖：日志查询导出清理、缓存、设置（含代理合并）、自启、挂载源与界面语言。
+  // 覆盖：日志分页导出清理、缓存、设置（含代理合并）、自启、挂载源与界面语言。
   test("系统类域方法参数与返回值", async () => {
-    const logResult = { entries: [], has_more: false };
+    const logResult = {
+      entries: [],
+      page: 2,
+      page_size: 50,
+      total: 0,
+      has_more: false,
+    };
     const settings: GlobalSettings = {
       startup_mode: "open_control_center",
       batch_startup_enabled: false,
@@ -17,8 +23,9 @@ describe("log / cache / settings / system / source / ui 域", () => {
       network_proxy: null,
       ui: "built-in.origin",
       theme: "",
+      theme_schedule: { enabled: false, rules: [] },
     };
-    const cacheReport = { cache_root: "/tmp/cache", total_bytes: 0, sessions: [] };
+    const cacheList = { cache_root: "/tmp/cache", sessions: [] };
     const mountSource = {
       source_id: "mount-0123456789abcdef0123456789abcdef",
       path: "/tmp/dev",
@@ -28,7 +35,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
       updated_at: 2,
     };
     const { transport, calls } = createFakeTransport((method) => {
-      if (method === "log.query") {
+      if (method === "log.list") {
         return logResult;
       }
       if (method === "log.export") {
@@ -38,7 +45,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
         return { deleted_files: 1, freed_bytes: 10 };
       }
       if (method === "cache.list") {
-        return { report: cacheReport };
+        return cacheList;
       }
       if (method === "cache.clean") {
         return { removed_sessions: 1, freed_bytes: 8 };
@@ -58,23 +65,23 @@ describe("log / cache / settings / system / source / ui 域", () => {
       if (method === "source.mount.remove") {
         return { removed: true };
       }
-      if (method === "ui.get_language") {
+      if (method === "ui.language.get") {
         return { language: null };
       }
-      if (method === "ui.set_language") {
+      if (method === "ui.language.set") {
         return { language: "en" };
       }
       return { ok: true };
     });
     const api = createHostApi(transport);
     expect(
-      await api.log.query({
+      await api.log.list({
         log_type: "system",
         levels: ["error"],
         workspace_id: "w-00",
         plugin_id: "local.alpha",
-        offset: 20,
-        limit: 50,
+        page: 2,
+        page_size: 50,
       }),
     ).toEqual(logResult);
     expect(await api.log.export({ log_type: "startup", levels: ["warn"] })).toEqual({
@@ -86,7 +93,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
       deleted_files: 1,
       freed_bytes: 10,
     });
-    expect(await api.cache.list()).toEqual(cacheReport);
+    expect(await api.cache.list()).toEqual(cacheList);
     expect(await api.cache.clean(["sid1"], false)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
     expect(await api.cache.clean([], true)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
     expect(await api.settings.get()).toEqual(settings);
@@ -101,9 +108,9 @@ describe("log / cache / settings / system / source / ui 域", () => {
     expect(await api.source.mount.register("/tmp/dev")).toEqual(mountSource);
     expect(await api.source.mount.rescan(mountSource.source_id)).toEqual(mountSource);
     expect(await api.source.mount.remove(mountSource.source_id)).toBe(true);
-    expect(await api.ui.getLanguage()).toBeNull();
-    expect(await api.ui.setLanguage("en")).toBe("en");
-    await api.ui.setLabels({
+    expect(await api.ui.language.get()).toBeNull();
+    expect(await api.ui.language.set("en")).toBe("en");
+    await api.ui.labels.set({
       control_window_title: "CogX",
       notify_window_title: "Notify",
       confirm_window_title: "Confirm",
@@ -128,18 +135,18 @@ describe("log / cache / settings / system / source / ui 域", () => {
       tray_solo_close: "Close: {title}",
       tray_quit: "Quit",
     });
-    await api.ui.openDevtools("control");
+    await api.ui.devtools.open("control");
 
     expect(calls).toEqual([
       {
-        method: "log.query",
+        method: "log.list",
         params: {
           log_type: "system",
           levels: ["error"],
           workspace_id: "w-00",
           plugin_id: "local.alpha",
-          offset: 20,
-          limit: 50,
+          page: 2,
+          page_size: 50,
         },
       },
       { method: "log.export", params: { log_type: "startup", levels: ["warn"] } },
@@ -160,10 +167,10 @@ describe("log / cache / settings / system / source / ui 域", () => {
       { method: "source.mount.register", params: { path: "/tmp/dev" } },
       { method: "source.mount.rescan", params: { source_id: mountSource.source_id } },
       { method: "source.mount.remove", params: { source_id: mountSource.source_id } },
-      { method: "ui.get_language", params: {} },
-      { method: "ui.set_language", params: { language: "en" } },
+      { method: "ui.language.get", params: {} },
+      { method: "ui.language.set", params: { language: "en" } },
       {
-        method: "ui.set_labels",
+        method: "ui.labels.set",
         params: {
           control_window_title: "CogX",
           notify_window_title: "Notify",
@@ -190,7 +197,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
           tray_quit: "Quit",
         },
       },
-      { method: "ui.open_devtools", params: { window_label: "control" } },
+      { method: "ui.devtools.open", params: { window_label: "control" } },
     ]);
   });
 });

@@ -74,6 +74,11 @@ impl WindowPort for NoopWindowPort {}
 pub trait ClockPort: Send + Sync {
     /// 返回连续时钟毫秒值；只用于计算时间差，绝对值没有业务含义。
     fn continuous_now_ms(&self) -> u64;
+
+    /// 返回指定墙上时刻在本地时区的当日分钟数（0..1440）；默认按 UTC 计算。
+    fn local_minute_of_day(&self, now_ms: i64) -> u16 {
+        crate::time::utc_minute_of_day(now_ms)
+    }
 }
 
 /// 零 FFI 回退时钟：单调时钟与墙上时钟各取一个差值，取较大者近似包含休眠时长。

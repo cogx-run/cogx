@@ -15,8 +15,8 @@ export function createDockApi(transport: HostTransport): DockApi {
       return result.dock;
     },
 
-    async save(workspaceId: string, dock: DockConfig): Promise<DockConfig> {
-      const result = await transport.request<DockResult>("dock.save", {
+    async set(workspaceId: string, dock: DockConfig): Promise<DockConfig> {
+      const result = await transport.request<DockResult>("dock.set", {
         workspace_id: workspaceId,
         dock,
       });

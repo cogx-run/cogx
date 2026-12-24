@@ -43,7 +43,7 @@ async function toggleStartup(next: boolean): Promise<void> {
     return;
   }
   try {
-    await api.workspace.update(workspace.workspace_id, { open_on_startup: next });
+    await api.workspace.set(workspace.workspace_id, { open_on_startup: next });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(next ? "workspacePrefs.startupOn" : "workspacePrefs.startupOff");
   } catch (error) {
@@ -93,7 +93,7 @@ async function updatePreferences(patch: WorkspaceUpdatePatch): Promise<void> {
     return;
   }
   try {
-    await api.workspace.update(workspace.workspace_id, patch);
+    await api.workspace.set(workspace.workspace_id, patch);
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t("workspacePrefs.prefsSaved");
   } catch (error) {
@@ -170,7 +170,7 @@ function setEditor(next: string): void {
           <span>{{ t("workspacePrefs.externalEditorLabel") }}</span>
           <select
             class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
-            :value="selectedWorkspace.external_editor"
+            :value="selectedWorkspace.preferences.external_editor"
             @change="setEditor(($event.target as HTMLSelectElement).value)"
           >
             <option value="vscode">{{ t("workspacePrefs.editorVscode") }}</option>
@@ -197,7 +197,7 @@ function setEditor(next: string): void {
         <label class="flex items-center gap-1.5 text-xs text-slate-700">
           <input
             type="checkbox"
-            :checked="selectedWorkspace.clear_auth_on_update"
+            :checked="selectedWorkspace.preferences.clear_auth_on_update"
             @change="setClearAuth(($event.target as HTMLInputElement).checked)"
           />
           {{ t("workspacePrefs.clearAuthLabel") }}

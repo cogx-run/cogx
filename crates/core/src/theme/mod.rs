@@ -7,6 +7,7 @@ pub mod css;
 pub mod meta;
 pub mod readme;
 pub mod scan;
+pub mod schedule;
 
 pub use css::inline_css_url_assets;
 pub use css::validate_theme_css;
@@ -18,3 +19,9 @@ pub use scan::ThemeScope;
 pub use scan::find_theme;
 pub use scan::scan_themes;
 pub use scan::validate_theme_id;
+pub use schedule::minute_in_schedule_range;
+pub use schedule::normalize_theme_schedule;
+pub use schedule::parse_time_text;
+pub use schedule::remove_theme_from_schedule;
+pub use schedule::scheduled_theme_for_minute;
+pub use schedule::validate_theme_schedule;

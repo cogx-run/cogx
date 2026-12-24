@@ -3,13 +3,13 @@
 
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
-import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import PermissionEditorHost from "@src/control/components/PermissionEditorHost.vue";
 import PluginConfigForm from "@src/control/components/PluginConfigForm.vue";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 
 defineProps<{
-  plugin: PluginView;
+  plugin: PluginViewModel;
   config: PluginConfig | undefined;
   schema: JsonValue | undefined;
   cloneWithData: boolean;
@@ -31,12 +31,12 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 // 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
-function isBuiltIn(plugin: PluginView): boolean {
+function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
 }
 
 // 只有工作区私有插件允许删除与查看源码。
-function isPrivate(plugin: PluginView): boolean {
+function isPrivate(plugin: PluginViewModel): boolean {
   return plugin.source === "local";
 }
 

@@ -21,6 +21,8 @@ const levels = ref<string[]>([]);
 const workspaceId = ref("");
 const pluginId = ref("");
 const entries = ref<LogEntryView[]>([]);
+const page = ref(1);
+const total = ref(0);
 const hasMore = ref(false);
 const loading = ref(false);
 const showFullPath = ref(false);
@@ -80,9 +82,15 @@ async function loadLogs(reset: boolean): Promise<void> {
     cleanupInfo.value = null;
   }
   try {
-    const offset = reset ? 0 : entries.value.length;
-    const result = await api.log.query({ ...currentFilter(), offset, limit: 200 });
+    const nextPage = reset ? 1 : page.value + 1;
+    const result = await api.log.list({
+      ...currentFilter(),
+      page: nextPage,
+      page_size: 200,
+    });
     entries.value = reset ? result.entries : entries.value.concat(result.entries);
+    page.value = result.page;
+    total.value = result.total;
     hasMore.value = result.has_more;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -154,7 +162,7 @@ async function disablePlugin(
     return;
   }
   try {
-    await api.plugin.update(targetWorkspaceId, targetPluginId, { enabled: false });
+    await api.plugin.set(targetWorkspaceId, targetPluginId, { enabled: false });
     notice.value = t("globalLogs.disabledNotice", { plugin: targetPluginId });
   } catch (error) {
     notice.value = errorMessage(error);

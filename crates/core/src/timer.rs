@@ -35,17 +35,44 @@ pub enum TimerKind {
     },
 }
 
-/// 到点回调载荷：由调度队列生成，交给宿主推送到绑定页面连接。
+/// 定时任务归属：插件页面连接或宿主内部调度任务。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TimerOwner {
+    /// 绑定到插件页面连接，到期回调推送到页面。
+    Plugin {
+        /// 绑定的页面连接。
+        connection_id: PageConnectionId,
+        /// 所属工作区。
+        workspace_id: WorkspaceId,
+        /// 所属插件。
+        plugin_id: PluginId,
+    },
+    /// 宿主内部任务，不绑定页面连接。
+    Internal,
+}
+
+impl TimerOwner {
+    // 归属对应的连接编号；内部任务使用保留编号 0，与页面连接编号从 1 开始不冲突。
+    fn connection_id(&self) -> PageConnectionId {
+        match self {
+            Self::Plugin { connection_id, .. } => *connection_id,
+            Self::Internal => INTERNAL_CONNECTION_ID,
+        }
+    }
+}
+
+/// 内部调度任务使用的保留连接编号；真实页面连接编号从 1 开始。
+const INTERNAL_CONNECTION_ID: PageConnectionId = PageConnectionId(0);
+
+/// 到点回调载荷：由调度队列生成，交给宿主分发。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimerFire {
-    /// 页面本地生成的定时器编号。
+    /// 页面本地生成的定时器编号，或内部调度任务编号。
     pub id: u64,
-    /// 绑定的页面连接。
-    pub connection_id: PageConnectionId,
-    /// 所属工作区。
-    pub workspace_id: WorkspaceId,
-    /// 所属插件。
-    pub plugin_id: PluginId,
+    /// 归属：插件页面连接或宿主内部任务。
+    pub owner: TimerOwner,
+    /// 所属调度域，用于配额与内部任务区分。
+    pub domain: String,
     /// 触发时的墙上时间（Unix 毫秒）。
     pub now_ms: i64,
     /// `every` 为距上次触发时长，`after`/`at` 为距注册时长。
@@ -83,15 +110,11 @@ impl PartialOrd for HeapItem {
 struct TimerRecord {
     /// 队列内唯一序号，对应最小堆条目与活跃记录表的键。
     seq: u64,
-    /// 插件侧定时器编号。
+    /// 插件侧定时器编号，或内部调度任务编号。
     id: u64,
-    /// 绑定页面连接：连接断开或重载后定时器作废。
-    connection_id: PageConnectionId,
-    /// 所属工作区短 ID。
-    workspace_id: WorkspaceId,
-    /// 所属插件标识。
-    plugin_id: PluginId,
-    /// 所属插件域，用于推送回调。
+    /// 归属：插件页面连接或宿主内部任务。
+    owner: TimerOwner,
+    /// 所属调度域，用于配额与内部任务区分。
     domain: String,
     /// 定时类型：every / after / at。
     kind: TimerKind,
@@ -145,6 +168,43 @@ impl TimerQueue {
         now_continuous_ms: u64,
         now_wall_ms: i64,
     ) -> anyhow::Result<()> {
+        let owner = TimerOwner::Plugin {
+            connection_id,
+            workspace_id,
+            plugin_id,
+        };
+        self.insert_record(owner, domain, id, kind, now_continuous_ms, now_wall_ms)
+    }
+
+    /// 注册宿主内部定时任务；与插件定时器共用同一队列、时钟与心跳。
+    pub fn register_internal(
+        &mut self,
+        domain: &str,
+        id: u64,
+        kind: TimerKind,
+        now_continuous_ms: u64,
+        now_wall_ms: i64,
+    ) -> anyhow::Result<()> {
+        self.insert_record(
+            TimerOwner::Internal,
+            domain,
+            id,
+            kind,
+            now_continuous_ms,
+            now_wall_ms,
+        )
+    }
+
+    // 统一插入记录：校验参数、替换同键旧记录、写入堆与索引。
+    fn insert_record(
+        &mut self,
+        owner: TimerOwner,
+        domain: &str,
+        id: u64,
+        kind: TimerKind,
+        now_continuous_ms: u64,
+        now_wall_ms: i64,
+    ) -> anyhow::Result<()> {
         match kind {
             TimerKind::Every { ms } | TimerKind::After { ms } => {
                 if ms == 0 {
@@ -159,6 +219,7 @@ impl TimerQueue {
                 }
             }
         }
+        let connection_id = owner.connection_id();
         // 同连接同 id 重放：先移除旧记录，保持配额不重复计数。
         if let Some(seq) = self.id_index.get(&(connection_id, id)).copied() {
             self.remove_record_seq(seq);
@@ -180,9 +241,7 @@ impl TimerQueue {
         let record = TimerRecord {
             seq,
             id,
-            connection_id,
-            workspace_id,
-            plugin_id,
+            owner,
             domain: domain.to_string(),
             kind,
             continuous_deadline_ms,
@@ -229,7 +288,7 @@ impl TimerQueue {
         let mut removed = 0;
         for seq in seqs {
             if let Some(record) = self.records.remove(&seq) {
-                self.id_index.remove(&(record.connection_id, record.id));
+                self.id_index.remove(&(connection_id, record.id));
                 self.decrement_domain(&record.domain);
                 removed += 1;
             }
@@ -312,9 +371,8 @@ impl TimerQueue {
                     });
                     fires.push(TimerFire {
                         id: record.id,
-                        connection_id: record.connection_id,
-                        workspace_id: record.workspace_id,
-                        plugin_id: record.plugin_id,
+                        owner: record.owner.clone(),
+                        domain: record.domain.clone(),
                         now_ms: now_wall_ms,
                         elapsed_ms: elapsed,
                         missed,
@@ -325,9 +383,8 @@ impl TimerQueue {
                     self.remove_record_seq(top.seq);
                     fires.push(TimerFire {
                         id: record.id,
-                        connection_id: record.connection_id,
-                        workspace_id: record.workspace_id,
-                        plugin_id: record.plugin_id,
+                        owner: record.owner.clone(),
+                        domain: record.domain.clone(),
                         now_ms: now_wall_ms,
                         elapsed_ms: elapsed,
                         missed: 0,
@@ -356,9 +413,8 @@ impl TimerQueue {
             self.remove_record_seq(top.seq);
             fires.push(TimerFire {
                 id: record.id,
-                connection_id: record.connection_id,
-                workspace_id: record.workspace_id,
-                plugin_id: record.plugin_id,
+                owner: record.owner.clone(),
+                domain: record.domain.clone(),
                 now_ms: now_wall_ms,
                 elapsed_ms: elapsed,
                 missed: 0,
@@ -387,11 +443,12 @@ impl TimerQueue {
         let Some(record) = self.records.remove(&seq) else {
             return false;
         };
-        self.id_index.remove(&(record.connection_id, record.id));
-        if let Some(seqs) = self.connection_index.get_mut(&record.connection_id) {
+        let connection_id = record.owner.connection_id();
+        self.id_index.remove(&(connection_id, record.id));
+        if let Some(seqs) = self.connection_index.get_mut(&connection_id) {
             seqs.retain(|value| *value != seq);
             if seqs.is_empty() {
-                self.connection_index.remove(&record.connection_id);
+                self.connection_index.remove(&connection_id);
             }
         }
         self.decrement_domain(&record.domain);

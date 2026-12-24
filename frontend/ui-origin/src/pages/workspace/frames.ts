@@ -1,6 +1,6 @@
 // 工作区主窗的视口容器管理：插件 iframe 池与分屏预设容器，负责懒创建、保活回收与移除。
 
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import { DockKeepalive } from "@src/pages/workspace/keepalive";
 
 /// 视口容器集合：一个 viewport 对应一组插件 iframe 与预设容器。
@@ -42,7 +42,7 @@ export class WorkspaceFrames {
   }
 
   /// 懒创建或复用普通插件视图 iframe；超出保活上限回收最久未用的非当前页。
-  mountPluginFrame(plugin: PluginView, activePluginId: string | null): void {
+  mountPluginFrame(plugin: PluginViewModel, activePluginId: string | null): void {
     const existing = this.frames.get(plugin.plugin_id);
     if (existing !== undefined) {
       existing.title = plugin.title;
@@ -82,7 +82,7 @@ export class WorkspaceFrames {
   }
 
   // 创建新的插件 iframe 并挂到视口，默认隐藏等待激活。
-  private createFrame(plugin: PluginView): HTMLIFrameElement {
+  private createFrame(plugin: PluginViewModel): HTMLIFrameElement {
     const frame = document.createElement("iframe");
     frame.className = "absolute inset-0 h-full w-full border-0 bg-white";
     frame.title = plugin.title;

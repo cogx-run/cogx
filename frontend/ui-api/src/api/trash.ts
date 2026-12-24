@@ -1,20 +1,16 @@
 // 回收站域宿主 API：列表、软删除、恢复、彻底删除与清空。
 
 import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
+import type { TrashListView } from "@cogx/shared/types/TrashListView";
 import type { HostTransport } from "@cogx/ui-api/transport";
 import type { TrashApi } from "@cogx/ui-api/host-types";
-import type {
-  TrashEmptyResult,
-  TrashEntryResult,
-  TrashListResult,
-  TrashPurgeResult,
-} from "@cogx/ui-api/host-wire";
+import type { TrashEmptyResult, TrashEntryResult, TrashPurgeResult } from "@cogx/ui-api/host-wire";
 
 // 创建回收站域客户端：方法名与 wire 的 trash.* 一一对应。
 export function createTrashApi(transport: HostTransport): TrashApi {
   return {
-    async list(workspaceId: string): Promise<TrashListResult> {
-      return transport.request<TrashListResult>("trash.list", {
+    async list(workspaceId: string): Promise<TrashListView> {
+      return transport.request<TrashListView>("trash.list", {
         workspace_id: workspaceId,
       });
     },

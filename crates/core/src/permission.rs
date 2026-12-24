@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::contract::AuthRecord;
+use crate::contract::PermissionRecordView;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceGrants;
 use crate::error::CogxError;
@@ -94,6 +95,43 @@ impl PermissionService {
             Ok(value) => normalize_record(value),
             Err(_) => AuthRecord::default(),
         }
+    }
+
+    /// 列出全部已落盘授权记录；文件名即插件标识，非法文件名跳过。
+    pub fn list_records(&self) -> Vec<PermissionRecordView> {
+        let entries = match fs::read_dir(&self.auth_root) {
+            Ok(value) => value,
+            Err(_) => return Vec::new(),
+        };
+        let mut result: Vec<PermissionRecordView> = Vec::new();
+        for entry in entries {
+            let entry = match entry {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            let file_type = match entry.file_type() {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if !file_type.is_file() {
+                continue;
+            }
+            let file_name = match entry.file_name().into_string() {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            let Some(stem) = file_name.strip_suffix(".json") else {
+                continue;
+            };
+            let plugin_id = match PluginId::parse(stem) {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            let record = self.read_record(&plugin_id);
+            result.push(PermissionRecordView { plugin_id, record });
+        }
+        result.sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id));
+        result
     }
 
     /// 授予或撤回单个网络主机；先原子写盘成功再返回最新记录。

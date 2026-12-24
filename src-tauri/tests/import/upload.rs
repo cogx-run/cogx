@@ -175,8 +175,8 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         .context("plugins missing")?;
     assert_eq!(plugins.len(), 2);
     assert_eq!(plugins[0]["plugin_id"], "local.alpha");
-    assert_eq!(plugins[0]["favorited"], true);
-    assert_eq!(plugins[0]["enabled"], false);
+    assert_eq!(plugins[0]["record"]["favorited"], true);
+    assert_eq!(plugins[0]["record"]["enabled"], false);
 
     // 日志：上传开始/完成、解压完成、导入成功
     let logs = read_system_logs(&env.logs)?;

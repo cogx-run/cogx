@@ -1,59 +1,18 @@
-// 宿主全局日志 API：按类型/级别/工作区/插件查询、导出当前筛选结果与按时间范围清理。
+// 宿主全局日志 API：按类型/级别/工作区/插件分页查询、导出当前筛选结果与按时间范围清理。
 
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use cogx_core::LogCleanupFilter;
 use cogx_core::LogFilter;
-use serde::Deserialize;
+use cogx_core::contract::LogCleanupParams;
+use cogx_core::contract::LogExportParams;
+use cogx_core::contract::LogListParams;
 use serde_json::Value;
 use serde_json::json;
 
 use super::parse_params;
 use crate::state::ServerState;
-
-/// 日志查询入参。
-#[derive(Debug, Deserialize)]
-struct LogQueryParams {
-    #[serde(default)]
-    log_type: Option<String>,
-    #[serde(default)]
-    levels: Vec<String>,
-    #[serde(default)]
-    workspace_id: Option<String>,
-    #[serde(default)]
-    plugin_id: Option<String>,
-    #[serde(default)]
-    offset: Option<usize>,
-    #[serde(default)]
-    limit: Option<usize>,
-}
-
-/// 日志导出入参：筛选字段与查询一致。
-#[derive(Debug, Deserialize)]
-struct LogExportParams {
-    #[serde(default)]
-    log_type: Option<String>,
-    #[serde(default)]
-    levels: Vec<String>,
-    #[serde(default)]
-    workspace_id: Option<String>,
-    #[serde(default)]
-    plugin_id: Option<String>,
-}
-
-/// 日志清理入参：按类型与日期范围删除。
-#[derive(Debug, Deserialize)]
-struct LogCleanupParams {
-    #[serde(default)]
-    log_type: Option<String>,
-    #[serde(default)]
-    before_date: Option<String>,
-    #[serde(default)]
-    from_date: Option<String>,
-    #[serde(default)]
-    to_date: Option<String>,
-}
 
 // 构造查询/导出共用的筛选条件：归一化规则在 Core 的 LogFilter 里。
 fn build_filter(
@@ -65,26 +24,26 @@ fn build_filter(
     LogFilter::from_parts(log_type, levels, workspace_id, plugin_id)
 }
 
-/// 查询日志：按时间倒序返回匹配记录，支持 offset/limit 分页。
-pub(super) async fn handle_log_query(
+/// 分页查询日志：按时间倒序返回匹配记录，由 Rust 完成筛选与分页。
+pub(super) async fn handle_log_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: LogQueryParams = parse_params(params, "log.query")?;
+    let parsed: LogListParams = parse_params(params, "log.list")?;
     let filter = build_filter(
         parsed.log_type.as_deref(),
         &parsed.levels,
         parsed.workspace_id.as_deref(),
         parsed.plugin_id.as_deref(),
     )?;
-    let offset = parsed.offset.unwrap_or(0);
-    let limit = parsed.limit.unwrap_or(200).min(1000);
+    let page = parsed.page.unwrap_or(1).max(1) as usize;
+    let page_size = parsed.page_size.unwrap_or(200).clamp(1, 1000) as usize;
     let task_state = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
-        task_state.logger().read_entries(&filter, offset, limit)
+        task_state.logger().read_entries(&filter, page, page_size)
     })
     .await
-    .map_err(|error| cogx_core::CogxError::internal(format!("log query task failed: {error}")))??;
+    .map_err(|error| cogx_core::CogxError::internal(format!("log list task failed: {error}")))??;
     Ok(serde_json::to_value(&result)?)
 }
 

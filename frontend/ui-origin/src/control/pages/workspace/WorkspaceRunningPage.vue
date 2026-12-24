@@ -116,11 +116,7 @@ async function pushAppearance(
     while (pending !== undefined) {
       pendingPatches.delete(plugin.plugin_id);
       try {
-        const updated = await api.plugin.runtime.window.update(
-          workspaceId,
-          plugin.plugin_id,
-          pending,
-        );
+        const updated = await api.plugin.runtime.window.set(workspaceId, plugin.plugin_id, pending);
         const latest = pendingPatches.get(plugin.plugin_id);
         if (latest === undefined) {
           replaceItem(updated);
@@ -249,7 +245,7 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
     return;
   }
   try {
-    await api.plugin.update(workspaceId, plugin.plugin_id, { enabled: false });
+    await api.plugin.set(workspaceId, plugin.plugin_id, { enabled: false });
     notice.value = t("workspaceRunning.disabledNotice", { title: plugin.title });
     await refresh();
   } catch (error) {

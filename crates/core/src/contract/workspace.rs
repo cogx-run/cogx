@@ -56,6 +56,8 @@ pub struct WorkspacePreferences {
     pub external_editor: ExternalEditor,
     /// 工作区选用的主题标识；为空表示无主题，使用 UI 默认外观。
     pub theme: String,
+    /// 工作区主题时间表，由 Rust 统一调度。
+    pub theme_schedule: crate::contract::ThemeScheduleConfig,
 }
 
 impl Default for WorkspacePreferences {
@@ -64,6 +66,7 @@ impl Default for WorkspacePreferences {
             clear_auth_on_update: true,
             external_editor: ExternalEditor::Vscode,
             theme: String::new(),
+            theme_schedule: crate::contract::ThemeScheduleConfig::default(),
         }
     }
 }
@@ -211,6 +214,14 @@ mod tests {
                 clear_auth_on_update: false,
                 external_editor: super::ExternalEditor::Cursor,
                 theme: "local.dark".to_string(),
+                theme_schedule: crate::contract::ThemeScheduleConfig {
+                    enabled: true,
+                    rules: vec![crate::contract::ThemeScheduleRule {
+                        start: "08:00".to_string(),
+                        end: "18:00".to_string(),
+                        theme: "local.dark".to_string(),
+                    }],
+                },
             },
             main_window: Some(MainWindowState {
                 x: 10.0,

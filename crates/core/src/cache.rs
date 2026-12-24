@@ -6,7 +6,7 @@ use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use crate::contract::CacheReportView;
+use crate::contract::CacheListView;
 use crate::contract::ImportHistoryPluginView;
 use crate::contract::ImportHistoryView;
 use crate::contract::ImportSessionView;
@@ -26,17 +26,15 @@ pub struct CacheCleanOutcome {
     pub freed_bytes: u64,
 }
 
-/// 汇总缓存根目录与全部导入会话，供控制中心缓存管理展示。
-pub fn cache_report(cache_root: &Path, import_root: &Path) -> anyhow::Result<CacheReportView> {
-    let (total_bytes, _) = directory_stats(cache_root)?;
+/// 汇总缓存根目录与全部导入会话；总占用由前端累加会话体积。
+pub fn cache_report(cache_root: &Path, import_root: &Path) -> anyhow::Result<CacheListView> {
     let sessions = list_import_sessions(import_root)?;
     let cache_root_text = match cache_root.to_str() {
         Some(value) => value.to_string(),
         None => return Err(CogxError::internal("cache root is not valid UTF-8").into()),
     };
-    Ok(CacheReportView {
+    Ok(CacheListView {
         cache_root: cache_root_text,
-        total_bytes,
         sessions,
     })
 }

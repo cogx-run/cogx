@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use crate::contract::ExitMode;
 use crate::contract::GlobalSettings;
 use crate::contract::StartupMode;
+use crate::contract::ThemeScheduleConfig;
 use crate::contract::UiLanguage;
 use crate::error::CogxError;
 use crate::file::load_json_or_default;
@@ -178,6 +179,25 @@ impl GlobalSettingsStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut next = guard.clone();
         next.theme = theme.trim().to_string();
+        if next == *guard {
+            return Ok(next);
+        }
+        self.persist(&next)?;
+        *guard = next.clone();
+        Ok(next)
+    }
+
+    /// 设置控制中心主题时间表；落盘成功后替换内存镜像。
+    pub fn set_theme_schedule(
+        &self,
+        schedule: ThemeScheduleConfig,
+    ) -> anyhow::Result<GlobalSettings> {
+        let mut guard = self
+            .settings
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut next = guard.clone();
+        next.theme_schedule = schedule;
         if next == *guard {
             return Ok(next);
         }

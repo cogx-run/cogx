@@ -3,6 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use cogx_core::TimerKind;
+use cogx_core::TimerOwner;
 use cogx_core::contract::EventName;
 use cogx_core::contract::PluginFaultKind;
 use cogx_core::time::now_unix_ms;
@@ -17,7 +19,14 @@ use crate::state::ServerState;
 /// 定时回调推送使用的保留事件名，与注入脚本侧常量保持一致。
 const TIMER_PUSH_EVENT: &str = "_cogx_timer";
 
-/// 定时回调分发：把后台计时线程产出的到期项编码成推送帧，投递到绑定页面连接。
+/// 主题时间表内部调度域，与插件定时器共用同一个计时服务。
+const THEME_SCHEDULE_DOMAIN: &str = "internal.theme_schedule";
+
+/// 主题时间表内部调度任务编号。
+const THEME_SCHEDULE_TIMER_ID: u64 = 1;
+
+/// 定时回调分发：把后台计时线程产出的到期项编码成推送帧，投递到绑定页面连接；
+/// 内部任务直接交给对应处理器，不经过页面推送。
 pub(super) fn spawn_timer_dispatcher(
     state: Arc<ServerState>,
     mut receiver: UnboundedReceiver<cogx_core::TimerFire>,
@@ -27,30 +36,71 @@ pub(super) fn spawn_timer_dispatcher(
             Ok(value) => value,
             Err(_) => return,
         };
+        // 启动先按当前时间套用一次主题时间表，再对齐到下一个整分钟持续检查。
+        state.apply_theme_schedules(now_unix_ms());
+        schedule_next_theme_tick(&state);
         while let Some(fire) = receiver.recv().await {
-            let data = json!({
-                "id": fire.id,
-                "now": fire.now_ms,
-                "elapsed": fire.elapsed_ms,
-                "missed": fire.missed,
-            });
-            let encoded = match encode_push(&event, data, false, &[]) {
-                Ok(value) => value,
-                Err(error) => {
-                    state.logger().log_system(
-                        "warn",
-                        None,
-                        None,
-                        "timer.push",
-                        "INTERNAL",
-                        Some(error.to_string().as_str()),
-                    );
-                    continue;
+            match fire.owner {
+                TimerOwner::Internal => {
+                    if fire.domain == THEME_SCHEDULE_DOMAIN {
+                        state.apply_theme_schedules(fire.now_ms);
+                        schedule_next_theme_tick(&state);
+                    }
                 }
-            };
-            state.send_frame(fire.connection_id, encoded);
+                TimerOwner::Plugin { connection_id, .. } => {
+                    let data = json!({
+                        "id": fire.id,
+                        "now": fire.now_ms,
+                        "elapsed": fire.elapsed_ms,
+                        "missed": fire.missed,
+                    });
+                    let encoded = match encode_push(&event, data, false, &[]) {
+                        Ok(value) => value,
+                        Err(error) => {
+                            state.logger().log_system(
+                                "warn",
+                                None,
+                                None,
+                                "timer.push",
+                                "INTERNAL",
+                                Some(error.to_string().as_str()),
+                            );
+                            continue;
+                        }
+                    };
+                    state.send_frame(connection_id, encoded);
+                }
+            }
         }
     })
+}
+
+// 注册下一个整分钟到期的内部定时任务；注册失败只记日志，不影响插件定时器。
+fn schedule_next_theme_tick(state: &ServerState) {
+    let Some(timers) = state.timers() else {
+        return;
+    };
+    let next_ms = next_minute_boundary_ms(now_unix_ms());
+    if let Err(error) = timers.register_internal(
+        THEME_SCHEDULE_DOMAIN,
+        THEME_SCHEDULE_TIMER_ID,
+        TimerKind::At { time_ms: next_ms },
+    ) {
+        state.logger().log_system(
+            "warn",
+            None,
+            None,
+            "theme.schedule",
+            "REGISTER_FAILED",
+            Some(error.to_string().as_str()),
+        );
+    }
+}
+
+// 计算下一个整分钟边界（Unix 毫秒）；当前正好在边界时取下一分钟。
+fn next_minute_boundary_ms(now_ms: i64) -> i64 {
+    let current_minute = now_ms.div_euclid(60_000);
+    current_minute.saturating_add(1).saturating_mul(60_000)
 }
 
 /// 插件页面状态同步监测：只检查可见顶层连接是否长时间未同步状态，超时只报故障不关闭插件。
@@ -91,4 +141,23 @@ pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64)
             }
         }
     })
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::next_minute_boundary_ms;
+
+    // 覆盖：整分钟边界计算在任意时刻都指向下一个整分钟。
+    #[test]
+    fn computes_next_minute_boundary() {
+        assert_eq!(next_minute_boundary_ms(0), 60_000);
+        assert_eq!(next_minute_boundary_ms(1), 60_000);
+        assert_eq!(next_minute_boundary_ms(59_999), 60_000);
+        assert_eq!(next_minute_boundary_ms(60_000), 120_000);
+        assert_eq!(next_minute_boundary_ms(60_001), 120_000);
+    }
 }

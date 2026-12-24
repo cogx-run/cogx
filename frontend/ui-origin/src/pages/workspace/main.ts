@@ -4,7 +4,7 @@
 import "../../style/globals.css";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostClient } from "@cogx/ui-api/client";
@@ -39,7 +39,7 @@ const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidde
 // 挂载工作区主窗界面并接入插件、预设与程序坞推送。
 function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: string): void {
   const { api, transport } = client;
-  let plugins: PluginView[] = [];
+  let plugins: PluginViewModel[] = [];
   let presets: PresetView[] = [];
   let dockConfig: DockConfig = EMPTY_DOCK;
   let activeView: ActiveView = null;
@@ -47,7 +47,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
   const shell = createWorkspaceShell(root, workspaceId);
   const { frames, noticeBar, viewport } = shell;
 
-  function pluginById(pluginId: string): PluginView | null {
+  function pluginById(pluginId: string): PluginViewModel | null {
     return findPluginById(plugins, pluginId);
   }
 
@@ -193,16 +193,19 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     await refreshData();
   }
 
-  async function selectPlugin(plugin: PluginView): Promise<void> {
+  async function selectPlugin(plugin: PluginViewModel): Promise<void> {
     noticeBar.setNotice(null);
-    let updated: PluginView | null = null;
     try {
-      updated = await openWorkspacePlugin(api, workspaceId, plugin.plugin_id);
+      await openWorkspacePlugin(api, workspaceId, plugin.plugin_id);
     } catch {
       // 唤醒失败由宿主弹通知窗说明原因，这里不重复提示。
       return;
     }
     await refreshData();
+    const updated = pluginById(plugin.plugin_id);
+    if (updated === null) {
+      return;
+    }
     if (updated.running_preset_id !== null) {
       const preset = presetById(updated.running_preset_id);
       if (preset !== null && preset.running_place !== "window") {

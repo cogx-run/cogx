@@ -255,15 +255,15 @@ impl JsonlLogger {
         }
     }
 
-    /// 刷出队列后按时间倒序读取匹配日志，避免刚写入的记录不可见。
+    /// 刷出队列后按时间倒序分页读取匹配日志，避免刚写入的记录不可见。
     pub fn read_entries(
         &self,
         filter: &LogFilter,
-        offset: usize,
-        limit: usize,
+        page: usize,
+        page_size: usize,
     ) -> anyhow::Result<LogQueryResult> {
         self.flush();
-        read_entries(&self.root, filter, offset, limit)
+        read_entries(&self.root, filter, page, page_size)
     }
 
     /// 刷出队列后导出当前筛选结果，返回导出文件路径与统计。

@@ -3,7 +3,7 @@
 
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import {
   layoutLabel,
@@ -13,7 +13,7 @@ import {
 
 defineProps<{
   preset: PresetView;
-  plugins: PluginView[];
+  plugins: PluginViewModel[];
 }>();
 
 const emit = defineEmits<{

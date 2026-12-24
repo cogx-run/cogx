@@ -1,6 +1,6 @@
 // 工作区主窗激活视图纯逻辑：视图保留判定、初始激活选择与推送事件解析。
 
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
@@ -11,7 +11,7 @@ export type ActiveView =
   | null;
 
 // 判断插件视图是否应继续保活：已安装、已收藏、已启用、运行中且非 Solo/预设归属。
-export function shouldKeepPluginView(plugin: PluginView | null): boolean {
+export function shouldKeepPluginView(plugin: PluginViewModel | null): boolean {
   if (plugin === null) {
     return false;
   }
@@ -31,7 +31,10 @@ export function shouldKeepPresetView(preset: PresetView | null): boolean {
 }
 
 // 当前没有激活视图时按顺序挑选：先第一个运行中的嵌入预设，再第一个保活的插件。
-export function pickInitialActiveView(presets: PresetView[], plugins: PluginView[]): ActiveView {
+export function pickInitialActiveView(
+  presets: PresetView[],
+  plugins: PluginViewModel[],
+): ActiveView {
   for (const preset of presets) {
     if (shouldKeepPresetView(preset)) {
       return { kind: "preset", presetId: preset.preset_id };

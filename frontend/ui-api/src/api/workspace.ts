@@ -1,4 +1,4 @@
-// 工作区域宿主 API：登记、合并更新、打开、关闭、排序、移动与外部打开。
+// 工作区域宿主 API：列表、详情、登记、合并更新、打开、关闭、排序、移动与外部打开。
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
@@ -14,7 +14,14 @@ export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
       return result.workspaces;
     },
 
-    async register(path: string, name?: string, openOnStartup = false): Promise<WorkspaceView> {
+    async detail(workspaceId: string): Promise<WorkspaceView> {
+      const result = await transport.request<WorkspaceResult>("workspace.detail", {
+        workspace_id: workspaceId,
+      });
+      return result.workspace;
+    },
+
+    async create(path: string, name?: string, openOnStartup = false): Promise<WorkspaceView> {
       const params: { [key: string]: JsonValue } = {
         path,
         open_on_startup: openOnStartup,
@@ -22,11 +29,11 @@ export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
       if (name !== undefined) {
         params["name"] = name;
       }
-      const result = await transport.request<WorkspaceResult>("workspace.register", params);
+      const result = await transport.request<WorkspaceResult>("workspace.create", params);
       return result.workspace;
     },
 
-    async update(workspaceId: string, patch: WorkspaceUpdatePatch): Promise<WorkspaceView> {
+    async set(workspaceId: string, patch: WorkspaceUpdatePatch): Promise<WorkspaceView> {
       const params: { [key: string]: JsonValue } = { workspace_id: workspaceId };
       if (patch.name !== undefined) {
         params["name"] = patch.name;
@@ -40,7 +47,7 @@ export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
       if (patch.external_editor !== undefined) {
         params["external_editor"] = patch.external_editor;
       }
-      const result = await transport.request<WorkspaceResult>("workspace.update", params);
+      const result = await transport.request<WorkspaceResult>("workspace.set", params);
       return result.workspace;
     },
 
@@ -58,11 +65,8 @@ export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
       return result.workspace;
     },
 
-    async unregister(workspaceId: string): Promise<WorkspaceView> {
-      const result = await transport.request<WorkspaceResult>("workspace.unregister", {
-        workspace_id: workspaceId,
-      });
-      return result.workspace;
+    async delete(workspaceId: string): Promise<void> {
+      await transport.request("workspace.delete", { workspace_id: workspaceId });
     },
 
     async move(workspaceId: string, path: string): Promise<WorkspaceView> {

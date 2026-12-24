@@ -30,7 +30,7 @@ export type { ImportPanel, ImportPanelHooks } from "@src/control/import-panel/ty
 
 // 创建源码导入面板并返回挂载元素与推送处理入口。
 export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): ImportPanel {
-  const { api, bootstrap } = client;
+  const { api } = client;
   let nextKey = 1;
   let importing = false;
   const items: UploadItem[] = [];
@@ -163,8 +163,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     renderItems();
     scheduler.schedule(async () => {
       try {
-        const stagingId = await uploadSingleFile(file, kind, {
-          token: bootstrap.token,
+        const stagingId = await uploadSingleFile(api.file, file, kind, {
           onProgress: (progress) => updateProgress(item, progress),
         });
         await prepareItem(item, stagingId);
@@ -191,8 +190,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     renderItems();
     scheduler.schedule(async () => {
       try {
-        const stagingId = await uploadDirectory(folderName, files, {
-          token: bootstrap.token,
+        const stagingId = await uploadDirectory(api.file, folderName, files, {
           onProgress: (progress) => updateProgress(item, progress),
         });
         await prepareItem(item, stagingId);

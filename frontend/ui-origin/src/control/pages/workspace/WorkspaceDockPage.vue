@@ -4,7 +4,8 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import { loadPluginModels } from "@src/ui/plugin-model";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import { errorMessage } from "@cogx/ui-api/error";
 import { useControlStore } from "@src/control/context";
@@ -22,7 +23,7 @@ const { api } = store.client;
 const { selectedWorkspaceId, selectedWorkspace } = store;
 
 const dock = ref<DockConfig>(EMPTY_DOCK);
-const plugins = ref<PluginView[]>([]);
+const plugins = ref<PluginViewModel[]>([]);
 const presets = ref<PresetView[]>([]);
 const loading = ref(false);
 
@@ -65,7 +66,7 @@ async function refresh(): Promise<void> {
   loading.value = true;
   try {
     const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-      api.plugin.list(workspaceId),
+      loadPluginModels(api, workspaceId),
       api.preset.list(workspaceId),
       api.dock.get(workspaceId),
     ]);
@@ -86,7 +87,7 @@ async function saveDock(next: DockConfig, message?: string): Promise<void> {
   if (workspaceId === null) {
     return;
   }
-  await run(() => api.dock.save(workspaceId, next), message);
+  await run(() => api.dock.set(workspaceId, next), message);
 }
 
 function toggleDetached(): void {

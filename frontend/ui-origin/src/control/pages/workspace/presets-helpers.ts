@@ -1,6 +1,6 @@
 // 分屏预设页的纯辅助逻辑：布局槽位数、展示文案、占用判断与表单入参拼装。
 
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetLayout } from "@cogx/shared/types/PresetLayout";
 import type { PresetView } from "@cogx/shared/types/PresetView";
@@ -46,7 +46,7 @@ export function layoutLabel(layout: PresetLayout, options: PresetLayoutOption[])
 }
 
 // 按插件标识取展示标题；找不到时退回插件标识。
-export function pluginTitle(pluginId: string, plugins: PluginView[]): string {
+export function pluginTitle(pluginId: string, plugins: PluginViewModel[]): string {
   const plugin = findPluginById(plugins, pluginId);
   return plugin !== null ? plugin.title : pluginId;
 }
@@ -54,7 +54,7 @@ export function pluginTitle(pluginId: string, plugins: PluginView[]): string {
 // 生成预设槽位摘要文本，用于列表展示。
 export function slotSummary(
   preset: PresetView,
-  plugins: PluginView[],
+  plugins: PluginViewModel[],
   t: PresetsTranslate,
 ): string {
   const parts: string[] = [];

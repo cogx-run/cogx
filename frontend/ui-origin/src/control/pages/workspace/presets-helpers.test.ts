@@ -1,7 +1,7 @@
 // 分屏预设辅助单元测试：槽位数、布局文案、摘要、占用判断与保存入参。
 
 import { describe, expect, test } from "bun:test";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import {
   buildPresetInput,
@@ -13,7 +13,7 @@ import {
 } from "@src/control/pages/workspace/presets-helpers";
 
 // 构造插件视图测试数据。
-function buildPlugin(pluginId: string, title: string): PluginView {
+function buildPlugin(pluginId: string, title: string): PluginViewModel {
   return {
     plugin_id: pluginId,
     source: "local",
@@ -41,6 +41,10 @@ function buildPlugin(pluginId: string, title: string): PluginView {
     running_preset_id: null,
     state: null,
     domain: `${pluginId}.localhost`,
+    meta: null,
+    record: null,
+    author: "",
+    keywords: [],
   };
 }
 

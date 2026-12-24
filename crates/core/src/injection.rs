@@ -1,22 +1,16 @@
-//! 页面注入包解析：读取注入入口 `index.html`，提取本地样式、脚本、模板与静态资源。
+//! Weblet 页面内容解析：读取插件 `index.html`，提取正文、样式、脚本与本地静态资源。
 //!
 //! 纯规则模块：不依赖 Tauri、WebView 或网络。相对路径统一按包根解析并禁止越界，
-//! 静态资源改成 `cogx-asset://<path>` 占位，页面侧再替换成 Blob URL。
-//! 解析结果由宿主沿双向通信线路的页面连接推送，插件不能发送也不能订阅注入事件。
+//! 静态资源改成 `cogx-asset://<path>` 占位，由 Weblet 初始化脚本替换成 data URL 同步注入。
 
 use cogx_fs as fs;
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::path::PathBuf;
 
-use crate::contract::identifiers::is_valid_label;
 use crate::error::CogxError;
-use crate::file::is_hidden_name;
 use crate::file::resolve_within_root;
 use crate::file::validate_relative_path;
 use crate::plugin::RESERVED_API_SEGMENT;
-use crate::plugin::is_inject_package_name;
 
 mod css;
 mod html;
@@ -29,76 +23,34 @@ use crate::weblet::extract_body_html;
 /// 宿主向页面推送注入帧时使用的内部保留事件名。
 pub const INJECT_EVENT: &str = "_cogx_inject";
 
-/// 注入包入口文件名。
-pub const INJECT_ENTRY_FILE: &str = "index.html";
+/// Weblet 内容入口文件名。
+pub const WEBLET_ENTRY_FILE: &str = "index.html";
 
 /// 模板与样式里的静态资源占位前缀。
 pub const ASSET_PLACEHOLDER_PREFIX: &str = "cogx-asset://";
 
-/// 注入文件角色：模板、样式、脚本或静态资源。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InjectRole {
-    Template,
-    Style,
-    Script,
-    Asset,
-}
-
-impl InjectRole {
-    /// 帧头使用的角色文本。
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Template => "template",
-            Self::Style => "style",
-            Self::Script => "script",
-            Self::Asset => "asset",
-        }
-    }
-}
-
-/// 脚本执行方式：`host` 接收注入上下文并可注册清理；`page` 按普通页面脚本执行。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScriptMode {
-    Host,
-    Page,
-}
-
-impl ScriptMode {
-    /// 帧头使用的脚本模式文本。
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Host => "host",
-            Self::Page => "page",
-        }
-    }
-}
-
-/// 注入包内的一个文件：元数据与原始字节一起发送到页面。
+/// Weblet 页面引用的一个本地静态资源。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InjectFile {
-    /// 包内相对路径；内联内容使用稳定的合成路径。
+pub struct WebletAsset {
+    /// 包内相对路径。
     pub path: String,
     /// 文件 MIME 类型。
     pub media_type: String,
-    /// 文件角色。
-    pub role: InjectRole,
-    /// 仅脚本文件填写执行方式。
-    pub script_mode: Option<ScriptMode>,
-    /// 同一注入项内的处理顺序：资源 0，模板与样式在前，脚本按出现顺序在后。
-    pub order: u32,
     /// 文件原始字节。
     pub bytes: Vec<u8>,
 }
 
-/// 解析完成的注入包。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InjectPackage {
-    /// 注入项标识，例如 `navbar` 或 `weblet-content`。
-    pub id: String,
-    /// 是否挂载到 open Shadow DOM：入口 `<body data-cogx-shadow="open">` 开启。
-    pub shadow: bool,
-    /// 按 `order` 排好序的文件列表。
-    pub files: Vec<InjectFile>,
+/// 解析完成的 Weblet 页面内容：正文模板、样式、脚本与本地静态资源。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WebletPageContent {
+    /// 正文 HTML（资源占位尚未替换为 data URL）。
+    pub template_html: String,
+    /// 样式文本列表（资源占位尚未替换为 data URL）。
+    pub styles: Vec<String>,
+    /// 插件自身脚本源码列表。
+    pub scripts: Vec<String>,
+    /// 按路径排序的本地静态资源列表。
+    pub assets: Vec<WebletAsset>,
 }
 
 // 解析阶段收集的样式草稿：本地样式表链接或内联 style 文本。
@@ -136,88 +88,21 @@ enum Reference {
     External,
 }
 
-/// 扫描内置注入包根目录：`_inject*` 下的每个直接子目录都是一个注入项，按标识排序。
-pub fn scan_inject_items(root: &Path) -> Vec<(String, PathBuf)> {
-    let mut items: BTreeMap<String, PathBuf> = BTreeMap::new();
-    let entries = match fs::read_dir(root) {
-        Ok(value) => value,
-        Err(_) => return Vec::new(),
-    };
-    let mut containers: Vec<PathBuf> = Vec::new();
-    for entry in entries {
-        let entry = match entry {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        let file_type = match entry.file_type() {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if !file_type.is_dir() {
-            continue;
-        }
-        let name = match entry.file_name().into_string() {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if is_hidden_name(&name) || !is_inject_package_name(&name) {
-            continue;
-        }
-        containers.push(entry.path());
-    }
-    containers.sort();
-    for container in containers {
-        let children = match fs::read_dir(&container) {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        for child in children {
-            let child = match child {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            let file_type = match child.file_type() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if !file_type.is_dir() {
-                continue;
-            }
-            let id = match child.file_name().into_string() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if is_hidden_name(&id) {
-                continue;
-            }
-            items.entry(id).or_insert_with(|| child.path());
-        }
-    }
-    items.into_iter().collect()
-}
-
-/// 加载并解析一个注入包：读取入口 HTML、提取本地样式与脚本、收集静态资源。
-pub fn load_inject_package(
-    id: &str,
-    package_dir: &Path,
-    script_mode: ScriptMode,
-) -> anyhow::Result<InjectPackage> {
-    if !is_valid_label(id) {
-        return Err(CogxError::invalid_argument(format!("invalid inject id: {id}")).into());
-    }
-    let html = read_package_file(package_dir, INJECT_ENTRY_FILE)?;
+/// 读取 Weblet 插件 `index.html`，提取正文、样式、脚本与本地静态资源。
+pub fn load_weblet_page_content(package_dir: &Path) -> anyhow::Result<WebletPageContent> {
+    let html = read_package_file(package_dir, WEBLET_ENTRY_FILE)?;
     let (rewritten, parsed) = rewrite_html(&html)?;
     if let Some(error) = parsed.error {
         return Err(anyhow::anyhow!(error));
     }
-    let template = extract_body_html(&rewritten);
+    let template_html = extract_body_html(&rewritten);
 
     let mut asset_paths: BTreeSet<String> = BTreeSet::new();
     for path in &parsed.img_assets {
         asset_paths.insert(path.clone());
     }
 
-    let mut style_files: Vec<(usize, InjectFile)> = Vec::new();
+    let mut style_files: Vec<(usize, String)> = Vec::new();
     // 逐个样式源读取并改写 CSS url() 占位，收集引用资源并保留原始出现顺序。
     for draft in &parsed.styles {
         let base_dir = draft
@@ -237,88 +122,41 @@ pub fn load_inject_package(
         for path in refs {
             asset_paths.insert(path);
         }
-        let path = match &draft.path {
-            Some(path) => path.clone(),
-            None => format!("inline-style-{}.css", draft.seq),
-        };
-        style_files.push((
-            draft.seq,
-            InjectFile {
-                path,
-                media_type: "text/css".to_string(),
-                role: InjectRole::Style,
-                script_mode: None,
-                order: 0,
-                bytes: rewritten_css.into_bytes(),
-            },
-        ));
+        style_files.push((draft.seq, rewritten_css));
     }
     style_files.sort_by_key(|(seq, _)| *seq);
+    let styles: Vec<String> = style_files.into_iter().map(|(_, css)| css).collect();
 
-    let mut script_files: Vec<(usize, InjectFile)> = Vec::new();
-    // 逐个脚本源读取字节并按出现顺序排序，执行模式统一由包声明决定。
+    let mut script_files: Vec<(usize, String)> = Vec::new();
+    // 逐个脚本源读取并保留出现顺序；脚本统一按普通页面脚本同步执行。
     for draft in &parsed.scripts {
-        let (path, bytes) = match &draft.path {
-            Some(path) => (path.clone(), read_package_file(package_dir, path)?),
-            None => (
-                format!("inline-script-{}.js", draft.seq),
-                draft.inline.as_bytes().to_vec(),
-            ),
+        let source = match &draft.path {
+            Some(path) => {
+                let bytes = read_package_file(package_dir, path)?;
+                String::from_utf8_lossy(&bytes).into_owned()
+            }
+            None => draft.inline.clone(),
         };
-        script_files.push((
-            draft.seq,
-            InjectFile {
-                path,
-                media_type: "text/javascript".to_string(),
-                role: InjectRole::Script,
-                script_mode: Some(script_mode),
-                order: 0,
-                bytes,
-            },
-        ));
+        script_files.push((draft.seq, source));
     }
     script_files.sort_by_key(|(seq, _)| *seq);
+    let scripts: Vec<String> = script_files.into_iter().map(|(_, source)| source).collect();
 
-    let mut files: Vec<InjectFile> = Vec::new();
+    let mut assets: Vec<WebletAsset> = Vec::new();
     // 读取所有被模板或样式引用的本地资源；缺失或越界在这里直接报错。
     for path in asset_paths {
         let bytes = read_package_file(package_dir, &path)?;
-        files.push(InjectFile {
-            path: path.clone(),
+        assets.push(WebletAsset {
             media_type: media_type_for_path(&path).to_string(),
-            role: InjectRole::Asset,
-            script_mode: None,
-            order: 0,
+            path,
             bytes,
         });
     }
-    // 统一排序：模板先挂载，样式次之，脚本最后；页面侧按 order 串行应用。
-    let mut order: u32 = 1;
-    if !template.is_empty() {
-        files.push(InjectFile {
-            path: "template.html".to_string(),
-            media_type: "text/html".to_string(),
-            role: InjectRole::Template,
-            script_mode: None,
-            order,
-            bytes: template.into_bytes(),
-        });
-        order += 1;
-    }
-    for (_, mut file) in style_files {
-        file.order = order;
-        order += 1;
-        files.push(file);
-    }
-    for (_, mut file) in script_files {
-        file.order = order;
-        order += 1;
-        files.push(file);
-    }
-    Ok(InjectPackage {
-        id: id.to_string(),
-        shadow: parsed.shadow,
-        files,
+    Ok(WebletPageContent {
+        template_html,
+        styles,
+        scripts,
+        assets,
     })
 }
 

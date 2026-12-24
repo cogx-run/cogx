@@ -1,7 +1,7 @@
 // 程序坞数据模型单元测试：可见项过滤、独立排序与重排回写。
 
 import { describe, expect, test } from "bun:test";
-import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import {
   buildAllDockEntries,
@@ -11,7 +11,11 @@ import {
 } from "@src/ui/dock-model";
 
 // 构造测试插件视图。
-function makePlugin(id: string, title: string, overrides: Partial<PluginView> = {}): PluginView {
+function makePlugin(
+  id: string,
+  title: string,
+  overrides: Partial<PluginViewModel> = {},
+): PluginViewModel {
   return {
     plugin_id: id,
     source: "local",
@@ -39,6 +43,10 @@ function makePlugin(id: string, title: string, overrides: Partial<PluginView> = 
     running_preset_id: null,
     state: null,
     domain: `${id}.localhost`,
+    meta: null,
+    record: null,
+    author: "",
+    keywords: [],
     ...overrides,
   };
 }

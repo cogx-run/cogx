@@ -67,12 +67,10 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     .await?;
     let plugin = &plugins["result"]["plugins"][0];
     assert_eq!(plugin["plugin_id"], "local.demo");
-    assert_eq!(plugin["title"], "Demo");
-    assert_eq!(plugin["version"], "1.2.3");
+    assert_eq!(plugin["meta"]["title"], "Demo");
+    assert_eq!(plugin["meta"]["version"], "1.2.3");
     assert_eq!(plugin["installed"], true);
-    assert_eq!(plugin["favorited"], false);
-    assert_eq!(plugin["enabled"], false);
-    assert_eq!(plugin["running"], false);
+    assert!(plugin["record"].is_null());
     assert_eq!(plugin["domain"], "demo.local.w-00.localhost");
 
     // 未收藏不可打开，错误载荷不带跳转地址
@@ -108,13 +106,13 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         5,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "favorited": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "favorited": true }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
-    assert_eq!(favorited["result"]["plugin"]["favorited"], true);
-    assert_eq!(favorited["result"]["plugin"]["enabled"], false);
+    assert_eq!(favorited["result"]["plugin"]["record"]["favorited"], true);
+    assert_eq!(favorited["result"]["plugin"]["record"]["enabled"], false);
     // 打开工作区已产生过推送，跳过它们直到本次收藏触发的插件变化推送
     let mut found_plugin_push = false;
     for _ in 0..4 {
@@ -132,12 +130,12 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         6,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "enabled": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "enabled": true }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);
-    assert_eq!(enabled["result"]["plugin"]["enabled"], true);
+    assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
 
     let opened_plugin = request(
         &mut host,
@@ -148,8 +146,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert_eq!(opened_plugin["result"]["plugin"]["running"], true);
-    assert_eq!(opened_plugin["result"]["plugin"]["state"], "loading");
+    assert_eq!(opened_plugin["result"]["ok"], true);
 
     let plugin_token = fetch_plugin_token(port, "demo").await?;
     let mut plugin_ws = connect_ws(port, &host_host).await?;
@@ -190,7 +187,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
     )
     .await?;
-    assert_eq!(closed["result"]["plugin"]["running"], false);
+    assert_eq!(closed["result"]["ok"], true);
     let plugin_host = format!("demo.local.w-00.localhost:{port}");
     let gone = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
     assert_eq!(gone.status, 404);
@@ -203,7 +200,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
     )
     .await?;
-    assert_eq!(reopened["result"]["plugin"]["running"], true);
+    assert_eq!(reopened["result"]["ok"], true);
     let second_token = fetch_plugin_token(port, "demo").await?;
     assert_ne!(second_token, plugin_token);
     let mut second_ws = connect_ws(port, &host_host).await?;
@@ -231,12 +228,11 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         10,
         &host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "patch": { "enabled": false } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "enabled": false }),
     )
     .await?;
-    assert_eq!(disabled["result"]["plugin"]["enabled"], false);
-    assert_eq!(disabled["result"]["plugin"]["running"], false);
+    assert_eq!(disabled["result"]["plugin"]["record"]["enabled"], false);
     let raw_entries = fs::read_to_string(env.workspace.join(".cogx").join("plugins.json"))?;
     let entries: Vec<serde_json::Value> = serde_json::from_str(&raw_entries)?;
     assert_eq!(entries.len(), 1);
@@ -279,7 +275,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "workspace.register",
+        "workspace.create",
         json!({ "path": new_workspace.to_string_lossy(), "name": "工作区二" }),
     )
     .await?;
@@ -294,7 +290,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "workspace.register",
+        "workspace.create",
         json!({ "path": new_workspace.to_string_lossy() }),
     )
     .await?;
@@ -357,8 +353,8 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut first_host,
         2,
         &first_host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "patch": { "favorited": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "favorited": true }),
     )
     .await?;
     assert_eq!(favorited["ok"], true);
@@ -366,8 +362,8 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut first_host,
         3,
         &first_host_token,
-        "plugin.update",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "patch": { "enabled": true } }),
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "enabled": true }),
     )
     .await?;
     assert_eq!(enabled["ok"], true);
@@ -429,8 +425,8 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
     .await?;
     let plugin = &listed["result"]["plugins"][0];
     assert_eq!(plugin["plugin_id"], "local.persist");
-    assert_eq!(plugin["favorited"], true);
-    assert_eq!(plugin["enabled"], true);
+    assert_eq!(plugin["record"]["favorited"], true);
+    assert_eq!(plugin["record"]["enabled"], true);
     let plugin_opened = request(
         &mut second_host,
         3,

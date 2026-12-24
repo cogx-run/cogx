@@ -1,34 +1,28 @@
 <script setup lang="ts">
-// 主题定时切换编辑器：纯前端按时间段调用主题切换接口。
+// 主题定时切换编辑器：只负责编辑时间表并交给宿主保存，不在前端计时或做存储。
 
-import { onMounted, onUnmounted, ref } from "vue";
+import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
+import type { ThemeScheduleRule } from "@cogx/shared/types/ThemeScheduleRule";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
-import {
-  loadThemeSchedule,
-  saveThemeSchedule,
-  startThemeScheduler,
-} from "@src/control/theme-schedule";
-import type { ThemeScheduleRule } from "@src/control/theme-schedule";
+import { errorMessage } from "@cogx/ui-api/error";
 
 const props = defineProps<{
-  scope: string;
+  schedule: ThemeScheduleConfig;
   themes: ThemeView[];
-  applyTheme: (theme: string) => Promise<void>;
+  submit: (schedule: ThemeScheduleConfig) => Promise<void>;
 }>();
 
 const { t } = useI18n();
 const enabled = ref(false);
 const rules = ref<ThemeScheduleRule[]>([]);
 const notice = ref<string | null>(null);
-let stopScheduler: (() => void) | null = null;
+const busy = ref(false);
 
-function startScheduler(): void {
-  if (stopScheduler !== null) {
-    stopScheduler();
-    stopScheduler = null;
-  }
-  stopScheduler = startThemeScheduler(props.scope, props.applyTheme);
+function copyFromProps(): void {
+  enabled.value = props.schedule.enabled;
+  rules.value = props.schedule.rules.map((rule) => ({ ...rule }));
 }
 
 function addRule(): void {
@@ -39,32 +33,33 @@ function removeRule(index: number): void {
   rules.value.splice(index, 1);
 }
 
-function save(): void {
-  saveThemeSchedule(props.scope, { enabled: enabled.value, rules: rules.value });
-  startScheduler();
-  notice.value = t("appearance.scheduleSaved");
+async function save(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
+  notice.value = null;
+  try {
+    await props.submit({
+      enabled: enabled.value,
+      rules: rules.value.map((rule) => ({ ...rule })),
+    });
+    notice.value = t("appearance.scheduleSaved");
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    busy.value = false;
+  }
 }
 
-onMounted(() => {
-  const config = loadThemeSchedule(props.scope);
-  enabled.value = config.enabled;
-  rules.value = config.rules.map((rule) => ({ ...rule }));
-  startScheduler();
-});
-
-onUnmounted(() => {
-  if (stopScheduler !== null) {
-    stopScheduler();
-    stopScheduler = null;
-  }
-});
+watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
 </script>
 
 <template>
   <div class="flex flex-col gap-2 rounded border border-slate-200 p-3">
     <h3 class="text-xs font-semibold text-slate-700">{{ t("appearance.scheduleTitle") }}</h3>
     <label class="flex items-center gap-2 text-xs text-slate-800">
-      <input v-model="enabled" type="checkbox" />
+      <input v-model="enabled" type="checkbox" :disabled="busy" />
       <span>{{ t("appearance.scheduleEnable") }}</span>
     </label>
     <div
@@ -97,6 +92,7 @@ onUnmounted(() => {
       <button
         type="button"
         class="rounded border border-rose-300 px-2 py-0.5 text-[11px] text-rose-600"
+        :disabled="busy"
         @click="removeRule(index)"
       >
         {{ t("appearance.scheduleRemove") }}
@@ -106,6 +102,7 @@ onUnmounted(() => {
       <button
         type="button"
         class="rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700"
+        :disabled="busy"
         @click="addRule"
       >
         {{ t("appearance.scheduleAdd") }}
@@ -113,6 +110,7 @@ onUnmounted(() => {
       <button
         type="button"
         class="rounded bg-sky-600 px-2 py-0.5 text-[11px] text-white"
+        :disabled="busy"
         @click="save"
       >
         {{ t("appearance.scheduleSave") }}
