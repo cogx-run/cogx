@@ -13,13 +13,13 @@ use crate::state::ServerState;
 use crate::window::WindowRequest;
 
 /// 查询当前界面语言；尚未设置时返回 null。
-pub(super) fn handle_ui_language_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let language = state.core.call_blocking(|core| core.current_language())?;
+pub(super) async fn handle_ui_language_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+    let language = state.core.call(|core| core.current_language()).await?;
     Ok(json!({ "language": language }))
 }
 
 /// 保存界面语言并广播给宿主窗口与运行中插件。
-pub(super) fn handle_ui_language_set(
+pub(super) async fn handle_ui_language_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -27,21 +27,23 @@ pub(super) fn handle_ui_language_set(
     let language = parsed.language;
     state
         .core
-        .call_blocking(move |core| core.set_language(language))??;
+        .call(move |core| core.set_language(language))
+        .await??;
     Ok(json!({ "language": language }))
 }
 
 /// 保存前端下发的原生界面文案，并立即刷新托盘菜单与 Rust 创建的窗口标题。
 ///
 /// 原生文案是前端下发的内存快照，不落盘；重启后由前端重新下发。
-pub(super) fn handle_ui_labels_set(
+pub(super) async fn handle_ui_labels_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let labels: UiLabels = parse_params(params, "ui.labels.set")?;
     state
         .core
-        .call_blocking(move |core| core.set_ui_labels(labels))?;
+        .call(move |core| core.set_ui_labels(labels))
+        .await?;
     if let Some(app) = &state.app_handle {
         crate::tray::refresh_menu(app);
         crate::window::apply_ui_labels(app);
@@ -53,7 +55,7 @@ pub(super) fn handle_ui_labels_set(
 }
 
 /// 打开指定窗口标签对应的 Webview 开发人员工具。
-pub(super) fn handle_ui_devtools_open(
+pub(super) async fn handle_ui_devtools_open(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -65,11 +67,14 @@ pub(super) fn handle_ui_devtools_open(
         }
     };
     let detail = format!("window_label={label}");
-    state.core.call_blocking(move |core| {
-        core.request_window(WindowRequest::OpenDevTools {
-            window_label: label,
+    state
+        .core
+        .call(move |core| {
+            core.request_window(WindowRequest::OpenDevTools {
+                window_label: label,
+            })
         })
-    })?;
+        .await?;
     state.logger().log_system(
         "info",
         None,

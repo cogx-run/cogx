@@ -576,8 +576,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "cogx-core",
  "cogx-fs",
- "core",
  "futures-util",
  "percent-encoding",
  "reqwest",
@@ -592,6 +592,27 @@ dependencies = [
  "tokio-tungstenite",
  "tower",
  "tower-http 0.7.1",
+ "zip",
+]
+
+[[package]]
+name = "cogx-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "cogx-fs",
+ "futures-util",
+ "getrandom 0.4.4",
+ "lol_html",
+ "percent-encoding",
+ "pinyin",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "ts-rs",
  "zip",
 ]
 
@@ -641,27 +662,6 @@ checksum = "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010"
 dependencies = [
  "time",
  "version_check",
-]
-
-[[package]]
-name = "core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "cogx-fs",
- "futures-util",
- "getrandom 0.4.4",
- "lol_html",
- "percent-encoding",
- "pinyin",
- "regex",
- "serde",
- "serde_json",
- "thiserror 2.0.24",
- "tokio",
- "ts-rs",
- "zip",
 ]
 
 [[package]]

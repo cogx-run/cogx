@@ -22,7 +22,7 @@ struct PluginRunParams {
 }
 
 /// 处理 `cogx.plugin.run`：300 毫秒内再次调用拒绝，每分钟最多 60 次。
-pub(super) fn handle_plugin_run(
+pub(super) async fn handle_plugin_run(
     state: &Arc<ServerState>,
     workspace_id: &WorkspaceId,
     sender_plugin_id: &PluginId,
@@ -41,7 +41,7 @@ pub(super) fn handle_plugin_run(
     let workspace_id = workspace_id.clone();
     state
         .core
-        .call_blocking(move |core| -> anyhow::Result<()> {
+        .call(move |core| -> anyhow::Result<()> {
             let runtime = core.workspace_runtime(&workspace_id)?;
             runtime.rescan()?;
             let scanned = match runtime.scanned_plugin(&target_id) {
@@ -113,7 +113,8 @@ pub(super) fn handle_plugin_run(
             };
             core.open_plugin_internal(&workspace_id, &target_id, options)?;
             Ok(())
-        })??;
+        })
+        .await??;
     Ok(json!({ "ok": true }))
 }
 
@@ -128,7 +129,7 @@ fn resolve_target(sender: &PluginId, raw: &str) -> anyhow::Result<PluginId> {
 }
 
 /// 处理 `cogx.plugin.exit`：结束自身实例，关闭展示面并吊销令牌；后续请求返回 NOT_FOUND。
-pub(super) fn handle_plugin_exit(
+pub(super) async fn handle_plugin_exit(
     state: &Arc<ServerState>,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
@@ -139,7 +140,7 @@ pub(super) fn handle_plugin_exit(
     let domain = domain.to_string();
     let result = state
         .core
-        .call_blocking(move |core| -> anyhow::Result<Value> {
+        .call(move |core| -> anyhow::Result<Value> {
             let token_text = {
                 let tokens = core
                     .tokens()
@@ -166,6 +167,7 @@ pub(super) fn handle_plugin_exit(
             );
             core.notify_plugins_changed(&workspace_id);
             Ok(json!({ "ok": true }))
-        })??;
+        })
+        .await??;
     Ok(result)
 }

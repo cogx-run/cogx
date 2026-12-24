@@ -12,49 +12,61 @@ use super::parse_params;
 use crate::state::ServerState;
 
 /// 列出备份快照：可按工作区、类别与目标标识过滤。
-pub(super) fn handle_backup_list(state: &ServerState, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_backup_list(
+    state: &ServerState,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: BackupListParams = parse_params(params, "backup.list")?;
-    let backups = state.core.call_blocking(move |core| {
-        core.list_backups(
-            parsed.workspace_id.as_ref(),
-            parsed.kind,
-            parsed.target_id.as_deref(),
-        )
-    })??;
+    let backups = state
+        .core
+        .call(move |core| {
+            core.list_backups(
+                parsed.workspace_id.as_ref(),
+                parsed.kind,
+                parsed.target_id.as_deref(),
+            )
+        })
+        .await??;
     Ok(json!({ "backups": backups }))
 }
 
 /// 回退插件源码或主题到指定备份快照。
-pub(super) fn handle_backup_restore(
+pub(super) async fn handle_backup_restore(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: BackupRestoreParams = parse_params(params, "backup.restore")?;
-    state.core.call_blocking(move |core| {
-        core.restore_backup(
-            parsed.kind,
-            parsed.workspace_id.as_ref(),
-            &parsed.target_id,
-            &parsed.name,
-        )
-    })??;
+    state
+        .core
+        .call(move |core| {
+            core.restore_backup(
+                parsed.kind,
+                parsed.workspace_id.as_ref(),
+                &parsed.target_id,
+                &parsed.name,
+            )
+        })
+        .await??;
     Ok(json!({ "restored": true }))
 }
 
 /// 清理过期备份：按保留条数或天数删除。
-pub(super) fn handle_backup_cleanup(
+pub(super) async fn handle_backup_cleanup(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: BackupCleanupParams = parse_params(params, "backup.cleanup")?;
-    let result = state.core.call_blocking(move |core| {
-        core.cleanup_backups(
-            parsed.kind,
-            parsed.workspace_id.as_ref(),
-            &parsed.target_id,
-            parsed.keep_count,
-            parsed.older_than_days,
-        )
-    })??;
+    let result = state
+        .core
+        .call(move |core| {
+            core.cleanup_backups(
+                parsed.kind,
+                parsed.workspace_id.as_ref(),
+                &parsed.target_id,
+                parsed.keep_count,
+                parsed.older_than_days,
+            )
+        })
+        .await??;
     Ok(serde_json::to_value(result)?)
 }

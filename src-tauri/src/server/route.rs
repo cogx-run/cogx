@@ -137,7 +137,8 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
     let identity_label = target.window_label.clone();
     let identity = state
         .core
-        .call_blocking(move |core| core.host_window_identity(&identity_label))
+        .call(move |core| core.host_window_identity(&identity_label))
+        .await
         .unwrap_or(None);
     let (token, identity) = match identity {
         Some(value) => value,
@@ -149,7 +150,8 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
     }
     let language = state
         .core
-        .call_blocking(|core| core.current_language())
+        .call(|core| core.current_language())
+        .await
         .unwrap_or(None);
     let bootstrap =
         match cogx_core::contract::host_bootstrap_json(state.port, token.as_str(), language) {
@@ -192,7 +194,8 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         &owner,
         theme_workspace.as_ref(),
         page_target,
-    );
+    )
+    .await;
     let head_injection = cogx_core::html_inject::build_theme_link_tags(&links);
     serve_static(
         state,

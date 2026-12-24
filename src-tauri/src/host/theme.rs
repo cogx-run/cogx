@@ -29,112 +29,136 @@ struct ThemeListParams {
 }
 
 /// `theme.list`：返回当前作用域可见的主题资源。
-pub(super) fn handle_theme_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_theme_list(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: ThemeListParams = parse_params(params, "theme.list")?;
     let themes = state
         .core
-        .call_blocking(move |core| core.list_themes(parsed.workspace_id.as_ref()))??;
+        .call(move |core| core.list_themes(parsed.workspace_id.as_ref()))
+        .await??;
     Ok(json!({ "themes": themes }))
 }
 
 /// `theme.detail`：读取主题资源与说明书原文。
-pub(super) fn handle_theme_detail(
+pub(super) async fn handle_theme_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeDetailParams = parse_params(params, "theme.detail")?;
-    let detail = state.core.call_blocking(move |core| {
-        core.theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id)
-    })??;
+    let detail = state
+        .core
+        .call(move |core| core.theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id))
+        .await??;
     Ok(json!({ "theme": detail.theme, "readme": detail.readme }))
 }
 
 /// `theme.set`：设置控制中心或工作区主题；空字符串表示清空。
-pub(super) fn handle_theme_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_theme_set(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: ThemeSetParams = parse_params(params, "theme.set")?;
-    state.core.call_blocking(move |core| {
-        core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme)
-    })??;
+    state
+        .core
+        .call(move |core| core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme))
+        .await??;
     Ok(json!({ "ok": true }))
 }
 
 /// `theme.schedule.get`：读取控制中心或工作区主题时间表。
-pub(super) fn handle_theme_schedule_get(
+pub(super) async fn handle_theme_schedule_get(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeScheduleGetParams = parse_params(params, "theme.schedule.get")?;
     let schedule = state
         .core
-        .call_blocking(move |core| core.get_theme_schedule(parsed.workspace_id.as_ref()))??;
+        .call(move |core| core.get_theme_schedule(parsed.workspace_id.as_ref()))
+        .await??;
     Ok(json!({ "schedule": schedule }))
 }
 
 /// `theme.schedule.set`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。
-pub(super) fn handle_theme_schedule_set(
+pub(super) async fn handle_theme_schedule_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeScheduleSetParams = parse_params(params, "theme.schedule.set")?;
-    let schedule = state.core.call_blocking(move |core| {
-        core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule)
-    })??;
+    let schedule = state
+        .core
+        .call(move |core| core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule))
+        .await??;
     Ok(json!({ "schedule": schedule }))
 }
 
 /// `theme.clone`：把主题克隆到工作区私有目录并返回新主题资源。
-pub(super) fn handle_theme_clone(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_theme_clone(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: ThemeCloneParams = parse_params(params, "theme.clone")?;
     let theme = state
         .core
-        .call_blocking(move |core| core.clone_theme(&parsed.workspace_id, &parsed.theme_id))??;
+        .call(move |core| core.clone_theme(&parsed.workspace_id, &parsed.theme_id))
+        .await??;
     Ok(json!({ "theme": theme }))
 }
 
 /// `theme.delete`：删除全局或工作区私有主题，删除前自动备份并清空引用。
-pub(super) fn handle_theme_delete(
+pub(super) async fn handle_theme_delete(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeDeleteParams = parse_params(params, "theme.delete")?;
-    state.core.call_blocking(move |core| {
-        core.delete_theme(parsed.workspace_id.as_ref(), &parsed.theme_id)
-    })??;
+    state
+        .core
+        .call(move |core| core.delete_theme(parsed.workspace_id.as_ref(), &parsed.theme_id))
+        .await??;
     Ok(json!({ "ok": true }))
 }
 
 /// `ui.list`：列出内置与全局 UI 资源。
-pub(super) fn handle_ui_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let uis = state.core.call_blocking(|core| core.list_uis())?;
+pub(super) async fn handle_ui_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+    let uis = state.core.call(|core| core.list_uis()).await?;
     Ok(json!({ "uis": uis }))
 }
 
 /// `ui.detail`：读取 UI 资源与说明书原文。
-pub(super) fn handle_ui_detail(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_ui_detail(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: UiDetailParams = parse_params(params, "ui.detail")?;
     let detail = state
         .core
-        .call_blocking(move |core| core.ui_detail(&parsed.ui_id))??;
+        .call(move |core| core.ui_detail(&parsed.ui_id))
+        .await??;
     Ok(json!({ "ui": detail.ui, "readme": detail.readme }))
 }
 
 /// `ui.set`：切换 UI；成功后切换 host_root 并重载所有窗口，失败时弹系统提示并回落内置 UI。
-pub(super) fn handle_ui_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_ui_set(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: UiSetParams = parse_params(params, "ui.set")?;
     let ui_id = parsed.ui_id;
     let select_id = ui_id.clone();
     match state
         .core
-        .call_blocking(move |core| core.select_ui(&select_id))
+        .call(move |core| core.select_ui(&select_id))
+        .await
     {
         Ok(Ok(())) => {
-            apply_ui_host_root(state, &ui_id);
+            apply_ui_host_root(state, &ui_id).await;
             reload_all_windows(state);
             Ok(json!({ "ok": true }))
         }
         Ok(Err(error)) => {
             // select_ui 已把 settings.json 重置为内置默认 UI 并清空所有主题。
-            apply_ui_host_root(state, DEFAULT_UI_ID);
+            apply_ui_host_root(state, DEFAULT_UI_ID).await;
             if let Some(app) = &state.app_handle {
                 crate::platform::prompt::show_native_alert(
                     app,
@@ -151,14 +175,15 @@ pub(super) fn handle_ui_set(state: &Arc<ServerState>, params: Value) -> anyhow::
 }
 
 // 按 UI 标识更新运行时 host_root；找不到时回落内置默认 UI 目录。
-fn apply_ui_host_root(state: &Arc<ServerState>, ui_id: &str) {
+async fn apply_ui_host_root(state: &Arc<ServerState>, ui_id: &str) {
     let ui_id = ui_id.to_string();
     let ui = state
         .core
-        .call_blocking(move |core| {
+        .call(move |core| {
             core.resolve_ui(&ui_id)
                 .or_else(|| core.resolve_ui(DEFAULT_UI_ID))
         })
+        .await
         .ok()
         .flatten();
     if let Some(ui) = ui {

@@ -77,11 +77,12 @@ pub async fn cogx_ipc_open(
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
-    weblet_plugin_identity(&context.server, &label)?;
+    weblet_plugin_identity(&context.server, &label).await?;
     let (connection_id, _tx, mut rx) = context
         .server
         .core
-        .call_blocking(|core| core.register_connection())
+        .call(|core| core.register_connection())
+        .await
         .map_err(|error| error.to_string())?;
     let previous = app
         .state::<IpcRuntime>()
@@ -90,10 +91,19 @@ pub async fn cogx_ipc_open(
         let _ = context
             .server
             .core
-            .call_blocking(move |core| core.cleanup_connection(previous));
+            .call(move |core| core.cleanup_connection(previous))
+            .await;
     }
     let cleanup_app = app.clone();
     let cleanup_label = label.clone();
+    context.server.logger().log_system(
+        "info",
+        None,
+        None,
+        "weblet.ipc",
+        "OPENED",
+        Some(label.as_str()),
+    );
     tauri::async_runtime::spawn(async move {
         while let Some(bytes) = rx.recv().await {
             if channel.send(InvokeResponseBody::Raw(bytes)).is_err() {
@@ -108,14 +118,23 @@ pub async fn cogx_ipc_open(
             let _ = context
                 .server
                 .core
-                .call_blocking(move |core| core.cleanup_connection(connection_id));
+                .call(move |core| core.cleanup_connection(connection_id))
+                .await;
+            context.server.logger().log_system(
+                "info",
+                None,
+                None,
+                "weblet.ipc",
+                "CLOSED",
+                Some(cleanup_label.as_str()),
+            );
         }
     });
     Ok(())
 }
 
 // 取当前 WebView 的 Weblet 插件令牌与身份；非 Weblet 或标签不匹配一律拒绝。
-fn weblet_plugin_identity(
+async fn weblet_plugin_identity(
     server: &ServerState,
     window_label: &str,
 ) -> Result<
@@ -128,7 +147,8 @@ fn weblet_plugin_identity(
     let lookup_label = window_label.to_string();
     let found = server
         .core
-        .call_blocking(move |core| core.plugin_window_identity(&lookup_label))
+        .call(move |core| core.plugin_window_identity(&lookup_label))
+        .await
         .map_err(|error| error.to_string())?;
     let (token, identity) =
         found.ok_or_else(|| "weblet window has no plugin instance".to_string())?;
@@ -169,7 +189,7 @@ pub async fn cogx_ipc(
         .ok_or_else(|| "ipc channel is not open".to_string())?;
     let (token, server) = {
         let context = app.state::<WindowContext>();
-        let (token, _identity) = weblet_plugin_identity(&context.server, &label)?;
+        let (token, _identity) = weblet_plugin_identity(&context.server, &label).await?;
         (token, Arc::clone(&context.server))
     };
     let response =

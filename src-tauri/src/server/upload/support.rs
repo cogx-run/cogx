@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::HeaderMap;
@@ -6,10 +8,13 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
+use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::HostError;
+use cogx_core::import::ImportKind;
 use cogx_core::import::ImportSessionStatus;
 use cogx_core::import::UploadSessionMeta;
+use cogx_core::import::create_session;
 use cogx_core::import::load_session_meta;
 use cogx_core::import::save_session_meta;
 use cogx_core::time::now_unix_ms;
@@ -88,7 +93,10 @@ pub(super) fn require_host_route(route: &HostRoute) -> Result<(), Response> {
 }
 
 // 统一 ui-api 鉴权：请求已落在宿主域，令牌必须是有效宿主窗口令牌。
-pub(super) fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Response> {
+pub(super) async fn require_host_auth(
+    state: &ServerState,
+    headers: &HeaderMap,
+) -> Result<(), Response> {
     let header = headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
@@ -106,7 +114,8 @@ pub(super) fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Res
         let token_text = token_text.to_string();
         state
             .core
-            .call_blocking(move |core| core.authenticate(&token_text))
+            .call(move |core| core.authenticate(&token_text))
+            .await
             .unwrap_or(None)
     };
     let allowed = match identity {
@@ -128,36 +137,78 @@ pub(super) fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Res
     ))
 }
 
-// 在锁内读改写会话记录并原子落盘，避免并发上传互相覆盖。
-pub(super) fn mutate_session_meta<F>(
+// 在阻塞线程上创建上传会话，避免在异步处理器里同步做目录与文件 IO。
+pub(super) async fn create_session_blocking(
     state: &ServerState,
+    kind: ImportKind,
+    source_name: &str,
+    declared_size: Option<u64>,
+) -> anyhow::Result<(String, UploadSessionMeta)> {
+    let import_root = state.import_root.clone();
+    let source_name = source_name.to_string();
+    let now = now_unix_ms();
+    tokio::task::spawn_blocking(move || {
+        create_session(&import_root, kind, &source_name, declared_size, now)
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("upload session task failed: {error}")))?
+}
+
+// 在阻塞线程上读取上传会话记录。
+pub(super) async fn load_session_meta_blocking(
+    state: &ServerState,
+    staging_id: &str,
+) -> anyhow::Result<UploadSessionMeta> {
+    let import_root = state.import_root.clone();
+    let staging_id = staging_id.to_string();
+    tokio::task::spawn_blocking(move || load_session_meta(&import_root, &staging_id))
+        .await
+        .map_err(|error| CogxError::internal(format!("upload meta task failed: {error}")))?
+}
+
+// 在锁内读改写会话记录并原子落盘，避免并发上传互相覆盖；文件 IO 走阻塞线程。
+pub(super) async fn mutate_session_meta<F>(
+    state: &Arc<ServerState>,
     staging_id: &str,
     mutate: F,
 ) -> anyhow::Result<UploadSessionMeta>
 where
-    F: FnOnce(&mut UploadSessionMeta),
+    F: FnOnce(&mut UploadSessionMeta) + Send + 'static,
 {
-    let _guard = state
-        .upload_meta_lock
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut meta = load_session_meta(&state.import_root, staging_id)?;
-    mutate(&mut meta);
-    save_session_meta(&state.import_root, staging_id, &meta)?;
-    Ok(meta)
+    let state = Arc::clone(state);
+    let staging_id = staging_id.to_string();
+    tokio::task::spawn_blocking(move || {
+        let _guard = state
+            .upload_meta_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut meta = load_session_meta(&state.import_root, &staging_id)?;
+        mutate(&mut meta);
+        save_session_meta(&state.import_root, &staging_id, &meta)?;
+        Ok(meta)
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("upload meta task failed: {error}")))?
 }
 
 // 上传中断或写入失败时把进行中的会话标记为 interrupted；保留缓存文件不删除。
-pub(super) fn mark_session_interrupted(state: &ServerState, staging_id: &str, message: &str) {
-    if let Err(error) = mutate_session_meta(state, staging_id, |meta| {
+pub(super) async fn mark_session_interrupted(
+    state: &Arc<ServerState>,
+    staging_id: &str,
+    message: &str,
+) {
+    let message = message.to_string();
+    if let Err(error) = mutate_session_meta(state, staging_id, move |meta| {
         if meta.status == ImportSessionStatus::Uploading
             || meta.status == ImportSessionStatus::Extracting
         {
             meta.status = ImportSessionStatus::Interrupted;
-            meta.error = Some(message.to_string());
+            meta.error = Some(message);
             meta.updated_at = now_unix_ms();
         }
-    }) {
+    })
+    .await
+    {
         log_upload(
             state,
             "warn",

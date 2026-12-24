@@ -15,7 +15,7 @@ use super::file_params::parse_write_request;
 use crate::state::ServerState;
 
 /// `workspace.read`：未授权返回 `PERMISSION_DENIED`；`binary` 时原始字节走二进制载荷。
-pub(super) fn handle_workspace_read(
+pub(super) async fn handle_workspace_read(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     auth: &AuthRecord,
@@ -26,10 +26,13 @@ pub(super) fn handle_workspace_read(
     let auth = auth.clone();
     let path = parsed.path;
     let binary = parsed.binary;
-    let bytes = state.core.call_blocking(move |core| {
-        let runtime = core.workspace_runtime(&workspace_id)?;
-        runtime.files().read(runtime.permissions(), &auth, &path)
-    })??;
+    let bytes = state
+        .core
+        .call(move |core| {
+            let runtime = core.workspace_runtime(&workspace_id)?;
+            runtime.files().read(runtime.permissions(), &auth, &path)
+        })
+        .await??;
     if binary {
         return Ok(DispatchOutput {
             result: json!({ "byte_length": bytes.len() }),
@@ -42,7 +45,7 @@ pub(super) fn handle_workspace_read(
 }
 
 /// `workspace.write`：文本放 `params.content`，二进制走原始载荷，父目录自动创建。
-pub(super) fn handle_workspace_write(
+pub(super) async fn handle_workspace_write(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     auth: &AuthRecord,
@@ -55,7 +58,7 @@ pub(super) fn handle_workspace_write(
     let payload_owned = payload.to_vec();
     state
         .core
-        .call_blocking(move |core| -> anyhow::Result<()> {
+        .call(move |core| -> anyhow::Result<()> {
             let runtime = core.workspace_runtime(&workspace_id)?;
             match parsed.content {
                 WriteContent::Binary => {
@@ -76,12 +79,13 @@ pub(super) fn handle_workspace_write(
                 }
             }
             Ok(())
-        })??;
+        })
+        .await??;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }
 
 /// `workspace.list`：根目录只列出已授权 read 范围的条目。
-pub(super) fn handle_workspace_list(
+pub(super) async fn handle_workspace_list(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     auth: &AuthRecord,
@@ -90,10 +94,13 @@ pub(super) fn handle_workspace_list(
     let path = parse_path_request("workspace.list", params)?;
     let workspace_id = workspace_id.clone();
     let auth = auth.clone();
-    let (entries, truncated) = state.core.call_blocking(move |core| {
-        let runtime = core.workspace_runtime(&workspace_id)?;
-        runtime.files().list(runtime.permissions(), &auth, &path)
-    })??;
+    let (entries, truncated) = state
+        .core
+        .call(move |core| {
+            let runtime = core.workspace_runtime(&workspace_id)?;
+            runtime.files().list(runtime.permissions(), &auth, &path)
+        })
+        .await??;
     let mut output = Vec::new();
     for entry in entries {
         output.push(json!({
@@ -110,7 +117,7 @@ pub(super) fn handle_workspace_list(
 }
 
 /// `workspace.delete`：移入工作区回收站（软删），未授权拒绝，删不存在的已授权路径视为成功。
-pub(super) fn handle_workspace_delete(
+pub(super) async fn handle_workspace_delete(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     auth: &AuthRecord,
@@ -121,7 +128,7 @@ pub(super) fn handle_workspace_delete(
     let auth = auth.clone();
     state
         .core
-        .call_blocking(move |core| -> anyhow::Result<()> {
+        .call(move |core| -> anyhow::Result<()> {
             let runtime = core.workspace_runtime(&workspace_id)?;
             runtime.files().delete(
                 runtime.permissions(),
@@ -130,6 +137,7 @@ pub(super) fn handle_workspace_delete(
                 runtime.trash(),
                 now_unix_ms(),
             )
-        })??;
+        })
+        .await??;
     Ok(DispatchOutput::json(json!({ "ok": true })))
 }

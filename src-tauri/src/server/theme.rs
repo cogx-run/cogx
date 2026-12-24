@@ -18,7 +18,7 @@ use super::assets;
 use crate::state::ServerState;
 
 /// 宿主页主题链接：按页面作用域与工作区上下文解析当前主题并拼出样式地址。
-pub fn host_theme_links(
+pub async fn host_theme_links(
     state: &ServerState,
     page_scope: &str,
     owner: &str,
@@ -30,12 +30,14 @@ pub fn host_theme_links(
             let id = id.clone();
             state
                 .core
-                .call_blocking(move |core| core.resolve_workspace_theme(&id))
+                .call(move |core| core.resolve_workspace_theme(&id))
+                .await
                 .unwrap_or(None)
         }
         None => state
             .core
-            .call_blocking(|core| core.resolve_control_theme())
+            .call(|core| core.resolve_control_theme())
+            .await
             .unwrap_or(None),
     };
     let Some(theme) = theme else {
@@ -102,9 +104,8 @@ pub async fn serve_theme_asset(
     let lookup_theme = theme_id.to_string();
     let theme = match state
         .core
-        .call_blocking(move |core| {
-            core.resolve_visible_theme(lookup_workspace.as_ref(), &lookup_theme)
-        })
+        .call(move |core| core.resolve_visible_theme(lookup_workspace.as_ref(), &lookup_theme))
+        .await
         .unwrap_or(None)
     {
         Some(value) => value,

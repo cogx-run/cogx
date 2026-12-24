@@ -106,7 +106,7 @@ pub(super) async fn handle_data_report(
 }
 
 /// 扫描工作区残留数据（未收藏插件的存储、授权、配置与备份）。
-pub(super) fn handle_data_residuals(
+pub(super) async fn handle_data_residuals(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -114,7 +114,8 @@ pub(super) fn handle_data_residuals(
     let snapshot_workspace = workspace_id.clone();
     let snapshot = state
         .core
-        .call_blocking(move |core| core.residual_report_snapshot(&snapshot_workspace))??;
+        .call(move |core| core.residual_report_snapshot(&snapshot_workspace))
+        .await??;
     let report = build_residual_report(
         &snapshot.root,
         &snapshot.favorited,

@@ -71,7 +71,7 @@ macro_rules! host_methods {
             $params: Value,
         ) -> anyhow::Result<Value> {
             match $method {
-                $( $name => $handler, )*
+                $( $name => $handler.await, )*
                 other => Err(CogxError::new(
                     ErrorCode::NotSupported,
                     format!("method not supported: {other}"),
@@ -96,17 +96,17 @@ host_methods! {
     "workspace.reorder" => workspace::handle_workspace_reorder(state, params),
     "workspace.open_dir" => workspace::handle_workspace_open_dir(state, params),
     "workspace.open_editor" => workspace::handle_workspace_open_editor(state, params),
-    "data.report" => data::handle_data_report(state, params).await,
+    "data.report" => data::handle_data_report(state, params),
     "data.residuals" => data::handle_data_residuals(state, params),
-    "data.cleanup" => data::handle_data_cleanup(state, params).await,
-    "data.clear_site_data" => data::handle_data_clear_site_data(state, params).await,
+    "data.cleanup" => data::handle_data_cleanup(state, params),
+    "data.clear_site_data" => data::handle_data_clear_site_data(state, params),
     "system.autostart.get" => system::handle_system_autostart_get(state),
     "system.autostart.set" => system::handle_system_autostart_set(state, params),
-    "log.list" => logs::handle_log_list(state, params).await,
-    "log.export" => logs::handle_log_export(state, params).await,
-    "log.cleanup" => logs::handle_log_cleanup(state, params).await,
-    "cache.list" => cache::handle_cache_list(state).await,
-    "cache.clean" => cache::handle_cache_clean(state, params).await,
+    "log.list" => logs::handle_log_list(state, params),
+    "log.export" => logs::handle_log_export(state, params),
+    "log.cleanup" => logs::handle_log_cleanup(state, params),
+    "cache.list" => cache::handle_cache_list(state),
+    "cache.clean" => cache::handle_cache_clean(state, params),
     "settings.get" => settings::handle_settings_get(state),
     "settings.set" => settings::handle_settings_set(state, params),
     "ui.language.get" => ui::handle_ui_language_get(state),
@@ -130,8 +130,8 @@ host_methods! {
     "dialog.notify_ack" => dialog::handle_dialog_notify_ack(state, params),
     "dialog.confirm_respond" => dialog::handle_dialog_confirm_respond(state, params),
     "dialog.fault_resolve" => dialog::handle_dialog_fault_resolve(state, params),
-    "dialog.pick_directory" => dialog::handle_dialog_pick_directory(state, params).await,
-    "dialog.native_alert" => dialog::handle_dialog_native_alert(state, params).await,
+    "dialog.pick_directory" => dialog::handle_dialog_pick_directory(state, params),
+    "dialog.native_alert" => dialog::handle_dialog_native_alert(state, params),
     "dialog.permission_open_center" => {
         dialog::handle_dialog_permission_open_center(state, identity, params)
     },
@@ -160,11 +160,11 @@ host_methods! {
         plugin::runtime::handle_plugin_runtime_window_devtools(state, params)
     },
     "plugin.import.prepare" => {
-        plugin::import::handle_plugin_prepare_staging(state, params).await
+        plugin::import::handle_plugin_prepare_staging(state, params)
     },
-    "plugin.import.commit" => plugin::import::handle_plugin_import_staging(state, params).await,
+    "plugin.import.commit" => plugin::import::handle_plugin_import_staging(state, params),
     "plugin.import.clipboard" => {
-        plugin::import::handle_plugin_import_clipboard(state, params).await
+        plugin::import::handle_plugin_import_clipboard(state, params)
     },
     "backup.list" => backup::handle_backup_list(state, params),
     "backup.restore" => backup::handle_backup_restore(state, params),
@@ -174,7 +174,7 @@ host_methods! {
     "preset.set" => preset::handle_preset_set(state, params),
     "preset.delete" => preset::handle_preset_delete(state, params),
     "preset.open" => preset::handle_preset_open(state, params),
-    "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params).await,
+    "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params),
     "dock.get" => dock::handle_dock_get(state, params),
     "dock.set" => dock::handle_dock_set(state, params),
     "permission.list" => permission::handle_permission_list(state, params),

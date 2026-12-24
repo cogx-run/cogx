@@ -19,10 +19,10 @@ const outputDirectory = join(root, "frontend", "shared", "types");
 rmSync(outputDirectory, { recursive: true, force: true });
 mkdirSync(outputDirectory, { recursive: true });
 
-const display = "cargo test -p core export_bindings";
+const display = "cargo test -p cogx-core export_bindings";
 console.info(`> ${display}`);
 
-const result = spawnSync("cargo", ["test", "-p", "core", "export_bindings"], {
+const result = spawnSync("cargo", ["test", "-p", "cogx-core", "export_bindings"], {
   cwd: root,
   stdio: "inherit",
 });

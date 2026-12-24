@@ -1,15 +1,12 @@
 // Tauri IPC 传输实现：二进制请求帧经 invoke 发送，推送经私有 Channel 回调；
 // 请求匹配与超时复用 shared/protocol/rpc，业务 API 与 WS 共用同一个 PluginTransport 接口。
 
-import type { PluginMethod } from "@cogx/shared/types/methods";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { decodeIncomingMessage } from "@cogx/shared/protocol/incoming";
 import { createRpcClient } from "@cogx/shared/protocol/rpc";
 import { createApiError } from "@src/api/error";
+import { createRpcRequestMethods } from "@src/transport/common";
 import type { PluginTransport } from "@src/transport/types";
-
-const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 
 /// Tauri IPC 桥接接口：默认取 window.__TAURI_INTERNALS__，单测可注入假实现。
 export interface TauriIpcBridge {
@@ -66,12 +63,6 @@ function toArrayBuffer(value: unknown): ArrayBuffer | null {
 /// 创建 Tauri IPC 传输实例；Weblet 不持有令牌，请求帧令牌字段保持为空。
 export function createIpcTransport(options: IpcTransportOptions): PluginTransport {
   const injectedBridge = options.bridge ?? null;
-  const requestTimeoutMs =
-    typeof options.request_timeout_ms === "number" &&
-    Number.isFinite(options.request_timeout_ms) &&
-    options.request_timeout_ms > 0
-      ? options.request_timeout_ms
-      : DEFAULT_REQUEST_TIMEOUT_MS;
   let disposed = false;
   let opened = false;
   let openPromise: Promise<void> | null = null;
@@ -82,7 +73,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
   const rpc = createRpcClient({
     token: "",
     createError: (code, message) => createApiError(code, message, null),
-    request_timeout_ms: requestTimeoutMs,
+    request_timeout_ms: options.request_timeout_ms,
     send: (encoded, context) => {
       void sendEncoded(encoded, context);
     },
@@ -243,39 +234,6 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
     );
   }
 
-  async function request<T = JsonValue>(method: PluginMethod, params: JsonValue): Promise<T> {
-    const outcome = await rpc.request(method, params);
-    return outcome.result as T;
-  }
-
-  async function requestWithPayload<T = JsonValue>(
-    method: PluginMethod,
-    params: JsonValue,
-    timeout_ms?: number,
-  ): Promise<{ result: T; payload: ArrayBuffer | null }> {
-    const outcome = await rpc.request(method, params, undefined, timeout_ms);
-    return { result: outcome.result as T, payload: outcome.payload };
-  }
-
-  async function requestBinary<T = JsonValue>(
-    method: PluginMethod,
-    params: JsonValue,
-    payload: ArrayBuffer,
-  ): Promise<T> {
-    const outcome = await rpc.request(method, params, payload);
-    return outcome.result as T;
-  }
-
-  async function requestWithPayloadBinary<T = JsonValue>(
-    method: PluginMethod,
-    params: JsonValue,
-    payload: ArrayBuffer,
-    timeout_ms?: number,
-  ): Promise<{ result: T; payload: ArrayBuffer | null }> {
-    const outcome = await rpc.request(method, params, payload, timeout_ms);
-    return { result: outcome.result as T, payload: outcome.payload };
-  }
-
   function addOnOpen(callback: () => void): void {
     onOpenCallbacks.push(callback);
   }
@@ -303,10 +261,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
   return {
     start,
     dispose,
-    request,
-    requestWithPayload,
-    requestBinary,
-    requestWithPayloadBinary,
+    ...createRpcRequestMethods(rpc),
     addOnOpen,
     setPushHandler,
   };

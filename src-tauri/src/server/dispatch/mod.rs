@@ -15,6 +15,7 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::plugin_method;
 use cogx_core::host_error_from;
 use cogx_core::identity::TokenIdentity;
+use cogx_core::runtime::state::RequestAdmission;
 use serde_json::Value;
 use serde_json::json;
 
@@ -22,34 +23,6 @@ use self::audit::audit_target_for;
 use self::audit::authorization_label;
 use self::audit::log_api_audit;
 use self::audit::log_level_for_error;
-use self::auth::handle_request_auth;
-use self::events::handle_events_emit;
-use self::events::handle_events_off;
-use self::events::handle_events_on;
-use self::fetch::handle_fetch;
-use self::internal::handle_open_devtools;
-use self::internal::handle_page_ready;
-use self::internal::handle_page_state;
-use self::internal::handle_ready;
-use self::internal::handle_start_dragging;
-use self::notify::handle_confirm;
-use self::notify::handle_notify;
-use self::open_url::handle_open_url;
-use self::plugin::handle_plugin_exit;
-use self::plugin::handle_plugin_run;
-use self::storage::handle_storage_delete;
-use self::storage::handle_storage_list;
-use self::storage::handle_storage_read;
-use self::storage::handle_storage_usage;
-use self::storage::handle_storage_write;
-use self::timer::handle_timer_after;
-use self::timer::handle_timer_at;
-use self::timer::handle_timer_clear;
-use self::timer::handle_timer_every;
-use self::workspace::handle_workspace_delete;
-use self::workspace::handle_workspace_list;
-use self::workspace::handle_workspace_read;
-use self::workspace::handle_workspace_write;
 use crate::host;
 use crate::state::ServerState;
 
@@ -64,12 +37,14 @@ mod notify;
 mod open_url;
 mod plugin;
 mod storage;
+mod table;
 mod timer;
 mod weblet;
 mod workspace;
 
 pub(crate) use self::inbound::process_binary_message;
 pub(crate) use self::inbound::process_binary_request;
+use self::table::dispatch_plugin_method;
 
 /// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
 struct DispatchOutput {
@@ -131,26 +106,22 @@ pub(crate) async fn handle_request(
     payload: &[u8],
     transport: &str,
 ) -> RequestResponse {
-    // 第一道与第二道门：Host 已由中间件校验，这里查令牌表识别身份。
+    // 第一道与第二道门：Host 已由中间件校验；一次 Core 往返完成令牌认证、连接挂接与限流判定。
     let token_text = frame.token.clone();
-    let identity = state
+    let method_text = frame.method.clone();
+    let admission = state
         .core
-        .call_blocking(move |core| core.authenticate(&token_text))
-        .unwrap_or(None);
-    let identity = match identity {
-        Some(value) => value,
-        None => {
-            let token_text = frame.token.clone();
-            let ended = state
-                .core
-                .call_blocking(move |core| core.is_token_ended(&token_text))
-                .unwrap_or(false);
-            if ended {
-                return RequestResponse::empty(ResponseFrame::error(
-                    frame.id,
-                    HostError::new(ErrorCode::NotFound, "plugin instance has ended"),
-                ));
-            }
+        .call(move |core| core.admit_request(&token_text, connection_id, &method_text))
+        .await
+        .unwrap_or(RequestAdmission::Denied);
+    let (identity, rate_decision) = match admission {
+        RequestAdmission::Ended => {
+            return RequestResponse::empty(ResponseFrame::error(
+                frame.id,
+                HostError::new(ErrorCode::NotFound, "plugin instance has ended"),
+            ));
+        }
+        RequestAdmission::Denied => {
             let auth_event = format!("{transport}.auth");
             state.logger().log_system(
                 "warn",
@@ -165,23 +136,13 @@ pub(crate) async fn handle_request(
                 HostError::new(ErrorCode::PermissionDenied, "missing or invalid token"),
             ));
         }
+        RequestAdmission::Authenticated {
+            identity,
+            rate_decision,
+        } => (identity, rate_decision),
     };
     if identity.is_host_window() {
         // 宿主窗口令牌按作用域进入宿主方法表；宿主请求不接受原始二进制载荷。
-        let host_identity = identity.clone();
-        if let Err(error) = state
-            .core
-            .call_blocking(move |core| core.register_host_connection(connection_id, &host_identity))
-        {
-            state.logger().log_system(
-                "error",
-                None,
-                None,
-                "dispatch.host",
-                "INTERNAL",
-                Some(error.to_string().as_str()),
-            );
-        }
         if !payload.is_empty() {
             state.logger().log_system(
                 "warn",
@@ -217,7 +178,7 @@ pub(crate) async fn handle_request(
             }
         };
     }
-    let Some(domain) = identity.domain() else {
+    let Some(_domain) = identity.domain() else {
         state.logger().log_system(
             "error",
             None,
@@ -231,24 +192,6 @@ pub(crate) async fn handle_request(
             HostError::new(ErrorCode::Internal, "token identity is incomplete"),
         ));
     };
-    // 令牌有效才把连接挂到实例上；连接本身不做身份绑定。
-    let connection_domain = domain.clone();
-    if let Err(error) = state.core.call_blocking(move |core| {
-        let mut tokens = core
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.add_connection(&connection_domain, connection_id);
-    }) {
-        state.logger().log_system(
-            "error",
-            None,
-            None,
-            "dispatch.plugin",
-            "INTERNAL",
-            Some(error.to_string().as_str()),
-        );
-    }
     let RequestFrame {
         id,
         token: _,
@@ -257,6 +200,35 @@ pub(crate) async fn handle_request(
     } = frame;
     let audit_target = audit_target_for(method.as_str(), &params);
     let is_internal = method.starts_with("internal.");
+    // 限流判定已在准入阶段完成：拒绝不重复写审计，合并调用按成功返回。
+    if let Some(RateDecision::RateLimited { .. }) = rate_decision {
+        let limit_key = plugin_method(method.as_str())
+            .and_then(|spec| spec.rate_limit)
+            .map(|limit| limit.key)
+            .unwrap_or(method.as_str());
+        return RequestResponse::empty(ResponseFrame::error(
+            id,
+            HostError::new(
+                ErrorCode::RateLimited,
+                format!("{limit_key} rate limit exceeded"),
+            ),
+        ));
+    }
+    if let Some(RateDecision::Merge) = rate_decision {
+        if !is_internal {
+            let authorization = authorization_label(method.as_str(), None);
+            log_api_audit(
+                state,
+                &identity,
+                method.as_str(),
+                "OK",
+                authorization,
+                &audit_target,
+                None,
+            );
+        }
+        return RequestResponse::empty(ResponseFrame::ok(id, json!({ "ok": true })));
+    }
     let result = dispatch_plugin(
         state,
         connection_id,
@@ -350,43 +322,7 @@ async fn dispatch_plugin(
         }
     };
     if !payload.is_empty() && !spec.binary_payload {
-        return Err(CogxError::invalid_argument(
-            "binary payload is only supported by storage.write, workspace.write, fetch and events.emit",
-        )
-        .into());
-    }
-    // 限流统一在分发入口按注册表判定：命中高风险方法才检查，正常业务方法不限流。
-    if let Some(limit) = spec.rate_limit {
-        let check_workspace = workspace_id.clone();
-        let check_plugin = plugin_id.clone();
-        let decision = state.core.call_blocking(move |core| {
-            let decision =
-                core.check_rate_limit(&check_workspace, &check_plugin, limit.key, limit.rule);
-            if let RateDecision::RateLimited { first_in_window } = decision {
-                core.log_rate_limited(
-                    &check_workspace,
-                    &check_plugin,
-                    limit.key,
-                    limit.detail,
-                    first_in_window,
-                );
-                if limit.alert {
-                    core.emit_rate_limit_alert(&check_workspace, &check_plugin, limit.key);
-                }
-            }
-            decision
-        })?;
-        match decision {
-            RateDecision::RateLimited { .. } => {
-                return Err(CogxError::new(
-                    ErrorCode::RateLimited,
-                    format!("{} rate limit exceeded", limit.key),
-                )
-                .into());
-            }
-            RateDecision::Merge => return Ok(DispatchOutput::json(json!({ "ok": true }))),
-            RateDecision::Allow => {}
-        }
+        return Err(CogxError::invalid_argument("method does not accept a binary payload").into());
     }
     dispatch_plugin_method(PluginCall {
         state,
@@ -400,160 +336,6 @@ async fn dispatch_plugin(
         payload,
     })
     .await
-}
-
-// 插件方法分发表：每个方法在这里登记一次名称与处理器，分发与注册表比对都基于同一份名单。
-macro_rules! plugin_methods {
-    (($state:ident, $connection:ident, $workspace:ident, $plugin:ident, $domain:ident, $auth:ident, $method:ident, $params:ident, $payload:ident) => { $( $name:literal => $handler:expr ),* $(,)? }) => {
-        /// 分发层实际登记的方法名，供一致性测试与注册表比对。
-        #[cfg(test)]
-        pub(super) const DISPATCHED_PLUGIN_METHODS: &[&str] = &[ $( $name ),* ];
-
-        async fn dispatch_plugin_method(call: PluginCall<'_>) -> anyhow::Result<DispatchOutput> {
-            let PluginCall {
-                state: $state,
-                connection_id: $connection,
-                workspace_id: $workspace,
-                plugin_id: $plugin,
-                domain: $domain,
-                auth: $auth,
-                method: $method,
-                params: $params,
-                payload: $payload,
-            } = call;
-            match $method {
-                $( $name => $handler, )*
-                other => Err(CogxError::new(
-                    ErrorCode::NotSupported,
-                    format!("method not supported: {other}"),
-                )
-                .into()),
-            }
-        }
-    };
-}
-
-plugin_methods! {
-    (state, connection_id, workspace_id, plugin_id, domain, auth, method, params, payload) => {
-    "internal.ready" => Ok(DispatchOutput::json(handle_ready(
-        state,
-        connection_id,
-        &domain,
-        &workspace_id,
-        &plugin_id,
-        params,
-    )?)),
-    "internal.page_ready" => Ok(DispatchOutput::json(handle_page_ready(
-        state,
-        &domain,
-        &workspace_id,
-        &plugin_id,
-        params,
-    )?)),
-    "internal.page_state" => Ok(DispatchOutput::json(handle_page_state(
-        state,
-        connection_id,
-        params,
-    )?)),
-    "internal.start_dragging" => {
-        Ok(DispatchOutput::json(handle_start_dragging(state, &domain)?))
-    },
-    "internal.open_devtools" => Ok(DispatchOutput::json(handle_open_devtools(state, &domain)?)),
-    "internal.weblet_local_fetch" => {
-        weblet::handle_weblet_local_fetch(state, &domain, params).await
-    },
-    "events.on" => Ok(DispatchOutput::json(handle_events_on(
-        state,
-        connection_id,
-        &workspace_id,
-        &plugin_id,
-        params,
-    )?)),
-    "events.off" => Ok(DispatchOutput::json(handle_events_off(
-        state,
-        connection_id,
-        params,
-    )?)),
-    "events.emit" => Ok(DispatchOutput::json(handle_events_emit(
-        state,
-        &workspace_id,
-        &plugin_id,
-        params,
-        payload,
-    )?)),
-    "storage.read" => handle_storage_read(state, &workspace_id, &plugin_id, params),
-    "storage.write" => handle_storage_write(state, &workspace_id, &plugin_id, params, payload),
-    "storage.list" => handle_storage_list(state, &workspace_id, &plugin_id, params),
-    "storage.delete" => handle_storage_delete(state, &workspace_id, &plugin_id, params),
-    "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id, auth),
-    "workspace.read" => handle_workspace_read(state, &workspace_id, auth, params),
-    "workspace.write" => handle_workspace_write(state, &workspace_id, auth, params, payload),
-    "workspace.list" => handle_workspace_list(state, &workspace_id, auth, params),
-    "workspace.delete" => handle_workspace_delete(state, &workspace_id, auth, params),
-    "timer.every" => Ok(DispatchOutput::json(handle_timer_every(
-        state,
-        connection_id,
-        &workspace_id,
-        &plugin_id,
-        &domain,
-        params,
-    )?)),
-    "timer.after" => Ok(DispatchOutput::json(handle_timer_after(
-        state,
-        connection_id,
-        &workspace_id,
-        &plugin_id,
-        &domain,
-        params,
-    )?)),
-    "timer.at" => Ok(DispatchOutput::json(handle_timer_at(
-        state,
-        connection_id,
-        &workspace_id,
-        &plugin_id,
-        &domain,
-        params,
-    )?)),
-    "timer.clear" => Ok(DispatchOutput::json(handle_timer_clear(
-        state,
-        connection_id,
-        params,
-    )?)),
-    "notify" => Ok(DispatchOutput::json(handle_notify(
-        state,
-        &workspace_id,
-        &plugin_id,
-        params,
-    )?)),
-    "confirm" => handle_confirm(state, &workspace_id, &plugin_id, params)
-        .await
-        .map(DispatchOutput::json),
-    "openUrl" => Ok(DispatchOutput::json(handle_open_url(
-        state,
-        &workspace_id,
-        &plugin_id,
-        params,
-    )?)),
-    "requestAuth" => Ok(DispatchOutput::json(handle_request_auth(
-        state,
-        &workspace_id,
-        &plugin_id,
-        params,
-    )?)),
-    "plugin.run" => Ok(DispatchOutput::json(handle_plugin_run(
-        state,
-        &workspace_id,
-        &plugin_id,
-        params,
-    )?)),
-    "plugin.exit" => Ok(DispatchOutput::json(handle_plugin_exit(
-        state,
-        &workspace_id,
-        &plugin_id,
-        &domain,
-    )?)),
-    "fetch" => handle_fetch(state, &workspace_id, &plugin_id, auth, params, payload).await,
-    }
 }
 
 // ============================================================================

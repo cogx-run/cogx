@@ -21,7 +21,7 @@ struct OpenUrlParams {
 }
 
 /// 处理 `cogx.openUrl`：1 秒内再次调用拒绝、每分钟最多 15 次；成功返回 `{ ok: true }`。
-pub(super) fn handle_open_url(
+pub(super) async fn handle_open_url(
     state: &Arc<ServerState>,
     _workspace_id: &WorkspaceId,
     _plugin_id: &PluginId,
@@ -32,9 +32,10 @@ pub(super) fn handle_open_url(
     let target = parse_open_url_target(&parsed.url)?;
     match target {
         OpenUrlTarget::External(url) => {
-            state.core.call_blocking(move |core| {
-                core.request_window(WindowRequest::OpenExternalUrl { url })
-            })?;
+            state
+                .core
+                .call(move |core| core.request_window(WindowRequest::OpenExternalUrl { url }))
+                .await?;
         }
     }
     Ok(json!({ "ok": true }))

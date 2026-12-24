@@ -1,8 +1,26 @@
 // 引导数据单元测试：覆盖结构校验、只读快照与 camelCase 映射。
 
 import { describe, expect, test } from "bun:test";
+import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
+import type { CogxMeta } from "@src/bootstrap";
 import { parsePluginBootstrap } from "@src/bootstrap";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
+
+// 字段对照表：Rust PluginMeta 新增字段时这里必须同步，否则类型检查会失败。
+const metaKeyMap: Record<keyof PluginMeta, keyof CogxMeta> = {
+  title: "title",
+  description: "description",
+  version: "version",
+  keywords: "keywords",
+  author: "author",
+  icon: "icon",
+  default_mode: "defaultMode",
+  navbar: "navbar",
+  solo: "solo",
+  weblet: "weblet",
+  permissions: "permissions",
+  config: "config",
+};
 
 const validInstance = {
   workspace_id: "w-00",
@@ -17,6 +35,7 @@ const validMeta = {
   description: "",
   version: "0.0.0",
   keywords: [],
+  author: "",
   icon: null,
   default_mode: "dock",
   navbar: false,
@@ -329,6 +348,7 @@ describe("toCogxMeta", () => {
         description: "专注",
         version: "1.2.3",
         keywords: ["番茄", "专注"],
+        author: "墨七",
         icon: "./icon.png",
         default_mode: "solo",
         navbar: false,
@@ -360,6 +380,7 @@ describe("toCogxMeta", () => {
     const meta = toCogxMeta(parsed);
     expect(meta.title).toBe("番茄钟");
     expect(meta.keywords).toEqual(["番茄", "专注"]);
+    expect(meta.author).toBe("墨七");
     expect(meta.defaultMode).toBe("solo");
     expect(meta.navbar).toBe(false);
     expect(meta.icon).toBe("./icon.png");
@@ -383,5 +404,9 @@ describe("toCogxMeta", () => {
     expect(Object.isFrozen(meta.solo)).toBe(true);
     expect(Object.isFrozen(meta.permissions)).toBe(true);
     expect(Object.isFrozen(meta.weblet)).toBe(true);
+    // 每个 Rust 元数据字段都必须在对外快照里有对应键。
+    for (const targetKey of Object.values(metaKeyMap)) {
+      expect(targetKey in meta).toBe(true);
+    }
   });
 });

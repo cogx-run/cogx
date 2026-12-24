@@ -55,6 +55,14 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
         Ok(value) => value,
         Err(_) => return,
     };
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "ws.connection",
+        "OPENED",
+        Some(format!("connection={}", connection_id.0).as_str()),
+    );
     let (mut sender, mut receiver) = socket.split();
     let mut ping_interval = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_secs(PING_INTERVAL_SECS),
@@ -130,12 +138,21 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
             }
         }
     }
-    cleanup_connection(&state, connection_id);
+    cleanup_connection(&state, connection_id).await;
 }
 
 // 连接断开时清理连接句柄、宿主连接登记、该连接的全部订阅、心跳状态、定时器与实例页面连接记录。
-fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId) {
+async fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId) {
     let _ = state
         .core
-        .call_blocking(move |core| core.cleanup_connection(connection_id));
+        .call(move |core| core.cleanup_connection(connection_id))
+        .await;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "ws.connection",
+        "CLOSED",
+        Some(format!("connection={}", connection_id.0).as_str()),
+    );
 }

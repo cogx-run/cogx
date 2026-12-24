@@ -1,5 +1,6 @@
 // 插件域请求：按 Host 定位运行实例与插件目录，处理主题资源、注入脚本与静态页面。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -8,10 +9,16 @@ use axum::http::StatusCode;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
+use cogx_core::contract::PluginConfig;
 use cogx_core::contract::PluginId;
+use cogx_core::contract::PluginMeta;
 use cogx_core::contract::PluginTransportKind;
+use cogx_core::contract::UiLanguage;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::file::decode_static_path;
 use cogx_core::file::is_file_within_root;
+use cogx_core::identity::Token;
+use cogx_core::identity::TokenIdentity;
 use cogx_core::plugin::has_reserved_entry;
 
 use super::RAW_FETCH_HEADER;
@@ -20,6 +27,40 @@ use super::with_policy;
 use crate::server::assets;
 use crate::server::theme;
 use crate::state::ServerState;
+
+/// 静态资源请求所需的最小上下文：确认实例在运行并拿到插件目录与自动重载开关。
+struct PluginStaticContext {
+    /// 插件源码根目录。
+    directory: PathBuf,
+    /// 是否开启源码变化自动重载。
+    auto_reload: bool,
+}
+
+/// 插件 HTML 页面所需上下文：一次 Core 往返取回注入引导与主题链接的全部输入。
+struct PluginPageContext {
+    /// 注入脚本闭包持有的插件令牌。
+    token: Token,
+    /// 当前运行实例身份。
+    instance: TokenIdentity,
+    /// 插件源码根目录。
+    directory: PathBuf,
+    /// 扫描得到的插件元数据。
+    meta: PluginMeta,
+    /// 所属工作区短 ID。
+    workspace_id: WorkspaceId,
+    /// 插件标识。
+    plugin_id: PluginId,
+    /// 导航栏有效开关。
+    navbar_enabled: bool,
+    /// 当前生效的插件配置。
+    config: PluginConfig,
+    /// 当前界面语言。
+    language: Option<UiLanguage>,
+    /// 主题页面 CSS 链接。
+    theme_links: Vec<String>,
+    /// 是否开启源码变化自动重载。
+    auto_reload: bool,
+}
 
 // 插件域资源：先按 Host 确认运行实例与插件目录，再放行注入脚本或静态资源。
 // 静态资源线路按设计不逐请求校验令牌，以域与运行实例为边界。
@@ -30,31 +71,27 @@ pub(super) async fn handle_plugin(
 ) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_string();
-
-    // Host 唯一确定实例：按域一次取出令牌与身份快照，再取对应插件目录与元数据。
-    let lookup_domain = domain.clone();
-    let found = state
-        .core
-        .call_blocking(move |core| {
-            let tokens = core
-                .tokens()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            tokens.find_by_domain(&lookup_domain)
-        })
-        .unwrap_or(None);
-    let Some((token, instance)) = found else {
-        return assets::status_response(StatusCode::NOT_FOUND);
-    };
-    let Some(workspace_id) = instance.workspace_id().cloned() else {
-        return assets::status_response(StatusCode::NOT_FOUND);
-    };
-    let Some(plugin_id) = instance.plugin_id() else {
-        return assets::status_response(StatusCode::NOT_FOUND);
-    };
     let policy = cogx_core::csp::plugin_csp(state.port);
-    // 插件域主题只读资源路由：Host 已确定工作区，路径只需主题标识与资源路径。
+
+    // 插件域主题只读资源路由：Host 已确定工作区，只需解析工作区并交给主题路由。
     if theme::is_theme_path(&path) {
+        let lookup_domain = domain.clone();
+        let workspace_id = state
+            .core
+            .call(move |core| {
+                let tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens
+                    .find_by_domain(&lookup_domain)
+                    .and_then(|(_, instance)| instance.workspace_id().cloned())
+            })
+            .await
+            .unwrap_or(None);
+        let Some(workspace_id) = workspace_id else {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        };
         let segments = match theme::decode_theme_segments(&path) {
             Some(value) => value,
             None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
@@ -70,23 +107,25 @@ pub(super) async fn handle_plugin(
         return theme::serve_theme_asset(state, Some(&workspace_id), theme_id, &relative, request)
             .await;
     }
-    let asset_domain = domain.clone();
-    let asset = state
-        .core
-        .call_blocking(move |core| core.plugin_asset(&asset_domain))
-        .unwrap_or(None);
-    let asset = match asset {
-        Some(value) => value,
-        None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
-    };
-    let plugin_dir = asset.directory;
-    // 防御：扫描阶段已拒绝，这里再挡一次目录内出现保留项的情况。
-    if has_reserved_entry(&plugin_dir) {
-        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
-    }
 
-    // 唯一的插件域保留路径：注入脚本本身；未登记或已过期实例不发放。
+    // 插件域保留路径：注入脚本单独处理，其余 __plugin_api 一律 404。
     if path == "/__plugin_api/inject.js" {
+        // 注入脚本只对运行中的实例下发；一次 Core 往返确认实例并取得目录。
+        let lookup_domain = domain.clone();
+        let directory = state
+            .core
+            .call(move |core| {
+                core.plugin_asset(&lookup_domain)
+                    .map(|asset| asset.directory)
+            })
+            .await
+            .unwrap_or(None);
+        let Some(directory) = directory else {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        };
+        if has_reserved_entry(&directory) {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
         if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
             return with_policy(
                 assets::status_response(StatusCode::METHOD_NOT_ALLOWED),
@@ -109,119 +148,176 @@ pub(super) async fn handle_plugin(
         );
         return with_policy(response, &policy);
     }
-    // 插件目录里的 __plugin_api 不参与路由。
     if path == "/__plugin_api" || path.starts_with("/__plugin_api/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
-
-    let relative = match cogx_core::file::decode_static_path(&path) {
+    let relative = match decode_static_path(&path) {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy),
     };
-    if !is_file_within_root(&plugin_dir, &relative) {
-        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
-    }
-    // cogx.fetch 本地读取带内部标记头：跳过引导数据注入，返回原始文件内容。
     let raw_fetch = request.headers().get(RAW_FETCH_HEADER).is_some();
-    // 只有 HTML 才需要引导数据；图片、脚本、样式等静态资源直接透传，避免白算 bootstrap。
     let lower_relative = relative.to_ascii_lowercase();
     let is_html_candidate =
         path == "/" || lower_relative.ends_with(".html") || lower_relative.ends_with(".htm");
-    let bootstrap_meta = asset.meta.clone();
-    let bootstrap_workspace = workspace_id.clone();
-    let bootstrap_plugin = plugin_id.clone();
-    let (navbar_enabled, config, language) = state
+    let needs_page_injection = !raw_fetch && is_html_candidate;
+
+    if needs_page_injection {
+        return serve_plugin_page(state, domain, request, method, policy, relative).await;
+    }
+
+    // 裸静态资源只需要插件目录；一次 Core 往返完成实例检查与自动重载判定。
+    let lookup_domain = domain.clone();
+    let context = state
         .core
-        .call_blocking(move |core| {
-            let navbar = crate::server::injection::effective_navbar_enabled(
-                core,
-                &bootstrap_workspace,
-                &bootstrap_plugin,
-                &bootstrap_meta,
-            );
-            let config = core.effective_plugin_config(
-                &bootstrap_workspace,
-                &bootstrap_plugin,
-                &bootstrap_meta.config,
-            );
-            let language = core.current_language();
-            (navbar, config, language)
-        })
-        .unwrap_or_else(|_| (false, cogx_core::contract::PluginConfig::default(), None));
-    let injection = if raw_fetch || !is_html_candidate {
-        String::new()
-    } else {
-        let bootstrap = match cogx_core::contract::plugin_bootstrap_json(
-            state.port,
-            &token,
-            &instance,
-            &asset.meta,
-            PluginTransportKind::Ws,
-            language,
-            config,
-            navbar_enabled,
-        ) {
-            Ok(value) => value,
-            Err(error) => {
-                let message = error.to_string();
-                state.logger().log_system(
-                    "error",
-                    Some(&workspace_id),
-                    Some(&plugin_id),
-                    "http.plugin",
-                    "INTERNAL",
-                    Some(message.as_str()),
-                );
-                return with_policy(
-                    assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
-                    &policy,
-                );
-            }
-        };
-        cogx_core::html_inject::build_plugin_injection(&bootstrap)
-    };
-    let head_injection = if raw_fetch || !is_html_candidate {
-        String::new()
-    } else {
-        let link_domain = domain.clone();
-        let link_workspace = workspace_id.clone();
-        let links = state
-            .core
-            .call_blocking(move |core| {
-                theme::plugin_theme_links(core, &link_domain, &link_workspace)
+        .call(move |core| {
+            let (_, instance) = {
+                let tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens.find_by_domain(&lookup_domain)?
+            };
+            let asset = core.plugin_asset(&lookup_domain)?;
+            let auto_reload = match (instance.workspace_id(), instance.plugin_id()) {
+                (Some(workspace_id), Some(plugin_id)) => match core.workspace_runtime(workspace_id)
+                {
+                    Ok(runtime) => runtime.entry_auto_reload(&plugin_id),
+                    Err(_) => false,
+                },
+                _ => false,
+            };
+            Some(PluginStaticContext {
+                directory: asset.directory,
+                auto_reload,
             })
-            .unwrap_or_default();
-        cogx_core::html_inject::build_theme_link_tags(&links)
+        })
+        .await
+        .unwrap_or(None);
+    let Some(context) = context else {
+        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     };
+    if has_reserved_entry(&context.directory) {
+        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+    }
+    if !is_file_within_root(&context.directory, &relative) {
+        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+    }
     let head_only = method == axum::http::Method::HEAD;
-    // 开启自动重载的插件统一 no-store，并忽略条件请求，保证保存后刷新拿到新资源。
-    let auto_reload = plugin_auto_reload(state, &workspace_id, &plugin_id);
     serve_static(
         state,
-        &plugin_dir,
+        &context.directory,
+        &policy,
+        "",
+        "",
+        request,
+        head_only,
+        context.auto_reload,
+    )
+    .await
+}
+
+// 处理需要注入引导数据的插件 HTML 页面：一次 Core 往返取回全部注入输入。
+async fn serve_plugin_page(
+    state: &Arc<ServerState>,
+    domain: String,
+    request: Request<Body>,
+    method: axum::http::Method,
+    policy: String,
+    relative: String,
+) -> Response {
+    let lookup_domain = domain.clone();
+    let link_domain = domain.clone();
+    let context = state
+        .core
+        .call(move |core| -> Option<PluginPageContext> {
+            let (token, instance) = {
+                let tokens = core
+                    .tokens()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                tokens.find_by_domain(&lookup_domain)?
+            };
+            let asset = core.plugin_asset(&lookup_domain)?;
+            let workspace_id = instance.workspace_id()?.clone();
+            let plugin_id = instance.plugin_id()?;
+            let navbar_enabled = crate::server::injection::effective_navbar_enabled(
+                core,
+                &workspace_id,
+                &plugin_id,
+                &asset.meta,
+            );
+            let config =
+                core.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
+            let language = core.current_language();
+            let theme_links = theme::plugin_theme_links(core, &link_domain, &workspace_id);
+            let auto_reload = match core.workspace_runtime(&workspace_id) {
+                Ok(runtime) => runtime.entry_auto_reload(&plugin_id),
+                Err(_) => false,
+            };
+            Some(PluginPageContext {
+                token,
+                instance,
+                directory: asset.directory,
+                meta: asset.meta,
+                workspace_id,
+                plugin_id,
+                navbar_enabled,
+                config,
+                language,
+                theme_links,
+                auto_reload,
+            })
+        })
+        .await
+        .unwrap_or(None);
+    let Some(context) = context else {
+        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+    };
+    if has_reserved_entry(&context.directory) {
+        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+    }
+    if !is_file_within_root(&context.directory, &relative) {
+        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+    }
+    let bootstrap = match cogx_core::contract::plugin_bootstrap_json(
+        state.port,
+        &context.token,
+        &context.instance,
+        &context.meta,
+        PluginTransportKind::Ws,
+        context.language,
+        context.config,
+        context.navbar_enabled,
+    ) {
+        Ok(value) => value,
+        Err(error) => {
+            let message = error.to_string();
+            state.logger().log_system(
+                "error",
+                Some(&context.workspace_id),
+                Some(&context.plugin_id),
+                "http.plugin",
+                "INTERNAL",
+                Some(message.as_str()),
+            );
+            return with_policy(
+                assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
+                &policy,
+            );
+        }
+    };
+    let injection = cogx_core::html_inject::build_plugin_injection(&bootstrap);
+    let head_injection = cogx_core::html_inject::build_theme_link_tags(&context.theme_links);
+    let head_only = method == axum::http::Method::HEAD;
+    serve_static(
+        state,
+        &context.directory,
         &policy,
         &injection,
         &head_injection,
         request,
         head_only,
-        auto_reload,
+        context.auto_reload,
     )
     .await
-}
-
-// 判断插件是否开启了源码变化自动重载。
-fn plugin_auto_reload(
-    state: &ServerState,
-    workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
-) -> bool {
-    let workspace_id = workspace_id.clone();
-    let plugin_id = plugin_id.clone();
-    state
-        .core
-        .call_blocking(move |core| match core.workspace_runtime(&workspace_id) {
-            Ok(runtime) => runtime.entry_auto_reload(&plugin_id),
-            Err(_) => false,
-        })
-        .unwrap_or(false)
 }

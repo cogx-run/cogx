@@ -27,6 +27,7 @@ export interface CogxMeta {
   description: string;
   version: string;
   keywords: readonly string[];
+  author: string;
   icon: string | null;
   defaultMode: string;
   navbar: boolean;
@@ -296,6 +297,7 @@ export function toCogxMeta(bootstrap: PluginBootstrap): CogxMeta {
     description: meta.description,
     version: meta.version,
     keywords: Object.freeze([...meta.keywords]),
+    author: meta.author,
     icon: meta.icon,
     defaultMode: meta.default_mode,
     navbar: meta.navbar,

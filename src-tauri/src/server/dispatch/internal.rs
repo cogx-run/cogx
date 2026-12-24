@@ -32,11 +32,14 @@ struct PageStateParams {
 }
 
 /// `internal.start_dragging`：Solo 窗口拖拽区请求宿主开始拖动；Dock iframe 直接忽略。
-pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
+pub(super) async fn handle_start_dragging(
+    state: &ServerState,
+    domain: &str,
+) -> anyhow::Result<Value> {
     let domain = domain.to_string();
     let result = state
         .core
-        .call_blocking(move |core| -> anyhow::Result<Value> {
+        .call(move |core| -> anyhow::Result<Value> {
             let instance = {
                 let tokens = core
                     .tokens()
@@ -54,18 +57,22 @@ pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow
                 core.request_window(WindowRequest::StartDragging { window_label });
             }
             Ok(json!({ "ok": true }))
-        })??;
+        })
+        .await??;
     Ok(result)
 }
 
 /// `internal.open_devtools`：打开承载当前插件实例的 Webview 开发人员工具。
 ///
 /// Dock 形态打开工作区主窗工具（iframe 在其中），Solo 形态打开对应小窗工具。
-pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow::Result<Value> {
+pub(super) async fn handle_open_devtools(
+    state: &ServerState,
+    domain: &str,
+) -> anyhow::Result<Value> {
     let domain = domain.to_string();
     let result = state
         .core
-        .call_blocking(move |core| -> anyhow::Result<Value> {
+        .call(move |core| -> anyhow::Result<Value> {
             let instance = {
                 let tokens = core
                     .tokens()
@@ -81,12 +88,13 @@ pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow:
             };
             core.request_window(WindowRequest::OpenDevTools { window_label });
             Ok(json!({ "ok": true }))
-        })??;
+        })
+        .await??;
     Ok(result)
 }
 
 /// 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记可见性基线。
-pub(super) fn handle_ready(
+pub(super) async fn handle_ready(
     state: &std::sync::Arc<ServerState>,
     connection_id: PageConnectionId,
     domain: &str,
@@ -108,7 +116,7 @@ pub(super) fn handle_ready(
     let visible = parsed.visible.unwrap_or(true);
     let result = state
         .core
-        .call_blocking(move |core| -> anyhow::Result<Value> {
+        .call(move |core| -> anyhow::Result<Value> {
             let outcome = {
                 let mut tokens = core
                     .tokens()
@@ -143,12 +151,13 @@ pub(super) fn handle_ready(
                 "ok": true,
                 "state_sync_interval_ms": core.state_sync_interval_ms(),
             }))
-        })??;
+        })
+        .await??;
     Ok(result)
 }
 
 /// 页面可见性同步：刷新最近同步时间并保存可见性；可见性翻转时向该页面推送 `visibility-change` 事件。
-pub(super) fn handle_page_state(
+pub(super) async fn handle_page_state(
     state: &ServerState,
     connection_id: PageConnectionId,
     params: Value,
@@ -159,7 +168,7 @@ pub(super) fn handle_page_state(
     let visible = parsed.visible;
     state
         .core
-        .call_blocking(move |core| -> anyhow::Result<()> {
+        .call(move |core| -> anyhow::Result<()> {
             let now = now_unix_ms();
             let changed = core
                 .connections()
@@ -175,12 +184,13 @@ pub(super) fn handle_page_state(
                 core.send_frame(connection_id, bytes);
             }
             Ok(())
-        })??;
+        })
+        .await??;
     Ok(json!({ "ok": true }))
 }
 
 /// 页面 load 仅记录启动阶段一次；多页面插件后续导航不再重复写启动日志。
-pub(super) fn handle_page_ready(
+pub(super) async fn handle_page_ready(
     state: &ServerState,
     domain: &str,
     workspace_id: &WorkspaceId,
@@ -196,7 +206,7 @@ pub(super) fn handle_page_ready(
     let plugin_id = plugin_id.clone();
     state
         .core
-        .call_blocking(move |core| -> anyhow::Result<()> {
+        .call(move |core| -> anyhow::Result<()> {
             let (started_at, first_record) = {
                 let mut tokens = core
                     .tokens()
@@ -243,6 +253,7 @@ pub(super) fn handle_page_ready(
                 );
             }
             Ok(())
-        })??;
+        })
+        .await??;
     Ok(json!({ "ok": true }))
 }

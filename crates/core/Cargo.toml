@@ -1,5 +1,5 @@
 [package]
-name = "core"
+name = "cogx-core"
 description = "CogX pure microkernel — zero Webview, zero UI, algorithms + contracts + runtime primitives"
 authors.workspace = true
 edition.workspace = true
@@ -24,7 +24,7 @@ percent-encoding.workspace = true
 base64.workspace = true
 regex.workspace = true
 tokio.workspace = true
-cogx-fs = { path = "../fs" }
+cogx-fs.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true

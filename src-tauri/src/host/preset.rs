@@ -15,16 +15,20 @@ use super::parse_params;
 use crate::state::ServerState;
 
 /// 列出工作区分屏预设。
-pub(super) fn handle_preset_list(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_preset_list(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: WorkspaceIdParams = parse_params(params, "preset.list")?;
     let presets = state
         .core
-        .call_blocking(move |core| core.list_presets(&parsed.workspace_id))??;
+        .call(move |core| core.list_presets(&parsed.workspace_id))
+        .await??;
     Ok(json!({ "presets": presets }))
 }
 
 /// 读取单个分屏预设。
-pub(super) fn handle_preset_detail(
+pub(super) async fn handle_preset_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -33,7 +37,8 @@ pub(super) fn handle_preset_detail(
     let workspace_id = parsed.workspace_id;
     let presets = state
         .core
-        .call_blocking(move |core| core.list_presets(&workspace_id))??;
+        .call(move |core| core.list_presets(&workspace_id))
+        .await??;
     for preset in presets {
         if preset.preset_id == preset_id {
             return Ok(json!({ "preset": preset }));
@@ -43,32 +48,41 @@ pub(super) fn handle_preset_detail(
 }
 
 /// 新建或更新分屏预设。
-pub(super) fn handle_preset_set(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_preset_set(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: PresetSetParams = parse_params(params, "preset.set")?;
     let preset = state
         .core
-        .call_blocking(move |core| core.save_preset(&parsed.workspace_id, parsed.preset))??;
+        .call(move |core| core.save_preset(&parsed.workspace_id, parsed.preset))
+        .await??;
     Ok(json!({ "preset": preset }))
 }
 
 /// 删除分屏预设。
-pub(super) fn handle_preset_delete(
+pub(super) async fn handle_preset_delete(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PresetTargetParams = parse_params(params, "preset.delete")?;
     let removed = state
         .core
-        .call_blocking(move |core| core.delete_preset(&parsed.workspace_id, &parsed.preset_id))??;
+        .call(move |core| core.delete_preset(&parsed.workspace_id, &parsed.preset_id))
+        .await??;
     Ok(json!({ "removed": removed }))
 }
 
 /// 打开或聚焦分屏预设。
-pub(super) fn handle_preset_open(state: &Arc<ServerState>, params: Value) -> anyhow::Result<Value> {
+pub(super) async fn handle_preset_open(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
     let parsed: PresetTargetParams = parse_params(params, "preset.open")?;
     let preset = state
         .core
-        .call_blocking(move |core| core.open_preset(&parsed.workspace_id, &parsed.preset_id))??;
+        .call(move |core| core.open_preset(&parsed.workspace_id, &parsed.preset_id))
+        .await??;
     Ok(json!({ "preset": preset }))
 }
 

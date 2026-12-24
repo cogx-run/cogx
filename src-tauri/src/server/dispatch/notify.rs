@@ -36,7 +36,7 @@ struct ConfirmParams {
 }
 
 /// 处理 `cogx.notify`：2 秒内合并为一次，每分钟最多 15 次，成功返回 `{ ok: true }`。
-pub(super) fn handle_notify(
+pub(super) async fn handle_notify(
     state: &Arc<ServerState>,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
@@ -52,31 +52,34 @@ pub(super) fn handle_notify(
     };
     let title = parsed.title;
     let body = parsed.body;
-    state.core.call_blocking(move |core| {
-        let notification_id = core.next_notification_id();
-        core.remember_notification(
-            notification_id.clone(),
-            NotificationRecord {
-                workspace_id: workspace_id.clone(),
-                plugin_id: plugin_id.clone(),
-                data,
-            },
-        );
-        let source_label = format!(
-            "{} · {}",
-            core.workspace_display_name(&workspace_id),
-            plugin_id.as_str()
-        );
-        core.request_window(WindowRequest::OpenNotification {
-            notification_id,
-            workspace_id,
-            plugin_id,
-            title,
-            body,
-            source_label,
-            host_kind: None,
-        });
-    })?;
+    state
+        .core
+        .call(move |core| {
+            let notification_id = core.next_notification_id();
+            core.remember_notification(
+                notification_id.clone(),
+                NotificationRecord {
+                    workspace_id: workspace_id.clone(),
+                    plugin_id: plugin_id.clone(),
+                    data,
+                },
+            );
+            let source_label = format!(
+                "{} · {}",
+                core.workspace_display_name(&workspace_id),
+                plugin_id.as_str()
+            );
+            core.request_window(WindowRequest::OpenNotification {
+                notification_id,
+                workspace_id,
+                plugin_id,
+                title,
+                body,
+                source_label,
+                host_kind: None,
+            });
+        })
+        .await?;
     Ok(json!({ "ok": true }))
 }
 
@@ -90,7 +93,7 @@ pub(super) async fn handle_confirm(
     let parsed: ConfirmParams = serde_json::from_value(params)
         .map_err(|error| CogxError::invalid_argument(format!("invalid confirm params: {error}")))?;
     // 无窗口层（测试或无界面环境）时无法弹窗，直接按取消返回。
-    if !state.core.call_blocking(|core| core.has_window_layer())? {
+    if !state.core.call(|core| core.has_window_layer()).await? {
         return Ok(json!({ "confirmed": false }));
     }
     let workspace_id = workspace_id.clone();
@@ -106,33 +109,36 @@ pub(super) async fn handle_confirm(
     let title = parsed.title;
     let message = parsed.message;
     let (sender, receiver) = oneshot::channel();
-    state.core.call_blocking(move |core| {
-        let request_id = core.next_notification_id();
-        core.insert_pending_confirm(
-            request_id.clone(),
-            PendingConfirm {
-                workspace_id: workspace_id.clone(),
-                plugin_id: plugin_id.clone(),
-                sender,
-            },
-        );
-        let source_label = format!(
-            "{} · {}",
-            core.workspace_display_name(&workspace_id),
-            plugin_id.as_str()
-        );
-        core.request_window(WindowRequest::OpenConfirm {
-            request_id,
-            workspace_id,
-            plugin_id,
-            title,
-            message,
-            confirm_text,
-            cancel_text,
-            source_label,
-            host_kind: None,
-        });
-    })?;
+    state
+        .core
+        .call(move |core| {
+            let request_id = core.next_notification_id();
+            core.insert_pending_confirm(
+                request_id.clone(),
+                PendingConfirm {
+                    workspace_id: workspace_id.clone(),
+                    plugin_id: plugin_id.clone(),
+                    sender,
+                },
+            );
+            let source_label = format!(
+                "{} · {}",
+                core.workspace_display_name(&workspace_id),
+                plugin_id.as_str()
+            );
+            core.request_window(WindowRequest::OpenConfirm {
+                request_id,
+                workspace_id,
+                plugin_id,
+                title,
+                message,
+                confirm_text,
+                cancel_text,
+                source_label,
+                host_kind: None,
+            });
+        })
+        .await?;
     let confirmed = receiver.await.unwrap_or_default();
     Ok(json!({ "confirmed": confirmed }))
 }

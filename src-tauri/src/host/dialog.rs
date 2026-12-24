@@ -109,24 +109,24 @@ pub(super) async fn handle_dialog_pick_directory(
 }
 
 /// 合并通知回调：按 action 分发点击或关闭。
-pub(super) fn handle_dialog_notify_ack(
+pub(super) async fn handle_dialog_notify_ack(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: NotifyAckParams = parse_params(params, "dialog.notify_ack")?;
     match parsed.action {
-        NotifyAckAction::Click => ack_notify_click(state, &parsed.notification_id)?,
-        NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id)?,
+        NotifyAckAction::Click => ack_notify_click(state, &parsed.notification_id).await?,
+        NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id).await?,
     }
     Ok(json!({ "ok": true }))
 }
 
 // 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。
-fn ack_notify_click(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
+async fn ack_notify_click(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
     let notification_id = notification_id.to_string();
     state
         .core
-        .call_blocking(move |core| -> anyhow::Result<()> {
+        .call(move |core| -> anyhow::Result<()> {
             core.request_window(WindowRequest::CloseNotification {
                 notification_id: notification_id.clone(),
             });
@@ -151,41 +151,48 @@ fn ack_notify_click(state: &ServerState, notification_id: &str) -> anyhow::Resul
                 domain,
             });
             Ok(())
-        })?
+        })
+        .await?
 }
 
 // 通知卡自动消失：移除记录并关闭窗口。
-fn ack_notify_dismiss(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
+async fn ack_notify_dismiss(state: &ServerState, notification_id: &str) -> anyhow::Result<()> {
     let notification_id = notification_id.to_string();
-    state.core.call_blocking(move |core| {
-        core.forget_notification(&notification_id);
-        core.request_window(WindowRequest::CloseNotification { notification_id });
-    })?;
+    state
+        .core
+        .call(move |core| {
+            core.forget_notification(&notification_id);
+            core.request_window(WindowRequest::CloseNotification { notification_id });
+        })
+        .await?;
     Ok(())
 }
 
 /// 确认窗口回传用户选择：解析挂起请求并关闭窗口。
-pub(super) fn handle_dialog_confirm_respond(
+pub(super) async fn handle_dialog_confirm_respond(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ConfirmRespondParams = parse_params(params, "dialog.confirm_respond")?;
     let request_id = parsed.request_id;
     let confirmed = parsed.confirmed;
-    let resolved = state.core.call_blocking(move |core| {
-        let resolved = core.resolve_pending_confirm(&request_id, confirmed);
-        if resolved {
-            core.request_window(WindowRequest::CloseConfirm {
-                request_id: request_id.clone(),
-            });
-        }
-        resolved
-    })?;
+    let resolved = state
+        .core
+        .call(move |core| {
+            let resolved = core.resolve_pending_confirm(&request_id, confirmed);
+            if resolved {
+                core.request_window(WindowRequest::CloseConfirm {
+                    request_id: request_id.clone(),
+                });
+            }
+            resolved
+        })
+        .await?;
     Ok(json!({ "resolved": resolved }))
 }
 
 /// 故障弹窗回传用户选择：仅处理仍挂起的故障编号。
-pub(super) fn handle_dialog_fault_resolve(
+pub(super) async fn handle_dialog_fault_resolve(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -194,12 +201,13 @@ pub(super) fn handle_dialog_fault_resolve(
     let action = parsed.action;
     let resolved = state
         .core
-        .call_blocking(move |core| core.resolve_plugin_fault(&fault_id, action))??;
+        .call(move |core| core.resolve_plugin_fault(&fault_id, action))
+        .await??;
     Ok(json!({ "resolved": resolved }))
 }
 
 /// 从授权提示窗定位控制中心对应插件的授权面板，并关闭当前提示窗。
-pub(super) fn handle_dialog_permission_open_center(
+pub(super) async fn handle_dialog_permission_open_center(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
     params: Value,
@@ -217,24 +225,27 @@ pub(super) fn handle_dialog_permission_open_center(
     } else {
         None
     };
-    state.core.call_blocking(move |core| {
-        core.emit_settings_open(panel_data);
-        core.request_window(WindowRequest::OpenControlSettings {
-            workspace_id,
-            plugin_id,
-            panel: "permissions".to_string(),
-        });
-        if let Some(label) = auth_label {
-            core.request_window(WindowRequest::CloseAuthDialog {
-                window_label: label,
+    state
+        .core
+        .call(move |core| {
+            core.emit_settings_open(panel_data);
+            core.request_window(WindowRequest::OpenControlSettings {
+                workspace_id,
+                plugin_id,
+                panel: "permissions".to_string(),
             });
-        }
-    })?;
+            if let Some(label) = auth_label {
+                core.request_window(WindowRequest::CloseAuthDialog {
+                    window_label: label,
+                });
+            }
+        })
+        .await?;
     Ok(json!({ "ok": true }))
 }
 
 /// 关闭当前授权提示窗；只有授权提示窗自身调用时才关闭窗口。
-pub(super) fn handle_dialog_auth_dismiss(
+pub(super) async fn handle_dialog_auth_dismiss(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
     _params: Value,
@@ -242,11 +253,14 @@ pub(super) fn handle_dialog_auth_dismiss(
     if identity.window_kind() == WindowKind::DialogAuth
         && let Some(label) = identity.window_label().map(str::to_string)
     {
-        state.core.call_blocking(move |core| {
-            core.request_window(WindowRequest::CloseAuthDialog {
-                window_label: label,
-            });
-        })?;
+        state
+            .core
+            .call(move |core| {
+                core.request_window(WindowRequest::CloseAuthDialog {
+                    window_label: label,
+                });
+            })
+            .await?;
     }
     Ok(json!({ "ok": true }))
 }

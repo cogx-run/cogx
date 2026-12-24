@@ -32,7 +32,7 @@ struct TimerClearParams {
 }
 
 /// 解析并注册 `timer.every`。
-pub(super) fn handle_timer_every(
+pub(super) async fn handle_timer_every(
     state: &ServerState,
     connection_id: PageConnectionId,
     workspace_id: &WorkspaceId,
@@ -56,7 +56,7 @@ pub(super) fn handle_timer_every(
 }
 
 /// 解析并注册 `timer.after`。
-pub(super) fn handle_timer_after(
+pub(super) async fn handle_timer_after(
     state: &ServerState,
     connection_id: PageConnectionId,
     workspace_id: &WorkspaceId,
@@ -80,7 +80,7 @@ pub(super) fn handle_timer_after(
 }
 
 /// 解析并注册 `timer.at`。
-pub(super) fn handle_timer_at(
+pub(super) async fn handle_timer_at(
     state: &ServerState,
     connection_id: PageConnectionId,
     workspace_id: &WorkspaceId,
@@ -106,7 +106,7 @@ pub(super) fn handle_timer_at(
 }
 
 /// 取消当前页面连接上的定时器；不存在的 id 幂等成功。
-pub(super) fn handle_timer_clear(
+pub(super) async fn handle_timer_clear(
     state: &ServerState,
     connection_id: PageConnectionId,
     params: Value,

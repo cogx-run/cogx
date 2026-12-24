@@ -43,7 +43,7 @@ struct EventsEmitParams {
 }
 
 /// 登记事件订阅：订阅挂在当前页面连接上，id 由页面生成并在重连后保持不变。
-pub(super) fn handle_events_on(
+pub(super) async fn handle_events_on(
     state: &ServerState,
     connection_id: PageConnectionId,
     workspace_id: &WorkspaceId,
@@ -64,21 +64,24 @@ pub(super) fn handle_events_on(
     let id = parsed.id;
     let workspace_id = workspace_id.clone();
     let plugin_id = plugin_id.clone();
-    state.core.call_blocking(move |core| {
-        core.connections().subscribe(
-            connection_id,
-            workspace_id,
-            plugin_id,
-            id,
-            callback_id,
-            events,
-        )
-    })??;
+    state
+        .core
+        .call(move |core| {
+            core.connections().subscribe(
+                connection_id,
+                workspace_id,
+                plugin_id,
+                id,
+                callback_id,
+                events,
+            )
+        })
+        .await??;
     Ok(json!({ "id": id }))
 }
 
 /// 解绑当前连接上的指定订阅；不存在的 id 保持幂等成功。
-pub(super) fn handle_events_off(
+pub(super) async fn handle_events_off(
     state: &ServerState,
     connection_id: PageConnectionId,
     params: Value,
@@ -87,14 +90,17 @@ pub(super) fn handle_events_off(
         CogxError::invalid_argument(format!("invalid events.off params: {error}"))
     })?;
     let id = parsed.id;
-    state.core.call_blocking(move |core| {
-        core.connections().unsubscribe(connection_id, id);
-    })?;
+    state
+        .core
+        .call(move |core| {
+            core.connections().unsubscribe(connection_id, id);
+        })
+        .await?;
     Ok(json!({ "ok": true }))
 }
 
 /// 校验事件名与载荷上限，按工作区解析目标插件；推送帧只序列化一次再分发。
-pub(super) fn handle_events_emit(
+pub(super) async fn handle_events_emit(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
@@ -148,7 +154,7 @@ pub(super) fn handle_events_emit(
     let targets = parsed.targets;
     state
         .core
-        .call_blocking(move |core| -> anyhow::Result<()> {
+        .call(move |core| -> anyhow::Result<()> {
             let running_ids = {
                 let tokens = core
                     .tokens()
@@ -186,6 +192,7 @@ pub(super) fn handle_events_emit(
                 core.send_frame(connection, encoded.clone());
             }
             Ok(())
-        })??;
+        })
+        .await??;
     Ok(json!({ "ok": true }))
 }

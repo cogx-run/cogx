@@ -36,6 +36,8 @@ struct WatchTarget {
 type DirectorySignature = (u64, Option<i64>);
 
 /// 启动自动重载后台轮询任务；随服务句柄释放中止。
+///
+/// 每轮扫描与 Core 查询都放到阻塞线程执行，避免目录遍历阻塞异步运行时工作线程。
 pub fn spawn_auto_reload_watcher(state: Arc<ServerState>) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut snapshots: HashMap<ReloadKey, DirectorySignature> = HashMap::new();
@@ -44,7 +46,28 @@ pub fn spawn_auto_reload_watcher(state: Arc<ServerState>) -> JoinHandle<()> {
         ticker.tick().await;
         loop {
             ticker.tick().await;
-            poll_once(&state, &mut snapshots);
+            let poll_state = Arc::clone(&state);
+            let previous = std::mem::take(&mut snapshots);
+            let result = tokio::task::spawn_blocking(move || {
+                let mut next = previous;
+                poll_once(&poll_state, &mut next);
+                next
+            })
+            .await;
+            match result {
+                Ok(next) => snapshots = next,
+                Err(error) => {
+                    let message = format!("auto reload poll task failed: {error}");
+                    state.logger().log_system(
+                        "warn",
+                        None,
+                        None,
+                        "plugin.reload",
+                        "POLL_FAILED",
+                        Some(message.as_str()),
+                    );
+                }
+            }
         }
     })
 }

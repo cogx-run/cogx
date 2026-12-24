@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::collections::VecDeque;
 
 use crate::contract::AuthRecord;
 use crate::contract::InstanceState;
@@ -11,7 +12,6 @@ use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
 
-use super::HostCapability;
 use super::MarkReadyOutcome;
 use super::SoloWindowRuntime;
 use super::TOKEN_ISSUE_ATTEMPTS;
@@ -19,6 +19,9 @@ use super::Token;
 use super::TokenIdentity;
 use super::WindowKind;
 use super::plugin_domain;
+
+/// 已结束令牌的保留上限；超出后按先进先出淘汰，避免长驻进程无限增长。
+const MAX_ENDED_TOKENS: usize = 1024;
 
 /// 内存令牌表：以令牌为键，管理宿主窗口与插件实例的身份锚点、生命周期与运行期授权快照。
 #[derive(Debug, Default)]
@@ -33,6 +36,8 @@ pub struct TokenTable {
     plugin_label_index: HashMap<String, Token>,
     /// 已通过 `plugin.exit` 结束的令牌集合：后续请求按 NOT_FOUND 拒绝。
     ended_tokens: HashSet<String>,
+    /// 已结束令牌的入队顺序，配合上限做先进先出淘汰。
+    ended_order: VecDeque<String>,
 }
 
 impl TokenTable {
@@ -137,50 +142,6 @@ impl TokenTable {
         let plugin_name = plugin_id.plugin_name().ok()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
         self.find_by_domain(&domain)
-    }
-
-    /// 按页面连接查所属插件条目。
-    pub fn lookup_by_connection(&self, connection_id: PageConnectionId) -> Option<TokenIdentity> {
-        for entry in self.entries.values() {
-            if entry.page_connections().contains(&connection_id) {
-                return Some(entry.clone());
-            }
-        }
-        None
-    }
-
-    /// 返回某工作区运行中的插件标识（按字典序）。
-    pub fn running_plugin_ids(&self, workspace_id: &WorkspaceId) -> Vec<PluginId> {
-        let mut ids: Vec<PluginId> = Vec::new();
-        for entry in self.entries.values() {
-            if entry.is_plugin()
-                && entry.workspace_id() == Some(workspace_id)
-                && let Some(plugin_id) = entry.plugin_id()
-            {
-                ids.push(plugin_id);
-            }
-        }
-        ids.sort();
-        ids
-    }
-
-    /// 返回全部插件条目快照（按域名排序，便于稳定输出）。
-    pub fn plugin_instances(&self) -> Vec<TokenIdentity> {
-        let mut items: Vec<TokenIdentity> = Vec::new();
-        for entry in self.entries.values() {
-            if entry.is_plugin() {
-                items.push(entry.clone());
-            }
-        }
-        items.sort_by_key(|entry| entry.domain().unwrap_or_default());
-        items
-    }
-
-    /// 返回全部条目快照（按窗口标签/域名排序），供窗口存活判断与测试使用。
-    pub fn all_entries(&self) -> Vec<TokenIdentity> {
-        let mut items: Vec<TokenIdentity> = self.entries.values().cloned().collect();
-        items.sort_by_key(|entry| entry.domain().unwrap_or_default());
-        items
     }
 
     /// 把页面连接挂到插件条目上；条目不存在时返回 false。
@@ -329,32 +290,6 @@ impl TokenTable {
         true
     }
 
-    /// 按工作区与宿主能力查找令牌与条目快照；没有返回 None。
-    pub fn find_capability(
-        &self,
-        workspace_id: &WorkspaceId,
-        capability: &HostCapability,
-    ) -> Option<(Token, TokenIdentity)> {
-        for (token, entry) in &self.entries {
-            if entry.workspace_id() == Some(workspace_id) && entry.capability() == Some(capability)
-            {
-                return Some((token.clone(), entry.clone()));
-            }
-        }
-        None
-    }
-
-    /// 返回某工作区全部宿主能力令牌与条目快照。
-    pub fn capability_entries(&self, workspace_id: &WorkspaceId) -> Vec<(Token, TokenIdentity)> {
-        let mut items: Vec<(Token, TokenIdentity)> = Vec::new();
-        for (token, entry) in &self.entries {
-            if entry.workspace_id() == Some(workspace_id) && entry.is_capability() {
-                items.push((token.clone(), entry.clone()));
-            }
-        }
-        items
-    }
-
     /// 移除指定令牌及其索引；返回它是否原本存在。
     pub fn revoke(&mut self, token: &Token) -> bool {
         if !self.entries.contains_key(token) {
@@ -374,9 +309,17 @@ impl TokenTable {
         self.entries.is_empty()
     }
 
-    /// 记下已结束实例的令牌，后续携带它的请求统一回 NOT_FOUND。
+    /// 记下已结束实例的令牌，后续携带它的请求统一回 NOT_FOUND；超出上限时淘汰最早的记录。
     pub fn mark_ended(&mut self, token: &str) {
-        self.ended_tokens.insert(token.to_string());
+        if !self.ended_tokens.insert(token.to_string()) {
+            return;
+        }
+        self.ended_order.push_back(token.to_string());
+        while self.ended_order.len() > MAX_ENDED_TOKENS {
+            if let Some(expired) = self.ended_order.pop_front() {
+                self.ended_tokens.remove(&expired);
+            }
+        }
     }
 
     /// 判断令牌是否属于已结束的插件实例。
@@ -416,18 +359,6 @@ impl TokenTable {
         let token = self.domain_index.get(domain)?.clone();
         let entry = self.entries.get_mut(&token)?.as_plugin_mut()?;
         entry.solo_window.take()
-    }
-
-    /// 列出全部 Solo/Weblet 窗口运行态，供托盘与窗口查询。
-    pub fn solo_windows(&self) -> Vec<SoloWindowRuntime> {
-        let mut items: Vec<SoloWindowRuntime> = Vec::new();
-        for entry in self.entries.values() {
-            if let Some(runtime) = entry.solo_window() {
-                items.push(runtime.clone());
-            }
-        }
-        items.sort_by(|left, right| left.domain.cmp(&right.domain));
-        items
     }
 
     // 插入条目对应的辅助索引：插件按域、宿主窗口按标签、Solo/Weblet 插件窗口按标签。
@@ -483,6 +414,8 @@ impl TokenTable {
     }
 }
 
+mod queries;
+
 // ============================================================================
 // 单元测试
 // ============================================================================
@@ -499,5 +432,18 @@ mod tests {
         table.mark_ended("token-a");
         assert!(table.is_ended("token-a"));
         assert!(!table.is_ended("token-b"));
+    }
+
+    // 覆盖：已结束令牌超过上限时按先进先出淘汰，最新记录仍可查询。
+    #[test]
+    fn bounds_ended_plugin_tokens() {
+        let mut table = TokenTable::new();
+        for index in 0..=super::MAX_ENDED_TOKENS {
+            table.mark_ended(&format!("token-{index}"));
+        }
+        assert!(!table.is_ended("token-0"));
+        assert!(table.is_ended("token-1"));
+        assert!(table.is_ended(&format!("token-{}", super::MAX_ENDED_TOKENS)));
+        assert_eq!(table.ended_tokens.len(), super::MAX_ENDED_TOKENS);
     }
 }

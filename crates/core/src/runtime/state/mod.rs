@@ -5,6 +5,7 @@
 //! `limits`（限流与 fetch 并发闸门）、`dialogs`（通知/确认/故障）、`host_events`（宿主事件广播）；
 //! 单元测试在 `tests` 子模块中维护。
 
+mod admission;
 mod appearance;
 mod batch;
 mod connections;
@@ -24,6 +25,7 @@ mod theme_schedule;
 mod tokens;
 mod workspace_service;
 
+pub use admission::RequestAdmission;
 pub use batch::BatchItem;
 pub use batch::BatchQueue;
 pub use batch::WakePlacement;

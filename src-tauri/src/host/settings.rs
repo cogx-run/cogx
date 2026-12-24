@@ -12,13 +12,13 @@ use super::parse_params;
 use crate::state::ServerState;
 
 /// 读取当前全局设置。
-pub(super) fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let settings = state.core.call_blocking(|core| core.settings().get())?;
+pub(super) async fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+    let settings = state.core.call(|core| core.settings().get()).await?;
     Ok(json!({ "settings": settings }))
 }
 
 /// 更新启动模式、批量拉起开关、退出偏好或网络代理；写盘成功后返回最新设置。
-pub(super) fn handle_settings_set(
+pub(super) async fn handle_settings_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -27,14 +27,17 @@ pub(super) fn handle_settings_set(
     let batch_startup_enabled = parsed.batch_startup_enabled;
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;
-    let updated = state.core.call_blocking(move |core| {
-        core.settings().update(
-            startup_mode,
-            batch_startup_enabled,
-            exit_mode,
-            network_proxy,
-        )
-    })??;
+    let updated = state
+        .core
+        .call(move |core| {
+            core.settings().update(
+                startup_mode,
+                batch_startup_enabled,
+                exit_mode,
+                network_proxy,
+            )
+        })
+        .await??;
     state.logger().log_system(
         "info",
         None,

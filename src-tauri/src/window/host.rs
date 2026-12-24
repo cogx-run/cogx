@@ -61,6 +61,16 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         }
     };
     attach_control_window_events(app, &window);
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.logger().log_system(
+            "info",
+            None,
+            None,
+            "window.host",
+            "OPENED",
+            Some(CONTROL_WINDOW_LABEL),
+        );
+    }
     Ok(())
 }
 
@@ -76,6 +86,14 @@ fn attach_control_window_events(app: &AppHandle, window: &WebviewWindow) {
                 .server
                 .core
                 .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL));
+            context.server.logger().log_system(
+                "info",
+                None,
+                None,
+                "window.host",
+                "CLOSED",
+                Some(CONTROL_WINDOW_LABEL),
+            );
         }
     });
 }
@@ -141,6 +159,16 @@ pub fn ensure_workspace_window(
         }
     };
     attach_workspace_window_events(app, &window, workspace_id, &label, placement_for_track);
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.logger().log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "window.host",
+            "OPENED",
+            Some(label.as_str()),
+        );
+    }
     Ok(())
 }
 
@@ -354,6 +382,14 @@ fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId
             core.notify_plugins_changed(&workspace_owned);
         }
     });
+    context.server.logger().log_system(
+        "info",
+        Some(workspace_id),
+        None,
+        "window.host",
+        "CLOSED",
+        Some(label),
+    );
     crate::tray::refresh_menu(app);
     // 退出偏好为“关掉最后一个窗口后彻底退出”时，最后一个窗口销毁后直接退出应用。
     let exit_mode = context

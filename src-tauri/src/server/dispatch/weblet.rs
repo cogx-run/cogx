@@ -40,10 +40,13 @@ pub(super) async fn handle_weblet_local_fetch(
         )
     })?;
     let lookup_domain = domain.to_string();
-    let directory = state.core.call_blocking(move |core| {
-        core.plugin_asset(&lookup_domain)
-            .map(|asset| asset.directory)
-    })?;
+    let directory = state
+        .core
+        .call(move |core| {
+            core.plugin_asset(&lookup_domain)
+                .map(|asset| asset.directory)
+        })
+        .await?;
     let Some(directory) = directory else {
         return Ok(not_found_output());
     };

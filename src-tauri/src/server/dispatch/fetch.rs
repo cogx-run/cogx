@@ -69,7 +69,7 @@ pub(super) async fn handle_fetch(
         .map_err(|error| CogxError::invalid_argument(format!("invalid fetch url: {error}")))?;
     check_scheme(&url)?;
     let host = normalized_host(&url)?;
-    let allowed_hosts = build_allowed_hosts(state, workspace_id, plugin_id, auth)?;
+    let allowed_hosts = build_allowed_hosts(state, workspace_id, plugin_id, auth).await?;
     if !allowed_hosts.contains(&host) {
         return Err(permission_denied("network host is not authorized"));
     }
@@ -89,24 +89,31 @@ pub(super) async fn handle_fetch(
                 // 并发/排队/全局拒绝共用同一个 60 秒日志窗口，窗口内只在首次拒绝时记一条。
                 let log_workspace = workspace_id.clone();
                 let log_plugin = plugin_id.clone();
-                state.core.call_blocking(move |core| {
-                    let first_in_window =
-                        core.claim_fetch_rate_limit_log(&log_workspace, &log_plugin, now_unix_ms());
-                    core.log_rate_limited(
-                        &log_workspace,
-                        &log_plugin,
-                        "fetch",
-                        "concurrency limit=8 queue=32 global=64",
-                        first_in_window,
-                    );
-                })?;
+                state
+                    .core
+                    .call(move |core| {
+                        let first_in_window = core.claim_fetch_rate_limit_log(
+                            &log_workspace,
+                            &log_plugin,
+                            now_unix_ms(),
+                        );
+                        core.log_rate_limited(
+                            &log_workspace,
+                            &log_plugin,
+                            "fetch",
+                            "concurrency limit=8 queue=32 global=64",
+                            first_in_window,
+                        );
+                    })
+                    .await?;
             }
             return Err(error);
         }
     };
     let proxy = state
         .core
-        .call_blocking(|core| core.settings().get().network_proxy)?;
+        .call(|core| core.settings().get().network_proxy)
+        .await?;
     let fetch_future = run_fetch(parsed, url, allowed_hosts, proxy);
     let result = if timeout_ms > 0 {
         match tokio::time::timeout(Duration::from_millis(timeout_ms), fetch_future).await {
@@ -208,7 +215,7 @@ fn normalized_host(url: &Url) -> anyhow::Result<String> {
 }
 
 // 计算允许访问的主机集合：meta.permissions.network 声明与用户授权表的交集。
-fn build_allowed_hosts(
+async fn build_allowed_hosts(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
@@ -219,7 +226,7 @@ fn build_allowed_hosts(
     let granted_hosts = auth.network.clone();
     let allowed = state
         .core
-        .call_blocking(move |core| -> anyhow::Result<Vec<String>> {
+        .call(move |core| -> anyhow::Result<Vec<String>> {
             let runtime = core.workspace_runtime(&workspace_id)?;
             let scanned = match runtime.scanned_plugin(&plugin_id) {
                 Some(value) => value,
@@ -246,7 +253,8 @@ fn build_allowed_hosts(
                 }
             }
             Ok(allowed)
-        })??;
+        })
+        .await??;
     Ok(allowed)
 }
 

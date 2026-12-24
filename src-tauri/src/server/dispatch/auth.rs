@@ -11,7 +11,7 @@ use crate::state::ServerState;
 use crate::window::WindowRequest;
 
 /// 处理 `requestAuth`：2 秒内重复调用返回成功但不重复弹窗，每分钟最多 10 次。
-pub(super) fn handle_request_auth(
+pub(super) async fn handle_request_auth(
     state: &Arc<ServerState>,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
@@ -19,11 +19,14 @@ pub(super) fn handle_request_auth(
 ) -> anyhow::Result<Value> {
     let workspace_id = workspace_id.clone();
     let plugin_id = plugin_id.clone();
-    state.core.call_blocking(move |core| {
-        core.request_window(WindowRequest::OpenAuthPrompt {
-            workspace_id,
-            plugin_id,
+    state
+        .core
+        .call(move |core| {
+            core.request_window(WindowRequest::OpenAuthPrompt {
+                workspace_id,
+                plugin_id,
+            })
         })
-    })?;
+        .await?;
     Ok(json!({ "ok": true }))
 }

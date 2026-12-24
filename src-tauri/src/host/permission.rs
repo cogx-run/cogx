@@ -16,7 +16,7 @@ use super::parse_params;
 use crate::state::ServerState;
 
 /// 列出工作区全部已落盘授权记录。
-pub(super) fn handle_permission_list(
+pub(super) async fn handle_permission_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -24,37 +24,42 @@ pub(super) fn handle_permission_list(
     let workspace_id = parsed.workspace_id;
     let records = state
         .core
-        .call_blocking(move |core| core.list_permission_records(&workspace_id))??;
+        .call(move |core| core.list_permission_records(&workspace_id))
+        .await??;
     Ok(json!({ "records": records }))
 }
 
 /// 读取插件的当前授权记录；未登记时返回默认记录。
-pub(super) fn handle_permission_detail(
+pub(super) async fn handle_permission_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PluginScopedParams = parse_params(params, "permission.detail")?;
-    let record = state.core.call_blocking(move |core| {
-        core.read_permission_record(&parsed.workspace_id, &parsed.plugin_id)
-    })??;
+    let record = state
+        .core
+        .call(move |core| core.read_permission_record(&parsed.workspace_id, &parsed.plugin_id))
+        .await??;
     Ok(json!({ "record": record }))
 }
 
 /// 列出工作区内指定目录的直接子目录，供授权面板按目录勾选。
-pub(super) fn handle_permission_list_dirs(
+pub(super) async fn handle_permission_list_dirs(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: PermissionListDirsParams = parse_params(params, "permission.list_dirs")?;
-    let dirs = state.core.call_blocking(move |core| {
-        let runtime = core.workspace_runtime(&parsed.workspace_id)?;
-        runtime.files().list_directories(&parsed.path)
-    })??;
+    let dirs = state
+        .core
+        .call(move |core| {
+            let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+            runtime.files().list_directories(&parsed.path)
+        })
+        .await??;
     Ok(json!({ "dirs": dirs }))
 }
 
 /// 合并更新授权：按补丁依次处理网络、目录与配额，返回最新授权记录。
-pub(super) fn handle_permission_set(
+pub(super) async fn handle_permission_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
@@ -66,33 +71,36 @@ pub(super) fn handle_permission_set(
         workspace,
         quota_mb,
     } = parsed;
-    let record = state.core.call_blocking(move |core| {
-        let mut record: Option<AuthRecord> = None;
-        if let Some(network) = network {
-            record = Some(core.set_permission_network(
-                &workspace_id,
-                &plugin_id,
-                &network.host,
-                network.allowed,
-            )?);
-        }
-        if let Some(workspace) = workspace {
-            record = Some(core.set_permission_workspace(
-                &workspace_id,
-                &plugin_id,
-                &workspace.access,
-                &workspace.path,
-                workspace.allowed,
-            )?);
-        }
-        if let Some(quota_mb) = quota_mb {
-            let quota_mb = cogx_core::runtime::state::CoreRuntime::parse_quota_mb(quota_mb)?;
-            record = Some(core.set_permission_quota(&workspace_id, &plugin_id, quota_mb)?);
-        }
-        match record {
-            Some(value) => Ok(value),
-            None => core.read_permission_record(&workspace_id, &plugin_id),
-        }
-    })??;
+    let record = state
+        .core
+        .call(move |core| {
+            let mut record: Option<AuthRecord> = None;
+            if let Some(network) = network {
+                record = Some(core.set_permission_network(
+                    &workspace_id,
+                    &plugin_id,
+                    &network.host,
+                    network.allowed,
+                )?);
+            }
+            if let Some(workspace) = workspace {
+                record = Some(core.set_permission_workspace(
+                    &workspace_id,
+                    &plugin_id,
+                    &workspace.access,
+                    &workspace.path,
+                    workspace.allowed,
+                )?);
+            }
+            if let Some(quota_mb) = quota_mb {
+                let quota_mb = cogx_core::runtime::state::CoreRuntime::parse_quota_mb(quota_mb)?;
+                record = Some(core.set_permission_quota(&workspace_id, &plugin_id, quota_mb)?);
+            }
+            match record {
+                Some(value) => Ok(value),
+                None => core.read_permission_record(&workspace_id, &plugin_id),
+            }
+        })
+        .await??;
     Ok(json!({ "record": record }))
 }

@@ -1,7 +1,7 @@
 // 分发层错误映射与注册表一致性的单元测试。
 
-use super::DISPATCHED_PLUGIN_METHODS;
 use super::log_level_for_error;
+use super::table::DISPATCHED_PLUGIN_METHODS;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PLUGIN_METHODS;

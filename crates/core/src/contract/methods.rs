@@ -322,19 +322,23 @@ mod tests {
 
     // 覆盖：元数据标记与 API 约定一致：内部方法不审计、二进制方法白名单、授权与限流各归其位。
     #[test]
-    fn method_metadata_matches_contract() {
-        let internal = plugin_method("internal.ready").expect("internal method");
+    fn method_metadata_matches_contract() -> anyhow::Result<()> {
+        let internal = plugin_method("internal.ready")
+            .ok_or_else(|| anyhow::anyhow!("internal.ready missing"))?;
         assert!(internal.internal);
         assert!(!internal.audit);
         for name in ["storage.write", "workspace.write", "fetch", "events.emit"] {
-            let spec = plugin_method(name).expect("binary method");
+            let spec = plugin_method(name)
+                .ok_or_else(|| anyhow::anyhow!("binary method missing: {name}"))?;
             assert!(spec.binary_payload, "{name} should accept binary payload");
         }
-        let storage_read = plugin_method("storage.read").expect("storage.read");
+        let storage_read =
+            plugin_method("storage.read").ok_or_else(|| anyhow::anyhow!("storage.read missing"))?;
         assert!(!storage_read.binary_payload);
-        let workspace_read = plugin_method("workspace.read").expect("workspace.read");
+        let workspace_read = plugin_method("workspace.read")
+            .ok_or_else(|| anyhow::anyhow!("workspace.read missing"))?;
         assert_eq!(workspace_read.permission, super::PermissionKind::Workspace);
-        let fetch = plugin_method("fetch").expect("fetch");
+        let fetch = plugin_method("fetch").ok_or_else(|| anyhow::anyhow!("fetch missing"))?;
         assert_eq!(fetch.permission, super::PermissionKind::Fetch);
         assert!(
             plugin_method("notify")
@@ -354,6 +358,7 @@ mod tests {
         for spec in HOST_METHODS.iter().chain(PLUGIN_METHODS.iter()) {
             assert!(!spec.summary.is_empty(), "{} missing summary", spec.name);
         }
+        Ok(())
     }
 
     // 覆盖：导出前端方法清单到共享类型目录，供 ui-api 与 plugin-api 校验。

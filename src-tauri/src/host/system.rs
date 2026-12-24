@@ -10,14 +10,14 @@ use super::parse_params;
 use crate::state::ServerState;
 
 /// 读取当前开机自启状态。
-pub(super) fn handle_system_autostart_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+pub(super) async fn handle_system_autostart_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let _ = state;
     let enabled = crate::platform::autostart::is_enabled()?;
     Ok(json!({ "enabled": enabled }))
 }
 
 /// 开启或关闭开机自启；立即生效并返回最新状态。
-pub(super) fn handle_system_autostart_set(
+pub(super) async fn handle_system_autostart_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {

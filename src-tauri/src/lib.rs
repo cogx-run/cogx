@@ -178,12 +178,15 @@ fn server_config(
     })
 }
 
-// 解析随包资源根目录：开发环境读仓库 assets，安装包读资源目录 _up_/assets。
+// 解析随包资源根目录：调试构建读仓库 assets，发布构建读资源目录 _up_/assets。
 fn resolve_assets_root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let dev_root = manifest_dir.join("..").join("assets");
-    if dev_root.is_dir() {
-        return Ok(dev_root);
+    #[cfg(debug_assertions)]
+    {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let dev_root = manifest_dir.join("..").join("assets");
+        if dev_root.is_dir() {
+            return Ok(dev_root);
+        }
     }
     let resource_dir = app.path().resource_dir()?;
     Ok(resource_dir.join("_up_").join("assets"))

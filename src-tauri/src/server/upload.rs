@@ -19,8 +19,6 @@ use cogx_core::import::ImportKind;
 use cogx_core::import::ImportSessionStatus;
 use cogx_core::import::StaleSessionOutcome;
 use cogx_core::import::content_dir;
-use cogx_core::import::create_session;
-use cogx_core::import::load_session_meta;
 use cogx_core::import::raw_file_path;
 use cogx_core::import::scan_stale_sessions;
 use cogx_core::import::validate_source_name;
@@ -34,10 +32,12 @@ use crate::state::ServerState;
 
 mod support;
 
+use support::create_session_blocking;
 use support::create_upload_dir;
 use support::error_response;
 use support::error_response_from;
 use support::json_response;
+use support::load_session_meta_blocking;
 use support::log_upload;
 use support::mark_session_interrupted;
 use support::mutate_session_meta;
@@ -76,7 +76,7 @@ pub async fn upload_single(
     if let Err(response) = require_host_route(&route) {
         return response;
     }
-    if let Err(response) = require_host_auth(&state, request.headers()) {
+    if let Err(response) = require_host_auth(&state, request.headers()).await {
         return response;
     }
     let kind = match query.kind.as_str() {
@@ -98,9 +98,8 @@ pub async fn upload_single(
         .get(CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok());
-    let now = now_unix_ms();
     let (staging_id, meta) =
-        match create_session(&state.import_root, kind, &source_name, declared, now) {
+        match create_session_blocking(&state, kind, &source_name, declared).await {
             Ok(value) => value,
             Err(error) => {
                 log_upload(
@@ -132,7 +131,7 @@ pub async fn upload_single(
         Ok(value) => value,
         Err(error) => {
             let message = format!("failed to create upload file: {error}");
-            mark_session_interrupted(&state, &staging_id, &message);
+            mark_session_interrupted(&state, &staging_id, &message).await;
             log_upload(
                 &state,
                 "error",
@@ -153,7 +152,7 @@ pub async fn upload_single(
             let message = failure.message;
             let received = failure.received;
             // 上传中断不删缓存文件，只更新状态并记日志，由缓存管理手动清理。
-            mark_session_interrupted(&state, &staging_id, &message);
+            mark_session_interrupted(&state, &staging_id, &message).await;
             log_upload(
                 &state,
                 "warn",
@@ -173,13 +172,15 @@ pub async fn upload_single(
     } else {
         ImportSessionStatus::Extracted
     };
-    let updated = match mutate_session_meta(&state, &staging_id, |meta| {
+    let updated = match mutate_session_meta(&state, &staging_id, move |meta| {
         meta.size_bytes = received;
         meta.file_count = 1;
         meta.status = next_status;
         meta.error = None;
         meta.updated_at = now_unix_ms();
-    }) {
+    })
+    .await
+    {
         Ok(value) => value,
         Err(error) => {
             log_upload(
@@ -223,32 +224,26 @@ pub async fn begin_directory(
     if let Err(response) = require_host_route(&route) {
         return response;
     }
-    if let Err(response) = require_host_auth(&state, request.headers()) {
+    if let Err(response) = require_host_auth(&state, request.headers()).await {
         return response;
     }
     let source_name = match validate_source_name(&query.name) {
         Ok(value) => value,
         Err(error) => return error_response_from(error),
     };
-    let now = now_unix_ms();
-    let (staging_id, _meta) = match create_session(
-        &state.import_root,
-        ImportKind::Directory,
-        &source_name,
-        None,
-        now,
-    ) {
-        Ok(value) => value,
-        Err(error) => {
-            log_upload(
-                &state,
-                "error",
-                "FAILED",
-                format!("kind=directory name={source_name} error={error}"),
-            );
-            return error_response_from(error);
-        }
-    };
+    let (staging_id, _meta) =
+        match create_session_blocking(&state, ImportKind::Directory, &source_name, None).await {
+            Ok(value) => value,
+            Err(error) => {
+                log_upload(
+                    &state,
+                    "error",
+                    "FAILED",
+                    format!("kind=directory name={source_name} error={error}"),
+                );
+                return error_response_from(error);
+            }
+        };
     log_upload(
         &state,
         "info",
@@ -268,7 +263,7 @@ pub async fn put_directory_file(
     if let Err(response) = require_host_route(&route) {
         return response;
     }
-    if let Err(response) = require_host_auth(&state, request.headers()) {
+    if let Err(response) = require_host_auth(&state, request.headers()).await {
         return response;
     }
     if let Err(error) = validate_staging_id(&query.staging_id) {
@@ -288,7 +283,7 @@ pub async fn put_directory_file(
             "path uses reserved __plugin_api segment",
         );
     }
-    let meta = match load_session_meta(&state.import_root, &query.staging_id) {
+    let meta = match load_session_meta_blocking(&state, &query.staging_id).await {
         Ok(value) => value,
         Err(error) => return error_response_from(error),
     };
@@ -332,7 +327,7 @@ pub async fn put_directory_file(
         Err(failure) => {
             let message = failure.message;
             let received = failure.received;
-            mark_session_interrupted(&state, &query.staging_id, &message);
+            mark_session_interrupted(&state, &query.staging_id, &message).await;
             let file_name = validated_path.rsplit('/').next().unwrap_or(&validated_path);
             log_upload(
                 &state,
@@ -346,11 +341,13 @@ pub async fn put_directory_file(
             return error_response(ErrorCode::InvalidArgument, message);
         }
     };
-    let updated = match mutate_session_meta(&state, &query.staging_id, |meta| {
+    let updated = match mutate_session_meta(&state, &query.staging_id, move |meta| {
         meta.size_bytes = meta.size_bytes.saturating_add(received);
         meta.file_count = meta.file_count.saturating_add(1);
         meta.updated_at = now_unix_ms();
-    }) {
+    })
+    .await
+    {
         Ok(value) => value,
         Err(error) => return error_response_from(error),
     };
