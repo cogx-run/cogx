@@ -152,9 +152,9 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `preset.reopen_slot({ workspace_id, preset_id, plugin_id })` → `{ ok: true }`
 - `dock.get({ workspace_id })` → `{ dock: DockConfig }`
 - `dock.set({ workspace_id, dock: DockConfig })` → `{ dock: DockConfig }`
-- `backup.list({ workspace_id?, kind?, target_id? })` → `{ backups: BackupView[] }`；`kind` 为 `plugin` 或 `theme`，`target_id` 是插件标识或主题标识；不带 `workspace_id` 时同时返回全局主题备份。
+- `backup.list({ workspace_id?, kind?, target_id? })` → `{ backups: BackupView[] }`；备份由控制中心全局管理统一管理（与日志同级），插件与主题规则完全一致；`kind` 只区分目标类型，`target_id` 是插件标识或主题标识；不带 `workspace_id` 时同时返回全局主题备份。
 - `backup.restore({ kind, workspace_id?, target_id, name })` → `{ restored: boolean }`；插件备份必带 `workspace_id`，主题备份不带 `workspace_id` 表示全局主题；回退前先为当前版本留一份快照，目标使用中（插件运行或主题当前选中）时拒绝。
-- `backup.cleanup({ kind, workspace_id?, target_id, keep_count?, older_than_days? })` → `{ deleted_backups, freed_bytes }`
+- `backup.cleanup({ kind, workspace_id?, target_id, keep_count?, older_than_days? })` → `{ deleted_backups, freed_bytes }`；插件与主题使用同一套按保留条数/天数的清理规则。
 
 ### trash / log / cache / settings / system / source
 
