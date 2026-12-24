@@ -357,11 +357,11 @@ impl CoreRuntime {
             return self.open_plugin_internal(workspace_id, plugin_id, options);
         };
         if entry.preset_id.as_ref() == Some(preset_id) {
-            return self.plugin_view(workspace_id, plugin_id);
+            return self.build_plugin_view_for(&runtime, workspace_id, plugin_id);
         }
         let confirmed = self.confirm_host_reopen(workspace_id, plugin_id).await;
         if !confirmed {
-            return self.plugin_view(workspace_id, plugin_id);
+            return self.build_plugin_view_for(&runtime, workspace_id, plugin_id);
         }
         self.restart_plugin_with_options(workspace_id, plugin_id, options)
     }

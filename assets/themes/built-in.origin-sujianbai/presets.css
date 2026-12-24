@@ -1,4 +1,4 @@
 /* 分屏预设窗：浅色背景。 */
 body {
-  background: var(--cogx-theme-surface-muted);
+  background: var(--muted);
 }

@@ -1,4 +1,4 @@
 /* 弹窗：浅色背景与边框。 */
 body {
-  background: var(--cogx-theme-surface);
+  background: var(--background);
 }

@@ -2,10 +2,12 @@
 
 use cogx_fs as fs;
 
+use super::PluginPatch;
 use super::PluginStore;
 use crate::contract::ErrorCode;
 use crate::contract::PluginEntry;
 use crate::contract::PluginId;
+use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::error::CogxError;
@@ -240,6 +242,60 @@ fn failed_persist_keeps_memory_unchanged() -> anyhow::Result<()> {
     let parsed: Vec<PluginEntry> = serde_json::from_str(&raw)?;
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].plugin_name.as_str(), "demo");
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：多字段补丁一次写盘生效，取消收藏会标记 cleared；未收藏的普通插件启用校验失败且不写盘。
+#[test]
+fn apply_patch_updates_multiple_fields_in_one_write() -> anyhow::Result<()> {
+    let root = create_temp_root("plugin-store-patch")?;
+    let path = store_path(&root);
+    let mut store = PluginStore::load(path.clone());
+    let plugin_id = PluginId::parse("local.demo")?;
+    let patch = PluginPatch {
+        favorited: Some(true),
+        enabled: Some(true),
+        auto_reload: Some(true),
+        navbar: Some(true),
+        open_with_workspace: Some(true),
+        default_mode: Some(Some(PluginMode::Solo)),
+    };
+    let outcome = store.apply_patch(&plugin_id, &patch)?;
+    assert!(outcome.changed);
+    assert!(!outcome.favorited_cleared);
+    assert!(!outcome.disabled);
+
+    let reloaded = PluginStore::load(path);
+    let entry = reloaded
+        .entry(&plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("patched entry missing"))?;
+    assert!(entry.favorited);
+    assert!(entry.enabled);
+    assert!(entry.auto_reload);
+    assert_eq!(entry.navbar, Some(true));
+    assert!(entry.open_with_workspace);
+    assert_eq!(entry.default_mode, Some(PluginMode::Solo));
+
+    let clear = PluginPatch {
+        favorited: Some(false),
+        ..PluginPatch::default()
+    };
+    let cleared = store.apply_patch(&plugin_id, &clear)?;
+    assert!(cleared.favorited_cleared);
+    assert!(store.entries().is_empty());
+
+    let invalid_id = PluginId::parse("local.ghost")?;
+    let invalid = PluginPatch {
+        enabled: Some(false),
+        ..PluginPatch::default()
+    };
+    let error = match store.apply_patch(&invalid_id, &invalid) {
+        Ok(_) => return Err(anyhow::anyhow!("expected favorited check to fail")),
+        Err(error) => error,
+    };
+    assert!(error.to_string().contains("plugin is not favorited"));
+    assert!(store.entries().is_empty());
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

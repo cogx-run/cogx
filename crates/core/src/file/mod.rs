@@ -1,6 +1,7 @@
 mod atomic;
 mod copy;
 mod json;
+mod meta;
 mod path;
 mod size;
 
@@ -11,6 +12,7 @@ pub use json::json_pretty_bytes;
 pub use json::load_json_array_file;
 pub use json::load_json_or_default;
 pub use json::write_json_atomic;
+pub use meta::is_real_directory;
 pub use path::MAX_RELATIVE_PATH_LEN;
 pub use path::decode_static_path;
 pub use path::is_file_within_root;

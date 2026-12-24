@@ -274,7 +274,7 @@ impl CoreRuntime {
     }
 
     /// 基于已扫描的运行时构建单个插件资源，不再触发全量扫描或图标读取。
-    pub(super) fn build_plugin_view_for(
+    pub(crate) fn build_plugin_view_for(
         &self,
         runtime: &WorkspaceRuntime,
         workspace_id: &WorkspaceId,

@@ -146,7 +146,7 @@ impl CoreRuntime {
                 weblet: scanned.meta.weblet.clone(),
             });
         }
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.notify_presets_changed(workspace_id);
         Ok(view)

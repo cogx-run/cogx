@@ -129,7 +129,8 @@ impl CoreRuntime {
         let entry = self.running_identity(workspace_id, plugin_id)?;
         let current_mode = entry.plugin_mode.unwrap_or(PluginMode::Dock);
         if current_mode == mode {
-            return self.plugin_view(workspace_id, plugin_id);
+            let runtime = self.workspace_runtime(workspace_id)?;
+            return self.build_plugin_view_for(&runtime, workspace_id, plugin_id);
         }
         let options = WakeOptions {
             force_mode: Some(mode),

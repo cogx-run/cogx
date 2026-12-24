@@ -16,6 +16,7 @@ use crate::contract::BackupCleanupResult;
 use crate::error::CogxError;
 use crate::file::copy_directory_tree;
 use crate::file::directory_stats;
+use crate::file::is_real_directory;
 use crate::file::write_json_atomic;
 
 /// 索引文件名。
@@ -373,14 +374,6 @@ fn sort_backups(mut records: Vec<BackupRecord>) -> Vec<BackupRecord> {
             .then_with(|| right.name.cmp(&left.name))
     });
     records
-}
-
-// 判断路径是否为真实目录（不跟随符号链接）。
-fn is_real_directory(path: &Path) -> bool {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata.is_dir(),
-        Err(_) => false,
-    }
 }
 
 // 在父目录下分配一个不冲突的临时目录路径。

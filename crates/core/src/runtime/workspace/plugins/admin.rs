@@ -9,11 +9,11 @@ use crate::contract::ErrorCode;
 use crate::contract::PluginConfig;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
-use crate::contract::PluginReadme;
 use crate::contract::PluginUpdateParams;
 use crate::contract::PluginView;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
+use crate::plugin::store::PluginPatch;
 use crate::time::now_unix_ms;
 use serde_json::Value;
 use serde_json::json;
@@ -22,42 +22,160 @@ use crate::runtime::state::CoreRuntime;
 
 impl CoreRuntime {
     /// 合并应用插件更新补丁：只处理传入字段，返回最新插件资源。
+    ///
+    /// 多字段补丁一次写入 `plugins.json`，只构建一次视图并通知一次；日志仍按字段分别记录。
     pub fn update_plugin(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         patch: &PluginUpdateParams,
     ) -> anyhow::Result<PluginView> {
-        let mut view = None;
-        if let Some(favorited) = patch.favorited {
-            view = Some(self.set_plugin_favorite(workspace_id, plugin_id, favorited)?);
+        let default_mode_update = if patch.clear_default_mode == Some(true) {
+            Some(None)
+        } else {
+            patch.default_mode.map(Some)
+        };
+        let has_patch = patch.favorited.is_some()
+            || patch.enabled.is_some()
+            || patch.auto_reload.is_some()
+            || patch.navbar.is_some()
+            || patch.open_with_workspace.is_some()
+            || default_mode_update.is_some();
+        if !has_patch {
+            return self.plugin_view(workspace_id, plugin_id);
         }
-        if let Some(enabled) = patch.enabled {
-            view = Some(self.set_plugin_enabled(workspace_id, plugin_id, enabled)?);
+        let runtime = self.workspace_runtime(workspace_id)?;
+        if default_mode_update.is_some() {
+            runtime.rescan()?;
+            let scanned = match runtime.scanned_plugin(plugin_id) {
+                Some(value) => value,
+                None => return Err(CogxError::not_found("plugin is not installed").into()),
+            };
+            if scanned.meta.weblet.is_some() && default_mode_update == Some(Some(PluginMode::Dock))
+            {
+                return Err(
+                    CogxError::invalid_argument("weblet plugin can only run as solo").into(),
+                );
+            }
         }
-        if let Some(auto_reload) = patch.auto_reload {
-            view = Some(self.set_plugin_auto_reload(workspace_id, plugin_id, auto_reload)?);
+        if patch.enabled.is_some() {
+            let source = plugin_id.source()?;
+            if source.is_built_in() {
+                if runtime.scanned_plugin(plugin_id).is_none() {
+                    return Err(CogxError::not_found("plugin is not installed").into());
+                }
+            } else {
+                let current_favorited = {
+                    let store = runtime
+                        .store
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    store
+                        .entry(plugin_id)
+                        .map(|item| item.favorited)
+                        .unwrap_or(false)
+                };
+                let favorited_after_patch = match patch.favorited {
+                    Some(value) => value,
+                    None => current_favorited,
+                };
+                if !favorited_after_patch {
+                    return Err(
+                        CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into(),
+                    );
+                }
+            }
+        }
+        let store_patch = PluginPatch {
+            favorited: patch.favorited,
+            enabled: patch.enabled,
+            auto_reload: patch.auto_reload,
+            navbar: patch.navbar,
+            open_with_workspace: patch.open_with_workspace,
+            default_mode: default_mode_update,
+        };
+        let outcome = {
+            let mut store = runtime
+                .store
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            store.apply_patch(plugin_id, &store_patch)?
+        };
+        if outcome.favorited_cleared || outcome.disabled {
+            self.terminate_plugin_instance(workspace_id, plugin_id);
         }
         if let Some(navbar) = patch.navbar {
-            view = Some(self.set_plugin_navbar(workspace_id, plugin_id, navbar)?);
+            self.event_sink
+                .push_injection_change(self, workspace_id, plugin_id, navbar);
+        }
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        if let Some(favorited) = patch.favorited {
+            self.logger.log_system(
+                "info",
+                Some(workspace_id),
+                Some(plugin_id),
+                "plugin.manage",
+                "FAVORITE_UPDATED",
+                Some(format!("favorited={favorited}").as_str()),
+            );
+        }
+        if let Some(enabled) = patch.enabled {
+            self.logger.log_system(
+                "info",
+                Some(workspace_id),
+                Some(plugin_id),
+                "plugin.manage",
+                "ENABLED_UPDATED",
+                Some(format!("enabled={enabled}").as_str()),
+            );
+        }
+        if let Some(auto_reload) = patch.auto_reload {
+            self.logger.log_system(
+                "info",
+                Some(workspace_id),
+                Some(plugin_id),
+                "plugin.manage",
+                "AUTO_RELOAD_UPDATED",
+                Some(format!("auto_reload={auto_reload}").as_str()),
+            );
+        }
+        if let Some(navbar) = patch.navbar {
+            self.logger.log_system(
+                "info",
+                Some(workspace_id),
+                Some(plugin_id),
+                "plugin.manage",
+                "NAVBAR_UPDATED",
+                Some(format!("navbar={navbar}").as_str()),
+            );
         }
         if let Some(open_with_workspace) = patch.open_with_workspace {
-            view = Some(self.set_plugin_open_with_workspace(
-                workspace_id,
-                plugin_id,
-                open_with_workspace,
-            )?);
+            self.logger.log_system(
+                "info",
+                Some(workspace_id),
+                Some(plugin_id),
+                "plugin.manage",
+                "OPEN_WITH_WORKSPACE_UPDATED",
+                Some(format!("open_with_workspace={open_with_workspace}").as_str()),
+            );
         }
-        if let Some(mode) = patch.default_mode {
-            view = Some(self.set_plugin_default_mode(workspace_id, plugin_id, Some(mode))?);
+        if let Some(mode) = default_mode_update {
+            let mode_text = match mode {
+                Some(PluginMode::Dock) => "dock",
+                Some(PluginMode::Solo) => "solo",
+                None => "auto",
+            };
+            self.logger.log_system(
+                "info",
+                Some(workspace_id),
+                Some(plugin_id),
+                "plugin.manage",
+                "DEFAULT_MODE_UPDATED",
+                Some(format!("mode={mode_text}").as_str()),
+            );
         }
-        if patch.clear_default_mode == Some(true) {
-            view = Some(self.set_plugin_default_mode(workspace_id, plugin_id, None)?);
-        }
-        match view {
-            Some(value) => Ok(value),
-            None => self.plugin_view(workspace_id, plugin_id),
-        }
+        Ok(view)
     }
 
     /// 克隆插件：复制源码并追号登记为新的本地插件，默认收藏且禁用。
@@ -242,19 +360,6 @@ impl CoreRuntime {
             None,
         );
         Ok(saved)
-    }
-
-    /// 读取插件说明书原文；未安装或未声明时返回 None。
-    pub fn plugin_readme(
-        &self,
-        workspace_id: &WorkspaceId,
-        plugin_id: &PluginId,
-    ) -> anyhow::Result<Option<PluginReadme>> {
-        let runtime = self.workspace_runtime(workspace_id)?;
-        runtime.rescan()?;
-        Ok(runtime
-            .scanned_plugin(plugin_id)
-            .and_then(|item| item.readme))
     }
 
     /// 取私有插件的源码目录；非私有插件拒绝。

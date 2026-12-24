@@ -15,6 +15,7 @@ use crate::contract::ResidualEntryView;
 use crate::contract::ThemeBackupResidualView;
 use crate::error::CogxError;
 use crate::file::directory_stats;
+use crate::file::is_real_directory;
 use crate::theme::meta::parse_theme_id;
 use crate::workspace::COGX_DIR_NAME;
 
@@ -257,14 +258,6 @@ fn scan_theme_backups(cogx_dir: &Path) -> anyhow::Result<Vec<ThemeBackupResidual
         });
     }
     Ok(result)
-}
-
-// 判断路径是否为真实目录（不跟随符号链接）。
-fn is_real_directory(path: &Path) -> bool {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata.is_dir(),
-        Err(_) => false,
-    }
 }
 
 // 列出目录下的合法插件子目录：跳过隐藏项、符号链接与非法插件标识。
