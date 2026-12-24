@@ -82,6 +82,13 @@ const totalDataBytes = computed(() => {
   return dataReport.value.plugins.reduce((sum, item) => sum + item.data_bytes, 0);
 });
 
+const residualCount = computed(() => {
+  if (residualReport.value === null) {
+    return 0;
+  }
+  return residualReport.value.entries.length + residualReport.value.theme_backups.length;
+});
+
 async function clearSiteData(pluginId: string, title: string): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
@@ -101,7 +108,7 @@ async function clearSiteData(pluginId: string, title: string): Promise<void> {
   });
 }
 
-async function refresh(): Promise<void> {
+async function refresh(recordUsage = false): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     dataReport.value = null;
@@ -111,8 +118,9 @@ async function refresh(): Promise<void> {
   }
   loading.value = true;
   try {
+    const reportOptions = recordUsage ? { recordUsage: true } : undefined;
     const [report, residuals, list, permissions] = await Promise.all([
-      api.data.report(workspaceId),
+      api.data.report(workspaceId, reportOptions),
       api.data.residuals(workspaceId),
       api.plugin.list(workspaceId),
       api.permission.list(workspaceId),
@@ -220,14 +228,14 @@ function clearAuth(pluginId: string): void {
 function cleanupAll(): void {
   const workspaceId = selectedWorkspaceId.value;
   const report = residualReport.value;
-  if (workspaceId === null || report === null || report.entries.length === 0) {
+  if (workspaceId === null || report === null || residualCount.value === 0) {
     return;
   }
   if (
     !window.confirm(
       t("workspaceData.confirmCleanupAll", {
         size: formatBytes(report.total_bytes),
-        count: report.entries.length,
+        count: residualCount.value,
       }),
     )
   ) {
@@ -236,7 +244,7 @@ function cleanupAll(): void {
   void run(async () => {
     const result = await api.data.cleanup(workspaceId, "all");
     notice.value = t("workspaceData.cleanupAllNotice", {
-      count: result.plugin_count,
+      count: result.plugin_count + result.theme_backup_count,
       size: formatBytes(result.freed_bytes),
     });
   });
@@ -245,7 +253,7 @@ function cleanupAll(): void {
 useActivePage({
   domain: "workspace",
   menu: "data",
-  refresh,
+  refresh: () => refresh(false),
   pushEvents: ["plugins-changed"],
 });
 </script>
@@ -261,7 +269,7 @@ useActivePage({
         type="button"
         class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
         :disabled="loading"
-        @click="refresh"
+        @click="refresh(true)"
       >
         {{ loading ? t("workspaceData.collecting") : t("workspaceData.refresh") }}
       </button>
@@ -319,7 +327,7 @@ useActivePage({
           {{
             t("workspaceData.residualSummary", {
               size: formatBytes(residualReport.total_bytes),
-              count: residualReport.entries.length,
+              count: residualCount,
             })
           }}
         </p>
@@ -327,7 +335,7 @@ useActivePage({
       <button
         type="button"
         class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 disabled:opacity-50"
-        :disabled="residualReport === null || residualReport.entries.length === 0"
+        :disabled="residualReport === null || residualCount === 0"
         @click="cleanupAll"
       >
         {{ t("workspaceData.cleanupAll") }}
@@ -343,6 +351,21 @@ useActivePage({
         @delete-storage="deleteStorage(entry.plugin_id)"
         @clear-auth="clearAuth(entry.plugin_id)"
       />
+      <div
+        v-for="item in residualReport?.theme_backups ?? []"
+        :key="`theme:${item.theme_id}`"
+        class="flex items-center justify-between rounded border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600"
+      >
+        <span>
+          {{
+            t("workspaceData.residualThemeBackup", {
+              theme: item.theme_id,
+              count: item.backup_count,
+              size: formatBytes(item.size_bytes),
+            })
+          }}
+        </span>
+      </div>
     </div>
   </section>
 </template>

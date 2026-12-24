@@ -90,8 +90,8 @@ pub fn append_backup_index(
     write_index_values(root, &items)
 }
 
-/// 把插件源码目录快照进备份根目录并写入索引；复制或索引失败时清理半成品。
-pub fn snapshot_plugin_source(
+/// 把源码目录（插件或主题）快照进备份根目录并写入索引；复制或索引失败时清理半成品。
+pub fn snapshot_source(
     root: &Path,
     source_dir: &Path,
     now_ms: i64,
@@ -199,7 +199,7 @@ pub fn restore_backup_source(root: &Path, name: &str, target_dir: &Path) -> anyh
     };
     fs::create_dir_all(parent).map_err(|error| {
         CogxError::internal(format!(
-            "failed to create plugin plugins directory: {error}"
+            "failed to create restore target parent directory: {error}"
         ))
     })?;
     let staged = allocate_temp_directory(parent, ".cogx-restore-new");
@@ -214,7 +214,7 @@ pub fn restore_backup_source(root: &Path, name: &str, target_dir: &Path) -> anyh
         if let Err(error) = fs::rename(target_dir, &previous) {
             let _ = fs::remove_dir_all(&staged);
             return Err(CogxError::internal(format!(
-                "failed to move current plugin source aside: {error}"
+                "failed to move current target directory aside: {error}"
             ))
             .into());
         }
@@ -226,12 +226,12 @@ pub fn restore_backup_source(root: &Path, name: &str, target_dir: &Path) -> anyh
             && let Err(rollback_error) = fs::rename(previous, target_dir)
         {
             return Err(CogxError::internal(format!(
-                "failed to replace plugin source with backup: {error}; rollback failed: {rollback_error}"
+                "failed to replace target directory with backup: {error}; rollback failed: {rollback_error}"
             ))
             .into());
         }
         return Err(CogxError::internal(format!(
-            "failed to replace plugin source with backup: {error}"
+            "failed to replace target directory with backup: {error}"
         ))
         .into());
     }

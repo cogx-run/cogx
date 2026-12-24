@@ -57,13 +57,13 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     let host_token = env.host_token(port).await?;
     let mut host = connect_ws(port, &host_host).await?;
 
-    // 数据报告：alpha 代码与数据占用、配额默认 1024 MB、写入 usage 日志
+    // 数据报告：alpha 代码与数据占用、配额默认 1024 MB、显式采样写入 usage 日志
     let report_resp = request(
         &mut host,
         1,
         &host_token,
         "data.report",
-        json!({ "workspace_id": "w-00" }),
+        json!({ "workspace_id": "w-00", "record_usage": true }),
     )
     .await?;
     assert_eq!(report_resp["ok"], true);

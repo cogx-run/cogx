@@ -1,18 +1,16 @@
-//! Host API 契约：方法描述表、作用域规则与请求参数类型。
+//! Host API 契约：方法名总表与请求参数类型。
 //!
-//! 方法名、允许的窗口作用域与参数要求集中在这里，`HostScope` 与分发层都从这张表读取，
-//! 不再各自维护一份方法清单。请求参数类型由 ts-rs 生成到前端共享类型目录。
+//! 宿主 UI 窗口共用同一套 ui-api，方法名集中在这里，分发层从总表校验；
+//! 请求参数类型由 ts-rs 生成到前端共享类型目录。
 
 pub mod methods;
 pub mod params;
 
-pub use methods::{
-    HOST_METHODS, HostMethodSpec, HostScopeKind, SubjectRule, WorkspaceRule, host_method_spec,
-};
+pub use methods::{HOST_METHODS, is_host_method};
 pub use params::{
-    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DockSetParams,
-    LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction, NotifyAckParams,
-    PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
+    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DataReportParams,
+    DockSetParams, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
+    NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
     PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
     PluginImportClipboardParams, PluginImportCommitParams, PluginImportPrepareParams,
     PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,

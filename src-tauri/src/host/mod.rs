@@ -1,12 +1,13 @@
-//! 宿主 API 分发：按窗口作用域校验后进入方法表，按域分组。
+//! 宿主 API 分发：校验宿主窗口令牌与方法名后进入方法表，按域分组。
 //!
-//! 作用域规则在核心层 `cogx_core::HostScope` 维护，这里只做方法分发与错误收口；
+//! 宿主 UI 窗口共用同一套方法权限，核心层只维护方法名总表，这里做身份校验、方法分发与错误收口；
 //! 宿主错误只带 `code` 与 `message`，不带 `action_url`。
 
 use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
+use cogx_core::contract::is_host_method;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -30,7 +31,7 @@ mod trash;
 mod ui;
 mod workspace;
 
-/// 分发一条宿主请求：先按窗口令牌作用域校验方法，再进入方法表。
+/// 分发一条宿主请求：先校验宿主窗口令牌与方法名，再进入方法表。
 ///
 /// 同步方法直接返回；导入准备、批量导入与剪贴板导入需要等待阻塞任务，走 await。
 pub(crate) async fn dispatch_host(
@@ -39,23 +40,22 @@ pub(crate) async fn dispatch_host(
     method: &str,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let scope = match cogx_core::HostScope::from_identity(identity) {
-        Some(value) => value,
-        None => {
-            return Err(CogxError::new(
-                ErrorCode::PermissionDenied,
-                "token is not bound to a host window",
-            )
-            .into());
-        }
-    };
-    scope.check_method(identity, method, &params)?;
-    let workspace_filter = match &scope {
-        cogx_core::HostScope::Workspace(workspace_id) => Some(workspace_id),
-        _ => None,
-    };
+    if !identity.is_host_window() {
+        return Err(CogxError::new(
+            ErrorCode::PermissionDenied,
+            "token is not bound to a host window",
+        )
+        .into());
+    }
+    if !is_host_method(method) {
+        return Err(CogxError::new(
+            ErrorCode::NotSupported,
+            format!("method is not supported: {method}"),
+        )
+        .into());
+    }
     match method {
-        "workspace.list" => workspace::handle_workspace_list(state, workspace_filter),
+        "workspace.list" => workspace::handle_workspace_list(state),
         "workspace.detail" => workspace::handle_workspace_detail(state, params),
         "workspace.create" => workspace::handle_workspace_create(state, params),
         "workspace.set" => workspace::handle_workspace_set(state, params),

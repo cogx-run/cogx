@@ -1,8 +1,8 @@
-//! 宿主页面连接与事件决定：登记连接作用域、决定事件何时触发，以及窗口操作请求出口。
+//! 宿主页面连接与事件决定：登记连接归属、决定事件何时触发，以及窗口操作请求出口。
 //!
-//! 帧编码、作用域过滤与连接发送由 Web 服务层通过 `EventSink` 完成。
+//! 帧编码、工作区过滤与连接发送由 Web 服务层通过 `EventSink` 完成。
 
-use crate::HostScope;
+use crate::address::CONTROL_WINDOW_LABEL;
 use crate::contract::PageConnectionId;
 use crate::identity::TokenIdentity;
 use serde_json::Value;
@@ -13,23 +13,22 @@ use super::HostConnection;
 use crate::runtime::window_request::WindowRequest;
 
 impl CoreRuntime {
-    /// 登记一条宿主页面连接：保存连接编号、窗口标签与由令牌推导的作用域。
+    /// 登记一条宿主页面连接：保存连接编号、窗口标签与工作区归属。
     ///
-    /// 只有能推导出宿主窗口作用域的令牌会进入登记表；每条请求都会刷新一次。
+    /// 只有宿主窗口令牌会进入登记表；每条请求都会刷新一次。
     pub fn register_host_connection(
         &self,
         connection_id: PageConnectionId,
         identity: &TokenIdentity,
     ) {
-        let scope = match HostScope::from_identity(identity) {
-            Some(value) => value,
-            None => return,
-        };
-        let is_control = matches!(scope, HostScope::Control);
+        if !identity.is_host_window() {
+            return;
+        }
+        let is_control = identity.window_label.as_deref() == Some(CONTROL_WINDOW_LABEL);
         let entry = HostConnection {
             connection_id,
             window_label: identity.window_label.clone(),
-            scope,
+            workspace_id: identity.workspace_id.clone(),
         };
         self.connections.register_host(connection_id, entry);
         if is_control {

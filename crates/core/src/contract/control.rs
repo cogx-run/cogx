@@ -281,15 +281,29 @@ pub struct ResidualEntryView {
     pub size_bytes: u64,
 }
 
+/// 残留的主题备份条目：主题已不存在但备份目录仍保留。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThemeBackupResidualView {
+    /// 主题标识 `<source>.<theme-name>`。
+    pub theme_id: String,
+    /// 备份快照数量。
+    pub backup_count: u64,
+    /// 该主题备份合计字节数。
+    pub size_bytes: u64,
+}
+
 /// 工作区残留数据报告。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ResidualReportView {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
-    /// 扫描到的残留条目列表。
+    /// 扫描到的插件残留条目列表。
     pub entries: Vec<ResidualEntryView>,
-    /// 全部残留条目合计字节数。
+    /// 主题已不存在的备份目录列表。
+    pub theme_backups: Vec<ThemeBackupResidualView>,
+    /// 全部残留条目与主题备份合计字节数。
     pub total_bytes: u64,
     /// 本次扫描时间（Unix 毫秒）。
     pub collected_at: i64,

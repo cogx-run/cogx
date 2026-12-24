@@ -5,7 +5,7 @@ import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
 import type { WorkspaceCleanupTarget } from "@cogx/shared/types/WorkspaceCleanupTarget";
 import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
 import type { HostTransport } from "@cogx/ui-api/transport";
-import type { DataApi } from "@cogx/ui-api/host-types";
+import type { DataApi, DataReportOptions } from "@cogx/ui-api/host-types";
 import type {
   ResidualReportResult,
   SiteDataClearResult,
@@ -16,10 +16,12 @@ import type {
 // 创建数据管理域客户端：方法名与 wire 的 data.* 一一对应。
 export function createDataApi(transport: HostTransport): DataApi {
   return {
-    async report(workspaceId: string): Promise<WorkspaceDataView> {
-      const result = await transport.request<WorkspaceDataReportResult>("data.report", {
-        workspace_id: workspaceId,
-      });
+    async report(workspaceId: string, options?: DataReportOptions): Promise<WorkspaceDataView> {
+      const params: { [key: string]: JsonValue } = { workspace_id: workspaceId };
+      if (options?.recordUsage === true) {
+        params["record_usage"] = true;
+      }
+      const result = await transport.request<WorkspaceDataReportResult>("data.report", params);
       return result.report;
     },
 

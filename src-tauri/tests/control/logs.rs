@@ -81,13 +81,13 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         }),
     )?;
 
-    // 数据报告应读出启动阶段与写入 usage 日志
+    // 数据报告应读出启动阶段，显式采样时写入 usage 日志
     let report = request(
         &mut host,
         1,
         &host_token,
         "data.report",
-        json!({ "workspace_id": "w-00" }),
+        json!({ "workspace_id": "w-00", "record_usage": true }),
     )
     .await?;
     let alpha = report["result"]["report"]["plugins"]

@@ -118,14 +118,14 @@ fn weblet_plugin_identity(
     let (token, identity) = server
         .plugin_window_identity(window_label)
         .ok_or_else(|| "weblet window has no plugin instance".to_string())?;
-    if !weblet_eval_allowed(Some(&identity), window_label) {
+    if !weblet_ipc_allowed(Some(&identity), window_label) {
         return Err("window is not a weblet plugin".to_string());
     }
     Ok((token, identity))
 }
 
-// 校验脚本求值身份：必须是插件实例、窗口标签匹配且承载在 Weblet 窗口内。
-fn weblet_eval_allowed(
+// 校验 Weblet IPC 身份：必须是插件实例、窗口标签匹配且承载在 Weblet 窗口内。
+fn weblet_ipc_allowed(
     identity: Option<&cogx_core::identity::TokenIdentity>,
     window_label: &str,
 ) -> bool {
@@ -185,7 +185,7 @@ pub(crate) fn cleanup_weblet(app: &AppHandle, label: &str) {
 #[cfg(test)]
 mod tests {
     use super::IpcRuntime;
-    use super::weblet_eval_allowed;
+    use super::weblet_ipc_allowed;
     use cogx_core::contract::PageConnectionId;
     use cogx_core::contract::PluginMode;
     use cogx_core::contract::PluginName;
@@ -218,9 +218,9 @@ mod tests {
         assert_eq!(runtime.remove("weblet-w-00-local-demo"), None);
     }
 
-    // 覆盖：脚本求值只接受匹配 Weblet 窗口标签的插件令牌。
+    // 覆盖：Weblet IPC 只接受匹配 Weblet 窗口标签的插件令牌。
     #[test]
-    fn weblet_eval_requires_matching_plugin_window() -> anyhow::Result<()> {
+    fn weblet_ipc_requires_matching_plugin_window() -> anyhow::Result<()> {
         let identity = TokenIdentity::plugin(
             WorkspaceId::parse("w-00")?,
             SourceId::local(),
@@ -228,15 +228,12 @@ mod tests {
             PluginMode::Solo,
             "weblet-w-00-local-site".to_string(),
         );
-        assert!(weblet_eval_allowed(
+        assert!(weblet_ipc_allowed(
             Some(&identity),
             "weblet-w-00-local-site"
         ));
-        assert!(!weblet_eval_allowed(
-            Some(&identity),
-            "solo-w-00-local-site"
-        ));
-        assert!(!weblet_eval_allowed(None, "weblet-w-00-site"));
+        assert!(!weblet_ipc_allowed(Some(&identity), "solo-w-00-local-site"));
+        assert!(!weblet_ipc_allowed(None, "weblet-w-00-site"));
         Ok(())
     }
 

@@ -91,7 +91,7 @@ impl EventSink for TestEventSink {
         };
         let connections: Vec<HostConnection> = core.connections().host_connections_snapshot();
         for connection in connections {
-            if !connection.scope.allows_event(event, &data) {
+            if !connection.accepts_event(&data) {
                 continue;
             }
             core.send_frame(connection.connection_id, bytes.clone());

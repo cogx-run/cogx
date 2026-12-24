@@ -5,6 +5,8 @@ use std::path::Path;
 use base64::Engine;
 use cogx_fs as fs;
 
+use crate::css::CssUrlScan;
+use crate::css::scan_css_urls;
 use crate::error::CogxError;
 use crate::file::resolve_within_root;
 use crate::file::validate_relative_path;
@@ -17,62 +19,12 @@ pub fn validate_theme_css(css: &str) -> anyhow::Result<()> {
     if find_ascii_case_insensitive(bytes, b"@import", 0).is_some() {
         return Err(CogxError::invalid_argument("theme css must not use @import").into());
     }
-    let mut cursor = 0usize;
-    while let Some(found) = find_ascii_case_insensitive(bytes, b"url(", cursor) {
-        if found > 0 {
-            let previous = bytes[found - 1];
-            if previous.is_ascii_alphanumeric() || previous == b'-' || previous == b'_' {
-                cursor = found + 4;
-                continue;
-            }
-        }
-        let mut index = found + 4;
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
-        }
-        let quote = if index < bytes.len() && (bytes[index] == b'"' || bytes[index] == b'\'') {
-            let mark = bytes[index];
-            index += 1;
-            Some(mark)
-        } else {
-            None
-        };
-        let value_start = index;
-        let value_end;
-        let after_value;
-        if let Some(mark) = quote {
-            while index < bytes.len() && bytes[index] != mark {
-                index += 1;
-            }
-            if index >= bytes.len() {
-                return Err(
-                    CogxError::invalid_argument("theme css url string is not terminated").into(),
-                );
-            }
-            value_end = index;
-            index += 1;
-            while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-                index += 1;
-            }
-            if index >= bytes.len() || bytes[index] != b')' {
-                return Err(CogxError::invalid_argument("theme css url is not closed").into());
-            }
-            after_value = index + 1;
-        } else {
-            while index < bytes.len() && bytes[index] != b')' {
-                index += 1;
-            }
-            if index >= bytes.len() {
-                return Err(CogxError::invalid_argument("theme css url is not closed").into());
-            }
-            value_end = index;
-            after_value = index + 1;
-        }
-        let value = String::from_utf8_lossy(&bytes[value_start..value_end])
-            .trim()
-            .to_string();
-        validate_css_url(&value)?;
-        cursor = after_value;
+    let scan = scan_css_urls(&without_comments);
+    if let CssUrlScan::Malformed { error, .. } = &scan {
+        return Err(CogxError::invalid_argument(format!("theme css {}", error.message())).into());
+    }
+    for item in scan.matches() {
+        validate_css_url(&item.value)?;
     }
     Ok(())
 }
@@ -113,73 +65,20 @@ pub fn validate_css_url(value: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// 把 CSS 里的相对 `url()` 资源内联成 data URL；缺失或越界的引用保持原样。
+/// 把 CSS 里的相对 `url()` 资源内联成 data URL；缺失、越界或语法不完整的引用保持原样。
 pub fn inline_css_url_assets(theme_dir: &Path, css: &str) -> String {
     let bytes = css.as_bytes();
+    let scan = scan_css_urls(css);
     let mut output: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut cursor = 0usize;
-    while let Some(found) = find_ascii_case_insensitive(bytes, b"url(", cursor) {
-        if found > 0 {
-            let previous = bytes[found - 1];
-            if previous.is_ascii_alphanumeric() || previous == b'-' || previous == b'_' {
-                output.extend_from_slice(&bytes[cursor..found + 4]);
-                cursor = found + 4;
-                continue;
-            }
-        }
-        let mut index = found + 4;
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
-        }
-        let quote = if index < bytes.len() && (bytes[index] == b'"' || bytes[index] == b'\'') {
-            let mark = bytes[index];
-            index += 1;
-            Some(mark)
-        } else {
-            None
-        };
-        let value_start = index;
-        let value_end;
-        let after_value;
-        if let Some(mark) = quote {
-            while index < bytes.len() && bytes[index] != mark {
-                index += 1;
-            }
-            if index >= bytes.len() {
-                output.extend_from_slice(&bytes[cursor..]);
-                return String::from_utf8_lossy(&output).into_owned();
-            }
-            value_end = index;
-            index += 1;
-            while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-                index += 1;
-            }
-            if index >= bytes.len() || bytes[index] != b')' {
-                output.extend_from_slice(&bytes[cursor..]);
-                return String::from_utf8_lossy(&output).into_owned();
-            }
-            after_value = index + 1;
-        } else {
-            while index < bytes.len() && bytes[index] != b')' {
-                index += 1;
-            }
-            if index >= bytes.len() {
-                output.extend_from_slice(&bytes[cursor..]);
-                return String::from_utf8_lossy(&output).into_owned();
-            }
-            value_end = index;
-            after_value = index + 1;
-        }
-        let value = String::from_utf8_lossy(&bytes[value_start..value_end])
-            .trim()
-            .to_string();
-        output.extend_from_slice(&bytes[cursor..value_start]);
-        match read_asset_data_url(theme_dir, &value) {
+    for item in scan.matches() {
+        output.extend_from_slice(&bytes[cursor..item.value_start]);
+        match read_asset_data_url(theme_dir, &item.value) {
             Some(data_url) => output.extend_from_slice(data_url.as_bytes()),
-            None => output.extend_from_slice(&bytes[value_start..value_end]),
+            None => output.extend_from_slice(&bytes[item.value_start..item.value_end]),
         }
-        output.extend_from_slice(&bytes[value_end..after_value]);
-        cursor = after_value;
+        output.extend_from_slice(&bytes[item.value_end..item.end]);
+        cursor = item.end;
     }
     output.extend_from_slice(&bytes[cursor..]);
     String::from_utf8_lossy(&output).into_owned()

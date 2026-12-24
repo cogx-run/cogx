@@ -1,4 +1,4 @@
-//! 页面连接服务：连接句柄、宿主连接作用域、事件订阅总线与页面可见性状态。
+//! 页面连接服务：连接句柄、宿主连接登记、事件订阅总线与页面可见性状态。
 //!
 //! WS 与 IPC 传输层共用同一套连接编号与字节帧通道；业务层只调用这里的方法，
 //! 不直接操作底层映射与锁。
@@ -9,13 +9,14 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
-use crate::HostScope;
+use crate::address::CONTROL_WINDOW_LABEL;
 use crate::bus::EventBus;
 use crate::contract::EventName;
 use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::liveness::PageStateTracker;
+use serde_json::Value;
 use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender;
 
@@ -29,15 +30,28 @@ pub struct ConnectionHandle {
     pub sender: Sender<Vec<u8>>,
 }
 
-/// 一条宿主页面连接的登记：所属窗口标签与由令牌推导的作用域。
+/// 一条宿主页面连接的登记：所属窗口标签与工作区归属。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostConnection {
     /// 页面连接编号。
     pub connection_id: PageConnectionId,
     /// 所属窗口标签；无窗口环境测试令牌可为空。
     pub window_label: Option<String>,
-    /// 宿主 API 作用域，用于校验方法并过滤广播。
-    pub scope: HostScope,
+    /// 所属工作区；控制中心与弹窗为空，工作区类窗口用于按工作区过滤广播。
+    pub workspace_id: Option<WorkspaceId>,
+}
+
+impl HostConnection {
+    /// 是否接收该事件数据的广播：带 workspace_id 的事件只投递给对应工作区窗口。
+    pub fn accepts_event(&self, data: &Value) -> bool {
+        let Some(target) = data.get("workspace_id").and_then(Value::as_str) else {
+            return true;
+        };
+        match &self.workspace_id {
+            Some(own) => own.as_str() == target,
+            None => true,
+        }
+    }
 }
 
 /// 页面连接服务：统一持有连接句柄表、宿主连接表、事件订阅总线与页面可见性状态。
@@ -187,7 +201,7 @@ impl ConnectionService {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         connections
             .values()
-            .any(|item| matches!(item.scope, HostScope::Control))
+            .any(|item| item.window_label.as_deref() == Some(CONTROL_WINDOW_LABEL))
     }
 
     /// 登记一条事件订阅。

@@ -3,7 +3,7 @@ use super::allocate_backup_directory;
 use super::cleanup_backups;
 use super::list_backups;
 use super::restore_backup_source;
-use super::snapshot_plugin_source;
+use super::snapshot_source;
 use crate::test_support::create_temp_root;
 use cogx_fs as fs;
 use std::path::Path;
@@ -41,10 +41,10 @@ fn snapshots_lists_and_restores_plugin_source() -> anyhow::Result<()> {
     let backup_root = root.join("backups").join("local.demo");
     let source = root.join("plugins").join("demo");
     write_plugin_source(&source, "v1")?;
-    let first = snapshot_plugin_source(&backup_root, &source, 1000, "1.0.0")?;
+    let first = snapshot_source(&backup_root, &source, 1000, "1.0.0")?;
     assert_eq!(first.name, "1000_1.0.0");
     assert!(first.size_bytes > 0);
-    let second = snapshot_plugin_source(&backup_root, &source, 2000, "1.1.0")?;
+    let second = snapshot_source(&backup_root, &source, 2000, "1.1.0")?;
     assert_eq!(second.name, "2000_1.1.0");
 
     let backups = list_backups(&backup_root);
@@ -94,9 +94,9 @@ fn cleans_backups_by_keep_count_and_days() -> anyhow::Result<()> {
     let source = root.join("plugins").join("demo");
     write_plugin_source(&source, "v1")?;
     let now = 10 * DAY_MS;
-    snapshot_plugin_source(&backup_root, &source, now - 5 * DAY_MS, "1.0.0")?;
-    snapshot_plugin_source(&backup_root, &source, now - 3 * DAY_MS, "1.1.0")?;
-    snapshot_plugin_source(&backup_root, &source, now - DAY_MS, "1.2.0")?;
+    snapshot_source(&backup_root, &source, now - 5 * DAY_MS, "1.0.0")?;
+    snapshot_source(&backup_root, &source, now - 3 * DAY_MS, "1.1.0")?;
+    snapshot_source(&backup_root, &source, now - DAY_MS, "1.2.0")?;
 
     assert!(cleanup_backups(&backup_root, None, None, now).is_err());
     assert!(cleanup_backups(&backup_root, Some(0), None, now).is_err());

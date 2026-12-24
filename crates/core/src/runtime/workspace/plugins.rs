@@ -4,7 +4,6 @@ use crate::contract::PluginMode;
 use crate::contract::PresetId;
 
 mod admin;
-mod backup;
 mod list;
 mod wake;
 

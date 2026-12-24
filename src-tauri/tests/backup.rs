@@ -81,10 +81,11 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         .as_array()
         .context("backup list")?;
     assert_eq!(backups.len(), 1);
+    assert_eq!(backups[0]["kind"], "plugin");
     assert_eq!(backups[0]["workspace_id"], "w-00");
-    assert_eq!(backups[0]["plugin_id"], "local.demo");
+    assert_eq!(backups[0]["target_id"], "local.demo");
     assert_eq!(backups[0]["version"], "1.0.0");
-    assert_eq!(backups[0]["plugin_running"], false);
+    assert_eq!(backups[0]["in_use"], false);
     assert!(backups[0]["size_bytes"].as_u64().unwrap_or(0) > 0);
     let backup_name = backups[0]["name"]
         .as_str()
@@ -106,7 +107,12 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         5,
         &host_token,
         "backup.restore",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "name": backup_name }),
+        json!({
+            "kind": "plugin",
+            "workspace_id": "w-00",
+            "target_id": "local.demo",
+            "name": backup_name
+        }),
     )
     .await?;
     assert_eq!(restored["ok"], true);
@@ -155,7 +161,12 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         8,
         &host_token,
         "backup.restore",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "name": backup_name }),
+        json!({
+            "kind": "plugin",
+            "workspace_id": "w-00",
+            "target_id": "local.demo",
+            "name": backup_name
+        }),
     )
     .await?;
     assert_eq!(restored_again["ok"], true);
@@ -169,7 +180,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         9,
         &host_token,
         "backup.list",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
+        json!({ "workspace_id": "w-00", "kind": "plugin", "target_id": "local.demo" }),
     )
     .await?;
     let backups_after = listed_after["result"]["backups"]
@@ -189,7 +200,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         10,
         &host_token,
         "backup.cleanup",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
+        json!({ "kind": "plugin", "workspace_id": "w-00", "target_id": "local.demo" }),
     )
     .await?;
     assert_eq!(invalid_cleanup["ok"], false);
@@ -202,8 +213,9 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         &host_token,
         "backup.cleanup",
         json!({
+            "kind": "plugin",
             "workspace_id": "w-00",
-            "plugin_id": "local.demo",
+            "target_id": "local.demo",
             "keep_count": 1
         }),
     )
@@ -217,12 +229,129 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         12,
         &host_token,
         "backup.list",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
+        json!({ "workspace_id": "w-00", "kind": "plugin", "target_id": "local.demo" }),
     )
     .await?;
     let remaining_backups = remaining["result"]["backups"]
         .as_array()
         .context("remaining backups")?;
     assert_eq!(remaining_backups.len(), 1);
+    Ok(())
+}
+
+// 覆盖：主题删除生成快照 → 按类别列出 → 回退恢复主题目录 → 回退前快照当前版本 → 按条数清理。
+#[tokio::test]
+async fn theme_backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
+    let env = TempEnv::create("theme-backup")?;
+    env.set_open_on_startup(false)?;
+    let server = env.start().await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let mut host = connect_ws(port, &host_host).await?;
+    let theme_dir = env.workspace.join(".cogx").join("themes").join("demo");
+    fs::create_dir_all(&theme_dir)?;
+    fs::write(
+        theme_dir.join("meta.json"),
+        r#"{"title":"Demo","version":"1.0.0","ui":["*"]}"#,
+    )?;
+    fs::write(theme_dir.join("common.css"), "body { color: red; }")?;
+
+    let deleted = request(
+        &mut host,
+        1,
+        &host_token,
+        "theme.delete",
+        json!({ "workspace_id": "w-00", "theme_id": "local.demo" }),
+    )
+    .await?;
+    assert_eq!(deleted["ok"], true);
+    assert!(!theme_dir.exists());
+
+    let listed = request(
+        &mut host,
+        2,
+        &host_token,
+        "backup.list",
+        json!({ "kind": "theme", "target_id": "local.demo" }),
+    )
+    .await?;
+    assert_eq!(listed["ok"], true);
+    let backups = listed["result"]["backups"]
+        .as_array()
+        .context("theme backups")?;
+    assert_eq!(backups.len(), 1);
+    assert_eq!(backups[0]["kind"], "theme");
+    assert_eq!(backups[0]["workspace_id"], "w-00");
+    assert_eq!(backups[0]["target_id"], "local.demo");
+    assert_eq!(backups[0]["version"], "1.0.0");
+    let backup_name = backups[0]["name"]
+        .as_str()
+        .context("theme backup name")?
+        .to_string();
+
+    let restored = request(
+        &mut host,
+        3,
+        &host_token,
+        "backup.restore",
+        json!({
+            "kind": "theme",
+            "workspace_id": "w-00",
+            "target_id": "local.demo",
+            "name": backup_name
+        }),
+    )
+    .await?;
+    assert_eq!(restored["ok"], true);
+    assert_eq!(
+        fs::read_to_string(theme_dir.join("common.css"))?,
+        "body { color: red; }"
+    );
+
+    // 当前主题内容改变后再次回退：先为当前版本留快照，列表变为两份
+    fs::write(theme_dir.join("common.css"), "body { color: blue; }")?;
+    let restored_again = request(
+        &mut host,
+        4,
+        &host_token,
+        "backup.restore",
+        json!({
+            "kind": "theme",
+            "workspace_id": "w-00",
+            "target_id": "local.demo",
+            "name": backup_name
+        }),
+    )
+    .await?;
+    assert_eq!(restored_again["ok"], true);
+    let listed_after = request(
+        &mut host,
+        5,
+        &host_token,
+        "backup.list",
+        json!({ "workspace_id": "w-00", "kind": "theme", "target_id": "local.demo" }),
+    )
+    .await?;
+    let backups_after = listed_after["result"]["backups"]
+        .as_array()
+        .context("theme backups after restore")?;
+    assert_eq!(backups_after.len(), 2);
+
+    let cleaned = request(
+        &mut host,
+        6,
+        &host_token,
+        "backup.cleanup",
+        json!({
+            "kind": "theme",
+            "workspace_id": "w-00",
+            "target_id": "local.demo",
+            "keep_count": 1
+        }),
+    )
+    .await?;
+    assert_eq!(cleaned["ok"], true);
+    assert_eq!(cleaned["result"]["deleted_backups"], 1);
     Ok(())
 }

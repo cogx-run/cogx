@@ -1,4 +1,4 @@
-// 宿主窗口令牌与作用域集成测试：覆盖工作区窗口、dialog 浮窗、上传端点与广播过滤。
+// 宿主窗口令牌与广播路由集成测试：覆盖工作区窗口、dialog 浮窗与上传端点。
 
 mod common;
 use anyhow::Context;
@@ -14,9 +14,9 @@ use common::request;
 use serde_json::json;
 use std::fs;
 
-// 覆盖：工作区窗口令牌只能访问本工作区 API，不能调用全局方法或跨工作区参数，吊销后令牌失效。
+// 覆盖：宿主 UI 窗口权限等效，工作区窗口可调用全部 ui-api，令牌吊销后请求全部拒绝。
 #[tokio::test]
-async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
+async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<()> {
     let env = TempEnv::create("workspace-scope")?;
     env.set_open_on_startup(false)?;
     env.add_plugin("demo", PLUGIN_INDEX)?;
@@ -25,7 +25,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
     let control_host = format!("cogx.localhost:{port}");
     let control_token = env.host_token(port).await?;
     let mut control = connect_ws(port, &control_host).await?;
-    // 登记第二个工作区，验证工作区窗口只看到自身工作区
+    // 登记第二个工作区，验证工作区窗口与其它宿主窗口看到同一份工作区列表
     let second = env.root.join("second-workspace");
     fs::create_dir_all(&second)?;
     let registered = request(
@@ -84,42 +84,32 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
     let workspaces = listed["result"]["workspaces"]
         .as_array()
         .context("workspaces")?;
-    assert_eq!(workspaces.len(), 1);
-    assert_eq!(workspaces[0]["workspace_id"], "w-00");
+    assert_eq!(workspaces.len(), 2);
 
-    // 跨工作区参数、全局方法与全局设置调用一律拒绝
-    let cross = request(
+    // 宿主窗口权限等效：全局设置与其它工作区的查询同样可调用
+    let settings = request(
         &mut workspace_ws,
         3,
-        token.as_str(),
-        "plugin.list",
-        json!({ "workspace_id": "w-01" }),
-    )
-    .await?;
-    assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");
-    let global = request(
-        &mut workspace_ws,
-        4,
         token.as_str(),
         "settings.get",
         json!({}),
     )
     .await?;
-    assert_eq!(global["error"]["code"], "PERMISSION_DENIED");
-    let register = request(
+    assert_eq!(settings["ok"], true);
+    let other_workspace = request(
         &mut workspace_ws,
-        5,
+        4,
         token.as_str(),
-        "workspace.create",
-        json!({ "path": second.to_string_lossy() }),
+        "workspace.detail",
+        json!({ "workspace_id": "w-01" }),
     )
     .await?;
-    assert_eq!(register["error"]["code"], "PERMISSION_DENIED");
+    assert_eq!(other_workspace["ok"], true);
 
-    // 本工作区插件操作可用，且插件变化推送会到达同工作区连接
+    // 插件变化推送只投递给对应工作区连接
     let plugins = request(
         &mut workspace_ws,
-        6,
+        5,
         token.as_str(),
         "plugin.list",
         json!({ "workspace_id": "w-00" }),
@@ -128,7 +118,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
     assert_eq!(plugins["ok"], true);
     let favorite = request(
         &mut workspace_ws,
-        7,
+        6,
         token.as_str(),
         "plugin.set",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "favorited": true }),
@@ -145,30 +135,21 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
     }
     assert!(found_plugin_push);
 
-    // 开发工具只能打开自身窗口
-    let devtools_wrong = request(
+    // 开发工具可按任意窗口标签打开
+    let devtools = request(
         &mut workspace_ws,
-        8,
+        7,
         token.as_str(),
         "ui.devtools.open",
         json!({ "window_label": "control" }),
     )
     .await?;
-    assert_eq!(devtools_wrong["error"]["code"], "PERMISSION_DENIED");
-    let devtools_self = request(
-        &mut workspace_ws,
-        9,
-        token.as_str(),
-        "ui.devtools.open",
-        json!({ "window_label": "workspace-w-00" }),
-    )
-    .await?;
-    assert_eq!(devtools_self["ok"], true);
+    assert_eq!(devtools["ok"], true);
     let devtools_request = windows.recv().await.context("devtools request")?;
     assert_eq!(
         devtools_request,
         WindowRequest::OpenDevTools {
-            window_label: "workspace-w-00".to_string(),
+            window_label: "control".to_string(),
         }
     );
 
@@ -176,7 +157,7 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
     assert!(server.state.revoke_host_window("workspace-w-00").is_some());
     let after_revoke = request(
         &mut workspace_ws,
-        10,
+        8,
         token.as_str(),
         "workspace.list",
         json!({}),
@@ -186,9 +167,9 @@ async fn workspace_window_token_is_scoped_and_revoked() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：dialog 浮窗令牌只能应答自身 subject，不能调用工作区 API；上传端点统一按宿主令牌放行。
+// 覆盖：dialog 浮窗与其它宿主窗口权限等效，回调按编号处理；上传端点按宿主令牌统一放行。
 #[tokio::test]
-async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Result<()> {
+async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Result<()> {
     let env = TempEnv::create("dialog-scope")?;
     env.set_open_on_startup(false)?;
     let (server, _windows) = env.start_with_windows(5).await?;
@@ -202,7 +183,7 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         Some("n-9".to_string()),
     )?;
     let mut notify_ws = connect_ws(port, &dialog_host).await?;
-    // 错误编号被拒，正确编号可用；工作区方法与跨窗口开发工具被拒
+    // 通知回调可处理任意编号；其它宿主方法同样可用
     let wrong = request(
         &mut notify_ws,
         1,
@@ -211,34 +192,25 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         json!({ "notification_id": "n-8", "action": "dismiss" }),
     )
     .await?;
-    assert_eq!(wrong["error"]["code"], "PERMISSION_DENIED");
-    let right = request(
-        &mut notify_ws,
-        2,
-        notify_token.as_str(),
-        "dialog.notify_ack",
-        json!({ "notification_id": "n-9", "action": "dismiss" }),
-    )
-    .await?;
-    assert_eq!(right["ok"], true);
+    assert_eq!(wrong["ok"], true);
     let workspace_call = request(
         &mut notify_ws,
-        3,
+        2,
         notify_token.as_str(),
         "workspace.list",
         json!({}),
     )
     .await?;
-    assert_eq!(workspace_call["error"]["code"], "PERMISSION_DENIED");
-    let devtools_wrong = request(
+    assert_eq!(workspace_call["ok"], true);
+    let devtools = request(
         &mut notify_ws,
-        4,
+        3,
         notify_token.as_str(),
         "ui.devtools.open",
         json!({ "window_label": "control" }),
     )
     .await?;
-    assert_eq!(devtools_wrong["error"]["code"], "PERMISSION_DENIED");
+    assert_eq!(devtools["ok"], true);
 
     let confirm_token = server.state.ensure_host_window_token(
         "confirm-n-3",
@@ -255,7 +227,8 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         json!({ "request_id": "n-4", "confirmed": true }),
     )
     .await?;
-    assert_eq!(wrong["error"]["code"], "PERMISSION_DENIED");
+    assert_eq!(wrong["ok"], true);
+    assert_eq!(wrong["result"]["resolved"], false);
     let right = request(
         &mut confirm_ws,
         2,
@@ -266,15 +239,6 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
     .await?;
     assert_eq!(right["ok"], true);
     assert_eq!(right["result"]["resolved"], false);
-    let cross = request(
-        &mut confirm_ws,
-        3,
-        confirm_token.as_str(),
-        "dialog.notify_ack",
-        json!({ "notification_id": "n-3", "action": "dismiss" }),
-    )
-    .await?;
-    assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");
 
     let fault_token = server.state.ensure_host_window_token(
         "fault-n-5",
@@ -283,18 +247,9 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
         Some("n-5".to_string()),
     )?;
     let mut fault_ws = connect_ws(port, &dialog_host).await?;
-    let wrong = request(
-        &mut fault_ws,
-        1,
-        fault_token.as_str(),
-        "dialog.fault_resolve",
-        json!({ "fault_id": "n-6", "action": "restart" }),
-    )
-    .await?;
-    assert_eq!(wrong["error"]["code"], "PERMISSION_DENIED");
     let missing = request(
         &mut fault_ws,
-        2,
+        1,
         fault_token.as_str(),
         "dialog.fault_resolve",
         json!({ "fault_id": "n-5", "action": "dismiss" }),
@@ -302,15 +257,6 @@ async fn dialog_tokens_are_scoped_and_share_unified_upload_rule() -> anyhow::Res
     .await?;
     assert_eq!(missing["ok"], true);
     assert_eq!(missing["result"]["resolved"], false);
-    let cross = request(
-        &mut fault_ws,
-        3,
-        fault_token.as_str(),
-        "dialog.notify_ack",
-        json!({ "notification_id": "n-5", "action": "dismiss" }),
-    )
-    .await?;
-    assert_eq!(cross["error"]["code"], "PERMISSION_DENIED");
 
     // 上传端点：统一要求宿主域与有效宿主窗口令牌，dialog 与工作区令牌都放行
     let dialog_auth = format!("Bearer {}", notify_token.as_str());

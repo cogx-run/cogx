@@ -156,7 +156,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         );
     }
 
-    // 授权提示窗令牌：只能定位自身绑定的插件授权页并关闭自身
+    // 授权提示窗与其它宿主窗口权限等效：可调用宿主方法，也可定位任意插件授权页
     let auth_label = "auth-w-00-local-alpha";
     let auth_token = server.state.ensure_host_window_token(
         auth_label,
@@ -165,16 +165,16 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         Some("local.alpha".to_string()),
     )?;
     let mut auth_ws = connect_ws(port, &host_host).await?;
-    let wrong = request(
+    let allowed_target = request(
         &mut auth_ws,
         1,
         auth_token.as_str(),
         "dialog.permission_open_center",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.beta" }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;
-    assert_eq!(wrong["error"]["code"], "PERMISSION_DENIED");
-    let forbidden = request(
+    assert_eq!(allowed_target["ok"], true);
+    let listed_by_auth = request(
         &mut auth_ws,
         2,
         auth_token.as_str(),
@@ -182,7 +182,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         json!({}),
     )
     .await?;
-    assert_eq!(forbidden["error"]["code"], "PERMISSION_DENIED");
+    assert_eq!(listed_by_auth["ok"], true);
 
     // 控制中心先登记连接，以便接住 settings-open 消息
     let control_token = env.host_token(port).await?;

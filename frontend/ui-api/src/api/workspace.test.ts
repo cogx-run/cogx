@@ -28,7 +28,7 @@ describe("workspace 与 data 域", () => {
         return { workspaces: [workspace] };
       }
       if (method === "data.cleanup") {
-        return { freed_bytes: 12, plugin_count: 0 };
+        return { freed_bytes: 12, plugin_count: 0, theme_backup_count: 0 };
       }
       if (method === "workspace.delete") {
         return { ok: true };
@@ -61,10 +61,12 @@ describe("workspace 与 data 域", () => {
     expect(await api.data.cleanup("w-00", "config", "local.demo")).toEqual({
       freed_bytes: 12,
       plugin_count: 0,
+      theme_backup_count: 0,
     });
     expect(await api.data.cleanup("w-00", "all")).toEqual({
       freed_bytes: 12,
       plugin_count: 0,
+      theme_backup_count: 0,
     });
     expect(calls[0]).toEqual({ method: "workspace.list", params: {} });
     expect(calls[1]).toEqual({ method: "workspace.detail", params: { workspace_id: "w-00" } });
@@ -127,6 +129,7 @@ describe("workspace 与 data 域", () => {
     const residual = {
       workspace_id: "w-00",
       entries: [],
+      theme_backups: [],
       total_bytes: 0,
       collected_at: 1,
     };
@@ -144,10 +147,12 @@ describe("workspace 与 data 域", () => {
     });
     const api = createHostApi(transport);
     expect(await api.data.report("w-00")).toEqual(report);
+    expect(await api.data.report("w-00", { recordUsage: true })).toEqual(report);
     expect(await api.data.residuals("w-00")).toEqual(residual);
     expect(await api.data.clearSiteData("w-00", "local.demo")).toBe(true);
     expect(calls).toEqual([
       { method: "data.report", params: { workspace_id: "w-00" } },
+      { method: "data.report", params: { workspace_id: "w-00", record_usage: true } },
       { method: "data.residuals", params: { workspace_id: "w-00" } },
       { method: "data.clear_site_data", params: { workspace_id: "w-00", plugin_id: "local.demo" } },
     ]);

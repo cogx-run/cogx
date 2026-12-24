@@ -87,7 +87,7 @@ pub(super) fn require_host_route(route: &HostRoute) -> Result<(), Response> {
     }
 }
 
-// 统一 ui-api 鉴权：请求已落在宿主域，令牌必须是有效宿主窗口令牌（宿主窗口作用域可推导）。
+// 统一 ui-api 鉴权：请求已落在宿主域，令牌必须是有效宿主窗口令牌。
 pub(super) fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Result<(), Response> {
     let header = headers
         .get(AUTHORIZATION)
@@ -106,7 +106,7 @@ pub(super) fn require_host_auth(state: &ServerState, headers: &HeaderMap) -> Res
         state.authenticate(token_text)
     };
     let allowed = match identity {
-        Some(value) => cogx_core::HostScope::from_identity(&value).is_some(),
+        Some(value) => value.is_host_window(),
         None => false,
     };
     if allowed {

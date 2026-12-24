@@ -213,7 +213,7 @@ fn resolve_reference(base_dir: &str, raw: &str) -> anyhow::Result<String> {
                 }
                 if other.contains('\\') || other.contains('\0') {
                     return Err(CogxError::invalid_argument(format!(
-                        "inject path contains illegal character: {raw}"
+                        "weblet path contains illegal character: {raw}"
                     ))
                     .into());
                 }
@@ -222,7 +222,7 @@ fn resolve_reference(base_dir: &str, raw: &str) -> anyhow::Result<String> {
         }
     }
     if segments.is_empty() {
-        return Err(CogxError::invalid_argument(format!("inject path is empty: {raw}")).into());
+        return Err(CogxError::invalid_argument(format!("weblet path is empty: {raw}")).into());
     }
     let joined = segments.join("/");
     validate_relative_path(&joined)?;
@@ -234,19 +234,19 @@ fn read_package_file(package_dir: &Path, relative: &str) -> anyhow::Result<Vec<u
     let resolved = resolve_within_root(package_dir, relative)?;
     let metadata = fs::symlink_metadata(&resolved).map_err(|error| {
         CogxError::internal(format!(
-            "failed to inspect inject file {relative} in {}: {error}",
+            "failed to inspect weblet file {relative} in {}: {error}",
             package_dir.display()
         ))
     })?;
     if !metadata.is_file() {
         return Err(CogxError::invalid_argument(format!(
-            "inject file is not a regular file: {relative}"
+            "weblet file is not a regular file: {relative}"
         ))
         .into());
     }
     fs::read(&resolved).map_err(|error| {
         CogxError::internal(format!(
-            "failed to read inject file {relative} in {}: {error}",
+            "failed to read weblet file {relative} in {}: {error}",
             package_dir.display()
         ))
         .into()

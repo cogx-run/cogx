@@ -3,12 +3,12 @@ pub mod bus;
 pub mod cache;
 pub mod contract;
 pub mod csp;
+mod css;
 pub mod data;
 pub mod dock;
 pub mod error;
 pub mod file;
 pub mod host_route;
-pub mod host_scope;
 pub mod html_inject;
 pub mod identity;
 pub mod import;
@@ -52,8 +52,8 @@ pub use contract::{
     LogExportResult, LogQueryResult, MountPluginView, MountSourceView, PermissionRecordView,
     PluginDetailView, PluginId, PluginMode, PluginName, PluginState, PluginUsageView, PluginView,
     ResidualEntryView, ResidualReportView, RunningPluginView, SoloWindowState, SourceId,
-    StartupMode, StartupPhaseView, ThemeDetailView, ThemeView, UiDetailView, UiLabels, UiLanguage,
-    UiView, WorkspaceDataView, WorkspaceId, WorkspaceView,
+    StartupMode, StartupPhaseView, ThemeBackupResidualView, ThemeDetailView, ThemeView,
+    UiDetailView, UiLabels, UiLanguage, UiView, WorkspaceDataView, WorkspaceId, WorkspaceView,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
@@ -63,7 +63,6 @@ pub use file::{
     resolve_within_root, validate_relative_path,
 };
 pub use host_route::{HostRoute, parse_host};
-pub use host_scope::HostScope;
 pub use identity::{
     HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind, plugin_domain,
 };
@@ -100,8 +99,8 @@ pub use rate_limit::{
     RateRule,
 };
 pub use residual::{
-    ResidualCleanupOutcome, cleanup_all_residuals, clear_auth, clear_backups, clear_config,
-    clear_storage, scan_residuals,
+    ResidualCleanupOutcome, ResidualScan, cleanup_all_residuals, clear_auth, clear_backups,
+    clear_config, clear_storage, scan_residuals,
 };
 pub use settings::{GlobalSettingsStore, normalize_proxy_url};
 pub use source::{MountSourceRegistry, mount_source_id_for};

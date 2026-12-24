@@ -75,23 +75,25 @@ pub fn build_residual_report(
     runtime: &Arc<WorkspaceRuntime>,
     workspace_id: &WorkspaceId,
 ) -> anyhow::Result<ResidualReportView> {
-    let entries = scan_residual_entries(runtime)?;
+    let scan = scan_residual_entries(runtime)?;
     let mut total_bytes: u64 = 0;
-    for entry in &entries {
+    for entry in &scan.entries {
         total_bytes = total_bytes.saturating_add(entry.size_bytes);
+    }
+    for item in &scan.theme_backups {
+        total_bytes = total_bytes.saturating_add(item.size_bytes);
     }
     Ok(ResidualReportView {
         workspace_id: workspace_id.clone(),
-        entries,
+        entries: scan.entries,
+        theme_backups: scan.theme_backups,
         total_bytes,
         collected_at: now_unix_ms(),
     })
 }
 
-// 重新扫描后收集收藏与已安装集合，再扫描残留条目。
-fn scan_residual_entries(
-    runtime: &Arc<WorkspaceRuntime>,
-) -> anyhow::Result<Vec<ResidualEntryView>> {
+// 重新扫描后收集收藏与已安装集合，再扫描残留条目与残留主题备份。
+fn scan_residual_entries(runtime: &Arc<WorkspaceRuntime>) -> anyhow::Result<crate::ResidualScan> {
     runtime.rescan()?;
     let favorited: BTreeSet<PluginId> = runtime
         .entries_snapshot()
@@ -185,8 +187,10 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         runtime: &Arc<WorkspaceRuntime>,
     ) -> anyhow::Result<(Vec<ResidualEntryView>, ResidualCleanupOutcome)> {
-        let entries = scan_residual_entries(runtime)?;
-        let outcome = crate::cleanup_all_residuals(runtime.root(), &entries)?;
+        let scan = scan_residual_entries(runtime)?;
+        let entries = scan.entries;
+        let theme_backups = scan.theme_backups;
+        let outcome = crate::cleanup_all_residuals(runtime.root(), &entries, &theme_backups)?;
         // 同步内存服务：授权记录回默认、存储占用归零、运行实例结束。
         for entry in &entries {
             if entry.has_storage {
@@ -208,8 +212,8 @@ impl CoreRuntime {
             "RESIDUAL_CLEANED",
             Some(
                 format!(
-                    "plugins={} freed_bytes={}",
-                    outcome.plugin_count, outcome.freed_bytes
+                    "plugins={} theme_backups={} freed_bytes={}",
+                    outcome.plugin_count, outcome.theme_backup_count, outcome.freed_bytes
                 )
                 .as_str(),
             ),

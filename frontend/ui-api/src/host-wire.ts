@@ -44,10 +44,11 @@ export interface PluginConfigResult {
   config: PluginConfig;
 }
 
-/// 工作区清理结果：释放字节数与涉及的插件数。
+/// 工作区清理结果：释放字节数、涉及的插件数与残留主题备份数。
 export interface WorkspaceCleanupResult {
   freed_bytes: number;
   plugin_count: number;
+  theme_backup_count: number;
 }
 
 /// 工作区列表返回解包形状。
@@ -219,7 +220,7 @@ export interface SettingsResult {
 
 /// 备份列表返回解包形状。
 export interface BackupListResult {
-  backups: import("@cogx/shared/types/PluginBackupView").PluginBackupView[];
+  backups: import("@cogx/shared/types/BackupView").BackupView[];
 }
 
 /// 备份回退返回解包形状。

@@ -62,7 +62,7 @@ impl CoreRuntime {
                 self.terminate_plugin_instance(workspace_id, plugin_id);
             }
         }
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
@@ -115,7 +115,7 @@ impl CoreRuntime {
         if !enabled {
             self.terminate_plugin_instance(workspace_id, plugin_id);
         }
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
@@ -143,7 +143,7 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.set_navbar(plugin_id, navbar)?;
         }
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.event_sink
             .push_injection_change(self, workspace_id, plugin_id, navbar);
@@ -173,7 +173,7 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.set_auto_reload(plugin_id, auto_reload)?;
         }
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
@@ -247,9 +247,9 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
-        self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_runtime(workspace_id)?;
         self.terminate_plugin_instance(workspace_id, plugin_id);
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
@@ -268,23 +268,39 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
-        let plugins = self.list_plugins(workspace_id)?;
-        for plugin in plugins {
-            if &plugin.plugin_id == plugin_id {
-                return Ok(plugin);
-            }
-        }
-        Err(CogxError::not_found("plugin not found in workspace").into())
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        self.build_plugin_view_for(&runtime, workspace_id, plugin_id)
     }
 
-    /// 读取插件详情：原始资源加说明书原文。
+    /// 基于已扫描的运行时构建单个插件资源，不再触发全量扫描或图标读取。
+    pub(super) fn build_plugin_view_for(
+        &self,
+        runtime: &WorkspaceRuntime,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<PluginView> {
+        let entry = runtime.entry(plugin_id);
+        let scanned = runtime.scanned_plugin(plugin_id);
+        let favorited = entry.as_ref().map(|item| item.favorited).unwrap_or(false);
+        if scanned.is_none() && !favorited {
+            return Err(CogxError::not_found("plugin not found in workspace").into());
+        }
+        build_plugin_view(workspace_id, plugin_id, entry.as_ref(), scanned.as_ref())
+    }
+
+    /// 读取插件详情：原始资源加说明书原文；同一请求只扫描一次。
     pub fn plugin_detail(
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginDetailView> {
-        let plugin = self.plugin_view(workspace_id, plugin_id)?;
-        let readme = self.plugin_readme(workspace_id, plugin_id)?;
+        let runtime = self.workspace_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let plugin = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
+        let readme = runtime
+            .scanned_plugin(plugin_id)
+            .and_then(|item| item.readme);
         Ok(PluginDetailView { plugin, readme })
     }
 

@@ -3,6 +3,7 @@
 //! `CoreRuntime` 是 Core 对外提供能力的唯一入口；窗口、平台与投递副作用通过 [`ports`] 隔离，
 //! Web 服务层只负责协议、连接、事件投递与资源加载，不承载业务规则。
 
+mod backup;
 pub mod ports;
 pub mod state;
 pub mod timer;

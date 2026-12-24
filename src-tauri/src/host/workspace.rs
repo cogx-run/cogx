@@ -15,15 +15,9 @@ use serde_json::json;
 use super::parse_params;
 use crate::state::ServerState;
 
-/// 列出工作区及打开状态；工作区窗口只能看到自身工作区，控制中心看全部。
-pub(super) fn handle_workspace_list(
-    state: &Arc<ServerState>,
-    workspace_filter: Option<&cogx_core::contract::WorkspaceId>,
-) -> anyhow::Result<Value> {
-    let mut workspaces = state.list_workspaces()?;
-    if let Some(target) = workspace_filter {
-        workspaces.retain(|item| &item.workspace_id == target);
-    }
+/// 列出全部工作区及打开状态。
+pub(super) fn handle_workspace_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+    let workspaces = state.list_workspaces()?;
     Ok(json!({ "workspaces": workspaces }))
 }
 

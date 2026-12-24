@@ -70,7 +70,7 @@ impl fmt::Debug for Token {
     }
 }
 
-/// 窗口类型：宿主窗口与插件承载窗口共用，令牌按它确定所在位置与 API 作用域。
+/// 窗口类型：宿主窗口与插件承载窗口共用，令牌按它确定所在位置与窗口类别。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WindowKind {
     /// 控制中心窗口。
@@ -215,7 +215,7 @@ pub struct TokenIdentity {
 }
 
 impl TokenIdentity {
-    /// 控制中心窗口条目：可调用全量宿主 API。
+    /// 控制中心窗口条目。
     pub fn control(window_label: String) -> Self {
         Self {
             window_label: Some(window_label),

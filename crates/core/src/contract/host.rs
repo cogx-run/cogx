@@ -97,24 +97,37 @@ pub struct PermissionRecordView {
     pub record: AuthRecord,
 }
 
-/// 单个插件源码备份快照视图：用于控制中心安全备份列表。
+/// 备份类别：插件源码快照或主题快照。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum BackupKind {
+    /// 插件源码快照。
+    Plugin,
+    /// 主题快照。
+    Theme,
+}
+
+/// 单个备份快照视图：插件与主题通用。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginBackupView {
-    /// 所属工作区短 ID。
-    pub workspace_id: WorkspaceId,
-    /// 插件标识 `<来源>.<插件名>`。
-    pub plugin_id: PluginId,
+pub struct BackupView {
+    /// 备份类别。
+    pub kind: BackupKind,
+    /// 所属工作区短 ID；全局主题备份为空。
+    pub workspace_id: Option<WorkspaceId>,
+    /// 目标标识：插件标识或主题标识。
+    pub target_id: String,
     /// 备份目录名（`<时间戳>_<版本>`）。
     pub name: String,
     /// 快照时间（Unix 毫秒）。
     pub timestamp_ms: i64,
-    /// 快照时的插件版本。
+    /// 快照时的版本。
     pub version: String,
     /// 快照占用字节数。
     pub size_bytes: u64,
-    /// 该插件当前是否有运行中的实例；运行中不可回退。
-    pub plugin_running: bool,
+    /// 目标当前是否在使用中；插件运行中或主题为当前选中主题时不可回退。
+    pub in_use: bool,
 }
 
 /// 备份清理结果：删除的快照数量与释放字节数。

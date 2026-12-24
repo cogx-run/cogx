@@ -1,4 +1,4 @@
-//! Web 服务层事件投递：把 Core 的领域事件按 HostScope 过滤并编码成推送帧。
+//! Web 服务层事件投递：把 Core 的领域事件按工作区归属过滤并编码成推送帧。
 
 use serde_json::Value;
 
@@ -25,7 +25,7 @@ impl EventSink for WebEventSink {
         };
         let connections: Vec<HostConnection> = core.connections().host_connections_snapshot();
         for connection in connections {
-            if !connection.scope.allows_event(event, &data) {
+            if !connection.accepts_event(&data) {
                 continue;
             }
             core.send_frame(connection.connection_id, bytes.clone());

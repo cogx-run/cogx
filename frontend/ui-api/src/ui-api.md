@@ -2,9 +2,9 @@
 
 **受众**：CogX 宿主前端维护者，以及后续重写 UI 层的人。
 
-**范围**：ui-api 的设计原则、传输约定、窗口作用域、资源方法表、文件传输、推送事件与前端组合职责；方法契约以 `crates/core/src/contract/host_api/` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。
+**范围**：ui-api 的设计原则、传输约定、宿主 UI 权限、资源方法表、文件传输、推送事件与前端组合职责；方法契约以 `crates/core/src/contract/host_api/` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。
 
-**目的**：把宿主前端与 Rust 的调用方式收口成一套管理后台风格资源接口。Rust 只做数据规范约束、持久化、服务端调度、通信、事件与重计算；列表筛选排序、状态合并、兼容判断、说明书清洗渲染等能由前端组合实现的事情全部放在前端。TS 客户端 `frontend/ui-api` 按资源组织为命名空间对象，wire 方法名统一为 `资源.动作`（如 `plugin.runtime.window.set` → `api.plugin.runtime.window.set()`）。
+**目的**：把宿主前端与 Rust 的调用方式收口成一套管理后台风格资源接口。Rust 只做数据规范约束、持久化、服务端调度、通信、事件与重计算；列表筛选排序、状态合并、兼容判断、说明书清洗渲染等能由前端组合实现的事情全部放在前端。TS 客户端 `frontend/ui-api` 按资源组织为命名空间对象，wire 方法名统一为 `资源.动作`（如 `plugin.runtime.window.set` → `api.plugin.runtime.window.set()`）。整个前端只有两块接口：`plugin-api` 给插件开发者，`ui-api` 给 CogX 自己的 UI 层；UI 层不调用 `plugin-api`，插件也不能调用 `ui-api`。
 
 ## 设计原则
 
@@ -28,17 +28,14 @@
 - 本地文件读取走插件域无状态 HTTP 静态资源服务，不走宿主 API；源码导入的文件字节走宿主域上传端点，见「文件传输」。
 - 同一连接上的请求并发执行，慢调用不阻塞其它请求；写入同一文件的请求由文件层串行化。
 
-## 窗口作用域
+## 宿主 UI 权限
 
-作用域规则来自 `HOST_METHODS` 描述表，由 `HostScope::check_method` 统一校验；未登记方法返回 `NOT_SUPPORTED`，越权返回 `PERMISSION_DENIED`。
+宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、分屏预设窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_METHODS` 里的全部方法，不按窗口类型再做区分。
 
-- **控制中心**：可调用全部宿主方法，接收全部推送。
-- **工作区窗口**（`workspace.html`、`dock.html`、`presets.html`）：只允许本工作区的方法；`workspace_id` 必填的方法必须与自身工作区一致，可选方法携带时也必须一致。可调用 `workspace.list/detail/open`、`plugin.list/detail/set/open/close/clone/config.*/import.*/runtime.*`、`permission.*`、`data.*`、`backup.*`、`preset.*`、`dock.*`、`trash.*`、`dialog.pick_directory`、`ui.language.get`、`ui.labels.set`、`ui.devtools.open`、`dialog.native_alert`。
-- **通知卡窗**：只能调用 `dialog.notify_ack`（`notification_id` 必须匹配自身）以及 `ui.language.get`、`ui.labels.set`、`ui.devtools.open`、`dialog.native_alert`。
-- **确认浮窗**：只能调用 `dialog.confirm_respond`（`request_id` 必须匹配自身）以及同一组通用方法。
-- **故障弹窗**：只能调用 `dialog.fault_resolve`（`fault_id` 必须匹配自身）以及同一组通用方法。
-- **授权提示窗**：只能调用 `dialog.permission_open_center`（`workspace_id` 与 `plugin_id` 必须匹配自身）、`dialog.auth_dismiss` 以及同一组通用方法。
-- `ui.devtools.open` 的 `window_label` 必填；携带时不能为空，且必须与当前窗口标签一致。
+- 方法名总表 `HOST_METHODS` 是唯一清单；未登记方法返回 `NOT_SUPPORTED`，插件令牌调用宿主方法返回 `PERMISSION_DENIED`。
+- `workspace_id` 等参数由方法自身校验工作区是否存在，不再按调用窗口限制可访问的工作区。
+- 弹窗回调方法按传入编号处理通知、确认或故障；`dialog.permission_open_center` 与 `dialog.auth_dismiss` 仅在调用方是授权提示窗时关闭该提示窗。
+- `ui.devtools.open` 的 `window_label` 必填且不能为空，可打开任意宿主窗口或插件窗口的开发工具。
 
 ## 资源与方法
 
@@ -46,7 +43,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 
 ### workspace
 
-- `workspace.list` → `{ workspaces: WorkspaceView[] }`；工作区窗口只返回本工作区。
+- `workspace.list` → `{ workspaces: WorkspaceView[] }`；返回全部已登记工作区。
 - `workspace.detail({ workspace_id })` → `{ workspace: WorkspaceView }`
 - `workspace.create({ path, name?, open_on_startup? })` → `{ workspace: WorkspaceView }`
 - `workspace.set({ workspace_id, name?, open_on_startup?, clear_auth_on_update?, external_editor? })` → `{ workspace: WorkspaceView }`；至少传一个可选字段，否则 `INVALID_ARGUMENT`。
@@ -114,9 +111,9 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 
 ### data
 
-- `data.report({ workspace_id })` → `{ report: WorkspaceDataView }`；重计算接口，按需扫描各插件源码与数据占用、读取内存估算与启动阶段耗时。
-- `data.residuals({ workspace_id })` → `{ report: ResidualReportView }`
-- `data.cleanup({ workspace_id, plugin_id?, target })` → `{ freed_bytes, plugin_count }`；`target` 为 `config` / `storage` / `auth` / `all`。前三个必须带 `plugin_id`，`all` 忽略 `plugin_id`。
+- `data.report({ workspace_id, record_usage? })` → `{ report: WorkspaceDataView }`；重计算接口，按需扫描各插件源码与数据占用、读取内存估算与启动阶段耗时；`record_usage` 默认 `false`，仅显式采样时写入 usage 快照日志，普通读取不落盘。
+- `data.residuals({ workspace_id })` → `{ report: ResidualReportView }`；返回插件残留条目与已删除主题的残留备份列表 `theme_backups`。
+- `data.cleanup({ workspace_id, plugin_id?, target })` → `{ freed_bytes, plugin_count, theme_backup_count }`；`target` 为 `config` / `storage` / `auth` / `all`。前三个必须带 `plugin_id`，`all` 忽略 `plugin_id` 并一并清理残留主题备份。
 - `data.clear_site_data({ workspace_id, plugin_id })` → `{ cleared: boolean }`；非 Weblet 返回 `NOT_SUPPORTED`。
 
 `WorkspaceDataView` 只保留 Rust 采集到的原始占用数据：`workspace_id`、`collected_at`、`cogx_memory_bytes`、`plugins: PluginUsageView[]`。`PluginUsageView` 为 `{ plugin_id, code_bytes, data_bytes, memory_bytes, last_write_at, startup_phases }`；插件名称、来源、配额与合计由前端从插件资源与授权记录组合。
@@ -135,11 +132,11 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 
 ### ui
 
-- `ui.list` → `{ uis: UiView[] }`；仅控制中心。
-- `ui.detail({ ui_id })` → `{ ui: UiView, readme: PluginReadme | null }`；仅控制中心。
-- `ui.set({ ui_id })` → `{ ok: true }`；仅控制中心。切换 UI 由 Rust 校验页面入口、清空控制中心与全部工作区的主题选择及时间表并重载所有窗口；失败时弹系统提示、回写 `settings.json` 为内置默认 UI 并返回错误。
+- `ui.list` → `{ uis: UiView[] }`
+- `ui.detail({ ui_id })` → `{ ui: UiView, readme: PluginReadme | null }`
+- `ui.set({ ui_id })` → `{ ok: true }`；切换 UI 由 Rust 校验页面入口、清空控制中心与全部工作区的主题选择及时间表并重载所有窗口；失败时弹系统提示、回写 `settings.json` 为内置默认 UI 并返回错误。
 - `ui.language.get` → `{ language: UiLanguage | null }`；尚未设置时为 `null`。
-- `ui.language.set({ language })` → `{ language: UiLanguage }`；仅控制中心。
+- `ui.language.set({ language })` → `{ language: UiLanguage }`。
 - `ui.labels.set({ ...UiLabels 字段 })` → `{ ok: true }`；`UiLabels` 字段平铺在顶层。
 - `ui.devtools.open({ window_label })` → `{ ok: true }`；`window_label` 必填。
 
@@ -155,13 +152,13 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `preset.reopen_slot({ workspace_id, preset_id, plugin_id })` → `{ ok: true }`
 - `dock.get({ workspace_id })` → `{ dock: DockConfig }`
 - `dock.set({ workspace_id, dock: DockConfig })` → `{ dock: DockConfig }`
-- `backup.list({ workspace_id?, plugin_id? })` → `{ backups: PluginBackupView[] }`
-- `backup.restore({ workspace_id, plugin_id, name })` → `{ restored: boolean }`
-- `backup.cleanup({ workspace_id, plugin_id, keep_count?, older_than_days? })` → `{ deleted_backups, freed_bytes }`
+- `backup.list({ workspace_id?, kind?, target_id? })` → `{ backups: BackupView[] }`；`kind` 为 `plugin` 或 `theme`，`target_id` 是插件标识或主题标识；不带 `workspace_id` 时同时返回全局主题备份。
+- `backup.restore({ kind, workspace_id?, target_id, name })` → `{ restored: boolean }`；插件备份必带 `workspace_id`，主题备份不带 `workspace_id` 表示全局主题；回退前先为当前版本留一份快照，目标使用中（插件运行或主题当前选中）时拒绝。
+- `backup.cleanup({ kind, workspace_id?, target_id, keep_count?, older_than_days? })` → `{ deleted_backups, freed_bytes }`
 
 ### trash / log / cache / settings / system / source
 
-- `trash.list({ workspace_id })` → `{ entries: TrashEntryView[], warn_bytes: number }`；总占用与提醒阈值比较由前端按 `entries[].size_bytes` 累加完成。
+- `trash.list({ workspace_id })` → `{ entries: TrashEntryView[], warn_bytes: number }`；`warn_bytes` 为宿主给出的提醒阈值常量，回收站总占用由前端按 `entries[].size_bytes` 累加后与它比较。
 - `trash.soft_delete({ workspace_id, path })` → `{ entry: TrashEntryView }`
 - `trash.restore({ workspace_id, trash_name })` → `{ entry: TrashEntryView }`
 - `trash.purge({ workspace_id, trash_name })` → `{ removed: boolean }`
@@ -187,8 +184,8 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `dialog.notify_ack({ notification_id, action })` → `{ ok: true }`；`action` 为 `click` / `dismiss`。
 - `dialog.confirm_respond({ request_id, confirmed })` → `{ resolved: boolean }`
 - `dialog.fault_resolve({ fault_id, action })` → `{ resolved: boolean }`；`action` 为 `restart` / `terminate` / `dismiss`。
-- `dialog.auth_dismiss` → `{ ok: true }`
-- `dialog.permission_open_center({ workspace_id, plugin_id })` → `{ ok: true }`；授权提示窗调用，目标必须匹配自身。
+- `dialog.auth_dismiss` → `{ ok: true }`；仅授权提示窗自身调用时关闭当前提示窗。
+- `dialog.permission_open_center({ workspace_id, plugin_id })` → `{ ok: true }`；定位控制中心对应插件授权面板，授权提示窗自身调用时同时关闭该提示窗。
 
 ## 文件传输
 
@@ -214,10 +211,10 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 - `dock-changed`：程序坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `preset-focus`：聚焦某个预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递。
 - `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
-- `import-progress`：导入进度，仅控制中心接收。
-- `settings-open`：控制中心插件面板定位请求，仅控制中心接收。
-- `plugin-rate-limit`：插件调用超限提示，仅控制中心接收。
-- 通知卡、确认浮窗、故障弹窗、授权提示窗不接收上述工作区广播，只接收 `language-changed`。
+- `import-progress`：导入进度，由控制中心页面监听处理。
+- `settings-open`：控制中心插件面板定位请求，由控制中心页面监听处理。
+- `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。
+- 广播按 `data.workspace_id` 过滤：控制中心与弹窗接收全部事件，工作区类窗口只接收本工作区事件；弹窗只处理 `language-changed`，其余事件忽略。
 - TS 侧统一用 `api.onPush(handler)` 注册推送处理器；同一客户端可注册多个处理器，事件名收窄为已知事件。
 
 ## 前端组合职责
@@ -241,17 +238,16 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportClipboardParams`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleGetParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`；`ui.labels.set` 直接使用 `UiLabels` 结构体。
-- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`PluginBackupView`、`BackupCleanupResult`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLabels`、`UiLanguage`。
+- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLabels`、`UiLanguage`。
 
 ## 名词与概念
 
-- **宿主域**：`cogx.localhost`，承载控制中心、工作区、Dock、预设等宿主页面。
-- **窗口作用域**：由宿主窗口令牌推导的权限边界，决定可调用方法与可接收推送。
-- **方法描述表**：`crates/core/src/contract/host_api/` 里的 `HOST_METHODS`，集中声明方法名、作用域类别、`workspace_id` 要求与主体校验规则。
+- **宿主域**：`cogx.localhost`，承载控制中心、工作区、Dock、预设与弹窗等宿主页面。
+- **宿主 UI 权限**：宿主域内全部 UI 窗口共用同一套 `ui-api` 与同一份方法权限；插件令牌不能调用 `ui-api`，UI 层也不调用 `plugin-api`。
+- **方法名总表**：`crates/core/src/contract/host_api/` 里的 `HOST_METHODS`，集中声明全部宿主方法名，分发层据此校验。
 - **资源接口**：按资源组织的方法集合，统一使用 `list` / `detail` / `get` / `set` / `create` / `delete` 与明确动作动词，响应返回资源本体而非页面视图。
 - **前端组合**：前端从多个原始资源接口拉取数据并在视图层合并派生状态，Rust 不计算展示字段。
 - **重计算接口**：磁盘占用、内存采样、日志分页、缓存扫描等成本较高的读取接口，由 Rust 执行、前端按需调用。
 - **文件传输**：宿主域 HTTP 上传端点，承载导入文件的原始字节，TS 客户端封装在 `api.file` 下。
-- **主体校验**：通知/确认/故障/授权弹窗只能操作自身编号或自身工作区插件，防止跨窗口越权。
-- **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌，只能操作自身工作区。
+- **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
 - **契约类型**：`contract/` 里带 `#[derive(TS)]` 的请求参数与资源结构，由 typegen 生成到 `frontend/shared/types`。

@@ -116,7 +116,7 @@ impl CoreRuntime {
         }
         runtime.rescan()?;
         runtime.storage.initialize_usage(&new_plugin_id)?;
-        let view = self.plugin_view(workspace_id, &new_plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, &new_plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
@@ -145,7 +145,7 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             store.set_open_with_workspace(plugin_id, open_with_workspace)?;
         }
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
@@ -186,7 +186,7 @@ impl CoreRuntime {
             Some(PluginMode::Solo) => "solo",
             None => "auto",
         };
-        let view = self.plugin_view(workspace_id, plugin_id)?;
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
@@ -326,7 +326,7 @@ impl CoreRuntime {
             .join("backups")
             .join("plugins")
             .join(plugin_id.as_str());
-        let snapshot = crate::plugin::backup::snapshot_plugin_source(
+        let snapshot = crate::plugin::backup::snapshot_source(
             &backup_root,
             &scanned.directory,
             now_unix_ms(),

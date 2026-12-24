@@ -8,7 +8,6 @@ pub mod fallback;
 pub mod frame;
 pub mod host;
 pub mod host_api;
-pub mod host_event;
 pub mod identifiers;
 pub mod import;
 pub mod instance;
@@ -31,7 +30,7 @@ pub use control::{
     CacheListView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryView,
     ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult,
     PluginUsageView, ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode,
-    StartupPhaseView, UiLabels, UiLanguage, WorkspaceDataView,
+    StartupPhaseView, ThemeBackupResidualView, UiLabels, UiLanguage, WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError};
@@ -41,24 +40,22 @@ pub use frame::{
     FrameLayout, encode_frame, parse_frame_layout,
 };
 pub use host::{
-    BackupCleanupResult, PermissionRecordView, PluginBackupView, PluginDetailView, PluginView,
-    WorkspaceView,
+    BackupCleanupResult, BackupKind, BackupView, PermissionRecordView, PluginDetailView,
+    PluginView, WorkspaceView,
 };
 pub use host_api::{
-    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DockSetParams,
-    HOST_METHODS, HostMethodSpec, HostScopeKind, LogCleanupParams, LogExportParams, LogListParams,
-    NotifyAckAction, NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch,
-    PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
+    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DataReportParams,
+    DockSetParams, HOST_METHODS, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
+    NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
+    PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
     PluginImportClipboardParams, PluginImportCommitParams, PluginImportPrepareParams,
     PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
     PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams, PresetSlotParams,
     PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
-    SubjectRule, SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams,
-    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
-    WorkspacePathParams, WorkspaceReorderParams, WorkspaceRule, WorkspaceUpdateParams,
-    host_method_spec,
+    SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams, WorkspaceCleanupParams,
+    WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceUpdateParams, is_host_method,
 };
-pub use host_event::{HOST_EVENTS, HostEventAudience, HostEventSpec, host_event_spec};
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};

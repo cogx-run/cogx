@@ -12,8 +12,10 @@ use std::path::PathBuf;
 
 use crate::contract::PluginId;
 use crate::contract::ResidualEntryView;
+use crate::contract::ThemeBackupResidualView;
 use crate::error::CogxError;
 use crate::file::directory_stats;
+use crate::theme::meta::parse_theme_id;
 use crate::workspace::COGX_DIR_NAME;
 
 /// 一键清理全部残留的结果。
@@ -23,6 +25,17 @@ pub struct ResidualCleanupOutcome {
     pub freed_bytes: u64,
     /// 被清理过残留数据的插件数量。
     pub plugin_count: usize,
+    /// 被清理的残留主题备份数量。
+    pub theme_backup_count: usize,
+}
+
+/// 工作区残留扫描结果：插件残留条目与已删除主题的备份条目。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResidualScan {
+    /// 插件残留条目。
+    pub entries: Vec<ResidualEntryView>,
+    /// 主题已不存在的备份目录条目。
+    pub theme_backups: Vec<ThemeBackupResidualView>,
 }
 
 // 扫描累加过程中的临时条目，避免在多个来源循环里反复查表。
@@ -42,7 +55,7 @@ pub fn scan_residuals(
     workspace_root: &Path,
     favorited: &BTreeSet<PluginId>,
     installed: &BTreeSet<PluginId>,
-) -> anyhow::Result<Vec<ResidualEntryView>> {
+) -> anyhow::Result<ResidualScan> {
     let cogx_dir = workspace_root.join(COGX_DIR_NAME);
     let mut builders: BTreeMap<PluginId, ScanBuilder> = BTreeMap::new();
 
@@ -95,7 +108,11 @@ pub fn scan_residuals(
             size_bytes: builder.size_bytes,
         });
     }
-    Ok(entries)
+    let theme_backups = scan_theme_backups(&cogx_dir)?;
+    Ok(ResidualScan {
+        entries,
+        theme_backups,
+    })
 }
 
 /// 删除插件的配置文件 `config/<plugin_id>.json`，返回释放字节数。
@@ -126,10 +143,11 @@ pub fn clear_backups(workspace_root: &Path, plugin_id: &PluginId) -> anyhow::Res
     remove_path_safely(&path)
 }
 
-/// 按已扫描的残留条目一键清理工作区数据（存储、授权、配置与备份）。
+/// 按已扫描的残留条目一键清理工作区数据（存储、授权、配置、插件备份与残留主题备份）。
 pub fn cleanup_all_residuals(
     workspace_root: &Path,
     entries: &[ResidualEntryView],
+    theme_backups: &[ThemeBackupResidualView],
 ) -> anyhow::Result<ResidualCleanupOutcome> {
     let mut freed_bytes: u64 = 0;
     let mut plugin_count: usize = 0;
@@ -158,10 +176,95 @@ pub fn cleanup_all_residuals(
             plugin_count += 1;
         }
     }
+    let mut theme_backup_count: usize = 0;
+    for item in theme_backups {
+        let path = workspace_root
+            .join(COGX_DIR_NAME)
+            .join("backups")
+            .join("themes")
+            .join(&item.theme_id);
+        let existed = fs::symlink_metadata(&path).is_ok();
+        let bytes = remove_path_safely(&path)?;
+        freed_bytes = freed_bytes.saturating_add(bytes);
+        if existed {
+            theme_backup_count += 1;
+        }
+    }
     Ok(ResidualCleanupOutcome {
         freed_bytes,
         plugin_count,
+        theme_backup_count,
     })
+}
+
+// 扫描已删除主题的备份：对应主题目录已不存在时，其备份目录视为残留。
+fn scan_theme_backups(cogx_dir: &Path) -> anyhow::Result<Vec<ThemeBackupResidualView>> {
+    let backups_root = cogx_dir.join("backups").join("themes");
+    let themes_root = cogx_dir.join("themes");
+    let entries = match fs::read_dir(&backups_root) {
+        Ok(value) => value,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(CogxError::internal(format!(
+                "failed to list {}: {error}",
+                backups_root.display()
+            ))
+            .into());
+        }
+    };
+    let mut items: Vec<(String, PathBuf)> = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let file_type = match entry.file_type() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(|value| value.to_string()) else {
+            continue;
+        };
+        let Ok((source, theme_name)) = parse_theme_id(&name) else {
+            continue;
+        };
+        if !source.is_local() {
+            continue;
+        }
+        if is_real_directory(&themes_root.join(theme_name.as_str())) {
+            continue;
+        }
+        items.push((name, entry.path()));
+    }
+    items.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut result: Vec<ThemeBackupResidualView> = Vec::new();
+    for (theme_id, path) in items {
+        let records = crate::plugin::backup::list_backups(&path);
+        if records.is_empty() {
+            continue;
+        }
+        let mut size_bytes: u64 = 0;
+        for record in &records {
+            size_bytes = size_bytes.saturating_add(record.size_bytes);
+        }
+        result.push(ThemeBackupResidualView {
+            theme_id,
+            backup_count: records.len() as u64,
+            size_bytes,
+        });
+    }
+    Ok(result)
+}
+
+// 判断路径是否为真实目录（不跟随符号链接）。
+fn is_real_directory(path: &Path) -> bool {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata.is_dir(),
+        Err(_) => false,
+    }
 }
 
 // 列出目录下的合法插件子目录：跳过隐藏项、符号链接与非法插件标识。

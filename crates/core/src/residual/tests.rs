@@ -56,7 +56,8 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     installed.insert(PluginId::parse("local.keep")?);
     installed.insert(PluginId::parse("local.installed")?);
 
-    let entries = scan_residuals(&root, &favorited, &installed)?;
+    let scan = scan_residuals(&root, &favorited, &installed)?;
+    let entries = &scan.entries;
     assert_eq!(entries.len(), 1);
     let ghost = &entries[0];
     assert_eq!(ghost.plugin_id.as_str(), "local.ghost");
@@ -123,8 +124,8 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     // 一键清理：再放两份残留，一键删掉且保留收藏插件数据
     write_residual(&root, "storage", "local.orphan/data.bin", b"abc")?;
     write_residual(&root, "config", "local.orphan.json", b"{}")?;
-    let entries = scan_residuals(&root, &favorited, &installed)?;
-    let outcome = cleanup_all_residuals(&root, &entries)?;
+    let scan = scan_residuals(&root, &favorited, &installed)?;
+    let outcome = cleanup_all_residuals(&root, &scan.entries, &scan.theme_backups)?;
     assert_eq!(outcome.plugin_count, 1);
     assert!(outcome.freed_bytes >= 5);
     assert!(
@@ -147,12 +148,15 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
             .join("local.keep")
             .exists()
     );
-    assert!(scan_residuals(&root, &favorited, &installed)?.is_empty());
+    let scan = scan_residuals(&root, &favorited, &installed)?;
+    assert!(scan.entries.is_empty());
+    assert!(scan.theme_backups.is_empty());
 
     // 校验结果结构体字段可读
     let empty = ResidualCleanupOutcome {
         freed_bytes: 0,
         plugin_count: 0,
+        theme_backup_count: 0,
     };
     assert_eq!(empty.freed_bytes, 0);
     let _ = fs::remove_dir_all(&root);
@@ -167,9 +171,55 @@ fn marks_residual_plugin_with_installed_code() -> anyhow::Result<()> {
     let favorited: BTreeSet<PluginId> = BTreeSet::new();
     let mut installed: BTreeSet<PluginId> = BTreeSet::new();
     installed.insert(PluginId::parse("local.alpha")?);
-    let entries = scan_residuals(&root, &favorited, &installed)?;
-    assert_eq!(entries.len(), 1);
-    assert!(entries[0].has_code);
+    let scan = scan_residuals(&root, &favorited, &installed)?;
+    assert_eq!(scan.entries.len(), 1);
+    assert!(scan.entries[0].has_code);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：已删除主题的备份列为残留并随一键清理删除；仍在使用的主题备份不列入。
+#[test]
+fn scans_and_cleans_residual_theme_backups() -> anyhow::Result<()> {
+    let root = create_temp_root("residual-theme-backups")?;
+    write_residual(
+        &root,
+        "backups/themes/local.old/1000_1.0.0",
+        "meta.json",
+        b"{\"title\":\"old\"}",
+    )?;
+    write_residual(&root, "themes/kept", "meta.json", b"{\"title\":\"kept\"}")?;
+    write_residual(
+        &root,
+        "backups/themes/local.kept/1000_1.0.0",
+        "meta.json",
+        b"{\"title\":\"kept\"}",
+    )?;
+    let favorited: BTreeSet<PluginId> = BTreeSet::new();
+    let installed: BTreeSet<PluginId> = BTreeSet::new();
+    let scan = scan_residuals(&root, &favorited, &installed)?;
+    assert_eq!(scan.theme_backups.len(), 1);
+    let old = &scan.theme_backups[0];
+    assert_eq!(old.theme_id, "local.old");
+    assert_eq!(old.backup_count, 1);
+    assert!(old.size_bytes > 0);
+    let outcome = cleanup_all_residuals(&root, &scan.entries, &scan.theme_backups)?;
+    assert_eq!(outcome.theme_backup_count, 1);
+    assert!(
+        !root
+            .join(".cogx")
+            .join("backups")
+            .join("themes")
+            .join("local.old")
+            .exists()
+    );
+    assert!(
+        root.join(".cogx")
+            .join("backups")
+            .join("themes")
+            .join("local.kept")
+            .exists()
+    );
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

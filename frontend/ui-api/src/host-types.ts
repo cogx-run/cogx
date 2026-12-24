@@ -2,6 +2,8 @@
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { BackupCleanupResult } from "@cogx/shared/types/BackupCleanupResult";
+import type { BackupKind } from "@cogx/shared/types/BackupKind";
+import type { BackupView } from "@cogx/shared/types/BackupView";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
@@ -12,7 +14,6 @@ import type { LogQueryResult } from "@cogx/shared/types/LogQueryResult";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
 import type { NotifyAckAction } from "@cogx/shared/types/NotifyAckAction";
 import type { PermissionRecordView } from "@cogx/shared/types/PermissionRecordView";
-import type { PluginBackupView } from "@cogx/shared/types/PluginBackupView";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginFaultAction } from "@cogx/shared/types/PluginFaultAction";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
@@ -34,9 +35,13 @@ import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type {
   CacheCleanResult,
+  PluginDetailResult,
   PrepareStagingResult,
+  UiDetailResult,
   WorkspaceCleanupResult,
 } from "@cogx/ui-api/host-wire";
+
+export type { PluginDetailResult, UiDetailResult } from "@cogx/ui-api/host-wire";
 
 /// 日志筛选条件：类型、级别、工作区与插件。
 export interface LogFilterParams {
@@ -85,6 +90,20 @@ export interface BackupCleanupOptions {
   older_than_days?: number;
 }
 
+/// 备份列表查询条件：按工作区、类别与目标标识过滤。
+export interface BackupListQuery {
+  workspaceId?: string;
+  kind?: BackupKind;
+  targetId?: string;
+}
+
+/// 备份操作目标：插件备份需要工作区，主题备份省略工作区表示全局主题。
+export interface BackupTarget {
+  kind: BackupKind;
+  workspaceId?: string;
+  targetId: string;
+}
+
 /// 工作区更新补丁：只包含需要更新的字段，至少给一项。
 export interface WorkspaceUpdatePatch {
   name?: string;
@@ -109,7 +128,7 @@ export interface PermissionUpdatePatch {
   quota_mb?: number;
 }
 
-/// 宿主推送事件名：与 Rust 侧 `HOST_EVENTS` 的已知事件保持一致。
+/// 宿主推送事件名：与 ui-api 文档列出的事件保持一致。
 export type HostPushEvent =
   | "workspaces-changed"
   | "plugins-changed"
@@ -143,8 +162,13 @@ export interface WorkspaceApi {
 }
 
 /// 数据管理域 API。
+export interface DataReportOptions {
+  /// 是否把本次占用写入 usage 快照日志；默认 false。
+  recordUsage?: boolean;
+}
+
 export interface DataApi {
-  report(workspaceId: string): Promise<WorkspaceDataView>;
+  report(workspaceId: string, options?: DataReportOptions): Promise<WorkspaceDataView>;
   residuals(workspaceId: string): Promise<ResidualReportView>;
   cleanup(
     workspaceId: string,
@@ -200,21 +224,11 @@ export interface PluginApi {
   runtime: PluginRuntimeApi;
 }
 
-/// 插件详情返回结构。
-export interface PluginDetailResult {
-  plugin: PluginView;
-  readme: PluginReadme | null;
-}
-
 /// 备份域 API。
 export interface BackupApi {
-  list(workspaceId?: string, pluginId?: string): Promise<PluginBackupView[]>;
-  restore(workspaceId: string, pluginId: string, name: string): Promise<boolean>;
-  cleanup(
-    workspaceId: string,
-    pluginId: string,
-    options: BackupCleanupOptions,
-  ): Promise<BackupCleanupResult>;
+  list(query?: BackupListQuery): Promise<BackupView[]>;
+  restore(target: BackupTarget, name: string): Promise<boolean>;
+  cleanup(target: BackupTarget, options: BackupCleanupOptions): Promise<BackupCleanupResult>;
 }
 
 /// 分屏预设域 API。
@@ -307,12 +321,6 @@ export interface UiApi {
   list(): Promise<UiView[]>;
   detail(uiId: string): Promise<UiDetailResult>;
   set(uiId: string): Promise<void>;
-}
-
-/// UI 详情返回结构。
-export interface UiDetailResult {
-  ui: UiView;
-  readme: PluginReadme | null;
 }
 
 /// 主题时间表子域 API。

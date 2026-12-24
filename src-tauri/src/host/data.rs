@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::ResidualCleanupOutcome;
+use cogx_core::contract::DataReportParams;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceCleanupParams;
@@ -21,12 +22,14 @@ use super::params::parse_workspace_plugin;
 use super::parse_params;
 use crate::state::ServerState;
 
-/// 生成工作区数据管理报告：异步扫描磁盘占用、读取启动阶段与内存指标并写入 usage 快照日志。
+/// 生成工作区数据管理报告：异步扫描磁盘占用、读取启动阶段与内存指标；
+/// 仅在 `record_usage` 为真时写入 usage 快照日志，普通读取不产生写盘副作用。
 pub(super) async fn handle_data_report(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let workspace_id = parse_workspace_id(params, "data.report")?;
+    let parsed: DataReportParams = parse_params(params, "data.report")?;
+    let workspace_id = parsed.workspace_id;
     let runtime = state.workspace_runtime(&workspace_id)?;
     let quota_runtime = Arc::clone(&runtime);
     // 报告要读取启动日志，先刷出写线程队列避免漏掉最近一次启动。
@@ -46,21 +49,23 @@ pub(super) async fn handle_data_report(
     })
     .await
     .map_err(|error| CogxError::internal(format!("data report task failed: {error}")))??;
-    // 占用快照写入 usage 日志；配额从授权记录读取，CogX 自身内存只留在响应里，不落盘。
-    for plugin in &report.plugins {
-        let quota_mb = quota_runtime
-            .permissions()
-            .read_record(&plugin.plugin_id)
-            .quota_mb;
-        state.logger().log_usage(
-            &workspace_id,
-            &plugin.plugin_id,
-            plugin.code_bytes,
-            plugin.data_bytes,
-            cogx_core::quota_mb_to_bytes(quota_mb),
-            plugin.last_write_at,
-            plugin.memory_bytes,
-        );
+    // 占用快照只在显式采样时写入 usage 日志；配额从授权记录读取，CogX 自身内存只留在响应里，不落盘。
+    if parsed.record_usage {
+        for plugin in &report.plugins {
+            let quota_mb = quota_runtime
+                .permissions()
+                .read_record(&plugin.plugin_id)
+                .quota_mb;
+            state.logger().log_usage(
+                &workspace_id,
+                &plugin.plugin_id,
+                plugin.code_bytes,
+                plugin.data_bytes,
+                cogx_core::quota_mb_to_bytes(quota_mb),
+                plugin.last_write_at,
+                plugin.memory_bytes,
+            );
+        }
     }
     state
         .workspace()
@@ -91,6 +96,7 @@ pub(super) async fn handle_data_cleanup(
         return Ok(json!({
             "freed_bytes": outcome.freed_bytes,
             "plugin_count": outcome.plugin_count,
+            "theme_backup_count": outcome.theme_backup_count,
         }));
     }
     let plugin_id = parsed
@@ -109,7 +115,7 @@ pub(super) async fn handle_data_cleanup(
             .core
             .clear_plugin_auth(&parsed.workspace_id, &plugin_id)?
     };
-    Ok(json!({ "freed_bytes": freed_bytes, "plugin_count": 0 }))
+    Ok(json!({ "freed_bytes": freed_bytes, "plugin_count": 0, "theme_backup_count": 0 }))
 }
 
 /// 清除单个 Weblet 插件按工作区隔离的站点数据 profile；先结束运行实例再清理。

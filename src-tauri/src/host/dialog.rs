@@ -10,6 +10,7 @@ use cogx_core::contract::PluginFaultAction;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::TokenIdentity;
+use cogx_core::identity::WindowKind;
 use cogx_core::plugin_domain;
 use serde::Deserialize;
 use serde_json::Value;
@@ -202,7 +203,9 @@ pub(super) fn handle_dialog_permission_open_center(
         plugin_id,
         panel: "permissions".to_string(),
     });
-    if let Some(label) = identity.window_label.clone() {
+    if identity.window_kind == Some(WindowKind::DialogAuth)
+        && let Some(label) = identity.window_label.clone()
+    {
         state.request_window(WindowRequest::CloseAuthDialog {
             window_label: label,
         });
@@ -210,13 +213,15 @@ pub(super) fn handle_dialog_permission_open_center(
     Ok(json!({ "ok": true }))
 }
 
-/// 关闭当前授权提示窗。
+/// 关闭当前授权提示窗；只有授权提示窗自身调用时才关闭窗口。
 pub(super) fn handle_dialog_auth_dismiss(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
     _params: Value,
 ) -> anyhow::Result<Value> {
-    if let Some(label) = identity.window_label.clone() {
+    if identity.window_kind == Some(WindowKind::DialogAuth)
+        && let Some(label) = identity.window_label.clone()
+    {
         state.request_window(WindowRequest::CloseAuthDialog {
             window_label: label,
         });

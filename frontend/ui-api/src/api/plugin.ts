@@ -18,7 +18,6 @@ import type {
   ImportStagingResult,
   PluginConfigResult,
   PluginDeleteResult,
-  PluginDetailResult as PluginDetailWireResult,
   PluginListResult,
   PluginResult,
   PrepareStagingResult,
@@ -66,7 +65,7 @@ export function createPluginApi(transport: HostTransport): PluginApi {
     },
 
     async detail(workspaceId: string, pluginId: string): Promise<PluginDetailResult> {
-      const result = await transport.request<PluginDetailWireResult>("plugin.detail", {
+      const result = await transport.request<PluginDetailResult>("plugin.detail", {
         workspace_id: workspaceId,
         plugin_id: pluginId,
       });

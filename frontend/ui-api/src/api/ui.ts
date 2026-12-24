@@ -6,7 +6,7 @@ import type { UiView } from "@cogx/shared/types/UiView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostTransport } from "@cogx/ui-api/transport";
 import type { UiApi, UiDetailResult } from "@cogx/ui-api/host-types";
-import type { LanguageResult, UiDetailResult as UiDetailWireResult } from "@cogx/ui-api/host-wire";
+import type { LanguageResult } from "@cogx/ui-api/host-wire";
 
 // 创建界面域客户端：方法名与 wire 的 ui.* 一一对应。
 export function createUiApi(transport: HostTransport): UiApi {
@@ -44,7 +44,7 @@ export function createUiApi(transport: HostTransport): UiApi {
     },
 
     async detail(uiId: string): Promise<UiDetailResult> {
-      const result = await transport.request<UiDetailWireResult>("ui.detail", {
+      const result = await transport.request<UiDetailResult>("ui.detail", {
         ui_id: uiId,
       });
       return { ui: result.ui, readme: result.readme };
