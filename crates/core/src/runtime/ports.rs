@@ -154,7 +154,7 @@ pub trait EventSink: Send + Sync {
         plugin_id: &PluginId,
         enabled: bool,
     );
-    /// 主题切换后向对应工作区或控制中心的插件页面推送最新 navbar 样式。
+    /// 主题切换后向对应工作区或控制中心的插件页面推送最新导航栏样式。
     fn push_theme_change(&self, _core: &CoreRuntime, _workspace_id: Option<&WorkspaceId>) {}
 }
 

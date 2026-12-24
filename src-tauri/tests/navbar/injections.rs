@@ -88,7 +88,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     let mut nav_ws = connect_ws(port, &host_host).await?;
     let mut plain_ws = connect_ws(port, &host_host).await?;
 
-    // 未选择主题时不推送 navbar 主题样式；结构由 plugin-api 自身挂载
+    // 未选择主题时不推送导航栏主题样式；结构由 plugin-api 自身挂载
     let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, true).await?;
     assert_eq!(ready["ok"], true);
     assert_eq!(pushes, 0);
@@ -152,7 +152,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     assert_eq!(nav_entry["navbar"], true);
     assert_eq!(nav_entry["enabled"], true);
 
-    // 为默认关闭的一般插件开启导航栏：运行中的连接即时收到 navbar 包
+    // 为默认关闭的一般插件开启导航栏：运行中的连接即时收到导航栏样式包
     let plain_on = request(
         &mut host,
         5,

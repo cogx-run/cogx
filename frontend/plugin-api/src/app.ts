@@ -34,7 +34,7 @@ export interface CogxRuntimeEnvironment {
   reloadPage?: () => void;
   baseHref?: string;
   localFetch?: LocalFetchHandler;
-  /// Weblet 同步注入的 navbar 主题样式；一般插件为空，走异步推送。
+  /// Weblet 同步注入的导航栏主题样式；一般插件为空，走异步推送。
   navbarThemeCss?: string;
 }
 

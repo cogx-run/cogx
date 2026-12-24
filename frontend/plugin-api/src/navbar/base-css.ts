@@ -1,4 +1,4 @@
-// 导航栏内置最小样式：空主题时也能正常使用，主题的 navbar CSS 追加在它之后覆盖。
+// 导航栏内置最小样式：空主题时也能正常使用，主题的导航栏 CSS 追加在它之后覆盖。
 
 export const NAVBAR_BASE_CSS = `
 :host { all: initial; }

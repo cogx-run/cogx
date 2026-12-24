@@ -69,7 +69,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     ));
     assert!(!has_log_record(&startup_logs, "local.nav", "page_ready"));
 
-    // 顶层页面随后 ready：正常进入 ready，未选择主题时不推送 navbar 主题样式
+    // 顶层页面随后 ready：正常进入 ready，未选择主题时不推送导航栏主题样式
     let (ready, pushes) = ready_and_collect(&mut nav_ws, 3, &nav_token, true).await?;
     assert_eq!(ready["ok"], true);
     assert_eq!(pushes, 0);

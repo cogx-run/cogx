@@ -14,7 +14,7 @@ const MAX_HISTORY_ENTRIES = 50;
 export interface NavbarController {
   /// 更新开关；禁用时卸载 Shadow DOM，启用时挂载。
   setEnabled(enabled: boolean): void;
-  /// 更新主题 navbar CSS；null 或空串只保留内置基础样式。
+  /// 更新主题导航栏 CSS；null 或空串只保留内置基础样式。
   setThemeCss(css: string | null): void;
   /// 彻底销毁控制器与挂载的节点。
   destroy(): void;

@@ -66,7 +66,7 @@ pub fn host_matches_stay_in_window(host: &str, patterns: &[String]) -> bool {
     false
 }
 
-/// Weblet 同步注入内容：正文模板、样式、脚本与内联后的 navbar 样式。
+/// Weblet 同步注入内容：正文模板、样式、脚本与内联后的导航栏样式。
 #[derive(Debug, Clone, Default)]
 pub struct WebletInitContent {
     /// 正文 HTML（资源占位已替换为 data URL）。
@@ -75,7 +75,7 @@ pub struct WebletInitContent {
     pub styles: Vec<String>,
     /// 插件自身脚本源码列表。
     pub scripts: Vec<String>,
-    /// 当前工作区主题的 navbar 样式（已内联资源）。
+    /// 当前工作区主题的导航栏样式（已内联资源）。
     pub navbar_css: String,
 }
 
@@ -114,7 +114,7 @@ fn replace_asset_placeholders(text: &str, assets: &[(String, String)]) -> String
     output
 }
 
-/// 组装 Weblet 初始化脚本：顶层帧守卫 + 引导数据 + plugin-api + 同步内容 + navbar 样式。
+/// 组装 Weblet 初始化脚本：顶层帧守卫 + 引导数据 + plugin-api + 同步内容 + 导航栏样式。
 pub fn build_weblet_initialization_script(
     bootstrap_json: &str,
     ipc_script: &str,

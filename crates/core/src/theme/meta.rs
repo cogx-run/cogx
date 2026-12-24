@@ -24,7 +24,7 @@ pub struct ThemeStyle {
     pub dialog: Vec<String>,
     /// 一般插件页面专属 CSS。
     pub plugin: Vec<String>,
-    /// 导航栏 Shadow DOM 样式，仅启用 navbar 时注入。
+    /// 导航栏 Shadow DOM 样式，仅启用导航栏时注入。
     pub navbar: Option<String>,
 }
 
@@ -49,7 +49,7 @@ pub struct ThemeMeta {
     pub style: ThemeStyle,
 }
 
-/// 解析主题 `meta.json`；`ui` 必填且至少一项，所有 CSS 与 readme 路径必须合法。
+/// 解析主题 `meta.json`；`ui` 必填且至少一项，所有 CSS 与说明书路径必须合法。
 pub fn parse_theme_meta(theme_name: &str, raw: &[u8]) -> anyhow::Result<ThemeMeta> {
     let value: Value = serde_json::from_slice(raw).map_err(|error| {
         CogxError::invalid_argument(format!("invalid theme meta json: {error}"))

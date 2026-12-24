@@ -1,4 +1,4 @@
-//! 页面注入通道的宿主实现：仅保留样式注入（navbar 主题皮肤），不再推送模板与脚本。
+//! 页面注入通道的宿主实现：仅保留样式注入（导航栏主题样式），不再推送模板与脚本。
 //!
 //! 复用双向二进制通信线路的 WS / IPC 推送帧，不另建连接；帧本身不逐帧携带令牌，
 //! 只发往已通过令牌认证并登记到实例的顶层页面连接。插件不能发送也不能订阅 `_cogx_*`。
@@ -100,7 +100,7 @@ pub fn push_navbar_change(
     }
 }
 
-/// 主题切换后向对应工作区的全部插件顶层页面推送最新 navbar 样式与页面主题链接。
+/// 主题切换后向对应工作区的全部插件顶层页面推送最新导航栏样式与页面主题链接。
 pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>) {
     let Some(workspace_id) = workspace_id else {
         return;
@@ -169,7 +169,7 @@ fn top_connections_for_domain(state: &CoreRuntime, domain: &str) -> Vec<PageConn
         .collect()
 }
 
-// 向指定连接推送 navbar 主题样式；主题为空或未声明 navbar 时发送 unmount 清掉旧样式。
+// 向指定连接推送导航栏主题样式；主题为空或未声明 `meta.navbar` 时发送 unmount 清掉旧样式。
 fn push_navbar_theme_style(
     state: &CoreRuntime,
     connection_id: PageConnectionId,

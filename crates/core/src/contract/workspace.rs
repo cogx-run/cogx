@@ -71,7 +71,7 @@ impl Default for WorkspacePreferences {
     }
 }
 
-/// 主窗口位置与尺寸。
+/// 主窗位置与尺寸。
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
@@ -97,7 +97,7 @@ pub struct WorkspaceMeta {
     pub created_at: i64,
     /// 工作区级偏好：更新清授权开关与外部编辑器。
     pub preferences: WorkspacePreferences,
-    /// 主窗口上次关闭时的状态；从未记录时为空。
+    /// 主窗上次关闭时的状态；从未记录时为空。
     pub main_window: Option<MainWindowState>,
 }
 

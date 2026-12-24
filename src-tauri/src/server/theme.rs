@@ -1,4 +1,4 @@
-//! 主题样式注入与只读资源路由：宿主页与插件页按作用域加载主题 CSS，navbar 样式由 Rust 内联资源。
+//! 主题样式注入与只读资源路由：宿主页与插件页按作用域加载主题 CSS，导航栏样式由 Rust 内联资源。
 
 use std::sync::Arc;
 
@@ -71,7 +71,7 @@ pub fn plugin_theme_links(
         .collect()
 }
 
-/// 读取工作区当前主题的 navbar 样式，并把相对 url() 资源内联成 data URL。
+/// 读取工作区当前主题的导航栏样式，并把相对 url() 资源内联成 data URL。
 pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Option<String> {
     let theme = core.resolve_workspace_theme(workspace_id)?;
     let relative = theme.meta.style.navbar.as_deref()?;

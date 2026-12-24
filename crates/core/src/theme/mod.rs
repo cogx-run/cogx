@@ -1,6 +1,6 @@
 //! 主题模型：扫描内置、全局与工作区私有主题，解析 `meta.json` 并校验样式与说明书。
 //!
-//! 主题只认 `meta.json`；未声明的 CSS 与 readme 文件一律忽略。主题标识固定为
+//! 主题只认 `meta.json`；未声明的 CSS 与说明书文件一律忽略。主题标识固定为
 //! `<source>.<theme-name>`，工作区私有主题目录只写主题名，由 Core 隐式补 `local`。
 
 pub mod css;
