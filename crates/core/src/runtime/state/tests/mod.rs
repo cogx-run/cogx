@@ -115,7 +115,7 @@ impl EventSink for TestEventSink {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             match tokens.find_plugin(workspace_id, plugin_id) {
-                Some((_, identity)) => identity.page_connections,
+                Some((_, identity)) => identity.page_connections().to_vec(),
                 None => return,
             }
         };
@@ -135,7 +135,7 @@ impl EventSink for TestEventSink {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut list = Vec::new();
             for entry in tokens.plugin_instances() {
-                list.extend(entry.page_connections);
+                list.extend(entry.page_connections().iter().copied());
             }
             list
         };

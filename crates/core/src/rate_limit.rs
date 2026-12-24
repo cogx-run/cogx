@@ -66,13 +66,12 @@ pub const AUTH_REQUEST_RULE: RateRule = RateRule {
     max_per_window: 10,
 };
 
-/// 分发层按方法查表使用的限流规格：方法名、限流键、规则、日志细节与是否提示控制中心。
+/// 限流规格：限流键、规则、日志细节与是否提示控制中心。
 ///
-/// 规则表集中放在这里，后续做“按工作区覆盖”时只需替换查表结果，不改分发逻辑。
-pub struct MethodRateLimit {
-    /// 插件 API 方法名。
-    pub method: &'static str,
-    /// 限流键与日志里使用的方法名（与 `method` 不同时取业务名，如 `events.emit` 记 `emit`）。
+/// 具体哪个方法使用哪条规格写在方法注册表里，这里只保留规则本身。
+#[derive(Debug)]
+pub struct RateLimitSpec {
+    /// 限流键与日志里使用的方法名（与分发方法名不同时取业务名，如 `events.emit` 记 `emit`）。
     pub key: &'static str,
     /// 具体规则。
     pub rule: RateRule,
@@ -82,56 +81,53 @@ pub struct MethodRateLimit {
     pub alert: bool,
 }
 
-/// 各插件方法的默认限流规则：只覆盖高风险方法，正常读写类 API 不限流。
-pub const METHOD_RATE_LIMITS: [MethodRateLimit; 6] = [
-    MethodRateLimit {
-        method: "notify",
-        key: "notify",
-        rule: NOTIFY_RULE,
-        detail: "limit=15 window=60s",
-        alert: true,
-    },
-    MethodRateLimit {
-        method: "confirm",
-        key: "confirm",
-        rule: CONFIRM_RULE,
-        detail: "limit=30 window=60s interval=500ms",
-        alert: false,
-    },
-    MethodRateLimit {
-        method: "openUrl",
-        key: "openUrl",
-        rule: OPEN_URL_RULE,
-        detail: "limit=15 window=60s interval=1000ms",
-        alert: false,
-    },
-    MethodRateLimit {
-        method: "requestAuth",
-        key: "requestAuth",
-        rule: AUTH_REQUEST_RULE,
-        detail: "limit=10 window=60s interval=2000ms",
-        alert: false,
-    },
-    MethodRateLimit {
-        method: "plugin.run",
-        key: "plugin.run",
-        rule: PLUGIN_RUN_RULE,
-        detail: "limit=60 window=60s interval=300ms",
-        alert: false,
-    },
-    MethodRateLimit {
-        method: "events.emit",
-        key: "emit",
-        rule: EMIT_RULE,
-        detail: "limit=100 window=1s",
-        alert: false,
-    },
-];
+/// `notify` 限流规格：2 秒内合并，一分钟最多 15 次，首次拒绝提示控制中心。
+pub const NOTIFY_LIMIT: RateLimitSpec = RateLimitSpec {
+    key: "notify",
+    rule: NOTIFY_RULE,
+    detail: "limit=15 window=60s",
+    alert: true,
+};
 
-/// 按分发方法名查默认限流规则；没有规则返回 `None`（不限流）。
-pub fn method_rate_limit(method: &str) -> Option<&'static MethodRateLimit> {
-    METHOD_RATE_LIMITS.iter().find(|item| item.method == method)
-}
+/// `confirm` 限流规格：500 毫秒内拒绝，一分钟最多 30 次。
+pub const CONFIRM_LIMIT: RateLimitSpec = RateLimitSpec {
+    key: "confirm",
+    rule: CONFIRM_RULE,
+    detail: "limit=30 window=60s interval=500ms",
+    alert: false,
+};
+
+/// `openUrl` 限流规格：1 秒内拒绝，一分钟最多 15 次。
+pub const OPEN_URL_LIMIT: RateLimitSpec = RateLimitSpec {
+    key: "openUrl",
+    rule: OPEN_URL_RULE,
+    detail: "limit=15 window=60s interval=1000ms",
+    alert: false,
+};
+
+/// `requestAuth` 限流规格：2 秒内合并，一分钟最多 10 次。
+pub const AUTH_REQUEST_LIMIT: RateLimitSpec = RateLimitSpec {
+    key: "requestAuth",
+    rule: AUTH_REQUEST_RULE,
+    detail: "limit=10 window=60s interval=2000ms",
+    alert: false,
+};
+
+/// `plugin.run` 限流规格：300 毫秒内拒绝，一分钟最多 60 次。
+pub const PLUGIN_RUN_LIMIT: RateLimitSpec = RateLimitSpec {
+    key: "plugin.run",
+    rule: PLUGIN_RUN_RULE,
+    detail: "limit=60 window=60s interval=300ms",
+    alert: false,
+};
+
+/// `events.emit` 限流规格：一秒最多 100 次，超限直接拒绝。
+pub const EMIT_LIMIT: RateLimitSpec = RateLimitSpec {
+    key: "emit",
+    rule: EMIT_RULE,
+    detail: "limit=100 window=1s",
+    alert: false,
+};
 
 /// 限流判定结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

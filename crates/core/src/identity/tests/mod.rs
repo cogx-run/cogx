@@ -28,6 +28,7 @@ fn plugin_identity(
         plugin_name,
         mode,
         window_label.to_string(),
-    )
-    .into_instance(1765584000123, AuthRecord::default()))
+        1765584000123,
+        AuthRecord::default(),
+    ))
 }

@@ -16,7 +16,7 @@ function makePlugin(
     description: overrides.description ?? "",
     version: overrides.version ?? "1.0.0",
     icon: overrides.icon ?? null,
-    icon_data_url: overrides.icon_data_url ?? null,
+    icon_path: overrides.icon_path ?? null,
     default_mode: overrides.default_mode ?? "dock",
     is_weblet: overrides.is_weblet ?? false,
     navbar: overrides.navbar ?? false,

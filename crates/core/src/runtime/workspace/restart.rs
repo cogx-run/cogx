@@ -51,7 +51,7 @@ impl CoreRuntime {
             }
             Some(force) => force,
             None if is_weblet => PluginMode::Solo,
-            None => old_entry.plugin_mode.unwrap_or(scanned.meta.default_mode),
+            None => old_entry.plugin_mode().unwrap_or(scanned.meta.default_mode),
         };
         let window_label = match mode {
             PluginMode::Solo => {
@@ -73,8 +73,8 @@ impl CoreRuntime {
         runtime
             .storage
             .set_quota(plugin_id, crate::quota_mb_to_bytes(auth.quota_mb));
-        let old_mode = old_entry.plugin_mode;
-        let old_label = old_entry.window_label.clone();
+        let old_mode = old_entry.plugin_mode();
+        let old_label = old_entry.window_label().map(str::to_string);
         self.reset_instance_keeping_token(workspace_id, plugin_id);
         let started_at = now_unix_ms();
         let config = crate::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
@@ -84,19 +84,21 @@ impl CoreRuntime {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.update_entry(&token, |entry| {
-                entry.plugin_mode = Some(mode);
-                entry.window_kind = Some(match mode {
-                    PluginMode::Dock => WindowKind::DockPlugin,
-                    PluginMode::Solo => WindowKind::Solo,
-                });
-                entry.window_label = Some(window_label.clone());
-                entry.preset_id = options.preset_id.clone();
-                entry.state = Some(InstanceState::Loading);
-                entry.started_at = Some(started_at);
-                entry.page_connections.clear();
-                entry.page_ready_recorded = false;
-                entry.auth = Some(auth);
-                entry.config = Some(config);
+                if let Some(plugin) = entry.as_plugin_mut() {
+                    plugin.plugin_mode = mode;
+                    plugin.window_kind = match mode {
+                        PluginMode::Dock => WindowKind::DockPlugin,
+                        PluginMode::Solo => WindowKind::Solo,
+                    };
+                    plugin.window_label = window_label.clone();
+                    plugin.preset_id = options.preset_id.clone();
+                    plugin.state = InstanceState::Loading;
+                    plugin.started_at = started_at;
+                    plugin.page_connections.clear();
+                    plugin.page_ready_recorded = false;
+                    plugin.auth = auth;
+                    plugin.config = Some(config);
+                }
             });
         }
         {

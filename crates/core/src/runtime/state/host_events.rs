@@ -24,11 +24,11 @@ impl CoreRuntime {
         if !identity.is_host_window() {
             return;
         }
-        let is_control = identity.window_label.as_deref() == Some(CONTROL_WINDOW_LABEL);
+        let is_control = identity.window_label() == Some(CONTROL_WINDOW_LABEL);
         let entry = HostConnection {
             connection_id,
-            window_label: identity.window_label.clone(),
-            workspace_id: identity.workspace_id.clone(),
+            window_label: identity.window_label().map(str::to_string),
+            workspace_id: identity.workspace_id().cloned(),
         };
         self.connections.register_host(connection_id, entry);
         if is_control {

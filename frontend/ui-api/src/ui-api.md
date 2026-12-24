@@ -81,7 +81,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `plugin_id`、`source`、`plugin_name`。
 - `installed`：本机是否存在可用源码目录；`false` 时 `meta` 为空，表示待安装插件。
 - `domain`：插件域（不含端口），用于拼插件页面地址。
-- `icon_data_url`：插件图标 data URL；无图标或读取失败为 `null`。
+- `icon_path`：插件图标在插件域内的相对路径；无图标或校验失败为 `null`。前端按插件域与当前服务端口拼出图标地址，图标本身走静态资源线路加载。
 - `meta`：`PluginMeta | null`，含标题、简介、版本、作者、关键字、默认形态、`weblet`、权限声明与配置 schema。
 - `record`：`PluginEntry | null`，即 `plugins.json` 中的原始登记项，含收藏、启用、默认形态覆盖、导航栏覆盖、自动重载与随工作区启动。
 
@@ -244,7 +244,7 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 
 - **宿主域**：`cogx.localhost`，承载控制中心、工作区、Dock、预设与弹窗等宿主页面。
 - **宿主 UI 权限**：宿主域内全部 UI 窗口共用同一套 `ui-api` 与同一份方法权限；插件令牌不能调用 `ui-api`，UI 层也不调用 `plugin-api`。
-- **方法名总表**：`crates/core/src/contract/host_api/` 里的 `HOST_METHODS`，集中声明全部宿主方法名，分发层据此校验。
+- **方法注册表**：`crates/core/src/contract/methods.rs` 的 `HOST_METHODS` 集中声明全部宿主方法及元数据，分发层据此校验；typegen 导出的 `frontend/shared/types/methods.ts` 约束 `ui-api` 的方法名参数。
 - **资源接口**：按资源组织的方法集合，统一使用 `list` / `detail` / `get` / `set` / `create` / `delete` 与明确动作动词，响应返回资源本体而非页面视图。
 - **前端组合**：前端从多个原始资源接口拉取数据并在视图层合并派生状态，Rust 不计算展示字段。
 - **重计算接口**：磁盘占用、内存采样、日志分页、缓存扫描等成本较高的读取接口，由 Rust 执行、前端按需调用。

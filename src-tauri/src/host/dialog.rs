@@ -203,8 +203,8 @@ pub(super) fn handle_dialog_permission_open_center(
         plugin_id,
         panel: "permissions".to_string(),
     });
-    if identity.window_kind == Some(WindowKind::DialogAuth)
-        && let Some(label) = identity.window_label.clone()
+    if identity.window_kind() == WindowKind::DialogAuth
+        && let Some(label) = identity.window_label().map(str::to_string)
     {
         state.request_window(WindowRequest::CloseAuthDialog {
             window_label: label,
@@ -219,8 +219,8 @@ pub(super) fn handle_dialog_auth_dismiss(
     identity: &TokenIdentity,
     _params: Value,
 ) -> anyhow::Result<Value> {
-    if identity.window_kind == Some(WindowKind::DialogAuth)
-        && let Some(label) = identity.window_label.clone()
+    if identity.window_kind() == WindowKind::DialogAuth
+        && let Some(label) = identity.window_label().map(str::to_string)
     {
         state.request_window(WindowRequest::CloseAuthDialog {
             window_label: label,

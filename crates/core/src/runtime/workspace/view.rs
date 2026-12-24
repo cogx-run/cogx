@@ -27,12 +27,12 @@ pub(super) fn build_plugin_view(
         None => plugin_id.plugin_name()?,
     };
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
-    let icon_data_url = match scanned.and_then(|plugin| plugin.meta.icon.as_deref()) {
-        Some(path) => match scanned {
-            Some(plugin) => crate::read_icon_data_url(&plugin.directory, path),
-            None => None,
-        },
-        None => None,
+    let icon_path = match (
+        scanned,
+        scanned.and_then(|plugin| plugin.meta.icon.as_deref()),
+    ) {
+        (Some(plugin), Some(path)) => crate::resolve_icon_path(&plugin.directory, path),
+        _ => None,
     };
     Ok(PluginView {
         plugin_id: plugin_id.clone(),
@@ -40,7 +40,7 @@ pub(super) fn build_plugin_view(
         plugin_name,
         installed: scanned.is_some(),
         domain,
-        icon_data_url,
+        icon_path,
         meta: scanned.map(|plugin| plugin.meta.clone()),
         record: entry.cloned(),
     })

@@ -42,8 +42,8 @@ fn host_window_tokens_issue_revoke_and_track_workspace_windows() -> anyhow::Resu
     assert!(identity.is_some());
     if let Some((token, identity)) = identity {
         assert_eq!(token, first);
-        assert_eq!(identity.window_kind, Some(WindowKind::Workspace));
-        assert_eq!(identity.workspace_id, Some(workspace_id.clone()));
+        assert_eq!(identity.window_kind(), WindowKind::Workspace);
+        assert_eq!(identity.workspace_id(), Some(&workspace_id));
     }
     assert!(state.revoke_host_window("workspace-w-00").is_some());
     assert!(state.host_window_token("workspace-w-00").is_none());

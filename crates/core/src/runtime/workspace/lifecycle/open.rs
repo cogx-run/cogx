@@ -212,13 +212,13 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut targets: Vec<(String, PluginMode)> = Vec::new();
             for entry in tokens.plugin_instances() {
-                if entry.workspace_id.as_ref() != Some(workspace_id) {
+                if entry.workspace_id() != Some(workspace_id) {
                     continue;
                 }
                 let Some(domain) = entry.domain() else {
                     continue;
                 };
-                let Some(mode) = entry.plugin_mode else {
+                let Some(mode) = entry.plugin_mode() else {
                     continue;
                 };
                 targets.push((domain, mode));
@@ -241,11 +241,13 @@ impl CoreRuntime {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 for (_, entry) in tokens.capability_entries(workspace_id) {
-                    if entry.embedded {
+                    if entry.embedded() {
                         continue;
                     }
-                    match entry.capability {
-                        Some(HostCapability::Preset(preset_id)) => open_presets.push(preset_id),
+                    match entry.capability() {
+                        Some(HostCapability::Preset(preset_id)) => {
+                            open_presets.push(preset_id.clone());
+                        }
                         Some(HostCapability::Dock) => dock_window_open = true,
                         None => {}
                     }
@@ -365,8 +367,8 @@ impl CoreRuntime {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             for entry in tokens.plugin_instances() {
-                if entry.workspace_id.as_ref() == Some(workspace_id)
-                    && entry.window_label.as_deref() == Some(window_label)
+                if entry.workspace_id() == Some(workspace_id)
+                    && entry.window_label() == Some(window_label)
                     && let Some(domain) = entry.domain()
                 {
                     domains.push(domain);

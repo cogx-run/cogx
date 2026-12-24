@@ -91,8 +91,8 @@ impl CoreRuntime {
             tokens.find_capability(workspace_id, &capability)
         };
         if let Some((token, old_entry)) = existing {
-            let old_label = old_entry.window_label.clone();
-            let was_window = !old_entry.embedded;
+            let old_label = old_entry.window_label().map(str::to_string);
+            let was_window = !old_entry.embedded();
             {
                 let mut tokens = self
                     .tokens
@@ -143,10 +143,10 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             tokens.revoke(&token);
         }
-        if !entry.embedded
-            && let Some(label) = entry.window_label
+        if !entry.embedded()
+            && let Some(label) = entry.window_label()
         {
-            self.cleanup_host_window_connections(&label);
+            self.cleanup_host_window_connections(label);
         }
         true
     }
@@ -168,10 +168,10 @@ impl CoreRuntime {
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.revoke(&token);
             }
-            if !entry.embedded
-                && let Some(label) = entry.window_label
+            if !entry.embedded()
+                && let Some(label) = entry.window_label()
             {
-                self.cleanup_host_window_connections(&label);
+                self.cleanup_host_window_connections(label);
             }
         }
     }
@@ -187,10 +187,10 @@ impl CoreRuntime {
                 continue;
             }
             let is_workspace_window = matches!(
-                entry.window_kind,
-                Some(WindowKind::Workspace | WindowKind::Dock | WindowKind::Presets)
+                entry.window_kind(),
+                WindowKind::Workspace | WindowKind::Dock | WindowKind::Presets
             );
-            if is_workspace_window && entry.workspace_id.as_ref() == Some(workspace_id) {
+            if is_workspace_window && entry.workspace_id() == Some(workspace_id) {
                 return true;
             }
         }
@@ -204,7 +204,7 @@ impl CoreRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         for entry in table.plugin_instances() {
-            if entry.workspace_id.as_ref() == Some(workspace_id) {
+            if entry.workspace_id() == Some(workspace_id) {
                 return true;
             }
         }

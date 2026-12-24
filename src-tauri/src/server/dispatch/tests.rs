@@ -1,9 +1,21 @@
-// 分发层错误映射的单元测试。
+// 分发层错误映射与注册表一致性的单元测试。
 
+use super::DISPATCHED_PLUGIN_METHODS;
 use super::log_level_for_error;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
+use cogx_core::contract::PLUGIN_METHODS;
 use cogx_core::host_error_from;
+
+// 覆盖：分发层登记的方法名与插件注册表完全一致，新增或删除方法时两边不会漏改。
+#[test]
+fn dispatch_list_matches_registry() {
+    let mut registry: Vec<&str> = PLUGIN_METHODS.iter().map(|item| item.name).collect();
+    let mut dispatched: Vec<&str> = DISPATCHED_PLUGIN_METHODS.to_vec();
+    registry.sort_unstable();
+    dispatched.sort_unstable();
+    assert_eq!(dispatched, registry);
+}
 
 // 覆盖：CogxError 的错误码与消息原样映射，错误载荷不再携带跳转地址。
 #[test]

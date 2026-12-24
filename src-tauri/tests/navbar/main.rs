@@ -32,7 +32,7 @@ const BUILT_IN_HTML: &str = r#"<!DOCTYPE html><html><head><title>Clock</title>
 <script id="cogx-meta" type="application/json">{"title":"Clock","defaultMode":"dock"}</script>
 </head><body>clock</body></html>"#;
 
-// 导航栏结构由 plugin-api 固定提供，不再需要内置注入包目录。
+// 导航栏结构由 plugin-api 固定提供，不再需要内置注入资源目录。
 fn write_navbar_package(_env: &TempEnv) -> anyhow::Result<()> {
     Ok(())
 }

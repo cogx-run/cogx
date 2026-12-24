@@ -14,9 +14,11 @@ use serde_json::json;
 
 use crate::contract::BackupCleanupResult;
 use crate::error::CogxError;
+use crate::file::DirectoryRollback;
 use crate::file::copy_directory_tree;
 use crate::file::directory_stats;
 use crate::file::is_real_directory;
+use crate::file::replace_directory_from;
 use crate::file::write_json_atomic;
 
 /// 索引文件名。
@@ -102,28 +104,18 @@ pub fn snapshot_source(
         CogxError::internal(format!("failed to create backup directory: {error}"))
     })?;
     let backup_dir = allocate_backup_directory(root, now_ms, version);
-    if let Err(error) = copy_directory_tree(source_dir, &backup_dir) {
-        let _ = fs::remove_dir_all(&backup_dir);
-        return Err(error);
-    }
-    let (size_bytes, _) = match directory_stats(&backup_dir) {
-        Ok(value) => value,
-        Err(error) => {
-            let _ = fs::remove_dir_all(&backup_dir);
-            return Err(error);
-        }
-    };
+    let mut rollback = DirectoryRollback::new();
+    rollback.track(backup_dir.clone());
+    copy_directory_tree(source_dir, &backup_dir)?;
+    let (size_bytes, _) = directory_stats(&backup_dir)?;
     let name = match backup_dir.file_name().and_then(|value| value.to_str()) {
         Some(value) => value.to_string(),
         None => {
-            let _ = fs::remove_dir_all(&backup_dir);
             return Err(CogxError::internal("backup directory name is not valid UTF-8").into());
         }
     };
-    if let Err(error) = append_backup_index(root, &name, now_ms, version, size_bytes) {
-        let _ = fs::remove_dir_all(&backup_dir);
-        return Err(error);
-    }
+    append_backup_index(root, &name, now_ms, version, size_bytes)?;
+    rollback.commit();
     Ok(BackupSnapshot {
         name,
         timestamp_ms: now_ms,
@@ -183,63 +175,14 @@ pub fn list_backups(root: &Path) -> Vec<BackupRecord> {
     sort_backups(records)
 }
 
-/// 把指定备份还原到目标源码目录：先复制到临时目录，再替换目标目录，失败保留原目录。
+/// 把指定备份还原到目标源码目录：委托文件层事务助手，失败保留原目录。
 pub fn restore_backup_source(root: &Path, name: &str, target_dir: &Path) -> anyhow::Result<()> {
     validate_backup_name(name)?;
     let source = root.join(name);
     if !is_real_directory(&source) {
         return Err(CogxError::not_found(format!("backup not found: {name}")).into());
     }
-    let parent = match target_dir.parent() {
-        Some(value) => value,
-        None => {
-            return Err(
-                CogxError::invalid_argument("restore target has no parent directory").into(),
-            );
-        }
-    };
-    fs::create_dir_all(parent).map_err(|error| {
-        CogxError::internal(format!(
-            "failed to create restore target parent directory: {error}"
-        ))
-    })?;
-    let staged = allocate_temp_directory(parent, ".cogx-restore-new");
-    if let Err(error) = copy_directory_tree(&source, &staged) {
-        let _ = fs::remove_dir_all(&staged);
-        return Err(error);
-    }
-    let had_target = target_dir.exists();
-    let mut old_dir: Option<PathBuf> = None;
-    if had_target {
-        let previous = allocate_temp_directory(parent, ".cogx-restore-old");
-        if let Err(error) = fs::rename(target_dir, &previous) {
-            let _ = fs::remove_dir_all(&staged);
-            return Err(CogxError::internal(format!(
-                "failed to move current target directory aside: {error}"
-            ))
-            .into());
-        }
-        old_dir = Some(previous);
-    }
-    if let Err(error) = fs::rename(&staged, target_dir) {
-        let _ = fs::remove_dir_all(&staged);
-        if let Some(previous) = &old_dir
-            && let Err(rollback_error) = fs::rename(previous, target_dir)
-        {
-            return Err(CogxError::internal(format!(
-                "failed to replace target directory with backup: {error}; rollback failed: {rollback_error}"
-            ))
-            .into());
-        }
-        return Err(CogxError::internal(format!(
-            "failed to replace target directory with backup: {error}"
-        ))
-        .into());
-    }
-    if let Some(previous) = old_dir {
-        let _ = fs::remove_dir_all(previous);
-    }
-    Ok(())
+    replace_directory_from(&source, target_dir)
 }
 
 /// 清理旧备份：可按保留条数或天数删除，返回删除数量与释放字节，并重写索引。
@@ -374,17 +317,6 @@ fn sort_backups(mut records: Vec<BackupRecord>) -> Vec<BackupRecord> {
             .then_with(|| right.name.cmp(&left.name))
     });
     records
-}
-
-// 在父目录下分配一个不冲突的临时目录路径。
-fn allocate_temp_directory(parent: &Path, base: &str) -> PathBuf {
-    let mut candidate = parent.join(base);
-    let mut suffix = 1u32;
-    while candidate.exists() {
-        candidate = parent.join(format!("{base}-{suffix}"));
-        suffix = suffix.saturating_add(1);
-    }
-    candidate
 }
 
 #[cfg(test)]

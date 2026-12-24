@@ -57,22 +57,19 @@ fn plugin_token_entry_starts_loading_and_becomes_ready() -> anyhow::Result<()> {
     )?;
 
     assert_eq!(entry.plugin_id(), Some(PluginId::parse("local.my-tool")?));
-    assert_eq!(entry.source.as_ref().map(SourceId::as_str), Some("local"));
-    assert_eq!(
-        entry.plugin_name.as_ref().map(PluginName::as_str),
-        Some("my-tool")
-    );
-    assert_eq!(entry.state, Some(InstanceState::Loading));
-    assert_eq!(entry.started_at, Some(1765584000123));
-    assert!(entry.page_connections.is_empty());
-    assert!(!entry.page_ready_recorded);
-    assert!(entry.auth.is_some());
+    assert_eq!(entry.source().map(SourceId::as_str), Some("local"));
+    assert_eq!(entry.plugin_name().map(PluginName::as_str), Some("my-tool"));
+    assert_eq!(entry.state(), Some(InstanceState::Loading));
+    assert_eq!(entry.started_at(), Some(1765584000123));
+    assert!(entry.page_connections().is_empty());
+    assert!(!entry.page_ready_recorded());
+    assert!(entry.auth().is_some());
 
     entry.mark_ready()?;
-    assert_eq!(entry.state, Some(InstanceState::Ready));
+    assert_eq!(entry.state(), Some(InstanceState::Ready));
     // 重复握手保持 ready
     entry.mark_ready()?;
-    assert_eq!(entry.state, Some(InstanceState::Ready));
+    assert_eq!(entry.state(), Some(InstanceState::Ready));
     Ok(())
 }
 
@@ -108,9 +105,9 @@ fn token_identity_carries_window_location_and_subject() -> anyhow::Result<()> {
         None,
     );
     assert!(workspace_identity.is_host_window());
-    assert_eq!(workspace_identity.workspace_id, Some(workspace_id));
-    assert_eq!(workspace_identity.window_kind, Some(WindowKind::Workspace));
-    assert_eq!(workspace_identity.subject_id, None);
+    assert_eq!(workspace_identity.workspace_id(), Some(&workspace_id));
+    assert_eq!(workspace_identity.window_kind(), WindowKind::Workspace);
+    assert_eq!(workspace_identity.subject_id(), None);
 
     let dialog_identity = TokenIdentity::host_window(
         "confirm-n-2".to_string(),
@@ -119,7 +116,7 @@ fn token_identity_carries_window_location_and_subject() -> anyhow::Result<()> {
         Some("n-2".to_string()),
     );
     assert!(dialog_identity.is_host_window());
-    assert_eq!(dialog_identity.workspace_id, None);
-    assert_eq!(dialog_identity.subject_id.as_deref(), Some("n-2"));
+    assert_eq!(dialog_identity.workspace_id(), None);
+    assert_eq!(dialog_identity.subject_id(), Some("n-2"));
     Ok(())
 }

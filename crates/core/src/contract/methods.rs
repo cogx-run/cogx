@@ -1,0 +1,396 @@
+//! 方法注册表：宿主 ui-api 与插件 API 的单一真相。
+//!
+//! 每个方法在这里声明一次名称、归属域、限流、二进制载荷、审计、权限与摘要；
+//! 分发层、审计日志、方法清单导出与一致性测试都从这里读取，不再各自维护名单。
+
+use crate::rate_limit::AUTH_REQUEST_LIMIT;
+use crate::rate_limit::CONFIRM_LIMIT;
+use crate::rate_limit::EMIT_LIMIT;
+use crate::rate_limit::NOTIFY_LIMIT;
+use crate::rate_limit::OPEN_URL_LIMIT;
+use crate::rate_limit::PLUGIN_RUN_LIMIT;
+use crate::rate_limit::RateLimitSpec;
+
+/// 方法归属域：宿主 ui-api 或插件 API。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MethodScope {
+    /// 宿主 ui-api。
+    Host,
+    /// 插件 API（含 internal.* 握手方法）。
+    Plugin,
+}
+
+/// 方法所需权限类别：用于审计授权标记与文档。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermissionKind {
+    /// 免授权。
+    None,
+    /// 需要 workspace 授权（目录读写）。
+    Workspace,
+    /// 需要 network 授权（出网）。
+    Fetch,
+}
+
+/// 单条方法声明。
+#[derive(Debug, Clone, Copy)]
+pub struct MethodSpec {
+    /// 方法名（wire 名称）。
+    pub name: &'static str,
+    /// 归属域。
+    pub scope: MethodScope,
+    /// 是否为内部握手方法（不写审计日志）。
+    pub internal: bool,
+    /// 是否写 API 审计日志。
+    pub audit: bool,
+    /// 是否允许携带原始二进制载荷。
+    pub binary_payload: bool,
+    /// 权限类别。
+    pub permission: PermissionKind,
+    /// 限流规格；不限流为空。
+    pub rate_limit: Option<&'static RateLimitSpec>,
+    /// 一句话用途摘要。
+    pub summary: &'static str,
+}
+
+impl MethodSpec {
+    /// 构造宿主方法声明：全部宿主方法免授权、不限流、不收二进制载荷、不写插件审计。
+    pub const fn host(name: &'static str, summary: &'static str) -> Self {
+        Self {
+            name,
+            scope: MethodScope::Host,
+            internal: false,
+            audit: false,
+            binary_payload: false,
+            permission: PermissionKind::None,
+            rate_limit: None,
+            summary,
+        }
+    }
+
+    /// 构造公开插件方法声明：默认写审计、免授权、不限流、不收二进制载荷。
+    pub const fn plugin(name: &'static str, summary: &'static str) -> Self {
+        Self {
+            name,
+            scope: MethodScope::Plugin,
+            internal: false,
+            audit: true,
+            binary_payload: false,
+            permission: PermissionKind::None,
+            rate_limit: None,
+            summary,
+        }
+    }
+
+    /// 标记为内部握手方法：不写审计日志。
+    pub const fn internal(mut self) -> Self {
+        self.internal = true;
+        self.audit = false;
+        self
+    }
+
+    /// 标记允许携带原始二进制载荷。
+    pub const fn binary(mut self) -> Self {
+        self.binary_payload = true;
+        self
+    }
+
+    /// 标记需要 workspace 授权。
+    pub const fn workspace_permission(mut self) -> Self {
+        self.permission = PermissionKind::Workspace;
+        self
+    }
+
+    /// 标记需要 network 授权。
+    pub const fn fetch_permission(mut self) -> Self {
+        self.permission = PermissionKind::Fetch;
+        self
+    }
+
+    /// 绑定限流规格。
+    pub const fn rate_limit(mut self, limit: &'static RateLimitSpec) -> Self {
+        self.rate_limit = Some(limit);
+        self
+    }
+}
+
+/// 宿主 ui-api 方法总表：全部宿主窗口共用，权限等效。
+pub const HOST_METHODS: &[MethodSpec] = &[
+    // workspace：工作区登记、详情、打开与外部目录
+    MethodSpec::host("workspace.list", "列出全部已登记工作区"),
+    MethodSpec::host("workspace.detail", "读取单个工作区"),
+    MethodSpec::host("workspace.create", "登记或创建新工作区"),
+    MethodSpec::host("workspace.set", "更新工作区名称与偏好"),
+    MethodSpec::host("workspace.delete", "注销工作区登记并回收短 ID"),
+    MethodSpec::host("workspace.open", "打开工作区运行时"),
+    MethodSpec::host("workspace.close", "关闭工作区运行时"),
+    MethodSpec::host("workspace.move", "移动工作区目录"),
+    MethodSpec::host("workspace.relocate", "重新定位工作区目录"),
+    MethodSpec::host("workspace.reorder", "调整工作区列表顺序"),
+    MethodSpec::host("workspace.open_dir", "在系统文件管理器中打开工作区"),
+    MethodSpec::host("workspace.open_editor", "用外部编辑器打开工作区"),
+    // data：工作区数据管理
+    MethodSpec::host("data.report", "统计工作区数据占用"),
+    MethodSpec::host("data.residuals", "扫描残留数据与残留备份"),
+    MethodSpec::host("data.cleanup", "清理插件配置、数据、授权或全部残留"),
+    MethodSpec::host("data.clear_site_data", "清除 Weblet 站点数据"),
+    // plugin：插件列表、详情、配置与源码操作
+    MethodSpec::host("plugin.list", "列出工作区插件资源"),
+    MethodSpec::host("plugin.detail", "读取插件资源与说明书"),
+    MethodSpec::host("plugin.set", "合并更新插件登记项"),
+    MethodSpec::host("plugin.config.get", "读取插件配置生效值与 schema"),
+    MethodSpec::host("plugin.config.set", "保存插件配置"),
+    MethodSpec::host("plugin.open", "启动插件实例"),
+    MethodSpec::host("plugin.close", "关闭插件实例"),
+    MethodSpec::host("plugin.delete", "删除私有插件源码"),
+    MethodSpec::host("plugin.clone", "克隆插件为新的私有插件"),
+    MethodSpec::host(
+        "plugin.open_source_dir",
+        "在系统文件管理器中打开插件源码目录",
+    ),
+    // plugin.import：源码导入
+    MethodSpec::host("plugin.import.prepare", "展开暂存源码并扫描候选插件"),
+    MethodSpec::host("plugin.import.commit", "把候选插件导入工作区"),
+    MethodSpec::host("plugin.import.clipboard", "从剪贴板内容导入插件"),
+    // plugin.runtime：运行实例与窗口控制
+    MethodSpec::host("plugin.runtime.list", "列出运行中插件实例快照"),
+    MethodSpec::host("plugin.runtime.window.set", "更新插件窗口外观"),
+    MethodSpec::host("plugin.runtime.window.switch_mode", "切换插件运行形态"),
+    MethodSpec::host("plugin.runtime.window.center", "把插件窗口居中"),
+    MethodSpec::host("plugin.runtime.window.devtools", "开关插件窗口开发者工具"),
+    // backup / preset / dock
+    MethodSpec::host("backup.list", "列出插件或主题备份"),
+    MethodSpec::host("backup.restore", "回退到指定备份"),
+    MethodSpec::host("backup.cleanup", "按保留条数或天数清理备份"),
+    MethodSpec::host("preset.list", "列出分屏预设"),
+    MethodSpec::host("preset.detail", "读取单个分屏预设"),
+    MethodSpec::host("preset.set", "保存分屏预设"),
+    MethodSpec::host("preset.delete", "删除分屏预设"),
+    MethodSpec::host("preset.open", "唤起分屏预设"),
+    MethodSpec::host("preset.reopen_slot", "重新打开分屏槽位中的插件"),
+    MethodSpec::host("dock.get", "读取程序坞配置"),
+    MethodSpec::host("dock.set", "保存程序坞配置"),
+    // permission / trash
+    MethodSpec::host("permission.list", "列出工作区全部授权记录"),
+    MethodSpec::host("permission.detail", "读取单个插件授权记录"),
+    MethodSpec::host("permission.list_dirs", "列出工作区可授权目录"),
+    MethodSpec::host("permission.set", "更新网络、目录与配额授权"),
+    MethodSpec::host("trash.list", "列出回收站条目"),
+    MethodSpec::host("trash.soft_delete", "把工作区文件移入回收站"),
+    MethodSpec::host("trash.restore", "从回收站恢复条目"),
+    MethodSpec::host("trash.purge", "彻底删除回收站条目"),
+    MethodSpec::host("trash.empty", "清空回收站"),
+    // log / cache / settings / system / source
+    MethodSpec::host("log.list", "分页查询日志"),
+    MethodSpec::host("log.export", "导出筛选后的日志"),
+    MethodSpec::host("log.cleanup", "清理过期日志"),
+    MethodSpec::host("cache.list", "扫描全局缓存"),
+    MethodSpec::host("cache.clean", "清理指定缓存"),
+    MethodSpec::host("settings.get", "读取全局设置"),
+    MethodSpec::host("settings.set", "更新全局设置"),
+    MethodSpec::host("system.autostart.get", "读取开机自启状态"),
+    MethodSpec::host("system.autostart.set", "设置开机自启"),
+    MethodSpec::host("source.mount.list", "列出挂载源"),
+    MethodSpec::host("source.mount.register", "登记本地挂载源"),
+    MethodSpec::host("source.mount.rescan", "重新扫描挂载源"),
+    MethodSpec::host("source.mount.remove", "移除挂载源"),
+    // theme / ui：主题与 UI 管理
+    MethodSpec::host("theme.list", "列出可用主题"),
+    MethodSpec::host("theme.detail", "读取主题详情与说明书"),
+    MethodSpec::host("theme.set", "切换全局或工作区主题"),
+    MethodSpec::host("theme.schedule.get", "读取主题时间表"),
+    MethodSpec::host("theme.schedule.set", "保存主题时间表"),
+    MethodSpec::host("theme.clone", "克隆主题"),
+    MethodSpec::host("theme.delete", "删除主题"),
+    MethodSpec::host("ui.list", "列出可用 UI"),
+    MethodSpec::host("ui.detail", "读取 UI 详情"),
+    MethodSpec::host("ui.set", "切换当前 UI 并重载窗口"),
+    // ui：语言、原生文案与开发者工具
+    MethodSpec::host("ui.language.get", "读取界面语言"),
+    MethodSpec::host("ui.language.set", "保存界面语言并广播"),
+    MethodSpec::host("ui.labels.set", "下发原生界面文案快照"),
+    MethodSpec::host("ui.devtools.open", "打开指定窗口的开发者工具"),
+    // dialog：系统对话框与弹窗回调
+    MethodSpec::host("dialog.pick_directory", "打开目录选择器"),
+    MethodSpec::host("dialog.native_alert", "弹出系统原生提示"),
+    MethodSpec::host("dialog.notify_ack", "处理通知卡回执"),
+    MethodSpec::host("dialog.confirm_respond", "提交确认窗选择"),
+    MethodSpec::host("dialog.fault_resolve", "处理插件故障弹窗选择"),
+    MethodSpec::host("dialog.auth_dismiss", "关闭授权提示窗"),
+    MethodSpec::host(
+        "dialog.permission_open_center",
+        "从授权提示窗定位控制中心授权页",
+    ),
+];
+
+/// 插件 API 方法总表：含 internal.* 握手方法；同一名称可与宿主方法重名，靠归属域区分。
+pub const PLUGIN_METHODS: &[MethodSpec] = &[
+    // 内部握手：不写审计日志
+    MethodSpec::plugin("internal.ready", "页面就绪握手并下发状态同步间隔").internal(),
+    MethodSpec::plugin("internal.page_ready", "上报资源加载与可绘制完成").internal(),
+    MethodSpec::plugin("internal.page_state", "上报页面可见性状态").internal(),
+    MethodSpec::plugin("internal.start_dragging", "请求宿主拖动当前窗口").internal(),
+    MethodSpec::plugin("internal.open_devtools", "打开当前实例开发者工具").internal(),
+    MethodSpec::plugin("internal.weblet_local_fetch", "Weblet 代读插件本地资源").internal(),
+    // events
+    MethodSpec::plugin("events.on", "订阅事件"),
+    MethodSpec::plugin("events.off", "取消订阅事件"),
+    MethodSpec::plugin("events.emit", "广播事件，可带二进制载荷")
+        .binary()
+        .rate_limit(&EMIT_LIMIT),
+    // storage
+    MethodSpec::plugin("storage.read", "读取插件数据文件"),
+    MethodSpec::plugin("storage.write", "写入插件数据文件，可带二进制载荷").binary(),
+    MethodSpec::plugin("storage.list", "列出插件数据目录"),
+    MethodSpec::plugin("storage.delete", "删除插件数据文件"),
+    MethodSpec::plugin("storage.usage", "查询插件数据用量"),
+    // workspace
+    MethodSpec::plugin("workspace.read", "读取工作区文件").workspace_permission(),
+    MethodSpec::plugin("workspace.write", "写入工作区文件，可带二进制载荷")
+        .workspace_permission()
+        .binary(),
+    MethodSpec::plugin("workspace.list", "列出工作区目录").workspace_permission(),
+    MethodSpec::plugin("workspace.delete", "删除工作区文件").workspace_permission(),
+    // timer
+    MethodSpec::plugin("timer.every", "注册固定间隔定时器"),
+    MethodSpec::plugin("timer.after", "注册延迟一次定时器"),
+    MethodSpec::plugin("timer.at", "注册指定时刻定时器"),
+    MethodSpec::plugin("timer.clear", "取消定时器"),
+    // 通知、确认、外链、授权与实例控制
+    MethodSpec::plugin("notify", "弹出宿主通知").rate_limit(&NOTIFY_LIMIT),
+    MethodSpec::plugin("confirm", "弹出宿主确认窗").rate_limit(&CONFIRM_LIMIT),
+    MethodSpec::plugin("openUrl", "交给系统浏览器打开外部地址").rate_limit(&OPEN_URL_LIMIT),
+    MethodSpec::plugin("requestAuth", "请求弹出授权提示窗").rate_limit(&AUTH_REQUEST_LIMIT),
+    MethodSpec::plugin("plugin.run", "唤醒或启动指定插件").rate_limit(&PLUGIN_RUN_LIMIT),
+    MethodSpec::plugin("plugin.exit", "结束自身实例"),
+    // 出网
+    MethodSpec::plugin("fetch", "经宿主代发 HTTP 请求，可带二进制载荷")
+        .fetch_permission()
+        .binary(),
+];
+
+/// 按名称查宿主方法声明。
+pub fn host_method(name: &str) -> Option<&'static MethodSpec> {
+    HOST_METHODS.iter().find(|item| item.name == name)
+}
+
+/// 按名称查插件方法声明。
+pub fn plugin_method(name: &str) -> Option<&'static MethodSpec> {
+    PLUGIN_METHODS.iter().find(|item| item.name == name)
+}
+
+/// 判断方法名是否属于宿主 ui-api。
+pub fn is_host_method(name: &str) -> bool {
+    host_method(name).is_some()
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::HOST_METHODS;
+    use super::PLUGIN_METHODS;
+    use super::host_method;
+    use super::is_host_method;
+    use super::plugin_method;
+
+    // 覆盖：同一归属域内方法名唯一，宿主与插件同名靠归属域区分。
+    #[test]
+    fn method_names_are_unique_per_scope() {
+        for table in [HOST_METHODS, PLUGIN_METHODS] {
+            let mut names: Vec<&str> = table.iter().map(|item| item.name).collect();
+            let total = names.len();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), total);
+        }
+        assert!(host_method("workspace.delete").is_some());
+        assert!(plugin_method("workspace.delete").is_some());
+    }
+
+    // 覆盖：总表里的方法名都能被识别，未登记方法一律拒绝。
+    #[test]
+    fn known_methods_are_recognized() {
+        assert!(is_host_method("dialog.notify_ack"));
+        assert!(is_host_method("ui.devtools.open"));
+        assert!(is_host_method("workspace.list"));
+        assert!(!is_host_method("not.exist"));
+        assert!(plugin_method("storage.write").is_some());
+        assert!(!plugin_method("not.exist").is_some());
+    }
+
+    // 覆盖：元数据标记与 API 约定一致：内部方法不审计、二进制方法白名单、授权与限流各归其位。
+    #[test]
+    fn method_metadata_matches_contract() {
+        let internal = plugin_method("internal.ready").expect("internal method");
+        assert!(internal.internal);
+        assert!(!internal.audit);
+        for name in ["storage.write", "workspace.write", "fetch", "events.emit"] {
+            let spec = plugin_method(name).expect("binary method");
+            assert!(spec.binary_payload, "{name} should accept binary payload");
+        }
+        let storage_read = plugin_method("storage.read").expect("storage.read");
+        assert!(!storage_read.binary_payload);
+        let workspace_read = plugin_method("workspace.read").expect("workspace.read");
+        assert_eq!(workspace_read.permission, super::PermissionKind::Workspace);
+        let fetch = plugin_method("fetch").expect("fetch");
+        assert_eq!(fetch.permission, super::PermissionKind::Fetch);
+        assert!(
+            plugin_method("notify")
+                .and_then(|spec| spec.rate_limit)
+                .is_some()
+        );
+        assert!(
+            plugin_method("events.emit")
+                .and_then(|spec| spec.rate_limit)
+                .is_some()
+        );
+        assert!(
+            plugin_method("storage.read")
+                .and_then(|spec| spec.rate_limit)
+                .is_none()
+        );
+        for spec in HOST_METHODS.iter().chain(PLUGIN_METHODS.iter()) {
+            assert!(!spec.summary.is_empty(), "{} missing summary", spec.name);
+        }
+    }
+
+    // 覆盖：导出前端方法清单到共享类型目录，供 ui-api 与 plugin-api 校验。
+    #[test]
+    fn export_bindings_methods() -> anyhow::Result<()> {
+        let directory = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("frontend")
+            .join("shared")
+            .join("types");
+        std::fs::create_dir_all(&directory)?;
+        let mut output = String::new();
+        output.push_str("// 由 Rust 方法注册表自动生成，禁止手改。\n\n");
+        output.push_str("export const HOST_METHODS = [\n");
+        for spec in HOST_METHODS {
+            output.push_str(&format!("  \"{}\",\n", spec.name));
+        }
+        output.push_str("] as const;\n\n");
+        output.push_str("export const PLUGIN_METHODS = [\n");
+        for spec in PLUGIN_METHODS {
+            output.push_str(&format!("  \"{}\",\n", spec.name));
+        }
+        output.push_str("] as const;\n\n");
+        output.push_str("export const PLUGIN_PUBLIC_METHODS = [\n");
+        for spec in PLUGIN_METHODS {
+            if spec.internal {
+                continue;
+            }
+            output.push_str(&format!("  \"{}\",\n", spec.name));
+        }
+        output.push_str("] as const;\n\n");
+        output.push_str("export type HostMethod = (typeof HOST_METHODS)[number];\n");
+        output.push_str("export type PluginMethod = (typeof PLUGIN_METHODS)[number];\n");
+        output
+            .push_str("export type PluginPublicMethod = (typeof PLUGIN_PUBLIC_METHODS)[number];\n");
+        std::fs::write(directory.join("methods.ts"), output)?;
+        Ok(())
+    }
+}

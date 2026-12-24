@@ -12,7 +12,7 @@ use crate::common::request;
 use serde_json::json;
 use std::time::Duration;
 
-// 覆盖：同源子页面（top=false）不触发实例就绪、不推送注入包、不写启动日志，也不接收即时注入推送。
+// 覆盖：同源子页面（top=false）不触发实例就绪、不推送导航栏样式、不写启动日志，也不接收即时注入推送。
 #[tokio::test]
 async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     let env = TempEnv::create("navbar-non-top")?;
@@ -46,7 +46,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     let nav_token = fetch_plugin_token(port, "nav").await?;
     let mut nav_ws = connect_ws(port, &host_host).await?;
 
-    // 子页面 ready：只返回成功，不推送注入包，状态同步间隔为 0
+    // 子页面 ready：只返回成功，不推送导航栏样式，状态同步间隔为 0
     let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, false).await?;
     assert_eq!(ready["ok"], true);
     assert_eq!(ready["result"]["state_sync_interval_ms"], 0);

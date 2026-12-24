@@ -47,7 +47,7 @@ fn token_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<()> 
     assert!(table.add_connection("pet.local.w-00.localhost", second));
     let connections = table
         .lookup_by_domain("pet.local.w-00.localhost")
-        .map(|item| item.page_connections.clone());
+        .map(|item| item.page_connections().to_vec());
     assert_eq!(connections, Some(vec![first, second]));
     assert_eq!(
         table
@@ -59,7 +59,7 @@ fn token_table_tracks_connections_and_workspace_plugins() -> anyhow::Result<()> 
     table.detach_connection(first);
     let connections = table
         .lookup_by_domain("pet.local.w-00.localhost")
-        .map(|item| item.page_connections.clone());
+        .map(|item| item.page_connections().to_vec());
     assert_eq!(connections, Some(vec![second]));
 
     let ids = table.running_plugin_ids(&workspace_a);
@@ -103,7 +103,7 @@ fn token_table_locates_plugin_and_updates_auth_snapshot() -> anyhow::Result<()> 
     assert_eq!(
         table
             .lookup(&token)
-            .and_then(|entry| entry.auth)
+            .and_then(|entry| entry.auth().cloned())
             .map(|auth| auth.quota_mb),
         Some(2048)
     );
@@ -131,8 +131,9 @@ fn token_table_indexes_plugin_window_labels_by_source() -> anyhow::Result<()> {
         plugin_name.clone(),
         PluginMode::Solo,
         local_label.clone(),
-    )
-    .into_instance(1765584000123, AuthRecord::default());
+        1765584000123,
+        AuthRecord::default(),
+    );
     let local_token = table.issue(local_identity)?;
     let mounted_identity = TokenIdentity::plugin(
         workspace_id.clone(),
@@ -140,8 +141,9 @@ fn token_table_indexes_plugin_window_labels_by_source() -> anyhow::Result<()> {
         plugin_name.clone(),
         PluginMode::Solo,
         mounted_label.clone(),
-    )
-    .into_instance(1765584000124, AuthRecord::default());
+        1765584000124,
+        AuthRecord::default(),
+    );
     let mounted_token = table.issue(mounted_identity)?;
 
     // 两个同名不同来源的 Weblet 按标签各查各的条目
@@ -173,6 +175,8 @@ fn token_table_indexes_plugin_window_labels_by_source() -> anyhow::Result<()> {
         PluginName::parse("other")?,
         PluginMode::Solo,
         local_label.clone(),
+        1765584000123,
+        AuthRecord::default(),
     );
     assert!(table.issue(duplicate_label).is_err());
 
@@ -194,8 +198,9 @@ fn token_table_indexes_plugin_window_labels_by_source() -> anyhow::Result<()> {
         plugin_name,
         PluginMode::Solo,
         moved_label.clone(),
-    )
-    .into_instance(1765584000123, AuthRecord::default());
+        1765584000123,
+        AuthRecord::default(),
+    );
     assert!(table.update_identity(&local_token, moved_identity));
     assert!(table.lookup_plugin_by_label(&local_label).is_none());
     assert_eq!(
@@ -230,7 +235,12 @@ fn token_table_updates_config_snapshot() -> anyhow::Result<()> {
         "solo-w-00-local-my-tool",
     )?;
     let token = table.issue(identity)?;
-    assert_eq!(table.lookup(&token).and_then(|entry| entry.config), None);
+    assert_eq!(
+        table
+            .lookup(&token)
+            .and_then(|entry| entry.config().cloned()),
+        None
+    );
 
     let mut config = PluginConfig::default();
     config
@@ -238,7 +248,9 @@ fn token_table_updates_config_snapshot() -> anyhow::Result<()> {
         .insert("workMinutes".to_string(), serde_json::json!(25));
     assert!(table.update_config(&workspace_id, &plugin_id, config.clone()));
     assert_eq!(
-        table.lookup(&token).and_then(|entry| entry.config),
+        table
+            .lookup(&token)
+            .and_then(|entry| entry.config().cloned()),
         Some(config)
     );
 

@@ -172,70 +172,87 @@ pub struct SoloWindowRuntime {
     pub visible: bool,
 }
 
-/// 内存令牌表条目：宿主窗口与插件实例共用同一结构，不相关字段留空。
-///
-/// 身份字段（窗口标签、类型、工作区、插件标识、模式、编号）与生命周期字段
-/// （状态、启动时间、页面连接、授权快照）全部放在同一个条目里，查询以令牌为中心。
+/// 宿主窗口条目：控制中心、工作区主窗、独立程序坞/分屏预设窗与各类弹窗。
 #[derive(Debug, Clone, PartialEq)]
-pub struct TokenIdentity {
-    /// 所属窗口标签；无窗口归属时为空。
-    pub window_label: Option<String>,
-    /// 窗口或插件承载类型。
-    pub window_kind: Option<WindowKind>,
-    /// 所属工作区；控制中心与通知/确认浮窗为空。
+pub struct HostWindowEntry {
+    /// 窗口标签。
+    pub window_label: String,
+    /// 宿主窗口类型。
+    pub window_kind: WindowKind,
+    /// 所属工作区；控制中心与全局弹窗为空。
     pub workspace_id: Option<WorkspaceId>,
-    /// 插件来源；宿主窗口为空。
-    pub source: Option<SourceId>,
-    /// 插件目录名；宿主窗口为空。
-    pub plugin_name: Option<PluginName>,
-    /// 插件当前运行形态；宿主窗口为空。
-    pub plugin_mode: Option<PluginMode>,
-    /// 宿主能力身份；普通宿主窗口与插件实例为空。
-    pub capability: Option<HostCapability>,
-    /// 宿主能力是否寄生于主窗（寄生形态不注入令牌）；普通窗口为 false。
-    pub embedded: bool,
-    /// 插件实例由哪个分屏预设启动；非预设启动为空。
-    pub preset_id: Option<PresetId>,
     /// 通知编号或确认请求编号；仅通知/确认浮窗填写。
     pub subject_id: Option<String>,
-    /// 插件实例生命周期状态；宿主窗口为空。
-    pub state: Option<InstanceState>,
-    /// 插件实例启动时间（Unix 毫秒）；宿主窗口为空。
-    pub started_at: Option<i64>,
-    /// 挂在该实例上的页面连接编号；宿主窗口为空。
+}
+
+/// 宿主能力条目：程序坞或分屏预设；寄生形态不注入令牌，独立形态注入页面。
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostCapabilityEntry {
+    /// 宿主能力身份。
+    pub capability: HostCapability,
+    /// 承载窗口类型（Dock 或 Presets）。
+    pub window_kind: WindowKind,
+    /// 承载窗口标签；寄生形态也记录主窗标签。
+    pub window_label: Option<String>,
+    /// 所属工作区。
+    pub workspace_id: WorkspaceId,
+    /// 是否寄生于主窗（寄生形态不注入令牌）。
+    pub embedded: bool,
+}
+
+/// 插件实例条目：Dock iframe、Solo 与 Weblet 共用，生命周期与授权快照必填。
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginInstanceEntry {
+    /// 承载窗口标签。
+    pub window_label: String,
+    /// 插件承载窗口类型（Solo 或 DockPlugin）。
+    pub window_kind: WindowKind,
+    /// 所属工作区。
+    pub workspace_id: WorkspaceId,
+    /// 插件来源。
+    pub source: SourceId,
+    /// 插件目录名。
+    pub plugin_name: PluginName,
+    /// 插件当前运行形态。
+    pub plugin_mode: PluginMode,
+    /// 插件实例由哪个分屏预设启动；非预设启动为空。
+    pub preset_id: Option<PresetId>,
+    /// 插件实例生命周期状态。
+    pub state: InstanceState,
+    /// 插件实例启动时间（Unix 毫秒）。
+    pub started_at: i64,
+    /// 挂在该实例上的页面连接编号。
     pub page_connections: Vec<PageConnectionId>,
-    /// 是否已记录启动阶段 `page_ready`；宿主窗口为空。
+    /// 是否已记录启动阶段 `page_ready`。
     pub page_ready_recorded: bool,
-    /// 插件实例运行期授权快照；宿主窗口为空。
-    pub auth: Option<AuthRecord>,
-    /// 插件实例运行期生效配置快照；宿主窗口为空。
+    /// 插件实例运行期授权快照。
+    pub auth: AuthRecord,
+    /// 插件实例运行期生效配置快照。
     pub config: Option<PluginConfig>,
     /// Solo/Weblet 独立窗口运行态；非 Solo 插件为空。
     pub solo_window: Option<SoloWindowRuntime>,
 }
 
+/// 内存令牌表条目：按身份分型，非法字段组合在类型上不存在。
+#[derive(Debug, Clone, PartialEq)]
+pub enum TokenIdentity {
+    /// 宿主窗口。
+    HostWindow(HostWindowEntry),
+    /// 宿主能力（程序坞 / 分屏预设）。
+    HostCapability(HostCapabilityEntry),
+    /// 插件实例（装箱以缩小枚举体积）。
+    Plugin(Box<PluginInstanceEntry>),
+}
+
 impl TokenIdentity {
     /// 控制中心窗口条目。
     pub fn control(window_label: String) -> Self {
-        Self {
-            window_label: Some(window_label),
-            window_kind: Some(WindowKind::Control),
+        Self::HostWindow(HostWindowEntry {
+            window_label,
+            window_kind: WindowKind::Control,
             workspace_id: None,
-            source: None,
-            plugin_name: None,
-            plugin_mode: None,
-            capability: None,
-            embedded: false,
-            preset_id: None,
             subject_id: None,
-            state: None,
-            started_at: None,
-            page_connections: Vec::new(),
-            page_ready_recorded: false,
-            auth: None,
-            config: None,
-            solo_window: None,
-        }
+        })
     }
 
     /// 宿主窗口条目统一构造：工作区窗口带 workspace_id，通知/确认浮窗带 subject_id。
@@ -245,25 +262,12 @@ impl TokenIdentity {
         workspace_id: Option<WorkspaceId>,
         subject_id: Option<String>,
     ) -> Self {
-        Self {
-            window_label: Some(window_label),
-            window_kind: Some(kind),
+        Self::HostWindow(HostWindowEntry {
+            window_label,
+            window_kind: kind,
             workspace_id,
-            source: None,
-            plugin_name: None,
-            plugin_mode: None,
-            capability: None,
-            embedded: false,
-            preset_id: None,
             subject_id,
-            state: None,
-            started_at: None,
-            page_connections: Vec::new(),
-            page_ready_recorded: false,
-            auth: None,
-            config: None,
-            solo_window: None,
-        }
+        })
     }
 
     /// 宿主能力条目：程序坞或分屏预设；寄生形态不注入令牌，独立形态注入页面。
@@ -274,110 +278,241 @@ impl TokenIdentity {
         workspace_id: WorkspaceId,
         embedded: bool,
     ) -> Self {
-        Self {
+        Self::HostCapability(HostCapabilityEntry {
+            capability,
+            window_kind,
             window_label,
-            window_kind: Some(window_kind),
-            workspace_id: Some(workspace_id),
-            source: None,
-            plugin_name: None,
-            plugin_mode: None,
-            capability: Some(capability),
+            workspace_id,
             embedded,
-            preset_id: None,
-            subject_id: None,
-            state: None,
-            started_at: None,
-            page_connections: Vec::new(),
-            page_ready_recorded: false,
-            auth: None,
-            config: None,
-            solo_window: None,
-        }
+        })
     }
 
-    /// 插件实例条目：同一实例切换形态时由令牌表原地更新位置字段。
+    /// 插件实例条目：登记时即带生命周期与授权快照，状态从 `loading` 开始。
     pub fn plugin(
         workspace_id: WorkspaceId,
         source: SourceId,
         plugin_name: PluginName,
         mode: PluginMode,
         window_label: String,
+        started_at: i64,
+        auth: AuthRecord,
     ) -> Self {
         let window_kind = match mode {
             PluginMode::Dock => WindowKind::DockPlugin,
             PluginMode::Solo => WindowKind::Solo,
         };
-        Self {
-            window_label: Some(window_label),
-            window_kind: Some(window_kind),
-            workspace_id: Some(workspace_id),
-            source: Some(source),
-            plugin_name: Some(plugin_name),
-            plugin_mode: Some(mode),
-            capability: None,
-            embedded: false,
+        Self::Plugin(Box::new(PluginInstanceEntry {
+            window_label,
+            window_kind,
+            workspace_id,
+            source,
+            plugin_name,
+            plugin_mode: mode,
             preset_id: None,
-            subject_id: None,
-            state: None,
-            started_at: None,
+            state: InstanceState::Loading,
+            started_at,
             page_connections: Vec::new(),
             page_ready_recorded: false,
-            auth: None,
+            auth,
             config: None,
             solo_window: None,
-        }
-    }
-
-    /// 为插件条目填入实例生命周期与授权快照，instance 状态从 `loading` 开始。
-    pub fn into_instance(mut self, started_at: i64, auth: AuthRecord) -> Self {
-        self.state = Some(InstanceState::Loading);
-        self.started_at = Some(started_at);
-        self.auth = Some(auth);
-        self
+        }))
     }
 
     /// 是否为可注入的宿主窗口令牌；寄生形态的能力令牌不算宿主窗口令牌。
     pub fn is_host_window(&self) -> bool {
-        self.source.is_none()
-            && self.plugin_name.is_none()
-            && !self.embedded
-            && self
-                .window_kind
-                .map(|kind| kind.is_host_window())
-                .unwrap_or(false)
+        match self {
+            Self::HostWindow(_) => true,
+            Self::HostCapability(entry) => !entry.embedded && entry.window_kind.is_host_window(),
+            Self::Plugin(_) => false,
+        }
     }
 
     /// 是否为程序坞或分屏预设的宿主能力令牌。
     pub fn is_capability(&self) -> bool {
-        self.capability.is_some()
+        matches!(self, Self::HostCapability(_))
     }
 
     /// 是否为插件实例令牌。
     pub fn is_plugin(&self) -> bool {
-        self.source.is_some() && self.plugin_name.is_some()
+        matches!(self, Self::Plugin(_))
     }
 
-    /// 拼出完整插件标识；字段不全返回 None。
+    /// 承载窗口标签；宿主能力条目可能为空。
+    pub fn window_label(&self) -> Option<&str> {
+        match self {
+            Self::HostWindow(entry) => Some(entry.window_label.as_str()),
+            Self::HostCapability(entry) => entry.window_label.as_deref(),
+            Self::Plugin(entry) => Some(entry.window_label.as_str()),
+        }
+    }
+
+    /// 窗口或插件承载类型。
+    pub fn window_kind(&self) -> WindowKind {
+        match self {
+            Self::HostWindow(entry) => entry.window_kind,
+            Self::HostCapability(entry) => entry.window_kind,
+            Self::Plugin(entry) => entry.window_kind,
+        }
+    }
+
+    /// 所属工作区；控制中心与全局弹窗为空。
+    pub fn workspace_id(&self) -> Option<&WorkspaceId> {
+        match self {
+            Self::HostWindow(entry) => entry.workspace_id.as_ref(),
+            Self::HostCapability(entry) => Some(&entry.workspace_id),
+            Self::Plugin(entry) => Some(&entry.workspace_id),
+        }
+    }
+
+    /// 插件来源；非插件为空。
+    pub fn source(&self) -> Option<&SourceId> {
+        match self {
+            Self::Plugin(entry) => Some(&entry.source),
+            _ => None,
+        }
+    }
+
+    /// 插件目录名；非插件为空。
+    pub fn plugin_name(&self) -> Option<&PluginName> {
+        match self {
+            Self::Plugin(entry) => Some(&entry.plugin_name),
+            _ => None,
+        }
+    }
+
+    /// 插件当前运行形态；非插件为空。
+    pub fn plugin_mode(&self) -> Option<PluginMode> {
+        match self {
+            Self::Plugin(entry) => Some(entry.plugin_mode),
+            _ => None,
+        }
+    }
+
+    /// 宿主能力身份；非能力条目为空。
+    pub fn capability(&self) -> Option<&HostCapability> {
+        match self {
+            Self::HostCapability(entry) => Some(&entry.capability),
+            _ => None,
+        }
+    }
+
+    /// 宿主能力是否寄生于主窗；普通窗口与插件为 false。
+    pub fn embedded(&self) -> bool {
+        match self {
+            Self::HostCapability(entry) => entry.embedded,
+            _ => false,
+        }
+    }
+
+    /// 插件实例由哪个分屏预设启动；非预设启动为空。
+    pub fn preset_id(&self) -> Option<&PresetId> {
+        match self {
+            Self::Plugin(entry) => entry.preset_id.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// 通知编号或确认请求编号；仅通知/确认浮窗填写。
+    pub fn subject_id(&self) -> Option<&str> {
+        match self {
+            Self::HostWindow(entry) => entry.subject_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// 插件实例生命周期状态；非插件为空。
+    pub fn state(&self) -> Option<InstanceState> {
+        match self {
+            Self::Plugin(entry) => Some(entry.state),
+            _ => None,
+        }
+    }
+
+    /// 插件实例启动时间（Unix 毫秒）；非插件为空。
+    pub fn started_at(&self) -> Option<i64> {
+        match self {
+            Self::Plugin(entry) => Some(entry.started_at),
+            _ => None,
+        }
+    }
+
+    /// 挂在插件实例上的页面连接编号；非插件为空切片。
+    pub fn page_connections(&self) -> &[PageConnectionId] {
+        match self {
+            Self::Plugin(entry) => &entry.page_connections,
+            _ => &[],
+        }
+    }
+
+    /// 是否已记录启动阶段 `page_ready`；非插件为 false。
+    pub fn page_ready_recorded(&self) -> bool {
+        match self {
+            Self::Plugin(entry) => entry.page_ready_recorded,
+            _ => false,
+        }
+    }
+
+    /// 插件实例运行期授权快照；非插件为空。
+    pub fn auth(&self) -> Option<&AuthRecord> {
+        match self {
+            Self::Plugin(entry) => Some(&entry.auth),
+            _ => None,
+        }
+    }
+
+    /// 插件实例运行期配置快照；未设置或非插件为空。
+    pub fn config(&self) -> Option<&PluginConfig> {
+        match self {
+            Self::Plugin(entry) => entry.config.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Solo/Weblet 独立窗口运行态；非 Solo 插件为空。
+    pub fn solo_window(&self) -> Option<&SoloWindowRuntime> {
+        match self {
+            Self::Plugin(entry) => entry.solo_window.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// 拼出完整插件标识；非插件返回 None。
     pub fn plugin_id(&self) -> Option<PluginId> {
-        let source = self.source.as_ref()?;
-        let plugin_name = self.plugin_name.as_ref()?;
-        Some(PluginId::from_parts(source, plugin_name))
+        match self {
+            Self::Plugin(entry) => Some(PluginId::from_parts(&entry.source, &entry.plugin_name)),
+            _ => None,
+        }
     }
 
-    /// 拼出插件域；字段不全返回 None。
+    /// 拼出插件域；非插件返回 None。
     pub fn domain(&self) -> Option<String> {
-        let workspace_id = self.workspace_id.as_ref()?;
-        let source = self.source.as_ref()?;
-        let plugin_name = self.plugin_name.as_ref()?;
-        Some(plugin_domain(plugin_name, source, workspace_id))
+        match self {
+            Self::Plugin(entry) => Some(plugin_domain(
+                &entry.plugin_name,
+                &entry.source,
+                &entry.workspace_id,
+            )),
+            _ => None,
+        }
+    }
+
+    /// 取插件实例条目的可变引用，供令牌表更新生命周期与运行态字段。
+    pub fn as_plugin_mut(&mut self) -> Option<&mut PluginInstanceEntry> {
+        match self {
+            Self::Plugin(entry) => Some(entry.as_mut()),
+            _ => None,
+        }
     }
 
     /// 把实例状态推进到 `ready`；只允许从 `loading` 迁移。
     pub fn mark_ready(&mut self) -> anyhow::Result<()> {
-        let current = self.state.unwrap_or(InstanceState::Loading);
-        let mut next = current;
+        let Some(entry) = self.as_plugin_mut() else {
+            return Err(CogxError::internal("token identity is not a plugin instance").into());
+        };
+        let mut next = entry.state;
         next.transition(InstanceState::Ready)?;
-        self.state = Some(next);
+        entry.state = next;
         Ok(())
     }
 }

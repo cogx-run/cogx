@@ -16,7 +16,7 @@ function buildPluginView(): PluginView {
     plugin_name: "demo",
     installed: true,
     domain: "demo.local.w-00.localhost",
-    icon_data_url: null,
+    icon_path: null,
     meta: null,
     record: null,
   };

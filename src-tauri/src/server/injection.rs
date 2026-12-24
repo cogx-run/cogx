@@ -11,8 +11,6 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::injection::INJECT_EVENT;
 use cogx_core::plugin_domain;
 use cogx_core::runtime::state::CoreRuntime;
-use serde_json::Map;
-use serde_json::Value;
 use serde_json::json;
 
 use super::push::encode_push;
@@ -112,7 +110,7 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut list: Vec<(PageConnectionId, String, bool)> = Vec::new();
         for entry in tokens.plugin_instances() {
-            if entry.workspace_id.as_ref() != Some(workspace_id) {
+            if entry.workspace_id() != Some(workspace_id) {
                 continue;
             }
             let Some(plugin_id) = entry.plugin_id() else {
@@ -134,7 +132,7 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
                     .map(|asset| asset.meta.weblet.is_some())
                     .unwrap_or(false)
             };
-            for connection in entry.page_connections {
+            for connection in entry.page_connections().iter().copied() {
                 if state.connections().is_top_connection(connection) {
                     list.push((connection, domain.clone(), is_weblet));
                 }
@@ -169,50 +167,31 @@ fn top_connections_for_domain(state: &CoreRuntime, domain: &str) -> Vec<PageConn
         .collect()
 }
 
-// 向指定连接推送导航栏主题样式；主题为空或未声明 `meta.navbar` 时发送 unmount 清掉旧样式。
+// 向指定连接推送导航栏主题样式；主题为空或未声明 `meta.navbar` 时按需发送卸载帧。
 fn push_navbar_theme_style(
     state: &CoreRuntime,
     connection_id: PageConnectionId,
     workspace_id: &WorkspaceId,
     clear_when_missing: bool,
 ) {
-    let frames = match navbar_theme_css(state, workspace_id) {
-        Some(css) => match encode_style_package_frames(NAVBAR_THEME_ID, &css) {
-            Ok(value) => value,
-            Err(error) => {
-                state.logger().log_system(
-                    "warn",
-                    Some(workspace_id),
-                    None,
-                    "injection.package",
-                    "ENCODE_FAILED",
-                    Some(format!("encode navbar theme style failed: {error}").as_str()),
-                );
-                return;
-            }
-        },
-        None => {
-            if !clear_when_missing {
-                return;
-            }
-            match encode_unmount_frames(NAVBAR_THEME_ID) {
-                Ok(value) => value,
-                Err(error) => {
-                    state.logger().log_system(
-                        "warn",
-                        Some(workspace_id),
-                        None,
-                        "injection.package",
-                        "ENCODE_FAILED",
-                        Some(format!("encode navbar theme unmount failed: {error}").as_str()),
-                    );
-                    return;
-                }
-            }
+    let css = navbar_theme_css(state, workspace_id);
+    if css.is_none() && !clear_when_missing {
+        return;
+    }
+    match encode_navbar_theme(css.as_deref()) {
+        Ok(frame) => {
+            state.send_frame(connection_id, frame);
         }
-    };
-    for frame in frames {
-        state.send_frame(connection_id, frame);
+        Err(error) => {
+            state.logger().log_system(
+                "warn",
+                Some(workspace_id),
+                None,
+                "injection.package",
+                "ENCODE_FAILED",
+                Some(format!("encode navbar theme style failed: {error}").as_str()),
+            );
+        }
     }
 }
 
@@ -227,50 +206,15 @@ fn encode_navbar_state(enabled: bool) -> anyhow::Result<Vec<Vec<u8>>> {
     )?])
 }
 
-/// 编码仅含单个样式文件的注入包帧：begin、file、commit。
-fn encode_style_package_frames(id: &str, css: &str) -> anyhow::Result<Vec<Vec<u8>>> {
+/// 编码导航栏主题样式推送帧：单帧携带 CSS 文本，`css` 为 null 表示卸载。
+fn encode_navbar_theme(css: Option<&str>) -> anyhow::Result<Vec<u8>> {
     let event = EventName::parse(INJECT_EVENT)?;
-    let mut frames: Vec<Vec<u8>> = Vec::new();
-    frames.push(encode_push(
+    encode_push(
         &event,
-        json!({ "action": "begin", "id": id, "shadow": true }),
+        json!({ "target": NAVBAR_THEME_ID, "css": css }),
         false,
         &[],
-    )?);
-    let mut header = Map::new();
-    header.insert("action".to_string(), Value::String("file".to_string()));
-    header.insert("id".to_string(), Value::String(id.to_string()));
-    header.insert("path".to_string(), Value::String("navbar.css".to_string()));
-    header.insert(
-        "media_type".to_string(),
-        Value::String("text/css".to_string()),
-    );
-    header.insert("role".to_string(), Value::String("style".to_string()));
-    header.insert("order".to_string(), json!(1));
-    frames.push(encode_push(
-        &event,
-        Value::Object(header),
-        true,
-        css.as_bytes(),
-    )?);
-    frames.push(encode_push(
-        &event,
-        json!({ "action": "commit", "id": id }),
-        false,
-        &[],
-    )?);
-    Ok(frames)
-}
-
-// 编码卸载帧：只发一条 unmount。
-fn encode_unmount_frames(id: &str) -> anyhow::Result<Vec<Vec<u8>>> {
-    let event = EventName::parse(INJECT_EVENT)?;
-    Ok(vec![encode_push(
-        &event,
-        json!({ "action": "unmount", "id": id }),
-        false,
-        &[],
-    )?])
+    )
 }
 
 // 记录注入失败日志，调用方不向页面或插件传播错误。
@@ -297,42 +241,27 @@ fn log_inject_failure(
 #[cfg(test)]
 mod tests {
     use super::encode_navbar_state;
-    use super::encode_style_package_frames;
-    use super::encode_unmount_frames;
+    use super::encode_navbar_theme;
     use cogx_core::contract::parse_frame_layout;
 
-    // 覆盖：样式注入包按 begin、file、commit 编码，文件帧带原始载荷。
+    // 覆盖：导航栏主题样式用单帧推送，css 为 null 表示卸载；开关状态帧保持独立事件。
     #[test]
-    fn encodes_style_package_and_unmount_frames() -> anyhow::Result<()> {
-        let frames = encode_style_package_frames("navbar-theme", "body{}")?;
-        assert_eq!(frames.len(), 3);
-        let first = parse_frame_layout(&frames[0])?;
-        let first_header: serde_json::Value =
-            serde_json::from_slice(&frames[0][first.header_start..first.header_end])?;
-        assert_eq!(first_header["event"], "_cogx_inject");
-        assert_eq!(first_header["data"]["action"], "begin");
-        assert_eq!(first_header["data"]["id"], "navbar-theme");
-        assert_eq!(first_header["data"]["shadow"], true);
-
-        let file = parse_frame_layout(&frames[1])?;
-        let file_header: serde_json::Value =
-            serde_json::from_slice(&frames[1][file.header_start..file.header_end])?;
-        assert_eq!(file_header["binary"], true);
-        assert_eq!(file_header["data"]["role"], "style");
-        assert_eq!(&frames[1][file.payload_start..], b"body{}");
-
-        let commit = parse_frame_layout(&frames[2])?;
-        let commit_header: serde_json::Value =
-            serde_json::from_slice(&frames[2][commit.header_start..commit.header_end])?;
-        assert_eq!(commit_header["data"]["action"], "commit");
-
-        let unmount = encode_unmount_frames("navbar-theme")?;
-        assert_eq!(unmount.len(), 1);
-        let layout = parse_frame_layout(&unmount[0])?;
+    fn encodes_navbar_theme_and_state_frames() -> anyhow::Result<()> {
+        let frame = encode_navbar_theme(Some("body{}"))?;
+        let layout = parse_frame_layout(&frame)?;
         let header: serde_json::Value =
-            serde_json::from_slice(&unmount[0][layout.header_start..layout.header_end])?;
-        assert_eq!(header["data"]["action"], "unmount");
-        assert_eq!(header["data"]["id"], "navbar-theme");
+            serde_json::from_slice(&frame[layout.header_start..layout.header_end])?;
+        assert_eq!(header["event"], "_cogx_inject");
+        assert_eq!(header["data"]["target"], "navbar-theme");
+        assert_eq!(header["data"]["css"], "body{}");
+        assert_eq!(header["binary"], false);
+
+        let unmount = encode_navbar_theme(None)?;
+        let layout = parse_frame_layout(&unmount)?;
+        let header: serde_json::Value =
+            serde_json::from_slice(&unmount[layout.header_start..layout.header_end])?;
+        assert_eq!(header["data"]["target"], "navbar-theme");
+        assert_eq!(header["data"]["css"], serde_json::Value::Null);
 
         let state_frames = encode_navbar_state(true)?;
         let state_layout = parse_frame_layout(&state_frames[0])?;

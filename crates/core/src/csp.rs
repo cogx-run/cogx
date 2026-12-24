@@ -9,7 +9,7 @@ pub fn plugin_csp(port: u16) -> String {
 /// 宿主域 CSP：允许嵌入插件子域 iframe，禁止宿主页被任何页面嵌入。
 pub fn host_csp(port: u16) -> String {
     format!(
-        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://cogx.localhost:{port}; frame-src http://*.localhost:*; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://*.localhost:*; media-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://cogx.localhost:{port}; frame-src http://*.localhost:*; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
 }
 
@@ -48,6 +48,7 @@ mod tests {
     fn host_policy_allows_plugin_frames_but_blocks_ancestors() {
         let policy = host_csp(43123);
         assert!(policy.contains("connect-src 'self' ws://cogx.localhost:43123"));
+        assert!(policy.contains("img-src 'self' data: blob: http://*.localhost:*"));
         assert!(policy.contains("frame-src http://*.localhost:*"));
         assert!(policy.contains("frame-ancestors 'none'"));
     }

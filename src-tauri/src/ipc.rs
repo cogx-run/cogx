@@ -133,7 +133,7 @@ fn weblet_ipc_allowed(
         return false;
     };
     identity.is_plugin()
-        && identity.window_label.as_deref() == Some(window_label)
+        && identity.window_label() == Some(window_label)
         && cogx_core::address::is_weblet_label(window_label)
 }
 
@@ -227,6 +227,8 @@ mod tests {
             PluginName::parse("site")?,
             PluginMode::Solo,
             "weblet-w-00-local-site".to_string(),
+            1765584000123,
+            cogx_core::contract::AuthRecord::default(),
         );
         assert!(weblet_ipc_allowed(
             Some(&identity),

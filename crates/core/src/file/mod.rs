@@ -4,6 +4,7 @@ mod json;
 mod meta;
 mod path;
 mod size;
+mod transaction;
 
 pub use atomic::AtomicFileWriter;
 pub use atomic::write_atomic;
@@ -25,3 +26,5 @@ pub use path::resolve_api_path;
 pub use path::resolve_within_root;
 pub use path::validate_relative_path;
 pub use size::directory_stats;
+pub use transaction::DirectoryRollback;
+pub use transaction::replace_directory_from;

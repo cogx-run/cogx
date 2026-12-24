@@ -69,8 +69,8 @@ pub struct PluginView {
     pub installed: bool,
     /// 插件域（不含端口），用于拼插件页面地址。
     pub domain: String,
-    /// 图标文件内容生成的 data URL；无图标或读取失败时为空。
-    pub icon_data_url: Option<String>,
+    /// 图标在插件域内的相对路径；无图标或校验失败时为空。
+    pub icon_path: Option<String>,
     /// 扫描得到的原始元数据；未安装为空。
     pub meta: Option<PluginMeta>,
     /// `plugins.json` 中的原始登记项；未登记为空。
@@ -211,7 +211,7 @@ mod tests {
             plugin_name: PluginName::parse("demo")?,
             installed: false,
             domain: "demo.local.w-00.localhost".to_string(),
-            icon_data_url: None,
+            icon_path: None,
             meta: None,
             record: Some(record.clone()),
         };

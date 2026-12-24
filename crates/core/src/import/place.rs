@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use crate::contract::PluginName;
 use crate::error::CogxError;
+use crate::file::DirectoryRollback;
 use crate::file::copy_directory_tree;
 
 use super::CandidateSource;
@@ -50,14 +51,14 @@ pub(super) fn stage_and_place_plugin(
         ))
         .into());
     }
+    let mut rollback = DirectoryRollback::new();
+    rollback.track(target.clone());
     let copy_result = match &candidate.source {
         CandidateSource::Directory(source_dir) => copy_directory_tree(source_dir, &target),
         CandidateSource::SingleHtml(html_path) => copy_single_html(html_path, &target),
     };
-    if let Err(error) = copy_result {
-        let _ = fs::remove_dir_all(&target);
-        return Err(error);
-    }
+    copy_result?;
+    rollback.commit();
     Ok(target)
 }
 

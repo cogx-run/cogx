@@ -82,8 +82,8 @@ export function createCogxWindow(
     isTop: runtime.isTop,
     getVisible: runtime.getVisible,
     reloadPage: runtime.reloadPage,
-    onInject: (frame, payload) => {
-      navbarTheme(frame, payload);
+    onInject: (frame) => {
+      navbarTheme(frame);
     },
     onNavbarState: (enabled) => {
       navbar.setEnabled(enabled);

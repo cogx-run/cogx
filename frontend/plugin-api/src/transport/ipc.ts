@@ -1,12 +1,12 @@
 // Tauri IPC 传输实现：二进制请求帧经 invoke 发送，推送经私有 Channel 回调；
-// 业务 API 与 WS 共用同一个 PluginTransport 接口。
+// 请求匹配与超时复用 shared/protocol/rpc，业务 API 与 WS 共用同一个 PluginTransport 接口。
 
+import type { PluginMethod } from "@cogx/shared/types/methods";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
-import type { RequestFrame } from "@cogx/shared/types/RequestFrame";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import { encodeRequestBytes } from "@cogx/shared/protocol/codec";
 import { decodeIncomingMessage } from "@cogx/shared/protocol/incoming";
-import { apiErrorFromPayload, createApiError } from "@src/api/error";
+import { createRpcClient } from "@cogx/shared/protocol/rpc";
+import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
@@ -22,12 +22,6 @@ export interface TauriIpcBridge {
 export interface IpcTransportOptions {
   request_timeout_ms?: number;
   bridge?: TauriIpcBridge;
-}
-
-interface PendingRequest {
-  resolve: (value: JsonValue, payload: ArrayBuffer | null) => void;
-  reject: (reason: Error) => void;
-  timer: ReturnType<typeof setTimeout> | null;
 }
 
 // 读取默认 Tauri 内核桥接；不存在时按连接不可用处理。
@@ -83,22 +77,16 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
   let openPromise: Promise<void> | null = null;
   let activeBridge: TauriIpcBridge | null = null;
   let activeChannelCleanup: (() => void) | null = null;
-  let nextRequestId = 1;
-  let pushHandler: ((frame: PushFrame, payload: ArrayBuffer | null) => void) | null = null;
-  const pending = new Map<number, PendingRequest>();
   const onOpenCallbacks: Array<() => void> = [];
 
-  function rejectAllPending(message: string): void {
-    const error = createApiError("DISCONNECTED", message, null);
-    const entries = Array.from(pending.values());
-    pending.clear();
-    for (const entry of entries) {
-      if (entry.timer !== null) {
-        clearTimeout(entry.timer);
-      }
-      entry.reject(error);
-    }
-  }
+  const rpc = createRpcClient({
+    token: "",
+    createError: (code, message) => createApiError(code, message, null),
+    request_timeout_ms: requestTimeoutMs,
+    send: (encoded, context) => {
+      void sendEncoded(encoded, context);
+    },
+  });
 
   function cleanupChannel(): void {
     const cleanup = activeChannelCleanup;
@@ -109,31 +97,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
   }
 
   function handleIncomingBytes(bytes: ArrayBuffer): void {
-    const incoming = decodeIncomingMessage(bytes);
-    if (incoming === null) {
-      console.warn("[cogx] dropped malformed binary frame from host");
-      return;
-    }
-    if (incoming.kind === "push") {
-      if (pushHandler !== null) {
-        pushHandler(incoming.frame, incoming.payload);
-      }
-      return;
-    }
-    const frame = incoming.frame;
-    const entry = pending.get(frame.id);
-    if (entry === undefined) {
-      return;
-    }
-    pending.delete(frame.id);
-    if (entry.timer !== null) {
-      clearTimeout(entry.timer);
-    }
-    if ("result" in frame) {
-      entry.resolve(frame.result, incoming.payload);
-      return;
-    }
-    entry.reject(apiErrorFromPayload(frame.error));
+    rpc.handleIncoming(bytes);
   }
 
   // 建立私有推送通道并通知宿主登记页面连接；并发调用共享同一个 Promise。
@@ -236,121 +200,79 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
     return openPromise;
   }
 
-  async function sendRequest(
-    method: string,
-    params: JsonValue,
-    binaryPayload?: ArrayBuffer,
-    timeoutOverride?: number,
-  ): Promise<{ result: JsonValue; payload: ArrayBuffer | null }> {
-    await ensureOpen();
+  // 等待通道就绪后经 invoke 发送请求，并把返回字节交给共享 RPC 内核。
+  async function sendEncoded(
+    encoded: ArrayBuffer,
+    context: {
+      handleIncoming: (bytes: ArrayBuffer) => void;
+      rejectSend: (message: string) => void;
+    },
+  ): Promise<void> {
+    try {
+      await ensureOpen();
+    } catch (error) {
+      context.rejectSend(errorText(error));
+      return;
+    }
     if (disposed) {
-      throw createApiError("DISCONNECTED", "transport disposed", null);
+      context.rejectSend("transport disposed");
+      return;
     }
     const bridge = activeBridge;
     if (bridge === null) {
-      throw createApiError("DISCONNECTED", "Tauri IPC is unavailable", null);
+      context.rejectSend("Tauri IPC is unavailable");
+      return;
     }
-    const id = nextRequestId;
-    nextRequestId += 1;
-    const frame: RequestFrame = { id, token: "", method, params };
-    let encoded: ArrayBuffer;
-    try {
-      encoded = encodeRequestBytes(frame, binaryPayload);
-    } catch {
-      throw createApiError("INVALID_ARGUMENT", "request frame is not serializable", null);
-    }
-    const effectiveTimeout = timeoutOverride === undefined ? requestTimeoutMs : timeoutOverride;
-    return new Promise<{ result: JsonValue; payload: ArrayBuffer | null }>((resolve, reject) => {
-      const timer =
-        effectiveTimeout > 0
-          ? setTimeout(() => {
-              const timedOut = pending.get(id);
-              if (timedOut === undefined) {
-                return;
-              }
-              pending.delete(id);
-              timedOut.reject(createApiError("TIMEOUT", "request to host timed out", null));
-            }, effectiveTimeout)
-          : null;
-      pending.set(id, {
-        resolve: (value, payload) => {
-          resolve({ result: value, payload });
-        },
-        reject,
-        timer,
-      });
-      bridge.invoke("cogx_ipc", encoded).then(
-        (raw) => {
-          const entry = pending.get(id);
-          if (entry === undefined) {
-            return;
-          }
-          pending.delete(id);
-          if (entry.timer !== null) {
-            clearTimeout(entry.timer);
-          }
-          const buffer = toArrayBuffer(raw);
-          if (buffer === null) {
-            entry.reject(createApiError("DISCONNECTED", "invalid ipc response", null));
-            return;
-          }
-          const incoming = decodeIncomingMessage(buffer);
-          if (incoming === null || incoming.kind !== "response") {
-            entry.reject(createApiError("DISCONNECTED", "malformed ipc response frame", null));
-            return;
-          }
-          const frame = incoming.frame;
-          if ("result" in frame) {
-            entry.resolve(frame.result, incoming.payload);
-            return;
-          }
-          entry.reject(apiErrorFromPayload(frame.error));
-        },
-        (error: unknown) => {
-          const entry = pending.get(id);
-          if (entry === undefined) {
-            return;
-          }
-          pending.delete(id);
-          if (entry.timer !== null) {
-            clearTimeout(entry.timer);
-          }
-          entry.reject(createApiError("DISCONNECTED", errorText(error), null));
-        },
-      );
-    });
+    bridge.invoke("cogx_ipc", encoded).then(
+      (raw) => {
+        const buffer = toArrayBuffer(raw);
+        if (buffer === null) {
+          context.rejectSend("invalid ipc response");
+          return;
+        }
+        const incoming = decodeIncomingMessage(buffer);
+        if (incoming === null || incoming.kind !== "response") {
+          context.rejectSend("malformed ipc response frame");
+          return;
+        }
+        context.handleIncoming(buffer);
+      },
+      (error: unknown) => {
+        context.rejectSend(errorText(error));
+      },
+    );
   }
 
-  async function request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
-    const outcome = await sendRequest(method, params);
+  async function request<T = JsonValue>(method: PluginMethod, params: JsonValue): Promise<T> {
+    const outcome = await rpc.request(method, params);
     return outcome.result as T;
   }
 
   async function requestWithPayload<T = JsonValue>(
-    method: string,
+    method: PluginMethod,
     params: JsonValue,
     timeout_ms?: number,
   ): Promise<{ result: T; payload: ArrayBuffer | null }> {
-    const outcome = await sendRequest(method, params, undefined, timeout_ms);
+    const outcome = await rpc.request(method, params, undefined, timeout_ms);
     return { result: outcome.result as T, payload: outcome.payload };
   }
 
   async function requestBinary<T = JsonValue>(
-    method: string,
+    method: PluginMethod,
     params: JsonValue,
     payload: ArrayBuffer,
   ): Promise<T> {
-    const outcome = await sendRequest(method, params, payload);
+    const outcome = await rpc.request(method, params, payload);
     return outcome.result as T;
   }
 
   async function requestWithPayloadBinary<T = JsonValue>(
-    method: string,
+    method: PluginMethod,
     params: JsonValue,
     payload: ArrayBuffer,
     timeout_ms?: number,
   ): Promise<{ result: T; payload: ArrayBuffer | null }> {
-    const outcome = await sendRequest(method, params, payload, timeout_ms);
+    const outcome = await rpc.request(method, params, payload, timeout_ms);
     return { result: outcome.result as T, payload: outcome.payload };
   }
 
@@ -359,7 +281,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
   }
 
   function setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void {
-    pushHandler = handler;
+    rpc.setPushHandler(handler);
   }
 
   function start(): void {
@@ -375,7 +297,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
   function dispose(): void {
     disposed = true;
     cleanupChannel();
-    rejectAllPending("transport disposed");
+    rpc.rejectAll("transport disposed");
   }
 
   return {

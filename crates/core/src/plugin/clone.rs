@@ -12,6 +12,7 @@ use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::error::CogxError;
+use crate::file::DirectoryRollback;
 use crate::file::copy_directory_tree;
 
 use super::clean::resolve_unique_plugin_name;
@@ -45,21 +46,19 @@ pub fn clone_plugin(
     let new_name = resolve_clone_name(&source_name, plugins_root, storage_root, taken);
     let new_plugin_name = PluginName::parse(&new_name)?;
     let target = plugins_root.join(new_plugin_name.as_str());
-    if let Err(error) = copy_directory_tree(source_directory, &target) {
-        let _ = fs::remove_dir_all(&target);
-        return Err(error);
-    }
+    let mut rollback = DirectoryRollback::new();
+    rollback.track(target.clone());
+    copy_directory_tree(source_directory, &target)?;
     let mut storage_directory: Option<PathBuf> = None;
-    if copy_data {
-        match copy_storage_data(source_id, storage_root, &new_plugin_name) {
-            Ok(Some(target_storage)) => storage_directory = Some(target_storage),
-            Ok(None) => {}
-            Err(error) => {
-                let _ = fs::remove_dir_all(&target);
-                return Err(error);
-            }
-        }
+    if copy_data
+        && let Some((source_storage, target_storage)) =
+            resolve_storage_paths(source_id, storage_root, &new_plugin_name)?
+    {
+        rollback.track(target_storage.clone());
+        copy_directory_tree(&source_storage, &target_storage)?;
+        storage_directory = Some(target_storage);
     }
+    rollback.commit();
     Ok(ClonedPlugin {
         plugin_name: new_plugin_name,
         directory: target,
@@ -133,12 +132,12 @@ fn collect_occupied_names(
     }
 }
 
-// 复制原插件的存储目录到新标识目录；原插件没有数据目录时返回 None，失败清理半成品。
-fn copy_storage_data(
+// 解析原插件存储目录与新标识目录；原插件没有数据目录时返回 None。
+fn resolve_storage_paths(
     source_id: &PluginId,
     storage_root: &Path,
     new_plugin_name: &PluginName,
-) -> anyhow::Result<Option<PathBuf>> {
+) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
     let source_storage = storage_root.join(source_id.as_str());
     let metadata = match fs::symlink_metadata(&source_storage) {
         Ok(value) => value,
@@ -153,14 +152,9 @@ fn copy_storage_data(
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err(CogxError::invalid_argument("plugin storage directory is invalid").into());
     }
-    let new_source = SourceId::local();
-    let new_plugin_id = PluginId::from_parts(&new_source, new_plugin_name);
+    let new_plugin_id = PluginId::from_parts(&SourceId::local(), new_plugin_name);
     let target_storage = storage_root.join(new_plugin_id.as_str());
-    if let Err(error) = copy_directory_tree(&source_storage, &target_storage) {
-        let _ = fs::remove_dir_all(&target_storage);
-        return Err(error);
-    }
-    Ok(Some(target_storage))
+    Ok(Some((source_storage, target_storage)))
 }
 
 // ============================================================================

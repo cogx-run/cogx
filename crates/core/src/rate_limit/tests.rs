@@ -208,16 +208,13 @@ fn auth_request_merges_within_interval_and_caps_per_minute() -> anyhow::Result<(
     Ok(())
 }
 
-// 覆盖：分发入口按方法名查到的规则表只覆盖高风险方法，普通读写方法不限流。
+// 覆盖：高风险方法的限流规格使用稳定键名，日志与提示按同一套文本输出。
 #[test]
-fn method_table_covers_high_risk_methods_only() {
-    assert!(super::method_rate_limit("notify").is_some());
-    assert_eq!(
-        super::method_rate_limit("events.emit").map(|item| item.key),
-        Some("emit")
-    );
-    assert!(super::method_rate_limit("storage.read").is_none());
-    assert!(super::method_rate_limit("workspace.write").is_none());
-    assert!(super::method_rate_limit("timer.every").is_none());
-    assert!(super::method_rate_limit("plugin.exit").is_none());
+fn limit_specs_use_stable_keys() {
+    assert_eq!(super::NOTIFY_LIMIT.key, "notify");
+    assert_eq!(super::EMIT_LIMIT.key, "emit");
+    assert_eq!(super::CONFIRM_LIMIT.key, "confirm");
+    assert_eq!(super::OPEN_URL_LIMIT.key, "openUrl");
+    assert_eq!(super::AUTH_REQUEST_LIMIT.key, "requestAuth");
+    assert_eq!(super::PLUGIN_RUN_LIMIT.key, "plugin.run");
 }

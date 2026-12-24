@@ -11,7 +11,7 @@ impl CoreRuntime {
             .tokens
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        tokens.lookup_by_domain(domain)?.solo_window
+        tokens.lookup_by_domain(domain)?.solo_window().cloned()
     }
 
     /// 为指定插件域登记 Solo/Weblet 窗口运行态。

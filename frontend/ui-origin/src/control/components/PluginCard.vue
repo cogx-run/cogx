@@ -2,11 +2,13 @@
 // 单张插件卡片：图标/占用/权限标签、展开后的配置表单、外观开关与授权区。
 // 所有操作通过 emit 交给页面执行，卡片自身不直接调用宿主 API。
 
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import PluginCardDetails from "@src/control/components/PluginCardDetails.vue";
 import type { PluginViewModel } from "@src/ui/plugin-model";
+import { pluginIconUrl } from "@src/ui/plugin-model";
 import { formatBytes } from "@src/ui/format";
 import { hashPluginIconColor, textIconInitial } from "@src/ui/icon";
 
@@ -39,6 +41,10 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+// 图标加载失败时退回文字图标，避免展示破图。
+const iconFailed = ref(false);
+const iconUrl = computed(() => (iconFailed.value ? null : pluginIconUrl(props.plugin)));
 
 // 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
 function isBuiltIn(plugin: PluginViewModel): boolean {
@@ -89,10 +95,15 @@ function openReadme(plugin: PluginViewModel): void {
         @click="toggleExpand(plugin)"
       >
         <span
-          v-if="plugin.icon_data_url !== null"
+          v-if="iconUrl !== null"
           class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-white"
         >
-          <img :src="plugin.icon_data_url" :alt="plugin.title" class="h-9 w-9 object-cover" />
+          <img
+            :src="iconUrl"
+            :alt="plugin.title"
+            class="h-9 w-9 object-cover"
+            @error="iconFailed = true"
+          />
         </span>
         <span
           v-else

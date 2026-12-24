@@ -17,9 +17,10 @@ async fn every_host_method_is_dispatched() -> anyhow::Result<()> {
     let host = format!("cogx.localhost:{port}");
     let token = env.host_token(port).await?;
     let mut ws = connect_ws(port, &host).await?;
-    for (index, method) in HOST_METHODS.iter().enumerate() {
+    for (index, spec) in HOST_METHODS.iter().enumerate() {
+        let method = spec.name;
         // 日志类方法给一个非法类型，让处理器在产生副作用前返回参数错误。
-        let params = match *method {
+        let params = match method {
             "log.export" | "log.cleanup" | "log.list" => json!({ "log_type": "not-a-log-type" }),
             _ => json!({}),
         };

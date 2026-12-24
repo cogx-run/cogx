@@ -1,5 +1,6 @@
 // 插件侧 WS 传输适配器：连接与帧处理复用 shared/protocol 的共享 WS 客户端。
 
+import type { PluginMethod } from "@cogx/shared/types/methods";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createWsClient } from "@cogx/shared/protocol/ws-client";
 import { createApiError } from "@src/api/error";
@@ -26,12 +27,12 @@ export function createWsTransport(options: WsTransportOptions): PluginTransport 
   return {
     start: () => client.start(),
     dispose: () => client.dispose(),
-    async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
+    async request<T = JsonValue>(method: PluginMethod, params: JsonValue): Promise<T> {
       const outcome = await client.request(method, params);
       return outcome.result as T;
     },
     async requestWithPayload<T = JsonValue>(
-      method: string,
+      method: PluginMethod,
       params: JsonValue,
       timeout_ms?: number,
     ): Promise<{ result: T; payload: ArrayBuffer | null }> {
@@ -39,7 +40,7 @@ export function createWsTransport(options: WsTransportOptions): PluginTransport 
       return { result: outcome.result as T, payload: outcome.payload };
     },
     async requestBinary<T = JsonValue>(
-      method: string,
+      method: PluginMethod,
       params: JsonValue,
       payload: ArrayBuffer,
     ): Promise<T> {
@@ -47,7 +48,7 @@ export function createWsTransport(options: WsTransportOptions): PluginTransport 
       return outcome.result as T;
     },
     async requestWithPayloadBinary<T = JsonValue>(
-      method: string,
+      method: PluginMethod,
       params: JsonValue,
       payload: ArrayBuffer,
       timeout_ms?: number,

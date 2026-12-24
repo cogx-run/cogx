@@ -12,6 +12,7 @@ pub mod identifiers;
 pub mod import;
 pub mod instance;
 pub mod message;
+pub mod methods;
 pub mod plugin;
 pub mod preset;
 pub mod source;
@@ -45,7 +46,7 @@ pub use host::{
 };
 pub use host_api::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DataReportParams,
-    DockSetParams, HOST_METHODS, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
+    DockSetParams, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
     NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
     PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
     PluginImportClipboardParams, PluginImportCommitParams, PluginImportPrepareParams,
@@ -54,13 +55,17 @@ pub use host_api::{
     PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
     SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams, WorkspaceCleanupParams,
     WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceUpdateParams, is_host_method,
+    WorkspaceReorderParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};
 pub use message::{
     HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,
+};
+pub use methods::{
+    HOST_METHODS, MethodScope, MethodSpec, PLUGIN_METHODS, PermissionKind, host_method,
+    is_host_method, plugin_method,
 };
 pub use plugin::{
     NetworkPermission, PluginEntry, PluginFault, PluginFaultAction, PluginFaultKind, PluginMeta,

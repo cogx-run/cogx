@@ -356,12 +356,8 @@ impl CoreRuntime {
             )
             .into());
         }
-        let backup_root = runtime
-            .root
-            .join(crate::workspace::COGX_DIR_NAME)
-            .join("backups")
-            .join("plugins")
-            .join(plugin_id.as_str());
+        let backup_root = crate::asset::AssetKind::Plugin
+            .workspace_target_backup_root(&runtime.root, plugin_id.as_str());
         let snapshot = crate::plugin::backup::snapshot_source(
             &backup_root,
             &scanned.directory,

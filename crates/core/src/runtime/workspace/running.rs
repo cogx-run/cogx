@@ -43,7 +43,7 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut items: Vec<TokenIdentity> = Vec::new();
             for entry in tokens.plugin_instances() {
-                if entry.workspace_id.as_ref() == Some(workspace_id) {
+                if entry.workspace_id() == Some(workspace_id) {
                     items.push(entry);
                 }
             }
@@ -75,7 +75,7 @@ impl CoreRuntime {
         patch: SoloAppearancePatch,
     ) -> anyhow::Result<RunningPluginView> {
         let entry = self.running_identity(workspace_id, plugin_id)?;
-        if entry.plugin_mode != Some(PluginMode::Solo) {
+        if entry.plugin_mode() != Some(PluginMode::Solo) {
             return Err(CogxError::new(
                 ErrorCode::NotSupported,
                 "window appearance only applies to solo windows",
@@ -127,7 +127,7 @@ impl CoreRuntime {
         mode: PluginMode,
     ) -> anyhow::Result<PluginView> {
         let entry = self.running_identity(workspace_id, plugin_id)?;
-        let current_mode = entry.plugin_mode.unwrap_or(PluginMode::Dock);
+        let current_mode = entry.plugin_mode().unwrap_or(PluginMode::Dock);
         if current_mode == mode {
             let runtime = self.workspace_runtime(workspace_id)?;
             return self.build_plugin_view_for(&runtime, workspace_id, plugin_id);
@@ -180,7 +180,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
     ) -> anyhow::Result<RunningPluginView> {
         let entry = self.running_identity(workspace_id, plugin_id)?;
-        if entry.plugin_mode != Some(PluginMode::Solo) {
+        if entry.plugin_mode() != Some(PluginMode::Solo) {
             return Err(CogxError::new(
                 ErrorCode::NotSupported,
                 "window centering only applies to solo windows",
@@ -208,7 +208,7 @@ impl CoreRuntime {
         open: bool,
     ) -> anyhow::Result<RunningPluginView> {
         let entry = self.running_identity(workspace_id, plugin_id)?;
-        if entry.plugin_mode != Some(PluginMode::Solo) {
+        if entry.plugin_mode() != Some(PluginMode::Solo) {
             return Err(CogxError::new(
                 ErrorCode::NotSupported,
                 "devtools switch only applies to solo windows",
@@ -262,8 +262,8 @@ impl CoreRuntime {
             .domain()
             .ok_or_else(|| CogxError::internal("plugin instance is missing domain"))?;
         let meta = self.running_plugin_meta(runtime, &domain, &plugin_id)?;
-        let mode = entry.plugin_mode.unwrap_or(PluginMode::Dock);
-        let state = entry.state.unwrap_or(InstanceState::Loading);
+        let mode = entry.plugin_mode().unwrap_or(PluginMode::Dock);
+        let state = entry.state().unwrap_or(InstanceState::Loading);
         let mut solo_window: Option<SoloWindowState> = None;
         let mut devtools_open = false;
         if mode == PluginMode::Solo {
@@ -285,8 +285,8 @@ impl CoreRuntime {
             mode,
             is_weblet: meta.is_weblet,
             state,
-            started_at: entry.started_at,
-            preset_id: entry.preset_id.clone(),
+            started_at: entry.started_at(),
+            preset_id: entry.preset_id().cloned(),
             solo_window,
             devtools_open,
             memory_bytes: self.plugin_memory_bytes(&domain),

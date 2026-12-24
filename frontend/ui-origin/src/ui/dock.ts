@@ -3,6 +3,7 @@
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PluginViewModel } from "@src/ui/plugin-model";
+import { pluginIconUrl } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import { t } from "@src/i18n";
 import { buildDockEntries, buildDockItemsAfterReorder } from "@src/ui/dock-model";
@@ -234,22 +235,15 @@ function appendPluginIcon(button: HTMLButtonElement, plugin: PluginViewModel): v
     "text-base font-semibold text-white",
     textIconInitial(plugin.title),
   );
-  if (plugin.icon === null || plugin.icon.length === 0) {
-    button.appendChild(fallback);
-    return;
-  }
-  let relative = plugin.icon;
-  while (relative.startsWith("./")) {
-    relative = relative.slice(2);
-  }
-  if (relative.length === 0) {
+  const iconUrl = pluginIconUrl(plugin);
+  if (iconUrl === null) {
     button.appendChild(fallback);
     return;
   }
   const image = document.createElement("img");
   image.className = "h-9 w-9 rounded-lg object-cover";
   image.alt = plugin.title;
-  image.src = `http://${plugin.domain}:${window.location.port}/${relative}`;
+  image.src = iconUrl;
   image.addEventListener("error", () => {
     image.remove();
     button.appendChild(fallback);

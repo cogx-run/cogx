@@ -18,7 +18,7 @@ export interface PluginViewModel {
   plugin_name: string;
   installed: boolean;
   domain: string;
-  icon_data_url: string | null;
+  icon_path: string | null;
   meta: PluginMeta | null;
   record: PluginEntry | null;
   title: string;
@@ -50,6 +50,16 @@ export interface PluginModelExtras {
   runtime?: RunningPluginView | null;
   permission?: AuthRecord | null;
   usage?: PluginUsageView | null;
+}
+
+/// 拼出插件图标地址：插件域 + 当前服务端口 + 规范化图标路径；无图标返回 null。
+export function pluginIconUrl(
+  plugin: Pick<PluginViewModel, "domain" | "icon_path">,
+): string | null {
+  if (plugin.icon_path === null || plugin.icon_path.length === 0) {
+    return null;
+  }
+  return `http://${plugin.domain}:${window.location.port}/${plugin.icon_path}`;
 }
 
 /// 按前端规则组合插件展示模型：有效开关、兼容性与派生字段都在这里计算。
@@ -86,7 +96,7 @@ export function buildPluginModel(
     plugin_name: plugin.plugin_name,
     installed: plugin.installed,
     domain: plugin.domain,
-    icon_data_url: plugin.icon_data_url,
+    icon_path: plugin.icon_path,
     meta,
     record,
     title: meta?.title ?? plugin.plugin_name,

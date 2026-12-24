@@ -1,45 +1,17 @@
 use cogx_core::contract::ErrorCode;
+use cogx_core::contract::PermissionKind;
+use cogx_core::contract::plugin_method;
 use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
 
 use crate::state::ServerState;
 
-// 公开插件 API 方法白名单：未知方法统一记 unknown，避免插件把任意文本写进审计 event。
-const AUDIT_EVENTS: &[&str] = &[
-    "events.on",
-    "events.off",
-    "events.emit",
-    "storage.read",
-    "storage.write",
-    "storage.list",
-    "storage.delete",
-    "storage.usage",
-    "workspace.read",
-    "workspace.write",
-    "workspace.list",
-    "workspace.delete",
-    "timer.every",
-    "timer.after",
-    "timer.at",
-    "timer.clear",
-    "notify",
-    "confirm",
-    "openUrl",
-    "requestAuth",
-    "plugin.run",
-    "plugin.exit",
-    "fetch",
-    "internal.weblet_local_fetch",
-];
-
-// 把请求方法名归一化成审计 event；不在白名单里的一律记 unknown。
+// 把请求方法名归一化成审计 event：注册表登记为公开审计的方法记方法名，其余一律记 unknown。
 pub(super) fn audit_event_for_method(method: &str) -> &str {
-    for item in AUDIT_EVENTS {
-        if *item == method {
-            return item;
-        }
+    match plugin_method(method) {
+        Some(spec) if spec.audit => spec.name,
+        _ => "unknown",
     }
-    "unknown"
 }
 
 // 每条经宿主分发的插件 API 调用都写审计日志：成功与失败都记录，路径只保留文件名。
@@ -63,7 +35,7 @@ pub(super) fn log_api_audit(
     }
     state.logger().log_system(
         level,
-        identity.workspace_id.as_ref(),
+        identity.workspace_id(),
         plugin_id.as_ref(),
         audit_event_for_method(method),
         result,
@@ -120,9 +92,15 @@ pub(super) fn mask_audit_path(raw: &str) -> String {
     }
 }
 
-// 授权判断文本：workspace.* 与 fetch 需要授权，被拒时记 denied，其余记 not_required。
+// 授权判断文本：注册表标记需要 workspace 或 network 授权的方法，被拒记 denied，其余记 not_required。
 pub(super) fn authorization_label(method: &str, error_code: Option<ErrorCode>) -> &'static str {
-    let needs_permission = method.starts_with("workspace.") || method == "fetch";
+    let Some(spec) = plugin_method(method) else {
+        return "not_required";
+    };
+    let needs_permission = matches!(
+        spec.permission,
+        PermissionKind::Workspace | PermissionKind::Fetch
+    );
     if !needs_permission {
         return "not_required";
     }

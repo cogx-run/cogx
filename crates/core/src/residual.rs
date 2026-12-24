@@ -82,7 +82,7 @@ pub fn scan_residuals(
         builder.size_bytes = builder.size_bytes.saturating_add(size);
     })?;
 
-    let backups_root = cogx_dir.join("backups").join("plugins");
+    let backups_root = crate::asset::AssetKind::Plugin.workspace_backup_root(workspace_root);
     for (plugin_id, path) in list_plugin_dirs(&backups_root)? {
         let builder = builders.entry(plugin_id).or_default();
         builder.has_backups = true;
@@ -109,7 +109,7 @@ pub fn scan_residuals(
             size_bytes: builder.size_bytes,
         });
     }
-    let theme_backups = scan_theme_backups(&cogx_dir)?;
+    let theme_backups = scan_theme_backups(workspace_root)?;
     Ok(ResidualScan {
         entries,
         theme_backups,
@@ -136,11 +136,8 @@ pub fn clear_auth(workspace_root: &Path, plugin_id: &PluginId) -> anyhow::Result
 
 /// 删除插件的备份目录 `backups/plugins/<plugin_id>/`，返回释放字节数。
 pub fn clear_backups(workspace_root: &Path, plugin_id: &PluginId) -> anyhow::Result<u64> {
-    let path = workspace_root
-        .join(crate::workspace::COGX_DIR_NAME)
-        .join("backups")
-        .join("plugins")
-        .join(plugin_id.as_str());
+    let path = crate::asset::AssetKind::Plugin
+        .workspace_target_backup_root(workspace_root, plugin_id.as_str());
     remove_path_safely(&path)
 }
 
@@ -179,11 +176,8 @@ pub fn cleanup_all_residuals(
     }
     let mut theme_backup_count: usize = 0;
     for item in theme_backups {
-        let path = workspace_root
-            .join(COGX_DIR_NAME)
-            .join("backups")
-            .join("themes")
-            .join(&item.theme_id);
+        let path = crate::asset::AssetKind::Theme
+            .workspace_target_backup_root(workspace_root, &item.theme_id);
         let existed = fs::symlink_metadata(&path).is_ok();
         let bytes = remove_path_safely(&path)?;
         freed_bytes = freed_bytes.saturating_add(bytes);
@@ -199,9 +193,9 @@ pub fn cleanup_all_residuals(
 }
 
 // 扫描已删除主题的备份：对应主题目录已不存在时，其备份目录视为残留。
-fn scan_theme_backups(cogx_dir: &Path) -> anyhow::Result<Vec<ThemeBackupResidualView>> {
-    let backups_root = cogx_dir.join("backups").join("themes");
-    let themes_root = cogx_dir.join("themes");
+fn scan_theme_backups(workspace_root: &Path) -> anyhow::Result<Vec<ThemeBackupResidualView>> {
+    let backups_root = crate::asset::AssetKind::Theme.workspace_backup_root(workspace_root);
+    let themes_root = crate::asset::AssetKind::Theme.workspace_content_root(workspace_root);
     let entries = match fs::read_dir(&backups_root) {
         Ok(value) => value,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),

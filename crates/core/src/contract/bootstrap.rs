@@ -97,7 +97,7 @@ pub fn build_plugin_bootstrap(
         PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__plugin_api/ws")),
         PluginTransportKind::Ipc => None,
     };
-    let Some(workspace_id) = instance.workspace_id.clone() else {
+    let Some(workspace_id) = instance.workspace_id().cloned() else {
         return Err(anyhow::anyhow!("plugin bootstrap missing workspace id"));
     };
     let Some(plugin_id) = instance.plugin_id() else {
@@ -105,7 +105,7 @@ pub fn build_plugin_bootstrap(
     };
     let source = plugin_id.source()?;
     let plugin_name = plugin_id.plugin_name()?;
-    let mode = instance.plugin_mode.unwrap_or_default();
+    let mode = instance.plugin_mode().unwrap_or_default();
     // Weblet 走 IPC 时身份由 WebView 标签绑定，引导数据不下发令牌。
     let token_text = match transport {
         PluginTransportKind::Ws => token.as_str().to_string(),
@@ -125,7 +125,7 @@ pub fn build_plugin_bootstrap(
         },
         meta: meta.clone(),
         language,
-        auth: instance.auth.clone().unwrap_or_default(),
+        auth: instance.auth().cloned().unwrap_or_default(),
         config,
         navbar_enabled,
     })
@@ -318,8 +318,9 @@ mod tests {
             PluginName::parse("site")?,
             PluginMode::Solo,
             "weblet-w-00-local-site".to_string(),
-        )
-        .into_instance(1765584000123, AuthRecord::default());
+            1765584000123,
+            AuthRecord::default(),
+        );
         let token = Token::parse("0123456789abcdef0123456789abcdef")?;
         let meta = sample_meta()?;
 

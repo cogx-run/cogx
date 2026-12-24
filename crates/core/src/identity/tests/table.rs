@@ -21,11 +21,11 @@ fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()
     if let Some(identity) = host_identity {
         assert!(identity.is_host_window());
         assert!(!identity.is_plugin());
-        assert_eq!(identity.window_kind, Some(WindowKind::Control));
-        assert_eq!(identity.window_label.as_deref(), Some("control"));
-        assert_eq!(identity.workspace_id, None);
-        assert_eq!(identity.plugin_mode, None);
-        assert_eq!(identity.subject_id, None);
+        assert_eq!(identity.window_kind(), WindowKind::Control);
+        assert_eq!(identity.window_label(), Some("control"));
+        assert_eq!(identity.workspace_id(), None);
+        assert_eq!(identity.plugin_mode(), None);
+        assert_eq!(identity.subject_id(), None);
         assert_eq!(identity.plugin_id(), None);
         assert_eq!(identity.domain(), None);
     }
@@ -46,9 +46,9 @@ fn token_table_issues_and_looks_up_host_and_plugin_tokens() -> anyhow::Result<()
     if let Some(identity) = plugin_identity {
         assert!(!identity.is_host_window());
         assert!(identity.is_plugin());
-        assert_eq!(identity.window_kind, Some(WindowKind::DockPlugin));
-        assert_eq!(identity.plugin_mode, Some(PluginMode::Dock));
-        assert_eq!(identity.window_label.as_deref(), Some("workspace-w-00"));
+        assert_eq!(identity.window_kind(), WindowKind::DockPlugin);
+        assert_eq!(identity.plugin_mode(), Some(PluginMode::Dock));
+        assert_eq!(identity.window_label(), Some("workspace-w-00"));
         assert_eq!(
             identity.domain().as_deref(),
             Some("my-tool.local.w-00.localhost")
@@ -85,14 +85,14 @@ fn token_table_updates_identity_without_changing_token() -> anyhow::Result<()> {
     let updated = table.lookup(&token);
     assert!(updated.is_some());
     if let Some(identity) = updated {
-        assert_eq!(identity.window_kind, Some(WindowKind::Solo));
-        assert_eq!(identity.plugin_mode, Some(PluginMode::Solo));
-        assert_eq!(identity.window_label.as_deref(), Some("solo-w-00-my-tool"));
+        assert_eq!(identity.window_kind(), WindowKind::Solo);
+        assert_eq!(identity.plugin_mode(), Some(PluginMode::Solo));
+        assert_eq!(identity.window_label(), Some("solo-w-00-my-tool"));
     }
     assert_eq!(
         table
             .lookup_by_domain("my-tool.local.w-00.localhost")
-            .map(|item| item.plugin_mode),
+            .map(|item| item.plugin_mode()),
         Some(Some(PluginMode::Solo))
     );
     let missing = parse_token("ffffffffffffffffffffffffffffffff")?;
@@ -185,7 +185,7 @@ fn token_table_rejects_duplicate_domain_and_marks_ready_once() -> anyhow::Result
     assert_eq!(
         table
             .lookup_by_domain("pet.local.w-00.localhost")
-            .map(|item| item.state),
+            .map(|item| item.state()),
         Some(Some(InstanceState::Ready))
     );
     assert!(table.mark_ready("ghost.local.w-00.localhost").is_err());

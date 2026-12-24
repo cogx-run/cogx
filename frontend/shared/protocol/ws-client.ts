@@ -1,17 +1,14 @@
 // 共享二进制 WS 客户端：宿主前端与插件页面共用同一套连接、重连、请求匹配与推送分发逻辑。
-// 错误对象由调用方工厂创建；宿主与插件错误统一为 code + message。
+// 请求/响应与推送内核复用 shared/protocol/rpc，本文件只负责 WS 连接生命周期与重连。
 
 import type { PushFrame } from "../types/PushFrame";
-import type { RequestFrame } from "../types/RequestFrame";
-import type { HostError } from "../types/HostError";
 import type { JsonValue } from "../types/serde_json/JsonValue";
-import { encodeRequestBytes } from "./codec";
-import { decodeIncomingMessage } from "./incoming";
 import { computeReconnectDelay } from "./reconnect";
+import { createRpcClient } from "./rpc";
+import type { RpcOutcome } from "./rpc";
 
 // 连接等待超时（毫秒）。
 const CONNECT_TIMEOUT_MS = 2000;
-const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 
 /// 错误工厂：宿主与插件按各自错误结构实现。
 export type WsErrorFactory = (code: string, message: string) => Error;
@@ -29,12 +26,7 @@ export interface WsClientOptions {
 }
 
 /// 请求结果：JSON 头里的 result 与可选二进制载荷。
-export interface WsRequestOutcome {
-  /// 响应头中的 result 字段。
-  result: JsonValue;
-  /// 响应附带的原始二进制载荷；无载荷时为 null。
-  payload: ArrayBuffer | null;
-}
+export type WsRequestOutcome = RpcOutcome;
 
 /// 统一 WS 客户端接口；插件与宿主传输各自做薄适配。
 export interface WsClient {
@@ -53,57 +45,61 @@ export interface WsClient {
   setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void;
 }
 
-interface PendingRequest {
-  resolve: (outcome: WsRequestOutcome) => void;
-  reject: (reason: Error) => void;
-  timer: ReturnType<typeof setTimeout> | null;
-}
-
 interface OpenWaiter {
   resolve: () => void;
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
-// 从响应错误载荷构造统一错误对象。
-function responseError(error: HostError, createError: WsErrorFactory): Error {
-  return createError(error.code, error.message);
-}
-
 /// 创建共享二进制 WS 客户端。
 export function createWsClient(options: WsClientOptions): WsClient {
-  const token = options.token;
   const wsUrl = options.ws_url;
   const createError = options.createError;
-  const requestTimeoutMs =
-    typeof options.request_timeout_ms === "number" &&
-    Number.isFinite(options.request_timeout_ms) &&
-    options.request_timeout_ms >= 0
-      ? options.request_timeout_ms
-      : DEFAULT_REQUEST_TIMEOUT_MS;
   let socket: WebSocket | null = null;
   let reconnectAttempt = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let started = false;
-  let nextRequestId = 1;
-  let pushHandler: ((frame: PushFrame, payload: ArrayBuffer | null) => void) | null = null;
-  const pending = new Map<number, PendingRequest>();
   const openWaiters: OpenWaiter[] = [];
   const onOpenCallbacks: Array<() => void> = [];
+
+  const rpc = createRpcClient({
+    token: options.token,
+    createError,
+    request_timeout_ms: options.request_timeout_ms,
+    send: (encoded, context) => {
+      void sendWhenOpen(encoded, context);
+    },
+  });
 
   function isOpen(): boolean {
     return socket !== null && socket.readyState === WebSocket.OPEN;
   }
 
-  function rejectAllPending(message: string): void {
-    const error = createError("DISCONNECTED", message);
-    const entries = Array.from(pending.values());
-    pending.clear();
-    for (const entry of entries) {
-      if (entry.timer !== null) {
-        clearTimeout(entry.timer);
+  // 等待连接可用后发送；失败时按载体语义拒绝对应请求。
+  async function sendWhenOpen(
+    encoded: ArrayBuffer,
+    context: {
+      handleIncoming: (bytes: ArrayBuffer) => void;
+      rejectSend: (message: string) => void;
+    },
+  ): Promise<void> {
+    if (!isOpen()) {
+      try {
+        await waitForOpen();
+      } catch (error) {
+        context.rejectSend(error instanceof Error ? error.message : "connection to host timed out");
+        return;
       }
-      entry.reject(error);
+    }
+    const current = socket;
+    if (current === null || current.readyState !== WebSocket.OPEN) {
+      context.rejectSend("not connected to host");
+      return;
+    }
+    try {
+      current.send(encoded);
+    } catch {
+      context.rejectSend("failed to send request");
     }
   }
 
@@ -132,31 +128,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
       console.warn("[cogx] dropped non-binary frame from host");
       return;
     }
-    const incoming = decodeIncomingMessage(raw);
-    if (incoming === null) {
-      console.warn("[cogx] dropped malformed binary frame from host");
-      return;
-    }
-    if (incoming.kind === "push") {
-      if (pushHandler !== null) {
-        pushHandler(incoming.frame, incoming.payload);
-      }
-      return;
-    }
-    const frame = incoming.frame;
-    const entry = pending.get(frame.id);
-    if (entry === undefined) {
-      return;
-    }
-    pending.delete(frame.id);
-    if (entry.timer !== null) {
-      clearTimeout(entry.timer);
-    }
-    if ("result" in frame) {
-      entry.resolve({ result: frame.result, payload: incoming.payload });
-      return;
-    }
-    entry.reject(responseError(frame.error, createError));
+    rpc.handleIncoming(raw);
   }
 
   // 建立连接并绑定事件：open 时重置重连退避并唤醒等待者，close 时清空在途请求并安排重连。
@@ -199,7 +171,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
         return;
       }
       socket = null;
-      rejectAllPending("connection to host lost");
+      rpc.rejectAll("connection to host lost");
       scheduleReconnect();
     });
     nextSocket.addEventListener("error", () => {
@@ -228,64 +200,12 @@ export function createWsClient(options: WsClientOptions): WsClient {
     });
   }
 
-  // 请求实现：分配递增 id、等待连接打开、编码帧并登记 pending，响应或超时后清理登记。
-  async function request(
-    method: string,
-    params: JsonValue,
-    payload?: ArrayBuffer,
-    timeout_ms?: number,
-  ): Promise<WsRequestOutcome> {
-    const id = nextRequestId;
-    nextRequestId += 1;
-    if (!isOpen()) {
-      await waitForOpen();
-    }
-    return new Promise<WsRequestOutcome>((resolve, reject) => {
-      const current = socket;
-      if (current === null || current.readyState !== WebSocket.OPEN) {
-        reject(createError("DISCONNECTED", "not connected to host"));
-        return;
-      }
-      const frame: RequestFrame = { id, token, method, params };
-      let encoded: ArrayBuffer;
-      try {
-        encoded = encodeRequestBytes(frame, payload);
-      } catch {
-        reject(createError("INVALID_ARGUMENT", "request frame is not serializable"));
-        return;
-      }
-      const effectiveTimeout = timeout_ms === undefined ? requestTimeoutMs : timeout_ms;
-      const timer =
-        effectiveTimeout > 0
-          ? setTimeout(() => {
-              const timedOut = pending.get(id);
-              if (timedOut === undefined) {
-                return;
-              }
-              pending.delete(id);
-              timedOut.reject(createError("TIMEOUT", "request to host timed out"));
-            }, effectiveTimeout)
-          : null;
-      const pendingRequest: PendingRequest = { resolve, reject, timer };
-      pending.set(id, pendingRequest);
-      try {
-        current.send(encoded);
-      } catch {
-        if (pendingRequest.timer !== null) {
-          clearTimeout(pendingRequest.timer);
-        }
-        pending.delete(id);
-        reject(createError("DISCONNECTED", "failed to send request"));
-      }
-    });
-  }
-
   function addOnOpen(callback: () => void): void {
     onOpenCallbacks.push(callback);
   }
 
   function setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void {
-    pushHandler = handler;
+    rpc.setPushHandler(handler);
   }
 
   function start(): void {
@@ -318,8 +238,15 @@ export function createWsClient(options: WsClientOptions): WsClient {
       clearTimeout(waiter.timer);
       waiter.reject(error);
     }
-    rejectAllPending("transport disposed");
+    rpc.rejectAll("transport disposed");
   }
 
-  return { start, dispose, request, addOnOpen, setPushHandler };
+  return {
+    start,
+    dispose,
+    request: (method, params, payload, timeout_ms) =>
+      rpc.request(method, params, payload, timeout_ms),
+    addOnOpen,
+    setPushHandler,
+  };
 }

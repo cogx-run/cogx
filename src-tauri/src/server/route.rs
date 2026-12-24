@@ -175,7 +175,7 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
     let theme_workspace = target
         .workspace_id
         .clone()
-        .or_else(|| identity.workspace_id.clone());
+        .or_else(|| identity.workspace_id().cloned());
     let owner = match &theme_workspace {
         Some(workspace_id) => workspace_id.as_str().to_string(),
         None => "cogx-control".to_string(),
@@ -291,36 +291,34 @@ fn resolve_host_page_target(relative: &str, query: Option<&str>) -> Option<HostP
 // 校验窗口令牌身份与宿主页面归属：页面类型、工作区、预设与标签必须匹配。
 fn host_window_matches_page(target: &HostPageTarget, identity: &TokenIdentity) -> bool {
     match target.page {
-        HostPage::Control => identity.window_kind == Some(WindowKind::Control),
+        HostPage::Control => identity.window_kind() == WindowKind::Control,
         HostPage::Workspace => {
-            identity.window_kind == Some(WindowKind::Workspace)
-                && identity.workspace_id == target.workspace_id
+            identity.window_kind() == WindowKind::Workspace
+                && identity.workspace_id() == target.workspace_id.as_ref()
         }
         HostPage::Dock => {
-            identity.window_kind == Some(WindowKind::Dock)
-                && identity.workspace_id == target.workspace_id
-                && identity.capability == Some(HostCapability::Dock)
+            identity.window_kind() == WindowKind::Dock
+                && identity.workspace_id() == target.workspace_id.as_ref()
+                && identity.capability() == Some(&HostCapability::Dock)
         }
         HostPage::Presets => {
-            identity.window_kind == Some(WindowKind::Presets)
-                && identity.workspace_id == target.workspace_id
+            identity.window_kind() == WindowKind::Presets
+                && identity.workspace_id() == target.workspace_id.as_ref()
                 && match target.preset_id.clone() {
                     Some(preset_id) => {
-                        identity.capability == Some(HostCapability::Preset(preset_id))
+                        identity.capability() == Some(&HostCapability::Preset(preset_id))
                     }
                     None => false,
                 }
         }
         HostPage::Dialog => {
             matches!(
-                identity.window_kind,
-                Some(
-                    WindowKind::DialogNotify
-                        | WindowKind::DialogConfirm
-                        | WindowKind::DialogFault
-                        | WindowKind::DialogAuth
-                )
-            ) && identity.window_label.as_deref() == Some(target.window_label.as_str())
+                identity.window_kind(),
+                WindowKind::DialogNotify
+                    | WindowKind::DialogConfirm
+                    | WindowKind::DialogFault
+                    | WindowKind::DialogAuth
+            ) && identity.window_label() == Some(target.window_label.as_str())
         }
     }
 }

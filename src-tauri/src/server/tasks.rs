@@ -123,7 +123,7 @@ pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64)
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
                     tokens.lookup_by_connection(connection).and_then(|entry| {
-                        let workspace_id = entry.workspace_id.clone()?;
+                        let workspace_id = entry.workspace_id().cloned()?;
                         let plugin_id = entry.plugin_id()?;
                         let domain = entry.domain()?;
                         Some((workspace_id, plugin_id, domain))

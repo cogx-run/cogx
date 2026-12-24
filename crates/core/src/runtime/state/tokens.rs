@@ -69,8 +69,9 @@ impl CoreRuntime {
             plugin_name.clone(),
             mode,
             window_label,
-        )
-        .into_instance(started_at, auth);
+            started_at,
+            auth,
+        );
         let token = {
             let mut tokens = self
                 .tokens
@@ -110,7 +111,7 @@ impl CoreRuntime {
                 None => true,
             };
             let stage_ok = !require_loading
-                || entry.state.unwrap_or(InstanceState::Loading) == InstanceState::Loading;
+                || entry.state().unwrap_or(InstanceState::Loading) == InstanceState::Loading;
             if !token_ok || !stage_ok {
                 return None;
             }
@@ -120,7 +121,7 @@ impl CoreRuntime {
             let mut assets = self.plugin_resources.assets_mut();
             assets.remove(domain);
         }
-        for connection in &removed.page_connections {
+        for connection in removed.page_connections() {
             self.connections.remove_runtime(*connection);
         }
         // 数据与日志先落盘，令牌作为身份根基最后吊销。
@@ -138,8 +139,7 @@ impl CoreRuntime {
         }
         self.clear_plugin_memory(domain);
         // 实例结束：挂起的确认统一按取消处理并通知窗口层关闭，同时清空限流窗口。
-        if let (Some(workspace_id), Some(plugin_id)) =
-            (removed.workspace_id.as_ref(), removed.plugin_id())
+        if let (Some(workspace_id), Some(plugin_id)) = (removed.workspace_id(), removed.plugin_id())
         {
             self.cancel_confirms_for_instance(workspace_id, &plugin_id);
             self.clear_rate_limits(workspace_id, &plugin_id);
@@ -170,7 +170,7 @@ impl CoreRuntime {
             let mut assets = self.plugin_resources.assets_mut();
             assets.remove(&domain);
         }
-        for connection in &removed.page_connections {
+        for connection in removed.page_connections() {
             self.connections.remove_runtime(*connection);
         }
         if let Some(timers) = &self.timers {
@@ -233,9 +233,9 @@ impl CoreRuntime {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some((existing_token, current)) = tokens.lookup_by_label(window_label) {
-                let same_identity = current.window_kind == identity.window_kind
-                    && current.workspace_id == identity.workspace_id
-                    && current.subject_id == identity.subject_id;
+                let same_identity = current.window_kind() == identity.window_kind()
+                    && current.workspace_id() == identity.workspace_id()
+                    && current.subject_id() == identity.subject_id();
                 if same_identity {
                     return Ok(existing_token);
                 }
@@ -289,7 +289,7 @@ impl CoreRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens
             .find_plugin(workspace_id, plugin_id)
-            .and_then(|(_, entry)| entry.auth)
+            .and_then(|(_, entry)| entry.auth().cloned())
     }
 
     /// 读取运行中插件的内存配置快照；插件未运行返回 None，调用方回退磁盘。
@@ -304,7 +304,7 @@ impl CoreRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens
             .find_plugin(workspace_id, plugin_id)
-            .and_then(|(_, entry)| entry.config)
+            .and_then(|(_, entry)| entry.config().cloned())
     }
 
     /// 判断指定插件实例当前是否在运行。
@@ -327,7 +327,7 @@ impl CoreRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match tokens.find_plugin(workspace_id, plugin_id) {
-            Some((_, identity)) => identity.page_connections,
+            Some((_, identity)) => identity.page_connections().to_vec(),
             None => Vec::new(),
         }
     }
@@ -339,7 +339,7 @@ impl CoreRuntime {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match tokens.lookup_by_domain(domain) {
-            Some(instance) => instance.page_connections,
+            Some(instance) => instance.page_connections().to_vec(),
             None => Vec::new(),
         }
     }
@@ -352,8 +352,8 @@ impl CoreRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut list: Vec<PageConnectionId> = Vec::new();
         for entry in tokens.plugin_instances() {
-            for connection in entry.page_connections {
-                list.push(connection);
+            for connection in entry.page_connections() {
+                list.push(*connection);
             }
         }
         list
@@ -381,7 +381,7 @@ impl CoreRuntime {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             match tokens.find_by_domain(domain) {
-                Some((_, entry)) => entry.window_label.as_deref() == Some(window_label),
+                Some((_, entry)) => entry.window_label() == Some(window_label),
                 None => false,
             }
         };

@@ -131,8 +131,8 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut items = Vec::new();
             for entry in tokens.plugin_instances() {
-                if entry.workspace_id.as_ref() == Some(workspace_id)
-                    && entry.preset_id.as_ref() == Some(preset_id)
+                if entry.workspace_id() == Some(workspace_id)
+                    && entry.preset_id() == Some(preset_id)
                     && let Some(plugin_id) = entry.plugin_id()
                 {
                     items.push(plugin_id);
@@ -156,7 +156,9 @@ impl CoreRuntime {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.update_entry(&token, |entry| {
-                    entry.preset_id = None;
+                    if let Some(plugin) = entry.as_plugin_mut() {
+                        plugin.preset_id = None;
+                    }
                 });
             }
         }

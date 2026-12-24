@@ -114,12 +114,8 @@ impl CoreRuntime {
                 self.built_in_root.clone(),
             )?,
         };
-        let backup_root = runtime
-            .root
-            .join(COGX_DIR_NAME)
-            .join("backups")
-            .join("plugins")
-            .join(plugin_id.as_str());
+        let backup_root = crate::asset::AssetKind::Plugin
+            .workspace_target_backup_root(&runtime.root, plugin_id.as_str());
         let backup_path = backup_root.join(name);
         if !is_real_directory(&backup_path) {
             return Err(CogxError::not_found(format!("backup not found: {name}")).into());
@@ -197,11 +193,8 @@ impl CoreRuntime {
                 }
                 let record = self.registered_workspace_record(id)?;
                 let root = PathBuf::from(&record.path);
-                let backup_root = root
-                    .join(COGX_DIR_NAME)
-                    .join("backups")
-                    .join("themes")
-                    .join(theme_id);
+                let backup_root =
+                    crate::asset::AssetKind::Theme.workspace_target_backup_root(&root, theme_id);
                 let target_dir = root
                     .join(COGX_DIR_NAME)
                     .join("themes")
@@ -213,7 +206,8 @@ impl CoreRuntime {
                 let global_root = self
                     .global_root()
                     .ok_or_else(|| CogxError::internal("global root is unavailable"))?;
-                let backup_root = global_root.join("backups").join("themes").join(theme_id);
+                let backup_root = crate::asset::AssetKind::Theme
+                    .global_target_backup_root(&global_root, theme_id);
                 let target_dir = global_root.join("themes").join(theme_id);
                 (backup_root, target_dir, None)
             }
@@ -281,11 +275,8 @@ impl CoreRuntime {
             .into());
         }
         let record = self.registered_workspace_record(workspace_id)?;
-        let backup_root = PathBuf::from(&record.path)
-            .join(COGX_DIR_NAME)
-            .join("backups")
-            .join("plugins")
-            .join(plugin_id.as_str());
+        let backup_root = crate::asset::AssetKind::Plugin
+            .workspace_target_backup_root(Path::new(&record.path), plugin_id.as_str());
         let result = cleanup_backups(&backup_root, keep_count, older_than_days, now_unix_ms())?;
         if result.deleted_backups > 0 {
             self.logger.log_system(
@@ -331,18 +322,15 @@ impl CoreRuntime {
                     .into());
                 }
                 let record = self.registered_workspace_record(id)?;
-                PathBuf::from(&record.path)
-                    .join(COGX_DIR_NAME)
-                    .join("backups")
-                    .join("themes")
-                    .join(theme_id)
+                crate::asset::AssetKind::Theme
+                    .workspace_target_backup_root(Path::new(&record.path), theme_id)
             }
-            None => self
-                .global_root()
-                .ok_or_else(|| CogxError::internal("global root is unavailable"))?
-                .join("backups")
-                .join("themes")
-                .join(theme_id),
+            None => crate::asset::AssetKind::Theme.global_target_backup_root(
+                &self
+                    .global_root()
+                    .ok_or_else(|| CogxError::internal("global root is unavailable"))?,
+                theme_id,
+            ),
         };
         let result = cleanup_backups(&backup_root, keep_count, older_than_days, now_unix_ms())?;
         if result.deleted_backups > 0 {

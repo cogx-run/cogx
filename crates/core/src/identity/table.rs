@@ -55,7 +55,7 @@ impl TokenTable {
             }
         }
         if identity.is_host_window()
-            && let Some(label) = &identity.window_label
+            && let Some(label) = identity.window_label()
             && self.label_index.contains_key(label)
         {
             return Err(CogxError::invalid_argument(format!(
@@ -64,8 +64,8 @@ impl TokenTable {
             .into());
         }
         if identity.is_plugin()
-            && identity.window_kind == Some(WindowKind::Solo)
-            && let Some(label) = &identity.window_label
+            && identity.window_kind() == WindowKind::Solo
+            && let Some(label) = identity.window_label()
             && self.plugin_label_index.contains_key(label)
         {
             return Err(CogxError::invalid_argument(format!(
@@ -142,7 +142,7 @@ impl TokenTable {
     /// 按页面连接查所属插件条目。
     pub fn lookup_by_connection(&self, connection_id: PageConnectionId) -> Option<TokenIdentity> {
         for entry in self.entries.values() {
-            if entry.page_connections.contains(&connection_id) {
+            if entry.page_connections().contains(&connection_id) {
                 return Some(entry.clone());
             }
         }
@@ -154,7 +154,7 @@ impl TokenTable {
         let mut ids: Vec<PluginId> = Vec::new();
         for entry in self.entries.values() {
             if entry.is_plugin()
-                && entry.workspace_id.as_ref() == Some(workspace_id)
+                && entry.workspace_id() == Some(workspace_id)
                 && let Some(plugin_id) = entry.plugin_id()
             {
                 ids.push(plugin_id);
@@ -188,7 +188,11 @@ impl TokenTable {
         let Some(token) = self.domain_index.get(domain).cloned() else {
             return false;
         };
-        let Some(entry) = self.entries.get_mut(&token) else {
+        let Some(entry) = self
+            .entries
+            .get_mut(&token)
+            .and_then(TokenIdentity::as_plugin_mut)
+        else {
             return false;
         };
         if !entry.page_connections.contains(&connection_id) {
@@ -200,7 +204,11 @@ impl TokenTable {
     /// 连接断开时从所有插件条目移除该连接。
     pub fn detach_connection(&mut self, connection_id: PageConnectionId) {
         for entry in self.entries.values_mut() {
-            entry.page_connections.retain(|item| item != &connection_id);
+            if let Some(plugin) = entry.as_plugin_mut() {
+                plugin
+                    .page_connections
+                    .retain(|item| item != &connection_id);
+            }
         }
     }
 
@@ -215,9 +223,9 @@ impl TokenTable {
             .entries
             .get_mut(&token)
             .ok_or_else(|| CogxError::not_found(format!("instance not found: {domain}")))?;
-        let was_loading = entry.state.unwrap_or(InstanceState::Loading) == InstanceState::Loading;
+        let was_loading = entry.state().unwrap_or(InstanceState::Loading) == InstanceState::Loading;
         entry.mark_ready()?;
-        let started_at = entry.started_at.ok_or_else(|| {
+        let started_at = entry.started_at().ok_or_else(|| {
             CogxError::internal("plugin instance is missing started_at timestamp")
         })?;
         Ok(MarkReadyOutcome {
@@ -236,6 +244,7 @@ impl TokenTable {
         let entry = self
             .entries
             .get_mut(&token)
+            .and_then(TokenIdentity::as_plugin_mut)
             .ok_or_else(|| CogxError::not_found(format!("instance not found: {domain}")))?;
         if entry.page_ready_recorded {
             return Ok(false);
@@ -254,8 +263,12 @@ impl TokenTable {
         let Some((token, _)) = self.find_plugin(workspace_id, plugin_id) else {
             return false;
         };
-        if let Some(entry) = self.entries.get_mut(&token) {
-            entry.auth = Some(auth);
+        if let Some(entry) = self
+            .entries
+            .get_mut(&token)
+            .and_then(TokenIdentity::as_plugin_mut)
+        {
+            entry.auth = auth;
             return true;
         }
         false
@@ -271,7 +284,11 @@ impl TokenTable {
         let Some((token, _)) = self.find_plugin(workspace_id, plugin_id) else {
             return false;
         };
-        if let Some(entry) = self.entries.get_mut(&token) {
+        if let Some(entry) = self
+            .entries
+            .get_mut(&token)
+            .and_then(TokenIdentity::as_plugin_mut)
+        {
             entry.config = Some(config);
             return true;
         }
@@ -319,8 +336,7 @@ impl TokenTable {
         capability: &HostCapability,
     ) -> Option<(Token, TokenIdentity)> {
         for (token, entry) in &self.entries {
-            if entry.workspace_id.as_ref() == Some(workspace_id)
-                && entry.capability.as_ref() == Some(capability)
+            if entry.workspace_id() == Some(workspace_id) && entry.capability() == Some(capability)
             {
                 return Some((token.clone(), entry.clone()));
             }
@@ -332,7 +348,7 @@ impl TokenTable {
     pub fn capability_entries(&self, workspace_id: &WorkspaceId) -> Vec<(Token, TokenIdentity)> {
         let mut items: Vec<(Token, TokenIdentity)> = Vec::new();
         for (token, entry) in &self.entries {
-            if entry.workspace_id.as_ref() == Some(workspace_id) && entry.is_capability() {
+            if entry.workspace_id() == Some(workspace_id) && entry.is_capability() {
                 items.push((token.clone(), entry.clone()));
             }
         }
@@ -373,7 +389,11 @@ impl TokenTable {
         let Some(token) = self.domain_index.get(domain).cloned() else {
             return false;
         };
-        let Some(entry) = self.entries.get_mut(&token) else {
+        let Some(entry) = self
+            .entries
+            .get_mut(&token)
+            .and_then(TokenIdentity::as_plugin_mut)
+        else {
             return false;
         };
         entry.solo_window = Some(runtime);
@@ -386,7 +406,7 @@ impl TokenTable {
         F: FnOnce(&mut SoloWindowRuntime) -> R,
     {
         let token = self.domain_index.get(domain)?.clone();
-        let entry = self.entries.get_mut(&token)?;
+        let entry = self.entries.get_mut(&token)?.as_plugin_mut()?;
         let runtime = entry.solo_window.as_mut()?;
         Some(mutate(runtime))
     }
@@ -394,7 +414,7 @@ impl TokenTable {
     /// 从令牌条目取出并移除 Solo/Weblet 窗口运行态。
     pub fn take_solo_window(&mut self, domain: &str) -> Option<SoloWindowRuntime> {
         let token = self.domain_index.get(domain)?.clone();
-        let entry = self.entries.get_mut(&token)?;
+        let entry = self.entries.get_mut(&token)?.as_plugin_mut()?;
         entry.solo_window.take()
     }
 
@@ -402,7 +422,7 @@ impl TokenTable {
     pub fn solo_windows(&self) -> Vec<SoloWindowRuntime> {
         let mut items: Vec<SoloWindowRuntime> = Vec::new();
         for entry in self.entries.values() {
-            if let Some(runtime) = &entry.solo_window {
+            if let Some(runtime) = entry.solo_window() {
                 items.push(runtime.clone());
             }
         }
@@ -418,15 +438,16 @@ impl TokenTable {
             self.domain_index.insert(domain, token.clone());
         }
         if identity.is_host_window()
-            && let Some(label) = &identity.window_label
+            && let Some(label) = identity.window_label()
         {
-            self.label_index.insert(label.clone(), token.clone());
+            self.label_index.insert(label.to_string(), token.clone());
         }
         if identity.is_plugin()
-            && identity.window_kind == Some(WindowKind::Solo)
-            && let Some(label) = &identity.window_label
+            && identity.window_kind() == WindowKind::Solo
+            && let Some(label) = identity.window_label()
         {
-            self.plugin_label_index.insert(label.clone(), token.clone());
+            self.plugin_label_index
+                .insert(label.to_string(), token.clone());
         }
     }
 
@@ -441,13 +462,12 @@ impl TokenTable {
             None
         };
         let host_label = if identity.is_host_window() {
-            identity.window_label.clone()
+            identity.window_label().map(str::to_string)
         } else {
             None
         };
-        let plugin_label = if identity.is_plugin() && identity.window_kind == Some(WindowKind::Solo)
-        {
-            identity.window_label.clone()
+        let plugin_label = if identity.is_plugin() && identity.window_kind() == WindowKind::Solo {
+            identity.window_label().map(str::to_string)
         } else {
             None
         };

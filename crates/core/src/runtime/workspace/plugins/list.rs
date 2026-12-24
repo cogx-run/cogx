@@ -67,12 +67,12 @@ impl CoreRuntime {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             for entry in tokens.plugin_instances() {
-                let matched = entry.source.as_ref() == Some(source_id);
+                let matched = entry.source() == Some(source_id);
                 if !matched {
                     continue;
                 }
                 let (Some(workspace_id), Some(plugin_id)) =
-                    (entry.workspace_id.clone(), entry.plugin_id())
+                    (entry.workspace_id().cloned(), entry.plugin_id())
                 else {
                     continue;
                 };
@@ -162,7 +162,7 @@ impl CoreRuntime {
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
         let terminated = self.terminate_instance(&domain, None, false, |_| {});
         if let Some(instance) = &terminated
-            && instance.plugin_mode == Some(PluginMode::Solo)
+            && instance.plugin_mode() == Some(PluginMode::Solo)
         {
             self.request_window(WindowRequest::CloseSolo {
                 domain: domain.clone(),

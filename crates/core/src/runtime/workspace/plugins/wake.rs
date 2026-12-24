@@ -136,14 +136,15 @@ impl CoreRuntime {
         let already_running = existing.is_some();
         let mut focus_preset = false;
         if already_running && options.focus_when_running {
-            if let Some(preset_id) = existing.as_ref().and_then(|item| item.preset_id.clone()) {
+            if let Some(preset_id) = existing.as_ref().and_then(|item| item.preset_id().cloned()) {
                 self.request_window(WindowRequest::FocusPreset {
                     workspace_id: workspace_id.clone(),
                     preset_id: preset_id.clone(),
                 });
                 self.notify_preset_focus(workspace_id, &preset_id);
                 focus_preset = true;
-            } else if existing.as_ref().and_then(|item| item.plugin_mode) == Some(PluginMode::Dock)
+            } else if existing.as_ref().and_then(|item| item.plugin_mode())
+                == Some(PluginMode::Dock)
             {
                 self.request_window(WindowRequest::OpenWorkspace {
                     workspace_id: workspace_id.clone(),
@@ -174,7 +175,9 @@ impl CoreRuntime {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.update_entry(&registered.token, |entry| {
-                    entry.preset_id = Some(preset_id.clone());
+                    if let Some(plugin) = entry.as_plugin_mut() {
+                        plugin.preset_id = Some(preset_id.clone());
+                    }
                 });
             }
             self.logger.log_startup(
@@ -248,7 +251,7 @@ impl CoreRuntime {
                 let Some((_, entry)) = found else {
                     return Err(CogxError::not_found("preset is not open").into());
                 };
-                let window_label = if entry.embedded {
+                let window_label = if entry.embedded() {
                     crate::address::workspace_label(workspace_id)
                 } else {
                     crate::address::preset_window_label(workspace_id, preset_id)

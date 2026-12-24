@@ -4,14 +4,17 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::RateDecision;
+use cogx_core::contract::AuthRecord;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::HostError;
 use cogx_core::contract::PageConnectionId;
+use cogx_core::contract::PluginId;
 use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
+use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::plugin_method;
 use cogx_core::host_error_from;
 use cogx_core::identity::TokenIdentity;
-use cogx_core::rate_limit::method_rate_limit;
 use serde_json::Value;
 use serde_json::json;
 
@@ -68,10 +71,6 @@ mod workspace;
 pub(crate) use self::inbound::process_binary_message;
 pub(crate) use self::inbound::process_binary_request;
 
-/// 允许携带原始二进制载荷的插件方法；新增方法只改这一处。
-const BINARY_PAYLOAD_METHODS: &[&str] =
-    &["storage.write", "workspace.write", "fetch", "events.emit"];
-
 /// 分发处理器的统一返回值：JSON 结果加可选的原始二进制载荷。
 struct DispatchOutput {
     /// 写入响应帧头 `result` 字段的 JSON。
@@ -88,6 +87,19 @@ impl DispatchOutput {
             payload: None,
         }
     }
+}
+
+/// 插件请求上下文：分发前提取好的身份、参数与载荷，交给方法分发表。
+struct PluginCall<'a> {
+    state: &'a Arc<ServerState>,
+    connection_id: PageConnectionId,
+    workspace_id: WorkspaceId,
+    plugin_id: PluginId,
+    domain: String,
+    auth: &'a AuthRecord,
+    method: &'a str,
+    params: Value,
+    payload: &'a [u8],
 }
 
 /// 与传输无关的请求处理结果：响应帧加可选原始载荷，由传输层自行编码发送。
@@ -270,13 +282,13 @@ async fn dispatch_plugin(
     params: Value,
     payload: &[u8],
 ) -> anyhow::Result<DispatchOutput> {
-    let workspace_id = match &identity.workspace_id {
+    let workspace_id = match identity.workspace_id() {
         Some(value) => value.clone(),
         None => {
             return Err(CogxError::invalid_argument("plugin token missing workspace id").into());
         }
     };
-    let auth = match identity.auth.as_ref() {
+    let auth = match identity.auth() {
         Some(value) => value,
         None => {
             return Err(CogxError::internal("plugin token missing auth snapshot").into());
@@ -294,29 +306,39 @@ async fn dispatch_plugin(
             return Err(CogxError::invalid_argument("plugin token missing domain").into());
         }
     };
-    if !payload.is_empty() && !BINARY_PAYLOAD_METHODS.contains(&method) {
+    let spec = match plugin_method(method) {
+        Some(value) => value,
+        None => {
+            return Err(CogxError::new(
+                ErrorCode::NotSupported,
+                format!("method not supported: {method}"),
+            )
+            .into());
+        }
+    };
+    if !payload.is_empty() && !spec.binary_payload {
         return Err(CogxError::invalid_argument(
             "binary payload is only supported by storage.write, workspace.write, fetch and events.emit",
         )
         .into());
     }
-    // 限流统一在分发入口按规则表判定：命中高风险方法才检查，正常业务方法不限流。
-    if let Some(spec) = method_rate_limit(method) {
-        match state.check_rate_limit(&workspace_id, &plugin_id, spec.key, spec.rule) {
+    // 限流统一在分发入口按注册表判定：命中高风险方法才检查，正常业务方法不限流。
+    if let Some(limit) = spec.rate_limit {
+        match state.check_rate_limit(&workspace_id, &plugin_id, limit.key, limit.rule) {
             RateDecision::RateLimited { first_in_window } => {
                 state.log_rate_limited(
                     &workspace_id,
                     &plugin_id,
-                    spec.key,
-                    spec.detail,
+                    limit.key,
+                    limit.detail,
                     first_in_window,
                 );
-                if spec.alert {
-                    state.emit_rate_limit_alert(&workspace_id, &plugin_id, spec.key);
+                if limit.alert {
+                    state.emit_rate_limit_alert(&workspace_id, &plugin_id, limit.key);
                 }
                 return Err(CogxError::new(
                     ErrorCode::RateLimited,
-                    format!("{} rate limit exceeded", spec.key),
+                    format!("{} rate limit exceeded", limit.key),
                 )
                 .into());
             }
@@ -324,130 +346,171 @@ async fn dispatch_plugin(
             RateDecision::Allow => {}
         }
     }
-    match method {
-        "internal.ready" => Ok(DispatchOutput::json(handle_ready(
-            state,
-            connection_id,
-            &domain,
-            &workspace_id,
-            &plugin_id,
-            params,
-        )?)),
-        "internal.page_ready" => Ok(DispatchOutput::json(handle_page_ready(
-            state,
-            &domain,
-            &workspace_id,
-            &plugin_id,
-            params,
-        )?)),
-        "internal.page_state" => Ok(DispatchOutput::json(handle_page_state(
-            state,
-            connection_id,
-            params,
-        )?)),
-        "internal.start_dragging" => {
-            Ok(DispatchOutput::json(handle_start_dragging(state, &domain)?))
+    dispatch_plugin_method(PluginCall {
+        state,
+        connection_id,
+        workspace_id,
+        plugin_id,
+        domain,
+        auth,
+        method,
+        params,
+        payload,
+    })
+    .await
+}
+
+// 插件方法分发表：每个方法在这里登记一次名称与处理器，分发与注册表比对都基于同一份名单。
+macro_rules! plugin_methods {
+    (($state:ident, $connection:ident, $workspace:ident, $plugin:ident, $domain:ident, $auth:ident, $method:ident, $params:ident, $payload:ident) => { $( $name:literal => $handler:expr ),* $(,)? }) => {
+        /// 分发层实际登记的方法名，供一致性测试与注册表比对。
+        #[cfg(test)]
+        pub(super) const DISPATCHED_PLUGIN_METHODS: &[&str] = &[ $( $name ),* ];
+
+        async fn dispatch_plugin_method(call: PluginCall<'_>) -> anyhow::Result<DispatchOutput> {
+            let PluginCall {
+                state: $state,
+                connection_id: $connection,
+                workspace_id: $workspace,
+                plugin_id: $plugin,
+                domain: $domain,
+                auth: $auth,
+                method: $method,
+                params: $params,
+                payload: $payload,
+            } = call;
+            match $method {
+                $( $name => $handler, )*
+                other => Err(CogxError::new(
+                    ErrorCode::NotSupported,
+                    format!("method not supported: {other}"),
+                )
+                .into()),
+            }
         }
-        "internal.open_devtools" => Ok(DispatchOutput::json(handle_open_devtools(state, &domain)?)),
-        "events.on" => Ok(DispatchOutput::json(handle_events_on(
-            state,
-            connection_id,
-            &workspace_id,
-            &plugin_id,
-            params,
-        )?)),
-        "events.off" => Ok(DispatchOutput::json(handle_events_off(
-            state,
-            connection_id,
-            params,
-        )?)),
-        "events.emit" => Ok(DispatchOutput::json(handle_events_emit(
-            state,
-            &workspace_id,
-            &plugin_id,
-            params,
-            payload,
-        )?)),
-        "storage.read" => handle_storage_read(state, &workspace_id, &plugin_id, params),
-        "storage.write" => handle_storage_write(state, &workspace_id, &plugin_id, params, payload),
-        "storage.list" => handle_storage_list(state, &workspace_id, &plugin_id, params),
-        "storage.delete" => handle_storage_delete(state, &workspace_id, &plugin_id, params),
-        "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id, auth),
-        "workspace.read" => handle_workspace_read(state, &workspace_id, auth, params),
-        "workspace.write" => handle_workspace_write(state, &workspace_id, auth, params, payload),
-        "workspace.list" => handle_workspace_list(state, &workspace_id, auth, params),
-        "workspace.delete" => handle_workspace_delete(state, &workspace_id, auth, params),
-        "timer.every" => Ok(DispatchOutput::json(handle_timer_every(
-            state,
-            connection_id,
-            &workspace_id,
-            &plugin_id,
-            &domain,
-            params,
-        )?)),
-        "timer.after" => Ok(DispatchOutput::json(handle_timer_after(
-            state,
-            connection_id,
-            &workspace_id,
-            &plugin_id,
-            &domain,
-            params,
-        )?)),
-        "timer.at" => Ok(DispatchOutput::json(handle_timer_at(
-            state,
-            connection_id,
-            &workspace_id,
-            &plugin_id,
-            &domain,
-            params,
-        )?)),
-        "timer.clear" => Ok(DispatchOutput::json(handle_timer_clear(
-            state,
-            connection_id,
-            params,
-        )?)),
-        "internal.weblet_local_fetch" => {
-            weblet::handle_weblet_local_fetch(state, &domain, params).await
-        }
-        "notify" => Ok(DispatchOutput::json(handle_notify(
-            state,
-            &workspace_id,
-            &plugin_id,
-            params,
-        )?)),
-        "confirm" => handle_confirm(state, &workspace_id, &plugin_id, params)
-            .await
-            .map(DispatchOutput::json),
-        "openUrl" => Ok(DispatchOutput::json(handle_open_url(
-            state,
-            &workspace_id,
-            &plugin_id,
-            params,
-        )?)),
-        "requestAuth" => Ok(DispatchOutput::json(handle_request_auth(
-            state,
-            &workspace_id,
-            &plugin_id,
-            params,
-        )?)),
-        "plugin.run" => Ok(DispatchOutput::json(handle_plugin_run(
-            state,
-            &workspace_id,
-            &plugin_id,
-            params,
-        )?)),
-        "plugin.exit" => Ok(DispatchOutput::json(handle_plugin_exit(
-            state,
-            &workspace_id,
-            &plugin_id,
-            &domain,
-        )?)),
-        "fetch" => handle_fetch(state, &workspace_id, &plugin_id, auth, params, payload).await,
-        other => Err(CogxError::new(
-            ErrorCode::NotSupported,
-            format!("method not supported: {other}"),
-        )
-        .into()),
+    };
+}
+
+plugin_methods! {
+    (state, connection_id, workspace_id, plugin_id, domain, auth, method, params, payload) => {
+    "internal.ready" => Ok(DispatchOutput::json(handle_ready(
+        state,
+        connection_id,
+        &domain,
+        &workspace_id,
+        &plugin_id,
+        params,
+    )?)),
+    "internal.page_ready" => Ok(DispatchOutput::json(handle_page_ready(
+        state,
+        &domain,
+        &workspace_id,
+        &plugin_id,
+        params,
+    )?)),
+    "internal.page_state" => Ok(DispatchOutput::json(handle_page_state(
+        state,
+        connection_id,
+        params,
+    )?)),
+    "internal.start_dragging" => {
+        Ok(DispatchOutput::json(handle_start_dragging(state, &domain)?))
+    },
+    "internal.open_devtools" => Ok(DispatchOutput::json(handle_open_devtools(state, &domain)?)),
+    "internal.weblet_local_fetch" => {
+        weblet::handle_weblet_local_fetch(state, &domain, params).await
+    },
+    "events.on" => Ok(DispatchOutput::json(handle_events_on(
+        state,
+        connection_id,
+        &workspace_id,
+        &plugin_id,
+        params,
+    )?)),
+    "events.off" => Ok(DispatchOutput::json(handle_events_off(
+        state,
+        connection_id,
+        params,
+    )?)),
+    "events.emit" => Ok(DispatchOutput::json(handle_events_emit(
+        state,
+        &workspace_id,
+        &plugin_id,
+        params,
+        payload,
+    )?)),
+    "storage.read" => handle_storage_read(state, &workspace_id, &plugin_id, params),
+    "storage.write" => handle_storage_write(state, &workspace_id, &plugin_id, params, payload),
+    "storage.list" => handle_storage_list(state, &workspace_id, &plugin_id, params),
+    "storage.delete" => handle_storage_delete(state, &workspace_id, &plugin_id, params),
+    "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id, auth),
+    "workspace.read" => handle_workspace_read(state, &workspace_id, auth, params),
+    "workspace.write" => handle_workspace_write(state, &workspace_id, auth, params, payload),
+    "workspace.list" => handle_workspace_list(state, &workspace_id, auth, params),
+    "workspace.delete" => handle_workspace_delete(state, &workspace_id, auth, params),
+    "timer.every" => Ok(DispatchOutput::json(handle_timer_every(
+        state,
+        connection_id,
+        &workspace_id,
+        &plugin_id,
+        &domain,
+        params,
+    )?)),
+    "timer.after" => Ok(DispatchOutput::json(handle_timer_after(
+        state,
+        connection_id,
+        &workspace_id,
+        &plugin_id,
+        &domain,
+        params,
+    )?)),
+    "timer.at" => Ok(DispatchOutput::json(handle_timer_at(
+        state,
+        connection_id,
+        &workspace_id,
+        &plugin_id,
+        &domain,
+        params,
+    )?)),
+    "timer.clear" => Ok(DispatchOutput::json(handle_timer_clear(
+        state,
+        connection_id,
+        params,
+    )?)),
+    "notify" => Ok(DispatchOutput::json(handle_notify(
+        state,
+        &workspace_id,
+        &plugin_id,
+        params,
+    )?)),
+    "confirm" => handle_confirm(state, &workspace_id, &plugin_id, params)
+        .await
+        .map(DispatchOutput::json),
+    "openUrl" => Ok(DispatchOutput::json(handle_open_url(
+        state,
+        &workspace_id,
+        &plugin_id,
+        params,
+    )?)),
+    "requestAuth" => Ok(DispatchOutput::json(handle_request_auth(
+        state,
+        &workspace_id,
+        &plugin_id,
+        params,
+    )?)),
+    "plugin.run" => Ok(DispatchOutput::json(handle_plugin_run(
+        state,
+        &workspace_id,
+        &plugin_id,
+        params,
+    )?)),
+    "plugin.exit" => Ok(DispatchOutput::json(handle_plugin_exit(
+        state,
+        &workspace_id,
+        &plugin_id,
+        &domain,
+    )?)),
+    "fetch" => handle_fetch(state, &workspace_id, &plugin_id, auth, params, payload).await,
     }
 }
 

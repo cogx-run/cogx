@@ -13,6 +13,7 @@ use crate::contract::ThemeDetailView;
 use crate::contract::ThemeView;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
+use crate::file::DirectoryRollback;
 use crate::file::copy_directory_tree;
 use crate::plugin::backup::snapshot_source;
 use crate::runtime::state::CoreRuntime;
@@ -23,7 +24,6 @@ use crate::theme::remove_theme_from_schedule;
 use crate::theme::scan_themes;
 use crate::time::now_unix_ms;
 use crate::ui::find_ui;
-use crate::workspace::COGX_DIR_NAME;
 use crate::workspace::read_workspace_meta;
 use crate::workspace::write_workspace_meta;
 
@@ -60,14 +60,14 @@ impl CoreRuntime {
     /// 全局主题根目录 `~/.cogx_global/themes/`。
     pub fn global_theme_root(&self) -> PathBuf {
         self.global_root()
-            .map(|root| root.join("themes"))
+            .map(|root| crate::asset::AssetKind::Theme.global_content_root(&root))
             .unwrap_or_default()
     }
 
     /// 全局 UI 根目录 `~/.cogx_global/ui/`。
     pub fn global_ui_root(&self) -> PathBuf {
         self.global_root()
-            .map(|root| root.join("ui"))
+            .map(|root| crate::asset::AssetKind::Ui.global_content_root(&root))
             .unwrap_or_default()
     }
 
@@ -77,9 +77,7 @@ impl CoreRuntime {
             let registry = self.workspace.registry();
             registry.record_or_not_found(workspace_id)?
         };
-        Ok(PathBuf::from(&record.path)
-            .join(COGX_DIR_NAME)
-            .join("themes"))
+        Ok(crate::asset::AssetKind::Theme.workspace_content_root(Path::new(&record.path)))
     }
 
     /// 列出主题：工作区场景包含内置、全局与工作区私有；控制中心场景只含内置与全局。
@@ -186,9 +184,8 @@ impl CoreRuntime {
             let registry = self.workspace.registry();
             registry.record_or_not_found(workspace_id)?
         };
-        let themes_root = PathBuf::from(&record.path)
-            .join(COGX_DIR_NAME)
-            .join("themes");
+        let themes_root =
+            crate::asset::AssetKind::Theme.workspace_content_root(Path::new(&record.path));
         fs::create_dir_all(&themes_root)?;
         let mut taken: BTreeSet<String> = BTreeSet::new();
         for item in scan_themes(
@@ -203,10 +200,9 @@ impl CoreRuntime {
         let new_name =
             crate::plugin::clean::resolve_unique_plugin_name(theme.theme_name.as_str(), &taken);
         let target = themes_root.join(&new_name);
-        if let Err(error) = copy_directory_tree(&theme.directory, &target) {
-            let _ = fs::remove_dir_all(&target);
-            return Err(error);
-        }
+        let mut rollback = DirectoryRollback::new();
+        rollback.track(target.clone());
+        copy_directory_tree(&theme.directory, &target)?;
         let new_theme_id = format!("local.{new_name}");
         let new_theme = find_theme(
             &self.built_in_theme_root(),
@@ -215,6 +211,7 @@ impl CoreRuntime {
             &new_theme_id,
         )
         .ok_or_else(|| CogxError::internal("cloned theme cannot be loaded"))?;
+        rollback.commit();
         self.logger.log_system(
             "info",
             Some(workspace_id),
@@ -254,11 +251,8 @@ impl CoreRuntime {
                     registry.record_or_not_found(id)?
                 };
                 let root = PathBuf::from(&record.path);
-                let backup_root = root
-                    .join(COGX_DIR_NAME)
-                    .join("backups")
-                    .join("themes")
-                    .join(&theme.theme_id);
+                let backup_root = crate::asset::AssetKind::Theme
+                    .workspace_target_backup_root(&root, &theme.theme_id);
                 snapshot_source(
                     &backup_root,
                     &theme.directory,
@@ -304,10 +298,8 @@ impl CoreRuntime {
                 let global_root = self
                     .global_root()
                     .ok_or_else(|| CogxError::internal("global root is unavailable"))?;
-                let backup_root = global_root
-                    .join("backups")
-                    .join("themes")
-                    .join(&theme.theme_id);
+                let backup_root = crate::asset::AssetKind::Theme
+                    .global_target_backup_root(&global_root, &theme.theme_id);
                 snapshot_source(
                     &backup_root,
                     &theme.directory,

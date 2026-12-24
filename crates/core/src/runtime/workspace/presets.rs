@@ -45,9 +45,12 @@ impl CoreRuntime {
             let mut running = false;
             let mut running_place = None;
             for (_, entry) in &capabilities {
-                if entry.capability == Some(HostCapability::Preset(preset.preset_id.clone())) {
+                if matches!(
+                    entry.capability(),
+                    Some(HostCapability::Preset(id)) if id == &preset.preset_id
+                ) {
                     running = true;
-                    running_place = Some(if entry.embedded {
+                    running_place = Some(if entry.embedded() {
                         PresetPlace::Embedded
                     } else {
                         PresetPlace::Window
@@ -120,7 +123,7 @@ impl CoreRuntime {
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
         if let Some((_, entry)) = capability
-            && !entry.embedded
+            && !entry.embedded()
         {
             self.request_window(WindowRequest::ClosePresets {
                 workspace_id: workspace_id.clone(),
@@ -135,8 +138,8 @@ impl CoreRuntime {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut items: Vec<PluginId> = Vec::new();
             for entry in tokens.plugin_instances() {
-                if entry.workspace_id.as_ref() == Some(workspace_id)
-                    && entry.preset_id.as_ref() == Some(preset_id)
+                if entry.workspace_id() == Some(workspace_id)
+                    && entry.preset_id() == Some(preset_id)
                     && let Some(plugin_id) = entry.plugin_id()
                 {
                     items.push(plugin_id);
@@ -160,7 +163,9 @@ impl CoreRuntime {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 tokens.update_entry(&token, |entry| {
-                    entry.preset_id = None;
+                    if let Some(plugin) = entry.as_plugin_mut() {
+                        plugin.preset_id = None;
+                    }
                 });
             }
         }
@@ -202,7 +207,7 @@ impl CoreRuntime {
             tokens
                 .find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
                 .map(|(_, entry)| {
-                    if entry.embedded {
+                    if entry.embedded() {
                         PresetPlace::Embedded
                     } else {
                         PresetPlace::Window
@@ -324,7 +329,7 @@ impl CoreRuntime {
         };
         let options = match &placement {
             WakePlacement::PresetPanel { .. } => {
-                let label = if cap_entry.embedded {
+                let label = if cap_entry.embedded() {
                     crate::address::workspace_label(workspace_id)
                 } else {
                     crate::address::preset_window_label(workspace_id, preset_id)
@@ -356,7 +361,7 @@ impl CoreRuntime {
         let Some((_, entry)) = existing else {
             return self.open_plugin_internal(workspace_id, plugin_id, options);
         };
-        if entry.preset_id.as_ref() == Some(preset_id) {
+        if entry.preset_id() == Some(preset_id) {
             return self.build_plugin_view_for(&runtime, workspace_id, plugin_id);
         }
         let confirmed = self.confirm_host_reopen(workspace_id, plugin_id).await;

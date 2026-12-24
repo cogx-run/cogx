@@ -42,7 +42,7 @@ pub(super) async fn handle_plugin(
     let Some((token, instance)) = found else {
         return assets::status_response(StatusCode::NOT_FOUND);
     };
-    let Some(workspace_id) = instance.workspace_id.clone() else {
+    let Some(workspace_id) = instance.workspace_id().cloned() else {
         return assets::status_response(StatusCode::NOT_FOUND);
     };
     let Some(plugin_id) = instance.plugin_id() else {

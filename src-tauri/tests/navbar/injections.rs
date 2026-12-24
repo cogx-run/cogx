@@ -112,7 +112,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         3,
         &nav_token,
         "events.emit",
-        json!({ "event": "_cogx_inject", "data": { "action": "begin", "id": "navbar" } }),
+        json!({ "event": "_cogx_inject", "data": { "target": "navbar-theme", "css": "body{}" } }),
     )
     .await?;
     assert_eq!(denied_emit["ok"], false);

@@ -43,8 +43,8 @@ pub(super) fn handle_start_dragging(state: &ServerState, domain: &str) -> anyhow
     let Some(instance) = instance else {
         return Err(CogxError::not_found("plugin instance not found").into());
     };
-    if instance.plugin_mode == Some(PluginMode::Solo)
-        && let Some(window_label) = instance.window_label.clone()
+    if instance.plugin_mode() == Some(PluginMode::Solo)
+        && let Some(window_label) = instance.window_label().map(str::to_string)
         && !cogx_core::address::is_weblet_label(&window_label)
     {
         state.request_window(crate::window::WindowRequest::StartDragging { window_label });
@@ -66,7 +66,7 @@ pub(super) fn handle_open_devtools(state: &ServerState, domain: &str) -> anyhow:
     let Some(instance) = instance else {
         return Err(CogxError::not_found("plugin instance not found").into());
     };
-    let Some(window_label) = instance.window_label.clone() else {
+    let Some(window_label) = instance.window_label().map(str::to_string) else {
         return Err(CogxError::not_found("plugin instance window not found").into());
     };
     state.request_window(WindowRequest::OpenDevTools { window_label });
@@ -83,7 +83,7 @@ pub(super) fn handle_ready(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
-    // 同源子页面只建立连接；ready 握手、启动日志、批量启动与注入包都只认顶层页面。
+    // 同源子页面只建立连接；ready 握手、启动日志、批量启动与导航栏样式推送都只认顶层页面。
     if !parsed.top.unwrap_or(true) {
         return Ok(json!({
             "ok": true,
@@ -171,7 +171,7 @@ pub(super) fn handle_page_ready(
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let started_at = match tokens.lookup_by_domain(domain) {
-            Some(instance) => instance.started_at.unwrap_or_else(now_unix_ms),
+            Some(instance) => instance.started_at().unwrap_or_else(now_unix_ms),
             None => {
                 return Err(CogxError::not_found("instance not found").into());
             }

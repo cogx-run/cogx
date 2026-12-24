@@ -108,6 +108,6 @@ impl CoreRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         tokens
             .find_plugin(workspace_id, plugin_id)
-            .and_then(|(_, entry)| entry.preset_id)
+            .and_then(|(_, entry)| entry.preset_id().cloned())
     }
 }

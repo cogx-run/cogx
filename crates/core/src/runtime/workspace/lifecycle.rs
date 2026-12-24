@@ -36,12 +36,12 @@ pub(super) fn spawn_ready_timeout(
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             match tokens.find_by_domain(&domain) {
                 Some((token, entry))
-                    if token == expected_token && entry.state == Some(InstanceState::Loading) =>
+                    if token == expected_token && entry.state() == Some(InstanceState::Loading) =>
                 {
                     match (
-                        entry.workspace_id.clone(),
+                        entry.workspace_id().cloned(),
                         entry.plugin_id(),
-                        entry.started_at,
+                        entry.started_at(),
                     ) {
                         (Some(workspace_id), Some(plugin_id), Some(started_at)) => {
                             Some((workspace_id, plugin_id, started_at))

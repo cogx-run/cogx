@@ -13,7 +13,6 @@ use crate::plugin::backup::list_backups;
 use crate::runtime::state::CoreRuntime;
 use crate::theme::meta::parse_theme_id;
 use crate::theme::validate_theme_id;
-use crate::workspace::COGX_DIR_NAME;
 use crate::workspace::read_workspace_meta;
 
 impl CoreRuntime {
@@ -40,11 +39,10 @@ impl CoreRuntime {
             {
                 continue;
             }
-            let backups_root = PathBuf::from(&record.path)
-                .join(COGX_DIR_NAME)
-                .join("backups");
+            let workspace_root = Path::new(&record.path);
             if kind_filter != Some(BackupKind::Theme) {
-                let plugin_root = backups_root.join("plugins");
+                let plugin_root =
+                    crate::asset::AssetKind::Plugin.workspace_backup_root(workspace_root);
                 for (plugin_id, directory) in list_plugin_backup_dirs(&plugin_root) {
                     if let Some(filter) = target_filter
                         && plugin_id.as_str() != filter
@@ -65,7 +63,8 @@ impl CoreRuntime {
                 }
             }
             if kind_filter != Some(BackupKind::Plugin) {
-                let theme_root = backups_root.join("themes");
+                let theme_root =
+                    crate::asset::AssetKind::Theme.workspace_backup_root(workspace_root);
                 let current_theme = read_workspace_meta(Path::new(&record.path))
                     .preferences
                     .theme;
@@ -94,7 +93,7 @@ impl CoreRuntime {
             && kind_filter != Some(BackupKind::Plugin)
             && let Some(global_root) = self.global_root()
         {
-            let theme_root = global_root.join("backups").join("themes");
+            let theme_root = crate::asset::AssetKind::Theme.global_backup_root(&global_root);
             let current_theme = self.settings.get().theme;
             for (theme_id, directory) in list_theme_backup_dirs(&theme_root) {
                 if is_built_in_theme_id(&theme_id) {
@@ -136,7 +135,7 @@ impl CoreRuntime {
         let mut items: Vec<(WorkspaceId, PluginId)> = Vec::new();
         for entry in tokens.plugin_instances() {
             if let (Some(workspace_id), Some(plugin_id)) =
-                (entry.workspace_id.clone(), entry.plugin_id())
+                (entry.workspace_id().cloned(), entry.plugin_id())
             {
                 items.push((workspace_id, plugin_id));
             }

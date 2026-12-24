@@ -353,12 +353,11 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   };
 }
 
-/// 解析 `_cogx_inject` 帧里 `navbar-theme` 样式包，提交时回调合并后的 CSS，卸载时回调 null。
+/// 解析 `_cogx_inject` 帧里的 `navbar-theme` 样式：css 为字符串时更新，为 null 时卸载。
 export function createNavbarThemeReceiver(
   onCss: (css: string | null) => void,
-): (frame: { event: string; data: unknown }, payload: ArrayBuffer | null) => void {
-  let staged: string[] | null = null;
-  return (frame, payload) => {
+): (frame: { event: string; data: unknown }) => void {
+  return (frame) => {
     if (frame.event !== "_cogx_inject") {
       return;
     }
@@ -367,31 +366,16 @@ export function createNavbarThemeReceiver(
       return;
     }
     const record = data as Record<string, unknown>;
-    if (record["id"] !== "navbar-theme") {
+    if (record["target"] !== "navbar-theme") {
       return;
     }
-    const action = record["action"];
-    if (action === "begin") {
-      staged = [];
-      return;
-    }
-    if (action === "file") {
-      if (staged === null || record["role"] !== "style") {
-        return;
-      }
-      const bytes = payload === null ? new Uint8Array(0) : new Uint8Array(payload);
-      staged.push(new TextDecoder().decode(bytes));
-      return;
-    }
-    if (action === "commit") {
-      const css = staged === null ? "" : staged.join("\n");
-      staged = null;
-      onCss(css);
-      return;
-    }
-    if (action === "unmount") {
-      staged = null;
+    const css = record["css"];
+    if (css === null) {
       onCss(null);
+      return;
+    }
+    if (typeof css === "string") {
+      onCss(css);
     }
   };
 }

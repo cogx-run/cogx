@@ -24,7 +24,7 @@ function makePlugin(
     description: "",
     version: "1.0.0",
     icon: null,
-    icon_data_url: null,
+    icon_path: null,
     default_mode: "dock",
     is_weblet: false,
     navbar: false,

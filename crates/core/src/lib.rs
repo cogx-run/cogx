@@ -1,4 +1,5 @@
 pub mod address;
+pub mod asset;
 pub mod bus;
 pub mod cache;
 pub mod contract;
@@ -89,7 +90,7 @@ pub use plugin::clone::{ClonedPlugin, clone_plugin};
 pub use plugin::config::{
     config_file_path, effective_config, read_config_file, resolve_config, save_config,
 };
-pub use plugin::icon::read_icon_data_url;
+pub use plugin::icon::resolve_icon_path;
 pub use plugin::meta::{parse_index_meta, parse_index_readme};
 pub use plugin::store::PluginStore;
 pub use plugin::{ScannedPlugin, scan_plugins, scan_prefixed_plugins};
