@@ -110,24 +110,6 @@ fn platform_now_nanos() -> Option<u128> {
     None
 }
 
-// ============================================================================
-// 单元测试
-// ============================================================================
-
-#[cfg(test)]
-mod tests {
-    use super::continuous_now_ms;
-
-    // 覆盖：连续时钟返回非负毫秒值，且连续两次读数不会倒退。
-    #[test]
-    fn reads_monotonic_continuous_milliseconds() {
-        let first = continuous_now_ms();
-        let second = continuous_now_ms();
-        assert!(first > 0);
-        assert!(second >= first);
-    }
-}
-
 /// 返回指定墙上时刻在本地时区的当日分钟数（0..1440）；平台接口不可用时回退 UTC。
 pub fn local_minute_of_day(now_ms: i64) -> u16 {
     #[cfg(unix)]
@@ -223,5 +205,23 @@ impl cogx_core::runtime::ports::ClockPort for PlatformClockPort {
 
     fn local_minute_of_day(&self, now_ms: i64) -> u16 {
         local_minute_of_day(now_ms)
+    }
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::continuous_now_ms;
+
+    // 覆盖：连续时钟返回非负毫秒值，且连续两次读数不会倒退。
+    #[test]
+    fn reads_monotonic_continuous_milliseconds() {
+        let first = continuous_now_ms();
+        let second = continuous_now_ms();
+        assert!(first > 0);
+        assert!(second >= first);
     }
 }

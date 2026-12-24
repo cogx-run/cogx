@@ -28,6 +28,8 @@ pub(super) fn handle_ui_language_set(
 }
 
 /// 保存前端下发的原生界面文案，并立即刷新托盘菜单与 Rust 创建的窗口标题。
+///
+/// 原生文案是前端下发的内存快照，不落盘；重启后由前端重新下发。
 pub(super) fn handle_ui_labels_set(
     state: &Arc<ServerState>,
     params: Value,
@@ -38,6 +40,9 @@ pub(super) fn handle_ui_labels_set(
         crate::tray::refresh_menu(app);
         crate::window::apply_ui_labels(app);
     }
+    state
+        .logger()
+        .log_system("info", None, None, "ui.labels", "UPDATED", None);
     Ok(json!({ "ok": true }))
 }
 
@@ -53,8 +58,17 @@ pub(super) fn handle_ui_devtools_open(
             return Err(cogx_core::CogxError::invalid_argument("window_label is required").into());
         }
     };
+    let detail = format!("window_label={label}");
     state.request_window(WindowRequest::OpenDevTools {
         window_label: label,
     });
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "ui.devtools",
+        "OPENED",
+        Some(detail.as_str()),
+    );
     Ok(json!({ "ok": true }))
 }

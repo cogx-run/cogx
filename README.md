@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-2.x-brightgreen.svg)](https://tauri.app)
-[![Web](https://img.shields.io/badge/Web-ES2022+-orange.svg)](https://developer.mozilla.org)
+[![Web](https://img.shields.io/badge/Web-ES2023-orange.svg)](https://developer.mozilla.org)
 
 > **万物皆插件，数据皆本地。**
 > 官网：[cogx.run](https://cogx.run) | 代码组织：[github.com/cogx-run](https://github.com/cogx-run)
@@ -13,7 +13,7 @@ CogX 是专为现代 Web 开发者打造的轻量级桌面底座。无需学习�
 
 ## ⚡ 极速入门：30 秒写一个插件
 
-创建一个包含 `index.html` 的普通文件夹，拖入 CogX 即可运行：
+创建一个包含 `index.html` 的普通文件夹，在控制中心导入即可运行：
 
 ```html
 <!DOCTYPE html>
@@ -32,7 +32,7 @@ CogX 是专为现代 Web 开发者打造的轻量级桌面底座。无需学习�
         btn.textContent = `点击: ${count}`;
         // 存盘至工作区本地磁盘，断电零损坏
         if (window.cogx) {
-          await cogx.storage.set({ key: "count", value: count });
+          await cogx.storage.write({ path: "count", content: count });
         }
       };
     </script>
@@ -44,9 +44,9 @@ CogX 是专为现代 Web 开发者打造的轻量级桌面底座。无需学习�
 
 ### 依赖环境
 
-- **Rust** >= 1.100
+- **Rust** >= 1.101
 - **Tauri** >= v2.13
-- **Bun** >= 1.4
+- **Bun** >= 1.5
 
 ### 启动命令
 

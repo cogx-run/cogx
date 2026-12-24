@@ -130,26 +130,6 @@ impl GlobalSettingsStore {
         Ok(next)
     }
 
-    /// 设置当前 UI 标识；落盘成功后替换内存镜像。
-    pub fn set_ui(&self, ui: &str) -> anyhow::Result<GlobalSettings> {
-        let trimmed = ui.trim();
-        if trimmed.is_empty() {
-            return Err(CogxError::invalid_argument("ui id must not be empty").into());
-        }
-        let mut guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let mut next = guard.clone();
-        next.ui = trimmed.to_string();
-        if next == *guard {
-            return Ok(next);
-        }
-        self.persist(&next)?;
-        *guard = next.clone();
-        Ok(next)
-    }
-
     /// 切换 UI 并同步清空控制中心主题；落盘成功后替换内存镜像。
     pub fn switch_ui(&self, ui: &str) -> anyhow::Result<GlobalSettings> {
         let trimmed = ui.trim();

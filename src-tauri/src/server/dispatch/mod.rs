@@ -148,6 +148,14 @@ pub(crate) async fn handle_request(
         // 宿主窗口令牌按作用域进入宿主方法表；宿主请求不接受原始二进制载荷。
         state.register_host_connection(connection_id, &identity);
         if !payload.is_empty() {
+            state.logger().log_system(
+                "warn",
+                None,
+                None,
+                frame.method.as_str(),
+                "INVALID_ARGUMENT",
+                Some("host method does not accept binary payload"),
+            );
             return RequestResponse::empty(ResponseFrame::error(
                 frame.id,
                 HostError::new(
@@ -175,6 +183,14 @@ pub(crate) async fn handle_request(
         };
     }
     let Some(domain) = identity.domain() else {
+        state.logger().log_system(
+            "error",
+            None,
+            None,
+            frame.method.as_str(),
+            "INTERNAL",
+            Some("token identity is incomplete"),
+        );
         return RequestResponse::empty(ResponseFrame::error(
             frame.id,
             HostError::new(ErrorCode::Internal, "token identity is incomplete"),

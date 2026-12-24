@@ -1,4 +1,4 @@
-//! 工作区插件收藏清单：读写 `.cogx/plugins.json`，数组顺序即 Dock 顺序。
+//! 工作区插件收藏清单：读写 `.cogx/plugins.json`，数组顺序即批量启动顺序。
 //!
 //! 写入遵循先落盘再更新内存；缺失或损坏按空清单处理，单条无效只丢该条。
 
@@ -57,7 +57,7 @@ impl PluginStore {
     /// 从磁盘加载清单；缺失或损坏按空数组处理，单条无效只丢该条。
     pub fn load(path: PathBuf) -> Self {
         let (entries, load_warning) = load_json_array_file::<PluginEntry>(&path, "plugins file");
-        // 同一插件标识只保留第一条，避免重复记录把 Dock 撑出重复项。
+        // 同一插件标识只保留第一条，避免重复记录撑出重复项。
         let mut deduped: Vec<PluginEntry> = Vec::new();
         for entry in entries {
             if deduped
@@ -80,7 +80,7 @@ impl PluginStore {
         &self.path
     }
 
-    /// 当前全部条目，顺序即 Dock 顺序。
+    /// 当前全部条目，顺序即批量启动顺序。
     pub fn entries(&self) -> &[PluginEntry] {
         &self.entries
     }
@@ -99,181 +99,19 @@ impl PluginStore {
 
     /// 收藏插件；已存在时只把 `favorited` 置真并保持顺序与其它状态。
     ///
-    /// 新条目默认禁用；内置插件默认启用，收藏不会把它关掉。
+    /// 新条目默认禁用；内置插件默认启用，收藏不会把它关掉。统一走 `apply_patch`，
+    /// 避免与多字段补丁各自维护一套默认值与落盘逻辑。
     pub fn add_favorite(
         &mut self,
         source: SourceId,
         plugin_name: PluginName,
     ) -> anyhow::Result<()> {
         let plugin_id = PluginId::from_parts(&source, &plugin_name);
-        if let Some(index) = self
-            .entries
-            .iter()
-            .position(|item| item.plugin_id() == plugin_id)
-        {
-            if self.entries[index].favorited {
-                return Ok(());
-            }
-            let mut next = self.entries.clone();
-            next[index].favorited = true;
-            self.persist(&next)?;
-            self.entries = next;
-            return Ok(());
-        }
-        let mut entry = default_entry(source, plugin_name);
-        entry.favorited = true;
-        let mut next = self.entries.clone();
-        next.push(entry);
-        self.persist(&next)?;
-        self.entries = next;
-        Ok(())
-    }
-
-    /// 取消收藏；条目不存在或本就未收藏时返回 false 且不写盘。
-    ///
-    /// 普通插件取消收藏直接删条目；内置插件若处于禁用状态则保留禁用记录，只把 `favorited` 置假。
-    pub fn remove_favorite(&mut self, plugin_id: &PluginId) -> anyhow::Result<bool> {
-        let Some(index) = self
-            .entries
-            .iter()
-            .position(|item| item.plugin_id() == *plugin_id)
-        else {
-            return Ok(false);
+        let patch = PluginPatch {
+            favorited: Some(true),
+            ..PluginPatch::default()
         };
-        let entry = &self.entries[index];
-        let keep_disabled_record = entry.source.is_built_in() && !entry.enabled;
-        if !entry.favorited {
-            return Ok(false);
-        }
-        let mut next = self.entries.clone();
-        if keep_disabled_record {
-            next[index].favorited = false;
-        } else {
-            next.remove(index);
-        }
-        self.persist(&next)?;
-        self.entries = next;
-        Ok(true)
-    }
-
-    /// 设置启用状态；普通插件未收藏时返回 NOT_FOUND，内置插件未写记录时按默认启用处理。
-    pub fn set_enabled(&mut self, plugin_id: &PluginId, enabled: bool) -> anyhow::Result<()> {
-        if let Some(index) = self
-            .entries
-            .iter()
-            .position(|item| item.plugin_id() == *plugin_id)
-        {
-            if self.entries[index].enabled == enabled {
-                return Ok(());
-            }
-            let mut next = self.entries.clone();
-            next[index].enabled = enabled;
-            self.persist(&next)?;
-            self.entries = next;
-            return Ok(());
-        }
-        let source = plugin_id.source()?;
-        if !source.is_built_in() {
-            return Err(CogxError::not_found("plugin is not favorited").into());
-        }
-        if enabled {
-            return Ok(());
-        }
-        let plugin_name = plugin_id.plugin_name()?;
-        let mut entry = default_entry(source, plugin_name);
-        entry.enabled = false;
-        let mut next = self.entries.clone();
-        next.push(entry);
-        self.persist(&next)?;
-        self.entries = next;
-        Ok(())
-    }
-
-    /// 设置导航栏用户覆盖开关；未收藏的普通插件或未写记录的内置插件会自动补齐覆盖条目。
-    pub fn set_navbar(&mut self, plugin_id: &PluginId, navbar: bool) -> anyhow::Result<()> {
-        let source = plugin_id.source()?;
-        let plugin_name = plugin_id.plugin_name()?;
-        let mut next = self.entries.clone();
-        if let Some(index) = next.iter().position(|item| item.plugin_id() == *plugin_id) {
-            if next[index].navbar == Some(navbar) {
-                return Ok(());
-            }
-            next[index].navbar = Some(navbar);
-        } else {
-            let mut entry = default_entry(source, plugin_name);
-            entry.navbar = Some(navbar);
-            next.push(entry);
-        }
-        self.persist(&next)?;
-        self.entries = next;
-        Ok(())
-    }
-
-    /// 设置随工作区启动自动打开开关；普通插件需已收藏，内置插件未写记录时自动补齐。
-    pub fn set_open_with_workspace(
-        &mut self,
-        plugin_id: &PluginId,
-        open_with_workspace: bool,
-    ) -> anyhow::Result<()> {
-        if let Some(index) = self
-            .entries
-            .iter()
-            .position(|item| item.plugin_id() == *plugin_id)
-        {
-            if self.entries[index].open_with_workspace == open_with_workspace {
-                return Ok(());
-            }
-            let mut next = self.entries.clone();
-            next[index].open_with_workspace = open_with_workspace;
-            self.persist(&next)?;
-            self.entries = next;
-            return Ok(());
-        }
-        let source = plugin_id.source()?;
-        if !source.is_built_in() {
-            return Err(CogxError::not_found("plugin is not favorited").into());
-        }
-        let plugin_name = plugin_id.plugin_name()?;
-        let mut entry = default_entry(source, plugin_name);
-        entry.open_with_workspace = open_with_workspace;
-        let mut next = self.entries.clone();
-        next.push(entry);
-        self.persist(&next)?;
-        self.entries = next;
-        Ok(())
-    }
-
-    /// 设置用户覆盖的默认运行形态；普通插件需已收藏，内置插件未写记录时自动补齐。
-    pub fn set_default_mode(
-        &mut self,
-        plugin_id: &PluginId,
-        mode: Option<PluginMode>,
-    ) -> anyhow::Result<()> {
-        if let Some(index) = self
-            .entries
-            .iter()
-            .position(|item| item.plugin_id() == *plugin_id)
-        {
-            if self.entries[index].default_mode == mode {
-                return Ok(());
-            }
-            let mut next = self.entries.clone();
-            next[index].default_mode = mode;
-            self.persist(&next)?;
-            self.entries = next;
-            return Ok(());
-        }
-        let source = plugin_id.source()?;
-        if !source.is_built_in() {
-            return Err(CogxError::not_found("plugin is not favorited").into());
-        }
-        let plugin_name = plugin_id.plugin_name()?;
-        let mut entry = default_entry(source, plugin_name);
-        entry.default_mode = mode;
-        let mut next = self.entries.clone();
-        next.push(entry);
-        self.persist(&next)?;
-        self.entries = next;
+        self.apply_patch(&plugin_id, &patch)?;
         Ok(())
     }
 
@@ -291,29 +129,6 @@ impl PluginStore {
         self.persist(&next)?;
         self.entries = next;
         Ok(true)
-    }
-
-    /// 设置源码变化自动重载开关；插件未收藏时返回 NOT_FOUND。
-    pub fn set_auto_reload(
-        &mut self,
-        plugin_id: &PluginId,
-        auto_reload: bool,
-    ) -> anyhow::Result<()> {
-        let Some(index) = self
-            .entries
-            .iter()
-            .position(|item| item.plugin_id() == *plugin_id)
-        else {
-            return Err(CogxError::not_found("plugin is not favorited").into());
-        };
-        if self.entries[index].auto_reload == auto_reload {
-            return Ok(());
-        }
-        let mut next = self.entries.clone();
-        next[index].auto_reload = auto_reload;
-        self.persist(&next)?;
-        self.entries = next;
-        Ok(())
     }
 
     /// 一次应用多字段补丁：按收藏、启用、自动重载、导航栏、随启动、默认形态顺序计算，

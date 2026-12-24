@@ -17,14 +17,22 @@ pub(super) fn handle_action(app: &AppHandle, action: TrayAction) {
         TrayAction::ShowControl => {
             let context = app.state::<WindowContext>();
             if let Err(error) = window::ensure_control_window(app, context.port) {
-                eprintln!("[cogx] failed to show control window: {error}");
+                window::log_failure(
+                    app,
+                    "tray.show_control",
+                    format!("failed to show control window: {error}").as_str(),
+                );
             }
         }
         TrayAction::OpenWorkspace(raw_id) => {
             if let Ok(workspace_id) = WorkspaceId::parse(&raw_id) {
                 let context = app.state::<WindowContext>();
                 if let Err(error) = context.server.core.open_workspace(&workspace_id) {
-                    eprintln!("[cogx] failed to open workspace from tray: {error}");
+                    window::log_failure(
+                        app,
+                        "tray.open_workspace",
+                        format!("failed to open workspace from tray: {error}").as_str(),
+                    );
                 }
             }
         }

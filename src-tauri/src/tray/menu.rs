@@ -53,7 +53,11 @@ fn wake_main_window(app: &AppHandle) {
     }
     let context = app.state::<WindowContext>();
     if let Err(error) = window::ensure_control_window(app, context.port) {
-        eprintln!("[cogx] failed to show control window from tray: {error}");
+        window::log_failure(
+            app,
+            "tray.show_control",
+            format!("failed to show control window from tray: {error}").as_str(),
+        );
     }
 }
 
@@ -86,7 +90,11 @@ pub fn refresh_menu(app: &AppHandle) {
             let _ = tray.set_menu(Some(menu));
         }
         Err(error) => {
-            eprintln!("[cogx] failed to rebuild tray menu: {error}");
+            window::log_failure(
+                app,
+                "tray.refresh_menu",
+                format!("failed to rebuild tray menu: {error}").as_str(),
+            );
         }
     }
 }

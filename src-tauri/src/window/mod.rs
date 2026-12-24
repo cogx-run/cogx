@@ -80,7 +80,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         WindowRequest::OpenWorkspace { workspace_id, name } => {
             let port = current_port(app);
             if let Err(error) = ensure_workspace_window(app, port, &workspace_id, &name) {
-                eprintln!("[cogx] failed to open workspace window: {error}");
+                log_failure(
+                    app,
+                    "window.open_workspace",
+                    format!("failed to open workspace window: {error}").as_str(),
+                );
             }
             crate::tray::refresh_menu(app);
         }
@@ -109,7 +113,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 weblet,
             };
             if let Err(error) = ensure_solo_window(app, port, open) {
-                eprintln!("[cogx] failed to open solo window: {error}");
+                log_failure(
+                    app,
+                    "window.open_solo",
+                    format!("failed to open solo window: {error}").as_str(),
+                );
             }
             crate::tray::refresh_menu(app);
         }
@@ -125,7 +133,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             let port = current_port(app);
             if let Err(error) = ensure_presets_window(app, port, &workspace_id, &preset_id, &title)
             {
-                eprintln!("[cogx] failed to open preset window: {error}");
+                log_failure(
+                    app,
+                    "window.open_presets",
+                    format!("failed to open preset window: {error}").as_str(),
+                );
             }
             crate::tray::refresh_menu(app);
         }
@@ -139,7 +151,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         WindowRequest::OpenDock { workspace_id } => {
             let port = current_port(app);
             if let Err(error) = ensure_dock_window(app, port, &workspace_id) {
-                eprintln!("[cogx] failed to open dock window: {error}");
+                log_failure(
+                    app,
+                    "window.open_dock",
+                    format!("failed to open dock window: {error}").as_str(),
+                );
             }
             crate::tray::refresh_menu(app);
         }
@@ -155,13 +171,21 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::OpenExternalUrl { url } => {
             if let Err(error) = crate::platform::opener::open_external_url(Some(app), &url) {
-                eprintln!("[cogx] failed to open external url: {error}");
+                log_failure(
+                    app,
+                    "window.open_external_url",
+                    format!("failed to open external url: {error}").as_str(),
+                );
             }
         }
         WindowRequest::OpenControlSettings { .. } => {
             let port = current_port(app);
             if let Err(error) = ensure_control_window(app, port) {
-                eprintln!("[cogx] failed to open control window: {error}");
+                log_failure(
+                    app,
+                    "window.open_control",
+                    format!("failed to open control window: {error}").as_str(),
+                );
             }
         }
         WindowRequest::StartDragging { window_label } => {
@@ -190,7 +214,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 &source_label,
                 host_kind.as_deref(),
             ) {
-                eprintln!("[cogx] failed to open notification window: {error}");
+                log_failure(
+                    app,
+                    "window.open_notification",
+                    format!("failed to open notification window: {error}").as_str(),
+                );
             }
         }
         WindowRequest::CloseNotification { notification_id } => {
@@ -220,7 +248,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 &source_label,
                 host_kind.as_deref(),
             ) {
-                eprintln!("[cogx] failed to open confirm window: {error}");
+                log_failure(
+                    app,
+                    "window.open_confirm",
+                    format!("failed to open confirm window: {error}").as_str(),
+                );
                 // 窗口创建失败时按取消处理，避免插件请求永久挂起。
                 let context = app.state::<WindowContext>();
                 context.server.cancel_pending_confirm(&request_id);
@@ -247,7 +279,11 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         } => {
             let port = current_port(app);
             if let Err(error) = ensure_auth_window(app, port, &workspace_id, &plugin_id) {
-                eprintln!("[cogx] failed to open auth dialog: {error}");
+                log_failure(
+                    app,
+                    "window.open_auth",
+                    format!("failed to open auth dialog: {error}").as_str(),
+                );
             }
         }
         WindowRequest::CloseAuthDialog { window_label } => {
@@ -260,7 +296,13 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 #[cfg(not(debug_assertions))]
                 {
                     let _ = &window;
-                    eprintln!("[cogx] devtools are unavailable in release builds");
+                    log_event(
+                        app,
+                        "warn",
+                        "window.devtools",
+                        "UNAVAILABLE",
+                        "devtools are unavailable in release builds",
+                    );
                 }
             }
         }
@@ -299,7 +341,11 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
         &source_label,
     ) {
         context.server.forget_fault(&fault_id);
-        eprintln!("[cogx] failed to open fault dialog: {error}");
+        log_failure(
+            app,
+            "window.open_fault",
+            format!("failed to open fault dialog: {error}").as_str(),
+        );
     }
 }
 
@@ -334,6 +380,22 @@ fn focus_plugin_window(app: &AppHandle, workspace_id: &WorkspaceId, domain: &str
     let label = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&label) {
         crate::window::focus_window(&window);
+    }
+}
+
+// 窗口与托盘操作失败：终端保留同样文本，同时写 JSONL 日志供日志查询页定位。
+pub(crate) fn log_failure(app: &AppHandle, event: &str, detail: &str) {
+    log_event(app, "error", event, "FAILED", detail);
+}
+
+// 按指定级别写窗口与托盘事件日志；上下文缺失（仅测试环境）时只输出终端。
+pub(crate) fn log_event(app: &AppHandle, level: &str, event: &str, result: &str, detail: &str) {
+    eprintln!("[cogx] {detail}");
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context
+            .server
+            .logger()
+            .log_system(level, None, None, event, result, Some(detail));
     }
 }
 

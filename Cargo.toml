@@ -5,7 +5,7 @@ members = ["crates/fs", "crates/core", "src-tauri"]
 [workspace.package]
 authors = ["mo7cc <mo7cc@outlook.com>"]
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.101"
 version = "0.1.0"
 
 [workspace.dependencies]
@@ -50,11 +50,6 @@ tauri = { version = "2.13.1", features = ["tray-icon", "macos-private-api", "ima
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-dialog = "2.9.0"
-
-# 骨架阶段依赖均为蓝图规划，暂未在源码中引用的依赖统一抑制 unused_dependencies。
-# 后续阶段填充实现代码后，这些警告会自然消失。
-[workspace.lints.cargo]
-unused_dependencies = "allow"
 
 # 仅对 `cargo build --release` 生效；日常 `cargo build` 使用 dev profile，不受这些设置影响。
 # 以下选项都是性能、体积和构建耗时之间的取舍，没有哪一项是发版硬性要求。

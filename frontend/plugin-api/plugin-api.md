@@ -4,12 +4,12 @@
 
 **范围**：`frontend/plugin-api` 注入脚本提供的 `window.cogx` 对象、命名空间、事件、授权申请、错误与限量语义。
 
-**目的**：作为插件侧速查文档；完整参数、返回值、错误码与限额以《4.1.API详细设计.md》为准。
+**目的**：作为插件侧速查文档；完整参数、返回值、错误码与限额以《4.1.API详细设计》为准。
 
 ## 注入与形态
 
 - 插件页面加载时自动注入只读的 `window.cogx`；一般插件令牌保存在注入脚本闭包内，页面不需要也不应该手动传令牌。
-- 一般插件（Solo 与 Dock iframe 完全一致）与 Weblet 使用同一份 plugin-api，签名、返回值与错误语义一致。
+- 一般插件（Solo 形态与 Dock 形态完全一致）与 Weblet 使用同一份 plugin-api，签名、返回值与错误语义一致。
 - 一般插件页面通过 WS 二进制帧通信；Weblet 由引擎级初始化脚本注入，通过 Tauri IPC 二进制帧与私有推送通道通信，不携带令牌，宿主按 WebView 标签查内存令牌表识别身份。传输层统一封装，插件侧调用方式没有差别。
 - 普通网页里不存在 `window.cogx`，外部访问前先判断 `window.cogx` 是否存在。
 - 除同源静态资源加载与 Weblet 按 WebView 标签绑定的 IPC 外，所有通信帧都校验令牌。
@@ -20,7 +20,7 @@
   - `workspaceId`、`pluginId`、`source`、`pluginName`、`mode`：身份信息。
   - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据，尚未设置时按浏览器语言归一化兜底；控制中心切换后宿主推送 `instance-change`。
   - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时逐字段降级。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题 navbar CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时逐字段降级。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题导航栏 CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
 - `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
 - 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
 
@@ -40,7 +40,7 @@
 
 宿主发出的事件 `sender` 固定为 `"CogX"`，插件不能 `emit`，但可以 `on` 订阅；`_cogx_` 前缀仍是内部保留命名空间，既不能 `emit` 也不能订阅。
 
-- `visibility-change`：负载 `{ visible: boolean }`；只在插件页面真正可见↔隐藏切换时推送（包括 Dock 切走、主窗最小化/遮挡、Solo 窗口隐藏）。**失焦但可见不会推送**（例如挂副屏时用户在玩别的应用，动画应继续）；隐藏时插件应暂停循环，恢复后按当前状态重建。
+- `visibility-change`：负载 `{ visible: boolean }`；只在插件页面真正可见↔隐藏切换时推送（包括 Dock 形态切走、主窗最小化/遮挡、Solo 窗口隐藏）。**失焦但可见不会推送**（例如挂副屏时用户在玩别的应用，动画应继续）；隐藏时插件应暂停循环，恢复后按当前状态重建。
 - `config-change`：负载 `{ changes: ["<key>", ...] }`；收到后以 `cogx.config` 为准。
 - `instance-change`：负载 `{ changes: ["language" | "auth", ...], ... }`，同时携带变更字段的新值；收到后以 `cogx.instance` 为准，可据 `changes` 判断是哪个字段变化。
 - `notify-click`：负载是通知当初保存的 `data`；用户点击通知卡时宿主推送。
