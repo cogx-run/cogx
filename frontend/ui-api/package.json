@@ -2,6 +2,6 @@
   "name": "@cogx/ui-api",
   "version": "0.1.0",
   "private": true,
-  "description": "CogX — UI API 客户端（WS 二进制帧、方法表与类型封装）",
+  "description": "CogX — 宿主 UI 强类型 API 客户端（与 Rust host_api 契约一一对应）",
   "type": "module"
 }

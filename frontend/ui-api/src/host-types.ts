@@ -1,294 +1,313 @@
-// 宿主 API 类型定义：按资源划分的命名空间接口、公开入参别名与推送类型。
+// 宿主 API 类型定义：方法名、入参与返回值与 Rust 契约生成类型一一对应，全部使用 snake_case。
 
-import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { AutostartResult } from "@cogx/shared/types/AutostartResult";
+import type { BackupCleanupParams } from "@cogx/shared/types/BackupCleanupParams";
 import type { BackupCleanupResult } from "@cogx/shared/types/BackupCleanupResult";
-import type { BackupKind } from "@cogx/shared/types/BackupKind";
-import type { BackupView } from "@cogx/shared/types/BackupView";
+import type { BackupListParams } from "@cogx/shared/types/BackupListParams";
+import type { BackupListResult } from "@cogx/shared/types/BackupListResult";
+import type { BackupRestoreParams } from "@cogx/shared/types/BackupRestoreParams";
+import type { BackupRestoreResult } from "@cogx/shared/types/BackupRestoreResult";
+import type { CacheCleanParams } from "@cogx/shared/types/CacheCleanParams";
+import type { CacheCleanResult } from "@cogx/shared/types/CacheCleanResult";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
-import type { DockConfig } from "@cogx/shared/types/DockConfig";
-import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
-import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
-import type { ImportPathOutcomeView } from "@cogx/shared/types/ImportPathOutcomeView";
+import type { DataClearSiteDataResult } from "@cogx/shared/types/DataClearSiteDataResult";
+import type { DataCleanupResult } from "@cogx/shared/types/DataCleanupResult";
+import type { DataReportParams } from "@cogx/shared/types/DataReportParams";
+import type { DataReportResult } from "@cogx/shared/types/DataReportResult";
+import type { DataResidualsResult } from "@cogx/shared/types/DataResidualsResult";
+import type { DialogConfirmRespondParams } from "@cogx/shared/types/DialogConfirmRespondParams";
+import type { DialogFaultResolveParams } from "@cogx/shared/types/DialogFaultResolveParams";
+import type { DialogNativeAlertParams } from "@cogx/shared/types/DialogNativeAlertParams";
+import type { DialogPermissionOpenCenterParams } from "@cogx/shared/types/DialogPermissionOpenCenterParams";
+import type { DialogPickDirectoryParams } from "@cogx/shared/types/DialogPickDirectoryParams";
+import type { DialogPickDirectoryResult } from "@cogx/shared/types/DialogPickDirectoryResult";
+import type { DialogPickFilesParams } from "@cogx/shared/types/DialogPickFilesParams";
+import type { DialogPickFilesResult } from "@cogx/shared/types/DialogPickFilesResult";
+import type { DockResult } from "@cogx/shared/types/DockResult";
+import type { DockSetParams } from "@cogx/shared/types/DockSetParams";
+import type { LanguageResult } from "@cogx/shared/types/LanguageResult";
+import type { LogCleanupParams } from "@cogx/shared/types/LogCleanupParams";
 import type { LogCleanupResult } from "@cogx/shared/types/LogCleanupResult";
+import type { LogExportParams } from "@cogx/shared/types/LogExportParams";
 import type { LogExportResult } from "@cogx/shared/types/LogExportResult";
+import type { LogListParams } from "@cogx/shared/types/LogListParams";
 import type { LogQueryResult } from "@cogx/shared/types/LogQueryResult";
-import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
-import type { NotifyAckAction } from "@cogx/shared/types/NotifyAckAction";
-import type { PermissionRecordView } from "@cogx/shared/types/PermissionRecordView";
-import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
-import type { PluginFaultAction } from "@cogx/shared/types/PluginFaultAction";
-import type { PluginMode } from "@cogx/shared/types/PluginMode";
-import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
-import type { PluginView } from "@cogx/shared/types/PluginView";
-import type { PresetInput } from "@cogx/shared/types/PresetInput";
-import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
-import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
-import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
-import type { ThemeView } from "@cogx/shared/types/ThemeView";
-import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
+import type { MountSourceListResult } from "@cogx/shared/types/MountSourceListResult";
+import type { MountSourceResult } from "@cogx/shared/types/MountSourceResult";
+import type { NotifyAckParams } from "@cogx/shared/types/NotifyAckParams";
+import type { OkResult } from "@cogx/shared/types/OkResult";
+import type { PermissionDirsResult } from "@cogx/shared/types/PermissionDirsResult";
+import type { PermissionListDirsParams } from "@cogx/shared/types/PermissionListDirsParams";
+import type { PermissionListResult } from "@cogx/shared/types/PermissionListResult";
+import type { PermissionRecordResult } from "@cogx/shared/types/PermissionRecordResult";
+import type { PermissionUpdateParams } from "@cogx/shared/types/PermissionUpdateParams";
+import type { PluginCloneParams } from "@cogx/shared/types/PluginCloneParams";
+import type { PluginConfigResult } from "@cogx/shared/types/PluginConfigResult";
+import type { PluginConfigSetParams } from "@cogx/shared/types/PluginConfigSetParams";
+import type { PluginDetailView } from "@cogx/shared/types/PluginDetailView";
+import type { PluginImportClipboardParams } from "@cogx/shared/types/PluginImportClipboardParams";
+import type { PluginImportClipboardResult } from "@cogx/shared/types/PluginImportClipboardResult";
+import type { PluginImportCommitParams } from "@cogx/shared/types/PluginImportCommitParams";
+import type { PluginImportCommitResult } from "@cogx/shared/types/PluginImportCommitResult";
+import type { PluginImportFromPathsParams } from "@cogx/shared/types/PluginImportFromPathsParams";
+import type { PluginImportFromPathsResult } from "@cogx/shared/types/PluginImportFromPathsResult";
+import type { PluginImportPrepareParams } from "@cogx/shared/types/PluginImportPrepareParams";
+import type { PluginImportPrepareResult } from "@cogx/shared/types/PluginImportPrepareResult";
+import type { PluginListResult } from "@cogx/shared/types/PluginListResult";
+import type { PluginResult } from "@cogx/shared/types/PluginResult";
+import type { PluginRuntimeListResult } from "@cogx/shared/types/PluginRuntimeListResult";
+import type { PluginRuntimeResult } from "@cogx/shared/types/PluginRuntimeResult";
+import type { PluginRuntimeWindowDevtoolsParams } from "@cogx/shared/types/PluginRuntimeWindowDevtoolsParams";
+import type { PluginRuntimeWindowModeParams } from "@cogx/shared/types/PluginRuntimeWindowModeParams";
+import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
+import type { PluginUpdateParams } from "@cogx/shared/types/PluginUpdateParams";
+import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
+import type { PresetListResult } from "@cogx/shared/types/PresetListResult";
+import type { PresetResult } from "@cogx/shared/types/PresetResult";
+import type { PresetSetParams } from "@cogx/shared/types/PresetSetParams";
+import type { PresetSlotParams } from "@cogx/shared/types/PresetSlotParams";
+import type { PresetTargetParams } from "@cogx/shared/types/PresetTargetParams";
+import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
+import type { ResolvedResult } from "@cogx/shared/types/ResolvedResult";
+import type { SettingsResult } from "@cogx/shared/types/SettingsResult";
+import type { SettingsSetParams } from "@cogx/shared/types/SettingsSetParams";
+import type { SourceMountIdParams } from "@cogx/shared/types/SourceMountIdParams";
+import type { SourceMountRegisterParams } from "@cogx/shared/types/SourceMountRegisterParams";
+import type { SystemAutostartSetParams } from "@cogx/shared/types/SystemAutostartSetParams";
+import type { ThemeCloneParams } from "@cogx/shared/types/ThemeCloneParams";
+import type { ThemeDeleteParams } from "@cogx/shared/types/ThemeDeleteParams";
+import type { ThemeDetailParams } from "@cogx/shared/types/ThemeDetailParams";
+import type { ThemeDetailView } from "@cogx/shared/types/ThemeDetailView";
+import type { ThemeListParams } from "@cogx/shared/types/ThemeListParams";
+import type { ThemeListResult } from "@cogx/shared/types/ThemeListResult";
+import type { ThemeResult } from "@cogx/shared/types/ThemeResult";
+import type { ThemeScheduleGetParams } from "@cogx/shared/types/ThemeScheduleGetParams";
+import type { ThemeScheduleResult } from "@cogx/shared/types/ThemeScheduleResult";
+import type { ThemeScheduleSetParams } from "@cogx/shared/types/ThemeScheduleSetParams";
+import type { ThemeSetParams } from "@cogx/shared/types/ThemeSetParams";
+import type { TrashEmptyResult } from "@cogx/shared/types/TrashEmptyResult";
+import type { TrashEntryParams } from "@cogx/shared/types/TrashEntryParams";
+import type { TrashEntryResult } from "@cogx/shared/types/TrashEntryResult";
 import type { TrashListView } from "@cogx/shared/types/TrashListView";
-import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
-import type { UiView } from "@cogx/shared/types/UiView";
-import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
-import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
+import type { TrashSoftDeleteParams } from "@cogx/shared/types/TrashSoftDeleteParams";
+import type { UiDetailParams } from "@cogx/shared/types/UiDetailParams";
+import type { UiDetailView } from "@cogx/shared/types/UiDetailView";
+import type { UiDevtoolsOpenParams } from "@cogx/shared/types/UiDevtoolsOpenParams";
+import type { UiLanguageSetParams } from "@cogx/shared/types/UiLanguageSetParams";
+import type { UiListResult } from "@cogx/shared/types/UiListResult";
+import type { UiSetParams } from "@cogx/shared/types/UiSetParams";
+import type { WorkspaceCleanupParams } from "@cogx/shared/types/WorkspaceCleanupParams";
+import type { WorkspaceCreateParams } from "@cogx/shared/types/WorkspaceCreateParams";
+import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
+import type { WorkspaceListResult } from "@cogx/shared/types/WorkspaceListResult";
+import type { WorkspacePathParams } from "@cogx/shared/types/WorkspacePathParams";
+import type { WorkspaceReorderParams } from "@cogx/shared/types/WorkspaceReorderParams";
+import type { WorkspaceResult } from "@cogx/shared/types/WorkspaceResult";
+import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type {
-  CacheCleanResult,
-  PluginDetailResult,
-  PrepareStagingResult,
-  UiDetailResult,
-  WorkspaceCleanupResult,
-} from "@cogx/ui-api/host-wire";
 
-export type { PluginDetailResult, UiDetailResult } from "@cogx/ui-api/host-wire";
+/// 宿主推送事件名：与 Rust 实际广播的事件保持一致。
+export const HOST_PUSH_EVENTS = [
+  "workspaces-changed",
+  "plugins-changed",
+  "presets-changed",
+  "dock-changed",
+  "preset-focus",
+  "settings-open",
+  "permissions-changed",
+  "import-progress",
+  "language-changed",
+  "plugin-rate-limit",
+  "theme-changed",
+] as const;
 
-/// 日志筛选条件：类型、级别、工作区与插件。
-export interface LogFilterParams {
-  log_type?: string;
-  levels?: string[];
-  workspace_id?: string;
-  plugin_id?: string;
-}
+/// 宿主推送事件名联合类型。
+export type HostPushEvent = (typeof HOST_PUSH_EVENTS)[number];
 
-/// 日志分页查询参数：筛选条件加页码与每页条数。
-export interface LogListQuery extends LogFilterParams {
-  page?: number;
-  page_size?: number;
-}
-
-/// 日志清理参数：日志类型与日期范围。
-export interface LogCleanupQuery {
-  log_type?: string;
-  before_date?: string;
-  from_date?: string;
-  to_date?: string;
-}
-
-/// 全局设置补丁：只包含需要更新的字段；network_proxy 传 null 清除代理。
-export interface SettingsPatch {
-  startup_mode?: import("@cogx/shared/types/StartupMode").StartupMode;
-  batch_startup_enabled?: boolean;
-  exit_mode?: import("@cogx/shared/types/ExitMode").ExitMode;
-  network_proxy?: string | null;
-}
-
-/// 插件更新补丁：只包含需要更新的字段；default_mode 传 null 清空默认形态覆盖。
-export interface PluginUpdatePatch {
-  favorited?: boolean;
-  enabled?: boolean;
-  auto_reload?: boolean;
-  navbar?: boolean;
-  open_with_workspace?: boolean;
-  default_mode?: PluginMode | null;
-  clear_default_mode?: boolean;
-}
-
-/// 备份清理参数：保留条数与过期天数至少给一项。
-export interface BackupCleanupOptions {
-  keep_count?: number;
-  older_than_days?: number;
-}
-
-/// 备份列表查询条件：按工作区、类别与目标标识过滤。
-export interface BackupListQuery {
-  workspaceId?: string;
-  kind?: BackupKind;
-  targetId?: string;
-}
-
-/// 备份操作目标：插件备份需要工作区，主题备份省略工作区表示全局主题。
-export interface BackupTarget {
-  kind: BackupKind;
-  workspaceId?: string;
-  targetId: string;
-}
-
-/// 工作区更新补丁：只包含需要更新的字段，至少给一项。
-export interface WorkspaceUpdatePatch {
-  name?: string;
-  open_on_startup?: boolean;
-  clear_auth_on_update?: boolean;
-  external_editor?: import("@cogx/shared/types/ExternalEditor").ExternalEditor;
-}
-
-/// Solo/Weblet 窗口外观局部更新：只包含需要修改的字段，background_color 传 null 清空。
-export type WindowAppearancePatch = {
-  always_on_top?: boolean;
-  click_through?: boolean;
-  frame?: boolean;
-  opacity?: number;
-  background_color?: string | null;
-};
-
-/// 授权更新补丁：只包含需要更新的项，可一次更新多项。
-export interface PermissionUpdatePatch {
-  network?: { host: string; allowed: boolean };
-  workspace?: { access: string; path: string; allowed: boolean };
-  csp?: { static: boolean };
-  quota_mb?: number;
-}
-
-/// 宿主推送事件名：与 ui-api 文档列出的事件保持一致。
-export type HostPushEvent =
-  | "workspaces-changed"
-  | "plugins-changed"
-  | "presets-changed"
-  | "dock-changed"
-  | "preset-focus"
-  | "settings-open"
-  | "permissions-changed"
-  | "import-progress"
-  | "language-changed"
-  | "plugin-rate-limit"
-  | "theme-changed";
-
-/// 宿主推送处理函数：事件名收窄为已知事件，负载仍按各事件约定读取 JSON 字段。
+/// 宿主推送处理函数：事件名收窄为已知事件，负载由调用方按事件约定读取 JSON 字段。
 export type HostPushHandler = (event: HostPushEvent, data: JsonValue) => void;
 
-/// 工作区域 API。
+/// 文件上传进度：已上传字节与总字节。
+export interface FileUploadProgress {
+  loaded: number;
+  total: number;
+}
+
+/// 文件上传错误文案：由调用方传入本地化文本，缺省使用英文兜底。
+export interface FileUploadMessages {
+  cancelled: string;
+  requestFailed: string;
+  badResponse: string;
+  missingStaging: string;
+  beginFailed: string;
+  failedStatus: (status: number) => string;
+}
+
+/// 文件上传选项：进度回调、中止信号与可选错误文案。
+export interface FileUploadOptions {
+  onProgress?: (progress: FileUploadProgress) => void;
+  signal?: AbortSignal;
+  messages?: Partial<FileUploadMessages>;
+}
+
+/// `file.upload_single` 入参。
+export interface FileUploadSingleParams {
+  file: File;
+  kind: "zip" | "html";
+  options?: FileUploadOptions;
+}
+
+/// `file.begin_directory` 入参。
+export interface FileBeginDirectoryParams {
+  name: string;
+  options?: FileUploadOptions;
+}
+
+/// `file.put_directory_file` 入参。
+export interface FilePutDirectoryFileParams {
+  staging_id: string;
+  path: string;
+  file: File;
+  options?: FileUploadOptions;
+}
+
+/// 文件传输域 API：宿主域 HTTP 上传端点，不走 WS 请求信封。
+export interface FileApi {
+  upload_single(params: FileUploadSingleParams): Promise<string>;
+  begin_directory(params: FileBeginDirectoryParams): Promise<string>;
+  put_directory_file(params: FilePutDirectoryFileParams): Promise<void>;
+}
+
+/// 工作区域 API：方法名与 wire 的 workspace.* 一一对应。
 export interface WorkspaceApi {
-  list(): Promise<WorkspaceView[]>;
-  detail(workspaceId: string): Promise<WorkspaceView>;
-  create(path: string, name?: string, openOnStartup?: boolean): Promise<WorkspaceView>;
-  set(workspaceId: string, patch: WorkspaceUpdatePatch): Promise<WorkspaceView>;
-  open(workspaceId: string): Promise<WorkspaceView>;
-  close(workspaceId: string): Promise<WorkspaceView>;
-  delete(workspaceId: string): Promise<void>;
-  move(workspaceId: string, path: string): Promise<WorkspaceView>;
-  relocate(workspaceId: string, path: string): Promise<WorkspaceView>;
-  reorder(workspaceIds: string[]): Promise<WorkspaceView[]>;
-  openDir(workspaceId: string): Promise<void>;
-  openEditor(workspaceId: string): Promise<void>;
+  list(): Promise<WorkspaceListResult>;
+  detail(params: WorkspaceIdParams): Promise<WorkspaceResult>;
+  create(params: WorkspaceCreateParams): Promise<WorkspaceResult>;
+  set(params: WorkspaceUpdateParams): Promise<WorkspaceResult>;
+  delete(params: WorkspaceIdParams): Promise<OkResult>;
+  open(params: WorkspaceIdParams): Promise<WorkspaceResult>;
+  close(params: WorkspaceIdParams): Promise<WorkspaceResult>;
+  move(params: WorkspacePathParams): Promise<WorkspaceResult>;
+  relocate(params: WorkspacePathParams): Promise<WorkspaceResult>;
+  reorder(params: WorkspaceReorderParams): Promise<WorkspaceListResult>;
+  open_dir(params: WorkspaceIdParams): Promise<OkResult>;
+  open_editor(params: WorkspaceIdParams): Promise<OkResult>;
 }
 
-/// 数据管理域 API。
-export interface DataReportOptions {
-  /// 是否把本次占用写入 usage 快照日志；默认 false。
-  recordUsage?: boolean;
-}
-
+/// 数据管理域 API：方法名与 wire 的 data.* 一一对应。
 export interface DataApi {
-  report(workspaceId: string, options?: DataReportOptions): Promise<WorkspaceDataView>;
-  residuals(workspaceId: string): Promise<ResidualReportView>;
-  cleanup(
-    workspaceId: string,
-    target: import("@cogx/shared/types/WorkspaceCleanupTarget").WorkspaceCleanupTarget,
-    pluginId?: string,
-  ): Promise<WorkspaceCleanupResult>;
-  clearSiteData(workspaceId: string, pluginId: string): Promise<boolean>;
+  report(params: DataReportParams): Promise<DataReportResult>;
+  residuals(params: WorkspaceIdParams): Promise<DataResidualsResult>;
+  cleanup(params: WorkspaceCleanupParams): Promise<DataCleanupResult>;
+  clear_site_data(params: PluginScopedParams): Promise<DataClearSiteDataResult>;
 }
 
 /// 插件配置子域 API。
 export interface PluginConfigApi {
-  get(workspaceId: string, pluginId: string): Promise<PluginConfig>;
-  set(workspaceId: string, pluginId: string, config: PluginConfig): Promise<PluginConfig>;
+  get(params: PluginScopedParams): Promise<PluginConfigResult>;
+  set(params: PluginConfigSetParams): Promise<PluginConfigResult>;
 }
 
 /// 插件导入子域 API。
 export interface PluginImportApi {
-  prepare(stagingId: string): Promise<PrepareStagingResult>;
-  fromPaths(paths: string[]): Promise<ImportPathOutcomeView[]>;
-  commit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
-  clipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;
+  prepare(params: PluginImportPrepareParams): Promise<PluginImportPrepareResult>;
+  commit(params: PluginImportCommitParams): Promise<PluginImportCommitResult>;
+  clipboard(params: PluginImportClipboardParams): Promise<PluginImportClipboardResult>;
+  from_paths(params: PluginImportFromPathsParams): Promise<PluginImportFromPathsResult>;
 }
 
 /// 插件运行窗口子域 API。
 export interface PluginRuntimeWindowApi {
-  set(
-    workspaceId: string,
-    pluginId: string,
-    patch: WindowAppearancePatch,
-  ): Promise<RunningPluginView>;
-  switchMode(workspaceId: string, pluginId: string, mode: PluginMode): Promise<void>;
-  center(workspaceId: string, pluginId: string): Promise<RunningPluginView>;
-  devtools(workspaceId: string, pluginId: string, open: boolean): Promise<RunningPluginView>;
+  set(params: PluginWindowUpdateParams): Promise<PluginRuntimeResult>;
+  switch_mode(params: PluginRuntimeWindowModeParams): Promise<OkResult>;
+  center(params: PluginScopedParams): Promise<PluginRuntimeResult>;
+  devtools(params: PluginRuntimeWindowDevtoolsParams): Promise<PluginRuntimeResult>;
 }
 
 /// 插件运行实例子域 API。
 export interface PluginRuntimeApi {
-  list(workspaceId: string): Promise<RunningPluginView[]>;
+  list(params: WorkspaceIdParams): Promise<PluginRuntimeListResult>;
   window: PluginRuntimeWindowApi;
 }
 
-/// 插件域 API。
+/// 插件域 API：方法名与 wire 的 plugin.* 一一对应。
 export interface PluginApi {
-  list(workspaceId: string): Promise<PluginView[]>;
-  detail(workspaceId: string, pluginId: string): Promise<PluginDetailResult>;
-  set(workspaceId: string, pluginId: string, patch: PluginUpdatePatch): Promise<PluginView>;
+  list(params: WorkspaceIdParams): Promise<PluginListResult>;
+  detail(params: PluginScopedParams): Promise<PluginDetailView>;
+  set(params: PluginUpdateParams): Promise<PluginResult>;
   config: PluginConfigApi;
-  open(workspaceId: string, pluginId: string): Promise<void>;
-  close(workspaceId: string, pluginId: string): Promise<void>;
-  delete(workspaceId: string, pluginId: string): Promise<boolean>;
-  clone(workspaceId: string, pluginId: string, copyData?: boolean): Promise<PluginView>;
-  openSourceDir(workspaceId: string, pluginId: string): Promise<void>;
+  open(params: PluginScopedParams): Promise<OkResult>;
+  close(params: PluginScopedParams): Promise<OkResult>;
+  delete(params: PluginScopedParams): Promise<RemovedResult>;
+  clone(params: PluginCloneParams): Promise<PluginResult>;
+  open_source_dir(params: PluginScopedParams): Promise<OkResult>;
   import: PluginImportApi;
   runtime: PluginRuntimeApi;
 }
 
 /// 备份域 API。
 export interface BackupApi {
-  list(query?: BackupListQuery): Promise<BackupView[]>;
-  restore(target: BackupTarget, name: string): Promise<boolean>;
-  cleanup(target: BackupTarget, options: BackupCleanupOptions): Promise<BackupCleanupResult>;
+  list(params?: BackupListParams): Promise<BackupListResult>;
+  restore(params: BackupRestoreParams): Promise<BackupRestoreResult>;
+  cleanup(params: BackupCleanupParams): Promise<BackupCleanupResult>;
 }
 
 /// 分屏预设域 API。
 export interface PresetApi {
-  list(workspaceId: string): Promise<PresetView[]>;
-  detail(workspaceId: string, presetId: string): Promise<PresetView>;
-  set(workspaceId: string, preset: PresetInput): Promise<PresetView>;
-  delete(workspaceId: string, presetId: string): Promise<boolean>;
-  open(workspaceId: string, presetId: string): Promise<PresetView>;
-  reopenSlot(workspaceId: string, presetId: string, pluginId: string): Promise<void>;
+  list(params: WorkspaceIdParams): Promise<PresetListResult>;
+  detail(params: PresetTargetParams): Promise<PresetResult>;
+  set(params: PresetSetParams): Promise<PresetResult>;
+  delete(params: PresetTargetParams): Promise<RemovedResult>;
+  open(params: PresetTargetParams): Promise<PresetResult>;
+  reopen_slot(params: PresetSlotParams): Promise<OkResult>;
 }
 
 /// 程序坞域 API。
 export interface DockApi {
-  get(workspaceId: string): Promise<DockConfig>;
-  set(workspaceId: string, dock: DockConfig): Promise<DockConfig>;
+  get(params: WorkspaceIdParams): Promise<DockResult>;
+  set(params: DockSetParams): Promise<DockResult>;
 }
 
 /// 授权域 API。
 export interface PermissionApi {
-  list(workspaceId: string): Promise<PermissionRecordView[]>;
-  detail(workspaceId: string, pluginId: string): Promise<AuthRecord>;
-  listDirs(workspaceId: string, path: string): Promise<string[]>;
-  set(workspaceId: string, pluginId: string, patch: PermissionUpdatePatch): Promise<AuthRecord>;
+  list(params: WorkspaceIdParams): Promise<PermissionListResult>;
+  detail(params: PluginScopedParams): Promise<PermissionRecordResult>;
+  set(params: PermissionUpdateParams): Promise<PermissionRecordResult>;
+  list_dirs(params: PermissionListDirsParams): Promise<PermissionDirsResult>;
 }
 
 /// 回收站域 API。
 export interface TrashApi {
-  list(workspaceId: string): Promise<TrashListView>;
-  softDelete(workspaceId: string, path: string): Promise<TrashEntryView>;
-  restore(workspaceId: string, trashName: string): Promise<TrashEntryView>;
-  purge(workspaceId: string, trashName: string): Promise<boolean>;
-  empty(workspaceId: string): Promise<number>;
+  list(params: WorkspaceIdParams): Promise<TrashListView>;
+  soft_delete(params: TrashSoftDeleteParams): Promise<TrashEntryResult>;
+  restore(params: TrashEntryParams): Promise<TrashEntryResult>;
+  purge(params: TrashEntryParams): Promise<RemovedResult>;
+  empty(params: WorkspaceIdParams): Promise<TrashEmptyResult>;
 }
 
 /// 日志域 API。
 export interface LogApi {
-  list(params: LogListQuery): Promise<LogQueryResult>;
-  export(params: LogFilterParams): Promise<LogExportResult>;
-  cleanup(params: LogCleanupQuery): Promise<LogCleanupResult>;
+  list(params?: LogListParams): Promise<LogQueryResult>;
+  export(params?: LogExportParams): Promise<LogExportResult>;
+  cleanup(params?: LogCleanupParams): Promise<LogCleanupResult>;
 }
 
 /// 缓存域 API。
 export interface CacheApi {
   list(): Promise<CacheListView>;
-  clean(stagingIds: string[], clearAll?: boolean): Promise<CacheCleanResult>;
+  clean(params: CacheCleanParams): Promise<CacheCleanResult>;
 }
 
 /// 全局设置域 API。
 export interface SettingsApi {
-  get(): Promise<GlobalSettings>;
-  set(patch: SettingsPatch): Promise<GlobalSettings>;
+  get(): Promise<SettingsResult>;
+  set(params: SettingsSetParams): Promise<SettingsResult>;
 }
 
 /// 系统接入子域 API。
 export interface SystemAutostartApi {
-  get(): Promise<boolean>;
-  set(enabled: boolean): Promise<boolean>;
+  get(): Promise<AutostartResult>;
+  set(params: SystemAutostartSetParams): Promise<AutostartResult>;
 }
 
 /// 系统接入域 API。
@@ -298,10 +317,10 @@ export interface SystemApi {
 
 /// 挂载源子域 API。
 export interface SourceMountApi {
-  list(): Promise<MountSourceView[]>;
-  register(path: string): Promise<MountSourceView>;
-  rescan(sourceId: string): Promise<MountSourceView>;
-  remove(sourceId: string): Promise<boolean>;
+  list(): Promise<MountSourceListResult>;
+  register(params: SourceMountRegisterParams): Promise<MountSourceResult>;
+  rescan(params: SourceMountIdParams): Promise<MountSourceResult>;
+  remove(params: SourceMountIdParams): Promise<RemovedResult>;
 }
 
 /// 挂载源域 API。
@@ -311,53 +330,55 @@ export interface SourceApi {
 
 /// 宿主界面语言子域 API：启动初始化后 get 总是返回具体语言代码。
 export interface UiLanguageApi {
-  get(): Promise<UiLanguage>;
-  set(language: UiLanguage): Promise<UiLanguage>;
+  get(): Promise<LanguageResult>;
+  set(params: UiLanguageSetParams): Promise<LanguageResult>;
+}
+
+/// 宿主开发者工具子域 API。
+export interface UiDevtoolsApi {
+  open(params: UiDevtoolsOpenParams): Promise<OkResult>;
 }
 
 /// 宿主界面域 API。
 export interface UiApi {
   language: UiLanguageApi;
-  devtools: { open(windowLabel: string): Promise<void> };
-  list(): Promise<UiView[]>;
-  detail(uiId: string): Promise<UiDetailResult>;
-  set(uiId: string): Promise<void>;
+  devtools: UiDevtoolsApi;
+  list(): Promise<UiListResult>;
+  detail(params: UiDetailParams): Promise<UiDetailView>;
+  set(params: UiSetParams): Promise<OkResult>;
 }
 
 /// 主题时间表子域 API。
 export interface ThemeScheduleApi {
-  get(workspaceId?: string): Promise<ThemeScheduleConfig>;
-  set(schedule: ThemeScheduleConfig, workspaceId?: string): Promise<ThemeScheduleConfig>;
+  get(params?: ThemeScheduleGetParams): Promise<ThemeScheduleResult>;
+  set(params: ThemeScheduleSetParams): Promise<ThemeScheduleResult>;
 }
 
 /// 主题域 API。
 export interface ThemeApi {
-  list(workspaceId?: string): Promise<ThemeView[]>;
-  detail(
-    themeId: string,
-    workspaceId?: string,
-  ): Promise<{ theme: ThemeView; readme: PluginReadme | null }>;
-  set(theme: string, workspaceId?: string): Promise<void>;
+  list(params?: ThemeListParams): Promise<ThemeListResult>;
+  detail(params: ThemeDetailParams): Promise<ThemeDetailView>;
+  set(params: ThemeSetParams): Promise<OkResult>;
   schedule: ThemeScheduleApi;
-  clone(workspaceId: string, themeId: string): Promise<ThemeView>;
-  delete(themeId: string, workspaceId?: string): Promise<void>;
+  clone(params: ThemeCloneParams): Promise<ThemeResult>;
+  delete(params: ThemeDeleteParams): Promise<OkResult>;
 }
 
 /// 对话框与弹窗回调域 API。
 export interface DialogApi {
-  pickDirectory(title?: string): Promise<string | null>;
-  pickFiles(title?: string, extensions?: string[]): Promise<string[]>;
-  nativeAlert(title: string, message: string, level?: "info" | "warning" | "error"): Promise<void>;
-  notifyAck(notificationId: string, action: NotifyAckAction): Promise<void>;
-  confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;
-  faultResolve(faultId: string, action: PluginFaultAction): Promise<boolean>;
-  authDismiss(): Promise<void>;
-  permissionOpenCenter(workspaceId: string, pluginId: string): Promise<void>;
+  pick_directory(params?: DialogPickDirectoryParams): Promise<DialogPickDirectoryResult>;
+  pick_files(params?: DialogPickFilesParams): Promise<DialogPickFilesResult>;
+  native_alert(params: DialogNativeAlertParams): Promise<OkResult>;
+  notify_ack(params: NotifyAckParams): Promise<OkResult>;
+  confirm_respond(params: DialogConfirmRespondParams): Promise<ResolvedResult>;
+  fault_resolve(params: DialogFaultResolveParams): Promise<ResolvedResult>;
+  auth_dismiss(): Promise<OkResult>;
+  permission_open_center(params: DialogPermissionOpenCenterParams): Promise<OkResult>;
 }
 
-/// 宿主 API 根对象：按资源分命名空间，wire 方法名与 `ui-api.md` 一一对应。
+/// 宿主 API 根对象：按资源分命名空间，方法名与 HOST_METHODS 完全一致。
 export interface HostApi {
-  file: import("@cogx/ui-api/api/file").FileApi;
+  file: FileApi;
   workspace: WorkspaceApi;
   data: DataApi;
   plugin: PluginApi;
@@ -374,5 +395,6 @@ export interface HostApi {
   ui: UiApi;
   theme: ThemeApi;
   dialog: DialogApi;
-  onPush(handler: HostPushHandler): void;
+  /// 注册宿主推送处理器，返回取消订阅函数。
+  onPush(handler: HostPushHandler): () => void;
 }

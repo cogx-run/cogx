@@ -6,7 +6,7 @@
   "compilerOptions": {
     "paths": {
       "@src/*": ["./src/*"],
-      "@cogx/ui-api/*": ["../ui-api/src/*"],
+      "@cogx/ui-api": ["../ui-api/src/index.ts"],
       "@cogx/shared/*": ["../shared/*"],
       "@cogx/i18n": ["../i18n/index.ts"],
       "@cogx/*": ["../*"]

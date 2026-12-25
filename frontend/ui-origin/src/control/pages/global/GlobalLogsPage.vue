@@ -4,10 +4,10 @@
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LogEntryView } from "@cogx/shared/types/LogEntryView";
-import type { LogFilterParams } from "@cogx/ui-api/host-types";
+import type { LogListParams } from "@cogx/shared/types/LogListParams";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { basename, formatBytes } from "@src/ui/format";
 import { phaseText } from "@src/ui/phase";
 
@@ -54,8 +54,8 @@ function logTypeText(value: string): string {
   return t("globalLogs.logTypeSystem");
 }
 
-function currentFilter(): LogFilterParams {
-  const filter: LogFilterParams = {};
+function currentFilter(): LogListParams {
+  const filter: LogListParams = {};
   if (logType.value.length > 0) {
     filter.log_type = logType.value;
   }
@@ -162,7 +162,11 @@ async function disablePlugin(
     return;
   }
   try {
-    await api.plugin.set(targetWorkspaceId, targetPluginId, { enabled: false });
+    await api.plugin.set({
+      workspace_id: targetWorkspaceId,
+      plugin_id: targetPluginId,
+      enabled: false,
+    });
     notice.value = t("globalLogs.disabledNotice", { plugin: targetPluginId });
   } catch (error) {
     notice.value = errorMessage(error);

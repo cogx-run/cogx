@@ -1,4 +1,4 @@
-// 宿主 API 请求参数：工作区、数据与插件相关参数集中在这里，其余资源参数在 resources 子模块。
+// 宿主 API 请求参数：工作区、数据与插件相关参数集中在这里，其余资源参数在子模块。
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -10,16 +10,32 @@ use crate::contract::identifiers::PluginMode;
 use crate::contract::identifiers::WorkspaceId;
 use crate::contract::workspace::ExternalEditor;
 
+mod dialog;
 mod resources;
+mod theme;
 
+pub use dialog::{
+    DialogConfirmRespondParams, DialogFaultResolveParams, DialogNativeAlertParams,
+    DialogPermissionOpenCenterParams, DialogPickDirectoryParams, DialogPickFilesParams,
+    NotifyAckAction, NotifyAckParams,
+};
 pub use resources::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DockSetParams,
-    LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction, NotifyAckParams,
-    PermissionCspPatch, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
-    PermissionWorkspacePatch, PresetSetParams, PresetSlotParams, PresetTargetParams,
-    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SystemAutostartSetParams,
-    TrashEntryParams, TrashSoftDeleteParams,
+    LogCleanupParams, LogExportParams, LogListParams, PermissionCspPatch, PermissionListDirsParams,
+    PermissionNetworkPatch, PermissionUpdateParams, PermissionWorkspacePatch, PresetSetParams,
+    PresetSlotParams, PresetTargetParams, SettingsSetParams, SourceMountIdParams,
+    SourceMountRegisterParams, SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams,
 };
+pub use theme::{
+    ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
+    ThemeScheduleGetParams, ThemeScheduleSetParams, ThemeSetParams, UiDetailParams,
+    UiDevtoolsOpenParams, UiLanguageSetParams, UiSetParams,
+};
+
+// serde 跳过默认 false 字段的判定函数，供各参数模块复用。
+pub(super) fn is_false(value: &bool) -> bool {
+    !*value
+}
 
 /// `workspace.create` 请求：登记新工作区目录。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -29,9 +45,10 @@ pub struct WorkspaceCreateParams {
     pub path: String,
     /// 用户可见名称；缺省取目录名。
     #[serde(default)]
+    #[ts(optional)]
     pub name: Option<String>,
     /// 是否随 CogX 启动自动打开。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub open_on_startup: bool,
 }
 
@@ -63,7 +80,7 @@ pub struct WorkspaceReorderParams {
 
 /// `workspace.set` 请求：只更新传入的字段。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct WorkspaceUpdateParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
@@ -103,13 +120,13 @@ pub struct DataReportParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 是否把本次占用写入 usage 日志；默认 false，读取不产生写盘副作用。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub record_usage: bool,
 }
 
 /// `data.cleanup` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct WorkspaceCleanupParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
@@ -122,7 +139,7 @@ pub struct WorkspaceCleanupParams {
 
 /// `plugin.set` 请求：只处理传入的可选字段，未传字段保持不变。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct PluginUpdateParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
@@ -170,7 +187,7 @@ pub struct PluginCloneParams {
     /// 源插件标识。
     pub plugin_id: PluginId,
     /// 是否连同存储数据一起复制；默认不复制。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub copy_data: bool,
 }
 
@@ -218,7 +235,7 @@ pub struct PluginImportCommitParams {
 
 /// `plugin.import.clipboard` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct PluginImportClipboardParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
@@ -261,7 +278,7 @@ where
 
 /// `plugin.runtime.window.set` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct PluginWindowUpdateParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,

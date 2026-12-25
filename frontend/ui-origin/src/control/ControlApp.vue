@@ -4,8 +4,8 @@
 import { computed, provide, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import { errorMessage } from "@cogx/ui-api/error";
-import type { HostClient } from "@cogx/ui-api/client";
+import { errorMessage } from "@cogx/ui-api";
+import type { HostClient } from "@cogx/ui-api";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import GlobalAppearancePage from "@src/control/pages/global/GlobalAppearancePage.vue";
 import GlobalBackupsPage from "@src/control/pages/global/GlobalBackupsPage.vue";
@@ -72,7 +72,7 @@ disableRateLimitedPlugin = () => {
     return;
   }
   void store.client.api.plugin
-    .set(alert.workspace_id, alert.plugin_id, { enabled: false })
+    .set({ workspace_id: alert.workspace_id, plugin_id: alert.plugin_id, enabled: false })
     .catch((error: unknown) => {
       store.setNotice(errorMessage(error));
     })

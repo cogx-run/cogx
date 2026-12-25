@@ -1,49 +1,25 @@
-// 回收站域宿主 API：列表、软删除、恢复、彻底删除与清空。
+// 回收站域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
+import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
+import type { TrashEmptyResult } from "@cogx/shared/types/TrashEmptyResult";
+import type { TrashEntryParams } from "@cogx/shared/types/TrashEntryParams";
+import type { TrashEntryResult } from "@cogx/shared/types/TrashEntryResult";
 import type { TrashListView } from "@cogx/shared/types/TrashListView";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { TrashApi } from "@cogx/ui-api/host-types";
-import type { TrashEmptyResult, TrashEntryResult, TrashPurgeResult } from "@cogx/ui-api/host-wire";
+import type { TrashSoftDeleteParams } from "@cogx/shared/types/TrashSoftDeleteParams";
+import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
+import type { TrashApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 创建回收站域客户端：方法名与 wire 的 trash.* 一一对应。
+// 创建回收站域客户端：每个方法直接转发同名 wire 方法。
 export function createTrashApi(transport: HostTransport): TrashApi {
   return {
-    async list(workspaceId: string): Promise<TrashListView> {
-      return transport.request<TrashListView>("trash.list", {
-        workspace_id: workspaceId,
-      });
-    },
-
-    async softDelete(workspaceId: string, path: string): Promise<TrashEntryView> {
-      const result = await transport.request<TrashEntryResult>("trash.soft_delete", {
-        workspace_id: workspaceId,
-        path,
-      });
-      return result.entry;
-    },
-
-    async restore(workspaceId: string, trashName: string): Promise<TrashEntryView> {
-      const result = await transport.request<TrashEntryResult>("trash.restore", {
-        workspace_id: workspaceId,
-        trash_name: trashName,
-      });
-      return result.entry;
-    },
-
-    async purge(workspaceId: string, trashName: string): Promise<boolean> {
-      const result = await transport.request<TrashPurgeResult>("trash.purge", {
-        workspace_id: workspaceId,
-        trash_name: trashName,
-      });
-      return result.removed;
-    },
-
-    async empty(workspaceId: string): Promise<number> {
-      const result = await transport.request<TrashEmptyResult>("trash.empty", {
-        workspace_id: workspaceId,
-      });
-      return result.removed;
-    },
+    list: (params: WorkspaceIdParams) => transport.request<TrashListView>("trash.list", params),
+    soft_delete: (params: TrashSoftDeleteParams) =>
+      transport.request<TrashEntryResult>("trash.soft_delete", params),
+    restore: (params: TrashEntryParams) =>
+      transport.request<TrashEntryResult>("trash.restore", params),
+    purge: (params: TrashEntryParams) => transport.request<RemovedResult>("trash.purge", params),
+    empty: (params: WorkspaceIdParams) =>
+      transport.request<TrashEmptyResult>("trash.empty", params),
   };
 }

@@ -5,8 +5,10 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ExternalEditor } from "@cogx/shared/types/ExternalEditor";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@cogx/ui-api/error";
-import type { WorkspaceUpdatePatch } from "@cogx/ui-api/host-types";
+import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
+import { errorMessage } from "@cogx/ui-api";
+
+type WorkspaceUpdatePatch = Omit<WorkspaceUpdateParams, "workspace_id">;
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -24,9 +26,9 @@ async function toggleOpen(): Promise<void> {
       if (!window.confirm(t("workspacePrefs.confirmClose"))) {
         return;
       }
-      await api.workspace.close(workspace.workspace_id);
+      await api.workspace.close({ workspace_id: workspace.workspace_id });
     } else {
-      await api.workspace.open(workspace.workspace_id);
+      await api.workspace.open({ workspace_id: workspace.workspace_id });
     }
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(
@@ -43,7 +45,7 @@ async function toggleStartup(next: boolean): Promise<void> {
     return;
   }
   try {
-    await api.workspace.set(workspace.workspace_id, { open_on_startup: next });
+    await api.workspace.set({ workspace_id: workspace.workspace_id, open_on_startup: next });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(next ? "workspacePrefs.startupOn" : "workspacePrefs.startupOff");
   } catch (error) {
@@ -69,7 +71,7 @@ async function openDirectory(): Promise<void> {
     return;
   }
   try {
-    await api.workspace.openDir(workspace.workspace_id);
+    await api.workspace.open_dir({ workspace_id: workspace.workspace_id });
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -81,7 +83,7 @@ async function openEditor(): Promise<void> {
     return;
   }
   try {
-    await api.workspace.openEditor(workspace.workspace_id);
+    await api.workspace.open_editor({ workspace_id: workspace.workspace_id });
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -93,7 +95,7 @@ async function updatePreferences(patch: WorkspaceUpdatePatch): Promise<void> {
     return;
   }
   try {
-    await api.workspace.set(workspace.workspace_id, patch);
+    await api.workspace.set({ workspace_id: workspace.workspace_id, ...patch });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t("workspacePrefs.prefsSaved");
   } catch (error) {

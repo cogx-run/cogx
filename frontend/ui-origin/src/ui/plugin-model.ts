@@ -9,7 +9,7 @@ import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { PresetId } from "@cogx/shared/types/PresetId";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
-import type { HostApi } from "@cogx/ui-api/host-types";
+import type { HostApi } from "@cogx/ui-api";
 
 /// 前端组合后的插件展示模型。
 export interface PluginViewModel {
@@ -143,27 +143,34 @@ export async function loadPluginModels(
   const includePermissions = options.includePermissions ?? false;
   const includeUsage = options.includeUsage ?? false;
   const [plugins, permissions, instances, report] = await Promise.all([
-    api.plugin.list(workspaceId),
-    includePermissions ? api.permission.list(workspaceId) : Promise.resolve([]),
-    includeRuntime ? api.plugin.runtime.list(workspaceId) : Promise.resolve([]),
-    includeUsage ? api.data.report(workspaceId) : Promise.resolve(null),
+    api.plugin.list({ workspace_id: workspaceId }),
+    includePermissions
+      ? api.permission.list({ workspace_id: workspaceId })
+      : Promise.resolve({ records: [] }),
+    includeRuntime
+      ? api.plugin.runtime.list({ workspace_id: workspaceId })
+      : Promise.resolve({ instances: [] }),
+    includeUsage
+      ? api.data.report({ workspace_id: workspaceId })
+      : Promise.resolve({ report: null }),
   ]);
   const permissionMap = new Map<string, AuthRecord>();
-  for (const item of permissions) {
+  for (const item of permissions.records) {
     permissionMap.set(item.plugin_id, item.record);
   }
   const instanceMap = new Map<string, RunningPluginView>();
-  for (const item of instances) {
+  for (const item of instances.instances) {
     instanceMap.set(item.plugin_id, item);
   }
   const usageMap = new Map<string, PluginUsageView>();
-  if (report !== null) {
-    for (const item of report.plugins) {
+  const usageReport = report.report;
+  if (usageReport !== null) {
+    for (const item of usageReport.plugins) {
       usageMap.set(item.plugin_id, item);
     }
   }
   const models: PluginViewModel[] = [];
-  for (const plugin of plugins) {
+  for (const plugin of plugins.plugins) {
     models.push(
       buildPluginModel(plugin, {
         permission: permissionMap.get(plugin.plugin_id) ?? null,

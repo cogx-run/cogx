@@ -4,9 +4,10 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { BackupKind } from "@cogx/shared/types/BackupKind";
+import type { BackupCleanupParams } from "@cogx/shared/types/BackupCleanupParams";
+import type { BackupRestoreParams } from "@cogx/shared/types/BackupRestoreParams";
 import type { BackupView } from "@cogx/shared/types/BackupView";
-import type { BackupCleanupOptions, BackupTarget } from "@cogx/ui-api/host-types";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
@@ -53,11 +54,14 @@ function kindLabel(kind: BackupKind): string {
   return t("globalBackups.kindTheme");
 }
 
-// 组装回退与清理使用的目标对象；全局主题备份省略 workspaceId。
-function targetOf(group: BackupGroup): BackupTarget {
-  const target: BackupTarget = { kind: group.kind, targetId: group.targetId };
+// 组装回退与清理使用的目标对象；全局主题备份省略 workspace_id。
+function targetOf(group: BackupGroup): Omit<BackupRestoreParams, "name"> {
+  const target: Omit<BackupRestoreParams, "name"> = {
+    kind: group.kind,
+    target_id: group.targetId,
+  };
   if (group.workspaceId !== null) {
-    target.workspaceId = group.workspaceId;
+    target.workspace_id = group.workspaceId;
   }
   return target;
 }
@@ -90,7 +94,8 @@ const groups = computed<BackupGroup[]>(() => {
 async function refresh(): Promise<void> {
   loading.value = true;
   try {
-    backups.value = await api.backup.list();
+    const result = await api.backup.list();
+    backups.value = result.backups;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -132,7 +137,7 @@ async function restore(group: BackupGroup, backup: BackupView): Promise<void> {
     return;
   }
   await run(async () => {
-    await api.backup.restore(targetOf(group), backup.name);
+    await api.backup.restore({ ...targetOf(group), name: backup.name });
     notice.value = t("globalBackups.restored", {
       target: group.targetId,
       version: backup.version,
@@ -141,9 +146,12 @@ async function restore(group: BackupGroup, backup: BackupView): Promise<void> {
   });
 }
 
-async function cleanup(group: BackupGroup, options: BackupCleanupOptions): Promise<void> {
+async function cleanup(
+  group: BackupGroup,
+  options: Pick<BackupCleanupParams, "keep_count" | "older_than_days">,
+): Promise<void> {
   await run(async () => {
-    const result = await api.backup.cleanup(targetOf(group), options);
+    const result = await api.backup.cleanup({ ...targetOf(group), ...options });
     notice.value = t("globalBackups.cleanupNotice", {
       target: group.targetId,
       deleted: result.deleted_backups,

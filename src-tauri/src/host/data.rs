@@ -6,7 +6,11 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::ResidualCleanupOutcome;
+use cogx_core::contract::DataCleanupResult;
+use cogx_core::contract::DataClearSiteDataResult;
 use cogx_core::contract::DataReportParams;
+use cogx_core::contract::DataReportResult;
+use cogx_core::contract::DataResidualsResult;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceCleanupParams;
@@ -15,11 +19,11 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::runtime::workspace::build_data_report;
 use cogx_core::runtime::workspace::build_residual_report;
 use serde_json::Value;
-use serde_json::json;
 
 use super::params::parse_workspace_id;
 use super::params::parse_workspace_plugin;
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 生成工作区数据管理报告：异步扫描磁盘占用、读取启动阶段与内存指标；
@@ -102,7 +106,7 @@ pub(super) async fn handle_data_report(
             })
             .await?;
     }
-    Ok(json!({ "report": report }))
+    result_value(DataReportResult { report })
 }
 
 /// 扫描工作区残留数据（未收藏插件的存储、授权、配置与备份）。
@@ -122,7 +126,7 @@ pub(super) async fn handle_data_residuals(
         &snapshot.installed,
         &workspace_id,
     )?;
-    Ok(json!({ "report": report }))
+    result_value(DataResidualsResult { report })
 }
 
 /// 合并清理入口：按目标选择重置配置、删除数据、清除授权或清理全部残留。
@@ -134,11 +138,11 @@ pub(super) async fn handle_data_cleanup(
     let target = parsed.target;
     if target == WorkspaceCleanupTarget::All {
         let outcome = cleanup_residuals(state, &parsed.workspace_id).await?;
-        return Ok(json!({
-            "freed_bytes": outcome.freed_bytes,
-            "plugin_count": outcome.plugin_count,
-            "theme_backup_count": outcome.theme_backup_count,
-        }));
+        return result_value(DataCleanupResult {
+            freed_bytes: outcome.freed_bytes,
+            plugin_count: outcome.plugin_count as u64,
+            theme_backup_count: outcome.theme_backup_count as u64,
+        });
     }
     let plugin_id = parsed
         .plugin_id
@@ -160,7 +164,11 @@ pub(super) async fn handle_data_cleanup(
             .call(move |core| core.clear_plugin_auth(&workspace_id, &plugin_id))
             .await??
     };
-    Ok(json!({ "freed_bytes": freed_bytes, "plugin_count": 0, "theme_backup_count": 0 }))
+    result_value(DataCleanupResult {
+        freed_bytes,
+        plugin_count: 0,
+        theme_backup_count: 0,
+    })
 }
 
 /// 清除单个 Weblet 插件按工作区隔离的站点数据 profile；先结束运行实例再清理。
@@ -198,7 +206,7 @@ pub(super) async fn handle_data_clear_site_data(
         "SITE_DATA_CLEARED",
         Some(format!("cleared={cleared}").as_str()),
     );
-    Ok(json!({ "cleared": cleared }))
+    result_value(DataClearSiteDataResult { cleared })
 }
 
 // 调用运行环境删除 Weblet profile；关闭窗口是异步的，短暂重试几次再报错。

@@ -3,15 +3,19 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::contract::OkResult;
+use cogx_core::contract::PresetListResult;
+use cogx_core::contract::PresetResult;
 use cogx_core::contract::PresetSetParams;
 use cogx_core::contract::PresetSlotParams;
 use cogx_core::contract::PresetTargetParams;
+use cogx_core::contract::RemovedResult;
 use cogx_core::contract::WorkspaceIdParams;
 use cogx_core::runtime::workspace::PresetReopenStep;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 列出工作区分屏预设。
@@ -24,7 +28,7 @@ pub(super) async fn handle_preset_list(
         .core
         .call(move |core| core.list_presets(&parsed.workspace_id))
         .await??;
-    Ok(json!({ "presets": presets }))
+    result_value(PresetListResult { presets })
 }
 
 /// 读取单个分屏预设。
@@ -41,7 +45,7 @@ pub(super) async fn handle_preset_detail(
         .await??;
     for preset in presets {
         if preset.preset_id == preset_id {
-            return Ok(json!({ "preset": preset }));
+            return result_value(PresetResult { preset });
         }
     }
     Err(CogxError::not_found("preset not found").into())
@@ -57,7 +61,7 @@ pub(super) async fn handle_preset_set(
         .core
         .call(move |core| core.save_preset(&parsed.workspace_id, parsed.preset))
         .await??;
-    Ok(json!({ "preset": preset }))
+    result_value(PresetResult { preset })
 }
 
 /// 删除分屏预设。
@@ -70,7 +74,7 @@ pub(super) async fn handle_preset_delete(
         .core
         .call(move |core| core.delete_preset(&parsed.workspace_id, &parsed.preset_id))
         .await??;
-    Ok(json!({ "removed": removed }))
+    result_value(RemovedResult { removed })
 }
 
 /// 打开或聚焦分屏预设。
@@ -83,7 +87,7 @@ pub(super) async fn handle_preset_open(
         .core
         .call(move |core| core.open_preset(&parsed.workspace_id, &parsed.preset_id))
         .await??;
-    Ok(json!({ "preset": preset }))
+    result_value(PresetResult { preset })
 }
 
 /// 槽位占位页【在此处重新打开】：已运行则先弹确认窗，确认后保留令牌重启到该槽位。
@@ -111,5 +115,5 @@ pub(super) async fn handle_preset_reopen_slot(
             })
             .await??;
     }
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }

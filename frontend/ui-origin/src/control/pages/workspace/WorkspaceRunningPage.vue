@@ -5,11 +5,13 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { SoloWindowState } from "@cogx/shared/types/SoloWindowState";
-import type { WindowAppearancePatch } from "@cogx/ui-api/host-types";
+import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
+
+type WindowAppearancePatch = Omit<PluginWindowUpdateParams, "workspace_id" | "plugin_id">;
 import RunningPluginCard from "@src/control/pages/workspace/RunningPluginCard.vue";
 import { withWindowPatch } from "@src/control/pages/workspace/running-format";
 
@@ -37,11 +39,11 @@ async function refresh(): Promise<void> {
     loading.value = true;
   }
   try {
-    const list = await api.plugin.runtime.list(workspaceId);
+    const result = await api.plugin.runtime.list({ workspace_id: workspaceId });
     if (selectedWorkspaceId.value !== workspaceId) {
       return;
     }
-    running.value = list;
+    running.value = result.instances;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -116,7 +118,12 @@ async function pushAppearance(
     while (pending !== undefined) {
       pendingPatches.delete(plugin.plugin_id);
       try {
-        const updated = await api.plugin.runtime.window.set(workspaceId, plugin.plugin_id, pending);
+        const result = await api.plugin.runtime.window.set({
+          workspace_id: workspaceId,
+          plugin_id: plugin.plugin_id,
+          ...pending,
+        });
+        const updated = result.instance;
         const latest = pendingPatches.get(plugin.plugin_id);
         if (latest === undefined) {
           replaceItem(updated);
@@ -180,8 +187,11 @@ async function centerWindow(plugin: RunningPluginView): Promise<void> {
     return;
   }
   try {
-    const updated = await api.plugin.runtime.window.center(workspaceId, plugin.plugin_id);
-    replaceItem(updated);
+    const result = await api.plugin.runtime.window.center({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+    });
+    replaceItem(result.instance);
     notice.value = t("workspaceRunning.centeredNotice", { title: plugin.title });
   } catch (error) {
     notice.value = errorMessage(error);
@@ -195,8 +205,12 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
     return;
   }
   try {
-    const updated = await api.plugin.runtime.window.devtools(workspaceId, plugin.plugin_id, open);
-    replaceItem(updated);
+    const result = await api.plugin.runtime.window.devtools({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+      open,
+    });
+    replaceItem(result.instance);
     notice.value = t(open ? "workspaceRunning.devtoolsOpened" : "workspaceRunning.devtoolsClosed", {
       title: plugin.title,
     });
@@ -213,7 +227,11 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
   }
   const target = plugin.mode === "solo" ? "dock" : "solo";
   try {
-    await api.plugin.runtime.window.switchMode(workspaceId, plugin.plugin_id, target);
+    await api.plugin.runtime.window.switch_mode({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+      mode: target,
+    });
     notice.value = t(
       target === "solo" ? "workspaceRunning.switchedSolo" : "workspaceRunning.switchedDock",
       { title: plugin.title },
@@ -231,7 +249,7 @@ async function closePlugin(plugin: RunningPluginView): Promise<void> {
     return;
   }
   try {
-    await api.plugin.close(workspaceId, plugin.plugin_id);
+    await api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
     notice.value = t("workspaceRunning.closedNotice", { title: plugin.title });
     await refresh();
   } catch (error) {
@@ -245,7 +263,11 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
     return;
   }
   try {
-    await api.plugin.set(workspaceId, plugin.plugin_id, { enabled: false });
+    await api.plugin.set({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+      enabled: false,
+    });
     notice.value = t("workspaceRunning.disabledNotice", { title: plugin.title });
     await refresh();
   } catch (error) {

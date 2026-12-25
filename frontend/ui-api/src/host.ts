@@ -1,36 +1,54 @@
-// 宿主 API 客户端装配：按 Rust 域组合命名空间对象，并统一转发推送事件。
+// 宿主 API 客户端装配：按 Rust 域组合命名空间对象，并统一转发已知推送事件。
 
-import type { HostApi, HostPushEvent, HostPushHandler } from "@cogx/ui-api/host-types";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import { createBackupApi } from "@cogx/ui-api/api/backup";
-import { createCacheApi } from "@cogx/ui-api/api/cache";
-import { createDataApi } from "@cogx/ui-api/api/data";
-import { createDialogApi } from "@cogx/ui-api/api/dialog";
-import { createDockApi } from "@cogx/ui-api/api/dock";
-import { createFileApi } from "@cogx/ui-api/api/file";
-import { createLogApi } from "@cogx/ui-api/api/log";
-import { createPermissionApi } from "@cogx/ui-api/api/permission";
-import { createPluginApi } from "@cogx/ui-api/api/plugin";
-import { createPresetApi } from "@cogx/ui-api/api/preset";
-import { createSettingsApi } from "@cogx/ui-api/api/settings";
-import { createSourceApi } from "@cogx/ui-api/api/source";
-import { createSystemApi } from "@cogx/ui-api/api/system";
-import { createThemeApi } from "@cogx/ui-api/api/theme";
-import { createTrashApi } from "@cogx/ui-api/api/trash";
-import { createUiApi } from "@cogx/ui-api/api/ui";
-import { createWorkspaceApi } from "@cogx/ui-api/api/workspace";
+import { HOST_PUSH_EVENTS } from "./host-types";
+import type { HostApi, HostPushEvent, HostPushHandler } from "./host-types";
+import type { HostTransport } from "./transport";
+import { createBackupApi } from "./api/backup";
+import { createCacheApi } from "./api/cache";
+import { createDataApi } from "./api/data";
+import { createDialogApi } from "./api/dialog";
+import { createDockApi } from "./api/dock";
+import { createFileApi } from "./api/file";
+import { createLogApi } from "./api/log";
+import { createPermissionApi } from "./api/permission";
+import { createPluginApi } from "./api/plugin";
+import { createPresetApi } from "./api/preset";
+import { createSettingsApi } from "./api/settings";
+import { createSourceApi } from "./api/source";
+import { createSystemApi } from "./api/system";
+import { createThemeApi } from "./api/theme";
+import { createTrashApi } from "./api/trash";
+import { createUiApi } from "./api/ui";
+import { createWorkspaceApi } from "./api/workspace";
 
-// 创建宿主 API 客户端：各域只做参数整形与结果解包，推送统一由 onPush 转发。
+// 创建宿主 API 客户端：各域直接转发同名 wire 方法，推送按事件白名单过滤并隔离异常。
 export function createHostApi(transport: HostTransport): HostApi {
   const pushHandlers: HostPushHandler[] = [];
+  const knownEvents = new Set<string>(HOST_PUSH_EVENTS);
+
   transport.setPushHandler((frame) => {
-    for (const item of pushHandlers) {
-      item(frame.event as HostPushEvent, frame.data);
+    if (!knownEvents.has(frame.event)) {
+      return;
+    }
+    const event = frame.event as HostPushEvent;
+    for (const handler of pushHandlers.slice()) {
+      try {
+        handler(event, frame.data);
+      } catch (error) {
+        console.error("[cogx] host push handler failed", event, error);
+      }
     }
   });
 
-  function onPush(handler: HostPushHandler): void {
+  // 注册推送处理器并返回取消订阅函数；重复取消安全。
+  function onPush(handler: HostPushHandler): () => void {
     pushHandlers.push(handler);
+    return () => {
+      const index = pushHandlers.indexOf(handler);
+      if (index >= 0) {
+        pushHandlers.splice(index, 1);
+      }
+    };
   }
 
   return {

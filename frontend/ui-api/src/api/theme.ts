@@ -1,79 +1,35 @@
-// 主题域 API：列表、详情、选择、克隆、删除与时间表；筛选与兼容判断由前端组合。
+// 主题域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
-import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
-import type { ThemeView } from "@cogx/shared/types/ThemeView";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { ThemeApi } from "@cogx/ui-api/host-types";
-import type { ThemeDetailResult, ThemeScheduleResult } from "@cogx/ui-api/host-wire";
+import type { OkResult } from "@cogx/shared/types/OkResult";
+import type { ThemeCloneParams } from "@cogx/shared/types/ThemeCloneParams";
+import type { ThemeDeleteParams } from "@cogx/shared/types/ThemeDeleteParams";
+import type { ThemeDetailParams } from "@cogx/shared/types/ThemeDetailParams";
+import type { ThemeDetailView } from "@cogx/shared/types/ThemeDetailView";
+import type { ThemeListParams } from "@cogx/shared/types/ThemeListParams";
+import type { ThemeListResult } from "@cogx/shared/types/ThemeListResult";
+import type { ThemeResult } from "@cogx/shared/types/ThemeResult";
+import type { ThemeScheduleGetParams } from "@cogx/shared/types/ThemeScheduleGetParams";
+import type { ThemeScheduleResult } from "@cogx/shared/types/ThemeScheduleResult";
+import type { ThemeScheduleSetParams } from "@cogx/shared/types/ThemeScheduleSetParams";
+import type { ThemeSetParams } from "@cogx/shared/types/ThemeSetParams";
+import type { ThemeApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 创建主题域客户端：方法名与 wire 的 theme.* 一一对应。
+// 创建主题域客户端：每个方法直接转发同名 wire 方法。
 export function createThemeApi(transport: HostTransport): ThemeApi {
   return {
-    async list(workspaceId?: string): Promise<ThemeView[]> {
-      const params: { [key: string]: JsonValue } = {};
-      if (workspaceId !== undefined) {
-        params["workspace_id"] = workspaceId;
-      }
-      const result = await transport.request<{ themes: ThemeView[] }>("theme.list", params);
-      return result.themes;
-    },
-
-    async detail(
-      themeId: string,
-      workspaceId?: string,
-    ): Promise<{ theme: ThemeView; readme: PluginReadme | null }> {
-      const params: { [key: string]: JsonValue } = { theme_id: themeId };
-      if (workspaceId !== undefined) {
-        params["workspace_id"] = workspaceId;
-      }
-      const result = await transport.request<ThemeDetailResult>("theme.detail", params);
-      return { theme: result.theme, readme: result.readme };
-    },
-
-    async set(theme: string, workspaceId?: string): Promise<void> {
-      const params: { [key: string]: JsonValue } = { theme };
-      if (workspaceId !== undefined) {
-        params["workspace_id"] = workspaceId;
-      }
-      await transport.request("theme.set", params);
-    },
-
+    list: (params: ThemeListParams = {}) =>
+      transport.request<ThemeListResult>("theme.list", params),
+    detail: (params: ThemeDetailParams) =>
+      transport.request<ThemeDetailView>("theme.detail", params),
+    set: (params: ThemeSetParams) => transport.request<OkResult>("theme.set", params),
     schedule: {
-      async get(workspaceId?: string): Promise<ThemeScheduleConfig> {
-        const params: { [key: string]: JsonValue } = {};
-        if (workspaceId !== undefined) {
-          params["workspace_id"] = workspaceId;
-        }
-        const result = await transport.request<ThemeScheduleResult>("theme.schedule.get", params);
-        return result.schedule;
-      },
-
-      async set(schedule: ThemeScheduleConfig, workspaceId?: string): Promise<ThemeScheduleConfig> {
-        const params: { [key: string]: JsonValue } = { schedule };
-        if (workspaceId !== undefined) {
-          params["workspace_id"] = workspaceId;
-        }
-        const result = await transport.request<ThemeScheduleResult>("theme.schedule.set", params);
-        return result.schedule;
-      },
+      get: (params: ThemeScheduleGetParams = {}) =>
+        transport.request<ThemeScheduleResult>("theme.schedule.get", params),
+      set: (params: ThemeScheduleSetParams) =>
+        transport.request<ThemeScheduleResult>("theme.schedule.set", params),
     },
-
-    async clone(workspaceId: string, themeId: string): Promise<ThemeView> {
-      const result = await transport.request<{ theme: ThemeView }>("theme.clone", {
-        workspace_id: workspaceId,
-        theme_id: themeId,
-      });
-      return result.theme;
-    },
-
-    async delete(themeId: string, workspaceId?: string): Promise<void> {
-      const params: { [key: string]: JsonValue } = { theme_id: themeId };
-      if (workspaceId !== undefined) {
-        params["workspace_id"] = workspaceId;
-      }
-      await transport.request("theme.delete", params);
-    },
+    clone: (params: ThemeCloneParams) => transport.request<ThemeResult>("theme.clone", params),
+    delete: (params: ThemeDeleteParams) => transport.request<OkResult>("theme.delete", params),
   };
 }

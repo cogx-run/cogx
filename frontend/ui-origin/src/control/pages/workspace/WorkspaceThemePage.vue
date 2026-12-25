@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
@@ -40,12 +40,12 @@ async function refresh(): Promise<void> {
   }
   notice.value = null;
   try {
-    const [themeList, settings] = await Promise.all([
-      api.theme.list(workspaceId),
+    const [themeList, settingsResult] = await Promise.all([
+      api.theme.list({ workspace_id: workspaceId }),
       api.settings.get(),
     ]);
-    themes.value = themeList;
-    activeUi.value = settings.ui;
+    themes.value = themeList.themes;
+    activeUi.value = settingsResult.settings.ui;
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -65,7 +65,7 @@ async function chooseTheme(themeId: string): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.theme.set(themeId, workspaceId);
+    await api.theme.set({ workspace_id: workspaceId, theme: themeId });
     await store.refreshWorkspaces(workspaceId);
     notice.value = t("workspaceTheme.saved");
   } catch (error) {
@@ -83,7 +83,7 @@ async function cloneTheme(theme: ThemeView): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.theme.clone(workspaceId, theme.theme_id);
+    await api.theme.clone({ workspace_id: workspaceId, theme_id: theme.theme_id });
     await refresh();
     notice.value = t("workspaceTheme.cloned");
   } catch (error) {
@@ -104,7 +104,7 @@ async function removeTheme(theme: ThemeView): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.theme.delete(theme.theme_id, workspaceId);
+    await api.theme.delete({ workspace_id: workspaceId, theme_id: theme.theme_id });
     await store.refreshWorkspaces(workspaceId);
     await refresh();
     notice.value = t("workspaceTheme.deleted");
@@ -122,7 +122,7 @@ async function showReadme(themeId: string): Promise<void> {
   }
   notice.value = null;
   try {
-    const detail = await api.theme.detail(themeId, workspaceId);
+    const detail = await api.theme.detail({ workspace_id: workspaceId, theme_id: themeId });
     readme.value = detail.readme;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -134,7 +134,7 @@ async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
   if (workspaceId === null) {
     return;
   }
-  await api.theme.schedule.set(next, workspaceId);
+  await api.theme.schedule.set({ workspace_id: workspaceId, schedule: next });
   await store.refreshWorkspaces(workspaceId);
 }
 

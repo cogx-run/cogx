@@ -4,7 +4,7 @@
 import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { renderReadmeHtml } from "@src/control/components/plugin-readme";
 
 const props = defineProps<{ workspaceId: string; pluginId: string; title: string }>();
@@ -67,7 +67,10 @@ async function load(): Promise<void> {
   status.value = "loading";
   message.value = null;
   try {
-    const detail = await api.plugin.detail(props.workspaceId, props.pluginId);
+    const detail = await api.plugin.detail({
+      workspace_id: props.workspaceId,
+      plugin_id: props.pluginId,
+    });
     if (detail.readme === null) {
       status.value = "empty";
       return;

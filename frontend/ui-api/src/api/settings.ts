@@ -1,35 +1,14 @@
-// 全局设置域宿主 API：读取与合并更新启动、退出偏好及网络代理。
+// 全局设置域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { SettingsApi, SettingsPatch } from "@cogx/ui-api/host-types";
-import type { SettingsResult } from "@cogx/ui-api/host-wire";
+import type { SettingsResult } from "@cogx/shared/types/SettingsResult";
+import type { SettingsSetParams } from "@cogx/shared/types/SettingsSetParams";
+import type { SettingsApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 创建设置域客户端：方法名与 wire 的 settings.* 一一对应。
+// 创建设置域客户端：每个方法直接转发同名 wire 方法。
 export function createSettingsApi(transport: HostTransport): SettingsApi {
   return {
-    async get(): Promise<GlobalSettings> {
-      const result = await transport.request<SettingsResult>("settings.get", {});
-      return result.settings;
-    },
-
-    async set(patch: SettingsPatch): Promise<GlobalSettings> {
-      const request: { [key: string]: JsonValue } = {};
-      if (patch.startup_mode !== undefined) {
-        request["startup_mode"] = patch.startup_mode;
-      }
-      if (patch.batch_startup_enabled !== undefined) {
-        request["batch_startup_enabled"] = patch.batch_startup_enabled;
-      }
-      if (patch.exit_mode !== undefined) {
-        request["exit_mode"] = patch.exit_mode;
-      }
-      if (patch.network_proxy !== undefined) {
-        request["network_proxy"] = patch.network_proxy;
-      }
-      const result = await transport.request<SettingsResult>("settings.set", request);
-      return result.settings;
-    },
+    get: () => transport.request<SettingsResult>("settings.get", {}),
+    set: (params: SettingsSetParams) => transport.request<SettingsResult>("settings.set", params),
   };
 }

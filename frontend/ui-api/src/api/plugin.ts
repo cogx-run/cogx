@@ -1,269 +1,74 @@
-// 插件域宿主 API：清单、详情、偏好设置、配置、源码操作、导入与运行实例窗口。
+// 插件域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
-import type { ImportPathOutcomeView } from "@cogx/shared/types/ImportPathOutcomeView";
-import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
-import type { PluginMode } from "@cogx/shared/types/PluginMode";
-import type { PluginView } from "@cogx/shared/types/PluginView";
-import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type {
-  PluginApi,
-  PluginDetailResult,
-  PluginUpdatePatch,
-  WindowAppearancePatch,
-} from "@cogx/ui-api/host-types";
-import type {
-  ImportClipboardResult,
-  ImportFromPathsResult,
-  ImportStagingResult,
-  PluginConfigResult,
-  PluginDeleteResult,
-  PluginListResult,
-  PluginResult,
-  PrepareStagingResult,
-  RunningPluginListResult,
-  RunningPluginResult,
-} from "@cogx/ui-api/host-wire";
+import type { OkResult } from "@cogx/shared/types/OkResult";
+import type { PluginCloneParams } from "@cogx/shared/types/PluginCloneParams";
+import type { PluginConfigResult } from "@cogx/shared/types/PluginConfigResult";
+import type { PluginConfigSetParams } from "@cogx/shared/types/PluginConfigSetParams";
+import type { PluginDetailView } from "@cogx/shared/types/PluginDetailView";
+import type { PluginImportClipboardParams } from "@cogx/shared/types/PluginImportClipboardParams";
+import type { PluginImportClipboardResult } from "@cogx/shared/types/PluginImportClipboardResult";
+import type { PluginImportCommitParams } from "@cogx/shared/types/PluginImportCommitParams";
+import type { PluginImportCommitResult } from "@cogx/shared/types/PluginImportCommitResult";
+import type { PluginImportFromPathsParams } from "@cogx/shared/types/PluginImportFromPathsParams";
+import type { PluginImportFromPathsResult } from "@cogx/shared/types/PluginImportFromPathsResult";
+import type { PluginImportPrepareParams } from "@cogx/shared/types/PluginImportPrepareParams";
+import type { PluginImportPrepareResult } from "@cogx/shared/types/PluginImportPrepareResult";
+import type { PluginListResult } from "@cogx/shared/types/PluginListResult";
+import type { PluginResult } from "@cogx/shared/types/PluginResult";
+import type { PluginRuntimeListResult } from "@cogx/shared/types/PluginRuntimeListResult";
+import type { PluginRuntimeResult } from "@cogx/shared/types/PluginRuntimeResult";
+import type { PluginRuntimeWindowDevtoolsParams } from "@cogx/shared/types/PluginRuntimeWindowDevtoolsParams";
+import type { PluginRuntimeWindowModeParams } from "@cogx/shared/types/PluginRuntimeWindowModeParams";
+import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
+import type { PluginUpdateParams } from "@cogx/shared/types/PluginUpdateParams";
+import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
+import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
+import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
+import type { PluginApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 把可选的插件补丁转成 wire 形状，忽略未提供的字段。
-function buildPluginPatch(patch: PluginUpdatePatch): { [key: string]: JsonValue } {
-  const body: { [key: string]: JsonValue } = {};
-  if (patch.favorited !== undefined) {
-    body["favorited"] = patch.favorited;
-  }
-  if (patch.enabled !== undefined) {
-    body["enabled"] = patch.enabled;
-  }
-  if (patch.auto_reload !== undefined) {
-    body["auto_reload"] = patch.auto_reload;
-  }
-  if (patch.navbar !== undefined) {
-    body["navbar"] = patch.navbar;
-  }
-  if (patch.open_with_workspace !== undefined) {
-    body["open_with_workspace"] = patch.open_with_workspace;
-  }
-  if (patch.default_mode === null) {
-    body["clear_default_mode"] = true;
-  } else if (patch.default_mode !== undefined) {
-    body["default_mode"] = patch.default_mode;
-  }
-  if (patch.clear_default_mode === true) {
-    body["clear_default_mode"] = true;
-  }
-  return body;
-}
-
-// 创建插件域客户端：plugin 下含 config / import / runtime 子命名空间。
+// 创建插件域客户端：含 config / import / runtime 子命名空间。
 export function createPluginApi(transport: HostTransport): PluginApi {
   return {
-    async list(workspaceId: string): Promise<PluginView[]> {
-      const result = await transport.request<PluginListResult>("plugin.list", {
-        workspace_id: workspaceId,
-      });
-      return result.plugins;
-    },
-
-    async detail(workspaceId: string, pluginId: string): Promise<PluginDetailResult> {
-      const result = await transport.request<PluginDetailResult>("plugin.detail", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-      return { plugin: result.plugin, readme: result.readme };
-    },
-
-    async set(
-      workspaceId: string,
-      pluginId: string,
-      patch: PluginUpdatePatch,
-    ): Promise<PluginView> {
-      const result = await transport.request<PluginResult>("plugin.set", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-        ...buildPluginPatch(patch),
-      });
-      return result.plugin;
-    },
-
+    list: (params: WorkspaceIdParams) => transport.request<PluginListResult>("plugin.list", params),
+    detail: (params: PluginScopedParams) =>
+      transport.request<PluginDetailView>("plugin.detail", params),
+    set: (params: PluginUpdateParams) => transport.request<PluginResult>("plugin.set", params),
     config: {
-      async get(workspaceId: string, pluginId: string): Promise<PluginConfig> {
-        const result = await transport.request<PluginConfigResult>("plugin.config.get", {
-          workspace_id: workspaceId,
-          plugin_id: pluginId,
-        });
-        return result.config;
-      },
-
-      async set(
-        workspaceId: string,
-        pluginId: string,
-        config: PluginConfig,
-      ): Promise<PluginConfig> {
-        const result = await transport.request<PluginConfigResult>("plugin.config.set", {
-          workspace_id: workspaceId,
-          plugin_id: pluginId,
-          config,
-        });
-        return result.config;
-      },
+      get: (params: PluginScopedParams) =>
+        transport.request<PluginConfigResult>("plugin.config.get", params),
+      set: (params: PluginConfigSetParams) =>
+        transport.request<PluginConfigResult>("plugin.config.set", params),
     },
-
-    async open(workspaceId: string, pluginId: string): Promise<void> {
-      await transport.request("plugin.open", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-    },
-
-    async close(workspaceId: string, pluginId: string): Promise<void> {
-      await transport.request("plugin.close", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-    },
-
-    async delete(workspaceId: string, pluginId: string): Promise<boolean> {
-      const result = await transport.request<PluginDeleteResult>("plugin.delete", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-      return result.removed;
-    },
-
-    async clone(workspaceId: string, pluginId: string, copyData = false): Promise<PluginView> {
-      const result = await transport.request<PluginResult>("plugin.clone", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-        copy_data: copyData,
-      });
-      return result.plugin;
-    },
-
-    async openSourceDir(workspaceId: string, pluginId: string): Promise<void> {
-      await transport.request("plugin.open_source_dir", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-    },
-
+    open: (params: PluginScopedParams) => transport.request<OkResult>("plugin.open", params),
+    close: (params: PluginScopedParams) => transport.request<OkResult>("plugin.close", params),
+    delete: (params: PluginScopedParams) =>
+      transport.request<RemovedResult>("plugin.delete", params),
+    clone: (params: PluginCloneParams) => transport.request<PluginResult>("plugin.clone", params),
+    open_source_dir: (params: PluginScopedParams) =>
+      transport.request<OkResult>("plugin.open_source_dir", params),
     import: {
-      async prepare(stagingId: string): Promise<PrepareStagingResult> {
-        return transport.request<PrepareStagingResult>("plugin.import.prepare", {
-          staging_id: stagingId,
-        });
-      },
-
-      async fromPaths(paths: string[]): Promise<ImportPathOutcomeView[]> {
-        const result = await transport.request<ImportFromPathsResult>("plugin.import.from_paths", {
-          paths,
-        });
-        return result.outcomes;
-      },
-
-      async commit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]> {
-        const result = await transport.request<ImportStagingResult>("plugin.import.commit", {
-          workspace_id: workspaceId,
-          staging_ids: stagingIds,
-        });
-        return result.outcomes;
-      },
-
-      async clipboard(
-        workspaceId: string,
-        html: string,
-        name?: string,
-      ): Promise<ImportOutcomeView> {
-        const params: { [key: string]: JsonValue } = {
-          workspace_id: workspaceId,
-          html,
-        };
-        if (name !== undefined && name.length > 0) {
-          params["name"] = name;
-        }
-        const result = await transport.request<ImportClipboardResult>(
-          "plugin.import.clipboard",
-          params,
-        );
-        return result.outcome;
-      },
+      prepare: (params: PluginImportPrepareParams) =>
+        transport.request<PluginImportPrepareResult>("plugin.import.prepare", params),
+      commit: (params: PluginImportCommitParams) =>
+        transport.request<PluginImportCommitResult>("plugin.import.commit", params),
+      clipboard: (params: PluginImportClipboardParams) =>
+        transport.request<PluginImportClipboardResult>("plugin.import.clipboard", params),
+      from_paths: (params: PluginImportFromPathsParams) =>
+        transport.request<PluginImportFromPathsResult>("plugin.import.from_paths", params),
     },
-
     runtime: {
-      async list(workspaceId: string): Promise<RunningPluginView[]> {
-        const result = await transport.request<RunningPluginListResult>("plugin.runtime.list", {
-          workspace_id: workspaceId,
-        });
-        return result.instances;
-      },
-
+      list: (params: WorkspaceIdParams) =>
+        transport.request<PluginRuntimeListResult>("plugin.runtime.list", params),
       window: {
-        async set(
-          workspaceId: string,
-          pluginId: string,
-          patch: WindowAppearancePatch,
-        ): Promise<RunningPluginView> {
-          const params: { [key: string]: JsonValue } = {
-            workspace_id: workspaceId,
-            plugin_id: pluginId,
-          };
-          if (patch.always_on_top !== undefined) {
-            params["always_on_top"] = patch.always_on_top;
-          }
-          if (patch.click_through !== undefined) {
-            params["click_through"] = patch.click_through;
-          }
-          if (patch.frame !== undefined) {
-            params["frame"] = patch.frame;
-          }
-          if (patch.opacity !== undefined) {
-            params["opacity"] = patch.opacity;
-          }
-          if (patch.background_color !== undefined) {
-            params["background_color"] = patch.background_color;
-          }
-          const result = await transport.request<RunningPluginResult>(
-            "plugin.runtime.window.set",
-            params,
-          );
-          return result.instance;
-        },
-
-        async switchMode(workspaceId: string, pluginId: string, mode: PluginMode): Promise<void> {
-          await transport.request("plugin.runtime.window.switch_mode", {
-            workspace_id: workspaceId,
-            plugin_id: pluginId,
-            mode,
-          });
-        },
-
-        async center(workspaceId: string, pluginId: string): Promise<RunningPluginView> {
-          const result = await transport.request<RunningPluginResult>(
-            "plugin.runtime.window.center",
-            {
-              workspace_id: workspaceId,
-              plugin_id: pluginId,
-            },
-          );
-          return result.instance;
-        },
-
-        async devtools(
-          workspaceId: string,
-          pluginId: string,
-          open: boolean,
-        ): Promise<RunningPluginView> {
-          const result = await transport.request<RunningPluginResult>(
-            "plugin.runtime.window.devtools",
-            {
-              workspace_id: workspaceId,
-              plugin_id: pluginId,
-              open,
-            },
-          );
-          return result.instance;
-        },
+        set: (params: PluginWindowUpdateParams) =>
+          transport.request<PluginRuntimeResult>("plugin.runtime.window.set", params),
+        switch_mode: (params: PluginRuntimeWindowModeParams) =>
+          transport.request<OkResult>("plugin.runtime.window.switch_mode", params),
+        center: (params: PluginScopedParams) =>
+          transport.request<PluginRuntimeResult>("plugin.runtime.window.center", params),
+        devtools: (params: PluginRuntimeWindowDevtoolsParams) =>
+          transport.request<PluginRuntimeResult>("plugin.runtime.window.devtools", params),
       },
     },
   };

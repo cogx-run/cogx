@@ -1,8 +1,11 @@
 // 运行中插件页的纯格式化与补丁合并辅助：文案映射、时长文本与本地外观补丁。
 
+import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { SoloWindowState } from "@cogx/shared/types/SoloWindowState";
-import type { WindowAppearancePatch } from "@cogx/ui-api/host-types";
+
+// 窗口外观局部补丁：字段与 Rust 参数结构一致，不含工作区与插件定位键。
+export type WindowAppearancePatch = Omit<PluginWindowUpdateParams, "workspace_id" | "plugin_id">;
 
 /// 组件传入的翻译函数签名：只需要按 key 与命名参数取文案。
 export type RunningTranslate = (key: string, named?: Record<string, unknown>) => string;

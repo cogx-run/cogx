@@ -5,28 +5,25 @@
 use std::sync::Arc;
 
 use cogx_core::contract::DEFAULT_UI_ID;
+use cogx_core::contract::OkResult;
 use cogx_core::contract::ThemeCloneParams;
 use cogx_core::contract::ThemeDeleteParams;
 use cogx_core::contract::ThemeDetailParams;
+use cogx_core::contract::ThemeListParams;
+use cogx_core::contract::ThemeListResult;
+use cogx_core::contract::ThemeResult;
 use cogx_core::contract::ThemeScheduleGetParams;
+use cogx_core::contract::ThemeScheduleResult;
 use cogx_core::contract::ThemeScheduleSetParams;
 use cogx_core::contract::ThemeSetParams;
 use cogx_core::contract::UiDetailParams;
+use cogx_core::contract::UiListResult;
 use cogx_core::contract::UiSetParams;
-use cogx_core::contract::WorkspaceId;
-use serde::Deserialize;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
-
-/// `theme.list` 入参：控制中心不带 workspace_id，工作区菜单携带当前工作区。
-#[derive(Debug, Default, Deserialize)]
-struct ThemeListParams {
-    #[serde(default)]
-    workspace_id: Option<WorkspaceId>,
-}
 
 /// `theme.list`：返回当前作用域可见的主题资源。
 pub(super) async fn handle_theme_list(
@@ -38,7 +35,7 @@ pub(super) async fn handle_theme_list(
         .core
         .call(move |core| core.list_themes(parsed.workspace_id.as_ref()))
         .await??;
-    Ok(json!({ "themes": themes }))
+    result_value(ThemeListResult { themes })
 }
 
 /// `theme.detail`：读取主题资源与说明书原文。
@@ -51,7 +48,7 @@ pub(super) async fn handle_theme_detail(
         .core
         .call(move |core| core.theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id))
         .await??;
-    Ok(json!({ "theme": detail.theme, "readme": detail.readme }))
+    result_value(detail)
 }
 
 /// `theme.set`：设置控制中心或工作区主题；空字符串表示清空。
@@ -64,7 +61,7 @@ pub(super) async fn handle_theme_set(
         .core
         .call(move |core| core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme))
         .await??;
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }
 
 /// `theme.schedule.get`：读取控制中心或工作区主题时间表。
@@ -77,7 +74,7 @@ pub(super) async fn handle_theme_schedule_get(
         .core
         .call(move |core| core.get_theme_schedule(parsed.workspace_id.as_ref()))
         .await??;
-    Ok(json!({ "schedule": schedule }))
+    result_value(ThemeScheduleResult { schedule })
 }
 
 /// `theme.schedule.set`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。
@@ -90,7 +87,7 @@ pub(super) async fn handle_theme_schedule_set(
         .core
         .call(move |core| core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule))
         .await??;
-    Ok(json!({ "schedule": schedule }))
+    result_value(ThemeScheduleResult { schedule })
 }
 
 /// `theme.clone`：把主题克隆到工作区私有目录并返回新主题资源。
@@ -103,7 +100,7 @@ pub(super) async fn handle_theme_clone(
         .core
         .call(move |core| core.clone_theme(&parsed.workspace_id, &parsed.theme_id))
         .await??;
-    Ok(json!({ "theme": theme }))
+    result_value(ThemeResult { theme })
 }
 
 /// `theme.delete`：删除全局或工作区私有主题，删除前自动备份并清空引用。
@@ -116,13 +113,13 @@ pub(super) async fn handle_theme_delete(
         .core
         .call(move |core| core.delete_theme(parsed.workspace_id.as_ref(), &parsed.theme_id))
         .await??;
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }
 
 /// `ui.list`：列出内置与全局 UI 资源。
 pub(super) async fn handle_ui_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let uis = state.core.call(|core| core.list_uis()).await?;
-    Ok(json!({ "uis": uis }))
+    result_value(UiListResult { uis })
 }
 
 /// `ui.detail`：读取 UI 资源与说明书原文。
@@ -135,7 +132,7 @@ pub(super) async fn handle_ui_detail(
         .core
         .call(move |core| core.ui_detail(&parsed.ui_id))
         .await??;
-    Ok(json!({ "ui": detail.ui, "readme": detail.readme }))
+    result_value(detail)
 }
 
 /// `ui.set`：切换 UI；成功后切换 host_root 并重载所有窗口，失败时弹系统提示并回落内置 UI。
@@ -154,7 +151,7 @@ pub(super) async fn handle_ui_set(
         Ok(Ok(())) => {
             apply_ui_host_root(state, &ui_id).await;
             reload_all_windows(state);
-            Ok(json!({ "ok": true }))
+            result_value(OkResult { ok: true })
         }
         Ok(Err(error)) => {
             // select_ui 已把 settings.json 重置为内置默认 UI 并清空所有主题。

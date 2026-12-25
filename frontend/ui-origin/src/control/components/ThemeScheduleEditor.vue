@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeScheduleRule } from "@cogx/shared/types/ThemeScheduleRule";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 
 const props = defineProps<{
   schedule: ThemeScheduleConfig;

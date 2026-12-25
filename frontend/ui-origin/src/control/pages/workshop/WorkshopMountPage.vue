@@ -5,7 +5,7 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
 import { useControlStore } from "@src/control/context";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { formatTime } from "@src/ui/format";
 
 const { t } = useI18n();
@@ -19,7 +19,8 @@ const picking = ref(false);
 
 async function loadSources(): Promise<void> {
   try {
-    sources.value = await api.source.mount.list();
+    const result = await api.source.mount.list();
+    sources.value = result.sources;
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -28,7 +29,8 @@ async function loadSources(): Promise<void> {
 async function pickDirectory(): Promise<void> {
   picking.value = true;
   try {
-    const selected = await api.dialog.pickDirectory(t("workshopMount.pickDirTitle"));
+    const result = await api.dialog.pick_directory({ title: t("workshopMount.pickDirTitle") });
+    const selected = result.path;
     if (selected !== null && selected.length > 0) {
       pathValue.value = selected;
       notice.value = null;
@@ -46,12 +48,12 @@ async function register(): Promise<void> {
     return;
   }
   try {
-    const source = await api.source.mount.register(pathValue.value.trim());
+    const result = await api.source.mount.register({ path: pathValue.value.trim() });
     pathValue.value = "";
     await loadSources();
     notice.value = t("workshopMount.registered", {
-      id: source.source_id,
-      count: source.plugins.length,
+      id: result.source.source_id,
+      count: result.source.plugins.length,
     });
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
@@ -61,11 +63,11 @@ async function register(): Promise<void> {
 
 async function rescan(sourceId: string): Promise<void> {
   try {
-    const updated = await api.source.mount.rescan(sourceId);
+    const result = await api.source.mount.rescan({ source_id: sourceId });
     await loadSources();
     notice.value = t("workshopMount.rescanned", {
       id: sourceId,
-      count: updated.plugins.length,
+      count: result.source.plugins.length,
     });
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
@@ -78,7 +80,7 @@ async function remove(source: MountSourceView): Promise<void> {
     return;
   }
   try {
-    await api.source.mount.remove(source.source_id);
+    await api.source.mount.remove({ source_id: source.source_id });
     await loadSources();
     notice.value = t("workshopMount.removed", { id: source.source_id });
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);

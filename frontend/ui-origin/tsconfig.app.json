@@ -24,7 +24,7 @@
     // @cogx/shared 指向共享根目录，@cogx 兜底指向 frontend 根。
     "paths": {
       "@src/*": ["./src/*"],
-      "@cogx/ui-api/*": ["../ui-api/src/*"],
+      "@cogx/ui-api": ["../ui-api/src/index.ts"],
       "@cogx/shared/*": ["../shared/*"],
       "@cogx/i18n": ["../i18n/index.ts"],
       "@cogx/*": ["../*"]

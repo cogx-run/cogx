@@ -7,7 +7,7 @@ import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
@@ -36,24 +36,24 @@ function isCompatible(theme: ThemeView): boolean {
 async function refresh(): Promise<void> {
   notice.value = null;
   try {
-    const [uiList, themeList, settings] = await Promise.all([
+    const [uiList, themeList, settingsResult] = await Promise.all([
       api.ui.list(),
       api.theme.list(),
       api.settings.get(),
     ]);
-    uis.value = uiList;
-    themes.value = themeList;
-    activeUi.value = settings.ui;
-    activeTheme.value = settings.theme;
-    schedule.value = settings.theme_schedule;
+    uis.value = uiList.uis;
+    themes.value = themeList.themes;
+    activeUi.value = settingsResult.settings.ui;
+    activeTheme.value = settingsResult.settings.theme;
+    schedule.value = settingsResult.settings.theme_schedule;
   } catch (error) {
     notice.value = errorMessage(error);
   }
 }
 
 async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
-  const saved = await api.theme.schedule.set(next);
-  schedule.value = saved;
+  const result = await api.theme.schedule.set({ schedule: next });
+  schedule.value = result.schedule;
 }
 
 async function chooseUi(uiId: string): Promise<void> {
@@ -63,7 +63,7 @@ async function chooseUi(uiId: string): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.ui.set(uiId);
+    await api.ui.set({ ui_id: uiId });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -78,7 +78,7 @@ async function chooseTheme(themeId: string): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.theme.set(themeId);
+    await api.theme.set({ theme: themeId });
     activeTheme.value = themeId;
     notice.value = t("appearance.saved");
   } catch (error) {
@@ -99,7 +99,7 @@ function isCompatibleThemeId(themeId: string): boolean {
 async function showReadme(themeId: string): Promise<void> {
   notice.value = null;
   try {
-    const detail = await api.theme.detail(themeId);
+    const detail = await api.theme.detail({ theme_id: themeId });
     readme.value = detail.readme;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -116,7 +116,7 @@ async function removeTheme(theme: ThemeView): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.theme.delete(theme.theme_id);
+    await api.theme.delete({ theme_id: theme.theme_id });
     await refresh();
     notice.value = t("appearance.deleted");
   } catch (error) {

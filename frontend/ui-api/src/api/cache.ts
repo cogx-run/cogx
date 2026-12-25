@@ -1,22 +1,15 @@
-// 缓存域宿主 API：导入缓存列表与清理。
+// 缓存域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
+import type { CacheCleanParams } from "@cogx/shared/types/CacheCleanParams";
+import type { CacheCleanResult } from "@cogx/shared/types/CacheCleanResult";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { CacheApi } from "@cogx/ui-api/host-types";
-import type { CacheCleanResult } from "@cogx/ui-api/host-wire";
+import type { CacheApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 创建缓存域客户端：方法名与 wire 的 cache.* 一一对应。
+// 创建缓存域客户端：每个方法直接转发同名 wire 方法。
 export function createCacheApi(transport: HostTransport): CacheApi {
   return {
-    async list(): Promise<CacheListView> {
-      return transport.request<CacheListView>("cache.list", {});
-    },
-
-    async clean(stagingIds: string[], clearAll = false): Promise<CacheCleanResult> {
-      return transport.request<CacheCleanResult>("cache.clean", {
-        staging_ids: stagingIds,
-        clear_all: clearAll,
-      });
-    },
+    list: () => transport.request<CacheListView>("cache.list", {}),
+    clean: (params: CacheCleanParams) => transport.request<CacheCleanResult>("cache.clean", params),
   };
 }

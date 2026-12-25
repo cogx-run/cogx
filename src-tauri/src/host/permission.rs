@@ -5,14 +5,17 @@
 use std::sync::Arc;
 
 use cogx_core::contract::AuthRecord;
+use cogx_core::contract::PermissionDirsResult;
 use cogx_core::contract::PermissionListDirsParams;
+use cogx_core::contract::PermissionListResult;
+use cogx_core::contract::PermissionRecordResult;
 use cogx_core::contract::PermissionUpdateParams;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::WorkspaceIdParams;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 列出工作区全部已落盘授权记录。
@@ -26,7 +29,7 @@ pub(super) async fn handle_permission_list(
         .core
         .call(move |core| core.list_permission_records(&workspace_id))
         .await??;
-    Ok(json!({ "records": records }))
+    result_value(PermissionListResult { records })
 }
 
 /// 读取插件的当前授权记录；未登记时返回默认记录。
@@ -39,7 +42,7 @@ pub(super) async fn handle_permission_detail(
         .core
         .call(move |core| core.read_permission_record(&parsed.workspace_id, &parsed.plugin_id))
         .await??;
-    Ok(json!({ "record": record }))
+    result_value(PermissionRecordResult { record })
 }
 
 /// 列出工作区内指定目录的直接子目录，供授权面板按目录勾选。
@@ -55,7 +58,7 @@ pub(super) async fn handle_permission_list_dirs(
             runtime.files().list_directories(&parsed.path)
         })
         .await??;
-    Ok(json!({ "dirs": dirs }))
+    result_value(PermissionDirsResult { dirs })
 }
 
 /// 合并更新授权：按补丁依次处理网络、目录与配额，返回最新授权记录。
@@ -112,5 +115,5 @@ pub(super) async fn handle_permission_set(
             }
         })
         .await??;
-    Ok(json!({ "record": record }))
+    result_value(PermissionRecordResult { record })
 }

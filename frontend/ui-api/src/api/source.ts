@@ -1,43 +1,24 @@
-// 挂载源域宿主 API：登记、重扫与移除本地挂载源。
+// 挂载源域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { SourceApi } from "@cogx/ui-api/host-types";
-import type {
-  MountSourceListResult,
-  MountSourceRemoveResult,
-  MountSourceResult,
-} from "@cogx/ui-api/host-wire";
+import type { MountSourceListResult } from "@cogx/shared/types/MountSourceListResult";
+import type { MountSourceResult } from "@cogx/shared/types/MountSourceResult";
+import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
+import type { SourceMountIdParams } from "@cogx/shared/types/SourceMountIdParams";
+import type { SourceMountRegisterParams } from "@cogx/shared/types/SourceMountRegisterParams";
+import type { SourceApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
 // 创建挂载源域客户端：source.mount.* 子命名空间。
 export function createSourceApi(transport: HostTransport): SourceApi {
   return {
     mount: {
-      async list(): Promise<MountSourceView[]> {
-        const result = await transport.request<MountSourceListResult>("source.mount.list", {});
-        return result.sources;
-      },
-
-      async register(path: string): Promise<MountSourceView> {
-        const result = await transport.request<MountSourceResult>("source.mount.register", {
-          path,
-        });
-        return result.source;
-      },
-
-      async rescan(sourceId: string): Promise<MountSourceView> {
-        const result = await transport.request<MountSourceResult>("source.mount.rescan", {
-          source_id: sourceId,
-        });
-        return result.source;
-      },
-
-      async remove(sourceId: string): Promise<boolean> {
-        const result = await transport.request<MountSourceRemoveResult>("source.mount.remove", {
-          source_id: sourceId,
-        });
-        return result.removed;
-      },
+      list: () => transport.request<MountSourceListResult>("source.mount.list", {}),
+      register: (params: SourceMountRegisterParams) =>
+        transport.request<MountSourceResult>("source.mount.register", params),
+      rescan: (params: SourceMountIdParams) =>
+        transport.request<MountSourceResult>("source.mount.rescan", params),
+      remove: (params: SourceMountIdParams) =>
+        transport.request<RemovedResult>("source.mount.remove", params),
     },
   };
 }

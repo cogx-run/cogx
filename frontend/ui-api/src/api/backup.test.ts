@@ -1,12 +1,12 @@
-// 备份域单元测试：校验备份列表、回退与清理的参数映射和返回值解包。
+// 备份域单元测试：校验备份列表、回退与清理的参数和原始响应。
 
 import { describe, expect, test } from "bun:test";
 import type { BackupView } from "@cogx/shared/types/BackupView";
-import { createHostApi } from "@cogx/ui-api/host";
-import { createFakeTransport } from "@cogx/ui-api/test-support";
+import { createHostApi } from "../host";
+import { createFakeTransport } from "../test-support";
 
 describe("backup 域", () => {
-  // 覆盖：备份列表、回退与清理的参数映射和返回值。
+  // 覆盖：备份列表、回退与清理的 snake_case 对象参数与原始响应。
   test("备份方法参数与返回值", async () => {
     const backup: BackupView = {
       kind: "plugin",
@@ -28,61 +28,52 @@ describe("backup 域", () => {
       return { deleted_backups: 2, freed_bytes: 64 };
     });
     const api = createHostApi(transport);
-
-    expect(await api.backup.list()).toEqual([backup]);
+    expect(await api.backup.list()).toEqual({ backups: [backup] });
     expect(
-      await api.backup.list({ workspaceId: "w-00", kind: "plugin", targetId: "local.demo" }),
-    ).toEqual([backup]);
+      await api.backup.list({ workspace_id: "w-00", kind: "plugin", target_id: "local.demo" }),
+    ).toEqual({ backups: [backup] });
     expect(
-      await api.backup.restore(
-        { kind: "plugin", workspaceId: "w-00", targetId: "local.demo" },
-        "1000_1.0.0",
-      ),
-    ).toBe(true);
-    expect(
-      await api.backup.cleanup(
-        { kind: "plugin", workspaceId: "w-00", targetId: "local.demo" },
-        {
-          keep_count: 2,
-        },
-      ),
-    ).toEqual({
-      deleted_backups: 2,
-      freed_bytes: 64,
-    });
-    expect(
-      await api.backup.cleanup({ kind: "theme", targetId: "local.dark" }, { older_than_days: 30 }),
-    ).toEqual({
-      deleted_backups: 2,
-      freed_bytes: 64,
-    });
-
-    expect(calls[0]).toEqual({ method: "backup.list", params: {} });
-    expect(calls[1]).toEqual({
-      method: "backup.list",
-      params: { workspace_id: "w-00", kind: "plugin", target_id: "local.demo" },
-    });
-    expect(calls[2]).toEqual({
-      method: "backup.restore",
-      params: {
+      await api.backup.restore({
         kind: "plugin",
-        target_id: "local.demo",
         workspace_id: "w-00",
+        target_id: "local.demo",
         name: "1000_1.0.0",
-      },
-    });
-    expect(calls[3]).toEqual({
-      method: "backup.cleanup",
-      params: {
+      }),
+    ).toEqual({ restored: true });
+    expect(
+      await api.backup.cleanup({
         kind: "plugin",
-        target_id: "local.demo",
         workspace_id: "w-00",
+        target_id: "local.demo",
         keep_count: 2,
+      }),
+    ).toEqual({ deleted_backups: 2, freed_bytes: 64 });
+    expect(
+      await api.backup.cleanup({ kind: "theme", target_id: "local.dark", older_than_days: 30 }),
+    ).toEqual({ deleted_backups: 2, freed_bytes: 64 });
+    expect(calls).toEqual([
+      { method: "backup.list", params: {} },
+      {
+        method: "backup.list",
+        params: { workspace_id: "w-00", kind: "plugin", target_id: "local.demo" },
       },
-    });
-    expect(calls[4]).toEqual({
-      method: "backup.cleanup",
-      params: { kind: "theme", target_id: "local.dark", older_than_days: 30 },
-    });
+      {
+        method: "backup.restore",
+        params: {
+          kind: "plugin",
+          workspace_id: "w-00",
+          target_id: "local.demo",
+          name: "1000_1.0.0",
+        },
+      },
+      {
+        method: "backup.cleanup",
+        params: { kind: "plugin", workspace_id: "w-00", target_id: "local.demo", keep_count: 2 },
+      },
+      {
+        method: "backup.cleanup",
+        params: { kind: "theme", target_id: "local.dark", older_than_days: 30 },
+      },
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 // 轻量对话框入口：按查询参数 type 区分确认、通知、故障与授权提示弹窗。
 
 import "../../style/globals.css";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { t } from "@src/i18n";
 import { mountAuthDialog } from "@src/pages/dialog/auth";
 import { mountConfirmDialog } from "@src/pages/dialog/confirm";

@@ -7,8 +7,7 @@ import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import { createHostClient } from "@cogx/ui-api/client";
-import { errorMessage } from "@cogx/ui-api/error";
+import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { renderDock } from "@src/ui/dock";
@@ -35,7 +34,7 @@ async function mountDockPage(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
-  const { api, transport } = client;
+  const { api, onOpen } = client;
   let plugins: PluginViewModel[] = [];
   let presets: PresetView[] = [];
   let dock: DockConfig = EMPTY_DOCK;
@@ -58,15 +57,19 @@ async function mountDockPage(): Promise<void> {
       activePresetId: null,
       onSelectPlugin: (plugin) => {
         noticeBar.setNotice(null);
-        void api.plugin.open(workspaceId, plugin.plugin_id).catch(() => {
-          // 唤醒失败由宿主通知窗反馈。
-        });
+        void api.plugin
+          .open({ workspace_id: workspaceId, plugin_id: plugin.plugin_id })
+          .catch(() => {
+            // 唤醒失败由宿主通知窗反馈。
+          });
       },
       onSelectPreset: (preset) => {
         noticeBar.setNotice(null);
-        void api.preset.open(workspaceId, preset.preset_id).catch((error: unknown) => {
-          noticeBar.setNotice(errorMessage(error));
-        });
+        void api.preset
+          .open({ workspace_id: workspaceId, preset_id: preset.preset_id })
+          .catch((error: unknown) => {
+            noticeBar.setNotice(errorMessage(error));
+          });
       },
       onReorder: (items) => {
         void saveOrder(items);
@@ -77,7 +80,8 @@ async function mountDockPage(): Promise<void> {
 
   async function saveOrder(items: DockItem[]): Promise<void> {
     try {
-      dock = await api.dock.set(workspaceId, { ...dock, items });
+      const result = await api.dock.set({ workspace_id: workspaceId, dock: { ...dock, items } });
+      dock = result.dock;
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -89,12 +93,12 @@ async function mountDockPage(): Promise<void> {
     try {
       const [nextPlugins, nextPresets, nextDock] = await Promise.all([
         loadPluginModels(api, workspaceId),
-        api.preset.list(workspaceId),
-        api.dock.get(workspaceId),
+        api.preset.list({ workspace_id: workspaceId }),
+        api.dock.get({ workspace_id: workspaceId }),
       ]);
       plugins = nextPlugins;
-      presets = nextPresets;
-      dock = nextDock;
+      presets = nextPresets.presets;
+      dock = nextDock.dock;
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -122,7 +126,7 @@ async function mountDockPage(): Promise<void> {
       void refresh();
     }
   });
-  transport.addOnOpen(() => {
+  onOpen(() => {
     void refresh();
   });
   void refresh();

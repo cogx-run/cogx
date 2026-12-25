@@ -4,7 +4,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { switchLanguage } from "@src/i18n/host-language";
 import { useControlStore } from "@src/control/context";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, currentLanguage } from "@src/i18n";

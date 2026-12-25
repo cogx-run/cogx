@@ -1,6 +1,6 @@
 // 通知卡窗：展示插件标题/正文与宿主追加的来源标注，点击推送 notify-click，数秒后自动消失。
 
-import { createHostClient } from "@cogx/ui-api/client";
+import { createHostClient } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
@@ -76,12 +76,12 @@ export async function mountNotifyCard(root: HTMLElement): Promise<void> {
 
   root.addEventListener("click", () => {
     void finish(async () => {
-      await client.api.dialog.notifyAck(notificationId, "click");
+      await client.api.dialog.notify_ack({ notification_id: notificationId, action: "click" });
     });
   });
   timer = setTimeout(() => {
     void finish(async () => {
-      await client.api.dialog.notifyAck(notificationId, "dismiss");
+      await client.api.dialog.notify_ack({ notification_id: notificationId, action: "dismiss" });
     });
   }, AUTO_DISMISS_MS);
 }

@@ -2,14 +2,14 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
-import type { HostApiError } from "@cogx/ui-api/error";
+import type { HostApiError } from "./error";
 import {
   FRAME_KIND_PUSH,
   FRAME_KIND_RESPONSE,
   decodeBinaryFrame,
   encodeBinaryFrame,
 } from "@cogx/shared/protocol/frame";
-import { createHostTransport } from "@cogx/ui-api/transport";
+import { createHostTransport } from "./transport";
 
 type Listener = (event: { data?: unknown }) => void;
 

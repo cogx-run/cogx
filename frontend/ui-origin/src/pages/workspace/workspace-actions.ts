@@ -3,7 +3,7 @@
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { HostApi } from "@cogx/ui-api/host-types";
+import type { HostApi } from "@cogx/ui-api";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
@@ -21,10 +21,10 @@ export async function loadWorkspaceData(
 ): Promise<WorkspaceDataSnapshot> {
   const [plugins, presets, dock] = await Promise.all([
     loadPluginModels(api, workspaceId),
-    api.preset.list(workspaceId),
-    api.dock.get(workspaceId),
+    api.preset.list({ workspace_id: workspaceId }),
+    api.dock.get({ workspace_id: workspaceId }),
   ]);
-  return { plugins, presets, dock };
+  return { plugins, presets: presets.presets, dock: dock.dock };
 }
 
 // 保存程序坞条目顺序并返回最新配置。
@@ -34,7 +34,8 @@ export async function saveWorkspaceDock(
   dock: DockConfig,
   items: DockItem[],
 ): Promise<DockConfig> {
-  return api.dock.set(workspaceId, { ...dock, items });
+  const result = await api.dock.set({ workspace_id: workspaceId, dock: { ...dock, items } });
+  return result.dock;
 }
 
 // 打开插件实例；最新运行状态由调用方刷新数据后读取。
@@ -43,7 +44,7 @@ export async function openWorkspacePlugin(
   workspaceId: string,
   pluginId: string,
 ): Promise<void> {
-  await api.plugin.open(workspaceId, pluginId);
+  await api.plugin.open({ workspace_id: workspaceId, plugin_id: pluginId });
 }
 
 // 打开分屏预设并返回更新后的预设视图。
@@ -52,7 +53,8 @@ export async function openWorkspacePreset(
   workspaceId: string,
   presetId: string,
 ): Promise<PresetView> {
-  return api.preset.open(workspaceId, presetId);
+  const result = await api.preset.open({ workspace_id: workspaceId, preset_id: presetId });
+  return result.preset;
 }
 
 // 重开预设中缺失的插件槽位。
@@ -62,7 +64,11 @@ export async function reopenWorkspacePresetSlot(
   presetId: string,
   pluginId: string,
 ): Promise<void> {
-  await api.preset.reopenSlot(workspaceId, presetId, pluginId);
+  await api.preset.reopen_slot({
+    workspace_id: workspaceId,
+    preset_id: presetId,
+    plugin_id: pluginId,
+  });
 }
 
 // 关闭当前插件实例。
@@ -71,5 +77,5 @@ export async function closeWorkspacePlugin(
   workspaceId: string,
   pluginId: string,
 ): Promise<void> {
-  await api.plugin.close(workspaceId, pluginId);
+  await api.plugin.close({ workspace_id: workspaceId, plugin_id: pluginId });
 }

@@ -5,8 +5,7 @@ import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import { createHostClient } from "@cogx/ui-api/client";
-import { errorMessage } from "@cogx/ui-api/error";
+import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { clearElement, createElement, installContextMenuGuard, requireRoot } from "@src/ui/dom";
@@ -33,7 +32,7 @@ async function mountPresetsPage(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
-  const { api, transport } = client;
+  const { api, onOpen } = client;
   const viewport = createElement("div", "h-full w-full");
   root.appendChild(viewport);
   const noticeBar = createNoticeBar(
@@ -66,14 +65,14 @@ async function mountPresetsPage(): Promise<void> {
       plugins,
       onOpenPlugin: (pluginId) => {
         noticeBar.setNotice(null);
-        void api.plugin.open(workspaceId, pluginId).catch(() => {
+        void api.plugin.open({ workspace_id: workspaceId, plugin_id: pluginId }).catch(() => {
           // 唤醒失败由宿主通知窗反馈。
         });
       },
       onReopenSlot: (pluginId) => {
         noticeBar.setNotice(null);
         void api.preset
-          .reopenSlot(workspaceId, presetId, pluginId)
+          .reopen_slot({ workspace_id: workspaceId, preset_id: presetId, plugin_id: pluginId })
           .then(() => refresh())
           .catch(() => {
             // 失败原因已由宿主通知窗反馈。
@@ -86,10 +85,10 @@ async function mountPresetsPage(): Promise<void> {
     try {
       const [nextPlugins, nextPresets] = await Promise.all([
         loadPluginModels(api, workspaceId),
-        api.preset.list(workspaceId),
+        api.preset.list({ workspace_id: workspaceId }),
       ]);
       plugins = nextPlugins;
-      presets = nextPresets;
+      presets = nextPresets.presets;
     } catch (error) {
       noticeBar.setNotice(errorMessage(error));
       return;
@@ -117,7 +116,7 @@ async function mountPresetsPage(): Promise<void> {
       void refresh();
     }
   });
-  transport.addOnOpen(() => {
+  onOpen(() => {
     void refresh();
   });
   void refresh();

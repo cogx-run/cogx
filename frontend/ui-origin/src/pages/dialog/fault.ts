@@ -1,8 +1,7 @@
 // 故障弹窗：按语言字典生成故障标题与说明，提供重启插件、终止运行、按误报忽略与后续诊断入口。
 
 import type { PluginFaultAction } from "@cogx/shared/types/PluginFaultAction";
-import { createHostClient } from "@cogx/ui-api/client";
-import { errorMessage } from "@cogx/ui-api/error";
+import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
@@ -125,7 +124,7 @@ export async function mountFaultDialog(root: HTMLElement): Promise<void> {
       button.disabled = true;
     }
     try {
-      await hostClient.api.dialog.faultResolve(faultId, action);
+      await hostClient.api.dialog.fault_resolve({ fault_id: faultId, action });
     } catch (error) {
       errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);

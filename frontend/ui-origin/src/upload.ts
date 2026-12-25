@@ -1,6 +1,6 @@
 // 宿主前端的源码上传封装：纯路径规整与上传编排，HTTP 传输统一交给 `api.file`。
 
-import type { FileApi, FileUploadMessages } from "@cogx/ui-api/api/file";
+import type { FileApi, FileUploadMessages } from "@cogx/ui-api";
 import { t } from "@src/i18n";
 
 export type ImportUploadKind = "zip" | "html";
@@ -135,10 +135,14 @@ export async function uploadSingleFile(
   kind: ImportUploadKind,
   options: UploadOptions,
 ): Promise<string> {
-  return fileApi.uploadSingle(file, kind, {
-    onProgress: options.onProgress,
-    signal: options.signal,
-    messages: uploadMessages(),
+  return fileApi.upload_single({
+    file,
+    kind,
+    options: {
+      onProgress: options.onProgress,
+      signal: options.signal,
+      messages: uploadMessages(),
+    },
   });
 }
 
@@ -149,9 +153,12 @@ export async function uploadDirectory(
   files: DirectoryUploadFile[],
   options: UploadOptions,
 ): Promise<string> {
-  const stagingId = await fileApi.beginDirectory(folderName, {
-    signal: options.signal,
-    messages: uploadMessages(),
+  const stagingId = await fileApi.begin_directory({
+    name: folderName,
+    options: {
+      signal: options.signal,
+      messages: uploadMessages(),
+    },
   });
   let totalBytes = 0;
   for (const entry of files) {
@@ -160,14 +167,19 @@ export async function uploadDirectory(
   let uploadedBefore = 0;
   options.onProgress?.({ loaded: 0, total: totalBytes });
   for (const entry of files) {
-    await fileApi.putDirectoryFile(stagingId, entry.path, entry.file, {
-      signal: options.signal,
-      messages: uploadMessages(),
-      onProgress: (progress) => {
-        options.onProgress?.({
-          loaded: uploadedBefore + progress.loaded,
-          total: totalBytes > 0 ? totalBytes : progress.loaded,
-        });
+    await fileApi.put_directory_file({
+      staging_id: stagingId,
+      path: entry.path,
+      file: entry.file,
+      options: {
+        signal: options.signal,
+        messages: uploadMessages(),
+        onProgress: (progress) => {
+          options.onProgress?.({
+            loaded: uploadedBefore + progress.loaded,
+            total: totalBytes > 0 ? totalBytes : progress.loaded,
+          });
+        },
       },
     });
     uploadedBefore += entry.file.size;

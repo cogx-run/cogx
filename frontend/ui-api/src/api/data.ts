@@ -1,58 +1,26 @@
-// 数据管理域宿主 API：占用报告、残留扫描、清理与 Weblet 站点数据清除。
+// 数据管理域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
-import type { WorkspaceCleanupTarget } from "@cogx/shared/types/WorkspaceCleanupTarget";
-import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { DataApi, DataReportOptions } from "@cogx/ui-api/host-types";
-import type {
-  ResidualReportResult,
-  SiteDataClearResult,
-  WorkspaceCleanupResult,
-  WorkspaceDataReportResult,
-} from "@cogx/ui-api/host-wire";
+import type { DataClearSiteDataResult } from "@cogx/shared/types/DataClearSiteDataResult";
+import type { DataCleanupResult } from "@cogx/shared/types/DataCleanupResult";
+import type { DataReportParams } from "@cogx/shared/types/DataReportParams";
+import type { DataReportResult } from "@cogx/shared/types/DataReportResult";
+import type { DataResidualsResult } from "@cogx/shared/types/DataResidualsResult";
+import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
+import type { WorkspaceCleanupParams } from "@cogx/shared/types/WorkspaceCleanupParams";
+import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
+import type { DataApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 创建数据管理域客户端：方法名与 wire 的 data.* 一一对应。
+// 创建数据管理域客户端：每个方法直接转发同名 wire 方法。
 export function createDataApi(transport: HostTransport): DataApi {
   return {
-    async report(workspaceId: string, options?: DataReportOptions): Promise<WorkspaceDataView> {
-      const params: { [key: string]: JsonValue } = { workspace_id: workspaceId };
-      if (options?.recordUsage === true) {
-        params["record_usage"] = true;
-      }
-      const result = await transport.request<WorkspaceDataReportResult>("data.report", params);
-      return result.report;
-    },
-
-    async residuals(workspaceId: string): Promise<ResidualReportView> {
-      const result = await transport.request<ResidualReportResult>("data.residuals", {
-        workspace_id: workspaceId,
-      });
-      return result.report;
-    },
-
-    async cleanup(
-      workspaceId: string,
-      target: WorkspaceCleanupTarget,
-      pluginId?: string,
-    ): Promise<WorkspaceCleanupResult> {
-      const params: { [key: string]: JsonValue } = {
-        workspace_id: workspaceId,
-        target,
-      };
-      if (pluginId !== undefined) {
-        params["plugin_id"] = pluginId;
-      }
-      return transport.request<WorkspaceCleanupResult>("data.cleanup", params);
-    },
-
-    async clearSiteData(workspaceId: string, pluginId: string): Promise<boolean> {
-      const result = await transport.request<SiteDataClearResult>("data.clear_site_data", {
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-      return result.cleared;
-    },
+    report: (params: DataReportParams) =>
+      transport.request<DataReportResult>("data.report", params),
+    residuals: (params: WorkspaceIdParams) =>
+      transport.request<DataResidualsResult>("data.residuals", params),
+    cleanup: (params: WorkspaceCleanupParams) =>
+      transport.request<DataCleanupResult>("data.cleanup", params),
+    clear_site_data: (params: PluginScopedParams) =>
+      transport.request<DataClearSiteDataResult>("data.clear_site_data", params),
   };
 }

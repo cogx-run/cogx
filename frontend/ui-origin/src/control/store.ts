@@ -2,10 +2,9 @@
 
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import type { HostPushHandler } from "@cogx/ui-api/host-types";
+import type { HostClient, HostPushHandler } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
-import type { HostClient } from "@cogx/ui-api/client";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 
 export type DomainKey = "global" | "workshop" | "workspace";
 
@@ -155,8 +154,8 @@ export function createControlStore(client: HostClient): ControlStore {
 
   async function refreshWorkspaces(preferredId?: string | null): Promise<void> {
     try {
-      const list = await client.api.workspace.list();
-      workspaces.value = list;
+      const result = await client.api.workspace.list();
+      workspaces.value = result.workspaces;
     } catch (error) {
       setNotice(errorMessage(error));
       return;

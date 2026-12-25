@@ -1,14 +1,14 @@
-// 分屏预设与程序坞域单元测试：校验入参映射与结果解包。
+// 分屏预设与程序坞域单元测试：校验对象参数与原始响应。
 
 import { describe, expect, test } from "bun:test";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import { createHostApi } from "@cogx/ui-api/host";
-import { createFakeTransport } from "@cogx/ui-api/test-support";
+import { createHostApi } from "../host";
+import { createFakeTransport } from "../test-support";
 
 describe("preset 与 dock 域", () => {
-  // 覆盖：分屏预设与程序坞方法的入参与结果解包。
+  // 覆盖：分屏预设与程序坞方法的对象参数和原始响应。
   test("分屏预设与程序坞方法参数与返回值", async () => {
     const preset: PresetView = {
       preset_id: "p-00",
@@ -50,39 +50,36 @@ describe("preset 与 dock 域", () => {
       return { preset };
     });
     const api = createHostApi(transport);
-    expect(await api.preset.list("w-00")).toEqual([preset]);
-    expect(await api.preset.detail("w-00", "p-00")).toEqual(preset);
-    expect(await api.preset.set("w-00", input)).toEqual(preset);
-    expect(await api.preset.delete("w-00", "p-00")).toBe(true);
-    expect(await api.preset.open("w-00", "p-00")).toEqual(preset);
-    await api.preset.reopenSlot("w-00", "p-00", "local.demo");
-    expect(await api.dock.get("w-00")).toEqual(dock);
-    expect(await api.dock.set("w-00", dock)).toEqual(dock);
-    expect(calls[0]).toEqual({ method: "preset.list", params: { workspace_id: "w-00" } });
-    expect(calls[1]).toEqual({
-      method: "preset.detail",
-      params: { workspace_id: "w-00", preset_id: "p-00" },
+    expect(await api.preset.list({ workspace_id: "w-00" })).toEqual({ presets: [preset] });
+    expect(await api.preset.detail({ workspace_id: "w-00", preset_id: "p-00" })).toEqual({
+      preset,
     });
-    expect(calls[2]).toEqual({
-      method: "preset.set",
-      params: { workspace_id: "w-00", preset: input },
+    expect(await api.preset.set({ workspace_id: "w-00", preset: input })).toEqual({ preset });
+    expect(await api.preset.delete({ workspace_id: "w-00", preset_id: "p-00" })).toEqual({
+      removed: true,
     });
-    expect(calls[3]).toEqual({
-      method: "preset.delete",
-      params: { workspace_id: "w-00", preset_id: "p-00" },
-    });
-    expect(calls[4]).toEqual({
-      method: "preset.open",
-      params: { workspace_id: "w-00", preset_id: "p-00" },
-    });
-    expect(calls[5]).toEqual({
-      method: "preset.reopen_slot",
-      params: { workspace_id: "w-00", preset_id: "p-00", plugin_id: "local.demo" },
-    });
-    expect(calls[6]).toEqual({ method: "dock.get", params: { workspace_id: "w-00" } });
-    expect(calls[7]).toEqual({
-      method: "dock.set",
-      params: { workspace_id: "w-00", dock },
-    });
+    expect(await api.preset.open({ workspace_id: "w-00", preset_id: "p-00" })).toEqual({ preset });
+    expect(
+      await api.preset.reopen_slot({
+        workspace_id: "w-00",
+        preset_id: "p-00",
+        plugin_id: "local.demo",
+      }),
+    ).toEqual({ ok: true });
+    expect(await api.dock.get({ workspace_id: "w-00" })).toEqual({ dock });
+    expect(await api.dock.set({ workspace_id: "w-00", dock })).toEqual({ dock });
+    expect(calls).toEqual([
+      { method: "preset.list", params: { workspace_id: "w-00" } },
+      { method: "preset.detail", params: { workspace_id: "w-00", preset_id: "p-00" } },
+      { method: "preset.set", params: { workspace_id: "w-00", preset: input } },
+      { method: "preset.delete", params: { workspace_id: "w-00", preset_id: "p-00" } },
+      { method: "preset.open", params: { workspace_id: "w-00", preset_id: "p-00" } },
+      {
+        method: "preset.reopen_slot",
+        params: { workspace_id: "w-00", preset_id: "p-00", plugin_id: "local.demo" },
+      },
+      { method: "dock.get", params: { workspace_id: "w-00" } },
+      { method: "dock.set", params: { workspace_id: "w-00", dock } },
+    ]);
   });
 });

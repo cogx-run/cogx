@@ -1,7 +1,7 @@
 // 控制中心页面通用接线：在所属域菜单激活时刷新，并按需挂载推送监听。
 
 import { onBeforeUnmount, onMounted, watch } from "vue";
-import type { HostPushHandler } from "@cogx/ui-api/host-types";
+import type { HostPushHandler } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import type { DomainKey } from "@src/control/store";
 

@@ -7,7 +7,7 @@ import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
 
 const { t } = useI18n();
@@ -30,7 +30,7 @@ async function refresh(): Promise<void> {
   }
   loading.value = true;
   try {
-    const result = await api.trash.list(workspaceId);
+    const result = await api.trash.list({ workspace_id: workspaceId });
     entries.value = result.entries;
     warnBytes.value = result.warn_bytes;
   } catch (error) {
@@ -48,7 +48,7 @@ function restore(entry: TrashEntryView): void {
     return;
   }
   void run(
-    () => api.trash.restore(workspaceId, entry.trash_name),
+    () => api.trash.restore({ workspace_id: workspaceId, trash_name: entry.trash_name }),
     t("workspaceTrash.restoredNotice", { path: entry.original_path }),
   );
 }
@@ -62,7 +62,10 @@ function purge(entry: TrashEntryView): void {
     return;
   }
   void run(
-    () => api.trash.purge(workspaceId, entry.trash_name),
+    () =>
+      api.trash
+        .purge({ workspace_id: workspaceId, trash_name: entry.trash_name })
+        .then(() => undefined),
     t("workspaceTrash.purgedNotice", { path: entry.original_path }),
   );
 }
@@ -76,8 +79,8 @@ function empty(): void {
     return;
   }
   void run(async () => {
-    const removed = await api.trash.empty(workspaceId);
-    notice.value = t("workspaceTrash.emptiedNotice", { count: removed });
+    const result = await api.trash.empty({ workspace_id: workspaceId });
+    notice.value = t("workspaceTrash.emptiedNotice", { count: result.removed });
   });
 }
 

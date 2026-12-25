@@ -1,59 +1,27 @@
-// 分屏预设域宿主 API：列表、详情、保存、删除、打开与重开槽位。
+// 分屏预设域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { PresetInput } from "@cogx/shared/types/PresetInput";
-import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { PresetApi } from "@cogx/ui-api/host-types";
-import type { PresetDeleteResult, PresetListResult, PresetResult } from "@cogx/ui-api/host-wire";
+import type { OkResult } from "@cogx/shared/types/OkResult";
+import type { PresetListResult } from "@cogx/shared/types/PresetListResult";
+import type { PresetResult } from "@cogx/shared/types/PresetResult";
+import type { PresetSetParams } from "@cogx/shared/types/PresetSetParams";
+import type { PresetSlotParams } from "@cogx/shared/types/PresetSlotParams";
+import type { PresetTargetParams } from "@cogx/shared/types/PresetTargetParams";
+import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
+import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
+import type { PresetApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 创建分屏预设域客户端：方法名与 wire 的 preset.* 一一对应。
+// 创建分屏预设域客户端：每个方法直接转发同名 wire 方法。
 export function createPresetApi(transport: HostTransport): PresetApi {
   return {
-    async list(workspaceId: string): Promise<PresetView[]> {
-      const result = await transport.request<PresetListResult>("preset.list", {
-        workspace_id: workspaceId,
-      });
-      return result.presets;
-    },
-
-    async detail(workspaceId: string, presetId: string): Promise<PresetView> {
-      const result = await transport.request<PresetResult>("preset.detail", {
-        workspace_id: workspaceId,
-        preset_id: presetId,
-      });
-      return result.preset;
-    },
-
-    async set(workspaceId: string, preset: PresetInput): Promise<PresetView> {
-      const result = await transport.request<PresetResult>("preset.set", {
-        workspace_id: workspaceId,
-        preset,
-      });
-      return result.preset;
-    },
-
-    async delete(workspaceId: string, presetId: string): Promise<boolean> {
-      const result = await transport.request<PresetDeleteResult>("preset.delete", {
-        workspace_id: workspaceId,
-        preset_id: presetId,
-      });
-      return result.removed;
-    },
-
-    async open(workspaceId: string, presetId: string): Promise<PresetView> {
-      const result = await transport.request<PresetResult>("preset.open", {
-        workspace_id: workspaceId,
-        preset_id: presetId,
-      });
-      return result.preset;
-    },
-
-    async reopenSlot(workspaceId: string, presetId: string, pluginId: string): Promise<void> {
-      await transport.request("preset.reopen_slot", {
-        workspace_id: workspaceId,
-        preset_id: presetId,
-        plugin_id: pluginId,
-      });
-    },
+    list: (params: WorkspaceIdParams) => transport.request<PresetListResult>("preset.list", params),
+    detail: (params: PresetTargetParams) =>
+      transport.request<PresetResult>("preset.detail", params),
+    set: (params: PresetSetParams) => transport.request<PresetResult>("preset.set", params),
+    delete: (params: PresetTargetParams) =>
+      transport.request<RemovedResult>("preset.delete", params),
+    open: (params: PresetTargetParams) => transport.request<PresetResult>("preset.open", params),
+    reopen_slot: (params: PresetSlotParams) =>
+      transport.request<OkResult>("preset.reopen_slot", params),
   };
 }

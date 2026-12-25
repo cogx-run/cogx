@@ -1,43 +1,16 @@
 // 文件传输域：导入文件的原始字节通过宿主域 HTTP 端点上传，不走 WS 请求信封。
 
-import { createHostError } from "@cogx/ui-api/error";
-import type { HostApiError } from "@cogx/ui-api/error";
-import type { HostTransport } from "@cogx/ui-api/transport";
-
-/// 上传进度：已上传字节与总字节。
-export interface FileUploadProgress {
-  loaded: number;
-  total: number;
-}
-
-/// 文件上传错误文案：由调用方传入本地化文本，缺省使用英文兜底。
-export interface FileUploadMessages {
-  cancelled: string;
-  requestFailed: string;
-  badResponse: string;
-  missingStaging: string;
-  beginFailed: string;
-  failedStatus: (status: number) => string;
-}
-
-/// 文件上传选项：进度回调、中止信号与可选错误文案。
-export interface FileUploadOptions {
-  onProgress?: (progress: FileUploadProgress) => void;
-  signal?: AbortSignal;
-  messages?: Partial<FileUploadMessages>;
-}
-
-/// 文件传输域 API。
-export interface FileApi {
-  uploadSingle(file: File, kind: "zip" | "html", options?: FileUploadOptions): Promise<string>;
-  beginDirectory(name: string, options?: FileUploadOptions): Promise<string>;
-  putDirectoryFile(
-    stagingId: string,
-    path: string,
-    file: File,
-    options?: FileUploadOptions,
-  ): Promise<void>;
-}
+import { createHostError } from "../error";
+import type { HostApiError } from "../error";
+import type {
+  FileApi,
+  FileBeginDirectoryParams,
+  FilePutDirectoryFileParams,
+  FileUploadMessages,
+  FileUploadOptions,
+  FileUploadSingleParams,
+} from "../host-types";
+import type { HostTransport } from "../transport";
 
 const DEFAULT_MESSAGES: FileUploadMessages = {
   cancelled: "upload cancelled",
@@ -151,13 +124,14 @@ function sendUploadRequest<T>(
 // 创建文件传输域客户端：使用宿主窗口令牌向本机 HTTP 端点上传原始字节。
 export function createFileApi(transport: HostTransport): FileApi {
   return {
-    async uploadSingle(file: File, kind: "zip" | "html", options: FileUploadOptions = {}) {
-      const query = `kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(file.name)}`;
+    async upload_single(params: FileUploadSingleParams): Promise<string> {
+      const options = params.options ?? {};
+      const query = `kind=${encodeURIComponent(params.kind)}&name=${encodeURIComponent(params.file.name)}`;
       const result = await sendUploadRequest<{ staging_id?: unknown }>(
         transport.token,
         "POST",
         `/__plugin_api/import/upload?${query}`,
-        file,
+        params.file,
         "application/octet-stream",
         options,
       );
@@ -168,11 +142,12 @@ export function createFileApi(transport: HostTransport): FileApi {
       return result.staging_id;
     },
 
-    async beginDirectory(name: string, options: FileUploadOptions = {}) {
+    async begin_directory(params: FileBeginDirectoryParams): Promise<string> {
+      const options = params.options ?? {};
       const result = await sendUploadRequest<{ staging_id?: unknown }>(
         transport.token,
         "POST",
-        `/__plugin_api/import/begin?name=${encodeURIComponent(name)}`,
+        `/__plugin_api/import/begin?name=${encodeURIComponent(params.name)}`,
         null,
         null,
         options,
@@ -184,20 +159,15 @@ export function createFileApi(transport: HostTransport): FileApi {
       return result.staging_id;
     },
 
-    async putDirectoryFile(
-      stagingId: string,
-      path: string,
-      file: File,
-      options: FileUploadOptions = {},
-    ): Promise<void> {
-      const url = `/__plugin_api/import/file?staging_id=${encodeURIComponent(stagingId)}&path=${encodeURIComponent(path)}`;
+    async put_directory_file(params: FilePutDirectoryFileParams): Promise<void> {
+      const url = `/__plugin_api/import/file?staging_id=${encodeURIComponent(params.staging_id)}&path=${encodeURIComponent(params.path)}`;
       await sendUploadRequest<Record<string, unknown>>(
         transport.token,
         "PUT",
         url,
-        file,
+        params.file,
         "application/octet-stream",
-        options,
+        params.options ?? {},
       );
     },
   };

@@ -46,17 +46,31 @@ pub use host::{
     PluginView, WorkspaceView,
 };
 pub use host_api::{
-    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DataReportParams,
-    DockSetParams, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
-    NotifyAckParams, PermissionCspPatch, PermissionListDirsParams, PermissionNetworkPatch,
-    PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
-    PluginImportClipboardParams, PluginImportCommitParams, PluginImportFromPathsParams,
-    PluginImportPrepareParams, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
-    PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams,
-    PresetSlotParams, PresetTargetParams, SettingsSetParams, SourceMountIdParams,
-    SourceMountRegisterParams, SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams,
+    AutostartResult, BackupCleanupParams, BackupListParams, BackupListResult, BackupRestoreParams,
+    BackupRestoreResult, CacheCleanParams, CacheCleanResult, DataCleanupResult,
+    DataClearSiteDataResult, DataReportParams, DataReportResult, DataResidualsResult,
+    DialogConfirmRespondParams, DialogFaultResolveParams, DialogNativeAlertParams,
+    DialogPermissionOpenCenterParams, DialogPickDirectoryParams, DialogPickDirectoryResult,
+    DialogPickFilesParams, DialogPickFilesResult, DockResult, DockSetParams, LanguageResult,
+    LogCleanupParams, LogExportParams, LogListParams, MountSourceListResult, MountSourceResult,
+    NotifyAckAction, NotifyAckParams, OkResult, PermissionCspPatch, PermissionDirsResult,
+    PermissionListDirsParams, PermissionListResult, PermissionNetworkPatch, PermissionRecordResult,
+    PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams, PluginConfigResult,
+    PluginConfigSetParams, PluginImportClipboardParams, PluginImportClipboardResult,
+    PluginImportCommitParams, PluginImportCommitResult, PluginImportFromPathsParams,
+    PluginImportFromPathsResult, PluginImportPrepareParams, PluginImportPrepareResult,
+    PluginListResult, PluginResult, PluginRuntimeListResult, PluginRuntimeResult,
+    PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
+    PluginUpdateParams, PluginWindowUpdateParams, PresetListResult, PresetResult, PresetSetParams,
+    PresetSlotParams, PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult,
+    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SystemAutostartSetParams,
+    ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeListResult,
+    ThemeResult, ThemeScheduleGetParams, ThemeScheduleResult, ThemeScheduleSetParams,
+    ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult, TrashSoftDeleteParams,
+    UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams,
     WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
-    WorkspacePathParams, WorkspaceReorderParams, WorkspaceUpdateParams,
+    WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult,
+    WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -85,10 +99,8 @@ pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, Prese
 pub use source::{MountPluginView, MountSourceView};
 pub use state::{PluginState, SoloWindowState};
 pub use theme::{
-    DEFAULT_UI_ID, ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeDetailView,
-    ThemeScheduleConfig, ThemeScheduleGetParams, ThemeScheduleRule, ThemeScheduleSetParams,
-    ThemeSetParams, ThemeView, UiDetailParams, UiDetailView, UiDevtoolsOpenParams,
-    UiLanguageSetParams, UiSetParams, UiView,
+    DEFAULT_UI_ID, ThemeDetailView, ThemeScheduleConfig, ThemeScheduleRule, ThemeView,
+    UiDetailView, UiView,
 };
 pub use trash::{TrashEntryView, TrashListView};
 pub use workspace::{

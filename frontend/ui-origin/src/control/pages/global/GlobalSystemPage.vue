@@ -5,7 +5,7 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -20,9 +20,12 @@ const autostart = ref(false);
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    const [settings, enabled] = await Promise.all([api.settings.get(), api.system.autostart.get()]);
-    proxy.value = settings.network_proxy ?? "";
-    autostart.value = enabled;
+    const [settingsResult, autostartResult] = await Promise.all([
+      api.settings.get(),
+      api.system.autostart.get(),
+    ]);
+    proxy.value = settingsResult.settings.network_proxy ?? "";
+    autostart.value = autostartResult.enabled;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -35,9 +38,10 @@ async function saveProxy(): Promise<void> {
   notice.value = null;
   try {
     const trimmed = proxy.value.trim();
-    const saved = await api.settings.set({
+    const result = await api.settings.set({
       network_proxy: trimmed.length > 0 ? trimmed : null,
     });
+    const saved = result.settings;
     proxy.value = saved.network_proxy ?? "";
     notice.value = t(
       saved.network_proxy === null ? "globalSystem.proxyCleared" : "globalSystem.proxySaved",
@@ -67,7 +71,8 @@ async function toggleAutostart(next: boolean): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    autostart.value = await api.system.autostart.set(next);
+    const result = await api.system.autostart.set({ enabled: next });
+    autostart.value = result.enabled;
     notice.value = t(
       autostart.value ? "globalSystem.autostartOnNotice" : "globalSystem.autostartOffNotice",
     );

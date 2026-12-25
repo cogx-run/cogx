@@ -4,21 +4,24 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::contract::OkResult;
 use cogx_core::contract::WorkspaceCreateParams;
 use cogx_core::contract::WorkspaceIdParams;
+use cogx_core::contract::WorkspaceListResult;
 use cogx_core::contract::WorkspacePathParams;
 use cogx_core::contract::WorkspaceReorderParams;
+use cogx_core::contract::WorkspaceResult;
 use cogx_core::contract::WorkspaceUpdateParams;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 列出全部工作区及打开状态。
 pub(super) async fn handle_workspace_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let workspaces = state.core.call(|core| core.list_workspaces()).await??;
-    Ok(json!({ "workspaces": workspaces }))
+    result_value(WorkspaceListResult { workspaces })
 }
 
 /// 读取单个工作区资源。
@@ -39,7 +42,7 @@ pub(super) async fn handle_workspace_detail(
             Ok::<_, anyhow::Error>(core.workspace_view(&record, open))
         })
         .await??;
-    Ok(json!({ "workspace": workspace }))
+    result_value(WorkspaceResult { workspace })
 }
 
 /// 登记工作区目录并初始化 `.cogx/`。
@@ -54,7 +57,7 @@ pub(super) async fn handle_workspace_create(
             core.register_workspace(&parsed.path, parsed.name.as_deref(), parsed.open_on_startup)
         })
         .await??;
-    Ok(json!({ "workspace": workspace }))
+    result_value(WorkspaceResult { workspace })
 }
 
 /// 打开指定工作区并加载运行时。
@@ -68,7 +71,7 @@ pub(super) async fn handle_workspace_open(
         .core
         .call(move |core| core.open_workspace(&workspace_id))
         .await??;
-    Ok(json!({ "workspace": workspace }))
+    result_value(WorkspaceResult { workspace })
 }
 
 /// 合并更新工作区信息与偏好：只改传入的字段，返回最新工作区资源。
@@ -81,7 +84,7 @@ pub(super) async fn handle_workspace_set(
         .core
         .call(move |core| core.update_workspace(&parsed))
         .await??;
-    Ok(json!({ "workspace": workspace }))
+    result_value(WorkspaceResult { workspace })
 }
 
 /// 关闭指定工作区并结束其运行实例。
@@ -95,7 +98,7 @@ pub(super) async fn handle_workspace_close(
         .core
         .call(move |core| core.close_workspace(&workspace_id))
         .await??;
-    Ok(json!({ "workspace": workspace }))
+    result_value(WorkspaceResult { workspace })
 }
 
 /// 注销工作区：移除索引并回收短 ID，磁盘文件保留。
@@ -109,7 +112,7 @@ pub(super) async fn handle_workspace_delete(
         .core
         .call(move |core| core.unregister_workspace(&workspace_id))
         .await??;
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }
 
 /// 移动工作区目录并更新索引。
@@ -122,7 +125,7 @@ pub(super) async fn handle_workspace_move(
         .core
         .call(move |core| core.move_workspace(&parsed.workspace_id, Path::new(&parsed.path)))
         .await??;
-    Ok(json!({ "workspace": workspace }))
+    result_value(WorkspaceResult { workspace })
 }
 
 /// 重新定位失效工作区。
@@ -135,7 +138,7 @@ pub(super) async fn handle_workspace_relocate(
         .core
         .call(move |core| core.relocate_workspace(&parsed.workspace_id, Path::new(&parsed.path)))
         .await??;
-    Ok(json!({ "workspace": workspace }))
+    result_value(WorkspaceResult { workspace })
 }
 
 /// 重排工作区顺序；数组顺序即启动顺序。
@@ -148,7 +151,7 @@ pub(super) async fn handle_workspace_reorder(
         .core
         .call(move |core| core.reorder_workspaces(&parsed.workspace_ids))
         .await??;
-    Ok(json!({ "workspaces": workspaces }))
+    result_value(WorkspaceListResult { workspaces })
 }
 
 /// 用工作区选择的外部编辑器（VS Code / Cursor）打开工作区目录。
@@ -174,7 +177,7 @@ pub(super) async fn handle_workspace_open_editor(
     let meta = cogx_core::read_workspace_meta(path);
     let editor = meta.preferences.external_editor;
     crate::platform::editor::launch_external_editor(editor, path)?;
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }
 
 /// 在系统文件管理器中打开工作区目录。
@@ -192,5 +195,5 @@ pub(super) async fn handle_workspace_open_dir(
         })
         .await??;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), Path::new(&record.path))?;
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }

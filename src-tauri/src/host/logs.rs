@@ -9,9 +9,9 @@ use cogx_core::contract::LogCleanupParams;
 use cogx_core::contract::LogExportParams;
 use cogx_core::contract::LogListParams;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 // 构造查询/导出共用的筛选条件：归一化规则在 Core 的 LogFilter 里。
@@ -44,7 +44,7 @@ pub(super) async fn handle_log_list(
     })
     .await
     .map_err(|error| cogx_core::CogxError::internal(format!("log list task failed: {error}")))??;
-    Ok(serde_json::to_value(&result)?)
+    result_value(result)
 }
 
 /// 导出当前筛选结果到 `<logs>/exports/` 下的 JSONL 文件。
@@ -83,7 +83,7 @@ pub(super) async fn handle_log_export(
             .as_str(),
         ),
     );
-    Ok(serde_json::to_value(&result)?)
+    result_value(result)
 }
 
 /// 按时间范围与日志类型清理日志文件。
@@ -118,5 +118,5 @@ pub(super) async fn handle_log_cleanup(
             .as_str(),
         ),
     );
-    Ok(json!(result))
+    result_value(result)
 }

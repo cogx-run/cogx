@@ -3,18 +3,19 @@
 use std::sync::Arc;
 
 use cogx_core::contract::ExitMode;
+use cogx_core::contract::SettingsResult;
 use cogx_core::contract::StartupMode;
 use cogx_core::contract::host_api::SettingsSetParams;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 读取当前全局设置。
 pub(super) async fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let settings = state.core.call(|core| core.settings().get()).await?;
-    Ok(json!({ "settings": settings }))
+    result_value(SettingsResult { settings })
 }
 
 /// 更新启动模式、批量拉起开关、退出偏好或网络代理；写盘成功后返回最新设置。
@@ -59,7 +60,7 @@ pub(super) async fn handle_settings_set(
             .as_str(),
         ),
     );
-    Ok(json!({ "settings": updated }))
+    result_value(SettingsResult { settings: updated })
 }
 
 // 启动模式的稳定文本，与契约序列化保持一致。

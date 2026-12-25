@@ -1,12 +1,12 @@
-// 日志、缓存、设置、系统接入、挂载源与界面域单元测试：校验方法名与参数映射。
+// 日志、缓存、设置、自启与挂载源域单元测试：校验对象参数与原始响应。
 
 import { describe, expect, test } from "bun:test";
 import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
-import { createHostApi } from "@cogx/ui-api/host";
-import { createFakeTransport } from "@cogx/ui-api/test-support";
+import { createHostApi } from "../host";
+import { createFakeTransport } from "../test-support";
 
-describe("log / cache / settings / system / source / ui 域", () => {
-  // 覆盖：日志分页导出清理、缓存、设置（含代理合并）、自启、挂载源与界面语言。
+describe("log / cache / settings / system / source 域", () => {
+  // 覆盖：日志分页导出清理、缓存、设置（含代理合并）、自启与挂载源。
   test("系统类域方法参数与返回值", async () => {
     const logResult = {
       entries: [],
@@ -65,13 +65,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
       if (method === "source.mount.remove") {
         return { removed: true };
       }
-      if (method === "ui.language.get") {
-        return { language: "zh-cn" };
-      }
-      if (method === "ui.language.set") {
-        return { language: "en" };
-      }
-      return { ok: true };
+      return {};
     });
     const api = createHostApi(transport);
     expect(
@@ -94,24 +88,34 @@ describe("log / cache / settings / system / source / ui 域", () => {
       freed_bytes: 10,
     });
     expect(await api.cache.list()).toEqual(cacheList);
-    expect(await api.cache.clean(["sid1"], false)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
-    expect(await api.cache.clean([], true)).toEqual({ removed_sessions: 1, freed_bytes: 8 });
-    expect(await api.settings.get()).toEqual(settings);
+    expect(await api.cache.clean({ staging_ids: ["sid1"], clear_all: false })).toEqual({
+      removed_sessions: 1,
+      freed_bytes: 8,
+    });
+    expect(await api.cache.clean({ clear_all: true })).toEqual({
+      removed_sessions: 1,
+      freed_bytes: 8,
+    });
+    expect(await api.settings.get()).toEqual({ settings });
     expect(
       await api.settings.set({ startup_mode: "open_control_center", batch_startup_enabled: false }),
-    ).toEqual(settings);
-    expect(await api.settings.set({ network_proxy: "http://127.0.0.1:7890" })).toEqual(settings);
-    expect(await api.settings.set({ network_proxy: null })).toEqual(settings);
-    expect(await api.system.autostart.get()).toBe(true);
-    expect(await api.system.autostart.set(true)).toBe(true);
-    expect(await api.source.mount.list()).toEqual([mountSource]);
-    expect(await api.source.mount.register("/tmp/dev")).toEqual(mountSource);
-    expect(await api.source.mount.rescan(mountSource.source_id)).toEqual(mountSource);
-    expect(await api.source.mount.remove(mountSource.source_id)).toBe(true);
-    expect(await api.ui.language.get()).toBe("zh-cn");
-    expect(await api.ui.language.set("en")).toBe("en");
-    await api.ui.devtools.open("control");
-
+    ).toEqual({ settings });
+    expect(await api.settings.set({ network_proxy: "http://127.0.0.1:7890" })).toEqual({
+      settings,
+    });
+    expect(await api.settings.set({ network_proxy: null })).toEqual({ settings });
+    expect(await api.system.autostart.get()).toEqual({ enabled: true });
+    expect(await api.system.autostart.set({ enabled: true })).toEqual({ enabled: true });
+    expect(await api.source.mount.list()).toEqual({ sources: [mountSource] });
+    expect(await api.source.mount.register({ path: "/tmp/dev" })).toEqual({
+      source: mountSource,
+    });
+    expect(await api.source.mount.rescan({ source_id: mountSource.source_id })).toEqual({
+      source: mountSource,
+    });
+    expect(await api.source.mount.remove({ source_id: mountSource.source_id })).toEqual({
+      removed: true,
+    });
     expect(calls).toEqual([
       {
         method: "log.list",
@@ -128,7 +132,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
       { method: "log.cleanup", params: { log_type: "usage", before_date: "2026-12-01" } },
       { method: "cache.list", params: {} },
       { method: "cache.clean", params: { staging_ids: ["sid1"], clear_all: false } },
-      { method: "cache.clean", params: { staging_ids: [], clear_all: true } },
+      { method: "cache.clean", params: { clear_all: true } },
       { method: "settings.get", params: {} },
       {
         method: "settings.set",
@@ -142,9 +146,6 @@ describe("log / cache / settings / system / source / ui 域", () => {
       { method: "source.mount.register", params: { path: "/tmp/dev" } },
       { method: "source.mount.rescan", params: { source_id: mountSource.source_id } },
       { method: "source.mount.remove", params: { source_id: mountSource.source_id } },
-      { method: "ui.language.get", params: {} },
-      { method: "ui.language.set", params: { language: "en" } },
-      { method: "ui.devtools.open", params: { window_label: "control" } },
     ]);
   });
 });

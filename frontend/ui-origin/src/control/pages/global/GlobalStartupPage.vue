@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { StartupMode } from "@cogx/shared/types/StartupMode";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -19,12 +19,12 @@ const loading = ref(true);
 
 async function save(): Promise<void> {
   try {
-    const settings = await api.settings.set({
+    const result = await api.settings.set({
       startup_mode: startupMode.value,
       batch_startup_enabled: batchEnabled.value,
     });
-    startupMode.value = settings.startup_mode;
-    batchEnabled.value = settings.batch_startup_enabled;
+    startupMode.value = result.settings.startup_mode;
+    batchEnabled.value = result.settings.batch_startup_enabled;
     notice.value = t("globalStartup.saved");
   } catch (error) {
     notice.value = errorMessage(error);
@@ -33,9 +33,9 @@ async function save(): Promise<void> {
 
 async function load(): Promise<void> {
   try {
-    const settings = await api.settings.get();
-    startupMode.value = settings.startup_mode;
-    batchEnabled.value = settings.batch_startup_enabled;
+    const result = await api.settings.get();
+    startupMode.value = result.settings.startup_mode;
+    batchEnabled.value = result.settings.batch_startup_enabled;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

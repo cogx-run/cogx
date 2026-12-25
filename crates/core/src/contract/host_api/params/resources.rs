@@ -15,6 +15,7 @@ use crate::contract::preset::PresetId;
 use crate::contract::preset::PresetInput;
 
 use super::deserialize_nullable_string;
+use super::is_false;
 
 /// `permission.set` 的网络权限补丁。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -40,7 +41,7 @@ pub struct PermissionWorkspacePatch {
 
 /// `permission.set` 的 CSP 放宽项补丁。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct PermissionCspPatch {
     /// 外部静态资源是否放行；不传表示不改。
     #[serde(default, rename = "static")]
@@ -50,7 +51,7 @@ pub struct PermissionCspPatch {
 
 /// `permission.set` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct PermissionUpdateParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
@@ -70,30 +71,9 @@ pub struct PermissionUpdateParams {
     pub quota_mb: Option<u64>,
 }
 
-/// `dialog.notify_ack` 的动作。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum NotifyAckAction {
-    /// 用户点击通知。
-    Click,
-    /// 用户关闭通知。
-    Dismiss,
-}
-
-/// `dialog.notify_ack` 请求。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct NotifyAckParams {
-    /// 通知编号。
-    pub notification_id: String,
-    /// 点击或关闭。
-    pub action: NotifyAckAction,
-}
-
 /// `settings.set` 请求：未提供的字段保持不变；`network_proxy` 传 `null` 清除代理。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct SettingsSetParams {
     /// 启动模式；不传表示不改。
     #[serde(default)]
@@ -135,7 +115,7 @@ pub struct SourceMountIdParams {
 
 /// `backup.list` 请求。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct BackupListParams {
     /// 目标工作区短 ID；缺省表示全部工作区与全局主题备份。
     #[serde(default)]
@@ -150,7 +130,7 @@ pub struct BackupListParams {
 
 /// `backup.restore` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct BackupRestoreParams {
     /// 备份类别。
     pub kind: BackupKind,
@@ -165,7 +145,7 @@ pub struct BackupRestoreParams {
 
 /// `backup.cleanup` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct BackupCleanupParams {
     /// 备份类别。
     pub kind: BackupKind,
@@ -231,7 +211,7 @@ pub struct PermissionListDirsParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 相对工作区根的目录路径；缺省或空串表示根目录。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub path: String,
 }
 
@@ -261,21 +241,26 @@ pub struct TrashEntryParams {
 pub struct LogListParams {
     /// 日志类型：system / startup / usage；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
     pub log_type: Option<String>,
     /// 日志级别过滤；空表示不过滤。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<String>,
     /// 关联工作区短 ID；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
     pub workspace_id: Option<String>,
     /// 关联插件标识；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
     pub plugin_id: Option<String>,
     /// 页码，从 1 开始。
     #[serde(default)]
+    #[ts(optional)]
     pub page: Option<u64>,
     /// 每页条数，默认 200，最大 1000。
     #[serde(default)]
+    #[ts(optional)]
     pub page_size: Option<u64>,
 }
 
@@ -285,21 +270,24 @@ pub struct LogListParams {
 pub struct LogExportParams {
     /// 日志类型；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
     pub log_type: Option<String>,
     /// 日志级别过滤；空表示不过滤。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<String>,
     /// 关联工作区短 ID；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
     pub workspace_id: Option<String>,
     /// 关联插件标识；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
     pub plugin_id: Option<String>,
 }
 
 /// `log.cleanup` 请求：日志类型与日期范围。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct LogCleanupParams {
     /// 日志类型；缺省表示全部。
     #[serde(default)]
@@ -320,9 +308,9 @@ pub struct LogCleanupParams {
 #[ts(export)]
 pub struct CacheCleanParams {
     /// 要清理的暂存会话编号列表。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staging_ids: Vec<String>,
     /// 为 `true` 时清空整个缓存目录。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub clear_all: bool,
 }

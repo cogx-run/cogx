@@ -4,11 +4,13 @@ use std::sync::Arc;
 
 use cogx_core::contract::BackupCleanupParams;
 use cogx_core::contract::BackupListParams;
+use cogx_core::contract::BackupListResult;
 use cogx_core::contract::BackupRestoreParams;
+use cogx_core::contract::BackupRestoreResult;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 列出备份快照：可按工作区、类别与目标标识过滤。
@@ -27,7 +29,7 @@ pub(super) async fn handle_backup_list(
             )
         })
         .await??;
-    Ok(json!({ "backups": backups }))
+    result_value(BackupListResult { backups })
 }
 
 /// 回退插件源码或主题到指定备份快照。
@@ -47,7 +49,7 @@ pub(super) async fn handle_backup_restore(
             )
         })
         .await??;
-    Ok(json!({ "restored": true }))
+    result_value(BackupRestoreResult { restored: true })
 }
 
 /// 清理过期备份：按保留条数或天数删除。
@@ -68,5 +70,5 @@ pub(super) async fn handle_backup_cleanup(
             )
         })
         .await??;
-    Ok(serde_json::to_value(result)?)
+    result_value(result)
 }

@@ -1,0 +1,359 @@
+// 宿主 API 响应契约：每个响应字段都定义成可导出的强类型结构，与前端 ui-api 一一对应。
+//
+// 直接复用已有视图与结果类型的响应不再重复包装；这里只定义信封与最小结果结构。
+
+use serde::Deserialize;
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::contract::auth::AuthRecord;
+use crate::contract::config::PluginConfig;
+use crate::contract::control::GlobalSettings;
+use crate::contract::control::ResidualReportView;
+use crate::contract::control::RunningPluginView;
+use crate::contract::control::UiLanguage;
+use crate::contract::control::WorkspaceDataView;
+use crate::contract::dock::DockConfig;
+use crate::contract::host::BackupView;
+use crate::contract::host::PermissionRecordView;
+use crate::contract::host::PluginView;
+use crate::contract::host::WorkspaceView;
+use crate::contract::import::ImportCandidateView;
+use crate::contract::import::ImportOutcomeView;
+use crate::contract::import::ImportPathOutcomeView;
+use crate::contract::preset::PresetView;
+use crate::contract::source::MountSourceView;
+use crate::contract::theme::ThemeScheduleConfig;
+use crate::contract::theme::ThemeView;
+use crate::contract::theme::UiView;
+use crate::contract::trash::TrashEntryView;
+
+/// 通用成功响应：`{ ok: true }`。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct OkResult {
+    /// 固定为 true，表示动作完成且无其它结果字段。
+    pub ok: bool,
+}
+
+/// 通用移除响应：`{ removed: boolean }`。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RemovedResult {
+    /// 是否移除成功。
+    pub removed: bool,
+}
+
+/// 通用回调响应：`{ resolved: boolean }`。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ResolvedResult {
+    /// 是否命中并处理了挂起请求。
+    pub resolved: bool,
+}
+
+/// `ui.language.get` / `ui.language.set` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LanguageResult {
+    /// 当前界面语言。
+    pub language: UiLanguage,
+}
+
+/// `settings.get` / `settings.set` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SettingsResult {
+    /// 完整全局设置。
+    pub settings: GlobalSettings,
+}
+
+/// `system.autostart.get` / `system.autostart.set` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AutostartResult {
+    /// 当前是否开启开机自启。
+    pub enabled: bool,
+}
+
+/// `workspace.list` / `workspace.reorder` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceListResult {
+    /// 工作区资源列表。
+    pub workspaces: Vec<WorkspaceView>,
+}
+
+/// `workspace.detail` / `create` / `set` / `open` / `close` / `move` / `relocate` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceResult {
+    /// 工作区资源。
+    pub workspace: WorkspaceView,
+}
+
+/// `data.report` 响应。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DataReportResult {
+    /// 工作区数据占用报告。
+    pub report: WorkspaceDataView,
+}
+
+/// `data.residuals` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DataResidualsResult {
+    /// 工作区残留数据报告。
+    pub report: ResidualReportView,
+}
+
+/// `data.cleanup` 响应：释放字节数、涉及插件数与残留主题备份数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DataCleanupResult {
+    /// 实际释放的磁盘字节数。
+    pub freed_bytes: u64,
+    /// 被清理数据的插件数量。
+    pub plugin_count: u64,
+    /// 被清理的残留主题备份数量。
+    pub theme_backup_count: u64,
+}
+
+/// `data.clear_site_data` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DataClearSiteDataResult {
+    /// 是否成功清除站点数据。
+    pub cleared: bool,
+}
+
+/// `plugin.list` 响应。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginListResult {
+    /// 插件资源列表。
+    pub plugins: Vec<PluginView>,
+}
+
+/// `plugin.set` / `plugin.clone` 响应。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginResult {
+    /// 插件资源。
+    pub plugin: PluginView,
+}
+
+/// `plugin.config.get` / `plugin.config.set` 响应。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginConfigResult {
+    /// 当前生效的插件配置。
+    pub config: PluginConfig,
+}
+
+/// `plugin.import.prepare` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginImportPrepareResult {
+    /// 暂存会话编号。
+    pub staging_id: String,
+    /// 上传来源名称。
+    pub source_name: String,
+    /// 扫描出的导入候选列表。
+    pub candidates: Vec<ImportCandidateView>,
+}
+
+/// `plugin.import.commit` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginImportCommitResult {
+    /// 每个暂存会话的导入结果。
+    pub outcomes: Vec<ImportOutcomeView>,
+}
+
+/// `plugin.import.clipboard` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginImportClipboardResult {
+    /// 剪贴板导入结果。
+    pub outcome: ImportOutcomeView,
+}
+
+/// `plugin.import.from_paths` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginImportFromPathsResult {
+    /// 每个本地路径的暂存创建结果。
+    pub outcomes: Vec<ImportPathOutcomeView>,
+}
+
+/// `plugin.runtime.list` 响应。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginRuntimeListResult {
+    /// 运行中插件实例列表。
+    pub instances: Vec<RunningPluginView>,
+}
+
+/// `plugin.runtime.window.set` / `center` / `devtools` 响应。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginRuntimeResult {
+    /// 更新后的运行中插件快照。
+    pub instance: RunningPluginView,
+}
+
+/// `backup.list` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BackupListResult {
+    /// 备份快照列表。
+    pub backups: Vec<BackupView>,
+}
+
+/// `backup.restore` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BackupRestoreResult {
+    /// 是否回退成功。
+    pub restored: bool,
+}
+
+/// `preset.list` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PresetListResult {
+    /// 分屏预设列表。
+    pub presets: Vec<PresetView>,
+}
+
+/// `preset.detail` / `preset.set` / `preset.open` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PresetResult {
+    /// 分屏预设资源。
+    pub preset: PresetView,
+}
+
+/// `dock.get` / `dock.set` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DockResult {
+    /// 程序坞配置。
+    pub dock: DockConfig,
+}
+
+/// `permission.list` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PermissionListResult {
+    /// 全部授权记录条目。
+    pub records: Vec<PermissionRecordView>,
+}
+
+/// `permission.detail` / `permission.set` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PermissionRecordResult {
+    /// 用户授权记录。
+    pub record: AuthRecord,
+}
+
+/// `permission.list_dirs` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PermissionDirsResult {
+    /// 直接子目录列表。
+    pub dirs: Vec<String>,
+}
+
+/// `trash.soft_delete` / `trash.restore` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TrashEntryResult {
+    /// 回收站条目。
+    pub entry: TrashEntryView,
+}
+
+/// `trash.empty` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TrashEmptyResult {
+    /// 清空的条目数量。
+    pub removed: u64,
+}
+
+/// `cache.clean` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CacheCleanResult {
+    /// 清理的导入会话或缓存条目数量。
+    pub removed_sessions: u64,
+    /// 实际释放的磁盘字节数。
+    pub freed_bytes: u64,
+}
+
+/// `source.mount.list` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MountSourceListResult {
+    /// 挂载源列表。
+    pub sources: Vec<MountSourceView>,
+}
+
+/// `source.mount.register` / `source.mount.rescan` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MountSourceResult {
+    /// 挂载源。
+    pub source: MountSourceView,
+}
+
+/// `theme.list` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThemeListResult {
+    /// 主题资源列表。
+    pub themes: Vec<ThemeView>,
+}
+
+/// `theme.clone` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThemeResult {
+    /// 主题资源。
+    pub theme: ThemeView,
+}
+
+/// `theme.schedule.get` / `theme.schedule.set` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThemeScheduleResult {
+    /// 主题时间表配置。
+    pub schedule: ThemeScheduleConfig,
+}
+
+/// `ui.list` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UiListResult {
+    /// UI 资源列表。
+    pub uis: Vec<UiView>,
+}
+
+/// `dialog.pick_directory` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DialogPickDirectoryResult {
+    /// 选中的绝对路径；取消为空。
+    pub path: Option<String>,
+}
+
+/// `dialog.pick_files` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DialogPickFilesResult {
+    /// 选中的绝对路径列表；取消为空数组。
+    pub paths: Vec<String>,
+}

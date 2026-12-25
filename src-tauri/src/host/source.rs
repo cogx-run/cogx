@@ -3,19 +3,22 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use cogx_core::contract::MountSourceListResult;
+use cogx_core::contract::MountSourceResult;
+use cogx_core::contract::RemovedResult;
 use cogx_core::contract::SourceMountIdParams;
 use cogx_core::contract::SourceMountRegisterParams;
 use cogx_core::time::now_unix_ms;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 列出全部挂载源及其当前扫描到的插件。
 pub(super) async fn handle_source_mount_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let sources = state.mount_sources().list();
-    Ok(json!({ "sources": sources }))
+    result_value(MountSourceListResult { sources })
 }
 
 /// 登记本地目录为挂载源：原路径扫描，不写入挂载目录。
@@ -54,7 +57,7 @@ pub(super) async fn handle_source_mount_register(
             .as_str(),
         ),
     );
-    Ok(json!({ "source": source }))
+    result_value(MountSourceResult { source })
 }
 
 /// 重新扫描指定挂载源并刷新工作区插件列表。
@@ -87,7 +90,7 @@ pub(super) async fn handle_source_mount_rescan(
             .as_str(),
         ),
     );
-    Ok(json!({ "source": source }))
+    result_value(MountSourceResult { source })
 }
 
 /// 移除挂载源登记：只删登记并结束该来源的运行实例，不动挂载目录与工作区数据。
@@ -119,5 +122,5 @@ pub(super) async fn handle_source_mount_remove(
             Some(format!("source={source_id_text}").as_str()),
         );
     }
-    Ok(json!({ "removed": removed }))
+    result_value(RemovedResult { removed })
 }

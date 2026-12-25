@@ -3,79 +3,36 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::contract::DialogConfirmRespondParams;
+use cogx_core::contract::DialogFaultResolveParams;
+use cogx_core::contract::DialogNativeAlertParams;
+use cogx_core::contract::DialogPermissionOpenCenterParams;
+use cogx_core::contract::DialogPickDirectoryParams;
+use cogx_core::contract::DialogPickDirectoryResult;
+use cogx_core::contract::DialogPickFilesParams;
+use cogx_core::contract::DialogPickFilesResult;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::NotifyAckAction;
 use cogx_core::contract::NotifyAckParams;
-use cogx_core::contract::PluginFaultAction;
-use cogx_core::contract::PluginId;
-use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::OkResult;
+use cogx_core::contract::ResolvedResult;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
 use cogx_core::plugin_domain;
-use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
-
-/// `dialog.pick_directory` 入参。
-#[derive(Debug, Default, Deserialize)]
-struct PickDirectoryParams {
-    #[serde(default)]
-    title: Option<String>,
-}
-
-/// `dialog.pick_files` 入参。
-#[derive(Debug, Default, Deserialize)]
-struct PickFilesParams {
-    #[serde(default)]
-    title: Option<String>,
-    /// 扩展名过滤列表，例如 `["zip", "html"]`；缺省不限制类型。
-    #[serde(default)]
-    extensions: Option<Vec<String>>,
-}
-
-/// `dialog.native_alert` 入参。
-#[derive(Debug, Deserialize)]
-struct NativeAlertParams {
-    #[serde(default)]
-    title: Option<String>,
-    message: String,
-    #[serde(default)]
-    level: Option<String>,
-}
-
-/// 确认窗口回传入参：请求编号与用户选择。
-#[derive(Debug, Deserialize)]
-struct ConfirmRespondParams {
-    request_id: String,
-    confirmed: bool,
-}
-
-/// `dialog.fault_resolve` 入参：故障编号与处理动作。
-#[derive(Debug, Deserialize)]
-struct FaultResolveParams {
-    /// 故障弹窗编号。
-    fault_id: String,
-    /// 处理动作：重启、终止或按误报忽略。
-    action: PluginFaultAction,
-}
-
-/// `dialog.permission_open_center` 入参：目标工作区与插件。
-#[derive(Debug, Deserialize)]
-struct PermissionOpenCenterParams {
-    workspace_id: WorkspaceId,
-    plugin_id: PluginId,
-}
 
 /// 弹出系统原生消息框；供宿主页面与启动/崩溃提示共用。
 pub(super) async fn handle_dialog_native_alert(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: NativeAlertParams = parse_params(params, "dialog.native_alert")?;
+    let parsed: DialogNativeAlertParams = parse_params(params, "dialog.native_alert")?;
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(
             ErrorCode::NotSupported,
@@ -98,7 +55,7 @@ pub(super) async fn handle_dialog_native_alert(
     })
     .await
     .map_err(|error| CogxError::internal(format!("native alert task failed: {error}")))?;
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }
 
 /// 调用系统原生文件夹选择器，返回用户选中的目录绝对路径；取消返回 null。
@@ -106,7 +63,7 @@ pub(super) async fn handle_dialog_pick_directory(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PickDirectoryParams = parse_params(params, "dialog.pick_directory")?;
+    let parsed: DialogPickDirectoryParams = parse_params(params, "dialog.pick_directory")?;
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(
             ErrorCode::NotSupported,
@@ -115,7 +72,7 @@ pub(super) async fn handle_dialog_pick_directory(
         .into());
     };
     let selected = crate::platform::picker::pick_directory(&app, parsed.title.as_deref()).await?;
-    Ok(json!({ "path": selected }))
+    result_value(DialogPickDirectoryResult { path: selected })
 }
 
 /// `dialog.pick_files`：打开系统原生文件选择器，返回选中文件的绝对路径列表。
@@ -123,7 +80,7 @@ pub(super) async fn handle_dialog_pick_files(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PickFilesParams = parse_params(params, "dialog.pick_files")?;
+    let parsed: DialogPickFilesParams = parse_params(params, "dialog.pick_files")?;
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(
             ErrorCode::NotSupported,
@@ -137,7 +94,7 @@ pub(super) async fn handle_dialog_pick_files(
         parsed.extensions.as_deref(),
     )
     .await?;
-    Ok(json!({ "paths": paths }))
+    result_value(DialogPickFilesResult { paths })
 }
 
 /// 合并通知回调：按 action 分发点击或关闭。
@@ -150,7 +107,7 @@ pub(super) async fn handle_dialog_notify_ack(
         NotifyAckAction::Click => ack_notify_click(state, &parsed.notification_id).await?,
         NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id).await?,
     }
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }
 
 // 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。
@@ -205,7 +162,7 @@ pub(super) async fn handle_dialog_confirm_respond(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ConfirmRespondParams = parse_params(params, "dialog.confirm_respond")?;
+    let parsed: DialogConfirmRespondParams = parse_params(params, "dialog.confirm_respond")?;
     let request_id = parsed.request_id;
     let confirmed = parsed.confirmed;
     let resolved = state
@@ -220,7 +177,7 @@ pub(super) async fn handle_dialog_confirm_respond(
             resolved
         })
         .await?;
-    Ok(json!({ "resolved": resolved }))
+    result_value(ResolvedResult { resolved })
 }
 
 /// 故障弹窗回传用户选择：仅处理仍挂起的故障编号。
@@ -228,14 +185,14 @@ pub(super) async fn handle_dialog_fault_resolve(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: FaultResolveParams = parse_params(params, "dialog.fault_resolve")?;
+    let parsed: DialogFaultResolveParams = parse_params(params, "dialog.fault_resolve")?;
     let fault_id = parsed.fault_id;
     let action = parsed.action;
     let resolved = state
         .core
         .call(move |core| core.resolve_plugin_fault(&fault_id, action))
         .await??;
-    Ok(json!({ "resolved": resolved }))
+    result_value(ResolvedResult { resolved })
 }
 
 /// 从授权提示窗定位控制中心对应插件的授权面板，并关闭当前提示窗。
@@ -244,7 +201,8 @@ pub(super) async fn handle_dialog_permission_open_center(
     identity: &TokenIdentity,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionOpenCenterParams = parse_params(params, "dialog.permission_open_center")?;
+    let parsed: DialogPermissionOpenCenterParams =
+        parse_params(params, "dialog.permission_open_center")?;
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
     let panel_data = json!({
@@ -273,7 +231,7 @@ pub(super) async fn handle_dialog_permission_open_center(
             }
         })
         .await?;
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }
 
 /// 关闭当前授权提示窗；只有授权提示窗自身调用时才关闭窗口。
@@ -294,5 +252,5 @@ pub(super) async fn handle_dialog_auth_dismiss(
             })
             .await?;
     }
-    Ok(json!({ "ok": true }))
+    result_value(OkResult { ok: true })
 }

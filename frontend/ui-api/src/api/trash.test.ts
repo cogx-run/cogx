@@ -1,9 +1,9 @@
-// 回收站域单元测试：校验方法名、snake_case 参数与结果解包。
+// 回收站域单元测试：校验方法名、对象参数与原始响应。
 
 import { describe, expect, test } from "bun:test";
 import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
-import { createHostApi } from "@cogx/ui-api/host";
-import { createFakeTransport } from "@cogx/ui-api/test-support";
+import { createHostApi } from "../host";
+import { createFakeTransport } from "../test-support";
 
 describe("trash 域", () => {
   // 覆盖：列表、软删除、恢复、彻底删除与清空。
@@ -31,14 +31,20 @@ describe("trash 域", () => {
       return {};
     });
     const api = createHostApi(transport);
-    expect(await api.trash.list("w-00")).toEqual({
+    expect(await api.trash.list({ workspace_id: "w-00" })).toEqual({
       entries: [entry],
       warn_bytes: 104857600,
     });
-    expect(await api.trash.softDelete("w-00", "a.txt")).toEqual(entry);
-    expect(await api.trash.restore("w-00", "1-1_a.txt")).toEqual(entry);
-    expect(await api.trash.purge("w-00", "1-1_a.txt")).toBe(true);
-    expect(await api.trash.empty("w-00")).toBe(2);
+    expect(await api.trash.soft_delete({ workspace_id: "w-00", path: "a.txt" })).toEqual({
+      entry,
+    });
+    expect(await api.trash.restore({ workspace_id: "w-00", trash_name: "1-1_a.txt" })).toEqual({
+      entry,
+    });
+    expect(await api.trash.purge({ workspace_id: "w-00", trash_name: "1-1_a.txt" })).toEqual({
+      removed: true,
+    });
+    expect(await api.trash.empty({ workspace_id: "w-00" })).toEqual({ removed: 2 });
     expect(calls).toEqual([
       { method: "trash.list", params: { workspace_id: "w-00" } },
       { method: "trash.soft_delete", params: { workspace_id: "w-00", path: "a.txt" } },

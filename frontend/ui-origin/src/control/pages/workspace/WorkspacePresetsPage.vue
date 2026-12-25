@@ -7,7 +7,7 @@ import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
@@ -36,10 +36,10 @@ async function refresh(): Promise<void> {
   try {
     const [nextPlugins, nextPresets] = await Promise.all([
       loadPluginModels(api, workspaceId),
-      api.preset.list(workspaceId),
+      api.preset.list({ workspace_id: workspaceId }),
     ]);
     plugins.value = nextPlugins;
-    presets.value = nextPresets;
+    presets.value = nextPresets.presets;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -70,7 +70,7 @@ function savePreset(input: PresetInput): void {
     return;
   }
   void run(async () => {
-    await api.preset.set(workspaceId, input);
+    await api.preset.set({ workspace_id: workspaceId, preset: input });
     formOpen.value = false;
   }, t("workspacePresets.savedNotice"));
 }
@@ -81,7 +81,7 @@ function removePreset(preset: PresetView): void {
     return;
   }
   void run(
-    () => api.preset.delete(workspaceId, preset.preset_id),
+    () => api.preset.delete({ workspace_id: workspaceId, preset_id: preset.preset_id }),
     t("workspacePresets.deletedNotice", { name: preset.name }),
   );
 }
@@ -93,9 +93,12 @@ function openPreset(preset: PresetView): void {
   }
   void run(
     async () => {
-      const updated = await api.preset.open(workspaceId, preset.preset_id);
-      if (updated.running_place === "embedded") {
-        await api.workspace.open(workspaceId);
+      const result = await api.preset.open({
+        workspace_id: workspaceId,
+        preset_id: preset.preset_id,
+      });
+      if (result.preset.running_place === "embedded") {
+        await api.workspace.open({ workspace_id: workspaceId });
       }
     },
     t("workspacePresets.openedNotice", { name: preset.name }),

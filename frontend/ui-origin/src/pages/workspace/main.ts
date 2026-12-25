@@ -7,9 +7,8 @@ import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { HostClient } from "@cogx/ui-api/client";
-import { createHostClient } from "@cogx/ui-api/client";
-import { errorMessage } from "@cogx/ui-api/error";
+import type { HostClient } from "@cogx/ui-api";
+import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import {
@@ -38,7 +37,7 @@ const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidde
 
 // 挂载工作区主窗界面并接入插件、预设与程序坞推送。
 function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: string): void {
-  const { api, transport } = client;
+  const { api, onOpen } = client;
   let plugins: PluginViewModel[] = [];
   let presets: PresetView[] = [];
   let dockConfig: DockConfig = EMPTY_DOCK;
@@ -302,7 +301,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
     }
   });
 
-  transport.addOnOpen(() => {
+  onOpen(() => {
     void refreshData();
   });
 

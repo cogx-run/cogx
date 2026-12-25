@@ -4,7 +4,7 @@
 
 **范围**：ui-api 的设计原则、传输约定、宿主 UI 权限、资源方法表、文件传输、推送事件与前端组合职责；方法契约以 `crates/core/src/contract/host_api/` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。
 
-**目的**：把宿主前端与 Rust 的调用方式收口成一套管理后台风格资源接口。Rust 只做数据规范约束、持久化、服务端调度、通信、事件与重计算；列表筛选排序、状态合并、兼容判断、说明书清洗渲染等能由前端组合实现的事情全部放在前端。TS 客户端 `frontend/ui-api` 按资源组织为命名空间对象，wire 方法名统一为 `资源.动作`（如 `plugin.runtime.window.set` → `api.plugin.runtime.window.set()`）。整个前端只有两块接口：`plugin-api` 给插件开发者，`ui-api` 给 CogX 自己的 UI 层；UI 层不调用 `plugin-api`，插件也不能调用 `ui-api`。
+**目的**：把宿主前端与 Rust 的调用方式收口成一套管理后台风格资源接口。Rust 只做数据规范约束、持久化、服务端调度、通信、事件与重计算；列表筛选排序、状态合并、兼容判断、说明书清洗渲染等能由前端组合实现的事情全部放在前端。TS 客户端 `frontend/ui-api` 的唯一公共入口是 `@cogx/ui-api` 根路径，按资源组织为命名空间对象；TS 方法名完整沿用 wire 方法名（统一 snake_case，如 `api.plugin.runtime.window.set()` 对应 `plugin.runtime.window.set`），每个方法只接收一个对象参数（无参数则省略），字段与 Rust 生成的 `*Params` 完全同名，返回值与 Rust 响应对象完全一致且不再解包。整个前端只有两块接口：`plugin-api` 给插件开发者，`ui-api` 给 CogX 自己的 UI 层；UI 层不调用 `plugin-api`，插件也不能调用 `ui-api`。
 
 ## 设计原则
 
@@ -19,8 +19,9 @@
 
 ## 入口与传输
 
-- 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`，拿到 `bootstrap`（`token`、`ws_url`）、`transport` 与 `api`；业务代码只调用 `client.api.<资源>.<方法>`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
+- 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`、启动 WS 传输并返回 `HostClient`：`{ api, onOpen(handler), dispose() }`。`bootstrap` 与 `transport` 均不对外暴露；业务代码只调用 `client.api.<资源>.<方法>` 与 `client.onOpen`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`；`@cogx/ui-api/api/*`、`host*`、`transport` 等内部路径不对 UI 层开放。
 - 宿主界面不再读取 WebView 的 `navigator.language`：控制中心与所有宿主窗口统一通过 `ui.language.get` 获取当前语言；启动时 Rust 已把默认设置写入 `settings.json`，`settings.get` 与 `ui.language.get` 返回的字段总是完整、具体，前端不再维护默认值副本。
+- 所有 `api.*` 方法名、入参字段与返回值字段与 Rust `host_api` 契约一一对应且统一 snake_case：入参为单个对象（可选项可省略，显式 `null` 表示清空），返回值直接是本文列出的响应对象；前端按需组合原始资源，不做二次转换。
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__plugin_api/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`；文本帧直接忽略并记警告。
 - 请求头：`{ id, token, method, params }`。
 - 响应头：`{ id, ok: true, result }` 或 `{ id, ok: false, error: { code, message } }`。
@@ -40,7 +41,7 @@
 
 ## 资源与方法
 
-TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应 `workspace.list`，`api.plugin.runtime.window.set()` 对应 `plugin.runtime.window.set`。
+TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写：`api.workspace.list()` 对应 `workspace.list`，`api.workspace.open_dir({ workspace_id })` 对应 `workspace.open_dir`，`api.plugin.runtime.window.set()` 对应 `plugin.runtime.window.set`。每个方法的参数对象与 `crates/core/src/contract/host_api/params/` 里的 `*Params` 同源，返回值与 `host_api/results.rs` 或已有视图类型同源；typegen 会把两者一起导出到 `frontend/shared/types`。
 
 ### workspace
 
@@ -203,7 +204,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `POST /__plugin_api/import/begin?name=<目录名>` → `{ staging_id }`；建立一个目录导入会话。
 - `PUT /__plugin_api/import/file?staging_id=<会话编号>&path=<相对路径>` → `{ ok: true }`；向目录会话写入单个文件。
 
-TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api.file.beginDirectory(name, options?)` 与 `api.file.putDirectoryFile(stagingId, path, file, options?)`，支持上传进度回调与中止信号；视图层不直接拼 HTTP 请求。
+TS 客户端统一封装为 `api.file.upload_single({ file, kind, options? })`、`api.file.begin_directory({ name, options? })` 与 `api.file.put_directory_file({ staging_id, path, file, options? })`，支持上传进度回调与中止信号；视图层不直接拼 HTTP 请求。
 
 插件图标、插件说明书、主题说明书与 UI 说明书属于资源内容，分别从 `plugin.detail`、`theme.detail`、`ui.detail` 读取，不走文件传输接口。
 
@@ -223,7 +224,8 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 - `settings-open`：控制中心插件面板定位请求，由控制中心页面监听处理。
 - `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。
 - 广播按 `data.workspace_id` 过滤：控制中心与弹窗接收全部事件，工作区类窗口只接收本工作区事件；弹窗只处理 `language-changed`，其余事件忽略。
-- TS 侧统一用 `api.onPush(handler)` 注册推送处理器；同一客户端可注册多个处理器，事件名收窄为已知事件。
+- TS 侧统一用 `api.onPush(handler)` 注册推送处理器并返回取消订阅函数；同一客户端可注册多个处理器，事件名收窄为已知事件。运行期按 `HOST_PUSH_EVENTS` 白名单过滤未知事件；某个处理器抛错只记录日志，不影响同事件的其他处理器。
+- TS 侧用 `client.onOpen(handler)` 订阅 WS 建立或重连成功事件，用于重新拉取资源；`client.dispose()` 停止重连并关闭连接。
 
 ## 前端组合职责
 
@@ -240,7 +242,11 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 
 ## 契约类型
 
-新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。
+新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。Host API 请求参数集中在 `crates/core/src/contract/host_api/params/`（workspace/data/plugin 在 `params.rs`，权限/备份/日志/缓存/设置/系统/源/回收站/预设/程序坞在 `params/resources.rs`，主题与 UI 在 `params/theme.rs`，对话框与弹窗回调在 `params/dialog.rs`）；响应契约集中在 `host_api/results.rs`，已有视图与结果类型直接复用。ui-api 不再手写 wire 响应形状，也没有参数转换层。
+
+- 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`LanguageResult`、`SettingsResult`、`AutostartResult`、`CacheCleanResult`、`DataCleanupResult` 等。
+- 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportClipboardResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`。
+- 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
 
 - 工作区：`WorkspaceView`（精简为登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportFromPathsParams`、`PluginImportClipboardParams`、`ImportPathOutcomeView`。
@@ -252,7 +258,7 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 
 - **宿主域**：`cogx.localhost`，承载控制中心、工作区、Dock、预设与弹窗等宿主页面。
 - **宿主 UI 权限**：宿主域内全部 UI 窗口共用同一套 `ui-api` 与同一份方法权限；插件令牌不能调用 `ui-api`，UI 层也不调用 `plugin-api`。
-- **方法注册表**：`crates/core/src/contract/methods.rs` 的 `HOST_METHODS` 集中声明全部宿主方法及元数据，分发层据此校验；typegen 导出的 `frontend/shared/types/methods.ts` 约束 `ui-api` 的方法名参数。
+- **方法注册表**：`crates/core/src/contract/methods.rs` 的 `HOST_METHODS` 集中声明全部宿主方法及元数据，分发层据此校验；typegen 导出的 `frontend/shared/types/methods.ts` 约束 `ui-api` 的方法名参数，`ui-api` 内的方法覆盖测试校验每个 `HOST_METHODS` 都在 `api/*` 里有显式转发。
 - **资源接口**：按资源组织的方法集合，统一使用 `list` / `detail` / `get` / `set` / `create` / `delete` 与明确动作动词，响应返回资源本体而非页面视图。
 - **前端组合**：前端从多个原始资源接口拉取数据并在视图层合并派生状态，Rust 不计算展示字段。
 - **重计算接口**：磁盘占用、内存采样、日志分页、缓存扫描等成本较高的读取接口，由 Rust 执行、前端按需调用。

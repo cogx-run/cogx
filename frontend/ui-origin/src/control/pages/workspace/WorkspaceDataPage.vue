@@ -11,7 +11,7 @@ import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import DataUsageCard from "@src/control/pages/workspace/DataUsageCard.vue";
 import ResidualEntryCard from "@src/control/pages/workspace/ResidualEntryCard.vue";
 import { formatBytes, formatTime } from "@src/ui/format";
@@ -98,7 +98,11 @@ async function clearSiteData(pluginId: string, title: string): Promise<void> {
     return;
   }
   await run(async () => {
-    const cleared = await api.data.clearSiteData(workspaceId, pluginId);
+    const result = await api.data.clear_site_data({
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+    });
+    const cleared = result.cleared;
     notice.value = t(
       cleared ? "workspaceData.clearSiteDataNotice" : "workspaceData.clearSiteDataUnavailable",
       {
@@ -118,28 +122,30 @@ async function refresh(recordUsage = false): Promise<void> {
   }
   loading.value = true;
   try {
-    const reportOptions = recordUsage ? { recordUsage: true } : undefined;
+    const reportParams = recordUsage
+      ? { workspace_id: workspaceId, record_usage: true }
+      : { workspace_id: workspaceId };
     const [report, residuals, list, permissions] = await Promise.all([
-      api.data.report(workspaceId, reportOptions),
-      api.data.residuals(workspaceId),
-      api.plugin.list(workspaceId),
-      api.permission.list(workspaceId),
+      api.data.report(reportParams),
+      api.data.residuals({ workspace_id: workspaceId }),
+      api.plugin.list({ workspace_id: workspaceId }),
+      api.permission.list({ workspace_id: workspaceId }),
     ]);
-    dataReport.value = report;
-    residualReport.value = residuals;
+    dataReport.value = report.report;
+    residualReport.value = residuals.report;
     const usageMap = new Map<string, PluginUsageView>();
-    for (const item of report.plugins) {
+    for (const item of report.report.plugins) {
       usageMap.set(item.plugin_id, item);
     }
     const permissionMap = new Map<string, PermissionRecordView>();
     const quotas = new Map<string, number>();
-    for (const item of permissions) {
+    for (const item of permissions.records) {
       permissionMap.set(item.plugin_id, item);
       quotas.set(item.plugin_id, item.record.quota_mb);
     }
     quotaMap.value = quotas;
     const models: PluginViewModel[] = [];
-    for (const plugin of list) {
+    for (const plugin of list.plugins) {
       models.push(
         buildPluginModel(plugin, {
           permission: permissionMap.get(plugin.plugin_id)?.record ?? null,
@@ -173,7 +179,11 @@ function resetPluginData(row: UsageRow): void {
     return;
   }
   void run(async () => {
-    const result = await api.data.cleanup(workspaceId, "storage", row.usage.plugin_id);
+    const result = await api.data.cleanup({
+      workspace_id: workspaceId,
+      target: "storage",
+      plugin_id: row.usage.plugin_id,
+    });
     notice.value = t("workspaceData.resetDataNotice", {
       title: row.title,
       size: formatBytes(result.freed_bytes),
@@ -190,7 +200,11 @@ function resetConfig(pluginId: string): void {
     return;
   }
   void run(async () => {
-    const result = await api.data.cleanup(workspaceId, "config", pluginId);
+    const result = await api.data.cleanup({
+      workspace_id: workspaceId,
+      target: "config",
+      plugin_id: pluginId,
+    });
     notice.value = t("workspaceData.resetConfigNotice", { size: formatBytes(result.freed_bytes) });
   });
 }
@@ -204,7 +218,11 @@ function deleteStorage(pluginId: string): void {
     return;
   }
   void run(async () => {
-    const result = await api.data.cleanup(workspaceId, "storage", pluginId);
+    const result = await api.data.cleanup({
+      workspace_id: workspaceId,
+      target: "storage",
+      plugin_id: pluginId,
+    });
     notice.value = t("workspaceData.deleteStorageNotice", {
       size: formatBytes(result.freed_bytes),
     });
@@ -220,7 +238,11 @@ function clearAuth(pluginId: string): void {
     return;
   }
   void run(async () => {
-    const result = await api.data.cleanup(workspaceId, "auth", pluginId);
+    const result = await api.data.cleanup({
+      workspace_id: workspaceId,
+      target: "auth",
+      plugin_id: pluginId,
+    });
     notice.value = t("workspaceData.clearAuthNotice", { size: formatBytes(result.freed_bytes) });
   });
 }
@@ -242,7 +264,7 @@ function cleanupAll(): void {
     return;
   }
   void run(async () => {
-    const result = await api.data.cleanup(workspaceId, "all");
+    const result = await api.data.cleanup({ workspace_id: workspaceId, target: "all" });
     notice.value = t("workspaceData.cleanupAllNotice", {
       count: result.plugin_count + result.theme_backup_count,
       size: formatBytes(result.freed_bytes),

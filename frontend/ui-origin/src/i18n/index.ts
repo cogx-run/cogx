@@ -6,7 +6,7 @@ import type { Ref } from "vue";
 import { messages, lookupMessage } from "@cogx/i18n";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import { isUiLanguage } from "@cogx/shared/language";
-import { setHostErrorTranslator } from "@cogx/ui-api/error";
+import { setHostErrorTranslator } from "@cogx/ui-api";
 
 export { isUiLanguage };
 

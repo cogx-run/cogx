@@ -3,7 +3,7 @@
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
-import type { HostClient } from "@cogx/ui-api/client";
+import type { HostClient } from "@cogx/ui-api";
 import { applyLanguage, isUiLanguage } from "@src/i18n";
 
 // 从推送载荷里取出合法语言代码。
@@ -33,10 +33,10 @@ function bindLanguagePush(client: HostClient): void {
 
 // 通过 ui-api 读取当前设置的语言并绑定后续推送；控制中心与其他宿主窗口共用这一入口。
 async function loadLanguage(client: HostClient): Promise<UiLanguage> {
-  const language = await client.api.ui.language.get();
-  applyLanguage(language);
+  const result = await client.api.ui.language.get();
+  applyLanguage(result.language);
   bindLanguagePush(client);
-  return language;
+  return result.language;
 }
 
 /// 控制中心语言初始化：通过 ui-api 读取当前语言并监听后续变化。
@@ -49,9 +49,9 @@ export async function switchLanguage(
   client: HostClient,
   language: UiLanguage,
 ): Promise<UiLanguage> {
-  const next = await client.api.ui.language.set(language);
-  applyLanguage(next);
-  return next;
+  const result = await client.api.ui.language.set({ language });
+  applyLanguage(result.language);
+  return result.language;
 }
 
 /// 非控制中心窗口初始化：同样通过 ui-api 读取当前语言，不读取 WebView 语言。

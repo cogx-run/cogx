@@ -4,7 +4,7 @@ import type { HostMethod } from "@cogx/shared/types/methods";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createWsClient } from "@cogx/shared/protocol/ws-client";
-import { createHostError } from "@cogx/ui-api/error";
+import { createHostError } from "./error";
 
 /// 宿主 WS 传输配置：令牌、WS 地址与默认请求超时。
 export interface HostTransportOptions {
@@ -25,7 +25,7 @@ export interface HostTransport {
   /// 停止重连、关闭连接并拒绝在途请求。
   dispose(): void;
   /// 发送一次请求并解包 JSON 结果；方法名受 Rust 方法注册表生成的清单约束。
-  request<T = JsonValue>(method: HostMethod, params: JsonValue): Promise<T>;
+  request<T = unknown>(method: HostMethod, params: object): Promise<T>;
   /// 注册连接建立后的回调。
   addOnOpen(callback: () => void): void;
   /// 注册宿主推送帧处理函数。
@@ -44,8 +44,8 @@ export function createHostTransport(options: HostTransportOptions): HostTranspor
     token: options.token,
     start: () => client.start(),
     dispose: () => client.dispose(),
-    async request<T = JsonValue>(method: HostMethod, params: JsonValue): Promise<T> {
-      const outcome = await client.request(method, params);
+    async request<T = unknown>(method: HostMethod, params: object): Promise<T> {
+      const outcome = await client.request(method, params as JsonValue);
       return outcome.result as T;
     },
     addOnOpen: (callback) => client.addOnOpen(callback),

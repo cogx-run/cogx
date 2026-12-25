@@ -7,10 +7,11 @@ use cogx_core::cache_report;
 use cogx_core::clean_import_sessions;
 use cogx_core::clear_cache;
 use cogx_core::contract::CacheCleanParams;
+use cogx_core::contract::CacheCleanResult;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 汇总缓存根目录与全部导入会话；总占用由前端累加会话体积。
@@ -20,7 +21,7 @@ pub(super) async fn handle_cache_list(state: &Arc<ServerState>) -> anyhow::Resul
     let report = tokio::task::spawn_blocking(move || cache_report(&cache_root, &import_root))
         .await
         .map_err(|error| CogxError::internal(format!("cache list task failed: {error}")))??;
-    Ok(serde_json::to_value(&report)?)
+    result_value(report)
 }
 
 /// 清理指定导入会话，或清空整个缓存目录；两种方式互斥。
@@ -61,8 +62,8 @@ pub(super) async fn handle_cache_clean(
             .as_str(),
         ),
     );
-    Ok(json!({
-        "removed_sessions": outcome.removed_sessions,
-        "freed_bytes": outcome.freed_bytes,
-    }))
+    result_value(CacheCleanResult {
+        removed_sessions: outcome.removed_sessions,
+        freed_bytes: outcome.freed_bytes,
+    })
 }

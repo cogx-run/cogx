@@ -12,9 +12,13 @@ use cogx_core::contract::ImportOutcomeView;
 use cogx_core::contract::ImportPathOutcomeView;
 use cogx_core::contract::MAX_LOCAL_IMPORT_PATHS;
 use cogx_core::contract::PluginImportClipboardParams;
+use cogx_core::contract::PluginImportClipboardResult;
 use cogx_core::contract::PluginImportCommitParams;
+use cogx_core::contract::PluginImportCommitResult;
 use cogx_core::contract::PluginImportFromPathsParams;
+use cogx_core::contract::PluginImportFromPathsResult;
 use cogx_core::contract::PluginImportPrepareParams;
+use cogx_core::contract::PluginImportPrepareResult;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
 use cogx_core::import::ImportSessionStatus;
@@ -28,6 +32,7 @@ use serde_json::Value;
 use serde_json::json;
 
 use crate::host::parse_params;
+use crate::host::result_value;
 use crate::state::ServerState;
 
 /// 准备暂存会话：zip 解压到 `content/` 并返回候选预览，进度通过宿主推送更新。
@@ -86,11 +91,11 @@ pub(crate) async fn handle_plugin_prepare_staging(
                     plugin_name: clean_plugin_name(&candidate.original_name),
                 });
             }
-            Ok(json!({
-                "staging_id": staging_id,
-                "source_name": value.meta.source_name,
-                "candidates": candidates,
-            }))
+            result_value(PluginImportPrepareResult {
+                staging_id,
+                source_name: value.meta.source_name,
+                candidates,
+            })
         }
         Err(error) => {
             let event = if before.kind == ImportKind::Zip {
@@ -128,7 +133,9 @@ pub(crate) async fn handle_plugin_import_staging(
         validate_staging_id(staging_id)?;
     }
     if parsed.staging_ids.is_empty() {
-        return Ok(json!({ "outcomes": [] }));
+        return result_value(PluginImportCommitResult {
+            outcomes: Vec::new(),
+        });
     }
     let staging_ids = parsed.staging_ids;
     let import_root = state.import_root.clone();
@@ -136,7 +143,7 @@ pub(crate) async fn handle_plugin_import_staging(
         .core
         .call(move |core| core.run_import_batch(&workspace_id, &staging_ids, &import_root))
         .await??;
-    Ok(json!({ "outcomes": outcomes }))
+    result_value(PluginImportCommitResult { outcomes })
 }
 
 /// 剪贴板 HTML 导入：先落暂存会话，再复用批量导入管线。
@@ -184,7 +191,7 @@ pub(crate) async fn handle_plugin_import_clipboard(
     let Some(outcome): Option<ImportOutcomeView> = outcomes.pop() else {
         return Err(CogxError::internal("clipboard import produced no outcome").into());
     };
-    Ok(json!({ "outcome": outcome }))
+    result_value(PluginImportClipboardResult { outcome })
 }
 
 /// `plugin.import.from_paths`：从原生选择器返回的本地路径直接创建导入暂存会话。
@@ -279,7 +286,7 @@ pub(crate) async fn handle_plugin_import_from_paths(
         .map_err(|error| {
             CogxError::internal(format!("import from paths task failed: {error}"))
         })??;
-    Ok(json!({ "outcomes": outcomes }))
+    result_value(PluginImportFromPathsResult { outcomes })
 }
 
 // 把任意错误映射成稳定错误码与诊断说明，供逐路径结果使用。

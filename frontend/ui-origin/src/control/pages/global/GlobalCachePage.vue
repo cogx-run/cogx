@@ -7,7 +7,7 @@ import type { CacheListView } from "@cogx/shared/types/CacheListView";
 import type { ImportSessionView } from "@cogx/shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
 
 const { t } = useI18n();
@@ -77,9 +77,12 @@ async function reimport(session: ImportSessionView): Promise<void> {
     return;
   }
   try {
-    await api.plugin.import.prepare(session.staging_id);
-    const outcomes = await api.plugin.import.commit(targetWorkspaceId.value, [session.staging_id]);
-    const outcome = outcomes[0];
+    await api.plugin.import.prepare({ staging_id: session.staging_id });
+    const result = await api.plugin.import.commit({
+      workspace_id: targetWorkspaceId.value,
+      staging_ids: [session.staging_id],
+    });
+    const outcome = result.outcomes[0];
     if (outcome === undefined || !outcome.ok) {
       notice.value = outcome?.error_message ?? t("globalCache.importFailed");
       return;
@@ -108,7 +111,7 @@ async function cleanSession(session: ImportSessionView): Promise<void> {
     return;
   }
   try {
-    const result = await api.cache.clean([session.staging_id], false);
+    const result = await api.cache.clean({ staging_ids: [session.staging_id], clear_all: false });
     notice.value = t("globalCache.cleanedSession", { size: formatBytes(result.freed_bytes) });
     await loadCache();
   } catch (error) {
@@ -125,7 +128,7 @@ async function clearAll(): Promise<void> {
     return;
   }
   try {
-    const result = await api.cache.clean([], true);
+    const result = await api.cache.clean({ clear_all: true });
     notice.value = t("globalCache.clearedAll", { size: formatBytes(result.freed_bytes) });
     await loadCache();
   } catch (error) {

@@ -3,16 +3,19 @@
 use std::sync::Arc;
 
 use cogx_core::TRASH_WARN_BYTES;
+use cogx_core::contract::RemovedResult;
+use cogx_core::contract::TrashEmptyResult;
 use cogx_core::contract::TrashEntryParams;
+use cogx_core::contract::TrashEntryResult;
 use cogx_core::contract::TrashListView;
 use cogx_core::contract::TrashSoftDeleteParams;
 use cogx_core::contract::WorkspaceIdParams;
 use cogx_core::time::now_unix_ms;
 
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 列出回收站条目与标黄阈值；总占用由前端累加条目体积。
@@ -32,7 +35,7 @@ pub(super) async fn handle_trash_list(
         entries: snapshot.entries,
         warn_bytes: TRASH_WARN_BYTES,
     };
-    Ok(serde_json::to_value(&view)?)
+    result_value(view)
 }
 
 /// 把工作区里的用户文件或目录软删除到回收站。
@@ -64,7 +67,7 @@ pub(super) async fn handle_trash_soft_delete(
             .as_str(),
         ),
     );
-    Ok(json!({ "entry": entry }))
+    result_value(TrashEntryResult { entry })
 }
 
 /// 按原路径把回收站条目复原回工作区；原位置被占用时不覆盖。
@@ -95,7 +98,7 @@ pub(super) async fn handle_trash_restore(
             .as_str(),
         ),
     );
-    Ok(json!({ "entry": entry }))
+    result_value(TrashEntryResult { entry })
 }
 
 /// 彻底删除单个回收站条目；条目不存在时返回 removed = false。
@@ -121,7 +124,7 @@ pub(super) async fn handle_trash_purge(
         "PURGED",
         Some(format!("trash_name={log_trash_name} removed={removed}").as_str()),
     );
-    Ok(json!({ "removed": removed }))
+    result_value(RemovedResult { removed })
 }
 
 /// 清空回收站并返回清理的条目数。
@@ -146,5 +149,5 @@ pub(super) async fn handle_trash_empty(
         "EMPTIED",
         Some(format!("removed={removed}").as_str()),
     );
-    Ok(json!({ "removed": removed }))
+    result_value(TrashEmptyResult { removed })
 }

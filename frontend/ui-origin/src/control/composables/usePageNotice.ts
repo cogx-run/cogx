@@ -2,7 +2,7 @@
 
 import { ref } from "vue";
 import type { Ref } from "vue";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 
 /// 页面提示状态与操作包装。
 export interface PageNotice {

@@ -2,18 +2,19 @@
 
 use std::sync::Arc;
 
+use cogx_core::contract::AutostartResult;
 use cogx_core::contract::SystemAutostartSetParams;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 读取当前开机自启状态。
 pub(super) async fn handle_system_autostart_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let _ = state;
     let enabled = crate::platform::autostart::is_enabled()?;
-    Ok(json!({ "enabled": enabled }))
+    result_value(AutostartResult { enabled })
 }
 
 /// 开启或关闭开机自启；立即生效并返回最新状态。
@@ -35,5 +36,7 @@ pub(super) async fn handle_system_autostart_set(
         },
         None,
     );
-    Ok(json!({ "enabled": parsed.enabled }))
+    result_value(AutostartResult {
+        enabled: parsed.enabled,
+    })
 }

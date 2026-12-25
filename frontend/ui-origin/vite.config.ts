@@ -27,8 +27,8 @@ export default defineConfig({
     alias: [
       { find: /^@src\//, replacement: `${fileURLToPath(new URL("./src", import.meta.url))}/` },
       {
-        find: /^@cogx\/ui-api\//,
-        replacement: `${fileURLToPath(new URL("../ui-api/src", import.meta.url))}/`,
+        find: /^@cogx\/ui-api$/,
+        replacement: fileURLToPath(new URL("../ui-api/src/index.ts", import.meta.url)),
       },
       {
         find: /^@cogx\/shared\//,

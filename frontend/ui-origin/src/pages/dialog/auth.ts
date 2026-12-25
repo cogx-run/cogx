@@ -1,7 +1,6 @@
 // 授权提示窗：展示宿主发起的插件授权申请，按钮经消息总线定位控制中心插件授权页。
 
-import { createHostClient } from "@cogx/ui-api/client";
-import { errorMessage } from "@cogx/ui-api/error";
+import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
@@ -72,7 +71,7 @@ export async function mountAuthDialog(root: HTMLElement): Promise<void> {
   cancelButton.addEventListener("click", () => {
     cancelButton.disabled = true;
     openButton.disabled = true;
-    void hostClient.api.dialog.authDismiss().catch((error: unknown) => {
+    void hostClient.api.dialog.auth_dismiss().catch((error: unknown) => {
       errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);
       cancelButton.disabled = false;
@@ -83,7 +82,7 @@ export async function mountAuthDialog(root: HTMLElement): Promise<void> {
     cancelButton.disabled = true;
     openButton.disabled = true;
     void hostClient.api.dialog
-      .permissionOpenCenter(workspaceId, pluginId)
+      .permission_open_center({ workspace_id: workspaceId, plugin_id: pluginId })
       .catch((error: unknown) => {
         errorBox.className = "text-[11px] text-rose-600";
         errorBox.textContent = t("authPrompt.failed", { message: errorMessage(error) });

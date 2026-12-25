@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
+use cogx_core::contract::DockResult;
 use cogx_core::contract::DockSetParams;
 use cogx_core::contract::WorkspaceIdParams;
 use serde_json::Value;
-use serde_json::json;
 
 use super::parse_params;
+use super::result_value;
 use crate::state::ServerState;
 
 /// 读取工作区程序坞配置。
@@ -21,7 +22,7 @@ pub(super) async fn handle_dock_get(
         .core
         .call(move |core| core.get_dock(&workspace_id))
         .await??;
-    Ok(json!({ "dock": dock }))
+    result_value(DockResult { dock })
 }
 
 /// 保存工作区程序坞配置并按形态切换独立 Dock 窗口。
@@ -36,5 +37,5 @@ pub(super) async fn handle_dock_set(
         .core
         .call(move |core| core.save_dock(&workspace_id, dock))
         .await??;
-    Ok(json!({ "dock": saved }))
+    result_value(DockResult { dock: saved })
 }

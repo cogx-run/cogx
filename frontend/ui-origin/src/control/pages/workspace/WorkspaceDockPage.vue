@@ -7,7 +7,7 @@ import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
@@ -67,12 +67,12 @@ async function refresh(): Promise<void> {
   try {
     const [nextPlugins, nextPresets, nextDock] = await Promise.all([
       loadPluginModels(api, workspaceId),
-      api.preset.list(workspaceId),
-      api.dock.get(workspaceId),
+      api.preset.list({ workspace_id: workspaceId }),
+      api.dock.get({ workspace_id: workspaceId }),
     ]);
     plugins.value = nextPlugins;
-    presets.value = nextPresets;
-    dock.value = nextDock;
+    presets.value = nextPresets.presets;
+    dock.value = nextDock.dock;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -87,7 +87,10 @@ async function saveDock(next: DockConfig, message?: string): Promise<void> {
   if (workspaceId === null) {
     return;
   }
-  await run(() => api.dock.set(workspaceId, next), message);
+  await run(async () => {
+    const result = await api.dock.set({ workspace_id: workspaceId, dock: next });
+    dock.value = result.dock;
+  }, message);
 }
 
 function toggleDetached(): void {

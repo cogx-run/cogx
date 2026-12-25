@@ -1,6 +1,6 @@
 // 控制中心的源码导入面板：页面内原生拖放/选择上传到缓存区，再批量导入到工作区。
 
-import type { HostClient } from "@cogx/ui-api/client";
+import type { HostClient } from "@cogx/ui-api";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type {
   DirectoryUploadFile,
@@ -9,7 +9,7 @@ import type {
   RawFolderEntry,
   UploadProgress,
 } from "@src/upload";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 import { normalizeFolderEntries, uploadDirectory, uploadSingleFile } from "@src/upload";
 import { t } from "@src/i18n";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
@@ -132,7 +132,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     item.progress = null;
     renderItems();
     try {
-      const prepared = await api.plugin.import.prepare(stagingId);
+      const prepared = await api.plugin.import.prepare({ staging_id: stagingId });
       item.candidates = prepared.candidates;
       item.stage = "ready";
       item.progress = null;
@@ -276,8 +276,11 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     render();
     try {
-      const outcomes = await api.plugin.import.commit(workspaceId, stagingIds);
-      applyImportOutcomes(readyItems, outcomes);
+      const result = await api.plugin.import.commit({
+        workspace_id: workspaceId,
+        staging_ids: stagingIds,
+      });
+      applyImportOutcomes(readyItems, result.outcomes);
     } catch (error) {
       for (const item of readyItems) {
         if (item.stage === "importing") {
@@ -319,11 +322,15 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     items.push(item);
     renderItems();
     try {
-      const outcome = await api.plugin.import.clipboard(
-        workspaceId,
+      const params: { workspace_id: string; html: string; name?: string } = {
+        workspace_id: workspaceId,
         html,
-        name.length > 0 ? name : undefined,
-      );
+      };
+      if (name.length > 0) {
+        params.name = name;
+      }
+      const result = await api.plugin.import.clipboard(params);
+      const outcome = result.outcome;
       applyClipboardOutcome(item, outcome);
       if (outcome.ok) {
         clipboardInput.value = "";

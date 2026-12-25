@@ -1,7 +1,6 @@
 // 确认浮窗：展示插件或宿主语义键决定的标题/正文/按钮文字，返回用户选择。
 
-import { createHostClient } from "@cogx/ui-api/client";
-import { errorMessage } from "@cogx/ui-api/error";
+import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
@@ -101,7 +100,7 @@ export async function mountConfirmDialog(root: HTMLElement): Promise<void> {
     cancelButton.disabled = true;
     confirmButton.disabled = true;
     try {
-      await hostClient.api.dialog.confirmRespond(requestId, confirmed);
+      await hostClient.api.dialog.confirm_respond({ request_id: requestId, confirmed });
     } catch (error) {
       errorBox.className = "text-[11px] text-rose-600";
       errorBox.textContent = errorMessage(error);

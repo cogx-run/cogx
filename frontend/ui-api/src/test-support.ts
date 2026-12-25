@@ -1,17 +1,17 @@
 // 宿主 API 客户端测试辅助：记录请求参数的假传输层与推送触发器。
 
+import type { HostMethod } from "@cogx/shared/types/methods";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { HostTransport } from "@cogx/ui-api/transport";
+import type { HostTransport } from "./transport";
 
-/// 单次请求记录：wire 方法名与 JSON 参数。
+/// 单次请求记录：wire 方法名与参数对象。
 export interface RecordedCall {
-  method: string;
-  params: JsonValue;
+  method: HostMethod;
+  params: object;
 }
 
 // 构造记录请求参数的假传输层。
-export function createFakeTransport(responder: (method: string, params: JsonValue) => unknown): {
+export function createFakeTransport(responder: (method: HostMethod, params: object) => unknown): {
   transport: HostTransport;
   calls: RecordedCall[];
   emitPush: (frame: PushFrame) => void;
@@ -22,7 +22,7 @@ export function createFakeTransport(responder: (method: string, params: JsonValu
     token: "test-token",
     start() {},
     dispose() {},
-    async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
+    async request<T = unknown>(method: HostMethod, params: object): Promise<T> {
       calls.push({ method, params });
       return responder(method, params) as T;
     },

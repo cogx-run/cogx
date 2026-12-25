@@ -1,26 +1,15 @@
-// 程序坞域宿主 API：读取与保存工作区程序坞配置。
+// 程序坞域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
-import type { DockConfig } from "@cogx/shared/types/DockConfig";
-import type { HostTransport } from "@cogx/ui-api/transport";
-import type { DockApi } from "@cogx/ui-api/host-types";
-import type { DockResult } from "@cogx/ui-api/host-wire";
+import type { DockResult } from "@cogx/shared/types/DockResult";
+import type { DockSetParams } from "@cogx/shared/types/DockSetParams";
+import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
+import type { DockApi } from "../host-types";
+import type { HostTransport } from "../transport";
 
-// 创建程序坞域客户端：方法名与 wire 的 dock.* 一一对应。
+// 创建程序坞域客户端：每个方法直接转发同名 wire 方法。
 export function createDockApi(transport: HostTransport): DockApi {
   return {
-    async get(workspaceId: string): Promise<DockConfig> {
-      const result = await transport.request<DockResult>("dock.get", {
-        workspace_id: workspaceId,
-      });
-      return result.dock;
-    },
-
-    async set(workspaceId: string, dock: DockConfig): Promise<DockConfig> {
-      const result = await transport.request<DockResult>("dock.set", {
-        workspace_id: workspaceId,
-        dock,
-      });
-      return result.dock;
-    },
+    get: (params: WorkspaceIdParams) => transport.request<DockResult>("dock.get", params),
+    set: (params: DockSetParams) => transport.request<DockResult>("dock.set", params),
   };
 }

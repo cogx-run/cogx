@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { ExitMode } from "@cogx/shared/types/ExitMode";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { errorMessage } from "@cogx/ui-api/error";
+import { errorMessage } from "@cogx/ui-api";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -18,8 +18,8 @@ const loading = ref(true);
 
 async function save(): Promise<void> {
   try {
-    const settings = await api.settings.set({ exit_mode: exitMode.value });
-    exitMode.value = settings.exit_mode;
+    const result = await api.settings.set({ exit_mode: exitMode.value });
+    exitMode.value = result.settings.exit_mode;
     notice.value = t("globalExit.saved");
   } catch (error) {
     notice.value = errorMessage(error);
@@ -28,8 +28,8 @@ async function save(): Promise<void> {
 
 async function load(): Promise<void> {
   try {
-    const settings = await api.settings.get();
-    exitMode.value = settings.exit_mode;
+    const result = await api.settings.get();
+    exitMode.value = result.settings.exit_mode;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
