@@ -274,7 +274,7 @@ impl CoreRuntime {
     }
 }
 
-// 收集工作区内已占用的插件名：扫描到的源码目录与收藏清单合并去重。
+// 收集工作区内已占用的插件名：收藏清单、扫描结果与插件目录下所有已有条目合并去重。
 fn build_taken_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
     let mut taken: BTreeSet<String> = BTreeSet::new();
     for entry in runtime.entries_snapshot() {
@@ -285,20 +285,17 @@ fn build_taken_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
             taken.insert(name.as_str().to_string());
         }
     }
+    crate::plugin::clean::collect_occupied_names(&runtime.plugins_root, None, &mut taken);
     taken
 }
 
-// 收集工作区私有主题目录已占用的名字，供主题导入重名追号。
+// 收集工作区私有主题目录下所有已有条目名，供主题导入重名追号。
 fn build_taken_theme_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let themes_root = runtime
         .root()
         .join(crate::workspace::COGX_DIR_NAME)
         .join("themes");
-    for theme in
-        crate::theme::scan::scan_theme_root(&themes_root, crate::theme::ThemeScope::Workspace)
-    {
-        taken.insert(theme.theme_name.as_str().to_string());
-    }
+    crate::plugin::clean::collect_occupied_names(&themes_root, None, &mut taken);
     taken
 }

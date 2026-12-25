@@ -33,7 +33,7 @@ mod workspace;
 
 /// 分发一条宿主请求：先校验宿主窗口令牌与方法名，再进入方法表。
 ///
-/// 同步方法直接返回；导入准备、批量导入与剪贴板导入需要等待阻塞任务，走 await。
+/// 同步方法直接返回；导入准备与本地路径导入需要等待阻塞任务，走 await。
 pub(crate) async fn dispatch_host(
     state: &Arc<ServerState>,
     identity: &cogx_core::identity::TokenIdentity,

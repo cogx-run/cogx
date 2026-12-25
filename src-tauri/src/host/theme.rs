@@ -181,7 +181,16 @@ fn reload_all_windows(state: &Arc<ServerState>) {
         return;
     };
     use tauri::Manager;
-    for (_, window) in app.webview_windows() {
-        let _ = window.eval("window.location.reload()");
+    for (label, window) in app.webview_windows() {
+        if let Err(error) = window.eval("window.location.reload()") {
+            state.logger().log_system(
+                "warn",
+                None,
+                None,
+                "ui.reload",
+                "FAILED",
+                Some(format!("window={label} error={error}").as_str()),
+            );
+        }
     }
 }

@@ -208,7 +208,6 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         ipc_inject_script,
         import_root: config.import_cache_root.clone(),
         cache_root: config.cache_root.clone(),
-        upload_meta_lock: Mutex::new(()),
         app_handle: config.app_handle,
         startup_notice: Mutex::new(ui_error),
         invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),

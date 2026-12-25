@@ -82,7 +82,7 @@
     "plugins": "插件管理",
     "presets": "分屏预设",
     "dock": "程序坞",
-    "import": "插件导入",
+    "import": "源码导入",
     "data": "数据管理",
     "trash": "工作区回收站"
   },
@@ -519,8 +519,8 @@
     "attachedNotice": "已停靠回工作区主窗"
   },
   "workspaceImport": {
-    "title": "插件导入",
-    "desc": "导入到当前工作区：{name}；支持 zip、文件夹、单 HTML 与剪贴板。"
+    "title": "源码导入",
+    "desc": "导入到当前工作区：{name}；支持 zip、文件夹、单 HTML、剪贴板与本地路径，可同时包含插件与主题。"
   },
   "workspaceData": {
     "title": "数据管理",

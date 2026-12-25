@@ -66,8 +66,6 @@ pub struct WorkspaceRuntime {
     pub(crate) permissions: PermissionService,
     /// 该工作区的用户文件服务（按授权表判定访问范围）。
     pub(crate) files: WorkspaceFiles,
-    /// 导入互斥锁：同一工作区的批量导入串行执行，避免插件名追号竞争。
-    pub(crate) import_lock: Mutex<()>,
     /// 全局挂载源登记表：工作区原路径扫描挂载目录插件。
     pub(crate) mount_sources: Arc<MountSourceRegistry>,
 }
@@ -139,7 +137,6 @@ impl WorkspaceRuntime {
             trash: TrashService::load(&root),
             permissions,
             files,
-            import_lock: Mutex::new(()),
             mount_sources,
         });
         runtime.rescan()?;
@@ -282,11 +279,6 @@ impl WorkspaceRuntime {
     pub fn dock_load_warning(&self) -> Option<String> {
         let store = lock_recover(&self.dock_store);
         store.load_warning().map(|value| value.to_string())
-    }
-
-    /// 独占执行一次工作区导入；持有导入互斥锁期间其它导入操作排队等待。
-    pub fn lock_import(&self) -> std::sync::MutexGuard<'_, ()> {
-        lock_recover(&self.import_lock)
     }
 
     /// 批量登记收藏条目；遇到第一个错误立即返回，已成功的条目保留。

@@ -188,18 +188,16 @@ impl CoreRuntime {
             crate::asset::AssetKind::Theme.workspace_content_root(Path::new(&record.path));
         fs::create_dir_all(&themes_root)?;
         let mut taken: BTreeSet<String> = BTreeSet::new();
-        for item in scan_themes(
-            &self.built_in_theme_root(),
-            &self.global_theme_root(),
-            Some(&themes_root),
-        ) {
-            if item.scope == crate::theme::ThemeScope::Workspace {
-                taken.insert(item.theme_name.as_str().to_string());
-            }
-        }
+        crate::plugin::clean::collect_occupied_names(&themes_root, None, &mut taken);
         let new_name =
             crate::plugin::clean::resolve_unique_plugin_name(theme.theme_name.as_str(), &taken);
         let target = themes_root.join(&new_name);
+        if fs::symlink_metadata(&target).is_ok() {
+            return Err(CogxError::invalid_argument(format!(
+                "theme directory already exists: {new_name}"
+            ))
+            .into());
+        }
         let mut rollback = DirectoryRollback::new();
         rollback.track(target.clone());
         copy_directory_tree(&theme.directory, &target)?;

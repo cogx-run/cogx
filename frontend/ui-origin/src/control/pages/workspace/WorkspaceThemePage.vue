@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // 工作区 → 主题管理：给当前工作区选择主题，克隆全局/内置主题为私有主题，删除私有主题。
 
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { useControlStore } from "@src/control/context";
 import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
@@ -145,8 +146,11 @@ watch(selectedWorkspaceId, () => {
   void refresh();
 });
 
-onMounted(() => {
-  void refresh();
+useActivePage({
+  domain: "workspace",
+  menu: "theme",
+  refresh,
+  pushEvents: ["plugins-changed"],
 });
 </script>
 

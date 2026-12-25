@@ -82,7 +82,7 @@
     "plugins": "Plugins",
     "presets": "Split Presets",
     "dock": "Dock",
-    "import": "Import Plugins",
+    "import": "Source Import",
     "data": "Data",
     "trash": "Workspace Trash"
   },
@@ -519,8 +519,8 @@
     "attachedNotice": "Docked back into the workspace main window"
   },
   "workspaceImport": {
-    "title": "Import Plugins",
-    "desc": "Import into the current workspace: {name}; supports zip, folder, single HTML, and clipboard."
+    "title": "Source Import",
+    "desc": "Import into the current workspace: {name}; supports zip, folder, single HTML, clipboard, and local paths for plugins and themes."
   },
   "workspaceData": {
     "title": "Data",

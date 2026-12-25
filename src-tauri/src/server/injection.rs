@@ -82,8 +82,8 @@ pub fn push_navbar_change(
     if connections.is_empty() {
         return;
     }
-    let state_frames = match encode_navbar_state(enabled) {
-        Ok(frames) => frames,
+    let state_frame = match encode_navbar_state(enabled) {
+        Ok(frame) => frame,
         Err(error) => {
             log_inject_failure(
                 state,
@@ -95,9 +95,7 @@ pub fn push_navbar_change(
         }
     };
     for connection in &connections {
-        for frame in &state_frames {
-            state.send_frame(*connection, frame.clone());
-        }
+        state.send_frame(*connection, state_frame.clone());
     }
     // 开关即时推送对 Weblet 同样生效；导航栏主题样式仍只随初始化脚本同步注入。
     if enabled && !is_weblet {
@@ -152,8 +150,20 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
         }
         push_navbar_theme_style(state, connection, workspace_id, true);
         let links = super::theme::plugin_theme_links(state, &domain, workspace_id);
-        if let Ok(frame) = encode_theme_links(&links) {
-            state.send_frame(connection, frame);
+        match encode_theme_links(&links) {
+            Ok(frame) => {
+                state.send_frame(connection, frame);
+            }
+            Err(error) => {
+                state.logger().log_system(
+                    "warn",
+                    Some(workspace_id),
+                    None,
+                    "injection.theme",
+                    "ENCODE_FAILED",
+                    Some(format!("domain={domain} error={error}").as_str()),
+                );
+            }
         }
     }
 }
@@ -202,14 +212,9 @@ fn push_navbar_theme_style(
 }
 
 /// 编码导航栏开关状态推送帧。
-fn encode_navbar_state(enabled: bool) -> anyhow::Result<Vec<Vec<u8>>> {
+fn encode_navbar_state(enabled: bool) -> anyhow::Result<Vec<u8>> {
     let event = EventName::parse(cogx_core::contract::PLUGIN_INTERNAL_NAVBAR_EVENT)?;
-    Ok(vec![encode_push(
-        &event,
-        json!({ "enabled": enabled }),
-        false,
-        &[],
-    )?])
+    encode_push(&event, json!({ "enabled": enabled }), false, &[])
 }
 
 /// 编码导航栏主题样式推送帧：单帧携带 CSS 文本，`css` 为 null 表示卸载。
@@ -272,10 +277,10 @@ mod tests {
         assert_eq!(header["data"]["target"], "navbar-theme");
         assert_eq!(header["data"]["css"], serde_json::Value::Null);
 
-        let state_frames = encode_navbar_state(true)?;
-        let state_layout = parse_frame_layout(&state_frames[0])?;
+        let state_frame = encode_navbar_state(true)?;
+        let state_layout = parse_frame_layout(&state_frame)?;
         let state_header: serde_json::Value = serde_json::from_slice(
-            &state_frames[0][state_layout.header_start..state_layout.header_end],
+            &state_frame[state_layout.header_start..state_layout.header_end],
         )?;
         assert_eq!(
             state_header["event"],

@@ -214,7 +214,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     let outcome = &html_imported["result"]["outcomes"][0];
     assert_eq!(outcome["ok"], true);
     assert_eq!(outcome["source_name"], "clipboard.html");
-    assert_eq!(outcome["plugins"][0]["original_name"], "custom-note");
+    assert_eq!(outcome["plugins"][0]["original_name"], "我的便签");
     assert_eq!(outcome["plugins"][0]["plugin_name"], "custom-note");
     assert_eq!(outcome["plugins"][0]["plugin_id"], "local.custom-note");
     let imported_html = fs::read_to_string(env.plugins.join("custom-note").join("index.html"))?;

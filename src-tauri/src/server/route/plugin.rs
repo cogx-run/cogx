@@ -94,7 +94,7 @@ pub(super) async fn handle_plugin(
     // 插件域主题只读资源路由：Host 已确定工作区，只需解析工作区并交给主题路由。
     if theme::is_theme_path(&path) {
         let lookup_domain = domain.clone();
-        let workspace_id = state
+        let workspace_id = match state
             .core
             .call(move |core| {
                 core.with_tokens(|tokens| {
@@ -104,7 +104,13 @@ pub(super) async fn handle_plugin(
                 })
             })
             .await
-            .unwrap_or(None);
+        {
+            Ok(value) => value,
+            Err(error) => {
+                crate::state::log_core_call_failure(state, "http.plugin.theme_scope", &error);
+                return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+            }
+        };
         let Some(workspace_id) = workspace_id else {
             return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
         };
@@ -128,14 +134,20 @@ pub(super) async fn handle_plugin(
     if path == "/__plugin_api/inject.js" {
         // 注入脚本只对运行中的实例下发；一次 Core 往返确认实例并取得目录。
         let lookup_domain = domain.clone();
-        let directory = state
+        let directory = match state
             .core
             .call(move |core| {
                 core.plugin_asset(&lookup_domain)
                     .map(|asset| asset.directory)
             })
             .await
-            .unwrap_or(None);
+        {
+            Ok(value) => value,
+            Err(error) => {
+                crate::state::log_core_call_failure(state, "http.plugin.inject", &error);
+                return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+            }
+        };
         let Some(directory) = directory else {
             return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
         };
@@ -201,8 +213,14 @@ pub(super) async fn handle_plugin(
                 auto_reload,
             })
         })
-        .await
-        .unwrap_or(None);
+        .await;
+    let context = match context {
+        Ok(value) => value,
+        Err(error) => {
+            crate::state::log_core_call_failure(state, "http.plugin.static", &error);
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+    };
     let Some(context) = context else {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     };

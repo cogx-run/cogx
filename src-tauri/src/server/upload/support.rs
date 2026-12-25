@@ -24,7 +24,6 @@ use tokio::io::AsyncWriteExt;
 
 use super::super::auth::HostRoute;
 use crate::state::ServerState;
-use cogx_core::lock_recover;
 
 // 通过文件层创建上传目标文件，再交给 tokio 异步写入；文件句柄创建走阻塞线程。
 pub(super) async fn open_upload_file(path: &std::path::Path) -> std::io::Result<tokio::fs::File> {
@@ -196,11 +195,15 @@ where
     let state = Arc::clone(state);
     let staging_id = staging_id.to_string();
     tokio::task::spawn_blocking(move || {
-        let _guard = lock_recover(&state.upload_meta_lock);
-        let mut meta = load_session_meta(&state.import_root, &staging_id)?;
-        mutate(&mut meta);
-        save_session_meta(&state.import_root, &staging_id, &meta)?;
-        Ok(meta)
+        cogx_core::import::with_session_meta_lock(
+            &staging_id,
+            || -> anyhow::Result<UploadSessionMeta> {
+                let mut meta = load_session_meta(&state.import_root, &staging_id)?;
+                mutate(&mut meta);
+                save_session_meta(&state.import_root, &staging_id, &meta)?;
+                Ok(meta)
+            },
+        )
     })
     .await
     .map_err(|error| CogxError::internal(format!("upload meta task failed: {error}")))?

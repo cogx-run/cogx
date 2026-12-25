@@ -45,8 +45,6 @@ pub struct ServerState {
     pub(crate) import_root: PathBuf,
     /// 全局缓存根目录。
     pub(crate) cache_root: PathBuf,
-    /// 上传会话 `meta.json` 读改写锁。
-    pub(crate) upload_meta_lock: Mutex<()>,
     /// Tauri 应用句柄；测试或无窗口环境为空。
     pub(crate) app_handle: Option<AppHandle>,
     /// 启动阶段 UI 校验失败时的提示文本，由启动流程弹出系统提示。

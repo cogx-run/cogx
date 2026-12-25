@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::clean_plugin_name;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::ImportCandidateView;
 use cogx_core::contract::ImportPathOutcomeView;
@@ -82,15 +81,11 @@ pub(crate) async fn handle_plugin_prepare_staging(
                     ),
                 );
             }
-            let mut candidates: Vec<ImportCandidateView> = Vec::new();
-            for candidate in &value.candidates {
-                candidates.push(ImportCandidateView {
-                    kind: candidate.kind,
-                    original_name: candidate.original_name.clone(),
-                    resource_name: clean_plugin_name(&candidate.original_name),
-                    title: candidate.title.clone(),
-                });
-            }
+            let candidates: Vec<ImportCandidateView> = value
+                .candidates
+                .iter()
+                .map(|candidate| candidate.to_view())
+                .collect();
             result_value(PluginImportPrepareResult {
                 staging_id,
                 source_name: value.meta.source_name,

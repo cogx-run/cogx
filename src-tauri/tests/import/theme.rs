@@ -1,3 +1,5 @@
+// 主题源码导入集成测试：覆盖 zip 同时含插件与主题、端到端落盘、主题列表与缓存历史，以及非法同名目录追号。
+
 use crate::common::TempEnv;
 use crate::common::build_zip_bytes;
 use crate::common::connect_ws;
@@ -148,6 +150,103 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
     assert_eq!(
         session["imports"][0]["themes"][0]["theme_name"],
         "warm-theme"
+    );
+    Ok(())
+}
+
+// 覆盖：工作区已有同名但非法的插件/主题目录时，导入按占用追号且不覆盖已有目录。
+#[tokio::test]
+async fn import_suffixes_occupied_invalid_directories() -> anyhow::Result<()> {
+    let env = TempEnv::create("import-theme-occupied")?;
+    env.set_open_on_startup(false)?;
+    let server = env.start_with_timeout(5).await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let auth_header = format!("Bearer {host_token}");
+    let mut host = connect_ws(port, &host_host).await?;
+    let opened = request(
+        &mut host,
+        1,
+        &host_token,
+        "workspace.open",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(opened["ok"], true);
+
+    // 预置同名但缺少入口的插件目录与缺少 meta.json 的主题目录，导入应避让并追号。
+    let occupied_plugin = env.plugins.join("alpha");
+    fs::create_dir_all(&occupied_plugin)?;
+    fs::write(occupied_plugin.join("junk.txt"), "keep-plugin")?;
+    let occupied_theme = env
+        .workspace
+        .join(".cogx")
+        .join("themes")
+        .join("warm-theme");
+    fs::create_dir_all(&occupied_theme)?;
+    fs::write(occupied_theme.join("junk.txt"), "keep-theme")?;
+
+    let theme_meta =
+        br#"{"title":"\u6696\u8272\u4e3b\u9898","ui":["*"],"style":{"common":["theme.css"]}}"#;
+    let zip_bytes = build_zip_bytes(&[
+        ("alpha/index.html", b"<html>alpha</html>"),
+        ("warm-theme/meta.json", theme_meta),
+        ("warm-theme/theme.css", b":root { --warm: 1; }"),
+    ])?;
+    let uploaded = http_request_with_body(
+        port,
+        "POST",
+        Some(&host_host),
+        "/__plugin_api/import/upload?kind=zip&name=bundle.zip",
+        &[("Authorization", auth_header.as_str())],
+        &zip_bytes,
+    )
+    .await?;
+    assert_eq!(uploaded.status, 200);
+    let upload_body: Value = serde_json::from_str(&uploaded.body_text()?)?;
+    let staging_id = upload_body["staging_id"]
+        .as_str()
+        .context("staging id missing")?
+        .to_string();
+    let prepared = request(
+        &mut host,
+        2,
+        &host_token,
+        "plugin.import.prepare",
+        json!({ "staging_id": staging_id }),
+    )
+    .await?;
+    assert_eq!(prepared["ok"], true);
+    let imported = request(
+        &mut host,
+        3,
+        &host_token,
+        "plugin.import.commit",
+        json!({ "workspace_id": "w-00", "staging_ids": [staging_id] }),
+    )
+    .await?;
+    assert_eq!(imported["ok"], true);
+    let outcome = &imported["result"]["outcomes"][0];
+    assert_eq!(outcome["ok"], true);
+    assert_eq!(outcome["plugins"][0]["plugin_name"], "alpha-1");
+    assert_eq!(outcome["themes"][0]["theme_name"], "warm-theme-1");
+    assert_eq!(
+        fs::read_to_string(occupied_plugin.join("junk.txt"))?,
+        "keep-plugin"
+    );
+    assert_eq!(
+        fs::read_to_string(occupied_theme.join("junk.txt"))?,
+        "keep-theme"
+    );
+    assert!(env.plugins.join("alpha-1").join("index.html").is_file());
+    assert!(
+        env.workspace
+            .join(".cogx")
+            .join("themes")
+            .join("warm-theme-1")
+            .join("meta.json")
+            .is_file()
     );
     Ok(())
 }

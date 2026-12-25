@@ -182,7 +182,6 @@ impl CoreRuntime {
         copy_data: bool,
     ) -> anyhow::Result<PluginView> {
         let runtime = self.workspace_runtime(workspace_id)?;
-        let import_guard = lock_recover(&runtime.import_lock);
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,
@@ -232,7 +231,6 @@ impl CoreRuntime {
             "CLONED",
             Some(format!("from={plugin_id} copy_data={copy_data}").as_str()),
         );
-        drop(import_guard);
         Ok(view)
     }
 

@@ -179,7 +179,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.import.commit({ workspace_id, staging_ids, overrides? })`
   - 入参：`workspace_id` 必填；`staging_ids` 为暂存会话编号列表，可为空；`overrides` 可选，每项为 `{ staging_id, plugin_name?, title? }`，仅对单 HTML 会话生效。
   - 返回：`{ outcomes: ImportOutcomeView[] }`；每项含 `staging_id`、`source_name`、`ok`、`error_code`、`error_message`、`plugins`、`themes`。
-  - 行为：按传入顺序串行导入；插件逐个清洗命名并在当前工作区已有插件之间追号，落盘 `.cogx/plugins/<plugin_name>/` 并自动登记收藏（默认禁用）；主题按同一命名规则清洗并在工作区私有主题 `.cogx/themes/` 之间追号，落盘 `.cogx/themes/<theme_name>/`，不进入插件收藏；单 HTML 会话若带 `plugin_name` 覆写，由 Rust 清洗并重名追号后作为最终目录名，若带 `title` 覆写，由 Rust 校验后写回 HTML 的 `#cogx-meta.title` 与 `<title>`；zip 与目录候选沿用扫描名，不提供二次改名，主题候选不接受覆写；没有候选时返回 `INVALID_ARGUMENT`（未检测到插件或主题，或插件目录含保留项 `__plugin_api`）；`overrides` 指向不在 `staging_ids` 中的编号、重复编号或非单 HTML 会话返回 `INVALID_ARGUMENT`；单项失败写入该项 outcome，不阻断其它项；推送 `import-progress`、`plugins-changed`；空列表直接返回空数组。
+  - 行为：按传入顺序串行导入；插件逐个清洗命名并在当前工作区已有插件之间追号，落盘 `.cogx/plugins/<plugin_name>/` 并自动登记收藏（默认禁用）；主题按同一命名规则清洗并在工作区私有主题 `.cogx/themes/` 之间追号，落盘 `.cogx/themes/<theme_name>/`，不进入插件收藏；单 HTML 会话若带 `plugin_name` 覆写，由 Rust 清洗并重名追号后作为最终目录名，若带 `title` 覆写，由 Rust 校验后写回 HTML 的 `#cogx-meta.title` 与 `<title>`；结果里的 `original_name` 始终是扫描出的原始名字，覆写只改变最终 `plugin_name` / `theme_name`；zip 与目录候选沿用扫描名，不提供二次改名，主题候选不接受覆写；没有候选时返回 `INVALID_ARGUMENT`（未检测到插件或主题，或插件目录含保留项 `__plugin_api`）；`overrides` 指向不在 `staging_ids` 中的编号、重复编号或非单 HTML 会话返回 `INVALID_ARGUMENT`；单项失败写入该项 outcome，不阻断其它项；推送 `import-progress`、`plugins-changed`；空列表直接返回空数组。
 - `plugin.import.from_paths({ paths })`
   - 入参：`paths` 为本地绝对路径列表（目录、`.zip`、`.html`/`.htm`），最多 64 条；目录与 zip 可包含插件或主题。
   - 返回：`{ outcomes: ImportPathOutcomeView[] }`；每项含 `path`、`ok`、`staging_id?`、`error_code?`、`error_message?`。

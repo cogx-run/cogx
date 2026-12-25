@@ -9,6 +9,7 @@ mod path;
 mod place;
 mod scan;
 pub mod session;
+mod types;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -18,7 +19,6 @@ use self::place::rollback_import;
 use self::place::stage_and_place_candidate;
 
 use crate::contract::ImportResourceKind;
-use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
@@ -47,95 +47,31 @@ pub use session::save_session_meta;
 pub use session::scan_stale_sessions;
 pub use session::session_dir;
 pub use session::validate_staging_id;
-
-/// 导入进度阶段：解压按字节推进，目录复制按文件数推进，导入按候选资源数推进。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImportProgressPhase {
-    Copying,
-    Extracting,
-    Importing,
-}
-
-impl ImportProgressPhase {
-    /// 推送帧里使用的稳定阶段文本。
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Copying => "copying",
-            Self::Extracting => "extracting",
-            Self::Importing => "importing",
-        }
-    }
-}
-
-/// 一次进度回调：当前完成量与总量。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ImportProgress {
-    /// 当前所处阶段。
-    pub phase: ImportProgressPhase,
-    /// 已完成量：解压按字节计，导入按候选资源个数计。
-    pub current: u64,
-    /// 总量：解压按预估未压缩字节计，导入按候选资源个数计。
-    pub total: u64,
-}
-
-/// 单个导入成功插件的映射：保留扫描出的原名与最终落盘名字。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportedPlugin {
-    /// 扫描出的原始名字（目录名、包名、文件名或标题）。
-    pub original_name: String,
-    /// 插件来源；导入固定为 `local`。
-    pub source: SourceId,
-    /// 最终落盘的插件名。
-    pub plugin_name: PluginName,
-}
-
-impl ImportedPlugin {
-    /// 拼出插件标识 `local.<plugin_name>`。
-    pub fn plugin_id(&self) -> PluginId {
-        PluginId::from_parts(&self.source, &self.plugin_name)
-    }
-}
-
-/// 单个导入成功主题的映射：保留扫描出的原名与最终落盘名字。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportedTheme {
-    /// 扫描出的原始名字（目录名）。
-    pub original_name: String,
-    /// 主题来源；导入固定为 `local`。
-    pub source: SourceId,
-    /// 最终落盘的主题名。
-    pub theme_name: PluginName,
-}
-
-impl ImportedTheme {
-    /// 拼出主题标识 `local.<theme_name>`。
-    pub fn theme_id(&self) -> String {
-        format!("{}.{}", self.source.as_str(), self.theme_name.as_str())
-    }
-}
-
-/// 一次暂存会话导入的资源汇总：插件与主题分别记录，来自同一批候选。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ImportedResources {
-    /// 成功导入的插件。
-    pub plugins: Vec<ImportedPlugin>,
-    /// 成功导入的主题。
-    pub themes: Vec<ImportedTheme>,
-}
-
-/// 准备阶段结果：更新后的会话记录与扫描出的候选资源。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PreparedStaging {
-    /// 用于预览的候选插件与主题列表；空表示暂存内容里没有可用入口。
-    pub candidates: Vec<ImportCandidate>,
-    /// 更新后的会话记录。
-    pub meta: UploadSessionMeta,
-}
+pub use session::with_session_meta_lock;
+pub use types::ImportProgress;
+pub use types::ImportProgressPhase;
+pub use types::ImportRename;
+pub use types::ImportedPlugin;
+pub use types::ImportedResources;
+pub use types::ImportedTheme;
+pub use types::PreparedStaging;
 
 /// 准备暂存会话：zip 解压到 `content/`（目录与 HTML 仅标记就绪），并扫描候选插件与主题。
 ///
 /// 解压失败时把会话标记为 `failed` 并返回错误；解压与扫描都是阻塞 IO，由调用方放到阻塞线程执行。
 pub fn prepare_staging(
+    import_root: &Path,
+    staging_id: &str,
+    now_ms: i64,
+    on_progress: &mut dyn FnMut(ImportProgress),
+) -> anyhow::Result<PreparedStaging> {
+    with_session_meta_lock(staging_id, || {
+        prepare_staging_locked(import_root, staging_id, now_ms, on_progress)
+    })
+}
+
+// 准备会话的实际流程；调用方已持有该会话的元数据锁。
+fn prepare_staging_locked(
     import_root: &Path,
     staging_id: &str,
     now_ms: i64,
@@ -230,15 +166,6 @@ pub fn prepare_staging(
     })
 }
 
-/// 单 HTML 导入的二次命名覆写：用户敲定最终落盘目录名与写回 HTML 的标题。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ImportRename {
-    /// 最终插件目录名；由 Rust 清洗、校验与重名追号。
-    pub plugin_name: Option<String>,
-    /// 写回 HTML 元数据的最终标题。
-    pub title: Option<String>,
-}
-
 /// 把暂存会话导入工作区：逐个资源清洗追号、按类型复制进 `.cogx/plugins/` 或 `.cogx/themes/` 并追加导入历史。
 ///
 /// `taken` 与 `taken_themes` 是当前工作区已占用的插件名与主题名集合（已有资源与同批先到者），
@@ -281,6 +208,34 @@ pub fn import_staging_with_rename(
     on_progress: &mut dyn FnMut(ImportProgress),
     rename: Option<&ImportRename>,
 ) -> anyhow::Result<ImportedResources> {
+    with_session_meta_lock(staging_id, || {
+        import_staging_locked(
+            import_root,
+            workspace_root,
+            workspace_id,
+            staging_id,
+            taken,
+            taken_themes,
+            now_ms,
+            on_progress,
+            rename,
+        )
+    })
+}
+
+// 导入会话的实际流程；调用方已持有该会话的元数据锁。
+#[allow(clippy::too_many_arguments)]
+fn import_staging_locked(
+    import_root: &Path,
+    workspace_root: &Path,
+    workspace_id: &WorkspaceId,
+    staging_id: &str,
+    taken: &mut BTreeSet<String>,
+    taken_themes: &mut BTreeSet<String>,
+    now_ms: i64,
+    on_progress: &mut dyn FnMut(ImportProgress),
+    rename: Option<&ImportRename>,
+) -> anyhow::Result<ImportedResources> {
     let mut meta = load_session_meta(import_root, staging_id)?;
     match meta.status {
         ImportSessionStatus::Extracted
@@ -313,12 +268,13 @@ pub fn import_staging_with_rename(
     let total = scan_result.candidates.len() as u64;
     let mut failure: Option<anyhow::Error> = None;
     for (index, candidate) in scan_result.candidates.iter().enumerate() {
+        let original_name = candidate.original_name.clone();
         let raw_name = match candidate.kind {
             ImportResourceKind::Plugin => rename
                 .as_ref()
                 .and_then(|item| item.plugin_name.clone())
-                .unwrap_or_else(|| candidate.original_name.clone()),
-            ImportResourceKind::Theme => candidate.original_name.clone(),
+                .unwrap_or_else(|| original_name.clone()),
+            ImportResourceKind::Theme => original_name.clone(),
         };
         let final_name = match candidate.kind {
             ImportResourceKind::Plugin => resolve_unique_plugin_name(&raw_name, taken),
@@ -345,7 +301,7 @@ pub fn import_staging_with_rename(
                     ImportResourceKind::Plugin => {
                         taken.insert(final_name);
                         plugins.push(ImportedPlugin {
-                            original_name: raw_name,
+                            original_name,
                             source: SourceId::local(),
                             plugin_name: resource_name,
                         });
@@ -353,7 +309,7 @@ pub fn import_staging_with_rename(
                     ImportResourceKind::Theme => {
                         taken_themes.insert(final_name);
                         themes.push(ImportedTheme {
-                            original_name: raw_name,
+                            original_name,
                             source: SourceId::local(),
                             theme_name: resource_name,
                         });

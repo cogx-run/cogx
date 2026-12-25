@@ -99,7 +99,9 @@ impl LogSink {
     /// 把所有已打开的日志句柄刷到磁盘；Flush 屏障与线程退出前调用。
     pub(super) fn flush_all(&mut self) {
         for file in self.files.values_mut() {
-            let _ = file.flush();
+            if let Err(error) = file.flush() {
+                eprintln!("[cogx] failed to flush log file: {error}");
+            }
         }
     }
 }

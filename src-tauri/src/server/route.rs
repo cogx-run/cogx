@@ -148,11 +148,17 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),
     };
     let identity_label = target.window_label.clone();
-    let identity = state
+    let identity = match state
         .core
         .call(move |core| core.host_window_identity(&identity_label))
         .await
-        .unwrap_or(None);
+    {
+        Ok(value) => value,
+        Err(error) => {
+            crate::state::log_core_call_failure(state, "http.host.identity", &error);
+            return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy);
+        }
+    };
     let (token, identity) = match identity {
         Some(value) => value,
         None => return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy),

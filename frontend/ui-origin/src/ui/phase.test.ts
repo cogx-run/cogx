@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { phaseText } from "@src/ui/phase";
 
 describe("phaseText", () => {
+  // 覆盖：已知阶段翻译为字典键，未知阶段原样返回。
   test("已知阶段与未知阶段", () => {
     const t = (key: string) => key;
     expect(phaseText("token_ready", t)).toBe("phase.token_ready");

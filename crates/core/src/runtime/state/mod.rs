@@ -358,9 +358,20 @@ impl CoreRuntime {
         }
     }
 
-    /// 向指定页面连接投递一条已编码的二进制帧。
+    /// 向指定页面连接投递一条已编码的二进制帧；队列满或连接已关闭时记 warn 并返回 false。
     pub fn send_frame(&self, connection: PageConnectionId, bytes: Vec<u8>) -> bool {
-        self.connections.send_frame(connection, bytes)
+        let sent = self.connections.send_frame(connection, bytes);
+        if !sent {
+            self.logger.log_system(
+                "warn",
+                None,
+                None,
+                "connection.push",
+                "DROPPED",
+                Some(format!("connection={}", connection.0).as_str()),
+            );
+        }
+        sent
     }
 }
 

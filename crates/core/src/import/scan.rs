@@ -39,6 +39,18 @@ pub struct ImportCandidate {
     pub source: CandidateSource,
 }
 
+impl ImportCandidate {
+    /// 转成宿主前端看到的候选视图：资源名统一在 Core 预清洗，宿主层不再重复命名规则。
+    pub fn to_view(&self) -> crate::contract::ImportCandidateView {
+        crate::contract::ImportCandidateView {
+            kind: self.kind,
+            original_name: self.original_name.clone(),
+            resource_name: crate::plugin::clean::clean_plugin_name(&self.original_name),
+            title: self.title.clone(),
+        }
+    }
+}
+
 /// 扫描结果：候选清单与失败判定所需的标记。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanResult {

@@ -4,9 +4,13 @@
 //! 缓存目录不主动清除；启动扫描只把中断的会话状态标记为 `interrupted` 并交给上层记日志。
 
 use cogx_fs as fs;
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -16,6 +20,7 @@ use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
 use crate::file::write_json_atomic;
+use crate::lock_recover;
 
 /// 会话记录文件名。
 pub const SESSION_META_FILE: &str = "meta.json";
@@ -223,6 +228,25 @@ pub fn raw_file_path(
         ImportKind::Html => Ok(Some(dir.join(HTML_RAW_FILE))),
         ImportKind::Directory => Ok(None),
     }
+}
+
+/// 在同一暂存会话的互斥锁内执行闭包：串行化上传、准备与导入对 `meta.json` 的读改写。
+///
+/// 锁按 `staging_id` 分桶，不同会话互不阻塞；闭包内直接调用读写函数，不再重复加锁。
+pub fn with_session_meta_lock<T>(staging_id: &str, action: impl FnOnce() -> T) -> T {
+    fn lock_for(staging_id: &str) -> Arc<Mutex<()>> {
+        static LOCKS: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
+        let map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut guard = lock_recover(map);
+        Arc::clone(
+            guard
+                .entry(staging_id.to_string())
+                .or_insert_with(|| Arc::new(Mutex::new(()))),
+        )
+    }
+    let lock = lock_for(staging_id);
+    let _guard = lock_recover(&lock);
+    action()
 }
 
 /// 从磁盘读取会话记录；缺失返回 `NOT_FOUND`，内容损坏返回 `INVALID_ARGUMENT`。

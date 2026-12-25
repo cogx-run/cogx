@@ -11,16 +11,50 @@ use cogx_core::runtime::state::HostConnection;
 
 use super::push::encode_push;
 
+// 编码一条推送帧；事件名非法或编码失败时写系统日志并返回 None。
+fn encode_event_push(
+    core: &CoreRuntime,
+    event: &str,
+    data: Value,
+    context: &str,
+) -> Option<Vec<u8>> {
+    let event_name = match EventName::parse(event) {
+        Ok(value) => value,
+        Err(error) => {
+            core.logger().log_system(
+                "warn",
+                None,
+                None,
+                "event.push",
+                "INVALID_EVENT",
+                Some(format!("context={context} event={event} error={error}").as_str()),
+            );
+            return None;
+        }
+    };
+    match encode_push(&event_name, data, false, &[]) {
+        Ok(bytes) => Some(bytes),
+        Err(error) => {
+            core.logger().log_system(
+                "warn",
+                None,
+                None,
+                "event.push",
+                "ENCODE_FAILED",
+                Some(format!("context={context} event={event} error={error}").as_str()),
+            );
+            None
+        }
+    }
+}
+
 /// Web 服务层事件端口实现：Core 决定事件与接收范围，这里负责帧编码、过滤与发送。
 #[derive(Debug, Default)]
 pub struct WebEventSink;
 
 impl EventSink for WebEventSink {
     fn broadcast_host_event(&self, core: &CoreRuntime, event: &str, data: Value) {
-        let Ok(event_name) = EventName::parse(event) else {
-            return;
-        };
-        let Ok(bytes) = encode_push(&event_name, data.clone(), false, &[]) else {
+        let Some(bytes) = encode_event_push(core, event, data.clone(), "host_broadcast") else {
             return;
         };
         let connections: Vec<HostConnection> = core.connections().host_connections_snapshot();
@@ -40,10 +74,7 @@ impl EventSink for WebEventSink {
         event: &str,
         data: Value,
     ) {
-        let Ok(event_name) = EventName::parse(event) else {
-            return;
-        };
-        let Ok(bytes) = encode_push(&event_name, data, false, &[]) else {
+        let Some(bytes) = encode_event_push(core, event, data, "plugin_instance") else {
             return;
         };
         let connections = core.plugin_page_connections(workspace_id, plugin_id);
@@ -53,10 +84,7 @@ impl EventSink for WebEventSink {
     }
 
     fn broadcast_plugin_event(&self, core: &CoreRuntime, event: &str, data: Value) {
-        let Ok(event_name) = EventName::parse(event) else {
-            return;
-        };
-        let Ok(bytes) = encode_push(&event_name, data, false, &[]) else {
+        let Some(bytes) = encode_event_push(core, event, data, "plugin_broadcast") else {
             return;
         };
         let connections = core.all_plugin_page_connections();

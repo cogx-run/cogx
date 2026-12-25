@@ -25,6 +25,7 @@ mod connections;
 mod language;
 mod limits;
 mod runtime;
+mod theme;
 mod theme_schedule;
 mod tokens;
 

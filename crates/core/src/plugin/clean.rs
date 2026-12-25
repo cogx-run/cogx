@@ -5,7 +5,9 @@
 //! 清洗只发生在导入这条路，扫描已有目录时不合规的名字直接忽略。
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
+use cogx_fs as fs;
 use pinyin::ToPinyin;
 
 use crate::contract::PluginName;
@@ -128,6 +130,41 @@ pub fn resolve_unique_plugin_name(raw: &str, taken: &BTreeSet<String>) -> String
             return candidate;
         }
         index += 1;
+    }
+}
+
+/// 把目录下已有条目名加入占用集合；目录缺失或不可读时静默忽略。
+///
+/// `strip_source` 为 `Some` 时只收录带 `<source>.` 前缀的条目并去掉前缀，
+/// 用于 `storage/<plugin_id>` 这类以插件标识命名的目录；读取失败条目直接跳过。
+pub fn collect_occupied_names(
+    directory: &Path,
+    strip_source: Option<&str>,
+    occupied: &mut BTreeSet<String>,
+) {
+    let entries = match fs::read_dir(directory) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let name = entry.file_name().to_string_lossy().to_string();
+        match strip_source {
+            Some(source) => {
+                let prefix = format!("{source}.");
+                if let Some(rest) = name.strip_prefix(&prefix)
+                    && !rest.is_empty()
+                {
+                    occupied.insert(rest.to_string());
+                }
+            }
+            None => {
+                occupied.insert(name);
+            }
+        }
     }
 }
 

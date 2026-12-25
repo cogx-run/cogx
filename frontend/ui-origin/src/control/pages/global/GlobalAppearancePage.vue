@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // 全局管理 → 主题与界面：切换 UI、给控制中心选择主题、管理全局主题。
 
-import { computed, onMounted, ref } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
 import { errorMessage } from "@cogx/ui-api";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { useControlStore } from "@src/control/context";
 import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
@@ -24,10 +25,6 @@ const schedule = ref<ThemeScheduleConfig>({ enabled: false, rules: [] });
 const readme = ref<PluginReadme | null>(null);
 const notice = ref<string | null>(null);
 const busy = ref(false);
-
-const compatibleThemes = computed<ThemeView[]>(() => {
-  return themes.value;
-});
 
 function isCompatible(theme: ThemeView): boolean {
   return theme.ui.includes("*") || theme.ui.includes(activeUi.value);
@@ -128,9 +125,7 @@ async function removeTheme(theme: ThemeView): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void refresh();
-});
+useActivePage({ domain: "global", menu: "appearance", refresh });
 </script>
 
 <template>
@@ -173,7 +168,7 @@ onMounted(() => {
         <span>{{ t("appearance.noTheme") }}</span>
       </label>
       <div
-        v-for="theme in compatibleThemes"
+        v-for="theme in themes"
         :key="theme.theme_id"
         class="flex flex-wrap items-center gap-2 rounded border border-slate-200 px-2 py-1.5 text-xs"
         :class="isCompatible(theme) ? 'bg-white' : 'bg-slate-100 text-slate-400'"

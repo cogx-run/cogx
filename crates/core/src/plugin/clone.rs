@@ -15,6 +15,7 @@ use crate::error::CogxError;
 use crate::file::DirectoryRollback;
 use crate::file::copy_directory_tree;
 
+use super::clean::collect_occupied_names;
 use super::clean::resolve_unique_plugin_name;
 
 /// 克隆结果：新插件名、源码目录与可选的数据目录。
@@ -98,38 +99,6 @@ fn resolve_clone_name(
     collect_occupied_names(plugins_root, None, &mut occupied);
     collect_occupied_names(storage_root, Some(SourceId::LOCAL), &mut occupied);
     resolve_unique_plugin_name(source_name.as_str(), &occupied)
-}
-
-// 把目录下已有条目名加入占用集合；带来源前缀时只取去掉 `local.` 后的插件名。
-fn collect_occupied_names(
-    directory: &Path,
-    strip_source: Option<&str>,
-    occupied: &mut BTreeSet<String>,
-) {
-    let entries = match fs::read_dir(directory) {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    for entry in entries {
-        let entry = match entry {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        let name = entry.file_name().to_string_lossy().to_string();
-        match strip_source {
-            Some(source) => {
-                let prefix = format!("{source}.");
-                if let Some(rest) = name.strip_prefix(&prefix)
-                    && !rest.is_empty()
-                {
-                    occupied.insert(rest.to_string());
-                }
-            }
-            None => {
-                occupied.insert(name);
-            }
-        }
-    }
 }
 
 // 解析原插件存储目录与新标识目录；原插件没有数据目录时返回 None。
