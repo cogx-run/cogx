@@ -5,6 +5,7 @@
 ## 立即开始
 
 - [ ] **`config` schema 按标准补全**：支持 `array` / `items` 等标准 JSON Schema 关键字与对应表单控件，同步更新校验逻辑、控制中心表单与《4.1.API详细设计》。（《4.1.API详细设计》「`config` 使用 JSON Schema 的常用关键字」）
+- [ ] **视觉变量默认基调落地**：按《3.主题规范》在宿主界面与一般插件页面始终提供默认基调变量（无主题时也生效），主题 `common` 只做覆盖；把内置主题 `built-in.origin-sujianbai` 更新为 neutral 默认值；清理旧配色与非规范变量（`--success` / `--info` / `--warning*` / `--semantic-*` / `--scrollbar-*` 等）；宿主界面按变量绘制；主题资源与测试同步更新。
 
 ## 发布前必须补齐
 
