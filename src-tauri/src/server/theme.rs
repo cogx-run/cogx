@@ -80,7 +80,7 @@ pub async fn host_theme_links(
     );
     paths
         .iter()
-        .map(|path| format!("{base}{}", normalize_relative(path)))
+        .map(|path| format!("{base}{}", normalize_theme_relative(path)))
         .collect()
 }
 
@@ -99,7 +99,7 @@ pub fn plugin_theme_links(
     paths.extend(theme.meta.style.plugin.iter().cloned());
     paths
         .iter()
-        .map(|path| format!("{base}{}", normalize_relative(path)))
+        .map(|path| format!("{base}{}", normalize_theme_relative(path)))
         .collect()
 }
 
@@ -107,7 +107,7 @@ pub fn plugin_theme_links(
 pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Option<String> {
     let theme = core.resolve_workspace_theme(workspace_id)?;
     let relative = theme.meta.style.navbar.as_deref()?;
-    let normalized = normalize_relative(relative);
+    let normalized = normalize_theme_relative(relative);
     let path = theme.directory.join(normalized);
     let css = cogx_fs::read_to_string(&path).ok()?;
     Some(cogx_core::inline_css_url_assets(&theme.directory, &css))
@@ -169,7 +169,7 @@ pub async fn serve_theme_asset(
 }
 
 /// 把 meta 里的 `./x.css` 规范化为主题包内路径。
-pub fn normalize_relative(path: &str) -> &str {
+pub fn normalize_theme_relative(path: &str) -> &str {
     path.trim().strip_prefix("./").unwrap_or(path.trim())
 }
 

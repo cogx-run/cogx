@@ -262,7 +262,24 @@ describe("plugin 域", () => {
         return { outcome };
       }
       if (method === "plugin.import.from_paths") {
-        return { staging_ids: ["s1", "s2"] };
+        return {
+          outcomes: [
+            {
+              path: "/tmp/a.zip",
+              ok: true,
+              staging_id: "s1",
+              error_code: null,
+              error_message: null,
+            },
+            {
+              path: "/tmp/b.html",
+              ok: false,
+              staging_id: null,
+              error_code: "INVALID_ARGUMENT",
+              error_message: "boom",
+            },
+          ],
+        };
       }
       return {};
     });
@@ -272,7 +289,22 @@ describe("plugin 域", () => {
       source_name: "bundle.zip",
       candidates: [candidate],
     });
-    expect(await api.plugin.import.fromPaths(["/tmp/a.zip", "/tmp/b.html"])).toEqual(["s1", "s2"]);
+    expect(await api.plugin.import.fromPaths(["/tmp/a.zip", "/tmp/b.html"])).toEqual([
+      {
+        path: "/tmp/a.zip",
+        ok: true,
+        staging_id: "s1",
+        error_code: null,
+        error_message: null,
+      },
+      {
+        path: "/tmp/b.html",
+        ok: false,
+        staging_id: null,
+        error_code: "INVALID_ARGUMENT",
+        error_message: "boom",
+      },
+    ]);
     expect(await api.plugin.import.commit("w-00", ["sid"])).toEqual([outcome]);
     expect(await api.plugin.import.clipboard("w-00", "<html></html>")).toEqual(outcome);
     expect(await api.plugin.import.clipboard("w-00", "<html></html>", "Name")).toEqual(outcome);

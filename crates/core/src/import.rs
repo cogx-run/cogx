@@ -48,9 +48,10 @@ pub use session::scan_stale_sessions;
 pub use session::session_dir;
 pub use session::validate_staging_id;
 
-/// 导入进度阶段：解压按字节推进，导入按插件个数推进。
+/// 导入进度阶段：解压按字节推进，目录复制按文件数推进，导入按插件个数推进。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportProgressPhase {
+    Copying,
     Extracting,
     Importing,
 }
@@ -59,6 +60,7 @@ impl ImportProgressPhase {
     /// 推送帧里使用的稳定阶段文本。
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::Copying => "copying",
             Self::Extracting => "extracting",
             Self::Importing => "importing",
         }

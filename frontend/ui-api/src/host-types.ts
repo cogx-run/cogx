@@ -8,6 +8,7 @@ import type { CacheListView } from "@cogx/shared/types/CacheListView";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
 import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
+import type { ImportPathOutcomeView } from "@cogx/shared/types/ImportPathOutcomeView";
 import type { LogCleanupResult } from "@cogx/shared/types/LogCleanupResult";
 import type { LogExportResult } from "@cogx/shared/types/LogExportResult";
 import type { LogQueryResult } from "@cogx/shared/types/LogQueryResult";
@@ -187,7 +188,7 @@ export interface PluginConfigApi {
 /// 插件导入子域 API。
 export interface PluginImportApi {
   prepare(stagingId: string): Promise<PrepareStagingResult>;
-  fromPaths(paths: string[]): Promise<string[]>;
+  fromPaths(paths: string[]): Promise<ImportPathOutcomeView[]>;
   commit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
   clipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;
 }

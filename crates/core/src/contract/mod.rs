@@ -59,12 +59,14 @@ pub use host_api::{
     WorkspacePathParams, WorkspaceReorderParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
-pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
+pub use import::{
+    ImportCandidateView, ImportOutcomeView, ImportPathOutcomeView, ImportedPluginView,
+};
 pub use instance::{InstanceState, PageConnectionId};
 pub use limits::{
     DEFAULT_FETCH_TIMEOUT_MS, FETCH_GLOBAL_CONCURRENCY, FETCH_PLUGIN_CONCURRENCY,
     FETCH_PLUGIN_QUEUE, FORBIDDEN_FETCH_REQUEST_HEADERS, MAX_FETCH_REDIRECTS,
-    MAX_FETCH_RESPONSE_BYTES, READY_HANDSHAKE_TIMEOUT_SECS,
+    MAX_FETCH_RESPONSE_BYTES, MAX_LOCAL_IMPORT_PATHS, READY_HANDSHAKE_TIMEOUT_SECS,
 };
 pub use message::{
     HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,

@@ -28,6 +28,22 @@ pub struct ImportedPluginView {
     pub plugin_name: PluginName,
 }
 
+/// 单个本地路径创建导入会话的结果；批量时每项独立成功或失败。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportPathOutcomeView {
+    /// 调用方传入的原始本地路径。
+    pub path: String,
+    /// 是否成功创建暂存会话。
+    pub ok: bool,
+    /// 成功时的暂存会话 ID；失败为空。
+    pub staging_id: Option<String>,
+    /// 失败时的稳定错误码；成功为空。
+    pub error_code: Option<ErrorCode>,
+    /// 失败时的诊断说明；成功为空。
+    pub error_message: Option<String>,
+}
+
 /// 单个上传项的导入结果；批量导入时每项独立成功或失败。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

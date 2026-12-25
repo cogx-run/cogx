@@ -1,6 +1,7 @@
 // 插件域宿主 API：清单、详情、偏好设置、配置、源码操作、导入与运行实例窗口。
 
 import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
+import type { ImportPathOutcomeView } from "@cogx/shared/types/ImportPathOutcomeView";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
 import type { PluginView } from "@cogx/shared/types/PluginView";
@@ -154,11 +155,11 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         });
       },
 
-      async fromPaths(paths: string[]): Promise<string[]> {
+      async fromPaths(paths: string[]): Promise<ImportPathOutcomeView[]> {
         const result = await transport.request<ImportFromPathsResult>("plugin.import.from_paths", {
           paths,
         });
-        return result.staging_ids;
+        return result.outcomes;
       },
 
       async commit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]> {

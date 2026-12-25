@@ -6,8 +6,11 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::clean_plugin_name;
+use cogx_core::contract::ErrorCode;
 use cogx_core::contract::ImportCandidateView;
 use cogx_core::contract::ImportOutcomeView;
+use cogx_core::contract::ImportPathOutcomeView;
+use cogx_core::contract::MAX_LOCAL_IMPORT_PATHS;
 use cogx_core::contract::PluginImportClipboardParams;
 use cogx_core::contract::PluginImportCommitParams;
 use cogx_core::contract::PluginImportFromPathsParams;
@@ -187,7 +190,8 @@ pub(crate) async fn handle_plugin_import_clipboard(
 /// `plugin.import.from_paths`：从原生选择器返回的本地路径直接创建导入暂存会话。
 ///
 /// 点击选择文件/文件夹走这里，Rust 直接读盘，不走 HTTP 上传；拖入场景仍走上传。
-/// 多个路径逐个建会话，返回的 `staging_ids` 交给现有 `plugin.import.prepare` 与 `commit`。
+/// 多个路径逐个建会话并逐项返回结果，失败项不影响其他项；成功的 `staging_id` 交给现有
+/// `plugin.import.prepare` 与 `commit`。
 pub(crate) async fn handle_plugin_import_from_paths(
     state: &Arc<ServerState>,
     params: Value,
@@ -196,44 +200,94 @@ pub(crate) async fn handle_plugin_import_from_paths(
     if parsed.paths.is_empty() {
         return Err(CogxError::invalid_argument("paths must not be empty").into());
     }
+    if parsed.paths.len() > MAX_LOCAL_IMPORT_PATHS {
+        return Err(CogxError::invalid_argument(format!(
+            "too many paths: at most {MAX_LOCAL_IMPORT_PATHS} per request"
+        ))
+        .into());
+    }
     let import_root = state.import_root.clone();
     let blocking_state = Arc::clone(state);
     let paths = parsed.paths;
-    let staging_ids = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
-        let now = now_unix_ms();
-        let mut staging_ids: Vec<String> = Vec::new();
-        for raw_path in paths {
-            let path = std::path::PathBuf::from(&raw_path);
-            let mut on_progress = |staging_id: &str, event: ImportProgress| {
-                broadcast_import_progress(&blocking_state, staging_id, event);
-            };
-            let (staging_id, meta) =
-                create_path_session(&import_root, &path, now, &mut on_progress)?;
-            blocking_state.logger().log_system(
-                "info",
-                None,
-                None,
-                "import.path",
-                "COMPLETED",
-                Some(
-                    format!(
-                        "kind={} name={} staging={} bytes={} files={}",
-                        meta.kind.as_str(),
-                        meta.source_name,
-                        staging_id,
-                        meta.size_bytes,
-                        meta.file_count
-                    )
-                    .as_str(),
-                ),
-            );
-            staging_ids.push(staging_id);
-        }
-        Ok(staging_ids)
-    })
-    .await
-    .map_err(|error| CogxError::internal(format!("import from paths task failed: {error}")))??;
-    Ok(json!({ "staging_ids": staging_ids }))
+    let outcomes =
+        tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<ImportPathOutcomeView>> {
+            let now = now_unix_ms();
+            let mut outcomes: Vec<ImportPathOutcomeView> = Vec::new();
+            for raw_path in paths {
+                let path = std::path::PathBuf::from(&raw_path);
+                let mut on_progress = |staging_id: &str, event: ImportProgress| {
+                    broadcast_import_progress(&blocking_state, staging_id, event);
+                };
+                match create_path_session(&import_root, &path, now, &mut on_progress) {
+                    Ok((staging_id, meta)) => {
+                        blocking_state.logger().log_system(
+                            "info",
+                            None,
+                            None,
+                            "import.path",
+                            "COMPLETED",
+                            Some(
+                                format!(
+                                    "kind={} name={} staging={} bytes={} files={}",
+                                    meta.kind.as_str(),
+                                    meta.source_name,
+                                    staging_id,
+                                    meta.size_bytes,
+                                    meta.file_count
+                                )
+                                .as_str(),
+                            ),
+                        );
+                        outcomes.push(ImportPathOutcomeView {
+                            path: raw_path,
+                            ok: true,
+                            staging_id: Some(staging_id),
+                            error_code: None,
+                            error_message: None,
+                        });
+                    }
+                    Err(error) => {
+                        let (code, message) = cogx_error_fields(&error);
+                        let name = path
+                            .file_name()
+                            .and_then(|value| value.to_str())
+                            .unwrap_or("?");
+                        blocking_state.logger().log_system(
+                            "warn",
+                            None,
+                            None,
+                            "import.path",
+                            "FAILED",
+                            Some(
+                                format!("name={name} code={} error={message}", code.as_str())
+                                    .as_str(),
+                            ),
+                        );
+                        outcomes.push(ImportPathOutcomeView {
+                            path: raw_path,
+                            ok: false,
+                            staging_id: None,
+                            error_code: Some(code),
+                            error_message: Some(message),
+                        });
+                    }
+                }
+            }
+            Ok(outcomes)
+        })
+        .await
+        .map_err(|error| {
+            CogxError::internal(format!("import from paths task failed: {error}"))
+        })??;
+    Ok(json!({ "outcomes": outcomes }))
+}
+
+// 把任意错误映射成稳定错误码与诊断说明，供逐路径结果使用。
+fn cogx_error_fields(error: &anyhow::Error) -> (ErrorCode, String) {
+    match error.downcast_ref::<CogxError>() {
+        Some(cogx) => (cogx.code(), cogx.message.clone()),
+        None => (ErrorCode::Internal, error.to_string()),
+    }
 }
 
 // 向全部宿主连接推送一条导入进度事件；进度来自后台解压线程，通过 Core 队列投递。

@@ -3,6 +3,7 @@
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { ImportCandidateView } from "@cogx/shared/types/ImportCandidateView";
 import type { ImportOutcomeView } from "@cogx/shared/types/ImportOutcomeView";
+import type { ImportPathOutcomeView } from "@cogx/shared/types/ImportPathOutcomeView";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { PluginView } from "@cogx/shared/types/PluginView";
@@ -113,7 +114,7 @@ export interface ImportClipboardResult {
 
 /// 本地路径创建导入会话返回解包形状。
 export interface ImportFromPathsResult {
-  staging_ids: string[];
+  outcomes: ImportPathOutcomeView[];
 }
 
 /// 回收站条目返回解包形状。

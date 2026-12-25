@@ -30,23 +30,35 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
     .await?;
     assert_eq!(opened["ok"], true);
 
+    let missing = env.root.join("missing.zip");
     let from_paths = request(
         &mut host,
         2,
         &host_token,
         "plugin.import.from_paths",
-        json!({ "paths": [source.to_string_lossy().to_string()] }),
+        json!({
+            "paths": [
+                source.to_string_lossy().to_string(),
+                missing.to_string_lossy().to_string()
+            ]
+        }),
     )
     .await?;
     assert_eq!(from_paths["ok"], true, "{from_paths}");
-    let staging_ids = from_paths["result"]["staging_ids"]
+    let outcomes = from_paths["result"]["outcomes"]
         .as_array()
-        .context("staging_ids array")?;
-    assert_eq!(staging_ids.len(), 1);
-    let staging_id = staging_ids[0]
+        .context("outcomes array")?;
+    assert_eq!(outcomes.len(), 2);
+    assert_eq!(outcomes[0]["ok"], true);
+    assert_eq!(outcomes[0]["path"], source.to_string_lossy().as_ref());
+    let staging_id = outcomes[0]["staging_id"]
         .as_str()
         .context("staging id string")?
         .to_string();
+    assert_eq!(outcomes[1]["ok"], false);
+    assert_eq!(outcomes[1]["staging_id"], serde_json::Value::Null);
+    assert_eq!(outcomes[1]["error_code"], "INVALID_ARGUMENT");
+    assert!(outcomes[1]["error_message"].is_string());
 
     let prepared = request(
         &mut host,
@@ -77,7 +89,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
         "<html>local demo</html>"
     );
 
-    // 空路径列表直接拒绝。
+    // 空路径列表直接拒绝；超过上限的路径列表同样拒绝。
     let empty = request(
         &mut host,
         5,
@@ -88,5 +100,18 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
     .await?;
     assert_eq!(empty["ok"], false);
     assert_eq!(empty["error"]["code"], "INVALID_ARGUMENT");
+    let too_many: Vec<String> = (0..65)
+        .map(|_| source.to_string_lossy().to_string())
+        .collect();
+    let over = request(
+        &mut host,
+        6,
+        &host_token,
+        "plugin.import.from_paths",
+        json!({ "paths": too_many }),
+    )
+    .await?;
+    assert_eq!(over["ok"], false);
+    assert_eq!(over["error"]["code"], "INVALID_ARGUMENT");
     Ok(())
 }

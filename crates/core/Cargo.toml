@@ -1,6 +1,6 @@
 [package]
 name = "cogx-core"
-description = "CogX pure microkernel — zero Webview, zero UI, algorithms + contracts + runtime primitives"
+description = "CogX 核心层：平台无关的契约、规则、状态与运行时服务。"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -70,9 +70,11 @@ pub(super) fn ensure_solo_window(
         crate::window::focus_window(&window);
         let context = app.state::<WindowContext>();
         let domain = request.domain.clone();
-        let _ = context.server.core.call_blocking(move |core| {
+        if let Err(error) = context.server.core.call_blocking(move |core| {
             core.update_solo_window(&domain, |entry| entry.visible = true)
-        });
+        }) {
+            crate::state::log_core_call_failure(&context.server, "solo.window.show", &error);
+        }
         return Ok(());
     }
     let monitors = collect_monitor_rects(app);
@@ -152,10 +154,13 @@ pub(super) fn ensure_solo_window(
     {
         let context = app.state::<WindowContext>();
         let domain = request.domain.clone();
-        let _ = context
+        if let Err(error) = context
             .server
             .core
-            .call_blocking(move |core| core.set_solo_window(&domain, entry));
+            .call_blocking(move |core| core.set_solo_window(&domain, entry))
+        {
+            crate::state::log_core_call_failure(&context.server, "solo.window.create", &error);
+        }
     }
     // 首次创建或被收回屏内时立即写回规整后的状态。
     if !had_saved_state || fitted {
@@ -332,9 +337,11 @@ pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> an
         }
     }
     let domain = domain.to_string();
-    let _ = context.server.core.call_blocking(move |core| {
+    if let Err(error) = context.server.core.call_blocking(move |core| {
         core.update_solo_window(&domain, |entry| entry.devtools_open = open)
-    });
+    }) {
+        crate::state::log_core_call_failure(&context.server, "solo.devtools", &error);
+    }
     Ok(())
 }
 

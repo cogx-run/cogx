@@ -93,9 +93,11 @@ fn set_solo_visible(app: &AppHandle, domain: &str, visible: bool) {
     {
         let context = app.state::<WindowContext>();
         let domain = domain.to_string();
-        let _ = context.server.core.call_blocking(move |core| {
+        if let Err(error) = context.server.core.call_blocking(move |core| {
             core.update_solo_window(&domain, |entry| entry.visible = visible)
-        });
+        }) {
+            crate::state::log_core_call_failure(&context.server, "tray.solo.visible", &error);
+        }
     }
     set_solo_window_visible(app, domain, visible);
     refresh_menu(app);
@@ -151,10 +153,13 @@ fn clear_click_through(app: &AppHandle) {
         window::save_entry_state(app, domain);
         let context = app.state::<WindowContext>();
         let workspace_owned = workspace_id.clone();
-        let _ = context
+        if let Err(error) = context
             .server
             .core
-            .call_blocking(move |core| core.notify_plugins_changed(&workspace_owned));
+            .call_blocking(move |core| core.notify_plugins_changed(&workspace_owned))
+        {
+            crate::state::log_core_call_failure(&context.server, "tray.solo.notify", &error);
+        }
     }
     refresh_menu(app);
 }
@@ -183,10 +188,13 @@ fn toggle_always_on_top(app: &AppHandle, domain: &str) {
     }
     window::save_entry_state(app, domain);
     let context = app.state::<WindowContext>();
-    let _ = context
+    if let Err(error) = context
         .server
         .core
-        .call_blocking(move |core| core.notify_plugins_changed(&workspace_id));
+        .call_blocking(move |core| core.notify_plugins_changed(&workspace_id))
+    {
+        crate::state::log_core_call_failure(&context.server, "tray.solo.notify", &error);
+    }
     refresh_menu(app);
 }
 
@@ -212,10 +220,13 @@ fn toggle_click_through(app: &AppHandle, domain: &str) {
     apply_click_through(app, domain, next);
     window::save_entry_state(app, domain);
     let context = app.state::<WindowContext>();
-    let _ = context
+    if let Err(error) = context
         .server
         .core
-        .call_blocking(move |core| core.notify_plugins_changed(&workspace_id));
+        .call_blocking(move |core| core.notify_plugins_changed(&workspace_id))
+    {
+        crate::state::log_core_call_failure(&context.server, "tray.solo.notify", &error);
+    }
     refresh_menu(app);
 }
 

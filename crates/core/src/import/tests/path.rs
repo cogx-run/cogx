@@ -37,7 +37,18 @@ fn imports_directory_path_session() -> anyhow::Result<()> {
     assert_eq!(meta.source_name, "my-plugin");
     assert_eq!(meta.status, ImportSessionStatus::Extracted);
     assert_eq!(meta.file_count, 2);
-    assert!(progress.is_empty());
+    assert!(!progress.is_empty());
+    assert!(
+        progress
+            .iter()
+            .all(|event| event.phase == ImportProgressPhase::Copying)
+    );
+    let last = progress
+        .last()
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!("missing directory progress"))?;
+    assert_eq!(last.current, 2);
+    assert_eq!(last.total, 2);
 
     let content = super::super::content_dir(&import_root, &staging_id)?;
     assert!(content.join("index.html").exists());
@@ -141,6 +152,12 @@ fn rejects_invalid_path_sources_and_cleans_session() -> anyhow::Result<()> {
     let error = create_path_session(&import_root, &text, 1000, &mut |_, _| {})
         .err()
         .ok_or_else(|| anyhow::anyhow!("txt should be rejected"))?;
+    assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
+
+    let relative = std::path::Path::new("relative.zip");
+    let error = create_path_session(&import_root, relative, 1000, &mut |_, _| {})
+        .err()
+        .ok_or_else(|| anyhow::anyhow!("relative path should be rejected"))?;
     assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
 
     let missing = root.join("missing.zip");

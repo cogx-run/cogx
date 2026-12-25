@@ -73,6 +73,15 @@ pub fn run() {
             };
             let port = server.port;
             println!("CogX local server: http://cogx.localhost:{port}/");
+            // 服务是唯一对外入口，致命失败后由组合根结束进程，不留下 GUI 空壳。
+            if let Some(fatal) = server.take_fatal() {
+                let fatal_app = app.handle().clone();
+                runtime.spawn(async move {
+                    if fatal.await.is_ok() {
+                        fatal_app.exit(1);
+                    }
+                });
+            }
             if let Some(notice) = server.state.take_startup_notice() {
                 let _ = platform::prompt::show_native_alert(
                     app.handle(),

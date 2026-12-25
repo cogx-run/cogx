@@ -50,7 +50,7 @@ pub(super) async fn handle_weblet_local_fetch(
     let Some(directory) = directory else {
         return Ok(not_found_output());
     };
-    let relative = normalize_relative(&parsed.path);
+    let relative = normalize_weblet_fetch_path(&parsed.path);
     let resolved = match resolve_api_path(&directory, &relative) {
         Ok(value) => value,
         Err(_) => return Ok(not_found_output()),
@@ -113,7 +113,7 @@ fn read_local_chunk(resolved: PathBuf, offset: u64) -> anyhow::Result<DispatchOu
 }
 
 // 规整请求路径：去掉前导斜杠，空路径或目录路径落到 index.html。
-fn normalize_relative(raw: &str) -> String {
+fn normalize_weblet_fetch_path(raw: &str) -> String {
     let trimmed = raw.trim_start_matches('/');
     if trimmed.is_empty() || trimmed.ends_with('/') {
         return format!("{trimmed}index.html");
@@ -140,15 +140,18 @@ fn not_found_output() -> DispatchOutput {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_relative;
+    use super::normalize_weblet_fetch_path;
 
     // 覆盖：空路径、根路径与目录路径统一落到 index.html，其余去掉前导斜杠。
     #[test]
     fn normalizes_weblet_relative_paths() {
-        assert_eq!(normalize_relative(""), "index.html");
-        assert_eq!(normalize_relative("/"), "index.html");
-        assert_eq!(normalize_relative("assets/"), "assets/index.html");
-        assert_eq!(normalize_relative("/assets/app.js"), "assets/app.js");
-        assert_eq!(normalize_relative("data/a.json"), "data/a.json");
+        assert_eq!(normalize_weblet_fetch_path(""), "index.html");
+        assert_eq!(normalize_weblet_fetch_path("/"), "index.html");
+        assert_eq!(normalize_weblet_fetch_path("assets/"), "assets/index.html");
+        assert_eq!(
+            normalize_weblet_fetch_path("/assets/app.js"),
+            "assets/app.js"
+        );
+        assert_eq!(normalize_weblet_fetch_path("data/a.json"), "data/a.json");
     }
 }

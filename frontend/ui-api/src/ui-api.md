@@ -97,7 +97,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 #### plugin.import
 
 - `plugin.import.prepare({ staging_id })` → `{ staging_id, source_name, candidates }`
-- `plugin.import.from_paths({ paths })` → `{ staging_ids: string[] }`；由 Rust 直接读取本地文件或目录创建就绪的暂存会话（点击选择文件/文件夹走原生选择器时使用），后续复用 `prepare` 与 `commit`
+- `plugin.import.from_paths({ paths })` → `{ outcomes: ImportPathOutcomeView[] }`；由 Rust 直接读取本地文件或目录创建就绪的暂存会话（点击选择文件/文件夹走原生选择器时使用），只接受绝对路径，逐项返回成功/失败结果；成功项的 `staging_id` 后续复用 `prepare` 与 `commit`
 - `plugin.import.commit({ workspace_id, staging_ids })` → `{ outcomes: ImportOutcomeView[] }`
 - `plugin.import.clipboard({ workspace_id, html, name? })` → `{ outcome: ImportOutcomeView }`
 
@@ -217,7 +217,7 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 - `dock-changed`：程序坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `preset-focus`：聚焦某个预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递。
 - `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
-- `import-progress`：导入进度，由控制中心页面监听处理。
+- `import-progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按插件数）；由控制中心页面监听处理。
 - `settings-open`：控制中心插件面板定位请求，由控制中心页面监听处理。
 - `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。
 - 广播按 `data.workspace_id` 过滤：控制中心与弹窗接收全部事件，工作区类窗口只接收本工作区事件；弹窗只处理 `language-changed`，其余事件忽略。
@@ -241,7 +241,7 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。
 
 - 工作区：`WorkspaceView`（精简为登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
-- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportFromPathsParams`、`PluginImportClipboardParams`。
+- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportFromPathsParams`、`PluginImportClipboardParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleGetParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`；`ui.labels.set` 直接使用 `UiLabels` 结构体。
 - 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLabels`、`UiLanguage`。

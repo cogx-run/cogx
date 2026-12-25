@@ -84,6 +84,8 @@ pub struct ServerHandle {
     pub state: Arc<ServerState>,
     /// 插件故障通知出口；窗口层通过 `take_faults` 取走并消费。
     pub faults: Option<UnboundedReceiver<PluginFault>>,
+    /// 服务致命失败通知；组合根通过 `take_fatal` 取走后决定进程退出。
+    fatal: Option<tokio::sync::oneshot::Receiver<String>>,
     /// HTTP 服务接收循环任务句柄，随句柄释放。
     _accept_task: JoinHandle<()>,
     /// 页面状态同步超时监测任务句柄；未启用时为空。
@@ -98,6 +100,11 @@ impl ServerHandle {
     /// 取走故障通知接收端；只能取一次。
     pub fn take_faults(&mut self) -> Option<UnboundedReceiver<PluginFault>> {
         self.faults.take()
+    }
+
+    /// 取走服务致命失败通知接收端；只能取一次。
+    pub fn take_fatal(&mut self) -> Option<tokio::sync::oneshot::Receiver<String>> {
+        self.fatal.take()
     }
 }
 
@@ -235,13 +242,14 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         {
             Ok(_) => opened_any = true,
             Err(error) => {
+                let message = error.to_string();
                 state.logger().log_system(
                     "error",
                     Some(&id),
                     None,
                     "workspace.open",
                     "INTERNAL",
-                    Some(error.to_string().as_str()),
+                    Some(message.as_str()),
                 );
             }
         }
@@ -273,6 +281,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             auth::host_guard,
         ));
     let fatal_state = Arc::clone(&state);
+    let (fatal_sender, fatal_receiver) = tokio::sync::oneshot::channel();
     let accept_task = tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, app).await {
             let message = error.to_string();
@@ -285,8 +294,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
                 Some(message.as_str()),
             );
             eprintln!("[cogx] local server stopped: {message}");
-            // 服务是唯一对外入口，无法恢复时结束进程，不留下 GUI 空壳。
-            std::process::exit(1);
+            // 服务是唯一对外入口，无法恢复时把失败交给组合根决定进程退出，不在服务层直接退进程。
+            let _ = fatal_sender.send(message);
         }
     });
 
@@ -294,6 +303,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         port,
         state,
         faults: Some(fault_receiver),
+        fatal: Some(fatal_receiver),
         _accept_task: accept_task,
         _state_sync_task: state_sync_task,
         _timer_task: timer_task,

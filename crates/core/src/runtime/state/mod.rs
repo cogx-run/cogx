@@ -209,11 +209,6 @@ impl CoreRuntime {
         let _ = handle.schedule_after(delay, job);
     }
 
-    /// 内存令牌表。
-    pub fn tokens(&self) -> &Mutex<TokenTable> {
-        &self.tokens
-    }
-
     /// 只读访问内存令牌表：统一处理锁中毒，Web 服务层不直接接触互斥锁。
     pub fn with_tokens<R>(&self, f: impl FnOnce(&TokenTable) -> R) -> R {
         let guard = crate::lock_recover(&self.tokens);

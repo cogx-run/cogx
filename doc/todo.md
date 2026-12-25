@@ -15,7 +15,7 @@
 
 ## 二、宿主 UI 重构之后
 
-- [ ] **导入面板接入路径直读**：控制中心「导入源码」的点击选择入口切换为系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`）→ `plugin.import.from_paths` 由 Rust 直接读盘，走现有 `plugin.import.prepare` / `commit`；拖入保持 HTML5 + 上传不变。本次已交付 Rust 平台层、宿主方法、Core 管线与 `ui-api`（新增 `dialog.pickFiles` 与 `api.plugin.import.fromPaths`），UI 层随重构接入。
+- [ ] **导入面板接入路径直读**：控制中心「导入源码」的点击选择入口切换为系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`）→ `plugin.import.from_paths` 由 Rust 直接读盘，走现有 `plugin.import.prepare` / `commit`；拖入保持 HTML5 + 上传不变。Rust 平台层、宿主方法、Core 管线与 `ui-api`（`dialog.pickFiles` 与 `api.plugin.import.fromPaths`，返回逐路径结果）已就绪，待 UI 接入。
 - [ ] **视觉变量默认基调落地**（《3.主题规范》对外发布前必须完成）：在宿主界面与一般插件页面始终提供默认基调变量（无主题时也生效），主题 `common` 只做覆盖；把内置主题 `built-in.origin-sujianbai` 更新为 neutral 默认值；清理旧配色与非规范变量（`--success*` / `--warning*` / `--info*` / `--destructive-foreground` / `--destructive-subtle` / `--warning-subtle` / `--overlay` / `--scrollbar-*` / `--selection-*` 等）；宿主界面按变量绘制；主题资源与测试同步更新。
 - [ ] **Weblet 授权页黄字警告**：申请 `workspace` 时显示「第三方网页可能会导致工作区内容泄露」，申请 `network` 时显示「插件脚本能读取该网站的登录状态」；随 UI 重构统一处理。（《4.3.安全与权限模型》【后置】）
 - [ ] **内置插件内容**：内置插件目录已实现，但 `assets/plugins/` 尚无随包插件，待补首批内置插件。（《5.0.功能实现思路》批次 12 备注）
