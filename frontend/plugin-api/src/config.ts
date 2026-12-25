@@ -8,8 +8,8 @@ export interface ConfigState {
   applyPush(data: JsonValue): void;
 }
 
-// 把未知值收窄为普通对象；非对象一律回落空对象。
-function toRecord(value: unknown): Record<string, JsonValue> {
+// 把任意值归一化为冻结的 JSON 键值对象；非对象回落空对象。
+export function normalizeConfigRecord(value: unknown): Record<string, JsonValue> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return Object.freeze({});
   }
@@ -21,8 +21,8 @@ function toRecord(value: unknown): Record<string, JsonValue> {
 }
 
 // 创建配置状态容器：只接受宿主内部 `_cogx_config` 推送里的 config 对象。
-export function createConfigState(initial: JsonValue | undefined): ConfigState {
-  let current: Record<string, JsonValue> = toRecord(initial);
+export function createConfigState(initial: Record<string, JsonValue>): ConfigState {
+  let current = normalizeConfigRecord(initial);
   return {
     get(): Record<string, JsonValue> {
       return current;
@@ -33,7 +33,7 @@ export function createConfigState(initial: JsonValue | undefined): ConfigState {
       }
       const value = (data as Record<string, unknown>)["config"];
       if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-        current = toRecord(value);
+        current = normalizeConfigRecord(value);
       }
     },
   };

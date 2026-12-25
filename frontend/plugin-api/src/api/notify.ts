@@ -2,22 +2,11 @@
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
+import { optionalString, requireString } from "@src/api/validate";
+import type { ConfirmOptions, NotifyOptions } from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
 
-/// 通知参数：标题、正文与可选原样保存的数据。
-export interface NotifyOptions {
-  title: string;
-  body: string;
-  data?: JsonValue;
-}
-
-/// 确认参数：标题、正文与两个按钮文案。
-export interface ConfirmOptions {
-  title: string;
-  message: string;
-  confirmText?: string;
-  cancelText?: string;
-}
+export type { ConfirmOptions, NotifyOptions };
 
 /// 通知与确认 API：notify 发送通知卡、confirm 弹窗等待用户选择。
 export interface NotifyApi {
@@ -25,30 +14,11 @@ export interface NotifyApi {
   confirm(options: ConfirmOptions): Promise<{ confirmed: boolean }>;
 }
 
-// 校验必填字符串字段；类型不符直接抛 INVALID_ARGUMENT。
-function requireString(value: unknown, field: string): string {
-  if (typeof value !== "string") {
-    throw createApiError("INVALID_ARGUMENT", `${field} must be a string`, null);
-  }
-  return value;
-}
-
-// 校验可选字符串字段：未提供返回 undefined，提供但类型不符抛错。
-function optionalString(value: unknown, field: string): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value !== "string") {
-    throw createApiError("INVALID_ARGUMENT", `${field} must be a string`, null);
-  }
-  return value;
-}
-
 /// 创建通知与确认 API；wire 字段保持 snake_case。
 export function createNotifyApi(transport: PluginTransport): NotifyApi {
   async function notify(options: NotifyOptions): Promise<{ ok: true }> {
-    const title = requireString(options?.title, "title");
-    const body = requireString(options?.body, "body");
+    const title = requireString(options?.title, "title must be a string");
+    const body = requireString(options?.body, "body must be a string");
     const params: { [key: string]: JsonValue } = { title, body };
     if (options.data !== undefined) {
       params["data"] = options.data;
@@ -58,10 +28,10 @@ export function createNotifyApi(transport: PluginTransport): NotifyApi {
   }
 
   async function confirm(options: ConfirmOptions): Promise<{ confirmed: boolean }> {
-    const title = requireString(options?.title, "title");
-    const message = requireString(options?.message, "message");
-    const confirmText = optionalString(options?.confirmText, "confirmText");
-    const cancelText = optionalString(options?.cancelText, "cancelText");
+    const title = requireString(options?.title, "title must be a string");
+    const message = requireString(options?.message, "message must be a string");
+    const confirmText = optionalString(options?.confirmText, "confirmText must be a string");
+    const cancelText = optionalString(options?.cancelText, "cancelText must be a string");
     const params: { [key: string]: JsonValue } = { title, message };
     if (confirmText !== undefined) {
       params["confirm_text"] = confirmText;
@@ -73,11 +43,11 @@ export function createNotifyApi(transport: PluginTransport): NotifyApi {
     const outcome = await transport.requestWithPayload<JsonValue>("confirm", params, 0);
     const result = outcome.result;
     if (typeof result !== "object" || result === null || Array.isArray(result)) {
-      throw createApiError("INVALID_ARGUMENT", "invalid confirm response", null);
+      throw createApiError("INVALID_ARGUMENT", "invalid confirm response");
     }
     const confirmed = result["confirmed"];
     if (typeof confirmed !== "boolean") {
-      throw createApiError("INVALID_ARGUMENT", "invalid confirm response", null);
+      throw createApiError("INVALID_ARGUMENT", "invalid confirm response");
     }
     return { confirmed };
   }

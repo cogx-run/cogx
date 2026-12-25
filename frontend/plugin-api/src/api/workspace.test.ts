@@ -164,7 +164,7 @@ describe("createWorkspaceApi", () => {
     expect(code).toBe("INVALID_ARGUMENT");
     let writeCode = "";
     try {
-      await workspace.write({ path: "a", content: undefined });
+      await workspace.write({ path: "a", content: undefined as never });
     } catch (error) {
       writeCode = (error as CogxApiError).code;
     }

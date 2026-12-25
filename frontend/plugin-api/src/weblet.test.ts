@@ -52,7 +52,10 @@ function createFakeTransport(
 
 const BASE_ORIGIN = "http://weblet.cogx.localhost";
 
-async function expectApiError(promise: Promise<unknown>, code: string): Promise<void> {
+async function expectApiError(
+  promise: Promise<unknown>,
+  code: CogxApiError["code"],
+): Promise<void> {
   let caught: unknown = null;
   try {
     await promise;
@@ -73,12 +76,24 @@ describe("createWebletLocalFetch", () => {
       const offset = typeof record?.["offset"] === "number" ? (record["offset"] as number) : 0;
       if (offset === 0) {
         return {
-          result: { status: 200, size: 5, chunk_length: 3, eof: false },
+          result: {
+            status: 200,
+            size: 5,
+            chunk_length: 3,
+            eof: false,
+            content_type: "application/wasm",
+          },
           payload: new Uint8Array([1, 2, 3]).buffer,
         };
       }
       return {
-        result: { status: 200, size: 5, chunk_length: 2, eof: true },
+        result: {
+          status: 200,
+          size: 5,
+          chunk_length: 2,
+          eof: true,
+          content_type: "application/wasm",
+        },
         payload: new Uint8Array([4, 5]).buffer,
       };
     });
@@ -153,7 +168,7 @@ describe("createWebletLocalFetch", () => {
   // 覆盖：百分比编码路径先解码再请求；非法编码抛 INVALID_ARGUMENT
   test("解码路径并拒绝非法编码", async () => {
     const { transport, calls } = createFakeTransport(() => ({
-      result: { status: 200, size: 1, chunk_length: 1, eof: true },
+      result: { status: 200, size: 1, chunk_length: 1, eof: true, content_type: "text/plain" },
       payload: new Uint8Array([65]).buffer,
     }));
     const localFetch = createWebletLocalFetch(transport, BASE_ORIGIN);

@@ -64,7 +64,10 @@ function createFakeTransport(
   return { transport, requests };
 }
 
-async function expectApiError(promise: Promise<unknown>, code: string): Promise<void> {
+async function expectApiError(
+  promise: Promise<unknown>,
+  code: CogxApiError["code"],
+): Promise<void> {
   let caught: unknown = null;
   try {
     await promise;
@@ -161,7 +164,7 @@ describe("events.on", () => {
   // 覆盖：宿主拒绝时回滚本地订阅
   test("宿主拒绝时回滚本地订阅", async () => {
     const { transport } = createFakeTransport(async () => {
-      throw createApiError("INVALID_ARGUMENT", "bad event", null);
+      throw createApiError("INVALID_ARGUMENT", "bad event");
     });
     const api = createEventsApi(transport);
     let called = 0;
@@ -249,7 +252,7 @@ describe("events.off", () => {
         return { id: id ?? 0 } as JsonValue;
       }
       if (failOff) {
-        throw createApiError("DISCONNECTED", "lost", null);
+        throw createApiError("DISCONNECTED", "lost");
       }
       return { ok: true };
     });
@@ -338,7 +341,7 @@ describe("events.emit", () => {
   // 覆盖：宿主拒绝时透传错误
   test("宿主拒绝时透传错误", async () => {
     const { transport } = createFakeTransport(async () => {
-      throw createApiError("NOT_FOUND", "target missing", null);
+      throw createApiError("NOT_FOUND", "target missing");
     });
     const api = createEventsApi(transport);
     await expectApiError(api.emit({ event: "ping", targets: ["ghost"] }), "NOT_FOUND");
@@ -400,7 +403,7 @@ describe("events.replaySubscriptions", () => {
             return { id };
           }
         }
-        throw createApiError("DISCONNECTED", "lost", null);
+        throw createApiError("DISCONNECTED", "lost");
       }
       return { ok: true };
     });

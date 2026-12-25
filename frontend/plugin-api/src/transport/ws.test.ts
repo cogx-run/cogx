@@ -105,7 +105,10 @@ async function flushMicrotasks(): Promise<void> {
   await Promise.resolve();
 }
 
-async function expectApiError(promise: Promise<unknown>, code: string): Promise<void> {
+async function expectApiError(
+  promise: Promise<unknown>,
+  code: CogxApiError["code"],
+): Promise<void> {
   let caught: unknown = null;
   try {
     await promise;

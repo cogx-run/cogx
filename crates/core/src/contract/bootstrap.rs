@@ -56,8 +56,8 @@ pub struct PluginBootstrap {
     pub instance: PluginBootstrapInstance,
     /// 扫描合并后的插件元数据。
     pub meta: PluginMeta,
-    /// 当前界面语言；宿主启动时已初始化具体语言代码，缺失时插件侧回退默认语言。
-    pub language: Option<UiLanguage>,
+    /// 当前界面语言；宿主启动时已初始化，始终为具体语言代码。
+    pub language: UiLanguage,
     /// 当前插件的授权快照，来自运行期令牌项（源文件 `auth/<插件标识>.json`）。
     pub auth: AuthRecord,
     /// 当前生效的用户配置值（已按 `meta.config` 校验与默认值降级）。
@@ -122,7 +122,7 @@ pub fn build_plugin_bootstrap(
             mode,
         },
         meta: meta.clone(),
-        language,
+        language: language.unwrap_or_default(),
         auth: instance.auth().cloned().unwrap_or_default(),
         config,
         navbar_enabled,
@@ -233,7 +233,7 @@ mod tests {
                 mode: PluginMode::Dock,
             },
             meta: sample_meta()?,
-            language: Some(UiLanguage::ZhCn),
+            language: UiLanguage::ZhCn,
             auth: crate::contract::AuthRecord::default(),
             config: config.clone(),
             navbar_enabled: false,
@@ -264,13 +264,13 @@ mod tests {
                 mode: PluginMode::Dock,
             },
             meta: sample_meta()?,
-            language: None,
+            language: UiLanguage::En,
             auth: crate::contract::AuthRecord::default(),
             config,
             navbar_enabled: true,
         };
         let ipc_value = serde_json::to_value(&ipc)?;
-        assert!(ipc_value["language"].is_null());
+        assert_eq!(ipc_value["language"], "en");
         assert_eq!(ipc_value["transport"], "ipc");
         assert!(ipc_value["ws_url"].is_null());
         assert!(ipc_value.get("weblet_body").is_none());

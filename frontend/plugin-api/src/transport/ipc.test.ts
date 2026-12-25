@@ -80,7 +80,10 @@ function encodeResponse(frame: unknown, payload?: ArrayBuffer | null): ArrayBuff
   return encodeBinaryFrame(FRAME_KIND_RESPONSE, JSON.stringify(frame), payload ?? undefined);
 }
 
-async function expectApiError(promise: Promise<unknown>, code: string): Promise<void> {
+async function expectApiError(
+  promise: Promise<unknown>,
+  code: CogxApiError["code"],
+): Promise<void> {
   let caught: unknown = null;
   try {
     await promise;

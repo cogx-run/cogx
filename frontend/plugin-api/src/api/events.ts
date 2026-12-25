@@ -3,8 +3,20 @@
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
+import { invokeHandler } from "@src/api/handler";
+import { requireFunction, requireInteger } from "@src/api/validate";
 import { INTERNAL_EVENT_PREFIX } from "@src/internal";
+import type {
+  EmitOptions,
+  EventHandler,
+  EventHandlerContext,
+  EventsApi,
+  OffOptions,
+  OnOptions,
+} from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
+
+export type { EmitOptions, EventHandler, EventHandlerContext, EventsApi, OffOptions, OnOptions };
 
 // 宿主保留事件名：插件可以订阅，但不能 emit；与服务端 EventName::parse_for_emit 保持一致。
 const RESERVED_EVENT_NAMES = [
@@ -14,39 +26,8 @@ const RESERVED_EVENT_NAMES = [
   "notify-click",
 ];
 
-/// 事件回调上下文：事件名、发送方与 JSON 或二进制数据。
-export interface EventHandlerContext {
-  event: string;
-  sender: string;
-  data: JsonValue | ArrayBuffer;
-}
-
-/// 事件处理器：同步或异步执行，单个处理器异常不影响其他订阅。
-export type EventHandler = (context: EventHandlerContext) => void | Promise<void>;
-
-/// 订阅入参：一个或多个事件名与处理器。
-export interface OnOptions {
-  event: string | string[];
-  handler: EventHandler;
-}
-
-/// 解绑入参：本地订阅编号。
-export interface OffOptions {
-  id: number;
-}
-
-/// 发送入参：事件名、可选 JSON/二进制数据与定向目标模式。
-export interface EmitOptions {
-  event: string;
-  data?: JsonValue | ArrayBuffer;
-  targets?: string[];
-}
-
-/// 事件 API：负责订阅生命周期、重连重放与插件间事件收发。
-export interface EventsApi {
-  on(options: OnOptions): Promise<{ id: number }>;
-  off(options: OffOptions): Promise<{ ok: true }>;
-  emit(options: EmitOptions): Promise<{ ok: true }>;
+/// 事件运行时：公开 on/off/emit 之外的内部重放与推送分发入口。
+export interface EventsRuntime extends EventsApi {
   replaySubscriptions(): void;
   dispatchPush(frame: PushFrame, payload?: ArrayBuffer | null): void;
 }
@@ -57,47 +38,46 @@ interface SubscriptionRecord {
   handler: EventHandler;
 }
 
+// 校验并规范化事件名列表：拒绝非字符串、空串与内部保留前缀。
+function normalizeEventNames(rawEvents: unknown): string[] {
+  let eventList: unknown[];
+  if (typeof rawEvents === "string") {
+    eventList = [rawEvents];
+  } else if (Array.isArray(rawEvents)) {
+    eventList = rawEvents;
+  } else {
+    throw createApiError("INVALID_ARGUMENT", "event must be a string or string array");
+  }
+  if (eventList.length === 0) {
+    throw createApiError("INVALID_ARGUMENT", "event list must not be empty");
+  }
+  const normalizedEvents: string[] = [];
+  for (const item of eventList) {
+    if (typeof item !== "string" || item.length === 0) {
+      throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string");
+    }
+    const normalized = item.toLowerCase();
+    if (normalized.startsWith(INTERNAL_EVENT_PREFIX)) {
+      throw createApiError("INVALID_ARGUMENT", "internal event name cannot be subscribed");
+    }
+    normalizedEvents.push(normalized);
+  }
+  return normalizedEvents;
+}
+
 // 创建事件 API；订阅 id 由页面本地递增生成，重连重放时保持不变。
-export function createEventsApi(transport: PluginTransport): EventsApi {
+export function createEventsApi(transport: PluginTransport): EventsRuntime {
   const subscriptions = new Map<number, SubscriptionRecord>();
   let nextSubscriptionId = 1;
 
   // 订阅单个或多个事件；规范化事件名并先登记本地记录，再通知宿主。
   async function on(options: OnOptions): Promise<{ id: number }> {
-    if (typeof options.handler !== "function") {
-      throw createApiError("INVALID_ARGUMENT", "handler must be a function", null);
-    }
-    const rawEvents: unknown = options.event;
-    let eventList: string[];
-    if (typeof rawEvents === "string") {
-      eventList = [rawEvents];
-    } else if (Array.isArray(rawEvents)) {
-      eventList = rawEvents as string[];
-    } else {
-      throw createApiError("INVALID_ARGUMENT", "event must be a string or string array", null);
-    }
-    if (eventList.length === 0) {
-      throw createApiError("INVALID_ARGUMENT", "event list must not be empty", null);
-    }
-    const normalizedEvents: string[] = [];
-    for (const item of eventList) {
-      if (typeof item !== "string" || item.length === 0) {
-        throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string", null);
-      }
-      const normalized = item.toLowerCase();
-      if (normalized.startsWith(INTERNAL_EVENT_PREFIX)) {
-        throw createApiError("INVALID_ARGUMENT", "internal event name cannot be subscribed", null);
-      }
-      normalizedEvents.push(normalized);
-    }
+    const handler = requireFunction<EventHandler>(options?.handler, "handler must be a function");
+    const normalizedEvents = normalizeEventNames(options?.event);
     const id = nextSubscriptionId;
     nextSubscriptionId += 1;
     // 先登记本地订阅，保证宿主回执到达前推送也不会丢；失败时回滚。
-    subscriptions.set(id, {
-      id,
-      events: normalizedEvents,
-      handler: options.handler,
-    });
+    subscriptions.set(id, { id, events: normalizedEvents, handler });
     let result: JsonValue;
     try {
       result = await transport.request<JsonValue>("events.on", {
@@ -121,7 +101,7 @@ export function createEventsApi(transport: PluginTransport): EventsApi {
       subscriptions.set(subscriptionId, {
         id: subscriptionId,
         events: normalizedEvents,
-        handler: options.handler,
+        handler,
       });
     }
     return { id: subscriptionId };
@@ -129,35 +109,33 @@ export function createEventsApi(transport: PluginTransport): EventsApi {
 
   // 解绑指定订阅；不存在的 id 幂等返回 ok。
   async function off(options: OffOptions): Promise<{ ok: true }> {
-    if (typeof options.id !== "number" || !Number.isSafeInteger(options.id) || options.id < 0) {
-      throw createApiError("INVALID_ARGUMENT", "id must be a non-negative safe integer", null);
-    }
-    if (!subscriptions.has(options.id)) {
+    const id = requireInteger(options?.id, "id must be a non-negative safe integer", 0);
+    if (!subscriptions.has(id)) {
       return { ok: true };
     }
     // 先通知宿主成功后再删本地记录，失败时本地订阅保留，避免两边状态不一致。
-    await transport.request("events.off", { id: options.id });
-    subscriptions.delete(options.id);
+    await transport.request("events.off", { id });
+    subscriptions.delete(id);
     return { ok: true };
   }
 
   // 发送事件：只做参数校验与封装，序列化交给传输层 codec。
   async function emit(options: EmitOptions): Promise<{ ok: true }> {
-    if (typeof options.event !== "string" || options.event.length === 0) {
-      throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string", null);
+    if (typeof options?.event !== "string" || options.event.length === 0) {
+      throw createApiError("INVALID_ARGUMENT", "event name must be a non-empty string");
     }
     const normalizedEvent = options.event.toLowerCase();
     if (normalizedEvent.startsWith(INTERNAL_EVENT_PREFIX)) {
-      throw createApiError("INVALID_ARGUMENT", "internal event name cannot be emitted", null);
+      throw createApiError("INVALID_ARGUMENT", "internal event name cannot be emitted");
     }
     if (RESERVED_EVENT_NAMES.includes(normalizedEvent)) {
-      throw createApiError("INVALID_ARGUMENT", "reserved event name cannot be emitted", null);
+      throw createApiError("INVALID_ARGUMENT", "reserved event name cannot be emitted");
     }
     const params: { [key: string]: JsonValue } = { event: options.event };
     let binaryData: ArrayBuffer | null = null;
     if ("data" in options) {
       if (options.data === undefined) {
-        throw createApiError("INVALID_ARGUMENT", "data must not be undefined", null);
+        throw createApiError("INVALID_ARGUMENT", "data must not be undefined");
       }
       if (options.data instanceof ArrayBuffer) {
         binaryData = options.data;
@@ -168,7 +146,7 @@ export function createEventsApi(transport: PluginTransport): EventsApi {
     }
     if ("targets" in options) {
       if (options.targets === undefined) {
-        throw createApiError("INVALID_ARGUMENT", "targets must not be undefined", null);
+        throw createApiError("INVALID_ARGUMENT", "targets must not be undefined");
       }
       params["targets"] = options.targets;
     }
@@ -209,16 +187,7 @@ export function createEventsApi(transport: PluginTransport): EventsApi {
         sender: frame.sender,
         data,
       };
-      try {
-        const result = record.handler(context);
-        if (result && typeof (result as Promise<void>).then === "function") {
-          (result as Promise<void>).catch((error: unknown) => {
-            console.error("[cogx] event handler failed", error);
-          });
-        }
-      } catch (error) {
-        console.error("[cogx] event handler failed", error);
-      }
+      invokeHandler(() => record.handler(context), "event handler");
     }
   }
 

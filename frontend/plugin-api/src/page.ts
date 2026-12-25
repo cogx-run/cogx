@@ -70,7 +70,7 @@ export function startCogxPage(
     });
   }
 
-  // 连接建立后：先完成内部 ready 握手并按响应启动状态同步，再重放本地订阅与定时器。
+  // 连接建立后按序执行：ready 握手并启动状态同步、立即上报页面状态、重放本地订阅与定时器、补报 page_ready。
   transport.addOnOpen(() => {
     transport
       .request<{ state_sync_interval_ms?: unknown }>(
@@ -87,12 +87,8 @@ export function startCogxPage(
         console.error("[cogx] ready handshake failed", error);
       });
     services.internal.reportPageState();
-  });
-  transport.addOnOpen(() => {
     services.events.replaySubscriptions();
     services.timers.replayTimers();
-  });
-  transport.addOnOpen(() => {
     flushPageReady();
   });
   installPageLifecycle({

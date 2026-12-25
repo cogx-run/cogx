@@ -14,13 +14,20 @@
 - 普通网页里不存在 `window.cogx`，外部访问前先判断 `window.cogx` 是否存在。
 - 除同源静态资源加载与 Weblet 按 WebView 标签绑定的 IPC 外，所有通信帧都校验令牌。
 
+## 类型声明
+
+- 公开类型的唯一源码入口是 `frontend/plugin-api/src/public-types.ts`；`bun run plugin-api:build` 会据此生成 `frontend/plugin-api/cogx.d.ts`，不要手改生成文件。
+- 声明文件包含 `Cogx`、`CogxInstance`、`CogxMeta`、`StorageApi`、`WorkspaceApi`、`EventsApi`、各方法入参与返回值类型，并额外声明全局 `cogx` 与可选的 `window.cogx`。
+- TypeScript 插件可在自己的 `tsconfig.json` 里把 `frontend/plugin-api/cogx.d.ts` 加入 `include`，或通过 `/// <reference path="..." />` 引入，即可获得方法签名、返回类型与字段补全；普通网页代码仍先用 `if (window.cogx)` 判断。
+- 修改公开类型时只改 `src/public-types.ts`，再运行构建，并同步本文件与《4.1.API详细设计》。
+
 ## 只读对象
 
 - `cogx.instance`：当前实例的只读上下文，身份字段在实例生命周期内固定，`language` 与 `auth` 为实时值（属性直读，变更时先由宿主推送更新）。
   - `workspaceId`、`pluginId`、`source`、`pluginName`、`mode`：身份信息。
-  - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据（宿主启动时已按系统 locale 初始化并写入 `settings.json`），引导数据缺失该字段时回退默认语言 `"zh-cn"`，不读取浏览器语言；控制中心切换后宿主推送 `instance-change`。
+  - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据（宿主启动时已按系统 locale 初始化并写入 `settings.json`，引导数据始终携带具体语言代码），插件侧解析异常时回退默认语言 `"zh-cn"`，不读取浏览器语言；控制中心切换后宿主推送 `instance-change`。
   - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, csp: { static: boolean }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时逐字段降级；`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题导航栏 CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时逐字段降级；插件侧解析引导数据时同样按字段容错归一化，单个字段异常不会禁用整个 API。`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题导航栏 CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
 - `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
 - 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
 

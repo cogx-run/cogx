@@ -2,44 +2,31 @@
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
-import { createApiError } from "@src/api/error";
+import { invokeHandler } from "@src/api/handler";
+import { requireFunction, requireInteger } from "@src/api/validate";
+import type {
+  TimerAfterOptions,
+  TimerApi,
+  TimerAtOptions,
+  TimerClearOptions,
+  TimerEveryOptions,
+  TimerHandler,
+  TimerHandlerContext,
+} from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
+
+export type {
+  TimerAfterOptions,
+  TimerApi,
+  TimerAtOptions,
+  TimerClearOptions,
+  TimerEveryOptions,
+  TimerHandler,
+  TimerHandlerContext,
+};
 
 /// 宿主推送定时回调使用的保留事件名，与 Rust 端保持一致。
 export const TIMER_PUSH_EVENT = "_cogx_timer";
-
-/// 定时回调参数：三种定时器形状一致。
-export interface TimerHandlerContext {
-  now: number;
-  elapsed: number;
-  missed: number;
-}
-
-/// 定时回调：支持同步或异步处理器。
-export type TimerHandler = (context: TimerHandlerContext) => void | Promise<void>;
-
-/// 周期定时入参：间隔毫秒数与回调。
-export interface TimerEveryOptions {
-  ms: number;
-  handler: TimerHandler;
-}
-
-/// 延时一次入参：延时毫秒数与回调。
-export interface TimerAfterOptions {
-  ms: number;
-  handler: TimerHandler;
-}
-
-/// 指定时刻入参：目标时间戳与回调。
-export interface TimerAtOptions {
-  time: number;
-  handler: TimerHandler;
-}
-
-/// 取消定时入参：定时器编号。
-export interface TimerClearOptions {
-  id: number;
-}
 
 interface TimerRegistration {
   id: number;
@@ -48,54 +35,10 @@ interface TimerRegistration {
   handler: TimerHandler;
 }
 
-/// 定时器 API：注册、取消、重连重放与推送分发。
-export interface TimerApi {
-  every(options: TimerEveryOptions): Promise<{ id: number }>;
-  after(options: TimerAfterOptions): Promise<{ id: number }>;
-  at(options: TimerAtOptions): Promise<{ id: number }>;
-  clear(options: TimerClearOptions): Promise<{ ok: true }>;
+/// 定时器运行时：公开方法之外的内部重放与推送分发入口。
+export interface TimerRuntime extends TimerApi {
   replayTimers(): void;
   dispatchPush(frame: PushFrame): boolean;
-}
-
-/// 页面可见的定时器接口（不暴露重放与内部推送方法）。
-export interface PublicTimerApi {
-  every(options: TimerEveryOptions): Promise<{ id: number }>;
-  after(options: TimerAfterOptions): Promise<{ id: number }>;
-  at(options: TimerAtOptions): Promise<{ id: number }>;
-  clear(options: TimerClearOptions): Promise<{ ok: true }>;
-}
-
-// 校验延时毫秒：必须是大于 0 的安全整数。
-function validateDelayMs(ms: unknown): number {
-  if (typeof ms !== "number" || !Number.isSafeInteger(ms) || ms <= 0) {
-    throw createApiError("INVALID_ARGUMENT", "timer ms must be a positive integer", null);
-  }
-  return ms;
-}
-
-// 校验绝对时刻：13 位毫秒时间戳，至少为正整数。
-function validateAtTime(time: unknown): number {
-  if (typeof time !== "number" || !Number.isSafeInteger(time) || time <= 0) {
-    throw createApiError("INVALID_ARGUMENT", "timer time must be a positive timestamp", null);
-  }
-  return time;
-}
-
-// 校验回调函数必须可调用。
-function validateHandler(handler: unknown): TimerHandler {
-  if (typeof handler !== "function") {
-    throw createApiError("INVALID_ARGUMENT", "timer handler must be a function", null);
-  }
-  return handler as TimerHandler;
-}
-
-// 校验 clear 的 id：非负安全整数。
-function validateTimerId(id: unknown): number {
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) {
-    throw createApiError("INVALID_ARGUMENT", "timer id must be a non-negative integer", null);
-  }
-  return id;
 }
 
 // 解析宿主推送的定时回调载荷；形状非法返回 null 由调用方忽略。
@@ -126,7 +69,7 @@ function parseTimerFire(
 }
 
 /// 创建定时器 API：页面本地生成递增 id，重连后按原参数重放注册。
-export function createTimerApi(transport: PluginTransport): TimerApi {
+export function createTimerApi(transport: PluginTransport): TimerRuntime {
   const registrations = new Map<number, TimerRegistration>();
   let nextTimerId = 1;
 
@@ -138,8 +81,7 @@ export function createTimerApi(transport: PluginTransport): TimerApi {
     const id = nextTimerId;
     nextTimerId += 1;
     const requestParams: Record<string, JsonValue> = { id, ...params };
-    const registration: TimerRegistration = { id, method, params: requestParams, handler };
-    registrations.set(id, registration);
+    registrations.set(id, { id, method, params: requestParams, handler });
     try {
       await transport.request(`timer.${method}`, requestParams);
     } catch (error) {
@@ -150,26 +92,35 @@ export function createTimerApi(transport: PluginTransport): TimerApi {
   }
 
   async function every(options: TimerEveryOptions): Promise<{ id: number }> {
-    const handler = validateHandler(options?.handler);
-    const ms = validateDelayMs(options?.ms);
+    const handler = requireFunction<TimerHandler>(
+      options?.handler,
+      "timer handler must be a function",
+    );
+    const ms = requireInteger(options?.ms, "timer ms must be a positive integer", 1);
     return register("every", { ms }, handler);
   }
 
   async function after(options: TimerAfterOptions): Promise<{ id: number }> {
-    const handler = validateHandler(options?.handler);
-    const ms = validateDelayMs(options?.ms);
+    const handler = requireFunction<TimerHandler>(
+      options?.handler,
+      "timer handler must be a function",
+    );
+    const ms = requireInteger(options?.ms, "timer ms must be a positive integer", 1);
     return register("after", { ms }, handler);
   }
 
   async function at(options: TimerAtOptions): Promise<{ id: number }> {
-    const handler = validateHandler(options?.handler);
-    const time = validateAtTime(options?.time);
+    const handler = requireFunction<TimerHandler>(
+      options?.handler,
+      "timer handler must be a function",
+    );
+    const time = requireInteger(options?.time, "timer time must be a positive timestamp", 1);
     return register("at", { time }, handler);
   }
 
   // 取消定时器：先请求宿主成功再删本地记录；不存在时宿主也返回 ok。
   async function clear(options: TimerClearOptions): Promise<{ ok: true }> {
-    const id = validateTimerId(options?.id);
+    const id = requireInteger(options?.id, "timer id must be a non-negative integer", 0);
     await transport.request("timer.clear", { id });
     registrations.delete(id);
     return { ok: true };
@@ -200,20 +151,15 @@ export function createTimerApi(transport: PluginTransport): TimerApi {
     if (registration.method !== "every") {
       registrations.delete(fire.id);
     }
-    try {
-      const result = registration.handler({
-        now: fire.now,
-        elapsed: fire.elapsed,
-        missed: fire.missed,
-      });
-      if (result && typeof (result as Promise<void>).then === "function") {
-        (result as Promise<void>).catch((error: unknown) => {
-          console.error("[cogx] timer handler failed", error);
-        });
-      }
-    } catch (error) {
-      console.error("[cogx] timer handler failed", error);
-    }
+    invokeHandler(
+      () =>
+        registration.handler({
+          now: fire.now,
+          elapsed: fire.elapsed,
+          missed: fire.missed,
+        }),
+      "timer handler",
+    );
     return true;
   }
 
@@ -221,7 +167,7 @@ export function createTimerApi(transport: PluginTransport): TimerApi {
 }
 
 /// 只暴露给 window.cogx.timer 的四个公开方法。
-export function publicTimerApi(api: TimerApi): PublicTimerApi {
+export function publicTimerApi(api: TimerApi): TimerApi {
   return {
     every: api.every,
     after: api.after,

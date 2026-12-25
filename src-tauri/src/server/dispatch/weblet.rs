@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::file::resolve_api_path;
+use cogx_core::injection::media_type_for_path;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -56,13 +57,18 @@ pub(super) async fn handle_weblet_local_fetch(
         Err(_) => return Ok(not_found_output()),
     };
     // 文件读取走阻塞线程，避免在异步分发里同步读盘阻塞工作线程。
-    tokio::task::spawn_blocking(move || read_local_chunk(resolved, parsed.offset))
+    let content_type = media_type_for_path(&relative);
+    tokio::task::spawn_blocking(move || read_local_chunk(resolved, parsed.offset, content_type))
         .await
         .map_err(|error| CogxError::internal(format!("weblet fetch task failed: {error}")))?
 }
 
 // 从插件目录读取指定偏移的分块内容；文件不存在或不是普通文件返回 404 结构。
-fn read_local_chunk(resolved: PathBuf, offset: u64) -> anyhow::Result<DispatchOutput> {
+fn read_local_chunk(
+    resolved: PathBuf,
+    offset: u64,
+    content_type: &'static str,
+) -> anyhow::Result<DispatchOutput> {
     let metadata = match cogx_fs::metadata(&resolved) {
         Ok(value) if value.is_file() => value,
         _ => return Ok(not_found_output()),
@@ -75,6 +81,7 @@ fn read_local_chunk(resolved: PathBuf, offset: u64) -> anyhow::Result<DispatchOu
                 "size": total,
                 "chunk_length": 0,
                 "eof": true,
+                "content_type": content_type,
             }),
             payload: Some(Vec::new()),
         });
@@ -107,6 +114,7 @@ fn read_local_chunk(resolved: PathBuf, offset: u64) -> anyhow::Result<DispatchOu
             "size": total,
             "chunk_length": filled,
             "eof": eof,
+            "content_type": content_type,
         }),
         payload: Some(buffer),
     })

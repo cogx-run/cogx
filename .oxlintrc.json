@@ -11,7 +11,8 @@
     "**/.cache/**",
     "**/logs/**",
     "**/*.log",
-    "**/*.min.js"
+    "**/*.min.js",
+    "frontend/plugin-api/cogx.d.ts"
   ],
   "rules": {
     // 强制使用大括号包裹代码块，避免分支结构含糊或遗漏。

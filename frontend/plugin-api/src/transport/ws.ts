@@ -2,6 +2,7 @@
 
 import { createWsClient } from "@cogx/shared/protocol/ws-client";
 import { createApiError } from "@src/api/error";
+import type { ErrorCode } from "@src/public-types";
 import { createRpcRequestMethods } from "@src/transport/common";
 import type { PluginTransport } from "@src/transport/types";
 
@@ -21,7 +22,7 @@ export function createWsTransport(options: WsTransportOptions): PluginTransport 
     token: options.token,
     ws_url: options.ws_url,
     request_timeout_ms: options.request_timeout_ms,
-    createError: (code, message) => createApiError(code, message),
+    createError: (code, message) => createApiError(code as ErrorCode, message),
   });
   return {
     start: () => client.start(),

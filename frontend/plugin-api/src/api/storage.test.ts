@@ -60,7 +60,10 @@ function createFakeTransport(
   return { transport, calls };
 }
 
-async function expectApiError(promise: Promise<unknown>, code: string): Promise<void> {
+async function expectApiError(
+  promise: Promise<unknown>,
+  code: CogxApiError["code"],
+): Promise<void> {
   let caught: unknown = null;
   try {
     await promise;
@@ -171,13 +174,16 @@ describe("createStorageApi", () => {
     const { transport } = createFakeTransport(async () => ({ ok: true }));
     const storage = createStorageApi(transport);
     await expectApiError(storage.read({ path: 1 as unknown as string }), "INVALID_ARGUMENT");
-    await expectApiError(storage.write({ path: "a", content: undefined }), "INVALID_ARGUMENT");
+    await expectApiError(
+      storage.write({ path: "a", content: undefined as never }),
+      "INVALID_ARGUMENT",
+    );
   });
 
   // 覆盖：宿主错误原样透传，二进制响应缺载荷报 INTERNAL
   test("宿主错误原样透传，二进制响应缺载荷报 INTERNAL", async () => {
     const { transport } = createFakeTransport(async () => {
-      throw createApiError("TOO_LARGE", "存储配额已满", null);
+      throw createApiError("TOO_LARGE", "存储配额已满");
     });
     const storage = createStorageApi(transport);
     await expectApiError(storage.write({ path: "a", content: "x" }), "TOO_LARGE");

@@ -137,16 +137,16 @@ describe("插件侧内部监听器", () => {
       start() {},
       dispose() {},
       request() {
-        return Promise.reject(createApiError("DISCONNECTED", "lost", null));
+        return Promise.reject(createApiError("DISCONNECTED", "lost"));
       },
       requestWithPayload() {
-        return Promise.reject(createApiError("DISCONNECTED", "lost", null));
+        return Promise.reject(createApiError("DISCONNECTED", "lost"));
       },
       requestBinary() {
-        return Promise.reject(createApiError("DISCONNECTED", "lost", null));
+        return Promise.reject(createApiError("DISCONNECTED", "lost"));
       },
       requestWithPayloadBinary() {
-        return Promise.reject(createApiError("DISCONNECTED", "lost", null));
+        return Promise.reject(createApiError("DISCONNECTED", "lost"));
       },
       addOnOpen() {},
       setPushHandler() {},

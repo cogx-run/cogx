@@ -5,6 +5,7 @@ import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import { decodeIncomingMessage } from "@cogx/shared/protocol/incoming";
 import { createRpcClient } from "@cogx/shared/protocol/rpc";
 import { createApiError } from "@src/api/error";
+import type { ErrorCode } from "@src/public-types";
 import { createRpcRequestMethods } from "@src/transport/common";
 import type { PluginTransport } from "@src/transport/types";
 
@@ -31,7 +32,7 @@ function resolveDefaultBridge(): TauriIpcBridge {
     typeof internals.transformCallback !== "function" ||
     typeof internals.unregisterCallback !== "function"
   ) {
-    throw createApiError("DISCONNECTED", "Tauri IPC is unavailable", null);
+    throw createApiError("DISCONNECTED", "Tauri IPC is unavailable");
   }
   return internals;
 }
@@ -72,7 +73,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
 
   const rpc = createRpcClient({
     token: "",
-    createError: (code, message) => createApiError(code, message, null),
+    createError: (code, message) => createApiError(code as ErrorCode, message),
     request_timeout_ms: options.request_timeout_ms,
     send: (encoded, context) => {
       void sendEncoded(encoded, context);
@@ -97,7 +98,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
       return Promise.resolve();
     }
     if (disposed) {
-      return Promise.reject(createApiError("DISCONNECTED", "transport disposed", null));
+      return Promise.reject(createApiError("DISCONNECTED", "transport disposed"));
     }
     if (openPromise !== null) {
       return openPromise;
@@ -169,11 +170,11 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
         });
       } catch (error) {
         unregister();
-        throw createApiError("DISCONNECTED", errorText(error), null);
+        throw createApiError("DISCONNECTED", errorText(error));
       }
       if (disposed) {
         unregister();
-        throw createApiError("DISCONNECTED", "transport disposed", null);
+        throw createApiError("DISCONNECTED", "transport disposed");
       }
       opened = true;
       for (const callback of onOpenCallbacks) {

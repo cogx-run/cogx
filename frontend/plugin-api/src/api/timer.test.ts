@@ -23,7 +23,7 @@ function createFakeTransport(options?: { failMethod?: string }): {
   const calls: RecordedCall[] = [];
   const respond = (method: string, params: JsonValue): JsonValue => {
     if (options?.failMethod === method) {
-      throw createApiError("TOO_MANY", "timer limit", null);
+      throw createApiError("TOO_MANY", "timer limit");
     }
     if (method === "timer.every" || method === "timer.after" || method === "timer.at") {
       const record = params as Record<string, JsonValue>;

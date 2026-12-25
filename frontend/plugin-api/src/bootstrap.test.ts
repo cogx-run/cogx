@@ -108,8 +108,8 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.auth.quota_mb).toBe(1024);
   });
 
-  // 覆盖：缺失或非法语言字段回退 null，不阻断引导数据解析
-  test("缺失或非法语言字段回退 null", () => {
+  // 覆盖：缺失或非法语言字段回退默认 zh-cn，不阻断引导数据解析
+  test("缺失或非法语言字段回退默认语言", () => {
     const missing = parsePluginBootstrap(
       JSON.stringify({
         role: "plugin",
@@ -120,7 +120,7 @@ describe("parsePluginBootstrap", () => {
         meta: validMeta,
       }),
     );
-    expect(missing?.language).toBeNull();
+    expect(missing?.language).toBe("zh-cn");
     expect(missing?.auth).toEqual({
       network: [],
       workspace: { read: [], write: [] },
@@ -138,7 +138,7 @@ describe("parsePluginBootstrap", () => {
         language: "system",
       }),
     );
-    expect(invalid?.language).toBeNull();
+    expect(invalid?.language).toBe("zh-cn");
   });
 
   // 覆盖：拒绝损坏 JSON 与非对象输入
@@ -278,32 +278,59 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.ws_url).toBeNull();
   });
 
-  // 覆盖：拒绝 meta 结构异常或关键字段类型不符
-  test("拒绝 meta 结构异常的引导数据", () => {
-    const invalidMetas: unknown[] = [
-      null,
-      {},
-      { ...validMeta, default_mode: "popup" },
-      { ...validMeta, solo: { ...validMeta.solo, width: "360" } },
-      { ...validMeta, keywords: ["ok", 1] },
-      { ...validMeta, weblet: { url: "https://example.com", user_agent: 1, stay_in_window: [] } },
-      {
-        ...validMeta,
-        permissions: { network: [{ host: 1, reason: null }], workspace: [], csp: { static: null } },
-      },
-      {
-        ...validMeta,
-        permissions: { network: [], workspace: [] },
-      },
-      {
-        ...validMeta,
-        permissions: { network: [], workspace: [], csp: { static: true } },
-      },
-      { ...validMeta, config: [] },
-    ];
-    for (const meta of invalidMetas) {
-      expect(parsePluginBootstrap(rawWithMeta(meta))).toBeNull();
+  // 覆盖：meta 字段缺失或类型异常时逐字段归一化，不阻断整个引导数据
+  test("meta 异常字段降级为默认值", () => {
+    const empty = parsePluginBootstrap(rawWithMeta(null));
+    expect(empty).not.toBeNull();
+    if (empty === null) {
+      return;
     }
+    expect(empty.meta.title).toBe("");
+    expect(empty.meta.default_mode).toBe("dock");
+    expect(empty.meta.solo.width).toBe(360);
+    expect(empty.meta.solo.min_width).toBe(200);
+    expect(empty.meta.permissions.network).toEqual([]);
+    expect(empty.meta.permissions.csp.static).toBeNull();
+    expect(empty.meta.weblet).toBeNull();
+    expect(empty.meta.config).toEqual({});
+
+    const mixed = parsePluginBootstrap(
+      rawWithMeta({
+        ...validMeta,
+        default_mode: "popup",
+        keywords: ["ok", 1],
+        solo: { ...validMeta.solo, width: "360" },
+        weblet: { url: "https://example.com", user_agent: 1, stay_in_window: ["example.com", 2] },
+        permissions: {
+          network: [
+            { host: "api.example.com", reason: "同步" },
+            { host: 1, reason: null },
+          ],
+          workspace: [
+            { access: "read", reason: "笔记" },
+            { access: 2, reason: null },
+          ],
+          csp: { static: { reason: "静态资源" } },
+        },
+        config: { minutes: 25 },
+      }),
+    );
+    expect(mixed).not.toBeNull();
+    if (mixed === null) {
+      return;
+    }
+    expect(mixed.meta.default_mode).toBe("dock");
+    expect(mixed.meta.keywords).toEqual(["ok"]);
+    expect(mixed.meta.solo.width).toBe(360);
+    expect(mixed.meta.weblet).toEqual({
+      url: "https://example.com",
+      user_agent: null,
+      stay_in_window: ["example.com"],
+    });
+    expect(mixed.meta.permissions.network).toEqual([{ host: "api.example.com", reason: "同步" }]);
+    expect(mixed.meta.permissions.workspace).toEqual([{ access: "read", reason: "笔记" }]);
+    expect(mixed.meta.permissions.csp.static).toEqual({ reason: "静态资源" });
+    expect(mixed.meta.config).toEqual({ minutes: 25 });
   });
 });
 

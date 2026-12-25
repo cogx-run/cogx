@@ -1,198 +1,146 @@
 // 插件引导数据解析与实例/元数据快照映射：纯逻辑，不依赖页面 DOM。
-// wire 结构以 Rust 契约生成的 PluginBootstrap 为准，这里只做最小结构校验，不重复默认规则。
+// 引导数据来自宿主注入，只校验关键连接与身份字段；元数据/授权/配置按字段容错归一化，避免单个字段异常禁用整个 API。
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { CspPermissions } from "@cogx/shared/types/CspPermissions";
+import type { NetworkPermission } from "@cogx/shared/types/NetworkPermission";
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
 import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
-import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import type { WorkspacePermission } from "@cogx/shared/types/WorkspacePermission";
 import { parseUiLanguage } from "@cogx/shared/language";
+import { normalizeAuthRecord } from "@src/auth";
 import type { CogxAuth } from "@src/auth";
-import { toCogxAuth } from "@src/auth";
+import { normalizeConfigRecord } from "@src/config";
+import type { CogxInstance, CogxMeta, UiLanguage } from "@src/public-types";
 
-/// window.cogx.instance 的只读实例上下文：身份字段固定，语言与授权随事件实时更新。
-export interface CogxInstance {
-  readonly workspaceId: string;
-  readonly pluginId: string;
-  readonly source: string;
-  readonly pluginName: string;
-  readonly mode: string;
-  readonly language: UiLanguage;
-  readonly auth: CogxAuth;
-}
+export type { CogxInstance, CogxMeta };
 
-/// window.cogx.meta 的合并降级元数据。
-export interface CogxMeta {
-  title: string;
-  description: string;
-  version: string;
-  keywords: readonly string[];
-  author: string;
-  icon: string | null;
-  defaultMode: string;
-  navbar: boolean;
-  solo: {
-    width: number;
-    height: number;
-    minWidth: number;
-    minHeight: number;
-    frame: boolean;
-    transparent: boolean;
-  };
-  weblet: {
-    url: string;
-    userAgent: string | null;
-    stayInWindow: readonly string[];
-  } | null;
-  permissions: {
-    network: ReadonlyArray<{ host: string; reason: string | null }>;
-    workspace: ReadonlyArray<{ access: string; reason: string | null }>;
-    csp: {
-      readonly static: { readonly reason: string | null } | null;
-    };
-  };
-  config: Record<string, unknown>;
-}
-
-// 判断值是否为普通对象，用于解析不受信任的引导数据。
+// 判断值是否为普通对象。
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // 判断值是否为非空字符串。
 function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value !== "";
+  return typeof value === "string" && value.length > 0;
 }
 
-// 判断值是否为字符串数组。
-function isStringArray(value: unknown): value is string[] {
+// 提取字符串数组，忽略非字符串项。
+function toStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) {
-    return false;
+    return [];
   }
+  const result: string[] = [];
   for (const item of value) {
-    if (typeof item !== "string") {
-      return false;
+    if (typeof item === "string") {
+      result.push(item);
     }
   }
-  return true;
+  return result;
 }
 
-// 判断可选字段是否为字符串或 null。
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
+// 提取有限数字；非法值回落默认数字。
+function finiteNumberOr(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-// 校验权限声明列表：每项含指定键字符串与可选 reason。
-function isPermissionList(value: unknown, key: string): boolean {
+// 归一化网络权限申请列表，丢弃缺少 host 的项。
+function normalizeNetworkPermissions(value: unknown): NetworkPermission[] {
   if (!Array.isArray(value)) {
-    return false;
+    return [];
   }
+  const result: NetworkPermission[] = [];
   for (const item of value) {
-    if (!isRecord(item)) {
-      return false;
+    if (!isRecord(item) || typeof item["host"] !== "string") {
+      continue;
     }
-    if (typeof item[key] !== "string") {
-      return false;
-    }
-    if (!isNullableString(item["reason"])) {
-      return false;
-    }
+    result.push({
+      host: item["host"],
+      reason: typeof item["reason"] === "string" ? item["reason"] : null,
+    });
   }
-  return true;
+  return result;
 }
 
-// 解析引导数据里的授权记录；缺失或异常时回落默认未授权记录。
-function parseAuthRecord(value: unknown): AuthRecord {
-  const auth = toCogxAuth(value);
+// 归一化工作区权限申请列表，丢弃缺少 access 的项。
+function normalizeWorkspacePermissions(value: unknown): WorkspacePermission[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const result: WorkspacePermission[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item["access"] !== "string") {
+      continue;
+    }
+    result.push({
+      access: item["access"],
+      reason: typeof item["reason"] === "string" ? item["reason"] : null,
+    });
+  }
+  return result;
+}
+
+// 归一化 CSP 放宽项申请：只有合法对象才保留，否则为 null。
+function normalizeCspPermissions(value: unknown): CspPermissions {
+  if (!isRecord(value)) {
+    return { static: null };
+  }
+  const staticValue = value["static"];
+  if (!isRecord(staticValue)) {
+    return { static: null };
+  }
   return {
-    network: [...auth.network],
-    workspace: { read: [...auth.workspace.read], write: [...auth.workspace.write] },
-    csp: { static: auth.csp.static },
-    quota_mb: auth.quotaMb,
+    static: {
+      reason: typeof staticValue["reason"] === "string" ? staticValue["reason"] : null,
+    },
   };
 }
 
-// 校验插件元数据的最小结构；默认值由宿主扫描合并逻辑负责。
-function isPluginMeta(value: unknown): value is PluginMeta {
-  if (!isRecord(value)) {
-    return false;
+// 归一化 Weblet 声明：缺少有效 url 时视为普通插件。
+function normalizeWebletMeta(value: unknown): PluginMeta["weblet"] {
+  if (!isRecord(value) || !isNonEmptyString(value["url"])) {
+    return null;
   }
-  if (typeof value["title"] !== "string") {
-    return false;
-  }
-  if (typeof value["description"] !== "string") {
-    return false;
-  }
-  if (typeof value["version"] !== "string") {
-    return false;
-  }
-  if (!isStringArray(value["keywords"])) {
-    return false;
-  }
-  if (!isNullableString(value["icon"])) {
-    return false;
-  }
-  const defaultMode = value["default_mode"];
-  if (defaultMode !== "dock" && defaultMode !== "solo") {
-    return false;
-  }
-  if (typeof value["navbar"] !== "boolean") {
-    return false;
-  }
-  const solo = value["solo"];
-  if (!isRecord(solo)) {
-    return false;
-  }
-  if (
-    typeof solo["width"] !== "number" ||
-    typeof solo["height"] !== "number" ||
-    typeof solo["min_width"] !== "number" ||
-    typeof solo["min_height"] !== "number"
-  ) {
-    return false;
-  }
-  if (typeof solo["frame"] !== "boolean" || typeof solo["transparent"] !== "boolean") {
-    return false;
-  }
-  const weblet = value["weblet"];
-  if (weblet !== null) {
-    if (!isRecord(weblet)) {
-      return false;
-    }
-    if (typeof weblet["url"] !== "string") {
-      return false;
-    }
-    if (!isNullableString(weblet["user_agent"])) {
-      return false;
-    }
-    if (!isStringArray(weblet["stay_in_window"])) {
-      return false;
-    }
-  }
-  const permissions = value["permissions"];
-  if (!isRecord(permissions)) {
-    return false;
-  }
-  if (!isPermissionList(permissions["network"], "host")) {
-    return false;
-  }
-  if (!isPermissionList(permissions["workspace"], "access")) {
-    return false;
-  }
-  const csp = permissions["csp"];
-  if (!isRecord(csp)) {
-    return false;
-  }
-  const staticCsp = csp["static"];
-  if (staticCsp !== null) {
-    if (!isRecord(staticCsp) || !isNullableString(staticCsp["reason"])) {
-      return false;
-    }
-  }
-  return isRecord(value["config"]);
+  return {
+    url: value["url"],
+    user_agent: typeof value["user_agent"] === "string" ? value["user_agent"] : null,
+    stay_in_window: toStringArray(value["stay_in_window"]),
+  };
 }
 
-// 解析并校验服务端注入的引导数据；角色不符或结构异常一律返回 null。
+// 归一化插件元数据：逐字段回退默认值，不因单个字段异常拒绝引导数据。
+export function normalizePluginMeta(value: unknown): PluginMeta {
+  const record = isRecord(value) ? value : {};
+  const solo = isRecord(record["solo"]) ? record["solo"] : {};
+  const permissions = isRecord(record["permissions"]) ? record["permissions"] : {};
+  return {
+    title: typeof record["title"] === "string" ? record["title"] : "",
+    description: typeof record["description"] === "string" ? record["description"] : "",
+    version: typeof record["version"] === "string" ? record["version"] : "0.0.0",
+    keywords: toStringArray(record["keywords"]),
+    author: typeof record["author"] === "string" ? record["author"] : "",
+    icon: typeof record["icon"] === "string" ? record["icon"] : null,
+    default_mode: record["default_mode"] === "solo" ? "solo" : "dock",
+    navbar: record["navbar"] === true,
+    solo: {
+      width: finiteNumberOr(solo["width"], 360),
+      height: finiteNumberOr(solo["height"], 480),
+      min_width: finiteNumberOr(solo["min_width"], 200),
+      min_height: finiteNumberOr(solo["min_height"], 200),
+      frame: solo["frame"] === true,
+      transparent: solo["transparent"] === true,
+    },
+    weblet: normalizeWebletMeta(record["weblet"]),
+    permissions: {
+      network: normalizeNetworkPermissions(permissions["network"]),
+      workspace: normalizeWorkspacePermissions(permissions["workspace"]),
+      csp: normalizeCspPermissions(permissions["csp"]),
+    },
+    config: isRecord(record["config"]) ? record["config"] : {},
+  };
+}
+
+// 解析并校验服务端注入的引导数据；关键字段异常返回 null，其余字段容错归一化。
 export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   let parsed: unknown;
   try {
@@ -250,18 +198,8 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   if (mode !== "dock" && mode !== "solo") {
     return null;
   }
-  const meta = parsed["meta"];
-  if (!isPluginMeta(meta)) {
-    return null;
-  }
-  const language = parseUiLanguage(parsed["language"]);
-  const auth = parseAuthRecord(parsed["auth"]);
-  const configValue = parsed["config"];
-  const config: Record<string, JsonValue> =
-    typeof configValue === "object" && configValue !== null && !Array.isArray(configValue)
-      ? (configValue as Record<string, JsonValue>)
-      : {};
-  const navbarEnabled = parsed["navbar_enabled"];
+  const language: UiLanguage = parseUiLanguage(parsed["language"]) ?? "zh-cn";
+  const auth: AuthRecord = normalizeAuthRecord(parsed["auth"]);
   return {
     role: "plugin",
     transport,
@@ -274,11 +212,12 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
       plugin_name: pluginName,
       mode,
     },
-    meta,
+    meta: normalizePluginMeta(parsed["meta"]),
     language,
     auth,
-    config,
-    navbar_enabled: typeof navbarEnabled === "boolean" ? navbarEnabled : false,
+    config: normalizeConfigRecord(parsed["config"]),
+    navbar_enabled:
+      typeof parsed["navbar_enabled"] === "boolean" ? parsed["navbar_enabled"] : false,
   };
 }
 

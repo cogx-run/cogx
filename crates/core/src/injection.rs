@@ -261,8 +261,8 @@ fn parent_dir(path: &str) -> &str {
     }
 }
 
-// 按扩展名推断静态资源 MIME 类型；未知扩展名回退二进制流。
-fn media_type_for_path(path: &str) -> &'static str {
+/// 按扩展名推断静态资源 MIME 类型；未知扩展名回退二进制流。
+pub fn media_type_for_path(path: &str) -> &'static str {
     let extension = match path.rsplit_once('.') {
         Some((_, value)) => value.to_ascii_lowercase(),
         None => return "application/octet-stream",

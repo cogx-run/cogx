@@ -2,14 +2,12 @@
 // 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-
 import { createAuthState, parseInstanceChanges } from "@src/auth";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createConfigState } from "@src/config";
 import { createLanguageState } from "@src/language";
 import { createEventsApi } from "@src/api/events";
-import type { EventsApi } from "@src/api/events";
+import type { EventsRuntime } from "@src/api/events";
 import { createFetch } from "@src/api/fetch";
 import type { LocalFetchHandler } from "@src/api/fetch";
 import { createNotifyApi } from "@src/api/notify";
@@ -17,14 +15,13 @@ import { createOpenUrlApi } from "@src/api/open-url";
 import { createPluginAuthApi } from "@src/api/auth";
 import { createPluginApi } from "@src/api/plugin";
 import { createStorageApi } from "@src/api/storage";
-import { createTimerApi } from "@src/api/timer";
-import type { TimerApi } from "@src/api/timer";
-import { publicTimerApi } from "@src/api/timer";
+import { createTimerApi, publicTimerApi } from "@src/api/timer";
+import type { TimerRuntime } from "@src/api/timer";
 import { createWorkspaceApi } from "@src/api/workspace";
 import { createInternalRuntime } from "@src/internal";
 import type { InternalRuntime } from "@src/internal";
-import { createNavbarController } from "@src/navbar";
-import { createNavbarThemeReceiver } from "@src/navbar";
+import { createNavbarController, createNavbarThemeReceiver } from "@src/navbar";
+import type { Cogx, JsonValue } from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
 
 /// 页面运行环境：不同承载页面提供各自的 DOM/位置/本地读取实现。
@@ -40,26 +37,9 @@ export interface CogxRuntimeEnvironment {
 
 /// 装配结果：window.cogx 对象与该窗口共用的内部运行时句柄。
 export interface CogxWindowServices {
-  cogx: {
-    instance: ReturnType<typeof toCogxInstance>;
-    meta: ReturnType<typeof toCogxMeta>;
-    /// 当前用户配置值；属性直读，随控制中心保存后的内部推送整体替换。
-    readonly config: Record<string, JsonValue>;
-    storage: ReturnType<typeof createStorageApi>;
-    workspace: ReturnType<typeof createWorkspaceApi>;
-    fetch: ReturnType<typeof createFetch>;
-    timer: ReturnType<typeof publicTimerApi>;
-    plugin: ReturnType<typeof createPluginApi>;
-    notify: ReturnType<typeof createNotifyApi>["notify"];
-    confirm: ReturnType<typeof createNotifyApi>["confirm"];
-    openUrl: ReturnType<typeof createOpenUrlApi>["openUrl"];
-    requestAuth: ReturnType<typeof createPluginAuthApi>["requestAuth"];
-    on: EventsApi["on"];
-    off: EventsApi["off"];
-    emit: EventsApi["emit"];
-  };
-  events: EventsApi;
-  timers: TimerApi;
+  cogx: Cogx;
+  events: EventsRuntime;
+  timers: TimerRuntime;
   internal: InternalRuntime;
 }
 
@@ -94,10 +74,9 @@ export function createCogxWindow(
   });
   const events = createEventsApi(transport);
   const timers = createTimerApi(transport);
-  const language = createLanguageState(bootstrap.language ?? null);
+  const language = createLanguageState(bootstrap.language);
   const auth = createAuthState(bootstrap.auth);
-  const config = createConfigState(bootstrap.config as JsonValue | undefined);
-  const pluginApi = createPluginApi(transport);
+  const config = createConfigState(bootstrap.config);
   transport.setPushHandler((frame, payload) => {
     // 实例上下文变化先同步到 cogx.instance，再继续交给插件订阅回调。
     if (frame.event === "instance-change") {
@@ -123,8 +102,8 @@ export function createCogxWindow(
     }
     events.dispatchPush(frame, payload);
   });
-  const storage = createStorageApi(transport);
-  const workspace = createWorkspaceApi(transport);
+  const storage = Object.freeze(createStorageApi(transport));
+  const workspace = Object.freeze(createWorkspaceApi(transport));
   const cogxFetch = createFetch(transport, {
     baseHref: runtime.baseHref,
     localFetch: runtime.localFetch,
@@ -138,17 +117,17 @@ export function createCogxWindow(
     () => auth.get(),
   );
   const meta = Object.freeze(toCogxMeta(bootstrap));
-  const cogx = Object.freeze({
+  const cogx: Cogx = Object.freeze({
     instance,
     meta,
-    get config(): Record<string, JsonValue> {
+    get config(): Readonly<Record<string, JsonValue>> {
       return config.get();
     },
     storage,
     workspace,
     fetch: cogxFetch,
     timer: Object.freeze(publicTimerApi(timers)),
-    plugin: pluginApi,
+    plugin: Object.freeze(createPluginApi(transport)),
     notify: notifyApi.notify,
     confirm: notifyApi.confirm,
     openUrl: openUrlApi.openUrl,

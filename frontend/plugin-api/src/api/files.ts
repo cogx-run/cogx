@@ -1,52 +1,27 @@
 // 文件类 API 公共实现：storage 与 workspace 共用同一套读写列删协议与结果形状。
 
 import { createApiError } from "@src/api/error";
+import { requireString } from "@src/api/validate";
+import type {
+  FileApi,
+  FileDeleteOptions,
+  FileEntry,
+  FileListOptions,
+  FileReadBinaryOptions,
+  FileReadTextOptions,
+  FileWriteOptions,
+} from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
 
-/// 文件列表条目（JS 侧沿用 Web 风格的 camelCase 字段）。
-export interface FileEntry {
-  path: string;
-  isDirectory: boolean;
-  size: number | null;
-  modified: number | null;
-}
-
-/// 文本读取入参：路径与可选的 `responseType: "text"`。
-export interface FileReadTextOptions {
-  path: string;
-  responseType?: "text";
-}
-
-/// 二进制读取入参：`responseType: "binary"` 时返回原始载荷。
-export interface FileReadBinaryOptions {
-  path: string;
-  responseType: "binary";
-}
-
-/// 写入入参：文本或 ArrayBuffer 内容，二进制走原始载荷。
-export interface FileWriteOptions {
-  path: string;
-  content: unknown;
-}
-
-/// 列目录入参：空串表示根目录，只返回单层条目。
-export interface FileListOptions {
-  path: string;
-}
-
-/// 删除入参：待删除的相对路径；storage 硬删、workspace 软删。
-export interface FileDeleteOptions {
-  path: string;
-}
-
-/// 文件命名空间 API：read / write / list / delete 四个方法。
-export interface FileApi {
-  read(options: FileReadTextOptions): Promise<{ content: string }>;
-  read(options: FileReadBinaryOptions): Promise<{ content: ArrayBuffer }>;
-  write(options: FileWriteOptions): Promise<{ ok: true }>;
-  list(options: FileListOptions): Promise<{ entries: FileEntry[]; truncated: boolean }>;
-  delete(options: FileDeleteOptions): Promise<{ ok: true }>;
-}
+export type {
+  FileApi,
+  FileDeleteOptions,
+  FileEntry,
+  FileListOptions,
+  FileReadBinaryOptions,
+  FileReadTextOptions,
+  FileWriteOptions,
+};
 
 /// 命名空间：`storage` 走插件数据目录，`workspace` 走工作区根目录（需授权）。
 export type FileNamespace = "storage" | "workspace";
@@ -58,15 +33,7 @@ interface WireFileEntry {
   modified: number | null;
 }
 
-// 校验 path 必须为字符串。
-function requirePath(path: unknown): string {
-  if (typeof path !== "string") {
-    throw createApiError("INVALID_ARGUMENT", "path must be a string", null);
-  }
-  return path;
-}
-
-// 非字符串内容按 JSON 序列化为字符串；undefined 与不可序列化值按参数错误拒绝。
+// 非字符串内容按 JSON 序列化为字符串；undefined 与不可序列化值返回 null。
 export function serializeFileContent(content: unknown): string | null {
   if (typeof content === "string") {
     return content;
@@ -82,12 +49,19 @@ export function serializeFileContent(content: unknown): string | null {
   }
 }
 
+// 校验宿主写删结果：非 ok 响应按内部协议错误处理。
+function requireOk(result: { ok: boolean }, message: string): void {
+  if (result.ok !== true) {
+    throw createApiError("INTERNAL", message);
+  }
+}
+
 // 按命名空间创建文件 API；wire 方法名为 `<namespace>.<method>`，字段 snake_case。
 export function createFileApi(transport: PluginTransport, namespace: FileNamespace): FileApi {
   async function read(
     options: FileReadTextOptions | FileReadBinaryOptions,
   ): Promise<{ content: string } | { content: ArrayBuffer }> {
-    const path = requirePath(options.path);
+    const path = requireString(options?.path, "path must be a string");
     if (options.responseType === "binary") {
       const response = await transport.requestWithPayload<{ byte_length: number }>(
         `${namespace}.read`,
@@ -97,7 +71,7 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
         },
       );
       if (response.payload === null) {
-        throw createApiError("INTERNAL", "binary payload missing in response", null);
+        throw createApiError("INTERNAL", "binary payload missing in response");
       }
       return { content: response.payload };
     }
@@ -106,29 +80,25 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
   }
 
   async function write(options: FileWriteOptions): Promise<{ ok: true }> {
-    const path = requirePath(options.path);
+    const path = requireString(options?.path, "path must be a string");
     if (options.content instanceof ArrayBuffer) {
       const result = await transport.requestBinary<{ ok: boolean }>(
         `${namespace}.write`,
         { path, content_type: "binary" },
         options.content,
       );
-      if (result.ok !== true) {
-        throw createApiError("INTERNAL", `unexpected ${namespace}.write result`, null);
-      }
+      requireOk(result, `unexpected ${namespace}.write result`);
       return { ok: true };
     }
     const serialized = serializeFileContent(options.content);
     if (serialized === null) {
-      throw createApiError("INVALID_ARGUMENT", `${namespace} content is not serializable`, null);
+      throw createApiError("INVALID_ARGUMENT", `${namespace} content is not serializable`);
     }
     const result = await transport.request<{ ok: boolean }>(`${namespace}.write`, {
       path,
       content: serialized,
     });
-    if (result.ok !== true) {
-      throw createApiError("INTERNAL", `unexpected ${namespace}.write result`, null);
-    }
+    requireOk(result, `unexpected ${namespace}.write result`);
     return { ok: true };
   }
 
@@ -136,7 +106,7 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
     entries: FileEntry[];
     truncated: boolean;
   }> {
-    const path = requirePath(options.path);
+    const path = requireString(options?.path, "path must be a string");
     const result = await transport.request<{
       entries: WireFileEntry[];
       truncated: boolean;
@@ -154,11 +124,9 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
   }
 
   async function remove(options: FileDeleteOptions): Promise<{ ok: true }> {
-    const path = requirePath(options.path);
+    const path = requireString(options?.path, "path must be a string");
     const result = await transport.request<{ ok: boolean }>(`${namespace}.delete`, { path });
-    if (result.ok !== true) {
-      throw createApiError("INTERNAL", `unexpected ${namespace}.delete result`, null);
-    }
+    requireOk(result, `unexpected ${namespace}.delete result`);
     return { ok: true };
   }
 

@@ -15,6 +15,7 @@ interface LocalFetchResult {
   size: number;
   chunk_length: number;
   eof: boolean;
+  content_type?: string | null;
 }
 
 // 从初始化脚本临时挂载的全局读取引导数据文本并立即删除，避免页面脚本看到。
@@ -29,44 +30,6 @@ export function readWebletBootstrapText(): string | null {
   return typeof value === "string" ? value : null;
 }
 
-// 按扩展名推测本地文件 MIME 类型，保证与普通静态资源返回一致的 content-type。
-function guessMediaType(path: string): string {
-  const lower = path.toLowerCase();
-  const extension = lower.slice(lower.lastIndexOf(".") + 1);
-  switch (extension) {
-    case "html":
-    case "htm":
-      return "text/html; charset=utf-8";
-    case "css":
-      return "text/css; charset=utf-8";
-    case "js":
-    case "mjs":
-      return "text/javascript; charset=utf-8";
-    case "json":
-      return "application/json; charset=utf-8";
-    case "svg":
-      return "image/svg+xml";
-    case "png":
-      return "image/png";
-    case "jpg":
-    case "jpeg":
-      return "image/jpeg";
-    case "gif":
-      return "image/gif";
-    case "webp":
-      return "image/webp";
-    case "ico":
-      return "image/x-icon";
-    case "wasm":
-      return "application/wasm";
-    case "txt":
-    case "md":
-      return "text/plain; charset=utf-8";
-    default:
-      return "application/octet-stream";
-  }
-}
-
 // Weblet 本地相对路径读取：经 IPC 分块代读插件目录文件，返回与一般插件一致的 Response。
 export function createWebletLocalFetch(
   transport: PluginTransport,
@@ -77,7 +40,7 @@ export function createWebletLocalFetch(
     try {
       target = new URL(href);
     } catch {
-      throw createApiError("INVALID_ARGUMENT", "invalid local fetch url", null);
+      throw createApiError("INVALID_ARGUMENT", "invalid local fetch url");
     }
     if (target.origin !== baseOrigin) {
       return createFetchResponse(404, {}, new ArrayBuffer(0));
@@ -86,7 +49,7 @@ export function createWebletLocalFetch(
     try {
       decodedPath = decodeURIComponent(target.pathname);
     } catch {
-      throw createApiError("INVALID_ARGUMENT", "invalid local fetch path", null);
+      throw createApiError("INVALID_ARGUMENT", "invalid local fetch path");
     }
     let relative = decodedPath.replace(/^\/+/, "");
     if (relative === "" || relative.endsWith("/")) {
@@ -95,6 +58,7 @@ export function createWebletLocalFetch(
     const chunks: Uint8Array[] = [];
     let offset = 0;
     let totalSize = 0;
+    let contentType = "application/octet-stream";
     const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : null;
     while (true) {
       let remaining = timeoutMs;
@@ -113,6 +77,9 @@ export function createWebletLocalFetch(
       if (status !== 200) {
         return createFetchResponse(status, {}, new ArrayBuffer(0));
       }
+      if (typeof outcome.result.content_type === "string" && outcome.result.content_type !== "") {
+        contentType = outcome.result.content_type;
+      }
       totalSize = outcome.result.size;
       const payload = outcome.payload ?? new ArrayBuffer(0);
       chunks.push(new Uint8Array(payload));
@@ -128,7 +95,7 @@ export function createWebletLocalFetch(
       cursor += chunk.length;
     }
     const headers: Record<string, string> = {
-      "content-type": guessMediaType(relative),
+      "content-type": contentType,
       "content-length": String(merged.byteLength),
     };
     return createFetchResponse(200, headers, merged.buffer);

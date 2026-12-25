@@ -1,29 +1,11 @@
 // cogx.fetch 顶层函数：本地相对路径按运行环境走 HTTP 静态读取或 IPC 代读，跨域出网经宿主传输代发。
 
-import { createApiError } from "@src/api/error";
-import type { PluginTransport } from "@src/transport/types";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { createApiError } from "@src/api/error";
+import type { CogxFetch, FetchOptions, FetchResponse } from "@src/public-types";
+import type { PluginTransport } from "@src/transport/types";
 
-export interface FetchOptions {
-  url: string;
-  method?: string;
-  headers?: Record<string, string>;
-  body?: string | ArrayBuffer;
-  timeout?: number;
-}
-
-/// 统一的 Response 风格返回：本地相对读取与出网代发形状一致。
-export interface FetchResponse {
-  status: number;
-  ok: boolean;
-  headers: Record<string, string>;
-  text(): Promise<string>;
-  json(): Promise<unknown>;
-  arrayBuffer(): Promise<ArrayBuffer>;
-}
-
-/// `cogx.fetch` 入口类型：按 URL 自动分流本地静态读取与出网授权代发。
-export type CogxFetch = (options: FetchOptions) => Promise<FetchResponse>;
+export type { CogxFetch, FetchOptions, FetchResponse };
 
 /// fetch 目标落点：local 表示本插件域静态资源，remote 表示经宿主代发的出网请求。
 export interface ResolvedFetchTarget {
@@ -44,26 +26,22 @@ interface WireFetchResult {
 // 解析并校验 fetch 目标：只接受 http/https，按当前页面地址解析相对路径，区分本地与出网。
 export function resolveFetchTarget(url: string, baseHref: string): ResolvedFetchTarget {
   if (typeof url !== "string" || url.trim().length === 0) {
-    throw createApiError("INVALID_ARGUMENT", "fetch url must be a non-empty string", null);
+    throw createApiError("INVALID_ARGUMENT", "fetch url must be a non-empty string");
   }
   let base: URL;
   try {
     base = new URL(baseHref);
   } catch {
-    throw createApiError("INVALID_ARGUMENT", "invalid base url", null);
+    throw createApiError("INVALID_ARGUMENT", "invalid base url");
   }
   let resolved: URL;
   try {
     resolved = new URL(url, base);
   } catch {
-    throw createApiError("INVALID_ARGUMENT", "invalid fetch url", null);
+    throw createApiError("INVALID_ARGUMENT", "invalid fetch url");
   }
   if (resolved.protocol !== "http:" && resolved.protocol !== "https:") {
-    throw createApiError(
-      "INVALID_ARGUMENT",
-      `unsupported fetch scheme: ${resolved.protocol}`,
-      null,
-    );
+    throw createApiError("INVALID_ARGUMENT", `unsupported fetch scheme: ${resolved.protocol}`);
   }
   return {
     scope: resolved.origin === base.origin ? "local" : "remote",
@@ -77,7 +55,7 @@ export function parseFetchTimeout(timeout: number | undefined): number {
     return DEFAULT_TIMEOUT_MS;
   }
   if (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout < 0) {
-    throw createApiError("INVALID_ARGUMENT", "fetch timeout must be a non-negative number", null);
+    throw createApiError("INVALID_ARGUMENT", "fetch timeout must be a non-negative number");
   }
   return timeout;
 }
@@ -93,10 +71,10 @@ function normalizeRequestHeaders(
   for (const [name, value] of Object.entries(headers)) {
     const lower = name.trim().toLowerCase();
     if (FORBIDDEN_REQUEST_HEADERS.includes(lower)) {
-      throw createApiError("INVALID_ARGUMENT", `forbidden fetch request header: ${lower}`, null);
+      throw createApiError("INVALID_ARGUMENT", `forbidden fetch request header: ${lower}`);
     }
     if (typeof value !== "string") {
-      throw createApiError("INVALID_ARGUMENT", `invalid fetch header value for ${name}`, null);
+      throw createApiError("INVALID_ARGUMENT", `invalid fetch header value for ${name}`);
     }
     result[lower] = value;
   }
@@ -176,9 +154,9 @@ async function browserLocalFetch(
     return createFetchResponse(response.status, responseHeaders, bytes);
   } catch {
     if (timedOut) {
-      throw createApiError("TIMEOUT", "fetch request timed out", null);
+      throw createApiError("TIMEOUT", "fetch request timed out");
     }
-    throw createApiError("NETWORK_ERROR", "local fetch request failed", null);
+    throw createApiError("NETWORK_ERROR", "local fetch request failed");
   } finally {
     if (timer !== null) {
       clearTimeout(timer);
@@ -233,6 +211,9 @@ export function createFetch(
   const browserFetch: LocalFetchHandler = (href, options, headers, timeoutMs) =>
     browserLocalFetch(href, options, headers, timeoutMs);
   return async (options: FetchOptions): Promise<FetchResponse> => {
+    if (typeof options !== "object" || options === null) {
+      throw createApiError("INVALID_ARGUMENT", "fetch url must be a non-empty string");
+    }
     const base = environment.baseHref ?? window.location.href;
     const target = resolveFetchTarget(options.url, base);
     const timeoutMs = parseFetchTimeout(options.timeout);

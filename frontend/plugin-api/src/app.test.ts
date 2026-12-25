@@ -118,6 +118,10 @@ describe("createCogxWindow", () => {
     expect(Object.isFrozen(services.cogx)).toBe(true);
     expect(Object.isFrozen(services.cogx.instance)).toBe(true);
     expect(Object.isFrozen(services.cogx.meta)).toBe(true);
+    expect(Object.isFrozen(services.cogx.storage)).toBe(true);
+    expect(Object.isFrozen(services.cogx.workspace)).toBe(true);
+    expect(Object.isFrozen(services.cogx.plugin)).toBe(true);
+    expect(Object.isFrozen(services.cogx.timer)).toBe(true);
     expect(Object.keys(services.cogx).sort()).toEqual([
       "config",
       "confirm",
