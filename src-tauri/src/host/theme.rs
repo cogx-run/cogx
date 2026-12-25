@@ -12,7 +12,6 @@ use cogx_core::contract::ThemeDetailParams;
 use cogx_core::contract::ThemeListParams;
 use cogx_core::contract::ThemeListResult;
 use cogx_core::contract::ThemeResult;
-use cogx_core::contract::ThemeScheduleGetParams;
 use cogx_core::contract::ThemeScheduleResult;
 use cogx_core::contract::ThemeScheduleSetParams;
 use cogx_core::contract::ThemeSetParams;
@@ -62,19 +61,6 @@ pub(super) async fn handle_theme_set(
         .call(move |core| core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme))
         .await??;
     result_value(OkResult { ok: true })
-}
-
-/// `theme.schedule.get`：读取控制中心或工作区主题时间表。
-pub(super) async fn handle_theme_schedule_get(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: ThemeScheduleGetParams = parse_params(params, "theme.schedule.get")?;
-    let schedule = state
-        .core
-        .call(move |core| core.get_theme_schedule(parsed.workspace_id.as_ref()))
-        .await??;
-    result_value(ThemeScheduleResult { schedule })
 }
 
 /// `theme.schedule.set`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。

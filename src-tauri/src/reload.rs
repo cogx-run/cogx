@@ -135,7 +135,12 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
         if !core.has_plugin_instance(&workspace_id, &plugin_id) {
             return;
         }
-        core.push_plugin_event_to_instance(&workspace_id, &plugin_id, "_cogx_reload", Value::Null);
+        core.push_plugin_event_to_instance(
+            &workspace_id,
+            &plugin_id,
+            cogx_core::contract::PLUGIN_INTERNAL_RELOAD_EVENT,
+            Value::Null,
+        );
         core.logger().log_system(
             "info",
             Some(&workspace_id),

@@ -3,6 +3,7 @@
 // 导航栏不做任何存储：每次启动历史栈清空，默认展开。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
+import { INTERNAL_INJECT_EVENT } from "@src/internal";
 import { NAVBAR_BASE_CSS } from "@src/navbar/base-css";
 import { NAVBAR_TEMPLATE } from "@src/navbar/template";
 
@@ -358,7 +359,7 @@ export function createNavbarThemeReceiver(
   onCss: (css: string | null) => void,
 ): (frame: { event: string; data: unknown }) => void {
   return (frame) => {
-    if (frame.event !== "_cogx_inject") {
+    if (frame.event !== INTERNAL_INJECT_EVENT) {
       return;
     }
     const data = frame.data;

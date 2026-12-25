@@ -81,7 +81,7 @@ impl CoreRuntime {
         let progress_id = staging_id.to_string();
         let mut on_progress = move |event: ImportProgress| {
             self.broadcast_host_event(
-                "import-progress",
+                crate::contract::HOST_EVENT_IMPORT_PROGRESS,
                 json!({
                     "staging_id": progress_id,
                     "phase": event.phase.as_str(),

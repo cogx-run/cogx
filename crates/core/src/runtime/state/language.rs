@@ -23,7 +23,7 @@ impl CoreRuntime {
             Some(format!("language={}", language.as_str()).as_str()),
         );
         let host_data = json!({ "language": language });
-        self.broadcast_host_event("language-changed", host_data);
+        self.broadcast_host_event(crate::contract::HOST_EVENT_LANGUAGE_CHANGED, host_data);
         self.broadcast_plugin_event(
             "instance-change",
             json!({ "changes": ["language"], "language": language }),

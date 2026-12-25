@@ -22,9 +22,7 @@ use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
-use crate::file::write_atomic;
 use crate::plugin::clean::resolve_unique_plugin_name;
-use crate::plugin::meta::parse_index_meta;
 use crate::workspace::COGX_DIR_NAME;
 
 pub use path::create_path_session;
@@ -333,60 +331,6 @@ pub fn validate_source_name(raw: &str) -> anyhow::Result<String> {
         }
     }
     Ok(trimmed.to_string())
-}
-
-/// 把剪贴板 HTML 写成暂存会话（HTML 形态、直接就绪），返回 staging_id 与会话记录。
-///
-/// 名字优先用调用方传入值；未给时从 HTML 的 `#cogx-meta` 或 `<title>` 取标题，再兜底 `clipboard`。
-pub fn create_clipboard_session(
-    import_root: &Path,
-    name: Option<&str>,
-    html: &str,
-    now_ms: i64,
-) -> anyhow::Result<(String, UploadSessionMeta)> {
-    let provided = match name {
-        Some(value) => {
-            let trimmed = value.trim();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed.to_string())
-            }
-        }
-        None => None,
-    };
-    let source_name = match provided {
-        Some(value) => value,
-        None => title_from_html(html).unwrap_or_else(|| "clipboard".to_string()),
-    };
-    let (staging_id, mut meta) = create_session(
-        import_root,
-        ImportKind::Html,
-        &source_name,
-        Some(html.len() as u64),
-        now_ms,
-    )?;
-    let Some(raw_path) = raw_file_path(import_root, &staging_id, ImportKind::Html)? else {
-        return Err(CogxError::internal("missing html staging file path").into());
-    };
-    write_atomic(&raw_path, html.as_bytes())?;
-    meta.status = ImportSessionStatus::Extracted;
-    meta.size_bytes = html.len() as u64;
-    meta.file_count = 1;
-    meta.updated_at = now_ms;
-    save_session_meta(import_root, &staging_id, &meta)?;
-    Ok((staging_id, meta))
-}
-
-// 从 HTML 的元数据或 <title> 取展示标题；没有标题时返回 None。
-fn title_from_html(html: &str) -> Option<String> {
-    let placeholder = PluginName::parse("placeholder").ok()?;
-    let meta = parse_index_meta(&placeholder, html.as_bytes());
-    let trimmed = meta.title.trim();
-    if trimmed.is_empty() || trimmed == placeholder.as_str() {
-        return None;
-    }
-    Some(trimmed.to_string())
 }
 
 // 把失败原因写回会话记录；写盘失败不覆盖原始错误。

@@ -18,7 +18,7 @@ import { createStorageApi } from "@src/api/storage";
 import { createTimerApi, publicTimerApi } from "@src/api/timer";
 import type { TimerRuntime } from "@src/api/timer";
 import { createWorkspaceApi } from "@src/api/workspace";
-import { createInternalRuntime } from "@src/internal";
+import { createInternalRuntime, INTERNAL_CONFIG_EVENT } from "@src/internal";
 import type { InternalRuntime } from "@src/internal";
 import { createNavbarController, createNavbarThemeReceiver } from "@src/navbar";
 import type { Cogx, JsonValue } from "@src/public-types";
@@ -89,7 +89,7 @@ export function createCogxWindow(
       }
     }
     // 内部配置快照只用于刷新 cogx.config，不暴露给插件订阅；随后宿主会推公开 config 事件。
-    if (frame.event === "_cogx_config") {
+    if (frame.event === INTERNAL_CONFIG_EVENT) {
       config.applyPush(frame.data);
       return;
     }

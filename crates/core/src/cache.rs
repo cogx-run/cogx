@@ -77,12 +77,6 @@ pub fn list_import_sessions(import_root: &Path) -> anyhow::Result<Vec<ImportSess
             Err(error) => sessions.push(corrupted_session_view(&staging_id, dir_bytes, &error)),
         }
     }
-    sessions.sort_by(|left, right| {
-        right
-            .updated_at
-            .cmp(&left.updated_at)
-            .then_with(|| left.staging_id.cmp(&right.staging_id))
-    });
     Ok(sessions)
 }
 

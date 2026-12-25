@@ -6,8 +6,14 @@ import type { LogExportParams } from "@cogx/shared/types/LogExportParams";
 import type { LogExportResult } from "@cogx/shared/types/LogExportResult";
 import type { LogListParams } from "@cogx/shared/types/LogListParams";
 import type { LogQueryResult } from "@cogx/shared/types/LogQueryResult";
-import type { LogApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 日志域 API。
+export interface LogApi {
+  list(params?: LogListParams): Promise<LogQueryResult>;
+  export(params?: LogExportParams): Promise<LogExportResult>;
+  cleanup(params?: LogCleanupParams): Promise<LogCleanupResult>;
+}
 
 // 创建日志域客户端：每个方法直接转发同名 wire 方法。
 export function createLogApi(transport: HostTransport): LogApi {

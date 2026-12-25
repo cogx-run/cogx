@@ -24,3 +24,41 @@ pub const PAGE_LOAD_TIMEOUT_WEBLET_SECS: u64 = 30;
 
 /// 本地路径导入一次最多传入的路径数量，避免一次请求长时间阻塞。
 pub const MAX_LOCAL_IMPORT_PATHS: usize = 64;
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::DEFAULT_FETCH_TIMEOUT_MS;
+    use super::FORBIDDEN_FETCH_REQUEST_HEADERS;
+    use super::MAX_FETCH_RESPONSE_BYTES;
+
+    // 覆盖：导出前端需要的契约限额常量，避免 TS 侧重复写死数值。
+    #[test]
+    fn export_bindings_limits() -> anyhow::Result<()> {
+        let directory = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("frontend")
+            .join("shared")
+            .join("types");
+        std::fs::create_dir_all(&directory)?;
+        let mut output = String::new();
+        output.push_str("// 由 Rust 契约限额常量自动生成，禁止手改。\n\n");
+        output.push_str(&format!(
+            "export const MAX_FETCH_RESPONSE_BYTES = {MAX_FETCH_RESPONSE_BYTES};\n"
+        ));
+        output.push_str(&format!(
+            "export const DEFAULT_FETCH_TIMEOUT_MS = {DEFAULT_FETCH_TIMEOUT_MS};\n"
+        ));
+        output.push_str("export const FORBIDDEN_FETCH_REQUEST_HEADERS = [\n");
+        for header in FORBIDDEN_FETCH_REQUEST_HEADERS {
+            output.push_str(&format!("  \"{header}\",\n"));
+        }
+        output.push_str("] as const;\n");
+        std::fs::write(directory.join("limits.ts"), output)?;
+        Ok(())
+    }
+}

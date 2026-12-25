@@ -2,8 +2,13 @@
 
 import type { SettingsResult } from "@cogx/shared/types/SettingsResult";
 import type { SettingsSetParams } from "@cogx/shared/types/SettingsSetParams";
-import type { SettingsApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 全局设置域 API。
+export interface SettingsApi {
+  get(): Promise<SettingsResult>;
+  set(params: SettingsSetParams): Promise<SettingsResult>;
+}
 
 // 创建设置域客户端：每个方法直接转发同名 wire 方法。
 export function createSettingsApi(transport: HostTransport): SettingsApi {

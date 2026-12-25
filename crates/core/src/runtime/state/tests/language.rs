@@ -61,7 +61,10 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
     let host_layout = crate::contract::parse_frame_layout(&host_frame)?;
     let host_header: serde_json::Value =
         serde_json::from_slice(&host_frame[host_layout.header_start..host_layout.header_end])?;
-    assert_eq!(host_header["event"], "language-changed");
+    assert_eq!(
+        host_header["event"],
+        crate::contract::HOST_EVENT_LANGUAGE_CHANGED
+    );
     assert_eq!(host_header["data"]["language"], "en");
     assert_eq!(host_header["sender"], "CogX");
 

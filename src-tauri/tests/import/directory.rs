@@ -16,9 +16,9 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
-// 覆盖：文件夹逐文件上传、缺 index.html 失败提示、剪贴板 HTML 按标题命名导入。
+// 覆盖：文件夹逐文件上传、缺 index.html 失败提示、单个 HTML 上传后命名导入。
 #[tokio::test]
-async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
+async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     let env = TempEnv::create("import-dir")?;
     env.set_open_on_startup(false)?;
     let server = env.start_with_timeout(5).await?;
@@ -164,36 +164,57 @@ async fn directory_clipboard_and_missing_index_flows() -> anyhow::Result<()> {
             .contains("no index.html")
     );
 
-    // 剪贴板 HTML：未给名字时按 <title> 清洗命名并落成 index.html
-    let clipboard_html = "<html><head><title>我的便签</title></head><body>note</body></html>";
-    let clipboard = request(
+    // 单个 HTML 上传（UI 剪贴板导入走同一路径）：上传后 prepare 再 commit，按文件名清洗命名
+    let html_source = "<html><head><title>我的便签</title></head><body>note</body></html>";
+    let html_upload = http_request_with_body(
+        port,
+        "POST",
+        Some(&host_host),
+        "/__plugin_api/import/upload?kind=html&name=my-note.html",
+        &[("Authorization", auth_header.as_str())],
+        html_source.as_bytes(),
+    )
+    .await?;
+    assert_eq!(html_upload.status, 200);
+    let html_upload_body: Value = serde_json::from_str(&html_upload.body_text()?)?;
+    let html_staging = html_upload_body["staging_id"]
+        .as_str()
+        .context("html staging id")?
+        .to_string();
+    let html_prepared = request(
         &mut host,
         6,
         &host_token,
-        "plugin.import.clipboard",
-        json!({ "workspace_id": "w-00", "html": clipboard_html }),
+        "plugin.import.prepare",
+        json!({ "staging_id": html_staging }),
     )
     .await?;
-    assert_eq!(clipboard["ok"], true);
-    let outcome = &clipboard["result"]["outcome"];
+    assert_eq!(html_prepared["ok"], true);
+    let html_imported = request(
+        &mut host,
+        7,
+        &host_token,
+        "plugin.import.commit",
+        json!({ "workspace_id": "w-00", "staging_ids": [html_staging] }),
+    )
+    .await?;
+    assert_eq!(html_imported["ok"], true);
+    let outcome = &html_imported["result"]["outcomes"][0];
     assert_eq!(outcome["ok"], true);
-    assert_eq!(outcome["source_name"], "我的便签");
-    assert_eq!(outcome["plugins"][0]["plugin_name"], "wo-de-bian-qian");
-    assert_eq!(outcome["plugins"][0]["plugin_id"], "local.wo-de-bian-qian");
+    assert_eq!(outcome["source_name"], "my-note.html");
+    assert_eq!(outcome["plugins"][0]["plugin_name"], "my-note");
+    assert_eq!(outcome["plugins"][0]["plugin_id"], "local.my-note");
     assert_eq!(
-        fs::read_to_string(env.plugins.join("wo-de-bian-qian").join("index.html"))?,
-        clipboard_html
+        fs::read_to_string(env.plugins.join("my-note").join("index.html"))?,
+        html_source
     );
-    let clipboard_staging = outcome["staging_id"]
-        .as_str()
-        .context("clipboard staging id")?;
-    let clipboard_meta: Value = serde_json::from_str(&fs::read_to_string(
-        env.import_root().join(clipboard_staging).join("meta.json"),
+    let html_meta: Value = serde_json::from_str(&fs::read_to_string(
+        env.import_root().join(&html_staging).join("meta.json"),
     )?)?;
-    assert_eq!(clipboard_meta["status"], "imported");
+    assert_eq!(html_meta["status"], "imported");
     assert_eq!(
-        clipboard_meta["imports"][0]["plugins"][0]["plugin_name"],
-        "wo-de-bian-qian"
+        html_meta["imports"][0]["plugins"][0]["plugin_name"],
+        "my-note"
     );
 
     // 日志覆盖上传完成、解压完成与两种导入结果

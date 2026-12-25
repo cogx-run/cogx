@@ -93,7 +93,7 @@ impl CoreRuntime {
         });
         let has_control = self.connections.has_control();
         if has_control {
-            self.broadcast_host_event("plugin-rate-limit", data);
+            self.broadcast_host_event(crate::contract::HOST_EVENT_PLUGIN_RATE_LIMIT, data);
             return;
         }
         self.limits.push_pending_alert(data);

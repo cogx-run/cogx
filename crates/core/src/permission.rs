@@ -131,7 +131,6 @@ impl PermissionService {
             let record = self.read_record(&plugin_id);
             result.push(PermissionRecordView { plugin_id, record });
         }
-        result.sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id));
         result
     }
 

@@ -100,7 +100,6 @@ describe("workspace 与 data 域", () => {
       workspace_id: "w-00",
       entries: [],
       theme_backups: [],
-      total_bytes: 0,
       collected_at: 1,
     };
     const cleanup = { freed_bytes: 12, plugin_count: 0, theme_backup_count: 0 };

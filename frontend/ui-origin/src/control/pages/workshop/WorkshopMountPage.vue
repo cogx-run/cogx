@@ -20,7 +20,9 @@ const picking = ref(false);
 async function loadSources(): Promise<void> {
   try {
     const result = await api.source.mount.list();
-    sources.value = result.sources;
+    sources.value = [...result.sources].sort((left, right) =>
+      left.source_id.localeCompare(right.source_id),
+    );
   } catch (error) {
     notice.value = errorMessage(error);
   }

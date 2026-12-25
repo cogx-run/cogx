@@ -23,7 +23,12 @@ import type { ImportPanelElements } from "@src/control/import-panel/elements";
 import type { ImportPanel, ImportPanelHooks, UploadItem } from "@src/control/import-panel/types";
 import { DROP_ZONE_BASE, MAX_CONCURRENT_UPLOADS } from "@src/control/import-panel/types";
 import { renderItems as renderList } from "@src/control/import-panel/view";
-import { applyClipboardOutcome, applyImportOutcomes } from "@src/control/import-panel/outcomes";
+import { applyImportOutcomes } from "@src/control/import-panel/outcomes";
+import {
+  composeClipboardHtml,
+  readClipboardTitle,
+  sanitizeClipboardFileBase,
+} from "@src/control/import-panel/clipboard-html";
 import { applyImportProgress } from "@src/control/import-panel/progress";
 
 export type { ImportPanel, ImportPanelHooks } from "@src/control/import-panel/types";
@@ -33,6 +38,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   const { api } = client;
   let nextKey = 1;
   let importing = false;
+  let lastAutoClipboardTitle = "";
   const items: UploadItem[] = [];
   const scheduler = createUploadScheduler(MAX_CONCURRENT_UPLOADS);
 
@@ -48,6 +54,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     zipButton,
     htmlButton,
     folderButton,
+    clipboardTitle,
     clipboardName,
     clipboardButton,
     clipboardInput,
@@ -95,6 +102,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     zipButton.textContent = t("importPanel.pickZip");
     htmlButton.textContent = t("importPanel.pickHtml");
     folderButton.textContent = t("importPanel.pickFolder");
+    clipboardTitle.placeholder = t("importPanel.titlePlaceholder");
     clipboardName.placeholder = t("importPanel.namePlaceholder");
     clipboardButton.textContent = t("importPanel.clipboardButton");
     clipboardInput.placeholder = t("importPanel.clipboardPlaceholder");
@@ -296,6 +304,18 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
   }
 
+  // 粘贴内容变化时自动读取标题；用户手动改过标题后不再覆盖。
+  function syncClipboardTitle(): void {
+    const derived = readClipboardTitle(clipboardInput.value);
+    if (
+      clipboardTitle.value.trim().length === 0 ||
+      clipboardTitle.value === lastAutoClipboardTitle
+    ) {
+      clipboardTitle.value = derived;
+    }
+    lastAutoClipboardTitle = derived;
+  }
+
   async function runClipboardImport(): Promise<void> {
     const workspaceId = ensureWorkspaceId();
     if (workspaceId === null) {
@@ -306,13 +326,19 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       setNotice(t("importPanel.pasteHtml"));
       return;
     }
-    const name = clipboardName.value.trim();
+    const htmlTitle = readClipboardTitle(html);
+    const title = clipboardTitle.value.trim() || htmlTitle;
+    const pluginName = clipboardName.value.trim();
+    const composedHtml = title.length > 0 ? composeClipboardHtml(html, title) : html;
+    const fileBase =
+      sanitizeClipboardFileBase(pluginName) || sanitizeClipboardFileBase(title) || "clipboard";
+    const file = new File([composedHtml], `${fileBase}.html`, { type: "text/html" });
     const item: UploadItem = {
       key: `item-${nextKey}`,
-      displayName: name.length > 0 ? name : t("importPanel.clipboardName"),
+      displayName: title.length > 0 ? title : pluginName || t("importPanel.clipboardName"),
       kind: "html",
-      stage: "importing",
-      progress: null,
+      stage: "uploading",
+      progress: 0,
       stagingId: null,
       candidates: [],
       results: [],
@@ -322,23 +348,32 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     items.push(item);
     renderItems();
     try {
-      const params: { workspace_id: string; html: string; name?: string } = {
-        workspace_id: workspaceId,
-        html,
-      };
-      if (name.length > 0) {
-        params.name = name;
+      const stagingId = await uploadSingleFile(api.file, file, "html", {
+        onProgress: (progress) => updateProgress(item, progress),
+      });
+      await prepareItem(item, stagingId);
+      if (item.stage !== "ready" || item.stagingId === null) {
+        render();
+        return;
       }
-      const result = await api.plugin.import.clipboard(params);
-      const outcome = result.outcome;
-      applyClipboardOutcome(item, outcome);
-      if (outcome.ok) {
+      item.stage = "importing";
+      item.progress = null;
+      renderItems();
+      const result = await api.plugin.import.commit({
+        workspace_id: workspaceId,
+        staging_ids: [item.stagingId],
+      });
+      applyImportOutcomes([item], result.outcomes);
+      const outcome = result.outcomes[0];
+      if (outcome !== undefined && outcome.ok) {
+        item.displayName = outcome.source_name;
         clipboardInput.value = "";
+        clipboardTitle.value = "";
         clipboardName.value = "";
+        lastAutoClipboardTitle = "";
       }
     } catch (error) {
-      item.stage = "failed";
-      item.error = errorMessage(error);
+      failItem(item, errorMessage(error));
     }
     renderItems();
     renderHeader();
@@ -376,6 +411,9 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     },
     onImportClick: () => {
       void runBatchImport();
+    },
+    onClipboardInput: () => {
+      syncClipboardTitle();
     },
     onClipboardClick: () => {
       void runClipboardImport();

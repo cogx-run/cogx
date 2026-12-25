@@ -5,8 +5,6 @@ import type { PluginCloneParams } from "@cogx/shared/types/PluginCloneParams";
 import type { PluginConfigResult } from "@cogx/shared/types/PluginConfigResult";
 import type { PluginConfigSetParams } from "@cogx/shared/types/PluginConfigSetParams";
 import type { PluginDetailView } from "@cogx/shared/types/PluginDetailView";
-import type { PluginImportClipboardParams } from "@cogx/shared/types/PluginImportClipboardParams";
-import type { PluginImportClipboardResult } from "@cogx/shared/types/PluginImportClipboardResult";
 import type { PluginImportCommitParams } from "@cogx/shared/types/PluginImportCommitParams";
 import type { PluginImportCommitResult } from "@cogx/shared/types/PluginImportCommitResult";
 import type { PluginImportFromPathsParams } from "@cogx/shared/types/PluginImportFromPathsParams";
@@ -24,8 +22,49 @@ import type { PluginUpdateParams } from "@cogx/shared/types/PluginUpdateParams";
 import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
-import type { PluginApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 插件配置子域 API。
+export interface PluginConfigApi {
+  get(params: PluginScopedParams): Promise<PluginConfigResult>;
+  set(params: PluginConfigSetParams): Promise<PluginConfigResult>;
+}
+
+/// 插件导入子域 API。
+export interface PluginImportApi {
+  prepare(params: PluginImportPrepareParams): Promise<PluginImportPrepareResult>;
+  commit(params: PluginImportCommitParams): Promise<PluginImportCommitResult>;
+  from_paths(params: PluginImportFromPathsParams): Promise<PluginImportFromPathsResult>;
+}
+
+/// 插件运行窗口子域 API。
+export interface PluginRuntimeWindowApi {
+  set(params: PluginWindowUpdateParams): Promise<PluginRuntimeResult>;
+  switch_mode(params: PluginRuntimeWindowModeParams): Promise<OkResult>;
+  center(params: PluginScopedParams): Promise<PluginRuntimeResult>;
+  devtools(params: PluginRuntimeWindowDevtoolsParams): Promise<PluginRuntimeResult>;
+}
+
+/// 插件运行实例子域 API。
+export interface PluginRuntimeApi {
+  list(params: WorkspaceIdParams): Promise<PluginRuntimeListResult>;
+  window: PluginRuntimeWindowApi;
+}
+
+/// 插件域 API：方法名与 wire 的 plugin.* 一一对应。
+export interface PluginApi {
+  list(params: WorkspaceIdParams): Promise<PluginListResult>;
+  detail(params: PluginScopedParams): Promise<PluginDetailView>;
+  set(params: PluginUpdateParams): Promise<PluginResult>;
+  config: PluginConfigApi;
+  open(params: PluginScopedParams): Promise<OkResult>;
+  close(params: PluginScopedParams): Promise<OkResult>;
+  delete(params: PluginScopedParams): Promise<RemovedResult>;
+  clone(params: PluginCloneParams): Promise<PluginResult>;
+  open_source_dir(params: PluginScopedParams): Promise<OkResult>;
+  import: PluginImportApi;
+  runtime: PluginRuntimeApi;
+}
 
 // 创建插件域客户端：含 config / import / runtime 子命名空间。
 export function createPluginApi(transport: HostTransport): PluginApi {
@@ -52,8 +91,6 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         transport.request<PluginImportPrepareResult>("plugin.import.prepare", params),
       commit: (params: PluginImportCommitParams) =>
         transport.request<PluginImportCommitResult>("plugin.import.commit", params),
-      clipboard: (params: PluginImportClipboardParams) =>
-        transport.request<PluginImportClipboardResult>("plugin.import.clipboard", params),
       from_paths: (params: PluginImportFromPathsParams) =>
         transport.request<PluginImportFromPathsResult>("plugin.import.from_paths", params),
     },

@@ -141,7 +141,7 @@ impl CoreRuntime {
                     Some(format!("theme={trimmed}").as_str()),
                 );
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": id.as_str(), "theme": trimmed }),
                 );
                 self.event_sink.push_theme_change(self, Some(id));
@@ -157,7 +157,7 @@ impl CoreRuntime {
                     Some(format!("theme={trimmed}").as_str()),
                 );
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": null, "theme": trimmed }),
                 );
                 self.event_sink.push_theme_change(self, None);
@@ -282,7 +282,7 @@ impl CoreRuntime {
                     Some(format!("theme={}", theme.theme_id).as_str()),
                 );
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": id.as_str(), "theme": meta.preferences.theme }),
                 );
                 self.event_sink.push_theme_change(self, Some(id));
@@ -324,7 +324,7 @@ impl CoreRuntime {
                     Some(format!("theme={}", theme.theme_id).as_str()),
                 );
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": null, "theme": "" }),
                 );
                 self.event_sink.push_theme_change(self, None);
@@ -432,7 +432,7 @@ impl CoreRuntime {
             write_workspace_meta(&root, &meta)?;
             if theme_cleared {
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": record.workspace_id.as_str(), "theme": "" }),
                 );
                 self.event_sink

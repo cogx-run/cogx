@@ -31,6 +31,7 @@ mod auth;
 mod events;
 mod fetch;
 mod file_params;
+mod files;
 mod inbound;
 mod internal;
 mod notify;
@@ -40,7 +41,6 @@ mod storage;
 mod table;
 mod timer;
 mod weblet;
-mod workspace;
 
 pub(crate) use self::inbound::process_binary_message;
 pub(crate) use self::inbound::process_binary_request;

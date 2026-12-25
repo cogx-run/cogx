@@ -172,14 +172,6 @@ pub struct PluginImportCommitResult {
     pub outcomes: Vec<ImportOutcomeView>,
 }
 
-/// `plugin.import.clipboard` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PluginImportClipboardResult {
-    /// 剪贴板导入结果。
-    pub outcome: ImportOutcomeView,
-}
-
 /// `plugin.import.from_paths` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -326,7 +318,7 @@ pub struct ThemeResult {
     pub theme: ThemeView,
 }
 
-/// `theme.schedule.get` / `theme.schedule.set` 响应。
+/// `theme.schedule.set` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ThemeScheduleResult {

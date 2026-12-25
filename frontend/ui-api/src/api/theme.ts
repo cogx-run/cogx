@@ -8,12 +8,25 @@ import type { ThemeDetailView } from "@cogx/shared/types/ThemeDetailView";
 import type { ThemeListParams } from "@cogx/shared/types/ThemeListParams";
 import type { ThemeListResult } from "@cogx/shared/types/ThemeListResult";
 import type { ThemeResult } from "@cogx/shared/types/ThemeResult";
-import type { ThemeScheduleGetParams } from "@cogx/shared/types/ThemeScheduleGetParams";
 import type { ThemeScheduleResult } from "@cogx/shared/types/ThemeScheduleResult";
 import type { ThemeScheduleSetParams } from "@cogx/shared/types/ThemeScheduleSetParams";
 import type { ThemeSetParams } from "@cogx/shared/types/ThemeSetParams";
-import type { ThemeApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 主题时间表子域 API。
+export interface ThemeScheduleApi {
+  set(params: ThemeScheduleSetParams): Promise<ThemeScheduleResult>;
+}
+
+/// 主题域 API。
+export interface ThemeApi {
+  list(params?: ThemeListParams): Promise<ThemeListResult>;
+  detail(params: ThemeDetailParams): Promise<ThemeDetailView>;
+  set(params: ThemeSetParams): Promise<OkResult>;
+  schedule: ThemeScheduleApi;
+  clone(params: ThemeCloneParams): Promise<ThemeResult>;
+  delete(params: ThemeDeleteParams): Promise<OkResult>;
+}
 
 // 创建主题域客户端：每个方法直接转发同名 wire 方法。
 export function createThemeApi(transport: HostTransport): ThemeApi {
@@ -24,8 +37,6 @@ export function createThemeApi(transport: HostTransport): ThemeApi {
       transport.request<ThemeDetailView>("theme.detail", params),
     set: (params: ThemeSetParams) => transport.request<OkResult>("theme.set", params),
     schedule: {
-      get: (params: ThemeScheduleGetParams = {}) =>
-        transport.request<ThemeScheduleResult>("theme.schedule.get", params),
       set: (params: ThemeScheduleSetParams) =>
         transport.request<ThemeScheduleResult>("theme.schedule.set", params),
     },

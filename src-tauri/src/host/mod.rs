@@ -115,7 +115,6 @@ host_methods! {
     "theme.list" => theme::handle_theme_list(state, params),
     "theme.detail" => theme::handle_theme_detail(state, params),
     "theme.set" => theme::handle_theme_set(state, params),
-    "theme.schedule.get" => theme::handle_theme_schedule_get(state, params),
     "theme.schedule.set" => theme::handle_theme_schedule_set(state, params),
     "theme.clone" => theme::handle_theme_clone(state, params),
     "theme.delete" => theme::handle_theme_delete(state, params),
@@ -163,9 +162,6 @@ host_methods! {
         plugin::import::handle_plugin_prepare_staging(state, params)
     },
     "plugin.import.commit" => plugin::import::handle_plugin_import_staging(state, params),
-    "plugin.import.clipboard" => {
-        plugin::import::handle_plugin_import_clipboard(state, params)
-    },
     "plugin.import.from_paths" => {
         plugin::import::handle_plugin_import_from_paths(state, params)
     },

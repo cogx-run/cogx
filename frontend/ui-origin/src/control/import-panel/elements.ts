@@ -20,6 +20,7 @@ export interface ImportPanelElements {
   zipInput: HTMLInputElement;
   htmlInput: HTMLInputElement;
   folderInput: HTMLInputElement;
+  clipboardTitle: HTMLInputElement;
   clipboardName: HTMLInputElement;
   clipboardButton: HTMLButtonElement;
   clipboardInput: HTMLTextAreaElement;
@@ -35,6 +36,7 @@ export interface ImportPanelEventHandlers {
   onDrop(event: DragEvent): void;
   onImportClick(): void;
   onClipboardClick(): void;
+  onClipboardInput(): void;
 }
 
 // 创建面板骨架并挂好静态文案与占位符，返回全部控件引用。
@@ -108,7 +110,12 @@ export function createImportPanelElements(): ImportPanelElements {
   section.appendChild(folderInput);
 
   const clipboardRow = createElement("div", "flex flex-col gap-2");
-  const clipboardTop = createElement("div", "flex items-center gap-2");
+  const clipboardTop = createElement("div", "flex flex-wrap items-center gap-2");
+  const clipboardTitle = createElement(
+    "input",
+    "w-56 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
+  );
+  clipboardTitle.placeholder = t("importPanel.titlePlaceholder");
   const clipboardName = createElement(
     "input",
     "w-48 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
@@ -120,6 +127,7 @@ export function createImportPanelElements(): ImportPanelElements {
     t("importPanel.clipboardButton"),
   );
   clipboardButton.type = "button";
+  clipboardTop.appendChild(clipboardTitle);
   clipboardTop.appendChild(clipboardName);
   clipboardTop.appendChild(clipboardButton);
   const clipboardInput = createElement(
@@ -150,6 +158,7 @@ export function createImportPanelElements(): ImportPanelElements {
     zipInput,
     htmlInput,
     folderInput,
+    clipboardTitle,
     clipboardName,
     clipboardButton,
     clipboardInput,
@@ -212,6 +221,9 @@ export function bindImportPanelEvents(
   });
   elements.importButton.addEventListener("click", () => {
     handlers.onImportClick();
+  });
+  elements.clipboardInput.addEventListener("input", () => {
+    handlers.onClipboardInput();
   });
   elements.clipboardButton.addEventListener("click", () => {
     handlers.onClipboardClick();

@@ -116,14 +116,6 @@ impl CoreRuntime {
                 );
             }
         }
-        views.sort_by(|left, right| {
-            left.kind
-                .cmp(&right.kind)
-                .then_with(|| left.workspace_id.cmp(&right.workspace_id))
-                .then_with(|| left.target_id.cmp(&right.target_id))
-                .then_with(|| right.timestamp_ms.cmp(&left.timestamp_ms))
-                .then_with(|| right.name.cmp(&left.name))
-        });
         Ok(views)
     }
 

@@ -2,15 +2,58 @@
 
 import { createHostError } from "../error";
 import type { HostApiError } from "../error";
-import type {
-  FileApi,
-  FileBeginDirectoryParams,
-  FilePutDirectoryFileParams,
-  FileUploadMessages,
-  FileUploadOptions,
-  FileUploadSingleParams,
-} from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 文件上传进度：已上传字节与总字节。
+export interface FileUploadProgress {
+  loaded: number;
+  total: number;
+}
+
+/// 文件上传错误文案：由调用方传入本地化文本，缺省使用英文兜底。
+export interface FileUploadMessages {
+  cancelled: string;
+  requestFailed: string;
+  badResponse: string;
+  missingStaging: string;
+  beginFailed: string;
+  failedStatus: (status: number) => string;
+}
+
+/// 文件上传选项：进度回调、中止信号与可选错误文案。
+export interface FileUploadOptions {
+  onProgress?: (progress: FileUploadProgress) => void;
+  signal?: AbortSignal;
+  messages?: Partial<FileUploadMessages>;
+}
+
+/// `file.upload_single` 入参。
+export interface FileUploadSingleParams {
+  file: File;
+  kind: "zip" | "html";
+  options?: FileUploadOptions;
+}
+
+/// `file.begin_directory` 入参。
+export interface FileBeginDirectoryParams {
+  name: string;
+  options?: FileUploadOptions;
+}
+
+/// `file.put_directory_file` 入参。
+export interface FilePutDirectoryFileParams {
+  staging_id: string;
+  path: string;
+  file: File;
+  options?: FileUploadOptions;
+}
+
+/// 文件传输域 API：宿主域 HTTP 上传端点，不走 WS 请求信封。
+export interface FileApi {
+  upload_single(params: FileUploadSingleParams): Promise<string>;
+  begin_directory(params: FileBeginDirectoryParams): Promise<string>;
+  put_directory_file(params: FilePutDirectoryFileParams): Promise<void>;
+}
 
 const DEFAULT_MESSAGES: FileUploadMessages = {
   cancelled: "upload cancelled",

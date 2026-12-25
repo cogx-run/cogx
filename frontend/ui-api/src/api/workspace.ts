@@ -8,8 +8,23 @@ import type { WorkspacePathParams } from "@cogx/shared/types/WorkspacePathParams
 import type { WorkspaceReorderParams } from "@cogx/shared/types/WorkspaceReorderParams";
 import type { WorkspaceResult } from "@cogx/shared/types/WorkspaceResult";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
-import type { WorkspaceApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 工作区域 API：方法名与 wire 的 workspace.* 一一对应。
+export interface WorkspaceApi {
+  list(): Promise<WorkspaceListResult>;
+  detail(params: WorkspaceIdParams): Promise<WorkspaceResult>;
+  create(params: WorkspaceCreateParams): Promise<WorkspaceResult>;
+  set(params: WorkspaceUpdateParams): Promise<WorkspaceResult>;
+  delete(params: WorkspaceIdParams): Promise<OkResult>;
+  open(params: WorkspaceIdParams): Promise<WorkspaceResult>;
+  close(params: WorkspaceIdParams): Promise<WorkspaceResult>;
+  move(params: WorkspacePathParams): Promise<WorkspaceResult>;
+  relocate(params: WorkspacePathParams): Promise<WorkspaceResult>;
+  reorder(params: WorkspaceReorderParams): Promise<WorkspaceListResult>;
+  open_dir(params: WorkspaceIdParams): Promise<OkResult>;
+  open_editor(params: WorkspaceIdParams): Promise<OkResult>;
+}
 
 // 创建工作区域客户端：每个方法直接转发同名 wire 方法。
 export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {

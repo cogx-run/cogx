@@ -41,8 +41,10 @@ async function refresh(): Promise<void> {
       api.theme.list(),
       api.settings.get(),
     ]);
-    uis.value = uiList.uis;
-    themes.value = themeList.themes;
+    uis.value = [...uiList.uis].sort((left, right) => left.ui_id.localeCompare(right.ui_id));
+    themes.value = [...themeList.themes].sort((left, right) =>
+      left.theme_id.localeCompare(right.theme_id),
+    );
     activeUi.value = settingsResult.settings.ui;
     activeTheme.value = settingsResult.settings.theme;
     schedule.value = settingsResult.settings.theme_schedule;

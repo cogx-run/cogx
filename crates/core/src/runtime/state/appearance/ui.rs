@@ -125,7 +125,7 @@ impl CoreRuntime {
             write_workspace_meta(&root, &meta)?;
             if theme_cleared {
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": record.workspace_id.as_str(), "theme": "" }),
                 );
                 self.event_sink

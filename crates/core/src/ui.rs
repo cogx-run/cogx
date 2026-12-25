@@ -74,7 +74,6 @@ pub fn scan_uis(built_in_root: &Path, global_root: &Path) -> Vec<ScannedUi> {
             }
         }
     }
-    result.sort_by(|left, right| left.ui_id.cmp(&right.ui_id));
     result
 }
 
@@ -172,7 +171,6 @@ fn scan_ui_root(root: &Path, built_in: bool) -> Vec<ScannedUi> {
             built_in,
         });
     }
-    result.sort_by(|left, right| left.ui_id.cmp(&right.ui_id));
     result
 }
 

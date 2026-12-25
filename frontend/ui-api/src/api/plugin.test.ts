@@ -295,9 +295,6 @@ describe("plugin 域", () => {
       if (method === "plugin.import.commit") {
         return { outcomes: [outcome] };
       }
-      if (method === "plugin.import.clipboard") {
-        return { outcome };
-      }
       if (method === "plugin.import.from_paths") {
         return {
           outcomes: [
@@ -347,28 +344,10 @@ describe("plugin 域", () => {
     expect(await api.plugin.import.commit({ workspace_id: "w-00", staging_ids: ["sid"] })).toEqual({
       outcomes: [outcome],
     });
-    expect(
-      await api.plugin.import.clipboard({ workspace_id: "w-00", html: "<html></html>" }),
-    ).toEqual({ outcome });
-    expect(
-      await api.plugin.import.clipboard({
-        workspace_id: "w-00",
-        html: "<html></html>",
-        name: "Name",
-      }),
-    ).toEqual({ outcome });
     expect(calls).toEqual([
       { method: "plugin.import.prepare", params: { staging_id: "sid" } },
       { method: "plugin.import.from_paths", params: { paths: ["/tmp/a.zip", "/tmp/b.html"] } },
       { method: "plugin.import.commit", params: { workspace_id: "w-00", staging_ids: ["sid"] } },
-      {
-        method: "plugin.import.clipboard",
-        params: { workspace_id: "w-00", html: "<html></html>" },
-      },
-      {
-        method: "plugin.import.clipboard",
-        params: { workspace_id: "w-00", html: "<html></html>", name: "Name" },
-      },
     ]);
   });
 });

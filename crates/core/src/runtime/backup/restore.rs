@@ -228,7 +228,7 @@ impl CoreRuntime {
                     Some(detail.as_str()),
                 );
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": workspace_id.as_str(), "theme": theme }),
                 );
                 self.event_sink.push_theme_change(self, Some(&workspace_id));
@@ -244,7 +244,7 @@ impl CoreRuntime {
                 );
                 let theme = self.settings.get().theme;
                 self.broadcast_host_event(
-                    "theme-changed",
+                    crate::contract::HOST_EVENT_THEME_CHANGED,
                     serde_json::json!({ "workspace_id": null, "theme": theme }),
                 );
                 self.event_sink.push_theme_change(self, None);

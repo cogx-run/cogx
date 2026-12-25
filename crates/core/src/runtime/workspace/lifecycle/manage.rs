@@ -109,7 +109,7 @@ impl CoreRuntime {
             message,
         );
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
@@ -134,7 +134,7 @@ impl CoreRuntime {
             Some(format!("name={}", record.name).as_str()),
         );
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
@@ -169,7 +169,7 @@ impl CoreRuntime {
             Some(format!("name={} plugins={}", record.name, plugin_ids.len()).as_str()),
         );
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         Ok(self.workspace_view(&record, false))
@@ -197,7 +197,7 @@ impl CoreRuntime {
             Some(format!("name={}", record.name).as_str()),
         );
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         Ok(self.workspace_view(&record, false))
@@ -225,7 +225,7 @@ impl CoreRuntime {
             Some(format!("name={}", record.name).as_str()),
         );
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         Ok(self.workspace_view(&record, false))
@@ -248,7 +248,7 @@ impl CoreRuntime {
             "REORDERED",
             Some(format!("count={}", ordered.len()).as_str()),
         );
-        self.broadcast_host_event("workspaces-changed", json!({}));
+        self.broadcast_host_event(crate::contract::HOST_EVENT_WORKSPACES_CHANGED, json!({}));
         Ok(records
             .iter()
             .map(|record| self.workspace_view(record, self.is_workspace_open(&record.workspace_id)))
@@ -347,7 +347,7 @@ impl CoreRuntime {
             Some(format!("name={}", record.name).as_str()),
         );
         let view = self.workspace_view(&record, false);
-        self.broadcast_host_event("workspaces-changed", json!({}));
+        self.broadcast_host_event(crate::contract::HOST_EVENT_WORKSPACES_CHANGED, json!({}));
         Ok(view)
     }
 }

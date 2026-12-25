@@ -8,8 +8,17 @@ import type { PresetSlotParams } from "@cogx/shared/types/PresetSlotParams";
 import type { PresetTargetParams } from "@cogx/shared/types/PresetTargetParams";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
-import type { PresetApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 分屏预设域 API。
+export interface PresetApi {
+  list(params: WorkspaceIdParams): Promise<PresetListResult>;
+  detail(params: PresetTargetParams): Promise<PresetResult>;
+  set(params: PresetSetParams): Promise<PresetResult>;
+  delete(params: PresetTargetParams): Promise<RemovedResult>;
+  open(params: PresetTargetParams): Promise<PresetResult>;
+  reopen_slot(params: PresetSlotParams): Promise<OkResult>;
+}
 
 // 创建分屏预设域客户端：每个方法直接转发同名 wire 方法。
 export function createPresetApi(transport: HostTransport): PresetApi {

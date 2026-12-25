@@ -8,8 +8,27 @@ import type { UiDevtoolsOpenParams } from "@cogx/shared/types/UiDevtoolsOpenPara
 import type { UiLanguageSetParams } from "@cogx/shared/types/UiLanguageSetParams";
 import type { UiListResult } from "@cogx/shared/types/UiListResult";
 import type { UiSetParams } from "@cogx/shared/types/UiSetParams";
-import type { UiApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 宿主界面语言子域 API。
+export interface UiLanguageApi {
+  get(): Promise<LanguageResult>;
+  set(params: UiLanguageSetParams): Promise<LanguageResult>;
+}
+
+/// 宿主开发者工具子域 API。
+export interface UiDevtoolsApi {
+  open(params: UiDevtoolsOpenParams): Promise<OkResult>;
+}
+
+/// 宿主界面域 API。
+export interface UiApi {
+  language: UiLanguageApi;
+  devtools: UiDevtoolsApi;
+  list(): Promise<UiListResult>;
+  detail(params: UiDetailParams): Promise<UiDetailView>;
+  set(params: UiSetParams): Promise<OkResult>;
+}
 
 // 创建界面域客户端：language / devtools 子命名空间与 UI 包管理。
 export function createUiApi(transport: HostTransport): UiApi {

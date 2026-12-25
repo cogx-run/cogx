@@ -56,13 +56,6 @@ pub fn build_data_report(
             startup_phases,
         });
     }
-    plugins.sort_by(|left, right| {
-        right
-            .data_bytes
-            .cmp(&left.data_bytes)
-            .then_with(|| right.code_bytes.cmp(&left.code_bytes))
-            .then_with(|| left.plugin_id.cmp(&right.plugin_id))
-    });
     Ok(WorkspaceDataView {
         workspace_id: workspace_id.clone(),
         plugins,
@@ -71,9 +64,7 @@ pub fn build_data_report(
     })
 }
 
-/// 组装残留数据报告：扫描结果按插件标识排序并汇总体积。
-///
-/// 根目录与收藏/已安装集合由 Core 线程快照提供，本函数只做磁盘扫描与视图拼装。
+/// 组装残留数据报告：根目录与收藏/已安装集合由 Core 线程快照提供。
 pub fn build_residual_report(
     root: &Path,
     favorited: &BTreeSet<PluginId>,
@@ -81,18 +72,10 @@ pub fn build_residual_report(
     workspace_id: &WorkspaceId,
 ) -> anyhow::Result<ResidualReportView> {
     let scan = scan_residuals(root, favorited, installed)?;
-    let mut total_bytes: u64 = 0;
-    for entry in &scan.entries {
-        total_bytes = total_bytes.saturating_add(entry.size_bytes);
-    }
-    for item in &scan.theme_backups {
-        total_bytes = total_bytes.saturating_add(item.size_bytes);
-    }
     Ok(ResidualReportView {
         workspace_id: workspace_id.clone(),
         entries: scan.entries,
         theme_backups: scan.theme_backups,
-        total_bytes,
         collected_at: now_unix_ms(),
     })
 }

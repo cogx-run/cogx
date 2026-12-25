@@ -2,6 +2,7 @@
 
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { PLUGIN_RESERVED_EVENTS } from "@cogx/shared/types/events";
 import { createApiError } from "@src/api/error";
 import { invokeHandler } from "@src/api/handler";
 import { requireFunction, requireInteger } from "@src/api/validate";
@@ -18,13 +19,8 @@ import type { PluginTransport } from "@src/transport/types";
 
 export type { EmitOptions, EventHandler, EventHandlerContext, EventsApi, OffOptions, OnOptions };
 
-// 宿主保留事件名：插件可以订阅，但不能 emit；与服务端 EventName::parse_for_emit 保持一致。
-const RESERVED_EVENT_NAMES = [
-  "visibility-change",
-  "config-change",
-  "instance-change",
-  "notify-click",
-];
+// 宿主保留事件名：插件可以订阅，但不能 emit；清单由 Rust 契约生成。
+const RESERVED_EVENT_NAMES: readonly string[] = PLUGIN_RESERVED_EVENTS;
 
 /// 事件运行时：公开 on/off/emit 之外的内部重放与推送分发入口。
 export interface EventsRuntime extends EventsApi {

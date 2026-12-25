@@ -1,16 +1,11 @@
 // 插件引导数据解析与实例/元数据快照映射：纯逻辑，不依赖页面 DOM。
-// 引导数据来自宿主注入，只校验关键连接与身份字段；元数据/授权/配置按字段容错归一化，避免单个字段异常禁用整个 API。
+// 引导数据由宿主按契约注入，只校验连接与身份关键字段；元数据、授权与配置默认值全部由 Rust 负责。
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
-import type { CspPermissions } from "@cogx/shared/types/CspPermissions";
-import type { NetworkPermission } from "@cogx/shared/types/NetworkPermission";
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
 import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
-import type { WorkspacePermission } from "@cogx/shared/types/WorkspacePermission";
 import { parseUiLanguage } from "@cogx/shared/language";
-import { normalizeAuthRecord } from "@src/auth";
 import type { CogxAuth } from "@src/auth";
-import { normalizeConfigRecord } from "@src/config";
 import type { CogxInstance, CogxMeta, UiLanguage } from "@src/public-types";
 
 export type { CogxInstance, CogxMeta };
@@ -25,122 +20,7 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
-// 提取字符串数组，忽略非字符串项。
-function toStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const result: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string") {
-      result.push(item);
-    }
-  }
-  return result;
-}
-
-// 提取有限数字；非法值回落默认数字。
-function finiteNumberOr(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-// 归一化网络权限申请列表，丢弃缺少 host 的项。
-function normalizeNetworkPermissions(value: unknown): NetworkPermission[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const result: NetworkPermission[] = [];
-  for (const item of value) {
-    if (!isRecord(item) || typeof item["host"] !== "string") {
-      continue;
-    }
-    result.push({
-      host: item["host"],
-      reason: typeof item["reason"] === "string" ? item["reason"] : null,
-    });
-  }
-  return result;
-}
-
-// 归一化工作区权限申请列表，丢弃缺少 access 的项。
-function normalizeWorkspacePermissions(value: unknown): WorkspacePermission[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const result: WorkspacePermission[] = [];
-  for (const item of value) {
-    if (!isRecord(item) || typeof item["access"] !== "string") {
-      continue;
-    }
-    result.push({
-      access: item["access"],
-      reason: typeof item["reason"] === "string" ? item["reason"] : null,
-    });
-  }
-  return result;
-}
-
-// 归一化 CSP 放宽项申请：只有合法对象才保留，否则为 null。
-function normalizeCspPermissions(value: unknown): CspPermissions {
-  if (!isRecord(value)) {
-    return { static: null };
-  }
-  const staticValue = value["static"];
-  if (!isRecord(staticValue)) {
-    return { static: null };
-  }
-  return {
-    static: {
-      reason: typeof staticValue["reason"] === "string" ? staticValue["reason"] : null,
-    },
-  };
-}
-
-// 归一化 Weblet 声明：缺少有效 url 时视为普通插件。
-function normalizeWebletMeta(value: unknown): PluginMeta["weblet"] {
-  if (!isRecord(value) || !isNonEmptyString(value["url"])) {
-    return null;
-  }
-  return {
-    url: value["url"],
-    user_agent: typeof value["user_agent"] === "string" ? value["user_agent"] : null,
-    stay_in_window: toStringArray(value["stay_in_window"]),
-  };
-}
-
-// 归一化插件元数据：逐字段回退默认值，不因单个字段异常拒绝引导数据。
-export function normalizePluginMeta(value: unknown): PluginMeta {
-  const record = isRecord(value) ? value : {};
-  const solo = isRecord(record["solo"]) ? record["solo"] : {};
-  const permissions = isRecord(record["permissions"]) ? record["permissions"] : {};
-  return {
-    title: typeof record["title"] === "string" ? record["title"] : "",
-    description: typeof record["description"] === "string" ? record["description"] : "",
-    version: typeof record["version"] === "string" ? record["version"] : "0.0.0",
-    keywords: toStringArray(record["keywords"]),
-    author: typeof record["author"] === "string" ? record["author"] : "",
-    icon: typeof record["icon"] === "string" ? record["icon"] : null,
-    default_mode: record["default_mode"] === "solo" ? "solo" : "dock",
-    navbar: record["navbar"] === true,
-    solo: {
-      width: finiteNumberOr(solo["width"], 360),
-      height: finiteNumberOr(solo["height"], 480),
-      min_width: finiteNumberOr(solo["min_width"], 200),
-      min_height: finiteNumberOr(solo["min_height"], 200),
-      frame: solo["frame"] === true,
-      transparent: solo["transparent"] === true,
-    },
-    weblet: normalizeWebletMeta(record["weblet"]),
-    permissions: {
-      network: normalizeNetworkPermissions(permissions["network"]),
-      workspace: normalizeWorkspacePermissions(permissions["workspace"]),
-      csp: normalizeCspPermissions(permissions["csp"]),
-    },
-    config: isRecord(record["config"]) ? record["config"] : {},
-  };
-}
-
-// 解析并校验服务端注入的引导数据；关键字段异常返回 null，其余字段容错归一化。
+// 解析并校验服务端注入的引导数据：关键字段缺失或类型不符返回 null。
 export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   let parsed: unknown;
   try {
@@ -198,8 +78,20 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   if (mode !== "dock" && mode !== "solo") {
     return null;
   }
-  const language: UiLanguage = parseUiLanguage(parsed["language"]) ?? "zh-cn";
-  const auth: AuthRecord = normalizeAuthRecord(parsed["auth"]);
+  const meta = parsed["meta"];
+  const auth = parsed["auth"];
+  const config = parsed["config"];
+  const navbarEnabled = parsed["navbar_enabled"];
+  if (!isRecord(meta) || !isRecord(auth) || !isRecord(config)) {
+    return null;
+  }
+  if (typeof navbarEnabled !== "boolean") {
+    return null;
+  }
+  const language = parseUiLanguage(parsed["language"]);
+  if (language === null) {
+    return null;
+  }
   return {
     role: "plugin",
     transport,
@@ -212,12 +104,11 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
       plugin_name: pluginName,
       mode,
     },
-    meta: normalizePluginMeta(parsed["meta"]),
+    meta: meta as unknown as PluginMeta,
     language,
-    auth,
-    config: normalizeConfigRecord(parsed["config"]),
-    navbar_enabled:
-      typeof parsed["navbar_enabled"] === "boolean" ? parsed["navbar_enabled"] : false,
+    auth: auth as unknown as AuthRecord,
+    config: config as PluginBootstrap["config"],
+    navbar_enabled: navbarEnabled,
   };
 }
 

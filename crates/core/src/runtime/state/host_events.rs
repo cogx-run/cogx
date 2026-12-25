@@ -38,10 +38,10 @@ impl CoreRuntime {
                 slot.take()
             };
             if let Some(data) = pending {
-                self.broadcast_host_event("settings-open", data);
+                self.broadcast_host_event(crate::contract::HOST_EVENT_SETTINGS_OPEN, data);
             }
             for data in self.limits.take_pending_alerts() {
-                self.broadcast_host_event("plugin-rate-limit", data);
+                self.broadcast_host_event(crate::contract::HOST_EVENT_PLUGIN_RATE_LIMIT, data);
             }
         }
     }
@@ -76,7 +76,7 @@ impl CoreRuntime {
     /// 通知宿主前端当前工作区的插件状态有变化。
     pub fn notify_plugins_changed(&self, workspace_id: &crate::contract::WorkspaceId) {
         self.broadcast_host_event(
-            "plugins-changed",
+            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
     }
@@ -84,7 +84,7 @@ impl CoreRuntime {
     /// 通知宿主前端当前工作区的分屏预设状态有变化。
     pub fn notify_presets_changed(&self, workspace_id: &crate::contract::WorkspaceId) {
         self.broadcast_host_event(
-            "presets-changed",
+            crate::contract::HOST_EVENT_PRESETS_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
     }
@@ -92,7 +92,7 @@ impl CoreRuntime {
     /// 通知宿主前端当前工作区的程序坞配置有变化。
     pub fn notify_dock_changed(&self, workspace_id: &crate::contract::WorkspaceId) {
         self.broadcast_host_event(
-            "dock-changed",
+            crate::contract::HOST_EVENT_DOCK_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
     }
@@ -104,7 +104,7 @@ impl CoreRuntime {
         preset_id: &crate::contract::PresetId,
     ) {
         self.broadcast_host_event(
-            "preset-focus",
+            crate::contract::HOST_EVENT_PRESET_FOCUS,
             json!({
                 "workspace_id": workspace_id.as_str(),
                 "preset_id": preset_id.as_str(),
@@ -116,7 +116,7 @@ impl CoreRuntime {
     pub fn emit_settings_open(&self, data: Value) {
         let has_control = self.connections.has_control();
         if has_control {
-            self.broadcast_host_event("settings-open", data);
+            self.broadcast_host_event(crate::contract::HOST_EVENT_SETTINGS_OPEN, data);
             return;
         }
         let mut slot = lock_recover(&self.pending_settings_open);

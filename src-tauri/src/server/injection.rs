@@ -160,7 +160,7 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
 
 // 编码页面主题链接推送：plugin-api 收到后替换文档里的 link[name="cogx-theme"]。
 fn encode_theme_links(links: &[String]) -> anyhow::Result<Vec<u8>> {
-    let event = EventName::parse("_cogx_theme")?;
+    let event = EventName::parse(cogx_core::contract::PLUGIN_INTERNAL_THEME_EVENT)?;
     encode_push(&event, json!({ "links": links }), false, &[])
 }
 
@@ -203,7 +203,7 @@ fn push_navbar_theme_style(
 
 /// 编码导航栏开关状态推送帧。
 fn encode_navbar_state(enabled: bool) -> anyhow::Result<Vec<Vec<u8>>> {
-    let event = EventName::parse("_cogx_navbar")?;
+    let event = EventName::parse(cogx_core::contract::PLUGIN_INTERNAL_NAVBAR_EVENT)?;
     Ok(vec![encode_push(
         &event,
         json!({ "enabled": enabled }),
@@ -257,7 +257,10 @@ mod tests {
         let layout = parse_frame_layout(&frame)?;
         let header: serde_json::Value =
             serde_json::from_slice(&frame[layout.header_start..layout.header_end])?;
-        assert_eq!(header["event"], "_cogx_inject");
+        assert_eq!(
+            header["event"],
+            cogx_core::contract::PLUGIN_INTERNAL_INJECT_EVENT
+        );
         assert_eq!(header["data"]["target"], "navbar-theme");
         assert_eq!(header["data"]["css"], "body{}");
         assert_eq!(header["binary"], false);
@@ -274,7 +277,10 @@ mod tests {
         let state_header: serde_json::Value = serde_json::from_slice(
             &state_frames[0][state_layout.header_start..state_layout.header_end],
         )?;
-        assert_eq!(state_header["event"], "_cogx_navbar");
+        assert_eq!(
+            state_header["event"],
+            cogx_core::contract::PLUGIN_INTERNAL_NAVBAR_EVENT
+        );
         assert_eq!(state_header["data"]["enabled"], true);
         Ok(())
     }

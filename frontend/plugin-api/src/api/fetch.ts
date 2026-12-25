@@ -1,6 +1,10 @@
 // cogx.fetch 顶层函数：本地相对路径按运行环境走 HTTP 静态读取或 IPC 代读，跨域出网经宿主传输代发。
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import {
+  DEFAULT_FETCH_TIMEOUT_MS,
+  FORBIDDEN_FETCH_REQUEST_HEADERS,
+} from "@cogx/shared/types/limits";
 import { createApiError } from "@src/api/error";
 import type { CogxFetch, FetchOptions, FetchResponse } from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
@@ -13,10 +17,10 @@ export interface ResolvedFetchTarget {
   href: string;
 }
 
-// 主机与默认值与 Rust 端 fetch 实现保持一致。
-const DEFAULT_TIMEOUT_MS = 30000;
+// 默认超时与禁止请求头来自 Rust 契约生成常量。
+const DEFAULT_TIMEOUT_MS = DEFAULT_FETCH_TIMEOUT_MS;
 const RAW_FETCH_HEADER = "X-Cogx-Raw";
-const FORBIDDEN_REQUEST_HEADERS = ["cookie", "origin", "referer", "host"];
+const FORBIDDEN_REQUEST_HEADERS: readonly string[] = FORBIDDEN_FETCH_REQUEST_HEADERS;
 
 interface WireFetchResult {
   status: number;
@@ -87,17 +91,22 @@ export function createFetchResponse(
   headers: Record<string, string>,
   bytes: ArrayBuffer,
 ): FetchResponse {
-  const decoder = new TextDecoder();
-  const text = decoder.decode(bytes);
+  let decoded: string | null = null;
+  const decodeText = (): string => {
+    if (decoded === null) {
+      decoded = new TextDecoder().decode(bytes);
+    }
+    return decoded;
+  };
   return {
     status,
     ok: status >= 200 && status < 300,
     headers,
     async text(): Promise<string> {
-      return decoder.decode(bytes);
+      return decodeText();
     },
     async json(): Promise<unknown> {
-      return JSON.parse(text) as unknown;
+      return JSON.parse(decodeText()) as unknown;
     },
     async arrayBuffer(): Promise<ArrayBuffer> {
       return bytes.slice(0);

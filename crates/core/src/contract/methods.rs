@@ -11,15 +11,6 @@ use crate::rate_limit::OPEN_URL_LIMIT;
 use crate::rate_limit::PLUGIN_RUN_LIMIT;
 use crate::rate_limit::RateLimitSpec;
 
-/// 方法归属域：宿主 ui-api 或插件 API。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MethodScope {
-    /// 宿主 ui-api。
-    Host,
-    /// 插件 API（含 internal.* 握手方法）。
-    Plugin,
-}
-
 /// 方法所需权限类别：用于审计授权标记与文档。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PermissionKind {
@@ -36,8 +27,6 @@ pub enum PermissionKind {
 pub struct MethodSpec {
     /// 方法名（wire 名称）。
     pub name: &'static str,
-    /// 归属域。
-    pub scope: MethodScope,
     /// 是否为内部握手方法（不写审计日志）。
     pub internal: bool,
     /// 是否写 API 审计日志。
@@ -57,7 +46,6 @@ impl MethodSpec {
     pub const fn host(name: &'static str, summary: &'static str) -> Self {
         Self {
             name,
-            scope: MethodScope::Host,
             internal: false,
             audit: false,
             binary_payload: false,
@@ -71,7 +59,6 @@ impl MethodSpec {
     pub const fn plugin(name: &'static str, summary: &'static str) -> Self {
         Self {
             name,
-            scope: MethodScope::Plugin,
             internal: false,
             audit: true,
             binary_payload: false,
@@ -150,7 +137,6 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     // plugin.import：源码导入
     MethodSpec::host("plugin.import.prepare", "展开暂存源码并扫描候选插件"),
     MethodSpec::host("plugin.import.commit", "把候选插件导入工作区"),
-    MethodSpec::host("plugin.import.clipboard", "从剪贴板内容导入插件"),
     MethodSpec::host("plugin.import.from_paths", "从本地路径创建导入暂存会话"),
     // plugin.runtime：运行实例与窗口控制
     MethodSpec::host("plugin.runtime.list", "列出运行中插件实例快照"),
@@ -198,7 +184,6 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("theme.list", "列出可用主题"),
     MethodSpec::host("theme.detail", "读取主题详情与说明书"),
     MethodSpec::host("theme.set", "切换全局或工作区主题"),
-    MethodSpec::host("theme.schedule.get", "读取主题时间表"),
     MethodSpec::host("theme.schedule.set", "保存主题时间表"),
     MethodSpec::host("theme.clone", "克隆主题"),
     MethodSpec::host("theme.delete", "删除主题"),

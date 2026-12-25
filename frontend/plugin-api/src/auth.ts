@@ -1,4 +1,4 @@
-// 插件授权状态：把引导数据/推送里的 AuthRecord 归一化为对外 camelCase 只读快照。
+// 插件授权状态：把引导数据与推送里的 AuthRecord 映射为对外 camelCase 只读快照。
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
@@ -11,38 +11,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// 只保留字符串数组，忽略非字符串项。
-function toStringArray(value: unknown): string[] {
+// 判断值是否为字符串数组。
+function isStringArray(value: unknown): value is string[] {
   if (!Array.isArray(value)) {
-    return [];
+    return false;
   }
-  const result: string[] = [];
   for (const item of value) {
-    if (typeof item === "string") {
-      result.push(item);
+    if (typeof item !== "string") {
+      return false;
     }
   }
-  return result;
+  return true;
 }
 
-// 归一化任意输入为合法 AuthRecord；缺失或异常字段回落默认未授权与 1024 MB 配额。
-export function normalizeAuthRecord(value: unknown): AuthRecord {
-  const record = isRecord(value) ? value : {};
-  const workspace = isRecord(record["workspace"]) ? record["workspace"] : {};
-  const csp = isRecord(record["csp"]) ? record["csp"] : {};
-  const quota = record["quota_mb"];
-  return {
-    network: toStringArray(record["network"]),
-    workspace: {
-      read: toStringArray(workspace["read"]),
-      write: toStringArray(workspace["write"]),
-    },
-    csp: { static: csp["static"] === true },
-    quota_mb: typeof quota === "number" && Number.isFinite(quota) ? quota : 1024,
-  };
+// 校验宿主推送或引导数据里的授权结构；格式不符时由调用方忽略本次更新。
+export function isAuthRecord(value: unknown): value is AuthRecord {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (!isStringArray(value["network"])) {
+    return false;
+  }
+  const workspace = value["workspace"];
+  if (
+    !isRecord(workspace) ||
+    !isStringArray(workspace["read"]) ||
+    !isStringArray(workspace["write"])
+  ) {
+    return false;
+  }
+  const csp = value["csp"];
+  if (!isRecord(csp) || typeof csp["static"] !== "boolean") {
+    return false;
+  }
+  return typeof value["quota_mb"] === "number";
 }
 
-// 把规范化授权记录映射为只读公开快照。
+// 把授权记录映射为只读公开快照。
 export function toCogxAuth(record: AuthRecord): CogxAuth {
   return Object.freeze({
     network: Object.freeze([...record.network]),
@@ -69,7 +74,9 @@ export function createAuthState(initial: AuthRecord): AuthState {
       return current;
     },
     applyPush(value: unknown): void {
-      current = toCogxAuth(normalizeAuthRecord(value));
+      if (isAuthRecord(value)) {
+        current = toCogxAuth(value);
+      }
     },
   };
 }

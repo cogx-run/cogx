@@ -16,24 +16,6 @@ use crate::workspace::read_workspace_meta;
 use crate::workspace::write_workspace_meta;
 
 impl CoreRuntime {
-    /// 读取控制中心或工作区的主题时间表。
-    pub fn get_theme_schedule(
-        &self,
-        workspace_id: Option<&WorkspaceId>,
-    ) -> anyhow::Result<ThemeScheduleConfig> {
-        match workspace_id {
-            Some(id) => {
-                let record = {
-                    let registry = self.workspace.registry();
-                    registry.record_or_not_found(id)?
-                };
-                let root = PathBuf::from(&record.path);
-                Ok(read_workspace_meta(&root).preferences.theme_schedule)
-            }
-            None => Ok(self.settings.get().theme_schedule),
-        }
-    }
-
     /// 设置控制中心或工作区的主题时间表；先规范化与校验，再落盘并立即套用一次。
     pub fn set_theme_schedule(
         &self,

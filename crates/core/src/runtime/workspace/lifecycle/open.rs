@@ -43,7 +43,7 @@ impl CoreRuntime {
                 name: self.workspace_display_name(workspace_id),
             });
             self.broadcast_host_event(
-                "workspaces-changed",
+                crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
                 json!({ "workspace_id": workspace_id.as_str() }),
             );
             return Ok(self.workspace_view(&runtime.record, true));
@@ -122,11 +122,11 @@ impl CoreRuntime {
             name: record.name.clone(),
         });
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         self.broadcast_host_event(
-            "plugins-changed",
+            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         self.logger.log_system(
@@ -258,11 +258,11 @@ impl CoreRuntime {
             workspace_id: workspace_id.clone(),
         });
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         self.broadcast_host_event(
-            "plugins-changed",
+            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         self.logger.log_system(
@@ -296,7 +296,7 @@ impl CoreRuntime {
             Some(format!("open_on_startup={open_on_startup}").as_str()),
         );
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         Ok(self.workspace_view(&record, open))
@@ -328,11 +328,11 @@ impl CoreRuntime {
             Some("all workspace windows and plugin instances are closed"),
         );
         self.broadcast_host_event(
-            "workspaces-changed",
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         self.broadcast_host_event(
-            "plugins-changed",
+            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
     }

@@ -88,7 +88,6 @@ pub fn scan_themes(
             }
         }
     }
-    result.sort_by(|left, right| left.theme_id.cmp(&right.theme_id));
     result
 }
 
@@ -135,7 +134,6 @@ pub fn scan_theme_root(root: &Path, scope: ThemeScope) -> Vec<ScannedTheme> {
             themes.push(theme);
         }
     }
-    themes.sort_by(|left, right| left.theme_id.cmp(&right.theme_id));
     themes
 }
 

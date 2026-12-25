@@ -5,8 +5,20 @@ import type { MountSourceResult } from "@cogx/shared/types/MountSourceResult";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
 import type { SourceMountIdParams } from "@cogx/shared/types/SourceMountIdParams";
 import type { SourceMountRegisterParams } from "@cogx/shared/types/SourceMountRegisterParams";
-import type { SourceApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 挂载源子域 API。
+export interface SourceMountApi {
+  list(): Promise<MountSourceListResult>;
+  register(params: SourceMountRegisterParams): Promise<MountSourceResult>;
+  rescan(params: SourceMountIdParams): Promise<MountSourceResult>;
+  remove(params: SourceMountIdParams): Promise<RemovedResult>;
+}
+
+/// 挂载源域 API。
+export interface SourceApi {
+  mount: SourceMountApi;
+}
 
 // 创建挂载源域客户端：source.mount.* 子命名空间。
 export function createSourceApi(transport: HostTransport): SourceApi {

@@ -1,4 +1,4 @@
-// 宿主导入 API：暂存准备、批量导入与剪贴板导入的薄适配层。
+// 宿主导入 API：暂存准备、批量导入与本地路径导入的薄适配层。
 //
 // 上传走 HTTP 写入全局缓存区；解压、扫描、批量导入与进度推送的领域逻辑在 Core 完成。
 
@@ -8,11 +8,8 @@ use cogx_core::CogxError;
 use cogx_core::clean_plugin_name;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::ImportCandidateView;
-use cogx_core::contract::ImportOutcomeView;
 use cogx_core::contract::ImportPathOutcomeView;
 use cogx_core::contract::MAX_LOCAL_IMPORT_PATHS;
-use cogx_core::contract::PluginImportClipboardParams;
-use cogx_core::contract::PluginImportClipboardResult;
 use cogx_core::contract::PluginImportCommitParams;
 use cogx_core::contract::PluginImportCommitResult;
 use cogx_core::contract::PluginImportFromPathsParams;
@@ -22,7 +19,6 @@ use cogx_core::contract::PluginImportPrepareResult;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
 use cogx_core::import::ImportSessionStatus;
-use cogx_core::import::create_clipboard_session;
 use cogx_core::import::create_path_session;
 use cogx_core::import::load_session_meta;
 use cogx_core::import::prepare_staging;
@@ -146,54 +142,6 @@ pub(crate) async fn handle_plugin_import_staging(
     result_value(PluginImportCommitResult { outcomes })
 }
 
-/// 剪贴板 HTML 导入：先落暂存会话，再复用批量导入管线。
-pub(crate) async fn handle_plugin_import_clipboard(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PluginImportClipboardParams = parse_params(params, "plugin.import.clipboard")?;
-    let workspace_id = parsed.workspace_id;
-    let import_root = state.import_root.clone();
-    let logger = state.logger();
-    let name = parsed.name;
-    let html = parsed.html;
-    let session_root = import_root.clone();
-    let staging_id = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
-        let now = now_unix_ms();
-        let (staging_id, meta) =
-            create_clipboard_session(&session_root, name.as_deref(), &html, now)?;
-        logger.log_system(
-            "info",
-            None,
-            None,
-            "import.upload",
-            "COMPLETED",
-            Some(
-                format!(
-                    "kind=html name={} staging={staging_id} bytes={}",
-                    meta.source_name, meta.size_bytes
-                )
-                .as_str(),
-            ),
-        );
-        Ok(staging_id)
-    })
-    .await
-    .map_err(|error| CogxError::internal(format!("clipboard import task failed: {error}")))??;
-    let batch_id = staging_id.clone();
-    let mut outcomes = state
-        .core
-        .call(move |core| core.run_import_batch(&workspace_id, &[batch_id], &import_root))
-        .await??;
-    if outcomes.len() != 1 {
-        return Err(CogxError::internal("clipboard import produced no outcome").into());
-    }
-    let Some(outcome): Option<ImportOutcomeView> = outcomes.pop() else {
-        return Err(CogxError::internal("clipboard import produced no outcome").into());
-    };
-    result_value(PluginImportClipboardResult { outcome })
-}
-
 /// `plugin.import.from_paths`：从原生选择器返回的本地路径直接创建导入暂存会话。
 ///
 /// 点击选择文件/文件夹走这里，Rust 直接读盘，不走 HTTP 上传；拖入场景仍走上传。
@@ -305,10 +253,9 @@ fn broadcast_import_progress(state: &ServerState, staging_id: &str, event: Impor
         "current": event.current,
         "total": event.total,
     });
-    if let Err(error) = state
-        .core
-        .call_blocking(move |core| core.broadcast_host_event("import-progress", data))
-    {
+    if let Err(error) = state.core.call_blocking(move |core| {
+        core.broadcast_host_event(cogx_core::contract::HOST_EVENT_IMPORT_PROGRESS, data)
+    }) {
         crate::state::log_core_call_failure(state, "import.progress", &error);
     }
 }

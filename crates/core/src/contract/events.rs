@@ -1,0 +1,119 @@
+//! 事件名常量：宿主推送事件、插件保留事件与内部保留事件名的单一来源。
+//!
+//! TS 侧通过 `export_bindings_events` 生成到 `frontend/shared/types/events.ts`，禁止手写副本。
+
+use crate::contract::identifiers::EventName;
+
+/// 界面语言变化事件名。
+pub const HOST_EVENT_LANGUAGE_CHANGED: &str = "language-changed";
+/// 工作区登记或运行状态变化事件名。
+pub const HOST_EVENT_WORKSPACES_CHANGED: &str = "workspaces-changed";
+/// 工作区插件清单或运行状态变化事件名。
+pub const HOST_EVENT_PLUGINS_CHANGED: &str = "plugins-changed";
+/// 分屏预设变化事件名。
+pub const HOST_EVENT_PRESETS_CHANGED: &str = "presets-changed";
+/// 程序坞配置变化事件名。
+pub const HOST_EVENT_DOCK_CHANGED: &str = "dock-changed";
+/// 聚焦分屏预设事件名。
+pub const HOST_EVENT_PRESET_FOCUS: &str = "preset-focus";
+/// 控制中心定位设置面板事件名。
+pub const HOST_EVENT_SETTINGS_OPEN: &str = "settings-open";
+/// 插件授权变化事件名。
+pub const HOST_EVENT_PERMISSIONS_CHANGED: &str = "permissions-changed";
+/// 导入进度事件名。
+pub const HOST_EVENT_IMPORT_PROGRESS: &str = "import-progress";
+/// 插件限流提示事件名。
+pub const HOST_EVENT_PLUGIN_RATE_LIMIT: &str = "plugin-rate-limit";
+/// 主题变化事件名。
+pub const HOST_EVENT_THEME_CHANGED: &str = "theme-changed";
+
+/// 宿主 ui-api 可接收的全部推送事件名。
+pub const HOST_PUSH_EVENTS: [&str; 11] = [
+    HOST_EVENT_WORKSPACES_CHANGED,
+    HOST_EVENT_PLUGINS_CHANGED,
+    HOST_EVENT_PRESETS_CHANGED,
+    HOST_EVENT_DOCK_CHANGED,
+    HOST_EVENT_PRESET_FOCUS,
+    HOST_EVENT_SETTINGS_OPEN,
+    HOST_EVENT_PERMISSIONS_CHANGED,
+    HOST_EVENT_IMPORT_PROGRESS,
+    HOST_EVENT_LANGUAGE_CHANGED,
+    HOST_EVENT_PLUGIN_RATE_LIMIT,
+    HOST_EVENT_THEME_CHANGED,
+];
+
+/// 插件内部保留事件名：注入脚本消费，不投递给插件订阅。
+pub const PLUGIN_INTERNAL_EVENT_PREFIX: &str = "_cogx_";
+pub const PLUGIN_INTERNAL_RELOAD_EVENT: &str = "_cogx_reload";
+pub const PLUGIN_INTERNAL_INJECT_EVENT: &str = "_cogx_inject";
+pub const PLUGIN_INTERNAL_NAVBAR_EVENT: &str = "_cogx_navbar";
+pub const PLUGIN_INTERNAL_THEME_EVENT: &str = "_cogx_theme";
+pub const PLUGIN_INTERNAL_TIMER_EVENT: &str = "_cogx_timer";
+pub const PLUGIN_INTERNAL_CONFIG_EVENT: &str = "_cogx_config";
+
+/// 插件不能通过 `events.emit` 发送的保留事件名。
+pub const PLUGIN_RESERVED_EVENTS: [&str; 4] = EventName::RESERVED;
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::HOST_PUSH_EVENTS;
+    use super::PLUGIN_INTERNAL_CONFIG_EVENT;
+    use super::PLUGIN_INTERNAL_EVENT_PREFIX;
+    use super::PLUGIN_INTERNAL_INJECT_EVENT;
+    use super::PLUGIN_INTERNAL_NAVBAR_EVENT;
+    use super::PLUGIN_INTERNAL_RELOAD_EVENT;
+    use super::PLUGIN_INTERNAL_THEME_EVENT;
+    use super::PLUGIN_INTERNAL_TIMER_EVENT;
+    use super::PLUGIN_RESERVED_EVENTS;
+
+    // 覆盖：导出事件名常量到共享类型目录，供 ui-api 与 plugin-api 直接引用。
+    #[test]
+    fn export_bindings_events() -> anyhow::Result<()> {
+        let directory = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("frontend")
+            .join("shared")
+            .join("types");
+        std::fs::create_dir_all(&directory)?;
+        let mut output = String::new();
+        output.push_str("// 由 Rust 契约事件常量自动生成，禁止手改。\n\n");
+        output.push_str("export const HOST_PUSH_EVENTS = [\n");
+        for event in HOST_PUSH_EVENTS {
+            output.push_str(&format!("  \"{event}\",\n"));
+        }
+        output.push_str("] as const;\n\n");
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_EVENT_PREFIX = \"{PLUGIN_INTERNAL_EVENT_PREFIX}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_RELOAD_EVENT = \"{PLUGIN_INTERNAL_RELOAD_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_INJECT_EVENT = \"{PLUGIN_INTERNAL_INJECT_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_NAVBAR_EVENT = \"{PLUGIN_INTERNAL_NAVBAR_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_THEME_EVENT = \"{PLUGIN_INTERNAL_THEME_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_TIMER_EVENT = \"{PLUGIN_INTERNAL_TIMER_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_CONFIG_EVENT = \"{PLUGIN_INTERNAL_CONFIG_EVENT}\";\n"
+        ));
+        output.push_str("export const PLUGIN_RESERVED_EVENTS = [\n");
+        for event in PLUGIN_RESERVED_EVENTS {
+            output.push_str(&format!("  \"{event}\",\n"));
+        }
+        output.push_str("] as const;\n");
+        std::fs::write(directory.join("events.ts"), output)?;
+        Ok(())
+    }
+}

@@ -70,6 +70,8 @@ const validRaw = JSON.stringify({
     csp: { static: false },
     quota_mb: 1024,
   },
+  config: {},
+  navbar_enabled: false,
 });
 
 // 包裹一份 meta 生成完整引导 JSON，方便构造异常用例。
@@ -81,6 +83,15 @@ function rawWithMeta(meta: unknown): string {
     ws_url: "w",
     instance: validInstance,
     meta,
+    language: "en",
+    auth: {
+      network: [],
+      workspace: { read: [], write: [] },
+      csp: { static: false },
+      quota_mb: 1024,
+    },
+    config: {},
+    navbar_enabled: false,
   });
 }
 
@@ -108,37 +119,36 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.auth.quota_mb).toBe(1024);
   });
 
-  // 覆盖：缺失或非法语言字段回退默认 zh-cn，不阻断引导数据解析
-  test("缺失或非法语言字段回退默认语言", () => {
-    const missing = parsePluginBootstrap(
-      JSON.stringify({
-        role: "plugin",
-        transport: "ws",
-        token: "t",
-        ws_url: "w",
-        instance: validInstance,
-        meta: validMeta,
-      }),
-    );
-    expect(missing?.language).toBe("zh-cn");
-    expect(missing?.auth).toEqual({
-      network: [],
-      workspace: { read: [], write: [] },
-      csp: { static: false },
-      quota_mb: 1024,
-    });
-    const invalid = parsePluginBootstrap(
-      JSON.stringify({
-        role: "plugin",
-        transport: "ws",
-        token: "t",
-        ws_url: "w",
-        instance: validInstance,
-        meta: validMeta,
-        language: "system",
-      }),
-    );
-    expect(invalid?.language).toBe("zh-cn");
+  // 覆盖：缺失或非法语言、授权、配置与导航栏字段时拒绝引导数据，不在插件侧补默认值
+  test("缺失或非法契约字段拒绝引导数据", () => {
+    const base = {
+      role: "plugin",
+      transport: "ws",
+      token: "t",
+      ws_url: "w",
+      instance: validInstance,
+      meta: validMeta,
+      language: "zh-cn",
+      auth: {
+        network: [],
+        workspace: { read: [], write: [] },
+        csp: { static: false },
+        quota_mb: 1024,
+      },
+      config: {},
+      navbar_enabled: false,
+    };
+    const cases: unknown[] = [
+      { ...base, language: undefined },
+      { ...base, language: "system" },
+      { ...base, meta: null },
+      { ...base, auth: [] },
+      { ...base, config: "bad" },
+      { ...base, navbar_enabled: "yes" },
+    ];
+    for (const value of cases) {
+      expect(parsePluginBootstrap(JSON.stringify(value))).toBeNull();
+    }
   });
 
   // 覆盖：拒绝损坏 JSON 与非对象输入
@@ -268,6 +278,15 @@ describe("parsePluginBootstrap", () => {
       ws_url: null,
       instance: validInstance,
       meta: validMeta,
+      language: "zh-cn",
+      auth: {
+        network: [],
+        workspace: { read: [], write: [] },
+        csp: { static: false },
+        quota_mb: 1024,
+      },
+      config: {},
+      navbar_enabled: true,
     });
     const bootstrap = parsePluginBootstrap(raw);
     expect(bootstrap).not.toBeNull();
@@ -278,59 +297,17 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.ws_url).toBeNull();
   });
 
-  // 覆盖：meta 字段缺失或类型异常时逐字段归一化，不阻断整个引导数据
-  test("meta 异常字段降级为默认值", () => {
-    const empty = parsePluginBootstrap(rawWithMeta(null));
-    expect(empty).not.toBeNull();
-    if (empty === null) {
+  // 覆盖：meta 不是对象时拒绝引导数据；结构完整的 meta 原样保留，不在插件侧重算默认值
+  test("只校验 meta 顶层对象，不重算默认值", () => {
+    expect(parsePluginBootstrap(rawWithMeta(null))).toBeNull();
+    const customMeta = { ...validMeta, title: "自定义标题", config: { minutes: 25 } };
+    const parsed = parsePluginBootstrap(rawWithMeta(customMeta));
+    expect(parsed).not.toBeNull();
+    if (parsed === null) {
       return;
     }
-    expect(empty.meta.title).toBe("");
-    expect(empty.meta.default_mode).toBe("dock");
-    expect(empty.meta.solo.width).toBe(360);
-    expect(empty.meta.solo.min_width).toBe(200);
-    expect(empty.meta.permissions.network).toEqual([]);
-    expect(empty.meta.permissions.csp.static).toBeNull();
-    expect(empty.meta.weblet).toBeNull();
-    expect(empty.meta.config).toEqual({});
-
-    const mixed = parsePluginBootstrap(
-      rawWithMeta({
-        ...validMeta,
-        default_mode: "popup",
-        keywords: ["ok", 1],
-        solo: { ...validMeta.solo, width: "360" },
-        weblet: { url: "https://example.com", user_agent: 1, stay_in_window: ["example.com", 2] },
-        permissions: {
-          network: [
-            { host: "api.example.com", reason: "同步" },
-            { host: 1, reason: null },
-          ],
-          workspace: [
-            { access: "read", reason: "笔记" },
-            { access: 2, reason: null },
-          ],
-          csp: { static: { reason: "静态资源" } },
-        },
-        config: { minutes: 25 },
-      }),
-    );
-    expect(mixed).not.toBeNull();
-    if (mixed === null) {
-      return;
-    }
-    expect(mixed.meta.default_mode).toBe("dock");
-    expect(mixed.meta.keywords).toEqual(["ok"]);
-    expect(mixed.meta.solo.width).toBe(360);
-    expect(mixed.meta.weblet).toEqual({
-      url: "https://example.com",
-      user_agent: null,
-      stay_in_window: ["example.com"],
-    });
-    expect(mixed.meta.permissions.network).toEqual([{ host: "api.example.com", reason: "同步" }]);
-    expect(mixed.meta.permissions.workspace).toEqual([{ access: "read", reason: "笔记" }]);
-    expect(mixed.meta.permissions.csp.static).toEqual({ reason: "静态资源" });
-    expect(mixed.meta.config).toEqual({ minutes: 25 });
+    expect(parsed.meta.title).toBe("自定义标题");
+    expect(parsed.meta.config).toEqual({ minutes: 25 });
   });
 });
 
@@ -412,6 +389,15 @@ describe("toCogxMeta", () => {
         },
         config: { minutes: { type: "number", default: 25 } },
       },
+      language: "zh-cn",
+      auth: {
+        network: [],
+        workspace: { read: [], write: [] },
+        csp: { static: false },
+        quota_mb: 1024,
+      },
+      config: {},
+      navbar_enabled: false,
     });
     const parsed = parsePluginBootstrap(rawWithFullMeta);
     expect(parsed).not.toBeNull();

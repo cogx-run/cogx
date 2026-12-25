@@ -31,7 +31,7 @@ describe("theme 域", () => {
       if (method === "theme.detail") {
         return { theme, readme: null };
       }
-      if (method === "theme.schedule.get" || method === "theme.schedule.set") {
+      if (method === "theme.schedule.set") {
         return { schedule };
       }
       if (method === "theme.clone") {
@@ -49,8 +49,6 @@ describe("theme 域", () => {
     });
     expect(await api.theme.set({ theme: theme.theme_id })).toEqual({ ok: true });
     expect(await api.theme.set({ workspace_id: "w-00", theme: "" })).toEqual({ ok: true });
-    expect(await api.theme.schedule.get()).toEqual({ schedule });
-    expect(await api.theme.schedule.get({ workspace_id: "w-00" })).toEqual({ schedule });
     expect(await api.theme.schedule.set({ schedule })).toEqual({ schedule });
     expect(await api.theme.schedule.set({ workspace_id: "w-00", schedule })).toEqual({ schedule });
     expect(await api.theme.clone({ workspace_id: "w-00", theme_id: theme.theme_id })).toEqual({
@@ -67,8 +65,6 @@ describe("theme 域", () => {
       { method: "theme.detail", params: { workspace_id: "w-00", theme_id: theme.theme_id } },
       { method: "theme.set", params: { theme: theme.theme_id } },
       { method: "theme.set", params: { workspace_id: "w-00", theme: "" } },
-      { method: "theme.schedule.get", params: {} },
-      { method: "theme.schedule.get", params: { workspace_id: "w-00" } },
       { method: "theme.schedule.set", params: { schedule } },
       { method: "theme.schedule.set", params: { workspace_id: "w-00", schedule } },
       { method: "theme.clone", params: { workspace_id: "w-00", theme_id: theme.theme_id } },

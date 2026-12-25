@@ -8,10 +8,10 @@ export interface ConfigState {
   applyPush(data: JsonValue): void;
 }
 
-// 把任意值归一化为冻结的 JSON 键值对象；非对象回落空对象。
-export function normalizeConfigRecord(value: unknown): Record<string, JsonValue> {
+// 把配置对象复制并冻结；非对象返回 null 由调用方忽略。
+function freezeConfigRecord(value: unknown): Record<string, JsonValue> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return Object.freeze({});
+    return null;
   }
   const copy: Record<string, JsonValue> = {};
   for (const [key, item] of Object.entries(value as Record<string, JsonValue>)) {
@@ -20,9 +20,9 @@ export function normalizeConfigRecord(value: unknown): Record<string, JsonValue>
   return Object.freeze(copy);
 }
 
-// 创建配置状态容器：只接受宿主内部 `_cogx_config` 推送里的 config 对象。
+// 创建配置状态容器：初值来自引导数据，推送时只接受 `_cogx_config` 里的 config 对象。
 export function createConfigState(initial: Record<string, JsonValue>): ConfigState {
-  let current = normalizeConfigRecord(initial);
+  let current = freezeConfigRecord(initial) ?? Object.freeze({});
   return {
     get(): Record<string, JsonValue> {
       return current;
@@ -31,9 +31,9 @@ export function createConfigState(initial: Record<string, JsonValue>): ConfigSta
       if (typeof data !== "object" || data === null || Array.isArray(data)) {
         return;
       }
-      const value = (data as Record<string, unknown>)["config"];
-      if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-        current = normalizeConfigRecord(value);
+      const next = freezeConfigRecord((data as Record<string, unknown>)["config"]);
+      if (next !== null) {
+        current = next;
       }
     },
   };

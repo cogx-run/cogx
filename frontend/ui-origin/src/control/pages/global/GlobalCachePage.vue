@@ -64,7 +64,16 @@ function canReimport(session: ImportSessionView): boolean {
 
 async function loadCache(): Promise<void> {
   try {
-    report.value = await api.cache.list();
+    const loaded = await api.cache.list();
+    report.value = {
+      ...loaded,
+      sessions: [...loaded.sessions].sort((left, right) => {
+        if (right.updated_at !== left.updated_at) {
+          return right.updated_at - left.updated_at;
+        }
+        return left.staging_id.localeCompare(right.staging_id);
+      }),
+    };
     notice.value = null;
   } catch (error) {
     notice.value = errorMessage(error);

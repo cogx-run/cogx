@@ -17,7 +17,7 @@ use crate::server::push::encode_push;
 use crate::state::ServerState;
 
 /// 定时回调推送使用的保留事件名，与注入脚本侧常量保持一致。
-const TIMER_PUSH_EVENT: &str = "_cogx_timer";
+const TIMER_PUSH_EVENT: &str = cogx_core::contract::PLUGIN_INTERNAL_TIMER_EVENT;
 
 /// 主题时间表内部调度域，与插件定时器共用同一个计时服务。
 const THEME_SCHEDULE_DOMAIN: &str = "internal.theme_schedule";

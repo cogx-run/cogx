@@ -211,8 +211,6 @@ pub struct ResidualReportView {
     pub entries: Vec<ResidualEntryView>,
     /// 主题已不存在的备份目录列表。
     pub theme_backups: Vec<ThemeBackupResidualView>,
-    /// 全部残留条目与主题备份合计字节数。
-    pub total_bytes: u64,
     /// 本次扫描时间（Unix 毫秒）。
     pub collected_at: i64,
 }

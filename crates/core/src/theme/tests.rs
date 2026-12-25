@@ -211,7 +211,8 @@ fn scans_themes_by_scope_and_ignores_invalid_directories() -> anyhow::Result<()>
     );
 
     let all = scan_themes(&built_in, &global, Some(&workspace));
-    let ids: Vec<String> = all.iter().map(|theme| theme.theme_id.clone()).collect();
+    let mut ids: Vec<String> = all.iter().map(|theme| theme.theme_id.clone()).collect();
+    ids.sort();
     assert_eq!(
         ids,
         vec![

@@ -152,7 +152,7 @@ impl CoreRuntime {
     // 通知宿主前端某插件的授权记录发生变化。
     fn notify_permissions_changed(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
         self.broadcast_host_event(
-            "permissions-changed",
+            crate::contract::HOST_EVENT_PERMISSIONS_CHANGED,
             json!({
                 "workspace_id": workspace_id.as_str(),
                 "plugin_id": plugin_id.as_str(),

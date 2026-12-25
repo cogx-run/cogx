@@ -4,6 +4,7 @@ pub mod config;
 pub mod control;
 pub mod dock;
 pub mod error;
+pub mod events;
 pub mod fallback;
 pub mod frame;
 pub mod host;
@@ -36,6 +37,15 @@ pub use control::{
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError};
+pub use events::{
+    HOST_EVENT_DOCK_CHANGED, HOST_EVENT_IMPORT_PROGRESS, HOST_EVENT_LANGUAGE_CHANGED,
+    HOST_EVENT_PERMISSIONS_CHANGED, HOST_EVENT_PLUGIN_RATE_LIMIT, HOST_EVENT_PLUGINS_CHANGED,
+    HOST_EVENT_PRESET_FOCUS, HOST_EVENT_PRESETS_CHANGED, HOST_EVENT_SETTINGS_OPEN,
+    HOST_EVENT_THEME_CHANGED, HOST_EVENT_WORKSPACES_CHANGED, HOST_PUSH_EVENTS,
+    PLUGIN_INTERNAL_CONFIG_EVENT, PLUGIN_INTERNAL_EVENT_PREFIX, PLUGIN_INTERNAL_INJECT_EVENT,
+    PLUGIN_INTERNAL_NAVBAR_EVENT, PLUGIN_INTERNAL_RELOAD_EVENT, PLUGIN_INTERNAL_THEME_EVENT,
+    PLUGIN_INTERNAL_TIMER_EVENT, PLUGIN_RESERVED_EVENTS,
+};
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use frame::{
     FRAME_HEADER_MAX_BYTES, FRAME_MESSAGE_MAX_BYTES, FRAME_PREFIX_LEN, FRAME_VERSION, FrameKind,
@@ -56,21 +66,20 @@ pub use host_api::{
     NotifyAckAction, NotifyAckParams, OkResult, PermissionCspPatch, PermissionDirsResult,
     PermissionListDirsParams, PermissionListResult, PermissionNetworkPatch, PermissionRecordResult,
     PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams, PluginConfigResult,
-    PluginConfigSetParams, PluginImportClipboardParams, PluginImportClipboardResult,
-    PluginImportCommitParams, PluginImportCommitResult, PluginImportFromPathsParams,
-    PluginImportFromPathsResult, PluginImportPrepareParams, PluginImportPrepareResult,
-    PluginListResult, PluginResult, PluginRuntimeListResult, PluginRuntimeResult,
-    PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
-    PluginUpdateParams, PluginWindowUpdateParams, PresetListResult, PresetResult, PresetSetParams,
-    PresetSlotParams, PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult,
-    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SystemAutostartSetParams,
-    ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeListResult,
-    ThemeResult, ThemeScheduleGetParams, ThemeScheduleResult, ThemeScheduleSetParams,
-    ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult, TrashSoftDeleteParams,
-    UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams,
-    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
-    WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult,
-    WorkspaceUpdateParams,
+    PluginConfigSetParams, PluginImportCommitParams, PluginImportCommitResult,
+    PluginImportFromPathsParams, PluginImportFromPathsResult, PluginImportPrepareParams,
+    PluginImportPrepareResult, PluginListResult, PluginResult, PluginRuntimeListResult,
+    PluginRuntimeResult, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
+    PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetListResult,
+    PresetResult, PresetSetParams, PresetSlotParams, PresetTargetParams, RemovedResult,
+    ResolvedResult, SettingsResult, SettingsSetParams, SourceMountIdParams,
+    SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeDeleteParams,
+    ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult, ThemeScheduleResult,
+    ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult,
+    TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult,
+    UiSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams,
+    WorkspaceIdParams, WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams,
+    WorkspaceResult, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -87,8 +96,8 @@ pub use message::{
     HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,
 };
 pub use methods::{
-    HOST_METHODS, MethodScope, MethodSpec, PLUGIN_METHODS, PermissionKind, host_method,
-    is_host_method, plugin_method,
+    HOST_METHODS, MethodSpec, PLUGIN_METHODS, PermissionKind, host_method, is_host_method,
+    plugin_method,
 };
 pub use plugin::{
     CspPermission, CspPermissions, NetworkPermission, PluginEntry, PluginFault, PluginFaultAction,

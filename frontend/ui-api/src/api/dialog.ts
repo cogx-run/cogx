@@ -11,8 +11,19 @@ import type { DialogPickFilesResult } from "@cogx/shared/types/DialogPickFilesRe
 import type { NotifyAckParams } from "@cogx/shared/types/NotifyAckParams";
 import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { ResolvedResult } from "@cogx/shared/types/ResolvedResult";
-import type { DialogApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 对话框与弹窗回调域 API。
+export interface DialogApi {
+  pick_directory(params?: DialogPickDirectoryParams): Promise<DialogPickDirectoryResult>;
+  pick_files(params?: DialogPickFilesParams): Promise<DialogPickFilesResult>;
+  native_alert(params: DialogNativeAlertParams): Promise<OkResult>;
+  notify_ack(params: NotifyAckParams): Promise<OkResult>;
+  confirm_respond(params: DialogConfirmRespondParams): Promise<ResolvedResult>;
+  fault_resolve(params: DialogFaultResolveParams): Promise<ResolvedResult>;
+  auth_dismiss(): Promise<OkResult>;
+  permission_open_center(params: DialogPermissionOpenCenterParams): Promise<OkResult>;
+}
 
 // 创建对话框域客户端：每个方法直接转发同名 wire 方法。
 export function createDialogApi(transport: HostTransport): DialogApi {

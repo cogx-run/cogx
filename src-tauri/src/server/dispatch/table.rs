@@ -10,6 +10,11 @@ use super::events::handle_events_emit;
 use super::events::handle_events_off;
 use super::events::handle_events_on;
 use super::fetch::handle_fetch;
+use super::files::FileNamespace;
+use super::files::handle_file_delete;
+use super::files::handle_file_list;
+use super::files::handle_file_read;
+use super::files::handle_file_write;
 use super::internal::handle_open_devtools;
 use super::internal::handle_page_ready;
 use super::internal::handle_page_state;
@@ -20,20 +25,12 @@ use super::notify::handle_notify;
 use super::open_url::handle_open_url;
 use super::plugin::handle_plugin_exit;
 use super::plugin::handle_plugin_run;
-use super::storage::handle_storage_delete;
-use super::storage::handle_storage_list;
-use super::storage::handle_storage_read;
 use super::storage::handle_storage_usage;
-use super::storage::handle_storage_write;
 use super::timer::handle_timer_after;
 use super::timer::handle_timer_at;
 use super::timer::handle_timer_clear;
 use super::timer::handle_timer_every;
 use super::weblet::handle_weblet_local_fetch;
-use super::workspace::handle_workspace_delete;
-use super::workspace::handle_workspace_list;
-use super::workspace::handle_workspace_read;
-use super::workspace::handle_workspace_write;
 
 // 插件方法分发表：每个方法在这里登记一次名称与处理器，分发与注册表比对都基于同一份名单。
 macro_rules! plugin_methods {
@@ -123,19 +120,93 @@ plugin_methods! {
     )
     .await
     .map(DispatchOutput::json),
-    "storage.read" => handle_storage_read(state, &workspace_id, &plugin_id, params).await,
+    "storage.read" => handle_file_read(
+        state,
+        &workspace_id,
+        &plugin_id,
+        auth,
+        FileNamespace::Storage,
+        "storage.read",
+        params,
+    )
+    .await,
     "storage.write" => {
-        handle_storage_write(state, &workspace_id, &plugin_id, params, payload).await
+        handle_file_write(
+            state,
+            &workspace_id,
+            &plugin_id,
+            auth,
+            FileNamespace::Storage,
+            "storage.write",
+            params,
+            payload,
+        )
+        .await
     },
-    "storage.list" => handle_storage_list(state, &workspace_id, &plugin_id, params).await,
-    "storage.delete" => handle_storage_delete(state, &workspace_id, &plugin_id, params).await,
+    "storage.list" => handle_file_list(
+        state,
+        &workspace_id,
+        &plugin_id,
+        auth,
+        FileNamespace::Storage,
+        "storage.list",
+        params,
+    )
+    .await,
+    "storage.delete" => handle_file_delete(
+        state,
+        &workspace_id,
+        &plugin_id,
+        auth,
+        FileNamespace::Storage,
+        "storage.delete",
+        params,
+    )
+    .await,
     "storage.usage" => handle_storage_usage(state, &workspace_id, &plugin_id, auth).await,
-    "workspace.read" => handle_workspace_read(state, &workspace_id, auth, params).await,
+    "workspace.read" => handle_file_read(
+        state,
+        &workspace_id,
+        &plugin_id,
+        auth,
+        FileNamespace::Workspace,
+        "workspace.read",
+        params,
+    )
+    .await,
     "workspace.write" => {
-        handle_workspace_write(state, &workspace_id, auth, params, payload).await
+        handle_file_write(
+            state,
+            &workspace_id,
+            &plugin_id,
+            auth,
+            FileNamespace::Workspace,
+            "workspace.write",
+            params,
+            payload,
+        )
+        .await
     },
-    "workspace.list" => handle_workspace_list(state, &workspace_id, auth, params).await,
-    "workspace.delete" => handle_workspace_delete(state, &workspace_id, auth, params).await,
+    "workspace.list" => handle_file_list(
+        state,
+        &workspace_id,
+        &plugin_id,
+        auth,
+        FileNamespace::Workspace,
+        "workspace.list",
+        params,
+    )
+    .await,
+    "workspace.delete" => handle_file_delete(
+        state,
+        &workspace_id,
+        &plugin_id,
+        auth,
+        FileNamespace::Workspace,
+        "workspace.delete",
+        params,
+    )
+    .await,
     "timer.every" => handle_timer_every(
         state,
         connection_id,

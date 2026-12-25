@@ -2,8 +2,18 @@
 
 import type { AutostartResult } from "@cogx/shared/types/AutostartResult";
 import type { SystemAutostartSetParams } from "@cogx/shared/types/SystemAutostartSetParams";
-import type { SystemApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 系统接入子域 API。
+export interface SystemAutostartApi {
+  get(): Promise<AutostartResult>;
+  set(params: SystemAutostartSetParams): Promise<AutostartResult>;
+}
+
+/// 系统接入域 API。
+export interface SystemApi {
+  autostart: SystemAutostartApi;
+}
 
 // 创建系统接入域客户端：system.autostart.* 子命名空间。
 export function createSystemApi(transport: HostTransport): SystemApi {

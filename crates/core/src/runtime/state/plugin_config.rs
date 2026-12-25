@@ -43,7 +43,7 @@ impl CoreRuntime {
         self.push_plugin_event_to_instance(
             workspace_id,
             plugin_id,
-            "_cogx_config",
+            crate::contract::PLUGIN_INTERNAL_CONFIG_EVENT,
             json!({ "config": snapshot }),
         );
         self.push_plugin_event_to_instance(

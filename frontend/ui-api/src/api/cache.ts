@@ -3,8 +3,13 @@
 import type { CacheCleanParams } from "@cogx/shared/types/CacheCleanParams";
 import type { CacheCleanResult } from "@cogx/shared/types/CacheCleanResult";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
-import type { CacheApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 缓存域 API。
+export interface CacheApi {
+  list(): Promise<CacheListView>;
+  clean(params: CacheCleanParams): Promise<CacheCleanResult>;
+}
 
 // 创建缓存域客户端：每个方法直接转发同名 wire 方法。
 export function createCacheApi(transport: HostTransport): CacheApi {

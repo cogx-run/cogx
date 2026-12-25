@@ -3,8 +3,13 @@
 import type { DockResult } from "@cogx/shared/types/DockResult";
 import type { DockSetParams } from "@cogx/shared/types/DockSetParams";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
-import type { DockApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 程序坞域 API。
+export interface DockApi {
+  get(params: WorkspaceIdParams): Promise<DockResult>;
+  set(params: DockSetParams): Promise<DockResult>;
+}
 
 // 创建程序坞域客户端：每个方法直接转发同名 wire 方法。
 export function createDockApi(transport: HostTransport): DockApi {

@@ -44,7 +44,9 @@ async function refresh(): Promise<void> {
       api.theme.list({ workspace_id: workspaceId }),
       api.settings.get(),
     ]);
-    themes.value = themeList.themes;
+    themes.value = [...themeList.themes].sort((left, right) =>
+      left.theme_id.localeCompare(right.theme_id),
+    );
     activeUi.value = settingsResult.settings.ui;
   } catch (error) {
     notice.value = errorMessage(error);

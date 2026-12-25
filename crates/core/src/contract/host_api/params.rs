@@ -28,8 +28,8 @@ pub use resources::{
 };
 pub use theme::{
     ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
-    ThemeScheduleGetParams, ThemeScheduleSetParams, ThemeSetParams, UiDetailParams,
-    UiDevtoolsOpenParams, UiLanguageSetParams, UiSetParams,
+    ThemeScheduleSetParams, ThemeSetParams, UiDetailParams, UiDevtoolsOpenParams,
+    UiLanguageSetParams, UiSetParams,
 };
 
 // serde 跳过默认 false 字段的判定函数，供各参数模块复用。
@@ -231,19 +231,6 @@ pub struct PluginImportCommitParams {
     pub workspace_id: WorkspaceId,
     /// 要导入的暂存会话编号列表。
     pub staging_ids: Vec<String>,
-}
-
-/// `plugin.import.clipboard` 请求。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export, optional_fields)]
-pub struct PluginImportClipboardParams {
-    /// 目标工作区短 ID。
-    pub workspace_id: WorkspaceId,
-    /// 剪贴板 HTML 原文。
-    pub html: String,
-    /// 可选来源名称。
-    #[serde(default)]
-    pub name: Option<String>,
 }
 
 /// `plugin.import.from_paths` 请求：原生选择器返回的本地文件或目录路径列表。

@@ -7,8 +7,15 @@ import type { PermissionRecordResult } from "@cogx/shared/types/PermissionRecord
 import type { PermissionUpdateParams } from "@cogx/shared/types/PermissionUpdateParams";
 import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
-import type { PermissionApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 授权域 API。
+export interface PermissionApi {
+  list(params: WorkspaceIdParams): Promise<PermissionListResult>;
+  detail(params: PluginScopedParams): Promise<PermissionRecordResult>;
+  set(params: PermissionUpdateParams): Promise<PermissionRecordResult>;
+  list_dirs(params: PermissionListDirsParams): Promise<PermissionDirsResult>;
+}
 
 // 创建授权域客户端：每个方法直接转发同名 wire 方法。
 export function createPermissionApi(transport: HostTransport): PermissionApi {

@@ -3,14 +3,23 @@
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import {
+  PLUGIN_INTERNAL_CONFIG_EVENT,
+  PLUGIN_INTERNAL_EVENT_PREFIX,
+  PLUGIN_INTERNAL_INJECT_EVENT,
+  PLUGIN_INTERNAL_NAVBAR_EVENT,
+  PLUGIN_INTERNAL_RELOAD_EVENT,
+  PLUGIN_INTERNAL_THEME_EVENT,
+} from "@cogx/shared/types/events";
 import type { PluginTransport } from "@src/transport/types";
 
-export const INTERNAL_EVENT_PREFIX = "_cogx_";
+export const INTERNAL_EVENT_PREFIX = PLUGIN_INTERNAL_EVENT_PREFIX;
 // 自动重载、注入与导航栏内部事件名；由注入脚本消费，不投递给插件订阅。
-export const INTERNAL_RELOAD_EVENT = "_cogx_reload";
-export const INTERNAL_INJECT_EVENT = "_cogx_inject";
-export const INTERNAL_NAVBAR_EVENT = "_cogx_navbar";
-export const INTERNAL_THEME_EVENT = "_cogx_theme";
+export const INTERNAL_RELOAD_EVENT = PLUGIN_INTERNAL_RELOAD_EVENT;
+export const INTERNAL_INJECT_EVENT = PLUGIN_INTERNAL_INJECT_EVENT;
+export const INTERNAL_NAVBAR_EVENT = PLUGIN_INTERNAL_NAVBAR_EVENT;
+export const INTERNAL_THEME_EVENT = PLUGIN_INTERNAL_THEME_EVENT;
+export const INTERNAL_CONFIG_EVENT = PLUGIN_INTERNAL_CONFIG_EVENT;
 
 /// 内部运行时环境：注入脚本用它上报页面可见性。
 export interface InternalRuntimeOptions {

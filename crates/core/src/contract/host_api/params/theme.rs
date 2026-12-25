@@ -26,15 +26,6 @@ pub struct ThemeSetParams {
     pub theme: String,
 }
 
-/// `theme.schedule.get` 请求：只区分控制中心与工作区。
-#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
-#[serde(default)]
-#[ts(export, optional_fields)]
-pub struct ThemeScheduleGetParams {
-    /// 目标工作区；控制中心为空。
-    pub workspace_id: Option<WorkspaceId>,
-}
-
 /// `theme.schedule.set` 请求：不带 workspace_id 表示控制中心。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[serde(default)]

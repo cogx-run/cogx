@@ -7,8 +7,16 @@ import type { TrashEntryResult } from "@cogx/shared/types/TrashEntryResult";
 import type { TrashListView } from "@cogx/shared/types/TrashListView";
 import type { TrashSoftDeleteParams } from "@cogx/shared/types/TrashSoftDeleteParams";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
-import type { TrashApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 回收站域 API。
+export interface TrashApi {
+  list(params: WorkspaceIdParams): Promise<TrashListView>;
+  soft_delete(params: TrashSoftDeleteParams): Promise<TrashEntryResult>;
+  restore(params: TrashEntryParams): Promise<TrashEntryResult>;
+  purge(params: TrashEntryParams): Promise<RemovedResult>;
+  empty(params: WorkspaceIdParams): Promise<TrashEmptyResult>;
+}
 
 // 创建回收站域客户端：每个方法直接转发同名 wire 方法。
 export function createTrashApi(transport: HostTransport): TrashApi {

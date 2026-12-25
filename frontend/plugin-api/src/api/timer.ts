@@ -2,6 +2,7 @@
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import { PLUGIN_INTERNAL_TIMER_EVENT } from "@cogx/shared/types/events";
 import { invokeHandler } from "@src/api/handler";
 import { requireFunction, requireInteger } from "@src/api/validate";
 import type {
@@ -26,7 +27,7 @@ export type {
 };
 
 /// 宿主推送定时回调使用的保留事件名，与 Rust 端保持一致。
-export const TIMER_PUSH_EVENT = "_cogx_timer";
+export const TIMER_PUSH_EVENT = PLUGIN_INTERNAL_TIMER_EVENT;
 
 interface TimerRegistration {
   id: number;

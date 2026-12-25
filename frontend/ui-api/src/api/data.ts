@@ -8,8 +8,15 @@ import type { DataResidualsResult } from "@cogx/shared/types/DataResidualsResult
 import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
 import type { WorkspaceCleanupParams } from "@cogx/shared/types/WorkspaceCleanupParams";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
-import type { DataApi } from "../host-types";
 import type { HostTransport } from "../transport";
+
+/// 数据管理域 API：方法名与 wire 的 data.* 一一对应。
+export interface DataApi {
+  report(params: DataReportParams): Promise<DataReportResult>;
+  residuals(params: WorkspaceIdParams): Promise<DataResidualsResult>;
+  cleanup(params: WorkspaceCleanupParams): Promise<DataCleanupResult>;
+  clear_site_data(params: PluginScopedParams): Promise<DataClearSiteDataResult>;
+}
 
 // 创建数据管理域客户端：每个方法直接转发同名 wire 方法。
 export function createDataApi(transport: HostTransport): DataApi {

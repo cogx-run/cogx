@@ -95,7 +95,23 @@ async function refresh(): Promise<void> {
   loading.value = true;
   try {
     const result = await api.backup.list();
-    backups.value = result.backups;
+    backups.value = [...result.backups].sort((left, right) => {
+      if (left.kind !== right.kind) {
+        return left.kind.localeCompare(right.kind);
+      }
+      const leftWorkspace = left.workspace_id ?? "";
+      const rightWorkspace = right.workspace_id ?? "";
+      if (leftWorkspace !== rightWorkspace) {
+        return leftWorkspace.localeCompare(rightWorkspace);
+      }
+      if (left.target_id !== right.target_id) {
+        return left.target_id.localeCompare(right.target_id);
+      }
+      if (left.timestamp_ms !== right.timestamp_ms) {
+        return right.timestamp_ms - left.timestamp_ms;
+      }
+      return right.name.localeCompare(left.name);
+    });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

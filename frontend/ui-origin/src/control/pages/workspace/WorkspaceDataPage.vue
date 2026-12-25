@@ -56,7 +56,30 @@ const usageRows = computed<UsageRow[]>(() => {
       isWeblet: model?.is_weblet ?? false,
     });
   }
+  rows.sort((left, right) => {
+    if (right.usage.data_bytes !== left.usage.data_bytes) {
+      return right.usage.data_bytes - left.usage.data_bytes;
+    }
+    if (right.usage.code_bytes !== left.usage.code_bytes) {
+      return right.usage.code_bytes - left.usage.code_bytes;
+    }
+    return left.usage.plugin_id.localeCompare(right.usage.plugin_id);
+  });
   return rows;
+});
+
+const residualTotalBytes = computed(() => {
+  if (residualReport.value === null) {
+    return 0;
+  }
+  let total = 0;
+  for (const entry of residualReport.value.entries) {
+    total += entry.size_bytes;
+  }
+  for (const item of residualReport.value.theme_backups) {
+    total += item.size_bytes;
+  }
+  return total;
 });
 
 function isWeblet(pluginId: string): boolean {
@@ -256,7 +279,7 @@ function cleanupAll(): void {
   if (
     !window.confirm(
       t("workspaceData.confirmCleanupAll", {
-        size: formatBytes(report.total_bytes),
+        size: formatBytes(residualTotalBytes.value),
         count: residualCount.value,
       }),
     )
@@ -348,7 +371,7 @@ useActivePage({
         <p v-if="residualReport !== null" class="text-[11px] text-slate-500">
           {{
             t("workspaceData.residualSummary", {
-              size: formatBytes(residualReport.total_bytes),
+              size: formatBytes(residualTotalBytes),
               count: residualCount,
             })
           }}

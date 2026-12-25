@@ -25,9 +25,14 @@ fn shared_label_validation_enforces_rfc1123_subset() {
 // 覆盖：`_cogx_` 前缀事件可解析但禁止 emit 与订阅，普通事件与保留事件订阅规则保持原样。
 #[test]
 fn internal_event_prefix_cannot_be_emitted_or_subscribed() -> anyhow::Result<()> {
-    assert!(super::EventName::parse("_cogx_inject")?.is_internal());
-    assert!(super::EventName::parse_for_emit("_cogx_inject").is_err());
-    assert!(super::EventName::parse_for_subscribe("_cogx_inject").is_err());
+    assert!(super::EventName::parse(crate::contract::PLUGIN_INTERNAL_INJECT_EVENT)?.is_internal());
+    assert!(
+        super::EventName::parse_for_emit(crate::contract::PLUGIN_INTERNAL_INJECT_EVENT).is_err()
+    );
+    assert!(
+        super::EventName::parse_for_subscribe(crate::contract::PLUGIN_INTERNAL_INJECT_EVENT)
+            .is_err()
+    );
     assert!(super::EventName::parse_for_emit("ping").is_ok());
     assert!(super::EventName::parse_for_subscribe("ping").is_ok());
     assert!(super::EventName::parse_for_subscribe("show").is_ok());

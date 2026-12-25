@@ -21,7 +21,7 @@ use html::rewrite_html;
 use crate::weblet::extract_body_html;
 
 /// 宿主向页面推送注入帧时使用的内部保留事件名。
-pub const INJECT_EVENT: &str = "_cogx_inject";
+pub const INJECT_EVENT: &str = crate::contract::PLUGIN_INTERNAL_INJECT_EVENT;
 
 /// Weblet 内容入口文件名。
 pub const WEBLET_ENTRY_FILE: &str = "index.html";

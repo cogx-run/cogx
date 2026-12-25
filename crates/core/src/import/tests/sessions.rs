@@ -1,7 +1,6 @@
 use super::super::ImportKind;
 use super::super::ImportSessionStatus;
 use super::super::StaleSessionOutcome;
-use super::super::create_clipboard_session;
 use super::super::create_session;
 use super::super::import_staging;
 use super::super::load_session_meta;
@@ -122,7 +121,7 @@ fn startup_scan_marks_transient_sessions_without_deleting_files() -> anyhow::Res
     Ok(())
 }
 
-// 覆盖：剪贴板 HTML 按标题取名并落成 index.html；显式名字优先；单 HTML 文件按文件名清洗。
+// 覆盖：单 HTML 文件上传后按文件名清洗并落成 index.html。
 #[test]
 fn html_sessions_become_index_html_with_cleaned_names() -> anyhow::Result<()> {
     let root = create_temp_root("import-html")?;
@@ -131,17 +130,30 @@ fn html_sessions_become_index_html_with_cleaned_names() -> anyhow::Result<()> {
     let workspace_id = WorkspaceId::parse("w-00")?;
     let html = "<html><head><title>我的便签</title></head><body>ok</body></html>";
 
-    let (clipboard_id, clipboard_meta) = create_clipboard_session(&import_root, None, html, 1000)?;
-    assert_eq!(clipboard_meta.source_name, "我的便签");
-    assert_eq!(clipboard_meta.status, ImportSessionStatus::Extracted);
-    assert_eq!(clipboard_meta.file_count, 1);
-    prepare_staging(&import_root, &clipboard_id, 1100, &mut |_| {})?;
+    // 单 HTML 文件上传：source_name 为原文件名，导入后落成 index.html
+    let (file_id, mut file_meta) = create_session(
+        &import_root,
+        ImportKind::Html,
+        "我的便签.html",
+        Some(html.len() as u64),
+        1000,
+    )?;
+    let Some(raw_path) = raw_file_path(&import_root, &file_id, ImportKind::Html)? else {
+        return Err(anyhow::anyhow!("missing html raw path"));
+    };
+    fs::write(&raw_path, html)?;
+    file_meta.status = ImportSessionStatus::Extracted;
+    file_meta.size_bytes = html.len() as u64;
+    file_meta.file_count = 1;
+    save_session_meta(&import_root, &file_id, &file_meta)?;
+    let prepared = prepare_staging(&import_root, &file_id, 1100, &mut |_| {})?;
+    assert_eq!(prepared.candidates[0].original_name, "我的便签");
     let mut taken: BTreeSet<String> = BTreeSet::new();
     let plugins = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
-        &clipboard_id,
+        &file_id,
         &mut taken,
         1200,
         &mut |_| {},
@@ -156,58 +168,6 @@ fn html_sessions_become_index_html_with_cleaned_names() -> anyhow::Result<()> {
                 .join("index.html")
         )?,
         html
-    );
-
-    // 显式传入名字时优先使用名字
-    let (named_id, named_meta) =
-        create_clipboard_session(&import_root, Some("  Custom Name  "), "<html></html>", 1000)?;
-    assert_eq!(named_meta.source_name, "Custom Name");
-    let plugins = import_staging(
-        &import_root,
-        &workspace,
-        &workspace_id,
-        &named_id,
-        &mut taken,
-        1200,
-        &mut |_| {},
-    )?;
-    assert_eq!(plugins[0].plugin_name.as_str(), "custom-name");
-
-    // 单 HTML 文件上传：source_name 为原文件名，导入后落成 index.html
-    let (file_id, mut file_meta) = create_session(
-        &import_root,
-        ImportKind::Html,
-        "Hello Page.html",
-        Some(14),
-        1000,
-    )?;
-    let Some(raw_path) = raw_file_path(&import_root, &file_id, ImportKind::Html)? else {
-        return Err(anyhow::anyhow!("missing html raw path"));
-    };
-    fs::write(&raw_path, "<html>file</html>")?;
-    file_meta.status = ImportSessionStatus::Extracted;
-    file_meta.size_bytes = 18;
-    file_meta.file_count = 1;
-    save_session_meta(&import_root, &file_id, &file_meta)?;
-    let prepared = prepare_staging(&import_root, &file_id, 1100, &mut |_| {})?;
-    assert_eq!(prepared.candidates[0].original_name, "Hello Page");
-    let plugins = import_staging(
-        &import_root,
-        &workspace,
-        &workspace_id,
-        &file_id,
-        &mut taken,
-        1200,
-        &mut |_| {},
-    )?;
-    assert_eq!(plugins[0].plugin_name.as_str(), "hello-page");
-    assert!(
-        workspace
-            .join(".cogx")
-            .join("plugins")
-            .join("hello-page")
-            .join("index.html")
-            .is_file()
     );
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -320,13 +280,11 @@ fn unfinished_upload_rejects_prepare_and_import() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：缺失/损坏会话记录的错误码；启动扫描忽略普通文件与非法目录；剪贴板无标题兜底。
+// 覆盖：缺失/损坏会话记录的错误码；启动扫描忽略普通文件与非法目录。
 #[test]
-fn handles_missing_corrupt_meta_and_clipboard_fallback() -> anyhow::Result<()> {
+fn handles_missing_corrupt_meta_and_ignores_strays() -> anyhow::Result<()> {
     let root = create_temp_root("import-edge")?;
     let import_root = root.join("import");
-    let workspace = create_workspace_dir(&root)?;
-    let workspace_id = WorkspaceId::parse("w-00")?;
 
     let missing_id = "0123456789abcdef0123456789abcdef";
     match load_session_meta(&import_root, missing_id) {
@@ -352,23 +310,6 @@ fn handles_missing_corrupt_meta_and_clipboard_fallback() -> anyhow::Result<()> {
             staging_id: corrupt_id.to_string()
         }
     );
-
-    // 剪贴板未给名字且 HTML 没有 title：source_name 兜底 clipboard
-    let (clipboard_id, meta) =
-        create_clipboard_session(&import_root, None, "<html><body>plain</body></html>", 1000)?;
-    assert_eq!(meta.source_name, "clipboard");
-    prepare_staging(&import_root, &clipboard_id, 1100, &mut |_| {})?;
-    let mut taken: BTreeSet<String> = BTreeSet::new();
-    let plugins = import_staging(
-        &import_root,
-        &workspace,
-        &workspace_id,
-        &clipboard_id,
-        &mut taken,
-        1200,
-        &mut |_| {},
-    )?;
-    assert_eq!(plugins[0].plugin_name.as_str(), "clipboard");
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
