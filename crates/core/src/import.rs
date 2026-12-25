@@ -201,12 +201,14 @@ pub fn prepare_staging(
     })
 }
 
-/// 单 HTML 导入的二次命名覆写：用户敲定最终落盘目录名与写回 HTML 的标题。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ImportRename {
+/// 单个导入候选的二次命名覆写：用户敲定最终落盘目录名与可选标题。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportCandidateRename {
+    /// prepare 返回的候选原始名，用于定位候选。
+    pub original_name: String,
     /// 最终插件目录名；由 Rust 清洗、校验与重名追号。
     pub plugin_name: Option<String>,
-    /// 写回 HTML 元数据的最终标题。
+    /// 写回 HTML 元数据的最终标题；仅单 HTML 候选支持。
     pub title: Option<String>,
 }
 
@@ -223,7 +225,7 @@ pub fn import_staging(
     now_ms: i64,
     on_progress: &mut dyn FnMut(ImportProgress),
 ) -> anyhow::Result<Vec<ImportedPlugin>> {
-    import_staging_with_rename(
+    import_staging_with_renames(
         import_root,
         workspace_root,
         workspace_id,
@@ -231,13 +233,13 @@ pub fn import_staging(
         taken,
         now_ms,
         on_progress,
-        None,
+        &[],
     )
 }
 
-/// 带二次命名覆写的暂存会话导入；仅单 HTML 会话支持覆写。
+/// 带候选二次命名覆写的暂存会话导入；目录名覆写适用于所有候选，标题覆写仅适用于单 HTML。
 #[allow(clippy::too_many_arguments)]
-pub fn import_staging_with_rename(
+pub fn import_staging_with_renames(
     import_root: &Path,
     workspace_root: &Path,
     workspace_id: &WorkspaceId,
@@ -245,7 +247,7 @@ pub fn import_staging_with_rename(
     taken: &mut BTreeSet<String>,
     now_ms: i64,
     on_progress: &mut dyn FnMut(ImportProgress),
-    rename: Option<&ImportRename>,
+    renames: &[ImportCandidateRename],
 ) -> anyhow::Result<Vec<ImportedPlugin>> {
     let mut meta = load_session_meta(import_root, staging_id)?;
     match meta.status {
@@ -269,7 +271,7 @@ pub fn import_staging_with_rename(
         mark_import_failed(import_root, staging_id, &mut meta, &message, now_ms);
         return Err(CogxError::invalid_argument(message).into());
     }
-    let rename = validate_import_rename(meta.kind, rename, scan_result.candidates.len())?;
+    let renames = validate_import_renames(meta.kind, renames, &scan_result.candidates)?;
     let cogx_root = workspace_root.join(COGX_DIR_NAME);
     let plugins_root = cogx_root.join("plugins");
     let mut written_dirs: Vec<PathBuf> = Vec::new();
@@ -277,8 +279,8 @@ pub fn import_staging_with_rename(
     let total = scan_result.candidates.len() as u64;
     let mut failure: Option<anyhow::Error> = None;
     for (index, candidate) in scan_result.candidates.iter().enumerate() {
+        let rename = renames.get(&candidate.original_name);
         let raw_name = rename
-            .as_ref()
             .and_then(|item| item.plugin_name.clone())
             .unwrap_or_else(|| candidate.original_name.clone());
         let final_name = resolve_unique_plugin_name(&raw_name, taken);
@@ -289,7 +291,7 @@ pub fn import_staging_with_rename(
                 break;
             }
         };
-        let title_override = rename.as_ref().and_then(|item| item.title.as_deref());
+        let title_override = rename.and_then(|item| item.title.as_deref());
         match stage_and_place_plugin(candidate, &plugin_name, &plugins_root, title_override) {
             Ok(target) => {
                 taken.insert(final_name);
@@ -344,42 +346,69 @@ pub fn import_staging_with_rename(
     Ok(records)
 }
 
-// 校验单 HTML 的二次命名覆写：仅单候选 HTML 会话可用，覆写字段去空白后不得为空。
-fn validate_import_rename(
+// 校验候选二次命名覆写：按 original_name 匹配候选，目录名去空白后不得为空，标题仅单 HTML 支持。
+fn validate_import_renames(
     kind: ImportKind,
-    rename: Option<&ImportRename>,
-    candidate_count: usize,
-) -> anyhow::Result<Option<ImportRename>> {
-    let Some(value) = rename else {
-        return Ok(None);
-    };
-    if kind != ImportKind::Html || candidate_count != 1 {
-        return Err(CogxError::invalid_argument(
-            "import rename override only applies to single html imports",
-        )
-        .into());
+    renames: &[ImportCandidateRename],
+    candidates: &[scan::ImportCandidate],
+) -> anyhow::Result<std::collections::BTreeMap<String, ImportCandidateRename>> {
+    let mut candidate_names: BTreeSet<&str> = BTreeSet::new();
+    for candidate in candidates {
+        candidate_names.insert(candidate.original_name.as_str());
     }
-    let plugin_name = match &value.plugin_name {
-        Some(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Err(CogxError::invalid_argument("plugin_name must not be empty").into());
-            }
-            Some(trimmed.to_string())
+    let mut output: std::collections::BTreeMap<String, ImportCandidateRename> =
+        std::collections::BTreeMap::new();
+    for raw in renames {
+        let original_name = raw.original_name.trim();
+        if original_name.is_empty() || !candidate_names.contains(original_name) {
+            return Err(CogxError::invalid_argument(format!(
+                "import rename target not found: {}",
+                raw.original_name
+            ))
+            .into());
         }
-        None => None,
-    };
-    let title = match &value.title {
-        Some(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Err(CogxError::invalid_argument("title must not be empty").into());
-            }
-            Some(trimmed.to_string())
+        if output.contains_key(original_name) {
+            return Err(CogxError::invalid_argument(format!(
+                "duplicate import rename target: {original_name}"
+            ))
+            .into());
         }
-        None => None,
-    };
-    Ok(Some(ImportRename { plugin_name, title }))
+        let plugin_name = match &raw.plugin_name {
+            Some(value) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    return Err(CogxError::invalid_argument("plugin_name must not be empty").into());
+                }
+                Some(trimmed.to_string())
+            }
+            None => None,
+        };
+        let title = match &raw.title {
+            Some(value) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    return Err(CogxError::invalid_argument("title must not be empty").into());
+                }
+                if kind != ImportKind::Html || candidates.len() != 1 {
+                    return Err(CogxError::invalid_argument(
+                        "title override only applies to single html imports",
+                    )
+                    .into());
+                }
+                Some(trimmed.to_string())
+            }
+            None => None,
+        };
+        output.insert(
+            original_name.to_string(),
+            ImportCandidateRename {
+                original_name: original_name.to_string(),
+                plugin_name,
+                title,
+            },
+        );
+    }
+    Ok(output)
 }
 
 /// 校验并规整上传源文件名或目录名：非空、不超过 200 字符、不含路径分隔符与控制字符。

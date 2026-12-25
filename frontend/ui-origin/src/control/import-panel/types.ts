@@ -20,6 +20,13 @@ export interface ImportPanel {
 
 export type ItemStage = "uploading" | "extracting" | "ready" | "importing" | "done" | "failed";
 
+/// 单个候选的二次命名草稿：目录名对所有候选可编辑，标题仅单 HTML 使用。
+export interface ImportCandidateDraft {
+  originalName: string;
+  pluginName: string;
+  title: string;
+}
+
 /// 单条待导入项：上传到暂存区、解析候选、批量导入与进度展示共用同一结构。
 export interface UploadItem {
   key: string;
@@ -29,12 +36,9 @@ export interface UploadItem {
   progress: number | null;
   stagingId: string | null;
   candidates: ImportCandidateView[];
+  candidateDrafts: ImportCandidateDraft[];
   results: ImportedPluginView[];
   error: string;
-  /// 单 HTML 导入时用户可编辑的最终标题。
-  titleDraft: string;
-  /// 单 HTML 导入时用户可编辑的最终插件目录名。
-  pluginNameDraft: string;
 }
 
 export const MAX_CONCURRENT_UPLOADS = 2;

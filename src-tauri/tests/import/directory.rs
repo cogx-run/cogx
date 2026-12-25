@@ -204,8 +204,11 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
             "staging_ids": [html_staging],
             "overrides": [{
                 "staging_id": html_staging,
-                "plugin_name": "custom-note",
-                "title": "新标题"
+                "candidates": [{
+                    "original_name": "我的便签",
+                    "plugin_name": "custom-note",
+                    "title": "新标题"
+                }]
             }]
         }),
     )

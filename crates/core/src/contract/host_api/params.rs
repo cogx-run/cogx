@@ -231,21 +231,31 @@ pub struct PluginImportCommitParams {
     pub workspace_id: WorkspaceId,
     /// 要导入的暂存会话编号列表。
     pub staging_ids: Vec<String>,
-    /// 单 HTML 导入的二次命名覆写列表；仅对 `kind = html` 的单候选会话生效。
+    /// 导入候选的二次命名覆写列表；按会话与候选匹配。
     #[serde(default)]
     pub overrides: Option<Vec<ImportStagingOverride>>,
 }
 
-/// 单 HTML 导入的二次命名覆写：用户敲定标题与落盘插件目录名。
+/// 单个暂存会话的候选命名覆写。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export, optional_fields)]
+#[ts(export)]
 pub struct ImportStagingOverride {
     /// 目标暂存会话编号。
     pub staging_id: String,
+    /// 该会话的候选命名覆写列表。
+    pub candidates: Vec<ImportCandidateOverride>,
+}
+
+/// 单个导入候选的命名覆写：用户敲定落盘插件目录名与可选标题。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct ImportCandidateOverride {
+    /// prepare 返回的候选原始名，用于定位候选。
+    pub original_name: String,
     /// 最终插件目录名；由 Rust 清洗、校验与重名追号。
     #[serde(default)]
     pub plugin_name: Option<String>,
-    /// 写回 HTML 元数据的最终标题。
+    /// 写回 HTML 元数据的最终标题；仅单 HTML 候选支持。
     #[serde(default)]
     pub title: Option<String>,
 }

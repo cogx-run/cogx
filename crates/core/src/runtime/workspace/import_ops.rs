@@ -12,10 +12,10 @@ use crate::contract::ImportedPluginView;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
+use crate::import::ImportCandidateRename;
 use crate::import::ImportProgress;
-use crate::import::ImportRename;
 use crate::import::UploadSessionMeta;
-use crate::import::import_staging_with_rename;
+use crate::import::import_staging_with_renames;
 use crate::import::load_session_meta;
 use crate::time::now_unix_ms;
 use serde_json::json;
@@ -30,7 +30,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         staging_ids: &[String],
         import_root: &Path,
-        renames: &HashMap<String, ImportRename>,
+        renames: &HashMap<String, Vec<ImportCandidateRename>>,
     ) -> anyhow::Result<Vec<ImportOutcomeView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         if let Err(error) = runtime.rescan() {
@@ -64,7 +64,7 @@ impl CoreRuntime {
                 &before,
                 &mut taken,
                 import_root,
-                renames.get(staging_id),
+                renames.get(staging_id).map(Vec::as_slice).unwrap_or(&[]),
             );
             outcomes.push(outcome);
         }
@@ -82,7 +82,7 @@ impl CoreRuntime {
         before: &UploadSessionMeta,
         taken: &mut BTreeSet<String>,
         import_root: &Path,
-        rename: Option<&ImportRename>,
+        renames: &[ImportCandidateRename],
     ) -> ImportOutcomeView {
         let progress_id = staging_id.to_string();
         let mut on_progress = move |event: ImportProgress| {
@@ -96,7 +96,7 @@ impl CoreRuntime {
                 }),
             );
         };
-        let result = import_staging_with_rename(
+        let result = import_staging_with_renames(
             import_root,
             runtime.root(),
             workspace_id,
@@ -104,7 +104,7 @@ impl CoreRuntime {
             taken,
             now_unix_ms(),
             &mut on_progress,
-            rename,
+            renames,
         );
         match result {
             Ok(imported) => {
