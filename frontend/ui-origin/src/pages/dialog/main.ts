@@ -10,36 +10,34 @@ import { mountNotifyCard } from "@src/pages/dialog/notify";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 
 // 读取 type 参数并挂载对应对话框界面。
-function boot(): void {
+async function boot(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();
   const params = new URLSearchParams(window.location.search);
   const dialogType = params.get("type") ?? "confirm";
   if (dialogType === "notify") {
-    mountNotifyCard(root);
+    await mountNotifyCard(root);
     return;
   }
   if (dialogType === "confirm") {
-    mountConfirmDialog(root);
+    await mountConfirmDialog(root);
     return;
   }
   if (dialogType === "fault") {
-    mountFaultDialog(root);
+    await mountFaultDialog(root);
     return;
   }
   if (dialogType === "auth") {
-    mountAuthDialog(root);
+    await mountAuthDialog(root);
     return;
   }
   root.textContent = t("dialog.unsupported", { type: dialogType });
 }
 
-try {
-  boot();
-} catch (error) {
+void boot().catch((error: unknown) => {
   const root = document.getElementById("app");
   if (root !== null) {
     root.textContent = t("dialog.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] dialog boot failed", error);
-}
+});

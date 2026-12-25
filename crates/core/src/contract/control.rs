@@ -62,7 +62,7 @@ pub struct GlobalSettings {
     pub startup_mode: StartupMode,
     /// 随系统启动时按顺序批量拉起勾选了“随 CogX 启动”的工作区。
     pub batch_startup_enabled: bool,
-    /// 界面语言；为空表示尚未确定，由控制中心首次启动按系统语言写入。
+    /// 界面语言；启动初始化时若为空则按系统 locale 写入具体语言代码，写回后始终非空。
     pub language: Option<UiLanguage>,
     /// 退出偏好：常驻托盘或关掉最后一个主窗后彻底退出。
     pub exit_mode: ExitMode,

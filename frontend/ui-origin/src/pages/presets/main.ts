@@ -15,7 +15,7 @@ import { createNoticeBar } from "@src/ui/notice";
 import { renderPresetViewport } from "@src/ui/preset-view";
 
 // 挂载独立分屏预设页面并接入插件与预设推送。
-function mountPresetsPage(): void {
+async function mountPresetsPage(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();
   root.className = "h-screen w-screen overflow-hidden bg-slate-200";
@@ -32,7 +32,7 @@ function mountPresetsPage(): void {
     root.textContent = t("presetsPage.bootMissingBootstrap");
     return;
   }
-  initializeHostLanguage(client);
+  await initializeHostLanguage(client);
   const { api, transport } = client;
   const viewport = createElement("div", "h-full w-full");
   root.appendChild(viewport);
@@ -123,12 +123,10 @@ function mountPresetsPage(): void {
   void refresh();
 }
 
-try {
-  mountPresetsPage();
-} catch (error) {
+void mountPresetsPage().catch((error: unknown) => {
   const root = document.getElementById("app");
   if (root !== null) {
     root.textContent = t("presetsPage.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] presets boot failed", error);
-}
+});

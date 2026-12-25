@@ -2,7 +2,6 @@
 
 import type { HostBootstrap } from "@cogx/shared/types/HostBootstrap";
 import { readBootstrapText } from "@cogx/shared/bootstrap";
-import { parseUiLanguage } from "@cogx/shared/language";
 
 // 校验并解析引导 JSON；角色不符或字段缺失返回 null。
 export function parseHostBootstrap(raw: string): HostBootstrap | null {
@@ -27,8 +26,7 @@ export function parseHostBootstrap(raw: string): HostBootstrap | null {
   if (typeof wsUrl !== "string" || wsUrl.length === 0) {
     return null;
   }
-  const language = parseUiLanguage(record["language"]);
-  return { role: "host", token, ws_url: wsUrl, language };
+  return { role: "host", token, ws_url: wsUrl };
 }
 
 // 从页面里的 `#cogx-bootstrap` 脚本读取并解析引导数据。

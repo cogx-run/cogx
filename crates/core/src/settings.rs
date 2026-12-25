@@ -1,12 +1,17 @@
 //! 全局设置存储：`~/.cogx_global/settings.json` 的读取、默认值回退与原子写回。
 //!
 //! 缺失或损坏统一按默认设置处理并记录警告；写入先落盘成功再替换内存。
+//! 启动入口 `load_or_init` 会把空语言按系统 locale 补齐，并把补齐后的完整字段写回文件。
 
-use cogx_fs as fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use cogx_fs as fs;
+use serde_json::Value;
+
+use crate::contract::DEFAULT_UI_ID;
 use crate::contract::ExitMode;
 use crate::contract::GlobalSettings;
 use crate::contract::StartupMode;
@@ -33,6 +38,53 @@ impl GlobalSettingsStore {
     pub fn load(path: PathBuf) -> Self {
         let (settings, load_warning) =
             load_json_or_default::<GlobalSettings>(&path, "global settings");
+        Self {
+            path,
+            settings: Mutex::new(settings),
+            load_warning,
+        }
+    }
+
+    /// 启动加载：缺失字段按默认值补齐，空语言用系统 locale 占位，并原子写回完整设置。
+    ///
+    /// 只有文件缺失、损坏/读取失败或内容需要规范化时才写盘；写盘失败只追加加载警告，不阻断启动。
+    pub fn load_or_init(path: PathBuf, default_language: UiLanguage) -> Self {
+        let mut warnings: Vec<String> = Vec::new();
+        let (settings, should_persist) = match read_settings_value(&path) {
+            Ok(Some(raw_value)) => {
+                match serde_json::from_value::<GlobalSettings>(raw_value.clone()) {
+                    Ok(parsed) => {
+                        let normalized = normalize_settings(parsed, default_language);
+                        let normalized_value = serde_json::to_value(&normalized).ok();
+                        let changed = normalized_value.as_ref() != Some(&raw_value);
+                        (normalized, changed)
+                    }
+                    Err(error) => {
+                        warnings.push(format!(
+                            "global settings is corrupted {}: {error}",
+                            path.display()
+                        ));
+                        (settings_with_default_language(default_language), true)
+                    }
+                }
+            }
+            Ok(None) => (settings_with_default_language(default_language), true),
+            Err(error) => {
+                warnings.push(error);
+                (settings_with_default_language(default_language), true)
+            }
+        };
+        if should_persist && let Err(error) = persist_settings(&path, &settings) {
+            warnings.push(format!(
+                "failed to write global settings {}: {error}",
+                path.display()
+            ));
+        }
+        let load_warning = if warnings.is_empty() {
+            None
+        } else {
+            Some(warnings.join("; "))
+        };
         Self {
             path,
             settings: Mutex::new(settings),
@@ -168,19 +220,89 @@ impl GlobalSettingsStore {
 
     // 原子写回设置文件，目录不存在时先创建。
     fn persist(&self, next: &GlobalSettings) -> anyhow::Result<()> {
-        if let Some(parent) = self.path.parent()
-            && !parent.as_os_str().is_empty()
-            && let Err(error) = fs::create_dir_all(parent)
-        {
-            return Err(CogxError::internal(format!(
-                "failed to create settings directory {}: {error}",
-                parent.display()
-            ))
-            .into());
-        }
-        write_json_atomic(&self.path, next)?;
-        Ok(())
+        persist_settings(&self.path, next)
     }
+}
+
+// 原子写回设置文件，目录不存在时先创建。
+fn persist_settings(path: &Path, next: &GlobalSettings) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(error) = fs::create_dir_all(parent)
+    {
+        return Err(CogxError::internal(format!(
+            "failed to create settings directory {}: {error}",
+            parent.display()
+        ))
+        .into());
+    }
+    write_json_atomic(path, next)?;
+    Ok(())
+}
+
+// 读取设置文件并解析成 JSON 对象；缺失返回 None，读盘或解析失败返回警告文本。
+fn read_settings_value(path: &Path) -> Result<Option<Value>, String> {
+    let raw = match fs::read_to_string(path) {
+        Ok(value) => value,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(format!(
+                "failed to read global settings {}: {error}",
+                path.display()
+            ));
+        }
+    };
+    let value: Value = serde_json::from_str(&raw)
+        .map_err(|error| format!("global settings is corrupted {}: {error}", path.display()))?;
+    if !value.is_object() {
+        return Err(format!(
+            "global settings is corrupted {}: expected object",
+            path.display()
+        ));
+    }
+    Ok(Some(value))
+}
+
+// 用默认值构造设置对象，并把语言占位为启动默认语言。
+fn settings_with_default_language(default_language: UiLanguage) -> GlobalSettings {
+    GlobalSettings {
+        language: Some(default_language),
+        ..GlobalSettings::default()
+    }
+}
+
+// 规范化加载后的设置：语言为空时填启动默认语言，空 UI 与空白代理归回默认。
+fn normalize_settings(
+    mut settings: GlobalSettings,
+    default_language: UiLanguage,
+) -> GlobalSettings {
+    if settings.language.is_none() {
+        settings.language = Some(default_language);
+    }
+    let trimmed_ui = settings.ui.trim();
+    if trimmed_ui.is_empty() {
+        settings.ui = DEFAULT_UI_ID.to_string();
+    } else if trimmed_ui != settings.ui {
+        settings.ui = trimmed_ui.to_string();
+    }
+    if let Some(proxy) = &settings.network_proxy {
+        let trimmed = proxy.trim();
+        if trimmed.is_empty() {
+            settings.network_proxy = None;
+        } else if trimmed != proxy {
+            settings.network_proxy = Some(trimmed.to_string());
+        }
+    }
+    settings.theme = settings.theme.trim().to_string();
+    settings
+}
+
+/// 只读取设置文件里已保存的界面语言；缺失、损坏或为空时返回 None。
+pub fn peek_saved_language(path: &Path) -> Option<UiLanguage> {
+    let raw = fs::read_to_string(path).ok()?;
+    let value: Value = serde_json::from_str(&raw).ok()?;
+    let language = value.get("language")?;
+    serde_json::from_value::<UiLanguage>(language.clone()).ok()
 }
 
 /// 校验并规范化网络代理地址：只接受 http / https / socks5 / socks5h，且必须含主机名。
@@ -339,6 +461,100 @@ mod tests {
                 .unwrap_or_default()
                 .contains("corrupted")
         );
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：缺失文件启动初始化按系统 locale 写回完整默认字段，后续启动不覆盖已保存语言。
+    #[test]
+    fn load_or_init_writes_complete_defaults_with_system_language() -> anyhow::Result<()> {
+        let root = create_temp_root("settings-init-missing")?;
+        let path = root.join("settings.json");
+        let store = GlobalSettingsStore::load_or_init(path.clone(), UiLanguage::En);
+        assert_eq!(store.get().language, Some(UiLanguage::En));
+        assert!(store.load_warning().is_none());
+        let raw: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+        assert_eq!(
+            raw,
+            serde_json::json!({
+                "startup_mode": "restore_last_workspace",
+                "batch_startup_enabled": true,
+                "language": "en",
+                "exit_mode": "keep_in_tray",
+                "network_proxy": null,
+                "ui": "built-in.origin",
+                "theme": "",
+                "theme_schedule": { "enabled": false, "rules": [] }
+            })
+        );
+        let reloaded = GlobalSettingsStore::load_or_init(path, UiLanguage::ZhCn);
+        assert_eq!(reloaded.get().language, Some(UiLanguage::En));
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：文件存在但语言/UI/代理为空时补齐默认值并写回完整字段。
+    #[test]
+    fn load_or_init_fills_empty_fields_and_persists() -> anyhow::Result<()> {
+        let root = create_temp_root("settings-init-empty")?;
+        let path = root.join("settings.json");
+        fs::write(
+            &path,
+            "{\"language\": null, \"ui\": \"  \", \"network_proxy\": \"  \"}",
+        )?;
+        let store = GlobalSettingsStore::load_or_init(path.clone(), UiLanguage::En);
+        assert_eq!(store.get().language, Some(UiLanguage::En));
+        assert_eq!(store.get().ui, "built-in.origin");
+        assert_eq!(store.get().network_proxy, None);
+        let raw: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+        assert_eq!(raw["language"], "en");
+        assert_eq!(raw["ui"], "built-in.origin");
+        assert_eq!(raw["startup_mode"], "restore_last_workspace");
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：已保存语言不被系统默认语言覆盖，损坏文件按默认设置重写并保留警告。
+    #[test]
+    fn load_or_init_preserves_saved_language_and_recovers_corrupted_file() -> anyhow::Result<()> {
+        let root = create_temp_root("settings-init-saved")?;
+        let path = root.join("settings.json");
+        fs::write(&path, "{\"language\": \"zh-cn\"}")?;
+        let store = GlobalSettingsStore::load_or_init(path.clone(), UiLanguage::En);
+        assert_eq!(store.get().language, Some(UiLanguage::ZhCn));
+        let raw: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+        assert_eq!(raw["language"], "zh-cn");
+        assert_eq!(raw["ui"], "built-in.origin");
+
+        let corrupted_path = root.join("corrupted.json");
+        fs::write(&corrupted_path, "{broken")?;
+        let recovered = GlobalSettingsStore::load_or_init(corrupted_path.clone(), UiLanguage::En);
+        assert_eq!(recovered.get().language, Some(UiLanguage::En));
+        assert!(
+            recovered
+                .load_warning()
+                .unwrap_or_default()
+                .contains("corrupted")
+        );
+        let raw: serde_json::Value = serde_json::from_str(&fs::read_to_string(&corrupted_path)?)?;
+        assert_eq!(raw["language"], "en");
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：peek_saved_language 只读取合法语言，null、缺失与损坏文件返回 None。
+    #[test]
+    fn peek_saved_language_handles_missing_invalid_and_valid_values() -> anyhow::Result<()> {
+        use super::peek_saved_language;
+        let root = create_temp_root("settings-peek")?;
+        let path = root.join("settings.json");
+        assert_eq!(peek_saved_language(&path), None);
+        fs::write(&path, "{\"language\": null}")?;
+        assert_eq!(peek_saved_language(&path), None);
+        fs::write(&path, "{broken")?;
+        assert_eq!(peek_saved_language(&path), None);
+        fs::write(&path, "{\"language\": \"en\"}")?;
+        assert_eq!(peek_saved_language(&path), Some(UiLanguage::En));
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }

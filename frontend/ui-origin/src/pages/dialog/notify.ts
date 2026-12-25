@@ -9,7 +9,7 @@ import { createElement } from "@src/ui/dom";
 const AUTO_DISMISS_MS = 6000;
 
 // 挂载通知卡界面并绑定点击与自动消失。
-export function mountNotifyCard(root: HTMLElement): void {
+export async function mountNotifyCard(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const notificationId = params.get("id") ?? "";
   if (notificationId.length === 0) {
@@ -21,7 +21,7 @@ export function mountNotifyCard(root: HTMLElement): void {
     root.textContent = t("notify.bootMissingBootstrap");
     return;
   }
-  initializeHostLanguage(client);
+  await initializeHostLanguage(client);
   const hostKind = params.get("host_kind");
   const titleParam = params.get("title") ?? "";
   const body = params.get("body") ?? "";

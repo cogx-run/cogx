@@ -66,7 +66,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
         return { removed: true };
       }
       if (method === "ui.language.get") {
-        return { language: null };
+        return { language: "zh-cn" };
       }
       if (method === "ui.language.set") {
         return { language: "en" };
@@ -108,7 +108,7 @@ describe("log / cache / settings / system / source / ui 域", () => {
     expect(await api.source.mount.register("/tmp/dev")).toEqual(mountSource);
     expect(await api.source.mount.rescan(mountSource.source_id)).toEqual(mountSource);
     expect(await api.source.mount.remove(mountSource.source_id)).toBe(true);
-    expect(await api.ui.language.get()).toBeNull();
+    expect(await api.ui.language.get()).toBe("zh-cn");
     expect(await api.ui.language.set("en")).toBe("en");
     await api.ui.devtools.open("control");
 

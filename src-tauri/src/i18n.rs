@@ -67,7 +67,9 @@ pub fn text(language: UiLanguage, key: &str) -> String {
     if let Some(value) = catalog(language).get(key) {
         return value.to_string();
     }
-    if let Some(value) = catalog(UiLanguage::En).get(key) {
+    if language != UiLanguage::En
+        && let Some(value) = catalog(UiLanguage::En).get(key)
+    {
         return value.to_string();
     }
     key.to_string()

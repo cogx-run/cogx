@@ -5,10 +5,10 @@ import { ref } from "vue";
 import type { Ref } from "vue";
 import { messages, lookupMessage } from "@cogx/i18n";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
-import { isUiLanguage, normalizeLanguage } from "@cogx/shared/language";
+import { isUiLanguage } from "@cogx/shared/language";
 import { setHostErrorTranslator } from "@cogx/ui-api/error";
 
-export { isUiLanguage, normalizeLanguage };
+export { isUiLanguage };
 
 /// 支持的语言列表：只含具体语言，没有 system 选项。
 export const SUPPORTED_LANGUAGES: readonly UiLanguage[] = ["zh-cn", "en"];
@@ -22,16 +22,8 @@ export const LANGUAGE_NAMES: Record<UiLanguage, string> = {
 /// 双语字典：来自 @cogx/i18n，与 Rust 共用同一份 JSON。
 export const i18nMessages = messages;
 
-/// 当前界面语言；控制中心与原生窗口共用同一份响应式状态。
+/// 当前界面语言；控制中心与原生窗口共用同一份响应式状态，初值由 ui-api 读取后覆盖。
 export const currentLanguage: Ref<UiLanguage> = ref("zh-cn");
-
-/// 读取浏览器语言并归一化；仅在 Rust 未存储语言时用于兜底。
-export function detectNavigatorLanguage(): UiLanguage {
-  if (typeof navigator === "undefined") {
-    return "en";
-  }
-  return normalizeLanguage(navigator.language);
-}
 
 // 按点分路径从指定语言字典中取字符串；缺失返回 null。
 function lookup(language: UiLanguage, key: string): string | null {

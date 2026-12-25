@@ -2,7 +2,8 @@
 
 import { describe, expect, test } from "bun:test";
 import { messages } from "@cogx/i18n";
-import { normalizeLanguage, translate } from "@src/i18n";
+import { normalizeLanguage } from "@cogx/shared/language";
+import { translate } from "@src/i18n";
 
 const en = messages.en;
 const zhCn = messages["zh-cn"];

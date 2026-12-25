@@ -7,7 +7,7 @@ import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 
 // 挂载确认浮窗并处理确认/取消应答。
-export function mountConfirmDialog(root: HTMLElement): void {
+export async function mountConfirmDialog(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const requestId = params.get("request_id") ?? "";
   if (requestId.length === 0) {
@@ -20,7 +20,7 @@ export function mountConfirmDialog(root: HTMLElement): void {
     return;
   }
   const hostClient = client;
-  initializeHostLanguage(hostClient);
+  await initializeHostLanguage(hostClient);
   const hostKind = params.get("host_kind");
   const isPresetReopen = hostKind === "preset_reopen";
   const titleParam = params.get("title") ?? "";

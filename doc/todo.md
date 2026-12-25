@@ -6,7 +6,52 @@
 
 ## 一、当下开始做（功能和稳定性补全）
 
-- [ ] **Weblet 真实站点注入实测**：在启用严格 CSP 的真实站点上验证初始化脚本注入、`window.cogx` 调用与私有 IPC 推送正常，第三方网站拿不到令牌与推送；能力配置基线（只有 `weblet-*` 且仅开放两条 IPC 命令、宿主窗口无 capability）与主窗跨源 iframe 隔离已由 `src-tauri/tests/security_baseline.rs` 锁定。（《5.1.平台兼容与应用标识》待验证清单）
+### 真人验证清单（需要人工在真机操作）
+
+- [ ] **系统 locale 与 `settings.json` 启动初始化**
+  - 验证方案：先移走或删除 `~/.cogx_global/settings.json`，在中文系统与英文系统（或切换系统语言后重启）各启动一次应用；检查生成的 `settings.json` 内容；再把 `language` 改为 `null`（或删除该字段）重启；最后手动把 `language` 改成 `"en"` 后重启，确认不会被系统语言覆盖。
+  - 通过标准：缺失字段自动补齐并写回（`language` 为 `zh-cn` 或 `en`、`ui` 为 `built-in.origin`、`startup_mode`、`batch_startup_enabled`、`exit_mode`、`network_proxy`、`theme`、`theme_schedule` 均齐全）；清空语言后重启按系统 locale 写回；已保存语言保持不变。
+  - 附带检查：英文系统下控制中心、托盘菜单、窗口标题与系统原生提示均为英文；中文系统下为中文。
+
+- [ ] **UI 语言统一走 ui-api（不再读 WebView 语言）**
+  - 验证方案：分别启动控制中心、工作区主窗、独立 Dock、分屏预设窗以及通知 / 确认 / 故障 / 授权四类弹窗；在控制中心切换语言后观察全部窗口是否即时刷新；打开宿主页面开发者工具确认界面语言来自 `ui.language.get`，代码内已不存在 `navigator.language` 读取。
+  - 通过标准：各窗口语言始终与 `settings.json` 的 `language` 一致；切换语言后无需刷新页面即可同步；把 `language` 改成非当前系统语言重启，所有窗口均按保存值显示。
+
+- [ ] **内置资源首次解压、摘要变化与存在性校验**
+  - 验证方案：使用发布构建（或模拟 release 路径）删除 `~/.cogx_global/assets/` 后启动；稳定后再手动删除 `~/.cogx_global/assets/i18n/zh-cn.json` 与 `~/.cogx_global/assets/ui/built-in.origin/index.html` 各重启一次；升级版本改变资源摘要后再启动。
+  - 通过标准：首次启动完整解压 `ui/built-in.origin` 5 个页面、`i18n/zh-cn.json`、`i18n/en.json`、`plugin-api-http.min.js`、`plugin-api-ipc.min.js`；摘要一致但文件缺失时会重新解压恢复；摘要变化时覆盖旧资源，旧目录清理失败不会误报启动失败。
+
+- [ ] **运行时页面加载失败走 `dialog.html` 故障窗**
+  - 验证方案：让插件请求一个不存在的 HTML 页面（例如临时移走插件 `index.html`，或构造 404 页面路径），触发插件打开；再对同一路径带 `X-Cogx-Raw: 1` 请求一次；检查日志文件。
+  - 通过标准：加载失败弹出 `dialog.html` 故障窗并显示 `page_load_failed` 对应文案（中英文随当前语言），不弹系统原生提示；重启 / 终止 / 按误报忽略动作可用；日志出现 `PAGE_LOAD_FAILED`；带 `X-Cogx-Raw` 的请求只返回 404 不弹故障窗。
+
+- [ ] **页面加载超时故障窗（Solo 10 秒 / Weblet 30 秒）**
+  - 验证方案：构造一个 `on_page_load` 开始后长期不完成加载的 Solo 插件页面与 Weblet 页面（例如本机假服务器挂起响应或断网加载远程页），分别打开窗口并等待超过 10 秒 / 30 秒。
+  - 通过标准：Solo 约 10 秒、Weblet 约 30 秒后弹出故障窗并提示页面加载超时文案；页面正常加载完成或窗口关闭后不再误报。
+
+- [ ] **渲染进程崩溃原生提示与恢复**
+  - 验证方案：macOS 上打开任意宿主窗口或插件窗口，用活动监视器或 `kill -9` 结束对应 WebKit 渲染进程；同时打开多个窗口，确认同一批崩溃只弹一次提示；检查日志。
+  - 通过标准：窗口自动重新加载并可继续操作；弹出一次系统原生提示（标题与详情随当前语言）；日志记录 `renderer.crash`；5 秒内同批多 Webview 不会连续弹多次。
+
+- [ ] **Weblet 严格 CSP 真实站点注入实测**
+  - 验证方案：准备启用严格 CSP 的真实站点（如 GitHub 等），配置为 Weblet 插件后打开窗口；在开发者工具控制台检查 `window.cogx`、`cogx.instance.pluginId/language`；调用 `cogx.storage.write/read`、`cogx.requestAuth()`；检查页面 DOM 与注入脚本，确认不存在令牌字段。
+  - 通过标准：初始化脚本在严格 CSP 站点成功注入，`window.cogx` 可用且私有 IPC 推送正常；导航栏胶囊与站点原样式不被破坏；第三方站点上下文拿不到令牌或宿主推送；无法注入时日志给出明确告警而非静默失败。
+
+- [ ] **宿主主窗内嵌插件 iframe 跨源隔离真机探针**
+  - 验证方案：在工作区主窗运行一个普通插件（Dock 形态 iframe），在其页面控制台尝试调用 Tauri IPC（任意命令 / `cogx_ipc`）并尝试访问父窗口；debug 与 release 构建各测一次。
+  - 通过标准：插件 iframe 内无法调用宿主 Tauri 命令，拿不到宿主窗口令牌，也无法读取宿主页面数据；配置级基线测试 `src-tauri/tests/security_baseline.rs` 仍通过。
+
+- [ ] **平台准入基线提示**
+  - 验证方案：在 Windows 10 22H2 / Windows 11 与 macOS 26+ 真机确认正常通过；如具备旧版本环境或可临时模拟版本检测失败，观察启动提示语言与退出行为。
+  - 通过标准：达标环境正常启动；不达标环境弹系统原生提示（文案跟随系统 locale / 已保存语言）后退出，不创建窗口、不启动本地服务。
+
+- [ ] **单二进制 / 打包产物资源验证**
+  - 验证方案：执行 `bun run build`，检查产物内不再依赖 `_up_/assets` 或源码仓库 `assets/`；把安装包安装到干净用户目录后启动；确认 `assets/i18n/` 已随构建生成并内嵌。
+  - 通过标准：脱离源码目录可正常启动；首次启动完成资源解压；界面、托盘、故障窗文案与注入脚本均正常加载。
+
+- [ ] **Linux 基线环境与移动端候选基线（机会性，不阻塞阶段一）**
+  - 验证方案：决定支持 Linux 时，在 Ubuntu 24.04 / 26.04 LTS 或 Debian 12 / 13 上验证 `*.localhost` 解析、WebKitGTK 4.1 安全上下文、X11 / Wayland 差异与 AppImage / deb 打包；移动端按《5.1.平台兼容与应用标识》验证 iOS 26 与 Android 10+ 的 `*.localhost`、明文回环与 profile 隔离。
+  - 通过标准：满足基线发行版核心功能可用；平台差异与不支持项按《5.1.平台兼容与应用标识》如实记录，成本过高时跳过 Linux 支持。
 
 ## 二、宿主 UI 重构之后
 

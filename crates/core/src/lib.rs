@@ -105,7 +105,7 @@ pub use residual::{
     ResidualCleanupOutcome, ResidualScan, cleanup_all_residuals, clear_auth, clear_backups,
     clear_config, clear_storage, scan_residuals,
 };
-pub use settings::{GlobalSettingsStore, normalize_proxy_url};
+pub use settings::{GlobalSettingsStore, normalize_proxy_url, peek_saved_language};
 pub use source::{MountSourceRegistry, mount_source_id_for};
 pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
@@ -119,7 +119,9 @@ pub use theme::{
 };
 pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerOwner, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
-pub use ui::{ScannedUi, find_ui, read_ui_readme, scan_uis, validate_ui_directory};
+pub use ui::{
+    ScannedUi, find_ui, read_ui_readme, scan_uis, validate_required_files, validate_ui_directory,
+};
 pub use window_state::{
     MAIN_WINDOW_MAX_SIZE, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, MonitorRect,
     SoloAppearancePatch, SoloSizeConstraints, load_solo_state, parse_hex_color, save_solo_state,

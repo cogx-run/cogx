@@ -63,6 +63,8 @@ pub struct ServerConfig {
     pub cache_root: PathBuf,
     /// 全局设置文件路径（`~/.cogx_global/settings.json`）。
     pub settings_path: PathBuf,
+    /// 启动初始化 settings.json 时为空语言占位的默认语言（系统 locale）。
+    pub default_language: cogx_core::contract::UiLanguage,
     /// 全局挂载源登记目录（`~/.cogx_global/sources`）。
     pub sources_root: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
@@ -151,7 +153,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         TimerService::start(Arc::clone(&clock) as Arc<dyn cogx_core::runtime::ports::ClockPort>)?;
     let registry = WorkspaceRegistry::load(config.workspace_registry_path.clone());
     let registry_warning = registry.load_warning().map(|value| value.to_string());
-    let settings = GlobalSettingsStore::load(config.settings_path.clone());
+    let settings =
+        GlobalSettingsStore::load_or_init(config.settings_path.clone(), config.default_language);
     let settings_warning = settings.load_warning().map(|value| value.to_string());
     let mount_sources = Arc::new(MountSourceRegistry::load(config.sources_root.clone()));
     let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
@@ -340,6 +343,7 @@ mod tests {
             import_cache_root: root.join("cache").join("import"),
             cache_root: root.join("cache"),
             settings_path: root.join("settings.json"),
+            default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
             ready_timeout_secs: 5,
             state_sync_interval_ms: 0,
@@ -389,6 +393,7 @@ mod tests {
             import_cache_root: root.join("cache").join("import"),
             cache_root: root.join("cache"),
             settings_path: root.join("settings.json"),
+            default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
             ready_timeout_secs: 5,
             state_sync_interval_ms: 0,

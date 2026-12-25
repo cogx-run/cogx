@@ -18,7 +18,7 @@ import { createNoticeBar } from "@src/ui/notice";
 const EMPTY_DOCK: DockConfig = { detached: true, edge: "left", items: [], hidden: [] };
 
 // 挂载独立程序坞页面并接入插件、预设与 Dock 配置推送。
-function mountDockPage(): void {
+async function mountDockPage(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();
   root.className = "h-screen w-screen overflow-hidden bg-slate-50";
@@ -34,7 +34,7 @@ function mountDockPage(): void {
     root.textContent = t("dockPage.bootMissingBootstrap");
     return;
   }
-  initializeHostLanguage(client);
+  await initializeHostLanguage(client);
   const { api, transport } = client;
   let plugins: PluginViewModel[] = [];
   let presets: PresetView[] = [];
@@ -128,12 +128,10 @@ function mountDockPage(): void {
   void refresh();
 }
 
-try {
-  mountDockPage();
-} catch (error) {
+void mountDockPage().catch((error: unknown) => {
   const root = document.getElementById("app");
   if (root !== null) {
     root.textContent = t("dockPage.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] dock boot failed", error);
-}
+});

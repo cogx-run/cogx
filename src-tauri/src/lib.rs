@@ -41,8 +41,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![ipc::cogx_ipc, ipc::cogx_ipc_open])
         .setup(|app| {
+            // 启动早期界面语言：优先 settings.json 已保存语言，否则按系统 locale 兜底。
+            let default_language = startup_language();
             // 平台准入检测在启动本地服务与创建窗口之前执行；不达标用系统原生提示后退出。
-            if let Err(message) = platform::prompt::check_platform_baseline() {
+            if let Err(message) = platform::prompt::check_platform_baseline(default_language) {
                 eprintln!("[cogx] platform baseline check failed: {message}");
                 let _ =
                     platform::prompt::show_native_alert(app.handle(), "CogX", &message, "error");
@@ -58,7 +60,7 @@ pub fn run() {
                 Err(error) => {
                     let detail = error.to_string();
                     let message = crate::i18n::text_with(
-                        cogx_core::contract::UiLanguage::default(),
+                        default_language,
                         "startup.runtimeFailed",
                         &[("detail", detail.as_str())],
                     );
@@ -67,13 +69,18 @@ pub fn run() {
                 }
             };
             let (window_sender, window_receiver) = unbounded_channel();
-            let mut server = match start_local_server(&runtime, app.handle(), Some(window_sender)) {
+            let mut server = match start_local_server(
+                &runtime,
+                app.handle(),
+                Some(window_sender),
+                default_language,
+            ) {
                 Ok(value) => value,
                 Err(error) => {
                     // 本地服务启动失败：日志器尚未创建，错误写到 stderr 并弹系统原生提示后退出。
                     let detail = error.to_string();
                     let message = crate::i18n::text_with(
-                        cogx_core::contract::UiLanguage::default(),
+                        default_language,
                         "startup.serverFailed",
                         &[("detail", detail.as_str())],
                     );
@@ -94,7 +101,7 @@ pub fn run() {
             }
             if let Some(notice) = server.state.take_startup_notice() {
                 let message = crate::i18n::text_with(
-                    cogx_core::contract::UiLanguage::default(),
+                    default_language,
                     "startup.uiFallback",
                     &[("detail", notice.as_str())],
                 );
@@ -117,7 +124,7 @@ pub fn run() {
             if open_control && let Err(error) = window::ensure_control_window(app.handle(), port) {
                 let detail = error.to_string();
                 let message = crate::i18n::text_with(
-                    cogx_core::contract::UiLanguage::default(),
+                    default_language,
                     "startup.windowFailed",
                     &[("detail", detail.as_str())],
                 );
@@ -127,7 +134,7 @@ pub fn run() {
             if let Err(error) = tray::create_tray(app.handle()) {
                 let detail = error.to_string();
                 let message = crate::i18n::text_with(
-                    cogx_core::contract::UiLanguage::default(),
+                    default_language,
                     "startup.windowFailed",
                     &[("detail", detail.as_str())],
                 );
@@ -183,13 +190,20 @@ pub fn run() {
     });
 }
 
+// 启动早期界面语言：优先 settings.json 已保存语言，否则按系统 locale 兜底。
+fn startup_language() -> cogx_core::contract::UiLanguage {
+    let settings_path = platform::paths::global_cogx_root().join("settings.json");
+    cogx_core::peek_saved_language(&settings_path).unwrap_or_else(platform::locale::system_language)
+}
+
 // 在常驻运行时上启动本地资源服务，返回已绑定端口的服务句柄。
 fn start_local_server(
     runtime: &tokio::runtime::Runtime,
     app: &tauri::AppHandle,
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
+    default_language: cogx_core::contract::UiLanguage,
 ) -> anyhow::Result<ServerHandle> {
-    let config = server_config(app, window_requests)?;
+    let config = server_config(app, window_requests, default_language)?;
     runtime.block_on(server::start(config))
 }
 
@@ -197,6 +211,7 @@ fn start_local_server(
 fn server_config(
     app: &tauri::AppHandle,
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
+    default_language: cogx_core::contract::UiLanguage,
 ) -> anyhow::Result<ServerConfig> {
     let assets_root = resolve_assets_root()?;
     let host_root = assets_root.join("ui").join("built-in.origin");
@@ -216,6 +231,7 @@ fn server_config(
         import_cache_root: global_root.join("cache").join("import"),
         cache_root: global_root.join("cache"),
         settings_path: global_root.join("settings.json"),
+        default_language,
         sources_root: global_root.join("sources"),
         ready_timeout_secs: server::READY_TIMEOUT_SECS,
         state_sync_interval_ms: 10_000,

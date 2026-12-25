@@ -23,8 +23,7 @@ pub fn show_native_alert(app: &AppHandle, title: &str, message: &str, level: &st
 
 /// 检测当前系统是否满足 CogX 准入基线；满足返回 Ok，否则返回可直接展示的原因。
 #[cfg(target_os = "macos")]
-pub fn check_platform_baseline() -> Result<(), String> {
-    let language = cogx_core::contract::UiLanguage::default();
+pub fn check_platform_baseline(language: cogx_core::contract::UiLanguage) -> Result<(), String> {
     let output = Command::new("sw_vers")
         .arg("-productVersion")
         .output()
@@ -54,8 +53,7 @@ pub fn check_platform_baseline() -> Result<(), String> {
 
 /// Windows 准入基线：Windows 10 22H2（构建号 19045）及以上。
 #[cfg(target_os = "windows")]
-pub fn check_platform_baseline() -> Result<(), String> {
-    let language = cogx_core::contract::UiLanguage::default();
+pub fn check_platform_baseline(language: cogx_core::contract::UiLanguage) -> Result<(), String> {
     let output = Command::new("cmd")
         .args(["/C", "ver"])
         .output()
@@ -86,6 +84,6 @@ pub fn check_platform_baseline() -> Result<(), String> {
 
 /// 其它平台（机会性支持）不设启动硬拦截。
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn check_platform_baseline() -> Result<(), String> {
+pub fn check_platform_baseline(_language: cogx_core::contract::UiLanguage) -> Result<(), String> {
     Ok(())
 }

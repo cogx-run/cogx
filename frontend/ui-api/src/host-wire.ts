@@ -162,9 +162,9 @@ export interface SiteDataClearResult {
   cleared: boolean;
 }
 
-/// 当前语言查询返回解包形状；尚未设置时为 null。
+/// 当前语言查询返回解包形状；启动初始化保证总是具体语言代码。
 export interface LanguageResult {
-  language: UiLanguage | null;
+  language: UiLanguage;
 }
 
 /// 挂载源列表返回解包形状。

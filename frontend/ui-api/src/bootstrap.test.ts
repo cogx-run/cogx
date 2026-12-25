@@ -5,7 +5,7 @@ import { parseHostBootstrap } from "@cogx/ui-api/bootstrap";
 
 // 覆盖：合法 host 引导数据保留 token 与 ws_url。
 describe("parseHostBootstrap", () => {
-  // 覆盖：合法 host 引导数据保留 token、ws_url 与当前语言，缺失语言为 null。
+  // 覆盖：合法 host 引导数据只保留 token 与 ws_url，忽略多余字段（语言统一走 ui-api）。
   test("解析合法 host 引导数据", () => {
     const parsed = parseHostBootstrap(
       JSON.stringify({
@@ -19,25 +19,7 @@ describe("parseHostBootstrap", () => {
       role: "host",
       token: "0123456789abcdef0123456789abcdef",
       ws_url: "ws://cogx.localhost:51234/__plugin_api/ws",
-      language: "zh-cn",
     });
-    const missing = parseHostBootstrap(
-      JSON.stringify({
-        role: "host",
-        token: "0123456789abcdef0123456789abcdef",
-        ws_url: "ws://cogx.localhost:51234/__plugin_api/ws",
-      }),
-    );
-    expect(missing?.language).toBeNull();
-    const invalid = parseHostBootstrap(
-      JSON.stringify({
-        role: "host",
-        token: "t",
-        ws_url: "w",
-        language: "system",
-      }),
-    );
-    expect(invalid?.language).toBeNull();
   });
 
   // 覆盖：角色不符、字段缺失与损坏 JSON 一律返回 null。

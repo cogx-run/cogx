@@ -309,9 +309,9 @@ export interface SourceApi {
   mount: SourceMountApi;
 }
 
-/// 宿主界面语言子域 API。
+/// 宿主界面语言子域 API：启动初始化后 get 总是返回具体语言代码。
 export interface UiLanguageApi {
-  get(): Promise<UiLanguage | null>;
+  get(): Promise<UiLanguage>;
   set(language: UiLanguage): Promise<UiLanguage>;
 }
 

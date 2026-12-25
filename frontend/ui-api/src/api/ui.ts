@@ -10,7 +10,7 @@ import type { LanguageResult } from "@cogx/ui-api/host-wire";
 export function createUiApi(transport: HostTransport): UiApi {
   return {
     language: {
-      async get(): Promise<UiLanguage | null> {
+      async get(): Promise<UiLanguage> {
         const result = await transport.request<LanguageResult>("ui.language.get", {});
         return result.language;
       },

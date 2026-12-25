@@ -310,7 +310,7 @@ function mountWorkspacePage(client: HostClient, root: HTMLElement, workspaceId: 
 }
 
 // 入口：校验工作区参数并挂载主窗。
-function boot(): void {
+async function boot(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();
   const params = new URLSearchParams(window.location.search);
@@ -324,16 +324,14 @@ function boot(): void {
     root.textContent = t("workspacePage.bootMissingBootstrap");
     return;
   }
-  initializeHostLanguage(client);
+  await initializeHostLanguage(client);
   mountWorkspacePage(client, root, workspaceId);
 }
 
-try {
-  boot();
-} catch (error) {
+void boot().catch((error: unknown) => {
   const root = document.getElementById("app");
   if (root !== null) {
     root.textContent = t("workspacePage.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] workspace boot failed", error);
-}
+});

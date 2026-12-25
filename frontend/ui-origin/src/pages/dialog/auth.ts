@@ -7,7 +7,7 @@ import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
 
 // 挂载授权提示窗并绑定取消/去授权操作。
-export function mountAuthDialog(root: HTMLElement): void {
+export async function mountAuthDialog(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const workspaceId = params.get("workspace_id") ?? "";
   const pluginId = params.get("plugin_id") ?? "";
@@ -21,7 +21,7 @@ export function mountAuthDialog(root: HTMLElement): void {
     return;
   }
   const hostClient = client;
-  initializeHostLanguage(hostClient);
+  await initializeHostLanguage(hostClient);
 
   root.className =
     "flex h-screen w-screen flex-col justify-between gap-3 bg-white p-4 text-slate-900";

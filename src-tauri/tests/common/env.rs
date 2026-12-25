@@ -229,6 +229,7 @@ impl TempEnv {
             import_cache_root: self.import_root(),
             cache_root: self.root.join("global").join("cache"),
             settings_path: self.root.join("global").join("settings.json"),
+            default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: self.root.join("global").join("sources"),
             ready_timeout_secs: timeout_secs,
             state_sync_interval_ms: self.state_sync_interval_ms,

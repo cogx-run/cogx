@@ -5,14 +5,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const locales_dir = join(packageRoot, "locales");
-const output_dir = join(packageRoot, "..", "..", "assets", "i18n");
+const localesDir = join(packageRoot, "locales");
+const outputDir = join(packageRoot, "..", "..", "assets", "i18n");
 
-await mkdir(output_dir, { recursive: true });
-for (const name of await readdir(locales_dir)) {
+await mkdir(outputDir, { recursive: true });
+for (const name of await readdir(localesDir)) {
   if (!name.endsWith(".json")) {
     continue;
   }
-  const content = await readFile(join(locales_dir, name));
-  await writeFile(join(output_dir, name), content);
+  const content = await readFile(join(localesDir, name));
+  await writeFile(join(outputDir, name), content);
 }

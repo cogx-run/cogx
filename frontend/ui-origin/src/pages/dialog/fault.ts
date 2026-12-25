@@ -27,7 +27,7 @@ function faultTexts(
 }
 
 // 挂载故障弹窗并绑定处理动作按钮。
-export function mountFaultDialog(root: HTMLElement): void {
+export async function mountFaultDialog(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const faultId = params.get("fault_id") ?? "";
   if (faultId.length === 0) {
@@ -40,7 +40,7 @@ export function mountFaultDialog(root: HTMLElement): void {
     return;
   }
   const hostClient = client;
-  initializeHostLanguage(hostClient);
+  await initializeHostLanguage(hostClient);
   const kind = params.get("kind") ?? "";
   const pluginId = params.get("plugin_id") ?? "";
   const detail = params.get("message") ?? "";

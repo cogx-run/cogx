@@ -56,7 +56,7 @@ pub struct PluginBootstrap {
     pub instance: PluginBootstrapInstance,
     /// 扫描合并后的插件元数据。
     pub meta: PluginMeta,
-    /// 当前界面语言；尚未设置时为空，由插件页按浏览器语言兜底。
+    /// 当前界面语言；宿主启动时已初始化具体语言代码，缺失时插件侧回退默认语言。
     pub language: Option<UiLanguage>,
     /// 当前插件的授权快照，来自运行期令牌项（源文件 `auth/<插件标识>.json`）。
     pub auth: AuthRecord,
@@ -66,7 +66,7 @@ pub struct PluginBootstrap {
     pub navbar_enabled: bool,
 }
 
-/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@cogx/ui-api` 初始化。
+/// 宿主页引导数据：宿主注入到宿主 HTML，供 `@cogx/ui-api` 初始化令牌与连接地址。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct HostBootstrap {
@@ -77,8 +77,6 @@ pub struct HostBootstrap {
     pub token: String,
     /// 本地 WS 服务地址。
     pub ws_url: String,
-    /// 当前界面语言；尚未设置时为空。
-    pub language: Option<UiLanguage>,
 }
 
 /// 由令牌身份与插件元数据组装插件页引导数据；供一般插件与 Weblet 页面下载共用。
@@ -131,13 +129,12 @@ pub fn build_plugin_bootstrap(
     })
 }
 
-/// 组装宿主页引导数据：当前窗口令牌、本地 WS 地址与当前界面语言。
-pub fn build_host_bootstrap(port: u16, token: &str, language: Option<UiLanguage>) -> HostBootstrap {
+/// 组装宿主页引导数据：当前窗口令牌与本地 WS 地址；界面语言由宿主窗口通过 ui-api 读取。
+pub fn build_host_bootstrap(port: u16, token: &str) -> HostBootstrap {
     HostBootstrap {
         role: "host".to_string(),
         token: token.to_string(),
         ws_url: format!("ws://{HOST_DOMAIN}:{port}/__plugin_api/ws"),
-        language,
     }
 }
 
@@ -167,12 +164,8 @@ pub fn plugin_bootstrap_json(
 }
 
 /// 组装并序列化宿主页引导 JSON。
-pub fn host_bootstrap_json(
-    port: u16,
-    token: &str,
-    language: Option<UiLanguage>,
-) -> anyhow::Result<String> {
-    let bootstrap = build_host_bootstrap(port, token, language);
+pub fn host_bootstrap_json(port: u16, token: &str) -> anyhow::Result<String> {
+    let bootstrap = build_host_bootstrap(port, token);
     Ok(serde_json::to_string(&bootstrap)?)
 }
 
@@ -285,14 +278,13 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：宿主引导数据字段完整且角色固定为 host。
+    // 覆盖：宿主引导数据字段完整且角色固定为 host，不再携带语言（由 ui-api 读取）。
     #[test]
     fn host_bootstrap_serializes_role_token_and_ws_url() -> anyhow::Result<()> {
         let bootstrap = HostBootstrap {
             role: "host".to_string(),
             token: "token".to_string(),
             ws_url: "ws://cogx.localhost:51234/__plugin_api/ws".to_string(),
-            language: Some(UiLanguage::En),
         };
         let value = serde_json::to_value(&bootstrap)?;
         assert_eq!(
@@ -300,10 +292,10 @@ mod tests {
             serde_json::json!({
                 "role": "host",
                 "token": "token",
-                "ws_url": "ws://cogx.localhost:51234/__plugin_api/ws",
-                "language": "en"
+                "ws_url": "ws://cogx.localhost:51234/__plugin_api/ws"
             })
         );
+        assert!(value.get("language").is_none());
         let reparsed: HostBootstrap = serde_json::from_value(value)?;
         assert_eq!(reparsed, bootstrap);
         Ok(())

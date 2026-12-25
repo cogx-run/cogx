@@ -1,10 +1,10 @@
-// 宿主页面语言运行时：控制中心负责首次读取/写入语言，所有窗口监听 language-changed。
-// navigator.language 兜底与 ui.set_language 只在控制中心调用；其他窗口只消费 Rust 下发的语言。
+// 宿主页面语言运行时：所有宿主窗口统一通过 ui-api 读取当前设置的语言，并监听 language-changed。
+// 语言由 Rust 在启动时按系统 locale 初始化并写入 settings.json，这里不读取 WebView 语言。
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import type { HostClient } from "@cogx/ui-api/client";
-import { applyLanguage, currentLanguage, detectNavigatorLanguage, isUiLanguage } from "@src/i18n";
+import { applyLanguage, isUiLanguage } from "@src/i18n";
 
 // 从推送载荷里取出合法语言代码。
 function parseLanguagePayload(data: JsonValue): UiLanguage | null {
@@ -31,15 +31,17 @@ function bindLanguagePush(client: HostClient): void {
   });
 }
 
-/// 控制中心语言初始化：查询 Rust 存储值，为空时按浏览器语言写入并广播给其他窗口与插件。
-export async function initializeControlLanguage(client: HostClient): Promise<UiLanguage> {
-  let language = await client.api.ui.language.get();
-  if (language === null) {
-    language = await client.api.ui.language.set(detectNavigatorLanguage());
-  }
+// 通过 ui-api 读取当前设置的语言并绑定后续推送；控制中心与其他宿主窗口共用这一入口。
+async function loadLanguage(client: HostClient): Promise<UiLanguage> {
+  const language = await client.api.ui.language.get();
   applyLanguage(language);
   bindLanguagePush(client);
   return language;
+}
+
+/// 控制中心语言初始化：通过 ui-api 读取当前语言并监听后续变化。
+export async function initializeControlLanguage(client: HostClient): Promise<UiLanguage> {
+  return loadLanguage(client);
 }
 
 /// 控制中心切换语言：写入 Rust 存储并同步本地 Vue/原生文案。
@@ -52,10 +54,7 @@ export async function switchLanguage(
   return next;
 }
 
-/// 非控制中心窗口初始化：读取引导数据里的存储语言，空值保持当前语言等待控制中心广播。
-export function initializeHostLanguage(client: HostClient): UiLanguage {
-  const language = client.bootstrap.language ?? currentLanguage.value;
-  applyLanguage(language);
-  bindLanguagePush(client);
-  return language;
+/// 非控制中心窗口初始化：同样通过 ui-api 读取当前语言，不读取 WebView 语言。
+export async function initializeHostLanguage(client: HostClient): Promise<UiLanguage> {
+  return loadLanguage(client);
 }

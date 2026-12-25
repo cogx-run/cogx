@@ -14,6 +14,7 @@ mod weblet;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicI64;
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
 /// 显示、取消最小化并聚焦指定窗口；窗口已销毁等尽力而为的错误直接忽略。
@@ -32,11 +33,13 @@ pub(crate) fn close_window_by_label(app: &AppHandle, label: &str) {
 
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
+use cogx_core::contract::PluginId;
 use cogx_core::contract::PresetId;
 
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
 use tauri::Manager;
+use tauri::webview::PageLoadEvent;
 
 use crate::state::ServerState;
 use dialog::close_auth_window;
@@ -370,6 +373,47 @@ pub fn handle_renderer_crashed(app: &AppHandle, label: &str) {
         crate::platform::prompt::show_native_alert(app, title.as_str(), message.as_str(), "error");
 }
 
+/// 处理一次页面加载事件：每次事件递增代际，`Started` 后启动超时看护；
+/// 超时前没有新的加载事件且窗口仍存在时，向 Core 上报页面加载失败故障。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn handle_page_load_event(
+    app: &AppHandle,
+    token: &Arc<AtomicU64>,
+    event: PageLoadEvent,
+    label: &str,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    domain: &str,
+    timeout_secs: u64,
+) {
+    let generation = token.fetch_add(1, Ordering::SeqCst) + 1;
+    if event != PageLoadEvent::Started {
+        return;
+    }
+    let app = app.clone();
+    let label = label.to_string();
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let domain = domain.to_string();
+    let token = Arc::clone(token);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(timeout_secs)).await;
+        if token.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        if app.get_webview_window(&label).is_none() {
+            return;
+        }
+        let seconds_text = timeout_secs.to_string();
+        let detail = crate::i18n::text_with(
+            current_language(&app),
+            "fault.pageLoadTimeout",
+            &[("seconds", seconds_text.as_str())],
+        );
+        report_page_load_fault(&app, workspace_id, plugin_id, domain, detail).await;
+    });
+}
+
 /// 上报页面加载失败故障：排队到 Core，触发 `dialog.html` 故障窗并写日志。
 pub(super) async fn report_page_load_fault(
     app: &AppHandle,
@@ -529,7 +573,7 @@ fn current_port(app: &AppHandle) -> u16 {
     }
 }
 
-/// 读取当前界面语言；窗口上下文缺失或 Core 尚未设置时回退默认语言。
+/// 读取当前界面语言；窗口上下文缺失或 Core 未提供语言时回退默认语言。
 pub(crate) fn current_language(app: &AppHandle) -> cogx_core::contract::UiLanguage {
     match app.try_state::<WindowContext>() {
         Some(context) => context

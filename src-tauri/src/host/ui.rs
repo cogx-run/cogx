@@ -11,9 +11,13 @@ use super::parse_params;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
 
-/// 查询当前界面语言；尚未设置时返回 null。
+/// 查询当前界面语言；启动初始化已保证语言非空，缺失时回退默认语言。
 pub(super) async fn handle_ui_language_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let language = state.core.call(|core| core.current_language()).await?;
+    let language = state
+        .core
+        .call(|core| core.current_language())
+        .await?
+        .unwrap_or_default();
     Ok(json!({ "language": language }))
 }
 

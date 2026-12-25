@@ -5,6 +5,7 @@
 pub mod autostart;
 pub mod clock;
 pub mod editor;
+pub mod locale;
 pub mod metrics;
 pub mod opener;
 pub mod paths;

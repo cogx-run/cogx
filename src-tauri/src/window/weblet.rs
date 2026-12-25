@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use cogx_core::contract::PluginTransportKind;
 use cogx_core::contract::SoloWindowState;
@@ -13,7 +11,6 @@ use tauri::Manager;
 use tauri::WebviewUrl;
 use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
-use tauri::webview::PageLoadEvent;
 
 use super::WindowContext;
 use super::solo::SoloOpenRequest;
@@ -148,33 +145,16 @@ pub(super) fn build_weblet_window(
             false
         })
         .on_page_load(move |_window, payload| {
-            let generation = event_token.fetch_add(1, Ordering::SeqCst) + 1;
-            if payload.event() != PageLoadEvent::Started {
-                return;
-            }
-            let app = watchdog_app.clone();
-            let workspace_id = watchdog_workspace.clone();
-            let plugin_id = watchdog_plugin.clone();
-            let domain = watchdog_domain.clone();
-            let label = watchdog_label.clone();
-            let token = Arc::clone(&event_token);
-            tauri::async_runtime::spawn(async move {
-                let seconds = cogx_core::contract::PAGE_LOAD_TIMEOUT_WEBLET_SECS;
-                tokio::time::sleep(Duration::from_secs(seconds)).await;
-                if token.load(Ordering::SeqCst) != generation {
-                    return;
-                }
-                if app.get_webview_window(&label).is_none() {
-                    return;
-                }
-                let seconds_text = seconds.to_string();
-                let detail = crate::i18n::text_with(
-                    super::current_language(&app),
-                    "fault.pageLoadTimeout",
-                    &[("seconds", seconds_text.as_str())],
-                );
-                super::report_page_load_fault(&app, workspace_id, plugin_id, domain, detail).await;
-            });
+            super::handle_page_load_event(
+                &watchdog_app,
+                &event_token,
+                payload.event(),
+                &watchdog_label,
+                &watchdog_workspace,
+                &watchdog_plugin,
+                &watchdog_domain,
+                cogx_core::contract::PAGE_LOAD_TIMEOUT_WEBLET_SECS,
+            );
         });
     if let Some(user_agent) = &weblet.user_agent
         && !user_agent.trim().is_empty()

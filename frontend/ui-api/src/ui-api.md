@@ -19,7 +19,8 @@
 
 ## 入口与传输
 
-- 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`，拿到 `bootstrap`（`token`、`ws_url`、`language`）、`transport` 与 `api`；业务代码只调用 `client.api.<资源>.<方法>`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
+- 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`，拿到 `bootstrap`（`token`、`ws_url`）、`transport` 与 `api`；业务代码只调用 `client.api.<资源>.<方法>`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`。
+- 宿主界面不再读取 WebView 的 `navigator.language`：控制中心与所有宿主窗口统一通过 `ui.language.get` 获取当前语言；启动时 Rust 已把默认设置写入 `settings.json`，`settings.get` 与 `ui.language.get` 返回的字段总是完整、具体，前端不再维护默认值副本。
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__plugin_api/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`；文本帧直接忽略并记警告。
 - 请求头：`{ id, token, method, params }`。
 - 响应头：`{ id, ok: true, result }` 或 `{ id, ok: false, error: { code, message } }`。
@@ -136,7 +137,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `ui.list` → `{ uis: UiView[] }`
 - `ui.detail({ ui_id })` → `{ ui: UiView, readme: PluginReadme | null }`
 - `ui.set({ ui_id })` → `{ ok: true }`；切换 UI 由 Rust 校验页面入口、清空控制中心与全部工作区的主题选择及时间表并重载所有窗口；失败时弹系统提示、回写 `settings.json` 为内置默认 UI 并返回错误。
-- `ui.language.get` → `{ language: UiLanguage | null }`；尚未设置时为 `null`。
+- `ui.language.get` → `{ language: UiLanguage }`；总是返回具体语言代码（`zh-cn` / `en`），启动时已按系统 locale 初始化并写入 `settings.json`。
 - `ui.language.set({ language })` → `{ language: UiLanguage }`。
 - `ui.devtools.open({ window_label })` → `{ ok: true }`；`window_label` 必填。
 
@@ -170,7 +171,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `log.cleanup({ log_type?, before_date?, from_date?, to_date? })` → `{ deleted_files, freed_bytes }`
 - `cache.list` → `{ cache_root, sessions: ImportSessionView[] }`；总占用由前端累加会话 `dir_bytes`。
 - `cache.clean({ staging_ids?, clear_all? })` → `{ removed_sessions, freed_bytes }`；两者至少给一项。
-- `settings.get` → `{ settings: GlobalSettings }`
+- `settings.get` → `{ settings: GlobalSettings }`；启动时已把缺失字段用默认值补齐并写回 `settings.json`，返回结果总是完整字段（含具体 `language` 与默认 `ui`），前端默认值统一从这里读取。
 - `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy? })` → `{ settings: GlobalSettings }`；字段缺省保持不变，`network_proxy` 传 `null` 清除代理。
 - `system.autostart.get` → `{ enabled: boolean }`
 - `system.autostart.set({ enabled })` → `{ enabled: boolean }`

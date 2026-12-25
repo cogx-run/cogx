@@ -18,7 +18,7 @@ export function parseUiLanguage(value: unknown): UiLanguage | null {
   return null;
 }
 
-// 把浏览器语言标识归一化为具体语言：zh 开头为简体中文，其余为英文。
+// 把系统/浏览器 locale 标签归一化为具体语言：zh 开头为简体中文，其余为英文。
 export function normalizeLanguage(tag: string | null | undefined): UiLanguage {
   if (typeof tag === "string" && tag.toLowerCase().startsWith("zh")) {
     return "zh-cn";

@@ -85,21 +85,32 @@ pub fn find_ui(built_in_root: &Path, global_root: &Path, ui_id: &str) -> Option<
         .find(|ui| ui.ui_id == ui_id)
 }
 
-/// 校验 UI 目录具备 5 个页面入口；缺失任意一个返回错误。
-pub fn validate_ui_directory(directory: &Path) -> anyhow::Result<()> {
-    for page in UI_REQUIRED_PAGES {
-        let path = directory.join(page);
+/// 校验目录下指定文件全部存在且为普通文件（拒绝符号链接）；缺失或类型不符返回错误。
+///
+/// UI 包校验与内置资源校验共用这一份规则，`label` 用于拼出可读诊断。
+pub fn validate_required_files(
+    directory: &Path,
+    files: &[&str],
+    label: &str,
+) -> anyhow::Result<()> {
+    for file in files {
+        let path = directory.join(*file);
         let metadata = fs::symlink_metadata(&path).map_err(|error| {
-            CogxError::invalid_argument(format!("ui page missing: {page}: {error}"))
+            CogxError::invalid_argument(format!("{label} missing: {file}: {error}"))
         })?;
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err(CogxError::invalid_argument(format!(
-                "ui page is not a regular file: {page}"
+                "{label} is not a regular file: {file}"
             ))
             .into());
         }
     }
     Ok(())
+}
+
+/// 校验 UI 目录具备 5 个页面入口；缺失任意一个返回错误。
+pub fn validate_ui_directory(directory: &Path) -> anyhow::Result<()> {
+    validate_required_files(directory, &UI_REQUIRED_PAGES, "ui page")
 }
 
 /// 读取 UI 说明书：来自 `index.html` 的 `#cogx-readme`，缺失返回 None。

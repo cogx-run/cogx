@@ -65,6 +65,21 @@ struct PluginPageContext {
     allow_external_static: bool,
 }
 
+/// 插件页面上下文查询结果：实例不存在、源码目录缺失（需要上报故障）或上下文齐全。
+enum PluginPageLookup {
+    /// 实例、插件源码与运行配置齐全。
+    Ready(Box<PluginPageContext>),
+    /// 运行实例存在但插件源码目录不可用。
+    MissingAsset {
+        /// 所属工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 插件标识。
+        plugin_id: PluginId,
+    },
+    /// 找不到对应运行实例。
+    NotFound,
+}
+
 // 插件域资源：先按 Host 确认运行实例与插件目录，再放行注入脚本或静态资源。
 // 静态资源线路按设计不逐请求校验令牌，以域与运行实例为边界。
 pub(super) async fn handle_plugin(
@@ -222,14 +237,26 @@ async fn serve_plugin_page(
 ) -> Response {
     let lookup_domain = domain.clone();
     let link_domain = domain.clone();
-    let context = state
+    let lookup = state
         .core
-        .call(move |core| -> Option<PluginPageContext> {
-            let (token, instance) =
-                core.with_tokens(|tokens| tokens.find_by_domain(&lookup_domain))?;
-            let asset = core.plugin_asset(&lookup_domain)?;
-            let workspace_id = instance.workspace_id()?.clone();
-            let plugin_id = instance.plugin_id()?;
+        .call(move |core| -> PluginPageLookup {
+            let Some((token, instance)) =
+                core.with_tokens(|tokens| tokens.find_by_domain(&lookup_domain))
+            else {
+                return PluginPageLookup::NotFound;
+            };
+            let Some(workspace_id) = instance.workspace_id().cloned() else {
+                return PluginPageLookup::NotFound;
+            };
+            let Some(plugin_id) = instance.plugin_id() else {
+                return PluginPageLookup::NotFound;
+            };
+            let Some(asset) = core.plugin_asset(&lookup_domain) else {
+                return PluginPageLookup::MissingAsset {
+                    workspace_id,
+                    plugin_id,
+                };
+            };
             let allow_external_static = core
                 .plugin_auth_snapshot(&workspace_id, &plugin_id)
                 .map(|auth| auth.csp.static_assets)
@@ -248,7 +275,7 @@ async fn serve_plugin_page(
                 Ok(runtime) => runtime.entry_auto_reload(&plugin_id),
                 Err(_) => false,
             };
-            Some(PluginPageContext {
+            PluginPageLookup::Ready(Box::new(PluginPageContext {
                 token,
                 instance,
                 directory: asset.directory,
@@ -261,15 +288,35 @@ async fn serve_plugin_page(
                 theme_links,
                 auto_reload,
                 allow_external_static,
-            })
+            }))
         })
         .await
-        .unwrap_or(None);
-    let Some(context) = context else {
-        return with_policy(
-            assets::status_response(StatusCode::NOT_FOUND),
-            &default_policy,
-        );
+        .unwrap_or(PluginPageLookup::NotFound);
+    let context = match lookup {
+        PluginPageLookup::Ready(value) => *value,
+        PluginPageLookup::NotFound => {
+            return with_policy(
+                assets::status_response(StatusCode::NOT_FOUND),
+                &default_policy,
+            );
+        }
+        PluginPageLookup::MissingAsset {
+            workspace_id,
+            plugin_id,
+        } => {
+            report_page_load_failure(
+                state,
+                &domain,
+                &workspace_id,
+                &plugin_id,
+                "plugin source directory is missing",
+            )
+            .await;
+            return with_policy(
+                assets::status_response(StatusCode::NOT_FOUND),
+                &default_policy,
+            );
+        }
     };
     let workspace_id = context.workspace_id.clone();
     let plugin_id = context.plugin_id.clone();

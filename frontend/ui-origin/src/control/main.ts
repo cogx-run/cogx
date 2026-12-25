@@ -8,20 +8,13 @@ import { createHostClient } from "@cogx/ui-api/client";
 import { errorMessage } from "@cogx/ui-api/error";
 import { initializeControlLanguage } from "@src/i18n/host-language";
 import ControlApp from "@src/control/ControlApp.vue";
-import {
-  applyLanguage,
-  currentLanguage,
-  detectNavigatorLanguage,
-  i18nMessages,
-  t,
-} from "@src/i18n";
+import { currentLanguage, i18nMessages, t } from "@src/i18n";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 
 // 初始化宿主客户端、语言与 vue-i18n 后挂载 Vue 控制中心。
 async function boot(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();
-  applyLanguage(detectNavigatorLanguage());
   const client = createHostClient();
   if (client === null) {
     root.textContent = t("shell.bootMissingBootstrap");

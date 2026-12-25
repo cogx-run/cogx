@@ -161,30 +161,24 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
     if !host_window_matches_page(&target, &identity) {
         return with_policy(assets::status_response(StatusCode::FORBIDDEN), &policy);
     }
-    let language = state
-        .core
-        .call(|core| core.current_language())
-        .await
-        .unwrap_or(None);
-    let bootstrap =
-        match cogx_core::contract::host_bootstrap_json(state.port, token.as_str(), language) {
-            Ok(value) => value,
-            Err(error) => {
-                let message = error.to_string();
-                state.logger().log_system(
-                    "error",
-                    None,
-                    None,
-                    "http.host",
-                    "INTERNAL",
-                    Some(message.as_str()),
-                );
-                return with_policy(
-                    assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
-                    &policy,
-                );
-            }
-        };
+    let bootstrap = match cogx_core::contract::host_bootstrap_json(state.port, token.as_str()) {
+        Ok(value) => value,
+        Err(error) => {
+            let message = error.to_string();
+            state.logger().log_system(
+                "error",
+                None,
+                None,
+                "http.host",
+                "INTERNAL",
+                Some(message.as_str()),
+            );
+            return with_policy(
+                assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
+                &policy,
+            );
+        }
+    };
     let injection = cogx_core::html_inject::build_host_injection(&bootstrap);
     let theme_workspace = target
         .workspace_id
