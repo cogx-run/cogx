@@ -17,9 +17,9 @@ use cogx_core::contract::PluginImportFromPathsParams;
 use cogx_core::contract::PluginImportFromPathsResult;
 use cogx_core::contract::PluginImportPrepareParams;
 use cogx_core::contract::PluginImportPrepareResult;
-use cogx_core::import::ImportCandidateRename;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
+use cogx_core::import::ImportRename;
 use cogx_core::import::ImportSessionStatus;
 use cogx_core::import::create_path_session;
 use cogx_core::import::load_session_meta;
@@ -137,7 +137,7 @@ pub(crate) async fn handle_plugin_import_staging(
         });
     }
     let staging_ids = parsed.staging_ids;
-    let mut renames: HashMap<String, Vec<ImportCandidateRename>> = HashMap::new();
+    let mut renames: HashMap<String, ImportRename> = HashMap::new();
     if let Some(overrides) = parsed.overrides {
         for item in overrides {
             validate_staging_id(&item.staging_id)?;
@@ -150,20 +150,13 @@ pub(crate) async fn handle_plugin_import_staging(
             if renames.contains_key(&item.staging_id) {
                 return Err(CogxError::invalid_argument("duplicate override staging_id").into());
             }
-            if item.candidates.is_empty() {
-                return Err(
-                    CogxError::invalid_argument("override candidates must not be empty").into(),
-                );
-            }
-            let mut candidates: Vec<ImportCandidateRename> = Vec::new();
-            for candidate in item.candidates {
-                candidates.push(ImportCandidateRename {
-                    original_name: candidate.original_name,
-                    plugin_name: candidate.plugin_name,
-                    title: candidate.title,
-                });
-            }
-            renames.insert(item.staging_id, candidates);
+            renames.insert(
+                item.staging_id,
+                ImportRename {
+                    plugin_name: item.plugin_name,
+                    title: item.title,
+                },
+            );
         }
     }
     let import_root = state.import_root.clone();

@@ -177,9 +177,9 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 返回：`{ staging_id, source_name, candidates: ImportCandidateView[] }`；候选字段为 `original_name`、Rust 预清洗的 `plugin_name` 与单 HTML 解析出的 `title`（目录/zip 候选为 `null`）。
   - 行为：zip 会话解压到 `content/` 并扫描候选，目录会话标记就绪并扫描，单 HTML 会话由 Rust 解析 `#cogx-meta`/`<title>` 得到默认标题后直接生成候选；解压/扫描期间推送 `import-progress`；会话不存在、损坏或未就绪返回 `NOT_FOUND` / `INVALID_ARGUMENT`。
 - `plugin.import.commit({ workspace_id, staging_ids, overrides? })`
-  - 入参：`workspace_id` 必填；`staging_ids` 为暂存会话编号列表，可为空；`overrides` 可选，每项为 `{ staging_id, candidates: [{ original_name, plugin_name?, title? }] }`。
+  - 入参：`workspace_id` 必填；`staging_ids` 为暂存会话编号列表，可为空；`overrides` 可选，每项为 `{ staging_id, plugin_name?, title? }`，仅对单 HTML 会话生效。
   - 返回：`{ outcomes: ImportOutcomeView[] }`；每项含 `staging_id`、`source_name`、`ok`、`error_code`、`error_message`、`plugins`。
-  - 行为：按传入顺序串行导入，每个候选按 `original_name` 匹配 `prepare` 返回的候选；目录名 `plugin_name` 对所有候选生效，由 Rust 清洗并重名追号后作为最终目录名，未提供时使用候选默认名；`title` 仅对单 HTML 候选生效，由 Rust 校验后写回 HTML 的 `#cogx-meta.title` 与 `<title>`；`overrides` 指向不在 `staging_ids` 中的编号、重复编号或空 `candidates` 返回 `INVALID_ARGUMENT`；候选名无法匹配或目录名、标题为空等写入该项 outcome 的失败结果，不阻断其它项；推送 `import-progress`、`plugins-changed`；空列表直接返回空数组。
+  - 行为：按传入顺序串行导入，逐个清洗命名并在当前工作区已有插件之间追号；单 HTML 会话若带 `plugin_name` 覆写，由 Rust 清洗并重名追号后作为最终目录名，若带 `title` 覆写，由 Rust 校验后写回 HTML 的 `#cogx-meta.title` 与 `<title>`；`overrides` 指向不在 `staging_ids` 中的编号或重复编号返回 `INVALID_ARGUMENT`；单项失败写入该项 outcome，不阻断其它项；推送 `import-progress`、`plugins-changed`；空列表直接返回空数组。
 - `plugin.import.from_paths({ paths })`
   - 入参：`paths` 为本地绝对路径列表（目录、`.zip`、`.html`/`.htm`），最多 64 条。
   - 返回：`{ outcomes: ImportPathOutcomeView[] }`；每项含 `path`、`ok`、`staging_id?`、`error_code?`、`error_message?`。
@@ -438,9 +438,9 @@ TS 客户端统一封装为：
 
 1. 点击选择文件或文件夹走系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`），再把路径交给 `plugin.import.from_paths`，由 Rust 直接读盘建立暂存会话；只有拖拽上传与剪贴板才走 HTTP 上传端点。
 2. 单 HTML 文件与剪贴板导入最终都落到 `kind = html` 暂存会话：单文件走原路径或拖拽上传；剪贴板由 UI 读取系统剪贴板文本（`navigator.clipboard.readText()`）后直接作为原始 HTML 上传，不提供 textarea，也不在 JS 解析 HTML 或 JSONC。
-3. `plugin.import.prepare` 由 Rust 解析单 HTML 的默认标题与预清洗插件名，返回所有候选；UI 展示候选列表，每个候选都可编辑最终插件目录名（默认填好 `plugin_name`），单 HTML 还可编辑最终标题。
-4. 用户点击导入后，UI 调用 `plugin.import.commit` 并带上候选 `overrides`；Rust 负责校验标题与目录名、按规则清洗去重、把单 HTML 的最终标题写回 `#cogx-meta.title` 与 `<title>`，再原子移动到 `.cogx/plugins/<pluginName>/index.html`。
-5. 用户不修改任何名称时，`prepare` 给出的默认 `plugin_name` 仍会提交，确保每个候选都有稳定的默认目录名。
+3. `plugin.import.prepare` 由 Rust 解析单 HTML 的默认标题与预清洗插件名并返回候选；UI 只展示候选，并允许用户编辑最终标题与插件目录名。
+4. 用户点击导入后，UI 调用 `plugin.import.commit` 并带上单 HTML 的 `overrides`；Rust 负责校验标题与目录名、按规则清洗去重、把最终标题写回 HTML 的 `#cogx-meta.title` 与 `<title>`，再原子移动到 `.cogx/plugins/<pluginName>/index.html`。
+5. zip 与目录导入不提供二次改名，沿用原候选名清洗与重名追号逻辑。
 
 插件图标、插件说明书、主题说明书与 UI 说明书属于资源内容，分别从 `plugin.detail`、`theme.detail`、`ui.detail` 读取，不走文件传输接口。
 
@@ -485,7 +485,7 @@ TS 客户端统一封装为：
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
 - 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
-- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateOverride`、`ImportCandidateView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
+- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
 - 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLanguage`。

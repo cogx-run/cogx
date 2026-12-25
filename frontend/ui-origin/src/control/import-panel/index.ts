@@ -2,7 +2,6 @@
 
 import type { HostClient } from "@cogx/ui-api";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { ImportCandidateOverride } from "@cogx/shared/types/ImportCandidateOverride";
 import type { ImportStagingOverride } from "@cogx/shared/types/ImportStagingOverride";
 import type { DirectoryUploadFile, ImportUploadKind, UploadProgress } from "@src/upload";
 import { errorMessage } from "@cogx/ui-api";
@@ -90,9 +89,10 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       progress: 0,
       stagingId: null,
       candidates: [],
-      candidateDrafts: [],
       results: [],
       error: "",
+      titleDraft: "",
+      pluginNameDraft: "",
     };
     nextKey += 1;
     return item;
@@ -162,11 +162,11 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     try {
       const prepared = await api.plugin.import.prepare({ staging_id: stagingId });
       item.candidates = prepared.candidates;
-      item.candidateDrafts = prepared.candidates.map((candidate) => ({
-        originalName: candidate.original_name,
-        pluginName: candidate.plugin_name,
-        title: candidate.title ?? "",
-      }));
+      if (item.kind === "html" && prepared.candidates.length === 1) {
+        const candidate = prepared.candidates[0];
+        item.titleDraft = candidate.title ?? candidate.original_name;
+        item.pluginNameDraft = candidate.plugin_name;
+      }
       item.stage = "ready";
       item.progress = null;
       renderItems();
@@ -365,23 +365,17 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       }
       readyItems.push(item);
       stagingIds.push(item.stagingId);
-      if (item.candidateDrafts.length > 0) {
-        const candidates: ImportCandidateOverride[] = [];
-        for (const draft of item.candidateDrafts) {
-          const candidate: ImportCandidateOverride = { original_name: draft.originalName };
-          const pluginName = draft.pluginName.trim();
-          if (pluginName.length > 0) {
-            candidate.plugin_name = pluginName;
-          }
-          if (item.kind === "html") {
-            const title = draft.title.trim();
-            if (title.length > 0) {
-              candidate.title = title;
-            }
-          }
-          candidates.push(candidate);
+      if (item.kind === "html") {
+        const override: ImportStagingOverride = { staging_id: item.stagingId };
+        const title = item.titleDraft.trim();
+        const pluginName = item.pluginNameDraft.trim();
+        if (title.length > 0) {
+          override.title = title;
         }
-        overrides.push({ staging_id: item.stagingId, candidates });
+        if (pluginName.length > 0) {
+          override.plugin_name = pluginName;
+        }
+        overrides.push(override);
       }
     }
     if (readyItems.length === 0) {
