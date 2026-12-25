@@ -47,17 +47,14 @@ impl CoreRuntime {
         let record = runtime
             .permissions()
             .set_network(plugin_id, host, allowed)?;
-        self.update_plugin_auth(workspace_id, plugin_id, record.clone());
-        self.notify_permissions_changed(workspace_id, plugin_id);
-        self.logger().log_system(
-            "info",
-            Some(workspace_id),
-            Some(plugin_id),
-            "plugin.permission",
+        let detail = format!("host={host} allowed={allowed}");
+        Ok(self.finish_permission_change(
+            workspace_id,
+            plugin_id,
+            record,
             "NETWORK_UPDATED",
-            Some(format!("host={host} allowed={allowed}").as_str()),
-        );
-        Ok(record)
+            detail.as_str(),
+        ))
     }
 
     /// 授予或撤回目录访问范围：落盘后同步快照、广播变更并记审计日志。
@@ -74,25 +71,19 @@ impl CoreRuntime {
         let record = runtime
             .permissions()
             .set_workspace_dir(plugin_id, access, path, allowed)?;
-        self.update_plugin_auth(workspace_id, plugin_id, record.clone());
-        self.notify_permissions_changed(workspace_id, plugin_id);
-        self.logger().log_system(
-            "info",
-            Some(workspace_id),
-            Some(plugin_id),
-            "plugin.permission",
-            "WORKSPACE_UPDATED",
-            Some(
-                format!(
-                    "access={} path={} allowed={}",
-                    access.as_str(),
-                    path,
-                    allowed
-                )
-                .as_str(),
-            ),
+        let detail = format!(
+            "access={} path={} allowed={}",
+            access.as_str(),
+            path,
+            allowed
         );
-        Ok(record)
+        Ok(self.finish_permission_change(
+            workspace_id,
+            plugin_id,
+            record,
+            "WORKSPACE_UPDATED",
+            detail.as_str(),
+        ))
     }
 
     /// 授予或撤回外部静态资源 CSP 放宽项：落盘后同步快照、广播变更并记审计日志。
@@ -104,17 +95,14 @@ impl CoreRuntime {
     ) -> anyhow::Result<AuthRecord> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let record = runtime.permissions().set_csp_static(plugin_id, allowed)?;
-        self.update_plugin_auth(workspace_id, plugin_id, record.clone());
-        self.notify_permissions_changed(workspace_id, plugin_id);
-        self.logger().log_system(
-            "info",
-            Some(workspace_id),
-            Some(plugin_id),
-            "plugin.permission",
+        let detail = format!("static={allowed}");
+        Ok(self.finish_permission_change(
+            workspace_id,
+            plugin_id,
+            record,
             "CSP_UPDATED",
-            Some(format!("static={allowed}").as_str()),
-        );
-        Ok(record)
+            detail.as_str(),
+        ))
     }
 
     /// 调整插件存储配额（MB）：落盘后同步运行中存储服务、快照、广播与审计日志。
@@ -129,6 +117,25 @@ impl CoreRuntime {
         runtime
             .storage()
             .set_quota(plugin_id, quota_mb_to_bytes(record.quota_mb));
+        let detail = format!("quota_mb={quota_mb}");
+        Ok(self.finish_permission_change(
+            workspace_id,
+            plugin_id,
+            record,
+            "QUOTA_UPDATED",
+            detail.as_str(),
+        ))
+    }
+
+    // 授权落盘后的统一收尾：同步运行期快照、广播变更并写审计日志。
+    fn finish_permission_change(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        record: AuthRecord,
+        result: &str,
+        detail: &str,
+    ) -> AuthRecord {
         self.update_plugin_auth(workspace_id, plugin_id, record.clone());
         self.notify_permissions_changed(workspace_id, plugin_id);
         self.logger().log_system(
@@ -136,10 +143,10 @@ impl CoreRuntime {
             Some(workspace_id),
             Some(plugin_id),
             "plugin.permission",
-            "QUOTA_UPDATED",
-            Some(format!("quota_mb={quota_mb}").as_str()),
+            result,
+            Some(detail),
         );
-        Ok(record)
+        record
     }
 
     // 通知宿主前端某插件的授权记录发生变化。

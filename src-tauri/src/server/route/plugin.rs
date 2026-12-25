@@ -162,7 +162,7 @@ pub(super) async fn handle_plugin(
     let needs_page_injection = !raw_fetch && is_html_candidate;
 
     if needs_page_injection {
-        return serve_plugin_page(state, domain, request, method, relative).await;
+        return serve_plugin_page(state, domain, request, method, policy, relative).await;
     }
 
     // 裸静态资源只需要插件目录；一次 Core 往返完成实例检查与自动重载判定。
@@ -216,6 +216,7 @@ async fn serve_plugin_page(
     domain: String,
     request: Request<Body>,
     method: axum::http::Method,
+    default_policy: String,
     relative: String,
 ) -> Response {
     let lookup_domain = domain.clone();
@@ -264,8 +265,10 @@ async fn serve_plugin_page(
         .await
         .unwrap_or(None);
     let Some(context) = context else {
-        let policy = cogx_core::csp::plugin_csp(state.port, false);
-        return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        return with_policy(
+            assets::status_response(StatusCode::NOT_FOUND),
+            &default_policy,
+        );
     };
     let policy = cogx_core::csp::plugin_csp(state.port, context.allow_external_static);
     if has_reserved_entry(&context.directory) {

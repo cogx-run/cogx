@@ -41,6 +41,31 @@ mod tests {
 ///
 /// 不带端口的主机项匹配该主机的任意端口；带端口的项只匹配该端口。
 pub fn normalize_network_host(raw: &str) -> Option<String> {
+    let (host, port) = parse_network_host_port(raw)?;
+    match port {
+        Some(port) => Some(format!("{host}:{port}")),
+        None => Some(host),
+    }
+}
+
+/// 判断一条网络授权项是否放行目标主机与端口。
+///
+/// 授权项不带端口时匹配该主机任意端口；带端口时只匹配同一端口。
+pub fn network_host_matches(allowed: &str, target_host: &str, target_port: Option<u16>) -> bool {
+    let Some((allowed_host, allowed_port)) = parse_network_host_port(allowed) else {
+        return false;
+    };
+    if allowed_host != target_host {
+        return false;
+    }
+    match allowed_port {
+        None => true,
+        Some(port) => target_port == Some(port),
+    }
+}
+
+// 解析网络主机项为（归一化主机名, 可选端口）；空串、非法字符与非法端口返回 None。
+fn parse_network_host_port(raw: &str) -> Option<(String, Option<u16>)> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -69,30 +94,7 @@ pub fn normalize_network_host(raw: &str) -> Option<String> {
         (trimmed, None)
     };
     let normalized = normalize_hostname(hostname)?;
-    match port {
-        Some(port) => Some(format!("{normalized}:{port}")),
-        None => Some(normalized),
-    }
-}
-
-/// 判断一条已归一化的网络授权项是否放行目标主机与端口。
-///
-/// 授权项不带端口时匹配该主机任意端口；带端口时只匹配同一端口。
-pub fn network_host_matches(allowed: &str, target_host: &str, target_port: Option<u16>) -> bool {
-    let (allowed_host, allowed_port) = match allowed.split_once(':') {
-        Some((host, port)) => match port.parse::<u16>() {
-            Ok(port) => (host, Some(port)),
-            Err(_) => return false,
-        },
-        None => (allowed, None),
-    };
-    if allowed_host != target_host {
-        return false;
-    }
-    match allowed_port {
-        None => true,
-        Some(port) => target_port == Some(port),
-    }
+    Some((normalized, port))
 }
 
 // 归一化裸主机名：去尾点、转小写并校验字符与长度。
