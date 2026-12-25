@@ -4,6 +4,7 @@ use crate::contract::PluginMode;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceView;
 use crate::identity::HostCapability;
+use crate::lock_recover;
 use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::state::WakePlacement;
@@ -69,10 +70,7 @@ impl CoreRuntime {
             self.built_in_root.clone(),
         )?;
         let store_warning = {
-            let store = runtime
-                .store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.store);
             store.load_warning().map(|value| value.to_string())
         };
         if let Some(warning) = store_warning {
@@ -142,10 +140,7 @@ impl CoreRuntime {
 
         // 程序坞能力令牌：默认寄生于主窗；配置为 detached 时改为独立 dock.html 窗口形态。
         let dock_config = {
-            let store = runtime
-                .dock_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.dock_store);
             store.config().clone()
         };
         if dock_config.detached {
@@ -200,10 +195,7 @@ impl CoreRuntime {
             workspaces.remove(workspace_id);
         }
         let targets = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             let mut targets: Vec<(String, PluginMode)> = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id() != Some(workspace_id) {
@@ -230,10 +222,7 @@ impl CoreRuntime {
             let mut open_presets = Vec::new();
             let mut dock_window_open = false;
             {
-                let tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let tokens = lock_recover(&self.tokens);
                 for (_, entry) in tokens.capability_entries(workspace_id) {
                     if entry.embedded() {
                         continue;
@@ -356,10 +345,7 @@ impl CoreRuntime {
     ) -> usize {
         let mut domains: Vec<String> = Vec::new();
         {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id() == Some(workspace_id)
                     && entry.window_label() == Some(window_label)

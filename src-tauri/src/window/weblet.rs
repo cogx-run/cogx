@@ -33,13 +33,7 @@ pub(super) fn build_weblet_window(
         .server
         .core
         .call_blocking(move |core| -> anyhow::Result<_> {
-            let found = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.find_by_domain(&domain)
-            };
+            let found = core.with_tokens(|tokens| tokens.find_by_domain(&domain));
             let Some((token, identity)) = found else {
                 return Err(anyhow::anyhow!("weblet instance token missing"));
             };

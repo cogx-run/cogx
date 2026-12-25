@@ -15,6 +15,7 @@ use crate::contract::UiLanguage;
 use crate::error::CogxError;
 use crate::file::load_json_or_default;
 use crate::file::write_json_atomic;
+use crate::lock_recover;
 
 /// 全局设置存储：把设置文件路径与内存镜像收在一处。
 #[derive(Debug)]
@@ -51,10 +52,7 @@ impl GlobalSettingsStore {
 
     /// 读取当前设置快照。
     pub fn get(&self) -> GlobalSettings {
-        let guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = lock_recover(&self.settings);
         guard.clone()
     }
 
@@ -66,10 +64,7 @@ impl GlobalSettingsStore {
         exit_mode: Option<ExitMode>,
         network_proxy: Option<Option<String>>,
     ) -> anyhow::Result<GlobalSettings> {
-        let mut guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
         if let Some(mode) = startup_mode {
             next.startup_mode = mode;
@@ -96,10 +91,7 @@ impl GlobalSettingsStore {
 
     /// 写入界面语言：落盘成功后替换内存镜像并返回最新设置。
     pub fn set_language(&self, language: UiLanguage) -> anyhow::Result<GlobalSettings> {
-        let mut guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
         next.language = Some(language);
         if next == *guard {
@@ -116,10 +108,7 @@ impl GlobalSettingsStore {
             Some(raw) => Some(normalize_proxy_url(&raw)?),
             None => None,
         };
-        let mut guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
         next.network_proxy = normalized;
         if next == *guard {
@@ -136,10 +125,7 @@ impl GlobalSettingsStore {
         if trimmed.is_empty() {
             return Err(CogxError::invalid_argument("ui id must not be empty").into());
         }
-        let mut guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
         next.ui = trimmed.to_string();
         next.theme = String::new();
@@ -153,10 +139,7 @@ impl GlobalSettingsStore {
 
     /// 设置控制中心主题标识；空字符串表示无主题。
     pub fn set_theme(&self, theme: &str) -> anyhow::Result<GlobalSettings> {
-        let mut guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
         next.theme = theme.trim().to_string();
         if next == *guard {
@@ -172,10 +155,7 @@ impl GlobalSettingsStore {
         &self,
         schedule: ThemeScheduleConfig,
     ) -> anyhow::Result<GlobalSettings> {
-        let mut guard = self
-            .settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
         next.theme_schedule = schedule;
         if next == *guard {

@@ -4,6 +4,7 @@ use crate::contract::DockConfig;
 use crate::contract::PresetId;
 use crate::contract::WorkspaceId;
 
+use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
 
@@ -11,10 +12,7 @@ impl CoreRuntime {
     /// 读取工作区程序坞配置。
     pub fn get_dock(&self, workspace_id: &WorkspaceId) -> anyhow::Result<DockConfig> {
         let runtime = self.workspace_runtime(workspace_id)?;
-        let store = runtime
-            .dock_store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let store = lock_recover(&runtime.dock_store);
         Ok(store.config().clone())
     }
 
@@ -26,17 +24,11 @@ impl CoreRuntime {
     ) -> anyhow::Result<DockConfig> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let previous_detached = {
-            let store = runtime
-                .dock_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.dock_store);
             store.config().detached
         };
         let saved = {
-            let mut store = runtime
-                .dock_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut store = lock_recover(&runtime.dock_store);
             store.save(next)?
         };
         if saved.detached {
@@ -82,20 +74,14 @@ impl CoreRuntime {
             return;
         };
         let current = {
-            let store = runtime
-                .dock_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.dock_store);
             store.config().clone()
         };
         if current.detached {
             let mut next = current;
             next.detached = false;
             let save_result = {
-                let mut store = runtime
-                    .dock_store
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut store = lock_recover(&runtime.dock_store);
                 store.save(next)
             };
             if let Err(error) = save_result {
@@ -123,10 +109,7 @@ impl CoreRuntime {
         let terminated = self.terminate_instances_in_window(workspace_id, window_label);
         // 仍在运行的 Solo 槽插件（以及未随窗结束的实例）清除预设归属，避免聚焦已关闭预设。
         let affected: Vec<crate::contract::PluginId> = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             let mut items = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id() == Some(workspace_id)
@@ -140,19 +123,13 @@ impl CoreRuntime {
         };
         for plugin_id in affected {
             let token = {
-                let tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let tokens = lock_recover(&self.tokens);
                 tokens
                     .find_plugin(workspace_id, &plugin_id)
                     .map(|(token, _)| token)
             };
             if let Some(token) = token {
-                let mut tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut tokens = lock_recover(&self.tokens);
                 tokens.update_entry(&token, |entry| {
                     if let Some(plugin) = entry.as_plugin_mut() {
                         plugin.preset_id = None;

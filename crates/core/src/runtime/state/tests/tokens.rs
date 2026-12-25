@@ -9,6 +9,7 @@ use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
+use crate::lock_recover;
 use crate::runtime::state::PluginAsset;
 use cogx_fs as fs;
 use std::sync::Arc;
@@ -76,10 +77,7 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
             .insert_connection_for_test(connection, sender);
     }
     {
-        let mut tokens = state
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut tokens = lock_recover(&state.tokens);
         assert!(tokens.add_connection(&domain, connection));
     }
     state.connections.subscribe(
@@ -109,10 +107,7 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
             .is_none()
     );
     {
-        let mut tokens = state
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut tokens = lock_recover(&state.tokens);
         tokens.mark_ready(&domain)?;
     }
     assert!(
@@ -126,10 +121,7 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
     let removed = state.terminate_instance(&domain, Some(&token), false, |instance| {
         assert_eq!(instance.domain().as_deref(), Some(domain.as_str()));
         // 令牌最后清理：日志回调执行时令牌仍然有效
-        let tokens = state
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&state.tokens);
         assert!(tokens.lookup(&token).is_some());
         logged_flag.store(true, std::sync::atomic::Ordering::SeqCst);
     });
@@ -172,10 +164,7 @@ fn terminate_instances_in_window_only_targets_matching_window() -> anyhow::Resul
     let terminated = state.terminate_instances_in_window(&workspace_id, "workspace-w-00");
     assert_eq!(terminated, 1);
     {
-        let tokens = state
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&state.tokens);
         assert!(tokens.lookup_by_domain(&dock.domain).is_none());
         assert!(tokens.lookup_by_domain(&solo.domain).is_some());
     }

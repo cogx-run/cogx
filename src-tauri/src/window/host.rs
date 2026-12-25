@@ -23,6 +23,7 @@ use super::WindowContext;
 use super::geometry::logical_monitor_rect;
 use super::geometry::physical_to_logical;
 use super::geometry::restore_main_window_state;
+use cogx_core::lock_recover;
 
 /// 工作区主窗移动/缩放后的落盘防抖间隔。
 const WINDOW_STATE_SAVE_DEBOUNCE_MS: u64 = 300;
@@ -51,11 +52,17 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         Ok(value) => value,
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌。
-            if let Some(context) = app.try_state::<WindowContext>() {
-                let _ = context
+            if let Some(context) = app.try_state::<WindowContext>()
+                && let Err(cleanup_error) = context
                     .server
                     .core
-                    .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL));
+                    .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL))
+            {
+                crate::state::log_core_call_failure(
+                    &context.server,
+                    "window.control.create",
+                    &cleanup_error,
+                );
             }
             return Err(error);
         }
@@ -82,10 +89,17 @@ fn attach_control_window_events(app: &AppHandle, window: &WebviewWindow) {
             return;
         }
         if let Some(context) = app_handle.try_state::<WindowContext>() {
-            let _ = context
+            if let Err(error) = context
                 .server
                 .core
-                .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL));
+                .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL))
+            {
+                crate::state::log_core_call_failure(
+                    &context.server,
+                    "window.control.close",
+                    &error,
+                );
+            }
             context.server.logger().log_system(
                 "info",
                 None,
@@ -150,10 +164,17 @@ pub fn ensure_workspace_window(
             // 窗口创建失败时回收刚签发的令牌，避免工作区被误判为仍有存活窗口。
             if let Some(context) = app.try_state::<WindowContext>() {
                 let label_owned = label.clone();
-                let _ = context
+                if let Err(cleanup_error) = context
                     .server
                     .core
-                    .call_blocking(move |core| core.revoke_host_window(&label_owned));
+                    .call_blocking(move |core| core.revoke_host_window(&label_owned))
+                {
+                    crate::state::log_core_call_failure(
+                        &context.server,
+                        "window.workspace.create",
+                        &cleanup_error,
+                    );
+                }
             }
             return Err(error);
         }
@@ -262,9 +283,7 @@ fn schedule_workspace_window_save(
     track: &Arc<Mutex<WindowPlacementTrack>>,
 ) {
     let state = {
-        let mut guard = track
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(track);
         let maximized = window.is_maximized().unwrap_or(false);
         if !maximized && let Some(rect) = read_window_rect(window) {
             guard.normal = Some(rect);
@@ -292,9 +311,7 @@ fn schedule_workspace_window_save(
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(WINDOW_STATE_SAVE_DEBOUNCE_MS)).await;
         let still_current = {
-            let guard = track_owned
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let guard = lock_recover(&track_owned);
             guard.generation == generation
         };
         if !still_current {
@@ -312,9 +329,7 @@ fn flush_workspace_window_save(
     track: &Arc<Mutex<WindowPlacementTrack>>,
 ) {
     let state = {
-        let mut guard = track
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(track);
         guard.generation = guard.generation.wrapping_add(1);
         if let Some(window) = app.get_webview_window(label) {
             let maximized = window.is_maximized().unwrap_or(guard.maximized);
@@ -374,14 +389,16 @@ fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId
     let server = Arc::clone(&context.server);
     let label_owned = label.to_string();
     let workspace_owned = workspace_id.clone();
-    let _ = server.core.call_blocking(move |core| {
+    if let Err(error) = server.core.call_blocking(move |core| {
         core.revoke_host_window(&label_owned);
         let terminated = core.terminate_instances_in_window(&workspace_owned, &label_owned);
         core.unload_workspace_if_idle(&workspace_owned);
         if terminated > 0 {
             core.notify_plugins_changed(&workspace_owned);
         }
-    });
+    }) {
+        crate::state::log_core_call_failure(&server, "window.workspace.close", &error);
+    }
     context.server.logger().log_system(
         "info",
         Some(workspace_id),

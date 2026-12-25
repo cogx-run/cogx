@@ -15,7 +15,10 @@ use crate::contract::WorkspaceDataView;
 use crate::contract::WorkspaceId;
 
 use super::BatchQueue;
+use crate::lock_recover;
+use crate::read_recover;
 use crate::runtime::workspace::WorkspaceRuntime;
+use crate::write_recover;
 
 /// 工作区状态服务：登记信息、运行时实例与缓存按工作区短 ID 索引。
 pub struct WorkspaceService {
@@ -42,40 +45,29 @@ impl WorkspaceService {
 
     /// 获取工作区登记表的锁守卫。
     pub fn registry(&self) -> MutexGuard<'_, WorkspaceRegistry> {
-        self.registry
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock_recover(&self.registry)
     }
 
     /// 获取已打开工作区运行时的读守卫。
     pub fn runtimes(&self) -> RwLockReadGuard<'_, HashMap<WorkspaceId, Arc<WorkspaceRuntime>>> {
-        self.runtimes
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        read_recover(&self.runtimes)
     }
 
     /// 获取已打开工作区运行时的写守卫。
     pub fn runtimes_mut(
         &self,
     ) -> RwLockWriteGuard<'_, HashMap<WorkspaceId, Arc<WorkspaceRuntime>>> {
-        self.runtimes
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        write_recover(&self.runtimes)
     }
 
     /// 缓存指定工作区最近一次数据统计结果，供后续查询直接复用。
     pub fn cache_data_report(&self, workspace_id: &WorkspaceId, report: WorkspaceDataView) {
-        let mut cache = self
-            .data_cache
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = write_recover(&self.data_cache);
         cache.insert(workspace_id.clone(), report);
     }
 
     /// 获取工作区批量启动队列的锁守卫。
     pub fn batch_queues(&self) -> MutexGuard<'_, HashMap<WorkspaceId, BatchQueue>> {
-        self.batch_queues
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock_recover(&self.batch_queues)
     }
 }

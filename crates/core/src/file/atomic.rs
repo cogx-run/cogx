@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
 use crate::error::CogxError;
+use crate::lock_recover;
 
 /// 目标路径到串行锁的映射表；写完后空条目会被回收。
 type PathLockTable = HashMap<PathBuf, Arc<Mutex<()>>>;
@@ -97,10 +98,7 @@ impl AtomicFileWriter {
 
     /// 取目标路径对应的串行锁；同一路径返回同一个 `Arc<Mutex<()>>`。
     fn lock_for(&self, path: &Path) -> Arc<Mutex<()>> {
-        let mut locks = self
-            .locks
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut locks = lock_recover(&self.locks);
         if let Some(existing) = locks.get(path) {
             return Arc::clone(existing);
         }
@@ -113,14 +111,11 @@ impl AtomicFileWriter {
     pub fn write(&self, path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
         let lock = self.lock_for(path);
         let result = {
-            let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let _guard = lock_recover(&lock);
             write_atomic(path, bytes)
         };
         // 写完释放锁并从锁表移除空条目，避免长运行期间锁表无界增长。
-        let mut locks = self
-            .locks
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut locks = lock_recover(&self.locks);
         let removable = match locks.get(path) {
             Some(existing) => Arc::ptr_eq(existing, &lock) && Arc::strong_count(existing) == 2,
             None => false,

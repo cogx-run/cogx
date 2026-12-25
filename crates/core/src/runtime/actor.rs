@@ -23,6 +23,7 @@ use crate::runtime::ports::WindowPort;
 use crate::runtime::timer::TimerService;
 
 use super::state::CoreRuntime;
+use crate::lock_recover;
 
 /// 一次在 Core 线程上执行的同步任务；闭包内可读写整个 `CoreRuntime`。
 type CoreJob = Box<dyn FnOnce(&mut CoreRuntime) + Send + 'static>;
@@ -221,11 +222,7 @@ impl CoreHandle {
 
     // 把消息投递到 Core 线程队列；Core 线程已退出时返回错误。
     fn send(&self, message: CoreMessage) -> anyhow::Result<()> {
-        let sender = self
-            .shared
-            .sender
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let sender = lock_recover(&self.shared.sender);
         sender
             .send(message)
             .map_err(|_| anyhow::anyhow!("core actor is stopped"))

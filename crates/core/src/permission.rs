@@ -17,6 +17,7 @@ use crate::error::CogxError;
 use crate::file::resolve_within_root;
 use crate::file::validate_relative_path;
 use crate::file::write_json_atomic;
+use crate::lock_recover;
 use crate::workspace::COGX_DIR_NAME;
 
 /// 每 MB 的字节数，用于把 `quota_mb` 换算成运行期字节数。
@@ -231,10 +232,7 @@ impl PermissionService {
     where
         F: FnOnce(&mut AuthRecord) -> anyhow::Result<()>,
     {
-        let _guard = self
-            .mutation_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = lock_recover(&self.mutation_lock);
         let mut next = self.read_record(plugin_id);
         modify(&mut next)?;
         fs::create_dir_all(&self.auth_root).map_err(|error| {

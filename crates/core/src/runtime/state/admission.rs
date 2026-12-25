@@ -8,6 +8,7 @@ use crate::identity::TokenIdentity;
 use crate::rate_limit::RateDecision;
 
 use super::CoreRuntime;
+use crate::lock_recover;
 
 /// 请求准入结果：身份有效时带上连接挂接结果与可选的限流判定。
 pub enum RequestAdmission {
@@ -47,10 +48,7 @@ impl CoreRuntime {
             };
         }
         if let Some(domain) = identity.domain() {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.add_connection(&domain, connection_id);
         }
         let rate_decision = self.check_plugin_rate_limit(&identity, method);
@@ -145,13 +143,12 @@ mod tests {
         };
         assert_eq!(identity.workspace_id().map(|id| id.as_str()), Some("w-00"));
         assert!(rate_decision.is_none());
-        let attached = runtime
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .lookup_by_connection(PageConnectionId(3))
-            .and_then(|entry| entry.plugin_id())
-            .map(|id| id.as_str().to_string());
+        let attached = runtime.with_tokens(|tokens| {
+            tokens
+                .lookup_by_connection(PageConnectionId(3))
+                .and_then(|entry| entry.plugin_id())
+                .map(|id| id.as_str().to_string())
+        });
         assert_eq!(attached, Some("local.demo".to_string()));
 
         // notify 限流：首次放行，2 秒内重复调用合并。

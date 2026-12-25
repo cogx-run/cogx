@@ -65,16 +65,16 @@ impl DispatchOutput {
 }
 
 /// 插件请求上下文：分发前提取好的身份、参数与载荷，交给方法分发表。
-struct PluginCall<'a> {
-    state: &'a Arc<ServerState>,
+/// 全部字段装箱为自有值，避免在业务结构体上出现显式生命周期；载荷仍按借用传递，不做额外拷贝。
+struct PluginCall {
+    state: Arc<ServerState>,
     connection_id: PageConnectionId,
     workspace_id: WorkspaceId,
     plugin_id: PluginId,
     domain: String,
-    auth: &'a AuthRecord,
-    method: &'a str,
+    auth: AuthRecord,
+    method: String,
     params: Value,
-    payload: &'a [u8],
 }
 
 /// 与传输无关的请求处理结果：响应帧加可选原始载荷，由传输层自行编码发送。
@@ -109,11 +109,28 @@ pub(crate) async fn handle_request(
     // 第一道与第二道门：Host 已由中间件校验；一次 Core 往返完成令牌认证、连接挂接与限流判定。
     let token_text = frame.token.clone();
     let method_text = frame.method.clone();
-    let admission = state
+    let admission = match state
         .core
         .call(move |core| core.admit_request(&token_text, connection_id, &method_text))
         .await
-        .unwrap_or(RequestAdmission::Denied);
+    {
+        Ok(value) => value,
+        Err(error) => {
+            let message = error.to_string();
+            state.logger().log_system(
+                "error",
+                None,
+                None,
+                "request.admit",
+                "INTERNAL",
+                Some(message.as_str()),
+            );
+            return RequestResponse::empty(ResponseFrame::error(
+                frame.id,
+                HostError::new(ErrorCode::Internal, "request admission failed"),
+            ));
+        }
+    };
     let (identity, rate_decision) = match admission {
         RequestAdmission::Ended => {
             return RequestResponse::empty(ResponseFrame::error(
@@ -324,17 +341,19 @@ async fn dispatch_plugin(
     if !payload.is_empty() && !spec.binary_payload {
         return Err(CogxError::invalid_argument("method does not accept a binary payload").into());
     }
-    dispatch_plugin_method(PluginCall {
-        state,
-        connection_id,
-        workspace_id,
-        plugin_id,
-        domain,
-        auth,
-        method,
-        params,
+    dispatch_plugin_method(
+        PluginCall {
+            state: Arc::clone(state),
+            connection_id,
+            workspace_id,
+            plugin_id,
+            domain,
+            auth: auth.clone(),
+            method: method.to_string(),
+            params,
+        },
         payload,
-    })
+    )
     .await
 }
 

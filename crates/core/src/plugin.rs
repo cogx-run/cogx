@@ -40,10 +40,10 @@ pub struct ScannedPlugin {
 }
 
 /// 目录名解析方式：裸插件名用于工作区与挂载源，带来源前缀用于内置与全局目录。
-#[derive(Clone, Copy)]
-enum ScanNameMode<'a> {
+#[derive(Clone)]
+enum ScanNameMode {
     Bare,
-    Prefixed(Option<&'a SourceId>),
+    Prefixed(Option<SourceId>),
 }
 
 /// 扫描根目录及其下一级，返回含 `index.html` 且目录名合规的插件。
@@ -54,7 +54,7 @@ enum ScanNameMode<'a> {
 /// - 含 `index.html` 的目录视为插件根，不再继续向下扫描；
 /// - 同名插件只保留先扫描到的那个。
 pub fn scan_plugins(root: &Path) -> anyhow::Result<Vec<ScannedPlugin>> {
-    scan_with_mode(root, ScanNameMode::Bare)
+    scan_with_mode(root, &ScanNameMode::Bare)
 }
 
 /// 扫描带完整来源前缀的插件根目录；目录名必须是 `<source>.<plugin-name>`，没有来源前缀一律忽略。
@@ -62,11 +62,11 @@ pub fn scan_prefixed_plugins(
     root: &Path,
     expected_source: Option<&SourceId>,
 ) -> anyhow::Result<Vec<ScannedPlugin>> {
-    scan_with_mode(root, ScanNameMode::Prefixed(expected_source))
+    scan_with_mode(root, &ScanNameMode::Prefixed(expected_source.cloned()))
 }
 
 // 按指定目录名解析方式扫描插件根目录。
-fn scan_with_mode(root: &Path, mode: ScanNameMode<'_>) -> anyhow::Result<Vec<ScannedPlugin>> {
+fn scan_with_mode(root: &Path, mode: &ScanNameMode) -> anyhow::Result<Vec<ScannedPlugin>> {
     let root_metadata = match fs::symlink_metadata(root) {
         Ok(value) => value,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -161,7 +161,7 @@ pub(crate) fn child_directories(directory: &Path) -> Vec<PathBuf> {
 }
 
 // 校验目录名与保留路径后读取 `index.html` 生成有效插件；同名插件只保留先到者。
-fn try_push_plugin(directory: &Path, mode: ScanNameMode<'_>, found: &mut Vec<ScannedPlugin>) {
+fn try_push_plugin(directory: &Path, mode: &ScanNameMode, found: &mut Vec<ScannedPlugin>) {
     // 保留路径 __plugin_api 出现在插件目录里时整目录拒绝。
     if has_reserved_entry(directory) {
         return;
@@ -197,7 +197,7 @@ fn try_push_plugin(directory: &Path, mode: ScanNameMode<'_>, found: &mut Vec<Sca
 }
 
 // 按扫描模式解析目录名：裸名模式只接受无点插件名；带前缀模式必须解析出合法来源。
-fn parse_scan_name(name: &str, mode: ScanNameMode<'_>) -> Option<(Option<SourceId>, PluginName)> {
+fn parse_scan_name(name: &str, mode: &ScanNameMode) -> Option<(Option<SourceId>, PluginName)> {
     match mode {
         ScanNameMode::Bare => {
             let plugin_name = PluginName::parse(name).ok()?;

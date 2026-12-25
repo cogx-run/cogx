@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use crate::contract::PluginId;
 use crate::error::CogxError;
 use crate::file::directory_stats;
+use crate::lock_recover;
 
 mod list;
 mod ops;
@@ -85,19 +86,13 @@ impl StorageService {
 
     /// 设置单个插件的总配额（字节）；低于默认值或高于默认值都按设置值生效。
     pub fn set_quota(&self, plugin_id: &PluginId, quota_bytes: u64) {
-        let mut quotas = self
-            .quotas
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut quotas = lock_recover(&self.quotas);
         quotas.insert(plugin_id.clone(), quota_bytes);
     }
 
     // 取单个插件当前生效的配额：优先使用授权表同步来的独立配额，否则用默认配额。
     fn quota_for(&self, plugin_id: &PluginId) -> u64 {
-        let quotas = self
-            .quotas
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let quotas = lock_recover(&self.quotas);
         quotas
             .get(plugin_id)
             .copied()
@@ -110,16 +105,10 @@ impl StorageService {
 
     /// 启动时按插件扫描一次目录，写入内存占用计数。
     pub fn initialize_usage(&self, plugin_id: &PluginId) -> anyhow::Result<u64> {
-        let operation = self
-            .operation_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let operation = lock_recover(&self.operation_lock);
         let used = self.scan_plugin_usage(plugin_id)?;
         {
-            let mut usage = self
-                .usage
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut usage = lock_recover(&self.usage);
             usage.insert(plugin_id.clone(), used);
         }
         drop(operation);

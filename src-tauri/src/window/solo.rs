@@ -174,9 +174,7 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
     let last_save = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(10)));
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-            let mut last = last_save
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut last = lock_recover(&last_save);
             if last.elapsed() >= Duration::from_millis(300) {
                 *last = Instant::now();
                 save_entry_state(&app_handle, &domain_owned);
@@ -233,10 +231,12 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str) {
         let domain_owned = domain.to_string();
         let label_owned = entry.label.clone();
         let workspace_owned = entry.workspace_id.clone();
-        let _ = context.server.core.call_blocking(move |core| {
+        if let Err(error) = context.server.core.call_blocking(move |core| {
             core.terminate_instance_if_in_window(&domain_owned, &label_owned);
             core.notify_plugins_changed(&workspace_owned);
-        });
+        }) {
+            crate::state::log_core_call_failure(&context.server, "solo.window.close", &error);
+        }
         context.server.logger().log_system(
             "info",
             Some(&entry.workspace_id),
@@ -255,6 +255,7 @@ pub(crate) use self::state::is_solo_devtools_open;
 pub(crate) use self::state::live_solo_state;
 pub(crate) use self::state::save_entry_state;
 use self::state::window_state;
+use cogx_core::lock_recover;
 
 /// 把 Solo/Weblet 窗口拉回主显示器中央，显示并聚焦窗口，随后写回位置状态。
 pub(crate) fn center_solo_window(app: &AppHandle, domain: &str) -> anyhow::Result<SoloWindowState> {

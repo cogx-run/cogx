@@ -10,6 +10,7 @@ use serde_json::json;
 
 use super::CoreRuntime;
 use super::HostConnection;
+use crate::lock_recover;
 use crate::runtime::window_request::WindowRequest;
 
 impl CoreRuntime {
@@ -33,10 +34,7 @@ impl CoreRuntime {
         self.connections.register_host(connection_id, entry);
         if is_control {
             let pending = {
-                let mut slot = self
-                    .pending_settings_open
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut slot = lock_recover(&self.pending_settings_open);
                 slot.take()
             };
             if let Some(data) = pending {
@@ -121,10 +119,7 @@ impl CoreRuntime {
             self.broadcast_host_event("settings-open", data);
             return;
         }
-        let mut slot = self
-            .pending_settings_open
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = lock_recover(&self.pending_settings_open);
         *slot = Some(data);
     }
 

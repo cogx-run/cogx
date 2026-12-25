@@ -53,7 +53,18 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
     let (connection_id, tx, mut rx) = match state.core.call(|core| core.register_connection()).await
     {
         Ok(value) => value,
-        Err(_) => return,
+        Err(error) => {
+            let message = error.to_string();
+            state.logger().log_system(
+                "error",
+                None,
+                None,
+                "ws.connection",
+                "INTERNAL",
+                Some(message.as_str()),
+            );
+            return;
+        }
     };
     state.logger().log_system(
         "info",
@@ -129,6 +140,14 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
             }
             _ = ping_interval.tick() => {
                 if awaiting_pong {
+                    state.logger().log_system(
+                        "warn",
+                        None,
+                        None,
+                        "ws.connection",
+                        "PONG_TIMEOUT",
+                        Some(format!("connection={}", connection_id.0).as_str()),
+                    );
                     break;
                 }
                 awaiting_pong = true;
@@ -143,10 +162,21 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
 
 // 连接断开时清理连接句柄、宿主连接登记、该连接的全部订阅、心跳状态、定时器与实例页面连接记录。
 async fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId) {
-    let _ = state
+    if let Err(error) = state
         .core
         .call(move |core| core.cleanup_connection(connection_id))
-        .await;
+        .await
+    {
+        let message = error.to_string();
+        state.logger().log_system(
+            "warn",
+            None,
+            None,
+            "ws.connection",
+            "CLEANUP_FAILED",
+            Some(message.as_str()),
+        );
+    }
     state.logger().log_system(
         "info",
         None,

@@ -1,0 +1,18 @@
+//! 契约限额与默认值：文档《4.1.API详细设计》与《4.3.安全与权限模型》承诺的数值统一在这里声明。
+
+/// 出网单次响应体上限：32 MB，超出返回 `TOO_LARGE`。
+pub const MAX_FETCH_RESPONSE_BYTES: u64 = 32 * 1024 * 1024;
+/// 出网默认超时 30 秒；调用方传 0 表示不限制。
+pub const DEFAULT_FETCH_TIMEOUT_MS: u64 = 30_000;
+/// 出网最多跟随的重定向次数。
+pub const MAX_FETCH_REDIRECTS: usize = 10;
+/// 禁止插件自行设置的请求头（浏览器标准禁止列表）。
+pub const FORBIDDEN_FETCH_REQUEST_HEADERS: [&str; 4] = ["cookie", "origin", "referer", "host"];
+
+/// 出网并发上限：单实例并发 8、单实例排队 32、全局并发 64。
+pub const FETCH_PLUGIN_CONCURRENCY: usize = 8;
+pub const FETCH_PLUGIN_QUEUE: usize = 32;
+pub const FETCH_GLOBAL_CONCURRENCY: usize = 64;
+
+/// 插件 `plugin_api_ready` 握手超时（秒）。
+pub const READY_HANDSHAKE_TIMEOUT_SECS: u64 = 5;

@@ -13,49 +13,70 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::file::is_file_within_root;
 use cogx_core::file::validate_relative_path;
 use cogx_core::runtime::state::CoreRuntime;
+use cogx_core::theme::ScannedTheme;
 
 use super::assets;
+use super::route::HostPage;
 use crate::state::ServerState;
+
+// 解析主题并记录 Core 调用失败；失败按“没有主题”降级，不阻断页面响应。
+fn resolve_theme_logged(
+    state: &ServerState,
+    result: anyhow::Result<Option<ScannedTheme>>,
+) -> Option<ScannedTheme> {
+    match result {
+        Ok(value) => value,
+        Err(error) => {
+            let message = error.to_string();
+            state.logger().log_system(
+                "warn",
+                None,
+                None,
+                "theme.resolve",
+                "INTERNAL",
+                Some(message.as_str()),
+            );
+            None
+        }
+    }
+}
 
 /// 宿主页主题链接：按页面作用域与工作区上下文解析当前主题并拼出样式地址。
 pub async fn host_theme_links(
     state: &ServerState,
-    page_scope: &str,
+    page: HostPage,
     owner: &str,
     workspace_id: Option<&WorkspaceId>,
-    target: &str,
 ) -> Vec<String> {
-    let theme = match workspace_id {
+    let resolved = match workspace_id {
         Some(id) => {
             let id = id.clone();
             state
                 .core
                 .call(move |core| core.resolve_workspace_theme(&id))
                 .await
-                .unwrap_or(None)
         }
-        None => state
-            .core
-            .call(|core| core.resolve_control_theme())
-            .await
-            .unwrap_or(None),
+        None => state.core.call(|core| core.resolve_control_theme()).await,
     };
+    let theme = resolve_theme_logged(state, resolved);
     let Some(theme) = theme else {
         return Vec::new();
     };
     let mut paths: Vec<String> = Vec::new();
     paths.extend(theme.meta.style.common.iter().cloned());
-    match target {
-        "control" => paths.extend(theme.meta.style.control.iter().cloned()),
-        "workspace" => paths.extend(theme.meta.style.workspace.iter().cloned()),
-        "dock" => paths.extend(theme.meta.style.dock.iter().cloned()),
-        "presets" => paths.extend(theme.meta.style.presets.iter().cloned()),
-        "dialog" => paths.extend(theme.meta.style.dialog.iter().cloned()),
-        _ => {}
+    match page {
+        HostPage::Control => paths.extend(theme.meta.style.control.iter().cloned()),
+        HostPage::Workspace => paths.extend(theme.meta.style.workspace.iter().cloned()),
+        HostPage::Dock => paths.extend(theme.meta.style.dock.iter().cloned()),
+        HostPage::Presets => paths.extend(theme.meta.style.presets.iter().cloned()),
+        HostPage::Dialog => paths.extend(theme.meta.style.dialog.iter().cloned()),
     }
     let base = format!(
         "http://cogx.localhost:{}/__cogx_theme/{}/{}/{}/",
-        state.port, page_scope, owner, theme.theme_id
+        state.port,
+        page.theme_scope(),
+        owner,
+        theme.theme_id
     );
     paths
         .iter()
@@ -102,14 +123,12 @@ pub async fn serve_theme_asset(
 ) -> Response {
     let lookup_workspace = workspace_id.cloned();
     let lookup_theme = theme_id.to_string();
-    let theme = match state
+    let resolved = state
         .core
         .call(move |core| core.resolve_visible_theme(lookup_workspace.as_ref(), &lookup_theme))
-        .await
-        .unwrap_or(None)
-    {
-        Some(value) => value,
-        None => return assets::status_response(StatusCode::NOT_FOUND),
+        .await;
+    let Some(theme) = resolve_theme_logged(state, resolved) else {
+        return assets::status_response(StatusCode::NOT_FOUND);
     };
     let normalized = match validate_relative_path(relative) {
         Ok(value) => value,

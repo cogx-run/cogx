@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::CoreRuntime;
+use crate::lock_recover;
 
 /// 等待启动前基线完成的轮询次数与间隔（仅后台估算线程内部等待）。
 const BASELINE_WAIT_ATTEMPTS: usize = 20;
@@ -92,10 +93,7 @@ impl CoreRuntime {
 
     // 检查插件域当前是否仍有运行实例。
     fn instance_running(&self, domain: &str) -> bool {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens.lookup_by_domain(domain).is_some()
     }
 }

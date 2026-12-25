@@ -5,6 +5,7 @@ use crate::contract::UiLanguage;
 use serde_json::json;
 
 use super::CoreRuntime;
+use crate::lock_recover;
 
 impl CoreRuntime {
     /// 当前界面语言；尚未由控制中心写入时为空。
@@ -34,19 +35,13 @@ impl CoreRuntime {
 
     /// 读取前端下发的原生界面文案当前快照。
     pub fn ui_labels(&self) -> UiLabels {
-        let guard = self
-            .ui_labels
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = lock_recover(&self.ui_labels);
         guard.clone()
     }
 
     /// 保存前端下发的原生界面文案。
     pub fn set_ui_labels(&self, labels: UiLabels) {
-        let mut guard = self
-            .ui_labels
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.ui_labels);
         *guard = labels;
     }
 }

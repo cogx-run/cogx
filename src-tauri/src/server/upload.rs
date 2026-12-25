@@ -276,7 +276,7 @@ pub async fn put_directory_file(
     // 保留路径不允许进入插件目录，在上传阶段直接拒绝。
     let reserved = validated_path
         .split('/')
-        .any(|segment| segment == "__plugin_api");
+        .any(|segment| segment == cogx_core::plugin::RESERVED_API_SEGMENT);
     if reserved {
         return error_response(
             ErrorCode::InvalidArgument,

@@ -11,7 +11,9 @@ use std::sync::RwLock;
 use tauri::AppHandle;
 
 use cogx_core::MountSourceRegistry;
+use cogx_core::lock_recover;
 use cogx_core::logs::JsonlLogger;
+use cogx_core::read_recover;
 pub use cogx_core::runtime::CoreHandle;
 use cogx_core::runtime::ports::MetricsPort;
 pub use cogx_core::runtime::state::{
@@ -22,6 +24,7 @@ pub use cogx_core::runtime::state::{
 use cogx_core::runtime::timer::TimerService;
 pub use cogx_core::runtime::workspace::WakeOptions;
 pub use cogx_core::runtime::workspace::WorkspaceRuntime;
+use cogx_core::write_recover;
 
 /// Web 服务层状态：Core 句柄 + 本地服务资源与 Tauri 句柄。
 pub struct ServerState {
@@ -75,27 +78,31 @@ impl ServerState {
 
     /// 读取当前 UI 静态资源根目录快照。
     pub(crate) fn host_root(&self) -> PathBuf {
-        self.host_root
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        read_recover(&self.host_root).clone()
     }
 
     /// 切换当前 UI 静态资源根目录。
     pub(crate) fn set_host_root(&self, root: PathBuf) {
-        let mut guard = self
-            .host_root
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = write_recover(&self.host_root);
         *guard = root;
     }
 
     /// 取出启动阶段的 UI 校验提示；只能取一次。
     pub fn take_startup_notice(&self) -> Option<String> {
-        let mut guard = self
-            .startup_notice
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut guard = lock_recover(&self.startup_notice);
         guard.take()
     }
+}
+
+/// 记录一次 Core 阻塞调用的失败；用于窗口关闭等无法向上传播错误的场景。
+pub(crate) fn log_core_call_failure(server: &ServerState, event: &str, error: &anyhow::Error) {
+    let message = error.to_string();
+    server.logger().log_system(
+        "warn",
+        None,
+        None,
+        event,
+        "INTERNAL",
+        Some(message.as_str()),
+    );
 }

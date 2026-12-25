@@ -151,6 +151,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("plugin.import.prepare", "展开暂存源码并扫描候选插件"),
     MethodSpec::host("plugin.import.commit", "把候选插件导入工作区"),
     MethodSpec::host("plugin.import.clipboard", "从剪贴板内容导入插件"),
+    MethodSpec::host("plugin.import.from_paths", "从本地路径创建导入暂存会话"),
     // plugin.runtime：运行实例与窗口控制
     MethodSpec::host("plugin.runtime.list", "列出运行中插件实例快照"),
     MethodSpec::host("plugin.runtime.window.set", "更新插件窗口外观"),
@@ -211,6 +212,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("ui.devtools.open", "打开指定窗口的开发者工具"),
     // dialog：系统对话框与弹窗回调
     MethodSpec::host("dialog.pick_directory", "打开目录选择器"),
+    MethodSpec::host("dialog.pick_files", "打开文件选择器"),
     MethodSpec::host("dialog.native_alert", "弹出系统原生提示"),
     MethodSpec::host("dialog.notify_ack", "处理通知卡回执"),
     MethodSpec::host("dialog.confirm_respond", "提交确认窗选择"),

@@ -12,6 +12,7 @@ use crate::time::now_unix_ms;
 
 use super::lifecycle::spawn_ready_timeout;
 use super::plugins::WakeOptions;
+use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::state::PluginAsset;
 use crate::runtime::window_request::WindowRequest;
@@ -25,10 +26,7 @@ impl CoreRuntime {
         options: WakeOptions,
     ) -> anyhow::Result<PluginView> {
         let existing = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_plugin(workspace_id, plugin_id)
         };
         let Some((token, old_entry)) = existing else {
@@ -77,10 +75,7 @@ impl CoreRuntime {
         let started_at = now_unix_ms();
         let config = crate::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
         {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.update_entry(&token, |entry| {
                 if let Some(plugin) = entry.as_plugin_mut() {
                     plugin.plugin_mode = mode;

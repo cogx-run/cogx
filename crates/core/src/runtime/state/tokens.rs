@@ -17,6 +17,7 @@ use crate::time::now_unix_ms;
 use serde_json::json;
 
 use super::CoreRuntime;
+use crate::lock_recover;
 
 mod capabilities;
 
@@ -73,10 +74,7 @@ impl CoreRuntime {
             auth,
         );
         let token = {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.issue(identity)?
         };
         Ok(RegisteredInstance {
@@ -101,10 +99,7 @@ impl CoreRuntime {
         F: FnOnce(&TokenIdentity),
     {
         let removed = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             let (token, entry) = tokens.find_by_domain(domain)?;
             let token_ok = match expected_token {
                 Some(expected) => expected == &token,
@@ -127,10 +122,7 @@ impl CoreRuntime {
         // 数据与日志先落盘，令牌作为身份根基最后吊销。
         log_before_revoke(&removed);
         {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.remove_by_domain(domain);
         }
         // 定时器绑定页面连接，实例结束时按实例域兜底清理一次。
@@ -160,10 +152,7 @@ impl CoreRuntime {
         let plugin_name = plugin_id.plugin_name().ok()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
         let (_, removed) = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_by_domain(&domain)?
         };
         {
@@ -185,19 +174,13 @@ impl CoreRuntime {
 
     /// 记下已结束实例的令牌，后续携带它的请求统一回 NOT_FOUND。
     pub fn mark_token_ended(&self, token: &str) {
-        let mut table = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut table = lock_recover(&self.tokens);
         table.mark_ended(token);
     }
 
     /// 判断令牌是否属于已结束的插件实例。
     pub fn is_token_ended(&self, token: &str) -> bool {
-        let table = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let table = lock_recover(&self.tokens);
         table.is_ended(token)
     }
 
@@ -207,10 +190,7 @@ impl CoreRuntime {
             Ok(value) => value,
             Err(_) => return None,
         };
-        let table = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let table = lock_recover(&self.tokens);
         table.lookup(&token)
     }
 
@@ -228,10 +208,7 @@ impl CoreRuntime {
             TokenIdentity::host_window(window_label.to_string(), kind, workspace_id, subject_id);
         let mut stale_token: Option<Token> = None;
         let token = {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             if let Some((existing_token, current)) = tokens.lookup_by_label(window_label) {
                 let same_identity = current.window_kind() == identity.window_kind()
                     && current.workspace_id() == identity.workspace_id()
@@ -252,28 +229,19 @@ impl CoreRuntime {
 
     /// 按窗口标签查宿主窗口令牌；不存在返回 None。
     pub fn host_window_token(&self, window_label: &str) -> Option<Token> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens.token_for_label(window_label)
     }
 
     /// 按窗口标签查宿主窗口令牌与条目；页面路由注入引导数据前用于校验域归属。
     pub fn host_window_identity(&self, window_label: &str) -> Option<(Token, TokenIdentity)> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens.lookup_by_label(window_label)
     }
 
     /// 按 Solo/Weblet 插件窗口标签查令牌与条目；IPC 不信任页面参数，只认 WebView 标签。
     pub fn plugin_window_identity(&self, window_label: &str) -> Option<(Token, TokenIdentity)> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens.lookup_plugin_by_label(window_label)
     }
 
@@ -283,10 +251,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> Option<AuthRecord> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens
             .find_plugin(workspace_id, plugin_id)
             .and_then(|(_, entry)| entry.auth().cloned())
@@ -298,10 +263,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> Option<PluginConfig> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens
             .find_plugin(workspace_id, plugin_id)
             .and_then(|(_, entry)| entry.config().cloned())
@@ -309,10 +271,7 @@ impl CoreRuntime {
 
     /// 判断指定插件实例当前是否在运行。
     pub fn has_plugin_instance(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) -> bool {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens.find_plugin(workspace_id, plugin_id).is_some()
     }
 
@@ -322,10 +281,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> Vec<PageConnectionId> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         match tokens.find_plugin(workspace_id, plugin_id) {
             Some((_, identity)) => identity.page_connections().to_vec(),
             None => Vec::new(),
@@ -334,10 +290,7 @@ impl CoreRuntime {
 
     /// 按插件域读取运行实例的全部页面连接编号。
     pub fn plugin_page_connections_by_domain(&self, domain: &str) -> Vec<PageConnectionId> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         match tokens.lookup_by_domain(domain) {
             Some(instance) => instance.page_connections().to_vec(),
             None => Vec::new(),
@@ -346,10 +299,7 @@ impl CoreRuntime {
 
     /// 读取全部运行中插件的页面连接编号。
     pub fn all_plugin_page_connections(&self) -> Vec<PageConnectionId> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         let mut list: Vec<PageConnectionId> = Vec::new();
         for entry in tokens.plugin_instances() {
             for connection in entry.page_connections() {
@@ -366,20 +316,14 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         config: PluginConfig,
     ) -> bool {
-        let mut tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut tokens = lock_recover(&self.tokens);
         tokens.update_config(workspace_id, plugin_id, config)
     }
 
     /// 按承载窗口标签判断插件是否仍在该窗口，只有匹配时才终止实例（重启迁移时不误杀）。
     pub fn terminate_instance_if_in_window(&self, domain: &str, window_label: &str) {
         let matched = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             match tokens.find_by_domain(domain) {
                 Some((_, entry)) => entry.window_label() == Some(window_label),
                 None => false,
@@ -393,10 +337,7 @@ impl CoreRuntime {
     /// 吊销宿主窗口令牌并清理该窗口名下的宿主连接记录；窗口销毁时调用。
     pub fn revoke_host_window(&self, window_label: &str) -> Option<Token> {
         let token = {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             let token = tokens.token_for_label(window_label)?;
             tokens.revoke(&token);
             token
@@ -422,10 +363,7 @@ impl CoreRuntime {
         auth: AuthRecord,
     ) -> bool {
         let updated = {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.update_auth(workspace_id, plugin_id, auth.clone())
         };
         if updated {

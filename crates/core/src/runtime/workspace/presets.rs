@@ -14,6 +14,7 @@ use crate::identity::HostCapability;
 use tokio::sync::oneshot;
 
 use super::plugins::WakeOptions;
+use crate::lock_recover;
 use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::state::WakePlacement;
@@ -33,17 +34,11 @@ impl CoreRuntime {
     pub fn list_presets(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PresetView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let presets: Vec<Preset> = {
-            let store = runtime
-                .preset_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.preset_store);
             store.presets().to_vec()
         };
         let capabilities = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.capability_entries(workspace_id)
         };
         let mut views: Vec<PresetView> = Vec::new();
@@ -85,10 +80,7 @@ impl CoreRuntime {
                 .unwrap_or(false)
         })?;
         let saved = {
-            let mut store = runtime
-                .preset_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut store = lock_recover(&runtime.preset_store);
             store.save(input)?
         };
         self.notify_presets_changed(workspace_id);
@@ -112,20 +104,14 @@ impl CoreRuntime {
     ) -> anyhow::Result<bool> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let removed = {
-            let mut store = runtime
-                .preset_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut store = lock_recover(&runtime.preset_store);
             store.delete(preset_id)?
         };
         if !removed {
             return Ok(false);
         }
         let capability = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
         if let Some((_, entry)) = capability
@@ -138,10 +124,7 @@ impl CoreRuntime {
         }
         self.revoke_preset_capability(workspace_id, preset_id);
         let affected: Vec<PluginId> = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             let mut items: Vec<PluginId> = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id() == Some(workspace_id)
@@ -155,19 +138,13 @@ impl CoreRuntime {
         };
         for plugin_id in affected {
             let token = {
-                let tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let tokens = lock_recover(&self.tokens);
                 tokens
                     .find_plugin(workspace_id, &plugin_id)
                     .map(|(token, _)| token)
             };
             if let Some(token) = token {
-                let mut tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut tokens = lock_recover(&self.tokens);
                 tokens.update_entry(&token, |entry| {
                     if let Some(plugin) = entry.as_plugin_mut() {
                         plugin.preset_id = None;
@@ -196,20 +173,14 @@ impl CoreRuntime {
     ) -> anyhow::Result<PresetView> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let preset = {
-            let store = runtime
-                .preset_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.preset_store);
             store.get(preset_id).cloned()
         };
         let Some(preset) = preset else {
             return Err(CogxError::not_found("preset not found").into());
         };
         let existing_place = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens
                 .find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
                 .map(|(_, entry)| {
@@ -301,10 +272,7 @@ impl CoreRuntime {
         let placement = self.resolve_preset_slot_placement(&runtime, preset_id, plugin_id)?;
         let options = self.reopen_wake_options(workspace_id, preset_id, &placement)?;
         let existing = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_plugin(workspace_id, plugin_id)
         };
         let Some((_, entry)) = existing else {
@@ -374,10 +342,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
     ) -> anyhow::Result<WakePlacement> {
         let preset = {
-            let store = runtime
-                .preset_store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.preset_store);
             store.get(preset_id).cloned()
         };
         let Some(preset) = preset else {
@@ -408,10 +373,7 @@ impl CoreRuntime {
         placement: &WakePlacement,
     ) -> anyhow::Result<WakeOptions> {
         let capability = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
         let Some((_, cap_entry)) = capability else {

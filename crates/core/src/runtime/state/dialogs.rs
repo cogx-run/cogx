@@ -9,6 +9,7 @@ use crate::contract::PluginFault;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 
+use crate::lock_recover;
 use crate::runtime::state::notify::NotificationRecord;
 use crate::runtime::state::notify::PendingConfirm;
 
@@ -34,47 +35,32 @@ impl DialogService {
 
     /// 登记一条待点击通知的原始数据。
     pub fn remember_notification(&self, id: String, record: NotificationRecord) {
-        let mut notifications = self
-            .notifications
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut notifications = lock_recover(&self.notifications);
         notifications.insert(id, record);
     }
 
     /// 取出并移除一条通知记录；不存在返回 None。
     pub fn take_notification(&self, id: &str) -> Option<NotificationRecord> {
-        let mut notifications = self
-            .notifications
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut notifications = lock_recover(&self.notifications);
         notifications.remove(id)
     }
 
     /// 移除一条通知记录（不触发点击回调）。
     pub fn forget_notification(&self, id: &str) {
-        let mut notifications = self
-            .notifications
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut notifications = lock_recover(&self.notifications);
         notifications.remove(id);
     }
 
     /// 登记一个挂起的确认请求。
     pub fn insert_pending_confirm(&self, request_id: String, pending: PendingConfirm) {
-        let mut confirms = self
-            .pending_confirms
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut confirms = lock_recover(&self.pending_confirms);
         confirms.insert(request_id, pending);
     }
 
     /// 响应确认请求：移除挂起项并发送结果；返回是否找到了挂起项。
     pub fn resolve_pending_confirm(&self, request_id: &str, confirmed: bool) -> bool {
         let pending = {
-            let mut confirms = self
-                .pending_confirms
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut confirms = lock_recover(&self.pending_confirms);
             confirms.remove(request_id)
         };
         let Some(pending) = pending else {
@@ -92,10 +78,7 @@ impl DialogService {
     ) -> (Vec<String>, Vec<PendingConfirm>) {
         let mut removed: Vec<PendingConfirm> = Vec::new();
         let mut request_ids: Vec<String> = Vec::new();
-        let mut confirms = self
-            .pending_confirms
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut confirms = lock_recover(&self.pending_confirms);
         let keys: Vec<String> = confirms.keys().cloned().collect();
         for key in keys {
             let matched = match confirms.get(&key) {
@@ -114,37 +97,25 @@ impl DialogService {
 
     /// 登记一条待处理的故障记录，键为故障弹窗编号。
     pub fn remember_fault(&self, id: String, fault: PluginFault) {
-        let mut pending = self
-            .pending_faults
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut pending = lock_recover(&self.pending_faults);
         pending.insert(id, fault);
     }
 
     /// 取出并移除指定编号的故障记录；不存在返回 None。
     pub fn take_fault(&self, id: &str) -> Option<PluginFault> {
-        let mut pending = self
-            .pending_faults
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut pending = lock_recover(&self.pending_faults);
         pending.remove(id)
     }
 
     /// 弹窗被关闭或故障已失效时移除记录。
     pub fn forget_fault(&self, id: &str) {
-        let mut pending = self
-            .pending_faults
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut pending = lock_recover(&self.pending_faults);
         pending.remove(id);
     }
 
     /// 判断同一插件同一类型故障是否已有挂起记录，避免重复弹窗。
     pub fn has_pending_fault(&self, fault: &PluginFault) -> bool {
-        let pending = self
-            .pending_faults
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let pending = lock_recover(&self.pending_faults);
         for item in pending.values() {
             if item.workspace_id == fault.workspace_id
                 && item.plugin_id == fault.plugin_id

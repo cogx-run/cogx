@@ -255,10 +255,17 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 );
                 // 窗口创建失败时按取消处理，避免插件请求永久挂起。
                 let context = app.state::<WindowContext>();
-                let _ = context
+                if let Err(error) = context
                     .server
                     .core
-                    .call_blocking(move |core| core.cancel_pending_confirm(&request_id));
+                    .call_blocking(move |core| core.cancel_pending_confirm(&request_id))
+                {
+                    crate::state::log_core_call_failure(
+                        &context.server,
+                        "window.confirm.cancel",
+                        &error,
+                    );
+                }
             }
         }
         WindowRequest::CloseConfirm { request_id } => {
@@ -354,10 +361,13 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
         &detail,
         &source_label,
     ) {
-        let _ = context
+        if let Err(error) = context
             .server
             .core
-            .call_blocking(move |core| core.forget_fault(&fault_id));
+            .call_blocking(move |core| core.forget_fault(&fault_id))
+        {
+            crate::state::log_core_call_failure(&context.server, "window.fault.open", &error);
+        }
         log_failure(
             app,
             "window.open_fault",
@@ -376,9 +386,11 @@ fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &
     if let Some(context) = app.try_state::<WindowContext>() {
         let workspace_owned = workspace_id.clone();
         let preset_owned = preset_id.clone();
-        let _ = context.server.core.call_blocking(move |core| {
+        if let Err(error) = context.server.core.call_blocking(move |core| {
             core.notify_preset_focus(&workspace_owned, &preset_owned);
-        });
+        }) {
+            crate::state::log_core_call_failure(&context.server, "window.preset.focus", &error);
+        }
     }
     let workspace_window = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&workspace_window) {

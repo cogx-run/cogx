@@ -94,7 +94,7 @@ cogx/
 
 - 代码风格严格遵循 `./.oxlintrc.json`。
 - 前后端通信、IPC 传参、DTO 与 JSON 字段强制统一使用 snake_case。
-- 前端 TS 接口字段严格与 Rust 结构体同名，严禁做二次转换。
+- 宿主 UI 的 TS 接口字段严格与 Rust 结构体同名，严禁做二次转换；`window.cogx` 是面向插件开发者的对外便捷对象，不受这条约束，字段可用 camelCase，映射只在 `frontend/plugin-api` 封装层做一次。
 - 严禁在视图层/组件内裸写 `invoke` 或 `listen`，所有宿主 API 调用必须在`frontend/ui-api`下做强类型平铺封装。
 
 ## Vue 规范

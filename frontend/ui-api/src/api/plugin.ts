@@ -15,6 +15,7 @@ import type {
 } from "@cogx/ui-api/host-types";
 import type {
   ImportClipboardResult,
+  ImportFromPathsResult,
   ImportStagingResult,
   PluginConfigResult,
   PluginDeleteResult,
@@ -151,6 +152,13 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         return transport.request<PrepareStagingResult>("plugin.import.prepare", {
           staging_id: stagingId,
         });
+      },
+
+      async fromPaths(paths: string[]): Promise<string[]> {
+        const result = await transport.request<ImportFromPathsResult>("plugin.import.from_paths", {
+          paths,
+        });
+        return result.staging_ids;
       },
 
       async commit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]> {

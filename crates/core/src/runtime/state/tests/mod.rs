@@ -109,15 +109,12 @@ impl EventSink for TestEventSink {
         let Some(bytes) = Self::encode(event, data) else {
             return;
         };
-        let connections = {
-            let tokens = core
-                .tokens()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            match tokens.find_plugin(workspace_id, plugin_id) {
-                Some((_, identity)) => identity.page_connections().to_vec(),
-                None => return,
-            }
+        let Some(connections) = core.with_tokens(|tokens| {
+            tokens
+                .find_plugin(workspace_id, plugin_id)
+                .map(|(_, identity)| identity.page_connections().to_vec())
+        }) else {
+            return;
         };
         for connection in connections {
             core.send_frame(connection, bytes.clone());
@@ -128,17 +125,13 @@ impl EventSink for TestEventSink {
         let Some(bytes) = Self::encode(event, data) else {
             return;
         };
-        let connections = {
-            let tokens = core
-                .tokens()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let connections = core.with_tokens(|tokens| {
             let mut list = Vec::new();
             for entry in tokens.plugin_instances() {
                 list.extend(entry.page_connections().iter().copied());
             }
             list
-        };
+        });
         for connection in connections {
             core.send_frame(connection, bytes.clone());
         }

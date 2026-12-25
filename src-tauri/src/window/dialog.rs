@@ -52,10 +52,13 @@ fn ensure_dialog_token(
 fn revoke_dialog_token(app: &AppHandle, label: &str) {
     if let Some(context) = app.try_state::<WindowContext>() {
         let label = label.to_string();
-        let _ = context
+        if let Err(error) = context
             .server
             .core
-            .call_blocking(move |core| core.revoke_host_window(&label));
+            .call_blocking(move |core| core.revoke_host_window(&label))
+        {
+            crate::state::log_core_call_failure(&context.server, "dialog.window.cleanup", &error);
+        }
     }
 }
 
@@ -137,10 +140,12 @@ pub(super) fn ensure_notification_window(
         {
             let label_inner = label_owned.clone();
             let id_inner = id_owned.clone();
-            let _ = context.server.core.call_blocking(move |core| {
+            if let Err(error) = context.server.core.call_blocking(move |core| {
                 core.revoke_host_window(&label_inner);
                 core.forget_notification(&id_inner);
-            });
+            }) {
+                crate::state::log_core_call_failure(&context.server, "dialog.notify.close", &error);
+            }
         }
     });
     let _ = window.show();
@@ -243,10 +248,16 @@ pub(super) fn ensure_confirm_window(
             let context = app_handle.state::<WindowContext>();
             let label_inner = label_owned.clone();
             let request_inner = request_owned.clone();
-            let _ = context.server.core.call_blocking(move |core| {
+            if let Err(error) = context.server.core.call_blocking(move |core| {
                 core.revoke_host_window(&label_inner);
                 core.cancel_pending_confirm(&request_inner);
-            });
+            }) {
+                crate::state::log_core_call_failure(
+                    &context.server,
+                    "dialog.confirm.close",
+                    &error,
+                );
+            }
         }
     });
     let _ = window.set_focus();
@@ -317,10 +328,12 @@ pub(super) fn ensure_fault_window(
         {
             let label_inner = label_owned.clone();
             let fault_inner = fault_owned.clone();
-            let _ = context.server.core.call_blocking(move |core| {
+            if let Err(error) = context.server.core.call_blocking(move |core| {
                 core.revoke_host_window(&label_inner);
                 core.forget_fault(&fault_inner);
-            });
+            }) {
+                crate::state::log_core_call_failure(&context.server, "dialog.fault.close", &error);
+            }
         }
     });
     let _ = window.set_focus();
@@ -383,10 +396,13 @@ pub(super) fn ensure_auth_window(
             && let Some(context) = app_handle.try_state::<WindowContext>()
         {
             let label_inner = label_owned.clone();
-            let _ = context
+            if let Err(error) = context
                 .server
                 .core
-                .call_blocking(move |core| core.revoke_host_window(&label_inner));
+                .call_blocking(move |core| core.revoke_host_window(&label_inner))
+            {
+                crate::state::log_core_call_failure(&context.server, "dialog.auth.close", &error);
+            }
         }
     });
     let _ = window.set_focus();

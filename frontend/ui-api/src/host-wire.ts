@@ -111,6 +111,11 @@ export interface ImportClipboardResult {
   outcome: ImportOutcomeView;
 }
 
+/// 本地路径创建导入会话返回解包形状。
+export interface ImportFromPathsResult {
+  staging_ids: string[];
+}
+
 /// 回收站条目返回解包形状。
 export interface TrashEntryResult {
   entry: TrashEntryView;
@@ -179,6 +184,11 @@ export interface MountSourceRemoveResult {
 /// 目录选择返回解包形状。
 export interface PickDirectoryResult {
   path: string | null;
+}
+
+/// 文件选择返回解包形状；取消时 `paths` 为空数组。
+export interface PickFilesResult {
+  paths: string[];
 }
 
 /// 开机自启读取/设置返回解包形状。

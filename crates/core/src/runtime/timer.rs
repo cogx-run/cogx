@@ -19,6 +19,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::mpsc::unbounded_channel;
 
+use crate::lock_recover;
 use crate::runtime::ports::ClockPort;
 
 /// 心跳唤醒上限：即使没有近期到期项，也每秒醒一次采样时钟，发现休眠或系统时间调整。
@@ -73,11 +74,7 @@ impl TimerService {
         let now_continuous = self.shared.clock.continuous_now_ms();
         let now_wall = now_unix_ms();
         {
-            let mut queue = self
-                .shared
-                .queue
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut queue = lock_recover(&self.shared.queue);
             queue.register(
                 connection_id,
                 workspace_id,
@@ -98,11 +95,7 @@ impl TimerService {
         let now_continuous = self.shared.clock.continuous_now_ms();
         let now_wall = now_unix_ms();
         {
-            let mut queue = self
-                .shared
-                .queue
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut queue = lock_recover(&self.shared.queue);
             queue.register_internal(domain, id, kind, now_continuous, now_wall)?;
         }
         self.shared.wake.notify_all();
@@ -112,11 +105,7 @@ impl TimerService {
     /// 取消指定连接上的定时器；不存在时返回 `false`。
     pub fn clear(&self, connection_id: PageConnectionId, id: u64) -> bool {
         let removed = {
-            let mut queue = self
-                .shared
-                .queue
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut queue = lock_recover(&self.shared.queue);
             queue.clear(connection_id, id)
         };
         if removed {
@@ -128,11 +117,7 @@ impl TimerService {
     /// 页面连接断开时清理其绑定的全部定时器。
     pub fn clear_connection(&self, connection_id: PageConnectionId) {
         {
-            let mut queue = self
-                .shared
-                .queue
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut queue = lock_recover(&self.shared.queue);
             queue.clear_connection(connection_id);
         }
         self.shared.wake.notify_all();
@@ -141,11 +126,7 @@ impl TimerService {
     /// 插件实例终止时清理该实例域的全部定时器。
     pub fn clear_instance(&self, domain: &str) {
         {
-            let mut queue = self
-                .shared
-                .queue
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut queue = lock_recover(&self.shared.queue);
             queue.clear_instance(domain);
         }
         self.shared.wake.notify_all();
@@ -166,10 +147,7 @@ fn worker_loop(shared: Arc<TimerShared>) {
             break;
         }
         let fires = {
-            let mut queue = shared
-                .queue
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut queue = lock_recover(&shared.queue);
             let wait = queue.next_wait_ms(
                 shared.clock.continuous_now_ms(),
                 now_unix_ms(),

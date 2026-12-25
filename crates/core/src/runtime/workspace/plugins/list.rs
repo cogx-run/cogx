@@ -9,6 +9,7 @@ use crate::contract::PluginMode;
 use crate::contract::PluginView;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
+use crate::lock_recover;
 use crate::plugin_domain;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
@@ -62,10 +63,7 @@ impl CoreRuntime {
     pub fn terminate_instances_for_source(&self, source_id: &SourceId) {
         let mut targets: Vec<(WorkspaceId, PluginId)> = Vec::new();
         {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             for entry in tokens.plugin_instances() {
                 let matched = entry.source() == Some(source_id);
                 if !matched {

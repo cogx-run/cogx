@@ -71,13 +71,8 @@ pub(super) async fn handle_plugin_run(
                 )
                 .into());
             }
-            let already_running = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.find_plugin(&workspace_id, &target_id).is_some()
-            };
+            let already_running =
+                core.with_tokens(|tokens| tokens.find_plugin(&workspace_id, &target_id).is_some());
             if !already_running {
                 let is_weblet = scanned.meta.weblet.is_some();
                 let mode = if is_weblet {
@@ -90,13 +85,8 @@ pub(super) async fn handle_plugin_run(
                 };
                 if mode == PluginMode::Dock {
                     let label = cogx_core::address::workspace_label(&workspace_id);
-                    let main_open = {
-                        let tokens = core
-                            .tokens()
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                        tokens.lookup_by_label(&label).is_some()
-                    };
+                    let main_open =
+                        core.with_tokens(|tokens| tokens.lookup_by_label(&label).is_some());
                     if !main_open {
                         return Err(CogxError::new(
                             ErrorCode::NotSupported,
@@ -141,15 +131,11 @@ pub(super) async fn handle_plugin_exit(
     let result = state
         .core
         .call(move |core| -> anyhow::Result<Value> {
-            let token_text = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let token_text = core.with_tokens(|tokens| {
                 tokens
                     .find_by_domain(&domain)
                     .map(|(token, _)| token.as_str().to_string())
-            };
+            });
             let terminated = core.terminate_plugin_instance(&workspace_id, &plugin_id);
             let Some(_) = terminated else {
                 return Err(CogxError::not_found("plugin instance has ended").into());

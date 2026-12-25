@@ -48,6 +48,10 @@ pub fn push_injections_for_ready(
     let Some(meta) = meta else {
         return;
     };
+    // Weblet 的导航栏样式已随引擎初始化脚本同步注入，不走 `_cogx_inject` 异步推送。
+    if meta.weblet.is_some() {
+        return;
+    }
     if !effective_navbar_enabled(state, workspace_id, plugin_id, &meta) {
         return;
     }
@@ -70,6 +74,10 @@ pub fn push_navbar_change(
         Err(_) => return,
     };
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
+    let is_weblet = state
+        .plugin_asset(&domain)
+        .map(|asset| asset.meta.weblet.is_some())
+        .unwrap_or(false);
     let connections = top_connections_for_domain(state, &domain);
     if connections.is_empty() {
         return;
@@ -91,23 +99,20 @@ pub fn push_navbar_change(
             state.send_frame(*connection, frame.clone());
         }
     }
-    if enabled {
+    // 开关即时推送对 Weblet 同样生效；导航栏主题样式仍只随初始化脚本同步注入。
+    if enabled && !is_weblet {
         for connection in connections {
             push_navbar_theme_style(state, connection, workspace_id, false);
         }
     }
 }
 
-/// 主题切换后向对应工作区的全部插件顶层页面推送最新导航栏样式与页面主题链接。
+/// 主题切换后向对应工作区的一般插件顶层页面推送最新导航栏样式与页面主题链接。
 pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>) {
     let Some(workspace_id) = workspace_id else {
         return;
     };
-    let targets: Vec<(PageConnectionId, String, bool)> = {
-        let tokens = state
-            .tokens()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let targets: Vec<(PageConnectionId, String, bool)> = state.with_tokens(|tokens| {
         let mut list: Vec<(PageConnectionId, String, bool)> = Vec::new();
         for entry in tokens.plugin_instances() {
             if entry.workspace_id() != Some(workspace_id) {
@@ -139,12 +144,13 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
             }
         }
         list
-    };
+    });
     for (connection, domain, is_weblet) in targets {
-        push_navbar_theme_style(state, connection, workspace_id, true);
         if is_weblet {
+            // Weblet 不做主题，也不接收 `_cogx_inject`；导航栏样式只在初始化时同步注入。
             continue;
         }
+        push_navbar_theme_style(state, connection, workspace_id, true);
         let links = super::theme::plugin_theme_links(state, &domain, workspace_id);
         if let Ok(frame) = encode_theme_links(&links) {
             state.send_frame(connection, frame);

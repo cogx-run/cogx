@@ -97,6 +97,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 #### plugin.import
 
 - `plugin.import.prepare({ staging_id })` → `{ staging_id, source_name, candidates }`
+- `plugin.import.from_paths({ paths })` → `{ staging_ids: string[] }`；由 Rust 直接读取本地文件或目录创建就绪的暂存会话（点击选择文件/文件夹走原生选择器时使用），后续复用 `prepare` 与 `commit`
 - `plugin.import.commit({ workspace_id, staging_ids })` → `{ outcomes: ImportOutcomeView[] }`
 - `plugin.import.clipboard({ workspace_id, html, name? })` → `{ outcome: ImportOutcomeView }`
 
@@ -180,6 +181,7 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 ### dialog
 
 - `dialog.pick_directory({ title? })` → `{ path: string | null }`；取消返回 `null`。
+- `dialog.pick_files({ title?, extensions? })` → `{ paths: string[] }`；打开系统原生文件选择器，`extensions` 为扩展名过滤列表，取消返回空数组。
 - `dialog.native_alert({ title?, message, level? })` → `{ ok: true }`
 - `dialog.notify_ack({ notification_id, action })` → `{ ok: true }`；`action` 为 `click` / `dismiss`。
 - `dialog.confirm_respond({ request_id, confirmed })` → `{ resolved: boolean }`
@@ -189,7 +191,11 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 
 ## 文件传输
 
-文件字节不经过 WS 请求信封，统一走宿主域 HTTP 上传端点；请求头携带宿主窗口令牌 `Authorization: Bearer <token>`，请求体为原始字节，响应为 JSON。上传只写全局暂存目录，不直接改工作区；导入由 `plugin.import.prepare` 与 `plugin.import.commit` 完成。
+两条入口产出同一种暂存会话：
+
+- 页面内拖入（HTML5 拖放）拿不到本地路径，文件字节不经过 WS 请求信封，统一走宿主域 HTTP 上传端点；请求头携带宿主窗口令牌 `Authorization: Bearer <token>`，请求体为原始字节，响应为 JSON。
+- 点击选择文件或文件夹走系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`），把路径交给 `plugin.import.from_paths`，由 Rust 直接读盘创建暂存会话（不做 HTTP 上传）。
+- 两条入口都只写全局暂存目录，不直接改工作区；后续由 `plugin.import.prepare` 与 `plugin.import.commit` 完成导入。
 
 - `POST /__plugin_api/import/upload?kind=<zip|html>&name=<文件名>` → `{ staging_id }`；上传单个 zip 或 HTML 文件。
 - `POST /__plugin_api/import/begin?name=<目录名>` → `{ staging_id }`；建立一个目录导入会话。
@@ -235,7 +241,7 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。
 
 - 工作区：`WorkspaceView`（精简为登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
-- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportClipboardParams`。
+- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportFromPathsParams`、`PluginImportClipboardParams`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleGetParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`；`ui.labels.set` 直接使用 `UiLabels` 结构体。
 - 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLabels`、`UiLanguage`。

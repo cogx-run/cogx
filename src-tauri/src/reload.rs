@@ -131,7 +131,7 @@ fn collect_targets(state: &ServerState) -> Vec<WatchTarget> {
 fn trigger_reload(state: &ServerState, key: &ReloadKey) {
     let workspace_id = key.workspace_id.clone();
     let plugin_id = key.plugin_id.clone();
-    let _ = state.core.call_blocking(move |core| {
+    if let Err(error) = state.core.call_blocking(move |core| {
         if !core.has_plugin_instance(&workspace_id, &plugin_id) {
             return;
         }
@@ -144,5 +144,7 @@ fn trigger_reload(state: &ServerState, key: &ReloadKey) {
             "RELOADED",
             Some("trigger=auto"),
         );
-    });
+    }) {
+        crate::state::log_core_call_failure(state, "plugin.reload", &error);
+    }
 }

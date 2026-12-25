@@ -14,6 +14,9 @@ describe("dialog 域", () => {
       if (method === "dialog.pick_directory") {
         return { path: "/tmp/selected" };
       }
+      if (method === "dialog.pick_files") {
+        return { paths: ["/tmp/a.zip", "/tmp/b.html"] };
+      }
       return { ok: true };
     });
     const api = createHostApi(transport);
@@ -25,6 +28,11 @@ describe("dialog 域", () => {
     await api.dialog.permissionOpenCenter("w-00", "local.alpha");
     expect(await api.dialog.pickDirectory("选择目录")).toBe("/tmp/selected");
     expect(await api.dialog.pickDirectory()).toBe("/tmp/selected");
+    expect(await api.dialog.pickFiles("选择文件", ["zip", "html"])).toEqual([
+      "/tmp/a.zip",
+      "/tmp/b.html",
+    ]);
+    expect(await api.dialog.pickFiles()).toEqual(["/tmp/a.zip", "/tmp/b.html"]);
     await api.dialog.nativeAlert("标题", "内容");
     await api.dialog.nativeAlert("标题", "内容", "warning");
     expect(calls).toEqual([
@@ -39,6 +47,8 @@ describe("dialog 域", () => {
       },
       { method: "dialog.pick_directory", params: { title: "选择目录" } },
       { method: "dialog.pick_directory", params: {} },
+      { method: "dialog.pick_files", params: { title: "选择文件", extensions: ["zip", "html"] } },
+      { method: "dialog.pick_files", params: {} },
       { method: "dialog.native_alert", params: { title: "标题", message: "内容" } },
       {
         method: "dialog.native_alert",

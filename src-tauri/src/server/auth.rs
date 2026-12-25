@@ -25,13 +25,33 @@ pub async fn host_guard(
     let host_value = match request.headers().get(HOST) {
         Some(value) => match value.to_str() {
             Ok(text) => text.to_string(),
-            Err(_) => return (StatusCode::BAD_REQUEST, "invalid host header").into_response(),
+            Err(_) => {
+                state.logger().log_system(
+                    "warn",
+                    None,
+                    None,
+                    "http.host",
+                    "INVALID_HOST_ENCODING",
+                    None,
+                );
+                return (StatusCode::BAD_REQUEST, "invalid host header").into_response();
+            }
         },
-        None => return (StatusCode::BAD_REQUEST, "missing host header").into_response(),
+        None => {
+            state
+                .logger()
+                .log_system("warn", None, None, "http.host", "MISSING_HOST", None);
+            return (StatusCode::BAD_REQUEST, "missing host header").into_response();
+        }
     };
     let route = match parse_host(&host_value, state.port) {
         Some(value) => value,
-        None => return (StatusCode::BAD_REQUEST, "invalid host").into_response(),
+        None => {
+            state
+                .logger()
+                .log_system("warn", None, None, "http.host", "INVALID_HOST", None);
+            return (StatusCode::BAD_REQUEST, "invalid host").into_response();
+        }
     };
     request.extensions_mut().insert(route);
     next.run(request).await

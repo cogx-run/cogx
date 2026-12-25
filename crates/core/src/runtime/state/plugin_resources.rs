@@ -9,6 +9,9 @@ use std::sync::RwLockWriteGuard;
 
 use super::CoreRuntime;
 use super::PluginAsset;
+use crate::lock_recover;
+use crate::read_recover;
+use crate::write_recover;
 
 impl CoreRuntime {
     /// 取插件域对应的静态资源目录与元数据快照；未登记返回 None。
@@ -32,29 +35,21 @@ pub struct PluginResourceService {
 impl PluginResourceService {
     /// 获取插件静态资源映射的读守卫。
     pub fn assets(&self) -> RwLockReadGuard<'_, HashMap<String, PluginAsset>> {
-        self.assets
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        read_recover(&self.assets)
     }
 
     /// 获取插件静态资源映射的写守卫。
     pub fn assets_mut(&self) -> RwLockWriteGuard<'_, HashMap<String, PluginAsset>> {
-        self.assets
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        write_recover(&self.assets)
     }
 
     /// 获取内存基线表的锁守卫。
     pub fn memory_baselines(&self) -> MutexGuard<'_, HashMap<String, u64>> {
-        self.memory_baselines
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock_recover(&self.memory_baselines)
     }
 
     /// 获取插件内存估算表的锁守卫。
     pub fn plugin_memory(&self) -> MutexGuard<'_, HashMap<String, u64>> {
-        self.plugin_memory
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock_recover(&self.plugin_memory)
     }
 }

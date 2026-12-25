@@ -24,6 +24,7 @@ use tokio::io::AsyncWriteExt;
 
 use super::super::auth::HostRoute;
 use crate::state::ServerState;
+use cogx_core::lock_recover;
 
 // 通过文件层创建上传目标文件，再交给 tokio 异步写入；文件句柄创建走阻塞线程。
 pub(super) async fn open_upload_file(path: &std::path::Path) -> std::io::Result<tokio::fs::File> {
@@ -112,11 +113,28 @@ pub(super) async fn require_host_auth(
         None
     } else {
         let token_text = token_text.to_string();
-        state
+        match state
             .core
             .call(move |core| core.authenticate(&token_text))
             .await
-            .unwrap_or(None)
+        {
+            Ok(value) => value,
+            Err(error) => {
+                let message = error.to_string();
+                state.logger().log_system(
+                    "error",
+                    None,
+                    None,
+                    "import.upload",
+                    "INTERNAL",
+                    Some(message.as_str()),
+                );
+                return Err(error_response(
+                    ErrorCode::Internal,
+                    "host authentication failed",
+                ));
+            }
+        }
     };
     let allowed = match identity {
         Some(value) => value.is_host_window(),
@@ -178,10 +196,7 @@ where
     let state = Arc::clone(state);
     let staging_id = staging_id.to_string();
     tokio::task::spawn_blocking(move || {
-        let _guard = state
-            .upload_meta_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _guard = lock_recover(&state.upload_meta_lock);
         let mut meta = load_session_meta(&state.import_root, &staging_id)?;
         mutate(&mut meta);
         save_session_meta(&state.import_root, &staging_id, &meta)?;

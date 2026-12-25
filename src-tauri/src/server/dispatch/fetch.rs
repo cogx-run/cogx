@@ -7,7 +7,14 @@ use axum::http::HeaderName;
 use axum::http::HeaderValue;
 use cogx_core::CogxError;
 use cogx_core::contract::AuthRecord;
+use cogx_core::contract::DEFAULT_FETCH_TIMEOUT_MS;
 use cogx_core::contract::ErrorCode;
+use cogx_core::contract::FETCH_GLOBAL_CONCURRENCY;
+use cogx_core::contract::FETCH_PLUGIN_CONCURRENCY;
+use cogx_core::contract::FETCH_PLUGIN_QUEUE;
+use cogx_core::contract::FORBIDDEN_FETCH_REQUEST_HEADERS;
+use cogx_core::contract::MAX_FETCH_REDIRECTS;
+use cogx_core::contract::MAX_FETCH_RESPONSE_BYTES;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::time::now_unix_ms;
@@ -20,16 +27,6 @@ use serde_json::json;
 
 use super::DispatchOutput;
 use crate::state::ServerState;
-
-/// 出网单次响应体上限：32 MB，超出返回 TOO_LARGE。
-const MAX_FETCH_RESPONSE_BYTES: u64 = 32 * 1024 * 1024;
-/// 默认超时 30 秒；0 表示不限制。
-const DEFAULT_FETCH_TIMEOUT_MS: u64 = 30_000;
-/// 最多跟随的重定向次数。
-const MAX_REDIRECTS: usize = 10;
-
-/// 禁止插件自行设置的请求头（浏览器标准禁止列表）。
-const FORBIDDEN_REQUEST_HEADERS: [&str; 4] = ["cookie", "origin", "referer", "host"];
 
 #[derive(Debug, Deserialize)]
 struct FetchParams {
@@ -89,6 +86,10 @@ pub(super) async fn handle_fetch(
                 // 并发/排队/全局拒绝共用同一个 60 秒日志窗口，窗口内只在首次拒绝时记一条。
                 let log_workspace = workspace_id.clone();
                 let log_plugin = plugin_id.clone();
+                let detail = format!(
+                    "concurrency limit={} queue={} global={}",
+                    FETCH_PLUGIN_CONCURRENCY, FETCH_PLUGIN_QUEUE, FETCH_GLOBAL_CONCURRENCY
+                );
                 state
                     .core
                     .call(move |core| {
@@ -101,7 +102,7 @@ pub(super) async fn handle_fetch(
                             &log_workspace,
                             &log_plugin,
                             "fetch",
-                            "concurrency limit=8 queue=32 global=64",
+                            detail.as_str(),
                             first_in_window,
                         );
                     })
@@ -140,7 +141,7 @@ fn parse_fetch_request(params: Value, payload: &[u8]) -> anyhow::Result<ParsedFe
     if let Some(map) = raw.headers {
         for (name, value) in map {
             let lower = name.trim().to_ascii_lowercase();
-            if FORBIDDEN_REQUEST_HEADERS.contains(&lower.as_str()) {
+            if FORBIDDEN_FETCH_REQUEST_HEADERS.contains(&lower.as_str()) {
                 return Err(CogxError::invalid_argument(format!(
                     "forbidden fetch request header: {lower}"
                 ))
@@ -268,7 +269,7 @@ async fn run_fetch(
     let mut url = initial_url;
     let mut method = parsed.method;
     let mut body: Option<Vec<u8>> = parsed.body;
-    for hop in 0..=MAX_REDIRECTS {
+    for hop in 0..=MAX_FETCH_REDIRECTS {
         if hop > 0 {
             check_redirect_target(&url, &allowed_hosts)?;
         }
@@ -290,7 +291,7 @@ async fn run_fetch(
                 .and_then(|value| value.to_str().ok())
                 .map(|value| value.to_string());
             if let Some(location) = location {
-                if hop == MAX_REDIRECTS {
+                if hop == MAX_FETCH_REDIRECTS {
                     return Err(
                         CogxError::new(ErrorCode::NetworkError, "too many redirects").into(),
                     );

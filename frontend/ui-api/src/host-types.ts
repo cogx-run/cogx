@@ -187,6 +187,7 @@ export interface PluginConfigApi {
 /// 插件导入子域 API。
 export interface PluginImportApi {
   prepare(stagingId: string): Promise<PrepareStagingResult>;
+  fromPaths(paths: string[]): Promise<string[]>;
   commit(workspaceId: string, stagingIds: string[]): Promise<ImportOutcomeView[]>;
   clipboard(workspaceId: string, html: string, name?: string): Promise<ImportOutcomeView>;
 }
@@ -345,6 +346,7 @@ export interface ThemeApi {
 /// 对话框与弹窗回调域 API。
 export interface DialogApi {
   pickDirectory(title?: string): Promise<string | null>;
+  pickFiles(title?: string, extensions?: string[]): Promise<string[]>;
   nativeAlert(title: string, message: string, level?: "info" | "warning" | "error"): Promise<void>;
   notifyAck(notificationId: string, action: NotifyAckAction): Promise<void>;
   confirmRespond(requestId: string, confirmed: boolean): Promise<boolean>;

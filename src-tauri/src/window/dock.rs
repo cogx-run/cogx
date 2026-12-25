@@ -33,26 +33,32 @@ pub(super) fn ensure_dock_window(
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid dock window url: {error}"))?;
     let dock_title = super::current_ui_labels(app).dock_window_title;
-    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title(dock_title)
-        .inner_size(96.0, 600.0)
-        .min_inner_size(72.0, 240.0)
-        .browser_accelerator_keys(false)
-        .disable_drag_drop_handler()
-        .build()
-    {
-        Ok(value) => value,
-        Err(error) => {
-            if let Some(context) = app.try_state::<WindowContext>() {
-                let workspace_owned = workspace_id.clone();
-                let _ = context
-                    .server
-                    .core
-                    .call_blocking(move |core| core.handle_dock_window_destroyed(&workspace_owned));
+    let window =
+        match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+            .title(dock_title)
+            .inner_size(96.0, 600.0)
+            .min_inner_size(72.0, 240.0)
+            .browser_accelerator_keys(false)
+            .disable_drag_drop_handler()
+            .build()
+        {
+            Ok(value) => value,
+            Err(error) => {
+                if let Some(context) = app.try_state::<WindowContext>() {
+                    let workspace_owned = workspace_id.clone();
+                    if let Err(error) = context.server.core.call_blocking(move |core| {
+                        core.handle_dock_window_destroyed(&workspace_owned)
+                    }) {
+                        crate::state::log_core_call_failure(
+                            &context.server,
+                            "dock.window.destroyed",
+                            &error,
+                        );
+                    }
+                }
+                return Err(error.into());
             }
-            return Err(error.into());
-        }
-    };
+        };
     let app_handle = app.clone();
     let workspace_owned = workspace_id.clone();
     window.on_window_event(move |event| {
@@ -61,10 +67,17 @@ pub(super) fn ensure_dock_window(
         }
         if let Some(context) = app_handle.try_state::<WindowContext>() {
             let workspace_owned = workspace_owned.clone();
-            let _ = context
+            if let Err(error) = context
                 .server
                 .core
-                .call_blocking(move |core| core.handle_dock_window_destroyed(&workspace_owned));
+                .call_blocking(move |core| core.handle_dock_window_destroyed(&workspace_owned))
+            {
+                crate::state::log_core_call_failure(
+                    &context.server,
+                    "dock.window.destroyed",
+                    &error,
+                );
+            }
             crate::tray::refresh_menu(&app_handle);
         }
     });

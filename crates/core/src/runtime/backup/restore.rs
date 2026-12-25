@@ -13,6 +13,7 @@ use crate::contract::PluginId;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::file::is_real_directory;
+use crate::lock_recover;
 use crate::plugin::backup::cleanup_backups;
 use crate::plugin::backup::restore_backup_source;
 use crate::plugin::backup::snapshot_source;
@@ -89,10 +90,7 @@ impl CoreRuntime {
         validate_backup_name(name)?;
         let record = self.registered_workspace_record(workspace_id)?;
         let running = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_plugin(workspace_id, plugin_id).is_some()
         };
         if running {
@@ -143,10 +141,7 @@ impl CoreRuntime {
         };
         restore_backup_source(&backup_root, name, &target_dir)?;
         {
-            let mut store = runtime
-                .store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut store = lock_recover(&runtime.store);
             if store.entry(plugin_id).is_none() {
                 store.add_favorite(SourceId::local(), plugin_name)?;
             }

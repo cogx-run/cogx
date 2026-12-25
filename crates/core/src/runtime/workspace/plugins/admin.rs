@@ -17,6 +17,7 @@ use crate::time::now_unix_ms;
 use serde_json::Value;
 use serde_json::json;
 
+use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 
 impl CoreRuntime {
@@ -65,10 +66,7 @@ impl CoreRuntime {
                 }
             } else {
                 let current_favorited = {
-                    let store = runtime
-                        .store
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let store = lock_recover(&runtime.store);
                     store
                         .entry(plugin_id)
                         .map(|item| item.favorited)
@@ -94,10 +92,7 @@ impl CoreRuntime {
             default_mode: default_mode_update,
         };
         let outcome = {
-            let mut store = runtime
-                .store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut store = lock_recover(&runtime.store);
             store.apply_patch(plugin_id, &store_patch)?
         };
         if outcome.favorited_cleared || outcome.disabled {
@@ -187,10 +182,7 @@ impl CoreRuntime {
         copy_data: bool,
     ) -> anyhow::Result<PluginView> {
         let runtime = self.workspace_runtime(workspace_id)?;
-        let import_guard = runtime
-            .import_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let import_guard = lock_recover(&runtime.import_lock);
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,
@@ -218,10 +210,7 @@ impl CoreRuntime {
         let new_source = SourceId::local();
         let new_plugin_id = PluginId::from_parts(&new_source, &cloned.plugin_name);
         let record_result = {
-            let mut store = runtime
-                .store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut store = lock_recover(&runtime.store);
             store.add_favorite(new_source, cloned.plugin_name.clone())
         };
         if let Err(error) = record_result {
@@ -330,10 +319,7 @@ impl CoreRuntime {
             .into());
         }
         let running = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_plugin(workspace_id, plugin_id).is_some()
         };
         if running {
@@ -370,10 +356,7 @@ impl CoreRuntime {
             ))
         })?;
         {
-            let mut store = runtime
-                .store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut store = lock_recover(&runtime.store);
             store.remove_entry(plugin_id)?;
         }
         runtime.rescan()?;

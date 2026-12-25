@@ -45,6 +45,19 @@ pub(crate) enum HostPage {
     Dialog,
 }
 
+impl HostPage {
+    /// 主题资源路由的作用域段。
+    pub(crate) fn theme_scope(self) -> &'static str {
+        match self {
+            Self::Control => "theme-control",
+            Self::Workspace => "theme-workspace",
+            Self::Dock => "theme-dock",
+            Self::Presets => "theme-presets",
+            Self::Dialog => "theme-dialog",
+        }
+    }
+}
+
 /// 解析后的宿主页面目标：令牌标签与工作区/预设定位参数。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HostPageTarget {
@@ -173,13 +186,6 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
             }
         };
     let injection = cogx_core::html_inject::build_host_injection(&bootstrap);
-    let (page_scope, page_target) = match target.page {
-        HostPage::Control => ("theme-control", "control"),
-        HostPage::Workspace => ("theme-workspace", "workspace"),
-        HostPage::Dock => ("theme-dock", "dock"),
-        HostPage::Presets => ("theme-presets", "presets"),
-        HostPage::Dialog => ("theme-dialog", "dialog"),
-    };
     let theme_workspace = target
         .workspace_id
         .clone()
@@ -188,14 +194,7 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         Some(workspace_id) => workspace_id.as_str().to_string(),
         None => "cogx-control".to_string(),
     };
-    let links = theme::host_theme_links(
-        state,
-        page_scope,
-        &owner,
-        theme_workspace.as_ref(),
-        page_target,
-    )
-    .await;
+    let links = theme::host_theme_links(state, target.page, &owner, theme_workspace.as_ref()).await;
     let head_injection = cogx_core::html_inject::build_theme_link_tags(&links);
     serve_static(
         state,

@@ -131,6 +131,7 @@ host_methods! {
     "dialog.confirm_respond" => dialog::handle_dialog_confirm_respond(state, params),
     "dialog.fault_resolve" => dialog::handle_dialog_fault_resolve(state, params),
     "dialog.pick_directory" => dialog::handle_dialog_pick_directory(state, params),
+    "dialog.pick_files" => dialog::handle_dialog_pick_files(state, params),
     "dialog.native_alert" => dialog::handle_dialog_native_alert(state, params),
     "dialog.permission_open_center" => {
         dialog::handle_dialog_permission_open_center(state, identity, params)
@@ -165,6 +166,9 @@ host_methods! {
     "plugin.import.commit" => plugin::import::handle_plugin_import_staging(state, params),
     "plugin.import.clipboard" => {
         plugin::import::handle_plugin_import_clipboard(state, params)
+    },
+    "plugin.import.from_paths" => {
+        plugin::import::handle_plugin_import_from_paths(state, params)
     },
     "backup.list" => backup::handle_backup_list(state, params),
     "backup.restore" => backup::handle_backup_restore(state, params),

@@ -11,6 +11,7 @@ pub mod host_api;
 pub mod identifiers;
 pub mod import;
 pub mod instance;
+pub mod limits;
 pub mod message;
 pub mod methods;
 pub mod plugin;
@@ -49,17 +50,22 @@ pub use host_api::{
     DockSetParams, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
     NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
     PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
-    PluginImportClipboardParams, PluginImportCommitParams, PluginImportPrepareParams,
-    PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
-    PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams, PresetSlotParams,
-    PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
-    SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams, WorkspaceCleanupParams,
-    WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceUpdateParams,
+    PluginImportClipboardParams, PluginImportCommitParams, PluginImportFromPathsParams,
+    PluginImportPrepareParams, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
+    PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams,
+    PresetSlotParams, PresetTargetParams, SettingsSetParams, SourceMountIdParams,
+    SourceMountRegisterParams, SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams,
+    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{ImportCandidateView, ImportOutcomeView, ImportedPluginView};
 pub use instance::{InstanceState, PageConnectionId};
+pub use limits::{
+    DEFAULT_FETCH_TIMEOUT_MS, FETCH_GLOBAL_CONCURRENCY, FETCH_PLUGIN_CONCURRENCY,
+    FETCH_PLUGIN_QUEUE, FORBIDDEN_FETCH_REQUEST_HEADERS, MAX_FETCH_REDIRECTS,
+    MAX_FETCH_RESPONSE_BYTES, READY_HANDSHAKE_TIMEOUT_SECS,
+};
 pub use message::{
     HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,
 };

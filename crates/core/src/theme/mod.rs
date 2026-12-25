@@ -25,3 +25,10 @@ pub use schedule::parse_time_text;
 pub use schedule::remove_theme_from_schedule;
 pub use schedule::scheduled_theme_for_minute;
 pub use schedule::validate_theme_schedule;
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests;

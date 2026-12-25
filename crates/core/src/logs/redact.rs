@@ -31,6 +31,14 @@ fn file_url_regex() -> Option<&'static Regex> {
         .as_ref()
 }
 
+// 匹配紧跟在 token / Bearer 标记后的 32 位十六进制令牌，作为日志脱敏兜底。
+fn token_regex() -> Option<&'static Regex> {
+    static PATTERN: OnceLock<Option<Regex>> = OnceLock::new();
+    PATTERN
+        .get_or_init(|| Regex::new(r#"(?i)(token[\s"':=]+|bearer\s+)[0-9a-f]{32}"#).ok())
+        .as_ref()
+}
+
 // 取路径最后一段作为可定位的文件名，空路径返回空串。
 fn path_basename(raw: &str) -> &str {
     raw.rsplit(['/', '\\'])
@@ -106,6 +114,14 @@ pub fn sanitize_log_text(text: &str) -> String {
             })
             .into_owned();
     }
+    if let Some(pattern) = token_regex() {
+        output = pattern
+            .replace_all(&output, |captures: &Captures<'_>| {
+                let prefix = captures.get(1).map(|item| item.as_str()).unwrap_or("");
+                format!("{prefix}<token>")
+            })
+            .into_owned();
+    }
     output
 }
 
@@ -152,5 +168,21 @@ mod tests {
         sanitize_json_strings(&mut value);
         assert_eq!(value["event"], "storage.read");
         assert_eq!(value["message"], "open <path>/a.txt failed");
+    }
+
+    // 覆盖：紧跟在 token / Bearer 后的 32 位十六进制令牌被脱敏，普通 32 位字符串不动。
+    #[test]
+    fn redacts_tokens_after_markers() {
+        let token = "0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            sanitize_log_text(&format!("token={token} rejected")),
+            "token=<token> rejected"
+        );
+        assert_eq!(
+            sanitize_log_text(&format!("Authorization: Bearer {token}")),
+            "Authorization: Bearer <token>"
+        );
+        let staging = "staging=0123456789abcdef0123456789abcdef";
+        assert_eq!(sanitize_log_text(staging), staging);
     }
 }

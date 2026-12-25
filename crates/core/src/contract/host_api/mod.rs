@@ -11,13 +11,13 @@ pub use params::{
     DockSetParams, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
     NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
     PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
-    PluginImportClipboardParams, PluginImportCommitParams, PluginImportPrepareParams,
-    PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
-    PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams, PresetSlotParams,
-    PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
-    SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams, WorkspaceCleanupParams,
-    WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceUpdateParams,
+    PluginImportClipboardParams, PluginImportCommitParams, PluginImportFromPathsParams,
+    PluginImportPrepareParams, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
+    PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams,
+    PresetSlotParams, PresetTargetParams, SettingsSetParams, SourceMountIdParams,
+    SourceMountRegisterParams, SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams,
+    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceUpdateParams,
 };
 
 #[cfg(test)]

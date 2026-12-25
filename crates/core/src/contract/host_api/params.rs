@@ -229,6 +229,14 @@ pub struct PluginImportClipboardParams {
     pub name: Option<String>,
 }
 
+/// `plugin.import.from_paths` 请求：原生选择器返回的本地文件或目录路径列表。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct PluginImportFromPathsParams {
+    /// 本地路径列表；每个路径可以是目录、`.zip` 文件或 `.html`/`.htm` 文件。
+    pub paths: Vec<String>,
+}
+
 /// `plugin.config.set` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]

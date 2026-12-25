@@ -23,6 +23,7 @@ use self::index::TrashRecord;
 use self::index::load_records;
 use self::index::persist_records;
 use self::index::validate_trash_name;
+use crate::lock_recover;
 
 /// 回收站体积提示阈值（字节）：超过后在控制中心标黄，由用户手动清理。
 pub const TRASH_WARN_BYTES: u64 = 100 * 1024 * 1024;
@@ -75,10 +76,7 @@ impl TrashService {
 
     /// 加载阶段产生的警告文本，供上层记日志。
     pub fn load_warning(&self) -> Option<String> {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = lock_recover(&self.state);
         state.load_warning.clone()
     }
 
@@ -89,10 +87,7 @@ impl TrashService {
 
     /// 一次遍历得到条目列表与总体积；缺失的磁盘对象自动忽略。
     pub fn snapshot(&self) -> TrashSnapshot {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = lock_recover(&self.state);
         let mut entries: Vec<TrashEntryView> = Vec::new();
         let mut size_bytes: u64 = 0;
         for record in &state.records {
@@ -151,10 +146,7 @@ impl TrashService {
         let Some(original_name) = validated.rsplit('/').next() else {
             return Err(CogxError::invalid_argument("path has no file name").into());
         };
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock_recover(&self.state);
         let seconds = now_ms.div_euclid(1000).max(0);
         let trash_name = next_trash_name(&self.trash_root, &state.records, seconds, original_name);
         fs::create_dir_all(&self.trash_root).map_err(|error| {
@@ -185,10 +177,7 @@ impl TrashService {
     /// 把指定回收站条目按原路径搬回工作区；原目录缺失自动重建，原位被占用时不覆盖。
     pub fn restore(&self, trash_name: &str) -> anyhow::Result<TrashEntryView> {
         validate_trash_name(trash_name)?;
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock_recover(&self.state);
         let Some(index) = state
             .records
             .iter()
@@ -256,10 +245,7 @@ impl TrashService {
     /// 彻底删除某个回收站条目（不可恢复）；条目不存在时返回 false 且不写盘。
     pub fn purge(&self, trash_name: &str) -> anyhow::Result<bool> {
         validate_trash_name(trash_name)?;
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock_recover(&self.state);
         let Some(index) = state
             .records
             .iter()
@@ -278,10 +264,7 @@ impl TrashService {
 
     /// 清空回收站：删除全部条目本体并把索引写回空数组；返回清理的条目数。
     pub fn empty(&self) -> anyhow::Result<u64> {
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock_recover(&self.state);
         let mut removed: u64 = 0;
         match fs::read_dir(&self.trash_root) {
             Ok(entries) => {

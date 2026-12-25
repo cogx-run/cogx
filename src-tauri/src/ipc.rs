@@ -19,6 +19,7 @@ use tauri::ipc::Response;
 use crate::server::dispatch;
 use crate::state::ServerState;
 use crate::window::WindowContext;
+use cogx_core::lock_recover;
 
 /// Weblet IPC 运行时状态：webview 标签到页面连接的映射。
 #[derive(Default)]
@@ -29,37 +30,25 @@ pub struct IpcRuntime {
 impl IpcRuntime {
     // 记录指定 webview 的页面连接，返回被替换的旧连接编号。
     fn replace(&self, label: String, connection_id: PageConnectionId) -> Option<PageConnectionId> {
-        let mut connections = self
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut connections = lock_recover(&self.connections);
         connections.insert(label, connection_id)
     }
 
     // 读取指定 webview 当前的页面连接编号。
     fn connection_id(&self, label: &str) -> Option<PageConnectionId> {
-        let connections = self
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let connections = lock_recover(&self.connections);
         connections.get(label).copied()
     }
 
     // 移除指定 webview 的页面连接记录。
     fn remove(&self, label: &str) -> Option<PageConnectionId> {
-        let mut connections = self
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut connections = lock_recover(&self.connections);
         connections.remove(label)
     }
 
     // 仅当映射仍指向指定连接时移除，避免旧连接的收尾误删新连接。
     fn remove_if_matches(&self, label: &str, connection_id: PageConnectionId) -> bool {
-        let mut connections = self
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut connections = lock_recover(&self.connections);
         if connections.get(label) != Some(&connection_id) {
             return false;
         }
@@ -207,11 +196,13 @@ pub(crate) fn cleanup_weblet(app: &AppHandle, label: &str) {
     let Some(connection_id) = runtime.remove(label) else {
         return;
     };
-    if let Some(context) = app.try_state::<WindowContext>() {
-        let _ = context
+    if let Some(context) = app.try_state::<WindowContext>()
+        && let Err(error) = context
             .server
             .core
-            .call_blocking(move |core| core.cleanup_connection(connection_id));
+            .call_blocking(move |core| core.cleanup_connection(connection_id))
+    {
+        crate::state::log_core_call_failure(&context.server, "weblet.ipc.cleanup", &error);
     }
 }
 

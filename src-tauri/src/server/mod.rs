@@ -38,8 +38,8 @@ use crate::window::WindowRequest;
 use cogx_core::logs::JsonlLogger;
 use cogx_core::runtime::timer::TimerService;
 
-/// 本地插件 ready 握手超时时间（秒）。
-pub const READY_TIMEOUT_SECS: u64 = 5;
+/// 本地插件 ready 握手超时时间（秒），数值来自契约限额。
+pub const READY_TIMEOUT_SECS: u64 = cogx_core::contract::READY_HANDSHAKE_TIMEOUT_SECS;
 
 /// 启动资源服务所需的配置。
 #[derive(Debug, Clone)]
@@ -206,35 +206,21 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
     // 启动扫描只标记被退出打断的上传会话并记日志，不删除任何缓存文件。
     upload::log_stale_sessions(&state);
-    if let Some(warning) = registry_warning {
-        state.logger().log_system(
-            "warn",
-            None,
-            None,
-            "workspace.registry",
-            "LOAD_WARNING",
-            Some(warning.as_str()),
-        );
-    }
-    if let Some(warning) = settings_warning {
-        state.logger().log_system(
-            "warn",
-            None,
-            None,
-            "settings",
-            "LOAD_WARNING",
-            Some(warning.as_str()),
-        );
-    }
-    if let Some(warning) = mount_warning {
-        state.logger().log_system(
-            "warn",
-            None,
-            None,
-            "source.mount",
-            "LOAD_WARNING",
-            Some(warning.as_str()),
-        );
+    for (event, warning) in [
+        ("workspace.registry", registry_warning),
+        ("settings", settings_warning),
+        ("source.mount", mount_warning),
+    ] {
+        if let Some(warning) = warning {
+            state.logger().log_system(
+                "warn",
+                None,
+                None,
+                event,
+                "LOAD_WARNING",
+                Some(warning.as_str()),
+            );
+        }
     }
     // 启动偏好：恢复上次工作区 / 打开控制中心 + 可选批量拉起；单个工作区失败只记日志。
     let startup_plan = state.core.call(|core| core.startup_plan()).await?;

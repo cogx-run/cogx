@@ -216,3 +216,83 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     assert_eq!(clock_entry["favorited"], false);
     Ok(())
 }
+
+// 覆盖：主题已选择时，一般插件 ready 收到 `_cogx_inject`，Weblet 只走初始化同步注入、不接收异步样式帧。
+#[tokio::test]
+async fn weblet_skips_async_navbar_theme_injection() -> anyhow::Result<()> {
+    let env = TempEnv::create("navbar-weblet")?;
+    env.set_open_on_startup(false)?;
+    env.add_plugin("nav", NAV_HTML)?;
+    env.add_plugin("site", WEBLET_HTML)?;
+    let theme_dir = env.workspace.join(".cogx").join("themes").join("demo");
+    std::fs::create_dir_all(&theme_dir)?;
+    std::fs::write(
+        theme_dir.join("meta.json"),
+        r#"{"title":"演示","ui":["*"],"style":{"common":["./common.css"],"navbar":"./navbar.css"}}"#,
+    )?;
+    std::fs::write(theme_dir.join("common.css"), ":root{--background:#ffffff;}")?;
+    std::fs::write(
+        theme_dir.join("navbar.css"),
+        "[data-cogx-navbar-capsule]{background:#ffffff;}",
+    )?;
+    let server = env.start().await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let mut host = connect_ws(port, &host_host).await?;
+
+    let opened = request(
+        &mut host,
+        1,
+        &host_token,
+        "workspace.open",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(opened["ok"], true);
+    let themed = request(
+        &mut host,
+        2,
+        &host_token,
+        "theme.set",
+        json!({ "workspace_id": "w-00", "theme": "local.demo" }),
+    )
+    .await?;
+    assert_eq!(themed["ok"], true, "{themed}");
+    for (index, plugin_id) in ["local.nav", "local.site"].iter().enumerate() {
+        let opened_plugin = request(
+            &mut host,
+            10 + index as u64,
+            &host_token,
+            "plugin.open",
+            json!({ "workspace_id": "w-00", "plugin_id": plugin_id }),
+        )
+        .await?;
+        assert_eq!(opened_plugin["ok"], true);
+    }
+
+    let nav_token = fetch_plugin_token(port, "nav").await?;
+    let site_token = fetch_plugin_token(port, "site").await?;
+    let mut nav_ws = connect_ws(port, &host_host).await?;
+    let mut site_ws = connect_ws(port, &host_host).await?;
+    let (ready, nav_pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, true).await?;
+    assert_eq!(ready["ok"], true);
+    assert_eq!(nav_pushes, 1);
+    let (ready, site_pushes) = ready_and_collect(&mut site_ws, 1, &site_token, true).await?;
+    assert_eq!(ready["ok"], true);
+    assert_eq!(site_pushes, 0);
+
+    // Weblet 的开关切换仍即时推送 `_cogx_navbar`。
+    let weblet_off = request(
+        &mut host,
+        20,
+        &host_token,
+        "plugin.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.site", "navbar": false }),
+    )
+    .await?;
+    assert_eq!(weblet_off["ok"], true);
+    let state = recv_navbar_state(&mut site_ws).await?;
+    assert_eq!(state["enabled"], false);
+    Ok(())
+}

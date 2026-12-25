@@ -5,6 +5,7 @@
 //! 缓存目录不主动清除，导入成功后仅在 `meta.json` 追加历史记录。
 
 mod extract;
+mod path;
 mod place;
 mod scan;
 pub mod session;
@@ -26,6 +27,7 @@ use crate::plugin::clean::resolve_unique_plugin_name;
 use crate::plugin::meta::parse_index_meta;
 use crate::workspace::COGX_DIR_NAME;
 
+pub use path::create_path_session;
 pub use scan::CandidateSource;
 pub use scan::ImportCandidate;
 pub use scan::ScanResult;

@@ -8,6 +8,7 @@ use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginView;
 use crate::contract::WorkspaceId;
+use crate::lock_recover;
 use crate::plugin_domain;
 use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
@@ -69,10 +70,7 @@ impl CoreRuntime {
             None => return Err(CogxError::not_found("plugin is not installed").into()),
         };
         let entry = {
-            let store = runtime
-                .store
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let store = lock_recover(&runtime.store);
             store.entry(plugin_id).cloned()
         };
         let source = plugin_id.source()?;
@@ -126,10 +124,7 @@ impl CoreRuntime {
             },
         };
         let existing = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_by_domain(&domain).map(|(_, item)| item)
         };
         let already_running = existing.is_some();
@@ -169,10 +164,7 @@ impl CoreRuntime {
             )?;
             self.update_plugin_config(workspace_id, plugin_id, config);
             if let Some(preset_id) = &options.preset_id {
-                let mut tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut tokens = lock_recover(&self.tokens);
                 tokens.update_entry(&registered.token, |entry| {
                     if let Some(plugin) = entry.as_plugin_mut() {
                         plugin.preset_id = Some(preset_id.clone());
@@ -238,10 +230,7 @@ impl CoreRuntime {
             WakePlacement::Default => Ok(WakeOptions::default()),
             WakePlacement::PresetPanel { preset_id } => {
                 let found = {
-                    let tokens = self
-                        .tokens
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let tokens = lock_recover(&self.tokens);
                     tokens.find_capability(
                         workspace_id,
                         &crate::identity::HostCapability::Preset(preset_id.clone()),
@@ -276,10 +265,7 @@ impl CoreRuntime {
     /// 批量启动队列执行单项唤醒：新登记返回 true（等待 ready），已运行或失败返回 false。
     pub fn start_batch_wake(&self, workspace_id: &WorkspaceId, item: &BatchItem) -> bool {
         let already_running = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_plugin(workspace_id, &item.plugin_id).is_some()
         };
         if already_running {

@@ -152,18 +152,14 @@ pub(super) fn spawn_state_sync_monitor(state: Arc<ServerState>, timeout_ms: u64)
                         .connections()
                         .poll_page_state_timeouts(now, timeout_ms as i64);
                     for connection in faults {
-                        let target = {
-                            let tokens = core
-                                .tokens()
-                                .lock()
-                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let target = core.with_tokens(|tokens| {
                             tokens.lookup_by_connection(connection).and_then(|entry| {
                                 let workspace_id = entry.workspace_id().cloned()?;
                                 let plugin_id = entry.plugin_id()?;
                                 let domain = entry.domain()?;
                                 Some((workspace_id, plugin_id, domain))
                             })
-                        };
+                        });
                         if let Some((workspace_id, plugin_id, domain)) = target {
                             core.report_fault(
                                 PluginFaultKind::PageStateTimeout,

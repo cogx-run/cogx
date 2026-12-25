@@ -6,6 +6,7 @@ use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
 use crate::identity::TokenIdentity;
+use crate::lock_recover;
 use cogx_fs as fs;
 
 // 覆盖：设置界面语言落盘，宿主窗口收到 language-changed，插件页面收到 instance-change。
@@ -28,10 +29,7 @@ fn set_language_persists_and_broadcasts_to_host_and_plugins() -> anyhow::Result<
         .connections
         .insert_connection_for_test(plugin_connection, plugin_sender);
     {
-        let mut tokens = state
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut tokens = lock_recover(&state.tokens);
         assert!(tokens.add_connection(&registered.domain, plugin_connection));
     }
     let host_identity = TokenIdentity::control("control".to_string());

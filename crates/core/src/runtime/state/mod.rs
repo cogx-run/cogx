@@ -61,6 +61,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 pub use tokens::RegisteredInstance;
 
+use crate::lock_recover;
 use crate::logs::JsonlLogger;
 use crate::runtime::ports::ClockPort;
 use crate::runtime::ports::EventSink;
@@ -187,19 +188,13 @@ impl CoreRuntime {
 
     /// 装配 Core 句柄弱引用；只在 `CoreHandle::spawn` 的 Core 线程启动时调用一次。
     pub(crate) fn attach_self_handle(&self, handle: WeakCoreHandle) {
-        let mut slot = self
-            .self_handle
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut slot = lock_recover(&self.self_handle);
         *slot = Some(handle);
     }
 
     /// 取当前 Core 句柄；未接入 Core 线程（直接构造的测试实例）时返回 None。
     pub fn self_handle(&self) -> Option<CoreHandle> {
-        let guard = self
-            .self_handle
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = lock_recover(&self.self_handle);
         guard.as_ref().and_then(|weak| weak.upgrade())
     }
 
@@ -217,6 +212,18 @@ impl CoreRuntime {
     /// 内存令牌表。
     pub fn tokens(&self) -> &Mutex<TokenTable> {
         &self.tokens
+    }
+
+    /// 只读访问内存令牌表：统一处理锁中毒，Web 服务层不直接接触互斥锁。
+    pub fn with_tokens<R>(&self, f: impl FnOnce(&TokenTable) -> R) -> R {
+        let guard = crate::lock_recover(&self.tokens);
+        f(&guard)
+    }
+
+    /// 可变访问内存令牌表：供连接登记、就绪切换与令牌状态更新使用。
+    pub fn with_tokens_mut<R>(&self, f: impl FnOnce(&mut TokenTable) -> R) -> R {
+        let mut guard = crate::lock_recover(&self.tokens);
+        f(&mut guard)
     }
 
     /// 页面连接服务。
@@ -318,10 +325,7 @@ impl CoreRuntime {
         }
         self.connections.remove_runtime(connection_id);
         {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.detach_connection(connection_id);
         }
     }
@@ -348,10 +352,7 @@ impl CoreRuntime {
             Some(message),
         );
         let sender = {
-            let guard = self
-                .fault_sender
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let guard = lock_recover(&self.fault_sender);
             guard.clone()
         };
         if let Some(sender) = sender {

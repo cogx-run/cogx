@@ -1,0 +1,232 @@
+// 主题模块单元测试：覆盖 meta.json 校验、CSS 规则、资源内联与目录扫描作用域。
+
+use std::path::Path;
+
+use cogx_fs as fs;
+
+use super::css::inline_css_url_assets;
+use super::css::validate_theme_css;
+use super::meta::parse_theme_meta;
+use super::scan::ThemeScope;
+use super::scan::find_theme;
+use super::scan::scan_theme_root;
+use super::scan::scan_themes;
+use crate::test_support::create_temp_root;
+
+// 在指定目录写入一个主题包；files 为相对路径与文本内容。
+fn write_theme(
+    root: &Path,
+    directory_name: &str,
+    meta: &str,
+    files: &[(&str, &str)],
+) -> anyhow::Result<()> {
+    let directory = root.join(directory_name);
+    fs::create_dir_all(&directory)?;
+    fs::write(directory.join("meta.json"), meta)?;
+    for (relative, content) in files {
+        let path = directory.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&path, content)?;
+    }
+    Ok(())
+}
+
+// 覆盖：meta 缺省字段落默认值，`ui` 支持 `*`、`style` 分组与 `navbar` 单串、`readme` 显式路径。
+#[test]
+fn parses_theme_meta_with_defaults_and_valid_shapes() -> anyhow::Result<()> {
+    let raw = r#"{
+        "title": " 极光 ",
+        "ui": ["built-in.origin"],
+        "readme": "./readme.md",
+        "style": {
+            "common": ["./common.css", "extra.css"],
+            "navbar": "./navbar.css"
+        }
+    }"#;
+    let meta = parse_theme_meta("aurora", raw.as_bytes())?;
+    assert_eq!(meta.title, "极光");
+    assert_eq!(meta.version, "0.0.0");
+    assert_eq!(meta.author, "");
+    assert_eq!(meta.description, "");
+    assert!(meta.keywords.is_empty());
+    assert_eq!(meta.ui, vec!["built-in.origin".to_string()]);
+    assert_eq!(meta.readme.as_deref(), Some("./readme.md"));
+    assert_eq!(
+        meta.style.common,
+        vec!["./common.css".to_string(), "extra.css".to_string()]
+    );
+    assert_eq!(meta.style.navbar.as_deref(), Some("./navbar.css"));
+    assert!(meta.style.control.is_empty());
+
+    let minimal = parse_theme_meta("plain", br#"{"ui":["*"]}"#)?;
+    assert_eq!(minimal.title, "plain");
+    assert_eq!(minimal.ui, vec!["*".to_string()]);
+    Ok(())
+}
+
+// 覆盖：`ui` 必填且非空；非法 UI 标识、风格字段类型、路径与扩展名一律拒绝。
+#[test]
+fn rejects_invalid_theme_meta_shapes_and_paths() {
+    assert!(parse_theme_meta("demo", r#"{"title":"缺少 ui"}"#.as_bytes()).is_err());
+    assert!(parse_theme_meta("demo", br#"{"ui":[]}"#).is_err());
+    assert!(parse_theme_meta("demo", br#"{"ui":["origin"]}"#).is_err());
+    assert!(
+        parse_theme_meta(
+            "demo",
+            br#"{"ui":["built-in.origin"],"style":{"common":"a.css"}}"#
+        )
+        .is_err()
+    );
+    assert!(parse_theme_meta("demo", br#"{"ui":["*"],"style":{"common":["a.scss"]}}"#).is_err());
+    assert!(
+        parse_theme_meta(
+            "demo",
+            br#"{"ui":["*"],"style":{"common":["../escape.css"]}}"#
+        )
+        .is_err()
+    );
+    assert!(
+        parse_theme_meta(
+            "demo",
+            br#"{"ui":["*"],"style":{"common":["./sub/.hidden.css"]}}"#
+        )
+        .is_err()
+    );
+    assert!(parse_theme_meta("demo", br#"{"ui":["*"],"style":{"common":["/abs.css"]}}"#).is_err());
+    assert!(parse_theme_meta("demo", br#"{"ui":["*"],"style":{"navbar":["./nav.css"]}}"#).is_err());
+    assert!(parse_theme_meta("demo", br#"{"ui":["*"],"readme":"./readme.txt"}"#).is_err());
+    assert!(parse_theme_meta("demo", br#"{"ui":["*"],"readme":"../readme.md"}"#).is_err());
+}
+
+// 覆盖：主题 CSS 禁止 @import（注释里的不算），url() 只允许包内相对路径。
+#[test]
+fn validates_css_imports_and_urls() {
+    assert!(validate_theme_css(":root { --a: 1; }").is_ok());
+    assert!(validate_theme_css("/* @import url(x.css); */ body { color: red; }").is_ok());
+    assert!(validate_theme_css("@import \"./a.css\";").is_err());
+    assert!(validate_theme_css("body { background: url(\"./assets/bg.png\"); }").is_ok());
+    assert!(validate_theme_css("body { background: url(assets/bg.png); }").is_ok());
+    assert!(validate_theme_css("body { background: url(\"https://evil.test/x.png\"); }").is_err());
+    assert!(validate_theme_css("body { background: url(\"//cdn.test/x.png\"); }").is_err());
+    assert!(validate_theme_css("body { background: url(\"/abs.png\"); }").is_err());
+    assert!(validate_theme_css("body { background: url(\"../a.png\"); }").is_err());
+    assert!(validate_theme_css("body { background: url(\"./.hidden.png\"); }").is_err());
+    assert!(
+        validate_theme_css("body { background: url(\"data:image/png;base64,AAAA\"); }").is_err()
+    );
+    assert!(validate_theme_css("body { background: url(\"a.png?x=1\"); }").is_err());
+    assert!(validate_theme_css("body { background: url(\"a.png#frag\"); }").is_err());
+    assert!(validate_theme_css("body { background: url(\"broken").is_err());
+}
+
+// 覆盖：导航栏相对 url() 内联为 data URL，缺失或越界资源保持原样。
+#[test]
+fn inlines_theme_assets_for_shadow_dom() -> anyhow::Result<()> {
+    let root = create_temp_root("theme-inline")?;
+    let theme = root.join("theme");
+    fs::create_dir_all(theme.join("assets"))?;
+    fs::write(theme.join("assets").join("bg.png"), [1u8, 2, 3, 4])?;
+    let css =
+        "a { background: url(\"./assets/bg.png\"); } b { background: url(\"./missing.png\"); }";
+    let inlined = inline_css_url_assets(&theme, css);
+    assert!(inlined.contains("data:image/png;base64,"));
+    assert!(inlined.contains("url(\"./missing.png\")"));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：按作用域扫描目录名——内置必须带 built-in 前缀，全局需带来源前缀，工作区私有只写名字并隐式补 local。
+#[test]
+fn scans_themes_by_scope_and_ignores_invalid_directories() -> anyhow::Result<()> {
+    let root = create_temp_root("theme-scan")?;
+    let built_in = root.join("built-in");
+    let global = root.join("global");
+    let workspace = root.join("workspace");
+    fs::create_dir_all(&built_in)?;
+    fs::create_dir_all(&global)?;
+    fs::create_dir_all(&workspace)?;
+
+    write_theme(
+        &built_in,
+        "built-in.demo",
+        r#"{"ui":["*"],"title":"内置示例"}"#,
+        &[("common.css", ":root{}")],
+    )?;
+    write_theme(
+        &built_in,
+        "other.demo",
+        r#"{"ui":["*"]}"#,
+        &[("common.css", ":root{}")],
+    )?;
+    write_theme(
+        &global,
+        "official.aurora",
+        r#"{"ui":["*"],"readme":"./readme.md"}"#,
+        &[("common.css", ":root{}"), ("readme.md", "# 极光")],
+    )?;
+    write_theme(
+        &workspace,
+        "my-theme",
+        r#"{"ui":["built-in.origin"],"style":{"common":["common.css"],"navbar":"navbar.css"}}"#,
+        &[("common.css", "a{}"), ("navbar.css", "b{}")],
+    )?;
+
+    // 非合规目录与声明文件缺失或非法的主题一律忽略。
+    let bad_meta = workspace.join("bad-meta");
+    fs::create_dir_all(&bad_meta)?;
+    fs::write(bad_meta.join("meta.json"), "{\"title\":\"no ui\"}")?;
+    write_theme(
+        &workspace,
+        "bad-name.theme",
+        r#"{"ui":["*"]}"#,
+        &[("common.css", ":root{}")],
+    )?;
+    write_theme(
+        &workspace,
+        "missing-file",
+        r#"{"ui":["*"],"style":{"common":["missing.css"]}}"#,
+        &[],
+    )?;
+    write_theme(
+        &workspace,
+        "bad-css",
+        r#"{"ui":["*"],"style":{"common":["common.css"]}}"#,
+        &[("common.css", "@import \"./x.css\";")],
+    )?;
+    write_theme(
+        &workspace,
+        "local.explicit",
+        r#"{"ui":["*"]}"#,
+        &[("common.css", ":root{}")],
+    )?;
+
+    let workspace_themes = scan_theme_root(&workspace, ThemeScope::Workspace);
+    assert_eq!(workspace_themes.len(), 1);
+    assert_eq!(workspace_themes[0].theme_id, "local.my-theme");
+    assert_eq!(
+        workspace_themes[0].meta.style.navbar.as_deref(),
+        Some("navbar.css")
+    );
+
+    let all = scan_themes(&built_in, &global, Some(&workspace));
+    let ids: Vec<String> = all.iter().map(|theme| theme.theme_id.clone()).collect();
+    assert_eq!(
+        ids,
+        vec![
+            "built-in.demo".to_string(),
+            "local.my-theme".to_string(),
+            "official.aurora".to_string()
+        ]
+    );
+
+    // 工作区私有主题只在传入工作区根时可见；内置与全局不传工作区也能找到。
+    assert!(find_theme(&built_in, &global, None, "local.my-theme").is_none());
+    assert!(find_theme(&built_in, &global, Some(&workspace), "local.my-theme").is_some());
+    assert!(find_theme(&built_in, &global, None, "built-in.demo").is_some());
+    assert!(find_theme(&built_in, &global, None, "official.aurora").is_some());
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

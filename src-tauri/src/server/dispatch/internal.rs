@@ -40,13 +40,7 @@ pub(super) async fn handle_start_dragging(
     let result = state
         .core
         .call(move |core| -> anyhow::Result<Value> {
-            let instance = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.lookup_by_domain(&domain)
-            };
+            let instance = core.with_tokens(|tokens| tokens.lookup_by_domain(&domain));
             let Some(instance) = instance else {
                 return Err(CogxError::not_found("plugin instance not found").into());
             };
@@ -73,13 +67,7 @@ pub(super) async fn handle_open_devtools(
     let result = state
         .core
         .call(move |core| -> anyhow::Result<Value> {
-            let instance = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.lookup_by_domain(&domain)
-            };
+            let instance = core.with_tokens(|tokens| tokens.lookup_by_domain(&domain));
             let Some(instance) = instance else {
                 return Err(CogxError::not_found("plugin instance not found").into());
             };
@@ -117,13 +105,7 @@ pub(super) async fn handle_ready(
     let result = state
         .core
         .call(move |core| -> anyhow::Result<Value> {
-            let outcome = {
-                let mut tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.mark_ready(&domain)?
-            };
+            let outcome = core.with_tokens_mut(|tokens| tokens.mark_ready(&domain))?;
             if outcome.transitioned {
                 let elapsed = elapsed_ms_since(outcome.started_at);
                 core.logger().log_startup(
@@ -207,20 +189,17 @@ pub(super) async fn handle_page_ready(
     state
         .core
         .call(move |core| -> anyhow::Result<()> {
-            let (started_at, first_record) = {
-                let mut tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                let started_at = match tokens.lookup_by_domain(&domain) {
-                    Some(instance) => instance.started_at().unwrap_or_else(now_unix_ms),
-                    None => {
-                        return Err(CogxError::not_found("instance not found").into());
-                    }
-                };
-                let first = tokens.mark_page_ready(&domain)?;
-                (started_at, first)
-            };
+            let (started_at, first_record) =
+                core.with_tokens_mut(|tokens| -> anyhow::Result<(i64, bool)> {
+                    let started_at = match tokens.lookup_by_domain(&domain) {
+                        Some(instance) => instance.started_at().unwrap_or_else(now_unix_ms),
+                        None => {
+                            return Err(CogxError::not_found("instance not found").into());
+                        }
+                    };
+                    let first = tokens.mark_page_ready(&domain)?;
+                    Ok((started_at, first))
+                })?;
             if !first_record {
                 return Ok(());
             }

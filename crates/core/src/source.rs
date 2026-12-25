@@ -20,6 +20,7 @@ use crate::error::CogxError;
 use crate::file::normalize_path_key;
 use crate::file::path_to_text;
 use crate::file::write_json_atomic;
+use crate::lock_recover;
 use crate::plugin::scan_plugins;
 
 /// 128 位 FNV-1a 偏移基。
@@ -145,10 +146,7 @@ impl MountSourceRegistry {
         let path_text = path_to_text(&canonical)?;
         let source_id = mount_source_id_for_path_text(&path_text)?;
         let plugins = scan_mount_plugins(&canonical)?;
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock_recover(&self.state);
         let created_at = match state.sources.get(&source_id) {
             Some(existing) => {
                 if existing.path != path_text {
@@ -182,10 +180,7 @@ impl MountSourceRegistry {
     /// 重新扫描已登记的挂载源；目录不可用时返回 NOT_FOUND。
     pub fn rescan(&self, source_id: &SourceId, now_ms: i64) -> anyhow::Result<MountSourceView> {
         require_mount_source(source_id)?;
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock_recover(&self.state);
         let Some(existing) = state.sources.get(source_id).cloned() else {
             return Err(
                 CogxError::not_found(format!("mount source not found: {source_id}")).into(),
@@ -233,10 +228,7 @@ impl MountSourceRegistry {
     /// 移除挂载源登记：只删全局登记文件，不触碰挂载目录与工作区数据。
     pub fn remove(&self, source_id: &SourceId) -> anyhow::Result<bool> {
         require_mount_source(source_id)?;
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = lock_recover(&self.state);
         let path = self.file_path(source_id);
         let file_removed = match fs::remove_file(&path) {
             Ok(()) => true,
@@ -255,10 +247,7 @@ impl MountSourceRegistry {
     /// 列出全部挂载源：目录可用时实时扫描插件列表，不可用时保留上次结果。
     pub fn list(&self) -> Vec<MountSourceView> {
         let records: Vec<(SourceId, MountSourceFile)> = {
-            let state = self
-                .state
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let state = lock_recover(&self.state);
             let mut items: Vec<(SourceId, MountSourceFile)> = Vec::new();
             for (source_id, file) in &state.sources {
                 items.push((source_id.clone(), file.clone()));
@@ -292,10 +281,7 @@ impl MountSourceRegistry {
 
     /// 返回全部登记挂载源及其目录，供工作区运行时原路径扫描。
     pub fn scan_entries(&self) -> Vec<(SourceId, PathBuf)> {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let state = lock_recover(&self.state);
         let mut entries: Vec<(SourceId, PathBuf)> = Vec::new();
         for (source_id, file) in &state.sources {
             entries.push((source_id.clone(), PathBuf::from(&file.path)));

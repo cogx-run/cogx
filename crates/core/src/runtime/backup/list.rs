@@ -9,6 +9,7 @@ use crate::contract::BackupKind;
 use crate::contract::BackupView;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
+use crate::lock_recover;
 use crate::plugin::backup::list_backups;
 use crate::runtime::state::CoreRuntime;
 use crate::theme::meta::parse_theme_id;
@@ -128,10 +129,7 @@ impl CoreRuntime {
 
     // 当前运行中的插件实例集合（工作区与插件标识对）。
     fn running_plugin_pairs(&self) -> Vec<(WorkspaceId, PluginId)> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         let mut items: Vec<(WorkspaceId, PluginId)> = Vec::new();
         for entry in tokens.plugin_instances() {
             if let (Some(workspace_id), Some(plugin_id)) =

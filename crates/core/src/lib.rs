@@ -15,6 +15,7 @@ pub mod identity;
 pub mod import;
 pub mod injection;
 pub mod liveness;
+pub mod lock;
 pub mod logs;
 pub mod open_url;
 pub mod permission;
@@ -70,15 +71,16 @@ pub use identity::{
 pub use import::{
     ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,
     ImportedPlugin, PreparedStaging, StaleSessionOutcome, UploadSessionMeta,
-    create_clipboard_session, create_session, import_staging, load_session_meta, prepare_staging,
-    save_session_meta, scan_session_candidates, scan_stale_sessions, validate_source_name,
-    validate_staging_id,
+    create_clipboard_session, create_path_session, create_session, import_staging,
+    load_session_meta, prepare_staging, save_session_meta, scan_session_candidates,
+    scan_stale_sessions, validate_source_name, validate_staging_id,
 };
 pub use injection::{
     ASSET_PLACEHOLDER_PREFIX, INJECT_EVENT, WebletAsset, WebletPageContent,
     load_weblet_page_content,
 };
 pub use liveness::PageStateTracker;
+pub use lock::{lock_recover, read_recover, write_recover};
 pub use logs::{
     JsonlLogger, LogCleanupFilter, LogFilter, LogKind, cleanup_logs, export_entries, flush_root,
     latest_startup_phases, read_entries,

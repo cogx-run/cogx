@@ -261,6 +261,9 @@ describe("plugin 域", () => {
       if (method === "plugin.import.clipboard") {
         return { outcome };
       }
+      if (method === "plugin.import.from_paths") {
+        return { staging_ids: ["s1", "s2"] };
+      }
       return {};
     });
     const api = createHostApi(transport);
@@ -269,11 +272,13 @@ describe("plugin 域", () => {
       source_name: "bundle.zip",
       candidates: [candidate],
     });
+    expect(await api.plugin.import.fromPaths(["/tmp/a.zip", "/tmp/b.html"])).toEqual(["s1", "s2"]);
     expect(await api.plugin.import.commit("w-00", ["sid"])).toEqual([outcome]);
     expect(await api.plugin.import.clipboard("w-00", "<html></html>")).toEqual(outcome);
     expect(await api.plugin.import.clipboard("w-00", "<html></html>", "Name")).toEqual(outcome);
     expect(calls).toEqual([
       { method: "plugin.import.prepare", params: { staging_id: "sid" } },
+      { method: "plugin.import.from_paths", params: { paths: ["/tmp/a.zip", "/tmp/b.html"] } },
       { method: "plugin.import.commit", params: { workspace_id: "w-00", staging_ids: ["sid"] } },
       {
         method: "plugin.import.clipboard",

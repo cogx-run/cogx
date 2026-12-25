@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 mod batch;
 mod directory;
+mod path;
 mod upload;
 
 // 在系统日志里查找指定事件与结果是否出现。

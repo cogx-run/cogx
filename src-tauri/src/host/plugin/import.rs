@@ -10,11 +10,13 @@ use cogx_core::contract::ImportCandidateView;
 use cogx_core::contract::ImportOutcomeView;
 use cogx_core::contract::PluginImportClipboardParams;
 use cogx_core::contract::PluginImportCommitParams;
+use cogx_core::contract::PluginImportFromPathsParams;
 use cogx_core::contract::PluginImportPrepareParams;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
 use cogx_core::import::ImportSessionStatus;
 use cogx_core::import::create_clipboard_session;
+use cogx_core::import::create_path_session;
 use cogx_core::import::load_session_meta;
 use cogx_core::import::prepare_staging;
 use cogx_core::import::validate_staging_id;
@@ -182,6 +184,58 @@ pub(crate) async fn handle_plugin_import_clipboard(
     Ok(json!({ "outcome": outcome }))
 }
 
+/// `plugin.import.from_paths`：从原生选择器返回的本地路径直接创建导入暂存会话。
+///
+/// 点击选择文件/文件夹走这里，Rust 直接读盘，不走 HTTP 上传；拖入场景仍走上传。
+/// 多个路径逐个建会话，返回的 `staging_ids` 交给现有 `plugin.import.prepare` 与 `commit`。
+pub(crate) async fn handle_plugin_import_from_paths(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginImportFromPathsParams = parse_params(params, "plugin.import.from_paths")?;
+    if parsed.paths.is_empty() {
+        return Err(CogxError::invalid_argument("paths must not be empty").into());
+    }
+    let import_root = state.import_root.clone();
+    let blocking_state = Arc::clone(state);
+    let paths = parsed.paths;
+    let staging_ids = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
+        let now = now_unix_ms();
+        let mut staging_ids: Vec<String> = Vec::new();
+        for raw_path in paths {
+            let path = std::path::PathBuf::from(&raw_path);
+            let mut on_progress = |staging_id: &str, event: ImportProgress| {
+                broadcast_import_progress(&blocking_state, staging_id, event);
+            };
+            let (staging_id, meta) =
+                create_path_session(&import_root, &path, now, &mut on_progress)?;
+            blocking_state.logger().log_system(
+                "info",
+                None,
+                None,
+                "import.path",
+                "COMPLETED",
+                Some(
+                    format!(
+                        "kind={} name={} staging={} bytes={} files={}",
+                        meta.kind.as_str(),
+                        meta.source_name,
+                        staging_id,
+                        meta.size_bytes,
+                        meta.file_count
+                    )
+                    .as_str(),
+                ),
+            );
+            staging_ids.push(staging_id);
+        }
+        Ok(staging_ids)
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("import from paths task failed: {error}")))??;
+    Ok(json!({ "staging_ids": staging_ids }))
+}
+
 // 向全部宿主连接推送一条导入进度事件；进度来自后台解压线程，通过 Core 队列投递。
 fn broadcast_import_progress(state: &ServerState, staging_id: &str, event: ImportProgress) {
     let data = json!({
@@ -190,7 +244,10 @@ fn broadcast_import_progress(state: &ServerState, staging_id: &str, event: Impor
         "current": event.current,
         "total": event.total,
     });
-    let _ = state
+    if let Err(error) = state
         .core
-        .call_blocking(move |core| core.broadcast_host_event("import-progress", data));
+        .call_blocking(move |core| core.broadcast_host_event("import-progress", data))
+    {
+        crate::state::log_core_call_failure(state, "import.progress", &error);
+    }
 }

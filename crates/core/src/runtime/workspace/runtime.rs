@@ -19,11 +19,14 @@ use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceRecord;
+use crate::lock_recover;
 use crate::plugin::ScannedPlugin;
 use crate::plugin::scan_plugins;
 use crate::plugin::scan_prefixed_plugins;
+use crate::read_recover;
 use crate::storage::StorageService;
 use crate::workspace::COGX_DIR_NAME;
+use crate::write_recover;
 
 /// 工作区插件目标：收藏条目在前、未收藏的已安装插件在后。
 pub struct PluginTarget {
@@ -102,10 +105,7 @@ impl WorkspaceRuntime {
 
     /// 按插件标识查收藏清单条目。
     pub fn entry(&self, plugin_id: &PluginId) -> Option<PluginEntry> {
-        let store = self
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let store = lock_recover(&self.store);
         store.entry(plugin_id).cloned()
     }
 }
@@ -178,10 +178,7 @@ impl WorkspaceRuntime {
                 next.entry(plugin_id).or_insert(plugin);
             }
         }
-        let mut scanned = self
-            .scanned
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut scanned = write_recover(&self.scanned);
         *scanned = next;
         Ok(())
     }
@@ -238,19 +235,13 @@ impl WorkspaceRuntime {
 
     /// 取插件导航栏的用户覆盖值；没有条目或未设置时为空。
     pub fn entry_navbar(&self, plugin_id: &PluginId) -> Option<bool> {
-        let store = self
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let store = lock_recover(&self.store);
         store.entry(plugin_id).and_then(|entry| entry.navbar)
     }
 
     /// 判断已收藏插件是否开启了源码变化自动重载。
     pub fn entry_auto_reload(&self, plugin_id: &PluginId) -> bool {
-        let store = self
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let store = lock_recover(&self.store);
         match store.entry(plugin_id) {
             Some(entry) => entry.auto_reload,
             None => false,
@@ -259,71 +250,48 @@ impl WorkspaceRuntime {
 
     /// 取指定插件标识对应的扫描结果快照。
     pub fn scanned_plugin(&self, plugin_id: &PluginId) -> Option<ScannedPlugin> {
-        let scanned = self
-            .scanned
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let scanned = read_recover(&self.scanned);
         scanned.get(plugin_id).cloned()
     }
 
     /// 列出当前扫描到的全部插件标识（读锁内复制一份键列表）。
     pub fn scanned_plugin_ids(&self) -> Vec<PluginId> {
-        let scanned = self
-            .scanned
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let scanned = read_recover(&self.scanned);
         scanned.keys().cloned().collect()
     }
 
     /// 复制一份扫描结果，供组装列表时脱离读锁使用。
     pub fn scanned_snapshot(&self) -> HashMap<PluginId, ScannedPlugin> {
-        let scanned = self
-            .scanned
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let scanned = read_recover(&self.scanned);
         scanned.clone()
     }
 
     /// 复制一份收藏条目，避免在令牌表加锁期间持有清单锁。
     pub fn entries_snapshot(&self) -> Vec<PluginEntry> {
-        let store = self
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let store = lock_recover(&self.store);
         store.entries().to_vec()
     }
 
     /// 预设清单加载警告文本。
     pub fn preset_load_warning(&self) -> Option<String> {
-        let store = self
-            .preset_store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let store = lock_recover(&self.preset_store);
         store.load_warning().map(|value| value.to_string())
     }
 
     /// 程序坞配置加载警告文本。
     pub fn dock_load_warning(&self) -> Option<String> {
-        let store = self
-            .dock_store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let store = lock_recover(&self.dock_store);
         store.load_warning().map(|value| value.to_string())
     }
 
     /// 独占执行一次工作区导入；持有导入互斥锁期间其它导入操作排队等待。
     pub fn lock_import(&self) -> std::sync::MutexGuard<'_, ()> {
-        self.import_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock_recover(&self.import_lock)
     }
 
     /// 批量登记收藏条目；遇到第一个错误立即返回，已成功的条目保留。
     pub fn add_favorites(&self, items: &[(SourceId, PluginName)]) -> anyhow::Result<()> {
-        let mut store = self
-            .store
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut store = lock_recover(&self.store);
         for (source, plugin_name) in items {
             store.add_favorite(source.clone(), plugin_name.clone())?;
         }

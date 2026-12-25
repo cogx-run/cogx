@@ -27,6 +27,16 @@ struct PickDirectoryParams {
     title: Option<String>,
 }
 
+/// `dialog.pick_files` 入参。
+#[derive(Debug, Default, Deserialize)]
+struct PickFilesParams {
+    #[serde(default)]
+    title: Option<String>,
+    /// 扩展名过滤列表，例如 `["zip", "html"]`；缺省不限制类型。
+    #[serde(default)]
+    extensions: Option<Vec<String>>,
+}
+
 /// `dialog.native_alert` 入参。
 #[derive(Debug, Deserialize)]
 struct NativeAlertParams {
@@ -106,6 +116,28 @@ pub(super) async fn handle_dialog_pick_directory(
     };
     let selected = crate::platform::picker::pick_directory(&app, parsed.title.as_deref()).await?;
     Ok(json!({ "path": selected }))
+}
+
+/// `dialog.pick_files`：打开系统原生文件选择器，返回选中文件的绝对路径列表。
+pub(super) async fn handle_dialog_pick_files(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PickFilesParams = parse_params(params, "dialog.pick_files")?;
+    let Some(app) = state.app_handle.clone() else {
+        return Err(CogxError::new(
+            ErrorCode::NotSupported,
+            "file picker is unavailable without a window layer",
+        )
+        .into());
+    };
+    let paths = crate::platform::picker::pick_files(
+        &app,
+        parsed.title.as_deref(),
+        parsed.extensions.as_deref(),
+    )
+    .await?;
+    Ok(json!({ "paths": paths }))
 }
 
 /// 合并通知回调：按 action 分发点击或关闭。

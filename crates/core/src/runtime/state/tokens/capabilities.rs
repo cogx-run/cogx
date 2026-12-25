@@ -6,6 +6,7 @@ use crate::identity::TokenIdentity;
 use crate::identity::WindowKind;
 
 use super::super::CoreRuntime;
+use crate::lock_recover;
 
 impl CoreRuntime {
     /// 确保程序坞能力令牌存在并处于寄生主窗形态（不注入）。
@@ -84,20 +85,14 @@ impl CoreRuntime {
             embedded,
         );
         let existing = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_capability(workspace_id, &capability)
         };
         if let Some((token, old_entry)) = existing {
             let old_label = old_entry.window_label().map(str::to_string);
             let was_window = !old_entry.embedded();
             {
-                let mut tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut tokens = lock_recover(&self.tokens);
                 tokens.update_entry(&token, |entry| {
                     *entry = identity;
                 });
@@ -111,10 +106,7 @@ impl CoreRuntime {
             return Ok(token);
         }
         let token = {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.issue(identity)?
         };
         Ok(token)
@@ -127,20 +119,14 @@ impl CoreRuntime {
         preset_id: &PresetId,
     ) -> bool {
         let found = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
         let Some((token, entry)) = found else {
             return false;
         };
         {
-            let mut tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut tokens = lock_recover(&self.tokens);
             tokens.revoke(&token);
         }
         if !entry.embedded()
@@ -154,18 +140,12 @@ impl CoreRuntime {
     /// 撤销工作区内全部宿主能力令牌（工作区关闭时清理）。
     pub fn revoke_workspace_capabilities(&self, workspace_id: &WorkspaceId) {
         let targets = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens.capability_entries(workspace_id)
         };
         for (token, entry) in targets {
             {
-                let mut tokens = self
-                    .tokens
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut tokens = lock_recover(&self.tokens);
                 tokens.revoke(&token);
             }
             if !entry.embedded()
@@ -178,10 +158,7 @@ impl CoreRuntime {
 
     /// 指定工作区是否仍有存活的宿主窗口令牌（工作区主窗或分屏预设窗）。
     pub fn has_live_workspace_windows(&self, workspace_id: &WorkspaceId) -> bool {
-        let table = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let table = lock_recover(&self.tokens);
         for entry in table.all_entries() {
             if !entry.is_host_window() {
                 continue;
@@ -199,10 +176,7 @@ impl CoreRuntime {
 
     /// 指定工作区是否还有运行中的插件实例（含 Dock 与 Solo）。
     pub fn has_running_instances(&self, workspace_id: &WorkspaceId) -> bool {
-        let table = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let table = lock_recover(&self.tokens);
         for entry in table.plugin_instances() {
             if entry.workspace_id() == Some(workspace_id) {
                 return true;

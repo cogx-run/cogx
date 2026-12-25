@@ -9,6 +9,7 @@ import type {
   ConfirmRespondResult,
   FaultResolveResult,
   PickDirectoryResult,
+  PickFilesResult,
 } from "@cogx/ui-api/host-wire";
 
 // 创建对话框域客户端：方法名与 wire 的 dialog.* 一一对应。
@@ -21,6 +22,18 @@ export function createDialogApi(transport: HostTransport): DialogApi {
       }
       const result = await transport.request<PickDirectoryResult>("dialog.pick_directory", params);
       return result.path;
+    },
+
+    async pickFiles(title?: string, extensions?: string[]): Promise<string[]> {
+      const params: { [key: string]: JsonValue } = {};
+      if (title !== undefined && title.length > 0) {
+        params["title"] = title;
+      }
+      if (extensions !== undefined && extensions.length > 0) {
+        params["extensions"] = extensions;
+      }
+      const result = await transport.request<PickFilesResult>("dialog.pick_files", params);
+      return result.paths;
     },
 
     async nativeAlert(

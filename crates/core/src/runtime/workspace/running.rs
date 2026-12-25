@@ -17,6 +17,7 @@ use crate::window_state::save_solo_state;
 
 use super::WorkspaceRuntime;
 use super::plugins::WakeOptions;
+use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
 
@@ -35,10 +36,7 @@ impl CoreRuntime {
     ) -> anyhow::Result<Vec<RunningPluginView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let instances = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             let mut items: Vec<TokenIdentity> = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id() == Some(workspace_id) {
@@ -233,10 +231,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
     ) -> anyhow::Result<TokenIdentity> {
         let found = {
-            let tokens = self
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&self.tokens);
             tokens
                 .find_plugin(workspace_id, plugin_id)
                 .map(|(_, entry)| entry)

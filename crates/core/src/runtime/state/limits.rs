@@ -13,6 +13,7 @@ use crate::time::now_unix_ms;
 use serde_json::Value;
 
 use super::fetch_limits::FetchLimits;
+use crate::lock_recover;
 
 /// 限流状态集合：计数、超限提示去重与暂存、出网并发闸门统一由本服务持有。
 pub struct LimitService {
@@ -47,55 +48,37 @@ impl LimitService {
         rule: RateRule,
     ) -> RateDecision {
         let key = RateKey::new(workspace_id, plugin_id, method);
-        let mut limiter = self
-            .limiter
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut limiter = lock_recover(&self.limiter);
         limiter.check(key, now_unix_ms(), rule)
     }
 
     /// 实例结束时清空其限流窗口计数与提示标记。
     pub fn clear_instance(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
         {
-            let mut limiter = self
-                .limiter
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut limiter = lock_recover(&self.limiter);
             limiter.clear_instance(workspace_id, plugin_id);
         }
         let key = alert_key(workspace_id, plugin_id);
-        let mut alerted = self
-            .alerted
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut alerted = lock_recover(&self.alerted);
         alerted.remove(&key);
     }
 
     /// 为一次 notify 超限提示抢占首次弹窗资格；同一实例只允许成功一次。
     pub fn claim_alert(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) -> bool {
         let key = alert_key(workspace_id, plugin_id);
-        let mut alerted = self
-            .alerted
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut alerted = lock_recover(&self.alerted);
         alerted.insert(key)
     }
 
     /// 控制中心离线时暂存一条限流提示，待其连接后补发。
     pub fn push_pending_alert(&self, data: Value) {
-        let mut pending = self
-            .pending_alerts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut pending = lock_recover(&self.pending_alerts);
         pending.push(data);
     }
 
     /// 取出全部暂存的限流提示并清空队列。
     pub fn take_pending_alerts(&self) -> Vec<Value> {
-        let mut pending = self
-            .pending_alerts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut pending = lock_recover(&self.pending_alerts);
         std::mem::take(&mut *pending)
     }
 }

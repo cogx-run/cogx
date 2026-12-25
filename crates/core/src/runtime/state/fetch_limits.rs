@@ -7,15 +7,14 @@ use std::sync::atomic::Ordering;
 
 use crate::CogxError;
 use crate::contract::ErrorCode;
+use crate::contract::FETCH_GLOBAL_CONCURRENCY;
+use crate::contract::FETCH_PLUGIN_CONCURRENCY;
+use crate::contract::FETCH_PLUGIN_QUEUE;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 
 use super::CoreRuntime;
-
-/// 出网 fetch 并发限制常量：单实例并发 8、单实例排队 32、全局并发 64。
-const FETCH_GLOBAL_LIMIT: usize = 64;
-const FETCH_PLUGIN_LIMIT: usize = 8;
-const FETCH_QUEUE_LIMIT: usize = 32;
+use crate::lock_recover;
 /// 出网限流拒绝日志聚合窗口（毫秒）：同一实例同一窗口内只记一条。
 const FETCH_RATE_LOG_WINDOW_MS: i64 = 60_000;
 
@@ -36,7 +35,7 @@ pub struct FetchLimits {
 impl Default for FetchLimits {
     fn default() -> Self {
         Self {
-            global: Arc::new(tokio::sync::Semaphore::new(FETCH_GLOBAL_LIMIT)),
+            global: Arc::new(tokio::sync::Semaphore::new(FETCH_GLOBAL_CONCURRENCY)),
             plugins: HashMap::new(),
             reject_logged_at: HashMap::new(),
         }
@@ -63,7 +62,7 @@ impl FetchGate {
             Ok(permit) => permit,
             Err(_) => {
                 let guard = FetchWaitingGuard::new(Arc::clone(&self.plugin_waiting));
-                if guard.count() > FETCH_QUEUE_LIMIT {
+                if guard.count() > FETCH_PLUGIN_QUEUE {
                     return Err(
                         CogxError::new(ErrorCode::RateLimited, "fetch queue is full").into(),
                     );
@@ -120,17 +119,13 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> FetchGate {
-        let mut limits = self
-            .limits
-            .fetch
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut limits = lock_recover(&self.limits.fetch);
         let global = Arc::clone(&limits.global);
         let entry = limits
             .plugins
             .entry((workspace_id.clone(), plugin_id.clone()))
             .or_insert_with(|| PluginFetchGate {
-                semaphore: Arc::new(tokio::sync::Semaphore::new(FETCH_PLUGIN_LIMIT)),
+                semaphore: Arc::new(tokio::sync::Semaphore::new(FETCH_PLUGIN_CONCURRENCY)),
                 waiting: Arc::new(AtomicUsize::new(0)),
             });
         FetchGate {
@@ -158,11 +153,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         now_ms: i64,
     ) -> bool {
-        let mut limits = self
-            .limits
-            .fetch
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut limits = lock_recover(&self.limits.fetch);
         let key = (workspace_id.clone(), plugin_id.clone());
         if let Some(last) = limits.reject_logged_at.get(&key)
             && now_ms.saturating_sub(*last) < FETCH_RATE_LOG_WINDOW_MS
@@ -175,11 +166,7 @@ impl CoreRuntime {
 
     /// 实例结束时移除该插件的出网闸门记录与限流日志窗口，避免长期运行残留。
     pub(super) fn release_fetch_limit(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
-        let mut limits = self
-            .limits
-            .fetch
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut limits = lock_recover(&self.limits.fetch);
         let key = (workspace_id.clone(), plugin_id.clone());
         limits.plugins.remove(&key);
         limits.reject_logged_at.remove(&key);

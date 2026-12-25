@@ -7,6 +7,7 @@ use crate::contract::PresetId;
 use crate::contract::WorkspaceId;
 
 use super::plugins::WakeOptions;
+use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
 
@@ -100,10 +101,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> Option<PresetId> {
-        let tokens = self
-            .tokens
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tokens = lock_recover(&self.tokens);
         tokens
             .find_plugin(workspace_id, plugin_id)
             .and_then(|(_, entry)| entry.preset_id().cloned())

@@ -155,13 +155,7 @@ pub(super) async fn handle_events_emit(
     state
         .core
         .call(move |core| -> anyhow::Result<()> {
-            let running_ids = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.running_plugin_ids(&workspace_id)
-            };
+            let running_ids = core.with_tokens(|tokens| tokens.running_plugin_ids(&workspace_id));
             let recipients = match targets {
                 Some(patterns) if !patterns.is_empty() => {
                     // 来源解析失败直接报错上抛，由分发层记录日志并返回插件错误。

@@ -3,6 +3,7 @@
 use crate::Token;
 use crate::contract::InstanceState;
 use crate::contract::WorkspaceId;
+use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 use crate::time::elapsed_ms_since;
 use std::time::Duration;
@@ -32,10 +33,7 @@ pub(super) fn spawn_ready_timeout(
     let delay = Duration::from_secs(timeout_secs);
     state.schedule_after(delay, move |core| {
         let target = {
-            let tokens = core
-                .tokens
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let tokens = lock_recover(&core.tokens);
             match tokens.find_by_domain(&domain) {
                 Some((token, entry))
                     if token == expected_token && entry.state() == Some(InstanceState::Loading) =>

@@ -42,7 +42,7 @@ macro_rules! plugin_methods {
         #[cfg(test)]
         pub(super) const DISPATCHED_PLUGIN_METHODS: &[&str] = &[ $( $name ),* ];
 
-        pub(super) async fn dispatch_plugin_method(call: PluginCall<'_>) -> anyhow::Result<DispatchOutput> {
+        pub(super) async fn dispatch_plugin_method(call: PluginCall, payload_bytes: &[u8]) -> anyhow::Result<DispatchOutput> {
             let PluginCall {
                 state: $state,
                 connection_id: $connection,
@@ -52,8 +52,11 @@ macro_rules! plugin_methods {
                 auth: $auth,
                 method: $method,
                 params: $params,
-                payload: $payload,
             } = call;
+            let $state = &$state;
+            let $auth = &$auth;
+            let $method = $method.as_str();
+            let $payload = payload_bytes;
             match $method {
                 $( $name => $handler, )*
                 other => Err(CogxError::new(

@@ -16,6 +16,7 @@ use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::liveness::PageStateTracker;
+use crate::lock_recover;
 use serde_json::Value;
 use tokio::sync::mpsc::Receiver;
 use tokio::sync::mpsc::Sender;
@@ -95,10 +96,7 @@ impl ConnectionService {
         let connection_id = self.next_connection_id();
         let (tx, rx) = tokio::sync::mpsc::channel::<Vec<u8>>(CONNECTION_CHANNEL_CAPACITY);
         {
-            let mut connections = self
-                .connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut connections = lock_recover(&self.connections);
             connections.insert(connection_id, ConnectionHandle { sender: tx.clone() });
         }
         (connection_id, tx, rx)
@@ -107,10 +105,7 @@ impl ConnectionService {
     /// 向指定页面连接投递一条已编码的二进制帧；队列满或连接已关闭时返回 false。
     pub fn send_frame(&self, connection: PageConnectionId, bytes: Vec<u8>) -> bool {
         let sender = {
-            let connections = self
-                .connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let connections = lock_recover(&self.connections);
             match connections.get(&connection) {
                 Some(handle) => handle.sender.clone(),
                 None => return false,
@@ -122,68 +117,44 @@ impl ConnectionService {
     /// 移除页面连接句柄、其全部订阅与页面可见性记录（不触碰宿主连接登记）。
     pub fn remove_runtime(&self, connection_id: PageConnectionId) {
         {
-            let mut connections = self
-                .connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut connections = lock_recover(&self.connections);
             connections.remove(&connection_id);
         }
         {
-            let mut bus = self
-                .bus
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut bus = lock_recover(&self.bus);
             bus.remove_connection(connection_id);
         }
         {
-            let mut page_states = self
-                .page_states
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut page_states = lock_recover(&self.page_states);
             page_states.remove(connection_id);
         }
         {
-            let mut top = self
-                .top_connections
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut top = lock_recover(&self.top_connections);
             top.remove(&connection_id);
         }
     }
 
     /// 登记一条宿主页面连接的窗口标签与作用域。
     pub fn register_host(&self, connection_id: PageConnectionId, entry: HostConnection) {
-        let mut connections = self
-            .host_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut connections = lock_recover(&self.host_connections);
         connections.insert(connection_id, entry);
     }
 
     /// 移除一条宿主页面连接登记。
     pub fn remove_host(&self, connection_id: PageConnectionId) {
-        let mut connections = self
-            .host_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut connections = lock_recover(&self.host_connections);
         connections.remove(&connection_id);
     }
 
     /// 复制当前全部宿主连接登记，供按作用域过滤广播。
     pub fn host_connections_snapshot(&self) -> Vec<HostConnection> {
-        let connections = self
-            .host_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let connections = lock_recover(&self.host_connections);
         connections.values().cloned().collect()
     }
 
     /// 列出指定窗口标签名下的全部宿主连接编号。
     pub fn host_connections_for_window(&self, window_label: &str) -> Vec<PageConnectionId> {
-        let connections = self
-            .host_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let connections = lock_recover(&self.host_connections);
         let mut ids: Vec<PageConnectionId> = Vec::new();
         for item in connections.values() {
             if item.window_label.as_deref() == Some(window_label) {
@@ -195,10 +166,7 @@ impl ConnectionService {
 
     /// 当前是否有控制中心页面连接在线。
     pub fn has_control(&self) -> bool {
-        let connections = self
-            .host_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let connections = lock_recover(&self.host_connections);
         connections
             .values()
             .any(|item| item.window_label.as_deref() == Some(CONTROL_WINDOW_LABEL))
@@ -214,10 +182,7 @@ impl ConnectionService {
         callback_id: u64,
         events: Vec<EventName>,
     ) -> anyhow::Result<()> {
-        let mut bus = self
-            .bus
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut bus = lock_recover(&self.bus);
         bus.subscribe(
             connection_id,
             workspace_id,
@@ -230,10 +195,7 @@ impl ConnectionService {
 
     /// 解绑当前连接上的指定订阅。
     pub fn unsubscribe(&self, connection_id: PageConnectionId, id: u64) {
-        let mut bus = self
-            .bus
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut bus = lock_recover(&self.bus);
         bus.unsubscribe(connection_id, id);
     }
 
@@ -244,33 +206,21 @@ impl ConnectionService {
         workspace_id: &WorkspaceId,
         recipients: &[PluginId],
     ) -> Vec<PageConnectionId> {
-        let bus = self
-            .bus
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let bus = lock_recover(&self.bus);
         bus.subscribed_connections(event, workspace_id, recipients)
     }
 
     /// 登记顶层插件页面的初始可见性基线。
     pub fn register_page_state(&self, connection_id: PageConnectionId, visible: bool, now_ms: i64) {
-        let mut tracker = self
-            .page_states
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut tracker = lock_recover(&self.page_states);
         tracker.register(connection_id, visible, now_ms);
-        let mut top = self
-            .top_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut top = lock_recover(&self.top_connections);
         top.insert(connection_id);
     }
 
     /// 判断一条插件页面连接是否登记为顶层页面。
     pub fn is_top_connection(&self, connection_id: PageConnectionId) -> bool {
-        let top = self
-            .top_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let top = lock_recover(&self.top_connections);
         top.contains(&connection_id)
     }
 
@@ -281,19 +231,13 @@ impl ConnectionService {
         visible: bool,
         now_ms: i64,
     ) -> Option<bool> {
-        let mut tracker = self
-            .page_states
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut tracker = lock_recover(&self.page_states);
         tracker.record_state(connection_id, visible, now_ms)
     }
 
     /// 找出超时未同步状态且可见的连接；每条连接每个故障周期只返回一次。
     pub fn poll_page_state_timeouts(&self, now_ms: i64, timeout_ms: i64) -> Vec<PageConnectionId> {
-        let mut tracker = self
-            .page_states
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut tracker = lock_recover(&self.page_states);
         tracker.poll_timeouts(now_ms, timeout_ms)
     }
 
@@ -304,40 +248,28 @@ impl ConnectionService {
         connection_id: PageConnectionId,
         sender: Sender<Vec<u8>>,
     ) {
-        let mut connections = self
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut connections = lock_recover(&self.connections);
         connections.insert(connection_id, ConnectionHandle { sender });
     }
 
     /// 测试专用：当前连接句柄数量。
     #[cfg(test)]
     pub fn connection_count(&self) -> usize {
-        let connections = self
-            .connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let connections = lock_recover(&self.connections);
         connections.len()
     }
 
     /// 测试专用：当前宿主连接数量。
     #[cfg(test)]
     pub fn host_connection_count(&self) -> usize {
-        let connections = self
-            .host_connections
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let connections = lock_recover(&self.host_connections);
         connections.len()
     }
 
     /// 测试专用：当前订阅总数。
     #[cfg(test)]
     pub fn subscription_count(&self) -> usize {
-        let bus = self
-            .bus
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let bus = lock_recover(&self.bus);
         bus.subscription_count()
     }
 }

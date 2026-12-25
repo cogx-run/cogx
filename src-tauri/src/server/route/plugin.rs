@@ -79,13 +79,11 @@ pub(super) async fn handle_plugin(
         let workspace_id = state
             .core
             .call(move |core| {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens
-                    .find_by_domain(&lookup_domain)
-                    .and_then(|(_, instance)| instance.workspace_id().cloned())
+                core.with_tokens(|tokens| {
+                    tokens
+                        .find_by_domain(&lookup_domain)
+                        .and_then(|(_, instance)| instance.workspace_id().cloned())
+                })
             })
             .await
             .unwrap_or(None);
@@ -170,13 +168,7 @@ pub(super) async fn handle_plugin(
     let context = state
         .core
         .call(move |core| {
-            let (_, instance) = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.find_by_domain(&lookup_domain)?
-            };
+            let (_, instance) = core.with_tokens(|tokens| tokens.find_by_domain(&lookup_domain))?;
             let asset = core.plugin_asset(&lookup_domain)?;
             let auto_reload = match (instance.workspace_id(), instance.plugin_id()) {
                 (Some(workspace_id), Some(plugin_id)) => match core.workspace_runtime(workspace_id)
@@ -230,13 +222,8 @@ async fn serve_plugin_page(
     let context = state
         .core
         .call(move |core| -> Option<PluginPageContext> {
-            let (token, instance) = {
-                let tokens = core
-                    .tokens()
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                tokens.find_by_domain(&lookup_domain)?
-            };
+            let (token, instance) =
+                core.with_tokens(|tokens| tokens.find_by_domain(&lookup_domain))?;
             let asset = core.plugin_asset(&lookup_domain)?;
             let workspace_id = instance.workspace_id()?.clone();
             let plugin_id = instance.plugin_id()?;
