@@ -12,6 +12,9 @@ import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
+import { Button } from "@src/components/ui/button";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
 import PluginCard from "@src/control/components/PluginCard.vue";
 import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
@@ -40,6 +43,7 @@ const pluginConfigs = ref<{ [key: string]: PluginConfig }>({});
 const pluginSchemas = ref<{ [key: string]: JsonValue }>({});
 // 说明书单屏视图当前展示的插件。
 const readmePlugin = ref<PluginViewModel | null>(null);
+const pendingDelete = ref<PluginViewModel | null>(null);
 
 const sources = computed(() => collectPluginSources(plugins.value));
 const filtered = computed(() =>
@@ -188,12 +192,15 @@ function clone(plugin: PluginViewModel): void {
   });
 }
 
-function deletePlugin(plugin: PluginViewModel): void {
+function askDeletePlugin(plugin: PluginViewModel): void {
+  pendingDelete.value = plugin;
+}
+
+function confirmDeletePlugin(): void {
+  const plugin = pendingDelete.value;
   const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  if (!window.confirm(t("workspacePlugins.confirmDelete", { title: plugin.title }))) {
+  pendingDelete.value = null;
+  if (plugin === null || workspaceId === null) {
     return;
   }
   void run(async () => {
@@ -360,27 +367,18 @@ watch(
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspacePlugins.title") }}</h2>
-        <p class="text-xs text-slate-500">
-          {{
-            t("workspacePlugins.desc", {
-              name: selectedWorkspace?.name ?? t("common.notSelectedWorkspace"),
-            })
-          }}
-        </p>
-      </div>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-        @click="refresh"
-      >
-        {{ t("workspacePlugins.refresh") }}
-      </button>
-    </div>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
+  <PageShell
+    :title="t('workspacePlugins.title')"
+    :description="
+      t('workspacePlugins.desc', {
+        name: selectedWorkspace?.name ?? t('common.notSelectedWorkspace'),
+      })
+    "
+  >
+    <template #actions>
+      <Button variant="outline" @click="refresh">{{ t("workspacePlugins.refresh") }}</Button>
+    </template>
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <PluginToolbar
       :search-text="searchText"
       :source-filter="sourceFilter"
@@ -392,11 +390,11 @@ watch(
       @source="sourceFilter = $event"
       @enabled="enabledFilter = $event"
     />
-    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspacePlugins.loading") }}</p>
-    <p v-else-if="plugins.length === 0" class="text-xs text-slate-400">
+    <p v-if="loading" class="text-xs text-muted-foreground">{{ t("workspacePlugins.loading") }}</p>
+    <p v-else-if="plugins.length === 0" class="text-xs text-muted-foreground">
       {{ t("workspacePlugins.emptyDir") }}
     </p>
-    <p v-else-if="filtered.length === 0" class="text-xs text-slate-400">
+    <p v-else-if="filtered.length === 0" class="text-xs text-muted-foreground">
       {{ t("workspacePlugins.emptyFilter") }}
     </p>
     <div class="flex flex-col gap-2">
@@ -423,7 +421,7 @@ watch(
         @clone-with-data="setCloneWithData(plugin.plugin_id, $event)"
         @clone="clone(plugin)"
         @source-dir="openSourceDir(plugin)"
-        @delete="deletePlugin(plugin)"
+        @delete="askDeletePlugin(plugin)"
         @save-config="onSaveConfig(plugin, $event)"
       />
     </div>
@@ -435,5 +433,25 @@ watch(
       :title="readmePlugin.title"
       @close="readmePlugin = null"
     />
-  </section>
+    <ConfirmDialog
+      :open="pendingDelete !== null"
+      :title="t('workspacePlugins.delete')"
+      :description="
+        pendingDelete !== null
+          ? t('workspacePlugins.confirmDelete', { title: pendingDelete.title })
+          : ''
+      "
+      :confirm-text="t('workspacePlugins.delete')"
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingDelete = null;
+          }
+        }
+      "
+      @confirm="confirmDeletePlugin"
+    />
+  </PageShell>
 </template>

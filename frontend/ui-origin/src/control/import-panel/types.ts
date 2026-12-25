@@ -41,6 +41,6 @@ export interface UploadItem {
 
 export const MAX_CONCURRENT_UPLOADS = 2;
 export const DROP_ZONE_BASE =
-  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-center text-[11px] text-slate-500";
+  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-border bg-muted/50 px-3 py-4 text-center text-xs text-muted-foreground";
 export const DROP_ZONE_ACTIVE =
-  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-sky-400 bg-sky-50 px-3 py-4 text-center text-[11px] text-sky-700";
+  "flex flex-col items-center justify-center gap-1 rounded border border-dashed border-ring bg-muted px-3 py-4 text-center text-xs text-accent-foreground";

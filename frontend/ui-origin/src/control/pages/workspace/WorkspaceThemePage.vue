@@ -9,6 +9,12 @@ import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useControlStore } from "@src/control/context";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
 
@@ -22,6 +28,7 @@ const activeUi = ref("");
 const readme = ref<PluginReadme | null>(null);
 const notice = ref<string | null>(null);
 const busy = ref(false);
+const pendingDelete = ref<ThemeView | null>(null);
 
 const activeTheme = computed<string>(() => selectedWorkspace.value?.preferences.theme ?? "");
 const emptySchedule: ThemeScheduleConfig = { enabled: false, rules: [] };
@@ -96,12 +103,18 @@ async function cloneTheme(theme: ThemeView): Promise<void> {
   }
 }
 
-async function removeTheme(theme: ThemeView): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null || busy.value || theme.source !== "local") {
+function askDelete(theme: ThemeView): void {
+  if (theme.source !== "local" || busy.value) {
     return;
   }
-  if (!window.confirm(t("workspaceTheme.confirmDelete", { title: theme.title }))) {
+  pendingDelete.value = theme;
+}
+
+async function confirmDelete(): Promise<void> {
+  const theme = pendingDelete.value;
+  pendingDelete.value = null;
+  const workspaceId = selectedWorkspaceId.value;
+  if (theme === null || workspaceId === null) {
     return;
   }
   busy.value = true;
@@ -155,76 +168,101 @@ useActivePage({
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceTheme.title") }}</h2>
-    <p class="text-xs text-slate-500">{{ t("workspaceTheme.desc") }}</p>
-    <p v-if="notice !== null" class="text-xs text-sky-600">{{ notice }}</p>
-
-    <label class="flex items-center gap-2 text-xs text-slate-800">
-      <input
-        type="radio"
-        name="cogx-workspace-theme"
-        value=""
-        :checked="activeTheme === ''"
-        :disabled="busy"
-        @change="chooseTheme('')"
+  <PageShell :title="t('workspaceTheme.title')" :description="t('workspaceTheme.desc')">
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+    <SectionCard>
+      <RadioGroup
+        :model-value="activeTheme"
+        class="flex flex-col gap-2"
+        @update:model-value="(value) => chooseTheme(String(value))"
+      >
+        <div class="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
+          <RadioGroupItem id="cogx-workspace-theme-none" value="" :disabled="busy" />
+          <label for="cogx-workspace-theme-none" class="cursor-pointer text-sm text-foreground">
+            {{ t("appearance.noTheme") }}
+          </label>
+        </div>
+        <div
+          v-for="theme in themes"
+          :key="theme.theme_id"
+          class="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2"
+          :class="isCompatible(theme) ? 'bg-card' : 'bg-muted/50 opacity-70'"
+        >
+          <RadioGroupItem
+            :id="`cogx-workspace-theme-${theme.theme_id}`"
+            :value="theme.theme_id"
+            :disabled="busy || !isCompatible(theme)"
+          />
+          <label
+            :for="`cogx-workspace-theme-${theme.theme_id}`"
+            class="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5"
+          >
+            <span class="flex flex-wrap items-center gap-2">
+              <span class="truncate text-sm font-medium text-foreground">{{ theme.title }}</span>
+              <span class="truncate text-xs text-muted-foreground">{{ theme.theme_id }}</span>
+              <Badge v-if="!isCompatible(theme)" variant="secondary">
+                {{ t("appearance.incompatible") }}
+              </Badge>
+            </span>
+            <span
+              v-if="theme.description.length > 0"
+              class="truncate text-xs text-muted-foreground"
+            >
+              {{ theme.description }}
+            </span>
+          </label>
+          <Button variant="outline" size="sm" @click="showReadme(theme.theme_id)">
+            {{ t("appearance.readme") }}
+          </Button>
+          <Button
+            v-if="theme.source !== 'local'"
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="cloneTheme(theme)"
+          >
+            {{ t("appearance.clone") }}
+          </Button>
+          <Button
+            v-if="theme.source === 'local'"
+            variant="destructive"
+            size="sm"
+            :disabled="busy"
+            @click="askDelete(theme)"
+          >
+            {{ t("appearance.delete") }}
+          </Button>
+        </div>
+      </RadioGroup>
+    </SectionCard>
+    <SectionCard>
+      <ThemeScheduleEditor
+        v-if="selectedWorkspaceId !== null"
+        :schedule="schedule"
+        :themes="themes.filter(isCompatible)"
+        :submit="saveSchedule"
       />
-      <span>{{ t("appearance.noTheme") }}</span>
-    </label>
-    <div
-      v-for="theme in themes"
-      :key="theme.theme_id"
-      class="flex flex-wrap items-center gap-2 rounded border border-slate-200 px-2 py-1.5 text-xs"
-      :class="isCompatible(theme) ? 'bg-white' : 'bg-slate-100 text-slate-400'"
-    >
-      <label class="flex min-w-0 flex-1 items-center gap-2">
-        <input
-          type="radio"
-          name="cogx-workspace-theme"
-          :value="theme.theme_id"
-          :checked="theme.theme_id === activeTheme"
-          :disabled="busy || !isCompatible(theme)"
-          @change="chooseTheme(theme.theme_id)"
-        />
-        <span class="truncate font-medium">{{ theme.title }}</span>
-        <span class="truncate text-slate-400">{{ theme.theme_id }}</span>
-        <span v-if="!isCompatible(theme)" class="rounded bg-slate-200 px-1 text-[10px]">
-          {{ t("appearance.incompatible") }}
-        </span>
-      </label>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-sky-400"
-        @click="showReadme(theme.theme_id)"
-      >
-        {{ t("appearance.readme") }}
-      </button>
-      <button
-        v-if="theme.source !== 'local'"
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-sky-400"
-        :disabled="busy"
-        @click="cloneTheme(theme)"
-      >
-        {{ t("appearance.clone") }}
-      </button>
-      <button
-        v-if="theme.source === 'local'"
-        type="button"
-        class="rounded border border-rose-300 bg-white px-2 py-0.5 text-[11px] text-rose-600 hover:border-rose-500"
-        :disabled="busy"
-        @click="removeTheme(theme)"
-      >
-        {{ t("appearance.delete") }}
-      </button>
-    </div>
-
-    <ThemeScheduleEditor
-      v-if="selectedWorkspaceId !== null"
-      :schedule="schedule"
-      :themes="themes.filter(isCompatible)"
-      :submit="saveSchedule"
+      <ThemeReadmePanel v-if="readme !== null" :readme="readme" />
+    </SectionCard>
+    <ConfirmDialog
+      :open="pendingDelete !== null"
+      :title="t('appearance.delete')"
+      :description="
+        pendingDelete !== null
+          ? t('workspaceTheme.confirmDelete', { title: pendingDelete.title })
+          : ''
+      "
+      :confirm-text="t('appearance.delete')"
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingDelete = null;
+          }
+        }
+      "
+      @confirm="confirmDelete"
     />
-    <ThemeReadmePanel v-if="readme !== null" :readme="readme" />
-  </section>
+  </PageShell>
 </template>

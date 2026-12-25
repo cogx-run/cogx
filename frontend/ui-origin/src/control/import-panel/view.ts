@@ -32,12 +32,12 @@ export function stageText(item: UploadItem): string {
 
 export function stageTone(item: UploadItem): string {
   if (item.stage === "done") {
-    return "text-emerald-600";
+    return "text-foreground";
   }
   if (item.stage === "failed") {
-    return "text-rose-600";
+    return "text-destructive";
   }
-  return "text-slate-500";
+  return "text-muted-foreground";
 }
 
 export function appendProgressBar(container: HTMLElement, item: UploadItem): void {
@@ -46,12 +46,12 @@ export function appendProgressBar(container: HTMLElement, item: UploadItem): voi
   if (!active) {
     return;
   }
-  const track = createElement("div", "mt-1 h-1.5 w-full overflow-hidden rounded bg-slate-200");
-  const fill = createElement("div", "h-full bg-sky-500 transition-all");
+  const track = createElement("div", "mt-1 h-1.5 w-full overflow-hidden rounded bg-muted");
+  const fill = createElement("div", "h-full bg-primary transition-all");
   if (item.progress !== null) {
     fill.style.width = `${item.progress}%`;
   } else {
-    fill.className = "h-full w-full animate-pulse bg-sky-500/60";
+    fill.className = "h-full w-full animate-pulse bg-primary/60";
   }
   track.appendChild(fill);
   container.appendChild(track);
@@ -76,7 +76,7 @@ export function appendSummary(container: HTMLElement, item: UploadItem): void {
   if (item.stage === "ready") {
     if (item.candidates.length === 0) {
       container.appendChild(
-        createElement("p", "text-[11px] text-amber-600", t("importPanel.noCandidates")),
+        createElement("p", "text-xs text-destructive", t("importPanel.noCandidates")),
       );
       return;
     }
@@ -94,7 +94,7 @@ export function appendSummary(container: HTMLElement, item: UploadItem): void {
     container.appendChild(
       createElement(
         "p",
-        "text-[11px] text-slate-600",
+        "text-xs text-muted-foreground",
         t("importPanel.willImport", { names: names.join(t("common.listSeparator")) }),
       ),
     );
@@ -115,18 +115,18 @@ export function appendSummary(container: HTMLElement, item: UploadItem): void {
       names.length > 0
         ? t("importPanel.imported", { names: names.join(t("common.listSeparator")) })
         : t("importPanel.importDone");
-    container.appendChild(createElement("p", "text-[11px] text-emerald-600", text));
+    container.appendChild(createElement("p", "text-xs text-foreground", text));
     return;
   }
   if (item.stage === "failed") {
-    container.appendChild(createElement("p", "text-[11px] text-rose-600", item.error));
+    container.appendChild(createElement("p", "text-xs text-destructive", item.error));
   }
 }
 
 // 单 HTML 导入的二次命名输入：只更新条目草稿，不触发整表重绘以保持输入焦点。
 function appendHtmlRenameFields(container: HTMLElement, item: UploadItem): void {
   const inputClass =
-    "w-52 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none";
+    "w-52 rounded border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
   const wrapper = createElement("div", "mt-1 flex flex-wrap items-center gap-2");
   const titleInput = createElement("input", inputClass);
   titleInput.placeholder = t("importPanel.titlePlaceholder");
@@ -154,14 +154,14 @@ export function renderItems(listBox: HTMLElement, items: UploadItem[]): void {
   for (const item of items) {
     const card = createElement(
       "div",
-      "flex flex-col gap-0.5 rounded border border-slate-200 bg-slate-50 px-2 py-1.5",
+      "flex flex-col gap-0.5 rounded border border-border bg-muted/50 px-2 py-1.5",
     );
     const row = createElement("div", "flex items-center justify-between gap-2");
     row.appendChild(
-      createElement("span", "truncate text-[11px] font-medium text-slate-800", item.displayName),
+      createElement("span", "truncate text-xs font-medium text-foreground", item.displayName),
     );
     const tone = stageTone(item);
-    row.appendChild(createElement("span", `shrink-0 text-[10px] ${tone}`, stageText(item)));
+    row.appendChild(createElement("span", `shrink-0 text-xs ${tone}`, stageText(item)));
     card.appendChild(row);
     appendProgressBar(card, item);
     appendSummary(card, item);

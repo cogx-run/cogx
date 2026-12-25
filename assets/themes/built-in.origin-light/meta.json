@@ -1,0 +1,20 @@
+{
+  "title": "素笺白",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "素净纸张白的中性亮色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "neutral",
+    "light"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

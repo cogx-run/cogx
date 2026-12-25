@@ -231,3 +231,38 @@ fn scans_themes_by_scope_and_ignores_invalid_directories() -> anyhow::Result<()>
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
+
+// 覆盖：随包内置的 origin 主题共 16 套，全部通过 meta 与 CSS 校验。
+#[test]
+fn bundled_origin_themes_are_valid_and_complete() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("assets")
+        .join("themes");
+    let themes = scan_theme_root(&root, ThemeScope::BuiltIn);
+    assert_eq!(themes.len(), 16);
+    let mut ids: Vec<String> = themes.iter().map(|theme| theme.theme_id.clone()).collect();
+    ids.sort();
+    for expected in [
+        "built-in.origin-light",
+        "built-in.origin-dark",
+        "built-in.origin-red-light",
+        "built-in.origin-red-dark",
+        "built-in.origin-orange-light",
+        "built-in.origin-orange-dark",
+        "built-in.origin-yellow-light",
+        "built-in.origin-yellow-dark",
+        "built-in.origin-green-light",
+        "built-in.origin-green-dark",
+        "built-in.origin-cyan-light",
+        "built-in.origin-cyan-dark",
+        "built-in.origin-blue-light",
+        "built-in.origin-blue-dark",
+        "built-in.origin-purple-light",
+        "built-in.origin-purple-dark",
+    ] {
+        assert!(ids.iter().any(|id| id == expected), "missing {expected}");
+    }
+    assert!(!ids.iter().any(|id| id.contains("sujianbai")));
+}

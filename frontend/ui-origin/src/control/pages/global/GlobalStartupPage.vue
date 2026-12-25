@@ -7,6 +7,11 @@ import type { StartupMode } from "@cogx/shared/types/StartupMode";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
+import { Label } from "@src/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
+import { Switch } from "@src/components/ui/switch";
+import PageShell from "@src/components/common/PageShell.vue";
+import SettingRow from "@src/components/common/SettingRow.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -47,32 +52,35 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">{{ t("globalStartup.title") }}</h2>
-    <p class="text-xs text-slate-500">{{ t("globalStartup.desc") }}</p>
-    <p v-if="notice !== null" class="text-xs text-sky-600">{{ notice }}</p>
-    <div class="flex flex-col gap-2" :class="loading ? 'opacity-60' : ''">
-      <label class="flex items-start gap-2 text-xs text-slate-800">
-        <input v-model="startupMode" type="radio" value="restore_last_workspace" @change="save" />
-        <span class="flex flex-col gap-0.5">
-          <span class="font-medium">{{ t("globalStartup.restoreTitle") }}</span>
-          <span class="text-[11px] text-slate-500">{{ t("globalStartup.restoreDesc") }}</span>
-        </span>
-      </label>
-      <label class="flex items-start gap-2 text-xs text-slate-800">
-        <input v-model="startupMode" type="radio" value="open_control_center" @change="save" />
-        <span class="flex flex-col gap-0.5">
-          <span class="font-medium">{{ t("globalStartup.controlTitle") }}</span>
-          <span class="text-[11px] text-slate-500">{{ t("globalStartup.controlDesc") }}</span>
-        </span>
-      </label>
-      <label class="flex items-start gap-2 text-xs text-slate-800">
-        <input v-model="batchEnabled" type="checkbox" @change="save" />
-        <span class="flex flex-col gap-0.5">
-          <span class="font-medium">{{ t("globalStartup.batchTitle") }}</span>
-          <span class="text-[11px] text-slate-500">{{ t("globalStartup.batchDesc") }}</span>
-        </span>
-      </label>
+  <PageShell :title="t('globalStartup.title')" :description="t('globalStartup.desc')">
+    <div class="flex flex-col gap-3" :class="loading ? 'opacity-60' : ''">
+      <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+      <RadioGroup v-model="startupMode" class="flex flex-col gap-2" @update:model-value="save()">
+        <div class="flex items-start gap-3 rounded-lg border border-border bg-card p-4">
+          <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
+          <div class="flex flex-col gap-1">
+            <Label for="cogx-startup-restore" class="cursor-pointer text-sm font-medium">
+              {{ t("globalStartup.restoreTitle") }}
+            </Label>
+            <p class="text-xs text-muted-foreground">{{ t("globalStartup.restoreDesc") }}</p>
+          </div>
+        </div>
+        <div class="flex items-start gap-3 rounded-lg border border-border bg-card p-4">
+          <RadioGroupItem id="cogx-startup-control" value="open_control_center" class="mt-0.5" />
+          <div class="flex flex-col gap-1">
+            <Label for="cogx-startup-control" class="cursor-pointer text-sm font-medium">
+              {{ t("globalStartup.controlTitle") }}
+            </Label>
+            <p class="text-xs text-muted-foreground">{{ t("globalStartup.controlDesc") }}</p>
+          </div>
+        </div>
+      </RadioGroup>
+      <SettingRow
+        :title="t('globalStartup.batchTitle')"
+        :description="t('globalStartup.batchDesc')"
+      >
+        <Switch v-model="batchEnabled" @update:model-value="save()" />
+      </SettingRow>
     </div>
-  </section>
+  </PageShell>
 </template>

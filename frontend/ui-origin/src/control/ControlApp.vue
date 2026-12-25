@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// CogX 控制中心 Vue 根组件：全域切换器 + 左侧菜单 + 右侧单功能页。
+// CogX 控制中心 Vue 根组件：顶栏域切换器 + 分组侧栏 + 右侧单功能页。
 
 import { computed, provide, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -27,14 +27,18 @@ import WorkspaceThemePage from "@src/control/pages/workspace/WorkspaceThemePage.
 import WorkspaceTrashPage from "@src/control/pages/workspace/WorkspaceTrashPage.vue";
 import WorkshopMountPage from "@src/control/pages/workshop/WorkshopMountPage.vue";
 import WorkshopPlaceholderPage from "@src/control/pages/workshop/WorkshopPlaceholderPage.vue";
-import { CONTROL_STORE_KEY } from "@src/control/context";
+import { Button } from "@src/components/ui/button";
 import {
-  GLOBAL_MENUS,
-  WORKSHOP_MENUS,
-  WORKSPACE_MENUS,
-  createControlStore,
-  workshopTitleKey,
-} from "@src/control/store";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@src/components/ui/dialog";
+import { CONTROL_STORE_KEY } from "@src/control/context";
+import { CONTROL_NAV } from "@src/control/navigation";
+import { createControlStore, workshopTitleKey } from "@src/control/store";
 
 const { t } = useI18n();
 const props = defineProps<{ client: HostClient }>();
@@ -42,16 +46,15 @@ const store = createControlStore(props.client);
 provide(CONTROL_STORE_KEY, store);
 const { domain, activeMenu, notice, selectedWorkspaceId } = store;
 
-/// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用插件。
+/// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用作品。
 interface RateLimitAlert {
   workspace_id: string;
   plugin_id: string;
 }
-const rateLimitAlert = ref<RateLimitAlert | null>(null);
-let dismissRateLimitAlert = (): void => {};
-let disableRateLimitedPlugin = (): void => {};
 
-// 接收宿主限流提示：只保留最新一条，按钮可禁用插件。
+const rateLimitAlert = ref<RateLimitAlert | null>(null);
+
+// 接收宿主限流提示：只保留最新一条，按钮可禁用作品。
 function handleRateLimitAlert(data: JsonValue): void {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return;
@@ -63,10 +66,12 @@ function handleRateLimitAlert(data: JsonValue): void {
   }
   rateLimitAlert.value = { workspace_id: workspaceId, plugin_id: pluginId };
 }
-dismissRateLimitAlert = () => {
+
+function dismissRateLimitAlert(): void {
   rateLimitAlert.value = null;
-};
-disableRateLimitedPlugin = () => {
+}
+
+function disableRateLimitedPlugin(): void {
   const alert = rateLimitAlert.value;
   if (alert === null) {
     return;
@@ -79,17 +84,9 @@ disableRateLimitedPlugin = () => {
     .finally(() => {
       rateLimitAlert.value = null;
     });
-};
+}
 
-const menuItems = computed(() => {
-  if (domain.value === "global") {
-    return GLOBAL_MENUS;
-  }
-  if (domain.value === "workshop") {
-    return WORKSHOP_MENUS;
-  }
-  return WORKSPACE_MENUS;
-});
+const navGroups = computed(() => CONTROL_NAV[domain.value]);
 
 const placeholderTitle = computed(() => {
   return t(workshopTitleKey(activeMenu.value));
@@ -99,7 +96,7 @@ function selectMenu(menu: string): void {
   store.selectMenu(menu);
 }
 
-// 处理 openUrl 的 settings/open 定位推送：切到对应工作区插件管理并高亮目标插件。
+// 处理 openUrl 的 settings/open 定位推送：切到对应工作区作品管理并高亮目标作品。
 function handleSettingsOpen(data: JsonValue): void {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return;
@@ -146,105 +143,110 @@ void store.refreshWorkspaces(null);
 </script>
 
 <template>
-  <div class="flex h-screen w-screen flex-col bg-slate-50 text-sm text-slate-900">
-    <header class="flex h-12 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
-      <h1 class="shrink-0 text-base font-semibold text-slate-900">{{ t("shell.title") }}</h1>
+  <div class="flex h-screen w-screen flex-col bg-background text-foreground">
+    <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
       <ControlDomainSwitcher />
-      <span class="ml-auto text-[11px] text-slate-400">{{ t("shell.subtitle") }}</span>
     </header>
     <div
       v-if="notice !== null"
-      class="mx-4 mt-3 shrink-0 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-700"
+      class="mx-6 mt-4 shrink-0 rounded-lg border border-border bg-muted px-4 py-2 text-sm text-foreground"
     >
       {{ notice }}
     </div>
     <div class="flex min-h-0 flex-1">
       <aside
-        class="flex w-48 shrink-0 flex-col gap-1 overflow-y-auto border-r border-slate-200 bg-white p-3"
+        class="flex w-[220px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground"
       >
-        <button
-          v-for="item in menuItems"
-          :key="item.id"
-          type="button"
-          class="w-full rounded px-3 py-2 text-left text-xs"
-          :class="
-            activeMenu === item.id
-              ? 'bg-sky-100 font-medium text-sky-700'
-              : 'text-slate-600 hover:bg-slate-100'
-          "
-          @click="selectMenu(item.id)"
-        >
-          {{ t(item.labelKey) }}
-        </button>
-        <p class="mt-auto px-2 pt-4 text-[10px] leading-relaxed text-slate-400">
-          {{ t("shell.asideHint") }}
-        </p>
-      </aside>
-      <main class="min-w-0 flex-1 overflow-y-auto p-6">
-        <div v-if="domain === 'global'" class="flex flex-col gap-5">
-          <GlobalWorkspacePage v-show="activeMenu === 'workspaces'" />
-          <GlobalAppearancePage v-show="activeMenu === 'appearance'" />
-          <GlobalStartupPage v-show="activeMenu === 'startup'" />
-          <GlobalExitPage v-show="activeMenu === 'exit'" />
-          <GlobalSystemPage v-show="activeMenu === 'system'" />
-          <GlobalLanguagePage v-show="activeMenu === 'language'" />
-          <GlobalLogsPage v-show="activeMenu === 'logs'" />
-          <GlobalBackupsPage v-show="activeMenu === 'backups'" />
-          <GlobalCachePage v-show="activeMenu === 'cache'" />
-        </div>
-        <div v-else-if="domain === 'workshop'" class="flex flex-col gap-5">
-          <WorkshopMountPage v-show="activeMenu === 'mount'" />
-          <WorkshopPlaceholderPage v-show="activeMenu !== 'mount'" :title="placeholderTitle" />
-        </div>
-        <div v-else class="flex flex-col gap-5">
-          <div
-            v-if="selectedWorkspaceId === null"
-            class="rounded-lg border border-slate-200 bg-white p-6 text-xs text-slate-500 shadow-sm"
+        <nav v-for="group in navGroups" :key="group.id" class="flex flex-col gap-1">
+          <p class="px-2 pb-1 text-xs font-medium text-muted-foreground">
+            {{ t(group.labelKey) }}
+          </p>
+          <button
+            v-for="item in group.items"
+            :key="item.id"
+            type="button"
+            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors"
+            :class="
+              activeMenu === item.id
+                ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+            "
+            @click="selectMenu(item.id)"
           >
-            {{ t("shell.noWorkspace") }}
+            <component :is="item.icon" class="size-4 shrink-0" />
+            <span class="truncate">{{ t(item.labelKey) }}</span>
+          </button>
+        </nav>
+      </aside>
+      <main class="min-w-0 flex-1 overflow-y-auto bg-background">
+        <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
+          <div v-if="domain === 'global'" class="flex flex-col gap-6">
+            <GlobalWorkspacePage v-show="activeMenu === 'workspaces'" />
+            <GlobalAppearancePage v-show="activeMenu === 'appearance'" />
+            <GlobalStartupPage v-show="activeMenu === 'startup'" />
+            <GlobalExitPage v-show="activeMenu === 'exit'" />
+            <GlobalSystemPage v-show="activeMenu === 'system'" />
+            <GlobalLanguagePage v-show="activeMenu === 'language'" />
+            <GlobalLogsPage v-show="activeMenu === 'logs'" />
+            <GlobalBackupsPage v-show="activeMenu === 'backups'" />
+            <GlobalCachePage v-show="activeMenu === 'cache'" />
           </div>
-          <template v-else>
-            <WorkspacePrefsPage v-show="activeMenu === 'prefs'" />
-            <WorkspaceThemePage v-show="activeMenu === 'theme'" />
-            <WorkspaceRunningPage v-show="activeMenu === 'running'" />
-            <WorkspacePluginsPage v-show="activeMenu === 'plugins'" />
-            <WorkspacePresetsPage v-show="activeMenu === 'presets'" />
-            <WorkspaceDockPage v-show="activeMenu === 'dock'" />
-            <WorkspaceImportPage v-show="activeMenu === 'import'" />
-            <WorkspaceDataPage v-show="activeMenu === 'data'" />
-            <WorkspaceTrashPage v-show="activeMenu === 'trash'" />
-          </template>
+          <div v-else-if="domain === 'workshop'" class="flex flex-col gap-6">
+            <WorkshopMountPage v-show="activeMenu === 'mount'" />
+            <WorkshopPlaceholderPage v-show="activeMenu !== 'mount'" :title="placeholderTitle" />
+          </div>
+          <div v-else class="flex flex-col gap-6">
+            <section
+              v-if="selectedWorkspaceId === null"
+              class="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground"
+            >
+              {{ t("shell.noWorkspace") }}
+            </section>
+            <template v-else>
+              <WorkspacePrefsPage v-show="activeMenu === 'prefs'" />
+              <WorkspaceThemePage v-show="activeMenu === 'theme'" />
+              <WorkspaceRunningPage v-show="activeMenu === 'running'" />
+              <WorkspacePluginsPage v-show="activeMenu === 'plugins'" />
+              <WorkspacePresetsPage v-show="activeMenu === 'presets'" />
+              <WorkspaceDockPage v-show="activeMenu === 'dock'" />
+              <WorkspaceImportPage v-show="activeMenu === 'import'" />
+              <WorkspaceDataPage v-show="activeMenu === 'data'" />
+              <WorkspaceTrashPage v-show="activeMenu === 'trash'" />
+            </template>
+          </div>
         </div>
       </main>
     </div>
-    <div
-      v-if="rateLimitAlert !== null"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-6"
+    <Dialog
+      :open="rateLimitAlert !== null"
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            dismissRateLimitAlert();
+          }
+        }
+      "
     >
-      <div
-        class="flex w-full max-w-md flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-xl"
-      >
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("rateLimitAlert.title") }}</h2>
-        <p class="break-all text-xs text-slate-600">
-          {{ t("rateLimitAlert.message", { plugin: rateLimitAlert.plugin_id }) }}
-        </p>
-        <div class="flex justify-end gap-2">
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-slate-400"
-            @click="dismissRateLimitAlert()"
-          >
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t("rateLimitAlert.title") }}</DialogTitle>
+          <DialogDescription class="break-all">
+            {{
+              rateLimitAlert !== null
+                ? t("rateLimitAlert.message", { plugin: rateLimitAlert.plugin_id })
+                : ""
+            }}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter class="gap-2">
+          <Button variant="outline" @click="dismissRateLimitAlert()">
             {{ t("rateLimitAlert.dismiss") }}
-          </button>
-          <button
-            type="button"
-            class="rounded bg-rose-600 px-3 py-1 text-xs font-medium text-white hover:bg-rose-500"
-            @click="disableRateLimitedPlugin()"
-          >
+          </Button>
+          <Button variant="destructive" @click="disableRateLimitedPlugin()">
             {{ t("rateLimitAlert.disable") }}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

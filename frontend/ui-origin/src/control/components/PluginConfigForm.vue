@@ -1,10 +1,22 @@
 <script setup lang="ts">
-// 插件配置表单：按宿主下发的扁平 schema 渲染字段，变更交给父级保存。
+// 作品配置表单：按宿主下发的扁平 schema 渲染字段，变更交给父级保存。
+// 支持布尔开关、枚举下拉、数组（items.enum 多选 / 标量多值）与 minItems/maxItems 校验。
 
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { Checkbox } from "@src/components/ui/checkbox";
+import { Input } from "@src/components/ui/input";
+import { Label } from "@src/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@src/components/ui/select";
+import { Switch } from "@src/components/ui/switch";
 
 interface ConfigField {
   key: string;
@@ -12,6 +24,9 @@ interface ConfigField {
   description: string;
   type: string;
   options: JsonValue[];
+  items: { [key: string]: JsonValue } | null;
+  minItems: number | null;
+  maxItems: number | null;
 }
 
 const props = defineProps<{
@@ -25,6 +40,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const errorText = ref<string | null>(null);
 const fields = computed(() => parseSchema(props.schema));
 
 // 解析 meta.config 的扁平 schema 为可渲染字段列表。
@@ -46,7 +62,14 @@ function parseSchema(schema: JsonValue | undefined): ConfigField[] {
     const description =
       typeof definition["description"] === "string" ? definition["description"] : "";
     const options = Array.isArray(definition["enum"]) ? (definition["enum"] as JsonValue[]) : [];
-    result.push({ key, title, description, type, options });
+    const rawItems = definition["items"];
+    const items =
+      typeof rawItems === "object" && rawItems !== null && !Array.isArray(rawItems)
+        ? (rawItems as { [key: string]: JsonValue })
+        : null;
+    const minItems = typeof definition["minItems"] === "number" ? definition["minItems"] : null;
+    const maxItems = typeof definition["maxItems"] === "number" ? definition["maxItems"] : null;
+    result.push({ key, title, description, type, options, items, minItems, maxItems });
   }
   return result;
 }
@@ -81,8 +104,52 @@ function booleanValue(key: string): boolean {
   return configValue(key) === true;
 }
 
+function arrayValue(key: string): JsonValue[] {
+  const value = configValue(key);
+  if (Array.isArray(value)) {
+    return value;
+  }
+  return [];
+}
+
+function enumOptions(field: ConfigField): JsonValue[] {
+  if (field.options.length > 0) {
+    return field.options;
+  }
+  return ["", "true", "false"];
+}
+
+function itemEnumOptions(field: ConfigField): JsonValue[] {
+  const raw = field.items?.["enum"];
+  if (Array.isArray(raw)) {
+    return raw;
+  }
+  return [];
+}
+
+function scalarArrayText(key: string): string {
+  return arrayValue(key)
+    .map((item) => (typeof item === "string" ? item : JSON.stringify(item)))
+    .join(", ");
+}
+
+function includesOption(list: JsonValue[], option: JsonValue): boolean {
+  return list.some((item) => JSON.stringify(item) === JSON.stringify(option));
+}
+
+function validateCountLimit(field: ConfigField, count: number): string | null {
+  if (field.minItems !== null && count < field.minItems) {
+    return t("workspacePlugins.configMinItems", { field: field.title, min: field.minItems });
+  }
+  if (field.maxItems !== null && count > field.maxItems) {
+    return t("workspacePlugins.configMaxItems", { field: field.title, max: field.maxItems });
+  }
+  return null;
+}
+
 // 字段变更统一交给父级做 API 保存与状态刷新。
 function saveValue(key: string, value: JsonValue): void {
+  errorText.value = null;
   emit("save", key, value);
 }
 
@@ -109,7 +176,7 @@ function onBooleanChange(key: string, checked: boolean): void {
 
 function onEnumChange(field: ConfigField, raw: string): void {
   let selected: JsonValue = raw;
-  for (const option of field.options) {
+  for (const option of enumOptions(field)) {
     if (String(option) === raw) {
       selected = option;
       break;
@@ -118,58 +185,145 @@ function onEnumChange(field: ConfigField, raw: string): void {
   saveValue(field.key, selected);
 }
 
-function enumOptions(field: ConfigField): string[] {
-  if (field.options.length > 0) {
-    return field.options.map((item) => String(item));
+function toggleEnumArrayItem(field: ConfigField, option: JsonValue, checked: boolean): void {
+  const current = arrayValue(field.key);
+  let next = current.filter((item) => JSON.stringify(item) !== JSON.stringify(option));
+  if (checked) {
+    next = [...next, option];
   }
-  return ["", "true", "false"];
+  const error = validateCountLimit(field, next.length);
+  if (error !== null) {
+    errorText.value = error;
+    return;
+  }
+  saveValue(field.key, next);
+}
+
+function onScalarArrayChange(field: ConfigField, raw: string): void {
+  const parts = raw
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  const error = validateCountLimit(field, parts.length);
+  if (error !== null) {
+    errorText.value = error;
+    return;
+  }
+  const itemType = typeof field.items?.["type"] === "string" ? field.items["type"] : "string";
+  let next: JsonValue[] = parts;
+  if (itemType === "number" || itemType === "integer") {
+    const numbers: number[] = [];
+    for (const part of parts) {
+      const parsed = Number(part);
+      if (!Number.isFinite(parsed)) {
+        errorText.value = t("workspacePlugins.configArrayNumber", { field: field.title });
+        return;
+      }
+      numbers.push(itemType === "integer" ? Math.trunc(parsed) : parsed);
+    }
+    next = numbers;
+  } else if (itemType === "boolean") {
+    next = parts.map((part) => part === "true");
+  }
+  saveValue(field.key, next);
+}
+
+function countHint(field: ConfigField): string {
+  if (field.minItems === null && field.maxItems === null) {
+    return "";
+  }
+  const min = field.minItems ?? 0;
+  const max = field.maxItems;
+  if (max === null) {
+    return t("workspacePlugins.configItemsMin", { min });
+  }
+  return t("workspacePlugins.configItemsRange", { min, max });
 }
 </script>
 
 <template>
   <div
-    class="flex flex-col gap-2 rounded border border-slate-200 bg-white p-3"
+    class="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-4"
     data-plugin-section="config"
   >
-    <p class="text-[11px] font-medium text-slate-700">
-      {{ t("workspacePlugins.configTitle") }}
-    </p>
-    <p v-if="!configurable" class="text-[11px] text-slate-500">
+    <p class="text-sm font-medium text-foreground">{{ t("workspacePlugins.configTitle") }}</p>
+    <p v-if="!configurable" class="text-sm text-muted-foreground">
       {{ t("workspacePlugins.noConfig") }}
     </p>
-    <div v-for="field in fields" :key="field.key" class="flex flex-col gap-0.5">
-      <label class="text-[11px] text-slate-700">{{ field.title }}</label>
-      <p v-if="field.description.length > 0" class="text-[10px] text-slate-500">
+    <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
+    <div v-for="field in fields" :key="field.key" class="flex flex-col gap-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <Label class="text-sm text-foreground">{{ field.title }}</Label>
+        <span v-if="countHint(field).length > 0" class="text-xs text-muted-foreground">
+          {{ countHint(field) }}
+        </span>
+      </div>
+      <p v-if="field.description.length > 0" class="text-xs text-muted-foreground">
         {{ field.description }}
       </p>
-      <input
+      <Switch
         v-if="field.type === 'boolean'"
-        type="checkbox"
-        :checked="booleanValue(field.key)"
-        @change="onBooleanChange(field.key, ($event.target as HTMLInputElement).checked)"
+        :model-value="booleanValue(field.key)"
+        @update:model-value="onBooleanChange(field.key, $event === true)"
       />
-      <select
-        v-else-if="field.options.length > 0"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
-        :value="stringValue(field.key)"
-        @change="onEnumChange(field, ($event.target as HTMLSelectElement).value)"
+      <template v-else-if="field.type === 'array'">
+        <div
+          v-if="itemEnumOptions(field).length > 0"
+          class="flex flex-wrap gap-3 rounded-lg border border-border bg-card p-3"
+        >
+          <div
+            v-for="option in itemEnumOptions(field)"
+            :key="String(option)"
+            class="flex items-center gap-2"
+          >
+            <Checkbox
+              :id="`cogx-config-${field.key}-${String(option)}`"
+              :model-value="includesOption(arrayValue(field.key), option)"
+              @update:model-value="toggleEnumArrayItem(field, option, $event === true)"
+            />
+            <Label
+              :for="`cogx-config-${field.key}-${String(option)}`"
+              class="cursor-pointer text-sm font-normal"
+            >
+              {{ String(option) }}
+            </Label>
+          </div>
+        </div>
+        <Input
+          v-else
+          :model-value="scalarArrayText(field.key)"
+          :placeholder="t('workspacePlugins.configArraySeparator')"
+          @change="onScalarArrayChange(field, ($event.target as HTMLInputElement).value)"
+        />
+      </template>
+      <Select
+        v-else-if="enumOptions(field).length > 0"
+        :model-value="stringValue(field.key)"
+        @update:model-value="(value) => onEnumChange(field, String(value))"
       >
-        <option v-for="option in enumOptions(field)" :key="option" :value="option">
-          {{ option }}
-        </option>
-      </select>
-      <input
+        <SelectTrigger class="w-full max-w-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem
+            v-for="option in enumOptions(field)"
+            :key="String(option)"
+            :value="String(option)"
+          >
+            {{ String(option) }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Input
         v-else-if="field.type === 'number' || field.type === 'integer'"
         type="number"
-        class="w-40 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
-        :value="numberValue(field.key)"
+        class="w-44"
+        :model-value="numberValue(field.key)"
         @change="onNumberChange(field, ($event.target as HTMLInputElement).value)"
       />
-      <input
+      <Input
         v-else
-        type="text"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
-        :value="stringValue(field.key)"
+        :model-value="stringValue(field.key)"
         @change="onStringChange(field.key, ($event.target as HTMLInputElement).value)"
       />
     </div>

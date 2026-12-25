@@ -1,0 +1,20 @@
+{
+  "title": "青岚昼",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "青岚草木般的绿色亮色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "green",
+    "light"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

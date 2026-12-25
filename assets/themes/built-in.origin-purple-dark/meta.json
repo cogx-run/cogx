@@ -1,0 +1,20 @@
+{
+  "title": "绛紫夜",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "绛紫幽深的紫色暗色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "purple",
+    "dark"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

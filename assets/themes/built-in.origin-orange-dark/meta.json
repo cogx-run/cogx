@@ -1,0 +1,20 @@
+{
+  "title": "琥珀夜",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "琥珀灯色般的暗色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "orange",
+    "dark"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

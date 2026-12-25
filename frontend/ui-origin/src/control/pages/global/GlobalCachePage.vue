@@ -10,6 +10,18 @@ import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@src/components/ui/select";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -19,6 +31,9 @@ const { workspaces } = store;
 const report = ref<CacheListView | null>(null);
 const notice = ref<string | null>(null);
 const targetWorkspaceId = ref("");
+const pendingClean = ref<{ kind: "session"; session: ImportSessionView } | { kind: "all" } | null>(
+  null,
+);
 
 const openWorkspaces = computed(() => workspaces.value.filter((item) => item.open));
 const totalBytes = computed(() => {
@@ -63,7 +78,7 @@ function canReimport(session: ImportSessionView): boolean {
   );
 }
 
-// 把一条导入历史里的插件与主题最终名合并成展示列表。
+// 把一条导入历史里的作品与主题最终名合并成展示列表。
 function historyNames(history: ImportHistoryView): string[] {
   const names: string[] = [];
   for (const plugin of history.plugins) {
@@ -124,37 +139,48 @@ async function reimport(session: ImportSessionView): Promise<void> {
   }
 }
 
-async function cleanSession(session: ImportSessionView): Promise<void> {
-  if (
-    !window.confirm(
-      t("globalCache.confirmCleanSession", {
-        name: session.source_name,
-        size: formatBytes(session.dir_bytes),
-      }),
-    )
-  ) {
-    return;
-  }
-  try {
-    const result = await api.cache.clean({ staging_ids: [session.staging_id], clear_all: false });
-    notice.value = t("globalCache.cleanedSession", { size: formatBytes(result.freed_bytes) });
-    await loadCache();
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+function askCleanSession(session: ImportSessionView): void {
+  pendingClean.value = { kind: "session", session };
 }
 
-async function clearAll(): Promise<void> {
+async function askClearAll(): Promise<void> {
   if (report.value === null) {
     await loadCache();
   }
-  const total = totalBytes.value;
-  if (!window.confirm(t("globalCache.confirmClearAll", { size: formatBytes(total) }))) {
+  pendingClean.value = { kind: "all" };
+}
+
+const confirmDescription = computed(() => {
+  const pending = pendingClean.value;
+  if (pending === null) {
+    return "";
+  }
+  if (pending.kind === "all") {
+    return t("globalCache.confirmClearAll", { size: formatBytes(totalBytes.value) });
+  }
+  return t("globalCache.confirmCleanSession", {
+    name: pending.session.source_name,
+    size: formatBytes(pending.session.dir_bytes),
+  });
+});
+
+async function confirmClean(): Promise<void> {
+  const pending = pendingClean.value;
+  pendingClean.value = null;
+  if (pending === null) {
     return;
   }
   try {
-    const result = await api.cache.clean({ clear_all: true });
-    notice.value = t("globalCache.clearedAll", { size: formatBytes(result.freed_bytes) });
+    if (pending.kind === "all") {
+      const result = await api.cache.clean({ clear_all: true });
+      notice.value = t("globalCache.clearedAll", { size: formatBytes(result.freed_bytes) });
+    } else {
+      const result = await api.cache.clean({
+        staging_ids: [pending.session.staging_id],
+        clear_all: false,
+      });
+      notice.value = t("globalCache.cleanedSession", { size: formatBytes(result.freed_bytes) });
+    }
     await loadCache();
   } catch (error) {
     notice.value = errorMessage(error);
@@ -175,110 +201,130 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">{{ t("globalCache.title") }}</h2>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <span v-if="report !== null" class="text-xs font-medium text-slate-800">
-          {{
-            t("globalCache.total", {
-              size: formatBytes(totalBytes),
-              sessions: report.sessions.length,
-            })
-          }}
-        </span>
-        <span v-else class="text-xs text-slate-500">{{ t("globalCache.unread") }}</span>
-        <span v-if="report !== null" class="break-all text-[11px] text-slate-500">{{
-          report.cache_root
-        }}</span>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <select
-          v-model="targetWorkspaceId"
-          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-        >
-          <option v-if="openWorkspaces.length === 0" value="">
-            {{ t("globalCache.noOpenWorkspace") }}
-          </option>
-          <option
-            v-for="item in openWorkspaces"
-            :key="item.workspace_id"
-            :value="item.workspace_id"
+  <PageShell :title="t('globalCache.title')">
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+    <SectionCard>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex min-w-0 flex-col gap-0.5">
+          <span v-if="report !== null" class="text-sm font-medium text-foreground">
+            {{
+              t("globalCache.total", {
+                size: formatBytes(totalBytes),
+                sessions: report.sessions.length,
+              })
+            }}
+          </span>
+          <span v-else class="text-sm text-muted-foreground">{{ t("globalCache.unread") }}</span>
+          <span v-if="report !== null" class="break-all text-xs text-muted-foreground">
+            {{ report.cache_root }}
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <Select
+            :model-value="targetWorkspaceId"
+            @update:model-value="
+              (value) => {
+                targetWorkspaceId = String(value);
+              }
+            "
           >
-            {{ t("globalCache.importTo", { name: item.name, id: item.workspace_id }) }}
-          </option>
-        </select>
-        <button
-          type="button"
-          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-          @click="loadCache"
-        >
-          {{ t("globalCache.refresh") }}
-        </button>
-        <button
-          type="button"
-          class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-          @click="clearAll"
-        >
-          {{ t("globalCache.clearAll") }}
-        </button>
+            <SelectTrigger class="w-64">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-if="openWorkspaces.length === 0" value="">
+                {{ t("globalCache.noOpenWorkspace") }}
+              </SelectItem>
+              <SelectItem
+                v-for="item in openWorkspaces"
+                :key="item.workspace_id"
+                :value="item.workspace_id"
+              >
+                {{ t("globalCache.importTo", { name: item.name, id: item.workspace_id }) }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="outline" @click="loadCache">{{ t("globalCache.refresh") }}</Button>
+          <Button variant="destructive" @click="askClearAll">
+            {{ t("globalCache.clearAll") }}
+          </Button>
+        </div>
       </div>
-    </div>
-    <p v-if="report !== null && report.sessions.length === 0" class="text-xs text-slate-400">
-      {{ t("globalCache.empty") }}
-    </p>
-    <div class="flex flex-col gap-2">
-      <div
-        v-for="session in report?.sessions ?? []"
-        :key="session.staging_id"
-        class="flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3"
+    </SectionCard>
+    <SectionCard>
+      <p
+        v-if="report !== null && report.sessions.length === 0"
+        class="py-6 text-center text-sm text-muted-foreground"
       >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="truncate text-xs font-medium text-slate-800">{{
-              session.source_name
-            }}</span>
-            <span class="text-[10px] text-slate-500">
-              {{ session.kind }} · {{ session.staging_id }} · {{ formatBytes(session.dir_bytes) }} ·
-              {{ t("globalCache.updated", { time: formatTime(session.updated_at) }) }}
+        {{ t("globalCache.empty") }}
+      </p>
+      <div v-else class="flex flex-col gap-2">
+        <div
+          v-for="session in report?.sessions ?? []"
+          :key="session.staging_id"
+          class="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-4"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <span class="truncate text-sm font-medium text-foreground">
+                {{ session.source_name }}
+              </span>
+              <span class="text-xs text-muted-foreground">
+                {{ session.kind }} · {{ session.staging_id }} ·
+                {{ formatBytes(session.dir_bytes) }} ·
+                {{ t("globalCache.updated", { time: formatTime(session.updated_at) }) }}
+              </span>
+            </div>
+            <Badge variant="secondary">{{ sessionStatusText(session.status) }}</Badge>
+          </div>
+          <p v-if="session.error" class="break-all text-xs text-destructive">{{ session.error }}</p>
+          <div
+            v-if="session.imports.length > 0"
+            class="flex flex-col gap-0.5 text-xs text-muted-foreground"
+          >
+            <span>{{ t("globalCache.history") }}</span>
+            <span v-for="(history, index) in session.imports" :key="index">
+              {{ history.workspace_id }} · {{ formatTime(history.imported_at) }} ·
+              {{ historyNames(history).join(t("common.listSeparator")) }}
             </span>
           </div>
-          <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600">
-            {{ sessionStatusText(session.status) }}
-          </span>
-        </div>
-        <p v-if="session.error" class="break-all text-[11px] text-rose-600">{{ session.error }}</p>
-        <div
-          v-if="session.imports.length > 0"
-          class="flex flex-col gap-0.5 text-[10px] text-slate-500"
-        >
-          <span>{{ t("globalCache.history") }}</span>
-          <span v-for="(history, index) in session.imports" :key="index">
-            {{ history.workspace_id }} · {{ formatTime(history.imported_at) }} ·
-            {{ historyNames(history).join(t("common.listSeparator")) }}
-          </span>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button
-            v-if="canReimport(session)"
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-            @click="reimport(session)"
-          >
-            {{
-              session.status === "imported" ? t("globalCache.reimport") : t("globalCache.import")
-            }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-            @click="cleanSession(session)"
-          >
-            {{ t("globalCache.cleanSession") }}
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button
+              v-if="canReimport(session)"
+              variant="outline"
+              size="sm"
+              @click="reimport(session)"
+            >
+              {{
+                session.status === "imported" ? t("globalCache.reimport") : t("globalCache.import")
+              }}
+            </Button>
+            <Button variant="destructive" size="sm" @click="askCleanSession(session)">
+              {{ t("globalCache.cleanSession") }}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </SectionCard>
+    <ConfirmDialog
+      :open="pendingClean !== null"
+      :title="
+        pendingClean?.kind === 'all' ? t('globalCache.clearAll') : t('globalCache.cleanSession')
+      "
+      :description="confirmDescription"
+      :confirm-text="
+        pendingClean?.kind === 'all' ? t('globalCache.clearAll') : t('globalCache.cleanSession')
+      "
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingClean = null;
+          }
+        }
+      "
+      @confirm="confirmClean"
+    />
+  </PageShell>
 </template>

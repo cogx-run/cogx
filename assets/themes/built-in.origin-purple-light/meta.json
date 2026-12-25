@@ -1,0 +1,20 @@
+{
+  "title": "紫烟晨",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "紫烟晨光般的紫色亮色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "purple",
+    "light"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

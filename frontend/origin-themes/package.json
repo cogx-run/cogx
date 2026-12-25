@@ -1,0 +1,11 @@
+{
+  "name": "@cogx/origin-themes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CogX 内置 origin 主题生成器：一次生成 16 套主题与默认基调 CSS",
+  "type": "module",
+  "scripts": {
+    "build": "bun ./src/build.js",
+    "check": "bun ./src/build.js --check"
+  }
+}

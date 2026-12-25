@@ -11,6 +11,9 @@ import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
+import { Button } from "@src/components/ui/button";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
 import PresetForm from "@src/control/pages/workspace/PresetForm.vue";
 import PresetListItem from "@src/control/pages/workspace/PresetListItem.vue";
 
@@ -24,6 +27,7 @@ const plugins = ref<PluginViewModel[]>([]);
 const loading = ref(false);
 const formOpen = ref(false);
 const editingPreset = ref<PresetView | null>(null);
+const pendingDelete = ref<PresetView | null>(null);
 
 async function refresh(): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
@@ -75,9 +79,15 @@ function savePreset(input: PresetInput): void {
   }, t("workspacePresets.savedNotice"));
 }
 
-function removePreset(preset: PresetView): void {
+function askDelete(preset: PresetView): void {
+  pendingDelete.value = preset;
+}
+
+function confirmDelete(): void {
+  const preset = pendingDelete.value;
   const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
+  pendingDelete.value = null;
+  if (preset === null || workspaceId === null) {
     return;
   }
   void run(
@@ -114,37 +124,19 @@ useActivePage({
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspacePresets.title") }}</h2>
-        <p class="text-xs text-slate-500">
-          {{
-            t("workspacePresets.desc", {
-              name: selectedWorkspace?.name ?? t("common.notSelectedWorkspace"),
-            })
-          }}
-        </p>
-      </div>
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-          @click="refresh"
-        >
-          {{ t("workspacePresets.refresh") }}
-        </button>
-        <button
-          type="button"
-          class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
-          @click="openCreate"
-        >
-          {{ t("workspacePresets.newPreset") }}
-        </button>
-      </div>
-    </div>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-
+  <PageShell
+    :title="t('workspacePresets.title')"
+    :description="
+      t('workspacePresets.desc', {
+        name: selectedWorkspace?.name ?? t('common.notSelectedWorkspace'),
+      })
+    "
+  >
+    <template #actions>
+      <Button variant="outline" @click="refresh">{{ t("workspacePresets.refresh") }}</Button>
+      <Button @click="openCreate">{{ t("workspacePresets.newPreset") }}</Button>
+    </template>
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <PresetForm
       v-if="formOpen"
       :key="editingPreset?.preset_id ?? 'new'"
@@ -153,12 +145,14 @@ useActivePage({
       @save="savePreset"
       @cancel="cancelForm"
     />
-
-    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspacePresets.loading") }}</p>
-    <p v-else-if="presets.length === 0" class="text-xs text-slate-400">
+    <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspacePresets.loading") }}</p>
+    <p
+      v-else-if="presets.length === 0"
+      class="rounded-lg border border-border bg-card py-10 text-center text-sm text-muted-foreground"
+    >
       {{ t("workspacePresets.empty") }}
     </p>
-    <div class="flex flex-col gap-2">
+    <div v-else class="flex flex-col gap-2">
       <PresetListItem
         v-for="preset in presets"
         :key="preset.preset_id"
@@ -166,8 +160,28 @@ useActivePage({
         :plugins="plugins"
         @edit="openEdit(preset)"
         @open="openPreset(preset)"
-        @delete="removePreset(preset)"
+        @delete="askDelete(preset)"
       />
     </div>
-  </section>
+    <ConfirmDialog
+      :open="pendingDelete !== null"
+      :title="t('workspacePresets.delete')"
+      :description="
+        pendingDelete !== null
+          ? t('workspacePresets.confirmDelete', { name: pendingDelete.name })
+          : ''
+      "
+      :confirm-text="t('workspacePresets.delete')"
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingDelete = null;
+          }
+        }
+      "
+      @confirm="confirmDelete"
+    />
+  </PageShell>
 </template>

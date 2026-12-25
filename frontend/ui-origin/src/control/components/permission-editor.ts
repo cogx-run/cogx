@@ -12,6 +12,7 @@ interface EditorState {
   loading: boolean;
   record: AuthRecord;
   declared: PluginPermissions | null;
+  isWeblet: boolean;
   browsePath: string;
   dirs: string[];
   message: string | null;
@@ -53,15 +54,15 @@ export function createPermissionEditor(
 ): HTMLElement {
   const details = createElement(
     "details",
-    "mt-1 rounded border border-slate-200 bg-slate-50 px-2 py-1",
+    "mt-1 rounded border border-border bg-muted/50 px-2 py-1",
   );
   const summary = createElement(
     "summary",
-    "cursor-pointer select-none text-[11px] text-slate-700",
+    "cursor-pointer select-none text-xs text-foreground",
     t("permissionEditor.summary"),
   );
   details.appendChild(summary);
-  const body = createElement("div", "mt-2 flex flex-col gap-2 text-[11px]");
+  const body = createElement("div", "mt-2 flex flex-col gap-2 text-xs");
   details.appendChild(body);
 
   const state: EditorState = {
@@ -69,6 +70,7 @@ export function createPermissionEditor(
     loading: false,
     record: defaultRecord(),
     declared: null,
+    isWeblet: false,
     browsePath: "",
     dirs: [],
     message: null,
@@ -91,6 +93,7 @@ export function createPermissionEditor(
       ]);
       state.record = recordResult.record;
       state.declared = detail.plugin.meta?.permissions ?? null;
+      state.isWeblet = detail.plugin.meta?.weblet != null;
       await loadDirs(state.browsePath);
       state.loaded = true;
     } catch (error) {
@@ -118,11 +121,13 @@ export function createPermissionEditor(
   function renderNetworkSection(): HTMLElement {
     const section = createElement("div", "flex flex-col gap-1");
     section.appendChild(
-      createElement("p", "font-medium text-slate-700", t("permissionEditor.network")),
+      createElement("p", "font-medium text-foreground", t("permissionEditor.network")),
     );
     const declared = state.declared?.network ?? [];
     if (declared.length === 0) {
-      section.appendChild(createElement("p", "text-slate-500", t("permissionEditor.noNetwork")));
+      section.appendChild(
+        createElement("p", "text-muted-foreground", t("permissionEditor.noNetwork")),
+      );
       return section;
     }
     for (const item of declared) {
@@ -144,12 +149,12 @@ export function createPermissionEditor(
         });
       });
       const textBox = createElement("span", "flex flex-col");
-      textBox.appendChild(createElement("span", "text-slate-800", item.host));
+      textBox.appendChild(createElement("span", "text-foreground", item.host));
       const reasonText =
         item.reason !== null && item.reason !== undefined && item.reason.length > 0
           ? item.reason
           : t("permissionEditor.noReason");
-      textBox.appendChild(createElement("span", "text-[10px] text-slate-500", reasonText));
+      textBox.appendChild(createElement("span", "text-xs text-muted-foreground", reasonText));
       row.appendChild(checkbox);
       row.appendChild(textBox);
       section.appendChild(row);
@@ -162,13 +167,13 @@ export function createPermissionEditor(
     row.appendChild(
       createElement(
         "span",
-        "truncate text-slate-700",
+        "truncate text-foreground",
         t("permissionEditor.accessGrant", { access, dir: displayName(directory) }),
       ),
     );
     const remove = createElement(
       "button",
-      "shrink-0 rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-600 hover:bg-rose-50",
+      "shrink-0 rounded border border-destructive/40 px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10",
       t("permissionEditor.remove"),
     );
     remove.addEventListener("click", () => {
@@ -192,12 +197,12 @@ export function createPermissionEditor(
   function renderWorkspaceSection(): HTMLElement {
     const section = createElement("div", "flex flex-col gap-1");
     section.appendChild(
-      createElement("p", "font-medium text-slate-700", t("permissionEditor.workspaceFiles")),
+      createElement("p", "font-medium text-foreground", t("permissionEditor.workspaceFiles")),
     );
     const declared = state.declared?.workspace ?? [];
     if (declared.length === 0) {
       section.appendChild(
-        createElement("p", "text-slate-500", t("permissionEditor.noWorkspacePerm")),
+        createElement("p", "text-muted-foreground", t("permissionEditor.noWorkspacePerm")),
       );
       return section;
     }
@@ -212,7 +217,7 @@ export function createPermissionEditor(
       section.appendChild(
         createElement(
           "p",
-          "text-[10px] text-slate-500",
+          "text-xs text-muted-foreground",
           t("permissionEditor.declared", { access: item.access, reason }),
         ),
       );
@@ -221,13 +226,17 @@ export function createPermissionEditor(
     const readGrants = state.record.workspace.read;
     const writeGrants = state.record.workspace.write;
     if (readGrants.length > 0) {
-      section.appendChild(createElement("p", "text-slate-500", t("permissionEditor.readGrants")));
+      section.appendChild(
+        createElement("p", "text-muted-foreground", t("permissionEditor.readGrants")),
+      );
       for (const directory of readGrants) {
         section.appendChild(renderGrantRow("read", directory));
       }
     }
     if (writeGrants.length > 0) {
-      section.appendChild(createElement("p", "text-slate-500", t("permissionEditor.writeGrants")));
+      section.appendChild(
+        createElement("p", "text-muted-foreground", t("permissionEditor.writeGrants")),
+      );
       for (const directory of writeGrants) {
         section.appendChild(renderGrantRow("write", directory));
       }
@@ -236,13 +245,13 @@ export function createPermissionEditor(
     // 目录浏览器：逐级进入，再把当前目录加入 read/write 授权。
     const browser = createElement(
       "div",
-      "mt-1 flex flex-col gap-1 rounded border border-slate-200 bg-white p-1.5",
+      "mt-1 flex flex-col gap-1 rounded border border-border bg-card p-1.5",
     );
     const browserTop = createElement("div", "flex items-center justify-between gap-1");
     browserTop.appendChild(
       createElement(
         "span",
-        "truncate text-slate-700",
+        "truncate text-foreground",
         t("permissionEditor.browsing", { dir: displayName(state.browsePath) }),
       ),
     );
@@ -250,7 +259,7 @@ export function createPermissionEditor(
     if (state.browsePath.length > 0) {
       const up = createElement(
         "button",
-        "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-700 hover:border-sky-500",
+        "rounded border border-border bg-card px-1.5 py-0.5 text-xs text-foreground hover:border-primary",
         t("permissionEditor.up"),
       );
       up.addEventListener("click", () => {
@@ -264,7 +273,7 @@ export function createPermissionEditor(
     if (hasRead && !hasGrant("read", state.browsePath)) {
       const grantRead = createElement(
         "button",
-        "rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50",
+        "rounded border border-ring px-1.5 py-0.5 text-xs text-accent-foreground hover:bg-muted",
         t("permissionEditor.grantRead"),
       );
       grantRead.addEventListener("click", () => {
@@ -284,7 +293,7 @@ export function createPermissionEditor(
     if (hasWrite && !hasGrant("write", state.browsePath)) {
       const grantWrite = createElement(
         "button",
-        "rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50",
+        "rounded border border-ring px-1.5 py-0.5 text-xs text-accent-foreground hover:bg-muted",
         t("permissionEditor.grantWrite"),
       );
       grantWrite.addEventListener("click", () => {
@@ -306,13 +315,13 @@ export function createPermissionEditor(
 
     if (state.dirs.length === 0) {
       browser.appendChild(
-        createElement("p", "text-[10px] text-slate-500", t("permissionEditor.noSubdirs")),
+        createElement("p", "text-xs text-muted-foreground", t("permissionEditor.noSubdirs")),
       );
     }
     for (const directory of state.dirs) {
       const entry = createElement(
         "button",
-        "truncate text-left text-[11px] text-slate-700 hover:text-sky-700",
+        "truncate text-left text-xs text-foreground hover:text-accent-foreground",
         `${displayName(directory)}/`,
       );
       entry.addEventListener("click", () => {
@@ -327,19 +336,66 @@ export function createPermissionEditor(
     return section;
   }
 
+  // 外部静态资源授权：声明了 csp.static 才显示开关、作者自述与风险提示。
+  function renderCspSection(): HTMLElement | null {
+    const declared = state.declared?.csp?.static ?? null;
+    if (declared === null) {
+      return null;
+    }
+    const section = createElement("div", "flex flex-col gap-1");
+    section.appendChild(
+      createElement("p", "font-medium text-foreground", t("permissionEditor.cspStatic")),
+    );
+    const reasonText =
+      declared.reason !== null && declared.reason.length > 0
+        ? t("permissionEditor.authorReason", { reason: declared.reason })
+        : t("permissionEditor.noReason");
+    section.appendChild(createElement("p", "text-xs text-muted-foreground", reasonText));
+    const row = createElement("label", "flex items-center gap-1.5");
+    const checkbox = createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = state.record.csp.static;
+    checkbox.addEventListener("change", () => {
+      const allowed = checkbox.checked;
+      void run(async () => {
+        const result = await api.permission.set({
+          workspace_id: workspaceId,
+          plugin_id: pluginId,
+          csp: { static: allowed },
+        });
+        state.record = result.record;
+        state.message = t("permissionEditor.cspStaticUpdated");
+      });
+    });
+    row.appendChild(checkbox);
+    row.appendChild(createElement("span", "text-foreground", t("permissionEditor.cspStaticLabel")));
+    section.appendChild(row);
+    section.appendChild(
+      createElement("p", "text-xs text-destructive", t("permissionEditor.cspStaticWarning")),
+    );
+    section.appendChild(
+      createElement(
+        "p",
+        "text-xs text-muted-foreground",
+        t("permissionEditor.cspStaticReloadHint"),
+      ),
+    );
+    return section;
+  }
+
   function renderQuotaSection(): HTMLElement {
     const section = createElement("div", "flex items-center gap-1.5");
-    section.appendChild(createElement("span", "text-slate-700", t("permissionEditor.quotaLabel")));
+    section.appendChild(createElement("span", "text-foreground", t("permissionEditor.quotaLabel")));
     const input = createElement(
       "input",
-      "w-20 rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px] text-slate-900",
+      "w-20 rounded border border-border bg-card px-1 py-0.5 text-xs text-foreground",
     );
     input.type = "number";
     input.min = "1";
     input.value = String(state.record.quota_mb);
     const save = createElement(
       "button",
-      "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] text-slate-700 hover:border-sky-500",
+      "rounded border border-border bg-card px-1.5 py-0.5 text-xs text-foreground hover:border-primary",
       t("permissionEditor.save"),
     );
     save.addEventListener("click", () => {
@@ -370,20 +426,40 @@ export function createPermissionEditor(
       body.appendChild(
         createElement(
           "p",
-          "text-slate-500",
+          "text-muted-foreground",
           state.loading ? t("permissionEditor.loadingPerm") : t("permissionEditor.expandToLoad"),
         ),
       );
       if (state.message !== null) {
-        body.appendChild(createElement("p", "text-rose-300", state.message));
+        body.appendChild(createElement("p", "text-destructive", state.message));
       }
       return;
     }
+    const declaredWorkspace = state.declared?.workspace ?? [];
+    const declaredNetwork = state.declared?.network ?? [];
+    if (state.isWeblet && declaredWorkspace.length > 0) {
+      body.appendChild(
+        createElement(
+          "p",
+          "text-xs text-destructive",
+          t("permissionEditor.webletWorkspaceWarning"),
+        ),
+      );
+    }
+    if (state.isWeblet && declaredNetwork.length > 0) {
+      body.appendChild(
+        createElement("p", "text-xs text-destructive", t("permissionEditor.webletNetworkWarning")),
+      );
+    }
     body.appendChild(renderNetworkSection());
     body.appendChild(renderWorkspaceSection());
+    const cspSection = renderCspSection();
+    if (cspSection !== null) {
+      body.appendChild(cspSection);
+    }
     body.appendChild(renderQuotaSection());
     if (state.message !== null) {
-      body.appendChild(createElement("p", "text-[10px] text-sky-300", state.message));
+      body.appendChild(createElement("p", "text-xs text-primary", state.message));
     }
   }
 

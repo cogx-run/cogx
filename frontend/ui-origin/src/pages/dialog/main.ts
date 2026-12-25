@@ -1,42 +1,55 @@
-// 轻量对话框入口：按查询参数 type 区分确认、通知、故障与授权提示弹窗。
+// 轻量对话框入口：按查询参数 type 挂载确认、通知、故障与授权提示 Vue 组件。
 
 import "../../style/globals.css";
-import { errorMessage } from "@cogx/ui-api";
+import { createApp } from "vue";
+import type { Component } from "vue";
+import { createHostClient, errorMessage } from "@cogx/ui-api";
+import type { HostClient } from "@cogx/ui-api";
+import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
-import { mountAuthDialog } from "@src/pages/dialog/auth";
-import { mountConfirmDialog } from "@src/pages/dialog/confirm";
-import { mountFaultDialog } from "@src/pages/dialog/fault";
-import { mountNotifyCard } from "@src/pages/dialog/notify";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import AuthPromptWindow from "@src/pages/dialog/AuthPromptWindow.vue";
+import ConfirmDialogWindow from "@src/pages/dialog/ConfirmDialogWindow.vue";
+import FaultDialogWindow from "@src/pages/dialog/FaultDialogWindow.vue";
+import NotifyCard from "@src/pages/dialog/NotifyCard.vue";
+
+const DIALOG_COMPONENTS: Record<string, Component> = {
+  notify: NotifyCard,
+  confirm: ConfirmDialogWindow,
+  fault: FaultDialogWindow,
+  auth: AuthPromptWindow,
+};
 
 // 读取 type 参数并挂载对应对话框界面。
 async function boot(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();
+  root.className = "h-screen w-screen overflow-hidden";
   const params = new URLSearchParams(window.location.search);
   const dialogType = params.get("type") ?? "confirm";
-  if (dialogType === "notify") {
-    await mountNotifyCard(root);
+  const component = DIALOG_COMPONENTS[dialogType];
+  if (component === undefined) {
+    root.className =
+      "flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground";
+    root.textContent = t("dialog.unsupported", { type: dialogType });
     return;
   }
-  if (dialogType === "confirm") {
-    await mountConfirmDialog(root);
+  const client: HostClient | null = createHostClient();
+  if (client === null) {
+    root.className =
+      "flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground";
+    root.textContent = t("dialog.bootMissingBootstrap");
     return;
   }
-  if (dialogType === "fault") {
-    await mountFaultDialog(root);
-    return;
-  }
-  if (dialogType === "auth") {
-    await mountAuthDialog(root);
-    return;
-  }
-  root.textContent = t("dialog.unsupported", { type: dialogType });
+  await initializeHostLanguage(client);
+  createApp(component, { client }).mount(root);
 }
 
 void boot().catch((error: unknown) => {
   const root = document.getElementById("app");
   if (root !== null) {
+    root.className =
+      "flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-destructive";
     root.textContent = t("dialog.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] dialog boot failed", error);

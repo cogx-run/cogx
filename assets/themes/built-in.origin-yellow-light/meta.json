@@ -1,0 +1,20 @@
+{
+  "title": "鎏金昼",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "鎏金明亮感的黄色亮色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "yellow",
+    "light"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

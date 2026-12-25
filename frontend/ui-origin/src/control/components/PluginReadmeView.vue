@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@cogx/ui-api";
 import { renderReadmeHtml } from "@src/control/components/plugin-readme";
+import { Button } from "@src/components/ui/button";
 
 const props = defineProps<{ workspaceId: string; pluginId: string; title: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -20,20 +21,20 @@ let shadowRoot: ShadowRoot | null = null;
 
 const shadowStyle = `
   :host { display: block; }
-  .readme { color: #1e293b; font-size: 13px; line-height: 1.7; word-break: break-word; }
-  .readme h1 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
-  .readme h2 { font-size: 15px; font-weight: 600; margin: 18px 0 8px; }
-  .readme h3 { font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+  .readme { color: var(--foreground); font-size: var(--font-size-sm); line-height: 1.7; word-break: break-word; }
+  .readme h1 { font-size: var(--font-size-lg); font-weight: 600; margin: 0 0 12px; }
+  .readme h2 { font-size: var(--font-size-base); font-weight: 600; margin: 18px 0 8px; }
+  .readme h3 { font-size: var(--font-size-sm); font-weight: 600; margin: 14px 0 6px; }
   .readme p { margin: 0 0 10px; }
   .readme ul, .readme ol { margin: 0 0 10px; padding-left: 20px; }
   .readme li { margin: 2px 0; }
-  .readme code { background: #f1f5f9; border-radius: 4px; padding: 1px 4px; font-size: 12px; }
-  .readme pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow: auto; }
+  .readme code { background: var(--muted); border-radius: var(--radius-sm); padding: 1px 4px; font-size: var(--font-size-xs); }
+  .readme pre { background: var(--muted); color: var(--foreground); padding: 12px; border-radius: var(--radius-md); overflow: auto; }
   .readme pre code { background: transparent; color: inherit; padding: 0; }
-  .readme a { color: #0284c7; text-decoration: underline; }
+  .readme a { color: var(--primary); text-decoration: underline; }
   .readme table { border-collapse: collapse; margin: 0 0 12px; }
-  .readme th, .readme td { border: 1px solid #cbd5e1; padding: 4px 8px; }
-  .readme blockquote { border-left: 3px solid #cbd5e1; margin: 0 0 10px; padding-left: 10px; color: #475569; }
+  .readme th, .readme td { border: 1px solid var(--border); padding: 4px 8px; }
+  .readme blockquote { border-left: 3px solid var(--border); margin: 0 0 10px; padding-left: 10px; color: var(--muted-foreground); }
   .readme img { max-width: 100%; }
 `;
 
@@ -96,35 +97,29 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-6">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-6">
     <div
-      class="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-lg border border-slate-200 bg-white shadow-xl"
+      class="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-lg border border-border bg-card shadow-xl"
     >
-      <header
-        class="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3"
-      >
+      <header class="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <div class="flex min-w-0 flex-col">
-          <h2 class="truncate text-sm font-semibold text-slate-900">
+          <h2 class="truncate text-sm font-semibold text-foreground">
             {{ t("pluginReadme.title", { title }) }}
           </h2>
-          <span class="truncate text-[11px] text-slate-500">{{ pluginId }}</span>
+          <span class="truncate text-xs text-muted-foreground">{{ pluginId }}</span>
         </div>
-        <button
-          type="button"
-          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-          @click="emit('close')"
-        >
+        <Button variant="outline" size="sm" @click="emit('close')">
           {{ t("pluginReadme.close") }}
-        </button>
+        </Button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <p v-if="status === 'loading'" class="text-xs text-slate-400">
+        <p v-if="status === 'loading'" class="text-xs text-muted-foreground">
           {{ t("pluginReadme.loading") }}
         </p>
-        <p v-else-if="status === 'empty'" class="text-xs text-slate-400">
+        <p v-else-if="status === 'empty'" class="text-xs text-muted-foreground">
           {{ t("pluginReadme.empty") }}
         </p>
-        <p v-else-if="status === 'error'" class="text-xs text-rose-600">{{ message }}</p>
+        <p v-else-if="status === 'error'" class="text-xs text-destructive">{{ message }}</p>
         <div ref="host" :class="status === 'ready' ? '' : 'hidden'"></div>
       </div>
     </div>

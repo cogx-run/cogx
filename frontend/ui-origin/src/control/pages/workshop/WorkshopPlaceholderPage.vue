@@ -2,19 +2,27 @@
 // CogX 工坊占位页：未开放功能统一标记实现中。
 
 import { useI18n } from "vue-i18n";
+import { PhPackage } from "@phosphor-icons/vue";
+import { Badge } from "@src/components/ui/badge";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 defineProps<{ title: string }>();
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-    <div class="flex items-center gap-2">
-      <h2 class="text-sm font-semibold text-slate-900">{{ title }}</h2>
-      <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500">
-        {{ t("workshopPlaceholder.badge") }}
-      </span>
-    </div>
-    <p class="text-xs text-slate-500">{{ t("workshopPlaceholder.desc") }}</p>
-  </section>
+  <PageShell :title="title">
+    <SectionCard>
+      <div class="flex flex-col items-center gap-3 py-10 text-center">
+        <span
+          class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+        >
+          <PhPackage class="size-5" />
+        </span>
+        <Badge variant="secondary">{{ t("workshopPlaceholder.badge") }}</Badge>
+        <p class="max-w-sm text-sm text-muted-foreground">{{ t("workshopPlaceholder.desc") }}</p>
+      </div>
+    </SectionCard>
+  </PageShell>
 </template>

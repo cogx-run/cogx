@@ -7,6 +7,12 @@ import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
 import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@cogx/ui-api";
 import { formatTime } from "@src/ui/format";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
+import { Input } from "@src/components/ui/input";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -16,6 +22,7 @@ const sources = ref<MountSourceView[]>([]);
 const pathValue = ref("");
 const notice = ref<string | null>(null);
 const picking = ref(false);
+const pendingRemove = ref<MountSourceView | null>(null);
 
 async function loadSources(): Promise<void> {
   try {
@@ -77,8 +84,14 @@ async function rescan(sourceId: string): Promise<void> {
   }
 }
 
-async function remove(source: MountSourceView): Promise<void> {
-  if (!window.confirm(t("workshopMount.confirmRemove", { path: source.path }))) {
+function askRemove(source: MountSourceView): void {
+  pendingRemove.value = source;
+}
+
+async function confirmRemove(): Promise<void> {
+  const source = pendingRemove.value;
+  pendingRemove.value = null;
+  if (source === null) {
     return;
   }
   try {
@@ -97,90 +110,88 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">{{ t("workshopMount.title") }}</h2>
-    <p class="text-xs text-slate-500">{{ t("workshopMount.desc") }}</p>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <div class="flex flex-wrap items-center gap-2">
-      <input
-        class="min-w-64 flex-1 rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-700"
-        readonly
-        :placeholder="t('workshopMount.pathPlaceholder')"
-        :value="pathValue"
-      />
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 disabled:opacity-50"
-        :disabled="picking"
-        @click="pickDirectory"
-      >
-        {{ picking ? t("workshopMount.choosing") : t("workshopMount.chooseDir") }}
-      </button>
-      <button
-        type="button"
-        class="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500"
-        @click="register"
-      >
-        {{ t("workshopMount.registerAction") }}
-      </button>
-    </div>
-    <p v-if="sources.length === 0" class="text-xs text-slate-400">
-      {{ t("workshopMount.empty") }}
-    </p>
-    <div class="flex flex-col gap-2">
-      <div
-        v-for="source in sources"
-        :key="source.source_id"
-        class="flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="truncate text-xs font-medium text-slate-800">{{ source.source_id }}</span>
-            <span class="break-all text-[10px] text-slate-500">{{ source.path }}</span>
+  <PageShell :title="t('workshopMount.title')" :description="t('workshopMount.desc')">
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+    <SectionCard>
+      <div class="flex flex-wrap items-center gap-2">
+        <Input
+          class="min-w-64 flex-1"
+          readonly
+          :placeholder="t('workshopMount.pathPlaceholder')"
+          :model-value="pathValue"
+        />
+        <Button variant="outline" :disabled="picking" @click="pickDirectory">
+          {{ picking ? t("workshopMount.choosing") : t("workshopMount.chooseDir") }}
+        </Button>
+        <Button @click="register">{{ t("workshopMount.registerAction") }}</Button>
+      </div>
+    </SectionCard>
+    <SectionCard>
+      <p v-if="sources.length === 0" class="py-6 text-center text-sm text-muted-foreground">
+        {{ t("workshopMount.empty") }}
+      </p>
+      <div v-else class="flex flex-col gap-2">
+        <div
+          v-for="source in sources"
+          :key="source.source_id"
+          class="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-4"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <span class="truncate text-sm font-medium text-foreground">{{
+                source.source_id
+              }}</span>
+              <span class="break-all text-xs text-muted-foreground">{{ source.path }}</span>
+            </div>
+            <Badge :variant="source.available ? 'secondary' : 'destructive'">
+              {{ source.available ? t("workshopMount.available") : t("workshopMount.unavailable") }}
+            </Badge>
           </div>
-          <span
-            class="rounded px-1.5 py-0.5 text-[10px]"
-            :class="
-              source.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-            "
-          >
-            {{ source.available ? t("workshopMount.available") : t("workshopMount.unavailable") }}
-          </span>
-        </div>
-        <p class="text-[10px] text-slate-500">
-          {{
-            t("workshopMount.summary", {
-              count: source.plugins.length,
-              time: formatTime(source.updated_at),
-            })
-          }}
-        </p>
-        <div v-if="source.plugins.length > 0" class="flex flex-col gap-0.5">
-          <span
-            v-for="plugin in source.plugins"
-            :key="plugin.plugin_name"
-            class="text-[11px] text-slate-700"
-          >
-            {{ plugin.plugin_name }} · {{ plugin.title }} · v{{ plugin.version }}
-          </span>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-            @click="rescan(source.source_id)"
-          >
-            {{ t("workshopMount.rescan") }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-            @click="remove(source)"
-          >
-            {{ t("workshopMount.removeAction") }}
-          </button>
+          <p class="text-xs text-muted-foreground">
+            {{
+              t("workshopMount.summary", {
+                count: source.plugins.length,
+                time: formatTime(source.updated_at),
+              })
+            }}
+          </p>
+          <div v-if="source.plugins.length > 0" class="flex flex-col gap-0.5">
+            <span
+              v-for="plugin in source.plugins"
+              :key="plugin.plugin_name"
+              class="text-xs text-foreground"
+            >
+              {{ plugin.plugin_name }} · {{ plugin.title }} · v{{ plugin.version }}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" @click="rescan(source.source_id)">
+              {{ t("workshopMount.rescan") }}
+            </Button>
+            <Button variant="destructive" size="sm" @click="askRemove(source)">
+              {{ t("workshopMount.removeAction") }}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </SectionCard>
+    <ConfirmDialog
+      :open="pendingRemove !== null"
+      :title="t('workshopMount.removeAction')"
+      :description="
+        pendingRemove !== null ? t('workshopMount.confirmRemove', { path: pendingRemove.path }) : ''
+      "
+      :confirm-text="t('workshopMount.removeAction')"
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingRemove = null;
+          }
+        }
+      "
+      @confirm="confirmRemove"
+    />
+  </PageShell>
 </template>

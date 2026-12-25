@@ -19,6 +19,14 @@ use super::assets;
 use super::route::HostPage;
 use crate::state::ServerState;
 
+/// 默认基调 CSS：随包内嵌，保证一般插件页无论是否选择主题都能拿到规范默认变量。
+pub const DEFAULT_TONE_CSS: &str = include_str!("../../../assets/themes/default-tone.css");
+
+/// 插件域默认基调样式地址：与插件页面同源，供 HTML 注入与主题切换链接复用。
+pub fn plugin_default_tone_link(plugin_domain: &str) -> String {
+    format!("http://{plugin_domain}/__plugin_api/theme-default.css")
+}
+
 // 解析主题并记录 Core 调用失败；失败按“没有主题”降级，不阻断页面响应。
 fn resolve_theme_logged(
     state: &ServerState,
@@ -84,23 +92,24 @@ pub async fn host_theme_links(
         .collect()
 }
 
-/// 一般插件页主题链接：公共 CSS 加 `plugin` 专属 CSS，使用插件域同源地址。
+/// 一般插件页主题链接：默认基调始终排第一，再追加主题的公共与 `plugin` 专属 CSS。
 pub fn plugin_theme_links(
     core: &CoreRuntime,
     plugin_domain: &str,
     workspace_id: &WorkspaceId,
 ) -> Vec<String> {
+    let mut links: Vec<String> = vec![plugin_default_tone_link(plugin_domain)];
     let Some(theme) = core.resolve_workspace_theme(workspace_id) else {
-        return Vec::new();
+        return links;
     };
     let base = format!("http://{plugin_domain}/__cogx_theme/{}/", theme.theme_id);
     let mut paths: Vec<String> = Vec::new();
     paths.extend(theme.meta.style.common.iter().cloned());
     paths.extend(theme.meta.style.plugin.iter().cloned());
-    paths
-        .iter()
-        .map(|path| format!("{base}{}", normalize_theme_relative(path)))
-        .collect()
+    for path in paths {
+        links.push(format!("{base}{}", normalize_theme_relative(path.as_str())));
+    }
+    links
 }
 
 /// 读取工作区当前主题的导航栏样式，并把相对 url() 资源内联成 data URL。
@@ -219,4 +228,25 @@ pub fn is_allowed_theme_asset(path: &str) -> bool {
             | "md"
             | "html"
     )
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::DEFAULT_TONE_CSS;
+    use super::plugin_default_tone_link;
+
+    // 覆盖：默认基调脚本非空且包含规范核心变量，插件页默认基调地址固定为同源保留路径。
+    #[test]
+    fn default_tone_is_embedded_and_link_is_stable() {
+        assert!(DEFAULT_TONE_CSS.contains("--background:#ffffff"));
+        assert!(DEFAULT_TONE_CSS.contains("--radius:0.625rem"));
+        assert_eq!(
+            plugin_default_tone_link("demo.local.w-00.localhost"),
+            "http://demo.local.w-00.localhost/__plugin_api/theme-default.css"
+        );
+    }
 }

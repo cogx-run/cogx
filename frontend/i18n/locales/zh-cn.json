@@ -114,7 +114,7 @@
     "delete": "删除",
     "saved": "主题已保存",
     "deleted": "主题已删除",
-    "confirmDelete": "确定删除主题“{title}”吗？删除前会自动备份。",
+    "confirmDelete": "确定删除主题「{title}」吗？删除前会自动备份。",
     "scheduleTitle": "按时间段自动切换主题",
     "scheduleEnable": "启用自动切换",
     "scheduleStart": "开始时间",
@@ -326,7 +326,7 @@
   },
   "workspacePrefs": {
     "title": "工作区偏好",
-    "confirmClose": "关闭工作区会终止该工作区全部插件实例并关闭相关窗口，确定继续吗？",
+    "confirmClose": "关闭工作区后，运行中的作品窗口会一并关闭，确定继续吗？",
     "closedNotice": "已联动关闭工作区",
     "openedNotice": "已打开工作区",
     "startupOn": "随 CogX 启动已开启",
@@ -445,7 +445,13 @@
     "viewSource": "查看源码",
     "delete": "删除",
     "confirmDelete": "确定删除私有插件“{title}”吗？源码会先快照到 backups/，数据与配置保留。",
-    "deleted": "已删除插件 {title}"
+    "deleted": "已删除插件 {title}",
+    "configMinItems": "{field} 至少需要 {min} 项",
+    "configMaxItems": "{field} 最多允许 {max} 项",
+    "configArrayNumber": "{field} 只能填写数字，多项用英文逗号分隔",
+    "configArraySeparator": "多个值用英文逗号分隔",
+    "configItemsMin": "至少 {min} 项",
+    "configItemsRange": "{min}–{max} 项"
   },
   "pluginReadme": {
     "title": "插件说明书 · {title}",
@@ -495,7 +501,8 @@
     "delete": "删除",
     "savedNotice": "场景预设已保存",
     "deletedNotice": "已删除场景预设 {name}",
-    "openedNotice": "已打开场景预设 {name}"
+    "openedNotice": "已打开场景预设 {name}",
+    "confirmDelete": "确定删除场景预设「{name}」吗？"
   },
   "workspaceDock": {
     "title": "程序坞",
@@ -654,7 +661,15 @@
     "quotaInvalid": "配额必须是大于 0 的整数",
     "quotaUpdated": "配额已更新为 {quota} MB",
     "loadingPerm": "正在读取权限…",
-    "expandToLoad": "展开后加载权限"
+    "expandToLoad": "展开后加载权限",
+    "webletWorkspaceWarning": "第三方网页可能会导致工作区内容泄露",
+    "webletNetworkWarning": "作品脚本能读取该网站的登录状态",
+    "cspStatic": "外部静态资源",
+    "cspStaticLabel": "允许加载外部样式、图片、媒体与字体",
+    "authorReason": "作者自述：{reason}",
+    "cspStaticWarning": "允许后作品可通过图片、字体、样式等请求低带宽带出数据",
+    "cspStaticReloadHint": "授权或撤回在下一次页面加载或刷新后生效",
+    "cspStaticUpdated": "外部静态资源授权已更新"
   },
   "upload": {
     "failureNoCandidate": "导入失败：没有检测到可导入的插件或主题",
@@ -712,7 +727,8 @@
   },
   "dialog": {
     "unsupported": "不支持的对话框类型：{type}",
-    "bootFailed": "CogX 对话框启动失败：{message}"
+    "bootFailed": "CogX 对话框启动失败：{message}",
+    "bootMissingBootstrap": "CogX 弹窗初始化失败：缺少宿主引导数据。"
   },
   "notify": {
     "missingParams": "通知参数缺失",
@@ -791,5 +807,16 @@
     "crashedTitle": "渲染进程崩溃",
     "crashedMessage": "页面渲染进程异常退出，已记录日志并尝试恢复：{detail}",
     "rebuildFailed": "窗口恢复失败：{detail}"
+  },
+  "menuGroup": {
+    "workspace": "工作区",
+    "system": "系统",
+    "preferences": "偏好",
+    "workshopSources": "工坊源",
+    "workshopAssets": "工坊资产",
+    "run": "运行",
+    "plugins": "插件",
+    "data": "数据",
+    "import": "导入"
   }
 }

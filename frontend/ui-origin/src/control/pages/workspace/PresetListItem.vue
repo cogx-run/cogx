@@ -10,6 +10,8 @@ import {
   presetLayoutOptions,
   slotSummary,
 } from "@src/control/pages/workspace/presets-helpers";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
 
 defineProps<{
   preset: PresetView;
@@ -27,11 +29,11 @@ const layoutOptions = computed(() => presetLayoutOptions(t));
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5 rounded border border-slate-200 bg-slate-50/70 p-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+    <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0">
-        <p class="truncate text-xs font-medium text-slate-900">{{ preset.name }}</p>
-        <p class="truncate text-[11px] text-slate-500">
+        <p class="truncate text-sm font-medium text-foreground">{{ preset.name }}</p>
+        <p class="truncate text-xs text-muted-foreground">
           {{ preset.preset_id }} ·
           {{
             preset.mode === "dock"
@@ -41,13 +43,8 @@ const layoutOptions = computed(() => presetLayoutOptions(t));
           · {{ layoutLabel(preset.layout, layoutOptions) }}
         </p>
       </div>
-      <div class="flex shrink-0 items-center gap-1">
-        <span
-          class="rounded px-1.5 py-0.5 text-[10px]"
-          :class="
-            preset.running ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
-          "
-        >
+      <div class="flex shrink-0 items-center gap-1.5">
+        <Badge :variant="preset.running ? 'default' : 'secondary'">
           {{
             preset.running
               ? preset.running_place === "window"
@@ -55,30 +52,16 @@ const layoutOptions = computed(() => presetLayoutOptions(t));
                 : t("workspacePresets.runningMain")
               : t("workspacePresets.notOpen")
           }}
-        </span>
-        <button
-          type="button"
-          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-          @click="emit('edit')"
-        >
+        </Badge>
+        <Button variant="outline" size="sm" @click="emit('edit')">
           {{ t("workspacePresets.edit") }}
-        </button>
-        <button
-          type="button"
-          class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
-          @click="emit('open')"
-        >
-          {{ t("workspacePresets.open") }}
-        </button>
-        <button
-          type="button"
-          class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-          @click="emit('delete')"
-        >
+        </Button>
+        <Button size="sm" @click="emit('open')">{{ t("workspacePresets.open") }}</Button>
+        <Button variant="destructive" size="sm" @click="emit('delete')">
           {{ t("workspacePresets.delete") }}
-        </button>
+        </Button>
       </div>
     </div>
-    <p class="text-[11px] text-slate-600">{{ slotSummary(preset, plugins, t) }}</p>
+    <p class="text-xs text-muted-foreground">{{ slotSummary(preset, plugins, t) }}</p>
   </div>
 </template>

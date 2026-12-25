@@ -10,6 +10,21 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
 import { basename, formatBytes } from "@src/ui/format";
 import { phaseText } from "@src/ui/phase";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
+import { Checkbox } from "@src/components/ui/checkbox";
+import { Input } from "@src/components/ui/input";
+import { Label } from "@src/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@src/components/ui/select";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -32,16 +47,16 @@ const notice = ref<string | null>(null);
 const exportInfo = ref<string | null>(null);
 const cleanupInfo = ref<string | null>(null);
 const listEl = ref<HTMLElement | null>(null);
+const pendingConfirm = ref<
+  { kind: "cleanup" } | { kind: "disable"; workspaceId: string; pluginId: string } | null
+>(null);
 
-function levelClass(level: string): string {
+function levelVariant(level: string): "destructive" | "secondary" {
   const lowered = level.toLowerCase();
-  if (lowered === "error") {
-    return "bg-rose-100 text-rose-700";
+  if (lowered === "error" || lowered === "warn" || lowered === "warning") {
+    return "destructive";
   }
-  if (lowered === "warn" || lowered === "warning") {
-    return "bg-amber-100 text-amber-700";
-  }
-  return "bg-sky-100 text-sky-700";
+  return "secondary";
 }
 
 function logTypeText(value: string): string {
@@ -114,14 +129,15 @@ async function exportLogs(): Promise<void> {
   }
 }
 
-async function cleanupLogs(): Promise<void> {
+function askCleanup(): void {
   if (fromDate.value.length === 0 && toDate.value.length === 0) {
     notice.value = t("globalLogs.pickDates");
     return;
   }
-  if (!window.confirm(t("globalLogs.confirmCleanup"))) {
-    return;
-  }
+  pendingConfirm.value = { kind: "cleanup" };
+}
+
+async function cleanupLogs(): Promise<void> {
   try {
     const params: { log_type?: string; from_date?: string; to_date?: string } = {};
     if (logType.value.length > 0) {
@@ -144,23 +160,25 @@ async function cleanupLogs(): Promise<void> {
   }
 }
 
-function openPermissionWorkspace(workspaceId: string | null): void {
-  if (workspaceId === null) {
+function openPermissionWorkspace(targetWorkspaceId: string | null): void {
+  if (targetWorkspaceId === null) {
     return;
   }
-  store.openWorkspaceDomain(workspaceId, "plugins");
+  store.openWorkspaceDomain(targetWorkspaceId, "plugins");
 }
 
-async function disablePlugin(
-  targetWorkspaceId: string | null,
-  targetPluginId: string | null,
-): Promise<void> {
+function askDisablePlugin(targetWorkspaceId: string | null, targetPluginId: string | null): void {
   if (targetWorkspaceId === null || targetPluginId === null) {
     return;
   }
-  if (!window.confirm(t("globalLogs.confirmDisable", { plugin: targetPluginId }))) {
-    return;
-  }
+  pendingConfirm.value = {
+    kind: "disable",
+    workspaceId: targetWorkspaceId,
+    pluginId: targetPluginId,
+  };
+}
+
+async function disablePlugin(targetWorkspaceId: string, targetPluginId: string): Promise<void> {
   try {
     await api.plugin.set({
       workspace_id: targetWorkspaceId,
@@ -171,6 +189,19 @@ async function disablePlugin(
   } catch (error) {
     notice.value = errorMessage(error);
   }
+}
+
+function confirmPending(): void {
+  const action = pendingConfirm.value;
+  pendingConfirm.value = null;
+  if (action === null) {
+    return;
+  }
+  if (action.kind === "cleanup") {
+    void cleanupLogs();
+    return;
+  }
+  void disablePlugin(action.workspaceId, action.pluginId);
 }
 
 function toggleLevel(value: string, checked: boolean): void {
@@ -189,167 +220,183 @@ useActivePage({
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">{{ t("globalLogs.title") }}</h2>
-    <p class="text-xs text-slate-500">{{ t("globalLogs.desc") }}</p>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <p v-if="exportInfo !== null" class="text-xs text-emerald-600">{{ exportInfo }}</p>
-    <p v-if="cleanupInfo !== null" class="text-xs text-emerald-600">{{ cleanupInfo }}</p>
-    <div class="flex flex-wrap items-center gap-2 text-xs">
-      <select v-model="logType" class="rounded border border-slate-300 bg-white px-2 py-1 text-xs">
-        <option value="">{{ t("globalLogs.allTypes") }}</option>
-        <option value="system">{{ t("globalLogs.typeSystem") }}</option>
-        <option value="startup">{{ t("globalLogs.typeStartup") }}</option>
-        <option value="usage">{{ t("globalLogs.typeUsage") }}</option>
-      </select>
-      <label class="flex items-center gap-1 text-slate-700">
-        <input
-          type="checkbox"
-          :checked="levels.includes('info')"
-          @change="toggleLevel('info', ($event.target as HTMLInputElement).checked)"
-        />
-        Info
-      </label>
-      <label class="flex items-center gap-1 text-slate-700">
-        <input
-          type="checkbox"
-          :checked="levels.includes('warn')"
-          @change="toggleLevel('warn', ($event.target as HTMLInputElement).checked)"
-        />
-        Warn
-      </label>
-      <label class="flex items-center gap-1 text-slate-700">
-        <input
-          type="checkbox"
-          :checked="levels.includes('error')"
-          @change="toggleLevel('error', ($event.target as HTMLInputElement).checked)"
-        />
-        Error
-      </label>
-      <select
-        v-model="workspaceId"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-      >
-        <option value="">{{ t("globalLogs.allWorkspaces") }}</option>
-        <option v-for="item in workspaces" :key="item.workspace_id" :value="item.workspace_id">
-          {{ t("switcher.workspaceItem", { name: item.name, id: item.workspace_id }) }}
-        </option>
-      </select>
-      <input
-        v-model="pluginId"
-        class="w-44 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-        :placeholder="t('globalLogs.pluginPlaceholder')"
-      />
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        class="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500"
-        @click="loadLogs(true)"
-      >
-        {{ t("globalLogs.query") }}
-      </button>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-        @click="exportLogs"
-      >
-        {{ t("globalLogs.export") }}
-      </button>
-      <label class="flex items-center gap-1 text-xs text-slate-600">
-        <input v-model="showFullPath" type="checkbox" />
-        {{ t("globalLogs.showFullPath") }}
-      </label>
-      <input
-        v-model="fromDate"
-        type="date"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-      />
-      <span class="text-xs text-slate-500">{{ t("globalLogs.to") }}</span>
-      <input
-        v-model="toDate"
-        type="date"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-      />
-      <button
-        type="button"
-        class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-        @click="cleanupLogs"
-      >
-        {{ t("globalLogs.cleanup") }}
-      </button>
-    </div>
-    <div ref="listEl" class="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1">
-      <p v-if="entries.length === 0" class="py-4 text-center text-xs text-slate-400">
-        {{ loading ? t("globalLogs.loading") : t("globalLogs.empty") }}
-      </p>
-      <div
-        v-for="(entry, index) in entries"
-        :key="`${entry.time}-${index}`"
-        class="flex flex-col gap-1 rounded border border-slate-200 bg-slate-50/70 px-3 py-2"
-      >
-        <div class="flex flex-wrap items-center gap-2 text-[11px]">
-          <span class="text-slate-500">{{ entry.time }}</span>
-          <span class="rounded px-1.5 py-0.5 text-[10px]" :class="levelClass(entry.level)">
-            {{ entry.level.toUpperCase() }}
-          </span>
-          <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600">
-            {{ logTypeText(entry.log_type) }}
-          </span>
-          <span v-if="entry.event" class="font-medium text-slate-800">{{
-            entry.log_type === "startup" ? phaseText(entry.event, t) : entry.event
-          }}</span>
-          <span v-if="entry.result" class="text-slate-600">{{ entry.result }}</span>
-          <span v-if="entry.elapsed_ms !== null" class="text-slate-500"
-            >{{ entry.elapsed_ms }} ms</span
-          >
-          <span v-if="entry.workspace_id || entry.plugin_id" class="text-slate-500">
-            {{ [entry.workspace_id ?? "", entry.plugin_id ?? ""].filter(Boolean).join(" · ") }}
-          </span>
-          <button
-            v-if="entry.result === 'PERMISSION_DENIED' && entry.workspace_id"
-            type="button"
-            class="ml-auto rounded border border-sky-300 px-1.5 py-0.5 text-[10px] text-sky-700 hover:bg-sky-50"
-            @click="openPermissionWorkspace(entry.workspace_id)"
-          >
-            {{ t("globalLogs.gotoPermissions") }}
-          </button>
-          <button
-            v-if="entry.event === 'plugin.rate_limit' && entry.workspace_id && entry.plugin_id"
-            type="button"
-            class="ml-auto rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-600 hover:bg-rose-50"
-            @click="disablePlugin(entry.workspace_id, entry.plugin_id)"
-          >
-            {{ t("globalLogs.disablePlugin") }}
-          </button>
+  <PageShell :title="t('globalLogs.title')" :description="t('globalLogs.desc')">
+    <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
+    <p v-if="exportInfo !== null" class="text-sm text-muted-foreground">{{ exportInfo }}</p>
+    <p v-if="cleanupInfo !== null" class="text-sm text-muted-foreground">{{ cleanupInfo }}</p>
+    <SectionCard>
+      <div class="flex flex-wrap items-center gap-3">
+        <Select v-model="logType">
+          <SelectTrigger class="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">{{ t("globalLogs.allTypes") }}</SelectItem>
+            <SelectItem value="system">{{ t("globalLogs.typeSystem") }}</SelectItem>
+            <SelectItem value="startup">{{ t("globalLogs.typeStartup") }}</SelectItem>
+            <SelectItem value="usage">{{ t("globalLogs.typeUsage") }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1.5">
+            <Checkbox
+              id="cogx-log-info"
+              :model-value="levels.includes('info')"
+              @update:model-value="toggleLevel('info', $event === true)"
+            />
+            <Label for="cogx-log-info" class="cursor-pointer text-sm font-normal">Info</Label>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <Checkbox
+              id="cogx-log-warn"
+              :model-value="levels.includes('warn')"
+              @update:model-value="toggleLevel('warn', $event === true)"
+            />
+            <Label for="cogx-log-warn" class="cursor-pointer text-sm font-normal">Warn</Label>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <Checkbox
+              id="cogx-log-error"
+              :model-value="levels.includes('error')"
+              @update:model-value="toggleLevel('error', $event === true)"
+            />
+            <Label for="cogx-log-error" class="cursor-pointer text-sm font-normal">Error</Label>
+          </div>
         </div>
-        <p v-if="entry.message" class="break-all text-[11px] text-slate-600">{{ entry.message }}</p>
-        <details class="text-[11px] text-slate-500">
-          <summary class="cursor-pointer select-none">{{ t("globalLogs.details") }}</summary>
-          <pre class="mt-1 overflow-x-auto rounded bg-slate-100 p-2 text-[10px] text-slate-700">{{
-            JSON.stringify(entry.raw, null, 2)
-          }}</pre>
-        </details>
+        <Select v-model="workspaceId">
+          <SelectTrigger class="w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">{{ t("globalLogs.allWorkspaces") }}</SelectItem>
+            <SelectItem
+              v-for="item in workspaces"
+              :key="item.workspace_id"
+              :value="item.workspace_id"
+            >
+              {{ t("switcher.workspaceItem", { name: item.name, id: item.workspace_id }) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Input v-model="pluginId" class="w-52" :placeholder="t('globalLogs.pluginPlaceholder')" />
       </div>
-    </div>
-    <div class="flex items-center justify-between gap-2">
-      <span class="text-[11px] text-slate-500">
-        {{
-          t("globalLogs.shown", {
-            count: entries.length,
-            more: hasMore ? t("globalLogs.moreSuffix") : "",
-          })
-        }}
-      </span>
-      <button
-        v-if="hasMore"
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-        :disabled="loading"
-        @click="loadLogs(false)"
-      >
-        {{ t("globalLogs.loadMore") }}
-      </button>
-    </div>
-  </section>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button @click="loadLogs(true)">{{ t("globalLogs.query") }}</Button>
+        <Button variant="outline" @click="exportLogs">{{ t("globalLogs.export") }}</Button>
+        <div class="flex items-center gap-1.5">
+          <Checkbox id="cogx-log-fullpath" v-model="showFullPath" />
+          <Label
+            for="cogx-log-fullpath"
+            class="cursor-pointer text-xs font-normal text-muted-foreground"
+          >
+            {{ t("globalLogs.showFullPath") }}
+          </Label>
+        </div>
+        <Input v-model="fromDate" type="date" class="w-40" />
+        <span class="text-xs text-muted-foreground">{{ t("globalLogs.to") }}</span>
+        <Input v-model="toDate" type="date" class="w-40" />
+        <Button variant="destructive" @click="askCleanup">{{ t("globalLogs.cleanup") }}</Button>
+      </div>
+    </SectionCard>
+    <SectionCard>
+      <div ref="listEl" class="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1">
+        <p v-if="entries.length === 0" class="py-6 text-center text-sm text-muted-foreground">
+          {{ loading ? t("globalLogs.loading") : t("globalLogs.empty") }}
+        </p>
+        <div
+          v-for="(entry, index) in entries"
+          :key="`${entry.time}-${index}`"
+          class="flex flex-col gap-1 rounded-lg border border-border bg-muted/30 px-3 py-2"
+        >
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-muted-foreground">{{ entry.time }}</span>
+            <Badge :variant="levelVariant(entry.level)">{{ entry.level.toUpperCase() }}</Badge>
+            <Badge variant="outline">{{ logTypeText(entry.log_type) }}</Badge>
+            <span v-if="entry.event" class="font-medium text-foreground">
+              {{ entry.log_type === "startup" ? phaseText(entry.event, t) : entry.event }}
+            </span>
+            <span v-if="entry.result" class="text-muted-foreground">{{ entry.result }}</span>
+            <span v-if="entry.elapsed_ms !== null" class="text-muted-foreground">
+              {{ entry.elapsed_ms }} ms
+            </span>
+            <span v-if="entry.workspace_id || entry.plugin_id" class="text-muted-foreground">
+              {{ [entry.workspace_id ?? "", entry.plugin_id ?? ""].filter(Boolean).join(" · ") }}
+            </span>
+            <Button
+              v-if="entry.result === 'PERMISSION_DENIED' && entry.workspace_id"
+              variant="outline"
+              size="xs"
+              class="ml-auto"
+              @click="openPermissionWorkspace(entry.workspace_id)"
+            >
+              {{ t("globalLogs.gotoPermissions") }}
+            </Button>
+            <Button
+              v-if="entry.event === 'plugin.rate_limit' && entry.workspace_id && entry.plugin_id"
+              variant="destructive"
+              size="xs"
+              class="ml-auto"
+              @click="askDisablePlugin(entry.workspace_id, entry.plugin_id)"
+            >
+              {{ t("globalLogs.disablePlugin") }}
+            </Button>
+          </div>
+          <p v-if="entry.message" class="break-all text-xs text-muted-foreground">
+            {{ entry.message }}
+          </p>
+          <details class="text-xs text-muted-foreground">
+            <summary class="cursor-pointer select-none">{{ t("globalLogs.details") }}</summary>
+            <pre class="mt-1 overflow-x-auto rounded-md bg-muted p-2 text-xs text-foreground">{{
+              JSON.stringify(entry.raw, null, 2)
+            }}</pre>
+          </details>
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs text-muted-foreground">
+          {{
+            t("globalLogs.shown", {
+              count: entries.length,
+              more: hasMore ? t("globalLogs.moreSuffix") : "",
+            })
+          }}
+        </span>
+        <Button
+          v-if="hasMore"
+          variant="outline"
+          size="sm"
+          :disabled="loading"
+          @click="loadLogs(false)"
+        >
+          {{ t("globalLogs.loadMore") }}
+        </Button>
+      </div>
+    </SectionCard>
+    <ConfirmDialog
+      :open="pendingConfirm !== null"
+      :title="
+        pendingConfirm?.kind === 'disable' ? t('globalLogs.disablePlugin') : t('globalLogs.cleanup')
+      "
+      :description="
+        pendingConfirm?.kind === 'disable'
+          ? t('globalLogs.confirmDisable', { plugin: pendingConfirm.pluginId })
+          : pendingConfirm?.kind === 'cleanup'
+            ? t('globalLogs.confirmCleanup')
+            : ''
+      "
+      :confirm-text="
+        pendingConfirm?.kind === 'disable' ? t('globalLogs.disablePlugin') : t('globalLogs.cleanup')
+      "
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingConfirm = null;
+          }
+        }
+      "
+      @confirm="confirmPending"
+    />
+  </PageShell>
 </template>

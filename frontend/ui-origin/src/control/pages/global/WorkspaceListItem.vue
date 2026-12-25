@@ -4,6 +4,10 @@
 import { useI18n } from "vue-i18n";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { formatTime } from "@src/ui/format";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
+import { Checkbox } from "@src/components/ui/checkbox";
+import { Label } from "@src/components/ui/label";
 
 defineProps<{
   workspace: WorkspaceView;
@@ -27,91 +31,62 @@ const { t } = useI18n();
 
 <template>
   <div
-    class="flex flex-wrap items-center justify-between gap-2 rounded border bg-slate-50/70 p-3"
-    :class="workspace.missing ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'"
+    class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
+    :class="workspace.missing ? 'border-destructive/40 bg-destructive/10' : 'border-border bg-card'"
     draggable="true"
     @dragstart="emit('drag-start')"
     @dragover.prevent
     @drop="emit('drop')"
   >
-    <button type="button" class="min-w-0 text-left" @click="emit('enter')">
+    <button type="button" class="min-w-0 flex-1 text-left" @click="emit('enter')">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="truncate text-xs font-medium text-slate-900">{{ workspace.name }}</span>
-        <span
-          class="rounded px-1.5 py-0.5 text-[10px]"
-          :class="
-            workspace.open ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
-          "
-        >
+        <span class="truncate text-sm font-medium text-foreground">{{ workspace.name }}</span>
+        <Badge :variant="workspace.open ? 'default' : 'secondary'">
           {{ workspace.open ? t("globalWorkspaces.open") : t("globalWorkspaces.closed") }}
-        </span>
-        <span
-          v-if="workspace.missing"
-          class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-700"
-        >
+        </Badge>
+        <Badge v-if="workspace.missing" variant="destructive">
           {{ t("globalWorkspaces.missingTag") }}
-        </span>
+        </Badge>
       </div>
-      <p class="truncate text-[11px] text-slate-500">
+      <p class="truncate text-xs text-muted-foreground">
         {{ workspace.workspace_id }} · {{ workspace.path }}
       </p>
-      <p class="truncate text-[11px] text-slate-500">
+      <p class="truncate text-xs text-muted-foreground">
         {{ formatTime(workspace.last_opened_at) }}
       </p>
     </button>
     <div class="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-        @click="emit('toggle-open')"
-      >
+      <Button variant="outline" size="sm" @click="emit('toggle-open')">
         {{ workspace.open ? t("globalWorkspaces.closeAction") : t("globalWorkspaces.openAction") }}
-      </button>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-        :disabled="workspace.missing"
-        @click="emit('open-dir')"
-      >
+      </Button>
+      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('open-dir')">
         {{ t("globalWorkspaces.openDirAction") }}
-      </button>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-        @click="emit('rename')"
-      >
+      </Button>
+      <Button variant="outline" size="sm" @click="emit('rename')">
         {{ t("globalWorkspaces.renameAction") }}
-      </button>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700"
-        @click="emit('move')"
-      >
+      </Button>
+      <Button variant="outline" size="sm" @click="emit('move')">
         {{ t("globalWorkspaces.moveAction") }}
-      </button>
-      <button
-        v-if="workspace.missing"
-        type="button"
-        class="rounded border border-amber-300 bg-white px-2 py-1 text-xs text-amber-700 hover:border-amber-500"
-        @click="emit('relocate')"
-      >
+      </Button>
+      <Button v-if="workspace.missing" variant="outline" size="sm" @click="emit('relocate')">
         {{ t("globalWorkspaces.relocateAction") }}
-      </button>
-      <button
-        type="button"
-        class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-        @click="emit('unregister')"
-      >
+      </Button>
+      <Button variant="destructive" size="sm" @click="emit('unregister')">
         {{ t("globalWorkspaces.unregisterAction") }}
-      </button>
-      <label class="flex items-center gap-1 text-[11px] text-slate-600">
-        <input
-          type="checkbox"
-          :checked="workspace.open_on_startup"
-          @change="emit('toggle-startup', ($event.target as HTMLInputElement).checked)"
+      </Button>
+      <div class="flex items-center gap-1.5">
+        <Checkbox
+          :id="`cogx-startup-${workspace.workspace_id}`"
+          :model-value="workspace.open_on_startup"
+          @update:model-value="emit('toggle-startup', $event === true)"
         />
-        {{ t("globalWorkspaces.startupLabel") }}
-      </label>
+        <Label
+          :for="`cogx-startup-${workspace.workspace_id}`"
+          class="cursor-pointer text-xs font-normal text-muted-foreground"
+        >
+          {{ t("globalWorkspaces.startupLabel") }}
+        </Label>
+      </div>
     </div>
   </div>
 </template>

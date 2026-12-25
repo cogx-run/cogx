@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 界面语言：只提供具体语言选项，切换后立即同步窗口、托盘与插件。
+// 全局管理 → 界面语言：只提供具体语言选项，切换后立即同步窗口、托盘与作品。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -8,6 +8,10 @@ import { errorMessage } from "@cogx/ui-api";
 import { switchLanguage } from "@src/i18n/host-language";
 import { useControlStore } from "@src/control/context";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, currentLanguage } from "@src/i18n";
+import { Label } from "@src/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -35,30 +39,30 @@ async function choose(language: UiLanguage): Promise<void> {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">{{ t("language.title") }}</h2>
-    <p class="text-xs text-slate-500">{{ t("language.desc") }}</p>
-    <p class="text-xs font-medium text-slate-700">
-      {{ t("language.current", { language: LANGUAGE_NAMES[current] }) }}
-    </p>
-    <p v-if="notice !== null" class="text-xs text-sky-600">{{ notice }}</p>
-    <div class="flex flex-col gap-2">
-      <label
-        v-for="language in SUPPORTED_LANGUAGES"
-        :key="language"
-        class="flex items-center gap-2 text-xs text-slate-800"
+  <PageShell :title="t('language.title')" :description="t('language.desc')">
+    <SectionCard>
+      <p class="text-sm font-medium text-foreground">
+        {{ t("language.current", { language: LANGUAGE_NAMES[current] }) }}
+      </p>
+      <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+      <RadioGroup
+        :model-value="current"
+        class="flex flex-col gap-2"
+        :disabled="switching"
+        @update:model-value="(value) => choose(value as UiLanguage)"
       >
-        <input
-          type="radio"
-          name="cogx-language"
-          :value="language"
-          :checked="current === language"
-          :disabled="switching"
-          @change="choose(language)"
-        />
-        <span class="font-medium">{{ LANGUAGE_NAMES[language] }}</span>
-      </label>
-    </div>
-    <p class="text-[11px] text-slate-500">{{ t("language.note") }}</p>
-  </section>
+        <div
+          v-for="language in SUPPORTED_LANGUAGES"
+          :key="language"
+          class="flex items-center gap-2 rounded-lg border border-border px-3 py-2"
+        >
+          <RadioGroupItem :id="`cogx-language-${language}`" :value="language" />
+          <Label :for="`cogx-language-${language}`" class="cursor-pointer text-sm font-medium">
+            {{ LANGUAGE_NAMES[language] }}
+          </Label>
+        </div>
+      </RadioGroup>
+      <p class="text-xs text-muted-foreground">{{ t("language.note") }}</p>
+    </SectionCard>
+  </PageShell>
 </template>

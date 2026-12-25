@@ -12,14 +12,14 @@ let shadowRoot: ShadowRoot | null = null;
 
 const shadowStyle = `
   :host { display: block; }
-  .readme { color: #1e293b; font-size: 13px; line-height: 1.7; word-break: break-word; }
-  .readme h1 { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
-  .readme h2 { font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+  .readme { color: var(--foreground); font-size: var(--font-size-sm); line-height: 1.7; word-break: break-word; }
+  .readme h1 { font-size: var(--font-size-lg); font-weight: 600; margin: 0 0 10px; }
+  .readme h2 { font-size: var(--font-size-base); font-weight: 600; margin: 14px 0 6px; }
   .readme p { margin: 0 0 8px; }
   .readme ul, .readme ol { margin: 0 0 8px; padding-left: 20px; }
-  .readme code { background: #f1f5f9; border-radius: 4px; padding: 1px 4px; font-size: 12px; }
-  .readme pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px; overflow: auto; }
-  .readme a { color: #0284c7; text-decoration: underline; }
+  .readme code { background: var(--muted); border-radius: var(--radius-sm); padding: 1px 4px; font-size: var(--font-size-xs); }
+  .readme pre { background: var(--muted); color: var(--foreground); padding: 10px; border-radius: var(--radius-md); overflow: auto; }
+  .readme a { color: var(--primary); text-decoration: underline; }
 `;
 
 function ensureShadow(): ShadowRoot | null {
@@ -50,5 +50,5 @@ onMounted(paint);
 </script>
 
 <template>
-  <div ref="host" class="rounded border border-slate-200 bg-slate-50 p-3"></div>
+  <div ref="host" class="rounded-lg border border-border bg-muted/30 p-4"></div>
 </template>

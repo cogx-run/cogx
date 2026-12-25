@@ -12,6 +12,9 @@ import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
+import { Button } from "@src/components/ui/button";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
 import DataUsageCard from "@src/control/pages/workspace/DataUsageCard.vue";
 import ResidualEntryCard from "@src/control/pages/workspace/ResidualEntryCard.vue";
 import { formatBytes, formatTime } from "@src/ui/format";
@@ -112,27 +115,47 @@ const residualCount = computed(() => {
   return residualReport.value.entries.length + residualReport.value.theme_backups.length;
 });
 
-async function clearSiteData(pluginId: string, title: string): Promise<void> {
+interface PendingConfirm {
+  title: string;
+  description: string;
+  action: () => Promise<void>;
+}
+const pendingConfirm = ref<PendingConfirm | null>(null);
+
+function askConfirm(title: string, description: string, action: () => Promise<void>): void {
+  pendingConfirm.value = { title, description, action };
+}
+
+function confirmPending(): void {
+  const pending = pendingConfirm.value;
+  pendingConfirm.value = null;
+  if (pending !== null) {
+    void run(pending.action);
+  }
+}
+
+function clearSiteData(pluginId: string, title: string): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  if (!window.confirm(t("workspaceData.confirmClearSiteData", { title }))) {
-    return;
-  }
-  await run(async () => {
-    const result = await api.data.clear_site_data({
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-    });
-    const cleared = result.cleared;
-    notice.value = t(
-      cleared ? "workspaceData.clearSiteDataNotice" : "workspaceData.clearSiteDataUnavailable",
-      {
-        title,
-      },
-    );
-  });
+  askConfirm(
+    t("workspaceData.clearSiteData"),
+    t("workspaceData.confirmClearSiteData", { title }),
+    async () => {
+      const result = await api.data.clear_site_data({
+        workspace_id: workspaceId,
+        plugin_id: pluginId,
+      });
+      const cleared = result.cleared;
+      notice.value = t(
+        cleared ? "workspaceData.clearSiteDataNotice" : "workspaceData.clearSiteDataUnavailable",
+        {
+          title,
+        },
+      );
+    },
+  );
 }
 
 async function refresh(recordUsage = false): Promise<void> {
@@ -191,27 +214,24 @@ function resetPluginData(row: UsageRow): void {
   if (workspaceId === null) {
     return;
   }
-  if (
-    !window.confirm(
-      t("workspaceData.confirmResetData", {
-        title: row.title,
-        size: formatBytes(row.usage.data_bytes),
-      }),
-    )
-  ) {
-    return;
-  }
-  void run(async () => {
-    const result = await api.data.cleanup({
-      workspace_id: workspaceId,
-      target: "storage",
-      plugin_id: row.usage.plugin_id,
-    });
-    notice.value = t("workspaceData.resetDataNotice", {
+  askConfirm(
+    t("workspaceData.resetData"),
+    t("workspaceData.confirmResetData", {
       title: row.title,
-      size: formatBytes(result.freed_bytes),
-    });
-  });
+      size: formatBytes(row.usage.data_bytes),
+    }),
+    async () => {
+      const result = await api.data.cleanup({
+        workspace_id: workspaceId,
+        target: "storage",
+        plugin_id: row.usage.plugin_id,
+      });
+      notice.value = t("workspaceData.resetDataNotice", {
+        title: row.title,
+        size: formatBytes(result.freed_bytes),
+      });
+    },
+  );
 }
 
 function resetConfig(pluginId: string): void {
@@ -219,17 +239,20 @@ function resetConfig(pluginId: string): void {
   if (workspaceId === null) {
     return;
   }
-  if (!window.confirm(t("workspaceData.confirmResetConfig", { id: pluginId }))) {
-    return;
-  }
-  void run(async () => {
-    const result = await api.data.cleanup({
-      workspace_id: workspaceId,
-      target: "config",
-      plugin_id: pluginId,
-    });
-    notice.value = t("workspaceData.resetConfigNotice", { size: formatBytes(result.freed_bytes) });
-  });
+  askConfirm(
+    t("workspaceData.resetConfig"),
+    t("workspaceData.confirmResetConfig", { id: pluginId }),
+    async () => {
+      const result = await api.data.cleanup({
+        workspace_id: workspaceId,
+        target: "config",
+        plugin_id: pluginId,
+      });
+      notice.value = t("workspaceData.resetConfigNotice", {
+        size: formatBytes(result.freed_bytes),
+      });
+    },
+  );
 }
 
 function deleteStorage(pluginId: string): void {
@@ -237,19 +260,20 @@ function deleteStorage(pluginId: string): void {
   if (workspaceId === null) {
     return;
   }
-  if (!window.confirm(t("workspaceData.confirmDeleteStorage", { id: pluginId }))) {
-    return;
-  }
-  void run(async () => {
-    const result = await api.data.cleanup({
-      workspace_id: workspaceId,
-      target: "storage",
-      plugin_id: pluginId,
-    });
-    notice.value = t("workspaceData.deleteStorageNotice", {
-      size: formatBytes(result.freed_bytes),
-    });
-  });
+  askConfirm(
+    t("workspaceData.deleteData"),
+    t("workspaceData.confirmDeleteStorage", { id: pluginId }),
+    async () => {
+      const result = await api.data.cleanup({
+        workspace_id: workspaceId,
+        target: "storage",
+        plugin_id: pluginId,
+      });
+      notice.value = t("workspaceData.deleteStorageNotice", {
+        size: formatBytes(result.freed_bytes),
+      });
+    },
+  );
 }
 
 function clearAuth(pluginId: string): void {
@@ -257,17 +281,18 @@ function clearAuth(pluginId: string): void {
   if (workspaceId === null) {
     return;
   }
-  if (!window.confirm(t("workspaceData.confirmClearAuth", { id: pluginId }))) {
-    return;
-  }
-  void run(async () => {
-    const result = await api.data.cleanup({
-      workspace_id: workspaceId,
-      target: "auth",
-      plugin_id: pluginId,
-    });
-    notice.value = t("workspaceData.clearAuthNotice", { size: formatBytes(result.freed_bytes) });
-  });
+  askConfirm(
+    t("workspaceData.clearAuth"),
+    t("workspaceData.confirmClearAuth", { id: pluginId }),
+    async () => {
+      const result = await api.data.cleanup({
+        workspace_id: workspaceId,
+        target: "auth",
+        plugin_id: pluginId,
+      });
+      notice.value = t("workspaceData.clearAuthNotice", { size: formatBytes(result.freed_bytes) });
+    },
+  );
 }
 
 function cleanupAll(): void {
@@ -276,23 +301,20 @@ function cleanupAll(): void {
   if (workspaceId === null || report === null || residualCount.value === 0) {
     return;
   }
-  if (
-    !window.confirm(
-      t("workspaceData.confirmCleanupAll", {
-        size: formatBytes(residualTotalBytes.value),
-        count: residualCount.value,
-      }),
-    )
-  ) {
-    return;
-  }
-  void run(async () => {
-    const result = await api.data.cleanup({ workspace_id: workspaceId, target: "all" });
-    notice.value = t("workspaceData.cleanupAllNotice", {
-      count: result.plugin_count + result.theme_backup_count,
-      size: formatBytes(result.freed_bytes),
-    });
-  });
+  askConfirm(
+    t("workspaceData.cleanupAll"),
+    t("workspaceData.confirmCleanupAll", {
+      size: formatBytes(residualTotalBytes.value),
+      count: residualCount.value,
+    }),
+    async () => {
+      const result = await api.data.cleanup({ workspace_id: workspaceId, target: "all" });
+      notice.value = t("workspaceData.cleanupAllNotice", {
+        count: result.plugin_count + result.theme_backup_count,
+        size: formatBytes(result.freed_bytes),
+      });
+    },
+  );
 }
 
 useActivePage({
@@ -304,27 +326,18 @@ useActivePage({
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceData.title") }}</h2>
-        <p class="text-xs text-slate-500">{{ t("workspaceData.desc") }}</p>
-      </div>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-        :disabled="loading"
-        @click="refresh(true)"
-      >
+  <PageShell :title="t('workspaceData.title')" :description="t('workspaceData.desc')">
+    <template #actions>
+      <Button variant="outline" :disabled="loading" @click="refresh(true)">
         {{ loading ? t("workspaceData.collecting") : t("workspaceData.refresh") }}
-      </button>
-    </div>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
+      </Button>
+    </template>
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
 
     <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50/70 p-3"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-4"
     >
-      <div class="flex flex-col gap-0.5 text-xs text-slate-700">
+      <div class="flex flex-col gap-0.5 text-xs text-foreground">
         <span v-if="dataReport !== null" class="font-medium">
           {{
             t("workspaceData.summary", {
@@ -334,8 +347,8 @@ useActivePage({
             })
           }}
         </span>
-        <span v-else class="text-slate-500">{{ t("workspaceData.noUsage") }}</span>
-        <span v-if="dataReport !== null" class="text-[11px] text-slate-500">
+        <span v-else class="text-muted-foreground">{{ t("workspaceData.noUsage") }}</span>
+        <span v-if="dataReport !== null" class="text-xs text-muted-foreground">
           {{
             t("workspaceData.selfMemory", {
               memory:
@@ -349,7 +362,7 @@ useActivePage({
       </div>
     </div>
 
-    <p v-if="dataReport !== null && usageRows.length === 0" class="text-xs text-slate-400">
+    <p v-if="dataReport !== null && usageRows.length === 0" class="text-xs text-muted-foreground">
       {{ t("workspaceData.empty") }}
     </p>
     <div class="flex flex-col gap-2">
@@ -365,10 +378,12 @@ useActivePage({
       />
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
       <div>
-        <h3 class="text-xs font-semibold text-slate-900">{{ t("workspaceData.residualTitle") }}</h3>
-        <p v-if="residualReport !== null" class="text-[11px] text-slate-500">
+        <h3 class="text-xs font-semibold text-foreground">
+          {{ t("workspaceData.residualTitle") }}
+        </h3>
+        <p v-if="residualReport !== null" class="text-xs text-muted-foreground">
           {{
             t("workspaceData.residualSummary", {
               size: formatBytes(residualTotalBytes),
@@ -377,14 +392,13 @@ useActivePage({
           }}
         </p>
       </div>
-      <button
-        type="button"
-        class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+      <Button
+        variant="destructive"
         :disabled="residualReport === null || residualCount === 0"
         @click="cleanupAll"
       >
         {{ t("workspaceData.cleanupAll") }}
-      </button>
+      </Button>
     </div>
     <div class="flex flex-col gap-2">
       <ResidualEntryCard
@@ -399,7 +413,7 @@ useActivePage({
       <div
         v-for="item in residualReport?.theme_backups ?? []"
         :key="`theme:${item.theme_id}`"
-        class="flex items-center justify-between rounded border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600"
+        class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
       >
         <span>
           {{
@@ -412,5 +426,21 @@ useActivePage({
         </span>
       </div>
     </div>
-  </section>
+    <ConfirmDialog
+      :open="pendingConfirm !== null"
+      :title="pendingConfirm?.title ?? ''"
+      :description="pendingConfirm?.description ?? ''"
+      :confirm-text="pendingConfirm?.title ?? ''"
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingConfirm = null;
+          }
+        }
+      "
+      @confirm="confirmPending"
+    />
+  </PageShell>
 </template>

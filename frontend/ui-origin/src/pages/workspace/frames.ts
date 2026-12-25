@@ -84,7 +84,7 @@ export class WorkspaceFrames {
   // 创建新的插件 iframe 并挂到视口，默认隐藏等待激活。
   private createFrame(plugin: PluginViewModel): HTMLIFrameElement {
     const frame = document.createElement("iframe");
-    frame.className = "absolute inset-0 h-full w-full border-0 bg-white";
+    frame.className = "absolute inset-0 h-full w-full border-0 bg-card";
     frame.title = plugin.title;
     frame.dataset["pluginId"] = plugin.plugin_id;
     frame.src = `http://${plugin.domain}:${window.location.port}/`;

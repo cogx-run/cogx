@@ -7,6 +7,16 @@ import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig
 import type { ThemeScheduleRule } from "@cogx/shared/types/ThemeScheduleRule";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
+import { Button } from "@src/components/ui/button";
+import { Input } from "@src/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@src/components/ui/select";
+import { Switch } from "@src/components/ui/switch";
 
 const props = defineProps<{
   schedule: ThemeScheduleConfig;
@@ -56,66 +66,55 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 rounded border border-slate-200 p-3">
-    <h3 class="text-xs font-semibold text-slate-700">{{ t("appearance.scheduleTitle") }}</h3>
-    <label class="flex items-center gap-2 text-xs text-slate-800">
-      <input v-model="enabled" type="checkbox" :disabled="busy" />
-      <span>{{ t("appearance.scheduleEnable") }}</span>
-    </label>
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-sm font-medium text-foreground">{{ t("appearance.scheduleTitle") }}</h3>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-muted-foreground">{{ t("appearance.scheduleEnable") }}</span>
+        <Switch v-model="enabled" :disabled="busy" />
+      </div>
+    </div>
     <div
       v-for="(rule, index) in rules"
       :key="index"
-      class="flex flex-wrap items-center gap-2 text-xs"
+      class="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2"
     >
-      <input
+      <Input
         v-model="rule.start"
         type="time"
-        class="rounded border border-slate-300 px-1 py-0.5"
+        class="h-8 w-32"
         :aria-label="t('appearance.scheduleStart')"
       />
-      <span class="text-slate-400">-</span>
-      <input
+      <span class="text-xs text-muted-foreground">-</span>
+      <Input
         v-model="rule.end"
         type="time"
-        class="rounded border border-slate-300 px-1 py-0.5"
+        class="h-8 w-32"
         :aria-label="t('appearance.scheduleEnd')"
       />
-      <select
-        v-model="rule.theme"
-        class="min-w-0 flex-1 rounded border border-slate-300 px-1 py-0.5"
-      >
-        <option value="">{{ t("appearance.noTheme") }}</option>
-        <option v-for="theme in themes" :key="theme.theme_id" :value="theme.theme_id">
-          {{ theme.title }}
-        </option>
-      </select>
-      <button
-        type="button"
-        class="rounded border border-rose-300 px-2 py-0.5 text-[11px] text-rose-600"
-        :disabled="busy"
-        @click="removeRule(index)"
-      >
+      <Select v-model="rule.theme">
+        <SelectTrigger class="h-8 min-w-0 flex-1">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="">{{ t("appearance.noTheme") }}</SelectItem>
+          <SelectItem v-for="theme in themes" :key="theme.theme_id" :value="theme.theme_id">
+            {{ theme.title }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Button variant="destructive" size="sm" :disabled="busy" @click="removeRule(index)">
         {{ t("appearance.scheduleRemove") }}
-      </button>
+      </Button>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        class="rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700"
-        :disabled="busy"
-        @click="addRule"
-      >
+      <Button variant="outline" size="sm" :disabled="busy" @click="addRule">
         {{ t("appearance.scheduleAdd") }}
-      </button>
-      <button
-        type="button"
-        class="rounded bg-sky-600 px-2 py-0.5 text-[11px] text-white"
-        :disabled="busy"
-        @click="save"
-      >
+      </Button>
+      <Button size="sm" :disabled="busy" @click="save">
         {{ t("appearance.scheduleSave") }}
-      </button>
-      <span v-if="notice !== null" class="text-[11px] text-sky-600">{{ notice }}</span>
+      </Button>
+      <span v-if="notice !== null" class="text-xs text-muted-foreground">{{ notice }}</span>
     </div>
   </div>
 </template>

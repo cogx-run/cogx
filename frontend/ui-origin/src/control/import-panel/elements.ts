@@ -35,14 +35,18 @@ export interface ImportPanelEventHandlers {
 export function createImportPanelElements(): ImportPanelElements {
   const section = createElement(
     "section",
-    "flex flex-col gap-3 rounded border border-slate-200 bg-slate-50/70 p-3",
+    "flex flex-col gap-3 rounded border border-border bg-muted/50 p-3",
   );
   const headerRow = createElement("div", "flex items-center justify-between gap-2");
-  const title = createElement("h2", "text-xs font-medium text-slate-600", t("importPanel.title"));
-  const hint = createElement("span", "text-[11px] text-slate-500");
+  const title = createElement(
+    "h2",
+    "text-xs font-medium text-muted-foreground",
+    t("importPanel.title"),
+  );
+  const hint = createElement("span", "text-xs text-muted-foreground");
   const importButton = createElement(
     "button",
-    "rounded bg-sky-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400",
+    "rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground",
     t("importPanel.importButton"),
   );
   importButton.type = "button";
@@ -53,14 +57,14 @@ export function createImportPanelElements(): ImportPanelElements {
 
   const dropZone = createElement("div", DROP_ZONE_BASE);
   const dropLine = createElement("span", "", t("importPanel.dropLine"));
-  const dropSub = createElement("span", "text-[10px] text-slate-500", t("importPanel.dropSub"));
+  const dropSub = createElement("span", "text-xs text-muted-foreground", t("importPanel.dropSub"));
   dropZone.appendChild(dropLine);
   dropZone.appendChild(dropSub);
   section.appendChild(dropZone);
 
   const controlsRow = createElement("div", "flex flex-wrap items-center gap-2");
   const buttonClass =
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700";
+    "rounded border border-border bg-card px-2 py-1 text-xs text-foreground hover:border-primary hover:text-accent-foreground";
   const zipButton = createElement("button", buttonClass, t("importPanel.pickZip"));
   zipButton.type = "button";
   const htmlButton = createElement("button", buttonClass, t("importPanel.pickHtml"));
@@ -105,7 +109,7 @@ export function setImportPanelNotice(elements: ImportPanelElements, message: str
     return;
   }
   elements.noticeBox.className =
-    "rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-700";
+    "rounded border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs text-destructive";
   elements.noticeBox.textContent = message;
 }
 

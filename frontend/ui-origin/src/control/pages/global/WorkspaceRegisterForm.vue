@@ -3,6 +3,10 @@
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { Button } from "@src/components/ui/button";
+import { Checkbox } from "@src/components/ui/checkbox";
+import { Input } from "@src/components/ui/input";
+import { Label } from "@src/components/ui/label";
 
 defineProps<{
   pathValue: string;
@@ -30,42 +34,36 @@ defineExpose({ focusChoose });
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+  <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
     <input
       ref="chooseButton"
-      class="min-w-64 flex-1 rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-700"
+      class="h-9 min-w-64 flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       readonly
       :placeholder="t('globalWorkspaces.pathPlaceholder')"
       :value="pathValue"
     />
-    <button
-      type="button"
-      class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 hover:text-sky-700 disabled:opacity-50"
-      :disabled="picking"
-      @click="emit('choose-dir')"
-    >
+    <Button variant="outline" :disabled="picking" @click="emit('choose-dir')">
       {{ picking ? t("globalWorkspaces.choosing") : t("globalWorkspaces.chooseDir") }}
-    </button>
-    <input
-      class="w-40 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+    </Button>
+    <Input
+      class="w-44"
       :placeholder="t('globalWorkspaces.namePlaceholder')"
-      :value="nameValue"
-      @input="emit('update-name', ($event.target as HTMLInputElement).value)"
+      :model-value="nameValue"
+      @update:model-value="emit('update-name', String($event))"
     />
-    <label class="flex items-center gap-1.5 text-xs text-slate-600">
-      <input
-        type="checkbox"
-        :checked="openOnStartup"
-        @change="emit('update-open-on-startup', ($event.target as HTMLInputElement).checked)"
+    <div class="flex items-center gap-2">
+      <Checkbox
+        id="cogx-register-startup"
+        :model-value="openOnStartup"
+        @update:model-value="emit('update-open-on-startup', $event === true)"
       />
-      {{ t("globalWorkspaces.openOnStartup") }}
-    </label>
-    <button
-      type="button"
-      class="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500"
-      @click="emit('register')"
-    >
-      {{ t("globalWorkspaces.registerAction") }}
-    </button>
+      <Label
+        for="cogx-register-startup"
+        class="cursor-pointer text-sm font-normal text-muted-foreground"
+      >
+        {{ t("globalWorkspaces.openOnStartup") }}
+      </Label>
+    </div>
+    <Button @click="emit('register')">{{ t("globalWorkspaces.registerAction") }}</Button>
   </div>
 </template>

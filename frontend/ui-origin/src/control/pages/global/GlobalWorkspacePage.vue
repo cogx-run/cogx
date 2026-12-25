@@ -7,6 +7,19 @@ import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { useControlStore } from "@src/control/context";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
+import { Button } from "@src/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@src/components/ui/dialog";
+import { Input } from "@src/components/ui/input";
 import WorkspaceListItem from "@src/control/pages/global/WorkspaceListItem.vue";
 import WorkspaceRegisterForm from "@src/control/pages/global/WorkspaceRegisterForm.vue";
 
@@ -21,6 +34,9 @@ const openOnStartup = ref(false);
 const picking = ref(false);
 const registerForm = ref<InstanceType<typeof WorkspaceRegisterForm> | null>(null);
 const dragIndex = ref<number | null>(null);
+const pendingUnregister = ref<WorkspaceView | null>(null);
+const renameTarget = ref<WorkspaceView | null>(null);
+const renameValue = ref("");
 const { notice, setNotice } = usePageNotice();
 
 async function pickDirectory(title: string): Promise<string | null> {
@@ -106,13 +122,22 @@ async function toggleStartup(workspaceId: string, next: boolean): Promise<void> 
   }
 }
 
-async function renameWorkspace(workspace: WorkspaceView): Promise<void> {
-  const next = window.prompt(t("globalWorkspaces.renamePrompt"), workspace.name);
-  if (next === null) {
+function renameWorkspace(workspace: WorkspaceView): void {
+  renameTarget.value = workspace;
+  renameValue.value = workspace.name;
+}
+
+async function confirmRename(): Promise<void> {
+  const workspace = renameTarget.value;
+  renameTarget.value = null;
+  if (workspace === null) {
     return;
   }
   try {
-    const result = await api.workspace.set({ workspace_id: workspace.workspace_id, name: next });
+    const result = await api.workspace.set({
+      workspace_id: workspace.workspace_id,
+      name: renameValue.value,
+    });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeRenamed", { name: result.workspace.name }));
   } catch (error) {
@@ -120,8 +145,14 @@ async function renameWorkspace(workspace: WorkspaceView): Promise<void> {
   }
 }
 
-async function unregisterWorkspace(workspace: WorkspaceView): Promise<void> {
-  if (!window.confirm(t("globalWorkspaces.confirmUnregister", { name: workspace.name }))) {
+function askUnregister(workspace: WorkspaceView): void {
+  pendingUnregister.value = workspace;
+}
+
+async function confirmUnregister(): Promise<void> {
+  const workspace = pendingUnregister.value;
+  pendingUnregister.value = null;
+  if (workspace === null) {
     return;
   }
   try {
@@ -210,41 +241,83 @@ watch(
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 class="text-sm font-semibold text-slate-900">{{ t("globalWorkspaces.title") }}</h2>
-    <p class="text-xs text-slate-500">{{ t("globalWorkspaces.desc") }}</p>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <div class="flex flex-col gap-2">
-      <p v-if="workspaces.length === 0" class="text-xs text-slate-400">
+  <PageShell :title="t('globalWorkspaces.title')" :description="t('globalWorkspaces.desc')">
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+    <SectionCard>
+      <p v-if="workspaces.length === 0" class="py-6 text-center text-sm text-muted-foreground">
         {{ t("globalWorkspaces.empty") }}
       </p>
-      <WorkspaceListItem
-        v-for="(workspace, index) in workspaces"
-        :key="workspace.workspace_id"
-        :workspace="workspace"
-        @enter="enterWorkspace(workspace.workspace_id)"
-        @toggle-open="toggleOpen(workspace)"
-        @open-dir="openWorkspaceDir(workspace)"
-        @rename="renameWorkspace(workspace)"
-        @move="moveWorkspace(workspace)"
-        @relocate="relocateWorkspace(workspace)"
-        @unregister="unregisterWorkspace(workspace)"
-        @toggle-startup="toggleStartup(workspace.workspace_id, $event)"
-        @drag-start="onDragStart(index)"
-        @drop="onDrop(index)"
+      <div v-else class="flex flex-col gap-2">
+        <WorkspaceListItem
+          v-for="(workspace, index) in workspaces"
+          :key="workspace.workspace_id"
+          :workspace="workspace"
+          @enter="enterWorkspace(workspace.workspace_id)"
+          @toggle-open="toggleOpen(workspace)"
+          @open-dir="openWorkspaceDir(workspace)"
+          @rename="renameWorkspace(workspace)"
+          @move="moveWorkspace(workspace)"
+          @relocate="relocateWorkspace(workspace)"
+          @unregister="askUnregister(workspace)"
+          @toggle-startup="toggleStartup(workspace.workspace_id, $event)"
+          @drag-start="onDragStart(index)"
+          @drop="onDrop(index)"
+        />
+      </div>
+      <p class="text-xs text-muted-foreground">{{ t("globalWorkspaces.reorderHint") }}</p>
+      <WorkspaceRegisterForm
+        ref="registerForm"
+        :path-value="pathValue"
+        :name-value="nameValue"
+        :open-on-startup="openOnStartup"
+        :picking="picking"
+        @update-name="nameValue = $event"
+        @update-open-on-startup="openOnStartup = $event"
+        @choose-dir="chooseDirectory"
+        @register="register"
       />
-    </div>
-    <p class="text-[11px] text-slate-400">{{ t("globalWorkspaces.reorderHint") }}</p>
-    <WorkspaceRegisterForm
-      ref="registerForm"
-      :path-value="pathValue"
-      :name-value="nameValue"
-      :open-on-startup="openOnStartup"
-      :picking="picking"
-      @update-name="nameValue = $event"
-      @update-open-on-startup="openOnStartup = $event"
-      @choose-dir="chooseDirectory"
-      @register="register"
+    </SectionCard>
+    <Dialog
+      :open="renameTarget !== null"
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            renameTarget = null;
+          }
+        }
+      "
+    >
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t("globalWorkspaces.renameAction") }}</DialogTitle>
+          <DialogDescription>{{ t("globalWorkspaces.renamePrompt") }}</DialogDescription>
+        </DialogHeader>
+        <Input v-model="renameValue" @keyup.enter="confirmRename" />
+        <DialogFooter class="gap-2">
+          <Button variant="outline" @click="renameTarget = null">{{ t("common.cancel") }}</Button>
+          <Button @click="confirmRename">{{ t("common.save") }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <ConfirmDialog
+      :open="pendingUnregister !== null"
+      :title="t('globalWorkspaces.unregisterAction')"
+      :description="
+        pendingUnregister !== null
+          ? t('globalWorkspaces.confirmUnregister', { name: pendingUnregister.name })
+          : ''
+      "
+      :confirm-text="t('globalWorkspaces.unregisterAction')"
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingUnregister = null;
+          }
+        }
+      "
+      @confirm="confirmUnregister"
     />
-  </section>
+  </PageShell>
 </template>

@@ -13,7 +13,10 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
-import { hashPluginIconColor } from "@src/ui/icon";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidden: [] };
@@ -38,11 +41,6 @@ const hiddenKeys = computed(() => {
 
 function isHidden(entry: DockEntry): boolean {
   return hiddenKeys.value.has(entry.key);
-}
-
-function entryColor(entry: DockEntry): string {
-  const key = entry.kind === "plugin" ? entry.plugin.plugin_id : entry.key;
-  return hashPluginIconColor(key);
 }
 
 function toggleHidden(entry: DockEntry): void {
@@ -124,106 +122,80 @@ useActivePage({
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceDock.title") }}</h2>
-        <p class="text-xs text-slate-500">
-          {{
-            t("workspaceDock.desc", {
-              name: selectedWorkspace?.name ?? t("common.notSelectedWorkspace"),
-            })
-          }}
-        </p>
-      </div>
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-          @click="refresh"
-        >
-          {{ t("workspaceDock.refresh") }}
-        </button>
-        <button
-          type="button"
-          class="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-500"
-          @click="toggleDetached"
-        >
-          {{ dock.detached ? t("workspaceDock.attachAction") : t("workspaceDock.detachAction") }}
-        </button>
-      </div>
-    </div>
-    <p class="text-[11px] text-slate-500">
+  <PageShell
+    :title="t('workspaceDock.title')"
+    :description="
+      t('workspaceDock.desc', {
+        name: selectedWorkspace?.name ?? t('common.notSelectedWorkspace'),
+      })
+    "
+  >
+    <template #actions>
+      <Button variant="outline" @click="refresh">{{ t("workspaceDock.refresh") }}</Button>
+      <Button @click="toggleDetached">
+        {{ dock.detached ? t("workspaceDock.attachAction") : t("workspaceDock.detachAction") }}
+      </Button>
+    </template>
+    <p class="text-sm text-muted-foreground">
       {{
         t("workspaceDock.formLine", {
           form: dock.detached ? t("workspaceDock.formDetached") : t("workspaceDock.formAttached"),
         })
       }}
     </p>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspaceDock.loading") }}</p>
-    <p v-else-if="entries.length === 0" class="text-xs text-slate-400">
-      {{ t("workspaceDock.empty") }}
-    </p>
-    <div class="flex flex-col gap-1.5">
-      <div
-        v-for="(entry, index) in entries"
-        :key="entry.key"
-        class="flex items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50/70 px-3 py-2"
-        :class="isHidden(entry) ? 'opacity-60' : ''"
-      >
-        <div class="flex min-w-0 items-center gap-2">
-          <span
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-xs font-semibold text-white"
-            :style="{ backgroundColor: entryColor(entry) }"
-          >
-            {{ entry.title.trim().charAt(0) || "?" }}
-          </span>
-          <div class="min-w-0">
-            <p class="flex items-center gap-1.5 truncate text-xs font-medium text-slate-900">
-              <span class="truncate">{{ entry.title }}</span>
-              <span
-                v-if="isHidden(entry)"
-                class="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600"
-              >
-                {{ t("workspaceDock.hiddenTag") }}
-              </span>
-            </p>
-            <p class="truncate text-[10px] text-slate-500">
-              {{
-                entry.kind === "plugin"
-                  ? t("workspaceDock.kindPlugin", { id: entry.id })
-                  : t("workspaceDock.kindPreset", { id: entry.id })
-              }}
-            </p>
+    <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
+    <SectionCard>
+      <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceDock.loading") }}</p>
+      <p v-else-if="entries.length === 0" class="py-6 text-center text-sm text-muted-foreground">
+        {{ t("workspaceDock.empty") }}
+      </p>
+      <div v-else class="flex flex-col gap-2">
+        <div
+          v-for="(entry, index) in entries"
+          :key="entry.key"
+          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2"
+          :class="isHidden(entry) ? 'opacity-60' : ''"
+        >
+          <div class="flex min-w-0 items-center gap-3">
+            <span
+              class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-medium text-muted-foreground"
+            >
+              {{ entry.title.trim().charAt(0) || "?" }}
+            </span>
+            <div class="min-w-0">
+              <p class="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
+                <span class="truncate">{{ entry.title }}</span>
+                <Badge v-if="isHidden(entry)" variant="secondary">
+                  {{ t("workspaceDock.hiddenTag") }}
+                </Badge>
+              </p>
+              <p class="truncate text-xs text-muted-foreground">
+                {{
+                  entry.kind === "plugin"
+                    ? t("workspaceDock.kindPlugin", { id: entry.id })
+                    : t("workspaceDock.kindPreset", { id: entry.id })
+                }}
+              </p>
+            </div>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <Button variant="outline" size="xs" :disabled="index === 0" @click="move(entry, -1)">
+              {{ t("workspaceDock.moveUp") }}
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              :disabled="index === entries.length - 1"
+              @click="move(entry, 1)"
+            >
+              {{ t("workspaceDock.moveDown") }}
+            </Button>
+            <Button variant="outline" size="xs" @click="toggleHidden(entry)">
+              {{ isHidden(entry) ? t("workspaceDock.showAction") : t("workspaceDock.hideAction") }}
+            </Button>
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-sky-500 disabled:opacity-40"
-            :disabled="index === 0"
-            @click="move(entry, -1)"
-          >
-            {{ t("workspaceDock.moveUp") }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-sky-500 disabled:opacity-40"
-            :disabled="index === entries.length - 1"
-            @click="move(entry, 1)"
-          >
-            {{ t("workspaceDock.moveDown") }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-sky-500"
-            @click="toggleHidden(entry)"
-          >
-            {{ isHidden(entry) ? t("workspaceDock.showAction") : t("workspaceDock.hideAction") }}
-          </button>
-        </div>
       </div>
-    </div>
-  </section>
+    </SectionCard>
+  </PageShell>
 </template>

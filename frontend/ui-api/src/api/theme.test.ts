@@ -8,7 +8,7 @@ import { createFakeTransport } from "../test-support";
 // 构造主题资源测试数据。
 function buildTheme(): ThemeView {
   return {
-    theme_id: "built-in.origin-sujianbai",
+    theme_id: "built-in.origin-red-light",
     source: "built-in",
     title: "素笺白",
     version: "1.0.0",

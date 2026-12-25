@@ -1,0 +1,20 @@
+{
+  "title": "碧空晓",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "碧空清晓般的青色亮色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "cyan",
+    "light"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

@@ -6,6 +6,12 @@ import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
+import { Button } from "@src/components/ui/button";
+import { Input } from "@src/components/ui/input";
+import { Switch } from "@src/components/ui/switch";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
+import SettingRow from "@src/components/common/SettingRow.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -87,52 +93,32 @@ useActivePage({ domain: "global", menu: "system", refresh: load });
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div>
-      <h2 class="text-sm font-semibold text-slate-900">{{ t("globalSystem.title") }}</h2>
-      <p class="text-xs text-slate-500">{{ t("globalSystem.desc") }}</p>
-    </div>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <div class="flex flex-col gap-2" :class="loading ? 'opacity-60' : ''">
-      <h3 class="text-xs font-semibold text-slate-900">{{ t("globalSystem.proxyTitle") }}</h3>
-      <p class="text-[11px] text-slate-500">{{ t("globalSystem.proxyDesc") }}</p>
-      <div class="flex flex-wrap items-center gap-2">
-        <input
+  <PageShell :title="t('globalSystem.title')" :description="t('globalSystem.desc')">
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+    <SectionCard :title="t('globalSystem.proxyTitle')" :description="t('globalSystem.proxyDesc')">
+      <div class="flex flex-wrap items-center gap-2" :class="loading ? 'opacity-60' : ''">
+        <Input
           v-model="proxy"
-          class="w-80 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400"
+          class="max-w-md flex-1"
           :placeholder="t('globalSystem.proxyPlaceholder')"
           @keyup.enter="saveProxy"
         />
-        <button
-          type="button"
-          class="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
-          :disabled="busy"
-          @click="saveProxy"
-        >
-          {{ t("globalSystem.saveProxy") }}
-        </button>
-        <button
-          type="button"
-          class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 disabled:opacity-50"
-          :disabled="busy || proxy.trim().length === 0"
-          @click="clearProxy"
-        >
+        <Button :disabled="busy" @click="saveProxy">{{ t("globalSystem.saveProxy") }}</Button>
+        <Button variant="outline" :disabled="busy || proxy.trim().length === 0" @click="clearProxy">
           {{ t("globalSystem.clearProxy") }}
-        </button>
+        </Button>
       </div>
-    </div>
-    <div class="flex flex-col gap-2 border-t border-slate-200 pt-3">
-      <h3 class="text-xs font-semibold text-slate-900">{{ t("globalSystem.autostartTitle") }}</h3>
-      <label class="flex items-center gap-2 text-xs text-slate-700">
-        <input
-          type="checkbox"
-          :checked="autostart"
-          :disabled="busy || loading"
-          @change="toggleAutostart(($event.target as HTMLInputElement).checked)"
-        />
-        {{ t("globalSystem.autostartLabel") }}
-      </label>
-      <p class="text-[11px] text-slate-500">{{ t("globalSystem.autostartDesc") }}</p>
-    </div>
-  </section>
+    </SectionCard>
+    <SettingRow
+      :title="t('globalSystem.autostartTitle')"
+      :description="t('globalSystem.autostartDesc')"
+    >
+      <span class="text-xs text-muted-foreground">{{ t("globalSystem.autostartLabel") }}</span>
+      <Switch
+        :model-value="autostart"
+        :disabled="busy || loading"
+        @update:model-value="toggleAutostart($event)"
+      />
+    </SettingRow>
+  </PageShell>
 </template>

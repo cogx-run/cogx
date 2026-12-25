@@ -130,7 +130,30 @@ pub(super) async fn handle_plugin(
             .await;
     }
 
-    // 插件域保留路径：注入脚本单独处理，其余 __plugin_api 一律 404。
+    // 插件域保留路径：默认基调样式与注入脚本单独处理，其余 __plugin_api 一律 404。
+    if path == "/__plugin_api/theme-default.css" {
+        if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
+            return with_policy(
+                assets::status_response(StatusCode::METHOD_NOT_ALLOWED),
+                &policy,
+            );
+        }
+        let body = if method == axum::http::Method::HEAD {
+            Body::empty()
+        } else {
+            Body::from(theme::DEFAULT_TONE_CSS)
+        };
+        let mut response = Response::new(body);
+        response.headers_mut().insert(
+            CONTENT_TYPE,
+            axum::http::HeaderValue::from_static("text/css; charset=utf-8"),
+        );
+        response.headers_mut().insert(
+            CACHE_CONTROL,
+            axum::http::HeaderValue::from_static("no-cache"),
+        );
+        return with_policy(response, &policy);
+    }
     if path == "/__plugin_api/inject.js" {
         // 注入脚本只对运行中的实例下发；一次 Core 往返确认实例并取得目录。
         let lookup_domain = domain.clone();

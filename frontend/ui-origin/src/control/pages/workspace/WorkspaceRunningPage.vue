@@ -10,6 +10,8 @@ import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
+import { Button } from "@src/components/ui/button";
+import PageShell from "@src/components/common/PageShell.vue";
 
 type WindowAppearancePatch = Omit<PluginWindowUpdateParams, "workspace_id" | "plugin_id">;
 import RunningPluginCard from "@src/control/pages/workspace/RunningPluginCard.vue";
@@ -303,23 +305,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceRunning.title") }}</h2>
-        <p class="text-xs text-slate-500">{{ t("workspaceRunning.desc") }}</p>
-      </div>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-        @click="refresh"
-      >
-        {{ t("workspaceRunning.refresh") }}
-      </button>
-    </div>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspaceRunning.loading") }}</p>
-    <p v-else-if="running.length === 0" class="text-xs text-slate-400">
+  <PageShell :title="t('workspaceRunning.title')" :description="t('workspaceRunning.desc')">
+    <template #actions>
+      <Button variant="outline" @click="refresh">{{ t("workspaceRunning.refresh") }}</Button>
+    </template>
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+    <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceRunning.loading") }}</p>
+    <p
+      v-else-if="running.length === 0"
+      class="rounded-lg border border-border bg-card py-10 text-center text-sm text-muted-foreground"
+    >
       {{ t("workspaceRunning.empty") }}
     </p>
     <div class="flex flex-col gap-2">
@@ -341,5 +336,5 @@ onBeforeUnmount(() => {
         @clear-background="clearBackgroundColor(plugin)"
       />
     </div>
-  </section>
+  </PageShell>
 </template>

@@ -160,12 +160,12 @@ mod tests {
             rules: vec![ThemeScheduleRule {
                 start: " 08:00 ".to_string(),
                 end: "18:00".to_string(),
-                theme: " built-in.origin-sujianbai ".to_string(),
+                theme: " built-in.origin-red-dark ".to_string(),
             }],
         };
         let normalized = normalize_theme_schedule(&valid);
         assert_eq!(normalized.rules[0].start, "08:00");
-        assert_eq!(normalized.rules[0].theme, "built-in.origin-sujianbai");
+        assert_eq!(normalized.rules[0].theme, "built-in.origin-red-dark");
         validate_theme_schedule(&normalized)?;
 
         let bad_time = ThemeScheduleConfig {

@@ -1,0 +1,20 @@
+{
+  "title": "沧海夜",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "沧海深邃的青色暗色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "cyan",
+    "dark"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

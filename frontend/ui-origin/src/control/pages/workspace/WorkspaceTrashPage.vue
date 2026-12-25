@@ -9,6 +9,10 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
+import { Button } from "@src/components/ui/button";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -18,6 +22,9 @@ const { selectedWorkspaceId } = store;
 const entries = ref<TrashEntryView[]>([]);
 const warnBytes = ref(0);
 const loading = ref(false);
+const pendingAction = ref<{ kind: "purge"; entry: TrashEntryView } | { kind: "empty" } | null>(
+  null,
+);
 const sizeBytes = computed(() => {
   return entries.value.reduce((sum, entry) => sum + entry.size_bytes, 0);
 });
@@ -53,29 +60,43 @@ function restore(entry: TrashEntryView): void {
   );
 }
 
-function purge(entry: TrashEntryView): void {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  if (!window.confirm(t("workspaceTrash.confirmPurge", { path: entry.original_path }))) {
-    return;
-  }
-  void run(
-    () =>
-      api.trash
-        .purge({ workspace_id: workspaceId, trash_name: entry.trash_name })
-        .then(() => undefined),
-    t("workspaceTrash.purgedNotice", { path: entry.original_path }),
-  );
+function askPurge(entry: TrashEntryView): void {
+  pendingAction.value = { kind: "purge", entry };
 }
 
-function empty(): void {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null || entries.value.length === 0) {
+function askEmpty(): void {
+  if (entries.value.length === 0) {
     return;
   }
-  if (!window.confirm(t("workspaceTrash.confirmEmpty", { size: formatBytes(sizeBytes.value) }))) {
+  pendingAction.value = { kind: "empty" };
+}
+
+const confirmDescription = computed(() => {
+  const action = pendingAction.value;
+  if (action === null) {
+    return "";
+  }
+  if (action.kind === "purge") {
+    return t("workspaceTrash.confirmPurge", { path: action.entry.original_path });
+  }
+  return t("workspaceTrash.confirmEmpty", { size: formatBytes(sizeBytes.value) });
+});
+
+function confirmPending(): void {
+  const action = pendingAction.value;
+  pendingAction.value = null;
+  const workspaceId = selectedWorkspaceId.value;
+  if (action === null || workspaceId === null) {
+    return;
+  }
+  if (action.kind === "purge") {
+    void run(
+      () =>
+        api.trash
+          .purge({ workspace_id: workspaceId, trash_name: action.entry.trash_name })
+          .then(() => undefined),
+      t("workspaceTrash.purgedNotice", { path: action.entry.original_path }),
+    );
     return;
   }
   void run(async () => {
@@ -92,72 +113,77 @@ useActivePage({
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("workspaceTrash.title") }}</h2>
-        <p class="text-xs text-slate-500">{{ t("workspaceTrash.desc") }}</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <span
-          class="text-[11px]"
-          :class="sizeBytes >= warnBytes && warnBytes > 0 ? 'text-amber-600' : 'text-slate-500'"
-        >
-          {{ t("workspaceTrash.usage", { size: formatBytes(sizeBytes) }) }}
-        </span>
-        <button
-          type="button"
-          class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 disabled:opacity-50"
-          :disabled="entries.length === 0"
-          @click="empty"
-        >
-          {{ t("workspaceTrash.emptyAll") }}
-        </button>
-      </div>
-    </div>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-    <p v-if="loading" class="text-xs text-slate-400">{{ t("workspaceTrash.loading") }}</p>
-    <p v-else-if="entries.length === 0" class="text-xs text-slate-400">
-      {{ t("workspaceTrash.empty") }}
-    </p>
-    <div class="flex flex-col gap-2">
-      <div
-        v-for="entry in entries"
-        :key="entry.trash_name"
-        class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50/70 p-3"
+  <PageShell :title="t('workspaceTrash.title')" :description="t('workspaceTrash.desc')">
+    <template #actions>
+      <span
+        class="text-xs"
+        :class="
+          sizeBytes >= warnBytes && warnBytes > 0 ? 'text-destructive' : 'text-muted-foreground'
+        "
       >
-        <div class="min-w-0">
-          <p class="truncate text-xs font-medium text-slate-900">{{ entry.original_path }}</p>
-          <p class="truncate text-[11px] text-slate-500">
-            {{
-              t("workspaceTrash.entryMeta", {
-                kind: entry.is_directory
-                  ? t("workspaceTrash.kindDirectory")
-                  : t("workspaceTrash.kindFile"),
-                size: formatBytes(entry.size_bytes),
-                time: formatTime(entry.deleted_at),
-                name: entry.trash_name,
-              })
-            }}
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-            @click="restore(entry)"
-          >
-            {{ t("workspaceTrash.restore") }}
-          </button>
-          <button
-            type="button"
-            class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-            @click="purge(entry)"
-          >
-            {{ t("workspaceTrash.purge") }}
-          </button>
+        {{ t("workspaceTrash.usage", { size: formatBytes(sizeBytes) }) }}
+      </span>
+      <Button variant="destructive" :disabled="entries.length === 0" @click="askEmpty">
+        {{ t("workspaceTrash.emptyAll") }}
+      </Button>
+    </template>
+    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
+    <SectionCard>
+      <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceTrash.loading") }}</p>
+      <p v-else-if="entries.length === 0" class="py-6 text-center text-sm text-muted-foreground">
+        {{ t("workspaceTrash.empty") }}
+      </p>
+      <div v-else class="flex flex-col gap-2">
+        <div
+          v-for="entry in entries"
+          :key="entry.trash_name"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 p-3"
+        >
+          <div class="min-w-0">
+            <p class="truncate text-sm font-medium text-foreground">{{ entry.original_path }}</p>
+            <p class="truncate text-xs text-muted-foreground">
+              {{
+                t("workspaceTrash.entryMeta", {
+                  kind: entry.is_directory
+                    ? t("workspaceTrash.kindDirectory")
+                    : t("workspaceTrash.kindFile"),
+                  size: formatBytes(entry.size_bytes),
+                  time: formatTime(entry.deleted_at),
+                  name: entry.trash_name,
+                })
+              }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" @click="restore(entry)">
+              {{ t("workspaceTrash.restore") }}
+            </Button>
+            <Button variant="destructive" size="sm" @click="askPurge(entry)">
+              {{ t("workspaceTrash.purge") }}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </SectionCard>
+    <ConfirmDialog
+      :open="pendingAction !== null"
+      :title="
+        pendingAction?.kind === 'empty' ? t('workspaceTrash.emptyAll') : t('workspaceTrash.purge')
+      "
+      :description="confirmDescription"
+      :confirm-text="
+        pendingAction?.kind === 'empty' ? t('workspaceTrash.emptyAll') : t('workspaceTrash.purge')
+      "
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingAction = null;
+          }
+        }
+      "
+      @confirm="confirmPending"
+    />
+  </PageShell>
 </template>

@@ -1,0 +1,20 @@
+{
+  "title": "绯纱夜",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "绯纱般的红色暗色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "red",
+    "dark"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}

@@ -35,7 +35,7 @@
 
 ## 宿主 UI 权限
 
-宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、分屏预设窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_METHODS` 里的全部方法，不按窗口类型再做区分。
+宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、场景预设窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_METHODS` 里的全部方法，不按窗口类型再做区分。
 
 - 方法名总表 `HOST_METHODS` 是唯一清单；未登记方法返回 `NOT_SUPPORTED`，插件令牌调用宿主方法返回 `PERMISSION_DENIED`。
 - `workspace_id` 等参数由方法自身校验工作区是否存在，不再按调用窗口限制可访问的工作区。
@@ -265,7 +265,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `preset.list({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ presets: PresetView[] }`。
-  - 行为：按持久化清单顺序返回分屏预设资源；筛选与展示排序由前端完成。
+  - 行为：按持久化清单顺序返回场景预设资源；筛选与展示排序由前端完成。
 - `preset.detail({ workspace_id, preset_id })`
   - 入参：`workspace_id`、`preset_id` 必填。
   - 返回：`{ preset: PresetView }`。
@@ -281,7 +281,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `preset.open({ workspace_id, preset_id })`
   - 入参：`workspace_id`、`preset_id` 必填。
   - 返回：`{ preset: PresetView }`。
-  - 行为：唤起分屏预设窗口与对应插件实例，按槽位恢复；已打开时聚焦已有窗口；重置或恢复失败按 Rust 规则返回错误。
+  - 行为：唤起场景预设窗口与对应插件实例，按槽位恢复；已打开时聚焦已有窗口；重置或恢复失败按 Rust 规则返回错误。
 - `preset.reopen_slot({ workspace_id, preset_id, plugin_id })`
   - 入参：三个字段均必填。
   - 返回：`{ ok: true }`。
@@ -452,7 +452,7 @@ TS 客户端统一封装为：
 - `workspaces-changed`：工作区登记或打开状态变化，`data` 为 `{ workspace_id? }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
 - `plugins-changed`：插件清单、偏好或运行状态变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
 - `permissions-changed`：插件授权变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
-- `presets-changed`：分屏预设变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
+- `presets-changed`：场景预设变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `dock-changed`：程序坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `preset-focus`：聚焦某个预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递。
 - `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。

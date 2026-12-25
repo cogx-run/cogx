@@ -1,11 +1,21 @@
 <script setup lang="ts">
-// 插件卡片展开区：配置表单、外观开关、克隆/源码/删除操作与授权编辑。
+// 作品卡片展开区：配置表单、外观开关、克隆/源码/删除操作与授权编辑。
 
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import PermissionEditorHost from "@src/control/components/PermissionEditorHost.vue";
 import PluginConfigForm from "@src/control/components/PluginConfigForm.vue";
+import { Button } from "@src/components/ui/button";
+import { Checkbox } from "@src/components/ui/checkbox";
+import { Label } from "@src/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@src/components/ui/select";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 defineProps<{
@@ -30,12 +40,12 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-// 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
+// 内置作品来源固定在安装包只读目录，不可删除、卸载或查看源码。
 function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
 }
 
-// 只有工作区私有插件允许删除与查看源码。
+// 只有工作区私有作品允许删除与查看源码。
 function isPrivate(plugin: PluginViewModel): boolean {
   return plugin.source === "local";
 }
@@ -53,81 +63,94 @@ function onSaveConfig(key: string, value: JsonValue): void {
     :configurable="plugin.configurable"
     @save="onSaveConfig"
   />
-  <div class="flex flex-col gap-1.5 rounded border border-slate-200 bg-white p-3">
-    <label
-      v-if="plugin.favorited && !isBuiltIn(plugin)"
-      class="flex items-center gap-1.5 text-[11px] text-slate-600"
-    >
-      <input
-        type="checkbox"
-        :checked="plugin.auto_reload"
-        @change="emit('auto-reload', ($event.target as HTMLInputElement).checked)"
-      />
-      {{ t("workspacePlugins.autoReload") }}
-    </label>
-    <label class="flex items-center gap-1.5 text-[11px] text-slate-600">
-      <input
-        type="checkbox"
-        :checked="plugin.navbar"
-        @change="emit('navbar', ($event.target as HTMLInputElement).checked)"
-      />
-      {{ t("workspacePlugins.navbar") }}
-    </label>
-    <label class="flex items-center gap-1.5 text-[11px] text-slate-600">
-      <input
-        type="checkbox"
-        :checked="plugin.open_with_workspace"
-        @change="emit('open-with-workspace', ($event.target as HTMLInputElement).checked)"
-      />
-      {{ t("workspacePlugins.openWithWorkspace") }}
-    </label>
-    <label class="flex items-center gap-1.5 text-[11px] text-slate-600">
-      <span>{{ t("workspacePlugins.defaultMode") }}</span>
-      <select
-        class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
-        :value="plugin.default_mode"
-        :disabled="plugin.is_weblet"
-        @change="emit('default-mode', ($event.target as HTMLSelectElement).value)"
-      >
-        <option value="dock" :disabled="plugin.is_weblet">
-          {{ t("workspacePlugins.modeDock") }}
-        </option>
-        <option value="solo">{{ t("workspacePlugins.modeSolo") }}</option>
-      </select>
-    </label>
-    <label v-if="!isBuiltIn(plugin)" class="flex items-center gap-1.5 text-[11px] text-slate-600">
-      <input
-        type="checkbox"
-        :checked="cloneWithData"
-        @change="emit('clone-with-data', ($event.target as HTMLInputElement).checked)"
-      />
-      {{ t("workspacePlugins.cloneWithData") }}
-    </label>
-    <div class="flex flex-wrap items-center gap-1.5">
-      <button
-        v-if="!isBuiltIn(plugin)"
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-        @click="emit('clone')"
-      >
+  <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-4">
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div v-if="plugin.favorited && !isBuiltIn(plugin)" class="flex items-center gap-2">
+        <Checkbox
+          id="cogx-plugin-auto-reload"
+          :model-value="plugin.auto_reload"
+          @update:model-value="emit('auto-reload', $event === true)"
+        />
+        <Label
+          for="cogx-plugin-auto-reload"
+          class="cursor-pointer text-sm font-normal text-muted-foreground"
+        >
+          {{ t("workspacePlugins.autoReload") }}
+        </Label>
+      </div>
+      <div class="flex items-center gap-2">
+        <Checkbox
+          id="cogx-plugin-navbar"
+          :model-value="plugin.navbar"
+          @update:model-value="emit('navbar', $event === true)"
+        />
+        <Label
+          for="cogx-plugin-navbar"
+          class="cursor-pointer text-sm font-normal text-muted-foreground"
+        >
+          {{ t("workspacePlugins.navbar") }}
+        </Label>
+      </div>
+      <div class="flex items-center gap-2">
+        <Checkbox
+          id="cogx-plugin-open-with-workspace"
+          :model-value="plugin.open_with_workspace"
+          @update:model-value="emit('open-with-workspace', $event === true)"
+        />
+        <Label
+          for="cogx-plugin-open-with-workspace"
+          class="cursor-pointer text-sm font-normal text-muted-foreground"
+        >
+          {{ t("workspacePlugins.openWithWorkspace") }}
+        </Label>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-sm text-muted-foreground">{{ t("workspacePlugins.defaultMode") }}</span>
+        <Select
+          :model-value="plugin.default_mode"
+          :disabled="plugin.is_weblet"
+          @update:model-value="(value) => emit('default-mode', String(value))"
+        >
+          <SelectTrigger class="h-8 w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="dock" :disabled="plugin.is_weblet">
+              {{ t("workspacePlugins.modeDock") }}
+            </SelectItem>
+            <SelectItem value="solo">{{ t("workspacePlugins.modeSolo") }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div v-if="!isBuiltIn(plugin)" class="flex items-center gap-2">
+        <Checkbox
+          id="cogx-plugin-clone-data"
+          :model-value="cloneWithData"
+          @update:model-value="emit('clone-with-data', $event === true)"
+        />
+        <Label
+          for="cogx-plugin-clone-data"
+          class="cursor-pointer text-sm font-normal text-muted-foreground"
+        >
+          {{ t("workspacePlugins.cloneWithData") }}
+        </Label>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button v-if="!isBuiltIn(plugin)" variant="outline" size="sm" @click="emit('clone')">
         {{ t("workspacePlugins.clone") }}
-      </button>
-      <button
-        v-if="isPrivate(plugin)"
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-        @click="emit('source-dir')"
-      >
+      </Button>
+      <Button v-if="isPrivate(plugin)" variant="outline" size="sm" @click="emit('source-dir')">
         {{ t("workspacePlugins.viewSource") }}
-      </button>
-      <button
+      </Button>
+      <Button
         v-if="isPrivate(plugin) && !plugin.running"
-        type="button"
-        class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
+        variant="destructive"
+        size="sm"
         @click="emit('delete')"
       >
         {{ t("workspacePlugins.delete") }}
-      </button>
+      </Button>
     </div>
   </div>
   <div data-plugin-section="permissions">

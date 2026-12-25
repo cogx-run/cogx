@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 备份：按类别、工作区与目标分组展示插件与主题快照，支持一键回退与按条数/天数清理。
+// 全局管理 → 备份：按类别、工作区与目标分组展示作品与主题快照，支持一键回退与按条数/天数清理。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -12,6 +12,12 @@ import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { formatBytes, formatTime } from "@src/ui/format";
+import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
+import { Input } from "@src/components/ui/input";
+import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import PageShell from "@src/components/common/PageShell.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
 
 interface BackupGroup {
   key: string;
@@ -23,6 +29,14 @@ interface BackupGroup {
   backups: BackupView[];
 }
 
+type PendingAction =
+  | { kind: "restore"; group: BackupGroup; backup: BackupView }
+  | {
+      kind: "cleanup";
+      group: BackupGroup;
+      options: Pick<BackupCleanupParams, "keep_count" | "older_than_days">;
+    };
+
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
@@ -32,6 +46,7 @@ const backups = ref<BackupView[]>([]);
 const loading = ref(false);
 const keepCounts = ref<{ [key: string]: string }>({});
 const olderDays = ref<{ [key: string]: string }>({});
+const pendingAction = ref<PendingAction | null>(null);
 
 // 取工作区展示名；全局主题备份返回“全局”。
 function workspaceName(workspaceId: string | null): string {
@@ -138,20 +153,14 @@ function parsePositiveInt(text: string): number | null {
   return value;
 }
 
-async function restore(group: BackupGroup, backup: BackupView): Promise<void> {
+function askRestore(group: BackupGroup, backup: BackupView): void {
   if (backup.in_use) {
     return;
   }
-  const confirmed = window.confirm(
-    t("globalBackups.confirmRestore", {
-      target: group.targetId,
-      version: backup.version,
-      time: formatTime(backup.timestamp_ms),
-    }),
-  );
-  if (!confirmed) {
-    return;
-  }
+  pendingAction.value = { kind: "restore", group, backup };
+}
+
+async function restore(group: BackupGroup, backup: BackupView): Promise<void> {
   await run(async () => {
     await api.backup.restore({ ...targetOf(group), name: backup.name });
     notice.value = t("globalBackups.restored", {
@@ -183,13 +192,7 @@ function cleanupByKeepCount(group: BackupGroup): void {
     notice.value = t("globalBackups.invalidCount");
     return;
   }
-  const confirmed = window.confirm(
-    t("globalBackups.confirmCleanupKeep", { target: group.targetId, count }),
-  );
-  if (!confirmed) {
-    return;
-  }
-  void cleanup(group, { keep_count: count });
+  pendingAction.value = { kind: "cleanup", group, options: { keep_count: count } };
 }
 
 function cleanupByDays(group: BackupGroup): void {
@@ -199,13 +202,44 @@ function cleanupByDays(group: BackupGroup): void {
     notice.value = t("globalBackups.invalidCount");
     return;
   }
-  const confirmed = window.confirm(
-    t("globalBackups.confirmCleanupDays", { target: group.targetId, days }),
-  );
-  if (!confirmed) {
+  pendingAction.value = { kind: "cleanup", group, options: { older_than_days: days } };
+}
+
+const confirmDescription = computed(() => {
+  const action = pendingAction.value;
+  if (action === null) {
+    return "";
+  }
+  if (action.kind === "restore") {
+    return t("globalBackups.confirmRestore", {
+      target: action.group.targetId,
+      version: action.backup.version,
+      time: formatTime(action.backup.timestamp_ms),
+    });
+  }
+  if (action.options.keep_count !== undefined) {
+    return t("globalBackups.confirmCleanupKeep", {
+      target: action.group.targetId,
+      count: action.options.keep_count,
+    });
+  }
+  return t("globalBackups.confirmCleanupDays", {
+    target: action.group.targetId,
+    days: action.options.older_than_days ?? 0,
+  });
+});
+
+function confirmPending(): void {
+  const action = pendingAction.value;
+  pendingAction.value = null;
+  if (action === null) {
     return;
   }
-  void cleanup(group, { older_than_days: days });
+  if (action.kind === "restore") {
+    void restore(action.group, action.backup);
+    return;
+  }
+  void cleanup(action.group, action.options);
 }
 
 useActivePage({
@@ -217,111 +251,108 @@ useActivePage({
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-semibold text-slate-900">{{ t("globalBackups.title") }}</h2>
-        <p class="text-xs text-slate-500">{{ t("globalBackups.desc") }}</p>
-      </div>
-      <button
-        type="button"
-        class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 disabled:opacity-50"
-        :disabled="loading"
-        @click="refresh"
-      >
+  <PageShell :title="t('globalBackups.title')" :description="t('globalBackups.desc')">
+    <template #actions>
+      <Button variant="outline" :disabled="loading" @click="refresh">
         {{ loading ? t("globalBackups.loading") : t("globalBackups.refresh") }}
-      </button>
-    </div>
-    <p v-if="notice !== null" class="text-xs text-amber-600">{{ notice }}</p>
-
-    <p v-if="!loading && groups.length === 0" class="text-xs text-slate-400">
+      </Button>
+    </template>
+    <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
+    <p
+      v-if="!loading && groups.length === 0"
+      class="py-6 text-center text-sm text-muted-foreground"
+    >
       {{ t("globalBackups.empty") }}
     </p>
-
     <div class="flex flex-col gap-3">
-      <div
-        v-for="group in groups"
-        :key="group.key"
-        class="flex flex-col gap-2 rounded border border-slate-200 bg-slate-50/70 p-3"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
+      <SectionCard v-for="group in groups" :key="group.key">
+        <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0">
-            <p class="truncate text-xs font-medium text-slate-900">{{ group.targetId }}</p>
-            <p class="truncate text-[10px] text-slate-500">
+            <p class="truncate text-sm font-medium text-foreground">{{ group.targetId }}</p>
+            <p class="truncate text-xs text-muted-foreground">
               {{ kindLabel(group.kind) }} · {{ group.workspaceName }}
             </p>
           </div>
-          <span
-            v-if="group.inUse"
-            class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
-          >
-            {{ t("globalBackups.tagInUse") }}
-          </span>
+          <Badge v-if="group.inUse" variant="destructive">{{ t("globalBackups.tagInUse") }}</Badge>
         </div>
-
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-2">
           <div
             v-for="backup in group.backups"
             :key="backup.name"
-            class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2 py-1.5"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2"
           >
             <div class="flex min-w-0 flex-col gap-0.5">
-              <span class="text-xs text-slate-800">
+              <span class="text-sm text-foreground">
                 v{{ backup.version }} · {{ formatTime(backup.timestamp_ms) }}
               </span>
-              <span class="truncate text-[10px] text-slate-500">
+              <span class="truncate text-xs text-muted-foreground">
                 {{ backup.name }} · {{ formatBytes(backup.size_bytes) }}
               </span>
             </div>
-            <button
-              type="button"
-              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+            <Button
+              variant="outline"
+              size="sm"
               :disabled="backup.in_use"
               :title="backup.in_use ? t('globalBackups.restoreDisabledInUse') : undefined"
-              @click="restore(group, backup)"
+              @click="askRestore(group, backup)"
             >
               {{ t("globalBackups.restore") }}
-            </button>
+            </Button>
           </div>
         </div>
-
-        <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2">
-          <label class="flex items-center gap-1 text-[11px] text-slate-600">
+        <div class="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+          <div class="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{{ t("globalBackups.keepLabel") }}</span>
-            <input
+            <Input
               type="number"
               min="1"
-              class="w-16 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
-              :value="keepCounts[group.key] ?? '5'"
-              @input="setKeepCount(group.key, ($event.target as HTMLInputElement).value)"
+              class="h-8 w-20"
+              :model-value="keepCounts[group.key] ?? '5'"
+              @update:model-value="setKeepCount(group.key, String($event))"
             />
-            <button
-              type="button"
-              class="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:border-sky-500"
-              @click="cleanupByKeepCount(group)"
-            >
+            <Button variant="outline" size="sm" @click="cleanupByKeepCount(group)">
               {{ t("globalBackups.cleanupKeep") }}
-            </button>
-          </label>
-          <label class="flex items-center gap-1 text-[11px] text-slate-600">
+            </Button>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{{ t("globalBackups.daysLabel") }}</span>
-            <input
+            <Input
               type="number"
               min="1"
-              class="w-16 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
-              :value="olderDays[group.key] ?? '30'"
-              @input="setOlderDays(group.key, ($event.target as HTMLInputElement).value)"
+              class="h-8 w-20"
+              :model-value="olderDays[group.key] ?? '30'"
+              @update:model-value="setOlderDays(group.key, String($event))"
             />
-            <button
-              type="button"
-              class="rounded border border-rose-300 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
-              @click="cleanupByDays(group)"
-            >
+            <Button variant="destructive" size="sm" @click="cleanupByDays(group)">
               {{ t("globalBackups.cleanupDays") }}
-            </button>
-          </label>
+            </Button>
+          </div>
         </div>
-      </div>
+      </SectionCard>
     </div>
-  </section>
+    <ConfirmDialog
+      :open="pendingAction !== null"
+      :title="
+        pendingAction?.kind === 'restore'
+          ? t('globalBackups.restore')
+          : t('globalBackups.cleanupKeep')
+      "
+      :description="confirmDescription"
+      :confirm-text="
+        pendingAction?.kind === 'restore'
+          ? t('globalBackups.restore')
+          : t('globalBackups.cleanupKeep')
+      "
+      :cancel-text="t('common.cancel')"
+      :destructive="pendingAction?.kind === 'cleanup'"
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingAction = null;
+          }
+        }
+      "
+      @confirm="confirmPending"
+    />
+  </PageShell>
 </template>

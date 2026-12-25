@@ -114,7 +114,7 @@
     "delete": "Delete",
     "saved": "Theme saved",
     "deleted": "Theme deleted",
-    "confirmDelete": "Delete theme “{title}”? A backup snapshot is created first.",
+    "confirmDelete": "Delete theme \"{title}\"? A backup is created automatically.",
     "scheduleTitle": "Auto-switch theme by time",
     "scheduleEnable": "Enable auto-switch",
     "scheduleStart": "Start time",
@@ -326,7 +326,7 @@
   },
   "workspacePrefs": {
     "title": "Workspace",
-    "confirmClose": "Closing the workspace terminates all its plugin instances and closes related windows. Continue?",
+    "confirmClose": "Closing the workspace also closes its running windows. Continue?",
     "closedNotice": "Workspace closed with its plugins",
     "openedNotice": "Workspace opened",
     "startupOn": "Open on CogX startup enabled",
@@ -445,7 +445,13 @@
     "viewSource": "View Source",
     "delete": "Delete",
     "confirmDelete": "Delete private plugin “{title}”? Its source is snapshotted to backups/ first; data and config are kept.",
-    "deleted": "Deleted plugin {title}"
+    "deleted": "Deleted plugin {title}",
+    "configMinItems": "{field} needs at least {min} items",
+    "configMaxItems": "{field} allows at most {max} items",
+    "configArrayNumber": "{field} accepts numbers only; separate items with commas",
+    "configArraySeparator": "Separate multiple values with commas",
+    "configItemsMin": "At least {min} items",
+    "configItemsRange": "{min}–{max} items"
   },
   "pluginReadme": {
     "title": "Plugin Readme · {title}",
@@ -495,7 +501,8 @@
     "delete": "Delete",
     "savedNotice": "Scene Preset saved",
     "deletedNotice": "Deleted scene preset {name}",
-    "openedNotice": "Opened scene preset {name}"
+    "openedNotice": "Opened scene preset {name}",
+    "confirmDelete": "Delete scene preset \"{name}\"?"
   },
   "workspaceDock": {
     "title": "Dock",
@@ -654,7 +661,15 @@
     "quotaInvalid": "Quota must be a positive integer",
     "quotaUpdated": "Quota updated to {quota} MB",
     "loadingPerm": "Loading permissions…",
-    "expandToLoad": "Expand to load permissions"
+    "expandToLoad": "Expand to load permissions",
+    "webletWorkspaceWarning": "Third-party pages may leak workspace content",
+    "webletNetworkWarning": "The plugin script can read the website login state",
+    "cspStatic": "External static resources",
+    "cspStaticLabel": "Allow external styles, images, media and fonts",
+    "authorReason": "Author note: {reason}",
+    "cspStaticWarning": "Allowing this lets the plugin exfiltrate data through low-bandwidth image, font and style requests",
+    "cspStaticReloadHint": "Grant or revoke takes effect on the next page load or reload",
+    "cspStaticUpdated": "External static resource permission updated"
   },
   "upload": {
     "failureNoCandidate": "Import failed: no importable plugin or theme detected",
@@ -712,7 +727,8 @@
   },
   "dialog": {
     "unsupported": "Unsupported dialog type: {type}",
-    "bootFailed": "CogX dialog failed to start: {message}"
+    "bootFailed": "CogX dialog failed to start: {message}",
+    "bootMissingBootstrap": "CogX dialog failed to initialize: host bootstrap data is missing."
   },
   "notify": {
     "missingParams": "Missing notification parameters",
@@ -791,5 +807,16 @@
     "crashedTitle": "Renderer Process Crashed",
     "crashedMessage": "The page renderer exited unexpectedly. The crash was logged and recovery was attempted: {detail}",
     "rebuildFailed": "Failed to restore window: {detail}"
+  },
+  "menuGroup": {
+    "workspace": "Workspace",
+    "system": "System",
+    "preferences": "Preferences",
+    "workshopSources": "Workshop Sources",
+    "workshopAssets": "Workshop Assets",
+    "run": "Run",
+    "plugins": "Plugins",
+    "data": "Data",
+    "import": "Import"
   }
 }

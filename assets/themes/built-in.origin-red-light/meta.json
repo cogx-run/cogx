@@ -1,0 +1,20 @@
+{
+  "title": "赤霞晨",
+  "version": "0.1.0",
+  "author": "CogX",
+  "description": "朝霞般的红色亮色主题",
+  "keywords": [
+    "built-in",
+    "origin",
+    "red",
+    "light"
+  ],
+  "ui": [
+    "built-in.origin"
+  ],
+  "style": {
+    "common": [
+      "./common.css"
+    ]
+  }
+}
