@@ -1,8 +1,8 @@
 //! 源码导入管线：上传会话记录、zip 安全解压、0–1 级扫描、命名清洗追号与搬入工作区。
 //!
 //! 上传与导入分离：上传只负责把字节落到全局缓存区并更新 `meta.json`；
-//! `prepare_staging` 解压并校验内容；`import_staging` 敲定最终插件名并复制进工作区。
-//! 缓存目录不主动清除，导入成功后仅在 `meta.json` 追加历史记录。
+//! `prepare_staging` 解压并校验内容；`import_staging` 敲定最终资源名并复制进工作区。
+//! 当前支持插件与主题；缓存目录不主动清除，导入成功后仅在 `meta.json` 追加历史记录。
 
 mod extract;
 mod path;
@@ -15,8 +15,9 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use self::place::rollback_import;
-use self::place::stage_and_place_plugin;
+use self::place::stage_and_place_candidate;
 
+use crate::contract::ImportResourceKind;
 use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
@@ -34,6 +35,7 @@ pub use session::ImportHistoryEntry;
 pub use session::ImportKind;
 pub use session::ImportSessionStatus;
 pub use session::ImportedPluginRecord;
+pub use session::ImportedThemeRecord;
 pub use session::StaleSessionOutcome;
 pub use session::UploadSessionMeta;
 pub use session::content_dir;
@@ -46,7 +48,7 @@ pub use session::scan_stale_sessions;
 pub use session::session_dir;
 pub use session::validate_staging_id;
 
-/// 导入进度阶段：解压按字节推进，目录复制按文件数推进，导入按插件个数推进。
+/// 导入进度阶段：解压按字节推进，目录复制按文件数推进，导入按候选资源数推进。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportProgressPhase {
     Copying,
@@ -70,9 +72,9 @@ impl ImportProgressPhase {
 pub struct ImportProgress {
     /// 当前所处阶段。
     pub phase: ImportProgressPhase,
-    /// 已完成量：解压按字节计，导入按插件个数计。
+    /// 已完成量：解压按字节计，导入按候选资源个数计。
     pub current: u64,
-    /// 总量：解压按预估未压缩字节计，导入按候选插件个数计。
+    /// 总量：解压按预估未压缩字节计，导入按候选资源个数计。
     pub total: u64,
 }
 
@@ -94,16 +96,43 @@ impl ImportedPlugin {
     }
 }
 
-/// 准备阶段结果：更新后的会话记录与扫描出的候选插件。
+/// 单个导入成功主题的映射：保留扫描出的原名与最终落盘名字。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedTheme {
+    /// 扫描出的原始名字（目录名）。
+    pub original_name: String,
+    /// 主题来源；导入固定为 `local`。
+    pub source: SourceId,
+    /// 最终落盘的主题名。
+    pub theme_name: PluginName,
+}
+
+impl ImportedTheme {
+    /// 拼出主题标识 `local.<theme_name>`。
+    pub fn theme_id(&self) -> String {
+        format!("{}.{}", self.source.as_str(), self.theme_name.as_str())
+    }
+}
+
+/// 一次暂存会话导入的资源汇总：插件与主题分别记录，来自同一批候选。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ImportedResources {
+    /// 成功导入的插件。
+    pub plugins: Vec<ImportedPlugin>,
+    /// 成功导入的主题。
+    pub themes: Vec<ImportedTheme>,
+}
+
+/// 准备阶段结果：更新后的会话记录与扫描出的候选资源。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedStaging {
-    /// 用于预览的候选插件列表；空表示暂存内容里没有可用入口。
+    /// 用于预览的候选插件与主题列表；空表示暂存内容里没有可用入口。
     pub candidates: Vec<ImportCandidate>,
     /// 更新后的会话记录。
     pub meta: UploadSessionMeta,
 }
 
-/// 准备暂存会话：zip 解压到 `content/`（目录与 HTML 仅标记就绪），并扫描候选插件。
+/// 准备暂存会话：zip 解压到 `content/`（目录与 HTML 仅标记就绪），并扫描候选插件与主题。
 ///
 /// 解压失败时把会话标记为 `failed` 并返回错误；解压与扫描都是阻塞 IO，由调用方放到阻塞线程执行。
 pub fn prepare_staging(
@@ -210,32 +239,36 @@ pub struct ImportRename {
     pub title: Option<String>,
 }
 
-/// 把暂存会话导入工作区：逐个插件清洗追号、复制进 `.cogx/plugins/` 并追加导入历史。
+/// 把暂存会话导入工作区：逐个资源清洗追号、按类型复制进 `.cogx/plugins/` 或 `.cogx/themes/` 并追加导入历史。
 ///
-/// `taken` 是当前工作区已占用的插件名集合（已有插件与同批先到者），调用方在批量导入间共享它；
-/// 成功导入的候选会写入 `taken`，失败时回滚本次写入的目录与占位。阻塞 IO，由调用方放到阻塞线程执行。
+/// `taken` 与 `taken_themes` 是当前工作区已占用的插件名与主题名集合（已有资源与同批先到者），
+/// 调用方在批量导入间共享它们；成功导入的候选写入对应集合，失败时回滚本次写入的目录与占位。
+/// 阻塞 IO，由调用方放到阻塞线程执行。
+#[allow(clippy::too_many_arguments)]
 pub fn import_staging(
     import_root: &Path,
     workspace_root: &Path,
     workspace_id: &WorkspaceId,
     staging_id: &str,
     taken: &mut BTreeSet<String>,
+    taken_themes: &mut BTreeSet<String>,
     now_ms: i64,
     on_progress: &mut dyn FnMut(ImportProgress),
-) -> anyhow::Result<Vec<ImportedPlugin>> {
+) -> anyhow::Result<ImportedResources> {
     import_staging_with_rename(
         import_root,
         workspace_root,
         workspace_id,
         staging_id,
         taken,
+        taken_themes,
         now_ms,
         on_progress,
         None,
     )
 }
 
-/// 带二次命名覆写的暂存会话导入；仅单 HTML 会话支持覆写。
+/// 带二次命名覆写的暂存会话导入；仅单 HTML 插件会话支持覆写。
 #[allow(clippy::too_many_arguments)]
 pub fn import_staging_with_rename(
     import_root: &Path,
@@ -243,10 +276,11 @@ pub fn import_staging_with_rename(
     workspace_id: &WorkspaceId,
     staging_id: &str,
     taken: &mut BTreeSet<String>,
+    taken_themes: &mut BTreeSet<String>,
     now_ms: i64,
     on_progress: &mut dyn FnMut(ImportProgress),
     rename: Option<&ImportRename>,
-) -> anyhow::Result<Vec<ImportedPlugin>> {
+) -> anyhow::Result<ImportedResources> {
     let mut meta = load_session_meta(import_root, staging_id)?;
     match meta.status {
         ImportSessionStatus::Extracted
@@ -272,33 +306,60 @@ pub fn import_staging_with_rename(
     let rename = validate_import_rename(meta.kind, rename, scan_result.candidates.len())?;
     let cogx_root = workspace_root.join(COGX_DIR_NAME);
     let plugins_root = cogx_root.join("plugins");
+    let themes_root = cogx_root.join("themes");
     let mut written_dirs: Vec<PathBuf> = Vec::new();
-    let mut records: Vec<ImportedPlugin> = Vec::new();
+    let mut plugins: Vec<ImportedPlugin> = Vec::new();
+    let mut themes: Vec<ImportedTheme> = Vec::new();
     let total = scan_result.candidates.len() as u64;
     let mut failure: Option<anyhow::Error> = None;
     for (index, candidate) in scan_result.candidates.iter().enumerate() {
-        let raw_name = rename
-            .as_ref()
-            .and_then(|item| item.plugin_name.clone())
-            .unwrap_or_else(|| candidate.original_name.clone());
-        let final_name = resolve_unique_plugin_name(&raw_name, taken);
-        let plugin_name = match PluginName::parse(&final_name) {
+        let raw_name = match candidate.kind {
+            ImportResourceKind::Plugin => rename
+                .as_ref()
+                .and_then(|item| item.plugin_name.clone())
+                .unwrap_or_else(|| candidate.original_name.clone()),
+            ImportResourceKind::Theme => candidate.original_name.clone(),
+        };
+        let final_name = match candidate.kind {
+            ImportResourceKind::Plugin => resolve_unique_plugin_name(&raw_name, taken),
+            ImportResourceKind::Theme => resolve_unique_plugin_name(&raw_name, taken_themes),
+        };
+        let resource_name = match PluginName::parse(&final_name) {
             Ok(value) => value,
             Err(error) => {
                 failure = Some(error);
                 break;
             }
         };
-        let title_override = rename.as_ref().and_then(|item| item.title.as_deref());
-        match stage_and_place_plugin(candidate, &plugin_name, &plugins_root, title_override) {
+        let target_root = match candidate.kind {
+            ImportResourceKind::Plugin => &plugins_root,
+            ImportResourceKind::Theme => &themes_root,
+        };
+        let title_override = match candidate.kind {
+            ImportResourceKind::Plugin => rename.as_ref().and_then(|item| item.title.as_deref()),
+            ImportResourceKind::Theme => None,
+        };
+        match stage_and_place_candidate(candidate, &resource_name, target_root, title_override) {
             Ok(target) => {
-                taken.insert(final_name);
+                match candidate.kind {
+                    ImportResourceKind::Plugin => {
+                        taken.insert(final_name);
+                        plugins.push(ImportedPlugin {
+                            original_name: raw_name,
+                            source: SourceId::local(),
+                            plugin_name: resource_name,
+                        });
+                    }
+                    ImportResourceKind::Theme => {
+                        taken_themes.insert(final_name);
+                        themes.push(ImportedTheme {
+                            original_name: raw_name,
+                            source: SourceId::local(),
+                            theme_name: resource_name,
+                        });
+                    }
+                }
                 written_dirs.push(target);
-                records.push(ImportedPlugin {
-                    original_name: raw_name,
-                    source: SourceId::local(),
-                    plugin_name,
-                });
                 on_progress(ImportProgress {
                     phase: ImportProgressPhase::Importing,
                     current: (index as u64) + 1,
@@ -312,7 +373,7 @@ pub fn import_staging_with_rename(
         }
     }
     if let Some(error) = failure {
-        rollback_import(&written_dirs, &records, taken);
+        rollback_import(&written_dirs, &plugins, &themes, taken, taken_themes);
         mark_import_failed(
             import_root,
             staging_id,
@@ -323,25 +384,33 @@ pub fn import_staging_with_rename(
         return Err(error);
     }
     let mut history_plugins: Vec<ImportedPluginRecord> = Vec::new();
-    for record in &records {
+    for record in &plugins {
         history_plugins.push(ImportedPluginRecord {
             source: record.source.clone(),
             plugin_name: record.plugin_name.clone(),
+        });
+    }
+    let mut history_themes: Vec<ImportedThemeRecord> = Vec::new();
+    for theme in &themes {
+        history_themes.push(ImportedThemeRecord {
+            source: theme.source.clone(),
+            theme_name: theme.theme_name.clone(),
         });
     }
     meta.imports.push(ImportHistoryEntry {
         workspace_id: workspace_id.clone(),
         imported_at: now_ms,
         plugins: history_plugins,
+        themes: history_themes,
     });
     meta.status = ImportSessionStatus::Imported;
     meta.error = None;
     meta.updated_at = now_ms;
     if let Err(error) = save_session_meta(import_root, staging_id, &meta) {
-        rollback_import(&written_dirs, &records, taken);
+        rollback_import(&written_dirs, &plugins, &themes, taken, taken_themes);
         return Err(error);
     }
-    Ok(records)
+    Ok(ImportedResources { plugins, themes })
 }
 
 // 校验单 HTML 的二次命名覆写：仅单候选 HTML 会话可用，覆写字段去空白后不得为空。

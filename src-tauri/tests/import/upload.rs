@@ -97,8 +97,9 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         .as_array()
         .context("candidates missing")?;
     assert_eq!(candidates.len(), 2);
+    assert_eq!(candidates[0]["kind"], "plugin");
     assert_eq!(candidates[0]["original_name"], "alpha");
-    assert_eq!(candidates[0]["plugin_name"], "alpha");
+    assert_eq!(candidates[0]["resource_name"], "alpha");
     assert_eq!(candidates[1]["original_name"], "beta");
 
     // 批量导入到工作区

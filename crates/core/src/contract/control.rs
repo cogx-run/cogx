@@ -225,6 +225,16 @@ pub struct ImportHistoryPluginView {
     pub plugin_name: PluginName,
 }
 
+/// 导入历史里的单个主题映射（无原始名）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ImportHistoryThemeView {
+    /// 主题来源标识。
+    pub source: SourceId,
+    /// 主题名（标识中点后的部分）。
+    pub theme_name: PluginName,
+}
+
 /// 一次成功导入的历史记录。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -235,6 +245,8 @@ pub struct ImportHistoryView {
     pub imported_at: i64,
     /// 本次导入生成的插件标识列表。
     pub plugins: Vec<ImportHistoryPluginView>,
+    /// 本次导入生成的主题标识列表。
+    pub themes: Vec<ImportHistoryThemeView>,
 }
 
 /// 缓存管理里的导入会话视图。

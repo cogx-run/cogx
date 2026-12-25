@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 mod path;
 mod sessions;
+mod theme_import;
 mod validation;
 mod zip_import;
 

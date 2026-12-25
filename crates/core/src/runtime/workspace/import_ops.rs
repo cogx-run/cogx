@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use crate::contract::ImportOutcomeView;
 use crate::contract::ImportedPluginView;
+use crate::contract::ImportedThemeView;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
@@ -44,6 +45,7 @@ impl CoreRuntime {
             );
         }
         let mut taken = build_taken_names(&runtime);
+        let mut taken_themes = build_taken_theme_names(&runtime);
         let mut outcomes: Vec<ImportOutcomeView> = Vec::new();
         for staging_id in staging_ids {
             let before = match load_session_meta(import_root, staging_id) {
@@ -63,6 +65,7 @@ impl CoreRuntime {
                 staging_id,
                 &before,
                 &mut taken,
+                &mut taken_themes,
                 import_root,
                 renames.get(staging_id),
             );
@@ -81,6 +84,7 @@ impl CoreRuntime {
         staging_id: &str,
         before: &UploadSessionMeta,
         taken: &mut BTreeSet<String>,
+        taken_themes: &mut BTreeSet<String>,
         import_root: &Path,
         rename: Option<&ImportRename>,
     ) -> ImportOutcomeView {
@@ -102,26 +106,41 @@ impl CoreRuntime {
             workspace_id,
             staging_id,
             taken,
+            taken_themes,
             now_unix_ms(),
             &mut on_progress,
             rename,
         );
         match result {
             Ok(imported) => {
-                self.register_favorites(runtime, workspace_id, &imported);
-                let mut views: Vec<ImportedPluginView> = Vec::new();
+                self.register_favorites(runtime, workspace_id, &imported.plugins);
+                let mut plugin_views: Vec<ImportedPluginView> = Vec::new();
+                let mut theme_views: Vec<ImportedThemeView> = Vec::new();
                 let mut names: Vec<String> = Vec::new();
-                for plugin in &imported {
+                for plugin in &imported.plugins {
                     names.push(format!(
                         "{}->{}",
                         plugin.original_name,
                         plugin.plugin_name.as_str()
                     ));
-                    views.push(ImportedPluginView {
+                    plugin_views.push(ImportedPluginView {
                         original_name: plugin.original_name.clone(),
                         plugin_id: plugin.plugin_id(),
                         source: plugin.source.clone(),
                         plugin_name: plugin.plugin_name.clone(),
+                    });
+                }
+                for theme in &imported.themes {
+                    names.push(format!(
+                        "{}->theme:{}",
+                        theme.original_name,
+                        theme.theme_name.as_str()
+                    ));
+                    theme_views.push(ImportedThemeView {
+                        original_name: theme.original_name.clone(),
+                        theme_id: theme.theme_id(),
+                        source: theme.source.clone(),
+                        theme_name: theme.theme_name.clone(),
                     });
                 }
                 self.logger().log_system(
@@ -132,9 +151,10 @@ impl CoreRuntime {
                     "IMPORTED",
                     Some(
                         format!(
-                            "staging={staging_id} name={} count={} names={}",
+                            "staging={staging_id} name={} plugins={} themes={} names={}",
                             before.source_name,
-                            imported.len(),
+                            plugin_views.len(),
+                            theme_views.len(),
                             names.join(",")
                         )
                         .as_str(),
@@ -146,7 +166,8 @@ impl CoreRuntime {
                     ok: true,
                     error_code: None,
                     error_message: None,
-                    plugins: views,
+                    plugins: plugin_views,
+                    themes: theme_views,
                 }
             }
             Err(error) => {
@@ -174,6 +195,7 @@ impl CoreRuntime {
                     error_code: Some(host_error.code),
                     error_message: Some(host_error.message),
                     plugins: Vec::new(),
+                    themes: Vec::new(),
                 }
             }
         }
@@ -209,6 +231,7 @@ impl CoreRuntime {
             error_code: Some(host_error.code),
             error_message: Some(host_error.message),
             plugins: Vec::new(),
+            themes: Vec::new(),
         }
     }
 
@@ -261,6 +284,21 @@ fn build_taken_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
         if let Ok(name) = plugin_id.plugin_name() {
             taken.insert(name.as_str().to_string());
         }
+    }
+    taken
+}
+
+// 收集工作区私有主题目录已占用的名字，供主题导入重名追号。
+fn build_taken_theme_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let themes_root = runtime
+        .root()
+        .join(crate::workspace::COGX_DIR_NAME)
+        .join("themes");
+    for theme in
+        crate::theme::scan::scan_theme_root(&themes_root, crate::theme::ThemeScope::Workspace)
+    {
+        taken.insert(theme.theme_name.as_str().to_string());
     }
     taken
 }

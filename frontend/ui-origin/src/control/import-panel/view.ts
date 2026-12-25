@@ -1,5 +1,6 @@
 // 导入项列表渲染：阶段文案、进度条与候选/结果摘要。
 
+import type { ImportResourceKind } from "@cogx/shared/types/ImportResourceKind";
 import { t } from "@src/i18n";
 import { clearElement, createElement } from "@src/ui/dom";
 import type { UploadItem } from "@src/control/import-panel/types";
@@ -56,6 +57,21 @@ export function appendProgressBar(container: HTMLElement, item: UploadItem): voi
   container.appendChild(track);
 }
 
+// 单条资源摘要：统一“类型 原名（标题）→ 最终名”，主题有额外标题时一并展示。
+export function resourceLine(
+  kind: ImportResourceKind,
+  originalName: string,
+  finalName: string,
+  title: string | null,
+): string {
+  const label = t(kind === "theme" ? "importPanel.kindTheme" : "importPanel.kindPlugin");
+  const trimmedTitle = title?.trim() ?? "";
+  if (kind === "theme" && trimmedTitle.length > 0 && trimmedTitle !== originalName) {
+    return `${label} ${originalName}（${trimmedTitle}）→ ${finalName}`;
+  }
+  return `${label} ${originalName} → ${finalName}`;
+}
+
 export function appendSummary(container: HTMLElement, item: UploadItem): void {
   if (item.stage === "ready") {
     if (item.candidates.length === 0) {
@@ -66,7 +82,14 @@ export function appendSummary(container: HTMLElement, item: UploadItem): void {
     }
     const names: string[] = [];
     for (const candidate of item.candidates) {
-      names.push(`${candidate.original_name} → ${candidate.plugin_name}`);
+      names.push(
+        resourceLine(
+          candidate.kind,
+          candidate.original_name,
+          candidate.resource_name,
+          candidate.title,
+        ),
+      );
     }
     container.appendChild(
       createElement(
@@ -83,7 +106,10 @@ export function appendSummary(container: HTMLElement, item: UploadItem): void {
   if (item.stage === "done") {
     const names: string[] = [];
     for (const result of item.results) {
-      names.push(`${result.original_name} → ${result.plugin_name}`);
+      names.push(resourceLine("plugin", result.original_name, result.plugin_name, null));
+    }
+    for (const theme of item.themeResults) {
+      names.push(resourceLine("theme", theme.original_name, theme.theme_name, null));
     }
     const text =
       names.length > 0

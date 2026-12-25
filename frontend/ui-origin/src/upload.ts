@@ -101,8 +101,8 @@ export function normalizeFolderEntries(entries: RawFolderEntry[]): FolderUploadP
 // 把导入失败结果转成面向用户的当前语言提示。
 export function describeImportFailure(code: string | null, message: string | null): string {
   const text = message ?? "";
-  if (text.includes("no index.html")) {
-    return t("upload.failureNoIndex");
+  if (text.includes("no plugin or theme detected")) {
+    return t("upload.failureNoCandidate");
   }
   if (text.includes("__plugin_api")) {
     return t("upload.failureReserved");

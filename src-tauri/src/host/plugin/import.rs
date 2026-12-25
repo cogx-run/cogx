@@ -85,8 +85,9 @@ pub(crate) async fn handle_plugin_prepare_staging(
             let mut candidates: Vec<ImportCandidateView> = Vec::new();
             for candidate in &value.candidates {
                 candidates.push(ImportCandidateView {
+                    kind: candidate.kind,
                     original_name: candidate.original_name.clone(),
-                    plugin_name: clean_plugin_name(&candidate.original_name),
+                    resource_name: clean_plugin_name(&candidate.original_name),
                     title: candidate.title.clone(),
                 });
             }

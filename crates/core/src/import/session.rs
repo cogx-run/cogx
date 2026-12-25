@@ -104,6 +104,15 @@ pub struct ImportedPluginRecord {
     pub plugin_name: PluginName,
 }
 
+/// 一次成功导入的单个主题记录：来源固定为 `local`，名字为最终落盘名。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportedThemeRecord {
+    /// 主题来源；导入固定 `local`。
+    pub source: SourceId,
+    /// 导入后的最终主题名。
+    pub theme_name: PluginName,
+}
+
 /// 一次成功导入的历史记录，供缓存管理展示与二次导入追溯。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportHistoryEntry {
@@ -113,6 +122,9 @@ pub struct ImportHistoryEntry {
     pub imported_at: i64,
     /// 本次导入落盘的插件列表。
     pub plugins: Vec<ImportedPluginRecord>,
+    /// 本次导入落盘的主题列表；旧记录缺失时按空数组处理。
+    #[serde(default)]
+    pub themes: Vec<ImportedThemeRecord>,
 }
 
 /// 上传会话落盘记录：目录名即 staging_id，文件内部不重复存。

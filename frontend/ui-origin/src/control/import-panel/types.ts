@@ -2,6 +2,7 @@
 
 import type { ImportCandidateView } from "@cogx/shared/types/ImportCandidateView";
 import type { ImportedPluginView } from "@cogx/shared/types/ImportedPluginView";
+import type { ImportedThemeView } from "@cogx/shared/types/ImportedThemeView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 /// 面板与所在页面之间的挂钩：当前打开的工作区与导入完成后的刷新。
@@ -30,6 +31,7 @@ export interface UploadItem {
   stagingId: string | null;
   candidates: ImportCandidateView[];
   results: ImportedPluginView[];
+  themeResults: ImportedThemeView[];
   error: string;
   /// 单 HTML 导入时用户可编辑的最终标题。
   titleDraft: string;

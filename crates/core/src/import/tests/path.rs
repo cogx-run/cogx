@@ -63,17 +63,19 @@ fn imports_directory_path_session() -> anyhow::Result<()> {
     let workspace = create_workspace_dir(&root)?;
     let workspace_id = WorkspaceId::parse("w-00")?;
     let mut taken: BTreeSet<String> = BTreeSet::new();
-    let plugins = import_staging(
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
+    let imported = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         3000,
         &mut |_| {},
     )?;
-    assert_eq!(plugins.len(), 1);
-    assert_eq!(plugins[0].plugin_id().as_str(), "local.my-plugin");
+    assert_eq!(imported.plugins.len(), 1);
+    assert_eq!(imported.plugins[0].plugin_id().as_str(), "local.my-plugin");
     assert!(
         workspace
             .join(".cogx/plugins/my-plugin/index.html")

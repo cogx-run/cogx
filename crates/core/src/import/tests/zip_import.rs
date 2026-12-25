@@ -48,22 +48,24 @@ fn prepares_zip_and_imports_multiple_plugins_into_workspace() -> anyhow::Result<
     );
 
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let mut import_events: Vec<ImportProgress> = Vec::new();
-    let plugins = import_staging(
+    let imported = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         3000,
         &mut |progress| {
             import_events.push(progress);
         },
     )?;
-    assert_eq!(plugins.len(), 2);
-    assert_eq!(plugins[0].original_name, "alpha");
-    assert_eq!(plugins[0].plugin_id().as_str(), "local.alpha");
-    assert_eq!(plugins[1].plugin_id().as_str(), "local.beta");
+    assert_eq!(imported.plugins.len(), 2);
+    assert_eq!(imported.plugins[0].original_name, "alpha");
+    assert_eq!(imported.plugins[0].plugin_id().as_str(), "local.alpha");
+    assert_eq!(imported.plugins[1].plugin_id().as_str(), "local.beta");
     assert!(taken.contains("alpha"));
     assert!(taken.contains("beta"));
     let plugin_dir = workspace.join(".cogx").join("plugins").join("alpha");
@@ -121,6 +123,7 @@ fn reimport_appends_history_and_suffixes_conflicting_names() -> anyhow::Result<(
     fs::create_dir_all(&existing)?;
     fs::write(existing.join("index.html"), "<html>old</html>")?;
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     taken.insert("alpha".to_string());
     let first = import_staging(
         &import_root,
@@ -128,10 +131,11 @@ fn reimport_appends_history_and_suffixes_conflicting_names() -> anyhow::Result<(
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         2000,
         &mut |_| {},
     )?;
-    assert_eq!(first[0].plugin_name.as_str(), "alpha-1");
+    assert_eq!(first.plugins[0].plugin_name.as_str(), "alpha-1");
 
     // 二次导入同一份缓存源码到工作区，再追号为 alpha-2
     let second = import_staging(
@@ -140,10 +144,11 @@ fn reimport_appends_history_and_suffixes_conflicting_names() -> anyhow::Result<(
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         3000,
         &mut |_| {},
     )?;
-    assert_eq!(second[0].plugin_name.as_str(), "alpha-2");
+    assert_eq!(second.plugins[0].plugin_name.as_str(), "alpha-2");
     assert!(
         workspace
             .join(".cogx")
@@ -185,16 +190,18 @@ fn zip_root_uses_package_name_and_ignores_depth_two() -> anyhow::Result<()> {
     assert_eq!(prepared.candidates.len(), 1);
     assert_eq!(prepared.candidates[0].original_name, "My Plugin");
     let mut taken: BTreeSet<String> = BTreeSet::new();
-    let plugins = import_staging(
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
+    let imported = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &root_session,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     )?;
-    assert_eq!(plugins[0].plugin_name.as_str(), "my-plugin");
+    assert_eq!(imported.plugins[0].plugin_name.as_str(), "my-plugin");
     assert!(
         workspace
             .join(".cogx")
@@ -219,13 +226,14 @@ fn zip_root_uses_package_name_and_ignores_depth_two() -> anyhow::Result<()> {
         &workspace_id,
         &deep_session,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );
     match result {
         Ok(_) => return Err(anyhow::anyhow!("depth two plugin should not import")),
         Err(error) => {
-            assert!(error.to_string().contains("no index.html detected"));
+            assert!(error.to_string().contains("no plugin or theme detected"));
             assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
         }
     }
@@ -268,12 +276,14 @@ fn multi_plugin_failure_rolls_back_previous_plugins() -> anyhow::Result<()> {
     fs::create_dir_all(&existing_beta)?;
     fs::write(existing_beta.join("index.html"), "<html>existing</html>")?;
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let result = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );
@@ -315,20 +325,22 @@ fn imports_chinese_and_uppercase_names_with_cleaning() -> anyhow::Result<()> {
     )?;
     prepare_staging(&import_root, &staging_id, 1100, &mut |_| {})?;
     let mut taken: BTreeSet<String> = BTreeSet::new();
-    let plugins = import_staging(
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
+    let imported = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     )?;
-    assert_eq!(plugins.len(), 2);
-    assert_eq!(plugins[0].original_name, "MyTool");
-    assert_eq!(plugins[0].plugin_name.as_str(), "mytool");
-    assert_eq!(plugins[1].original_name, "我的工具");
-    assert_eq!(plugins[1].plugin_name.as_str(), "wo-de-gong-ju");
+    assert_eq!(imported.plugins.len(), 2);
+    assert_eq!(imported.plugins[0].original_name, "MyTool");
+    assert_eq!(imported.plugins[0].plugin_name.as_str(), "mytool");
+    assert_eq!(imported.plugins[1].original_name, "我的工具");
+    assert_eq!(imported.plugins[1].plugin_name.as_str(), "wo-de-gong-ju");
     assert!(
         workspace
             .join(".cogx")
@@ -368,12 +380,14 @@ fn zip_reserved_entry_plugin_is_rejected() -> anyhow::Result<()> {
     let prepared = prepare_staging(&import_root, &staging_id, 1100, &mut |_| {})?;
     assert!(prepared.candidates.is_empty());
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let result = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );

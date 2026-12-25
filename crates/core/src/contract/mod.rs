@@ -30,10 +30,10 @@ pub use bootstrap::{
 };
 pub use config::PluginConfig;
 pub use control::{
-    CacheListView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryView,
-    ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult,
-    PluginUsageView, ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode,
-    StartupPhaseView, ThemeBackupResidualView, UiLanguage, WorkspaceDataView,
+    CacheListView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryThemeView,
+    ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
+    LogQueryResult, PluginUsageView, ResidualEntryView, ResidualReportView, RunningPluginView,
+    StartupMode, StartupPhaseView, ThemeBackupResidualView, UiLanguage, WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError};
@@ -83,7 +83,8 @@ pub use host_api::{
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
-    ImportCandidateView, ImportOutcomeView, ImportPathOutcomeView, ImportedPluginView,
+    ImportCandidateView, ImportOutcomeView, ImportPathOutcomeView, ImportResourceKind,
+    ImportedPluginView, ImportedThemeView,
 };
 pub use instance::{InstanceState, PageConnectionId};
 pub use limits::{

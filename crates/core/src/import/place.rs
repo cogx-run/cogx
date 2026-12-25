@@ -14,41 +14,47 @@ use crate::file::copy_directory_tree;
 use super::CandidateSource;
 use super::ImportCandidate;
 use super::ImportedPlugin;
+use super::ImportedTheme;
 
-/// 回滚本次导入已写入的插件目录与名字占位，保证失败时工作区保持原样。
+/// 回滚本次导入已写入的资源目录与名字占位，保证失败时工作区保持原样。
 pub(super) fn rollback_import(
     written_dirs: &[PathBuf],
-    records: &[ImportedPlugin],
+    plugins: &[ImportedPlugin],
+    themes: &[ImportedTheme],
     taken: &mut BTreeSet<String>,
+    taken_themes: &mut BTreeSet<String>,
 ) {
     for directory in written_dirs {
         let _ = fs::remove_dir_all(directory);
     }
-    for record in records {
+    for record in plugins {
         taken.remove(record.plugin_name.as_str());
+    }
+    for theme in themes {
+        taken_themes.remove(theme.theme_name.as_str());
     }
 }
 
-/// 把候选内容从全局缓存源直接复制到 `plugins/<插件名>`，不经过工作区临时目录。
+/// 把候选内容从全局缓存源直接复制到目标存储根目录下的 `<资源名>`，不经过工作区临时目录。
 ///
 /// 单 HTML 文件在目标目录里落成 `index.html`；目标目录已存在时直接报错，不覆盖；
-/// 复制中途失败会清理半成品目录，避免把半截插件留在工作区。
-pub(super) fn stage_and_place_plugin(
+/// 复制中途失败会清理半成品目录，避免把半截资源留在工作区。
+pub(super) fn stage_and_place_candidate(
     candidate: &ImportCandidate,
-    plugin_name: &PluginName,
-    plugins_root: &Path,
+    target_name: &PluginName,
+    target_root: &Path,
     title_override: Option<&str>,
 ) -> anyhow::Result<PathBuf> {
-    fs::create_dir_all(plugins_root).map_err(|error| {
+    fs::create_dir_all(target_root).map_err(|error| {
         CogxError::internal(format!(
-            "failed to create workspace plugins directory: {error}"
+            "failed to create workspace import directory: {error}"
         ))
     })?;
-    let target = plugins_root.join(plugin_name.as_str());
+    let target = target_root.join(target_name.as_str());
     if path_exists(&target)? {
         return Err(CogxError::invalid_argument(format!(
-            "plugin directory already exists: {}",
-            plugin_name.as_str()
+            "import directory already exists: {}",
+            target_name.as_str()
         ))
         .into());
     }

@@ -149,16 +149,18 @@ fn html_sessions_become_index_html_with_cleaned_names() -> anyhow::Result<()> {
     let prepared = prepare_staging(&import_root, &file_id, 1100, &mut |_| {})?;
     assert_eq!(prepared.candidates[0].original_name, "我的便签");
     let mut taken: BTreeSet<String> = BTreeSet::new();
-    let plugins = import_staging(
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
+    let imported = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &file_id,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     )?;
-    assert_eq!(plugins[0].plugin_name.as_str(), "wo-de-bian-qian");
+    assert_eq!(imported.plugins[0].plugin_name.as_str(), "wo-de-bian-qian");
     assert_eq!(
         fs::read_to_string(
             workspace
@@ -190,12 +192,14 @@ fn directory_upload_requires_prepare_before_import() -> anyhow::Result<()> {
         1000,
     )?;
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let early = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1100,
         &mut |_| {},
     );
@@ -205,16 +209,17 @@ fn directory_upload_requires_prepare_before_import() -> anyhow::Result<()> {
     assert_eq!(prepared.meta.status, ImportSessionStatus::Extracted);
     assert_eq!(prepared.candidates.len(), 1);
     assert_eq!(prepared.candidates[0].original_name, "sub");
-    let plugins = import_staging(
+    let imported = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1300,
         &mut |_| {},
     )?;
-    assert_eq!(plugins[0].plugin_name.as_str(), "sub");
+    assert_eq!(imported.plugins[0].plugin_name.as_str(), "sub");
     assert_eq!(
         fs::read_to_string(
             workspace
@@ -266,12 +271,14 @@ fn unfinished_upload_rejects_prepare_and_import() -> anyhow::Result<()> {
     let prepared = prepare_staging(&import_root, &staging_id, 1100, &mut |_| {});
     assert!(prepared.is_err());
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let imported = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );

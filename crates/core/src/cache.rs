@@ -8,6 +8,7 @@ use std::path::Path;
 
 use crate::contract::CacheListView;
 use crate::contract::ImportHistoryPluginView;
+use crate::contract::ImportHistoryThemeView;
 use crate::contract::ImportHistoryView;
 use crate::contract::ImportSessionView;
 use crate::error::CogxError;
@@ -151,10 +152,18 @@ fn session_view(staging_id: &str, meta: &UploadSessionMeta, dir_bytes: u64) -> I
                 plugin_name: plugin.plugin_name.clone(),
             });
         }
+        let mut themes: Vec<ImportHistoryThemeView> = Vec::new();
+        for theme in &history.themes {
+            themes.push(ImportHistoryThemeView {
+                source: theme.source.clone(),
+                theme_name: theme.theme_name.clone(),
+            });
+        }
         imports.push(ImportHistoryView {
             workspace_id: history.workspace_id.clone(),
             imported_at: history.imported_at,
             plugins,
+            themes,
         });
     }
     ImportSessionView {

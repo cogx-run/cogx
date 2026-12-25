@@ -210,15 +210,7 @@ fn load_theme(
     theme_name: PluginName,
     scope: ThemeScope,
 ) -> Option<ScannedTheme> {
-    let metadata = fs::symlink_metadata(directory).ok()?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-        return None;
-    }
-    let raw = fs::read(directory.join("meta.json")).ok()?;
-    let meta = parse_theme_meta(theme_name.as_str(), &raw).ok()?;
-    if validate_declared_files(directory, &meta).is_err() {
-        return None;
-    }
+    let meta = inspect_theme_directory(directory, theme_name.as_str())?;
     let theme_id = format!("{}.{}", source.as_str(), theme_name.as_str());
     Some(ScannedTheme {
         theme_id,
@@ -228,6 +220,22 @@ fn load_theme(
         meta,
         scope,
     })
+}
+
+/// 检查目录是否是合法主题包：必须含可解析 `meta.json`，且声明文件与 CSS 校验通过。
+///
+/// 用于源码导入扫描主题候选；不合法目录返回 `None`，由调用方按规则忽略。
+pub fn inspect_theme_directory(directory: &Path, fallback_name: &str) -> Option<ThemeMeta> {
+    let metadata = fs::symlink_metadata(directory).ok()?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return None;
+    }
+    let raw = fs::read(directory.join("meta.json")).ok()?;
+    let meta = parse_theme_meta(fallback_name, &raw).ok()?;
+    if validate_declared_files(directory, &meta).is_err() {
+        return None;
+    }
+    Some(meta)
 }
 
 // 校验 meta 声明的 CSS 与说明书文件都存在，并逐个检查 CSS 文本。

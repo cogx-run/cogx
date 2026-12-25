@@ -35,6 +35,7 @@ fn lists_cleans_and_clears_cache_sessions() -> anyhow::Result<()> {
             source: SourceId::local(),
             plugin_name: PluginName::parse("demo")?,
         }],
+        themes: Vec::new(),
     });
     save_session_meta(&import_root, &first_id, &first_meta)?;
     // 往会话目录里写点内容，验证目录体积统计

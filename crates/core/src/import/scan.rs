@@ -1,17 +1,19 @@
-//! 导入候选扫描：在暂存会话的 `content/` 或单 HTML 文件里找出待导入插件。
+//! 导入候选扫描：在暂存会话的 `content/` 或单 HTML 文件里找出待导入插件与主题。
 //!
-//! 深度固定为根目录与一级子目录（0–1）：根含 `index.html` 时根目录算一个插件，
-//! 否则扫描一级子目录中含 `index.html` 的目录；含保留项 `__plugin_api` 的目录整目录拒绝。
+//! 深度固定为根目录与一级子目录（0–1）：含 `index.html` 的目录算插件，无 `index.html` 且
+//! `meta.json` 与声明文件校验通过的目录算主题；含保留项 `__plugin_api` 的目录整目录拒绝。
 
 use cogx_fs as fs;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::contract::ImportResourceKind;
 use crate::error::CogxError;
 use crate::plugin::child_directories;
 use crate::plugin::has_index_entry;
 use crate::plugin::has_reserved_entry;
+use crate::theme::inspect_theme_directory;
 
 use super::session::ImportKind;
 
@@ -24,24 +26,24 @@ pub enum CandidateSource {
     SingleHtml(PathBuf),
 }
 
-/// 一个待导入候选：扫描出的原始名字、单 HTML 标题与内容位置。
+/// 一个待导入候选：资源类型、原始名字、展示标题与内容位置。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportCandidate {
+    /// 候选资源类型：插件或主题。
+    pub kind: ImportResourceKind,
     /// 原始名字：目录名、包名、文件名或标题，尚未清洗。
     pub original_name: String,
-    /// 单 HTML 候选从内容解析出的标题；目录候选为空。
+    /// 解析出的展示标题：单 HTML 取页面标题，主题取 meta.json.title，目录插件为空。
     pub title: Option<String>,
     /// 内容位置。
     pub source: CandidateSource,
 }
 
-/// 扫描结果：候选清单与失败判定所需的计数。
+/// 扫描结果：候选清单与失败判定所需的标记。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanResult {
-    /// 通过校验的候选插件。
+    /// 通过校验的候选资源。
     pub candidates: Vec<ImportCandidate>,
-    /// 见过含 `index.html` 的目录数量（含被保留项拒绝的）。
-    pub index_dir_count: usize,
     /// 是否出现因 `__plugin_api` 被整体拒绝的插件目录。
     pub reserved_rejected: bool,
 }
@@ -49,10 +51,10 @@ pub struct ScanResult {
 impl ScanResult {
     /// 扫描为空时给调用方一个能区分原因的错误说明。
     pub fn empty_reason(&self) -> &'static str {
-        if self.index_dir_count == 0 {
-            "no index.html detected"
-        } else {
+        if self.reserved_rejected {
             "plugin directory contains reserved __plugin_api"
+        } else {
+            "no plugin or theme detected"
         }
     }
 }
@@ -92,13 +94,13 @@ pub fn scan_session_candidates(
             // 单 HTML 优先用内容里的标题作为候选名；没有标题时退回文件名去后缀，保证默认目录名可读。
             let original_name = title.clone().unwrap_or(file_name);
             let candidate = ImportCandidate {
+                kind: ImportResourceKind::Plugin,
                 original_name,
                 title,
                 source: CandidateSource::SingleHtml(html_path.to_path_buf()),
             };
             Ok(ScanResult {
                 candidates: vec![candidate],
-                index_dir_count: 1,
                 reserved_rejected: false,
             })
         }
@@ -129,26 +131,33 @@ fn scan_content_dir(content_dir: &Path, root_name: &str) -> anyhow::Result<ScanR
     }
     let mut result = ScanResult {
         candidates: Vec::new(),
-        index_dir_count: 0,
         reserved_rejected: false,
     };
     if has_index_entry(content_dir) {
-        result.index_dir_count += 1;
         if has_reserved_entry(content_dir) {
             result.reserved_rejected = true;
             return Ok(result);
         }
         result.candidates.push(ImportCandidate {
+            kind: ImportResourceKind::Plugin,
             original_name: root_name.to_string(),
             title: None,
             source: CandidateSource::Directory(content_dir.to_path_buf()),
         });
         return Ok(result);
     }
+    if !has_reserved_entry(content_dir)
+        && let Some(meta) = inspect_theme_directory(content_dir, root_name)
+    {
+        result.candidates.push(ImportCandidate {
+            kind: ImportResourceKind::Theme,
+            original_name: root_name.to_string(),
+            title: Some(meta.title),
+            source: CandidateSource::Directory(content_dir.to_path_buf()),
+        });
+        return Ok(result);
+    }
     for path in child_directories(content_dir) {
-        if !has_index_entry(&path) {
-            continue;
-        }
         let Some(name) = path
             .file_name()
             .and_then(|value| value.to_str())
@@ -156,16 +165,30 @@ fn scan_content_dir(content_dir: &Path, root_name: &str) -> anyhow::Result<ScanR
         else {
             continue;
         };
-        result.index_dir_count += 1;
-        if has_reserved_entry(&path) {
-            result.reserved_rejected = true;
+        if has_index_entry(&path) {
+            if has_reserved_entry(&path) {
+                result.reserved_rejected = true;
+                continue;
+            }
+            result.candidates.push(ImportCandidate {
+                kind: ImportResourceKind::Plugin,
+                original_name: name,
+                title: None,
+                source: CandidateSource::Directory(path),
+            });
             continue;
         }
-        result.candidates.push(ImportCandidate {
-            original_name: name,
-            title: None,
-            source: CandidateSource::Directory(path),
-        });
+        if has_reserved_entry(&path) {
+            continue;
+        }
+        if let Some(meta) = inspect_theme_directory(&path, &name) {
+            result.candidates.push(ImportCandidate {
+                kind: ImportResourceKind::Theme,
+                original_name: name,
+                title: Some(meta.title),
+                source: CandidateSource::Directory(path),
+            });
+        }
     }
     Ok(result)
 }

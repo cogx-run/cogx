@@ -22,6 +22,7 @@ export function applyImportOutcomes(items: UploadItem[], outcomes: ImportOutcome
       item.stage = "done";
       item.progress = 100;
       item.results = outcome.plugins;
+      item.themeResults = outcome.themes;
       item.candidates = [];
       continue;
     }

@@ -270,8 +270,9 @@ describe("plugin 域", () => {
   // 覆盖：源码导入暂存、提交与本地路径导入的参数与原始响应。
   test("导入方法参数与返回值", async () => {
     const candidate: ImportCandidateView = {
+      kind: "plugin",
       original_name: "我的工具",
-      plugin_name: "wo-de-gong-ju",
+      resource_name: "wo-de-gong-ju",
       title: "我的工具",
     };
     const outcome: ImportOutcomeView = {
@@ -286,6 +287,14 @@ describe("plugin 域", () => {
           plugin_id: "local.wo-de-gong-ju",
           source: "local",
           plugin_name: "wo-de-gong-ju",
+        },
+      ],
+      themes: [
+        {
+          original_name: "warm-theme",
+          theme_id: "local.warm-theme",
+          source: "local",
+          theme_name: "warm-theme",
         },
       ],
     };

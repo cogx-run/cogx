@@ -152,7 +152,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         failed_outcome["error_message"]
             .as_str()
             .unwrap_or("")
-            .contains("no index.html detected")
+            .contains("no plugin or theme detected")
     );
     let plain_meta_path = env.import_root().join(&plain_staging).join("meta.json");
     let plain_meta: Value = serde_json::from_str(&fs::read_to_string(&plain_meta_path)?)?;
@@ -161,7 +161,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         plain_meta["error"]
             .as_str()
             .unwrap_or("")
-            .contains("no index.html")
+            .contains("no plugin or theme detected")
     );
 
     // 剪贴板单 HTML 组合流程：上传原始 HTML 到缓存，prepare 解析标题，commit 二次命名并写回标题

@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
+import type { ImportHistoryView } from "@cogx/shared/types/ImportHistoryView";
 import type { ImportSessionView } from "@cogx/shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
@@ -62,6 +63,18 @@ function canReimport(session: ImportSessionView): boolean {
   );
 }
 
+// 把一条导入历史里的插件与主题最终名合并成展示列表。
+function historyNames(history: ImportHistoryView): string[] {
+  const names: string[] = [];
+  for (const plugin of history.plugins) {
+    names.push(plugin.plugin_name);
+  }
+  for (const theme of history.themes) {
+    names.push(theme.theme_name);
+  }
+  return names;
+}
+
 async function loadCache(): Promise<void> {
   try {
     const loaded = await api.cache.list();
@@ -96,7 +109,10 @@ async function reimport(session: ImportSessionView): Promise<void> {
       notice.value = outcome?.error_message ?? t("globalCache.importFailed");
       return;
     }
-    const names = outcome.plugins.map((item) => item.plugin_name);
+    const names = [
+      ...outcome.plugins.map((item) => item.plugin_name),
+      ...outcome.themes.map((item) => item.theme_name),
+    ];
     notice.value = t("globalCache.importedTo", {
       workspace: targetWorkspaceId.value,
       names: names.join(t("common.listSeparator")),
@@ -240,7 +256,7 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
           <span>{{ t("globalCache.history") }}</span>
           <span v-for="(history, index) in session.imports" :key="index">
             {{ history.workspace_id }} · {{ formatTime(history.imported_at) }} ·
-            {{ history.plugins.map((item) => item.plugin_name).join(t("common.listSeparator")) }}
+            {{ historyNames(history).join(t("common.listSeparator")) }}
           </span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">

@@ -81,22 +81,22 @@ describe("normalizeFolderEntries", () => {
   });
 });
 
-// 覆盖：导入失败文案区分缺少 index.html、保留项与通用错误。
+// 覆盖：导入失败文案区分未检测到资源、保留项与通用错误。
 describe("describeImportFailure", () => {
-  // 覆盖：缺少 index.html 或含保留项时返回明确的中文错误。
-  test("缺少入口与保留项给出明确中文提示", () => {
-    expect(describeImportFailure("INVALID_ARGUMENT", "no index.html detected")).toBe(
-      "插件导入失败，没有检测到 index.html",
+  // 覆盖：无候选或含保留项时返回明确的中文错误。
+  test("无候选与保留项给出明确中文提示", () => {
+    expect(describeImportFailure("INVALID_ARGUMENT", "no plugin or theme detected")).toBe(
+      "导入失败：没有检测到可导入的插件或主题",
     );
     expect(
       describeImportFailure("INVALID_ARGUMENT", "plugin directory contains reserved __plugin_api"),
-    ).toBe("插件导入失败，目录包含保留项 __plugin_api");
+    ).toBe("导入失败：目录包含保留项 __plugin_api");
   });
 
   // 覆盖：未知错误码回退为附上原始说明或错误码的提示。
   test("其它错误附上原始说明或错误码", () => {
-    expect(describeImportFailure("INTERNAL", "disk full")).toBe("插件导入失败：disk full");
-    expect(describeImportFailure("INTERNAL", null)).toBe("插件导入失败（INTERNAL）");
-    expect(describeImportFailure(null, null)).toBe("插件导入失败");
+    expect(describeImportFailure("INTERNAL", "disk full")).toBe("导入失败：disk full");
+    expect(describeImportFailure("INTERNAL", null)).toBe("导入失败（INTERNAL）");
+    expect(describeImportFailure(null, null)).toBe("导入失败");
   });
 });

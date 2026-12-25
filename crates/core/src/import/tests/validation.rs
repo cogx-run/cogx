@@ -32,22 +32,28 @@ fn missing_index_and_reserved_entry_are_rejected() -> anyhow::Result<()> {
     assert_eq!(prepared.meta.status, ImportSessionStatus::Extracted);
     assert!(prepared.candidates.is_empty());
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let result = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &no_index,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );
     match result {
         Ok(_) => return Err(anyhow::anyhow!("missing index should fail")),
-        Err(error) => assert!(error.to_string().contains("no index.html detected")),
+        Err(error) => assert!(error.to_string().contains("no plugin or theme detected")),
     }
     let meta = load_session_meta(&import_root, &no_index)?;
     assert_eq!(meta.status, ImportSessionStatus::ImportFailed);
-    assert!(meta.error.unwrap_or_default().contains("no index.html"));
+    assert!(
+        meta.error
+            .unwrap_or_default()
+            .contains("no plugin or theme detected")
+    );
 
     let reserved = create_directory_session(
         &import_root,
@@ -66,6 +72,7 @@ fn missing_index_and_reserved_entry_are_rejected() -> anyhow::Result<()> {
         &workspace_id,
         &reserved,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );
@@ -97,12 +104,14 @@ fn import_failure_rolls_back_on_target_conflict() -> anyhow::Result<()> {
     fs::create_dir_all(&existing)?;
     fs::write(existing.join("index.html"), "<html>existing</html>")?;
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let result = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );
@@ -137,12 +146,14 @@ fn symlink_in_plugin_directory_is_rejected() -> anyhow::Result<()> {
     std::os::unix::fs::symlink("/etc/passwd", content.join("plugin").join("link"))?;
     prepare_staging(&import_root, &staging_id, 1100, &mut |_| {})?;
     let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut taken_themes: BTreeSet<String> = BTreeSet::new();
     let result = import_staging(
         &import_root,
         &workspace,
         &workspace_id,
         &staging_id,
         &mut taken,
+        &mut taken_themes,
         1200,
         &mut |_| {},
     );

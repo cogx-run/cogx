@@ -90,6 +90,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       stagingId: null,
       candidates: [],
       results: [],
+      themeResults: [],
       error: "",
       titleDraft: "",
       pluginNameDraft: "",
@@ -165,7 +166,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       if (item.kind === "html" && prepared.candidates.length === 1) {
         const candidate = prepared.candidates[0];
         item.titleDraft = candidate.title ?? candidate.original_name;
-        item.pluginNameDraft = candidate.plugin_name;
+        item.pluginNameDraft = candidate.resource_name;
       }
       item.stage = "ready";
       item.progress = null;
