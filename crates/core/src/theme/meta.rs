@@ -18,7 +18,7 @@ pub struct ThemeStyle {
     pub workspace: Vec<String>,
     /// 独立程序坞窗口专属 CSS。
     pub dock: Vec<String>,
-    /// 独立分屏预设窗口专属 CSS。
+    /// 独立场景预设窗口专属 CSS。
     pub presets: Vec<String>,
     /// 弹窗专属 CSS。
     pub dialog: Vec<String>,

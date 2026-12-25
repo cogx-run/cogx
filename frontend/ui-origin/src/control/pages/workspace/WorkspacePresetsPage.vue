@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 分屏预设：预设列表、新建/编辑、删除与打开。
+// 工作区 → 场景预设：预设列表、新建/编辑、删除与打开。
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";

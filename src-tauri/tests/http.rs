@@ -293,7 +293,7 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     let bootstrap = extract_bootstrap(&response.body_text()?)?;
     assert_eq!(bootstrap["token"], workspace_token.as_str());
 
-    // 分屏预设窗：令牌必须是该预设的独立窗口能力令牌
+    // 场景预设窗：令牌必须是该预设的独立窗口能力令牌
     let response = http_request(
         port,
         "GET",

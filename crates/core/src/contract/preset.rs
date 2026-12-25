@@ -1,4 +1,4 @@
-// 分屏预设契约：预设短 ID、布局、槽位、保存输入与视图。
+// 场景预设契约：预设短 ID、布局、槽位、保存输入与视图。
 
 use std::fmt;
 use std::str::FromStr;
@@ -14,7 +14,7 @@ fn is_base36(byte: u8) -> bool {
     byte.is_ascii_digit() || byte.is_ascii_lowercase()
 }
 
-/// 分屏预设短 ID：`p-` 加两位小写 base36，规则与工作区短 ID 相同。
+/// 场景预设短 ID：`p-` 加两位小写 base36，规则与工作区短 ID 相同。
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(try_from = "String")]
 #[ts(export)]
@@ -122,7 +122,7 @@ impl From<PresetId> for String {
     }
 }
 
-/// 分屏布局：2 / 3 / 4 槽的固定均分排布。
+/// 场景预设布局：2 / 3 / 4 槽的固定均分排布。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -147,7 +147,7 @@ impl PresetLayout {
     }
 }
 
-/// `presets.json` 中保存的一条分屏预设。
+/// `presets.json` 中保存的一条场景预设。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Preset {
@@ -177,11 +177,11 @@ pub struct Preset {
 pub enum PresetPlace {
     /// 寄生于工作区主窗内。
     Embedded,
-    /// 独立分屏预设窗。
+    /// 独立场景预设窗。
     Window,
 }
 
-/// 宿主前端看到的分屏预设视图：配置加运行状态。
+/// 宿主前端看到的场景预设视图：配置加运行状态。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetView {

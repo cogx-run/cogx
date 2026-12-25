@@ -1,4 +1,4 @@
-// 分屏预设域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
+// 场景预设域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
 import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { PresetListResult } from "@cogx/shared/types/PresetListResult";
@@ -10,7 +10,7 @@ import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { HostTransport } from "../transport";
 
-/// 分屏预设域 API。
+/// 场景预设域 API。
 export interface PresetApi {
   list(params: WorkspaceIdParams): Promise<PresetListResult>;
   detail(params: PresetTargetParams): Promise<PresetResult>;
@@ -20,7 +20,7 @@ export interface PresetApi {
   reopen_slot(params: PresetSlotParams): Promise<OkResult>;
 }
 
-// 创建分屏预设域客户端：每个方法直接转发同名 wire 方法。
+// 创建场景预设域客户端：每个方法直接转发同名 wire 方法。
 export function createPresetApi(transport: HostTransport): PresetApi {
   return {
     list: (params: WorkspaceIdParams) => transport.request<PresetListResult>("preset.list", params),

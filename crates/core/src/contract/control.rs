@@ -155,7 +155,7 @@ pub struct RunningPluginView {
     pub state: InstanceState,
     /// 实例启动时间（Unix 毫秒）。
     pub started_at: Option<i64>,
-    /// 由哪个分屏预设启动；不是预设启动为空。
+    /// 由哪个场景预设启动；不是预设启动为空。
     pub preset_id: Option<PresetId>,
     /// Solo/Weblet 窗口状态；Dock 形态为空。
     pub solo_window: Option<SoloWindowState>,

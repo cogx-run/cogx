@@ -1,4 +1,4 @@
-// 工作区主窗的视口容器管理：插件 iframe 池与分屏预设容器，负责懒创建、保活回收与移除。
+// 工作区主窗的视口容器管理：插件 iframe 池与场景预设容器，负责懒创建、保活回收与移除。
 
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { DockKeepalive } from "@src/pages/workspace/keepalive";

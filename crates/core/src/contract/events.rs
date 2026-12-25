@@ -10,11 +10,11 @@ pub const HOST_EVENT_LANGUAGE_CHANGED: &str = "language-changed";
 pub const HOST_EVENT_WORKSPACES_CHANGED: &str = "workspaces-changed";
 /// 工作区插件清单或运行状态变化事件名。
 pub const HOST_EVENT_PLUGINS_CHANGED: &str = "plugins-changed";
-/// 分屏预设变化事件名。
+/// 场景预设变化事件名。
 pub const HOST_EVENT_PRESETS_CHANGED: &str = "presets-changed";
 /// 程序坞配置变化事件名。
 pub const HOST_EVENT_DOCK_CHANGED: &str = "dock-changed";
-/// 聚焦分屏预设事件名。
+/// 聚焦场景预设事件名。
 pub const HOST_EVENT_PRESET_FOCUS: &str = "preset-focus";
 /// 控制中心定位设置面板事件名。
 pub const HOST_EVENT_SETTINGS_OPEN: &str = "settings-open";

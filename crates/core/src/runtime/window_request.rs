@@ -48,7 +48,7 @@ pub enum WindowRequest {
         /// 插件域。
         domain: String,
     },
-    /// 打开（或聚焦）独立分屏预设窗口。
+    /// 打开（或聚焦）独立场景预设窗口。
     OpenPresets {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
@@ -57,7 +57,7 @@ pub enum WindowRequest {
         /// 窗口标题使用的预设名称。
         title: String,
     },
-    /// 关闭指定独立分屏预设窗口。
+    /// 关闭指定独立场景预设窗口。
     ClosePresets {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
@@ -74,7 +74,7 @@ pub enum WindowRequest {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
     },
-    /// 聚焦分屏预设：独立窗聚焦窗口，寄生窗聚焦主窗并推送切视图事件。
+    /// 聚焦场景预设：独立窗聚焦窗口，寄生窗聚焦主窗并推送切视图事件。
     FocusPreset {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,

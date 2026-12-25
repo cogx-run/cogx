@@ -83,7 +83,7 @@ pub fn dock_window_label(workspace_id: &WorkspaceId) -> String {
     format!("dock-{}", workspace_id.as_str())
 }
 
-/// 独立分屏预设窗口标签：`preset-<工作区短ID>-<预设短ID>`。
+/// 独立场景预设窗口标签：`preset-<工作区短ID>-<预设短ID>`。
 pub fn preset_window_label(workspace_id: &WorkspaceId, preset_id: &PresetId) -> String {
     format!("preset-{}-{}", workspace_id.as_str(), preset_id.as_str())
 }
@@ -145,7 +145,7 @@ pub fn dock_window_url(port: u16, workspace_id: &WorkspaceId) -> String {
     )
 }
 
-/// 独立分屏预设窗口加载地址：统一落在宿主域的 `presets.html`。
+/// 独立场景预设窗口加载地址：统一落在宿主域的 `presets.html`。
 pub fn preset_window_url(port: u16, workspace_id: &WorkspaceId, preset_id: &PresetId) -> String {
     format!(
         "http://{HOST_DOMAIN}:{port}/presets.html?workspace={id}&preset={preset}&window_label={label}",

@@ -1,4 +1,4 @@
-// CogX 独立 Dock 窗口入口：程序坞浮窗，点击图标唤起插件或分屏预设，拖拽排序写入 dock.json。
+// CogX 独立 Dock 窗口入口：程序坞浮窗，点击图标唤起插件或场景预设，拖拽排序写入 dock.json。
 
 import "../../style/globals.css";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";

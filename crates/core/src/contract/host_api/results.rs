@@ -216,7 +216,7 @@ pub struct BackupRestoreResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetListResult {
-    /// 分屏预设列表。
+    /// 场景预设列表。
     pub presets: Vec<PresetView>,
 }
 
@@ -224,7 +224,7 @@ pub struct PresetListResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetResult {
-    /// 分屏预设资源。
+    /// 场景预设资源。
     pub preset: PresetView,
 }
 

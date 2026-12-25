@@ -19,7 +19,7 @@ pub enum DockEdge {
     Bottom,
 }
 
-/// 程序坞排序项类型：插件或分屏预设。
+/// 程序坞排序项类型：插件或场景预设。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -32,7 +32,7 @@ pub enum DockItemKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DockItem {
-    /// 条目类型：插件或分屏预设。
+    /// 条目类型：插件或场景预设。
     pub kind: DockItemKind,
     /// 插件标识或预设短 ID。
     pub id: String,

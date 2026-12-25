@@ -9,14 +9,14 @@ use crate::contract::WorkspaceId;
 
 use super::CoreRuntime;
 
-/// 插件启动位置：默认按配置，或分屏预设的普通槽 / Solo 槽。
+/// 插件启动位置：默认按配置，或场景预设的普通槽 / Solo 槽。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WakePlacement {
     /// 按插件配置与令牌表决定的默认位置。
     Default,
-    /// 分屏预设的普通槽（Dock 形态，承载预设当前窗口）。
+    /// 场景预设的普通槽（Dock 形态，承载预设当前窗口）。
     PresetPanel { preset_id: PresetId },
-    /// 分屏预设的 Solo 槽（独立窗口）。
+    /// 场景预设的 Solo 槽（独立窗口）。
     PresetSolo { preset_id: PresetId },
 }
 

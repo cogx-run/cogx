@@ -1,4 +1,4 @@
-// 宿主分屏预设 API：列表、详情、保存、删除、打开与槽位占位确认重启。
+// 宿主场景预设 API：列表、详情、保存、删除、打开与槽位占位确认重启。
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// 列出工作区分屏预设。
+/// 列出工作区场景预设。
 pub(super) async fn handle_preset_list(
     state: &Arc<ServerState>,
     params: Value,
@@ -31,7 +31,7 @@ pub(super) async fn handle_preset_list(
     result_value(PresetListResult { presets })
 }
 
-/// 读取单个分屏预设。
+/// 读取单个场景预设。
 pub(super) async fn handle_preset_detail(
     state: &Arc<ServerState>,
     params: Value,
@@ -51,7 +51,7 @@ pub(super) async fn handle_preset_detail(
     Err(CogxError::not_found("preset not found").into())
 }
 
-/// 新建或更新分屏预设。
+/// 新建或更新场景预设。
 pub(super) async fn handle_preset_set(
     state: &Arc<ServerState>,
     params: Value,
@@ -64,7 +64,7 @@ pub(super) async fn handle_preset_set(
     result_value(PresetResult { preset })
 }
 
-/// 删除分屏预设。
+/// 删除场景预设。
 pub(super) async fn handle_preset_delete(
     state: &Arc<ServerState>,
     params: Value,
@@ -77,7 +77,7 @@ pub(super) async fn handle_preset_delete(
     result_value(RemovedResult { removed })
 }
 
-/// 打开或聚焦分屏预设。
+/// 打开或聚焦场景预设。
 pub(super) async fn handle_preset_open(
     state: &Arc<ServerState>,
     params: Value,

@@ -47,7 +47,7 @@ export async function openWorkspacePlugin(
   await api.plugin.open({ workspace_id: workspaceId, plugin_id: pluginId });
 }
 
-// 打开分屏预设并返回更新后的预设视图。
+// 打开场景预设并返回更新后的预设视图。
 export async function openWorkspacePreset(
   api: HostApi,
   workspaceId: string,

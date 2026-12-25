@@ -1,4 +1,4 @@
-//! 分屏预设管理：列表、保存、删除、打开、占位槽位确认重启与批量启动。
+//! 场景预设管理：列表、保存、删除、打开、占位槽位确认重启与批量启动。
 
 use crate::CogxError;
 use crate::contract::PluginId;
@@ -30,7 +30,7 @@ pub enum PresetReopenStep {
 }
 
 impl CoreRuntime {
-    /// 列出工作区分屏预设及其运行状态。
+    /// 列出工作区场景预设及其运行状态。
     pub fn list_presets(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PresetView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let presets: Vec<Preset> = {
@@ -64,7 +64,7 @@ impl CoreRuntime {
         Ok(views)
     }
 
-    /// 保存分屏预设：校验 Weblet 只能进 Solo 槽；写盘成功后返回最新视图。
+    /// 保存场景预设：校验 Weblet 只能进 Solo 槽；写盘成功后返回最新视图。
     pub fn save_preset(
         &self,
         workspace_id: &WorkspaceId,
@@ -96,7 +96,7 @@ impl CoreRuntime {
         Ok(view)
     }
 
-    /// 删除分屏预设：关闭独立预设窗、撤销预设能力令牌并清理插件归属。
+    /// 删除场景预设：关闭独立预设窗、撤销预设能力令牌并清理插件归属。
     pub fn delete_preset(
         &self,
         workspace_id: &WorkspaceId,
@@ -165,7 +165,7 @@ impl CoreRuntime {
         Ok(true)
     }
 
-    /// 打开分屏预设：未打开时建立承载位置并批量启动槽位，已打开时聚焦现有视口。
+    /// 打开场景预设：未打开时建立承载位置并批量启动槽位，已打开时聚焦现有视口。
     pub fn open_preset(
         &self,
         workspace_id: &WorkspaceId,
@@ -261,7 +261,7 @@ impl CoreRuntime {
         self.preset_view_from_list(workspace_id, preset_id)
     }
 
-    /// 分屏槽位占位页【在此处重新打开】第一步：直接完成，或弹确认窗并返回等待中的接收端。
+    /// 场景预设槽位占位页【在此处重新打开】第一步：直接完成，或弹确认窗并返回等待中的接收端。
     pub fn begin_preset_reopen(
         &self,
         workspace_id: &WorkspaceId,
@@ -316,7 +316,7 @@ impl CoreRuntime {
         Ok(PresetReopenStep::AwaitConfirm { receiver })
     }
 
-    /// 分屏槽位重新打开第二步：按确认结果重启到槽位，或返回当前插件视图。
+    /// 场景预设槽位重新打开第二步：按确认结果重启到槽位，或返回当前插件视图。
     pub fn finish_preset_reopen(
         &self,
         workspace_id: &WorkspaceId,

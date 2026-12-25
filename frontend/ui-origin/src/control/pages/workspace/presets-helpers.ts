@@ -1,4 +1,4 @@
-// 分屏预设页的纯辅助逻辑：布局槽位数、展示文案、占用判断与表单入参拼装。
+// 场景预设页的纯辅助逻辑：布局槽位数、展示文案、占用判断与表单入参拼装。
 
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
@@ -24,7 +24,7 @@ export function presetLayoutOptions(t: PresetsTranslate): PresetLayoutOption[] {
   ];
 }
 
-// 布局对应的面板槽位数量：两分屏 2 个、三分屏 3 个、四分屏 4 个。
+// 布局对应的面板槽位数量：两槽布局 2 个、三槽 3 个、四槽 4 个。
 export function slotCountOf(layout: PresetLayout): number {
   if (layout === "two") {
     return 2;

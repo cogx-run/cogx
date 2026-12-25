@@ -4,7 +4,7 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
-/// 当前激活视图：普通插件 iframe、嵌入主窗的分屏预设或空首页。
+/// 当前激活视图：普通插件 iframe、嵌入主窗的场景预设或空首页。
 export type ActiveView =
   | { kind: "plugin"; pluginId: string }
   | { kind: "preset"; presetId: string }

@@ -1,4 +1,4 @@
-// 工作区主窗入口：浮动程序坞 + 多 iframe 保活插件视口 + 分屏预设嵌入视图 + 空首页。
+// 工作区主窗入口：浮动程序坞 + 多 iframe 保活插件视口 + 场景预设嵌入视图 + 空首页。
 // 蓝图位置：frontend/ui-origin/workspace.html → /src/pages/workspace/main.ts
 
 import "../../style/globals.css";

@@ -1,4 +1,4 @@
-// 分屏预设视口渲染：主窗内嵌与独立 presets.html 共用。
+// 场景预设视口渲染：主窗内嵌与独立 presets.html 共用。
 // 2/3/4 槽固定均分：two = 左右各半；three = 左侧整列 + 右侧上下；four = 2×2。
 
 import type { PluginViewModel } from "@src/ui/plugin-model";

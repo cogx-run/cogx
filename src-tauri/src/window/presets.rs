@@ -1,4 +1,4 @@
-//! 独立分屏预设窗口：创建、聚焦与销毁清理。
+//! 独立场景预设窗口：创建、聚焦与销毁清理。
 
 use cogx_core::address::preset_window_label;
 use cogx_core::address::preset_window_url;
@@ -12,7 +12,7 @@ use tauri::WindowEvent;
 
 use super::WindowContext;
 
-/// 创建或聚焦独立分屏预设窗口；窗口销毁时撤销能力令牌、终止窗内插件并广播刷新。
+/// 创建或聚焦独立场景预设窗口；窗口销毁时撤销能力令牌、终止窗内插件并广播刷新。
 pub(super) fn ensure_presets_window(
     app: &AppHandle,
     port: u16,

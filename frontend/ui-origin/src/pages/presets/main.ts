@@ -1,4 +1,4 @@
-// CogX 独立分屏预设窗口入口：按槽位渲染多个插件 iframe 与 Solo 槽状态栏。
+// CogX 独立场景预设窗口入口：按槽位渲染多个插件 iframe 与 Solo 槽状态栏。
 
 import "../../style/globals.css";
 import { loadPluginModels } from "@src/ui/plugin-model";
@@ -13,7 +13,7 @@ import { findPresetById } from "@src/ui/lookup";
 import { createNoticeBar } from "@src/ui/notice";
 import { renderPresetViewport } from "@src/ui/preset-view";
 
-// 挂载独立分屏预设页面并接入插件与预设推送。
+// 挂载独立场景预设页面并接入插件与预设推送。
 async function mountPresetsPage(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();

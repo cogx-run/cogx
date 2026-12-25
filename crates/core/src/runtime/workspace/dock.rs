@@ -98,7 +98,7 @@ impl CoreRuntime {
         self.notify_dock_changed(workspace_id);
     }
 
-    /// 独立分屏预设窗销毁后的收尾：撤销预设能力令牌、终止窗内插件、清理归属并广播刷新。
+    /// 独立场景预设窗销毁后的收尾：撤销预设能力令牌、终止窗内插件、清理归属并广播刷新。
     pub fn handle_preset_window_destroyed(
         &self,
         workspace_id: &WorkspaceId,
