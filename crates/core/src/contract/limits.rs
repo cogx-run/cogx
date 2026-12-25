@@ -17,5 +17,10 @@ pub const FETCH_GLOBAL_CONCURRENCY: usize = 64;
 /// 插件 `plugin_api_ready` 握手超时（秒）。
 pub const READY_HANDSHAKE_TIMEOUT_SECS: u64 = 5;
 
+/// 一般插件页面加载 Started 后等待 Finished 的超时（秒）。
+pub const PAGE_LOAD_TIMEOUT_SOLO_SECS: u64 = 10;
+/// Weblet 页面加载 Started 后等待 Finished 的超时（秒）。
+pub const PAGE_LOAD_TIMEOUT_WEBLET_SECS: u64 = 30;
+
 /// 本地路径导入一次最多传入的路径数量，避免一次请求长时间阻塞。
 pub const MAX_LOCAL_IMPORT_PATHS: usize = 64;

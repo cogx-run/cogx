@@ -110,7 +110,7 @@ pub(super) fn ensure_notification_window(
     }
     let url = build_page_url(HOST_DOMAIN, port, "/dialog.html", &pairs)?;
     let (x, y) = next_notification_position(app);
-    let notify_title = super::current_ui_labels(app).notify_window_title;
+    let notify_title = super::label(app, "labels.notify_window_title");
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(notify_title)
         .inner_size(340.0, 96.0)
@@ -221,7 +221,7 @@ pub(super) fn ensure_confirm_window(
         pairs.push(("host_kind", kind));
     }
     let url = build_page_url(HOST_DOMAIN, port, "/dialog.html", &pairs)?;
-    let confirm_title = super::current_ui_labels(app).confirm_window_title;
+    let confirm_title = super::label(app, "labels.confirm_window_title");
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(confirm_title)
         .inner_size(440.0, 240.0)
@@ -300,7 +300,7 @@ pub(super) fn ensure_fault_window(
             ("source", source_label),
         ],
     )?;
-    let fault_title = super::current_ui_labels(app).fault_window_title;
+    let fault_title = super::label(app, "labels.fault_window_title");
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(fault_title)
         .inner_size(480.0, 280.0)
@@ -371,7 +371,7 @@ pub(super) fn ensure_auth_window(
             ("plugin_id", plugin_id.as_str()),
         ],
     )?;
-    let title = super::current_ui_labels(app).auth_window_title;
+    let title = super::label(app, "labels.auth_window_title");
     let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(title)
         .inner_size(420.0, 220.0)

@@ -20,7 +20,7 @@ export function mountConfirmDialog(root: HTMLElement): void {
     return;
   }
   const hostClient = client;
-  initializeHostLanguage(hostClient, false);
+  initializeHostLanguage(hostClient);
   const hostKind = params.get("host_kind");
   const isPresetReopen = hostKind === "preset_reopen";
   const titleParam = params.get("title") ?? "";

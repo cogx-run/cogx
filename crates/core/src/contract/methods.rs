@@ -208,7 +208,6 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     // ui：语言、原生文案与开发者工具
     MethodSpec::host("ui.language.get", "读取界面语言"),
     MethodSpec::host("ui.language.set", "保存界面语言并广播"),
-    MethodSpec::host("ui.labels.set", "下发原生界面文案快照"),
     MethodSpec::host("ui.devtools.open", "打开指定窗口的开发者工具"),
     // dialog：系统对话框与弹窗回调
     MethodSpec::host("dialog.pick_directory", "打开目录选择器"),

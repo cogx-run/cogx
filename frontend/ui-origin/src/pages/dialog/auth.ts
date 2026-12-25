@@ -21,7 +21,7 @@ export function mountAuthDialog(root: HTMLElement): void {
     return;
   }
   const hostClient = client;
-  initializeHostLanguage(hostClient, false);
+  initializeHostLanguage(hostClient);
 
   root.className =
     "flex h-screen w-screen flex-col justify-between gap-3 bg-white p-4 text-slate-900";

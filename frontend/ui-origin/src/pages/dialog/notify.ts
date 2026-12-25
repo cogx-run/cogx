@@ -21,7 +21,7 @@ export function mountNotifyCard(root: HTMLElement): void {
     root.textContent = t("notify.bootMissingBootstrap");
     return;
   }
-  initializeHostLanguage(client, false);
+  initializeHostLanguage(client);
   const hostKind = params.get("host_kind");
   const titleParam = params.get("title") ?? "";
   const body = params.get("body") ?? "";

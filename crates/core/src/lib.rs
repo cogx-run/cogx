@@ -55,7 +55,7 @@ pub use contract::{
     PluginDetailView, PluginId, PluginMode, PluginName, PluginState, PluginUsageView, PluginView,
     ResidualEntryView, ResidualReportView, RunningPluginView, SoloWindowState, SourceId,
     StartupMode, StartupPhaseView, ThemeBackupResidualView, ThemeDetailView, ThemeView,
-    UiDetailView, UiLabels, UiLanguage, UiView, WorkspaceDataView, WorkspaceId, WorkspaceView,
+    UiDetailView, UiLanguage, UiView, WorkspaceDataView, WorkspaceId, WorkspaceView,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;

@@ -138,8 +138,9 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 - `ui.set({ ui_id })` → `{ ok: true }`；切换 UI 由 Rust 校验页面入口、清空控制中心与全部工作区的主题选择及时间表并重载所有窗口；失败时弹系统提示、回写 `settings.json` 为内置默认 UI 并返回错误。
 - `ui.language.get` → `{ language: UiLanguage | null }`；尚未设置时为 `null`。
 - `ui.language.set({ language })` → `{ language: UiLanguage }`。
-- `ui.labels.set({ ...UiLabels 字段 })` → `{ ok: true }`；`UiLabels` 字段平铺在顶层。
 - `ui.devtools.open({ window_label })` → `{ ok: true }`；`window_label` 必填。
+
+宿主托盘菜单、窗口标题与系统原生提示文案由 Rust 从 `@cogx/i18n` 共享字典读取，不再通过宿主 API 由前端推送。
 
 `UiView` 只包含 UI 元数据：`ui_id`、`source`、`title`、`version`、`author`、`description`、`keywords`。当前启用项从 `settings.get` 的 `settings.ui` 读取，是否内置由来源前缀判断。
 
@@ -243,8 +244,8 @@ TS 客户端统一封装为 `api.file.uploadSingle(file, kind, options?)`、`api
 - 工作区：`WorkspaceView`（精简为登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportFromPathsParams`、`PluginImportClipboardParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
-- 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleGetParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`；`ui.labels.set` 直接使用 `UiLabels` 结构体。
-- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLabels`、`UiLanguage`。
+- 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleGetParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
+- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLanguage`。
 
 ## 名词与概念
 

@@ -39,7 +39,7 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         crate::window::focus_window(&window);
         return Ok(());
     }
-    let control_title = super::current_ui_labels(app).control_window_title;
+    let control_title = super::label(app, "labels.control_window_title");
     let window = match build_host_window(
         app,
         CONTROL_WINDOW_LABEL,

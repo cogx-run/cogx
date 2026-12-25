@@ -753,6 +753,7 @@
     "dismiss": "这属于误报",
     "feedback": "反馈并上传日志",
     "feedbackTitle": "诊断包功能后续提供",
+    "pageLoadTimeout": "页面加载超过 {seconds} 秒仍未完成",
     "kinds": {
       "ready_timeout": {
         "title": "插件启动超时",
@@ -761,7 +762,30 @@
       "page_state_timeout": {
         "title": "插件页面无响应",
         "description": "插件 {plugin} 长时间未同步页面状态，可能已卡住或被系统挂起。\n详情：{detail}"
+      },
+      "page_load_failed": {
+        "title": "插件加载失败",
+        "description": "插件 {plugin} 页面无法加载。\n详情：{detail}"
       }
     }
+  },
+  "startup": {
+    "platform": {
+      "macosReadFailed": "无法读取 macOS 版本：{error}",
+      "macosParseFailed": "无法解析 macOS 版本",
+      "macosTooOld": "CogX 需要 macOS 26 及以上，当前系统为 macOS {version}。",
+      "windowsReadFailed": "无法读取 Windows 版本：{error}",
+      "windowsParseFailed": "无法解析 Windows 版本",
+      "windowsTooOld": "CogX 需要 Windows 10 22H2 及以上，当前系统构建号为 {build}。"
+    },
+    "uiFallback": "UI 加载失败，已恢复为内置默认界面：{detail}",
+    "runtimeFailed": "运行时初始化失败：{detail}",
+    "serverFailed": "本地服务启动失败：{detail}",
+    "windowFailed": "窗口初始化失败：{detail}"
+  },
+  "renderer": {
+    "crashedTitle": "渲染进程崩溃",
+    "crashedMessage": "页面渲染进程异常退出，已记录日志并尝试恢复：{detail}",
+    "rebuildFailed": "窗口恢复失败：{detail}"
   }
 }

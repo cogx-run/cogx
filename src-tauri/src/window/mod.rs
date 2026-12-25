@@ -13,6 +13,8 @@ mod solo;
 mod weblet;
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicI64;
+use std::sync::atomic::Ordering;
 
 /// 显示、取消最小化并聚焦指定窗口；窗口已销毁等尽力而为的错误直接忽略。
 pub(crate) fn focus_window(window: &tauri::WebviewWindow) {
@@ -31,7 +33,7 @@ pub(crate) fn close_window_by_label(app: &AppHandle, label: &str) {
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PresetId;
-use cogx_core::contract::UiLabels;
+
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
 use tauri::Manager;
@@ -319,6 +321,85 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
     }
 }
 
+/// 渲染进程崩溃：记录日志、尝试重载对应窗口，并用系统原生提示告知用户。
+pub fn handle_renderer_crashed(app: &AppHandle, label: &str) {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.logger().log_system(
+            "error",
+            None,
+            None,
+            "renderer.crash",
+            "TERMINATED",
+            Some(label),
+        );
+    }
+    let mut detail = label.to_string();
+    if let Some(window) = app.get_webview_window(label) {
+        if let Err(error) = window.reload() {
+            log_failure(
+                app,
+                "window.renderer_reload",
+                format!("failed to reload crashed window {label}: {error}").as_str(),
+            );
+            detail = format!("{label}: {error}");
+        }
+    } else {
+        detail = format!("{label}: window not found");
+    }
+    // 同一个渲染进程崩溃会连续通知多个 Webview，5 秒内只弹一次系统提示。
+    static LAST_ALERT_MS: AtomicI64 = AtomicI64::new(0);
+    let now = cogx_core::time::now_unix_ms();
+    let last = LAST_ALERT_MS.load(Ordering::SeqCst);
+    if now.saturating_sub(last) < 5_000 {
+        return;
+    }
+    if LAST_ALERT_MS
+        .compare_exchange(last, now, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+    let language = current_language(app);
+    let title = crate::i18n::text(language, "renderer.crashedTitle");
+    let message = crate::i18n::text_with(
+        language,
+        "renderer.crashedMessage",
+        &[("detail", detail.as_str())],
+    );
+    let _ =
+        crate::platform::prompt::show_native_alert(app, title.as_str(), message.as_str(), "error");
+}
+
+/// 上报页面加载失败故障：排队到 Core，触发 `dialog.html` 故障窗并写日志。
+pub(super) async fn report_page_load_fault(
+    app: &AppHandle,
+    workspace_id: cogx_core::contract::WorkspaceId,
+    plugin_id: cogx_core::contract::PluginId,
+    domain: String,
+    detail: String,
+) {
+    let server = match app.try_state::<WindowContext>() {
+        Some(context) => Arc::clone(&context.server),
+        None => return,
+    };
+    let log_server = Arc::clone(&server);
+    let result = server
+        .core
+        .call(move |core| {
+            core.report_fault(
+                PluginFaultKind::PageLoadFailed,
+                workspace_id,
+                plugin_id,
+                domain,
+                detail.as_str(),
+            );
+        })
+        .await;
+    if let Err(error) = result {
+        crate::state::log_core_call_failure(&log_server, "window.page_load_fault", &error);
+    }
+}
+
 /// 收到插件故障后弹出故障窗；同一插件同类型故障已有挂起弹窗时不再重复创建。
 pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
     let Some(context) = app.try_state::<WindowContext>() else {
@@ -327,6 +408,7 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
     let kind_text = match fault.kind {
         PluginFaultKind::ReadyTimeout => "ready_timeout",
         PluginFaultKind::PageStateTimeout => "page_state_timeout",
+        PluginFaultKind::PageLoadFailed => "page_load_failed",
     };
     let plugin_id = fault.plugin_id.as_str().to_string();
     let detail = fault.message.clone();
@@ -447,35 +529,42 @@ fn current_port(app: &AppHandle) -> u16 {
     }
 }
 
-/// 读取前端下发的原生界面文案；无窗口上下文时返回默认兜底文案。
-pub(crate) fn current_ui_labels(app: &AppHandle) -> UiLabels {
+/// 读取当前界面语言；窗口上下文缺失或 Core 尚未设置时回退默认语言。
+pub(crate) fn current_language(app: &AppHandle) -> cogx_core::contract::UiLanguage {
     match app.try_state::<WindowContext>() {
         Some(context) => context
             .server
             .core
-            .call_blocking(|core| core.ui_labels())
+            .call_blocking(|core| core.current_language())
+            .ok()
+            .flatten()
             .unwrap_or_default(),
-        None => UiLabels::default(),
+        None => Default::default(),
     }
 }
 
-/// 按最新文案刷新 Rust 创建的窗口标题（控制中心、程序坞与三个 dialog 浮窗）。
-pub fn apply_ui_labels(app: &AppHandle) {
-    let labels = current_ui_labels(app);
+/// 按当前语言查共享字典文案，供窗口标题等 Rust 创建的文本使用。
+pub(crate) fn label(app: &AppHandle, key: &str) -> String {
+    crate::i18n::text(current_language(app), key)
+}
+
+/// 按当前语言刷新 Rust 创建的窗口标题（控制中心、程序坞与三个 dialog 浮窗）。
+pub fn apply_language(app: &AppHandle) {
+    let language = current_language(app);
     for (label, window) in app.webview_windows() {
-        let title = if label == CONTROL_WINDOW_LABEL {
-            labels.control_window_title.as_str()
+        let key = if label == CONTROL_WINDOW_LABEL {
+            "labels.control_window_title"
         } else if cogx_core::address::is_dock_label(&label) {
-            labels.dock_window_title.as_str()
+            "labels.dock_window_title"
         } else if cogx_core::address::is_notify_label(&label) {
-            labels.notify_window_title.as_str()
+            "labels.notify_window_title"
         } else if cogx_core::address::is_confirm_label(&label) {
-            labels.confirm_window_title.as_str()
+            "labels.confirm_window_title"
         } else if cogx_core::address::is_fault_label(&label) {
-            labels.fault_window_title.as_str()
+            "labels.fault_window_title"
         } else {
             continue;
         };
-        let _ = window.set_title(title);
+        let _ = window.set_title(crate::i18n::text(language, key).as_str());
     }
 }

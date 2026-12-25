@@ -1,11 +1,9 @@
-//! 界面语言与原生文案状态：保存当前语言、广播语言变化并下发界面文案。
+//! 界面语言状态：保存当前语言并向宿主窗口与运行中插件广播语言变化。
 
-use crate::contract::UiLabels;
 use crate::contract::UiLanguage;
 use serde_json::json;
 
 use super::CoreRuntime;
-use crate::lock_recover;
 
 impl CoreRuntime {
     /// 当前界面语言；尚未由控制中心写入时为空。
@@ -31,17 +29,5 @@ impl CoreRuntime {
             json!({ "changes": ["language"], "language": language }),
         );
         Ok(())
-    }
-
-    /// 读取前端下发的原生界面文案当前快照。
-    pub fn ui_labels(&self) -> UiLabels {
-        let guard = lock_recover(&self.ui_labels);
-        guard.clone()
-    }
-
-    /// 保存前端下发的原生界面文案。
-    pub fn set_ui_labels(&self, labels: UiLabels) {
-        let mut guard = lock_recover(&self.ui_labels);
-        *guard = labels;
     }
 }

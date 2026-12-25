@@ -4,13 +4,7 @@
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import type { HostClient } from "@cogx/ui-api/client";
-import {
-  applyLanguage,
-  buildUiLabels,
-  currentLanguage,
-  detectNavigatorLanguage,
-  isUiLanguage,
-} from "@src/i18n";
+import { applyLanguage, currentLanguage, detectNavigatorLanguage, isUiLanguage } from "@src/i18n";
 
 // 从推送载荷里取出合法语言代码。
 function parseLanguagePayload(data: JsonValue): UiLanguage | null {
@@ -22,15 +16,6 @@ function parseLanguagePayload(data: JsonValue): UiLanguage | null {
     return value;
   }
   return null;
-}
-
-/// 下发当前语言的原生界面文案（托盘菜单与 Rust 窗口标题）。
-export async function pushUiLabels(client: HostClient, language: UiLanguage): Promise<void> {
-  try {
-    await client.api.ui.labels.set(buildUiLabels(language));
-  } catch (error) {
-    console.warn("[cogx] failed to push ui labels", error);
-  }
 }
 
 // 监听宿主 language-changed 推送并更新全局语言状态。
@@ -54,7 +39,6 @@ export async function initializeControlLanguage(client: HostClient): Promise<UiL
   }
   applyLanguage(language);
   bindLanguagePush(client);
-  await pushUiLabels(client, language);
   return language;
 }
 
@@ -65,18 +49,13 @@ export async function switchLanguage(
 ): Promise<UiLanguage> {
   const next = await client.api.ui.language.set(language);
   applyLanguage(next);
-  await pushUiLabels(client, next);
   return next;
 }
 
 /// 非控制中心窗口初始化：读取引导数据里的存储语言，空值保持当前语言等待控制中心广播。
-/// pushLabels 为 true 且存储语言非空时，顺带下发一份原生文案，保证控制中心未打开时托盘也已本地化。
-export function initializeHostLanguage(client: HostClient, pushLabels = true): UiLanguage {
+export function initializeHostLanguage(client: HostClient): UiLanguage {
   const language = client.bootstrap.language ?? currentLanguage.value;
   applyLanguage(language);
   bindLanguagePush(client);
-  if (pushLabels && client.bootstrap.language !== null) {
-    void pushUiLabels(client, language);
-  }
   return language;
 }

@@ -172,7 +172,6 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         timers: Some(Arc::new(timer_service)),
         clock: Arc::clone(&clock) as Arc<dyn cogx_core::runtime::ports::ClockPort>,
         settings,
-        ui_labels: cogx_core::contract::UiLabels::default(),
         startup_show_control: true,
         limits: Default::default(),
         dialogs: Default::default(),

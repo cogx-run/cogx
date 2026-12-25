@@ -1,7 +1,6 @@
 use super::GlobalSettings;
 use super::RunningPluginView;
 use super::StartupMode;
-use super::UiLabels;
 use super::UiLanguage;
 use crate::contract::identifiers::PluginId;
 use crate::contract::identifiers::PluginMode;
@@ -70,21 +69,6 @@ fn ui_language_serializes_concrete_codes() -> anyhow::Result<()> {
     let parsed: UiLanguage = serde_json::from_str("\"en\"")?;
     assert_eq!(parsed, UiLanguage::En);
     assert!(serde_json::from_str::<UiLanguage>("\"system\"").is_err());
-    Ok(())
-}
-
-// 覆盖：原生界面文案默认完整，部分字段反序列化时其余字段保持默认。
-#[test]
-fn ui_labels_defaults_and_partial_parse() -> anyhow::Result<()> {
-    let labels = UiLabels::default();
-    assert!(!labels.tray_show_control.is_empty());
-    assert_eq!(
-        UiLabels::format_template("{title} - closed", "{title}", "Pet"),
-        "Pet - closed"
-    );
-    let parsed: UiLabels = serde_json::from_str(r#"{"tray_quit":"退出"}"#)?;
-    assert_eq!(parsed.tray_quit, "退出");
-    assert_eq!(parsed.tray_show_control, labels.tray_show_control);
     Ok(())
 }
 

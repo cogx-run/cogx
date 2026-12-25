@@ -35,6 +35,10 @@ export default defineConfig({
         replacement: `${fileURLToPath(new URL("../shared", import.meta.url))}/`,
       },
       {
+        find: /^@cogx\/i18n$/,
+        replacement: fileURLToPath(new URL("../i18n/index.ts", import.meta.url)),
+      },
+      {
         find: /^@cogx\//,
         replacement: fileURLToPath(new URL("../", import.meta.url)),
       },

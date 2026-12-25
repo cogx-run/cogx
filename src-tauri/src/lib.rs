@@ -1,4 +1,6 @@
+mod assets;
 pub mod host;
+mod i18n;
 pub mod ipc;
 pub mod platform;
 pub mod reload;
@@ -48,26 +50,34 @@ pub fn run() {
                 return Ok(());
             }
             // 单实例检查通过后才启动运行时与本地服务；服务起不来直接停，不降级。
-            let runtime = tokio::runtime::Builder::new_multi_thread()
+            let runtime = match tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()
-                .map_err(|error| {
-                    std::io::Error::other(format!("failed to create local server runtime: {error}"))
-                })?;
+            {
+                Ok(value) => value,
+                Err(error) => {
+                    let detail = error.to_string();
+                    let message = crate::i18n::text_with(
+                        cogx_core::contract::UiLanguage::default(),
+                        "startup.runtimeFailed",
+                        &[("detail", detail.as_str())],
+                    );
+                    abort_startup(app.handle(), message.as_str());
+                    return Ok(());
+                }
+            };
             let (window_sender, window_receiver) = unbounded_channel();
             let mut server = match start_local_server(&runtime, app.handle(), Some(window_sender)) {
                 Ok(value) => value,
                 Err(error) => {
                     // 本地服务启动失败：日志器尚未创建，错误写到 stderr 并弹系统原生提示后退出。
-                    let message = format!("failed to start local server: {error}");
-                    eprintln!("[cogx] {message}");
-                    let _ = platform::prompt::show_native_alert(
-                        app.handle(),
-                        "CogX",
-                        &message,
-                        "error",
+                    let detail = error.to_string();
+                    let message = crate::i18n::text_with(
+                        cogx_core::contract::UiLanguage::default(),
+                        "startup.serverFailed",
+                        &[("detail", detail.as_str())],
                     );
-                    app.handle().exit(0);
+                    abort_startup(app.handle(), message.as_str());
                     return Ok(());
                 }
             };
@@ -83,10 +93,15 @@ pub fn run() {
                 });
             }
             if let Some(notice) = server.state.take_startup_notice() {
+                let message = crate::i18n::text_with(
+                    cogx_core::contract::UiLanguage::default(),
+                    "startup.uiFallback",
+                    &[("detail", notice.as_str())],
+                );
                 let _ = platform::prompt::show_native_alert(
                     app.handle(),
                     "CogX",
-                    &format!("UI 加载失败，已恢复为内置默认界面：{notice}"),
+                    message.as_str(),
                     "error",
                 );
             }
@@ -99,14 +114,26 @@ pub fn run() {
                 .core
                 .call_blocking(|core| core.should_open_startup_control())
                 .unwrap_or(true);
-            if open_control {
-                window::ensure_control_window(app.handle(), port).map_err(|error| {
-                    std::io::Error::other(format!("failed to create control window: {error}"))
-                })?;
+            if open_control && let Err(error) = window::ensure_control_window(app.handle(), port) {
+                let detail = error.to_string();
+                let message = crate::i18n::text_with(
+                    cogx_core::contract::UiLanguage::default(),
+                    "startup.windowFailed",
+                    &[("detail", detail.as_str())],
+                );
+                abort_startup(app.handle(), message.as_str());
+                return Ok(());
             }
-            tray::create_tray(app.handle()).map_err(|error| {
-                std::io::Error::other(format!("failed to create system tray: {error}"))
-            })?;
+            if let Err(error) = tray::create_tray(app.handle()) {
+                let detail = error.to_string();
+                let message = crate::i18n::text_with(
+                    cogx_core::contract::UiLanguage::default(),
+                    "startup.windowFailed",
+                    &[("detail", detail.as_str())],
+                );
+                abort_startup(app.handle(), message.as_str());
+                return Ok(());
+            }
             spawn_window_dispatcher(runtime.handle(), app.handle().clone(), window_receiver);
             spawn_tray_refresher(runtime.handle(), app.handle().clone());
             // 故障通知切回主线程弹故障窗，由用户选择重启、终止或按误报忽略。
@@ -127,6 +154,17 @@ pub fn run() {
             });
             Ok(())
         });
+
+    // macOS/iOS 可感知渲染进程崩溃：切回主线程记日志、重新加载页面并弹系统原生提示。
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        let app = webview.app_handle().clone();
+        let handle = app.clone();
+        let label = webview.label().to_string();
+        let _ = app.run_on_main_thread(move || {
+            window::handle_renderer_crashed(&handle, &label);
+        });
+    });
 
     let app = match builder.build(tauri::generate_context!()) {
         Ok(value) => value,
@@ -160,7 +198,7 @@ fn server_config(
     app: &tauri::AppHandle,
     window_requests: Option<tokio::sync::mpsc::UnboundedSender<window::WindowRequest>>,
 ) -> anyhow::Result<ServerConfig> {
-    let assets_root = resolve_assets_root(app)?;
+    let assets_root = resolve_assets_root()?;
     let host_root = assets_root.join("ui").join("built-in.origin");
     let inject_script_path = assets_root
         .join("plugin-api")
@@ -187,8 +225,15 @@ fn server_config(
     })
 }
 
-// 解析随包资源根目录：调试构建读仓库 assets，发布构建读资源目录 _up_/assets。
-fn resolve_assets_root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
+// 启动前致命错误：写 stderr、弹系统原生提示并退出，不进入窗口阶段。
+fn abort_startup(app: &tauri::AppHandle, message: &str) {
+    eprintln!("[cogx] {message}");
+    let _ = platform::prompt::show_native_alert(app, "CogX", message, "error");
+    app.exit(0);
+}
+
+// 解析随包资源根目录：调试构建优先读仓库 assets，发布构建解压到 ~/.cogx_global/assets。
+fn resolve_assets_root() -> anyhow::Result<PathBuf> {
     #[cfg(debug_assertions)]
     {
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -197,8 +242,9 @@ fn resolve_assets_root(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
             return Ok(dev_root);
         }
     }
-    let resource_dir = app.path().resource_dir()?;
-    Ok(resource_dir.join("_up_").join("assets"))
+    let target = platform::paths::global_cogx_root().join("assets");
+    assets::ensure_extracted(&target)?;
+    Ok(target)
 }
 
 // 消费窗口请求并切回主线程执行真实窗口操作。

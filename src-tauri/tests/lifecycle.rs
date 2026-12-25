@@ -15,6 +15,44 @@ use common::request;
 use serde_json::json;
 use std::time::Duration;
 
+// 覆盖：插件 HTML 页面 404/500 以 PageLoadFailed 故障通知上报；原始读取不触发故障。
+#[tokio::test]
+async fn plugin_page_load_failure_reports_fault() -> anyhow::Result<()> {
+    let env = TempEnv::create("page-load")?;
+    env.add_plugin("broken", PLUGIN_INDEX)?;
+    let mut server = env.start_with_timeout(5).await?;
+    let mut faults = server.take_faults().context("fault receiver")?;
+    let port = server.port;
+    let plugin_host = format!("broken.local.w-00.localhost:{port}");
+
+    let page = http_request(port, "GET", Some(&plugin_host), "/missing.html", &[]).await?;
+    assert_eq!(page.status, 404);
+    let fault = tokio::time::timeout(Duration::from_secs(2), faults.recv())
+        .await?
+        .context("page load fault notice")?;
+    assert_eq!(
+        fault.kind,
+        cogx_core::contract::PluginFaultKind::PageLoadFailed
+    );
+    assert_eq!(fault.plugin_id.as_str(), "local.broken");
+    assert_eq!(fault.domain, "broken.local.w-00.localhost");
+    assert!(fault.message.contains("404"));
+
+    // 原始读取路径不注入页面，缺失文件不触发加载失败故障
+    let raw = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/missing.html",
+        &[("X-Cogx-Raw", "1")],
+    )
+    .await?;
+    assert_eq!(raw.status, 404);
+    let unexpected = tokio::time::timeout(Duration::from_millis(300), faults.recv()).await;
+    assert!(unexpected.is_err());
+    Ok(())
+}
+
 // 覆盖：ready 握手超时后发出故障通知并记日志，但实例与令牌保持有效。
 #[tokio::test]
 async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> {

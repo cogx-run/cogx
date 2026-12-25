@@ -24,21 +24,29 @@ pub fn show_native_alert(app: &AppHandle, title: &str, message: &str, level: &st
 /// 检测当前系统是否满足 CogX 准入基线；满足返回 Ok，否则返回可直接展示的原因。
 #[cfg(target_os = "macos")]
 pub fn check_platform_baseline() -> Result<(), String> {
+    let language = cogx_core::contract::UiLanguage::default();
     let output = Command::new("sw_vers")
         .arg("-productVersion")
         .output()
-        .map_err(|error| format!("无法读取 macOS 版本：{error}"))?;
+        .map_err(|error| {
+            crate::i18n::text_with(
+                language,
+                "startup.platform.macosReadFailed",
+                &[("error", error.to_string().as_str())],
+            )
+        })?;
     let text = String::from_utf8_lossy(&output.stdout);
     let major = text
         .trim()
         .split('.')
         .next()
         .and_then(|value| value.parse::<u32>().ok())
-        .ok_or_else(|| "无法解析 macOS 版本".to_string())?;
+        .ok_or_else(|| crate::i18n::text(language, "startup.platform.macosParseFailed"))?;
     if major < 26 {
-        return Err(format!(
-            "CogX 需要 macOS 26 及以上，当前系统为 macOS {}。",
-            text.trim()
+        return Err(crate::i18n::text_with(
+            language,
+            "startup.platform.macosTooOld",
+            &[("version", text.trim())],
         ));
     }
     Ok(())
@@ -47,20 +55,30 @@ pub fn check_platform_baseline() -> Result<(), String> {
 /// Windows 准入基线：Windows 10 22H2（构建号 19045）及以上。
 #[cfg(target_os = "windows")]
 pub fn check_platform_baseline() -> Result<(), String> {
+    let language = cogx_core::contract::UiLanguage::default();
     let output = Command::new("cmd")
         .args(["/C", "ver"])
         .output()
-        .map_err(|error| format!("无法读取 Windows 版本：{error}"))?;
+        .map_err(|error| {
+            crate::i18n::text_with(
+                language,
+                "startup.platform.windowsReadFailed",
+                &[("error", error.to_string().as_str())],
+            )
+        })?;
     let text = String::from_utf8_lossy(&output.stdout);
     let build = text
         .split(|ch: char| !ch.is_ascii_digit() && ch != '.')
         .find(|part| part.matches('.').count() >= 2)
         .and_then(|part| part.split('.').nth(2))
         .and_then(|value| value.parse::<u32>().ok())
-        .ok_or_else(|| "无法解析 Windows 版本".to_string())?;
+        .ok_or_else(|| crate::i18n::text(language, "startup.platform.windowsParseFailed"))?;
     if build < 19045 {
-        return Err(format!(
-            "CogX 需要 Windows 10 22H2 及以上，当前系统构建号为 {build}。"
+        let build_text = build.to_string();
+        return Err(crate::i18n::text_with(
+            language,
+            "startup.platform.windowsTooOld",
+            &[("build", build_text.as_str())],
         ));
     }
     Ok(())

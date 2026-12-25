@@ -10,6 +10,7 @@ use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 use cogx_core::contract::PluginConfig;
+use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMeta;
 use cogx_core::contract::PluginTransportKind;
@@ -270,11 +271,29 @@ async fn serve_plugin_page(
             &default_policy,
         );
     };
+    let workspace_id = context.workspace_id.clone();
+    let plugin_id = context.plugin_id.clone();
     let policy = cogx_core::csp::plugin_csp(state.port, context.allow_external_static);
     if has_reserved_entry(&context.directory) {
+        report_page_load_failure(
+            state,
+            &domain,
+            &workspace_id,
+            &plugin_id,
+            "HTML page path hits a reserved plugin entry",
+        )
+        .await;
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
     if !is_file_within_root(&context.directory, &relative) {
+        report_page_load_failure(
+            state,
+            &domain,
+            &workspace_id,
+            &plugin_id,
+            format!("HTTP 404 · {}", relative).as_str(),
+        )
+        .await;
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
     let bootstrap = match cogx_core::contract::plugin_bootstrap_json(
@@ -298,6 +317,14 @@ async fn serve_plugin_page(
                 "INTERNAL",
                 Some(message.as_str()),
             );
+            report_page_load_failure(
+                state,
+                &domain,
+                &workspace_id,
+                &plugin_id,
+                format!("HTTP 500 · bootstrap failure: {message}").as_str(),
+            )
+            .await;
             return with_policy(
                 assets::status_response(StatusCode::INTERNAL_SERVER_ERROR),
                 &policy,
@@ -307,7 +334,7 @@ async fn serve_plugin_page(
     let injection = cogx_core::html_inject::build_plugin_injection(&bootstrap);
     let head_injection = cogx_core::html_inject::build_theme_link_tags(&context.theme_links);
     let head_only = method == axum::http::Method::HEAD;
-    serve_static(
+    let response = serve_static(
         state,
         &context.directory,
         &policy,
@@ -317,5 +344,46 @@ async fn serve_plugin_page(
         head_only,
         context.auto_reload,
     )
-    .await
+    .await;
+    let status = response.status();
+    if status == StatusCode::NOT_FOUND || status.is_server_error() {
+        report_page_load_failure(
+            state,
+            &domain,
+            &workspace_id,
+            &plugin_id,
+            format!("HTTP {} · {}", status.as_u16(), relative).as_str(),
+        )
+        .await;
+    }
+    response
+}
+
+// 插件 HTML 页面加载失败：作为运行时故障上报，由 dialog.html 故障窗提示用户。
+async fn report_page_load_failure(
+    state: &Arc<ServerState>,
+    domain: &str,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    detail: &str,
+) {
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    let domain = domain.to_string();
+    let detail = detail.to_string();
+    let result = state
+        .core
+        .call(move |core| {
+            core.report_fault(
+                PluginFaultKind::PageLoadFailed,
+                workspace_id,
+                plugin_id,
+                domain,
+                detail.as_str(),
+            );
+        })
+        .await;
+    if let Err(error) = result {
+        crate::state::log_core_call_failure(state, "http.plugin.page_load_failed", &error);
+    }
 }

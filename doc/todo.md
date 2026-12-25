@@ -6,14 +6,11 @@
 
 ## 一、当下开始做（功能和稳定性补全）
 
-- [ ] **`config` schema 按标准补全**：支持 `array` / `items` 等标准 JSON Schema 关键字与对应表单控件，同步更新校验逻辑、控制中心表单与《4.1.API详细设计》。（《4.1.API详细设计》「`config` 使用 JSON Schema 的常用关键字」）
-- [ ] **整页加载失败监听**：`internal.ready` 超时兜底已具备；这里补整页加载失败上报——一般插件由服务端 HTML 响应失败（404/500）立即报故障，Solo/Weblet 用 `on_page_load` 的 Started/Finished 兜底；失败时弹宿主提示并记日志。系统原生提示 `platform::prompt` 与 `dialog.native_alert` 已就绪。（《5.3.运行时实现细节》「窗口与形态」）
-- [ ] **渲染进程崩溃处理**：macOS/iOS 接入 `on_web_content_process_terminate` 回调；Windows/Linux 用页面状态同步超时兜底（Tauri 2.13 未暴露 WebView2 `ProcessFailed`）。崩溃时记日志、弹提示并重建对应视口/窗口。（同 5.3）
-- [ ] **安全前提实测**：确认主窗内跨源插件 iframe 接触不到任何宿主 Tauri 能力；确认 Weblet 在严格 CSP 站点上的注入与私有 IPC 推送通道正常、第三方网站拿不到令牌与推送。（《5.1.平台兼容与应用标识》待验证清单）
-- [ ] **平台系统接入**：系统通知、文件关联（`meta.fileAssociations` 结构待定义）、系统右键菜单；平台差异按《5.1.平台兼容与应用标识》。（工坊前补齐项，不占批次编号）
+- [ ] **Weblet 真实站点注入实测**：在启用严格 CSP 的真实站点上验证初始化脚本注入、`window.cogx` 调用与私有 IPC 推送正常，第三方网站拿不到令牌与推送；能力配置基线（只有 `weblet-*` 且仅开放两条 IPC 命令、宿主窗口无 capability）与主窗跨源 iframe 隔离已由 `src-tauri/tests/security_baseline.rs` 锁定。（《5.1.平台兼容与应用标识》待验证清单）
 
 ## 二、宿主 UI 重构之后
 
+- [ ] **插件配置表单补齐**：按《4.1.API详细设计》的 `config` schema 渲染 `enum` 单选下拉、`array` + `items.enum` 多选与标量数组多值输入控件，并处理 `minItems` / `maxItems` 提示；Rust 校验与共享字典已就绪。
 - [ ] **导入面板接入路径直读**：控制中心「导入源码」的点击选择入口切换为系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`）→ `plugin.import.from_paths` 由 Rust 直接读盘，走现有 `plugin.import.prepare` / `commit`；拖入保持 HTML5 + 上传不变。Rust 平台层、宿主方法、Core 管线与 `ui-api`（`dialog.pickFiles` 与 `api.plugin.import.fromPaths`，返回逐路径结果）已就绪，待 UI 接入。
 - [ ] **视觉变量默认基调落地**（《3.主题规范》对外发布前必须完成）：在宿主界面与一般插件页面始终提供默认基调变量（无主题时也生效），主题 `common` 只做覆盖；把内置主题 `built-in.origin-sujianbai` 更新为 neutral 默认值；清理旧配色与非规范变量（`--success*` / `--warning*` / `--info*` / `--destructive-foreground` / `--destructive-subtle` / `--warning-subtle` / `--overlay` / `--scrollbar-*` / `--selection-*` 等）；宿主界面按变量绘制；主题资源与测试同步更新。
 - [ ] **Weblet 授权页黄字警告**：申请 `workspace` 时显示「第三方网页可能会导致工作区内容泄露」，申请 `network` 时显示「插件脚本能读取该网站的登录状态」；随 UI 重构统一处理。（《4.3.安全与权限模型》【后置】）
@@ -25,7 +22,11 @@
 - [ ] **官方提示词与一键复制**：插件、主题生成提示词与文档/控制中心的「复制提示词」按钮待补。（《2.插件规范》《3.主题规范》已描述该入口）
 - [ ] **原生全屏**：Solo 窗口支持原生全屏开关，随 UI 重构一并补齐；功能定义见《1.功能说明》，实现落点见《5.3.运行时实现细节》【后置】。
 
-## 三、CogX 工坊（最后做）
+## 三、平台系统接入（其它功能完成后再做）
+
+- [ ] **平台系统接入**：系统通知、文件关联（`meta.fileAssociations` 结构待定义）、系统右键菜单；平台差异按《5.1.平台兼容与应用标识》。（等其它功能全部完成后再做，不占批次编号）
+
+## 四、CogX 工坊（最后做）
 
 - [ ] **CogX 工坊与在线源**：全局插件仓储、源登记与在线源清单、内置源、Steam 源、社区源与任意网络源安装；源格式与在线清单在实现时冻结。（批次 15）
 - [ ] **收藏与换机恢复、待安装插件装回**：按 `plugins.json` 的来源与 `source_url` 装回，按残留数据反推缺代码插件。（批次 15）
@@ -34,7 +35,7 @@
 - [ ] **CogX 合集与工作区模板**：`.cogx-collection.html`、`.cogw` 的格式冻结、安装、选择面板与打包/发布工具入口。（批次 16）
 - [ ] **CLI 与 DeepLink**：命令行四动作（`workspace open`、`plugin run`、`plugin install`、`collection install`）、DeepLink 分享动作与一律确认、`cogx://` 注册、PATH 注入与 `~/.cogx_global/bin/` 转发脚本。大部分能力依赖 CogX 工坊，随工坊批次落地；完整设计待定，设计完成前不新增入口。（批次 16、《4.0.架构设计》「指令入口」）
 
-## 四、CogX 工坊上线之后
+## 五、CogX 工坊上线之后
 
 - [ ] **分屏预设自定义比例与分界线拖动**：当前固定 2/3/4 均分布局。（《4.2.数据存储结构》《5.3.运行时实现细节》）
 - [ ] **Linux 与移动端平台验证**：Linux 为机会性支持、移动端为阶段五，不阻塞当前阶段。（《5.1.平台兼容与应用标识》待验证清单）

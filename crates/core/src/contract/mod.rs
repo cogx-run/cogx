@@ -32,7 +32,7 @@ pub use control::{
     CacheListView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryView,
     ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult,
     PluginUsageView, ResidualEntryView, ResidualReportView, RunningPluginView, StartupMode,
-    StartupPhaseView, ThemeBackupResidualView, UiLabels, UiLanguage, WorkspaceDataView,
+    StartupPhaseView, ThemeBackupResidualView, UiLanguage, WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError};
@@ -66,7 +66,8 @@ pub use instance::{InstanceState, PageConnectionId};
 pub use limits::{
     DEFAULT_FETCH_TIMEOUT_MS, FETCH_GLOBAL_CONCURRENCY, FETCH_PLUGIN_CONCURRENCY,
     FETCH_PLUGIN_QUEUE, FORBIDDEN_FETCH_REQUEST_HEADERS, MAX_FETCH_REDIRECTS,
-    MAX_FETCH_RESPONSE_BYTES, MAX_LOCAL_IMPORT_PATHS, READY_HANDSHAKE_TIMEOUT_SECS,
+    MAX_FETCH_RESPONSE_BYTES, MAX_LOCAL_IMPORT_PATHS, PAGE_LOAD_TIMEOUT_SOLO_SECS,
+    PAGE_LOAD_TIMEOUT_WEBLET_SECS, READY_HANDSHAKE_TIMEOUT_SECS,
 };
 pub use message::{
     HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,

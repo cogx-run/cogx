@@ -40,7 +40,7 @@ export function mountFaultDialog(root: HTMLElement): void {
     return;
   }
   const hostClient = client;
-  initializeHostLanguage(hostClient, false);
+  initializeHostLanguage(hostClient);
   const kind = params.get("kind") ?? "";
   const pluginId = params.get("plugin_id") ?? "";
   const detail = params.get("message") ?? "";

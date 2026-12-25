@@ -32,7 +32,7 @@ pub(super) fn ensure_dock_window(
     let url = dock_window_url(port, workspace_id)
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid dock window url: {error}"))?;
-    let dock_title = super::current_ui_labels(app).dock_window_title;
+    let dock_title = super::label(app, "labels.dock_window_title");
     let window =
         match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(dock_title)

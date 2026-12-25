@@ -50,7 +50,6 @@ pub(crate) fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
         timers: None,
         clock: Arc::new(crate::runtime::ports::FallbackClockPort),
         settings: GlobalSettingsStore::load(settings_path),
-        ui_labels: crate::contract::UiLabels::default(),
         startup_show_control: true,
         limits: Default::default(),
         dialogs: Default::default(),

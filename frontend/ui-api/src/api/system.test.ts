@@ -110,31 +110,6 @@ describe("log / cache / settings / system / source / ui 域", () => {
     expect(await api.source.mount.remove(mountSource.source_id)).toBe(true);
     expect(await api.ui.language.get()).toBeNull();
     expect(await api.ui.language.set("en")).toBe("en");
-    await api.ui.labels.set({
-      control_window_title: "CogX",
-      notify_window_title: "Notify",
-      confirm_window_title: "Confirm",
-      fault_window_title: "Fault",
-      auth_window_title: "Auth",
-      dock_window_title: "Dock",
-      tray_show_control: "Show",
-      tray_workspace_menu: "Workspaces",
-      tray_workspace_empty: "None",
-      tray_workspace_open: "{name} (open)",
-      tray_solo_menu: "Widgets",
-      tray_show_all: "Show all",
-      tray_hide_all: "Hide all",
-      tray_clear_click_through: "Clear",
-      tray_solo_empty: "None",
-      tray_solo_hide: "Hide: {title}",
-      tray_solo_show: "Show: {title}",
-      tray_solo_top: "Top: {title}",
-      tray_solo_untop: "Untop: {title}",
-      tray_solo_click_enable: "Click: {title}",
-      tray_solo_click_disable: "Unclick: {title}",
-      tray_solo_close: "Close: {title}",
-      tray_quit: "Quit",
-    });
     await api.ui.devtools.open("control");
 
     expect(calls).toEqual([
@@ -169,34 +144,6 @@ describe("log / cache / settings / system / source / ui 域", () => {
       { method: "source.mount.remove", params: { source_id: mountSource.source_id } },
       { method: "ui.language.get", params: {} },
       { method: "ui.language.set", params: { language: "en" } },
-      {
-        method: "ui.labels.set",
-        params: {
-          control_window_title: "CogX",
-          notify_window_title: "Notify",
-          confirm_window_title: "Confirm",
-          fault_window_title: "Fault",
-          auth_window_title: "Auth",
-          dock_window_title: "Dock",
-          tray_show_control: "Show",
-          tray_workspace_menu: "Workspaces",
-          tray_workspace_empty: "None",
-          tray_workspace_open: "{name} (open)",
-          tray_solo_menu: "Widgets",
-          tray_show_all: "Show all",
-          tray_hide_all: "Hide all",
-          tray_clear_click_through: "Clear",
-          tray_solo_empty: "None",
-          tray_solo_hide: "Hide: {title}",
-          tray_solo_show: "Show: {title}",
-          tray_solo_top: "Top: {title}",
-          tray_solo_untop: "Untop: {title}",
-          tray_solo_click_enable: "Click: {title}",
-          tray_solo_click_disable: "Unclick: {title}",
-          tray_solo_close: "Close: {title}",
-          tray_quit: "Quit",
-        },
-      },
       { method: "ui.devtools.open", params: { window_label: "control" } },
     ]);
   });

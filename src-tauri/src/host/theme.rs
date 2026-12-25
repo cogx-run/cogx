@@ -160,12 +160,13 @@ pub(super) async fn handle_ui_set(
             // select_ui 已把 settings.json 重置为内置默认 UI 并清空所有主题。
             apply_ui_host_root(state, DEFAULT_UI_ID).await;
             if let Some(app) = &state.app_handle {
-                crate::platform::prompt::show_native_alert(
-                    app,
-                    "CogX",
-                    &format!("UI 加载失败，已恢复为内置默认界面：{error}"),
-                    "error",
+                let detail = error.to_string();
+                let message = crate::i18n::text_with(
+                    crate::window::current_language(app),
+                    "startup.uiFallback",
+                    &[("detail", detail.as_str())],
                 );
+                crate::platform::prompt::show_native_alert(app, "CogX", message.as_str(), "error");
             }
             reload_all_windows(state);
             Err(error)

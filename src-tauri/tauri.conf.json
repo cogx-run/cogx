@@ -25,7 +25,6 @@
       "../assets/system/icons/128x128@2x.png",
       "../assets/system/icons/icon.icns",
       "../assets/system/icons/icon.ico"
-    ],
-    "resources": ["../assets/"]
+    ]
   }
 }

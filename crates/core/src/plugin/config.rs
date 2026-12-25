@@ -155,6 +155,39 @@ pub fn validate_value(definition: &Value, value: &Value) -> bool {
                 return false;
             }
         }
+        Some("array") => {
+            let Some(items) = value.as_array() else {
+                return false;
+            };
+            let Some(item_definition) = object.get("items") else {
+                return false;
+            };
+            let Some(item_object) = item_definition.as_object() else {
+                return false;
+            };
+            let item_type = item_object.get("type").and_then(Value::as_str);
+            if !matches!(
+                item_type,
+                Some("string") | Some("number") | Some("integer") | Some("boolean")
+            ) {
+                return false;
+            }
+            if let Some(minimum) = object.get("minItems").and_then(Value::as_u64)
+                && (items.len() as u64) < minimum
+            {
+                return false;
+            }
+            if let Some(maximum) = object.get("maxItems").and_then(Value::as_u64)
+                && (items.len() as u64) > maximum
+            {
+                return false;
+            }
+            for item in items {
+                if !validate_value(item_definition, item) {
+                    return false;
+                }
+            }
+        }
         Some(_) => return false,
         None => {
             if matches!(value, Value::Null) {
@@ -249,6 +282,50 @@ mod tests {
         assert_eq!(config.0.get("workMinutes"), Some(&json!(25)));
         assert_eq!(config.0.get("label"), Some(&json!("专注")));
         assert_eq!(config.0.get("mode"), Some(&json!("b")));
+        Ok(())
+    }
+
+    // 覆盖：数组字段校验元素类型、items.enum 多选与数组长度边界，非法值回落 null 或默认值。
+    #[test]
+    fn validates_array_fields() -> anyhow::Result<()> {
+        let schema = json!({
+            "tags": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["work", "study"] },
+                "default": []
+            },
+            "shortcuts": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "minItems": 1,
+                "maxItems": 2,
+                "default": ["a"]
+            },
+            "scores": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 0 },
+                "default": null
+            }
+        });
+        let valid = json!({
+            "tags": ["work", "study"],
+            "shortcuts": ["a", "b"],
+            "scores": [0, 10]
+        });
+        let resolved = resolve_config(&schema, &valid);
+        assert_eq!(resolved.0.get("tags"), Some(&json!(["work", "study"])));
+        assert_eq!(resolved.0.get("shortcuts"), Some(&json!(["a", "b"])));
+        assert_eq!(resolved.0.get("scores"), Some(&json!([0, 10])));
+
+        let invalid = json!({
+            "tags": ["unknown"],
+            "shortcuts": ["a", "b", "c"],
+            "scores": [-1]
+        });
+        let resolved = resolve_config(&schema, &invalid);
+        assert_eq!(resolved.0.get("tags"), Some(&json!([])));
+        assert_eq!(resolved.0.get("shortcuts"), Some(&json!(["a"])));
+        assert_eq!(resolved.0.get("scores"), Some(&json!(null)));
         Ok(())
     }
 

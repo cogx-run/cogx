@@ -753,6 +753,7 @@
     "dismiss": "Mark as False Alarm",
     "feedback": "Send Logs",
     "feedbackTitle": "Diagnostic bundles will be available later",
+    "pageLoadTimeout": "Page load did not finish within {seconds} seconds",
     "kinds": {
       "ready_timeout": {
         "title": "Plugin Startup Timed Out",
@@ -761,7 +762,30 @@
       "page_state_timeout": {
         "title": "Plugin Page Unresponsive",
         "description": "Plugin {plugin} has not synced its page state for a long time. It may be stuck or suspended by the system.\nDetails: {detail}"
+      },
+      "page_load_failed": {
+        "title": "Plugin Failed to Load",
+        "description": "Plugin {plugin} failed to load its page.\nDetails: {detail}"
       }
     }
+  },
+  "startup": {
+    "platform": {
+      "macosReadFailed": "Failed to read macOS version: {error}",
+      "macosParseFailed": "Failed to parse macOS version",
+      "macosTooOld": "CogX requires macOS 26 or later; current system is macOS {version}.",
+      "windowsReadFailed": "Failed to read Windows version: {error}",
+      "windowsParseFailed": "Failed to parse Windows version",
+      "windowsTooOld": "CogX requires Windows 10 22H2 or later; current build is {build}."
+    },
+    "uiFallback": "UI failed to load; restored to the built-in default UI: {detail}",
+    "runtimeFailed": "Failed to initialize runtime: {detail}",
+    "serverFailed": "Failed to start local server: {detail}",
+    "windowFailed": "Failed to initialize window: {detail}"
+  },
+  "renderer": {
+    "crashedTitle": "Renderer Process Crashed",
+    "crashedMessage": "The page renderer exited unexpectedly. The crash was logged and recovery was attempted: {detail}",
+    "rebuildFailed": "Failed to restore window: {detail}"
   }
 }

@@ -1,0 +1,14 @@
+{
+  "name": "@cogx/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CogX — 中英文共享字典（Rust 与前端共用）",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./locales/*": "./locales/*"
+  },
+  "scripts": {
+    "build": "bun ./script/build.js"
+  }
+}

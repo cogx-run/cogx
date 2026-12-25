@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::thread::ThreadId;
 use std::time::Duration;
 
-use crate::contract::UiLabels;
+use crate::contract::UiLanguage;
 use crate::runtime::actor::CoreHandle;
 use crate::runtime::state::tests::create_state;
 
@@ -72,23 +72,14 @@ fn runs_jobs_serially_on_single_core_thread() -> anyhow::Result<()> {
 #[test]
 fn preserves_enqueue_order() -> anyhow::Result<()> {
     let (handle, root) = spawn_test_core("actor-order")?;
-    let expected = UiLabels {
-        control_window_title: "first".to_string(),
-        ..UiLabels::default()
-    };
-    let second = UiLabels {
-        control_window_title: "second".to_string(),
-        ..UiLabels::default()
-    };
     let write_handle = handle.clone();
-    let write_labels = expected.clone();
-    write_handle.call_blocking(move |core| core.set_ui_labels(write_labels))?;
+    write_handle.call_blocking(move |core| core.set_language(UiLanguage::En))??;
     let read_handle = handle.clone();
-    let seen = read_handle.call_blocking(|core| core.ui_labels())?;
-    assert_eq!(seen.control_window_title, "first");
-    handle.call_blocking(move |core| core.set_ui_labels(second))?;
-    let seen = handle.call_blocking(|core| core.ui_labels())?;
-    assert_eq!(seen.control_window_title, "second");
+    let seen = read_handle.call_blocking(|core| core.current_language())?;
+    assert_eq!(seen, Some(UiLanguage::En));
+    handle.call_blocking(move |core| core.set_language(UiLanguage::ZhCn))??;
+    let seen = handle.call_blocking(|core| core.current_language())?;
+    assert_eq!(seen, Some(UiLanguage::ZhCn));
     drop(handle);
     let _ = std::fs::remove_dir_all(&root);
     Ok(())
@@ -98,19 +89,15 @@ fn preserves_enqueue_order() -> anyhow::Result<()> {
 #[test]
 fn runs_delayed_job_after_enqueued_work() -> anyhow::Result<()> {
     let (handle, root) = spawn_test_core("actor-delay")?;
-    let labels = UiLabels {
-        control_window_title: "delayed".to_string(),
-        ..UiLabels::default()
-    };
     handle.schedule_after(Duration::from_millis(30), move |core| {
-        core.set_ui_labels(labels);
+        let _ = core.set_language(UiLanguage::En);
     })?;
-    let immediate = handle.call_blocking(|core| core.ui_labels())?;
-    assert_ne!(immediate.control_window_title, "delayed");
+    let immediate = handle.call_blocking(|core| core.current_language())?;
+    assert_ne!(immediate, Some(UiLanguage::En));
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     loop {
-        let seen = handle.call_blocking(|core| core.ui_labels())?;
-        if seen.control_window_title == "delayed" {
+        let seen = handle.call_blocking(|core| core.current_language())?;
+        if seen == Some(UiLanguage::En) {
             break;
         }
         if std::time::Instant::now() > deadline {
@@ -127,19 +114,15 @@ fn runs_delayed_job_after_enqueued_work() -> anyhow::Result<()> {
 #[test]
 fn schedules_delayed_job_from_inside_core() -> anyhow::Result<()> {
     let (handle, root) = spawn_test_core("actor-self-schedule")?;
-    let labels = UiLabels {
-        control_window_title: "self".to_string(),
-        ..UiLabels::default()
-    };
     handle.call_blocking(move |core| {
         core.schedule_after(Duration::from_millis(20), move |core| {
-            core.set_ui_labels(labels);
+            let _ = core.set_language(UiLanguage::ZhCn);
         });
     })?;
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     loop {
-        let seen = handle.call_blocking(|core| core.ui_labels())?;
-        if seen.control_window_title == "self" {
+        let seen = handle.call_blocking(|core| core.current_language())?;
+        if seen == Some(UiLanguage::ZhCn) {
             break;
         }
         if std::time::Instant::now() > deadline {

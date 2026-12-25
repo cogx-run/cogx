@@ -107,29 +107,32 @@ pub fn menu_fingerprint(app: &AppHandle) -> String {
     }
 }
 
-// 按当前模型与前端下发的文案构建原生菜单。
+// 按当前模型与共享字典构建原生菜单。
 fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     let context = app.state::<WindowContext>();
     let model = build_model(&context);
-    let labels = context
+    let language = context
         .server
         .core
-        .call_blocking(|core| core.ui_labels())
+        .call_blocking(|core| core.current_language())
+        .ok()
+        .flatten()
         .unwrap_or_default();
+    let text = |key: &str| crate::i18n::text(language, key);
     let show_control = MenuItem::with_id(
         app,
         MENU_SHOW_CONTROL,
-        labels.tray_show_control.as_str(),
+        text("labels.tray_show_control"),
         true,
         None::<&str>,
     )?;
 
-    let workspace_menu = Submenu::new(app, labels.tray_workspace_menu.as_str(), true)?;
+    let workspace_menu = Submenu::new(app, text("labels.tray_workspace_menu"), true)?;
     if model.workspaces.is_empty() {
         let empty = MenuItem::with_id(
             app,
             MENU_NOOP,
-            labels.tray_workspace_empty.as_str(),
+            text("labels.tray_workspace_empty"),
             false,
             None::<&str>,
         )?;
@@ -137,10 +140,10 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     } else {
         for workspace in &model.workspaces {
             let text = if workspace.open {
-                cogx_core::contract::UiLabels::format_template(
-                    &labels.tray_workspace_open,
-                    "{name}",
-                    &workspace.name,
+                crate::i18n::text_with(
+                    language,
+                    "labels.tray_workspace_open",
+                    &[("name", workspace.name.as_str())],
                 )
             } else {
                 workspace.name.clone()
@@ -156,25 +159,25 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
         }
     }
 
-    let solo_menu = Submenu::new(app, labels.tray_solo_menu.as_str(), true)?;
+    let solo_menu = Submenu::new(app, text("labels.tray_solo_menu"), true)?;
     let show_all = MenuItem::with_id(
         app,
         MENU_SHOW_ALL,
-        labels.tray_show_all.as_str(),
+        text("labels.tray_show_all"),
         true,
         None::<&str>,
     )?;
     let hide_all = MenuItem::with_id(
         app,
         MENU_HIDE_ALL,
-        labels.tray_hide_all.as_str(),
+        text("labels.tray_hide_all"),
         true,
         None::<&str>,
     )?;
     let clear_click = MenuItem::with_id(
         app,
         MENU_CLEAR_CLICK,
-        labels.tray_clear_click_through.as_str(),
+        text("labels.tray_clear_click_through"),
         true,
         None::<&str>,
     )?;
@@ -185,7 +188,7 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
         let empty = MenuItem::with_id(
             app,
             MENU_NOOP,
-            labels.tray_solo_empty.as_str(),
+            text("labels.tray_solo_empty"),
             false,
             None::<&str>,
         )?;
@@ -193,23 +196,16 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     } else {
         solo_menu.append(&PredefinedMenuItem::separator(app)?)?;
         for solo in &model.solos {
+            let title = solo.title.as_str();
             let (visible_id, visible_text) = if solo.visible {
                 (
                     "hide",
-                    cogx_core::contract::UiLabels::format_template(
-                        &labels.tray_solo_hide,
-                        "{title}",
-                        &solo.title,
-                    ),
+                    crate::i18n::text_with(language, "labels.tray_solo_hide", &[("title", title)]),
                 )
             } else {
                 (
                     "show",
-                    cogx_core::contract::UiLabels::format_template(
-                        &labels.tray_solo_show,
-                        "{title}",
-                        &solo.title,
-                    ),
+                    crate::i18n::text_with(language, "labels.tray_solo_show", &[("title", title)]),
                 )
             };
             let visible_item = MenuItem::with_id(
@@ -222,17 +218,9 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
             solo_menu.append(&visible_item)?;
 
             let top_text = if solo.always_on_top {
-                cogx_core::contract::UiLabels::format_template(
-                    &labels.tray_solo_untop,
-                    "{title}",
-                    &solo.title,
-                )
+                crate::i18n::text_with(language, "labels.tray_solo_untop", &[("title", title)])
             } else {
-                cogx_core::contract::UiLabels::format_template(
-                    &labels.tray_solo_top,
-                    "{title}",
-                    &solo.title,
-                )
+                crate::i18n::text_with(language, "labels.tray_solo_top", &[("title", title)])
             };
             let top_item = MenuItem::with_id(
                 app,
@@ -244,16 +232,16 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
             solo_menu.append(&top_item)?;
 
             let click_text = if solo.click_through {
-                cogx_core::contract::UiLabels::format_template(
-                    &labels.tray_solo_click_disable,
-                    "{title}",
-                    &solo.title,
+                crate::i18n::text_with(
+                    language,
+                    "labels.tray_solo_click_disable",
+                    &[("title", title)],
                 )
             } else {
-                cogx_core::contract::UiLabels::format_template(
-                    &labels.tray_solo_click_enable,
-                    "{title}",
-                    &solo.title,
+                crate::i18n::text_with(
+                    language,
+                    "labels.tray_solo_click_enable",
+                    &[("title", title)],
                 )
             };
             let click_item = MenuItem::with_id(
@@ -268,11 +256,7 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
             let close_item = MenuItem::with_id(
                 app,
                 solo_menu_id(&solo.domain, "close"),
-                cogx_core::contract::UiLabels::format_template(
-                    &labels.tray_solo_close,
-                    "{title}",
-                    &solo.title,
-                ),
+                crate::i18n::text_with(language, "labels.tray_solo_close", &[("title", title)]),
                 true,
                 None::<&str>,
             )?;
@@ -281,13 +265,7 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     }
 
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(
-        app,
-        MENU_QUIT,
-        labels.tray_quit.as_str(),
-        true,
-        None::<&str>,
-    )?;
+    let quit = MenuItem::with_id(app, MENU_QUIT, text("labels.tray_quit"), true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[

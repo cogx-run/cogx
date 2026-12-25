@@ -28,7 +28,6 @@ import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { TrashEntryView } from "@cogx/shared/types/TrashEntryView";
 import type { TrashListView } from "@cogx/shared/types/TrashListView";
-import type { UiLabels } from "@cogx/shared/types/UiLabels";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import type { UiView } from "@cogx/shared/types/UiView";
 import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
@@ -319,7 +318,6 @@ export interface UiLanguageApi {
 /// 宿主界面域 API。
 export interface UiApi {
   language: UiLanguageApi;
-  labels: { set(labels: UiLabels): Promise<void> };
   devtools: { open(windowLabel: string): Promise<void> };
   list(): Promise<UiView[]>;
   detail(uiId: string): Promise<UiDetailResult>;

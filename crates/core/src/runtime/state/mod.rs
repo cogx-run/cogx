@@ -55,7 +55,7 @@ use crate::contract::PluginFault;
 use crate::contract::PluginFaultKind;
 use crate::contract::PluginId;
 use crate::contract::PluginMeta;
-use crate::contract::UiLabels;
+
 use crate::contract::WorkspaceId;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -107,8 +107,6 @@ pub struct CoreRuntimeConfig {
     pub clock: Arc<dyn ClockPort>,
     /// 全局设置存储。
     pub settings: GlobalSettingsStore,
-    /// 前端下发的原生界面文案。
-    pub ui_labels: UiLabels,
     /// 启动时是否打开控制中心。
     pub startup_show_control: bool,
     /// 限流状态集合。
@@ -144,7 +142,6 @@ pub struct CoreRuntime {
     pub(crate) timers: Option<Arc<crate::runtime::timer::TimerService>>,
     pub(crate) clock: Arc<dyn ClockPort>,
     pub(crate) settings: GlobalSettingsStore,
-    pub(crate) ui_labels: Mutex<UiLabels>,
     pub(crate) startup_show_control: AtomicBool,
     pub(crate) limits: LimitService,
     pub(crate) dialogs: DialogService,
@@ -173,7 +170,6 @@ impl CoreRuntime {
             timers: config.timers,
             clock: config.clock,
             settings: config.settings,
-            ui_labels: Mutex::new(config.ui_labels),
             startup_show_control: AtomicBool::new(config.startup_show_control),
             limits: config.limits,
             dialogs: config.dialogs,
@@ -337,6 +333,7 @@ impl CoreRuntime {
         let kind_text = match kind {
             PluginFaultKind::ReadyTimeout => "READY_TIMEOUT",
             PluginFaultKind::PageStateTimeout => "PAGE_STATE_TIMEOUT",
+            PluginFaultKind::PageLoadFailed => "PAGE_LOAD_FAILED",
         };
         self.logger.log_system(
             "error",

@@ -6,7 +6,8 @@
     "src/**/*.tsx",
     "src/**/*.vue",
     "../ui-api/src/**/*.ts",
-    "../shared/**/*.ts"
+    "../shared/**/*.ts",
+    "../i18n/**/*.ts"
   ],
   "compilerOptions": {
     // 锁定 ES2023。
@@ -25,6 +26,7 @@
       "@src/*": ["./src/*"],
       "@cogx/ui-api/*": ["../ui-api/src/*"],
       "@cogx/shared/*": ["../shared/*"],
+      "@cogx/i18n": ["../i18n/index.ts"],
       "@cogx/*": ["../*"]
     },
 

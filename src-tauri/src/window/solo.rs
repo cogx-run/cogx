@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -32,6 +34,7 @@ use tauri::WebviewUrl;
 use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
+use tauri::webview::PageLoadEvent;
 
 use super::WindowContext;
 use super::appearance;
@@ -112,6 +115,13 @@ pub(super) fn ensure_solo_window(
         let url = solo_url(port, &request.domain)
             .parse::<tauri::Url>()
             .map_err(|error| anyhow::anyhow!("invalid solo window url: {error}"))?;
+        let load_token = Arc::new(AtomicU64::new(0));
+        let event_token = Arc::clone(&load_token);
+        let watchdog_app = app.clone();
+        let watchdog_workspace = request.workspace_id.clone();
+        let watchdog_plugin = request.plugin_id.clone();
+        let watchdog_domain = request.domain.clone();
+        let watchdog_label = label.clone();
         WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(request.title.clone())
             .inner_size(state.width, state.height)
@@ -123,6 +133,36 @@ pub(super) fn ensure_solo_window(
             .always_on_top(state.always_on_top)
             .browser_accelerator_keys(false)
             .disable_drag_drop_handler()
+            .on_page_load(move |_window, payload| {
+                let generation = event_token.fetch_add(1, Ordering::SeqCst) + 1;
+                if payload.event() != PageLoadEvent::Started {
+                    return;
+                }
+                let app = watchdog_app.clone();
+                let workspace_id = watchdog_workspace.clone();
+                let plugin_id = watchdog_plugin.clone();
+                let domain = watchdog_domain.clone();
+                let label = watchdog_label.clone();
+                let token = Arc::clone(&event_token);
+                tauri::async_runtime::spawn(async move {
+                    let seconds = cogx_core::contract::PAGE_LOAD_TIMEOUT_SOLO_SECS;
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    if token.load(Ordering::SeqCst) != generation {
+                        return;
+                    }
+                    if app.get_webview_window(&label).is_none() {
+                        return;
+                    }
+                    let seconds_text = seconds.to_string();
+                    let detail = crate::i18n::text_with(
+                        super::current_language(&app),
+                        "fault.pageLoadTimeout",
+                        &[("seconds", seconds_text.as_str())],
+                    );
+                    super::report_page_load_fault(&app, workspace_id, plugin_id, domain, detail)
+                        .await;
+                });
+            })
             .build()?
     };
     // Weblet 不参与鼠标穿透，数据字段保持同构但逻辑中锁死为不启用。

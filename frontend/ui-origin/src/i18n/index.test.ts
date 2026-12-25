@@ -1,9 +1,11 @@
-// 多语言模块单元测试：字典键对齐、语言归一化与原生文案构造。
+// 多语言模块单元测试：字典键对齐、语言归一化与原生文案模板。
 
 import { describe, expect, test } from "bun:test";
-import { buildUiLabels, normalizeLanguage, translate } from "@src/i18n";
-import en from "@src/i18n/locales/en.json";
-import zhCn from "@src/i18n/locales/zh-cn.json";
+import { messages } from "@cogx/i18n";
+import { normalizeLanguage, translate } from "@src/i18n";
+
+const en = messages.en;
+const zhCn = messages["zh-cn"];
 
 // 把嵌套字典拍平成点分路径键列表。
 function flattenKeys(value: unknown, prefix: string): string[] {
@@ -38,14 +40,12 @@ describe("i18n", () => {
     expect(normalizeLanguage(null)).toBe("en");
   });
 
-  // 覆盖：错误码与托盘模板都已收录，原生文案字段完整且模板保留占位符
+  // 覆盖：错误码与托盘模板都已收录，原生文案模板保留占位符
   test("错误码与原生文案模板", () => {
     expect(translate("zh-cn", "errors.NOT_FOUND")?.length ?? 0).toBeGreaterThan(0);
-    const labels = buildUiLabels("zh-cn");
-    expect(labels.control_window_title.length).toBeGreaterThan(0);
-    expect(labels.tray_solo_hide).toContain("{title}");
-    expect(labels.tray_workspace_open).toContain("{name}");
-    const english = buildUiLabels("en");
-    expect(english.tray_quit.length).toBeGreaterThan(0);
+    expect(translate("zh-cn", "labels.control_window_title")?.length ?? 0).toBeGreaterThan(0);
+    expect(translate("zh-cn", "labels.tray_solo_hide")).toContain("{title}");
+    expect(translate("zh-cn", "labels.tray_workspace_open")).toContain("{name}");
+    expect(translate("en", "labels.tray_quit")?.length ?? 0).toBeGreaterThan(0);
   });
 });

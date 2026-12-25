@@ -3,11 +3,9 @@
 
 import { ref } from "vue";
 import type { Ref } from "vue";
-import type { UiLabels } from "@cogx/shared/types/UiLabels";
+import { messages, lookupMessage } from "@cogx/i18n";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import { isUiLanguage, normalizeLanguage } from "@cogx/shared/language";
-import zhCn from "@src/i18n/locales/zh-cn.json";
-import en from "@src/i18n/locales/en.json";
 import { setHostErrorTranslator } from "@cogx/ui-api/error";
 
 export { isUiLanguage, normalizeLanguage };
@@ -21,11 +19,8 @@ export const LANGUAGE_NAMES: Record<UiLanguage, string> = {
   en: "English",
 };
 
-/// 双语字典：两份 JSON 必须保持完全一致的键集合。
-export const i18nMessages: { "zh-cn": typeof zhCn; en: typeof en } = {
-  "zh-cn": zhCn,
-  en,
-};
+/// 双语字典：来自 @cogx/i18n，与 Rust 共用同一份 JSON。
+export const i18nMessages = messages;
 
 /// 当前界面语言；控制中心与原生窗口共用同一份响应式状态。
 export const currentLanguage: Ref<UiLanguage> = ref("zh-cn");
@@ -40,14 +35,7 @@ export function detectNavigatorLanguage(): UiLanguage {
 
 // 按点分路径从指定语言字典中取字符串；缺失返回 null。
 function lookup(language: UiLanguage, key: string): string | null {
-  let node: unknown = i18nMessages[language] as unknown;
-  for (const part of key.split(".")) {
-    if (typeof node !== "object" || node === null || Array.isArray(node)) {
-      return null;
-    }
-    node = (node as Record<string, unknown>)[part];
-  }
-  return typeof node === "string" ? node : null;
+  return lookupMessage(language, key);
 }
 
 // 把模板里的 {name} 占位符替换为参数值。
@@ -101,33 +89,3 @@ export function applyLanguage(language: UiLanguage): void {
 
 // 把视图层字典接入 ui-api 错误翻译器，保持 ui-api 不反向依赖界面模块。
 setHostErrorTranslator((code) => translate(currentLanguage.value, `errors.${code}`));
-
-/// 按指定语言构造下发 Rust 的原生界面文案（托盘菜单与窗口标题）。
-export function buildUiLabels(language: UiLanguage): UiLabels {
-  const pick = (key: string): string => translate(language, key) ?? key;
-  return {
-    control_window_title: pick("labels.control_window_title"),
-    notify_window_title: pick("labels.notify_window_title"),
-    confirm_window_title: pick("labels.confirm_window_title"),
-    fault_window_title: pick("labels.fault_window_title"),
-    auth_window_title: pick("labels.auth_window_title"),
-    dock_window_title: pick("labels.dock_window_title"),
-    tray_show_control: pick("labels.tray_show_control"),
-    tray_workspace_menu: pick("labels.tray_workspace_menu"),
-    tray_workspace_empty: pick("labels.tray_workspace_empty"),
-    tray_workspace_open: pick("labels.tray_workspace_open"),
-    tray_solo_menu: pick("labels.tray_solo_menu"),
-    tray_show_all: pick("labels.tray_show_all"),
-    tray_hide_all: pick("labels.tray_hide_all"),
-    tray_clear_click_through: pick("labels.tray_clear_click_through"),
-    tray_solo_empty: pick("labels.tray_solo_empty"),
-    tray_solo_hide: pick("labels.tray_solo_hide"),
-    tray_solo_show: pick("labels.tray_solo_show"),
-    tray_solo_top: pick("labels.tray_solo_top"),
-    tray_solo_untop: pick("labels.tray_solo_untop"),
-    tray_solo_click_enable: pick("labels.tray_solo_click_enable"),
-    tray_solo_click_disable: pick("labels.tray_solo_click_disable"),
-    tray_solo_close: pick("labels.tray_solo_close"),
-    tray_quit: pick("labels.tray_quit"),
-  };
-}
