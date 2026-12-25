@@ -82,9 +82,40 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     assert!(!csp.contains("w-00.localhost"));
     assert!(csp.contains("form-action 'none'"));
     assert!(csp.contains("base-uri 'none'"));
+    assert!(csp.contains("style-src 'self' 'unsafe-inline';"));
+    assert!(csp.contains("img-src 'self' data: blob:;"));
+    assert!(!csp.contains("https: http:"));
     assert_eq!(response.header("cache-control"), Some("no-store"));
     assert_eq!(response.header("referrer-policy"), Some("no-referrer"));
     assert!(response.header("access-control-allow-origin").is_none());
+
+    // 用户授予 csp.static 后，同一插件页面恢复外部静态资源放行
+    let host_token = env.host_token(port).await?;
+    let host_url = format!("cogx.localhost:{port}");
+    let mut host = common::connect_ws(port, &host_url).await?;
+    let granted = common::request(
+        &mut host,
+        1,
+        &host_token,
+        "permission.set",
+        serde_json::json!({
+            "workspace_id": "w-00",
+            "plugin_id": "local.pet",
+            "csp": { "static": true }
+        }),
+    )
+    .await?;
+    assert_eq!(granted["ok"], true);
+    assert_eq!(granted["result"]["record"]["csp"]["static"], true);
+    let response = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
+    assert_eq!(response.status, 200);
+    let csp = response
+        .header("content-security-policy")
+        .context("missing csp after grant")?;
+    assert!(csp.contains("style-src 'self' 'unsafe-inline' https: http:;"));
+    assert!(csp.contains("img-src 'self' data: blob: https: http:;"));
+    assert!(csp.contains("media-src 'self' data: blob: https: http:;"));
+    assert!(csp.contains("font-src 'self' data: blob: https: http:;"));
 
     // 静态资源、Range 与 CSP
     let response = http_request(port, "GET", Some(&plugin_host), "/assets/app.js", &[]).await?;

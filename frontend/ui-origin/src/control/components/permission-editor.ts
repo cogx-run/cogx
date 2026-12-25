@@ -22,6 +22,7 @@ function defaultRecord(): AuthRecord {
   return {
     network: [],
     workspace: { read: [], write: [] },
+    csp: { static: false },
     quota_mb: 1024,
   };
 }

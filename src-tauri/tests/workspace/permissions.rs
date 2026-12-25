@@ -77,6 +77,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     assert_eq!(record["network"], json!([]));
     assert_eq!(record["workspace"]["read"], json!([]));
     assert_eq!(record["workspace"]["write"], json!([]));
+    assert_eq!(record["csp"]["static"], false);
     assert_eq!(record["quota_mb"], 1024);
 
     // 3. 授予 notes 的 read 权限并校验落盘

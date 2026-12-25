@@ -15,7 +15,7 @@ mod resources;
 pub use resources::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DockSetParams,
     LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction, NotifyAckParams,
-    PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
+    PermissionCspPatch, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
     PermissionWorkspacePatch, PresetSetParams, PresetSlotParams, PresetTargetParams,
     SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SystemAutostartSetParams,
     TrashEntryParams, TrashSoftDeleteParams,

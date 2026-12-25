@@ -22,7 +22,7 @@ pub mod theme;
 pub mod trash;
 pub mod workspace;
 
-pub use auth::{AuthRecord, WorkspaceGrants};
+pub use auth::{AuthRecord, CspGrants, WorkspaceGrants};
 pub use bootstrap::{
     HostBootstrap, PluginBootstrap, PluginBootstrapInstance, PluginTransportKind,
     build_host_bootstrap, build_plugin_bootstrap, host_bootstrap_json, plugin_bootstrap_json,
@@ -48,8 +48,8 @@ pub use host::{
 pub use host_api::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DataReportParams,
     DockSetParams, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
-    NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
-    PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
+    NotifyAckParams, PermissionCspPatch, PermissionListDirsParams, PermissionNetworkPatch,
+    PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
     PluginImportClipboardParams, PluginImportCommitParams, PluginImportFromPathsParams,
     PluginImportPrepareParams, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
     PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams,
@@ -76,8 +76,9 @@ pub use methods::{
     is_host_method, plugin_method,
 };
 pub use plugin::{
-    NetworkPermission, PluginEntry, PluginFault, PluginFaultAction, PluginFaultKind, PluginMeta,
-    PluginPermissions, PluginReadme, SoloMeta, WebletMeta, WorkspacePermission,
+    CspPermission, CspPermissions, NetworkPermission, PluginEntry, PluginFault, PluginFaultAction,
+    PluginFaultKind, PluginMeta, PluginPermissions, PluginReadme, SoloMeta, WebletMeta,
+    WorkspacePermission,
 };
 pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
 pub use source::{MountPluginView, MountSourceView};

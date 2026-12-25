@@ -276,7 +276,8 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
     assert_eq!(auth_push["data"]["changes"], json!(["auth"]));
     assert_eq!(
         auth_push["data"]["auth"]["network"],
-        json!(["api.example.com"])
+        json!(["api.example.com:443"])
     );
+    assert_eq!(auth_push["data"]["auth"]["csp"]["static"], false);
     Ok(())
 }

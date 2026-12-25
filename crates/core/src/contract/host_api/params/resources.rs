@@ -38,6 +38,16 @@ pub struct PermissionWorkspacePatch {
     pub allowed: bool,
 }
 
+/// `permission.set` 的 CSP 放宽项补丁。
+#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct PermissionCspPatch {
+    /// 外部静态资源是否放行；不传表示不改。
+    #[serde(default, rename = "static")]
+    #[ts(rename = "static")]
+    pub static_assets: Option<bool>,
+}
+
 /// `permission.set` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
@@ -52,6 +62,9 @@ pub struct PermissionUpdateParams {
     /// 工作区目录权限变更；不传表示不改。
     #[serde(default)]
     pub workspace: Option<PermissionWorkspacePatch>,
+    /// CSP 放宽项变更；不传表示不改。
+    #[serde(default)]
+    pub csp: Option<PermissionCspPatch>,
     /// 存储配额 MB；不传表示不改。
     #[serde(default)]
     pub quota_mb: Option<u64>,

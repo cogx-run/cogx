@@ -65,9 +65,9 @@ pub(super) async fn handle_fetch(
     let url = Url::parse(&parsed.url)
         .map_err(|error| CogxError::invalid_argument(format!("invalid fetch url: {error}")))?;
     check_scheme(&url)?;
-    let host = normalized_host(&url)?;
+    let (host, port) = normalized_target(&url)?;
     let allowed_hosts = build_allowed_hosts(state, workspace_id, plugin_id, auth).await?;
-    if !allowed_hosts.contains(&host) {
+    if !host_allowed(&allowed_hosts, &host, port) {
         return Err(permission_denied("network host is not authorized"));
     }
     let timeout_ms = parsed.timeout_ms;
@@ -204,15 +204,25 @@ fn check_scheme(url: &Url) -> anyhow::Result<()> {
     }
 }
 
-// 取规范化主机名（复用 Core 的主机名规则），缺失或非法主机名视为参数错误。
-fn normalized_host(url: &Url) -> anyhow::Result<String> {
+// 取规范化目标主机与有效端口（协议默认端口参与匹配）；缺失或非法主机名视为参数错误。
+fn normalized_target(url: &Url) -> anyhow::Result<(String, Option<u16>)> {
     let Some(host) = url.host_str() else {
         return Err(CogxError::invalid_argument("fetch url has no host").into());
     };
     let Some(normalized) = cogx_core::validation::normalize_network_host(host) else {
         return Err(CogxError::invalid_argument("fetch url has an invalid host").into());
     };
-    Ok(normalized)
+    Ok((normalized, url.port_or_known_default()))
+}
+
+// 判断目标主机与端口是否命中任意一条已授权的网络项。
+fn host_allowed(allowed_hosts: &[String], host: &str, port: Option<u16>) -> bool {
+    for allowed in allowed_hosts {
+        if cogx_core::validation::network_host_matches(allowed, host, port) {
+            return true;
+        }
+    }
+    false
 }
 
 // 计算允许访问的主机集合：meta.permissions.network 声明与用户授权表的交集。
@@ -348,18 +358,15 @@ fn build_fetch_client(proxy: Option<&str>) -> anyhow::Result<reqwest::Client> {
     })
 }
 
-// 校验重定向新目标：协议必须 http/https，主机必须仍在允许集合内。
+// 校验重定向新目标：协议必须 http/https，主机与端口必须仍在允许集合内。
 fn check_redirect_target(url: &Url, allowed_hosts: &[String]) -> anyhow::Result<()> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(permission_denied("redirect target scheme is not allowed"));
     }
-    let Some(host) = url.host_str() else {
-        return Err(permission_denied("redirect target has no host"));
-    };
-    let Some(normalized) = cogx_core::validation::normalize_network_host(host) else {
+    let Ok((host, port)) = normalized_target(url) else {
         return Err(permission_denied("redirect target host is not authorized"));
     };
-    if !allowed_hosts.contains(&normalized) {
+    if !host_allowed(allowed_hosts, &host, port) {
         return Err(permission_denied("redirect target host is not authorized"));
     }
     Ok(())

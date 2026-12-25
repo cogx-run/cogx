@@ -96,7 +96,47 @@ fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
     assert_eq!(meta.permissions.network[0].host, "api.example.com");
     assert_eq!(meta.permissions.workspace.len(), 1);
     assert_eq!(meta.permissions.workspace[0].access, "read");
+    assert!(meta.permissions.csp.static_assets.is_none());
     assert_eq!(meta.config["minutes"]["default"], 25);
+    Ok(())
+}
+
+// 覆盖：网络权限保留端口；CSP 放宽项只认 static 对象并读取 reason。
+#[test]
+fn parses_network_port_and_csp_static_permission() -> anyhow::Result<()> {
+    let name = plugin_name()?;
+    let html = r#"<html><head>
+            <script id="cogx-meta" type="application/json">
+            {
+              permissions: {
+                network: [
+                  { host: "127.0.0.1:8080", reason: "本地服务" },
+                  { host: "api.example.com:443" },
+                ],
+                csp: {
+                  static: { reason: "显示远程封面与字体" },
+                },
+              },
+            }
+            </script>
+        </head></html>"#;
+    let meta = parse_index_meta(&name, html.as_bytes());
+    assert_eq!(meta.permissions.network.len(), 2);
+    assert_eq!(meta.permissions.network[0].host, "127.0.0.1:8080");
+    assert_eq!(meta.permissions.network[1].host, "api.example.com:443");
+    let csp = meta
+        .permissions
+        .csp
+        .static_assets
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("csp static permission missing"))?;
+    assert_eq!(csp.reason.as_deref(), Some("显示远程封面与字体"));
+
+    let invalid = r#"<html><head><script id="cogx-meta" type="application/json">
+        { permissions: { csp: { static: true, other: { reason: "忽略" } } } }
+    </script></head></html>"#;
+    let dropped = parse_index_meta(&name, invalid.as_bytes());
+    assert!(dropped.permissions.csp.static_assets.is_none());
     Ok(())
 }
 
@@ -291,5 +331,15 @@ fn accepts_lenient_jsonc_meta() -> anyhow::Result<()> {
     assert_eq!(meta.solo.height, 240);
     assert_eq!(meta.permissions.network.len(), 1);
     assert_eq!(meta.permissions.network[0].host, "api.example.com");
+    Ok(())
+}
+
+// 覆盖：脚本内容开头的 UTF-8 BOM 会被忽略，宽松 JSONC 仍能解析。
+#[test]
+fn accepts_bom_before_jsonc_meta() -> anyhow::Result<()> {
+    let name = plugin_name()?;
+    let html = "<html><head><script id=\"cogx-meta\" type=\"application/json\">\u{feff}{ // 注释\n title: \"带 BOM\" }</script></head></html>";
+    let meta = parse_index_meta(&name, html.as_bytes());
+    assert_eq!(meta.title, "带 BOM");
     Ok(())
 }

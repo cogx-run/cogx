@@ -37,9 +37,9 @@ mod tests {
     }
 }
 
-/// 归一化网络权限主机名：忽略大小写与端口，校验为合法主机名；非法输入返回 None。
+/// 归一化网络权限主机项：忽略大小写与尾点，保留合规端口（1–65535）；非法输入返回 None。
 ///
-/// 允许 `example.com:443` 这类带端口写法，端口本身不参与匹配。
+/// 不带端口的主机项匹配该主机的任意端口；带端口的项只匹配该端口。
 pub fn normalize_network_host(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -51,17 +51,52 @@ pub fn normalize_network_host(raw: &str) -> Option<String> {
     {
         return None;
     }
-    let hostname = if let Some((host, port)) = trimmed.split_once(':') {
+    let (hostname, port) = if let Some((host, port)) = trimmed.split_once(':') {
         if host.is_empty() || port.is_empty() || port.contains(':') || port.contains('.') {
             return None;
         }
         if !port.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
-        host
+        let Ok(value) = port.parse::<u16>() else {
+            return None;
+        };
+        if value == 0 {
+            return None;
+        }
+        (host, Some(value))
     } else {
-        trimmed
+        (trimmed, None)
     };
+    let normalized = normalize_hostname(hostname)?;
+    match port {
+        Some(port) => Some(format!("{normalized}:{port}")),
+        None => Some(normalized),
+    }
+}
+
+/// 判断一条已归一化的网络授权项是否放行目标主机与端口。
+///
+/// 授权项不带端口时匹配该主机任意端口；带端口时只匹配同一端口。
+pub fn network_host_matches(allowed: &str, target_host: &str, target_port: Option<u16>) -> bool {
+    let (allowed_host, allowed_port) = match allowed.split_once(':') {
+        Some((host, port)) => match port.parse::<u16>() {
+            Ok(port) => (host, Some(port)),
+            Err(_) => return false,
+        },
+        None => (allowed, None),
+    };
+    if allowed_host != target_host {
+        return false;
+    }
+    match allowed_port {
+        None => true,
+        Some(port) => target_port == Some(port),
+    }
+}
+
+// 归一化裸主机名：去尾点、转小写并校验字符与长度。
+fn normalize_hostname(hostname: &str) -> Option<String> {
     let normalized = hostname.trim_end_matches('.').to_ascii_lowercase();
     if normalized.is_empty() || normalized.len() > 253 {
         return None;
@@ -80,22 +115,64 @@ pub fn normalize_network_host(raw: &str) -> Option<String> {
 
 #[cfg(test)]
 mod network_host_tests {
+    use super::network_host_matches;
     use super::normalize_network_host;
 
-    // 覆盖：大小写、端口与尾点被忽略，非法主机名返回 None。
+    // 覆盖：大小写、尾点归一，端口保留并规范化，非法主机或端口返回 None。
     #[test]
-    fn normalizes_network_hosts_ignoring_case_and_port() {
+    fn normalizes_network_hosts_with_optional_port() {
         assert_eq!(
             normalize_network_host(" API.Example.com:443 "),
-            Some("api.example.com".to_string())
+            Some("api.example.com:443".to_string())
+        );
+        assert_eq!(
+            normalize_network_host("127.0.0.1:8080"),
+            Some("127.0.0.1:8080".to_string())
         );
         assert_eq!(
             normalize_network_host("api.example.com."),
             Some("api.example.com".to_string())
         );
+        assert_eq!(normalize_network_host("example.com:0"), None);
+        assert_eq!(normalize_network_host("example.com:65536"), None);
         assert_eq!(normalize_network_host("example.com:abc"), None);
         assert_eq!(normalize_network_host("exa mple.com"), None);
         assert_eq!(normalize_network_host(""), None);
         assert_eq!(normalize_network_host("a..b"), None);
+    }
+
+    // 覆盖：不带端口的授权匹配任意端口，带端口的授权只匹配同一端口。
+    #[test]
+    fn matches_hosts_with_and_without_port() {
+        assert!(network_host_matches(
+            "api.example.com",
+            "api.example.com",
+            Some(443)
+        ));
+        assert!(network_host_matches(
+            "api.example.com",
+            "api.example.com",
+            Some(8080)
+        ));
+        assert!(network_host_matches(
+            "127.0.0.1:8080",
+            "127.0.0.1",
+            Some(8080)
+        ));
+        assert!(!network_host_matches(
+            "127.0.0.1:8080",
+            "127.0.0.1",
+            Some(9000)
+        ));
+        assert!(!network_host_matches(
+            "127.0.0.1:8080",
+            "localhost",
+            Some(8080)
+        ));
+        assert!(!network_host_matches(
+            "127.0.0.1:bad",
+            "127.0.0.1",
+            Some(8080)
+        ));
     }
 }

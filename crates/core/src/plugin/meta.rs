@@ -11,6 +11,8 @@ use serde_json::Map;
 use serde_json::Value;
 use serde_json::json;
 
+use crate::contract::CspPermission;
+use crate::contract::CspPermissions;
 use crate::contract::NetworkPermission;
 use crate::contract::PluginMeta;
 use crate::contract::PluginMode;
@@ -46,7 +48,8 @@ struct RawHtml {
 /// 解析失败、字段缺失或单字段非法都不阻断插件：逐字段降级，最终落到兜底默认值。
 pub fn parse_index_meta(plugin_name: &PluginName, html: &[u8]) -> PluginMeta {
     let raw = extract_html_fields(html);
-    let normalized = normalize_jsonc(raw.meta_json.trim());
+    let meta_text = raw.meta_json.trim().trim_start_matches('\u{feff}');
+    let normalized = normalize_jsonc(meta_text);
     let meta_value = serde_json::from_str::<Value>(&normalized)
         .ok()
         .filter(|value| value.is_object());
@@ -389,6 +392,17 @@ fn parse_permissions(value: Option<&Value>) -> PluginPermissions {
                 reason,
             });
         }
+    }
+    if let Some(csp) = object.get("csp").and_then(|value| value.as_object())
+        && let Some(entry) = csp.get("static").and_then(|value| value.as_object())
+    {
+        let reason = entry
+            .get("reason")
+            .and_then(|value| value.as_str())
+            .and_then(non_empty);
+        permissions.csp = CspPermissions {
+            static_assets: Some(CspPermission { reason }),
+        };
     }
     permissions
 }

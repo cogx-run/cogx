@@ -95,6 +95,28 @@ impl CoreRuntime {
         Ok(record)
     }
 
+    /// 授予或撤回外部静态资源 CSP 放宽项：落盘后同步快照、广播变更并记审计日志。
+    pub fn set_permission_csp_static(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        allowed: bool,
+    ) -> anyhow::Result<AuthRecord> {
+        let runtime = self.workspace_runtime(workspace_id)?;
+        let record = runtime.permissions().set_csp_static(plugin_id, allowed)?;
+        self.update_plugin_auth(workspace_id, plugin_id, record.clone());
+        self.notify_permissions_changed(workspace_id, plugin_id);
+        self.logger().log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.permission",
+            "CSP_UPDATED",
+            Some(format!("static={allowed}").as_str()),
+        );
+        Ok(record)
+    }
+
     /// 调整插件存储配额（MB）：落盘后同步运行中存储服务、快照、广播与审计日志。
     pub fn set_permission_quota(
         &self,

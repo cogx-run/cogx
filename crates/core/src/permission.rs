@@ -57,7 +57,7 @@ pub fn quota_mb_to_bytes(quota_mb: u32) -> u64 {
     u64::from(quota_mb).saturating_mul(BYTES_PER_MB)
 }
 
-/// 工作区授权服务：只做授权文件读写与路径判定，不在内存常驻整表。
+/// 工作区授权服务：维护授权文件、CSP 放宽项与路径判定，不在内存常驻整表。
 pub struct PermissionService {
     /// 工作区根目录。
     workspace_root: PathBuf,
@@ -180,6 +180,18 @@ impl PermissionService {
         })
     }
 
+    /// 授予或撤回外部静态资源 CSP 放宽项；先原子写盘成功再返回最新记录。
+    pub fn set_csp_static(
+        &self,
+        plugin_id: &PluginId,
+        allowed: bool,
+    ) -> anyhow::Result<AuthRecord> {
+        self.mutate(plugin_id, |record| {
+            record.csp.static_assets = allowed;
+            Ok(())
+        })
+    }
+
     /// 设置插件存储配额（MB）；先原子写盘成功再返回最新记录。
     pub fn set_quota_mb(&self, plugin_id: &PluginId, quota_mb: u32) -> anyhow::Result<AuthRecord> {
         if quota_mb == 0 {
@@ -290,6 +302,7 @@ fn normalize_record(record: AuthRecord) -> AuthRecord {
     AuthRecord {
         network,
         workspace: WorkspaceGrants { read, write },
+        csp: record.csp,
         quota_mb,
     }
 }

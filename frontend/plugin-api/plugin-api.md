@@ -19,8 +19,8 @@
 - `cogx.instance`：当前实例的只读上下文，身份字段在实例生命周期内固定，`language` 与 `auth` 为实时值（属性直读，变更时先由宿主推送更新）。
   - `workspaceId`、`pluginId`、`source`、`pluginName`、`mode`：身份信息。
   - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据，尚未设置时按浏览器语言归一化兜底；控制中心切换后宿主推送 `instance-change`。
-  - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时逐字段降级。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题导航栏 CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
+  - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, csp: { static: boolean }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时逐字段降级；`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题导航栏 CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
 - `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
 - 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
 
@@ -54,7 +54,8 @@
 
 - 本地相对地址按 Web 规则解析：一般插件以当前页面地址为基准（走插件域无状态 HTTP 静态资源服务），Weblet 以插件 `index.html` 的虚拟根为基准（由宿主经 Tauri IPC 分块代读插件文件）。两者底层实现不同，但对插件返回相同形状的 Response 风格对象与错误语义；Weblet 本地读取同样返回 `content-type` 与 `content-length`，`timeout` 约束整个读取过程而非单块。
 - 本地读取只读插件源码目录，越界与路径中任一点开头的段一律拒绝；免授权、不校验令牌、不记审计日志，没有大小上限。
-- `http://` / `https://` 走出网通道，需要 `meta.permissions.network`（网络出口权限）声明且用户放行，响应体上限 32 MB。一般插件页面禁止脚本原生出网，强迫走 `cogx.fetch`；Weblet 远程页面本身保持完整浏览器行为。
+- `http://` / `https://` 走出网通道，需要 `meta.permissions.network`（网络出口权限）声明且用户放行；主机项可写 `host` 或 `host:port`，带端口时只匹配该端口，不带端口时匹配该主机任意端口。响应体上限 32 MB。一般插件页面禁止脚本原生出网，强迫走 `cogx.fetch`；Weblet 远程页面本身保持完整浏览器行为。
+- 一般插件页面加载外部样式、图片、媒体、字体默认被 CSP 拒绝；声明 `meta.permissions.csp.static` 且用户在控制中心放行后，下一次页面加载/刷新才会放行外部静态资源。外部脚本、外部 iframe 与 `connect-src` 始终不放开；Weblet 远程页面不受该策略限制。
 
 ## 错误结构
 

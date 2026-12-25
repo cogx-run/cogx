@@ -41,15 +41,20 @@ fn reads_default_and_follows_file_changes() -> anyhow::Result<()> {
     let record = service.read_record(&plugin_id);
     assert_eq!(record, AuthRecord::default());
     assert_eq!(record.quota_mb, 1024);
+    assert!(!record.csp.static_assets);
     assert_eq!(quota_mb_to_bytes(2), 2 * 1024 * 1024);
 
     let path = workspace.join(".cogx").join("auth").join("local.demo.json");
     fs::write(
         &path,
-        r#"{"network":["api.github.com"],"workspace":{"read":["notes"],"write":[]},"quota_mb":512}"#,
+        r#"{"network":["api.github.com","127.0.0.1:8080"],"workspace":{"read":["notes"],"write":[]},"csp":{"static":true},"quota_mb":512}"#,
     )?;
     let updated = service.read_record(&plugin_id);
-    assert_eq!(updated.network, vec!["api.github.com".to_string()]);
+    assert_eq!(
+        updated.network,
+        vec!["api.github.com".to_string(), "127.0.0.1:8080".to_string()]
+    );
+    assert!(updated.csp.static_assets);
     assert_eq!(updated.quota_mb, 512);
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -94,9 +99,47 @@ fn grants_and_revokes_network_hosts_with_persistence() -> anyhow::Result<()> {
     assert_eq!(service.read_record(&plugin_id), again);
 
     service.set_network(&plugin_id, "api.example.com", true)?;
+    let port_granted = service.set_network(&plugin_id, "127.0.0.1:8080", true)?;
+    assert_eq!(
+        port_granted.network,
+        vec![
+            "api.github.com".to_string(),
+            "api.example.com".to_string(),
+            "127.0.0.1:8080".to_string()
+        ]
+    );
     let revoked = service.set_network(&plugin_id, "api.github.com", false)?;
-    assert_eq!(revoked.network, vec!["api.example.com".to_string()]);
+    assert_eq!(
+        revoked.network,
+        vec!["api.example.com".to_string(), "127.0.0.1:8080".to_string()]
+    );
     assert!(service.set_network(&plugin_id, "bad host", true).is_err());
+    assert!(
+        service
+            .set_network(&plugin_id, "127.0.0.1:0", true)
+            .is_err()
+    );
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：外部静态资源授权默认关闭，授予与撤回原子落盘后读取一致。
+#[test]
+fn grants_and_revokes_csp_static() -> anyhow::Result<()> {
+    let (root, workspace) = create_workspace("perm-csp")?;
+    let service = PermissionService::new(&workspace);
+    let plugin_id = PluginId::parse("local.demo")?;
+
+    assert!(!service.read_record(&plugin_id).csp.static_assets);
+    let granted = service.set_csp_static(&plugin_id, true)?;
+    assert!(granted.csp.static_assets);
+    assert!(service.read_record(&plugin_id).csp.static_assets);
+    let raw = fs::read_to_string(workspace.join(".cogx/auth/local.demo.json"))?;
+    assert!(raw.contains("\"csp\": {") && raw.contains("\"static\": true"));
+
+    let revoked = service.set_csp_static(&plugin_id, false)?;
+    assert!(!revoked.csp.static_assets);
+    assert!(!service.read_record(&plugin_id).csp.static_assets);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

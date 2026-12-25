@@ -1,4 +1,4 @@
-// 宿主权限与配额 API：列出授权记录、读取单条、按目录浏览、合并更新网络与目录权限、调整配额。
+// 宿主权限与配额 API：列出授权记录、读取单条、按目录浏览、合并更新网络、静态资源、目录与配额授权。
 //
 // 业务编排（落盘、快照同步、广播、审计）统一在 CoreRuntime 完成，这里只做参数解析与结果包装。
 
@@ -69,6 +69,7 @@ pub(super) async fn handle_permission_set(
         plugin_id,
         network,
         workspace,
+        csp,
         quota_mb,
     } = parsed;
     let record = state
@@ -90,6 +91,15 @@ pub(super) async fn handle_permission_set(
                     &workspace.access,
                     &workspace.path,
                     workspace.allowed,
+                )?);
+            }
+            if let Some(csp) = csp
+                && let Some(static_allowed) = csp.static_assets
+            {
+                record = Some(core.set_permission_csp_static(
+                    &workspace_id,
+                    &plugin_id,
+                    static_allowed,
                 )?);
             }
             if let Some(quota_mb) = quota_mb {

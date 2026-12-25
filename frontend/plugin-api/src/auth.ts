@@ -10,6 +10,9 @@ export interface CogxAuth {
     readonly read: readonly string[];
     readonly write: readonly string[];
   };
+  readonly csp: {
+    readonly static: boolean;
+  };
   readonly quotaMb: number;
 }
 
@@ -39,6 +42,10 @@ export function toCogxAuth(value: unknown): CogxAuth {
     !Array.isArray(record["workspace"])
       ? (record["workspace"] as Record<string, unknown>)
       : {};
+  const cspValue =
+    typeof record["csp"] === "object" && record["csp"] !== null && !Array.isArray(record["csp"])
+      ? (record["csp"] as Record<string, unknown>)
+      : {};
   const quota = record["quota_mb"];
   const quotaMb = typeof quota === "number" && Number.isFinite(quota) ? quota : 1024;
   return Object.freeze({
@@ -46,6 +53,9 @@ export function toCogxAuth(value: unknown): CogxAuth {
     workspace: Object.freeze({
       read: Object.freeze(toStringArray(workspaceValue["read"])),
       write: Object.freeze(toStringArray(workspaceValue["write"])),
+    }),
+    csp: Object.freeze({
+      static: cspValue["static"] === true,
     }),
     quotaMb,
   });

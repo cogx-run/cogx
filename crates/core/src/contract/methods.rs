@@ -174,7 +174,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("permission.list", "列出工作区全部授权记录"),
     MethodSpec::host("permission.detail", "读取单个插件授权记录"),
     MethodSpec::host("permission.list_dirs", "列出工作区可授权目录"),
-    MethodSpec::host("permission.set", "更新网络、目录与配额授权"),
+    MethodSpec::host("permission.set", "更新网络、静态资源、目录与配额授权"),
     MethodSpec::host("trash.list", "列出回收站条目"),
     MethodSpec::host("trash.soft_delete", "把工作区文件移入回收站"),
     MethodSpec::host("trash.restore", "从回收站恢复条目"),

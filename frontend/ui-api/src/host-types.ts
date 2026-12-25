@@ -126,6 +126,7 @@ export type WindowAppearancePatch = {
 export interface PermissionUpdatePatch {
   network?: { host: string; allowed: boolean };
   workspace?: { access: string; path: string; allowed: boolean };
+  csp?: { static: boolean };
   quota_mb?: number;
 }
 

@@ -300,6 +300,98 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     Ok(())
 }
 
+// 覆盖：带端口的网络权限只放行同一端口，不带端口的授权也不能匹配带端口的声明。
+#[tokio::test]
+async fn fetch_respects_port_in_network_permission() -> anyhow::Result<()> {
+    let (mock_port, mock_handle) = spawn_mock_outnet().await?;
+    let other_port = if mock_port == u16::MAX {
+        1
+    } else {
+        mock_port + 1
+    };
+    let html = format!(
+        r#"<!DOCTYPE html><html><head><title>NetPort</title>
+<script id="cogx-meta" type="application/json">{{"title":"NetPort","permissions":{{"network":[{{"host":"127.0.0.1:{mock_port}","reason":"本机接口"}}]}}}}</script>
+</head><body><h1>NetPort</h1></body></html>"#
+    );
+    let env = TempEnv::create("fetch-port")?;
+    env.add_plugin("netport", &html)?;
+    let server = env.start_with_timeout(5).await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let plugin_token = fetch_plugin_token(port, "netport").await?;
+    let mut host = connect_ws(port, &host_host).await?;
+    let mut plugin = connect_ws(port, &host_host).await?;
+    let target = format!("http://127.0.0.1:{mock_port}/data");
+
+    let denied = request(
+        &mut plugin,
+        1,
+        &plugin_token,
+        "fetch",
+        json!({ "url": target }),
+    )
+    .await?;
+    assert_eq!(denied["error"]["code"], "PERMISSION_DENIED");
+
+    // 只授权裸主机不能命中带端口的声明
+    let bare_granted = request(
+        &mut host,
+        1,
+        &host_token,
+        "permission.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.netport", "network": { "host": "127.0.0.1", "allowed": true } }),
+    )
+    .await?;
+    assert_eq!(bare_granted["ok"], true);
+    let still_denied = request(
+        &mut plugin,
+        2,
+        &plugin_token,
+        "fetch",
+        json!({ "url": format!("http://127.0.0.1:{mock_port}/data") }),
+    )
+    .await?;
+    assert_eq!(still_denied["error"]["code"], "PERMISSION_DENIED");
+
+    // 按声明的主机与端口授权后可访问同一端口
+    let exact_granted = request(
+        &mut host,
+        2,
+        &host_token,
+        "permission.set",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.netport", "network": { "host": format!("127.0.0.1:{mock_port}"), "allowed": true } }),
+    )
+    .await?;
+    assert_eq!(exact_granted["ok"], true);
+    let (response, payload) = request_with_payload(
+        &mut plugin,
+        3,
+        &plugin_token,
+        "fetch",
+        json!({ "url": target }),
+    )
+    .await?;
+    assert_eq!(response["ok"], true);
+    assert_eq!(response["result"]["status"], 200);
+    assert_eq!(payload, b"hello:");
+
+    // 换一个端口仍被拒绝
+    let other_denied = request(
+        &mut plugin,
+        4,
+        &plugin_token,
+        "fetch",
+        json!({ "url": format!("http://127.0.0.1:{other_port}/data") }),
+    )
+    .await?;
+    assert_eq!(other_denied["error"]["code"], "PERMISSION_DENIED");
+
+    mock_handle.abort();
+    Ok(())
+}
+
 // 覆盖：本地读取带 X-Cogx-Raw 跳过 HTML 注入并返回原始字节；点路径一律 404。
 #[tokio::test]
 async fn raw_fetch_skips_injection_and_hidden_paths_are_blocked() -> anyhow::Result<()> {

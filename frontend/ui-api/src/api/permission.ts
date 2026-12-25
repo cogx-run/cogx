@@ -56,6 +56,9 @@ export function createPermissionApi(transport: HostTransport): PermissionApi {
           allowed: patch.workspace.allowed,
         };
       }
+      if (patch.csp !== undefined && patch.csp !== null) {
+        params["csp"] = { static: patch.csp.static };
+      }
       if (patch.quota_mb !== undefined) {
         params["quota_mb"] = patch.quota_mb;
       }

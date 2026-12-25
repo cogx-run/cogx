@@ -9,8 +9,8 @@ pub use super::methods::{HOST_METHODS, host_method, is_host_method};
 pub use params::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DataReportParams,
     DockSetParams, LogCleanupParams, LogExportParams, LogListParams, NotifyAckAction,
-    NotifyAckParams, PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
-    PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
+    NotifyAckParams, PermissionCspPatch, PermissionListDirsParams, PermissionNetworkPatch,
+    PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams, PluginConfigSetParams,
     PluginImportClipboardParams, PluginImportCommitParams, PluginImportFromPathsParams,
     PluginImportPrepareParams, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
     PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams,

@@ -75,7 +75,26 @@ pub struct WorkspacePermission {
     pub reason: Option<String>,
 }
 
-/// 插件声明的权限清单：网络主机白名单与工作区目录权限。
+/// 单个 CSP 放宽项的用途说明。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CspPermission {
+    /// 申请该放宽项的用途说明。
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// 插件声明的 CSP 放宽项：目前只认 `static`（外部静态资源）。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CspPermissions {
+    /// 申请加载外部静态资源（样式、图片、媒体、字体）；仅声明，需用户授权。
+    #[serde(default, rename = "static")]
+    #[ts(rename = "static")]
+    pub static_assets: Option<CspPermission>,
+}
+
+/// 插件声明的权限清单：网络主机白名单、工作区目录权限与 CSP 放宽项。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginPermissions {
@@ -85,6 +104,9 @@ pub struct PluginPermissions {
     /// 工作区目录权限列表。
     #[serde(default)]
     pub workspace: Vec<WorkspacePermission>,
+    /// CSP 放宽项申请。
+    #[serde(default)]
+    pub csp: CspPermissions,
 }
 
 /// `index.html` 合并降级后的只读元数据，扫描时生成并存入内存缓存。

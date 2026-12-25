@@ -86,13 +86,14 @@ function createBootstrap(): PluginBootstrap {
         transparent: false,
       },
       weblet: null,
-      permissions: { network: [], workspace: [] },
+      permissions: { network: [], workspace: [], csp: { static: null } },
       config: { key: "value" },
     },
     language: "zh-cn",
     auth: {
       network: [],
       workspace: { read: [], write: [] },
+      csp: { static: false },
       quota_mb: 1024,
     },
     config: { key: "value" },
@@ -138,6 +139,7 @@ describe("createCogxWindow", () => {
     expect(services.cogx.instance.auth).toEqual({
       network: [],
       workspace: { read: [], write: [] },
+      csp: { static: false },
       quotaMb: 1024,
     });
     expect(services.cogx.config).toEqual({ key: "value" });
@@ -224,6 +226,7 @@ describe("createCogxWindow", () => {
         auth: {
           network: ["api.example.com"],
           workspace: { read: ["notes"], write: [] },
+          csp: { static: true },
           quota_mb: 2048,
         },
       }),
@@ -231,6 +234,7 @@ describe("createCogxWindow", () => {
     expect(services.cogx.instance.auth).toEqual({
       network: ["api.example.com"],
       workspace: { read: ["notes"], write: [] },
+      csp: { static: true },
       quotaMb: 2048,
     });
     expect(services.cogx.instance.auth.network).toContain("api.example.com");

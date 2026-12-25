@@ -10,8 +10,9 @@ describe("permission 域", () => {
   // 覆盖：权限列表、读取、合并更新（网络、目录、配额）与目录浏览。
   test("权限与目录方法参数与返回值", async () => {
     const record: AuthRecord = {
-      network: ["api.example.com"],
+      network: ["api.example.com", "127.0.0.1:8080"],
       workspace: { read: ["notes"], write: [] },
+      csp: { static: false },
       quota_mb: 512,
     };
     const recordItem: PermissionRecordView = { plugin_id: "local.alpha", record };
@@ -40,6 +41,9 @@ describe("permission 域", () => {
         workspace: { access: "read", path: "notes", allowed: true },
       }),
     ).toEqual(record);
+    expect(await api.permission.set("w-00", "local.alpha", { csp: { static: true } })).toEqual(
+      record,
+    );
     expect(await api.permission.set("w-00", "local.alpha", { quota_mb: 512 })).toEqual(record);
     expect(await api.permission.listDirs("w-00", "notes")).toEqual(["notes/sub"]);
 
@@ -69,9 +73,17 @@ describe("permission 域", () => {
     });
     expect(calls[4]).toEqual({
       method: "permission.set",
-      params: { workspace_id: "w-00", plugin_id: "local.alpha", quota_mb: 512 },
+      params: {
+        workspace_id: "w-00",
+        plugin_id: "local.alpha",
+        csp: { static: true },
+      },
     });
     expect(calls[5]).toEqual({
+      method: "permission.set",
+      params: { workspace_id: "w-00", plugin_id: "local.alpha", quota_mb: 512 },
+    });
+    expect(calls[6]).toEqual({
       method: "permission.list_dirs",
       params: { workspace_id: "w-00", path: "notes" },
     });

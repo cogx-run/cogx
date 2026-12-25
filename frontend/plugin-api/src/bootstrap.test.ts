@@ -51,6 +51,7 @@ const validMeta = {
   permissions: {
     network: [],
     workspace: [],
+    csp: { static: null },
   },
   config: {},
 };
@@ -66,6 +67,7 @@ const validRaw = JSON.stringify({
   auth: {
     network: ["api.example.com"],
     workspace: { read: ["notes"], write: [] },
+    csp: { static: false },
     quota_mb: 1024,
   },
 });
@@ -122,6 +124,7 @@ describe("parsePluginBootstrap", () => {
     expect(missing?.auth).toEqual({
       network: [],
       workspace: { read: [], write: [] },
+      csp: { static: false },
       quota_mb: 1024,
     });
     const invalid = parsePluginBootstrap(
@@ -286,7 +289,15 @@ describe("parsePluginBootstrap", () => {
       { ...validMeta, weblet: { url: "https://example.com", user_agent: 1, stay_in_window: [] } },
       {
         ...validMeta,
-        permissions: { network: [{ host: 1, reason: null }], workspace: [] },
+        permissions: { network: [{ host: 1, reason: null }], workspace: [], csp: { static: null } },
+      },
+      {
+        ...validMeta,
+        permissions: { network: [], workspace: [] },
+      },
+      {
+        ...validMeta,
+        permissions: { network: [], workspace: [], csp: { static: true } },
       },
       { ...validMeta, config: [] },
     ];
@@ -314,6 +325,7 @@ describe("toCogxInstance", () => {
           read: Object.freeze(["notes"]),
           write: Object.freeze([]),
         }),
+        csp: Object.freeze({ static: true }),
         quotaMb: 1024,
       }),
     );
@@ -327,6 +339,7 @@ describe("toCogxInstance", () => {
       auth: {
         network: ["api.example.com"],
         workspace: { read: ["notes"], write: [] },
+        csp: { static: true },
         quotaMb: 1024,
       },
     });
@@ -368,6 +381,7 @@ describe("toCogxMeta", () => {
         permissions: {
           network: [{ host: "api.example.com", reason: "同步" }],
           workspace: [{ access: "read", reason: null }],
+          csp: { static: { reason: "显示远程封面与字体" } },
         },
         config: { minutes: { type: "number", default: 25 } },
       },
@@ -394,6 +408,9 @@ describe("toCogxMeta", () => {
     });
     expect(meta.permissions.network).toEqual([{ host: "api.example.com", reason: "同步" }]);
     expect(meta.permissions.workspace).toEqual([{ access: "read", reason: null }]);
+    expect(meta.permissions.csp).toEqual({
+      static: { reason: "显示远程封面与字体" },
+    });
     expect(meta.config).toEqual({ minutes: { type: "number", default: 25 } });
     expect(meta.weblet).toEqual({
       url: "https://example.com",

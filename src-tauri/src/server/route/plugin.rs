@@ -60,6 +60,8 @@ struct PluginPageContext {
     theme_links: Vec<String>,
     /// 是否开启源码变化自动重载。
     auto_reload: bool,
+    /// 用户是否授予外部静态资源 CSP 放宽项。
+    allow_external_static: bool,
 }
 
 // 插件域资源：先按 Host 确认运行实例与插件目录，再放行注入脚本或静态资源。
@@ -71,7 +73,7 @@ pub(super) async fn handle_plugin(
 ) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_string();
-    let policy = cogx_core::csp::plugin_csp(state.port);
+    let policy = cogx_core::csp::plugin_csp(state.port, false);
 
     // 插件域主题只读资源路由：Host 已确定工作区，只需解析工作区并交给主题路由。
     if theme::is_theme_path(&path) {
@@ -160,7 +162,7 @@ pub(super) async fn handle_plugin(
     let needs_page_injection = !raw_fetch && is_html_candidate;
 
     if needs_page_injection {
-        return serve_plugin_page(state, domain, request, method, policy, relative).await;
+        return serve_plugin_page(state, domain, request, method, relative).await;
     }
 
     // 裸静态资源只需要插件目录；一次 Core 往返完成实例检查与自动重载判定。
@@ -214,7 +216,6 @@ async fn serve_plugin_page(
     domain: String,
     request: Request<Body>,
     method: axum::http::Method,
-    policy: String,
     relative: String,
 ) -> Response {
     let lookup_domain = domain.clone();
@@ -227,6 +228,10 @@ async fn serve_plugin_page(
             let asset = core.plugin_asset(&lookup_domain)?;
             let workspace_id = instance.workspace_id()?.clone();
             let plugin_id = instance.plugin_id()?;
+            let allow_external_static = core
+                .plugin_auth_snapshot(&workspace_id, &plugin_id)
+                .map(|auth| auth.csp.static_assets)
+                .unwrap_or(false);
             let navbar_enabled = crate::server::injection::effective_navbar_enabled(
                 core,
                 &workspace_id,
@@ -253,13 +258,16 @@ async fn serve_plugin_page(
                 language,
                 theme_links,
                 auto_reload,
+                allow_external_static,
             })
         })
         .await
         .unwrap_or(None);
     let Some(context) = context else {
+        let policy = cogx_core::csp::plugin_csp(state.port, false);
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     };
+    let policy = cogx_core::csp::plugin_csp(state.port, context.allow_external_static);
     if has_reserved_entry(&context.directory) {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }

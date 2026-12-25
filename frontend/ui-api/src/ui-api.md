@@ -105,10 +105,10 @@ TS 命名空间对象与 wire 方法一一对应：`api.workspace.list()` 对应
 
 - `permission.list({ workspace_id })` → `{ records: PermissionRecordView[] }`；返回工作区全部已落盘授权记录，供前端与插件列表按 `plugin_id` 组合授权标记。
 - `permission.detail({ workspace_id, plugin_id })` → `{ record: AuthRecord }`；缺失或损坏按未授权与默认配额处理。
-- `permission.set({ workspace_id, plugin_id, network?, workspace?, quota_mb? })` → `{ record: AuthRecord }`；`network` 为 `{ host, allowed }`，`workspace` 为 `{ access, path, allowed }`，可一次更新多项；未传变更字段时返回当前记录。
+- `permission.set({ workspace_id, plugin_id, network?, workspace?, csp?, quota_mb? })` → `{ record: AuthRecord }`；`network` 为 `{ host, allowed }`，`workspace` 为 `{ access, path, allowed }`，`csp` 为 `{ static? }`（布尔值表示是否放行外部静态资源），可一次更新多项；未传变更字段时返回当前记录。
 - `permission.list_dirs({ workspace_id, path? })` → `{ dirs: string[] }`
 
-`PermissionRecordView` 为 `{ plugin_id, record: AuthRecord }`。插件声明的权限申请来自 `plugin.meta.permissions`，不再在授权接口里重复返回。
+`PermissionRecordView` 为 `{ plugin_id, record: AuthRecord }`；`AuthRecord` 的 `csp` 为 `{ static: boolean }`，默认 `false`。插件声明的权限申请来自 `plugin.meta.permissions`，不再在授权接口里重复返回。
 
 ### data
 

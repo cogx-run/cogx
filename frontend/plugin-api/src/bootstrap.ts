@@ -47,6 +47,9 @@ export interface CogxMeta {
   permissions: {
     network: ReadonlyArray<{ host: string; reason: string | null }>;
     workspace: ReadonlyArray<{ access: string; reason: string | null }>;
+    csp: {
+      readonly static: { readonly reason: string | null } | null;
+    };
   };
   config: Record<string, unknown>;
 }
@@ -104,6 +107,7 @@ function parseAuthRecord(value: unknown): AuthRecord {
   return {
     network: [...auth.network],
     workspace: { read: [...auth.workspace.read], write: [...auth.workspace.write] },
+    csp: { static: auth.csp.static },
     quota_mb: auth.quotaMb,
   };
 }
@@ -174,6 +178,16 @@ function isPluginMeta(value: unknown): value is PluginMeta {
   }
   if (!isPermissionList(permissions["workspace"], "access")) {
     return false;
+  }
+  const csp = permissions["csp"];
+  if (!isRecord(csp)) {
+    return false;
+  }
+  const staticCsp = csp["static"];
+  if (staticCsp !== null) {
+    if (!isRecord(staticCsp) || !isNullableString(staticCsp["reason"])) {
+      return false;
+    }
   }
   return isRecord(value["config"]);
 }
@@ -320,6 +334,12 @@ export function toCogxMeta(bootstrap: PluginBootstrap): CogxMeta {
     permissions: Object.freeze({
       network: Object.freeze(meta.permissions.network.map((item) => ({ ...item }))),
       workspace: Object.freeze(meta.permissions.workspace.map((item) => ({ ...item }))),
+      csp: Object.freeze({
+        static:
+          meta.permissions.csp.static === null
+            ? null
+            : Object.freeze({ reason: meta.permissions.csp.static.reason }),
+      }),
     }),
     config: { ...meta.config },
   };
