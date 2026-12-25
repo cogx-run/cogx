@@ -44,9 +44,11 @@ CogX 是专为现代 Web 开发者打造的轻量级桌面底座。无需学习�
 
 ### 依赖环境
 
-- **Rust** >= 1.101
+- **Rust** >= 1.101（通过 [rustup](https://rustup.rs/) 安装）
 - **Tauri** >= v2.13
 - **Bun** >= 1.5
+
+Rust crates 会在首次构建时由 Cargo 自动下载，无需手动逐个安装。Windows 还需要安装 [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（勾选“使用 C++ 的桌面开发”）；WebView2 通常已随 Windows 10（1803 及以上）预装。其他平台的系统依赖请参照 [Tauri 官方先决条件](https://v2.tauri.app/start/prerequisites/)。
 
 ### 启动命令
 
@@ -59,7 +61,7 @@ cd cogx
 bun install
 
 # 3. 启动本地桌面端开发环境
-bun run tauri dev
+bun run dev
 ```
 
 ---
