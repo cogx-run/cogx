@@ -12,6 +12,8 @@ pub struct ImportCandidateView {
     pub original_name: String,
     /// 预清洗后的插件名；最终名在导入时结合工作区已有插件追号决定。
     pub plugin_name: String,
+    /// 单 HTML 导入时从内容解析出的标题；目录与 zip 候选为空。
+    pub title: Option<String>,
 }
 
 /// 导入结果里的单个插件映射：原始名字与落盘后的最终身份。
@@ -122,6 +124,7 @@ mod tests {
         let candidate = ImportCandidateView {
             original_name: "我的工具".to_string(),
             plugin_name: "wo-de-gong-ju".to_string(),
+            title: Some("我的工具".to_string()),
         };
         let parsed: ImportCandidateView =
             serde_json::from_str(&serde_json::to_string(&candidate)?)?;

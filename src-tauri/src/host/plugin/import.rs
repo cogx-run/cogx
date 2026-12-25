@@ -2,6 +2,7 @@
 //
 // 上传走 HTTP 写入全局缓存区；解压、扫描、批量导入与进度推送的领域逻辑在 Core 完成。
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
@@ -18,6 +19,7 @@ use cogx_core::contract::PluginImportPrepareParams;
 use cogx_core::contract::PluginImportPrepareResult;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
+use cogx_core::import::ImportRename;
 use cogx_core::import::ImportSessionStatus;
 use cogx_core::import::create_path_session;
 use cogx_core::import::load_session_meta;
@@ -85,6 +87,7 @@ pub(crate) async fn handle_plugin_prepare_staging(
                 candidates.push(ImportCandidateView {
                     original_name: candidate.original_name.clone(),
                     plugin_name: clean_plugin_name(&candidate.original_name),
+                    title: candidate.title.clone(),
                 });
             }
             result_value(PluginImportPrepareResult {
@@ -134,10 +137,34 @@ pub(crate) async fn handle_plugin_import_staging(
         });
     }
     let staging_ids = parsed.staging_ids;
+    let mut renames: HashMap<String, ImportRename> = HashMap::new();
+    if let Some(overrides) = parsed.overrides {
+        for item in overrides {
+            validate_staging_id(&item.staging_id)?;
+            if !staging_ids.contains(&item.staging_id) {
+                return Err(CogxError::invalid_argument(
+                    "override staging_id must be in staging_ids",
+                )
+                .into());
+            }
+            if renames.contains_key(&item.staging_id) {
+                return Err(CogxError::invalid_argument("duplicate override staging_id").into());
+            }
+            renames.insert(
+                item.staging_id,
+                ImportRename {
+                    plugin_name: item.plugin_name,
+                    title: item.title,
+                },
+            );
+        }
+    }
     let import_root = state.import_root.clone();
     let outcomes = state
         .core
-        .call(move |core| core.run_import_batch(&workspace_id, &staging_ids, &import_root))
+        .call(move |core| {
+            core.run_import_batch(&workspace_id, &staging_ids, &import_root, &renames)
+        })
         .await??;
     result_value(PluginImportCommitResult { outcomes })
 }

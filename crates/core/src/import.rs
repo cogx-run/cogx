@@ -201,6 +201,15 @@ pub fn prepare_staging(
     })
 }
 
+/// 单 HTML 导入的二次命名覆写：用户敲定最终落盘目录名与写回 HTML 的标题。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ImportRename {
+    /// 最终插件目录名；由 Rust 清洗、校验与重名追号。
+    pub plugin_name: Option<String>,
+    /// 写回 HTML 元数据的最终标题。
+    pub title: Option<String>,
+}
+
 /// 把暂存会话导入工作区：逐个插件清洗追号、复制进 `.cogx/plugins/` 并追加导入历史。
 ///
 /// `taken` 是当前工作区已占用的插件名集合（已有插件与同批先到者），调用方在批量导入间共享它；
@@ -213,6 +222,30 @@ pub fn import_staging(
     taken: &mut BTreeSet<String>,
     now_ms: i64,
     on_progress: &mut dyn FnMut(ImportProgress),
+) -> anyhow::Result<Vec<ImportedPlugin>> {
+    import_staging_with_rename(
+        import_root,
+        workspace_root,
+        workspace_id,
+        staging_id,
+        taken,
+        now_ms,
+        on_progress,
+        None,
+    )
+}
+
+/// 带二次命名覆写的暂存会话导入；仅单 HTML 会话支持覆写。
+#[allow(clippy::too_many_arguments)]
+pub fn import_staging_with_rename(
+    import_root: &Path,
+    workspace_root: &Path,
+    workspace_id: &WorkspaceId,
+    staging_id: &str,
+    taken: &mut BTreeSet<String>,
+    now_ms: i64,
+    on_progress: &mut dyn FnMut(ImportProgress),
+    rename: Option<&ImportRename>,
 ) -> anyhow::Result<Vec<ImportedPlugin>> {
     let mut meta = load_session_meta(import_root, staging_id)?;
     match meta.status {
@@ -236,6 +269,7 @@ pub fn import_staging(
         mark_import_failed(import_root, staging_id, &mut meta, &message, now_ms);
         return Err(CogxError::invalid_argument(message).into());
     }
+    let rename = validate_import_rename(meta.kind, rename, scan_result.candidates.len())?;
     let cogx_root = workspace_root.join(COGX_DIR_NAME);
     let plugins_root = cogx_root.join("plugins");
     let mut written_dirs: Vec<PathBuf> = Vec::new();
@@ -243,7 +277,11 @@ pub fn import_staging(
     let total = scan_result.candidates.len() as u64;
     let mut failure: Option<anyhow::Error> = None;
     for (index, candidate) in scan_result.candidates.iter().enumerate() {
-        let final_name = resolve_unique_plugin_name(&candidate.original_name, taken);
+        let raw_name = rename
+            .as_ref()
+            .and_then(|item| item.plugin_name.clone())
+            .unwrap_or_else(|| candidate.original_name.clone());
+        let final_name = resolve_unique_plugin_name(&raw_name, taken);
         let plugin_name = match PluginName::parse(&final_name) {
             Ok(value) => value,
             Err(error) => {
@@ -251,12 +289,13 @@ pub fn import_staging(
                 break;
             }
         };
-        match stage_and_place_plugin(candidate, &plugin_name, &plugins_root) {
+        let title_override = rename.as_ref().and_then(|item| item.title.as_deref());
+        match stage_and_place_plugin(candidate, &plugin_name, &plugins_root, title_override) {
             Ok(target) => {
                 taken.insert(final_name);
                 written_dirs.push(target);
                 records.push(ImportedPlugin {
-                    original_name: candidate.original_name.clone(),
+                    original_name: raw_name,
                     source: SourceId::local(),
                     plugin_name,
                 });
@@ -303,6 +342,44 @@ pub fn import_staging(
         return Err(error);
     }
     Ok(records)
+}
+
+// 校验单 HTML 的二次命名覆写：仅单候选 HTML 会话可用，覆写字段去空白后不得为空。
+fn validate_import_rename(
+    kind: ImportKind,
+    rename: Option<&ImportRename>,
+    candidate_count: usize,
+) -> anyhow::Result<Option<ImportRename>> {
+    let Some(value) = rename else {
+        return Ok(None);
+    };
+    if kind != ImportKind::Html || candidate_count != 1 {
+        return Err(CogxError::invalid_argument(
+            "import rename override only applies to single html imports",
+        )
+        .into());
+    }
+    let plugin_name = match &value.plugin_name {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Err(CogxError::invalid_argument("plugin_name must not be empty").into());
+            }
+            Some(trimmed.to_string())
+        }
+        None => None,
+    };
+    let title = match &value.title {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Err(CogxError::invalid_argument("title must not be empty").into());
+            }
+            Some(trimmed.to_string())
+        }
+        None => None,
+    };
+    Ok(Some(ImportRename { plugin_name, title }))
 }
 
 /// 校验并规整上传源文件名或目录名：非空、不超过 200 字符、不含路径分隔符与控制字符。

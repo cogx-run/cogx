@@ -174,12 +174,12 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 
 - `plugin.import.prepare({ staging_id })`
   - 入参：`staging_id` 为 32 位小写十六进制暂存会话编号。
-  - 返回：`{ staging_id, source_name, candidates: ImportCandidateView[] }`；候选字段为 `original_name` 与 Rust 预清洗的 `plugin_name`。
-  - 行为：zip 会话解压到 `content/` 并扫描候选，目录会话标记就绪并扫描，HTML 会话校验就绪后直接生成候选；解压/扫描期间推送 `import-progress`；会话不存在、损坏或未就绪返回 `NOT_FOUND` / `INVALID_ARGUMENT`。
-- `plugin.import.commit({ workspace_id, staging_ids })`
-  - 入参：`workspace_id` 必填；`staging_ids` 为暂存会话编号列表，可为空。
+  - 返回：`{ staging_id, source_name, candidates: ImportCandidateView[] }`；候选字段为 `original_name`、Rust 预清洗的 `plugin_name` 与单 HTML 解析出的 `title`（目录/zip 候选为 `null`）。
+  - 行为：zip 会话解压到 `content/` 并扫描候选，目录会话标记就绪并扫描，单 HTML 会话由 Rust 解析 `#cogx-meta`/`<title>` 得到默认标题后直接生成候选；解压/扫描期间推送 `import-progress`；会话不存在、损坏或未就绪返回 `NOT_FOUND` / `INVALID_ARGUMENT`。
+- `plugin.import.commit({ workspace_id, staging_ids, overrides? })`
+  - 入参：`workspace_id` 必填；`staging_ids` 为暂存会话编号列表，可为空；`overrides` 可选，每项为 `{ staging_id, plugin_name?, title? }`，仅对单 HTML 会话生效。
   - 返回：`{ outcomes: ImportOutcomeView[] }`；每项含 `staging_id`、`source_name`、`ok`、`error_code`、`error_message`、`plugins`。
-  - 行为：按传入顺序串行导入，逐个清洗命名并在当前工作区已有插件之间追号；单项失败写入该项 outcome，不阻断其它项；推送 `import-progress`、`plugins-changed`；空列表直接返回空数组。
+  - 行为：按传入顺序串行导入，逐个清洗命名并在当前工作区已有插件之间追号；单 HTML 会话若带 `plugin_name` 覆写，由 Rust 清洗并重名追号后作为最终目录名，若带 `title` 覆写，由 Rust 校验后写回 HTML 的 `#cogx-meta.title` 与 `<title>`；`overrides` 指向不在 `staging_ids` 中的编号或重复编号返回 `INVALID_ARGUMENT`；单项失败写入该项 outcome，不阻断其它项；推送 `import-progress`、`plugins-changed`；空列表直接返回空数组。
 - `plugin.import.from_paths({ paths })`
   - 入参：`paths` 为本地绝对路径列表（目录、`.zip`、`.html`/`.htm`），最多 64 条。
   - 返回：`{ outcomes: ImportPathOutcomeView[] }`；每项含 `path`、`ok`、`staging_id?`、`error_code?`、`error_message?`。
@@ -417,9 +417,9 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 
 两条入口产出同一种暂存会话：
 
-- 页面内拖入（HTML5 拖放）或粘贴剪贴板 HTML 拿不到本地路径，文件字节不经过 WS 请求信封，统一走宿主域 HTTP 上传端点；请求头携带宿主窗口令牌 `Authorization: Bearer <token>`，请求体为原始字节，响应为 JSON。
+- 页面内拖入（HTML5 拖放）或剪贴板读取拿不到本地路径，文件字节不经过 WS 请求信封，统一走宿主域 HTTP 上传端点；请求头携带宿主窗口令牌 `Authorization: Bearer <token>`，请求体为原始字节，响应为 JSON。
 - 点击选择文件或文件夹走系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`），把路径交给 `plugin.import.from_paths`，由 Rust 直接读盘创建暂存会话（不做 HTTP 上传）。
-- 两条入口都只写全局暂存目录，不直接改工作区；后续由 `plugin.import.prepare` 与 `plugin.import.commit` 完成导入。
+- 两条入口都只写全局暂存目录，不直接改工作区；后续由 `plugin.import.prepare` 与 `plugin.import.commit` 完成导入；单 HTML 与剪贴板在 commit 时通过 `overrides` 二次确认标题与插件目录名。
 
 HTTP 端点：
 
@@ -434,12 +434,13 @@ TS 客户端统一封装为：
 - `api.file.put_directory_file({ staging_id, path, file, options? })`：上传目录内单个文件。
 - `options` 支持 `onProgress({ loaded, total })`、`signal`（`AbortSignal`）与 `messages`（本地化上传错误文案）；传输错误统一抛 `HostApiError`，网络或中止为 `DISCONNECTED`，响应非法与缺失编号为 `INTERNAL`。
 
-剪贴板导入由 UI 组合完成，Rust 不提供专用方法：
+单文件与剪贴板导入统一由 Rust 主导解析与落盘，前端只负责把原始内容送入缓存并在 prepare 后让用户敲定名字：
 
-1. UI 从粘贴的 HTML 中读取默认标题（优先 `#cogx-meta` 的 `title`，其次 `<title>`），并允许用户编辑标题与插件目录名（`pluginName`）。
-2. UI 把最终标题写回 HTML（更新 `#cogx-meta.title` 与 `<title>` 标签），用插件目录名作为文件名构造 `File([html], "<pluginName>.html")` 上传。
-3. UI 依次调用 `api.file.upload_single({ file, kind: "html" })`、`api.plugin.import.prepare({ staging_id })`、`api.plugin.import.commit({ workspace_id, staging_ids: [staging_id] })` 完成落盘。
-4. 最终目录名仍由 Rust 按命名清洗、保留名与重名追号规则确定，Rust 只负责校验与落盘。
+1. 点击选择文件或文件夹走系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`），再把路径交给 `plugin.import.from_paths`，由 Rust 直接读盘建立暂存会话；只有拖拽上传才走 HTTP 上传端点。
+2. 单 HTML 文件与剪贴板导入最终都落到 `kind = html` 暂存会话：单文件走原路径或拖拽上传；剪贴板由 UI 读取系统剪贴板文本（`navigator.clipboard.readText()`）后直接作为原始 HTML 上传，不提供 textarea，也不在 JS 解析 HTML 或 JSONC。
+3. `plugin.import.prepare` 由 Rust 解析单 HTML 的默认标题与预清洗插件名并返回候选；UI 只展示候选，并允许用户编辑最终标题与插件目录名。
+4. 用户点击导入后，UI 调用 `plugin.import.commit` 并带上单 HTML 的 `overrides`；Rust 负责校验标题与目录名、按规则清洗去重、把最终标题写回 HTML 的 `#cogx-meta.title` 与 `<title>`，再原子移动到 `.cogx/plugins/<pluginName>/index.html`。
+5. zip 与目录导入不提供二次改名，沿用原候选名清洗与重名追号逻辑。
 
 插件图标、插件说明书、主题说明书与 UI 说明书属于资源内容，分别从 `plugin.detail`、`theme.detail`、`ui.detail` 读取，不走文件传输接口。
 
@@ -474,7 +475,7 @@ TS 客户端统一封装为：
 - 图标兜底：无图标时由前端按插件标识哈希生成兜底色与首字图标。
 - 列表排序、筛选、搜索与分页展示：除 `log.list` 外由前端在完整列表上完成；`data.report` 插件占用排序、`data.residuals` 总计、`cache.list` 会话总占用与排序、`theme.list` / `ui.list` / `source.mount.list` / `backup.list` 排序均由前端计算。
 - 时间表编辑：前端只编辑并提交 `ThemeScheduleConfig`，不启动本地计时器，不写本地存储；读取时间表直接取 `settings.get` 或工作区 `preferences`。
-- 剪贴板导入：前端读取并编辑标题与插件目录名，组合 HTML 文件并复用上传、准备、提交三步接口；Rust 只做规则校验与落盘。
+- 剪贴板导入与单 HTML 命名：UI 只读取剪贴板原文上传到缓存，并在 prepare 后展示/编辑标题与插件目录名；HTML 元数据解析、标题写回、命名清洗、重名追号与落盘全部在 Rust。
 
 ## 契约类型
 
@@ -484,7 +485,7 @@ TS 客户端统一封装为：
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
 - 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
-- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
+- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
 - 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportOutcomeView`、`UiLanguage`。
@@ -498,6 +499,6 @@ TS 客户端统一封装为：
 - **前端组合**：前端从多个原始资源接口拉取数据并在视图层合并派生状态、排序、筛选与合计，Rust 不计算展示字段。
 - **重计算接口**：磁盘占用、内存采样、日志分页、缓存扫描等成本较高的读取接口，由 Rust 执行、前端按需调用。
 - **文件传输**：宿主域 HTTP 上传端点，承载导入文件的原始字节，TS 客户端封装在 `api.file` 下。
-- **剪贴板导入**：前端读取、编辑标题与插件目录名并组合为 HTML 文件后，复用上传、准备、提交三步接口完成导入；Rust 不保留专用导入方法。
+- **剪贴板导入**：前端读取剪贴板原始 HTML 上传到缓存，由 Rust prepare 解析标题与候选；用户在 UI 敲定标题与目录名后，通过 commit 的 overrides 交给 Rust 完成校验、标题写回与落盘。
 - **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
 - **契约类型**：`contract/` 里带 `#[derive(TS)]` 的请求参数与资源结构，以及生成的 `events.ts` / `limits.ts` 常量，由 typegen 生成到 `frontend/shared/types`。

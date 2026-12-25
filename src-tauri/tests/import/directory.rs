@@ -164,13 +164,13 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
             .contains("no index.html")
     );
 
-    // 单个 HTML 上传（UI 剪贴板导入走同一路径）：上传后 prepare 再 commit，按文件名清洗命名
+    // 剪贴板单 HTML 组合流程：上传原始 HTML 到缓存，prepare 解析标题，commit 二次命名并写回标题
     let html_source = "<html><head><title>我的便签</title></head><body>note</body></html>";
     let html_upload = http_request_with_body(
         port,
         "POST",
         Some(&host_host),
-        "/__plugin_api/import/upload?kind=html&name=my-note.html",
+        "/__plugin_api/import/upload?kind=html&name=clipboard.html",
         &[("Authorization", auth_header.as_str())],
         html_source.as_bytes(),
     )
@@ -190,31 +190,43 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(html_prepared["ok"], true);
+    assert_eq!(
+        html_prepared["result"]["candidates"][0]["title"],
+        "我的便签"
+    );
     let html_imported = request(
         &mut host,
         7,
         &host_token,
         "plugin.import.commit",
-        json!({ "workspace_id": "w-00", "staging_ids": [html_staging] }),
+        json!({
+            "workspace_id": "w-00",
+            "staging_ids": [html_staging],
+            "overrides": [{
+                "staging_id": html_staging,
+                "plugin_name": "custom-note",
+                "title": "新标题"
+            }]
+        }),
     )
     .await?;
     assert_eq!(html_imported["ok"], true);
     let outcome = &html_imported["result"]["outcomes"][0];
     assert_eq!(outcome["ok"], true);
-    assert_eq!(outcome["source_name"], "my-note.html");
-    assert_eq!(outcome["plugins"][0]["plugin_name"], "my-note");
-    assert_eq!(outcome["plugins"][0]["plugin_id"], "local.my-note");
-    assert_eq!(
-        fs::read_to_string(env.plugins.join("my-note").join("index.html"))?,
-        html_source
-    );
+    assert_eq!(outcome["source_name"], "clipboard.html");
+    assert_eq!(outcome["plugins"][0]["original_name"], "custom-note");
+    assert_eq!(outcome["plugins"][0]["plugin_name"], "custom-note");
+    assert_eq!(outcome["plugins"][0]["plugin_id"], "local.custom-note");
+    let imported_html = fs::read_to_string(env.plugins.join("custom-note").join("index.html"))?;
+    assert!(imported_html.contains("<title>新标题</title>"));
+    assert!(!imported_html.contains("我的便签"));
     let html_meta: Value = serde_json::from_str(&fs::read_to_string(
         env.import_root().join(&html_staging).join("meta.json"),
     )?)?;
     assert_eq!(html_meta["status"], "imported");
     assert_eq!(
         html_meta["imports"][0]["plugins"][0]["plugin_name"],
-        "my-note"
+        "custom-note"
     );
 
     // 日志覆盖上传完成、解压完成与两种导入结果

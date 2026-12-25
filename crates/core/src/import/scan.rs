@@ -24,11 +24,13 @@ pub enum CandidateSource {
     SingleHtml(PathBuf),
 }
 
-/// 一个待导入候选：扫描出的原始名字与内容位置。
+/// 一个待导入候选：扫描出的原始名字、单 HTML 标题与内容位置。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportCandidate {
     /// 原始名字：目录名、包名、文件名或标题，尚未清洗。
     pub original_name: String,
+    /// 单 HTML 候选从内容解析出的标题；目录候选为空。
+    pub title: Option<String>,
     /// 内容位置。
     pub source: CandidateSource,
 }
@@ -85,9 +87,13 @@ pub fn scan_session_candidates(
                 );
             }
             let stripped_html = strip_extension_case_insensitive(source_name, "html");
-            let original_name = strip_extension_case_insensitive(&stripped_html, "htm");
+            let file_name = strip_extension_case_insensitive(&stripped_html, "htm");
+            let title = html_title(html_path);
+            // 单 HTML 优先用内容里的标题作为候选名；没有标题时退回文件名去后缀，保证默认目录名可读。
+            let original_name = title.clone().unwrap_or(file_name);
             let candidate = ImportCandidate {
                 original_name,
+                title,
                 source: CandidateSource::SingleHtml(html_path.to_path_buf()),
             };
             Ok(ScanResult {
@@ -134,6 +140,7 @@ fn scan_content_dir(content_dir: &Path, root_name: &str) -> anyhow::Result<ScanR
         }
         result.candidates.push(ImportCandidate {
             original_name: root_name.to_string(),
+            title: None,
             source: CandidateSource::Directory(content_dir.to_path_buf()),
         });
         return Ok(result);
@@ -156,10 +163,23 @@ fn scan_content_dir(content_dir: &Path, root_name: &str) -> anyhow::Result<ScanR
         }
         result.candidates.push(ImportCandidate {
             original_name: name,
+            title: None,
             source: CandidateSource::Directory(path),
         });
     }
     Ok(result)
+}
+
+// 读取单 HTML 候选的显式标题：优先 #cogx-meta.title 与 <title>；未声明时返回 None。
+fn html_title(html_path: &Path) -> Option<String> {
+    let placeholder = crate::contract::PluginName::parse("cogx-plugin").ok()?;
+    let bytes = fs::read(html_path).ok()?;
+    let meta = crate::plugin::meta::parse_index_meta(&placeholder, &bytes);
+    let title = meta.title.trim();
+    if title.is_empty() || title == placeholder.as_str() {
+        return None;
+    }
+    Some(title.to_string())
 }
 
 // 大小写不敏感地去掉已知扩展名；名字与扩展名相同长度时保留原值，交给清洗兜底。

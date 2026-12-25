@@ -2,7 +2,6 @@
 
 import { t } from "@src/i18n";
 import { createElement } from "@src/ui/dom";
-import type { DirectoryInputElement } from "@src/control/import-panel/types";
 import { DROP_ZONE_ACTIVE, DROP_ZONE_BASE } from "@src/control/import-panel/types";
 
 /// 导入面板全部 DOM 控件引用。
@@ -17,29 +16,22 @@ export interface ImportPanelElements {
   zipButton: HTMLButtonElement;
   htmlButton: HTMLButtonElement;
   folderButton: HTMLButtonElement;
-  zipInput: HTMLInputElement;
-  htmlInput: HTMLInputElement;
-  folderInput: HTMLInputElement;
-  clipboardTitle: HTMLInputElement;
-  clipboardName: HTMLInputElement;
   clipboardButton: HTMLButtonElement;
-  clipboardInput: HTMLTextAreaElement;
   noticeBox: HTMLDivElement;
   listBox: HTMLDivElement;
 }
 
-/// 控件事件回调：文件选择、拖放与两个导入按钮。
+/// 控件事件回调：原生选择器按钮、剪贴板读取、拖放与导入触发。
 export interface ImportPanelEventHandlers {
-  onZipFiles(files: File[]): void;
-  onHtmlFiles(files: File[]): void;
-  onFolderFiles(files: File[]): void;
+  onZipClick(): void;
+  onHtmlClick(): void;
+  onFolderClick(): void;
   onDrop(event: DragEvent): void;
   onImportClick(): void;
   onClipboardClick(): void;
-  onClipboardInput(): void;
 }
 
-// 创建面板骨架并挂好静态文案与占位符，返回全部控件引用。
+// 创建面板骨架并挂好静态文案，返回全部控件引用。
 export function createImportPanelElements(): ImportPanelElements {
   const section = createElement(
     "section",
@@ -67,77 +59,21 @@ export function createImportPanelElements(): ImportPanelElements {
   section.appendChild(dropZone);
 
   const controlsRow = createElement("div", "flex flex-wrap items-center gap-2");
-  const zipButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.pickZip"),
-  );
+  const buttonClass =
+    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700";
+  const zipButton = createElement("button", buttonClass, t("importPanel.pickZip"));
   zipButton.type = "button";
-  const htmlButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.pickHtml"),
-  );
+  const htmlButton = createElement("button", buttonClass, t("importPanel.pickHtml"));
   htmlButton.type = "button";
-  const folderButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.pickFolder"),
-  );
+  const folderButton = createElement("button", buttonClass, t("importPanel.pickFolder"));
   folderButton.type = "button";
+  const clipboardButton = createElement("button", buttonClass, t("importPanel.clipboardButton"));
+  clipboardButton.type = "button";
   controlsRow.appendChild(zipButton);
   controlsRow.appendChild(htmlButton);
   controlsRow.appendChild(folderButton);
+  controlsRow.appendChild(clipboardButton);
   section.appendChild(controlsRow);
-
-  const zipInput = createElement("input");
-  zipInput.type = "file";
-  zipInput.accept = ".zip";
-  zipInput.multiple = true;
-  zipInput.className = "hidden";
-  const htmlInput = createElement("input");
-  htmlInput.type = "file";
-  htmlInput.accept = ".html,.htm";
-  htmlInput.multiple = true;
-  htmlInput.className = "hidden";
-  const folderInput = createElement("input");
-  folderInput.type = "file";
-  folderInput.multiple = true;
-  folderInput.className = "hidden";
-  (folderInput as DirectoryInputElement).webkitdirectory = true;
-  section.appendChild(zipInput);
-  section.appendChild(htmlInput);
-  section.appendChild(folderInput);
-
-  const clipboardRow = createElement("div", "flex flex-col gap-2");
-  const clipboardTop = createElement("div", "flex flex-wrap items-center gap-2");
-  const clipboardTitle = createElement(
-    "input",
-    "w-56 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
-  );
-  clipboardTitle.placeholder = t("importPanel.titlePlaceholder");
-  const clipboardName = createElement(
-    "input",
-    "w-48 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
-  );
-  clipboardName.placeholder = t("importPanel.namePlaceholder");
-  const clipboardButton = createElement(
-    "button",
-    "rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-sky-500 hover:text-sky-700",
-    t("importPanel.clipboardButton"),
-  );
-  clipboardButton.type = "button";
-  clipboardTop.appendChild(clipboardTitle);
-  clipboardTop.appendChild(clipboardName);
-  clipboardTop.appendChild(clipboardButton);
-  const clipboardInput = createElement(
-    "textarea",
-    "h-16 w-full resize-y rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none",
-  );
-  clipboardInput.placeholder = t("importPanel.clipboardPlaceholder");
-  clipboardRow.appendChild(clipboardTop);
-  clipboardRow.appendChild(clipboardInput);
-  section.appendChild(clipboardRow);
 
   const noticeBox = createElement("div", "hidden");
   section.appendChild(noticeBox);
@@ -155,13 +91,7 @@ export function createImportPanelElements(): ImportPanelElements {
     zipButton,
     htmlButton,
     folderButton,
-    zipInput,
-    htmlInput,
-    folderInput,
-    clipboardTitle,
-    clipboardName,
     clipboardButton,
-    clipboardInput,
     noticeBox,
     listBox,
   };
@@ -179,34 +109,22 @@ export function setImportPanelNotice(elements: ImportPanelElements, message: str
   elements.noticeBox.textContent = message;
 }
 
-// 绑定按钮点击、文件选择、拖放与导入触发事件。
+// 绑定按钮点击、拖放与导入触发事件。
 export function bindImportPanelEvents(
   elements: ImportPanelElements,
   handlers: ImportPanelEventHandlers,
 ): void {
   elements.zipButton.addEventListener("click", () => {
-    elements.zipInput.click();
+    handlers.onZipClick();
   });
   elements.htmlButton.addEventListener("click", () => {
-    elements.htmlInput.click();
+    handlers.onHtmlClick();
   });
   elements.folderButton.addEventListener("click", () => {
-    elements.folderInput.click();
+    handlers.onFolderClick();
   });
-  elements.zipInput.addEventListener("change", () => {
-    const files = Array.from(elements.zipInput.files ?? []);
-    elements.zipInput.value = "";
-    handlers.onZipFiles(files);
-  });
-  elements.htmlInput.addEventListener("change", () => {
-    const files = Array.from(elements.htmlInput.files ?? []);
-    elements.htmlInput.value = "";
-    handlers.onHtmlFiles(files);
-  });
-  elements.folderInput.addEventListener("change", () => {
-    const files = Array.from(elements.folderInput.files ?? []);
-    elements.folderInput.value = "";
-    handlers.onFolderFiles(files);
+  elements.clipboardButton.addEventListener("click", () => {
+    handlers.onClipboardClick();
   });
   elements.dropZone.addEventListener("dragover", (event) => {
     event.preventDefault();
@@ -221,11 +139,5 @@ export function bindImportPanelEvents(
   });
   elements.importButton.addEventListener("click", () => {
     handlers.onImportClick();
-  });
-  elements.clipboardInput.addEventListener("input", () => {
-    handlers.onClipboardInput();
-  });
-  elements.clipboardButton.addEventListener("click", () => {
-    handlers.onClipboardClick();
   });
 }

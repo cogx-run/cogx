@@ -225,12 +225,29 @@ pub struct PluginImportPrepareParams {
 
 /// `plugin.import.commit` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct PluginImportCommitParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 要导入的暂存会话编号列表。
     pub staging_ids: Vec<String>,
+    /// 单 HTML 导入的二次命名覆写列表；仅对 `kind = html` 的单候选会话生效。
+    #[serde(default)]
+    pub overrides: Option<Vec<ImportStagingOverride>>,
+}
+
+/// 单 HTML 导入的二次命名覆写：用户敲定标题与落盘插件目录名。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct ImportStagingOverride {
+    /// 目标暂存会话编号。
+    pub staging_id: String,
+    /// 最终插件目录名；由 Rust 清洗、校验与重名追号。
+    #[serde(default)]
+    pub plugin_name: Option<String>,
+    /// 写回 HTML 元数据的最终标题。
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 /// `plugin.import.from_paths` 请求：原生选择器返回的本地文件或目录路径列表。

@@ -1,16 +1,11 @@
-// 控制中心的源码导入面板：页面内原生拖放/选择上传到缓存区，再批量导入到工作区。
+// 控制中心的源码导入面板：选择路径由 Rust 直接读盘，拖放与剪贴板走 HTTP 缓存上传，再批量导入。
 
 import type { HostClient } from "@cogx/ui-api";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type {
-  DirectoryUploadFile,
-  FolderUploadPlan,
-  ImportUploadKind,
-  RawFolderEntry,
-  UploadProgress,
-} from "@src/upload";
+import type { ImportStagingOverride } from "@cogx/shared/types/ImportStagingOverride";
+import type { DirectoryUploadFile, ImportUploadKind, UploadProgress } from "@src/upload";
 import { errorMessage } from "@cogx/ui-api";
-import { normalizeFolderEntries, uploadDirectory, uploadSingleFile } from "@src/upload";
+import { uploadDirectory, uploadSingleFile } from "@src/upload";
 import { t } from "@src/i18n";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
 import { createUploadScheduler } from "@src/control/import-panel/queue";
@@ -24,21 +19,34 @@ import type { ImportPanel, ImportPanelHooks, UploadItem } from "@src/control/imp
 import { DROP_ZONE_BASE, MAX_CONCURRENT_UPLOADS } from "@src/control/import-panel/types";
 import { renderItems as renderList } from "@src/control/import-panel/view";
 import { applyImportOutcomes } from "@src/control/import-panel/outcomes";
-import {
-  composeClipboardHtml,
-  readClipboardTitle,
-  sanitizeClipboardFileBase,
-} from "@src/control/import-panel/clipboard-html";
 import { applyImportProgress } from "@src/control/import-panel/progress";
 
 export type { ImportPanel, ImportPanelHooks } from "@src/control/import-panel/types";
+
+// 取路径最后一段作为导入项显示名；统一兼容 / 与 \。
+function pathBaseName(path: string): string {
+  const normalized = path.replace(/\\/g, "/");
+  const parts = normalized.split("/");
+  return parts[parts.length - 1] ?? path;
+}
+
+// 通过扩展名推断本地路径的导入类型：zip、单 HTML 或目录。
+function inferPathKind(path: string): "zip" | "html" | "directory" {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".zip")) {
+    return "zip";
+  }
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) {
+    return "html";
+  }
+  return "directory";
+}
 
 // 创建源码导入面板并返回挂载元素与推送处理入口。
 export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): ImportPanel {
   const { api } = client;
   let nextKey = 1;
   let importing = false;
-  let lastAutoClipboardTitle = "";
   const items: UploadItem[] = [];
   const scheduler = createUploadScheduler(MAX_CONCURRENT_UPLOADS);
 
@@ -54,10 +62,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     zipButton,
     htmlButton,
     folderButton,
-    clipboardTitle,
-    clipboardName,
     clipboardButton,
-    clipboardInput,
     listBox,
   } = elements;
 
@@ -73,6 +78,24 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     setNotice(null);
     return workspaceId;
+  }
+
+  function createItem(displayName: string, kind: UploadItem["kind"]): UploadItem {
+    const item: UploadItem = {
+      key: `item-${nextKey}`,
+      displayName,
+      kind,
+      stage: "uploading",
+      progress: 0,
+      stagingId: null,
+      candidates: [],
+      results: [],
+      error: "",
+      titleDraft: "",
+      pluginNameDraft: "",
+    };
+    nextKey += 1;
+    return item;
   }
 
   function readyCount(): number {
@@ -102,10 +125,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     zipButton.textContent = t("importPanel.pickZip");
     htmlButton.textContent = t("importPanel.pickHtml");
     folderButton.textContent = t("importPanel.pickFolder");
-    clipboardTitle.placeholder = t("importPanel.titlePlaceholder");
-    clipboardName.placeholder = t("importPanel.namePlaceholder");
     clipboardButton.textContent = t("importPanel.clipboardButton");
-    clipboardInput.placeholder = t("importPanel.clipboardPlaceholder");
     render();
   }
 
@@ -142,6 +162,11 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     try {
       const prepared = await api.plugin.import.prepare({ staging_id: stagingId });
       item.candidates = prepared.candidates;
+      if (item.kind === "html" && prepared.candidates.length === 1) {
+        const candidate = prepared.candidates[0];
+        item.titleDraft = candidate.title ?? candidate.original_name;
+        item.pluginNameDraft = candidate.plugin_name;
+      }
       item.stage = "ready";
       item.progress = null;
       renderItems();
@@ -155,18 +180,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       setNotice(t("importPanel.unsupportedFile", { name: file.name }));
       return;
     }
-    const item: UploadItem = {
-      key: `item-${nextKey}`,
-      displayName: file.name,
-      kind,
-      stage: "uploading",
-      progress: 0,
-      stagingId: null,
-      candidates: [],
-      results: [],
-      error: "",
-    };
-    nextKey += 1;
+    const item = createItem(file.name, kind);
     items.push(item);
     renderItems();
     scheduler.schedule(async () => {
@@ -182,18 +196,10 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   }
 
   function enqueueDirectory(folderName: string, files: DirectoryUploadFile[]): void {
-    const item: UploadItem = {
-      key: `item-${nextKey}`,
-      displayName: folderName.length > 0 ? folderName : t("importPanel.folderFallback"),
-      kind: "directory",
-      stage: "uploading",
-      progress: 0,
-      stagingId: null,
-      candidates: [],
-      results: [],
-      error: "",
-    };
-    nextKey += 1;
+    const item = createItem(
+      folderName.length > 0 ? folderName : t("importPanel.folderFallback"),
+      "directory",
+    );
     items.push(item);
     renderItems();
     scheduler.schedule(async () => {
@@ -208,29 +214,74 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     });
   }
 
-  function enqueueSelectedFiles(files: File[], kind: ImportUploadKind): void {
-    if (ensureWorkspaceId() === null) {
+  // 本地路径批量导入：Rust 直接读盘建暂存会话，再逐个 prepare 进入待导入状态。
+  async function importPaths(paths: string[]): Promise<void> {
+    if (paths.length === 0) {
       return;
     }
-    for (const file of files) {
-      enqueueSingleFile(file, kind);
+    try {
+      const result = await api.plugin.import.from_paths({ paths });
+      for (const outcome of result.outcomes) {
+        const path = typeof outcome.path === "string" ? outcome.path : "";
+        if (!outcome.ok || outcome.staging_id === null || outcome.staging_id === undefined) {
+          const reason =
+            outcome.error_message ?? outcome.error_code ?? t("importPanel.missingOutcome");
+          setNotice(`${pathBaseName(path)}: ${reason}`);
+          continue;
+        }
+        const item = createItem(pathBaseName(path), inferPathKind(path));
+        item.stagingId = outcome.staging_id;
+        items.push(item);
+        renderItems();
+        await prepareItem(item, outcome.staging_id);
+      }
+    } catch (error) {
+      setNotice(errorMessage(error));
     }
   }
 
-  function enqueueFolderInput(files: File[]): void {
+  async function pickZipPaths(): Promise<void> {
     if (ensureWorkspaceId() === null) {
       return;
     }
-    const entries: RawFolderEntry[] = [];
-    for (const file of files) {
-      entries.push({ relativePath: file.webkitRelativePath, file });
+    try {
+      const result = await api.dialog.pick_files({
+        title: t("importPanel.pickZip"),
+        extensions: ["zip"],
+      });
+      await importPaths(result.paths);
+    } catch (error) {
+      setNotice(errorMessage(error));
     }
-    const plan: FolderUploadPlan = normalizeFolderEntries(entries);
-    if (plan.files.length === 0) {
-      setNotice(t("importPanel.emptyFolderFiles"));
+  }
+
+  async function pickHtmlPaths(): Promise<void> {
+    if (ensureWorkspaceId() === null) {
       return;
     }
-    enqueueDirectory(plan.folderName, plan.files);
+    try {
+      const result = await api.dialog.pick_files({
+        title: t("importPanel.pickHtml"),
+        extensions: ["html", "htm"],
+      });
+      await importPaths(result.paths);
+    } catch (error) {
+      setNotice(errorMessage(error));
+    }
+  }
+
+  async function pickFolderPath(): Promise<void> {
+    if (ensureWorkspaceId() === null) {
+      return;
+    }
+    try {
+      const result = await api.dialog.pick_directory({ title: t("importPanel.pickFolder") });
+      if (result.path !== null) {
+        await importPaths([result.path]);
+      }
+    } catch (error) {
+      setNotice(errorMessage(error));
+    }
   }
 
   async function handleDrop(event: DragEvent): Promise<void> {
@@ -257,6 +308,46 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
   }
 
+  // 剪贴板导入：UI 只把原始 HTML 交给 Rust 缓存，标题与目录名在 prepare 后由用户确认。
+  async function runClipboardImport(): Promise<void> {
+    if (ensureWorkspaceId() === null) {
+      return;
+    }
+    if (
+      typeof navigator === "undefined" ||
+      navigator.clipboard === undefined ||
+      typeof navigator.clipboard.readText !== "function"
+    ) {
+      setNotice(t("importPanel.clipboardUnsupported"));
+      return;
+    }
+    let html = "";
+    try {
+      html = await navigator.clipboard.readText();
+    } catch (error) {
+      setNotice(t("importPanel.clipboardReadFailed", { message: errorMessage(error) }));
+      return;
+    }
+    if (html.trim().length === 0) {
+      setNotice(t("importPanel.pasteHtml"));
+      return;
+    }
+    const file = new File([html], "clipboard.html", { type: "text/html" });
+    const item = createItem(t("importPanel.clipboardName"), "html");
+    items.push(item);
+    renderItems();
+    scheduler.schedule(async () => {
+      try {
+        const stagingId = await uploadSingleFile(api.file, file, "html", {
+          onProgress: (progress) => updateProgress(item, progress),
+        });
+        await prepareItem(item, stagingId);
+      } catch (error) {
+        failItem(item, errorMessage(error));
+      }
+    });
+  }
+
   async function runBatchImport(): Promise<void> {
     if (importing) {
       return;
@@ -267,10 +358,24 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     const readyItems: UploadItem[] = [];
     const stagingIds: string[] = [];
+    const overrides: ImportStagingOverride[] = [];
     for (const item of items) {
-      if (item.stage === "ready" && item.stagingId !== null) {
-        readyItems.push(item);
-        stagingIds.push(item.stagingId);
+      if (item.stage !== "ready" || item.stagingId === null) {
+        continue;
+      }
+      readyItems.push(item);
+      stagingIds.push(item.stagingId);
+      if (item.kind === "html") {
+        const override: ImportStagingOverride = { staging_id: item.stagingId };
+        const title = item.titleDraft.trim();
+        const pluginName = item.pluginNameDraft.trim();
+        if (title.length > 0) {
+          override.title = title;
+        }
+        if (pluginName.length > 0) {
+          override.plugin_name = pluginName;
+        }
+        overrides.push(override);
       }
     }
     if (readyItems.length === 0) {
@@ -284,10 +389,18 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     }
     render();
     try {
-      const result = await api.plugin.import.commit({
+      const params: {
+        workspace_id: string;
+        staging_ids: string[];
+        overrides?: ImportStagingOverride[];
+      } = {
         workspace_id: workspaceId,
         staging_ids: stagingIds,
-      });
+      };
+      if (overrides.length > 0) {
+        params.overrides = overrides;
+      }
+      const result = await api.plugin.import.commit(params);
       applyImportOutcomes(readyItems, result.outcomes);
     } catch (error) {
       for (const item of readyItems) {
@@ -302,82 +415,6 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       render();
       await hooks.onImported();
     }
-  }
-
-  // 粘贴内容变化时自动读取标题；用户手动改过标题后不再覆盖。
-  function syncClipboardTitle(): void {
-    const derived = readClipboardTitle(clipboardInput.value);
-    if (
-      clipboardTitle.value.trim().length === 0 ||
-      clipboardTitle.value === lastAutoClipboardTitle
-    ) {
-      clipboardTitle.value = derived;
-    }
-    lastAutoClipboardTitle = derived;
-  }
-
-  async function runClipboardImport(): Promise<void> {
-    const workspaceId = ensureWorkspaceId();
-    if (workspaceId === null) {
-      return;
-    }
-    const html = clipboardInput.value;
-    if (html.trim().length === 0) {
-      setNotice(t("importPanel.pasteHtml"));
-      return;
-    }
-    const htmlTitle = readClipboardTitle(html);
-    const title = clipboardTitle.value.trim() || htmlTitle;
-    const pluginName = clipboardName.value.trim();
-    const composedHtml = title.length > 0 ? composeClipboardHtml(html, title) : html;
-    const fileBase =
-      sanitizeClipboardFileBase(pluginName) || sanitizeClipboardFileBase(title) || "clipboard";
-    const file = new File([composedHtml], `${fileBase}.html`, { type: "text/html" });
-    const item: UploadItem = {
-      key: `item-${nextKey}`,
-      displayName: title.length > 0 ? title : pluginName || t("importPanel.clipboardName"),
-      kind: "html",
-      stage: "uploading",
-      progress: 0,
-      stagingId: null,
-      candidates: [],
-      results: [],
-      error: "",
-    };
-    nextKey += 1;
-    items.push(item);
-    renderItems();
-    try {
-      const stagingId = await uploadSingleFile(api.file, file, "html", {
-        onProgress: (progress) => updateProgress(item, progress),
-      });
-      await prepareItem(item, stagingId);
-      if (item.stage !== "ready" || item.stagingId === null) {
-        render();
-        return;
-      }
-      item.stage = "importing";
-      item.progress = null;
-      renderItems();
-      const result = await api.plugin.import.commit({
-        workspace_id: workspaceId,
-        staging_ids: [item.stagingId],
-      });
-      applyImportOutcomes([item], result.outcomes);
-      const outcome = result.outcomes[0];
-      if (outcome !== undefined && outcome.ok) {
-        item.displayName = outcome.source_name;
-        clipboardInput.value = "";
-        clipboardTitle.value = "";
-        clipboardName.value = "";
-        lastAutoClipboardTitle = "";
-      }
-    } catch (error) {
-      failItem(item, errorMessage(error));
-    }
-    renderItems();
-    renderHeader();
-    await hooks.onImported();
   }
 
   // 列表数据在闭包内维护，渲染细节交给 view 子模块。
@@ -395,14 +432,14 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   }
 
   bindImportPanelEvents(elements, {
-    onZipFiles: (files) => {
-      enqueueSelectedFiles(files, "zip");
+    onZipClick: () => {
+      void pickZipPaths();
     },
-    onHtmlFiles: (files) => {
-      enqueueSelectedFiles(files, "html");
+    onHtmlClick: () => {
+      void pickHtmlPaths();
     },
-    onFolderFiles: (files) => {
-      enqueueFolderInput(files);
+    onFolderClick: () => {
+      void pickFolderPath();
     },
     onDrop: (event) => {
       void handleDrop(event).catch((error: unknown) => {
@@ -411,9 +448,6 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
     },
     onImportClick: () => {
       void runBatchImport();
-    },
-    onClipboardInput: () => {
-      syncClipboardTitle();
     },
     onClipboardClick: () => {
       void runClipboardImport();

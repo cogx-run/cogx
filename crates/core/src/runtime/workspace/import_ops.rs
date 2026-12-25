@@ -3,6 +3,7 @@
 //! 宿主适配层只负责参数解析与调用；上传字节写入暂存区由 Web 服务层处理，这里消费暂存会话。
 
 use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -12,8 +13,9 @@ use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::import::ImportProgress;
+use crate::import::ImportRename;
 use crate::import::UploadSessionMeta;
-use crate::import::import_staging;
+use crate::import::import_staging_with_rename;
 use crate::import::load_session_meta;
 use crate::time::now_unix_ms;
 use serde_json::json;
@@ -28,6 +30,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         staging_ids: &[String],
         import_root: &Path,
+        renames: &HashMap<String, ImportRename>,
     ) -> anyhow::Result<Vec<ImportOutcomeView>> {
         let runtime = self.workspace_runtime(workspace_id)?;
         if let Err(error) = runtime.rescan() {
@@ -61,6 +64,7 @@ impl CoreRuntime {
                 &before,
                 &mut taken,
                 import_root,
+                renames.get(staging_id),
             );
             outcomes.push(outcome);
         }
@@ -69,6 +73,7 @@ impl CoreRuntime {
     }
 
     // 导入单个会话；成功时登记收藏、推送日志并组装视图，失败时按错误码级别写日志。
+    #[allow(clippy::too_many_arguments)]
     fn import_one_staging(
         &self,
         runtime: &Arc<WorkspaceRuntime>,
@@ -77,6 +82,7 @@ impl CoreRuntime {
         before: &UploadSessionMeta,
         taken: &mut BTreeSet<String>,
         import_root: &Path,
+        rename: Option<&ImportRename>,
     ) -> ImportOutcomeView {
         let progress_id = staging_id.to_string();
         let mut on_progress = move |event: ImportProgress| {
@@ -90,7 +96,7 @@ impl CoreRuntime {
                 }),
             );
         };
-        let result = import_staging(
+        let result = import_staging_with_rename(
             import_root,
             runtime.root(),
             workspace_id,
@@ -98,6 +104,7 @@ impl CoreRuntime {
             taken,
             now_unix_ms(),
             &mut on_progress,
+            rename,
         );
         match result {
             Ok(imported) => {

@@ -75,6 +75,9 @@ export function appendSummary(container: HTMLElement, item: UploadItem): void {
         t("importPanel.willImport", { names: names.join(t("common.listSeparator")) }),
       ),
     );
+    if (item.kind === "html") {
+      appendHtmlRenameFields(container, item);
+    }
     return;
   }
   if (item.stage === "done") {
@@ -92,6 +95,28 @@ export function appendSummary(container: HTMLElement, item: UploadItem): void {
   if (item.stage === "failed") {
     container.appendChild(createElement("p", "text-[11px] text-rose-600", item.error));
   }
+}
+
+// 单 HTML 导入的二次命名输入：只更新条目草稿，不触发整表重绘以保持输入焦点。
+function appendHtmlRenameFields(container: HTMLElement, item: UploadItem): void {
+  const inputClass =
+    "w-52 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none";
+  const wrapper = createElement("div", "mt-1 flex flex-wrap items-center gap-2");
+  const titleInput = createElement("input", inputClass);
+  titleInput.placeholder = t("importPanel.titlePlaceholder");
+  titleInput.value = item.titleDraft;
+  titleInput.addEventListener("input", () => {
+    item.titleDraft = titleInput.value;
+  });
+  const nameInput = createElement("input", inputClass);
+  nameInput.placeholder = t("importPanel.namePlaceholder");
+  nameInput.value = item.pluginNameDraft;
+  nameInput.addEventListener("input", () => {
+    item.pluginNameDraft = nameInput.value;
+  });
+  wrapper.appendChild(titleInput);
+  wrapper.appendChild(nameInput);
+  container.appendChild(wrapper);
 }
 
 // 全量重绘条目列表：空列表时只清空容器。

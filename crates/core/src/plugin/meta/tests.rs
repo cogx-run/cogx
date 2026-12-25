@@ -2,6 +2,7 @@
 
 use super::parse_index_meta;
 use super::parse_index_readme;
+use super::rewrite_index_title;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::PluginReadme;
@@ -342,4 +343,42 @@ fn accepts_bom_before_jsonc_meta() -> anyhow::Result<()> {
     let meta = parse_index_meta(&name, html.as_bytes());
     assert_eq!(meta.title, "带 BOM");
     Ok(())
+}
+
+// 覆盖：改写标题同时更新 #cogx-meta.title 与 <title>，并保留其它元数据字段。
+#[test]
+fn rewrite_index_title_updates_meta_and_title() -> anyhow::Result<()> {
+    let name = plugin_name()?;
+    let html = r#"<html><head><script id="cogx-meta">{ title: "旧标题", navbar: true }</script><title>旧标题</title></head><body></body></html>"#;
+    let rewritten = rewrite_index_title(html.as_bytes(), "新标题")?;
+    let meta = parse_index_meta(&name, &rewritten);
+    assert_eq!(meta.title, "新标题");
+    assert!(meta.navbar);
+    let text = String::from_utf8(rewritten)?;
+    assert!(text.contains("<title>新标题</title>"));
+    Ok(())
+}
+
+// 覆盖：没有 <title> 时插入 <head>，没有 <head> 时前置；尖括号会被转义。
+#[test]
+fn rewrite_index_title_inserts_missing_title() -> anyhow::Result<()> {
+    let name = plugin_name()?;
+    let with_head = rewrite_index_title(b"<html><head></head><body>ok</body></html>", "A & B")?;
+    let text = String::from_utf8(with_head)?;
+    assert!(text.contains("<head><title>A & B</title></head>"));
+    assert_eq!(parse_index_meta(&name, text.as_bytes()).title, "A & B");
+    let without_head = rewrite_index_title(b"<div>plain</div>", "标题")?;
+    let text = String::from_utf8(without_head)?;
+    assert!(text.starts_with("<title>标题</title>"));
+    let escaped = rewrite_index_title(b"<div>plain</div>", "A </title> B")?;
+    let escaped_text = String::from_utf8(escaped)?;
+    assert!(escaped_text.starts_with("<title>A &lt;/title&gt; B</title>"));
+    Ok(())
+}
+
+// 覆盖：空标题与非 UTF-8 HTML 在改写时被拒绝。
+#[test]
+fn rewrite_index_title_rejects_empty_and_invalid_utf8() {
+    assert!(rewrite_index_title(b"<html></html>", "  ").is_err());
+    assert!(rewrite_index_title(&[0xff, 0xfe], "标题").is_err());
 }

@@ -31,10 +31,10 @@ export interface UploadItem {
   candidates: ImportCandidateView[];
   results: ImportedPluginView[];
   error: string;
-}
-
-export interface DirectoryInputElement extends HTMLInputElement {
-  webkitdirectory: boolean;
+  /// 单 HTML 导入时用户可编辑的最终标题。
+  titleDraft: string;
+  /// 单 HTML 导入时用户可编辑的最终插件目录名。
+  pluginNameDraft: string;
 }
 
 export const MAX_CONCURRENT_UPLOADS = 2;

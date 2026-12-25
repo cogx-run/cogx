@@ -267,11 +267,12 @@ describe("plugin 域", () => {
     ]);
   });
 
-  // 覆盖：源码导入暂存、提交、剪贴板与本地路径导入的参数与原始响应。
+  // 覆盖：源码导入暂存、提交与本地路径导入的参数与原始响应。
   test("导入方法参数与返回值", async () => {
     const candidate: ImportCandidateView = {
       original_name: "我的工具",
       plugin_name: "wo-de-gong-ju",
+      title: "我的工具",
     };
     const outcome: ImportOutcomeView = {
       staging_id: "sid",

@@ -37,6 +37,7 @@ pub(super) fn stage_and_place_plugin(
     candidate: &ImportCandidate,
     plugin_name: &PluginName,
     plugins_root: &Path,
+    title_override: Option<&str>,
 ) -> anyhow::Result<PathBuf> {
     fs::create_dir_all(plugins_root).map_err(|error| {
         CogxError::internal(format!(
@@ -55,19 +56,36 @@ pub(super) fn stage_and_place_plugin(
     rollback.track(target.clone());
     let copy_result = match &candidate.source {
         CandidateSource::Directory(source_dir) => copy_directory_tree(source_dir, &target),
-        CandidateSource::SingleHtml(html_path) => copy_single_html(html_path, &target),
+        CandidateSource::SingleHtml(html_path) => {
+            copy_single_html(html_path, &target, title_override)
+        }
     };
     copy_result?;
     rollback.commit();
     Ok(target)
 }
 
-// 单 HTML 候选直接落成目标目录里的 index.html。
-fn copy_single_html(html_path: &Path, target: &Path) -> anyhow::Result<()> {
+// 单 HTML 候选直接落成目标目录里的 index.html；有标题覆写时先由 Rust 改写标题再落盘。
+fn copy_single_html(
+    html_path: &Path,
+    target: &Path,
+    title_override: Option<&str>,
+) -> anyhow::Result<()> {
     fs::create_dir_all(target).map_err(|error| {
         CogxError::internal(format!("failed to create plugin directory: {error}"))
     })?;
-    fs::copy(html_path, target.join("index.html"))
+    let destination = target.join("index.html");
+    if let Some(title) = title_override {
+        let bytes = fs::read(html_path).map_err(|error| {
+            CogxError::internal(format!("failed to read html entry file: {error}"))
+        })?;
+        let rewritten = crate::plugin::meta::rewrite_index_title(&bytes, title)?;
+        fs::write(&destination, rewritten).map_err(|error| {
+            CogxError::internal(format!("failed to write html entry file: {error}"))
+        })?;
+        return Ok(());
+    }
+    fs::copy(html_path, destination)
         .map_err(|error| CogxError::internal(format!("failed to copy html entry file: {error}")))?;
     Ok(())
 }
