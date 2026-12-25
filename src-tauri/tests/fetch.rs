@@ -313,6 +313,8 @@ async fn raw_fetch_skips_injection_and_hidden_paths_are_blocked() -> anyhow::Res
 
     let injected = http_request_with_body(port, "GET", Some(&plugin_host), "/", &[], &[]).await?;
     assert_eq!(injected.status, 200);
+    assert_eq!(injected.header("cache-control"), Some("no-store"));
+    assert_eq!(injected.header("etag"), None);
     let injected_html = injected.body_text()?;
     assert!(injected_html.contains("cogx-bootstrap"));
 
@@ -326,6 +328,8 @@ async fn raw_fetch_skips_injection_and_hidden_paths_are_blocked() -> anyhow::Res
     )
     .await?;
     assert_eq!(raw.status, 200);
+    assert_eq!(raw.header("cache-control"), Some("no-store"));
+    assert_eq!(raw.header("etag"), None);
     let raw_html = raw.body_text()?;
     assert!(!raw_html.contains("cogx-bootstrap"));
     assert!(raw_html.contains("<title>Net</title>"));

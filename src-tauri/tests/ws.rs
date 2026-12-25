@@ -409,7 +409,8 @@ async fn malformed_binary_frames_are_logged_and_keep_connection_alive() -> anyho
             invalid_request_logged = true;
         }
     }
-    assert_eq!(invalid_frame_count, 2);
+    // 同一 60 秒窗口内只落盘首条非法帧日志，第二条被聚合抑制。
+    assert_eq!(invalid_frame_count, 1);
     assert!(invalid_request_logged);
     Ok(())
 }

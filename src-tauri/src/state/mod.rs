@@ -24,7 +24,10 @@ pub use cogx_core::runtime::state::{
 use cogx_core::runtime::timer::TimerService;
 pub use cogx_core::runtime::workspace::WakeOptions;
 pub use cogx_core::runtime::workspace::WorkspaceRuntime;
+use cogx_core::time::now_unix_ms;
 use cogx_core::write_recover;
+
+use crate::server::frame_log::InvalidFrameLimiter;
 
 /// Web 服务层状态：Core 句柄 + 本地服务资源与 Tauri 句柄。
 pub struct ServerState {
@@ -48,6 +51,8 @@ pub struct ServerState {
     pub(crate) app_handle: Option<AppHandle>,
     /// 启动阶段 UI 校验失败时的提示文本，由启动流程弹出系统提示。
     pub(crate) startup_notice: Mutex<Option<String>>,
+    /// 非法帧日志限频状态：同一事件 60 秒窗口内只记首条并累计抑制条数。
+    pub(crate) invalid_frame_logs: Mutex<InvalidFrameLimiter>,
 }
 
 impl ServerState {
@@ -91,6 +96,18 @@ impl ServerState {
     pub fn take_startup_notice(&self) -> Option<String> {
         let mut guard = lock_recover(&self.startup_notice);
         guard.take()
+    }
+
+    /// 记录一条非法帧日志；同一事件 60 秒窗口内只落盘首条，窗口切换时补上被抑制条数。
+    pub(crate) fn log_invalid_frame(&self, event: &str, result: &str, message: &str) {
+        let output = {
+            let mut limiter = lock_recover(&self.invalid_frame_logs);
+            limiter.record(event, message, now_unix_ms())
+        };
+        if let Some(output) = output {
+            self.logger()
+                .log_system("warn", None, None, event, result, Some(output.as_str()));
+        }
     }
 }
 

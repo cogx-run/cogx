@@ -2,6 +2,7 @@ pub mod assets;
 pub mod auth;
 pub(crate) mod dispatch;
 pub mod events;
+pub(crate) mod frame_log;
 pub mod injection;
 pub(crate) mod push;
 pub mod route;
@@ -208,6 +209,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         upload_meta_lock: Mutex::new(()),
         app_handle: config.app_handle,
         startup_notice: Mutex::new(ui_error),
+        invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));

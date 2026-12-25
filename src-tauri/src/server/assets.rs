@@ -99,6 +99,10 @@ pub async fn finalize_response(
         return Response::from_parts(parts, Body::from(rewritten));
     }
     if is_html {
+        // HTML 响应一律不缓存并去掉校验头，避免导航注入版与原始版在同一 URL 上留下两套可复用响应。
+        parts.headers.remove(axum::http::header::ETAG);
+        parts.headers.remove(axum::http::header::LAST_MODIFIED);
+        parts.headers.remove(axum::http::header::ACCEPT_RANGES);
         parts.headers.insert(
             axum::http::header::CACHE_CONTROL,
             axum::http::HeaderValue::from_static("no-store"),

@@ -12,7 +12,6 @@ use cogx_core::identity::Token;
 use serde_json::Value;
 use tokio::sync::mpsc::Sender;
 
-use super::audit::log_level_for_error;
 use super::handle_request;
 use crate::state::ServerState;
 
@@ -53,25 +52,15 @@ pub(crate) async fn process_binary_request(
         Ok(value) => value,
         Err(error) => {
             let message = error.to_string();
-            state.logger().log_system(
-                "warn",
-                None,
-                None,
-                frame_event.as_str(),
-                "INVALID_FRAME",
-                Some(message.as_str()),
-            );
+            state.log_invalid_frame(frame_event.as_str(), "INVALID_FRAME", message.as_str());
             return None;
         }
     };
     if layout.kind != FrameKind::Request {
-        state.logger().log_system(
-            "warn",
-            None,
-            None,
+        state.log_invalid_frame(
             frame_event.as_str(),
             "INVALID_FRAME",
-            Some("inbound frame kind must be request"),
+            "inbound frame kind must be request",
         );
         return None;
     }
@@ -81,14 +70,7 @@ pub(crate) async fn process_binary_request(
         Err(error) => {
             let message = error.to_string();
             let request_event = format!("{transport}.request");
-            state.logger().log_system(
-                log_level_for_error(ErrorCode::InvalidArgument),
-                None,
-                None,
-                request_event.as_str(),
-                "INVALID_ARGUMENT",
-                Some(message.as_str()),
-            );
+            state.log_invalid_frame(request_event.as_str(), "INVALID_ARGUMENT", message.as_str());
             let id = serde_json::from_slice::<Value>(header)
                 .ok()
                 .and_then(|value| value.get("id").and_then(Value::as_u64));
