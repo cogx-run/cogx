@@ -17,6 +17,7 @@ mod list;
 mod ops;
 
 pub(crate) use list::list_entries;
+pub(crate) use list::list_entries_raw;
 
 /// 单文件上限 32 MB。
 pub const MAX_STORAGE_FILE_BYTES: u64 = 32 * 1024 * 1024;

@@ -77,28 +77,6 @@ fn insert_policy_header(response: &mut Response, policy: &str) {
     }
 }
 
-// 解析主题并记录 Core 调用失败；失败按“没有主题”降级，不阻断页面响应。
-fn resolve_theme_logged(
-    state: &ServerState,
-    result: anyhow::Result<Option<ScannedTheme>>,
-) -> Option<ScannedTheme> {
-    match result {
-        Ok(value) => value,
-        Err(error) => {
-            let message = error.to_string();
-            state.logger().log_system(
-                "warn",
-                None,
-                None,
-                "theme.resolve",
-                "INTERNAL",
-                Some(message.as_str()),
-            );
-            None
-        }
-    }
-}
-
 /// 宿主页主题链接：按页面作用域与工作区上下文解析当前主题并拼出样式地址。
 pub async fn host_theme_links(
     state: &ServerState,
@@ -106,21 +84,29 @@ pub async fn host_theme_links(
     owner: &str,
     workspace_id: Option<&WorkspaceId>,
 ) -> Vec<String> {
-    let resolved = match workspace_id {
-        Some(id) => {
-            let id = id.clone();
-            state
-                .core
-                .call(move |core| core.resolve_workspace_theme(&id))
-                .await
+    let port = state.port;
+    let owner = owner.to_string();
+    let workspace_id = workspace_id.cloned();
+    let result = state
+        .core
+        .call(move |core| {
+            host_theme_links_from_core(core, port, page, &owner, workspace_id.as_ref())
+        })
+        .await;
+    match result {
+        Ok(links) => links,
+        Err(error) => {
+            state.logger().log_system(
+                "warn",
+                None,
+                None,
+                "theme.resolve",
+                "INTERNAL",
+                Some(error.to_string().as_str()),
+            );
+            Vec::new()
         }
-        None => state.core.call(|core| core.resolve_control_theme()).await,
-    };
-    let theme = resolve_theme_logged(state, resolved);
-    let Some(theme) = theme else {
-        return Vec::new();
-    };
-    theme_link_urls(state.port, page, owner, &theme)
+    }
 }
 
 // 把主题样式分组与资源地址拼成 `<link>` 列表。
@@ -258,8 +244,20 @@ pub async fn serve_theme_asset(
         .core
         .call(move |core| core.resolve_visible_theme(lookup_workspace.as_ref(), &lookup_theme))
         .await;
-    let Some(theme) = resolve_theme_logged(state, resolved) else {
-        return assets::status_response(StatusCode::NOT_FOUND);
+    let theme = match resolved {
+        Ok(Some(value)) => value,
+        Ok(None) => return assets::status_response(StatusCode::NOT_FOUND),
+        Err(error) => {
+            state.logger().log_system(
+                "warn",
+                None,
+                None,
+                "theme.resolve",
+                "INTERNAL",
+                Some(error.to_string().as_str()),
+            );
+            return assets::status_response(StatusCode::NOT_FOUND);
+        }
     };
     let normalized = match validate_relative_path(relative) {
         Ok(value) => value,

@@ -1,4 +1,4 @@
-//! 单层目录列表的公共实现：插件存储与工作区文件共用同一套校验、过滤与排序规则。
+//! 单层目录列表的公共实现：插件存储与工作区资源管理器共用同一套校验、过滤与排序规则。
 
 use cogx_fs as fs;
 use std::io::ErrorKind;
@@ -12,7 +12,7 @@ use crate::file::validate_relative_path;
 
 use super::StorageEntry;
 
-/// 单层列目录：校验目标目录、跳过隐藏项与符号链接、按路径排序并按上限截断。
+/// 单层列目录：跳过隐藏项与符号链接、按路径排序并按上限截断。
 ///
 /// `allow` 对每个子项判定是否可见（工作区文件用来过滤未授权目录，存储传恒真）。
 pub(crate) fn list_entries(
@@ -26,10 +26,23 @@ pub(crate) fn list_entries(
     } else {
         validate_relative_path(base_path)?
     };
+    list_entries_raw(root, &base_path, max_entries, false, allow)
+}
+
+/// 单层列目录的原始实现：由调用方完成路径校验并决定是否包含 `.` 开头条目。
+///
+/// 插件存储与工作区文件走隐藏过滤；工作区资源管理器需要展示点开头目录，传 `include_hidden = true`。
+pub(crate) fn list_entries_raw(
+    root: &Path,
+    base_path: &str,
+    max_entries: usize,
+    include_hidden: bool,
+    allow: &dyn Fn(&Path, &str) -> bool,
+) -> anyhow::Result<(Vec<StorageEntry>, bool)> {
     let target = if base_path.is_empty() {
         root.to_path_buf()
     } else {
-        let resolved = resolve_within_root(root, &base_path)?;
+        let resolved = resolve_within_root(root, base_path)?;
         match fs::symlink_metadata(&resolved) {
             Ok(metadata) => {
                 if metadata.file_type().is_symlink() {
@@ -67,7 +80,7 @@ pub(crate) fn list_entries(
             Ok(value) => value,
             Err(_) => continue,
         };
-        if is_hidden_name(&file_name) {
+        if !include_hidden && is_hidden_name(&file_name) {
             continue;
         }
         let file_type = match entry.file_type() {

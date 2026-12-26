@@ -6,10 +6,16 @@ import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { PluginViewModel } from "@src/ui/plugin-model";
-import { pluginIconUrl } from "@src/ui/plugin-model";
-import { buildDockEntries, buildDockItemsAfterReorder } from "@src/ui/dock-model";
+import {
+  buildDockEntries,
+  buildDockItemsAfterReorder,
+  dockEntryIconUrl,
+  dockEntryInitial,
+  dockEntryIsActive,
+  dockEntryIsRunning,
+  reorderDockEntries,
+} from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
-import { textIconInitial } from "@src/ui/icon";
 import { t } from "@src/i18n";
 import { Button } from "@src/components/ui/button";
 
@@ -42,10 +48,7 @@ const entries = computed(() =>
 );
 
 function isActive(entry: DockEntry): boolean {
-  if (entry.kind === "plugin") {
-    return entry.id === props.activePluginId;
-  }
-  return entry.id === props.activePresetId;
+  return dockEntryIsActive(entry, props.activePluginId, props.activePresetId);
 }
 
 function entryKey(entry: DockEntry): string {
@@ -53,24 +56,15 @@ function entryKey(entry: DockEntry): string {
 }
 
 function entryInitial(entry: DockEntry): string {
-  return textIconInitial(entry.title);
+  return dockEntryInitial(entry);
 }
 
 function entryIconUrl(entry: DockEntry): string | null {
-  if (entry.kind !== "plugin") {
-    return null;
-  }
-  if (failedIcons.value[entry.key] === true) {
-    return null;
-  }
-  return pluginIconUrl(entry.plugin);
+  return dockEntryIconUrl(entry, failedIcons.value);
 }
 
 function entryIsRunning(entry: DockEntry): boolean {
-  if (entry.kind === "plugin") {
-    return entry.plugin.running;
-  }
-  return entry.preset.running;
+  return dockEntryIsRunning(entry);
 }
 
 function markIconFailed(key: string): void {
@@ -98,20 +92,13 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
   event.preventDefault();
   const sourceKey = draggedKey.value ?? event.dataTransfer?.getData("text/plain") ?? null;
   draggedKey.value = null;
-  if (sourceKey === null || sourceKey === entry.key) {
+  if (sourceKey === null) {
     return;
   }
-  const fromIndex = entries.value.findIndex((item) => item.key === sourceKey);
-  const toIndex = entries.value.findIndex((item) => item.key === entry.key);
-  if (fromIndex < 0 || toIndex < 0) {
+  const next = reorderDockEntries(entries.value, sourceKey, entry.key);
+  if (next === null) {
     return;
   }
-  const next = entries.value.slice();
-  const moved = next.splice(fromIndex, 1)[0];
-  if (moved === undefined) {
-    return;
-  }
-  next.splice(toIndex, 0, moved);
   emit("reorder", buildDockItemsAfterReorder(next, props.dock.items));
 }
 

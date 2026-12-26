@@ -4,6 +4,16 @@
 
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";
+import {
+  applyPlatformAttribute,
+  closeWindow as closeHostWindow,
+  detectInitialPlatform,
+  fetchWindowState,
+  isInteractiveTarget,
+  minimizeWindow,
+  startWindowDragging,
+  toggleWindowMaximize,
+} from "@src/ui/window-chrome";
 
 const props = withDefaults(
   defineProps<{
@@ -16,29 +26,9 @@ const props = withDefaults(
 
 const emit = defineEmits<{ close: [] }>();
 
-// 初始平台提示：在 window.state() 返回前先按 UA 粗判，避免 macOS 标题栏短暂盖到红绿灯下方。
-function detectInitialPlatform(): string {
-  if (typeof navigator === "undefined") {
-    return "";
-  }
-  const userAgent = navigator.userAgent;
-  if (userAgent.includes("Macintosh") || userAgent.includes("Mac OS X")) {
-    return "macos";
-  }
-  if (userAgent.includes("Windows")) {
-    return "windows";
-  }
-  if (userAgent.includes("Linux")) {
-    return "linux";
-  }
-  return "";
-}
-
 const initialPlatform = detectInitialPlatform();
 const platform = ref<string>(initialPlatform);
-if (initialPlatform.length > 0 && typeof document !== "undefined") {
-  document.documentElement.dataset.platform = initialPlatform;
-}
+applyPlatformAttribute(initialPlatform);
 const maximized = ref(false);
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -70,14 +60,13 @@ async function refreshState(): Promise<void> {
   if (isDialog.value) {
     return;
   }
-  try {
-    const state = await props.client.api.window.state();
-    maximized.value = state.maximized;
-    platform.value = state.platform;
-    document.documentElement.dataset.platform = state.platform;
-  } catch {
-    // 状态读取失败时保持默认布局，不阻塞页面。
+  const state = await fetchWindowState(props.client);
+  if (state === null) {
+    return;
   }
+  maximized.value = state.maximized;
+  platform.value = state.platform;
+  applyPlatformAttribute(state.platform);
 }
 
 function handleResize(): void {
@@ -93,46 +82,28 @@ function handleResize(): void {
   }, 100);
 }
 
-// 标题栏空白区域按下左键开始拖动窗口；按钮区域不触发拖动。
+// 标题栏空白区域按下左键开始拖动窗口；按钮与标记交互区域不触发拖动。
 async function startDragging(event: MouseEvent): Promise<void> {
-  if (event.button !== 0) {
+  if (event.button !== 0 || isInteractiveTarget(event)) {
     return;
   }
-  const target = event.target as HTMLElement | null;
-  if (target !== null && target.closest("button") !== null) {
-    return;
-  }
-  try {
-    await props.client.api.window.start_dragging();
-  } catch {
-    // 拖动失败忽略，不影响页面操作。
-  }
+  await startWindowDragging(props.client);
 }
 
-async function minimize(): Promise<void> {
-  try {
-    await props.client.api.window.minimize();
-  } catch {
-    // 最小化失败忽略。
-  }
+function minimize(): void {
+  void minimizeWindow(props.client);
 }
 
 async function toggleMaximize(): Promise<void> {
-  try {
-    const state = await props.client.api.window.toggle_maximize();
-    maximized.value = state.maximized;
-  } catch {
-    // 最大化切换失败忽略。
+  const value = await toggleWindowMaximize(props.client);
+  if (value !== null) {
+    maximized.value = value;
   }
 }
 
 // 双击标题栏空白区域切换最大化（仅宿主窗口）。
 async function handleDoubleClick(event: MouseEvent): Promise<void> {
-  if (!isHost.value) {
-    return;
-  }
-  const target = event.target as HTMLElement | null;
-  if (target !== null && target.closest("button") !== null) {
+  if (!isHost.value || isInteractiveTarget(event)) {
     return;
   }
   await toggleMaximize();
@@ -143,11 +114,7 @@ async function closeWindow(): Promise<void> {
     emit("close");
     return;
   }
-  try {
-    await props.client.api.window.close();
-  } catch {
-    // 关闭失败忽略。
-  }
+  await closeHostWindow(props.client);
 }
 
 onMounted(() => {

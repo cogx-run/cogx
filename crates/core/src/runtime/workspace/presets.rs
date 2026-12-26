@@ -110,32 +110,9 @@ impl CoreRuntime {
         if !removed {
             return Ok(false);
         }
-        let capability = {
-            let tokens = lock_recover(&self.tokens);
-            tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
-        };
-        if let Some((_, entry)) = capability
-            && !entry.embedded()
-        {
-            self.request_window(WindowRequest::ClosePresets {
-                workspace_id: workspace_id.clone(),
-                preset_id: preset_id.clone(),
-            });
-        }
+        self.request_close_preset_window(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
-        let affected: Vec<PluginId> = {
-            let tokens = lock_recover(&self.tokens);
-            let mut items: Vec<PluginId> = Vec::new();
-            for entry in tokens.plugin_instances() {
-                if entry.workspace_id() == Some(workspace_id)
-                    && entry.preset_id() == Some(preset_id)
-                    && let Some(plugin_id) = entry.plugin_id()
-                {
-                    items.push(plugin_id);
-                }
-            }
-            items
-        };
+        let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
             let token = {
                 let tokens = lock_recover(&self.tokens);
@@ -172,32 +149,9 @@ impl CoreRuntime {
         preset_id: &PresetId,
     ) -> anyhow::Result<PresetView> {
         self.workspace_runtime(workspace_id)?;
-        let capability = {
-            let tokens = lock_recover(&self.tokens);
-            tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
-        };
-        if let Some((_, entry)) = capability
-            && !entry.embedded()
-        {
-            self.request_window(WindowRequest::ClosePresets {
-                workspace_id: workspace_id.clone(),
-                preset_id: preset_id.clone(),
-            });
-        }
+        self.request_close_preset_window(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
-        let affected: Vec<PluginId> = {
-            let tokens = lock_recover(&self.tokens);
-            let mut items: Vec<PluginId> = Vec::new();
-            for entry in tokens.plugin_instances() {
-                if entry.workspace_id() == Some(workspace_id)
-                    && entry.preset_id() == Some(preset_id)
-                    && let Some(plugin_id) = entry.plugin_id()
-                {
-                    items.push(plugin_id);
-                }
-            }
-            items
-        };
+        let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
             self.terminate_plugin_instance(workspace_id, &plugin_id);
         }
@@ -212,6 +166,41 @@ impl CoreRuntime {
             Some(format!("preset_id={}", preset_id.as_str()).as_str()),
         );
         self.preset_view_from_list(workspace_id, preset_id)
+    }
+
+    // 若预设独立窗口正在运行，请求关闭该窗口；寄生形态不产生窗口请求。
+    fn request_close_preset_window(&self, workspace_id: &WorkspaceId, preset_id: &PresetId) {
+        let capability = {
+            let tokens = lock_recover(&self.tokens);
+            tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
+        };
+        if let Some((_, entry)) = capability
+            && !entry.embedded()
+        {
+            self.request_window(WindowRequest::ClosePresets {
+                workspace_id: workspace_id.clone(),
+                preset_id: preset_id.clone(),
+            });
+        }
+    }
+
+    // 收集当前归属指定预设的运行实例插件标识。
+    pub(crate) fn preset_plugin_ids(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+    ) -> Vec<PluginId> {
+        let tokens = lock_recover(&self.tokens);
+        let mut items: Vec<PluginId> = Vec::new();
+        for entry in tokens.plugin_instances() {
+            if entry.workspace_id() == Some(workspace_id)
+                && entry.preset_id() == Some(preset_id)
+                && let Some(plugin_id) = entry.plugin_id()
+            {
+                items.push(plugin_id);
+            }
+        }
+        items
     }
 
     /// 打开场景预设：未打开时建立承载位置并批量启动槽位，已打开时聚焦现有视口。

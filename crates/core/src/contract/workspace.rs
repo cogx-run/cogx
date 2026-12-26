@@ -127,12 +127,25 @@ pub struct WorkspaceFileListResult {
     pub truncated: bool,
 }
 
+/// 工作区文件只读预览类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WorkspaceFilePreviewKind {
+    /// 文本或代码。
+    Text,
+    /// 图片 data URL。
+    Image,
+    /// 二进制或超出预览上限，只显示占位。
+    Unsupported,
+}
+
 /// `workspace.files.read` 响应：只读预览结果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceFilePreviewResult {
-    /// 预览类型：`text` / `image` / `unsupported`。
-    pub kind: String,
+    /// 预览类型。
+    pub kind: WorkspaceFilePreviewKind,
     /// 文本内容或图片 data URL；不支持时为空。
     pub content: String,
     /// 文件字节数。

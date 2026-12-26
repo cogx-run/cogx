@@ -4,18 +4,19 @@
 
 use std::io::ErrorKind;
 use std::path::Path;
-use std::time::UNIX_EPOCH;
 
 use base64::Engine;
 use cogx_fs as fs;
 
 use crate::contract::WorkspaceFileEntry;
 use crate::contract::WorkspaceFileListResult;
+use crate::contract::WorkspaceFilePreviewKind;
 use crate::contract::WorkspaceFilePreviewResult;
 use crate::error::CogxError;
 use crate::file::resolve_within_root;
 use crate::file::validate_explorer_relative_path;
 use crate::storage::MAX_STORAGE_LIST_ENTRIES;
+use crate::storage::list_entries_raw;
 
 /// 只读预览允许的最大文件字节数：2 MB。
 pub const MAX_PREVIEW_FILE_BYTES: u64 = 2 * 1024 * 1024;
@@ -45,89 +46,28 @@ pub fn list_workspace_entries(
     } else {
         validate_explorer_relative_path(relative)?
     };
-    let target = if base_path.is_empty() {
-        canonical_root
-    } else {
-        let resolved = resolve_within_root(&canonical_root, &base_path)?;
-        match fs::symlink_metadata(&resolved) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() {
-                    return Err(
-                        CogxError::invalid_argument("symlink directory is not supported").into(),
-                    );
-                }
-                if !metadata.is_dir() {
-                    return Err(
-                        CogxError::invalid_argument("list target is not a directory").into(),
-                    );
-                }
-            }
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Err(CogxError::not_found("workspace directory not found").into());
-            }
-            Err(error) => {
-                return Err(CogxError::internal(format!(
-                    "failed to inspect workspace directory: {error}"
-                ))
-                .into());
-            }
-        }
-        resolved
-    };
-    let entries = match fs::read_dir(&target) {
-        Ok(value) => value,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            return Err(CogxError::not_found("workspace directory not found").into());
-        }
-        Err(error) => {
-            return Err(CogxError::internal(format!("failed to list directory: {error}")).into());
-        }
-    };
-    let mut items: Vec<WorkspaceFileEntry> = Vec::new();
+    let (entries, truncated) = list_entries_raw(
+        &canonical_root,
+        &base_path,
+        MAX_STORAGE_LIST_ENTRIES,
+        true,
+        &|_, _| true,
+    )?;
+    let mut items: Vec<WorkspaceFileEntry> = Vec::with_capacity(entries.len());
     for entry in entries {
-        let entry = match entry {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        let name = match entry.file_name().into_string() {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        let file_type = match entry.file_type() {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if file_type.is_symlink() {
-            continue;
-        }
-        let entry_path = if base_path.is_empty() {
-            name.clone()
-        } else {
-            format!("{base_path}/{name}")
-        };
-        if file_type.is_dir() {
-            items.push(WorkspaceFileEntry {
-                path: entry_path,
-                name,
-                is_directory: true,
-                size: None,
-                modified: None,
-            });
-        } else if file_type.is_file() {
-            let metadata = entry.metadata().ok();
-            let size = metadata.as_ref().map(|value| value.len());
-            let modified = metadata
-                .and_then(|value| value.modified().ok())
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX));
-            items.push(WorkspaceFileEntry {
-                path: entry_path,
-                name,
-                is_directory: false,
-                size,
-                modified,
-            });
-        }
+        let name = entry
+            .path
+            .rsplit('/')
+            .next()
+            .unwrap_or(&entry.path)
+            .to_string();
+        items.push(WorkspaceFileEntry {
+            path: entry.path,
+            name,
+            is_directory: entry.is_directory,
+            size: entry.size,
+            modified: entry.modified,
+        });
     }
     items.sort_by(|left, right| {
         right
@@ -135,8 +75,6 @@ pub fn list_workspace_entries(
             .cmp(&left.is_directory)
             .then_with(|| left.name.cmp(&right.name))
     });
-    let truncated = items.len() > MAX_STORAGE_LIST_ENTRIES;
-    items.truncate(MAX_STORAGE_LIST_ENTRIES);
     Ok(WorkspaceFileListResult {
         entries: items,
         truncated,
@@ -170,7 +108,7 @@ pub fn read_workspace_preview(
     let size = metadata.len();
     if size > MAX_PREVIEW_FILE_BYTES {
         return Ok(WorkspaceFilePreviewResult {
-            kind: "unsupported".to_string(),
+            kind: WorkspaceFilePreviewKind::Unsupported,
             content: String::new(),
             size,
         });
@@ -187,19 +125,19 @@ pub fn read_workspace_preview(
     if let Some((_, mime)) = image_type_for_path(&validated) {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         return Ok(WorkspaceFilePreviewResult {
-            kind: "image".to_string(),
+            kind: WorkspaceFilePreviewKind::Image,
             content: format!("data:{mime};base64,{encoded}"),
             size,
         });
     }
     match String::from_utf8(bytes) {
         Ok(text) => Ok(WorkspaceFilePreviewResult {
-            kind: "text".to_string(),
+            kind: WorkspaceFilePreviewKind::Text,
             content: text,
             size,
         }),
         Err(_) => Ok(WorkspaceFilePreviewResult {
-            kind: "unsupported".to_string(),
+            kind: WorkspaceFilePreviewKind::Unsupported,
             content: String::new(),
             size,
         }),
@@ -224,6 +162,7 @@ fn image_type_for_path(path: &str) -> Option<(&'static str, &'static str)> {
 
 #[cfg(test)]
 mod tests {
+    use super::WorkspaceFilePreviewKind;
     use super::list_workspace_entries;
     use super::read_workspace_preview;
     use crate::test_support::create_temp_root;
@@ -250,13 +189,13 @@ mod tests {
         assert!(list_workspace_entries(&root, "../escape").is_err());
 
         let text = read_workspace_preview(&root, "a.txt")?;
-        assert_eq!(text.kind, "text");
+        assert_eq!(text.kind, WorkspaceFilePreviewKind::Text);
         assert_eq!(text.content, "text");
         let image = read_workspace_preview(&root, "pixel.png")?;
-        assert_eq!(image.kind, "image");
+        assert_eq!(image.kind, WorkspaceFilePreviewKind::Image);
         assert!(image.content.starts_with("data:image/png;base64,"));
         let binary = read_workspace_preview(&root, "blob.bin")?;
-        assert_eq!(binary.kind, "unsupported");
+        assert_eq!(binary.kind, WorkspaceFilePreviewKind::Unsupported);
         assert!(binary.content.is_empty());
 
         let _ = fs::remove_dir_all(&root);

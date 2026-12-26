@@ -108,19 +108,7 @@ impl CoreRuntime {
         self.revoke_preset_capability(workspace_id, preset_id);
         let terminated = self.terminate_instances_in_window(workspace_id, window_label);
         // 仍在运行的 Solo 槽插件（以及未随窗结束的实例）清除预设归属，避免聚焦已关闭预设。
-        let affected: Vec<crate::contract::PluginId> = {
-            let tokens = lock_recover(&self.tokens);
-            let mut items = Vec::new();
-            for entry in tokens.plugin_instances() {
-                if entry.workspace_id() == Some(workspace_id)
-                    && entry.preset_id() == Some(preset_id)
-                    && let Some(plugin_id) = entry.plugin_id()
-                {
-                    items.push(plugin_id);
-                }
-            }
-            items
-        };
+        let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
             let token = {
                 let tokens = lock_recover(&self.tokens);

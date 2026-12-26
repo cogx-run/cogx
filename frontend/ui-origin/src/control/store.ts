@@ -11,42 +11,6 @@ import { showToast } from "@src/control/toast";
 
 export type DomainKey = "global" | "workshop" | "workspace";
 
-export interface MenuItem {
-  id: string;
-  labelKey: string;
-}
-
-export const GLOBAL_MENUS: MenuItem[] = [
-  { id: "workspaces", labelKey: "menu.workspaces" },
-  { id: "appearance", labelKey: "menu.appearance" },
-  { id: "startup", labelKey: "menu.startup" },
-  { id: "exit", labelKey: "menu.exit" },
-  { id: "system", labelKey: "menu.system" },
-  { id: "language", labelKey: "menu.language" },
-  { id: "logs", labelKey: "menu.logs" },
-  { id: "backups", labelKey: "menu.backups" },
-  { id: "cache", labelKey: "menu.cache" },
-];
-
-export const WORKSHOP_MENUS: MenuItem[] = [
-  { id: "mount", labelKey: "menu.mount" },
-  { id: "online", labelKey: "menu.online" },
-  { id: "collections", labelKey: "menu.collections" },
-  { id: "templates", labelKey: "menu.templates" },
-];
-
-export const WORKSPACE_MENUS: MenuItem[] = [
-  { id: "prefs", labelKey: "menu.prefs" },
-  { id: "theme", labelKey: "menu.theme" },
-  { id: "running", labelKey: "menu.running" },
-  { id: "plugins", labelKey: "menu.plugins" },
-  { id: "presets", labelKey: "menu.presets" },
-  { id: "dock", labelKey: "menu.dock" },
-  { id: "import", labelKey: "menu.import" },
-  { id: "data", labelKey: "menu.data" },
-  { id: "trash", labelKey: "menu.trash" },
-];
-
 /// 工坊占位页标题对应的翻译键。
 const WORKSHOP_TITLE_KEYS: Record<string, string> = {
   online: "workshopPlaceholder.onlineTitle",

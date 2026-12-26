@@ -118,5 +118,6 @@ pub use theme::{
 pub use trash::{TrashEntryView, TrashListView};
 pub use workspace::{
     ExternalEditor, MainWindowState, WorkspaceFileEntry, WorkspaceFileListResult,
-    WorkspaceFilePreviewResult, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
+    WorkspaceFilePreviewKind, WorkspaceFilePreviewResult, WorkspaceMeta, WorkspacePreferences,
+    WorkspaceRecord,
 };

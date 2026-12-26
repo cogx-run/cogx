@@ -2,7 +2,9 @@
 
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PluginViewModel } from "@src/ui/plugin-model";
+import { pluginIconUrl } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
+import { textIconInitial } from "@src/ui/icon";
 
 /// 程序坞中的一个可见入口。
 export type DockEntry =
@@ -119,6 +121,65 @@ export function buildDockItemsAfterReorder(ordered: DockEntry[], existing: DockI
     result.push(item);
   }
   return result;
+}
+
+/// 判断程序坞条目是否为当前激活的插件或预设。
+export function dockEntryIsActive(
+  entry: DockEntry,
+  activePluginId: string | null,
+  activePresetId: string | null,
+): boolean {
+  if (entry.kind === "plugin") {
+    return entry.id === activePluginId;
+  }
+  return entry.id === activePresetId;
+}
+
+/// 判断程序坞条目对应的插件或预设实例是否正在运行。
+export function dockEntryIsRunning(entry: DockEntry): boolean {
+  if (entry.kind === "plugin") {
+    return entry.plugin.running;
+  }
+  return entry.preset.running;
+}
+
+/// 取程序坞条目的文字兜底图标字符。
+export function dockEntryInitial(entry: DockEntry): string {
+  return textIconInitial(entry.title);
+}
+
+/// 取程序坞条目的图标地址；预设、缺图标或加载失败返回 null。
+export function dockEntryIconUrl(
+  entry: DockEntry,
+  failedIcons: { [key: string]: boolean },
+): string | null {
+  if (entry.kind !== "plugin" || failedIcons[entry.key] === true) {
+    return null;
+  }
+  return pluginIconUrl(entry.plugin);
+}
+
+/// 按源与目标键重排可见条目；找不到或相同返回 null。
+export function reorderDockEntries(
+  entries: DockEntry[],
+  sourceKey: string,
+  targetKey: string,
+): DockEntry[] | null {
+  if (sourceKey === targetKey) {
+    return null;
+  }
+  const fromIndex = entries.findIndex((entry) => entry.key === sourceKey);
+  const toIndex = entries.findIndex((entry) => entry.key === targetKey);
+  if (fromIndex < 0 || toIndex < 0) {
+    return null;
+  }
+  const next = entries.slice();
+  const moved = next.splice(fromIndex, 1)[0];
+  if (moved === undefined) {
+    return null;
+  }
+  next.splice(toIndex, 0, moved);
+  return next;
 }
 
 /// 在列表里把指定条目移动 delta 位（控制中心上下移按钮复用）。
