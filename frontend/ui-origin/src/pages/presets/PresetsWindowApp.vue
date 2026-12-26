@@ -23,6 +23,7 @@ const props = defineProps<{
 const plugins = ref<PluginViewModel[]>([]);
 const presets = ref<PresetView[]>([]);
 const notice = ref<string | null>(null);
+const opening = ref(false);
 
 const currentPreset = computed(() => findPresetById(presets.value, props.presetId));
 
@@ -40,29 +41,43 @@ async function refresh(): Promise<void> {
 }
 
 async function openPlugin(pluginId: string): Promise<void> {
-  notice.value = null;
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
   try {
+    notice.value = null;
     await props.client.api.plugin.open({
       workspace_id: props.workspaceId,
       plugin_id: pluginId,
     });
   } catch {
     // 唤醒失败由宿主通知窗反馈。
+  } finally {
+    opening.value = false;
   }
 }
 
 async function reopenSlot(pluginId: string): Promise<void> {
-  notice.value = null;
-  try {
-    await props.client.api.preset.reopen_slot({
-      workspace_id: props.workspaceId,
-      preset_id: props.presetId,
-      plugin_id: pluginId,
-    });
-  } catch {
-    // 失败原因已由宿主通知窗反馈。
+  if (opening.value) {
+    return;
   }
-  await refresh();
+  opening.value = true;
+  try {
+    notice.value = null;
+    try {
+      await props.client.api.preset.reopen_slot({
+        workspace_id: props.workspaceId,
+        preset_id: props.presetId,
+        plugin_id: pluginId,
+      });
+    } catch {
+      // 失败原因已由宿主通知窗反馈。
+    }
+    await refresh();
+  } finally {
+    opening.value = false;
+  }
 }
 
 function handlePush(event: string, data: JsonValue): void {

@@ -169,6 +169,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     // log / cache / settings / system / source
     MethodSpec::host("log.list", "分页查询日志"),
     MethodSpec::host("log.export", "导出筛选后的日志"),
+    MethodSpec::host("log.open_export_dir", "打开日志导出目录"),
     MethodSpec::host("log.cleanup", "清理过期日志"),
     MethodSpec::host("cache.list", "扫描全局缓存"),
     MethodSpec::host("cache.clean", "清理指定缓存"),

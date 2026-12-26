@@ -4,19 +4,22 @@
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
+import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
 import { errorMessage } from "@cogx/ui-api";
 import { useActivePage } from "@src/control/composables/useActivePage";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useControlStore } from "@src/control/context";
-import { Badge } from "@src/components/ui/badge";
+import { isThemeCompatible } from "@src/ui/theme-model";
 import { Button } from "@src/components/ui/button";
 import { Item } from "@src/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
+import ThemeCard from "@src/control/components/ThemeCard.vue";
 import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
 
@@ -26,16 +29,18 @@ const { api } = store.client;
 
 const uis = ref<UiView[]>([]);
 const themes = ref<ThemeView[]>([]);
+const basePreview = ref<ThemePreviewView | null>(null);
 const activeUi = ref("");
 const activeTheme = ref("");
 const schedule = ref<ThemeScheduleConfig>({ enabled: false, rules: [] });
 const readme = ref<PluginReadme | null>(null);
-const notice = ref<string | null>(null);
+const notice = useToastNotice();
 const busy = ref(false);
+const readingId = ref<string | null>(null);
 const pendingDelete = ref<ThemeView | null>(null);
 
 function isCompatible(theme: ThemeView): boolean {
-  return theme.ui.includes("*") || theme.ui.includes(activeUi.value);
+  return isThemeCompatible(theme, activeUi.value);
 }
 
 async function refresh(): Promise<void> {
@@ -48,6 +53,7 @@ async function refresh(): Promise<void> {
     ]);
     uis.value = uiList.uis;
     themes.value = themeList.themes;
+    basePreview.value = themeList.base_preview;
     activeUi.value = settingsResult.settings.ui;
     activeTheme.value = settingsResult.settings.theme;
     schedule.value = settingsResult.settings.theme_schedule;
@@ -102,12 +108,18 @@ function isCompatibleThemeId(themeId: string): boolean {
 }
 
 async function showReadme(themeId: string): Promise<void> {
+  if (readingId.value !== null) {
+    return;
+  }
+  readingId.value = themeId;
   notice.value = null;
   try {
     const detail = await api.theme.detail({ theme_id: themeId });
     readme.value = detail.readme;
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    readingId.value = null;
   }
 }
 
@@ -142,7 +154,6 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
 
 <template>
   <PageShell :title="t('appearance.title')" :description="t('appearance.desc')">
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard :title="t('appearance.uiSection')">
       <RadioGroup
         :model-value="activeUi"
@@ -158,71 +169,66 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
         </Item>
       </RadioGroup>
     </SectionCard>
-    <SectionCard :title="t('appearance.themeSection')">
-      <RadioGroup
-        :model-value="activeTheme"
-        class="flex flex-col gap-2"
-        @update:model-value="(value) => chooseTheme(String(value))"
-      >
-        <Item variant="outline" size="sm" class="gap-3">
-          <RadioGroupItem id="cogx-theme-none" value="" :disabled="busy" />
-          <label for="cogx-theme-none" class="cursor-pointer text-sm text-foreground">
-            {{ t("appearance.noTheme") }}
-          </label>
-        </Item>
-        <Item
-          v-for="theme in themes"
-          :key="theme.theme_id"
-          variant="outline"
-          size="sm"
-          class="gap-2"
-          :class="isCompatible(theme) ? 'bg-card' : 'bg-muted/50 opacity-70'"
-        >
-          <RadioGroupItem
-            :id="`cogx-theme-${theme.theme_id}`"
-            :value="theme.theme_id"
-            :disabled="busy || !isCompatible(theme)"
-          />
-          <label
-            :for="`cogx-theme-${theme.theme_id}`"
-            class="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5"
-          >
-            <span class="flex flex-wrap items-center gap-2">
-              <span class="truncate text-sm font-medium text-foreground">{{ theme.title }}</span>
-              <span class="truncate text-xs text-muted-foreground">{{ theme.theme_id }}</span>
-              <Badge v-if="!isCompatible(theme)" variant="secondary">
-                {{ t("appearance.incompatible") }}
-              </Badge>
-            </span>
-            <span
-              v-if="theme.description.length > 0"
-              class="truncate text-xs text-muted-foreground"
-            >
-              {{ theme.description }}
-            </span>
-          </label>
-          <Button variant="outline" size="sm" @click="showReadme(theme.theme_id)">
-            {{ t("appearance.readme") }}
-          </Button>
-          <Button
-            v-if="theme.source !== 'built-in'"
-            variant="destructive"
-            size="sm"
-            :disabled="busy"
-            @click="askDelete(theme)"
-          >
-            {{ t("appearance.delete") }}
-          </Button>
-        </Item>
-      </RadioGroup>
-    </SectionCard>
     <SectionCard>
       <ThemeScheduleEditor
         :schedule="schedule"
         :themes="themes.filter(isCompatible)"
         :submit="saveSchedule"
       />
-      <ThemeReadmePanel v-if="readme !== null" :readme="readme" />
+    </SectionCard>
+    <SectionCard :title="t('appearance.themeSection')">
+      <RadioGroup
+        :model-value="activeTheme"
+        class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        @update:model-value="(value) => chooseTheme(String(value))"
+      >
+        <ThemeCard
+          v-if="basePreview !== null"
+          radio-id="cogx-theme-none"
+          value=""
+          :preview="basePreview"
+          :title="t('appearance.defaultThemeTitle')"
+          :description="t('appearance.defaultThemeDesc')"
+          :selected="activeTheme === ''"
+          :disabled="busy"
+        />
+        <ThemeCard
+          v-for="theme in themes"
+          :key="theme.theme_id"
+          :radio-id="`cogx-theme-${theme.theme_id}`"
+          :value="theme.theme_id"
+          :preview="theme.preview"
+          :title="theme.title"
+          :subtitle="theme.theme_id"
+          :description="theme.description"
+          :selected="activeTheme === theme.theme_id"
+          :incompatible="!isCompatible(theme)"
+          :disabled="busy"
+        >
+          <template #actions>
+            <Button
+              variant="outline"
+              size="xs"
+              :loading="readingId === theme.theme_id"
+              @click.stop="showReadme(theme.theme_id)"
+            >
+              {{ t("appearance.readme") }}
+            </Button>
+            <Button
+              v-if="theme.source !== 'built-in'"
+              variant="destructive"
+              size="xs"
+              :disabled="busy"
+              @click.stop="askDelete(theme)"
+            >
+              {{ t("appearance.delete") }}
+            </Button>
+          </template>
+        </ThemeCard>
+      </RadioGroup>
+    </SectionCard>
+    <SectionCard v-if="readme !== null">
+      <ThemeReadmePanel :readme="readme" />
     </SectionCard>
     <ConfirmDialog
       :open="pendingDelete !== null"

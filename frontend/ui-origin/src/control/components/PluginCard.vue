@@ -23,6 +23,7 @@ const props = defineProps<{
   config: PluginConfig | undefined;
   schema: JsonValue | undefined;
   workspaceId: string;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -167,27 +168,57 @@ function openReadme(plugin: PluginViewModel): void {
         {{ plugin.description }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="setFavorite(plugin)">
+        <Button
+          v-if="plugin.installed"
+          variant="outline"
+          size="sm"
+          :disabled="busy"
+          @click="setFavorite(plugin)"
+        >
           {{ plugin.favorited ? t("workspacePlugins.unfavorite") : t("workspacePlugins.favorite") }}
         </Button>
         <Button
           v-if="plugin.favorited || isBuiltIn(plugin)"
           variant="outline"
           size="sm"
+          :disabled="busy"
           @click="setEnabled(plugin, !plugin.enabled)"
         >
           {{ plugin.enabled ? t("workspacePlugins.disable") : t("workspacePlugins.enable") }}
         </Button>
-        <Button v-if="plugin.installed && !plugin.running" size="sm" @click="open(plugin)">
+        <Button
+          v-if="plugin.installed && !plugin.running"
+          size="sm"
+          :disabled="busy"
+          @click="open(plugin)"
+        >
           {{ plugin.enabled ? t("workspacePlugins.open") : t("workspacePlugins.enableAndOpen") }}
         </Button>
-        <Button v-else-if="plugin.installed" variant="destructive" size="sm" @click="close(plugin)">
+        <Button
+          v-else-if="plugin.installed"
+          variant="destructive"
+          size="sm"
+          :disabled="busy"
+          @click="close(plugin)"
+        >
           {{ t("workspacePlugins.close") }}
         </Button>
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="openReadme(plugin)">
+        <Button
+          v-if="plugin.installed"
+          variant="outline"
+          size="sm"
+          :disabled="busy"
+          @click="openReadme(plugin)"
+        >
           {{ t("workspacePlugins.infoAction") }}
         </Button>
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="toggleExpand(plugin)">
+        <Button
+          v-if="plugin.installed"
+          variant="outline"
+          size="sm"
+          :disabled="busy"
+          @click="toggleExpand(plugin)"
+        >
           {{ expanded ? t("workspacePlugins.collapseAction") : t("workspacePlugins.expandAction") }}
         </Button>
       </div>
@@ -198,6 +229,7 @@ function openReadme(plugin: PluginViewModel): void {
           :schema="schema"
           :clone-with-data="cloneWithData"
           :workspace-id="workspaceId"
+          :busy="busy"
           @save-config="emit('save-config', $event)"
           @auto-reload="emit('auto-reload', $event)"
           @navbar="emit('navbar', $event)"

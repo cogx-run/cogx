@@ -5,6 +5,7 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
@@ -20,7 +21,7 @@ const { api } = store.client;
 const proxy = ref("");
 const loading = ref(true);
 const busy = ref(false);
-const notice = ref<string | null>(null);
+const notice = useToastNotice();
 const autostart = ref(false);
 const developerMode = ref(false);
 
@@ -42,6 +43,9 @@ async function load(): Promise<void> {
 }
 
 async function saveProxy(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
   busy.value = true;
   notice.value = null;
   try {
@@ -62,6 +66,9 @@ async function saveProxy(): Promise<void> {
 }
 
 async function clearProxy(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
   busy.value = true;
   notice.value = null;
   try {
@@ -76,6 +83,9 @@ async function clearProxy(): Promise<void> {
 }
 
 async function toggleAutostart(next: boolean): Promise<void> {
+  if (busy.value) {
+    return;
+  }
   busy.value = true;
   notice.value = null;
   try {
@@ -92,6 +102,9 @@ async function toggleAutostart(next: boolean): Promise<void> {
 }
 
 async function toggleDeveloperMode(next: boolean): Promise<void> {
+  if (busy.value) {
+    return;
+  }
   busy.value = true;
   notice.value = null;
   try {
@@ -114,7 +127,6 @@ useActivePage({ domain: "global", menu: "system", refresh: load });
 
 <template>
   <PageShell :title="t('globalSystem.title')" :description="t('globalSystem.desc')">
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard :title="t('globalSystem.proxyTitle')" :description="t('globalSystem.proxyDesc')">
       <div class="flex flex-wrap items-center gap-2" :class="loading ? 'opacity-60' : ''">
         <Input
@@ -123,8 +135,13 @@ useActivePage({ domain: "global", menu: "system", refresh: load });
           :placeholder="t('globalSystem.proxyPlaceholder')"
           @keyup.enter="saveProxy"
         />
-        <Button :disabled="busy" @click="saveProxy">{{ t("globalSystem.saveProxy") }}</Button>
-        <Button variant="outline" :disabled="busy || proxy.trim().length === 0" @click="clearProxy">
+        <Button :loading="busy" @click="saveProxy">{{ t("globalSystem.saveProxy") }}</Button>
+        <Button
+          variant="outline"
+          :loading="busy"
+          :disabled="proxy.trim().length === 0"
+          @click="clearProxy"
+        >
           {{ t("globalSystem.clearProxy") }}
         </Button>
       </div>

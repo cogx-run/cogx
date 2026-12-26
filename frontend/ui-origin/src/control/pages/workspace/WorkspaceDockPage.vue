@@ -46,6 +46,9 @@ function isHidden(entry: DockEntry): boolean {
 }
 
 function toggleHidden(entry: DockEntry): void {
+  if (busy.value) {
+    return;
+  }
   const item = { kind: entry.kind, id: entry.id };
   const hidden = isHidden(entry)
     ? dock.value.hidden.filter(
@@ -80,7 +83,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { notice, busy, run } = usePageNotice(refresh);
 
 async function saveDock(next: DockConfig, message?: string): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
@@ -94,6 +97,9 @@ async function saveDock(next: DockConfig, message?: string): Promise<void> {
 }
 
 function toggleDetached(): void {
+  if (busy.value) {
+    return;
+  }
   const next: DockConfig = {
     detached: !dock.value.detached,
     edge: dock.value.edge,
@@ -107,6 +113,9 @@ function toggleDetached(): void {
 }
 
 function move(entry: DockEntry, delta: number): void {
+  if (busy.value) {
+    return;
+  }
   const reordered = moveDockEntry(entries.value, entry.key, delta);
   if (reordered === entries.value) {
     return;
@@ -133,8 +142,10 @@ useActivePage({
     "
   >
     <template #actions>
-      <Button variant="outline" @click="refresh">{{ t("workspaceDock.refresh") }}</Button>
-      <Button @click="toggleDetached">
+      <Button variant="outline" :loading="loading" @click="refresh">
+        {{ t("workspaceDock.refresh") }}
+      </Button>
+      <Button :loading="busy" @click="toggleDetached">
         {{ dock.detached ? t("workspaceDock.attachAction") : t("workspaceDock.detachAction") }}
       </Button>
     </template>
@@ -145,7 +156,6 @@ useActivePage({
         })
       }}
     </p>
-    <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
     <SectionCard>
       <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceDock.loading") }}</p>
       <EmptyState v-else-if="entries.length === 0" :title="t('workspaceDock.empty')" />
@@ -181,18 +191,23 @@ useActivePage({
             </div>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
-            <Button variant="outline" size="xs" :disabled="index === 0" @click="move(entry, -1)">
+            <Button
+              variant="outline"
+              size="xs"
+              :disabled="busy || index === 0"
+              @click="move(entry, -1)"
+            >
               {{ t("workspaceDock.moveUp") }}
             </Button>
             <Button
               variant="outline"
               size="xs"
-              :disabled="index === entries.length - 1"
+              :disabled="busy || index === entries.length - 1"
               @click="move(entry, 1)"
             >
               {{ t("workspaceDock.moveDown") }}
             </Button>
-            <Button variant="outline" size="xs" @click="toggleHidden(entry)">
+            <Button variant="outline" size="xs" :disabled="busy" @click="toggleHidden(entry)">
               {{ isHidden(entry) ? t("workspaceDock.showAction") : t("workspaceDock.hideAction") }}
             </Button>
           </div>

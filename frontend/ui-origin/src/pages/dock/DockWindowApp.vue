@@ -25,6 +25,8 @@ const plugins = ref<PluginViewModel[]>([]);
 const presets = ref<PresetView[]>([]);
 const dock = ref<DockConfig>(EMPTY_DOCK);
 const notice = ref<string | null>(null);
+const opening = ref(false);
+const reordering = ref(false);
 
 async function refresh(): Promise<void> {
   try {
@@ -42,41 +44,61 @@ async function refresh(): Promise<void> {
 }
 
 async function selectPlugin(plugin: PluginViewModel): Promise<void> {
-  notice.value = null;
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
   try {
+    notice.value = null;
     await props.client.api.plugin.open({
       workspace_id: props.workspaceId,
       plugin_id: plugin.plugin_id,
     });
   } catch {
     // 唤醒失败由宿主通知窗反馈。
+  } finally {
+    opening.value = false;
   }
 }
 
 async function selectPreset(preset: PresetView): Promise<void> {
-  notice.value = null;
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
   try {
+    notice.value = null;
     await props.client.api.preset.open({
       workspace_id: props.workspaceId,
       preset_id: preset.preset_id,
     });
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    opening.value = false;
   }
 }
 
 async function saveOrder(items: DockItem[]): Promise<void> {
-  try {
-    const result = await props.client.api.dock.set({
-      workspace_id: props.workspaceId,
-      dock: { ...dock.value, items },
-    });
-    dock.value = result.dock;
-  } catch (error) {
-    notice.value = errorMessage(error);
+  if (reordering.value) {
     return;
   }
-  await refresh();
+  reordering.value = true;
+  try {
+    try {
+      const result = await props.client.api.dock.set({
+        workspace_id: props.workspaceId,
+        dock: { ...dock.value, items },
+      });
+      dock.value = result.dock;
+    } catch (error) {
+      notice.value = errorMessage(error);
+      return;
+    }
+    await refresh();
+  } finally {
+    reordering.value = false;
+  }
 }
 
 function handlePush(event: string, data: JsonValue): void {

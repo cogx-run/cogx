@@ -8,6 +8,7 @@ use cogx_fs as fs;
 
 use crate::contract::PluginName;
 use crate::contract::SourceId;
+use crate::contract::ThemePreviewView;
 use crate::contract::ThemeView;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
@@ -46,8 +47,8 @@ pub struct ScannedTheme {
 }
 
 impl ScannedTheme {
-    /// 转成宿主前端看到的主题资源。
-    pub fn to_view(&self) -> ThemeView {
+    /// 用已解析或缓存的预览色阶组装主题资源。
+    pub fn to_view_with_preview(&self, preview: ThemePreviewView) -> ThemeView {
         ThemeView {
             theme_id: self.theme_id.clone(),
             source: self.source.as_str().to_string(),
@@ -57,6 +58,7 @@ impl ScannedTheme {
             description: self.meta.description.clone(),
             keywords: self.meta.keywords.clone(),
             ui: self.meta.ui.clone(),
+            preview,
         }
     }
 }

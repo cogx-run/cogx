@@ -7,6 +7,7 @@ use cogx_fs as fs;
 use super::css::inline_css_url_assets;
 use super::css::validate_theme_css;
 use super::meta::parse_theme_meta;
+use super::preview::ThemePreviewCache;
 use super::scan::ThemeScope;
 use super::scan::find_theme;
 use super::scan::scan_theme_root;
@@ -30,6 +31,41 @@ fn write_theme(
         }
         fs::write(&path, content)?;
     }
+    Ok(())
+}
+
+// 覆盖：主题色阶从 common.css 提取，文件内容变化后缓存失效并返回新色值。
+#[test]
+fn extracts_theme_preview_and_invalidates_cache() -> anyhow::Result<()> {
+    let root = create_temp_root("theme-preview")?;
+    write_theme(
+        &root,
+        "built-in.demo",
+        r#"{"ui":["*"],"style":{"common":["./common.css"]}}"#,
+        &[(
+            "common.css",
+            ":root{--background:#f8faff;--foreground:#090f1c;--card:#fdfdff;--primary:#3959a6;--primary-foreground:#fafafa;--secondary:#e5ebf8;--accent:#dfe8fa;--muted:#ecf0f9;--sidebar:#f2f6fe;--border:#d9dee9;--chart-1:#6b85bd;--chart-2:#646cb8;--chart-3:#2264ab;--chart-4:#52468b;--chart-5:#0c476a}",
+        )],
+    )?;
+    let themes = scan_theme_root(&root, ThemeScope::BuiltIn);
+    let theme = themes
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("theme preview fixture missing"))?;
+    let cache = ThemePreviewCache::default();
+    let first = cache.preview_for_theme(&theme.directory, &theme.meta);
+    assert_eq!(first.primary, "#3959a6");
+    assert_eq!(first.background, "#f8faff");
+    assert_eq!(first.chart.len(), 5);
+    assert_eq!(first.chart[4], "#0c476a");
+
+    fs::write(
+        theme.directory.join("common.css"),
+        ":root{--primary:#112233;--background:#ffffff}",
+    )?;
+    let second = cache.preview_for_theme(&theme.directory, &theme.meta);
+    assert_eq!(second.primary, "#112233");
+    assert_eq!(second.background, "#ffffff");
+    let _ = fs::remove_dir_all(&root);
     Ok(())
 }
 

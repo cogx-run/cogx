@@ -7,6 +7,7 @@ import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig
 import type { ThemeScheduleRule } from "@cogx/shared/types/ThemeScheduleRule";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
 import { Item } from "@src/components/ui/item";
@@ -30,7 +31,7 @@ const { t } = useI18n();
 const NO_THEME_VALUE = "__none__";
 const enabled = ref(false);
 const rules = ref<ThemeScheduleRule[]>([]);
-const notice = ref<string | null>(null);
+const notice = useToastNotice();
 const busy = ref(false);
 
 function copyFromProps(): void {
@@ -117,10 +118,9 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
       <Button variant="outline" size="sm" :disabled="busy" @click="addRule">
         {{ t("appearance.scheduleAdd") }}
       </Button>
-      <Button size="sm" :disabled="busy" @click="save">
+      <Button size="sm" :loading="busy" @click="save">
         {{ t("appearance.scheduleSave") }}
       </Button>
-      <span v-if="notice !== null" class="text-xs text-muted-foreground">{{ notice }}</span>
     </div>
   </div>
 </template>

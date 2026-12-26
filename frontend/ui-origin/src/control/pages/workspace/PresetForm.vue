@@ -29,6 +29,7 @@ import {
 const props = defineProps<{
   preset: PresetView | null;
   plugins: PluginViewModel[];
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -272,8 +273,8 @@ function save(): void {
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button @click="save">{{ t("workspacePresets.savePreset") }}</Button>
-        <Button variant="outline" @click="emit('cancel')">{{
+        <Button :loading="busy" @click="save">{{ t("workspacePresets.savePreset") }}</Button>
+        <Button variant="outline" :disabled="busy" @click="emit('cancel')">{{
           t("workspacePresets.cancel")
         }}</Button>
       </div>

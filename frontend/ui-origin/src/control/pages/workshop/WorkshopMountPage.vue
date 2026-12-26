@@ -5,6 +5,8 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
 import { useControlStore } from "@src/control/context";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
+import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
@@ -21,9 +23,12 @@ const store = useControlStore();
 const { api } = store.client;
 
 const sources = ref<MountSourceView[]>([]);
-const pathValue = ref("");
-const notice = ref<string | null>(null);
+const pathValue = useDraft("mount.pathValue", "");
+const notice = useToastNotice();
 const picking = ref(false);
+const registering = ref(false);
+const rescanningId = ref<string | null>(null);
+const removing = ref(false);
 const pendingRemove = ref<MountSourceView | null>(null);
 
 async function loadSources(): Promise<void> {
@@ -36,6 +41,9 @@ async function loadSources(): Promise<void> {
 }
 
 async function pickDirectory(): Promise<void> {
+  if (picking.value) {
+    return;
+  }
   picking.value = true;
   try {
     const result = await api.dialog.pick_directory({ title: t("workshopMount.pickDirTitle") });
@@ -52,10 +60,14 @@ async function pickDirectory(): Promise<void> {
 }
 
 async function register(): Promise<void> {
+  if (registering.value) {
+    return;
+  }
   if (pathValue.value.trim().length === 0) {
     notice.value = t("workshopMount.noticeNoPath");
     return;
   }
+  registering.value = true;
   try {
     const result = await api.source.mount.register({ path: pathValue.value.trim() });
     pathValue.value = "";
@@ -67,10 +79,16 @@ async function register(): Promise<void> {
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    registering.value = false;
   }
 }
 
 async function rescan(sourceId: string): Promise<void> {
+  if (rescanningId.value !== null) {
+    return;
+  }
+  rescanningId.value = sourceId;
   try {
     const result = await api.source.mount.rescan({ source_id: sourceId });
     await loadSources();
@@ -81,19 +99,25 @@ async function rescan(sourceId: string): Promise<void> {
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    rescanningId.value = null;
   }
 }
 
 function askRemove(source: MountSourceView): void {
+  if (removing.value) {
+    return;
+  }
   pendingRemove.value = source;
 }
 
 async function confirmRemove(): Promise<void> {
   const source = pendingRemove.value;
   pendingRemove.value = null;
-  if (source === null) {
+  if (source === null || removing.value) {
     return;
   }
+  removing.value = true;
   try {
     await api.source.mount.remove({ source_id: source.source_id });
     await loadSources();
@@ -101,6 +125,8 @@ async function confirmRemove(): Promise<void> {
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    removing.value = false;
   }
 }
 
@@ -111,7 +137,6 @@ onMounted(() => {
 
 <template>
   <PageShell :title="t('workshopMount.title')" :description="t('workshopMount.desc')">
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard>
       <div class="flex flex-wrap items-center gap-2">
         <Input
@@ -120,10 +145,12 @@ onMounted(() => {
           :placeholder="t('workshopMount.pathPlaceholder')"
           :model-value="pathValue"
         />
-        <Button variant="outline" :disabled="picking" @click="pickDirectory">
+        <Button variant="outline" :loading="picking" @click="pickDirectory">
           {{ picking ? t("workshopMount.choosing") : t("workshopMount.chooseDir") }}
         </Button>
-        <Button @click="register">{{ t("workshopMount.registerAction") }}</Button>
+        <Button :loading="registering" @click="register">
+          {{ t("workshopMount.registerAction") }}
+        </Button>
       </div>
     </SectionCard>
     <SectionCard>
@@ -164,10 +191,20 @@ onMounted(() => {
               </span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" @click="rescan(source.source_id)">
+              <Button
+                variant="outline"
+                size="sm"
+                :loading="rescanningId === source.source_id"
+                @click="rescan(source.source_id)"
+              >
                 {{ t("workshopMount.rescan") }}
               </Button>
-              <Button variant="destructive" size="sm" @click="askRemove(source)">
+              <Button
+                variant="destructive"
+                size="sm"
+                :disabled="removing"
+                @click="askRemove(source)"
+              >
                 {{ t("workshopMount.removeAction") }}
               </Button>
             </div>

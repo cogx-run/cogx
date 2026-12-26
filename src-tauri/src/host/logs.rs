@@ -3,11 +3,13 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use cogx_core::LOG_DIR_EXPORTS;
 use cogx_core::LogCleanupFilter;
 use cogx_core::LogFilter;
 use cogx_core::contract::LogCleanupParams;
 use cogx_core::contract::LogExportParams;
 use cogx_core::contract::LogListParams;
+use cogx_core::contract::OkResult;
 use serde_json::Value;
 
 use super::parse_params;
@@ -84,6 +86,14 @@ pub(super) async fn handle_log_export(
         ),
     );
     result_value(result)
+}
+
+/// 在系统文件管理器中打开日志导出目录。
+pub(super) async fn handle_log_open_export_dir(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+    let directory = state.logger().root().join(LOG_DIR_EXPORTS);
+    cogx_fs::create_dir_all(&directory)?;
+    crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
+    result_value(OkResult { ok: true })
 }
 
 /// 按时间范围与日志类型清理日志文件。

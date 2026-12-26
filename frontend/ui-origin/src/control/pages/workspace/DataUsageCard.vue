@@ -14,6 +14,7 @@ defineProps<{
   title: string;
   quotaBytes: number;
   isWeblet: boolean;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -59,10 +60,16 @@ const { t } = useI18n();
       </div>
       <p v-else class="text-xs text-muted-foreground">{{ t("workspaceData.noStartup") }}</p>
       <div class="flex flex-wrap items-center gap-2">
-        <Button variant="destructive" size="sm" @click="emit('reset-data')">
+        <Button variant="destructive" size="sm" :disabled="busy" @click="emit('reset-data')">
           {{ t("workspaceData.resetData") }}
         </Button>
-        <Button v-if="isWeblet" variant="destructive" size="sm" @click="emit('clear-site-data')">
+        <Button
+          v-if="isWeblet"
+          variant="destructive"
+          size="sm"
+          :disabled="busy"
+          @click="emit('clear-site-data')"
+        >
           {{ t("workspaceData.clearSiteData") }}
         </Button>
       </div>

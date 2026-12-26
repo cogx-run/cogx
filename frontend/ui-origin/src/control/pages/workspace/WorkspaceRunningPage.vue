@@ -25,6 +25,7 @@ const { selectedWorkspaceId } = store;
 
 const running = ref<RunningPluginView[]>([]);
 const loading = ref(false);
+const pendingPluginId = ref<string | null>(null);
 const now = ref(Date.now());
 let clockTimer: number | null = null;
 let refreshTimer: number | null = null;
@@ -166,22 +167,38 @@ function setTransparent(plugin: RunningPluginView, checked: boolean): void {
   void pushAppearance(plugin, { transparent: checked });
 }
 
+// 统一执行单插件操作：同一时间只允许一个请求，防止重复点击产生竞态。
+async function runPluginAction(
+  plugin: RunningPluginView,
+  operation: () => Promise<void>,
+): Promise<void> {
+  if (pendingPluginId.value !== null) {
+    return;
+  }
+  pendingPluginId.value = plugin.plugin_id;
+  try {
+    await operation();
+  } catch (error) {
+    notice.value = errorMessage(error);
+    await refresh();
+  } finally {
+    pendingPluginId.value = null;
+  }
+}
+
 async function centerWindow(plugin: RunningPluginView): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  try {
+  await runPluginAction(plugin, async () => {
     const result = await api.plugin.runtime.window.center({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
     });
     replaceItem(result.instance);
     notice.value = t("workspaceRunning.centeredNotice", { title: plugin.title });
-  } catch (error) {
-    notice.value = errorMessage(error);
-    await refresh();
-  }
+  });
 }
 
 async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise<void> {
@@ -189,7 +206,7 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
   if (workspaceId === null) {
     return;
   }
-  try {
+  await runPluginAction(plugin, async () => {
     const result = await api.plugin.runtime.window.devtools({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
@@ -199,10 +216,7 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
     notice.value = t(open ? "workspaceRunning.devtoolsOpened" : "workspaceRunning.devtoolsClosed", {
       title: plugin.title,
     });
-  } catch (error) {
-    notice.value = errorMessage(error);
-    await refresh();
-  }
+  });
 }
 
 async function switchMode(plugin: RunningPluginView): Promise<void> {
@@ -211,7 +225,7 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
     return;
   }
   const target = plugin.mode === "solo" ? "dock" : "solo";
-  try {
+  await runPluginAction(plugin, async () => {
     await api.plugin.runtime.window.switch_mode({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
@@ -222,10 +236,7 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
       { title: plugin.title },
     );
     await refresh();
-  } catch (error) {
-    notice.value = errorMessage(error);
-    await refresh();
-  }
+  });
 }
 
 async function closePlugin(plugin: RunningPluginView): Promise<void> {
@@ -233,13 +244,11 @@ async function closePlugin(plugin: RunningPluginView): Promise<void> {
   if (workspaceId === null) {
     return;
   }
-  try {
+  await runPluginAction(plugin, async () => {
     await api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
     notice.value = t("workspaceRunning.closedNotice", { title: plugin.title });
     await refresh();
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
 async function disablePlugin(plugin: RunningPluginView): Promise<void> {
@@ -247,7 +256,7 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
   if (workspaceId === null) {
     return;
   }
-  try {
+  await runPluginAction(plugin, async () => {
     await api.plugin.set({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
@@ -255,9 +264,7 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
     });
     notice.value = t("workspaceRunning.disabledNotice", { title: plugin.title });
     await refresh();
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
 useActivePage({
@@ -273,7 +280,9 @@ useActivePage({
 
 onMounted(() => {
   clockTimer = window.setInterval(() => {
-    now.value = Date.now();
+    if (running.value.length > 0) {
+      now.value = Date.now();
+    }
   }, 1000);
 });
 
@@ -290,9 +299,10 @@ onBeforeUnmount(() => {
 <template>
   <PageShell :title="t('workspaceRunning.title')" :description="t('workspaceRunning.desc')">
     <template #actions>
-      <Button variant="outline" @click="refresh">{{ t("workspaceRunning.refresh") }}</Button>
+      <Button variant="outline" :loading="loading" @click="refresh">
+        {{ t("workspaceRunning.refresh") }}
+      </Button>
     </template>
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceRunning.loading") }}</p>
     <EmptyState v-else-if="running.length === 0" :title="t('workspaceRunning.empty')" />
     <div class="flex flex-col gap-2">
@@ -301,6 +311,7 @@ onBeforeUnmount(() => {
         :key="plugin.plugin_id"
         :plugin="plugin"
         :now="now"
+        :busy="pendingPluginId === plugin.plugin_id"
         @switch-mode="switchMode(plugin)"
         @center="centerWindow(plugin)"
         @close="closePlugin(plugin)"

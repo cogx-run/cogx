@@ -10,7 +10,6 @@ import type { HostClient } from "@cogx/ui-api";
 import { PhSidebarSimple } from "@phosphor-icons/vue";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
-import { Alert, AlertDescription } from "@src/components/ui/alert";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 import {
@@ -22,6 +21,7 @@ import {
   DialogTitle,
 } from "@src/components/ui/dialog";
 import { refreshThemeLinks } from "@src/theme-links";
+import ToastHost from "@src/components/common/ToastHost.vue";
 import { CONTROL_STORE_KEY } from "@src/control/context";
 import { CONTROL_NAV } from "@src/control/navigation";
 import { createControlStore, workshopTitleKey } from "@src/control/store";
@@ -98,7 +98,7 @@ const { t } = useI18n();
 const props = defineProps<{ client: HostClient }>();
 const store = createControlStore(props.client);
 provide(CONTROL_STORE_KEY, store);
-const { domain, activeMenu, notice, selectedWorkspaceId, sidebarCollapsed } = store;
+const { domain, activeMenu, selectedWorkspaceId, sidebarCollapsed } = store;
 
 /// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用作品。
 interface RateLimitAlert {
@@ -107,9 +107,12 @@ interface RateLimitAlert {
 }
 
 const rateLimitAlert = ref<RateLimitAlert | null>(null);
+const rateLimitBusy = ref(false);
 const isNarrow = ref(false);
 const overlayOpen = ref(false);
 const NARROW_BREAKPOINT = 960;
+let sidebarPersisting = false;
+let sidebarDirty = false;
 
 // 接收宿主限流提示：只保留最新一条，按钮可禁用作品。
 function handleRateLimitAlert(data: JsonValue): void {
@@ -130,20 +133,25 @@ function dismissRateLimitAlert(): void {
 
 function disableRateLimitedPlugin(): void {
   const alert = rateLimitAlert.value;
-  if (alert === null) {
+  if (alert === null || rateLimitBusy.value) {
     return;
   }
+  rateLimitBusy.value = true;
   void store.client.api.plugin
     .set({ workspace_id: alert.workspace_id, plugin_id: alert.plugin_id, enabled: false })
     .catch((error: unknown) => {
       store.setNotice(errorMessage(error));
     })
     .finally(() => {
+      rateLimitBusy.value = false;
       rateLimitAlert.value = null;
     });
 }
 
 const navGroups = computed(() => CONTROL_NAV[domain.value]);
+const pageKey = computed(
+  () => `${domain.value}:${activeMenu.value}:${selectedWorkspaceId.value ?? ""}`,
+);
 
 const placeholderTitle = computed(() => {
   return t(workshopTitleKey(activeMenu.value));
@@ -196,18 +204,35 @@ function updateViewport(): void {
   }
 }
 
+async function persistSidebarCollapsed(): Promise<void> {
+  if (sidebarPersisting) {
+    sidebarDirty = true;
+    return;
+  }
+  sidebarPersisting = true;
+  try {
+    do {
+      sidebarDirty = false;
+      try {
+        await props.client.api.settings.set({
+          control_sidebar_collapsed: sidebarCollapsed.value,
+        });
+      } catch (error) {
+        store.setNotice(errorMessage(error));
+      }
+    } while (sidebarDirty);
+  } finally {
+    sidebarPersisting = false;
+  }
+}
+
 async function toggleSidebar(): Promise<void> {
   if (isNarrow.value) {
     overlayOpen.value = !overlayOpen.value;
     return;
   }
-  const next = !sidebarCollapsed.value;
-  store.setSidebarCollapsed(next);
-  try {
-    await props.client.api.settings.set({ control_sidebar_collapsed: next });
-  } catch (error) {
-    store.setNotice(errorMessage(error));
-  }
+  store.setSidebarCollapsed(!sidebarCollapsed.value);
+  await persistSidebarCollapsed();
 }
 
 async function loadSidebarPreference(): Promise<void> {
@@ -299,14 +324,9 @@ onBeforeUnmount(() => {
         >
           <PhSidebarSimple aria-hidden="true" />
         </button>
+        <ControlDomainSwitcher />
       </template>
     </WindowTitleBar>
-    <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
-      <ControlDomainSwitcher />
-    </header>
-    <Alert v-if="notice !== null" class="mx-6 mt-4 w-auto shrink-0">
-      <AlertDescription class="cogx-selectable">{{ notice }}</AlertDescription>
-    </Alert>
     <div class="relative flex min-h-0 flex-1">
       <div
         v-if="isNarrow && overlayOpen"
@@ -345,12 +365,14 @@ onBeforeUnmount(() => {
       </aside>
       <main class="cogx-scroll-area min-w-0 flex-1 overflow-y-auto bg-background">
         <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
-          <Card v-if="activePage === null">
-            <CardContent class="px-6 text-sm text-muted-foreground">
-              {{ t("shell.noWorkspace") }}
-            </CardContent>
-          </Card>
-          <component v-else :is="activePage.component" v-bind="activePage.props" />
+          <div :key="pageKey" class="cogx-page-enter">
+            <Card v-if="activePage === null">
+              <CardContent class="px-6 text-sm text-muted-foreground">
+                {{ t("shell.noWorkspace") }}
+              </CardContent>
+            </Card>
+            <component v-else :is="activePage.component" v-bind="activePage.props" />
+          </div>
         </div>
       </main>
     </div>
@@ -376,14 +398,19 @@ onBeforeUnmount(() => {
           </DialogDescription>
         </DialogHeader>
         <DialogFooter class="gap-2">
-          <Button variant="outline" @click="dismissRateLimitAlert()">
+          <Button variant="outline" :disabled="rateLimitBusy" @click="dismissRateLimitAlert()">
             {{ t("rateLimitAlert.dismiss") }}
           </Button>
-          <Button variant="destructive" @click="disableRateLimitedPlugin()">
+          <Button
+            variant="destructive"
+            :loading="rateLimitBusy"
+            @click="disableRateLimitedPlugin()"
+          >
             {{ t("rateLimitAlert.disable") }}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ToastHost />
   </div>
 </template>

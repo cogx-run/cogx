@@ -11,6 +11,7 @@ import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
+import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
@@ -28,10 +29,11 @@ const { api } = store.client;
 const { selectedWorkspaceId, selectedWorkspace, settingsFocus } = store;
 
 const plugins = ref<PluginViewModel[]>([]);
-const searchText = ref("");
-const sourceFilter = ref("all");
+const searchText = useDraft("plugins.searchText", "");
+const sourceFilter = useDraft("plugins.sourceFilter", "all");
 const enabledFilter = ref<EnabledFilter>("all");
 const loading = ref(false);
+const savingConfig = ref(false);
 // 每张插件卡片的「连同数据一起克隆」选项，默认不勾选。
 const cloneDataFlags = ref<{ [key: string]: boolean }>({});
 // 被 settings/open 定位高亮的插件卡片。
@@ -80,7 +82,7 @@ async function refreshWithWorkspaces(): Promise<void> {
   await store.refreshWorkspaces(store.selectedWorkspaceId.value);
 }
 
-const { notice, run } = usePageNotice(refreshWithWorkspaces);
+const { notice, busy, run } = usePageNotice(refreshWithWorkspaces);
 
 function setFavorite(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -282,9 +284,10 @@ async function saveConfigValue(
   value: JsonValue,
 ): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
+  if (workspaceId === null || savingConfig.value) {
     return;
   }
+  savingConfig.value = true;
   const current = pluginConfigs.value[plugin.plugin_id] ?? {};
   const next: PluginConfig = { ...current, [key]: value };
   try {
@@ -298,6 +301,8 @@ async function saveConfigValue(
     notice.value = t("workspacePlugins.configSaved", { title: plugin.title });
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    savingConfig.value = false;
   }
 }
 
@@ -376,9 +381,10 @@ watch(
     "
   >
     <template #actions>
-      <Button variant="outline" @click="refresh">{{ t("workspacePlugins.refresh") }}</Button>
+      <Button variant="outline" :loading="loading" @click="refresh">
+        {{ t("workspacePlugins.refresh") }}
+      </Button>
     </template>
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <PluginToolbar
       :search-text="searchText"
       :source-filter="sourceFilter"
@@ -408,6 +414,7 @@ watch(
         :config="pluginConfigs[plugin.plugin_id]"
         :schema="pluginSchemas[plugin.plugin_id]"
         :workspace-id="selectedWorkspaceId ?? ''"
+        :busy="busy || savingConfig"
         @toggle="toggleExpand(plugin)"
         @favorite="setFavorite(plugin)"
         @set-enabled="setEnabled(plugin, $event)"

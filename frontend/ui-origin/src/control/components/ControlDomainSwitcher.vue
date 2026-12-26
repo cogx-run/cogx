@@ -59,11 +59,11 @@ function chooseAddWorkspace(): void {
     <DropdownMenuTrigger as-child>
       <Button
         variant="outline"
-        size="default"
-        class="h-8 min-w-44 justify-between rounded-lg bg-card px-3 text-sm font-medium"
+        size="sm"
+        class="h-7 min-w-40 justify-between rounded-md bg-card px-2 text-xs font-medium"
       >
         <span class="truncate">{{ currentLabel }}</span>
-        <PhCaretDown class="size-3.5 text-muted-foreground" />
+        <PhCaretDown class="size-3 text-muted-foreground" />
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" class="w-72">

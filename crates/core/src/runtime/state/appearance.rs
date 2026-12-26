@@ -94,9 +94,24 @@ impl CoreRuntime {
             &self.global_theme_root(),
             workspace_root.as_deref(),
         );
-        let mut views: Vec<ThemeView> = themes.iter().map(ScannedTheme::to_view).collect();
+        let mut views: Vec<ThemeView> = Vec::new();
+        for theme in &themes {
+            let preview = self
+                .theme_preview_cache
+                .preview_for_theme(&theme.directory, &theme.meta);
+            views.push(theme.to_view_with_preview(preview));
+        }
         views.sort_by(|left, right| left.theme_id.cmp(&right.theme_id));
         Ok(views)
+    }
+
+    /// 默认基调色阶预览：读取内置 `system/cogx-base.css` 并缓存，供主题页展示默认基调卡片。
+    pub fn base_theme_preview(&self) -> crate::contract::ThemePreviewView {
+        let Some(assets_root) = self.built_in_assets_root() else {
+            return crate::theme::default_base_preview();
+        };
+        let base_css = assets_root.join("system").join("cogx-base.css");
+        self.theme_preview_cache.preview_for_base(&base_css)
     }
 
     /// 读取主题详情：主题资源加说明书原文。
@@ -107,8 +122,11 @@ impl CoreRuntime {
     ) -> anyhow::Result<ThemeDetailView> {
         let theme = self.find_visible_theme(workspace_id, theme_id)?;
         let readme = read_theme_readme(&theme.directory, &theme.meta);
+        let preview = self
+            .theme_preview_cache
+            .preview_for_theme(&theme.directory, &theme.meta);
         Ok(ThemeDetailView {
-            theme: theme.to_view(),
+            theme: theme.to_view_with_preview(preview),
             readme,
         })
     }
@@ -220,7 +238,10 @@ impl CoreRuntime {
             "CLONED",
             Some(format!("from={theme_id} to={new_theme_id}").as_str()),
         );
-        Ok(new_theme.to_view())
+        let preview = self
+            .theme_preview_cache
+            .preview_for_theme(&new_theme.directory, &new_theme.meta);
+        Ok(new_theme.to_view_with_preview(preview))
     }
 
     /// 删除主题：内置不可删；删除前快照到 `backups/themes/<theme-id>/`，并清空引用它的选择。

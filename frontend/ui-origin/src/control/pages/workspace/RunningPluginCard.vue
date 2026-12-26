@@ -13,6 +13,7 @@ import { Card, CardContent } from "@src/components/ui/card";
 defineProps<{
   plugin: RunningPluginView;
   now: number;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -60,20 +61,32 @@ const { t } = useI18n();
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <Button v-if="!plugin.is_weblet" variant="outline" size="sm" @click="emit('switch-mode')">
+          <Button
+            v-if="!plugin.is_weblet"
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="emit('switch-mode')"
+          >
             {{
               plugin.mode === "solo"
                 ? t("workspaceRunning.switchToDock")
                 : t("workspaceRunning.switchToSolo")
             }}
           </Button>
-          <Button v-if="plugin.mode === 'solo'" variant="outline" size="sm" @click="emit('center')">
+          <Button
+            v-if="plugin.mode === 'solo'"
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="emit('center')"
+          >
             {{ t("workspaceRunning.center") }}
           </Button>
-          <Button variant="outline" size="sm" @click="emit('close')">
+          <Button variant="outline" size="sm" :disabled="busy" @click="emit('close')">
             {{ t("workspaceRunning.closePlugin") }}
           </Button>
-          <Button variant="destructive" size="sm" @click="emit('disable')">
+          <Button variant="destructive" size="sm" :disabled="busy" @click="emit('disable')">
             {{ t("workspaceRunning.disablePlugin") }}
           </Button>
         </div>
@@ -83,6 +96,7 @@ const { t } = useI18n();
         :solo-window="plugin.solo_window"
         :is-weblet="plugin.is_weblet"
         :devtools-open="plugin.devtools_open"
+        :id-prefix="`cogx-solo-${plugin.plugin_id}`"
         @always-on-top="emit('always-on-top', $event)"
         @click-through="emit('click-through', $event)"
         @titlebar="emit('titlebar', $event)"

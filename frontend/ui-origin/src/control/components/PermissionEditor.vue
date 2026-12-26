@@ -36,6 +36,7 @@ function defaultRecord(): AuthRecord {
 
 const loaded = ref(false);
 const loading = ref(false);
+const busy = ref(false);
 const openSection = ref<string | undefined>(undefined);
 const record = ref<AuthRecord>(defaultRecord());
 const declared = ref<PluginPermissions | null>(null);
@@ -140,10 +141,16 @@ async function load(): Promise<void> {
 }
 
 async function run(operation: () => Promise<void>): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     await operation();
   } catch (error) {
     setError(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -290,6 +297,7 @@ async function saveQuota(): Promise<void> {
             <label v-for="item in networkItems" :key="item.host" class="flex items-start gap-1.5">
               <Checkbox
                 :model-value="record.network.includes(item.host)"
+                :disabled="busy"
                 class="mt-0.5"
                 @update:model-value="(checked) => toggleNetwork(item.host, checked === true)"
               />
@@ -340,6 +348,7 @@ async function saveQuota(): Promise<void> {
                     variant="outline"
                     size="xs"
                     class="shrink-0 text-destructive hover:text-destructive"
+                    :disabled="busy"
                     @click="revokeGrant('read', directory)"
                   >
                     {{ t("permissionEditor.remove") }}
@@ -366,6 +375,7 @@ async function saveQuota(): Promise<void> {
                     variant="outline"
                     size="xs"
                     class="shrink-0 text-destructive hover:text-destructive"
+                    :disabled="busy"
                     @click="revokeGrant('write', directory)"
                   >
                     {{ t("permissionEditor.remove") }}
@@ -384,6 +394,7 @@ async function saveQuota(): Promise<void> {
                         v-if="browsePath.length > 0"
                         variant="outline"
                         size="xs"
+                        :disabled="busy"
                         @click="goUp"
                       >
                         {{ t("permissionEditor.up") }}
@@ -392,6 +403,7 @@ async function saveQuota(): Promise<void> {
                         v-if="hasRead && !hasGrant('read', browsePath)"
                         variant="outline"
                         size="xs"
+                        :disabled="busy"
                         @click="grantRead"
                       >
                         {{ t("permissionEditor.grantRead") }}
@@ -400,6 +412,7 @@ async function saveQuota(): Promise<void> {
                         v-if="hasWrite && !hasGrant('write', browsePath)"
                         variant="outline"
                         size="xs"
+                        :disabled="busy"
                         @click="grantWrite"
                       >
                         {{ t("permissionEditor.grantWrite") }}
@@ -415,6 +428,7 @@ async function saveQuota(): Promise<void> {
                     variant="ghost"
                     size="xs"
                     class="justify-start px-1"
+                    :disabled="busy"
                     @click="enterDir(directory)"
                   >
                     {{ displayName(directory) }}/
@@ -431,6 +445,7 @@ async function saveQuota(): Promise<void> {
               <Checkbox
                 id="cogx-permission-csp"
                 :model-value="record.csp.static"
+                :disabled="busy"
                 @update:model-value="(checked) => toggleCsp(checked === true)"
               />
               <Label for="cogx-permission-csp" class="cursor-pointer text-xs font-normal">
@@ -450,8 +465,9 @@ async function saveQuota(): Promise<void> {
               type="number"
               min="1"
               class="h-7 w-20 px-2 py-0.5 text-xs"
+              :disabled="busy"
             />
-            <Button variant="outline" size="xs" @click="saveQuota">
+            <Button variant="outline" size="xs" :loading="busy" @click="saveQuota">
               {{ t("permissionEditor.save") }}
             </Button>
           </div>

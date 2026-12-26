@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { useControlStore } from "@src/control/context";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
+import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import EmptyState from "@src/components/common/EmptyState.vue";
@@ -29,18 +30,22 @@ const store = useControlStore();
 const { workspaces, client } = store;
 const { api } = client;
 
-const pathValue = ref("");
-const nameValue = ref("");
+const pathValue = useDraft("workspaces.pathValue", "");
+const nameValue = useDraft("workspaces.nameValue", "");
 const openOnStartup = ref(false);
 const picking = ref(false);
+const busy = ref(false);
 const registerForm = ref<InstanceType<typeof WorkspaceRegisterForm> | null>(null);
 const dragIndex = ref<number | null>(null);
 const pendingUnregister = ref<WorkspaceView | null>(null);
 const renameTarget = ref<WorkspaceView | null>(null);
 const renameValue = ref("");
-const { notice, setNotice } = usePageNotice();
+const { setNotice } = usePageNotice();
 
 async function pickDirectory(title: string): Promise<string | null> {
+  if (picking.value) {
+    return null;
+  }
   picking.value = true;
   try {
     const result = await api.dialog.pick_directory({ title });
@@ -66,10 +71,14 @@ async function chooseDirectory(): Promise<void> {
 }
 
 async function register(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
   if (pathValue.value.trim().length === 0) {
     setNotice(t("globalWorkspaces.noticeNoPath"));
     return;
   }
+  busy.value = true;
   try {
     const name = nameValue.value.trim();
     const params: { path: string; name?: string; open_on_startup: boolean } = {
@@ -94,10 +103,16 @@ async function register(): Promise<void> {
     );
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
 async function toggleOpen(workspace: WorkspaceView): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     if (workspace.open) {
       await api.workspace.close({ workspace_id: workspace.workspace_id });
@@ -110,16 +125,24 @@ async function toggleOpen(workspace: WorkspaceView): Promise<void> {
     );
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
 async function toggleStartup(workspaceId: string, next: boolean): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     await api.workspace.set({ workspace_id: workspaceId, open_on_startup: next });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t(next ? "globalWorkspaces.noticeStartupOn" : "globalWorkspaces.noticeStartupOff"));
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -131,9 +154,10 @@ function renameWorkspace(workspace: WorkspaceView): void {
 async function confirmRename(): Promise<void> {
   const workspace = renameTarget.value;
   renameTarget.value = null;
-  if (workspace === null) {
+  if (workspace === null || busy.value) {
     return;
   }
+  busy.value = true;
   try {
     const result = await api.workspace.set({
       workspace_id: workspace.workspace_id,
@@ -143,65 +167,94 @@ async function confirmRename(): Promise<void> {
     setNotice(t("globalWorkspaces.noticeRenamed", { name: result.workspace.name }));
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
 function askUnregister(workspace: WorkspaceView): void {
+  if (busy.value) {
+    return;
+  }
   pendingUnregister.value = workspace;
 }
 
 async function confirmUnregister(): Promise<void> {
   const workspace = pendingUnregister.value;
   pendingUnregister.value = null;
-  if (workspace === null) {
+  if (workspace === null || busy.value) {
     return;
   }
+  busy.value = true;
   try {
     await api.workspace.delete({ workspace_id: workspace.workspace_id });
     await store.refreshWorkspaces(null);
     setNotice(t("globalWorkspaces.noticeUnregistered", { name: workspace.name }));
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
 async function moveWorkspace(workspace: WorkspaceView): Promise<void> {
+  if (busy.value) {
+    return;
+  }
   const target = await pickDirectory(t("globalWorkspaces.movePickTitle"));
   if (target === null) {
     return;
   }
+  busy.value = true;
   try {
     const result = await api.workspace.move({ workspace_id: workspace.workspace_id, path: target });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeMoved", { path: result.workspace.path }));
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
 async function relocateWorkspace(workspace: WorkspaceView): Promise<void> {
+  if (busy.value) {
+    return;
+  }
   const target = await pickDirectory(t("globalWorkspaces.relocatePickTitle"));
   if (target === null) {
     return;
   }
+  busy.value = true;
   try {
     await api.workspace.relocate({ workspace_id: workspace.workspace_id, path: target });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeRelocated"));
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
 async function openWorkspaceDir(workspace: WorkspaceView): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     await api.workspace.open_dir({ workspace_id: workspace.workspace_id });
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
 function onDragStart(index: number): void {
+  if (busy.value) {
+    return;
+  }
   dragIndex.value = index;
 }
 
@@ -209,7 +262,7 @@ function onDragStart(index: number): void {
 async function onDrop(targetIndex: number): Promise<void> {
   const sourceIndex = dragIndex.value;
   dragIndex.value = null;
-  if (sourceIndex === null || sourceIndex === targetIndex) {
+  if (sourceIndex === null || sourceIndex === targetIndex || busy.value) {
     return;
   }
   const ids = workspaces.value.map((item) => item.workspace_id);
@@ -219,12 +272,15 @@ async function onDrop(targetIndex: number): Promise<void> {
   }
   ids.splice(sourceIndex, 1);
   ids.splice(targetIndex, 0, moved);
+  busy.value = true;
   try {
     await api.workspace.reorder({ workspace_ids: ids });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     setNotice(t("globalWorkspaces.noticeReordered"));
   } catch (error) {
     setNotice(errorMessage(error));
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -243,7 +299,6 @@ watch(
 
 <template>
   <PageShell :title="t('globalWorkspaces.title')" :description="t('globalWorkspaces.desc')">
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard>
       <EmptyState v-if="workspaces.length === 0" :title="t('globalWorkspaces.empty')" />
       <div v-else class="flex flex-col gap-2">
@@ -251,6 +306,7 @@ watch(
           v-for="(workspace, index) in workspaces"
           :key="workspace.workspace_id"
           :workspace="workspace"
+          :busy="busy"
           @enter="enterWorkspace(workspace.workspace_id)"
           @toggle-open="toggleOpen(workspace)"
           @open-dir="openWorkspaceDir(workspace)"
@@ -270,6 +326,7 @@ watch(
         :name-value="nameValue"
         :open-on-startup="openOnStartup"
         :picking="picking"
+        :busy="busy"
         @update-name="nameValue = $event"
         @update-open-on-startup="openOnStartup = $event"
         @choose-dir="chooseDirectory"

@@ -7,6 +7,7 @@ import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { errorMessage } from "@cogx/ui-api";
 import { createHostEventCenter } from "@src/control/events";
 import type { HostEventCenter } from "@src/control/events";
+import { showToast } from "@src/control/toast";
 
 export type DomainKey = "global" | "workshop" | "workspace";
 
@@ -73,12 +74,13 @@ export interface ControlStore {
   selectedWorkspaceId: Ref<string | null>;
   domain: Ref<DomainKey>;
   activeMenu: Ref<string>;
-  notice: Ref<string | null>;
   focusWorkspaceAdd: Ref<number>;
   settingsFocus: Ref<PluginSettingsFocus | null>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
   events: HostEventCenter;
   sidebarCollapsed: Ref<boolean>;
+  getDraft(key: string): string | undefined;
+  setDraft(key: string, value: string): void;
   refreshWorkspaces(preferredId?: string | null): Promise<void>;
   setNotice(message: string | null): void;
   setSidebarCollapsed(collapsed: boolean): void;
@@ -95,10 +97,10 @@ export function createControlStore(client: HostClient): ControlStore {
   const selectedWorkspaceId = ref<string | null>(null);
   const domain = ref<DomainKey>("global");
   const activeMenu = ref<string>("workspaces");
-  const notice = ref<string | null>(null);
   const focusWorkspaceAdd = ref(0);
   const settingsFocus = ref<PluginSettingsFocus | null>(null);
   const sidebarCollapsed = ref(false);
+  const drafts = new Map<string, string>();
   const events = createHostEventCenter(client);
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
@@ -115,11 +117,25 @@ export function createControlStore(client: HostClient): ControlStore {
   });
 
   function setNotice(message: string | null): void {
-    notice.value = message;
+    if (message !== null && message.length > 0) {
+      showToast(message, "error");
+    }
   }
 
   function setSidebarCollapsed(collapsed: boolean): void {
     sidebarCollapsed.value = collapsed;
+  }
+
+  function getDraft(key: string): string | undefined {
+    return drafts.get(key);
+  }
+
+  function setDraft(key: string, value: string): void {
+    if (value.length === 0) {
+      drafts.delete(key);
+      return;
+    }
+    drafts.set(key, value);
   }
 
   function selectMenu(menu: string): void {
@@ -186,12 +202,13 @@ export function createControlStore(client: HostClient): ControlStore {
     selectedWorkspaceId,
     domain,
     activeMenu,
-    notice,
     focusWorkspaceAdd,
     settingsFocus,
     selectedWorkspace,
     events,
     sidebarCollapsed,
+    getDraft,
+    setDraft,
     refreshWorkspaces,
     setNotice,
     setSidebarCollapsed,

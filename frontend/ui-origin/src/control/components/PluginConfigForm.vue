@@ -34,6 +34,7 @@ const props = defineProps<{
   config: PluginConfig | undefined;
   schema: JsonValue | undefined;
   configurable: boolean;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -263,6 +264,7 @@ function countHint(field: ConfigField): string {
         <Switch
           v-if="field.type === 'boolean'"
           :model-value="booleanValue(field.key)"
+          :disabled="busy"
           @update:model-value="onBooleanChange(field.key, $event === true)"
         />
         <template v-else-if="field.type === 'array'">
@@ -278,6 +280,7 @@ function countHint(field: ConfigField): string {
               <Checkbox
                 :id="`cogx-config-${field.key}-${String(option)}`"
                 :model-value="includesOption(arrayValue(field.key), option)"
+                :disabled="busy"
                 @update:model-value="toggleEnumArrayItem(field, option, $event === true)"
               />
               <Label
@@ -292,12 +295,14 @@ function countHint(field: ConfigField): string {
             v-else
             :model-value="scalarArrayText(field.key)"
             :placeholder="t('workspacePlugins.configArraySeparator')"
+            :disabled="busy"
             @change="onScalarArrayChange(field, ($event.target as HTMLInputElement).value)"
           />
         </template>
         <Select
           v-else-if="enumOptions(field).length > 0"
           :model-value="stringValue(field.key)"
+          :disabled="busy"
           @update:model-value="(value) => onEnumChange(field, String(value))"
         >
           <SelectTrigger class="w-full max-w-xs">
@@ -318,11 +323,13 @@ function countHint(field: ConfigField): string {
           type="number"
           class="w-44"
           :model-value="numberValue(field.key)"
+          :disabled="busy"
           @change="onNumberChange(field, ($event.target as HTMLInputElement).value)"
         />
         <Input
           v-else
           :model-value="stringValue(field.key)"
+          :disabled="busy"
           @change="onStringChange(field.key, ($event.target as HTMLInputElement).value)"
         />
       </div>

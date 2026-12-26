@@ -7,6 +7,7 @@ import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import { errorMessage } from "@cogx/ui-api";
 import { switchLanguage } from "@src/i18n/host-language";
 import { useControlStore } from "@src/control/context";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, currentLanguage } from "@src/i18n";
 import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
@@ -16,7 +17,7 @@ import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
-const notice = ref<string | null>(null);
+const notice = useToastNotice();
 const switching = ref(false);
 
 const current = computed<UiLanguage>(() => currentLanguage.value);
@@ -45,7 +46,6 @@ async function choose(language: UiLanguage): Promise<void> {
       <p class="text-sm font-medium text-foreground">
         {{ t("language.current", { language: LANGUAGE_NAMES[current] }) }}
       </p>
-      <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
       <RadioGroup
         :model-value="current"
         class="flex flex-col gap-2"

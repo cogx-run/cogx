@@ -44,6 +44,9 @@ async function load(reset: boolean): Promise<void> {
     hasMore.value = false;
     return;
   }
+  if (loading.value && !reset) {
+    return;
+  }
   loading.value = true;
   try {
     const targetPage = reset ? 1 : page.value + 1;
@@ -69,7 +72,7 @@ async function refresh(): Promise<void> {
   await load(true);
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { notice, busy, run } = usePageNotice(refresh);
 
 function restore(entry: TrashEntryView): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -145,11 +148,10 @@ useActivePage({
       >
         {{ t("workspaceTrash.usage", { size: formatBytes(sizeBytes) }) }}
       </span>
-      <Button variant="destructive" :disabled="total === 0" @click="askEmpty">
+      <Button variant="destructive" :disabled="busy || total === 0" @click="askEmpty">
         {{ t("workspaceTrash.emptyAll") }}
       </Button>
     </template>
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard>
       <p v-if="loading && entries.length === 0" class="text-sm text-muted-foreground">
         {{ t("workspaceTrash.loading") }}
@@ -179,10 +181,10 @@ useActivePage({
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" @click="restore(entry)">
+            <Button variant="outline" size="sm" :disabled="busy" @click="restore(entry)">
               {{ t("workspaceTrash.restore") }}
             </Button>
-            <Button variant="destructive" size="sm" @click="askPurge(entry)">
+            <Button variant="destructive" size="sm" :disabled="busy" @click="askPurge(entry)">
               {{ t("workspaceTrash.purge") }}
             </Button>
           </div>
@@ -192,7 +194,7 @@ useActivePage({
         <span class="text-xs text-muted-foreground">
           {{ t("workspaceTrash.shown", { count: entries.length, total }) }}
         </span>
-        <Button v-if="hasMore" variant="outline" size="sm" :disabled="loading" @click="load(false)">
+        <Button v-if="hasMore" variant="outline" size="sm" :loading="loading" @click="load(false)">
           {{ t("workspaceTrash.loadMore") }}
         </Button>
       </div>

@@ -190,7 +190,7 @@
   .cogx-titlebar__btn--leading {
     width: 32px;
     height: 28px;
-    margin-right: 6px;
+    margin-right: 8px;
     border-radius: 6px;
   }
 
@@ -201,6 +201,43 @@
 
   .cogx-scroll-area {
     scrollbar-gutter: stable;
+  }
+
+  .cogx-page-enter {
+    animation: cogx-page-enter 140ms ease-out;
+  }
+
+  .cogx-preset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .cogx-preset-grid--two {
+    grid-template-rows: 1fr;
+  }
+
+  .cogx-preset-grid--three,
+  .cogx-preset-grid--four {
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .cogx-preset-cell--lead {
+    grid-row: span 2;
+  }
+
+  .cogx-workspace-content {
+    padding-left: calc(72px + var(--spacing-lg));
+  }
+
+  @keyframes cogx-page-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

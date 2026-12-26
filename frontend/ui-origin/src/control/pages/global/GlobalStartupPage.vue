@@ -5,6 +5,7 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { StartupMode } from "@cogx/shared/types/StartupMode";
 import { useControlStore } from "@src/control/context";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
 import { Item } from "@src/components/ui/item";
@@ -20,10 +21,15 @@ const { api } = store.client;
 
 const startupMode = ref<StartupMode>("restore_last_workspace");
 const batchEnabled = ref(true);
-const notice = ref<string | null>(null);
+const notice = useToastNotice();
 const loading = ref(true);
+const busy = ref(false);
 
 async function save(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     const result = await api.settings.set({
       startup_mode: startupMode.value,
@@ -34,10 +40,13 @@ async function save(): Promise<void> {
     notice.value = t("globalStartup.saved");
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    busy.value = false;
   }
 }
 
 async function load(): Promise<void> {
+  loading.value = true;
   try {
     const result = await api.settings.get();
     startupMode.value = result.settings.startup_mode;
@@ -55,8 +64,12 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
 <template>
   <PageShell :title="t('globalStartup.title')" :description="t('globalStartup.desc')">
     <div class="flex flex-col gap-3" :class="loading ? 'opacity-60' : ''">
-      <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
-      <RadioGroup v-model="startupMode" class="flex flex-col gap-2" @update:model-value="save()">
+      <RadioGroup
+        v-model="startupMode"
+        class="flex flex-col gap-2"
+        :disabled="loading || busy"
+        @update:model-value="save()"
+      >
         <Item variant="outline" class="items-start bg-card">
           <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
           <div class="flex flex-col gap-1">
@@ -80,7 +93,7 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
         :title="t('globalStartup.batchTitle')"
         :description="t('globalStartup.batchDesc')"
       >
-        <Switch v-model="batchEnabled" @update:model-value="save()" />
+        <Switch v-model="batchEnabled" :disabled="loading || busy" @update:model-value="save()" />
       </SettingRow>
     </div>
   </PageShell>

@@ -7,6 +7,9 @@ import type { LogEntryView } from "@cogx/shared/types/LogEntryView";
 import type { LogListParams } from "@cogx/shared/types/LogListParams";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
+import { useDraft } from "@src/control/composables/useDraft";
+import { showToast } from "@src/control/toast";
 import { errorMessage } from "@cogx/ui-api";
 import { basename, formatBytes } from "@src/ui/format";
 import { phaseText } from "@src/ui/phase";
@@ -35,21 +38,23 @@ const { workspaces } = store;
 
 // SelectItem 不接受空字符串 value；“全部”筛选项用哨兵值，查询前映射为不传该字段。
 const ALL_FILTER_VALUE = "__all__";
-const logType = ref(ALL_FILTER_VALUE);
+const logType = useDraft("logs.logType", ALL_FILTER_VALUE);
 const levels = ref<string[]>([]);
-const workspaceId = ref(ALL_FILTER_VALUE);
-const pluginId = ref("");
+const workspaceId = useDraft("logs.workspaceId", ALL_FILTER_VALUE);
+const pluginId = useDraft("logs.pluginId", "");
 const entries = ref<LogEntryView[]>([]);
 const page = ref(1);
 const total = ref(0);
 const hasMore = ref(false);
 const loading = ref(false);
+const busy = ref(false);
+const disabling = ref(false);
+// 原始日志展开状态：收起时不序列化 JSON，避免一次渲染 200 条日志时重复计算。
+const expandedRaw = ref<{ [key: string]: boolean }>({});
 const showFullPath = ref(false);
-const fromDate = ref("");
-const toDate = ref("");
-const notice = ref<string | null>(null);
-const exportInfo = ref<string | null>(null);
-const cleanupInfo = ref<string | null>(null);
+const fromDate = useDraft("logs.fromDate", "");
+const toDate = useDraft("logs.toDate", "");
+const notice = useToastNotice();
 const pendingConfirm = ref<
   { kind: "cleanup" } | { kind: "disable"; workspaceId: string; pluginId: string } | null
 >(null);
@@ -96,8 +101,6 @@ async function loadLogs(reset: boolean): Promise<void> {
   loading.value = true;
   if (reset) {
     notice.value = null;
-    exportInfo.value = null;
-    cleanupInfo.value = null;
   }
   try {
     const nextPage = reset ? 1 : page.value + 1;
@@ -117,18 +120,40 @@ async function loadLogs(reset: boolean): Promise<void> {
   }
 }
 
+async function openExportDir(): Promise<void> {
+  try {
+    await api.log.open_export_dir();
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
 async function exportLogs(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     const result = await api.log.export(currentFilter());
     const displayPath = showFullPath.value ? result.path : basename(result.path);
-    exportInfo.value = t("globalLogs.exported", {
-      count: result.count,
-      size: formatBytes(result.bytes),
-      path: displayPath,
-    });
-    notice.value = null;
+    showToast(
+      t("globalLogs.exported", {
+        count: result.count,
+        size: formatBytes(result.bytes),
+        path: displayPath,
+      }),
+      "success",
+      {
+        label: t("globalLogs.openFolder"),
+        onClick: () => {
+          void openExportDir();
+        },
+      },
+    );
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -141,6 +166,10 @@ function askCleanup(): void {
 }
 
 async function cleanupLogs(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     const params: { log_type?: string; from_date?: string; to_date?: string } = {};
     if (logType.value !== ALL_FILTER_VALUE) {
@@ -153,13 +182,18 @@ async function cleanupLogs(): Promise<void> {
       params.to_date = toDate.value;
     }
     const result = await api.log.cleanup(params);
-    cleanupInfo.value = t("globalLogs.cleaned", {
-      files: result.deleted_files,
-      size: formatBytes(result.freed_bytes),
-    });
+    showToast(
+      t("globalLogs.cleaned", {
+        files: result.deleted_files,
+        size: formatBytes(result.freed_bytes),
+      }),
+      "success",
+    );
     await loadLogs(true);
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -181,7 +215,23 @@ function askDisablePlugin(targetWorkspaceId: string | null, targetPluginId: stri
   };
 }
 
+function rawKey(entry: LogEntryView, index: number): string {
+  return `${entry.time}-${index}`;
+}
+
+function toggleRaw(key: string, event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLDetailsElement)) {
+    return;
+  }
+  expandedRaw.value = { ...expandedRaw.value, [key]: target.open };
+}
+
 async function disablePlugin(targetWorkspaceId: string, targetPluginId: string): Promise<void> {
+  if (disabling.value) {
+    return;
+  }
+  disabling.value = true;
   try {
     await api.plugin.set({
       workspace_id: targetWorkspaceId,
@@ -191,6 +241,8 @@ async function disablePlugin(targetWorkspaceId: string, targetPluginId: string):
     notice.value = t("globalLogs.disabledNotice", { plugin: targetPluginId });
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    disabling.value = false;
   }
 }
 
@@ -224,9 +276,6 @@ useActivePage({
 
 <template>
   <PageShell :title="t('globalLogs.title')" :description="t('globalLogs.desc')">
-    <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
-    <p v-if="exportInfo !== null" class="text-sm text-muted-foreground">{{ exportInfo }}</p>
-    <p v-if="cleanupInfo !== null" class="text-sm text-muted-foreground">{{ cleanupInfo }}</p>
     <SectionCard>
       <div class="flex flex-wrap items-center gap-3">
         <Select v-model="logType">
@@ -284,8 +333,11 @@ useActivePage({
         <Input v-model="pluginId" class="w-52" :placeholder="t('globalLogs.pluginPlaceholder')" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button @click="loadLogs(true)">{{ t("globalLogs.query") }}</Button>
-        <Button variant="outline" @click="exportLogs">{{ t("globalLogs.export") }}</Button>
+        <Button :loading="loading" @click="loadLogs(true)">{{ t("globalLogs.query") }}</Button>
+        <Button variant="outline" :loading="busy" @click="exportLogs">{{
+          t("globalLogs.export")
+        }}</Button>
+        <Button variant="outline" @click="openExportDir">{{ t("globalLogs.openFolder") }}</Button>
         <div class="flex items-center gap-1.5">
           <Checkbox id="cogx-log-fullpath" v-model="showFullPath" />
           <Label
@@ -298,7 +350,9 @@ useActivePage({
         <Input v-model="fromDate" type="date" class="w-40" />
         <span class="text-xs text-muted-foreground">{{ t("globalLogs.to") }}</span>
         <Input v-model="toDate" type="date" class="w-40" />
-        <Button variant="destructive" @click="askCleanup">{{ t("globalLogs.cleanup") }}</Button>
+        <Button variant="destructive" :loading="busy" @click="askCleanup">{{
+          t("globalLogs.cleanup")
+        }}</Button>
       </div>
     </SectionCard>
     <SectionCard>
@@ -309,7 +363,7 @@ useActivePage({
         />
         <Card
           v-for="(entry, index) in entries"
-          :key="`${entry.time}-${index}`"
+          :key="rawKey(entry, index)"
           class="cogx-selectable gap-0 bg-muted/30 py-3"
         >
           <CardContent class="flex flex-col gap-1 px-3">
@@ -349,11 +403,15 @@ useActivePage({
             <p v-if="entry.message" class="break-all text-xs text-muted-foreground">
               {{ entry.message }}
             </p>
-            <details class="text-xs text-muted-foreground">
+            <details
+              class="text-xs text-muted-foreground"
+              @toggle="toggleRaw(rawKey(entry, index), $event)"
+            >
               <summary class="cursor-pointer select-none">{{ t("globalLogs.details") }}</summary>
-              <pre class="mt-1 overflow-x-auto rounded-md bg-muted p-2 text-xs text-foreground">{{
-                JSON.stringify(entry.raw, null, 2)
-              }}</pre>
+              <pre
+                v-if="expandedRaw[rawKey(entry, index)] === true"
+                class="mt-1 overflow-x-auto rounded-md bg-muted p-2 text-xs text-foreground"
+                >{{ JSON.stringify(entry.raw, null, 2) }}</pre>
             </details>
           </CardContent>
         </Card>
@@ -371,7 +429,7 @@ useActivePage({
           v-if="hasMore"
           variant="outline"
           size="sm"
-          :disabled="loading"
+          :loading="loading"
           @click="loadLogs(false)"
         >
           {{ t("globalLogs.loadMore") }}

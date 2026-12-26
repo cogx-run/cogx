@@ -12,6 +12,7 @@ defineProps<{
   soloWindow: SoloWindowState;
   isWeblet: boolean;
   devtoolsOpen: boolean;
+  idPrefix: string;
 }>();
 const emit = defineEmits<{
   (event: "always-on-top", checked: boolean): void;
@@ -28,12 +29,12 @@ const emit = defineEmits<{
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
         <div class="flex items-center gap-2">
           <Checkbox
-            id="cogx-solo-top"
+            :id="`${idPrefix}-top`"
             :model-value="soloWindow.always_on_top"
             @update:model-value="emit('always-on-top', $event === true)"
           />
           <Label
-            for="cogx-solo-top"
+            :for="`${idPrefix}-top`"
             class="cursor-pointer text-sm font-normal text-muted-foreground"
           >
             {{ t("workspaceRunning.alwaysOnTop") }}
@@ -41,12 +42,12 @@ const emit = defineEmits<{
         </div>
         <div v-if="!isWeblet" class="flex items-center gap-2">
           <Checkbox
-            id="cogx-solo-click-through"
+            :id="`${idPrefix}-click-through`"
             :model-value="soloWindow.click_through"
             @update:model-value="emit('click-through', $event === true)"
           />
           <Label
-            for="cogx-solo-click-through"
+            :for="`${idPrefix}-click-through`"
             class="cursor-pointer text-sm font-normal text-muted-foreground"
           >
             {{ t("workspaceRunning.clickThrough") }}
@@ -54,12 +55,12 @@ const emit = defineEmits<{
         </div>
         <div class="flex items-center gap-2">
           <Checkbox
-            id="cogx-solo-titlebar"
+            :id="`${idPrefix}-titlebar`"
             :model-value="soloWindow.titlebar"
             @update:model-value="emit('titlebar', $event === true)"
           />
           <Label
-            for="cogx-solo-titlebar"
+            :for="`${idPrefix}-titlebar`"
             class="cursor-pointer text-sm font-normal text-muted-foreground"
           >
             {{ t("workspaceRunning.titlebar") }}
@@ -67,12 +68,12 @@ const emit = defineEmits<{
         </div>
         <div class="flex items-center gap-2">
           <Checkbox
-            id="cogx-solo-transparent"
+            :id="`${idPrefix}-transparent`"
             :model-value="soloWindow.transparent"
             @update:model-value="emit('transparent', $event === true)"
           />
           <Label
-            for="cogx-solo-transparent"
+            :for="`${idPrefix}-transparent`"
             class="cursor-pointer text-sm font-normal text-muted-foreground"
           >
             {{ t("workspaceRunning.transparent") }}
@@ -80,12 +81,12 @@ const emit = defineEmits<{
         </div>
         <div class="flex items-center gap-2">
           <Checkbox
-            id="cogx-solo-devtools"
+            :id="`${idPrefix}-devtools`"
             :model-value="devtoolsOpen"
             @update:model-value="emit('devtools', $event === true)"
           />
           <Label
-            for="cogx-solo-devtools"
+            :for="`${idPrefix}-devtools`"
             class="cursor-pointer text-sm font-normal text-muted-foreground"
           >
             {{ t("workspaceRunning.devtools") }}

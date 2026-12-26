@@ -13,6 +13,7 @@ defineProps<{
   nameValue: string;
   openOnStartup: boolean;
   picking: boolean;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -42,19 +43,21 @@ defineExpose({ focusChoose });
       :placeholder="t('globalWorkspaces.pathPlaceholder')"
       :value="pathValue"
     />
-    <Button variant="outline" :disabled="picking" @click="emit('choose-dir')">
+    <Button variant="outline" :loading="picking" @click="emit('choose-dir')">
       {{ picking ? t("globalWorkspaces.choosing") : t("globalWorkspaces.chooseDir") }}
     </Button>
     <Input
       class="w-44"
       :placeholder="t('globalWorkspaces.namePlaceholder')"
       :model-value="nameValue"
+      :disabled="busy"
       @update:model-value="emit('update-name', String($event))"
     />
     <div class="flex items-center gap-2">
       <Checkbox
         id="cogx-register-startup"
         :model-value="openOnStartup"
+        :disabled="busy"
         @update:model-value="emit('update-open-on-startup', $event === true)"
       />
       <Label
@@ -64,6 +67,8 @@ defineExpose({ focusChoose });
         {{ t("globalWorkspaces.openOnStartup") }}
       </Label>
     </div>
-    <Button @click="emit('register')">{{ t("globalWorkspaces.registerAction") }}</Button>
+    <Button :loading="busy" @click="emit('register')">
+      {{ t("globalWorkspaces.registerAction") }}
+    </Button>
   </div>
 </template>

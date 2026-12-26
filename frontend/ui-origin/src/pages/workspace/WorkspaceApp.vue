@@ -44,6 +44,8 @@ const presets = ref<PresetView[]>([]);
 const dockConfig = ref<DockConfig>({ detached: false, edge: "left", items: [], hidden: [] });
 const activeView = ref<ActiveView>(null);
 const notice = ref<string | null>(null);
+const opening = ref(false);
+const closing = ref(false);
 const frameHost = ref<HTMLElement | null>(null);
 let frames: WorkspaceFrames | null = null;
 
@@ -156,79 +158,116 @@ async function saveDockItems(items: DockItem[]): Promise<void> {
 }
 
 async function selectPlugin(plugin: PluginViewModel): Promise<void> {
-  notice.value = null;
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
   try {
-    await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
-  } catch {
-    // 唤醒失败由宿主弹通知窗说明原因，这里不重复提示。
-    return;
-  }
-  await refreshData();
-  const updated = pluginById(plugin.plugin_id);
-  if (updated === null) {
-    return;
-  }
-  if (updated.running_preset_id !== null) {
-    const preset = presetById(updated.running_preset_id);
-    if (preset !== null && preset.running_place !== "window") {
-      activeView.value = { kind: "preset", presetId: preset.preset_id };
+    notice.value = null;
+    try {
+      await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
+    } catch {
+      // 唤醒失败由宿主弹通知窗说明原因，这里不重复提示。
+      return;
     }
-  } else if (updated.running_mode !== "solo") {
-    activeView.value = { kind: "plugin", pluginId: updated.plugin_id };
+    await refreshData();
+    const updated = pluginById(plugin.plugin_id);
+    if (updated === null) {
+      return;
+    }
+    if (updated.running_preset_id !== null) {
+      const preset = presetById(updated.running_preset_id);
+      if (preset !== null && preset.running_place !== "window") {
+        activeView.value = { kind: "preset", presetId: preset.preset_id };
+      }
+    } else if (updated.running_mode !== "solo") {
+      activeView.value = { kind: "plugin", pluginId: updated.plugin_id };
+    }
+    renderActiveView();
+  } finally {
+    opening.value = false;
   }
-  renderActiveView();
 }
 
 async function selectPreset(preset: PresetView): Promise<void> {
-  notice.value = null;
-  let updated: PresetView | null = null;
-  try {
-    updated = await openWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
-  } catch (error) {
-    notice.value = errorMessage(error);
+  if (opening.value) {
     return;
   }
-  await refreshData();
-  if (updated.running_place !== "window") {
-    activeView.value = { kind: "preset", presetId: preset.preset_id };
+  opening.value = true;
+  try {
+    notice.value = null;
+    let updated: PresetView | null = null;
+    try {
+      updated = await openWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
+    } catch (error) {
+      notice.value = errorMessage(error);
+      return;
+    }
+    await refreshData();
+    if (updated.running_place !== "window") {
+      activeView.value = { kind: "preset", presetId: preset.preset_id };
+    }
+    renderActiveView();
+  } finally {
+    opening.value = false;
   }
-  renderActiveView();
 }
 
 async function reopenSlot(presetId: string, pluginId: string): Promise<void> {
-  notice.value = null;
-  try {
-    await reopenWorkspacePresetSlot(props.client.api, props.workspaceId, presetId, pluginId);
-  } catch {
-    // 失败原因已由宿主通知窗反馈。
+  if (opening.value) {
+    return;
   }
-  await refreshData();
+  opening.value = true;
+  try {
+    notice.value = null;
+    try {
+      await reopenWorkspacePresetSlot(props.client.api, props.workspaceId, presetId, pluginId);
+    } catch {
+      // 失败原因已由宿主通知窗反馈。
+    }
+    await refreshData();
+  } finally {
+    opening.value = false;
+  }
 }
 
 async function openPluginForReason(pluginId: string): Promise<void> {
-  try {
-    await openWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
-  } catch {
-    // 失败原因已由宿主通知窗反馈。
+  if (opening.value) {
+    return;
   }
-  await refreshData();
+  opening.value = true;
+  try {
+    try {
+      await openWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
+    } catch {
+      // 失败原因已由宿主通知窗反馈。
+    }
+    await refreshData();
+  } finally {
+    opening.value = false;
+  }
 }
 
 async function closeCurrent(): Promise<void> {
-  if (activeView.value?.kind !== "plugin") {
+  if (activeView.value?.kind !== "plugin" || closing.value) {
     return;
   }
   const pluginId = activeView.value.pluginId;
-  notice.value = null;
+  closing.value = true;
   try {
-    await closeWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
-  } catch (error) {
-    notice.value = errorMessage(error);
-    return;
+    notice.value = null;
+    try {
+      await closeWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
+    } catch (error) {
+      notice.value = errorMessage(error);
+      return;
+    }
+    frames?.removeFrame(pluginId);
+    activeView.value = null;
+    await refreshData();
+  } finally {
+    closing.value = false;
   }
-  frames?.removeFrame(pluginId);
-  activeView.value = null;
-  await refreshData();
 }
 
 onMounted(() => {
@@ -277,7 +316,7 @@ onMounted(() => {
     <div class="relative min-h-0 flex-1 overflow-hidden">
       <div
         class="flex h-full min-w-0 flex-col"
-        :style="{ paddingLeft: dockConfig.detached ? '0px' : 'calc(72px + var(--spacing-lg))' }"
+        :class="{ 'cogx-workspace-content': !dockConfig.detached }"
       >
         <header
           class="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-4"
@@ -288,6 +327,7 @@ onMounted(() => {
             variant="outline"
             size="sm"
             class="border-destructive/40 text-destructive hover:bg-destructive/10"
+            :loading="closing"
             @click="closeCurrent"
           >
             {{ t("workspacePage.closePlugin") }}

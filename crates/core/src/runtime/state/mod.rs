@@ -150,6 +150,8 @@ pub struct CoreRuntime {
     pub(crate) window_port: Arc<dyn WindowPort>,
     pub(crate) metrics_port: Arc<dyn MetricsPort>,
     pub(crate) event_sink: Arc<dyn EventSink>,
+    /// 主题预览色阶缓存：按主题目录与 common.css 指纹复用解析结果。
+    pub(crate) theme_preview_cache: crate::theme::ThemePreviewCache,
     /// Core 句柄弱引用：由 Core 线程装配，供运行时内部安排延迟任务。
     pub(crate) self_handle: Mutex<Option<WeakCoreHandle>>,
 }
@@ -178,6 +180,7 @@ impl CoreRuntime {
             window_port: config.window_port,
             metrics_port: config.metrics_port,
             event_sink: config.event_sink,
+            theme_preview_cache: crate::theme::ThemePreviewCache::default(),
             self_handle: Mutex::new(None),
         }
     }

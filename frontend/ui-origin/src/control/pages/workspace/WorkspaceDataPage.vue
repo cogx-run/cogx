@@ -78,13 +78,19 @@ const residualTotalBytes = computed(() => {
   return total;
 });
 
-function isWeblet(pluginId: string): boolean {
+// Weblet 标识集合：残留列表逐项判断时直接查表，避免重复线性扫描。
+const webletIds = computed<Set<string>>(() => {
+  const ids = new Set<string>();
   for (const model of plugins.value) {
-    if (model.plugin_id === pluginId) {
-      return model.is_weblet;
+    if (model.is_weblet) {
+      ids.add(model.plugin_id);
     }
   }
-  return false;
+  return ids;
+});
+
+function isWeblet(pluginId: string): boolean {
+  return webletIds.value.has(pluginId);
 }
 
 const totalCodeBytes = computed(() => {
@@ -200,7 +206,7 @@ async function refresh(recordUsage = false): Promise<void> {
   }
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { notice, busy, run } = usePageNotice(refresh);
 
 function resetPluginData(row: UsageRow): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -321,11 +327,10 @@ useActivePage({
 <template>
   <PageShell :title="t('workspaceData.title')" :description="t('workspaceData.desc')">
     <template #actions>
-      <Button variant="outline" :disabled="loading" @click="refresh(true)">
+      <Button variant="outline" :loading="loading" @click="refresh(true)">
         {{ loading ? t("workspaceData.collecting") : t("workspaceData.refresh") }}
       </Button>
     </template>
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
 
     <Card class="gap-0 py-4">
       <CardContent class="flex flex-wrap items-center justify-between gap-2 px-4">
@@ -366,6 +371,7 @@ useActivePage({
         :title="row.title"
         :quota-bytes="row.quotaBytes"
         :is-weblet="row.isWeblet"
+        :busy="busy"
         @reset-data="resetPluginData(row)"
         @clear-site-data="clearSiteData(row.usage.plugin_id, row.title)"
       />
@@ -387,7 +393,7 @@ useActivePage({
       </div>
       <Button
         variant="destructive"
-        :disabled="residualReport === null || residualCount === 0"
+        :disabled="busy || residualReport === null || residualCount === 0"
         @click="cleanupAll"
       >
         {{ t("workspaceData.cleanupAll") }}
@@ -399,6 +405,7 @@ useActivePage({
         :key="entry.plugin_id"
         :entry="entry"
         :is-weblet="isWeblet(entry.plugin_id)"
+        :busy="busy"
         @reset-config="resetConfig(entry.plugin_id)"
         @delete-storage="deleteStorage(entry.plugin_id)"
         @clear-auth="clearAuth(entry.plugin_id)"

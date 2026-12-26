@@ -112,8 +112,8 @@ pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, Prese
 pub use source::{MountPluginView, MountSourceView};
 pub use state::{PluginState, SoloWindowState};
 pub use theme::{
-    DEFAULT_UI_ID, ThemeDetailView, ThemeScheduleConfig, ThemeScheduleRule, ThemeView,
-    UiDetailView, UiView,
+    DEFAULT_UI_ID, ThemeDetailView, ThemePreviewView, ThemeScheduleConfig, ThemeScheduleRule,
+    ThemeView, UiDetailView, UiView,
 };
 pub use trash::{TrashEntryView, TrashListView};
 pub use workspace::{

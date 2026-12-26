@@ -47,6 +47,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   const { api } = client;
   let nextKey = 1;
   let importing = false;
+  let picking = false;
   const items: UploadItem[] = [];
   const scheduler = createUploadScheduler(MAX_CONCURRENT_UPLOADS);
 
@@ -242,9 +243,10 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
   }
 
   async function pickZipPaths(): Promise<void> {
-    if (ensureWorkspaceId() === null) {
+    if (picking || ensureWorkspaceId() === null) {
       return;
     }
+    picking = true;
     try {
       const result = await api.dialog.pick_files({
         title: t("importPanel.pickZip"),
@@ -253,13 +255,16 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       await importPaths(result.paths);
     } catch (error) {
       setNotice(errorMessage(error));
+    } finally {
+      picking = false;
     }
   }
 
   async function pickHtmlPaths(): Promise<void> {
-    if (ensureWorkspaceId() === null) {
+    if (picking || ensureWorkspaceId() === null) {
       return;
     }
+    picking = true;
     try {
       const result = await api.dialog.pick_files({
         title: t("importPanel.pickHtml"),
@@ -268,13 +273,16 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       await importPaths(result.paths);
     } catch (error) {
       setNotice(errorMessage(error));
+    } finally {
+      picking = false;
     }
   }
 
   async function pickFolderPath(): Promise<void> {
-    if (ensureWorkspaceId() === null) {
+    if (picking || ensureWorkspaceId() === null) {
       return;
     }
+    picking = true;
     try {
       const result = await api.dialog.pick_directory({ title: t("importPanel.pickFolder") });
       if (result.path !== null) {
@@ -282,6 +290,8 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       }
     } catch (error) {
       setNotice(errorMessage(error));
+    } finally {
+      picking = false;
     }
   }
 
@@ -311,7 +321,7 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
 
   // 剪贴板导入：UI 只把原始 HTML 交给 Rust 缓存，标题与目录名在 prepare 后由用户确认。
   async function runClipboardImport(): Promise<void> {
-    if (ensureWorkspaceId() === null) {
+    if (picking || ensureWorkspaceId() === null) {
       return;
     }
     if (
@@ -322,12 +332,15 @@ export function createImportPanel(client: HostClient, hooks: ImportPanelHooks): 
       setNotice(t("importPanel.clipboardUnsupported"));
       return;
     }
+    picking = true;
     let html = "";
     try {
       html = await navigator.clipboard.readText();
     } catch (error) {
       setNotice(t("importPanel.clipboardReadFailed", { message: errorMessage(error) }));
       return;
+    } finally {
+      picking = false;
     }
     if (html.trim().length === 0) {
       setNotice(t("importPanel.pasteHtml"));

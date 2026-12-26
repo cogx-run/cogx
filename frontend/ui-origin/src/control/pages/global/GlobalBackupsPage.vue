@@ -114,6 +114,9 @@ const groups = computed<BackupGroup[]>(() => {
 
 // 加载备份快照：reset 为 true 时重载第一页，否则追加下一页；筛选、排序与分页均在 Rust 端完成。
 async function load(reset: boolean): Promise<void> {
+  if (loading.value && !reset) {
+    return;
+  }
   loading.value = true;
   try {
     const targetPage = reset ? 1 : page.value + 1;
@@ -133,7 +136,7 @@ async function refresh(): Promise<void> {
   await load(true);
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { notice, busy, run } = usePageNotice(refresh);
 
 function setKeepCount(key: string, value: string): void {
   keepCounts.value = { ...keepCounts.value, [key]: value };
@@ -252,11 +255,10 @@ useActivePage({
 <template>
   <PageShell :title="t('globalBackups.title')" :description="t('globalBackups.desc')">
     <template #actions>
-      <Button variant="outline" :disabled="loading" @click="refresh">
+      <Button variant="outline" :loading="loading" @click="refresh">
         {{ loading ? t("globalBackups.loading") : t("globalBackups.refresh") }}
       </Button>
     </template>
-    <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
     <EmptyState v-if="!loading && groups.length === 0" :title="t('globalBackups.empty')" />
     <div class="flex flex-col gap-3">
       <SectionCard v-for="group in groups" :key="group.key">
@@ -288,7 +290,7 @@ useActivePage({
             <Button
               variant="outline"
               size="sm"
-              :disabled="backup.in_use"
+              :disabled="busy || backup.in_use"
               :title="backup.in_use ? t('globalBackups.restoreDisabledInUse') : undefined"
               @click="askRestore(group, backup)"
             >
@@ -306,7 +308,7 @@ useActivePage({
               :model-value="keepCounts[group.key] ?? '5'"
               @update:model-value="setKeepCount(group.key, String($event))"
             />
-            <Button variant="outline" size="sm" @click="cleanupByKeepCount(group)">
+            <Button variant="outline" size="sm" :disabled="busy" @click="cleanupByKeepCount(group)">
               {{ t("globalBackups.cleanupKeep") }}
             </Button>
           </div>
@@ -319,7 +321,7 @@ useActivePage({
               :model-value="olderDays[group.key] ?? '30'"
               @update:model-value="setOlderDays(group.key, String($event))"
             />
-            <Button variant="destructive" size="sm" @click="cleanupByDays(group)">
+            <Button variant="destructive" size="sm" :disabled="busy" @click="cleanupByDays(group)">
               {{ t("globalBackups.cleanupDays") }}
             </Button>
           </div>
@@ -330,7 +332,7 @@ useActivePage({
       <span class="text-xs text-muted-foreground">
         {{ t("globalBackups.shown", { count: backups.length, total }) }}
       </span>
-      <Button v-if="hasMore" variant="outline" size="sm" :disabled="loading" @click="load(false)">
+      <Button v-if="hasMore" variant="outline" size="sm" :loading="loading" @click="load(false)">
         {{ t("globalBackups.loadMore") }}
       </Button>
     </div>

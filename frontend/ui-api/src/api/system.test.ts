@@ -54,6 +54,9 @@ describe("log / cache / settings / system / source 域", () => {
       if (method === "log.cleanup") {
         return { deleted_files: 1, freed_bytes: 10 };
       }
+      if (method === "log.open_export_dir") {
+        return { ok: true };
+      }
       if (method === "cache.list") {
         return cacheList;
       }
@@ -97,6 +100,7 @@ describe("log / cache / settings / system / source 域", () => {
       deleted_files: 1,
       freed_bytes: 10,
     });
+    expect(await api.log.open_export_dir()).toEqual({ ok: true });
     expect(await api.cache.list()).toEqual(cacheList);
     expect(await api.cache.list({ page: 2, page_size: 20 })).toEqual(cacheList);
     expect(await api.cache.clean({ staging_ids: ["sid1"], clear_all: false })).toEqual({
@@ -141,6 +145,7 @@ describe("log / cache / settings / system / source 域", () => {
       },
       { method: "log.export", params: { log_type: "startup", levels: ["warn"] } },
       { method: "log.cleanup", params: { log_type: "usage", before_date: "2026-12-01" } },
+      { method: "log.open_export_dir", params: {} },
       { method: "cache.list", params: {} },
       { method: "cache.list", params: { page: 2, page_size: 20 } },
       { method: "cache.clean", params: { staging_ids: ["sid1"], clear_all: false } },

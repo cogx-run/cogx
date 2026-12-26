@@ -12,6 +12,7 @@ import { Label } from "@src/components/ui/label";
 
 defineProps<{
   workspace: WorkspaceView;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -57,28 +58,40 @@ const { t } = useI18n();
       </p>
     </button>
     <div class="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" @click="emit('toggle-open')">
+      <Button variant="outline" size="sm" :disabled="busy" @click="emit('toggle-open')">
         {{ workspace.open ? t("globalWorkspaces.closeAction") : t("globalWorkspaces.openAction") }}
       </Button>
-      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('open-dir')">
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="busy || workspace.missing"
+        @click="emit('open-dir')"
+      >
         {{ t("globalWorkspaces.openDirAction") }}
       </Button>
-      <Button variant="outline" size="sm" @click="emit('rename')">
+      <Button variant="outline" size="sm" :disabled="busy" @click="emit('rename')">
         {{ t("globalWorkspaces.renameAction") }}
       </Button>
-      <Button variant="outline" size="sm" @click="emit('move')">
+      <Button variant="outline" size="sm" :disabled="busy" @click="emit('move')">
         {{ t("globalWorkspaces.moveAction") }}
       </Button>
-      <Button v-if="workspace.missing" variant="outline" size="sm" @click="emit('relocate')">
+      <Button
+        v-if="workspace.missing"
+        variant="outline"
+        size="sm"
+        :disabled="busy"
+        @click="emit('relocate')"
+      >
         {{ t("globalWorkspaces.relocateAction") }}
       </Button>
-      <Button variant="destructive" size="sm" @click="emit('unregister')">
+      <Button variant="destructive" size="sm" :disabled="busy" @click="emit('unregister')">
         {{ t("globalWorkspaces.unregisterAction") }}
       </Button>
       <div class="flex items-center gap-1.5">
         <Checkbox
           :id="`cogx-startup-${workspace.workspace_id}`"
           :model-value="workspace.open_on_startup"
+          :disabled="busy"
           @update:model-value="emit('toggle-startup', $event === true)"
         />
         <Label

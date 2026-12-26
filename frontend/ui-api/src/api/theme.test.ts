@@ -6,6 +6,22 @@ import { createHostApi } from "../host";
 import { createFakeTransport } from "../test-support";
 
 // 构造主题资源测试数据。
+function buildPreview() {
+  return {
+    background: "#ffffff",
+    foreground: "#0a0a0a",
+    card: "#ffffff",
+    primary: "#3959a6",
+    primary_foreground: "#fafafa",
+    secondary: "#e5ebf8",
+    accent: "#dfe8fa",
+    muted: "#ecf0f9",
+    sidebar: "#f2f6fe",
+    border: "#d9dee9",
+    chart: ["#6b85bd", "#646cb8", "#2264ab", "#52468b", "#0c476a"],
+  };
+}
+
 function buildTheme(): ThemeView {
   return {
     theme_id: "built-in.origin-red-light",
@@ -16,6 +32,7 @@ function buildTheme(): ThemeView {
     description: "默认主题",
     keywords: [],
     ui: ["*"],
+    preview: buildPreview(),
   };
 }
 
@@ -23,10 +40,12 @@ describe("theme 域", () => {
   // 覆盖：列表、详情、切换、时间表、克隆与删除的对象参数与原始响应。
   test("主题方法参数与返回值", async () => {
     const theme = buildTheme();
+    const basePreview = buildPreview();
+    const listResult = { themes: [theme], base_preview: basePreview };
     const schedule = { enabled: false, rules: [] };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "theme.list") {
-        return { themes: [theme] };
+        return listResult;
       }
       if (method === "theme.detail") {
         return { theme, readme: null };
@@ -43,8 +62,8 @@ describe("theme 域", () => {
       return { ok: true };
     });
     const api = createHostApi(transport);
-    expect(await api.theme.list()).toEqual({ themes: [theme] });
-    expect(await api.theme.list({ workspace_id: "w-00" })).toEqual({ themes: [theme] });
+    expect(await api.theme.list()).toEqual(listResult);
+    expect(await api.theme.list({ workspace_id: "w-00" })).toEqual(listResult);
     expect(await api.theme.detail({ theme_id: theme.theme_id })).toEqual({ theme, readme: null });
     expect(await api.theme.detail({ workspace_id: "w-00", theme_id: theme.theme_id })).toEqual({
       theme,

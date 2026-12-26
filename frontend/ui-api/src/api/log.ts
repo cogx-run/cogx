@@ -6,12 +6,14 @@ import type { LogExportParams } from "@cogx/shared/types/LogExportParams";
 import type { LogExportResult } from "@cogx/shared/types/LogExportResult";
 import type { LogListParams } from "@cogx/shared/types/LogListParams";
 import type { LogQueryResult } from "@cogx/shared/types/LogQueryResult";
+import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { HostTransport } from "../transport";
 
 /// 日志域 API。
 export interface LogApi {
   list(params?: LogListParams): Promise<LogQueryResult>;
   export(params?: LogExportParams): Promise<LogExportResult>;
+  open_export_dir(): Promise<OkResult>;
   cleanup(params?: LogCleanupParams): Promise<LogCleanupResult>;
 }
 
@@ -21,6 +23,7 @@ export function createLogApi(transport: HostTransport): LogApi {
     list: (params: LogListParams = {}) => transport.request<LogQueryResult>("log.list", params),
     export: (params: LogExportParams = {}) =>
       transport.request<LogExportResult>("log.export", params),
+    open_export_dir: () => transport.request<OkResult>("log.open_export_dir", {}),
     cleanup: (params: LogCleanupParams = {}) =>
       transport.request<LogCleanupResult>("log.cleanup", params),
   };

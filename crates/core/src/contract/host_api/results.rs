@@ -326,6 +326,8 @@ pub struct MountSourceResult {
 pub struct ThemeListResult {
     /// 主题资源列表。
     pub themes: Vec<ThemeView>,
+    /// 默认基调色阶预览。
+    pub base_preview: crate::contract::ThemePreviewView,
 }
 
 /// `theme.links` 响应：当前宿主窗口页面需要加载的主题样式链接。

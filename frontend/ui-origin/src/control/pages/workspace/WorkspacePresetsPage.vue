@@ -52,7 +52,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { notice, busy, run } = usePageNotice(refresh);
 
 function openCreate(): void {
   editingPreset.value = null;
@@ -134,15 +134,17 @@ useActivePage({
     "
   >
     <template #actions>
-      <Button variant="outline" @click="refresh">{{ t("workspacePresets.refresh") }}</Button>
+      <Button variant="outline" :loading="loading" @click="refresh">
+        {{ t("workspacePresets.refresh") }}
+      </Button>
       <Button @click="openCreate">{{ t("workspacePresets.newPreset") }}</Button>
     </template>
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <PresetForm
       v-if="formOpen"
       :key="editingPreset?.preset_id ?? 'new'"
       :preset="editingPreset"
       :plugins="plugins"
+      :busy="busy"
       @save="savePreset"
       @cancel="cancelForm"
     />
@@ -154,6 +156,7 @@ useActivePage({
         :key="preset.preset_id"
         :preset="preset"
         :plugins="plugins"
+        :busy="busy"
         @edit="openEdit(preset)"
         @open="openPreset(preset)"
         @delete="askDelete(preset)"

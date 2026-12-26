@@ -5,6 +5,7 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ExitMode } from "@cogx/shared/types/ExitMode";
 import { useControlStore } from "@src/control/context";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
 import { Item } from "@src/components/ui/item";
@@ -18,20 +19,28 @@ const store = useControlStore();
 const { api } = store.client;
 
 const exitMode = ref<ExitMode>("keep_in_tray");
-const notice = ref<string | null>(null);
+const notice = useToastNotice();
 const loading = ref(true);
+const busy = ref(false);
 
 async function save(): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  busy.value = true;
   try {
     const result = await api.settings.set({ exit_mode: exitMode.value });
     exitMode.value = result.settings.exit_mode;
     notice.value = t("globalExit.saved");
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    busy.value = false;
   }
 }
 
 async function load(): Promise<void> {
+  loading.value = true;
   try {
     const result = await api.settings.get();
     exitMode.value = result.settings.exit_mode;
@@ -48,11 +57,11 @@ useActivePage({ domain: "global", menu: "exit", refresh: load });
 <template>
   <PageShell :title="t('globalExit.title')" :description="t('globalExit.desc')">
     <SectionCard>
-      <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
       <RadioGroup
         v-model="exitMode"
         class="flex flex-col gap-2"
         :class="loading ? 'opacity-60' : ''"
+        :disabled="loading || busy"
         @update:model-value="save()"
       >
         <Item variant="outline" class="items-start">

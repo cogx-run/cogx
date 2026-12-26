@@ -35,11 +35,18 @@ pub(super) async fn handle_theme_list(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeListParams = parse_params(params, "theme.list")?;
-    let themes = state
+    let (themes, base_preview) = state
         .core
-        .call(move |core| core.list_themes(parsed.workspace_id.as_ref()))
+        .call(move |core| {
+            let themes = core.list_themes(parsed.workspace_id.as_ref())?;
+            let base_preview = core.base_theme_preview();
+            Ok::<_, anyhow::Error>((themes, base_preview))
+        })
         .await??;
-    result_value(ThemeListResult { themes })
+    result_value(ThemeListResult {
+        themes,
+        base_preview,
+    })
 }
 
 /// `theme.detail`：读取主题资源与说明书原文。

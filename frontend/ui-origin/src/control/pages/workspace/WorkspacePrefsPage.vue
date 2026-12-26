@@ -7,6 +7,7 @@ import type { ExternalEditor } from "@cogx/shared/types/ExternalEditor";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
@@ -30,53 +31,63 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspace, selectedWorkspaceId } = store;
-const notice = ref<string | null>(null);
+const notice = useToastNotice();
 const pendingClose = ref(false);
+const pendingAction = ref<string | null>(null);
 
-async function closeWorkspace(): Promise<void> {
+// 统一执行偏好操作：同一时间只允许一个请求，避免重复点击产生竞态。
+async function runAction(key: string, operation: () => Promise<void>): Promise<void> {
+  if (pendingAction.value !== null) {
+    return;
+  }
+  pendingAction.value = key;
+  try {
+    await operation();
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    pendingAction.value = null;
+  }
+}
+
+function closeWorkspace(): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
     return;
   }
-  try {
+  void runAction("toggle", async () => {
     await api.workspace.close({ workspace_id: workspace.workspace_id });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t("workspacePrefs.closedNotice");
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
-async function toggleOpen(): Promise<void> {
+function toggleOpen(): void {
   const workspace = selectedWorkspace.value;
-  if (workspace === null) {
+  if (workspace === null || pendingAction.value !== null) {
     return;
   }
   if (workspace.open) {
     pendingClose.value = true;
     return;
   }
-  try {
+  void runAction("toggle", async () => {
     await api.workspace.open({ workspace_id: workspace.workspace_id });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t("workspacePrefs.openedNotice");
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
-async function toggleStartup(next: boolean): Promise<void> {
+function toggleStartup(next: boolean): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
     return;
   }
-  try {
+  void runAction("startup", async () => {
     await api.workspace.set({ workspace_id: workspace.workspace_id, open_on_startup: next });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t(next ? "workspacePrefs.startupOn" : "workspacePrefs.startupOff");
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
 async function copyId(): Promise<void> {
@@ -91,61 +102,54 @@ async function copyId(): Promise<void> {
   }
 }
 
-async function openDirectory(): Promise<void> {
+function openDirectory(): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
     return;
   }
-  try {
+  void runAction("dir", async () => {
     await api.workspace.open_dir({ workspace_id: workspace.workspace_id });
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
-async function openEditor(): Promise<void> {
+function openEditor(): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
     return;
   }
-  try {
+  void runAction("editor", async () => {
     await api.workspace.open_editor({ workspace_id: workspace.workspace_id });
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
-async function updatePreferences(patch: WorkspaceUpdatePatch): Promise<void> {
+function updatePreferences(patch: WorkspaceUpdatePatch): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
     return;
   }
-  try {
+  void runAction("prefs", async () => {
     await api.workspace.set({ workspace_id: workspace.workspace_id, ...patch });
     await store.refreshWorkspaces(workspace.workspace_id);
     notice.value = t("workspacePrefs.prefsSaved");
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  });
 }
 
 function setClearAuth(next: boolean): void {
-  void updatePreferences({ clear_auth_on_update: next });
+  updatePreferences({ clear_auth_on_update: next });
 }
 
 function setEditor(next: string): void {
-  void updatePreferences({ external_editor: next as ExternalEditor });
+  updatePreferences({ external_editor: next as ExternalEditor });
 }
 
 function confirmClose(): void {
   pendingClose.value = false;
-  void closeWorkspace();
+  closeWorkspace();
 }
 </script>
 
 <template>
   <PageShell :title="t('workspacePrefs.title')">
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <template v-if="selectedWorkspace !== null">
       <SectionCard>
         <div class="flex flex-wrap items-center gap-2">
@@ -162,21 +166,41 @@ function confirmClose(): void {
           {{ selectedWorkspace.path }}
         </p>
         <div class="flex flex-wrap items-center gap-2">
-          <Button variant="outline" @click="toggleOpen">
+          <Button
+            variant="outline"
+            :loading="pendingAction === 'toggle'"
+            :disabled="pendingAction !== null && pendingAction !== 'toggle'"
+            @click="toggleOpen"
+          >
             {{
               selectedWorkspace.open
                 ? t("workspacePrefs.closeAction")
                 : t("workspacePrefs.openAction")
             }}
           </Button>
-          <Button variant="outline" :disabled="selectedWorkspace.missing" @click="openDirectory">
+          <Button
+            variant="outline"
+            :loading="pendingAction === 'dir'"
+            :disabled="
+              selectedWorkspace.missing || (pendingAction !== null && pendingAction !== 'dir')
+            "
+            @click="openDirectory"
+          >
             {{ t("workspacePrefs.openDirAction") }}
           </Button>
-          <Button variant="outline" :disabled="selectedWorkspace.missing" @click="openEditor">
+          <Button
+            variant="outline"
+            :loading="pendingAction === 'editor'"
+            :disabled="
+              selectedWorkspace.missing || (pendingAction !== null && pendingAction !== 'editor')
+            "
+            @click="openEditor"
+          >
             {{ t("workspacePrefs.openEditorAction") }}
           </Button>
           <Select
             :model-value="selectedWorkspace.preferences.external_editor"
+            :disabled="pendingAction !== null"
             @update:model-value="(value) => setEditor(String(value))"
           >
             <SelectTrigger class="h-9 w-40" :aria-label="t('workspacePrefs.externalEditorLabel')">
@@ -187,13 +211,16 @@ function confirmClose(): void {
               <SelectItem value="cursor">{{ t("workspacePrefs.editorCursor") }}</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" @click="copyId">{{ t("workspacePrefs.copyId") }}</Button>
+          <Button variant="outline" :disabled="pendingAction !== null" @click="copyId">
+            {{ t("workspacePrefs.copyId") }}
+          </Button>
         </div>
       </SectionCard>
       <SettingRow :title="t('workspacePrefs.startupLabel')">
         <Checkbox
           id="cogx-workspace-startup"
           :model-value="selectedWorkspace.open_on_startup"
+          :disabled="pendingAction !== null"
           @update:model-value="toggleStartup($event === true)"
         />
       </SettingRow>
@@ -204,6 +231,7 @@ function confirmClose(): void {
         <Checkbox
           id="cogx-workspace-clear-auth"
           :model-value="selectedWorkspace.preferences.clear_auth_on_update"
+          :disabled="pendingAction !== null"
           @update:model-value="setClearAuth($event === true)"
         />
       </SettingRow>

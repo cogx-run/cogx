@@ -8,6 +8,8 @@ import type { ImportHistoryView } from "@cogx/shared/types/ImportHistoryView";
 import type { ImportSessionView } from "@cogx/shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
+import { useToastNotice } from "@src/control/composables/useToastNotice";
+import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
@@ -34,8 +36,11 @@ const { workspaces } = store;
 const NO_WORKSPACE_VALUE = "__none__";
 const PAGE_SIZE = 50;
 const report = ref<CacheListView | null>(null);
-const notice = ref<string | null>(null);
-const targetWorkspaceId = ref("");
+const loading = ref(false);
+const reimportingId = ref<string | null>(null);
+const cleaning = ref(false);
+const notice = useToastNotice();
+const targetWorkspaceId = useDraft("cache.targetWorkspaceId", "");
 const page = ref(1);
 const pendingClean = ref<{ kind: "session"; session: ImportSessionView } | { kind: "all" } | null>(
   null,
@@ -93,6 +98,10 @@ function historyNames(history: ImportHistoryView): string[] {
 
 // 加载缓存会话：reset 为 true 时重载第一页，否则追加下一页；排序、分页与总占用统计均在 Rust 端完成。
 async function loadCache(reset = true): Promise<void> {
+  if (loading.value && !reset) {
+    return;
+  }
+  loading.value = true;
   try {
     const targetPage = reset ? 1 : page.value + 1;
     const loaded = await api.cache.list({ page: targetPage, page_size: PAGE_SIZE });
@@ -108,6 +117,8 @@ async function loadCache(reset = true): Promise<void> {
     notice.value = null;
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -116,10 +127,14 @@ async function refresh(): Promise<void> {
 }
 
 async function reimport(session: ImportSessionView): Promise<void> {
+  if (reimportingId.value !== null) {
+    return;
+  }
   if (targetWorkspaceId.value.length === 0) {
     notice.value = t("globalCache.pickWorkspace");
     return;
   }
+  reimportingId.value = session.staging_id;
   try {
     await api.plugin.import.prepare({ staging_id: session.staging_id });
     const result = await api.plugin.import.commit({
@@ -143,6 +158,8 @@ async function reimport(session: ImportSessionView): Promise<void> {
     await loadCache();
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    reimportingId.value = null;
   }
 }
 
@@ -174,9 +191,10 @@ const confirmDescription = computed(() => {
 async function confirmClean(): Promise<void> {
   const pending = pendingClean.value;
   pendingClean.value = null;
-  if (pending === null) {
+  if (pending === null || cleaning.value) {
     return;
   }
+  cleaning.value = true;
   try {
     if (pending.kind === "all") {
       const result = await api.cache.clean({ clear_all: true });
@@ -191,6 +209,8 @@ async function confirmClean(): Promise<void> {
     await loadCache();
   } catch (error) {
     notice.value = errorMessage(error);
+  } finally {
+    cleaning.value = false;
   }
 }
 
@@ -209,7 +229,6 @@ useActivePage({ domain: "global", menu: "cache", refresh });
 
 <template>
   <PageShell :title="t('globalCache.title')">
-    <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex min-w-0 flex-col gap-0.5">
@@ -255,7 +274,9 @@ useActivePage({ domain: "global", menu: "cache", refresh });
               </SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" @click="refresh">{{ t("globalCache.refresh") }}</Button>
+          <Button variant="outline" :loading="loading" @click="refresh">
+            {{ t("globalCache.refresh") }}
+          </Button>
           <Button variant="destructive" @click="askClearAll">
             {{ t("globalCache.clearAll") }}
           </Button>
@@ -302,6 +323,8 @@ useActivePage({ domain: "global", menu: "cache", refresh });
                 v-if="canReimport(session)"
                 variant="outline"
                 size="sm"
+                :loading="reimportingId === session.staging_id"
+                :disabled="cleaning"
                 @click="reimport(session)"
               >
                 {{
@@ -310,7 +333,12 @@ useActivePage({ domain: "global", menu: "cache", refresh });
                     : t("globalCache.import")
                 }}
               </Button>
-              <Button variant="destructive" size="sm" @click="askCleanSession(session)">
+              <Button
+                variant="destructive"
+                size="sm"
+                :disabled="cleaning || reimportingId !== null"
+                @click="askCleanSession(session)"
+              >
                 {{ t("globalCache.cleanSession") }}
               </Button>
             </div>
@@ -324,7 +352,13 @@ useActivePage({ domain: "global", menu: "cache", refresh });
         <span class="text-xs text-muted-foreground">
           {{ t("globalCache.shown", { count: report.sessions.length, total: report.total }) }}
         </span>
-        <Button v-if="report.has_more" variant="outline" size="sm" @click="loadCache(false)">
+        <Button
+          v-if="report.has_more"
+          variant="outline"
+          size="sm"
+          :loading="loading"
+          @click="loadCache(false)"
+        >
           {{ t("globalCache.loadMore") }}
         </Button>
       </div>

@@ -9,7 +9,35 @@ use super::plugin::PluginReadme;
 /// 内置默认 UI 标识：目录 `assets/ui/built-in.origin`。
 pub const DEFAULT_UI_ID: &str = "built-in.origin";
 
-/// 宿主前端看到的主题资源：只保留主题元数据，派生判断由前端组合。
+/// 主题色阶预览：从主题 `common.css` 提取的关键颜色，供方形主题卡片展示。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThemePreviewView {
+    /// 页面背景色。
+    pub background: String,
+    /// 主文字颜色。
+    pub foreground: String,
+    /// 卡片背景色。
+    pub card: String,
+    /// 主色。
+    pub primary: String,
+    /// 主色上的前景色。
+    pub primary_foreground: String,
+    /// 次色。
+    pub secondary: String,
+    /// 强调色。
+    pub accent: String,
+    /// 弱化背景色。
+    pub muted: String,
+    /// 侧边栏背景色。
+    pub sidebar: String,
+    /// 边框颜色。
+    pub border: String,
+    /// 图表色阶（5 个）。
+    pub chart: Vec<String>,
+}
+
+/// 宿主前端看到的主题资源：只保留主题元数据与预览色阶，派生判断由前端组合。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ThemeView {
@@ -29,6 +57,8 @@ pub struct ThemeView {
     pub keywords: Vec<String>,
     /// 主题声明支持的 UI 标识列表；`*` 表示通用主题。
     pub ui: Vec<String>,
+    /// 主题色阶预览。
+    pub preview: ThemePreviewView,
 }
 
 /// 主题详情：主题资源加说明书原文。

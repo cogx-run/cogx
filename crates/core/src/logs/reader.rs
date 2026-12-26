@@ -362,10 +362,9 @@ fn matches_filter(entry: &LogEntryView, filter: &LogFilter) -> bool {
         return false;
     }
     if !filter.levels.is_empty() {
-        let entry_level = entry.level.to_ascii_lowercase();
         let mut matched = false;
         for level in &filter.levels {
-            if entry_level == level.to_ascii_lowercase() {
+            if entry.level.eq_ignore_ascii_case(level) {
                 matched = true;
                 break;
             }

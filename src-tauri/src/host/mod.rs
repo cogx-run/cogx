@@ -105,6 +105,7 @@ host_methods! {
     "system.autostart.set" => system::handle_system_autostart_set(state, params),
     "log.list" => logs::handle_log_list(state, params),
     "log.export" => logs::handle_log_export(state, params),
+    "log.open_export_dir" => logs::handle_log_open_export_dir(state),
     "log.cleanup" => logs::handle_log_cleanup(state, params),
     "cache.list" => cache::handle_cache_list(state, params),
     "cache.clean" => cache::handle_cache_clean(state, params),

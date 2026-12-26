@@ -5,6 +5,7 @@
 
 pub mod css;
 pub mod meta;
+pub mod preview;
 pub mod readme;
 pub mod scan;
 pub mod schedule;
@@ -13,6 +14,8 @@ pub use css::inline_css_url_assets;
 pub use css::validate_theme_css;
 pub use meta::ThemeMeta;
 pub use meta::ThemeStyle;
+pub use preview::ThemePreviewCache;
+pub use preview::default_base_preview;
 pub use readme::read_theme_readme;
 pub use scan::ScannedTheme;
 pub use scan::ThemeScope;

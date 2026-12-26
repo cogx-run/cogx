@@ -208,8 +208,8 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 
 - `theme.list({ workspace_id? })`
   - 入参：不带 `workspace_id` 为控制中心视角，只含内置与全局主题；带 `workspace_id` 时追加该工作区私有主题。
-  - 返回：`{ themes: ThemeView[] }`。
-  - 行为：扫描可用主题，只返回元数据字段（`theme_id`、`source`、`title`、`version`、`author`、`description`、`keywords`、`ui`），由 Rust 按 `theme_id` 升序排序；主题名、是否内置、是否可删除与兼容性由前端完成。
+  - 返回：`{ themes: ThemeView[], base_preview: ThemePreviewView }`；每个 `ThemeView` 含 `preview` 色阶（`background`、`foreground`、`card`、`primary`、`primary_foreground`、`secondary`、`accent`、`muted`、`sidebar`、`border`、`chart`）。
+  - 行为：扫描可用主题并由 Rust 从 `common.css` 提取色阶，按主题目录与文件指纹缓存解析结果；同时读取默认基调 `cogx-base.css` 返回 `base_preview`；主题按 `theme_id` 升序排序，是否内置、是否可删除与兼容性由前端完成。
 - `theme.detail({ workspace_id?, theme_id })`
   - 入参：`theme_id` 必填，`workspace_id` 可选。
   - 返回：`{ theme: ThemeView, readme: PluginReadme | null }`。
@@ -365,7 +365,11 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `log.export({ log_type?, levels?, workspace_id?, plugin_id? })`
   - 入参：同 `log.list` 的筛选字段，不分页。
   - 返回：`{ path, count, bytes }`。
-  - 行为：把当前筛选结果导出为 `<logs>/exports/` 下的 JSONL 文件，返回导出路径、条数与字节数，并写系统日志。
+  - 行为：把当前筛选结果导出为 `~/.cogx_global/logs/exports/` 下的 JSONL 文件，返回导出路径、条数与字节数，并写系统日志。
+- `log.open_export_dir()`
+  - 入参：无。
+  - 返回：`{ ok: true }`。
+  - 行为：确保 `~/.cogx_global/logs/exports/` 存在并在系统文件管理器中打开，供导出后的「打开文件夹」按钮使用。
 - `log.cleanup({ log_type?, before_date?, from_date?, to_date? })`
   - 入参：按日志类型与日期范围筛选。
   - 返回：`{ deleted_files, freed_bytes }`。
@@ -519,7 +523,7 @@ TS 客户端统一封装为：
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
-- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupListParams`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListParams`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListParams`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`。
+- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupListParams`、`BackupCleanupResult`、`ThemeBackupResidualView`、`ThemePreviewView`、`TrashEntryView`、`TrashListParams`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListParams`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`。
 
 ## 名词与概念
 

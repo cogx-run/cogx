@@ -115,20 +115,6 @@ function onPlaceholderAction(index: number): void {
   emit("reopen-slot", id);
 }
 
-function gridStyle(): { [key: string]: string } {
-  return {
-    gridTemplateColumns: "1fr 1fr",
-    gridTemplateRows: props.preset.layout === "two" ? "1fr" : "1fr 1fr",
-  };
-}
-
-function cellStyle(index: number): { [key: string]: string } {
-  if (props.preset.layout === "three" && index === 0) {
-    return { gridRow: "span 2" };
-  }
-  return {};
-}
-
 function soloPlugin(pluginId: string): PluginViewModel | undefined {
   return pluginById.value.get(pluginId);
 }
@@ -155,12 +141,15 @@ function soloStatus(pluginId: string): "invalid" | "running" | "elsewhere" | "wa
 
 <template>
   <div class="flex h-full w-full flex-col bg-muted">
-    <div class="grid min-h-0 flex-1 gap-2 p-2" :style="gridStyle()">
+    <div
+      class="cogx-preset-grid min-h-0 flex-1 gap-2 p-2"
+      :class="`cogx-preset-grid--${props.preset.layout}`"
+    >
       <div
         v-for="(_, index) in props.preset.panel_slots"
         :key="index"
         class="relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-border bg-card"
-        :style="cellStyle(index)"
+        :class="{ 'cogx-preset-cell--lead': props.preset.layout === 'three' && index === 0 }"
       >
         <iframe
           v-if="
