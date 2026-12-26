@@ -26,6 +26,7 @@ const { selectedWorkspaceId, selectedWorkspace } = store;
 const presets = ref<PresetView[]>([]);
 const plugins = ref<PluginViewModel[]>([]);
 const loading = ref(false);
+const savingPreset = ref(false);
 const formOpen = ref(false);
 const editingPreset = ref<PresetView | null>(null);
 const pendingDelete = ref<PresetView | null>(null);
@@ -52,7 +53,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-const { notice, busy, run } = usePageNotice(refresh);
+const { notice, run } = usePageNotice(refresh);
 
 function openCreate(): void {
   editingPreset.value = null;
@@ -69,15 +70,20 @@ function cancelForm(): void {
 }
 
 // 保存表单：成功后关闭表单并刷新列表。
-function savePreset(input: PresetInput): void {
+async function savePreset(input: PresetInput): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
+  if (workspaceId === null || savingPreset.value) {
     return;
   }
-  void run(async () => {
-    await api.preset.set({ workspace_id: workspaceId, preset: input });
-    formOpen.value = false;
-  }, t("workspacePresets.savedNotice"));
+  savingPreset.value = true;
+  try {
+    await run(async () => {
+      await api.preset.set({ workspace_id: workspaceId, preset: input });
+      formOpen.value = false;
+    }, t("workspacePresets.savedNotice"));
+  } finally {
+    savingPreset.value = false;
+  }
 }
 
 function askDelete(preset: PresetView): void {
@@ -144,7 +150,7 @@ useActivePage({
       :key="editingPreset?.preset_id ?? 'new'"
       :preset="editingPreset"
       :plugins="plugins"
-      :busy="busy"
+      :busy="savingPreset"
       @save="savePreset"
       @cancel="cancelForm"
     />
@@ -156,7 +162,6 @@ useActivePage({
         :key="preset.preset_id"
         :preset="preset"
         :plugins="plugins"
-        :busy="busy"
         @edit="openEdit(preset)"
         @open="openPreset(preset)"
         @delete="askDelete(preset)"

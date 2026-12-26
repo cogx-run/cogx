@@ -16,7 +16,6 @@ defineProps<{
   subtitle?: string;
   selected: boolean;
   incompatible?: boolean;
-  disabled?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -33,7 +32,7 @@ const { t } = useI18n();
     <RadioGroupItem
       :id="radioId"
       :value="value"
-      :disabled="disabled || incompatible === true"
+      :disabled="incompatible === true"
       class="absolute right-3 top-3 z-10"
     />
     <label :for="radioId" class="flex cursor-pointer flex-col gap-3">

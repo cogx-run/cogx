@@ -23,17 +23,21 @@ const startupMode = ref<StartupMode>("restore_last_workspace");
 const batchEnabled = ref(true);
 const notice = useToastNotice();
 const loading = ref(true);
-const busy = ref(false);
+const pending = ref<"mode" | "batch" | null>(null);
 
-async function save(): Promise<void> {
-  if (busy.value) {
+// 保存启动偏好：按操作来源记录 pending，只禁用被操作的那一项，避免其他控件闪动。
+async function save(
+  key: "mode" | "batch",
+  patch: { startup_mode?: StartupMode; batch_startup_enabled?: boolean },
+): Promise<void> {
+  if (pending.value !== null) {
     return;
   }
-  busy.value = true;
+  pending.value = key;
   try {
     const result = await api.settings.set({
-      startup_mode: startupMode.value,
-      batch_startup_enabled: batchEnabled.value,
+      startup_mode: patch.startup_mode ?? startupMode.value,
+      batch_startup_enabled: patch.batch_startup_enabled ?? batchEnabled.value,
     });
     startupMode.value = result.settings.startup_mode;
     batchEnabled.value = result.settings.batch_startup_enabled;
@@ -41,7 +45,7 @@ async function save(): Promise<void> {
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    busy.value = false;
+    pending.value = null;
   }
 }
 
@@ -65,10 +69,10 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
   <PageShell :title="t('globalStartup.title')" :description="t('globalStartup.desc')">
     <div class="flex flex-col gap-3" :class="loading ? 'opacity-60' : ''">
       <RadioGroup
-        v-model="startupMode"
+        :model-value="startupMode"
         class="flex flex-col gap-2"
-        :disabled="loading || busy"
-        @update:model-value="save()"
+        :disabled="loading || pending === 'mode'"
+        @update:model-value="(value) => save('mode', { startup_mode: value as StartupMode })"
       >
         <Item variant="outline" class="items-start bg-card">
           <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
@@ -93,7 +97,13 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
         :title="t('globalStartup.batchTitle')"
         :description="t('globalStartup.batchDesc')"
       >
-        <Switch v-model="batchEnabled" :disabled="loading || busy" @update:model-value="save()" />
+        <Switch
+          :model-value="batchEnabled"
+          :disabled="loading || pending === 'batch'"
+          @update:model-value="
+            (checked) => save('batch', { batch_startup_enabled: checked === true })
+          "
+        />
       </SettingRow>
     </div>
   </PageShell>

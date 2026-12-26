@@ -20,7 +20,9 @@ const { api } = store.client;
 
 const proxy = ref("");
 const loading = ref(true);
-const busy = ref(false);
+const savingProxy = ref(false);
+const togglingAutostart = ref(false);
+const togglingDeveloper = ref(false);
 const notice = useToastNotice();
 const autostart = ref(false);
 const developerMode = ref(false);
@@ -43,10 +45,10 @@ async function load(): Promise<void> {
 }
 
 async function saveProxy(): Promise<void> {
-  if (busy.value) {
+  if (savingProxy.value) {
     return;
   }
-  busy.value = true;
+  savingProxy.value = true;
   notice.value = null;
   try {
     const trimmed = proxy.value.trim();
@@ -61,15 +63,15 @@ async function saveProxy(): Promise<void> {
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    busy.value = false;
+    savingProxy.value = false;
   }
 }
 
 async function clearProxy(): Promise<void> {
-  if (busy.value) {
+  if (savingProxy.value) {
     return;
   }
-  busy.value = true;
+  savingProxy.value = true;
   notice.value = null;
   try {
     await api.settings.set({ network_proxy: null });
@@ -78,15 +80,15 @@ async function clearProxy(): Promise<void> {
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    busy.value = false;
+    savingProxy.value = false;
   }
 }
 
 async function toggleAutostart(next: boolean): Promise<void> {
-  if (busy.value) {
+  if (togglingAutostart.value) {
     return;
   }
-  busy.value = true;
+  togglingAutostart.value = true;
   notice.value = null;
   try {
     const result = await api.system.autostart.set({ enabled: next });
@@ -97,15 +99,15 @@ async function toggleAutostart(next: boolean): Promise<void> {
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    busy.value = false;
+    togglingAutostart.value = false;
   }
 }
 
 async function toggleDeveloperMode(next: boolean): Promise<void> {
-  if (busy.value) {
+  if (togglingDeveloper.value) {
     return;
   }
-  busy.value = true;
+  togglingDeveloper.value = true;
   notice.value = null;
   try {
     const result = await api.settings.set({ developer_mode: next });
@@ -118,7 +120,7 @@ async function toggleDeveloperMode(next: boolean): Promise<void> {
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    busy.value = false;
+    togglingDeveloper.value = false;
   }
 }
 
@@ -135,10 +137,12 @@ useActivePage({ domain: "global", menu: "system", refresh: load });
           :placeholder="t('globalSystem.proxyPlaceholder')"
           @keyup.enter="saveProxy"
         />
-        <Button :loading="busy" @click="saveProxy">{{ t("globalSystem.saveProxy") }}</Button>
+        <Button :loading="savingProxy" @click="saveProxy">
+          {{ t("globalSystem.saveProxy") }}
+        </Button>
         <Button
           variant="outline"
-          :loading="busy"
+          :loading="savingProxy"
           :disabled="proxy.trim().length === 0"
           @click="clearProxy"
         >
@@ -153,7 +157,7 @@ useActivePage({ domain: "global", menu: "system", refresh: load });
       <span class="text-xs text-muted-foreground">{{ t("globalSystem.autostartLabel") }}</span>
       <Switch
         :model-value="autostart"
-        :disabled="busy || loading"
+        :disabled="loading || togglingAutostart"
         @update:model-value="toggleAutostart($event)"
       />
     </SettingRow>
@@ -164,7 +168,7 @@ useActivePage({ domain: "global", menu: "system", refresh: load });
       <span class="text-xs text-muted-foreground">{{ t("globalSystem.developerModeLabel") }}</span>
       <Switch
         :model-value="developerMode"
-        :disabled="busy || loading"
+        :disabled="loading || togglingDeveloper"
         @update:model-value="toggleDeveloperMode($event)"
       />
     </SettingRow>

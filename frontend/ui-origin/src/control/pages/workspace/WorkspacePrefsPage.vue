@@ -166,12 +166,7 @@ function confirmClose(): void {
           {{ selectedWorkspace.path }}
         </p>
         <div class="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            :loading="pendingAction === 'toggle'"
-            :disabled="pendingAction !== null && pendingAction !== 'toggle'"
-            @click="toggleOpen"
-          >
+          <Button variant="outline" :loading="pendingAction === 'toggle'" @click="toggleOpen">
             {{
               selectedWorkspace.open
                 ? t("workspacePrefs.closeAction")
@@ -181,9 +176,7 @@ function confirmClose(): void {
           <Button
             variant="outline"
             :loading="pendingAction === 'dir'"
-            :disabled="
-              selectedWorkspace.missing || (pendingAction !== null && pendingAction !== 'dir')
-            "
+            :disabled="selectedWorkspace.missing"
             @click="openDirectory"
           >
             {{ t("workspacePrefs.openDirAction") }}
@@ -191,16 +184,13 @@ function confirmClose(): void {
           <Button
             variant="outline"
             :loading="pendingAction === 'editor'"
-            :disabled="
-              selectedWorkspace.missing || (pendingAction !== null && pendingAction !== 'editor')
-            "
+            :disabled="selectedWorkspace.missing"
             @click="openEditor"
           >
             {{ t("workspacePrefs.openEditorAction") }}
           </Button>
           <Select
             :model-value="selectedWorkspace.preferences.external_editor"
-            :disabled="pendingAction !== null"
             @update:model-value="(value) => setEditor(String(value))"
           >
             <SelectTrigger class="h-9 w-40" :aria-label="t('workspacePrefs.externalEditorLabel')">
@@ -211,16 +201,13 @@ function confirmClose(): void {
               <SelectItem value="cursor">{{ t("workspacePrefs.editorCursor") }}</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" :disabled="pendingAction !== null" @click="copyId">
-            {{ t("workspacePrefs.copyId") }}
-          </Button>
+          <Button variant="outline" @click="copyId">{{ t("workspacePrefs.copyId") }}</Button>
         </div>
       </SectionCard>
       <SettingRow :title="t('workspacePrefs.startupLabel')">
         <Checkbox
           id="cogx-workspace-startup"
           :model-value="selectedWorkspace.open_on_startup"
-          :disabled="pendingAction !== null"
           @update:model-value="toggleStartup($event === true)"
         />
       </SettingRow>
@@ -231,7 +218,6 @@ function confirmClose(): void {
         <Checkbox
           id="cogx-workspace-clear-auth"
           :model-value="selectedWorkspace.preferences.clear_auth_on_update"
-          :disabled="pendingAction !== null"
           @update:model-value="setClearAuth($event === true)"
         />
       </SettingRow>

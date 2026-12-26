@@ -11,7 +11,6 @@ import { Card, CardContent } from "@src/components/ui/card";
 defineProps<{
   entry: ResidualEntryView;
   isWeblet: boolean;
-  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -47,40 +46,21 @@ const { t } = useI18n();
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button
-          v-if="entry.has_config"
-          variant="outline"
-          size="sm"
-          :disabled="busy"
-          @click="emit('reset-config')"
-        >
+        <Button v-if="entry.has_config" variant="outline" size="sm" @click="emit('reset-config')">
           {{ t("workspaceData.resetConfig") }}
         </Button>
         <Button
           v-if="entry.has_storage"
           variant="destructive"
           size="sm"
-          :disabled="busy"
           @click="emit('delete-storage')"
         >
           {{ t("workspaceData.deleteData") }}
         </Button>
-        <Button
-          v-if="entry.has_auth"
-          variant="destructive"
-          size="sm"
-          :disabled="busy"
-          @click="emit('clear-auth')"
-        >
+        <Button v-if="entry.has_auth" variant="destructive" size="sm" @click="emit('clear-auth')">
           {{ t("workspaceData.clearAuth") }}
         </Button>
-        <Button
-          v-if="isWeblet"
-          variant="destructive"
-          size="sm"
-          :disabled="busy"
-          @click="emit('clear-site-data')"
-        >
+        <Button v-if="isWeblet" variant="destructive" size="sm" @click="emit('clear-site-data')">
           {{ t("workspaceData.clearSiteData") }}
         </Button>
       </div>

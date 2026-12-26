@@ -72,7 +72,7 @@ async function refresh(): Promise<void> {
   await load(true);
 }
 
-const { notice, busy, run } = usePageNotice(refresh);
+const { notice, run } = usePageNotice(refresh);
 
 function restore(entry: TrashEntryView): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -148,7 +148,7 @@ useActivePage({
       >
         {{ t("workspaceTrash.usage", { size: formatBytes(sizeBytes) }) }}
       </span>
-      <Button variant="destructive" :disabled="busy || total === 0" @click="askEmpty">
+      <Button variant="destructive" :disabled="total === 0" @click="askEmpty">
         {{ t("workspaceTrash.emptyAll") }}
       </Button>
     </template>
@@ -181,10 +181,10 @@ useActivePage({
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" :disabled="busy" @click="restore(entry)">
+            <Button variant="outline" size="sm" @click="restore(entry)">
               {{ t("workspaceTrash.restore") }}
             </Button>
-            <Button variant="destructive" size="sm" :disabled="busy" @click="askPurge(entry)">
+            <Button variant="destructive" size="sm" @click="askPurge(entry)">
               {{ t("workspaceTrash.purge") }}
             </Button>
           </div>

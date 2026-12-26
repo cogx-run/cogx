@@ -82,7 +82,7 @@ async function refreshWithWorkspaces(): Promise<void> {
   await store.refreshWorkspaces(store.selectedWorkspaceId.value);
 }
 
-const { notice, busy, run } = usePageNotice(refreshWithWorkspaces);
+const { notice, run } = usePageNotice(refreshWithWorkspaces);
 
 function setFavorite(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -414,7 +414,7 @@ watch(
         :config="pluginConfigs[plugin.plugin_id]"
         :schema="pluginSchemas[plugin.plugin_id]"
         :workspace-id="selectedWorkspaceId ?? ''"
-        :busy="busy || savingConfig"
+        :busy="savingConfig && expandedPluginId === plugin.plugin_id"
         @toggle="toggleExpand(plugin)"
         @favorite="setFavorite(plugin)"
         @set-enabled="setEnabled(plugin, $event)"

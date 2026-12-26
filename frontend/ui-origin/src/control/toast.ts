@@ -17,23 +17,28 @@ export interface ToastItem {
 }
 
 const TOAST_DURATION_MS = 3200;
-const MAX_TOASTS = 3;
+const MAX_TOASTS = 5;
 
 export const toasts = ref<ToastItem[]>([]);
 const timers = new Map<number, number>();
 let sequence = 0;
 
-// 移除指定提示并清理定时器。
-export function dismissToast(id: number): void {
+// 清理单个提示的定时器；用于主动关闭或超出上限被淘汰的提示。
+function clearTimer(id: number): void {
   const timer = timers.get(id);
   if (timer !== undefined) {
     window.clearTimeout(timer);
     timers.delete(id);
   }
+}
+
+// 移除指定提示并清理定时器。
+export function dismissToast(id: number): void {
+  clearTimer(id);
   toasts.value = toasts.value.filter((item) => item.id !== id);
 }
 
-// 显示一条轻提示；相同文案重复触发时先清掉旧提示，避免堆叠。
+// 显示一条轻提示：每次调用都追加独立一条，已有提示内容保持不变，到时间各自消失。
 export function showToast(
   message: string,
   variant: ToastVariant = "info",
@@ -43,15 +48,16 @@ export function showToast(
   if (trimmed.length === 0) {
     return 0;
   }
-  for (const item of toasts.value) {
-    if (item.message === trimmed) {
-      dismissToast(item.id);
-    }
-  }
   sequence += 1;
   const id = sequence;
   const next = [...toasts.value, { id, message: trimmed, variant, action }];
-  toasts.value = next.slice(Math.max(0, next.length - MAX_TOASTS));
+  while (next.length > MAX_TOASTS) {
+    const dropped = next.shift();
+    if (dropped !== undefined) {
+      clearTimer(dropped.id);
+    }
+  }
+  toasts.value = next;
   timers.set(
     id,
     window.setTimeout(() => dismissToast(id), TOAST_DURATION_MS),

@@ -161,7 +161,7 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
         @update:model-value="(value) => chooseUi(String(value))"
       >
         <Item v-for="ui in uis" :key="ui.ui_id" variant="outline" size="sm" class="gap-3">
-          <RadioGroupItem :id="`cogx-ui-${ui.ui_id}`" :value="ui.ui_id" :disabled="busy" />
+          <RadioGroupItem :id="`cogx-ui-${ui.ui_id}`" :value="ui.ui_id" />
           <label :for="`cogx-ui-${ui.ui_id}`" class="flex min-w-0 flex-1 cursor-pointer flex-col">
             <span class="text-sm font-medium text-foreground">{{ ui.title }}</span>
             <span class="text-xs text-muted-foreground">{{ ui.ui_id }} · v{{ ui.version }}</span>
@@ -190,7 +190,6 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
           :title="t('appearance.defaultThemeTitle')"
           :description="t('appearance.defaultThemeDesc')"
           :selected="activeTheme === ''"
-          :disabled="busy"
         />
         <ThemeCard
           v-for="theme in themes"
@@ -203,7 +202,6 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
           :description="theme.description"
           :selected="activeTheme === theme.theme_id"
           :incompatible="!isCompatible(theme)"
-          :disabled="busy"
         >
           <template #actions>
             <Button
@@ -218,7 +216,6 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
               v-if="theme.source !== 'built-in'"
               variant="destructive"
               size="xs"
-              :disabled="busy"
               @click.stop="askDelete(theme)"
             >
               {{ t("appearance.delete") }}

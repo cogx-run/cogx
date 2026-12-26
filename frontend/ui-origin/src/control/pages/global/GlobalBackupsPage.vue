@@ -136,7 +136,7 @@ async function refresh(): Promise<void> {
   await load(true);
 }
 
-const { notice, busy, run } = usePageNotice(refresh);
+const { notice, run } = usePageNotice(refresh);
 
 function setKeepCount(key: string, value: string): void {
   keepCounts.value = { ...keepCounts.value, [key]: value };
@@ -290,7 +290,7 @@ useActivePage({
             <Button
               variant="outline"
               size="sm"
-              :disabled="busy || backup.in_use"
+              :disabled="backup.in_use"
               :title="backup.in_use ? t('globalBackups.restoreDisabledInUse') : undefined"
               @click="askRestore(group, backup)"
             >
@@ -308,7 +308,7 @@ useActivePage({
               :model-value="keepCounts[group.key] ?? '5'"
               @update:model-value="setKeepCount(group.key, String($event))"
             />
-            <Button variant="outline" size="sm" :disabled="busy" @click="cleanupByKeepCount(group)">
+            <Button variant="outline" size="sm" @click="cleanupByKeepCount(group)">
               {{ t("globalBackups.cleanupKeep") }}
             </Button>
           </div>
@@ -321,7 +321,7 @@ useActivePage({
               :model-value="olderDays[group.key] ?? '30'"
               @update:model-value="setOlderDays(group.key, String($event))"
             />
-            <Button variant="destructive" size="sm" :disabled="busy" @click="cleanupByDays(group)">
+            <Button variant="destructive" size="sm" @click="cleanupByDays(group)">
               {{ t("globalBackups.cleanupDays") }}
             </Button>
           </div>

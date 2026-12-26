@@ -35,6 +35,7 @@ const nameValue = useDraft("workspaces.nameValue", "");
 const openOnStartup = ref(false);
 const picking = ref(false);
 const busy = ref(false);
+const registering = ref(false);
 const registerForm = ref<InstanceType<typeof WorkspaceRegisterForm> | null>(null);
 const dragIndex = ref<number | null>(null);
 const pendingUnregister = ref<WorkspaceView | null>(null);
@@ -71,7 +72,7 @@ async function chooseDirectory(): Promise<void> {
 }
 
 async function register(): Promise<void> {
-  if (busy.value) {
+  if (busy.value || registering.value) {
     return;
   }
   if (pathValue.value.trim().length === 0) {
@@ -79,6 +80,7 @@ async function register(): Promise<void> {
     return;
   }
   busy.value = true;
+  registering.value = true;
   try {
     const name = nameValue.value.trim();
     const params: { path: string; name?: string; open_on_startup: boolean } = {
@@ -105,6 +107,7 @@ async function register(): Promise<void> {
     setNotice(errorMessage(error));
   } finally {
     busy.value = false;
+    registering.value = false;
   }
 }
 
@@ -306,7 +309,6 @@ watch(
           v-for="(workspace, index) in workspaces"
           :key="workspace.workspace_id"
           :workspace="workspace"
-          :busy="busy"
           @enter="enterWorkspace(workspace.workspace_id)"
           @toggle-open="toggleOpen(workspace)"
           @open-dir="openWorkspaceDir(workspace)"
@@ -326,7 +328,7 @@ watch(
         :name-value="nameValue"
         :open-on-startup="openOnStartup"
         :picking="picking"
-        :busy="busy"
+        :busy="registering"
         @update-name="nameValue = $event"
         @update-open-on-startup="openOnStartup = $event"
         @choose-dir="chooseDirectory"

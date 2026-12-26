@@ -47,7 +47,8 @@ const page = ref(1);
 const total = ref(0);
 const hasMore = ref(false);
 const loading = ref(false);
-const busy = ref(false);
+const exporting = ref(false);
+const cleaning = ref(false);
 const disabling = ref(false);
 // 原始日志展开状态：收起时不序列化 JSON，避免一次渲染 200 条日志时重复计算。
 const expandedRaw = ref<{ [key: string]: boolean }>({});
@@ -129,10 +130,10 @@ async function openExportDir(): Promise<void> {
 }
 
 async function exportLogs(): Promise<void> {
-  if (busy.value) {
+  if (exporting.value) {
     return;
   }
-  busy.value = true;
+  exporting.value = true;
   try {
     const result = await api.log.export(currentFilter());
     const displayPath = showFullPath.value ? result.path : basename(result.path);
@@ -153,7 +154,7 @@ async function exportLogs(): Promise<void> {
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    busy.value = false;
+    exporting.value = false;
   }
 }
 
@@ -166,10 +167,10 @@ function askCleanup(): void {
 }
 
 async function cleanupLogs(): Promise<void> {
-  if (busy.value) {
+  if (cleaning.value) {
     return;
   }
-  busy.value = true;
+  cleaning.value = true;
   try {
     const params: { log_type?: string; from_date?: string; to_date?: string } = {};
     if (logType.value !== ALL_FILTER_VALUE) {
@@ -193,7 +194,7 @@ async function cleanupLogs(): Promise<void> {
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    busy.value = false;
+    cleaning.value = false;
   }
 }
 
@@ -334,7 +335,7 @@ useActivePage({
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button :loading="loading" @click="loadLogs(true)">{{ t("globalLogs.query") }}</Button>
-        <Button variant="outline" :loading="busy" @click="exportLogs">{{
+        <Button variant="outline" :loading="exporting" @click="exportLogs">{{
           t("globalLogs.export")
         }}</Button>
         <Button variant="outline" @click="openExportDir">{{ t("globalLogs.openFolder") }}</Button>
@@ -350,7 +351,7 @@ useActivePage({
         <Input v-model="fromDate" type="date" class="w-40" />
         <span class="text-xs text-muted-foreground">{{ t("globalLogs.to") }}</span>
         <Input v-model="toDate" type="date" class="w-40" />
-        <Button variant="destructive" :loading="busy" @click="askCleanup">{{
+        <Button variant="destructive" :loading="cleaning" @click="askCleanup">{{
           t("globalLogs.cleanup")
         }}</Button>
       </div>

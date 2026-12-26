@@ -197,7 +197,6 @@ useActivePage({
           :title="t('appearance.defaultThemeTitle')"
           :description="t('appearance.defaultThemeDesc')"
           :selected="activeTheme === ''"
-          :disabled="busy"
         />
         <ThemeCard
           v-for="theme in themes"
@@ -210,7 +209,6 @@ useActivePage({
           :description="theme.description"
           :selected="activeTheme === theme.theme_id"
           :incompatible="!isCompatible(theme)"
-          :disabled="busy"
         >
           <template #actions>
             <Button
@@ -225,7 +223,6 @@ useActivePage({
               v-if="theme.source !== 'local'"
               variant="outline"
               size="xs"
-              :disabled="busy"
               @click.stop="cloneTheme(theme)"
             >
               {{ t("appearance.clone") }}
@@ -234,7 +231,6 @@ useActivePage({
               v-if="theme.source === 'local'"
               variant="destructive"
               size="xs"
-              :disabled="busy"
               @click.stop="askDelete(theme)"
             >
               {{ t("appearance.delete") }}

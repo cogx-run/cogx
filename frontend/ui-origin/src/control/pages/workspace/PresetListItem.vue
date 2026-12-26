@@ -17,7 +17,6 @@ import { Card, CardContent } from "@src/components/ui/card";
 defineProps<{
   preset: PresetView;
   plugins: PluginViewModel[];
-  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -56,13 +55,11 @@ const layoutOptions = computed(() => presetLayoutOptions(t));
                 : t("workspacePresets.notOpen")
             }}
           </Badge>
-          <Button variant="outline" size="sm" :disabled="busy" @click="emit('edit')">
+          <Button variant="outline" size="sm" @click="emit('edit')">
             {{ t("workspacePresets.edit") }}
           </Button>
-          <Button size="sm" :disabled="busy" @click="emit('open')">
-            {{ t("workspacePresets.open") }}
-          </Button>
-          <Button variant="destructive" size="sm" :disabled="busy" @click="emit('delete')">
+          <Button size="sm" @click="emit('open')">{{ t("workspacePresets.open") }}</Button>
+          <Button variant="destructive" size="sm" @click="emit('delete')">
             {{ t("workspacePresets.delete") }}
           </Button>
         </div>

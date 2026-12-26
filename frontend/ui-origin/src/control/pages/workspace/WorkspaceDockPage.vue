@@ -31,6 +31,7 @@ const dock = ref<DockConfig>(EMPTY_DOCK);
 const plugins = ref<PluginViewModel[]>([]);
 const presets = ref<PresetView[]>([]);
 const loading = ref(false);
+const detaching = ref(false);
 
 const entries = computed(() => buildAllDockEntries(plugins.value, presets.value, dock.value.items));
 const hiddenKeys = computed(() => {
@@ -96,8 +97,8 @@ async function saveDock(next: DockConfig, message?: string): Promise<void> {
   }, message);
 }
 
-function toggleDetached(): void {
-  if (busy.value) {
+async function toggleDetached(): Promise<void> {
+  if (busy.value || detaching.value) {
     return;
   }
   const next: DockConfig = {
@@ -106,10 +107,15 @@ function toggleDetached(): void {
     items: dock.value.items,
     hidden: dock.value.hidden,
   };
-  void saveDock(
-    next,
-    next.detached ? t("workspaceDock.detachedNotice") : t("workspaceDock.attachedNotice"),
-  );
+  detaching.value = true;
+  try {
+    await saveDock(
+      next,
+      next.detached ? t("workspaceDock.detachedNotice") : t("workspaceDock.attachedNotice"),
+    );
+  } finally {
+    detaching.value = false;
+  }
 }
 
 function move(entry: DockEntry, delta: number): void {
@@ -145,7 +151,7 @@ useActivePage({
       <Button variant="outline" :loading="loading" @click="refresh">
         {{ t("workspaceDock.refresh") }}
       </Button>
-      <Button :loading="busy" @click="toggleDetached">
+      <Button :loading="detaching" @click="toggleDetached">
         {{ dock.detached ? t("workspaceDock.attachAction") : t("workspaceDock.detachAction") }}
       </Button>
     </template>
@@ -191,23 +197,18 @@ useActivePage({
             </div>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="xs"
-              :disabled="busy || index === 0"
-              @click="move(entry, -1)"
-            >
+            <Button variant="outline" size="xs" :disabled="index === 0" @click="move(entry, -1)">
               {{ t("workspaceDock.moveUp") }}
             </Button>
             <Button
               variant="outline"
               size="xs"
-              :disabled="busy || index === entries.length - 1"
+              :disabled="index === entries.length - 1"
               @click="move(entry, 1)"
             >
               {{ t("workspaceDock.moveDown") }}
             </Button>
-            <Button variant="outline" size="xs" :disabled="busy" @click="toggleHidden(entry)">
+            <Button variant="outline" size="xs" @click="toggleHidden(entry)">
               {{ isHidden(entry) ? t("workspaceDock.showAction") : t("workspaceDock.hideAction") }}
             </Button>
           </div>

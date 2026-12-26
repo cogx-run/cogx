@@ -23,13 +23,13 @@ const notice = useToastNotice();
 const loading = ref(true);
 const busy = ref(false);
 
-async function save(): Promise<void> {
+async function save(next: ExitMode): Promise<void> {
   if (busy.value) {
     return;
   }
   busy.value = true;
   try {
-    const result = await api.settings.set({ exit_mode: exitMode.value });
+    const result = await api.settings.set({ exit_mode: next });
     exitMode.value = result.settings.exit_mode;
     notice.value = t("globalExit.saved");
   } catch (error) {
@@ -58,11 +58,11 @@ useActivePage({ domain: "global", menu: "exit", refresh: load });
   <PageShell :title="t('globalExit.title')" :description="t('globalExit.desc')">
     <SectionCard>
       <RadioGroup
-        v-model="exitMode"
+        :model-value="exitMode"
         class="flex flex-col gap-2"
         :class="loading ? 'opacity-60' : ''"
         :disabled="loading || busy"
-        @update:model-value="save()"
+        @update:model-value="(value) => save(value as ExitMode)"
       >
         <Item variant="outline" class="items-start">
           <RadioGroupItem id="cogx-exit-tray" value="keep_in_tray" class="mt-0.5" />

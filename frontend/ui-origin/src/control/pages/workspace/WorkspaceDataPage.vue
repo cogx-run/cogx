@@ -206,7 +206,7 @@ async function refresh(recordUsage = false): Promise<void> {
   }
 }
 
-const { notice, busy, run } = usePageNotice(refresh);
+const { notice, run } = usePageNotice(refresh);
 
 function resetPluginData(row: UsageRow): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -371,7 +371,6 @@ useActivePage({
         :title="row.title"
         :quota-bytes="row.quotaBytes"
         :is-weblet="row.isWeblet"
-        :busy="busy"
         @reset-data="resetPluginData(row)"
         @clear-site-data="clearSiteData(row.usage.plugin_id, row.title)"
       />
@@ -393,7 +392,7 @@ useActivePage({
       </div>
       <Button
         variant="destructive"
-        :disabled="busy || residualReport === null || residualCount === 0"
+        :disabled="residualReport === null || residualCount === 0"
         @click="cleanupAll"
       >
         {{ t("workspaceData.cleanupAll") }}
@@ -405,7 +404,6 @@ useActivePage({
         :key="entry.plugin_id"
         :entry="entry"
         :is-weblet="isWeblet(entry.plugin_id)"
-        :busy="busy"
         @reset-config="resetConfig(entry.plugin_id)"
         @delete-storage="deleteStorage(entry.plugin_id)"
         @clear-auth="clearAuth(entry.plugin_id)"

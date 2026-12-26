@@ -73,7 +73,6 @@ function onSaveConfig(key: string, value: JsonValue): void {
           <Checkbox
             id="cogx-plugin-auto-reload"
             :model-value="plugin.auto_reload"
-            :disabled="busy"
             @update:model-value="emit('auto-reload', $event === true)"
           />
           <Label
@@ -87,7 +86,6 @@ function onSaveConfig(key: string, value: JsonValue): void {
           <Checkbox
             id="cogx-plugin-navbar"
             :model-value="plugin.navbar"
-            :disabled="busy"
             @update:model-value="emit('navbar', $event === true)"
           />
           <Label
@@ -101,7 +99,6 @@ function onSaveConfig(key: string, value: JsonValue): void {
           <Checkbox
             id="cogx-plugin-open-with-workspace"
             :model-value="plugin.open_with_workspace"
-            :disabled="busy"
             @update:model-value="emit('open-with-workspace', $event === true)"
           />
           <Label
@@ -115,7 +112,7 @@ function onSaveConfig(key: string, value: JsonValue): void {
           <span class="text-sm text-muted-foreground">{{ t("workspacePlugins.defaultMode") }}</span>
           <Select
             :model-value="plugin.default_mode"
-            :disabled="plugin.is_weblet || busy"
+            :disabled="plugin.is_weblet"
             @update:model-value="(value) => emit('default-mode', String(value))"
           >
             <SelectTrigger class="h-8 w-32">
@@ -133,7 +130,6 @@ function onSaveConfig(key: string, value: JsonValue): void {
           <Checkbox
             id="cogx-plugin-clone-data"
             :model-value="cloneWithData"
-            :disabled="busy"
             @update:model-value="emit('clone-with-data', $event === true)"
           />
           <Label
@@ -145,29 +141,16 @@ function onSaveConfig(key: string, value: JsonValue): void {
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button
-          v-if="!isBuiltIn(plugin)"
-          variant="outline"
-          size="sm"
-          :disabled="busy"
-          @click="emit('clone')"
-        >
+        <Button v-if="!isBuiltIn(plugin)" variant="outline" size="sm" @click="emit('clone')">
           {{ t("workspacePlugins.clone") }}
         </Button>
-        <Button
-          v-if="isPrivate(plugin)"
-          variant="outline"
-          size="sm"
-          :disabled="busy"
-          @click="emit('source-dir')"
-        >
+        <Button v-if="isPrivate(plugin)" variant="outline" size="sm" @click="emit('source-dir')">
           {{ t("workspacePlugins.viewSource") }}
         </Button>
         <Button
           v-if="isPrivate(plugin) && !plugin.running"
           variant="destructive"
           size="sm"
-          :disabled="busy"
           @click="emit('delete')"
         >
           {{ t("workspacePlugins.delete") }}

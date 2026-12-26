@@ -324,7 +324,6 @@ useActivePage({ domain: "global", menu: "cache", refresh });
                 variant="outline"
                 size="sm"
                 :loading="reimportingId === session.staging_id"
-                :disabled="cleaning"
                 @click="reimport(session)"
               >
                 {{
@@ -333,12 +332,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
                     : t("globalCache.import")
                 }}
               </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                :disabled="cleaning || reimportingId !== null"
-                @click="askCleanSession(session)"
-              >
+              <Button variant="destructive" size="sm" @click="askCleanSession(session)">
                 {{ t("globalCache.cleanSession") }}
               </Button>
             </div>
