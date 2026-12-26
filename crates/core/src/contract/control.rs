@@ -74,6 +74,8 @@ pub struct GlobalSettings {
     pub theme: String,
     /// 控制中心主题时间表，由 Rust 统一调度。
     pub theme_schedule: crate::contract::ThemeScheduleConfig,
+    /// 开发者模式：开启后在宿主窗口与一般插件 Solo 窗口显示开发者工具栏；默认关闭。
+    pub developer_mode: bool,
 }
 
 impl Default for GlobalSettings {
@@ -87,6 +89,7 @@ impl Default for GlobalSettings {
             ui: crate::contract::DEFAULT_UI_ID.to_string(),
             theme: String::new(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
+            developer_mode: false,
         }
     }
 }

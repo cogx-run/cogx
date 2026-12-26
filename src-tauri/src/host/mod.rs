@@ -111,7 +111,7 @@ host_methods! {
     "settings.set" => settings::handle_settings_set(state, params),
     "ui.language.get" => ui::handle_ui_language_get(state),
     "ui.language.set" => ui::handle_ui_language_set(state, params),
-    "ui.devtools.open" => ui::handle_ui_devtools_open(state, params),
+    "ui.devtools.open" => ui::handle_ui_devtools_open(state, identity, params),
     "theme.list" => theme::handle_theme_list(state, params),
     "theme.detail" => theme::handle_theme_detail(state, params),
     "theme.set" => theme::handle_theme_set(state, params),

@@ -5,6 +5,7 @@ import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import {
   PLUGIN_INTERNAL_CONFIG_EVENT,
+  PLUGIN_INTERNAL_DEVELOPER_EVENT,
   PLUGIN_INTERNAL_EVENT_PREFIX,
   PLUGIN_INTERNAL_INJECT_EVENT,
   PLUGIN_INTERNAL_NAVBAR_EVENT,
@@ -14,12 +15,13 @@ import {
 import type { PluginTransport } from "@src/transport/types";
 
 export const INTERNAL_EVENT_PREFIX = PLUGIN_INTERNAL_EVENT_PREFIX;
-// 自动重载、注入与导航栏内部事件名；由注入脚本消费，不投递给插件订阅。
+// 自动重载、注入、导航栏与开发者模式内部事件名；由注入脚本消费，不投递给插件订阅。
 export const INTERNAL_RELOAD_EVENT = PLUGIN_INTERNAL_RELOAD_EVENT;
 export const INTERNAL_INJECT_EVENT = PLUGIN_INTERNAL_INJECT_EVENT;
 export const INTERNAL_NAVBAR_EVENT = PLUGIN_INTERNAL_NAVBAR_EVENT;
 export const INTERNAL_THEME_EVENT = PLUGIN_INTERNAL_THEME_EVENT;
 export const INTERNAL_CONFIG_EVENT = PLUGIN_INTERNAL_CONFIG_EVENT;
+export const INTERNAL_DEVELOPER_EVENT = PLUGIN_INTERNAL_DEVELOPER_EVENT;
 
 /// 内部运行时环境：注入脚本用它上报页面可见性。
 export interface InternalRuntimeOptions {
@@ -33,6 +35,8 @@ export interface InternalRuntimeOptions {
   onNavbarState?: (enabled: boolean) => void;
   /// 页面主题样式链接推送回调。
   onThemeLinks?: (links: string[]) => void;
+  /// 开发者模式开关推送回调。
+  onDeveloperMode?: (enabled: boolean) => void;
 }
 
 /// 内部握手与保留事件处理器。
@@ -96,6 +100,15 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
         if (Array.isArray(rawLinks)) {
           const links = rawLinks.filter((item): item is string => typeof item === "string");
           options.onThemeLinks?.(links);
+        }
+      }
+      return true;
+    }
+    if (frame.event === INTERNAL_DEVELOPER_EVENT) {
+      if (isTop && typeof frame.data === "object" && frame.data !== null) {
+        const enabled = (frame.data as Record<string, unknown>)["enabled"];
+        if (typeof enabled === "boolean") {
+          options.onDeveloperMode?.(enabled);
         }
       }
       return true;

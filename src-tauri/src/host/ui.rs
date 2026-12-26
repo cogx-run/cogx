@@ -41,16 +41,25 @@ pub(super) async fn handle_ui_language_set(
     result_value(LanguageResult { language })
 }
 
-/// 打开指定窗口标签对应的 Webview 开发人员工具。
+/// 打开指定窗口或当前窗口的 Webview 开发人员工具。
 pub(super) async fn handle_ui_devtools_open(
     state: &Arc<ServerState>,
+    identity: &cogx_core::identity::TokenIdentity,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: UiDevtoolsOpenParams = parse_params(params, "ui.devtools.open")?;
-    let label = parsed.window_label.trim().to_string();
-    if label.is_empty() {
-        return Err(cogx_core::CogxError::invalid_argument("window_label is required").into());
-    }
+    let label = match parsed
+        .window_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(value) => value.to_string(),
+        None => identity
+            .window_label()
+            .map(str::to_string)
+            .ok_or_else(|| cogx_core::CogxError::invalid_argument("window_label is required"))?,
+    };
     let detail = format!("window_label={label}");
     state
         .core

@@ -256,19 +256,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::OpenDevTools { window_label } => {
             if let Some(window) = app.get_webview_window(&window_label) {
-                #[cfg(debug_assertions)]
                 window.open_devtools();
-                #[cfg(not(debug_assertions))]
-                {
-                    let _ = &window;
-                    super::log_event(
-                        app,
-                        "warn",
-                        "window.devtools",
-                        "UNAVAILABLE",
-                        "devtools are unavailable in release builds",
-                    );
-                }
             }
         }
     }

@@ -6,7 +6,12 @@ import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import { createApiError } from "@src/api/error";
 import type { PluginTransport } from "@src/transport/types";
-import { INTERNAL_INJECT_EVENT, INTERNAL_RELOAD_EVENT, createInternalRuntime } from "@src/internal";
+import {
+  INTERNAL_DEVELOPER_EVENT,
+  INTERNAL_INJECT_EVENT,
+  INTERNAL_RELOAD_EVENT,
+  createInternalRuntime,
+} from "@src/internal";
 
 interface SentRequest {
   method: string;
@@ -110,6 +115,24 @@ describe("插件侧内部监听器", () => {
       expect(runtime.handlePush(frame, payload)).toBe(true);
       expect(frames).toHaveLength(1);
       expect(payloads).toEqual([payload]);
+    }
+  });
+
+  // 覆盖：开发者模式事件只在顶层页面回调，负载里的 enabled 布尔值原样传出
+  test("开发者模式事件只在顶层页面回调", () => {
+    for (const isTop of [true, false]) {
+      const { transport } = createFakeTransport();
+      const values: boolean[] = [];
+      const runtime = createInternalRuntime({
+        transport,
+        isTop,
+        getVisible: () => true,
+        onDeveloperMode: (enabled) => {
+          values.push(enabled);
+        },
+      });
+      expect(runtime.handlePush(pushFrame(INTERNAL_DEVELOPER_EVENT, { enabled: true }))).toBe(true);
+      expect(values).toEqual(isTop ? [true] : []);
     }
   });
 

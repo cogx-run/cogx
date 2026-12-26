@@ -8,6 +8,7 @@ import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeControlLanguage } from "@src/i18n/host-language";
 import ControlApp from "@src/control/ControlApp.vue";
 import { currentLanguage, i18nMessages, t } from "@src/i18n";
+import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 
 // 初始化宿主客户端、语言与 vue-i18n 后挂载 Vue 控制中心。
@@ -20,6 +21,7 @@ async function boot(): Promise<void> {
     return;
   }
   await initializeControlLanguage(client);
+  void setupDeveloperToolbar(client);
   const i18n = createI18n({
     legacy: false,
     locale: currentLanguage.value,

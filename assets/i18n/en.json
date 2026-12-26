@@ -197,7 +197,7 @@
   },
   "globalSystem": {
     "title": "System",
-    "desc": "Network proxy and launch at login; changes take effect immediately.",
+    "desc": "Network proxy, launch at login and developer mode; changes take effect immediately.",
     "proxyTitle": "Network Proxy",
     "proxyDesc": "HTTP or SOCKS5 address, e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080; clear to connect directly. All host-relayed outbound requests use this proxy.",
     "proxyPlaceholder": "http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
@@ -209,7 +209,12 @@
     "autostartLabel": "Start CogX automatically on system login",
     "autostartDesc": "App-level autostart on login; independent from the per-workspace “Open on CogX startup” option.",
     "autostartOnNotice": "Launch at login enabled",
-    "autostartOffNotice": "Launch at login disabled"
+    "autostartOffNotice": "Launch at login disabled",
+    "developerModeTitle": "Developer Mode",
+    "developerModeLabel": "Show developer toolbar",
+    "developerModeDesc": "When enabled, a developer toolbar appears at the bottom-right of host windows and general plugin Solo windows (collapsed by default) to refresh the page or open DevTools. Hidden in Weblets, plugin iframes, the standalone dock window and dialogs.",
+    "developerModeOnNotice": "Developer mode enabled",
+    "developerModeOffNotice": "Developer mode disabled"
   },
   "globalLogs": {
     "title": "Global Logs",
@@ -807,6 +812,11 @@
     "crashedTitle": "Renderer Process Crashed",
     "crashedMessage": "The page renderer exited unexpectedly. The crash was logged and recovery was attempted: {detail}",
     "rebuildFailed": "Failed to restore window: {detail}"
+  },
+  "developerToolbar": {
+    "refresh": "Refresh",
+    "devtools": "Open DevTools",
+    "toggle": "Developer toolbar"
   },
   "menuGroup": {
     "workspace": "Workspace",

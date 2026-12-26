@@ -18,7 +18,7 @@ pub(super) async fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Res
     result_value(SettingsResult { settings })
 }
 
-/// 更新启动模式、批量拉起开关、退出偏好或网络代理；写盘成功后返回最新设置。
+/// 更新启动模式、批量拉起开关、退出偏好、网络代理或开发者模式；写盘成功后返回最新设置。
 pub(super) async fn handle_settings_set(
     state: &Arc<ServerState>,
     params: Value,
@@ -28,6 +28,7 @@ pub(super) async fn handle_settings_set(
     let batch_startup_enabled = parsed.batch_startup_enabled;
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;
+    let developer_mode = parsed.developer_mode;
     let updated = state
         .core
         .call(move |core| {
@@ -36,9 +37,24 @@ pub(super) async fn handle_settings_set(
                 batch_startup_enabled,
                 exit_mode,
                 network_proxy,
+                developer_mode,
             )
         })
         .await??;
+    // 开发者模式变化即时通知已打开的宿主窗口与运行中的插件页面。
+    if let Some(enabled) = developer_mode {
+        state
+            .core
+            .call(move |core| -> anyhow::Result<()> {
+                core.broadcast_host_event(
+                    cogx_core::contract::HOST_EVENT_DEVELOPER_MODE_CHANGED,
+                    serde_json::json!({ "enabled": enabled }),
+                );
+                crate::server::injection::push_developer_mode_change(core, enabled);
+                Ok(())
+            })
+            .await??;
+    }
     state.logger().log_system(
         "info",
         None,
@@ -47,7 +63,7 @@ pub(super) async fn handle_settings_set(
         "UPDATED",
         Some(
             format!(
-                "startup_mode={} batch_startup={} exit_mode={} proxy={}",
+                "startup_mode={} batch_startup={} exit_mode={} proxy={} developer_mode={}",
                 startup_mode_text(updated.startup_mode),
                 updated.batch_startup_enabled,
                 exit_mode_text(updated.exit_mode),
@@ -55,7 +71,8 @@ pub(super) async fn handle_settings_set(
                     "set"
                 } else {
                     "none"
-                }
+                },
+                updated.developer_mode
             )
             .as_str(),
         ),

@@ -6,6 +6,7 @@ import { createHostClient, errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
+import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import PresetsWindowApp from "@src/pages/presets/PresetsWindowApp.vue";
 
@@ -29,6 +30,7 @@ async function boot(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
+  void setupDeveloperToolbar(client);
   createApp(PresetsWindowApp, { client, workspaceId, presetId }).mount(root);
 }
 

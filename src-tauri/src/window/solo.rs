@@ -337,24 +337,10 @@ pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> an
     let Some(window) = app.get_webview_window(&label) else {
         return Err(CogxError::not_found("solo window is not open").into());
     };
-    #[cfg(debug_assertions)]
-    {
-        if open {
-            window.open_devtools();
-        } else {
-            window.close_devtools();
-        }
-    }
-    #[cfg(not(debug_assertions))]
-    {
-        let _ = &window;
-        if open {
-            return Err(CogxError::new(
-                ErrorCode::NotSupported,
-                "devtools are unavailable in release builds",
-            )
-            .into());
-        }
+    if open {
+        window.open_devtools();
+    } else {
+        window.close_devtools();
     }
     let domain = domain.to_string();
     if let Err(error) = context.server.core.call_blocking(move |core| {

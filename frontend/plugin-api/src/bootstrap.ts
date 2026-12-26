@@ -82,10 +82,14 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   const auth = parsed["auth"];
   const config = parsed["config"];
   const navbarEnabled = parsed["navbar_enabled"];
+  const developerMode = parsed["developer_mode"];
   if (!isRecord(meta) || !isRecord(auth) || !isRecord(config)) {
     return null;
   }
   if (typeof navbarEnabled !== "boolean") {
+    return null;
+  }
+  if (typeof developerMode !== "boolean") {
     return null;
   }
   const language = parseUiLanguage(parsed["language"]);
@@ -109,6 +113,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
     auth: auth as unknown as AuthRecord,
     config: config as PluginBootstrap["config"],
     navbar_enabled: navbarEnabled,
+    developer_mode: developerMode,
   };
 }
 

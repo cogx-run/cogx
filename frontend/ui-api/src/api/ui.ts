@@ -18,7 +18,7 @@ export interface UiLanguageApi {
 
 /// 宿主开发者工具子域 API。
 export interface UiDevtoolsApi {
-  open(params: UiDevtoolsOpenParams): Promise<OkResult>;
+  open(params?: UiDevtoolsOpenParams): Promise<OkResult>;
 }
 
 /// 宿主界面域 API。
@@ -39,7 +39,7 @@ export function createUiApi(transport: HostTransport): UiApi {
         transport.request<LanguageResult>("ui.language.set", params),
     },
     devtools: {
-      open: (params: UiDevtoolsOpenParams) =>
+      open: (params: UiDevtoolsOpenParams = {}) =>
         transport.request<OkResult>("ui.devtools.open", params),
     },
     list: () => transport.request<UiListResult>("ui.list", {}),

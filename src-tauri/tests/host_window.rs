@@ -156,6 +156,24 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         }
     );
 
+    // 省略窗口标签时打开调用方当前窗口
+    let current_devtools = request(
+        &mut workspace_ws,
+        8,
+        token.as_str(),
+        "ui.devtools.open",
+        json!({}),
+    )
+    .await?;
+    assert_eq!(current_devtools["ok"], true);
+    let current_devtools_request = windows.recv().await.context("current devtools request")?;
+    assert_eq!(
+        current_devtools_request,
+        WindowRequest::OpenDevTools {
+            window_label: "workspace-w-00".to_string(),
+        }
+    );
+
     // 吊销窗口令牌后同一连接上的后续请求全部拒绝
     let revoked = server
         .state
@@ -164,7 +182,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
     assert!(revoked.is_some());
     let after_revoke = request(
         &mut workspace_ws,
-        8,
+        9,
         token.as_str(),
         "workspace.list",
         json!({}),

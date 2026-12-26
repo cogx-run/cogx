@@ -25,7 +25,8 @@ fn global_settings_defaults_and_round_trips() -> anyhow::Result<()> {
             "network_proxy": null,
             "ui": "built-in.origin",
             "theme": "",
-            "theme_schedule": { "enabled": false, "rules": [] }
+            "theme_schedule": { "enabled": false, "rules": [] },
+            "developer_mode": false
         })
     );
     let parsed: GlobalSettings = serde_json::from_value(value)?;

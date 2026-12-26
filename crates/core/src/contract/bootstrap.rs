@@ -64,6 +64,8 @@ pub struct PluginBootstrap {
     pub config: PluginConfig,
     /// 导航栏有效开关：用户覆盖 > Weblet 默认开启 > 一般插件 `meta.navbar`。
     pub navbar_enabled: bool,
+    /// 开发者模式开关：为 true 时一般插件 Solo 页面挂载开发者工具栏。
+    pub developer_mode: bool,
 }
 
 /// 宿主页引导数据：宿主注入到宿主 HTML，供 `@cogx/ui-api` 初始化令牌与连接地址。
@@ -90,6 +92,7 @@ pub fn build_plugin_bootstrap(
     language: Option<UiLanguage>,
     config: PluginConfig,
     navbar_enabled: bool,
+    developer_mode: bool,
 ) -> anyhow::Result<PluginBootstrap> {
     let ws_url = match transport {
         PluginTransportKind::Ws => Some(format!("ws://{HOST_DOMAIN}:{port}/__plugin_api/ws")),
@@ -126,6 +129,7 @@ pub fn build_plugin_bootstrap(
         auth: instance.auth().cloned().unwrap_or_default(),
         config,
         navbar_enabled,
+        developer_mode,
     })
 }
 
@@ -149,6 +153,7 @@ pub fn plugin_bootstrap_json(
     language: Option<UiLanguage>,
     config: PluginConfig,
     navbar_enabled: bool,
+    developer_mode: bool,
 ) -> anyhow::Result<String> {
     let bootstrap = build_plugin_bootstrap(
         port,
@@ -159,6 +164,7 @@ pub fn plugin_bootstrap_json(
         language,
         config,
         navbar_enabled,
+        developer_mode,
     )?;
     Ok(serde_json::to_string(&bootstrap)?)
 }
@@ -237,6 +243,7 @@ mod tests {
             auth: crate::contract::AuthRecord::default(),
             config: config.clone(),
             navbar_enabled: false,
+            developer_mode: true,
         };
         let value = serde_json::to_value(&bootstrap)?;
         assert_eq!(value["role"], "plugin");
@@ -248,6 +255,7 @@ mod tests {
         assert_eq!(value["meta"]["solo"]["min_width"], 200);
         assert!(value.get("weblet_body").is_none());
         assert_eq!(value["navbar_enabled"], false);
+        assert_eq!(value["developer_mode"], true);
         let reparsed: PluginBootstrap = serde_json::from_value(value)?;
         assert_eq!(reparsed, bootstrap);
 
@@ -268,6 +276,7 @@ mod tests {
             auth: crate::contract::AuthRecord::default(),
             config,
             navbar_enabled: true,
+            developer_mode: false,
         };
         let ipc_value = serde_json::to_value(&ipc)?;
         assert_eq!(ipc_value["language"], "en");
@@ -275,6 +284,7 @@ mod tests {
         assert!(ipc_value["ws_url"].is_null());
         assert!(ipc_value.get("weblet_body").is_none());
         assert_eq!(ipc_value["navbar_enabled"], true);
+        assert_eq!(ipc_value["developer_mode"], false);
         Ok(())
     }
 
@@ -325,6 +335,7 @@ mod tests {
             None,
             PluginConfig::default(),
             true,
+            false,
         )?;
         assert_eq!(ipc.transport, PluginTransportKind::Ipc);
         assert_eq!(ipc.token, "");
@@ -338,6 +349,7 @@ mod tests {
             None,
             PluginConfig::default(),
             true,
+            false,
         )?;
         assert!(!ipc_json.contains(token.as_str()));
 
@@ -350,9 +362,11 @@ mod tests {
             None,
             PluginConfig::default(),
             false,
+            true,
         )?;
         assert_eq!(ws.transport, PluginTransportKind::Ws);
         assert_eq!(ws.token, token.as_str());
+        assert!(ws.developer_mode);
         assert_eq!(
             ws.ws_url.as_deref(),
             Some("ws://cogx.localhost:51234/__plugin_api/ws")

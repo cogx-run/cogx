@@ -1,7 +1,9 @@
 use super::recv_window_request;
 use crate::common::TempEnv;
 use crate::common::connect_ws;
+use crate::common::recv_response;
 use crate::common::request;
+use crate::common::send_request;
 use cogx_tauri::window::WindowRequest;
 use serde_json::Value;
 use serde_json::json;
@@ -116,6 +118,27 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
     assert_eq!(saved["startup_mode"], "open_control_center");
     assert_eq!(saved["batch_startup_enabled"], false);
+    assert_eq!(saved["developer_mode"], false);
+
+    // 开发者模式落盘并广播给宿主窗口；推送可能先于响应到达，用 recv_response 一并收集
+    send_request(
+        &mut host,
+        6,
+        &host_token,
+        "settings.set",
+        json!({ "developer_mode": true }),
+    )
+    .await?;
+    let (developer, pushes) = recv_response(&mut host, 6).await?;
+    assert_eq!(developer["ok"], true);
+    assert_eq!(developer["result"]["settings"]["developer_mode"], true);
+    let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
+    assert_eq!(saved["developer_mode"], true);
+    let push = pushes
+        .iter()
+        .find(|item| item["event"] == "developer-mode-changed")
+        .ok_or_else(|| anyhow::anyhow!("developer-mode-changed push missing"))?;
+    assert_eq!(push["data"]["enabled"], true);
 
     let bad_mode = request(
         &mut host,

@@ -197,7 +197,7 @@
   },
   "globalSystem": {
     "title": "系统接入",
-    "desc": "网络代理与开机自启；修改后立即生效。",
+    "desc": "网络代理、开机自启与开发者模式；修改后立即生效。",
     "proxyTitle": "网络代理",
     "proxyDesc": "支持 HTTP 或 SOCKS5 地址，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；清空后直连。所有出网代发都走这里配置的代理。",
     "proxyPlaceholder": "http://127.0.0.1:7890 或 socks5://127.0.0.1:1080",
@@ -209,7 +209,12 @@
     "autostartLabel": "随系统登录自动启动 CogX",
     "autostartDesc": "应用级随系统登录启动，与工作区级的“随 CogX 启动”互不替代。",
     "autostartOnNotice": "已开启开机自启",
-    "autostartOffNotice": "已关闭开机自启"
+    "autostartOffNotice": "已关闭开机自启",
+    "developerModeTitle": "开发者模式",
+    "developerModeLabel": "显示开发者工具栏",
+    "developerModeDesc": "开启后，宿主窗口与一般插件 Solo 窗口右下角显示开发者工具栏（默认收起），可刷新页面或打开开发者工具；Weblet、插件 iframe、独立程序坞窗口与弹窗不显示。",
+    "developerModeOnNotice": "已开启开发者模式",
+    "developerModeOffNotice": "已关闭开发者模式"
   },
   "globalLogs": {
     "title": "全局日志",
@@ -807,6 +812,11 @@
     "crashedTitle": "渲染进程崩溃",
     "crashedMessage": "页面渲染进程异常退出，已记录日志并尝试恢复：{detail}",
     "rebuildFailed": "窗口恢复失败：{detail}"
+  },
+  "developerToolbar": {
+    "refresh": "刷新",
+    "devtools": "打开开发者工具",
+    "toggle": "开发者工具栏"
   },
   "menuGroup": {
     "workspace": "工作区",

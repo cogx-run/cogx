@@ -168,6 +168,33 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
     }
 }
 
+/// 开发者模式开关变化后推送给所有顶层插件页面连接。
+pub fn push_developer_mode_change(state: &CoreRuntime, enabled: bool) {
+    let event = match EventName::parse(cogx_core::contract::PLUGIN_INTERNAL_DEVELOPER_EVENT) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let frame = match encode_push(&event, json!({ "enabled": enabled }), false, &[]) {
+        Ok(value) => value,
+        Err(error) => {
+            state.logger().log_system(
+                "warn",
+                None,
+                None,
+                "injection.developer",
+                "ENCODE_FAILED",
+                Some(format!("encode developer mode failed: {error}").as_str()),
+            );
+            return;
+        }
+    };
+    for connection in state.all_plugin_page_connections() {
+        if state.connections().is_top_connection(connection) {
+            state.send_frame(connection, frame.clone());
+        }
+    }
+}
+
 // 编码页面主题链接推送：plugin-api 收到后替换文档里的 link[name="cogx-theme"]。
 fn encode_theme_links(links: &[String]) -> anyhow::Result<Vec<u8>> {
     let event = EventName::parse(cogx_core::contract::PLUGIN_INTERNAL_THEME_EVENT)?;

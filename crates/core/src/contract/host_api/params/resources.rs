@@ -87,6 +87,9 @@ pub struct SettingsSetParams {
     /// 网络代理地址；不传表示不改，传 `null` 清除。
     #[serde(default, deserialize_with = "deserialize_nullable_string")]
     pub network_proxy: Option<Option<String>>,
+    /// 开发者模式开关；不传表示不改。
+    #[serde(default)]
+    pub developer_mode: Option<bool>,
 }
 
 /// `system.autostart.set` 请求。

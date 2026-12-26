@@ -98,6 +98,7 @@ function createBootstrap(): PluginBootstrap {
     },
     config: { key: "value" },
     navbar_enabled: true,
+    developer_mode: false,
   };
 }
 

@@ -32,38 +32,41 @@ pub(super) fn build_weblet_window(
     let domain = request.domain.clone();
     let workspace_id = request.workspace_id.clone();
     let plugin_id = request.plugin_id.clone();
-    let (token, identity, asset, config, navbar_enabled, language, navbar_css) = context
-        .server
-        .core
-        .call_blocking(move |core| -> anyhow::Result<_> {
-            let found = core.with_tokens(|tokens| tokens.find_by_domain(&domain));
-            let Some((token, identity)) = found else {
-                return Err(anyhow::anyhow!("weblet instance token missing"));
-            };
-            let Some(asset) = core.plugin_asset(&domain) else {
-                return Err(anyhow::anyhow!("weblet plugin asset missing"));
-            };
-            let config =
-                core.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
-            let navbar_enabled = crate::server::injection::effective_navbar_enabled(
-                core,
-                &workspace_id,
-                &plugin_id,
-                &asset.meta,
-            );
-            let language = core.current_language();
-            let navbar_css =
-                crate::server::theme::navbar_theme_css(core, &workspace_id).unwrap_or_default();
-            Ok((
-                token,
-                identity,
-                asset,
-                config,
-                navbar_enabled,
-                language,
-                navbar_css,
-            ))
-        })??;
+    let (token, identity, asset, config, navbar_enabled, language, developer_mode, navbar_css) =
+        context
+            .server
+            .core
+            .call_blocking(move |core| -> anyhow::Result<_> {
+                let found = core.with_tokens(|tokens| tokens.find_by_domain(&domain));
+                let Some((token, identity)) = found else {
+                    return Err(anyhow::anyhow!("weblet instance token missing"));
+                };
+                let Some(asset) = core.plugin_asset(&domain) else {
+                    return Err(anyhow::anyhow!("weblet plugin asset missing"));
+                };
+                let config =
+                    core.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
+                let navbar_enabled = crate::server::injection::effective_navbar_enabled(
+                    core,
+                    &workspace_id,
+                    &plugin_id,
+                    &asset.meta,
+                );
+                let language = core.current_language();
+                let developer_mode = core.settings().get().developer_mode;
+                let navbar_css =
+                    crate::server::theme::navbar_theme_css(core, &workspace_id).unwrap_or_default();
+                Ok((
+                    token,
+                    identity,
+                    asset,
+                    config,
+                    navbar_enabled,
+                    language,
+                    developer_mode,
+                    navbar_css,
+                ))
+            })??;
     let bootstrap_json = cogx_core::contract::plugin_bootstrap_json(
         port,
         &token,
@@ -73,6 +76,7 @@ pub(super) fn build_weblet_window(
         language,
         config,
         navbar_enabled,
+        developer_mode,
     )?;
     let mut content = match cogx_core::weblet::load_weblet_content(&asset.directory) {
         Ok(value) => value,

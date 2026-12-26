@@ -40,7 +40,7 @@
 - 方法名总表 `HOST_METHODS` 是唯一清单；未登记方法返回 `NOT_SUPPORTED`，插件令牌调用宿主方法返回 `PERMISSION_DENIED`。
 - `workspace_id` 等参数由方法自身校验工作区是否存在，不再按调用窗口限制可访问的工作区。
 - 弹窗回调方法按传入编号处理通知、确认或故障；`dialog.permission_open_center` 与 `dialog.auth_dismiss` 仅在调用方是授权提示窗时关闭该提示窗。
-- `ui.devtools.open` 的 `window_label` 必填且不能为空，可打开任意宿主窗口或插件窗口的开发工具。
+- `ui.devtools.open` 的 `window_label` 可选；省略或为空时打开调用方当前窗口，传入标签可打开任意宿主窗口或插件窗口的开发工具。
 
 ## 资源与方法
 
@@ -253,10 +253,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`language` 为 `zh-cn` 或 `en`。
   - 返回：`{ language: UiLanguage }`。
   - 行为：写入设置、刷新托盘与窗口标题，向宿主窗口广播 `language-changed`，向运行中插件广播 `instance-change`。
-- `ui.devtools.open({ window_label })`
-  - 入参：`window_label` 必填且不能为空。
+- `ui.devtools.open({ window_label? })`
+  - 入参：`window_label` 可选；省略或为空时打开调用方当前窗口。
   - 返回：`{ ok: true }`。
-  - 行为：打开指定宿主窗口或插件窗口的开发者工具；空标签返回 `INVALID_ARGUMENT`。
+  - 行为：打开指定宿主窗口或插件窗口的开发者工具；无法确定窗口标签时返回 `INVALID_ARGUMENT`。
 
 宿主托盘菜单、窗口标题与系统原生提示文案由 Rust 从 `@cogx/i18n` 共享字典读取，不再通过宿主 API 由前端推送。
 
@@ -352,11 +352,11 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `settings.get()`
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好与网络代理。
-- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy? })`
+  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理与开发者模式。
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode? })`
   - 入参：全部可选；`network_proxy` 传 `null` 清空代理。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；代理格式非法由 Rust 拒绝。
+  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；代理格式非法由 Rust 拒绝。
 - `system.autostart.get()` / `system.autostart.set({ enabled })`
   - 入参：`set` 需要 `enabled` 布尔值。
   - 返回：`{ enabled: boolean }`。
@@ -456,6 +456,7 @@ TS 客户端统一封装为：
 - `dock-changed`：程序坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `preset-focus`：聚焦某个预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递。
 - `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
+- `developer-mode-changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。
 - `import-progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按候选资源数）；由导入相关页面监听处理。
 - `settings-open`：控制中心设置面板定位请求，由控制中心页面监听处理。
 - `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。

@@ -72,6 +72,7 @@ const validRaw = JSON.stringify({
   },
   config: {},
   navbar_enabled: false,
+  developer_mode: false,
 });
 
 // 包裹一份 meta 生成完整引导 JSON，方便构造异常用例。
@@ -92,6 +93,7 @@ function rawWithMeta(meta: unknown): string {
     },
     config: {},
     navbar_enabled: false,
+    developer_mode: false,
   });
 }
 
@@ -137,6 +139,7 @@ describe("parsePluginBootstrap", () => {
       },
       config: {},
       navbar_enabled: false,
+      developer_mode: false,
     };
     const cases: unknown[] = [
       { ...base, language: undefined },
@@ -145,6 +148,7 @@ describe("parsePluginBootstrap", () => {
       { ...base, auth: [] },
       { ...base, config: "bad" },
       { ...base, navbar_enabled: "yes" },
+      { ...base, developer_mode: "yes" },
     ];
     for (const value of cases) {
       expect(parsePluginBootstrap(JSON.stringify(value))).toBeNull();
@@ -287,6 +291,7 @@ describe("parsePluginBootstrap", () => {
       },
       config: {},
       navbar_enabled: true,
+      developer_mode: false,
     });
     const bootstrap = parsePluginBootstrap(raw);
     expect(bootstrap).not.toBeNull();
@@ -398,6 +403,7 @@ describe("toCogxMeta", () => {
       },
       config: {},
       navbar_enabled: false,
+      developer_mode: false,
     });
     const parsed = parsePluginBootstrap(rawWithFullMeta);
     expect(parsed).not.toBeNull();

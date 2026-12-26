@@ -2,6 +2,8 @@
 // 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
+import { createDeveloperToolbar } from "@cogx/shared/developer-toolbar";
+import type { DeveloperToolbar } from "@cogx/shared/developer-toolbar";
 import { createAuthState, parseInstanceChanges } from "@src/auth";
 import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createConfigState } from "@src/config";
@@ -57,6 +59,8 @@ export function createCogxWindow(
   const navbarTheme = createNavbarThemeReceiver((css) => {
     navbar.setThemeCss(css);
   });
+  // 开发者工具栏只挂在一般插件 Solo 顶层页面；Weblet 由导航栏提供刷新，Dock iframe 不挂载。
+  const developerToolbar = createPluginDeveloperToolbar(transport, bootstrap, runtime.isTop);
   const internal = createInternalRuntime({
     transport,
     isTop: runtime.isTop,
@@ -71,7 +75,11 @@ export function createCogxWindow(
     onThemeLinks: (links) => {
       replaceThemeLinks(links);
     },
+    onDeveloperMode: (enabled) => {
+      developerToolbar?.setEnabled(enabled);
+    },
   });
+  developerToolbar?.setEnabled(bootstrap.developer_mode);
   const events = createEventsApi(transport);
   const timers = createTimerApi(transport);
   const language = createLanguageState(bootstrap.language);
@@ -137,6 +145,30 @@ export function createCogxWindow(
     emit: events.emit,
   });
   return { cogx, events, timers, internal };
+}
+
+// 创建一般插件 Solo 顶层页面的开发者工具栏；Weblet 与 Dock iframe 返回 null。
+function createPluginDeveloperToolbar(
+  transport: PluginTransport,
+  bootstrap: PluginBootstrap,
+  isTop: boolean,
+): DeveloperToolbar | null {
+  const eligible = isTop && bootstrap.transport === "ws" && bootstrap.instance.mode === "solo";
+  if (!eligible) {
+    return null;
+  }
+  const labels =
+    bootstrap.language === "en"
+      ? { refresh: "Refresh", devtools: "Open DevTools", toggle: "Developer toolbar" }
+      : { refresh: "刷新", devtools: "打开开发者工具", toggle: "开发者工具栏" };
+  return createDeveloperToolbar({
+    labels,
+    onOpenDevtools: () => {
+      void transport.request("internal.open_devtools", {}).catch((error: unknown) => {
+        console.warn("[cogx] open devtools failed", error);
+      });
+    },
+  });
 }
 
 // 替换一般插件文档里的主题样式链接，保持声明顺序。

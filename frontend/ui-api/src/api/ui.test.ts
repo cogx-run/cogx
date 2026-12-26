@@ -44,6 +44,7 @@ describe("ui 域", () => {
     expect(await api.ui.language.get()).toEqual({ language: "zh-cn" });
     expect(await api.ui.language.set({ language: "en" })).toEqual({ language: "en" });
     expect(await api.ui.devtools.open({ window_label: "control" })).toEqual({ ok: true });
+    expect(await api.ui.devtools.open()).toEqual({ ok: true });
     expect(calls).toEqual([
       { method: "ui.list", params: {} },
       { method: "ui.detail", params: { ui_id: ui.ui_id } },
@@ -51,6 +52,7 @@ describe("ui 域", () => {
       { method: "ui.language.get", params: {} },
       { method: "ui.language.set", params: { language: "en" } },
       { method: "ui.devtools.open", params: { window_label: "control" } },
+      { method: "ui.devtools.open", params: {} },
     ]);
   });
 });

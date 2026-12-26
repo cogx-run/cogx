@@ -57,6 +57,8 @@ struct PluginPageContext {
     config: PluginConfig,
     /// 当前界面语言。
     language: Option<UiLanguage>,
+    /// 开发者模式开关：为 true 时一般插件 Solo 页面挂载开发者工具栏。
+    developer_mode: bool,
     /// 主题页面 CSS 链接。
     theme_links: Vec<String>,
     /// 是否开启源码变化自动重载。
@@ -291,6 +293,7 @@ async fn serve_plugin_page(
             let config =
                 core.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
             let language = core.current_language();
+            let developer_mode = core.settings().get().developer_mode;
             let theme_links = theme::plugin_theme_links(core, &link_domain, &workspace_id);
             let auto_reload = match core.workspace_runtime(&workspace_id) {
                 Ok(runtime) => runtime.entry_auto_reload(&plugin_id),
@@ -306,6 +309,7 @@ async fn serve_plugin_page(
                 navbar_enabled,
                 config,
                 language,
+                developer_mode,
                 theme_links,
                 auto_reload,
                 allow_external_static,
@@ -373,6 +377,7 @@ async fn serve_plugin_page(
         context.language,
         context.config,
         context.navbar_enabled,
+        context.developer_mode,
     ) {
         Ok(value) => value,
         Err(error) => {

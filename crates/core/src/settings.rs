@@ -115,6 +115,7 @@ impl GlobalSettingsStore {
         batch_startup_enabled: Option<bool>,
         exit_mode: Option<ExitMode>,
         network_proxy: Option<Option<String>>,
+        developer_mode: Option<bool>,
     ) -> anyhow::Result<GlobalSettings> {
         let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
@@ -132,6 +133,9 @@ impl GlobalSettingsStore {
                 Some(raw) => Some(normalize_proxy_url(&raw)?),
                 None => None,
             };
+        }
+        if let Some(enabled) = developer_mode {
+            next.developer_mode = enabled;
         }
         if next == *guard {
             return Ok(next);

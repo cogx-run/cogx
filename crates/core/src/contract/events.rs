@@ -26,9 +26,11 @@ pub const HOST_EVENT_IMPORT_PROGRESS: &str = "import-progress";
 pub const HOST_EVENT_PLUGIN_RATE_LIMIT: &str = "plugin-rate-limit";
 /// 主题变化事件名。
 pub const HOST_EVENT_THEME_CHANGED: &str = "theme-changed";
+/// 开发者模式变化事件名；负载 `{ enabled }`。
+pub const HOST_EVENT_DEVELOPER_MODE_CHANGED: &str = "developer-mode-changed";
 
 /// 宿主 ui-api 可接收的全部推送事件名。
-pub const HOST_PUSH_EVENTS: [&str; 11] = [
+pub const HOST_PUSH_EVENTS: [&str; 12] = [
     HOST_EVENT_WORKSPACES_CHANGED,
     HOST_EVENT_PLUGINS_CHANGED,
     HOST_EVENT_PRESETS_CHANGED,
@@ -40,6 +42,7 @@ pub const HOST_PUSH_EVENTS: [&str; 11] = [
     HOST_EVENT_LANGUAGE_CHANGED,
     HOST_EVENT_PLUGIN_RATE_LIMIT,
     HOST_EVENT_THEME_CHANGED,
+    HOST_EVENT_DEVELOPER_MODE_CHANGED,
 ];
 
 /// 插件内部保留事件名：注入脚本消费，不投递给插件订阅。
@@ -50,6 +53,7 @@ pub const PLUGIN_INTERNAL_NAVBAR_EVENT: &str = "_cogx_navbar";
 pub const PLUGIN_INTERNAL_THEME_EVENT: &str = "_cogx_theme";
 pub const PLUGIN_INTERNAL_TIMER_EVENT: &str = "_cogx_timer";
 pub const PLUGIN_INTERNAL_CONFIG_EVENT: &str = "_cogx_config";
+pub const PLUGIN_INTERNAL_DEVELOPER_EVENT: &str = "_cogx_developer";
 
 /// 插件不能通过 `events.emit` 发送的保留事件名。
 pub const PLUGIN_RESERVED_EVENTS: [&str; 4] = EventName::RESERVED;
@@ -62,6 +66,7 @@ pub const PLUGIN_RESERVED_EVENTS: [&str; 4] = EventName::RESERVED;
 mod tests {
     use super::HOST_PUSH_EVENTS;
     use super::PLUGIN_INTERNAL_CONFIG_EVENT;
+    use super::PLUGIN_INTERNAL_DEVELOPER_EVENT;
     use super::PLUGIN_INTERNAL_EVENT_PREFIX;
     use super::PLUGIN_INTERNAL_INJECT_EVENT;
     use super::PLUGIN_INTERNAL_NAVBAR_EVENT;
@@ -107,6 +112,9 @@ mod tests {
         ));
         output.push_str(&format!(
             "export const PLUGIN_INTERNAL_CONFIG_EVENT = \"{PLUGIN_INTERNAL_CONFIG_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_DEVELOPER_EVENT = \"{PLUGIN_INTERNAL_DEVELOPER_EVENT}\";\n"
         ));
         output.push_str("export const PLUGIN_RESERVED_EVENTS = [\n");
         for event in PLUGIN_RESERVED_EVENTS {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 系统接入：网络代理与开机自启。
+// 全局管理 → 系统接入：网络代理、开机自启与开发者模式。
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -22,6 +22,7 @@ const loading = ref(true);
 const busy = ref(false);
 const notice = ref<string | null>(null);
 const autostart = ref(false);
+const developerMode = ref(false);
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -32,6 +33,7 @@ async function load(): Promise<void> {
     ]);
     proxy.value = settingsResult.settings.network_proxy ?? "";
     autostart.value = autostartResult.enabled;
+    developerMode.value = settingsResult.settings.developer_mode;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -89,6 +91,24 @@ async function toggleAutostart(next: boolean): Promise<void> {
   }
 }
 
+async function toggleDeveloperMode(next: boolean): Promise<void> {
+  busy.value = true;
+  notice.value = null;
+  try {
+    const result = await api.settings.set({ developer_mode: next });
+    developerMode.value = result.settings.developer_mode;
+    notice.value = t(
+      developerMode.value
+        ? "globalSystem.developerModeOnNotice"
+        : "globalSystem.developerModeOffNotice",
+    );
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    busy.value = false;
+  }
+}
+
 useActivePage({ domain: "global", menu: "system", refresh: load });
 </script>
 
@@ -118,6 +138,17 @@ useActivePage({ domain: "global", menu: "system", refresh: load });
         :model-value="autostart"
         :disabled="busy || loading"
         @update:model-value="toggleAutostart($event)"
+      />
+    </SettingRow>
+    <SettingRow
+      :title="t('globalSystem.developerModeTitle')"
+      :description="t('globalSystem.developerModeDesc')"
+    >
+      <span class="text-xs text-muted-foreground">{{ t("globalSystem.developerModeLabel") }}</span>
+      <Switch
+        :model-value="developerMode"
+        :disabled="busy || loading"
+        @update:model-value="toggleDeveloperMode($event)"
       />
     </SettingRow>
   </PageShell>

@@ -93,10 +93,11 @@ pub struct UiLanguageSetParams {
     pub language: crate::contract::UiLanguage,
 }
 
-/// `ui.devtools.open` 请求：打开指定窗口标签的开发者工具。
+/// `ui.devtools.open` 请求：打开指定窗口或当前窗口的开发者工具。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct UiDevtoolsOpenParams {
-    /// 目标窗口标签；必填且不能为空。
-    pub window_label: String,
+    /// 目标窗口标签；省略或为空时打开调用方当前窗口。
+    #[serde(default)]
+    pub window_label: Option<String>,
 }

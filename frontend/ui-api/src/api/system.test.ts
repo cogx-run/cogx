@@ -24,6 +24,7 @@ describe("log / cache / settings / system / source 域", () => {
       ui: "built-in.origin",
       theme: "",
       theme_schedule: { enabled: false, rules: [] },
+      developer_mode: false,
     };
     const cacheList = { cache_root: "/tmp/cache", sessions: [] };
     const mountSource = {

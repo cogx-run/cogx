@@ -21,19 +21,23 @@ fn loads_defaults_and_persists_updates() -> anyhow::Result<()> {
         Some(false),
         None,
         None,
+        Some(true),
     )?;
     assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
     assert!(!updated.batch_startup_enabled);
+    assert!(updated.developer_mode);
     let updated = store.update(
         None,
         None,
         Some(crate::contract::ExitMode::QuitOnLastWindow),
+        None,
         None,
     )?;
     assert_eq!(
         updated.exit_mode,
         crate::contract::ExitMode::QuitOnLastWindow
     );
+    assert!(updated.developer_mode);
 
     let reloaded = GlobalSettingsStore::load(path.clone());
     assert_eq!(reloaded.get(), updated);
@@ -137,7 +141,8 @@ fn load_or_init_writes_complete_defaults_with_system_language() -> anyhow::Resul
             "network_proxy": null,
             "ui": "built-in.origin",
             "theme": "",
-            "theme_schedule": { "enabled": false, "rules": [] }
+            "theme_schedule": { "enabled": false, "rules": [] },
+            "developer_mode": false
         })
     );
     let reloaded = GlobalSettingsStore::load_or_init(path, UiLanguage::ZhCn);
