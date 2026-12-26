@@ -140,6 +140,19 @@ impl MountSourceRegistry {
         self.load_warning.as_deref()
     }
 
+    /// 列出当前可用的挂载源标识与目录路径；只读内存登记，不重新扫描插件。
+    pub fn roots(&self) -> Vec<(SourceId, PathBuf)> {
+        let state = lock_recover(&self.state);
+        let mut roots: Vec<(SourceId, PathBuf)> = Vec::new();
+        for (source_id, file) in &state.sources {
+            let directory = PathBuf::from(&file.path);
+            if directory.is_dir() {
+                roots.push((source_id.clone(), directory));
+            }
+        }
+        roots
+    }
+
     /// 登记本地目录为挂载源：扫描目录并原子写盘，重复登记同一路径会刷新扫描结果。
     pub fn register(&self, directory: &Path, now_ms: i64) -> anyhow::Result<MountSourceView> {
         let canonical = validate_mount_directory(directory)?;

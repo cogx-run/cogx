@@ -27,6 +27,8 @@ pub enum ThemeScope {
     Global,
     /// 工作区私有主题。
     Workspace,
+    /// 挂载源提供的只读主题。
+    Mount,
 }
 
 /// 扫描到的主题包。
@@ -63,11 +65,12 @@ impl ScannedTheme {
     }
 }
 
-/// 扫描多个主题根目录；按内置、全局、工作区的顺序收集，同一标识保留先到者。
+/// 扫描多个主题根目录；按内置、全局、挂载源、工作区的顺序收集，同一标识保留先到者。
 pub fn scan_themes(
     built_in_root: &Path,
     global_root: &Path,
     workspace_root: Option<&Path>,
+    mount_roots: &[(SourceId, PathBuf)],
 ) -> Vec<ScannedTheme> {
     let mut result: Vec<ScannedTheme> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
@@ -76,6 +79,14 @@ pub fn scan_themes(
         (global_root, ThemeScope::Global),
     ] {
         for theme in scan_theme_root(root, scope) {
+            if !seen.contains(&theme.theme_id) {
+                seen.push(theme.theme_id.clone());
+                result.push(theme);
+            }
+        }
+    }
+    for (source, root) in mount_roots {
+        for theme in scan_mount_themes(root, source.clone()) {
             if !seen.contains(&theme.theme_id) {
                 seen.push(theme.theme_id.clone());
                 result.push(theme);
@@ -95,6 +106,36 @@ pub fn scan_themes(
 
 /// 在指定作用域根目录扫描主题；非法目录、缺失或非法 `meta.json` 一律忽略。
 pub fn scan_theme_root(root: &Path, scope: ThemeScope) -> Vec<ScannedTheme> {
+    let mut themes: Vec<ScannedTheme> = Vec::new();
+    for (name, directory) in list_theme_dirs(root) {
+        let (source, theme_name) = match parse_scope_name(&name, scope) {
+            Some(value) => value,
+            None => continue,
+        };
+        if let Some(theme) = load_theme(&directory, source, theme_name, scope) {
+            themes.push(theme);
+        }
+    }
+    themes
+}
+
+/// 扫描挂载源目录下的主题：目录名即主题名，来源取挂载源标识；不合规目录忽略。
+pub fn scan_mount_themes(root: &Path, source: SourceId) -> Vec<ScannedTheme> {
+    let mut themes: Vec<ScannedTheme> = Vec::new();
+    for (name, directory) in list_theme_dirs(root) {
+        let theme_name = match PluginName::parse(&name) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if let Some(theme) = load_theme(&directory, source.clone(), theme_name, ThemeScope::Mount) {
+            themes.push(theme);
+        }
+    }
+    themes
+}
+
+// 列出主题根下的可见子目录；根目录不存在、不是真实目录或读取失败时返回空列表。
+fn list_theme_dirs(root: &Path) -> Vec<(String, PathBuf)> {
     let metadata = match fs::symlink_metadata(root) {
         Ok(value) => value,
         Err(error) if error.kind() == ErrorKind::NotFound => return Vec::new(),
@@ -107,7 +148,7 @@ pub fn scan_theme_root(root: &Path, scope: ThemeScope) -> Vec<ScannedTheme> {
         Ok(value) => value,
         Err(_) => return Vec::new(),
     };
-    let mut themes: Vec<ScannedTheme> = Vec::new();
+    let mut directories: Vec<(String, PathBuf)> = Vec::new();
     for entry in entries {
         let entry = match entry {
             Ok(value) => value,
@@ -127,23 +168,17 @@ pub fn scan_theme_root(root: &Path, scope: ThemeScope) -> Vec<ScannedTheme> {
         if is_hidden_name(&name) {
             continue;
         }
-        let (source, theme_name) = match parse_scope_name(&name, scope) {
-            Some(value) => value,
-            None => continue,
-        };
-        let directory = entry.path();
-        if let Some(theme) = load_theme(&directory, source, theme_name, scope) {
-            themes.push(theme);
-        }
+        directories.push((name, entry.path()));
     }
-    themes
+    directories
 }
 
-/// 按主题标识查找主题：工作区私有优先，其次全局，最后内置。
+/// 按主题标识查找主题：工作区私有优先，其次全局、挂载源，最后内置。
 pub fn find_theme(
     built_in_root: &Path,
     global_root: &Path,
     workspace_root: Option<&Path>,
+    mount_roots: &[(SourceId, PathBuf)],
     theme_id: &str,
 ) -> Option<ScannedTheme> {
     let (source, theme_name) = parse_theme_id(theme_id).ok()?;
@@ -162,6 +197,16 @@ pub fn find_theme(
             theme_id.to_string(),
             ThemeScope::BuiltIn,
         ));
+    } else if source.is_mount() {
+        for (mount_source, root) in mount_roots {
+            if mount_source == &source {
+                roots.push((
+                    root.clone(),
+                    theme_name.as_str().to_string(),
+                    ThemeScope::Mount,
+                ));
+            }
+        }
     } else {
         roots.push((
             global_root.to_path_buf(),
@@ -176,7 +221,7 @@ pub fn find_theme(
             return Some(theme);
         }
     }
-    scan_themes(built_in_root, global_root, workspace_root)
+    scan_themes(built_in_root, global_root, workspace_root, mount_roots)
         .into_iter()
         .find(|theme| theme.theme_id == theme_id)
 }
@@ -202,6 +247,8 @@ fn parse_scope_name(name: &str, scope: ThemeScope) -> Option<(SourceId, PluginNa
             let theme_name = PluginName::parse(name).ok()?;
             Some((SourceId::local(), theme_name))
         }
+        // 挂载源主题来源由挂载源标识决定，不走目录名前缀解析。
+        ThemeScope::Mount => None,
     }
 }
 

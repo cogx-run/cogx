@@ -80,7 +80,12 @@ impl CoreRuntime {
         Ok(crate::asset::AssetKind::Theme.workspace_content_root(Path::new(&record.path)))
     }
 
-    /// 列出主题：工作区场景包含内置、全局与工作区私有；控制中心场景只含内置与全局。
+    /// 挂载源主题根：登记目录即主题根，目录名即主题名。
+    fn mount_theme_roots(&self) -> Vec<(crate::contract::SourceId, PathBuf)> {
+        self.mount_sources.roots()
+    }
+
+    /// 列出主题：工作区场景包含内置、全局、挂载源与工作区私有；控制中心场景包含内置、全局与挂载源。
     pub fn list_themes(
         &self,
         workspace_id: Option<&WorkspaceId>,
@@ -89,10 +94,12 @@ impl CoreRuntime {
             Some(id) => Some(self.workspace_theme_root(id)?),
             None => None,
         };
+        let mount_roots = self.mount_theme_roots();
         let themes = scan_themes(
             &self.built_in_theme_root(),
             &self.global_theme_root(),
             workspace_root.as_deref(),
+            &mount_roots,
         );
         let mut views: Vec<ThemeView> = Vec::new();
         for theme in &themes {
@@ -226,6 +233,7 @@ impl CoreRuntime {
             &self.built_in_theme_root(),
             &self.global_theme_root(),
             Some(&themes_root),
+            &self.mount_theme_roots(),
             &new_theme_id,
         )
         .ok_or_else(|| CogxError::internal("cloned theme cannot be loaded"))?;
@@ -251,10 +259,13 @@ impl CoreRuntime {
         theme_id: &str,
     ) -> anyhow::Result<()> {
         let theme = self.find_visible_theme(workspace_id, theme_id)?;
-        if theme.scope == crate::theme::ThemeScope::BuiltIn {
+        if matches!(
+            theme.scope,
+            crate::theme::ThemeScope::BuiltIn | crate::theme::ThemeScope::Mount
+        ) {
             return Err(CogxError::new(
                 ErrorCode::NotSupported,
-                "built-in theme cannot be deleted",
+                "built-in or mounted theme cannot be deleted",
             )
             .into());
         }
@@ -405,6 +416,7 @@ impl CoreRuntime {
             &self.built_in_theme_root(),
             &self.global_theme_root(),
             workspace_root.as_deref(),
+            &self.mount_theme_roots(),
             theme_id,
         )
         .ok_or_else(|| CogxError::not_found(format!("theme not found: {theme_id}")).into())

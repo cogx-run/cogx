@@ -10,8 +10,10 @@ use super::meta::parse_theme_meta;
 use super::preview::ThemePreviewCache;
 use super::scan::ThemeScope;
 use super::scan::find_theme;
+use super::scan::scan_mount_themes;
 use super::scan::scan_theme_root;
 use super::scan::scan_themes;
+use crate::contract::SourceId;
 use crate::test_support::create_temp_root;
 
 // 在指定目录写入一个主题包；files 为相对路径与文本内容。
@@ -246,7 +248,7 @@ fn scans_themes_by_scope_and_ignores_invalid_directories() -> anyhow::Result<()>
         Some("navbar.css")
     );
 
-    let all = scan_themes(&built_in, &global, Some(&workspace));
+    let all = scan_themes(&built_in, &global, Some(&workspace), &[]);
     let mut ids: Vec<String> = all.iter().map(|theme| theme.theme_id.clone()).collect();
     ids.sort();
     assert_eq!(
@@ -259,10 +261,10 @@ fn scans_themes_by_scope_and_ignores_invalid_directories() -> anyhow::Result<()>
     );
 
     // 工作区私有主题只在传入工作区根时可见；内置与全局不传工作区也能找到。
-    assert!(find_theme(&built_in, &global, None, "local.my-theme").is_none());
-    assert!(find_theme(&built_in, &global, Some(&workspace), "local.my-theme").is_some());
-    assert!(find_theme(&built_in, &global, None, "built-in.demo").is_some());
-    assert!(find_theme(&built_in, &global, None, "official.aurora").is_some());
+    assert!(find_theme(&built_in, &global, None, &[], "local.my-theme").is_none());
+    assert!(find_theme(&built_in, &global, Some(&workspace), &[], "local.my-theme").is_some());
+    assert!(find_theme(&built_in, &global, None, &[], "built-in.demo").is_some());
+    assert!(find_theme(&built_in, &global, None, &[], "official.aurora").is_some());
 
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -301,4 +303,35 @@ fn bundled_origin_themes_are_valid_and_complete() {
         assert!(ids.iter().any(|id| id == expected), "missing {expected}");
     }
     assert!(!ids.iter().any(|id| id.contains("sujianbai")));
+}
+
+// 覆盖：挂载源目录按 0–1 级扫描主题，目录名即主题名，来源取挂载源标识，可按标识查找。
+#[test]
+fn scans_mount_source_themes_with_mount_source_id() -> anyhow::Result<()> {
+    let root = create_temp_root("theme-mount")?;
+    let mount = root.join("mount");
+    write_theme(
+        &mount,
+        "mounted-demo",
+        r#"{"title":"挂载主题","ui":["*"],"style":{"common":["./common.css"]}}"#,
+        &[("common.css", ":root{--background:#fff;}")],
+    )?;
+    let source = SourceId::parse("mount-00000000000000000000000000000001")?;
+    let themes = scan_mount_themes(&mount, source.clone());
+    assert_eq!(themes.len(), 1);
+    assert_eq!(
+        themes[0].theme_id,
+        format!("{}.mounted-demo", source.as_str())
+    );
+    assert_eq!(themes[0].scope, ThemeScope::Mount);
+    let found = find_theme(
+        &root.join("built-in"),
+        &root.join("global"),
+        None,
+        &[(source, mount.clone())],
+        &themes[0].theme_id,
+    );
+    assert!(found.is_some());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
 }

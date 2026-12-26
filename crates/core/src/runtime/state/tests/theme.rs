@@ -45,3 +45,29 @@ fn clone_theme_skips_occupied_invalid_directory() -> anyhow::Result<()> {
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
+
+// 覆盖：挂载源目录里的主题按来源标识出现在主题列表、可选为控制中心主题且不可删除。
+#[test]
+fn mount_source_themes_are_listed_selectable_and_read_only() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-theme-mount")?;
+    let state = create_state(root.join("logs"))?;
+    let mount_dir = root.join("mount");
+    let theme_dir = mount_dir.join("mounted-demo");
+    fs::create_dir_all(&theme_dir)?;
+    fs::write(
+        theme_dir.join("meta.json"),
+        r#"{"title":"挂载主题","ui":["*"],"style":{"common":["common.css"]}}"#,
+    )?;
+    fs::write(
+        theme_dir.join("common.css"),
+        ":root { --background: #fff; }",
+    )?;
+    let view = state.mount_sources.register(&mount_dir, 1000)?;
+    let theme_id = format!("{}.mounted-demo", view.source_id.as_str());
+    let themes = state.list_themes(None)?;
+    assert!(themes.iter().any(|theme| theme.theme_id == theme_id));
+    state.select_theme(None, &theme_id)?;
+    assert!(state.delete_theme(None, &theme_id).is_err());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

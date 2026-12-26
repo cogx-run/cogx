@@ -124,7 +124,7 @@ async function showReadme(themeId: string): Promise<void> {
 }
 
 function askDelete(theme: ThemeView): void {
-  if (theme.source === "built-in" || busy.value) {
+  if (theme.source === "built-in" || theme.source.startsWith("mount-") || busy.value) {
     return;
   }
   pendingDelete.value = theme;
@@ -213,7 +213,7 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
               {{ t("appearance.readme") }}
             </Button>
             <Button
-              v-if="theme.source !== 'built-in'"
+              v-if="theme.source !== 'built-in' && !theme.source.startsWith('mount-')"
               variant="destructive"
               size="xs"
               @click.stop="askDelete(theme)"
