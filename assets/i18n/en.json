@@ -56,7 +56,7 @@
   "shell": {
     "title": "CogX Control Center",
     "subtitle": "Vue 3.5 · {'@'}src/api",
-    "asideHint": "The Control Center talks to Rust only through {'@'}src/api; pages load on demand and keep their state.",
+    "asideHint": "The Control Center talks to Rust only through {'@'}src/api; pages load on demand and release the old page when switching.",
     "toggleSidebar": "Collapse or expand sidebar",
     "noWorkspace": "No workspaces registered yet. Use the domain switcher at the top → “Add Workspace” to register one in Global.",
     "placeholderTitle": "Coming soon",

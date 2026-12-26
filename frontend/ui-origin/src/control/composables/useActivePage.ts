@@ -18,18 +18,10 @@ export interface ActivePageOptions {
 // 挂载激活刷新与推送监听；仅在当前页面激活时响应，离开时自动清理。
 export function useActivePage(options: ActivePageOptions): void {
   const store = useControlStore();
-  const { domain, activeMenu } = store;
   const pushEvents = options.pushEvents ?? [];
   const unsubscribers: Array<() => void> = [];
 
-  function isActive(): boolean {
-    return domain.value === options.domain && activeMenu.value === options.menu;
-  }
-
   function activate(): void {
-    if (!isActive()) {
-      return;
-    }
     if (options.onActivate !== undefined) {
       options.onActivate();
     }
@@ -37,7 +29,7 @@ export function useActivePage(options: ActivePageOptions): void {
   }
 
   const listener: HostEventHandler = (event) => {
-    if (!pushEvents.includes(event) || !isActive()) {
+    if (!pushEvents.includes(event)) {
       return;
     }
     if (options.onPush !== undefined) {
@@ -47,7 +39,7 @@ export function useActivePage(options: ActivePageOptions): void {
     void options.refresh();
   };
 
-  watch([store.selectedWorkspaceId, domain, activeMenu], activate, { immediate: true });
+  watch(store.selectedWorkspaceId, activate, { immediate: true });
 
   onMounted(() => {
     for (const event of pushEvents) {

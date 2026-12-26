@@ -56,7 +56,7 @@
   "shell": {
     "title": "CogX 控制中心",
     "subtitle": "Vue 3.5 · {'@'}src/api",
-    "asideHint": "控制中心统一通过 {'@'}src/api 与 Rust 通信；页面按需加载并保留访问状态。",
+    "asideHint": "控制中心统一通过 {'@'}src/api 与 Rust 通信；页面按需加载，切换时释放旧页面。",
     "toggleSidebar": "收起或展开侧边菜单",
     "noWorkspace": "还没有登记工作区。请通过顶部“全域切换器 → 添加新的工作区”前往全局管理登记。",
     "placeholderTitle": "实现中",

@@ -1,15 +1,7 @@
 <script setup lang="ts">
 // CogX 控制中心 Vue 根组件：顶栏域切换器 + 可折叠侧栏 + 右侧单功能页。
 
-import {
-  computed,
-  defineAsyncComponent,
-  KeepAlive,
-  onBeforeUnmount,
-  onMounted,
-  provide,
-  ref,
-} from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref } from "vue";
 import type { Component } from "vue";
 import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
@@ -29,7 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@src/components/ui/dialog";
-import { ScrollArea } from "@src/components/ui/scroll-area";
 import { refreshThemeLinks } from "@src/theme-links";
 import { CONTROL_STORE_KEY } from "@src/control/context";
 import { CONTROL_NAV } from "@src/control/navigation";
@@ -57,7 +48,7 @@ const loadWorkshopMount = () => import("@src/control/pages/workshop/WorkshopMoun
 const loadWorkshopPlaceholder = () =>
   import("@src/control/pages/workshop/WorkshopPlaceholderPage.vue");
 
-// 控制中心各功能页按需异步加载；KeepAlive 保留已访问页面的本地状态，v-if 控制 DOM 挂载。
+// 控制中心各功能页按需异步加载；切换时直接销毁旧页面，避免缓存实例占用内存。
 const GlobalAppearancePage = defineAsyncComponent(loadGlobalAppearance);
 const GlobalBackupsPage = defineAsyncComponent(loadGlobalBackups);
 const GlobalCachePage = defineAsyncComponent(loadGlobalCache);
@@ -102,30 +93,6 @@ const WORKSPACE_PAGES: Record<string, Component> = {
   data: WorkspaceDataPage,
   trash: WorkspaceTrashPage,
 };
-
-// 首屏空闲时预取其余页面 chunk，避免首次切换菜单等待下载；失败时保持按需加载。
-const PAGE_PREFETCHERS: Array<() => Promise<unknown>> = [
-  loadGlobalAppearance,
-  loadGlobalBackups,
-  loadGlobalCache,
-  loadGlobalExit,
-  loadGlobalLanguage,
-  loadGlobalLogs,
-  loadGlobalStartup,
-  loadGlobalSystem,
-  loadGlobalWorkspace,
-  loadWorkspaceData,
-  loadWorkspaceDock,
-  loadWorkspaceImport,
-  loadWorkspacePlugins,
-  loadWorkspacePrefs,
-  loadWorkspacePresets,
-  loadWorkspaceRunning,
-  loadWorkspaceTheme,
-  loadWorkspaceTrash,
-  loadWorkshopMount,
-  loadWorkshopPlaceholder,
-];
 
 const { t } = useI18n();
 const props = defineProps<{ client: HostClient }>();
@@ -279,9 +246,7 @@ function handleSettingsOpen(data: JsonValue): void {
   };
 }
 
-const unsubscribers: Array<() => void> = [];
-
-unsubscribers.push(
+const disposers = [
   store.events.subscribe("workspaces-changed", () => {
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   }),
@@ -299,15 +264,7 @@ unsubscribers.push(
       }
     }
   }),
-);
-
-function prefetchPages(): void {
-  for (const load of PAGE_PREFETCHERS) {
-    void load().catch(() => {
-      // 预取失败不影响后续按需加载。
-    });
-  }
-}
+];
 
 onMounted(() => {
   updateViewport();
@@ -315,20 +272,14 @@ onMounted(() => {
   window.addEventListener("keydown", handleKeydown);
   void loadSidebarPreference();
   void store.refreshWorkspaces(null);
-  if (typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(prefetchPages, { timeout: 2500 });
-  } else {
-    window.setTimeout(prefetchPages, 1200);
-  }
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("resize", updateViewport);
   window.removeEventListener("keydown", handleKeydown);
-  for (const unsubscribe of unsubscribers) {
-    unsubscribe();
+  for (const dispose of disposers) {
+    dispose();
   }
-  unsubscribers.length = 0;
   store.events.dispose();
 });
 </script>
@@ -366,7 +317,7 @@ onBeforeUnmount(() => {
         class="flex shrink-0 flex-col gap-4 overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
         :class="sidebarClass"
       >
-        <ScrollArea class="min-h-0 flex-1">
+        <div class="min-h-0 flex-1 overflow-y-auto">
           <nav v-for="group in navGroups" :key="group.id" class="flex flex-col gap-1">
             <p v-if="!collapsedIcons" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
               {{ t(group.labelKey) }}
@@ -390,22 +341,16 @@ onBeforeUnmount(() => {
               <span v-if="!collapsedIcons" class="truncate">{{ t(item.labelKey) }}</span>
             </Button>
           </nav>
-        </ScrollArea>
+        </div>
       </aside>
       <main class="cogx-scroll-area min-w-0 flex-1 overflow-y-auto bg-background">
         <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
-          <Card v-if="domain === 'workspace' && selectedWorkspaceId === null">
+          <Card v-if="activePage === null">
             <CardContent class="px-6 text-sm text-muted-foreground">
               {{ t("shell.noWorkspace") }}
             </CardContent>
           </Card>
-          <KeepAlive v-else>
-            <component
-              :is="activePage?.component"
-              v-if="activePage !== null"
-              v-bind="activePage.props"
-            />
-          </KeepAlive>
+          <component v-else :is="activePage.component" v-bind="activePage.props" />
         </div>
       </main>
     </div>

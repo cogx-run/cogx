@@ -7,19 +7,14 @@ export type HostEventHandler = (event: string, data: JsonValue) => void;
 
 export interface HostEventCenter {
   subscribe(event: string, handler: HostEventHandler): () => void;
-  subscribeAll(handler: HostEventHandler): () => void;
   dispose(): void;
 }
 
 // 创建事件中心：所有页面共享同一个底层 onPush 订阅，避免重复注册与遗漏清理。
 export function createHostEventCenter(client: HostClient): HostEventCenter {
   const byEvent = new Map<string, Set<HostEventHandler>>();
-  const allHandlers = new Set<HostEventHandler>();
 
   function emit(event: string, data: JsonValue): void {
-    for (const handler of allHandlers) {
-      handler(event, data);
-    }
     const handlers = byEvent.get(event);
     if (handlers === undefined) {
       return;
@@ -48,18 +43,10 @@ export function createHostEventCenter(client: HostClient): HostEventCenter {
     };
   }
 
-  function subscribeAll(handler: HostEventHandler): () => void {
-    allHandlers.add(handler);
-    return () => {
-      allHandlers.delete(handler);
-    };
-  }
-
   function dispose(): void {
     unsubscribe();
     byEvent.clear();
-    allHandlers.clear();
   }
 
-  return { subscribe, subscribeAll, dispose };
+  return { subscribe, dispose };
 }

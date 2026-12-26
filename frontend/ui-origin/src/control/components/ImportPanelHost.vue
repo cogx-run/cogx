@@ -33,7 +33,7 @@ onMounted(() => {
       panel.handlePush(event, data);
     }
   };
-  disposePush = store.events.subscribeAll(listener);
+  disposePush = store.events.subscribe("import-progress", listener);
 });
 
 watch(

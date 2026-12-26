@@ -8,7 +8,6 @@ import { errorMessage } from "@cogx/ui-api";
 import { renderReadmeHtml } from "@src/control/components/plugin-readme";
 import { Button } from "@src/components/ui/button";
 import { Card } from "@src/components/ui/card";
-import { Skeleton } from "@src/components/ui/skeleton";
 
 const props = defineProps<{ workspaceId: string; pluginId: string; title: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -113,11 +112,9 @@ onMounted(() => {
         </Button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <div v-if="status === 'loading'" class="flex flex-col gap-2">
-          <Skeleton class="h-4 w-2/3" />
-          <Skeleton class="h-4 w-full" />
-          <Skeleton class="h-4 w-4/5" />
-        </div>
+        <p v-if="status === 'loading'" class="text-xs text-muted-foreground">
+          {{ t("pluginReadme.loading") }}
+        </p>
         <p v-else-if="status === 'empty'" class="text-xs text-muted-foreground">
           {{ t("pluginReadme.empty") }}
         </p>

@@ -50,7 +50,6 @@ const toDate = ref("");
 const notice = ref<string | null>(null);
 const exportInfo = ref<string | null>(null);
 const cleanupInfo = ref<string | null>(null);
-const listEl = ref<HTMLElement | null>(null);
 const pendingConfirm = ref<
   { kind: "cleanup" } | { kind: "disable"; workspaceId: string; pluginId: string } | null
 >(null);
@@ -303,7 +302,7 @@ useActivePage({
       </div>
     </SectionCard>
     <SectionCard>
-      <div ref="listEl" class="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1">
+      <div class="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1">
         <EmptyState
           v-if="entries.length === 0"
           :title="loading ? t('globalLogs.loading') : t('globalLogs.empty')"
