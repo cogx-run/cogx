@@ -123,4 +123,4 @@ bun run check:rust
 bun run check
 ```
 
-`bun run dev` 与 `bun run build` 前会自动执行 `bun run precompile`（i18n、typegen、内置主题、plugin-api、ui-origin）。`bun run check` 已包含 typegen、内置主题校验、单测、类型检查与末尾的 `bun run fix`。契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用；生成目录不纳入版本管理。
+`bun run dev` 会先执行 `bun run precompile` 并监听 ui-origin 源码增量重建（修改后手动刷新窗口）；`bun run build` 前由 Tauri 钩子执行 `bun run precompile`（i18n、typegen、内置主题、plugin-api、ui-origin）。`bun run check` 已包含 typegen、内置主题校验、单测、类型检查与末尾的 `bun run fix`。契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用；生成目录不纳入版本管理。

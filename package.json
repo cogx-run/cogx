@@ -9,7 +9,7 @@
   ],
   "type": "module",
   "scripts": {
-    "dev": "tauri dev",
+    "dev": "bun ./script/dev.js",
     "build": "tauri build",
     "tauri": "tauri",
     "precompile": "bun ./script/precompile.js",

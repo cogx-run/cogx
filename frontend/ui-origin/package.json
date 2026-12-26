@@ -5,9 +5,8 @@
   "description": "CogX — 内置 UI origin（Vite MPA 5 视口）",
   "type": "module",
   "scripts": {
-    "dev": "vite",
     "build": "vue-tsc --build && vite build",
-    "preview": "vite preview"
+    "build:watch": "vite build --watch"
   },
   "dependencies": {
     "@phosphor-icons/vue": "^2.2.1",
