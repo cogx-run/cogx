@@ -4,9 +4,8 @@
   "version": "0.1.0",
   "identifier": "run.cogx.client",
   "build": {
-    "beforeDevCommand": "bun run ui-origin:dev",
-    "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "bun run ui-origin:build",
+    "beforeDevCommand": "bun run precompile",
+    "beforeBuildCommand": "bun run precompile",
     "frontendDist": "../assets/ui/built-in.origin"
   },
   "app": {

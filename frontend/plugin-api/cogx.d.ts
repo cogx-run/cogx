@@ -1,4 +1,4 @@
-// 本文件由 script/build-plugin-api.js 从 src/public-types.ts 生成，请勿手改。
+// 本文件由 script/lib/plugin-api.js 从 src/public-types.ts 生成，请勿手改。
 
 /** JSON 值：插件 API 中跨端传递的普通数据统一使用该类型。 */
 export type JsonValue = number | string | boolean | JsonValue[] | {

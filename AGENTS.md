@@ -117,16 +117,10 @@ cogx/
 
 ```bash
 # 改动 Rust 后执行：
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+bun run check:rust
 
-# 改动前端后执行：
-bun run test
-bun run typecheck
-
-# 改动契约类型后执行：
-bun run typegen
-bun run fix
+# 改动前端或契约类型后执行：
+bun run check
 ```
 
-契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用；生成目录不纳入版本管理，`dev` / `build` / `test` / `typecheck` 前会自动重新生成。
+`bun run dev` 与 `bun run build` 前会自动执行 `bun run precompile`（i18n、typegen、内置主题、plugin-api、ui-origin）。`bun run check` 已包含 typegen、内置主题校验、单测、类型检查与末尾的 `bun run fix`。契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用；生成目录不纳入版本管理。

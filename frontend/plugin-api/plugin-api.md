@@ -16,9 +16,9 @@
 
 ## 类型声明
 
-- 公开类型的唯一源码入口是 `frontend/plugin-api/src/public-types.ts`；`bun run plugin-api:build` 会据此生成 `frontend/plugin-api/cogx.d.ts`，不要手改生成文件。
+- 公开类型的唯一源码入口是 `frontend/plugin-api/src/public-types.ts`；`bun run precompile` 会据此生成 `frontend/plugin-api/cogx.d.ts`，不要手改生成文件。
 - 声明文件包含 `Cogx`、`CogxInstance`、`CogxMeta`、`StorageApi`、`WorkspaceApi`、`EventsApi`、各方法入参与返回值类型，并额外声明全局 `cogx` 与可选的 `window.cogx`。
-- TypeScript 插件可在自己的 `tsconfig.json` 里把 `frontend/plugin-api/cogx.d.ts` 加入 `include`，或通过 `/// <reference path="..." />` 引入，即可获得方法签名、返回类型与字段补全；普通网页代码仍先用 `if (window.cogx)` 判断。
+- TypeScript 插件可在自己的 `tsconfig.json` 里把 `cogx.d.ts` 加入 `include`，或通过 `/// <reference path="..." />` 引入，即可获得方法签名、返回类型与字段补全；普通网页代码仍先用 `if (window.cogx)` 判断。
 - 修改公开类型时只改 `src/public-types.ts`，再运行构建，并同步本文件与《4.1.API详细设计》。
 
 ## 只读对象

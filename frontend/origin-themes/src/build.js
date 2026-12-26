@@ -175,7 +175,7 @@ function syncFile(path, content) {
     }
     const current = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
     if (current !== normalized) {
-      throw new Error(`生成物已过期，请运行 bun run themes:build：${path}`);
+      throw new Error(`生成物已过期，请运行 bun run precompile：${path}`);
     }
     return;
   }
