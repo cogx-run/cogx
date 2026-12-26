@@ -21,14 +21,6 @@ const packageRoot = resolve(scriptDirectory, "..");
 const repoRoot = resolve(packageRoot, "..", "..");
 const themesRoot = join(repoRoot, "assets", "themes");
 const defaultToneAssetPath = join(themesRoot, "default-tone.css");
-const defaultToneUiPath = join(
-  repoRoot,
-  "frontend",
-  "ui-origin",
-  "src",
-  "style",
-  "default-tone.css",
-);
 const checkOnly = process.argv.includes("--check");
 
 // 解析 sRGB 十六进制颜色为 0–255 三元组。
@@ -104,7 +96,7 @@ function renderColorDeclarations(colors) {
   return parts.join(";");
 }
 
-// 生成默认基调 CSS：完整视觉变量，供宿主 UI 与一般插件页共同使用。
+// 生成默认基调 CSS：完整视觉变量，供宿主 UI 与一般插件页共同使用；输出紧凑文本。
 export function buildDefaultToneCss() {
   const colorPart = renderColorDeclarations(NEUTRAL_PALETTE.light);
   const basePart = BASE_NON_COLOR_TOKENS.map(([key, value]) => `--${key}:${value}`).join(";");
@@ -218,7 +210,6 @@ function main() {
     syncFile(join(directory, "common.css"), buildThemeCss(entry.colors, entry.mode));
   }
   syncFile(defaultToneAssetPath, defaultTone);
-  syncFile(defaultToneUiPath, defaultTone);
   removeStaleThemes(expectedDirectories);
   const mode = checkOnly ? "校验通过" : "生成完成";
   console.info(`[origin-themes] ${mode}：${entries.length} 套主题 → assets/themes/`);

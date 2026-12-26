@@ -19,7 +19,7 @@ use super::assets;
 use super::route::HostPage;
 use crate::state::ServerState;
 
-/// 默认基调 CSS：随包内嵌，保证一般插件页无论是否选择主题都能拿到规范默认变量。
+/// 默认基调 CSS：直接内嵌 assets 中的生成副本，宿主 UI 同样从该资源导入。
 pub const DEFAULT_TONE_CSS: &str = include_str!("../../../assets/themes/default-tone.css");
 
 /// 插件域默认基调样式地址：与插件页面同源，供 HTML 注入与主题切换链接复用。

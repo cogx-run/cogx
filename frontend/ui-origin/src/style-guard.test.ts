@@ -129,7 +129,10 @@ describe("宿主 UI 样式守卫", () => {
   });
 
   test("默认基调与 Tailwind 映射覆盖全部公开变量", () => {
-    const defaultTone = readFileSync(join(SRC_ROOT, "style", "default-tone.css"), "utf8");
+    const defaultTone = readFileSync(
+      join(SRC_ROOT, "..", "..", "..", "assets", "themes", "default-tone.css"),
+      "utf8",
+    );
     const globals = readFileSync(join(SRC_ROOT, "style", "globals.css"), "utf8");
     for (const name of REQUIRED_PUBLIC_VARIABLES) {
       expect(defaultTone).toContain(`--${name}:`);
