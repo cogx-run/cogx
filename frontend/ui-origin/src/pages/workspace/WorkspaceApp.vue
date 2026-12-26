@@ -31,20 +31,19 @@ import {
   closeWorkspaceTab,
   fileTab,
   initialWorkspaceTabs,
-  openWorkspaceTab,
   pluginTab,
   presetTab,
   reconcileWorkspaceTabs,
   reorderWorkspaceTabs,
 } from "@src/pages/workspace/workspace-tabs";
 import type { FileTab, WorkspaceTab } from "@src/pages/workspace/workspace-tabs";
+import DockBar from "@src/components/DockBar.vue";
 import HostShell from "@src/components/shell/HostShell.vue";
 import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
 import PresetViewport from "@src/components/PresetViewport.vue";
 import FilePreview from "@src/components/workspace/FilePreview.vue";
-import WorkspaceDock from "@src/components/workspace/WorkspaceDock.vue";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
 
@@ -166,7 +165,9 @@ function activateTab(id: string): void {
 }
 
 function openTab(tab: WorkspaceTab): void {
-  tabs.value = openWorkspaceTab(tabs.value, tab);
+  if (!tabs.value.some((item) => item.id === tab.id)) {
+    tabs.value = [...tabs.value, tab];
+  }
   activeTabId.value = tab.id;
   renderActiveView();
 }
@@ -251,20 +252,35 @@ async function saveDockItems(items: DockItem[]): Promise<void> {
   await refreshData();
 }
 
-// 点击 Dock 插件：Solo 聚焦独立窗口；Dock 形态打开或激活标签；预设归属聚焦预设标签。
-async function selectPlugin(plugin: PluginViewModel): Promise<void> {
+// 互斥执行一次打开/关闭流程：进入时清理上一条提示，同一时间只允许一个流程。
+async function runExclusive(action: () => Promise<void>): Promise<void> {
   if (opening.value) {
     return;
   }
   opening.value = true;
+  notice.value = null;
   try {
-    notice.value = null;
+    await action();
+  } finally {
+    opening.value = false;
+  }
+}
+
+// 唤醒插件；失败原因由宿主通知窗反馈，这里只返回是否成功。
+async function wakePlugin(pluginId: string): Promise<boolean> {
+  try {
+    await openWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 点击 Dock 插件：Solo 聚焦独立窗口；Dock 形态打开或激活标签；预设归属聚焦预设标签。
+function selectPlugin(plugin: PluginViewModel): Promise<void> {
+  return runExclusive(async () => {
     if (plugin.running && plugin.running_mode === "solo") {
-      try {
-        await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
-      } catch {
-        // 唤醒失败由宿主通知窗反馈。
-      }
+      await wakePlugin(plugin.plugin_id);
       await refreshData();
       return;
     }
@@ -272,10 +288,7 @@ async function selectPlugin(plugin: PluginViewModel): Promise<void> {
       openTab(pluginTab(plugin.plugin_id));
       return;
     }
-    try {
-      await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
-    } catch {
-      // 唤醒失败由宿主弹通知窗说明原因，这里不重复提示。
+    if (!(await wakePlugin(plugin.plugin_id))) {
       return;
     }
     await refreshData();
@@ -290,25 +303,15 @@ async function selectPlugin(plugin: PluginViewModel): Promise<void> {
       }
       return;
     }
-    if (updated.running_mode === "solo") {
-      return;
-    }
-    if (shouldKeepPluginView(updated)) {
+    if (updated.running_mode !== "solo" && shouldKeepPluginView(updated)) {
       openTab(pluginTab(updated.plugin_id));
     }
-  } finally {
-    opening.value = false;
-  }
+  });
 }
 
 // 点击 Dock 预设：Dock 形态打开或激活标签；Solo 形态打开或聚焦独立预设窗。
-async function selectPreset(preset: PresetView): Promise<void> {
-  if (opening.value) {
-    return;
-  }
-  opening.value = true;
-  try {
-    notice.value = null;
+function selectPreset(preset: PresetView): Promise<void> {
+  return runExclusive(async () => {
     if (preset.running && preset.running_place === "embedded") {
       openTab(presetTab(preset.preset_id));
       return;
@@ -324,9 +327,7 @@ async function selectPreset(preset: PresetView): Promise<void> {
     if (updated.running_place !== "window") {
       openTab(presetTab(preset.preset_id));
     }
-  } finally {
-    opening.value = false;
-  }
+  });
 }
 
 async function closeTab(id: string): Promise<void> {
@@ -369,39 +370,22 @@ async function closeTab(id: string): Promise<void> {
   }
 }
 
-async function reopenSlot(presetId: string, pluginId: string): Promise<void> {
-  if (opening.value) {
-    return;
-  }
-  opening.value = true;
-  try {
-    notice.value = null;
+function reopenSlot(presetId: string, pluginId: string): Promise<void> {
+  return runExclusive(async () => {
     try {
       await reopenWorkspacePresetSlot(props.client.api, props.workspaceId, presetId, pluginId);
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
     await refreshData();
-  } finally {
-    opening.value = false;
-  }
+  });
 }
 
-async function openPluginForReason(pluginId: string): Promise<void> {
-  if (opening.value) {
-    return;
-  }
-  opening.value = true;
-  try {
-    try {
-      await openWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
-    } catch {
-      // 失败原因已由宿主通知窗反馈。
-    }
+function openPluginForReason(pluginId: string): Promise<void> {
+  return runExclusive(async () => {
+    await wakePlugin(pluginId);
     await refreshData();
-  } finally {
-    opening.value = false;
-  }
+  });
 }
 
 function openFile(path: string, name: string): void {
@@ -498,14 +482,14 @@ onBeforeUnmount(() => {
     </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div class="flex h-full flex-col overflow-y-auto">
-        <WorkspaceDock
+        <DockBar
           v-if="!dockConfig.detached"
           :plugins="plugins"
           :presets="presets"
           :dock="dockConfig"
           :active-plugin-id="activePluginId"
           :active-preset-id="activePresetId"
-          :rail="rail"
+          :layout="rail ? 'rail' : 'grid'"
           @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
           @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
           @reorder="saveDockItems"

@@ -5,8 +5,6 @@ use cogx_core::address::dock_window_url;
 use cogx_core::contract::WorkspaceId;
 use tauri::AppHandle;
 use tauri::Manager;
-use tauri::WebviewUrl;
-use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
 
 use super::WindowContext;
@@ -29,36 +27,19 @@ pub(super) fn ensure_dock_window(
         crate::window::focus_window(&window);
         return Ok(());
     }
-    let url = dock_window_url(port, workspace_id)
-        .parse::<tauri::Url>()
-        .map_err(|error| anyhow::anyhow!("invalid dock window url: {error}"))?;
-    let dock_title = super::label(app, "labels.dock_window_title");
-    let chrome = crate::platform::window::host_window_chrome();
-    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title(dock_title)
-        .inner_size(96.0, 600.0)
-        .min_inner_size(72.0, 240.0)
-        .decorations(chrome.decorations)
-        .transparent(chrome.transparent)
-        .background_color(chrome.background)
-        .browser_accelerator_keys(false)
-        .zoom_hotkeys_enabled(false)
-        .disable_drag_drop_handler()
-        .browser_accelerator_keys(false)
-        .disable_drag_drop_handler();
-    #[cfg(target_os = "macos")]
-    {
-        if chrome.overlay_titlebar {
-            builder = builder
-                .title_bar_style(tauri::TitleBarStyle::Overlay)
-                .hidden_title(true);
-        }
-    }
-    if let Some(shadow) = chrome.shadow {
-        builder = builder.shadow(shadow);
-    }
     let window =
-        match builder.build() {
+        match super::build_host_window(
+            app,
+            super::HostWindowOptions {
+                label: label.clone(),
+                url: dock_window_url(port, workspace_id),
+                title: super::label(app, "labels.dock_window_title"),
+                width: 96.0,
+                height: 600.0,
+                min_size: Some((72.0, 240.0)),
+                placement: None,
+            },
+        ) {
             Ok(value) => value,
             Err(error) => {
                 if let Some(context) = app.try_state::<WindowContext>() {
@@ -73,10 +54,9 @@ pub(super) fn ensure_dock_window(
                         );
                     }
                 }
-                return Err(error.into());
+                return Err(error);
             }
         };
-    crate::platform::window::apply_host_window_corners(&window);
     let app_handle = app.clone();
     let workspace_owned = workspace_id.clone();
     window.on_window_event(move |event| {
@@ -99,6 +79,5 @@ pub(super) fn ensure_dock_window(
             crate::tray::refresh_menu(&app_handle);
         }
     });
-    let _ = window.set_focus();
     Ok(())
 }

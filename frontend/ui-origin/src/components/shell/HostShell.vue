@@ -5,13 +5,12 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { HostClient } from "@cogx/ui-api";
 import { PhSidebarSimple } from "@phosphor-icons/vue";
+import WindowControlButtons from "@src/components/WindowControlButtons.vue";
 import {
   applyPlatformAttribute,
-  closeWindow,
   detectInitialPlatform,
   fetchWindowState,
   isInteractiveTarget,
-  minimizeWindow,
   startWindowDragging,
   toggleWindowMaximize,
 } from "@src/ui/window-chrome";
@@ -131,22 +130,6 @@ function handleDoubleClick(event: MouseEvent): void {
   });
 }
 
-function handleMinimize(): void {
-  void minimizeWindow(props.client);
-}
-
-function handleToggleMaximize(): void {
-  void toggleWindowMaximize(props.client).then((value) => {
-    if (value !== null) {
-      maximized.value = value;
-    }
-  });
-}
-
-function handleClose(): void {
-  void closeWindow(props.client);
-}
-
 onMounted(() => {
   updateNarrow();
   window.addEventListener("resize", handleResize);
@@ -187,68 +170,12 @@ onBeforeUnmount(() => {
       </div>
       <div class="cogx-shell-tabbar">
         <slot name="tabs" />
-        <div v-if="showControls" class="cogx-titlebar__controls">
-          <button
-            type="button"
-            class="cogx-titlebar__btn"
-            aria-label="minimize"
-            @click="handleMinimize"
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.2"
-              aria-hidden="true"
-            >
-              <path d="M3 8h10" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="cogx-titlebar__btn"
-            :aria-label="maximized ? 'restore' : 'maximize'"
-            @click="handleToggleMaximize"
-          >
-            <svg
-              v-if="maximized"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.2"
-              aria-hidden="true"
-            >
-              <rect x="5" y="3" width="8" height="8" />
-              <path d="M3 5v8h8" />
-            </svg>
-            <svg
-              v-else
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.2"
-              aria-hidden="true"
-            >
-              <rect x="3.5" y="3.5" width="9" height="9" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="cogx-titlebar__btn cogx-titlebar__btn--close"
-            aria-label="close"
-            @click="handleClose"
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.2"
-              aria-hidden="true"
-            >
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
-          </button>
-        </div>
+        <WindowControlButtons
+          v-if="showControls"
+          :client="client"
+          :maximized="maximized"
+          @maximize="(value: boolean) => (maximized = value)"
+        />
       </div>
     </header>
     <div class="relative flex min-h-0 flex-1 overflow-hidden">

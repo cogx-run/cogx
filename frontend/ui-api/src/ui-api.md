@@ -550,5 +550,5 @@ TS 客户端统一封装为：
 - **源码导入**：把 zip、文件夹或单个 HTML 读入全局暂存会话，再由 prepare/commit 导入当前工作区的插件与主题；仅支持插件与主题，不支持 UI、CogX 合集与工作区模板。
 - **剪贴板导入**：前端读取剪贴板原始 HTML 上传到缓存，由 Rust prepare 解析标题与候选；用户在 UI 敲定标题与目录名后，通过 commit 的 overrides 交给 Rust 完成校验、标题写回与落盘。
 - **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
-- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（`WindowTitleBar` 组件）；Windows 画方形主题色边框，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮。
+- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（两栏外壳 `HostShell`/`ShellTabs`、自绘标题栏 `WindowTitleBar`、共用窗口按钮 `WindowControlButtons`）；Windows 画圆角主题色边框，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮。
 - **契约类型**：`contract/` 里带 `#[derive(TS)]` 的请求参数与资源结构，以及生成的 `events.ts` / `limits.ts` 常量，由 typegen 生成到 `frontend/shared/types`。

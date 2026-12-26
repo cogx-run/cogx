@@ -1,4 +1,4 @@
-// 工作区主窗标签模型：标签类型、增删激活、拖动排序与保留判定，全部为纯函数便于单测。
+// 工作区主窗标签模型：标签类型、关闭激活、拖动排序与保留判定，纯函数便于单测。
 
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -29,42 +29,19 @@ export interface FileTab {
 /// 工作区主窗标签联合类型。
 export type WorkspaceTab = PluginTab | PresetTab | FileTab;
 
-/// 插件标签标识。
-export function pluginTabId(pluginId: string): string {
-  return `plugin:${pluginId}`;
-}
-
-/// 预设标签标识。
-export function presetTabId(presetId: string): string {
-  return `preset:${presetId}`;
-}
-
-/// 文件标签标识：按工作区相对路径唯一。
-export function fileTabId(path: string): string {
-  return `file:${path}`;
-}
-
 /// 创建插件标签。
 export function pluginTab(pluginId: string): PluginTab {
-  return { id: pluginTabId(pluginId), kind: "plugin", pluginId };
+  return { id: `plugin:${pluginId}`, kind: "plugin", pluginId };
 }
 
 /// 创建预设标签。
 export function presetTab(presetId: string): PresetTab {
-  return { id: presetTabId(presetId), kind: "preset", presetId };
+  return { id: `preset:${presetId}`, kind: "preset", presetId };
 }
 
 /// 创建文件标签。
 export function fileTab(path: string, title: string): FileTab {
-  return { id: fileTabId(path), kind: "file", path, title };
-}
-
-/// 打开标签：不存在时追加并返回新数组；已存在时返回原数组。
-export function openWorkspaceTab(tabs: WorkspaceTab[], tab: WorkspaceTab): WorkspaceTab[] {
-  if (tabs.some((item) => item.id === tab.id)) {
-    return tabs;
-  }
-  return [...tabs, tab];
+  return { id: `file:${path}`, kind: "file", path, title };
 }
 
 /// 关闭标签：返回新标签列表与应激活的标签标识；关闭激活标签时优先激活右侧相邻标签。

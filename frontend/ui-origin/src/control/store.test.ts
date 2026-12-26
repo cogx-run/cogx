@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { HostClient } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
+import { makeWorkspace } from "@src/test-support/fixtures";
 import { createControlStore } from "@src/control/store";
 
 // 构造只提供工作区列表与推送订阅的宿主客户端替身。
@@ -18,25 +19,6 @@ function createClient(workspaces: WorkspaceView[] = []): HostClient {
     dispose: () => {},
   };
   return client as unknown as HostClient;
-}
-
-// 构造测试工作区视图。
-function makeWorkspace(id: string): WorkspaceView {
-  return {
-    workspace_id: id,
-    name: id,
-    path: `/tmp/${id}`,
-    last_opened_at: null,
-    open_on_startup: false,
-    open: false,
-    missing: false,
-    preferences: {
-      clear_auth_on_update: true,
-      external_editor: "vscode",
-      theme: "",
-      theme_schedule: { enabled: false, rules: [] },
-    },
-  };
 }
 
 describe("control store", () => {

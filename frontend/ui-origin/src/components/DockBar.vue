@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 共享程序坞栏：主窗内嵌与独立 dock 窗口共用，支持图标、运行态、激活态与拖拽排序。
+// 程序坞图标区：独立程序坞窗口纵向栏、工作区主窗网格与折叠窄栏共用同一套图标与拖拽逻辑。
 
 import { computed, nextTick, onMounted, onUpdated, ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
@@ -26,9 +26,10 @@ const props = withDefaults(
     dock: DockConfig;
     activePluginId: string | null;
     activePresetId: string | null;
+    layout?: "column" | "grid" | "rail";
     overflowMore?: boolean;
   }>(),
-  { overflowMore: false },
+  { layout: "column", overflowMore: false },
 );
 
 const emit = defineEmits<{
@@ -43,16 +44,24 @@ const moreOpen = ref(false);
 const draggedKey = ref<string | null>(null);
 const failedIcons = ref<{ [key: string]: boolean }>({});
 
+const isColumn = computed(() => props.layout === "column");
+
+const containerClass = computed(() => {
+  if (isColumn.value) {
+    return [
+      "flex h-full w-full flex-col items-center gap-2 overflow-y-auto bg-card px-2 py-2",
+      props.overflowMore ? "" : "border-r border-border",
+    ];
+  }
+  return ["cogx-workspace-dock", props.layout === "rail" ? "cogx-workspace-dock--rail" : ""];
+});
+
 const entries = computed(() =>
   buildDockEntries(props.plugins, props.presets, props.dock.items, props.dock.hidden),
 );
 
 function isActive(entry: DockEntry): boolean {
   return dockEntryIsActive(entry, props.activePluginId, props.activePresetId);
-}
-
-function entryKey(entry: DockEntry): string {
-  return entry.kind === "plugin" ? entry.plugin.plugin_id : entry.key;
 }
 
 function entryInitial(entry: DockEntry): string {
@@ -102,8 +111,9 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
   emit("reorder", buildDockItemsAfterReorder(next, props.dock.items));
 }
 
+// 独立程序坞窗口内容超出高度时显示“更多”入口。
 function updateOverflow(): void {
-  if (!props.overflowMore || container.value === null) {
+  if (!props.overflowMore || !isColumn.value || container.value === null) {
     overflowing.value = false;
     return;
   }
@@ -121,22 +131,25 @@ onUpdated(() => {
 </script>
 
 <template>
-  <div
-    ref="container"
-    class="flex h-full w-full flex-col items-center gap-2 overflow-y-auto bg-card px-2 py-2"
-    :class="props.overflowMore ? '' : 'border-r border-border'"
-  >
-    <div class="flex flex-1 flex-col items-center gap-2">
+  <div ref="container" :class="containerClass">
+    <div :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'">
       <button
         v-for="entry in entries"
         :key="entry.key"
         type="button"
         draggable="true"
-        class="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border transition-colors"
         :class="
-          isActive(entry)
-            ? 'border-primary bg-card ring-2 ring-ring/30'
-            : 'border-border bg-muted/40 hover:border-ring hover:bg-muted'
+          isColumn
+            ? [
+                'relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border transition-colors',
+                isActive(entry)
+                  ? 'border-primary bg-card ring-2 ring-ring/30'
+                  : 'border-border bg-muted/40 hover:border-ring hover:bg-muted',
+              ]
+            : [
+                'cogx-workspace-dock__item',
+                isActive(entry) ? 'cogx-workspace-dock__item--active' : '',
+              ]
         "
         :title="entry.title"
         :data-dock-key="entry.key"
@@ -157,22 +170,23 @@ onUpdated(() => {
         </span>
         <span
           v-if="entryIsRunning(entry)"
-          class="absolute bottom-1 right-1 size-2 rounded-full bg-primary ring-2 ring-card"
+          :class="
+            isColumn
+              ? 'absolute bottom-1 right-1 size-2 rounded-full bg-primary ring-2 ring-card'
+              : 'cogx-workspace-dock__dot'
+          "
         ></span>
         <span
-          v-if="isActive(entry)"
+          v-if="isColumn && isActive(entry)"
           class="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-r bg-primary"
         ></span>
       </button>
-      <p
-        v-if="entries.length === 0"
-        class="px-2 text-center text-xs leading-snug text-muted-foreground"
-      >
+      <p v-if="entries.length === 0" class="px-2 py-2 text-center text-xs text-muted-foreground">
         {{ t("dockUi.empty") }}
       </p>
     </div>
     <Button
-      v-if="props.overflowMore && overflowing"
+      v-if="isColumn && overflowMore && overflowing"
       variant="outline"
       size="sm"
       class="w-12 shrink-0 px-0 text-xs"
@@ -181,7 +195,7 @@ onUpdated(() => {
       {{ t("dockUi.more") }}
     </Button>
     <div
-      v-if="moreOpen"
+      v-if="isColumn && moreOpen"
       class="fixed inset-0 z-50 flex items-start justify-end bg-foreground/20 p-2"
       data-dock-more-panel="true"
       @click.self="moreOpen = false"

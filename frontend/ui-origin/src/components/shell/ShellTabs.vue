@@ -5,7 +5,6 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { PhX } from "@phosphor-icons/vue";
 import type { ShellTab } from "@src/components/shell/types";
-import { reorderTabIds } from "@src/components/shell/tabs-order";
 
 const props = defineProps<{
   tabs: ShellTab[];
@@ -33,17 +32,21 @@ function onDrop(targetId: string, event: DragEvent): void {
   event.preventDefault();
   const sourceId = draggedId.value ?? event.dataTransfer?.getData("text/plain") ?? null;
   draggedId.value = null;
-  if (sourceId === null) {
+  if (sourceId === null || sourceId === targetId) {
     return;
   }
-  const ids = reorderTabIds(
-    props.tabs.map((tab) => tab.id),
-    sourceId,
-    targetId,
-  );
-  if (ids === null) {
+  const ids = props.tabs.map((tab) => tab.id);
+  const fromIndex = ids.indexOf(sourceId);
+  const toIndex = ids.indexOf(targetId);
+  if (fromIndex < 0 || toIndex < 0) {
     return;
   }
+  const moved = ids[fromIndex];
+  if (moved === undefined) {
+    return;
+  }
+  ids.splice(fromIndex, 1);
+  ids.splice(toIndex, 0, moved);
   emit("reorder", ids);
 }
 

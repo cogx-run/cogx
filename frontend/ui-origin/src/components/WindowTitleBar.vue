@@ -4,13 +4,12 @@
 
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";
+import WindowControlButtons from "@src/components/WindowControlButtons.vue";
 import {
   applyPlatformAttribute,
-  closeWindow as closeHostWindow,
   detectInitialPlatform,
   fetchWindowState,
   isInteractiveTarget,
-  minimizeWindow,
   startWindowDragging,
   toggleWindowMaximize,
 } from "@src/ui/window-chrome";
@@ -90,31 +89,15 @@ async function startDragging(event: MouseEvent): Promise<void> {
   await startWindowDragging(props.client);
 }
 
-function minimize(): void {
-  void minimizeWindow(props.client);
-}
-
-async function toggleMaximize(): Promise<void> {
-  const value = await toggleWindowMaximize(props.client);
-  if (value !== null) {
-    maximized.value = value;
-  }
-}
-
 // 双击标题栏空白区域切换最大化（仅宿主窗口）。
 async function handleDoubleClick(event: MouseEvent): Promise<void> {
   if (!isHost.value || isInteractiveTarget(event)) {
     return;
   }
-  await toggleMaximize();
-}
-
-async function closeWindow(): Promise<void> {
-  if (props.mode === "dialog") {
-    emit("close");
-    return;
+  const value = await toggleWindowMaximize(props.client);
+  if (value !== null) {
+    maximized.value = value;
   }
-  await closeHostWindow(props.client);
 }
 
 onMounted(() => {
@@ -145,69 +128,14 @@ onBeforeUnmount(() => {
       <slot name="leading" />
       <span v-if="mode !== 'compact'" class="cogx-titlebar__title">{{ title }}</span>
     </div>
-    <div v-if="showClose" class="cogx-titlebar__controls">
-      <button
-        v-if="showControls"
-        type="button"
-        class="cogx-titlebar__btn"
-        aria-label="minimize"
-        @click="minimize"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.2"
-          aria-hidden="true"
-        >
-          <path d="M3 8h10" />
-        </svg>
-      </button>
-      <button
-        v-if="showControls"
-        type="button"
-        class="cogx-titlebar__btn"
-        :aria-label="maximized ? 'restore' : 'maximize'"
-        @click="toggleMaximize"
-      >
-        <svg
-          v-if="maximized"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.2"
-          aria-hidden="true"
-        >
-          <rect x="5" y="3" width="8" height="8" />
-          <path d="M3 5v8h8" />
-        </svg>
-        <svg
-          v-else
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.2"
-          aria-hidden="true"
-        >
-          <rect x="3.5" y="3.5" width="9" height="9" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="cogx-titlebar__btn cogx-titlebar__btn--close"
-        aria-label="close"
-        @click="closeWindow"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.2"
-          aria-hidden="true"
-        >
-          <path d="M4 4l8 8M12 4l-8 8" />
-        </svg>
-      </button>
-    </div>
+    <WindowControlButtons
+      v-if="showClose"
+      :client="client"
+      :maximized="maximized"
+      :show-window-buttons="showControls"
+      :close-mode="isDialog ? 'emit' : 'window'"
+      @maximize="(value: boolean) => (maximized = value)"
+      @close="emit('close')"
+    />
   </header>
 </template>

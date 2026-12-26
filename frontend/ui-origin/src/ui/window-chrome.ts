@@ -52,22 +52,23 @@ export function isInteractiveTarget(event: MouseEvent): boolean {
   return target.closest("button, [data-no-drag]") !== null;
 }
 
-// 开始拖动当前宿主窗口。
-export async function startWindowDragging(client: HostClient): Promise<void> {
+// 执行窗口操作；失败只忽略，不打断页面。
+async function runWindowAction(action: () => Promise<unknown>): Promise<void> {
   try {
-    await client.api.window.start_dragging();
+    await action();
   } catch {
-    // 拖动失败忽略，不影响页面操作。
+    // 窗口操作失败忽略。
   }
 }
 
+// 开始拖动当前宿主窗口。
+export function startWindowDragging(client: HostClient): Promise<void> {
+  return runWindowAction(() => client.api.window.start_dragging());
+}
+
 // 最小化当前宿主窗口。
-export async function minimizeWindow(client: HostClient): Promise<void> {
-  try {
-    await client.api.window.minimize();
-  } catch {
-    // 最小化失败忽略。
-  }
+export function minimizeWindow(client: HostClient): Promise<void> {
+  return runWindowAction(() => client.api.window.minimize());
 }
 
 // 切换最大化并返回最新状态；失败返回 null。
@@ -81,10 +82,6 @@ export async function toggleWindowMaximize(client: HostClient): Promise<boolean 
 }
 
 // 关闭当前宿主窗口。
-export async function closeWindow(client: HostClient): Promise<void> {
-  try {
-    await client.api.window.close();
-  } catch {
-    // 关闭失败忽略。
-  }
+export function closeWindow(client: HostClient): Promise<void> {
+  return runWindowAction(() => client.api.window.close());
 }

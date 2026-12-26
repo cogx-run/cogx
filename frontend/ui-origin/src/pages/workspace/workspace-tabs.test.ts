@@ -1,13 +1,11 @@
-// 工作区主窗标签模型单元测试：打开去重、关闭相邻激活、拖动排序、保留过滤与初始标签。
+// 工作区主窗标签模型单元测试：标签标识、关闭相邻激活、拖动排序、保留过滤与初始标签。
 
 import { describe, expect, test } from "bun:test";
-import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { PluginViewModel } from "@src/ui/plugin-model";
+import { makePlugin, makePreset } from "@src/test-support/fixtures";
 import {
   closeWorkspaceTab,
   fileTab,
   initialWorkspaceTabs,
-  openWorkspaceTab,
   pluginTab,
   presetTab,
   reconcileWorkspaceTabs,
@@ -15,68 +13,12 @@ import {
 } from "@src/pages/workspace/workspace-tabs";
 import type { WorkspaceTab } from "@src/pages/workspace/workspace-tabs";
 
-// 构造测试插件视图。
-function makePlugin(id: string, overrides: Partial<PluginViewModel> = {}): PluginViewModel {
-  return {
-    plugin_id: id,
-    source: "local",
-    plugin_name: id.split(".")[1] ?? "plugin",
-    title: id,
-    description: "",
-    version: "1.0.0",
-    icon: null,
-    icon_path: null,
-    default_mode: "dock",
-    is_weblet: false,
-    navbar: false,
-    configurable: false,
-    open_with_workspace: false,
-    authorized_network: false,
-    authorized_workspace: false,
-    code_bytes: 0,
-    data_bytes: 0,
-    installed: true,
-    favorited: true,
-    enabled: true,
-    auto_reload: false,
-    running: false,
-    running_mode: null,
-    running_preset_id: null,
-    state: null,
-    domain: `${id}.localhost`,
-    meta: null,
-    record: null,
-    author: "",
-    keywords: [],
-    ...overrides,
-  };
-}
-
-// 构造测试预设视图。
-function makePreset(id: string, overrides: Partial<PresetView> = {}): PresetView {
-  return {
-    preset_id: id,
-    name: id,
-    mode: "dock",
-    layout: "two",
-    panel_slots: [null, null],
-    solo_slots: [],
-    running: false,
-    running_place: null,
-    ...overrides,
-  };
-}
-
 describe("workspace-tabs", () => {
-  // 覆盖：同标识标签只追加一次，已存在时返回原数组。
-  test("opens a tab once", () => {
-    const tabs: WorkspaceTab[] = [];
-    const opened = openWorkspaceTab(tabs, pluginTab("local.a"));
-    expect(opened.map((tab) => tab.id)).toEqual(["plugin:local.a"]);
-    expect(openWorkspaceTab(opened, pluginTab("local.a"))).toBe(opened);
-    expect(
-      openWorkspaceTab(opened, fileTab("readme.md", "readme.md")).map((tab) => tab.id),
-    ).toEqual(["plugin:local.a", "file:readme.md"]);
+  // 覆盖：插件、预设与文件标签使用互不冲突的标识前缀。
+  test("builds namespaced tab ids", () => {
+    expect(pluginTab("local.a").id).toBe("plugin:local.a");
+    expect(presetTab("p-00").id).toBe("preset:p-00");
+    expect(fileTab("readme.md", "readme.md").id).toBe("file:readme.md");
   });
 
   // 覆盖：关闭激活标签优先激活右侧相邻，其次左侧；关闭非激活标签保持当前激活。

@@ -13,9 +13,7 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::WindowKind;
 use tauri::AppHandle;
 use tauri::Manager;
-use tauri::WebviewUrl;
 use tauri::WebviewWindow;
-use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
 
 use super::CONTROL_WINDOW_LABEL;
@@ -40,14 +38,17 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
         return Ok(());
     }
     let control_title = super::label(app, "labels.control_window_title");
-    let window = match build_host_window(
+    let window = match super::build_host_window(
         app,
-        CONTROL_WINDOW_LABEL,
-        &control_url(port),
-        &control_title,
-        1000.0,
-        700.0,
-        None,
+        super::HostWindowOptions {
+            label: CONTROL_WINDOW_LABEL.to_string(),
+            url: control_url(port),
+            title: control_title,
+            width: 1000.0,
+            height: 700.0,
+            min_size: None,
+            placement: None,
+        },
     ) {
         Ok(value) => value,
         Err(error) => {
@@ -150,14 +151,17 @@ pub fn ensure_workspace_window(
         })
         .and_then(|state| restore_main_window_state(&state, &monitors));
     let placement_for_track = restored;
-    let window = match build_host_window(
+    let window = match super::build_host_window(
         app,
-        &label,
-        &workspace_url(port, workspace_id),
-        &title,
-        1120.0,
-        760.0,
-        restored,
+        super::HostWindowOptions {
+            label: label.clone(),
+            url: workspace_url(port, workspace_id),
+            title,
+            width: 1120.0,
+            height: 760.0,
+            min_size: None,
+            placement: restored,
+        },
     ) {
         Ok(value) => value,
         Err(error) => {
@@ -433,59 +437,4 @@ pub fn close_workspace_window(app: &AppHandle, workspace_id: &WorkspaceId) {
     }
 }
 
-// 统一宿主窗口配置：外链到本地服务；有恢复状态时按逻辑坐标还原尺寸位置并最大化。
-fn build_host_window(
-    app: &AppHandle,
-    label: &str,
-    url: &str,
-    title: &str,
-    width: f64,
-    height: f64,
-    placement: Option<MainWindowState>,
-) -> anyhow::Result<WebviewWindow> {
-    let parsed = url
-        .parse::<tauri::Url>()
-        .map_err(|error| anyhow::anyhow!("invalid window url {url}: {error}"))?;
-    let chrome = crate::platform::window::host_window_chrome();
-    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
-        .title(title)
-        .decorations(chrome.decorations)
-        .transparent(chrome.transparent)
-        .background_color(chrome.background)
-        .browser_accelerator_keys(false)
-        .zoom_hotkeys_enabled(false)
-        .disable_drag_drop_handler()
-        .browser_accelerator_keys(false)
-        // 关闭 Tauri 系统拖放接管，页面内原生 HTML5 拖放（导入 zip/文件夹）才能在所有平台生效。
-        .disable_drag_drop_handler();
-    #[cfg(target_os = "macos")]
-    {
-        if chrome.overlay_titlebar {
-            builder = builder
-                .title_bar_style(tauri::TitleBarStyle::Overlay)
-                .hidden_title(true);
-        }
-    }
-    if let Some(shadow) = chrome.shadow {
-        builder = builder.shadow(shadow);
-    }
-    match &placement {
-        Some(state) => {
-            builder = builder
-                .inner_size(state.w, state.h)
-                .position(state.x, state.y);
-        }
-        None => {
-            builder = builder.inner_size(width, height);
-        }
-    }
-    let window = builder.build()?;
-    crate::platform::window::apply_host_window_corners(&window);
-    if let Some(state) = placement
-        && state.maximized
-    {
-        let _ = window.maximize();
-    }
-    let _ = window.set_focus();
-    Ok(window)
-}
+// 主窗几何与最大化状态由 host 模块单独维护，构建逻辑见 `super::build_host_window`。

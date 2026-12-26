@@ -109,17 +109,19 @@ pub async fn host_theme_links(
     }
 }
 
-// 把主题样式分组与资源地址拼成 `<link>` 列表。
-fn theme_link_urls(port: u16, page: HostPage, owner: &str, theme: &ScannedTheme) -> Vec<String> {
-    let mut paths: Vec<String> = Vec::new();
-    paths.extend(theme.meta.style.common.iter().cloned());
-    match page {
-        HostPage::Control => paths.extend(theme.meta.style.control.iter().cloned()),
-        HostPage::Workspace => paths.extend(theme.meta.style.workspace.iter().cloned()),
-        HostPage::Dock => paths.extend(theme.meta.style.dock.iter().cloned()),
-        HostPage::Presets => paths.extend(theme.meta.style.presets.iter().cloned()),
-        HostPage::Dialog => paths.extend(theme.meta.style.dialog.iter().cloned()),
+// 按分组顺序把主题样式路径拼成完整地址；`base` 以 `/` 结尾。
+fn theme_links(base: &str, groups: &[&[String]]) -> Vec<String> {
+    let mut links: Vec<String> = Vec::new();
+    for group in groups {
+        for path in *group {
+            links.push(format!("{base}{}", normalize_theme_relative(path.as_str())));
+        }
     }
+    links
+}
+
+// 拼出指定宿主窗口页面的主题样式地址。
+fn theme_link_urls(port: u16, page: HostPage, owner: &str, theme: &ScannedTheme) -> Vec<String> {
     let base = format!(
         "http://cogx.localhost:{}/__cogx_theme/{}/{}/{}/",
         port,
@@ -127,10 +129,15 @@ fn theme_link_urls(port: u16, page: HostPage, owner: &str, theme: &ScannedTheme)
         owner,
         theme.theme_id
     );
-    paths
-        .iter()
-        .map(|path| format!("{base}{}", normalize_theme_relative(path)))
-        .collect()
+    let style = &theme.meta.style;
+    let extra = match page {
+        HostPage::Control => &style.control,
+        HostPage::Workspace => &style.workspace,
+        HostPage::Dock => &style.dock,
+        HostPage::Presets => &style.presets,
+        HostPage::Dialog => &style.dialog,
+    };
+    theme_links(&base, &[&style.common, extra])
 }
 
 /// 用 Core 内存里的主题解析结果同步拼出指定窗口页面的主题链接。
@@ -210,14 +217,7 @@ pub fn plugin_theme_links(
         return Vec::new();
     };
     let base = format!("http://{plugin_domain}/__cogx_theme/{}/", theme.theme_id);
-    let mut paths: Vec<String> = Vec::new();
-    paths.extend(theme.meta.style.common.iter().cloned());
-    paths.extend(theme.meta.style.plugin.iter().cloned());
-    let mut links: Vec<String> = Vec::new();
-    for path in paths {
-        links.push(format!("{base}{}", normalize_theme_relative(path.as_str())));
-    }
-    links
+    theme_links(&base, &[&theme.meta.style.common, &theme.meta.style.plugin])
 }
 
 /// 读取工作区当前主题的导航栏样式，并把相对 url() 资源内联成 data URL。

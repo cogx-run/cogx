@@ -188,15 +188,9 @@ export function moveDockEntry(entries: DockEntry[], key: string, delta: number):
   if (index < 0) {
     return entries;
   }
-  const target = index + delta;
-  if (target < 0 || target >= entries.length) {
+  const target = entries[index + delta];
+  if (target === undefined) {
     return entries;
   }
-  const next = entries.slice();
-  const moved = next.splice(index, 1)[0];
-  if (moved === undefined) {
-    return entries;
-  }
-  next.splice(target, 0, moved);
-  return next;
+  return reorderDockEntries(entries, key, target.key) ?? entries;
 }
