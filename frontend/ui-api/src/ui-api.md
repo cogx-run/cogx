@@ -88,8 +88,8 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
   - 行为：用工作区偏好里的外部编辑器（VS Code / Cursor）打开目录；目录不可用返回 `NOT_FOUND`，启动失败返回系统错误。
-- `workspace.files.list({ path? })`
-  - 入参：`path` 为相对工作区根的目录路径，空字符串或省略表示根目录；仅工作区窗口令牌可用。
+- `workspace.files.list({ path })`
+  - 入参：`path` 必填，为相对工作区根的目录路径，空字符串表示根目录；仅工作区窗口令牌可用。
   - 返回：`{ entries: WorkspaceFileEntry[], truncated: boolean }`；条目含 `path`、`name`、`is_directory`、`size`、`modified`。
   - 行为：列出单层目录供资源管理器使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
 - `workspace.files.read({ path })`
@@ -241,7 +241,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `theme.context.set({ domain, workspace_id? })`
   - 入参：`domain` 取 `global` / `workshop` / `workspace`；`workspace_id` 为当前选中的工作区短 ID，非工作区域或未选中时省略。
   - 返回：`{ ok: true }`。
-  - 行为：控制中心上报全域切换器当前所在域与工作区；Rust 记录控制中心主题上下文并立即向控制中心窗口推送 `theme-links`。`domain=workspace` 且提供 `workspace_id` 时控制中心使用该工作区主题，否则使用控制中心主题；主题注入始终由 Rust 主动推送，前端不再主动请求主题链接。
+  - 行为：仅控制中心窗口令牌可调用，其它宿主窗口调用返回 `PERMISSION_DENIED`；控制中心上报全域切换器当前所在域与工作区；Rust 记录控制中心主题上下文，上下文变化时立即向控制中心窗口推送 `theme-links`，未变化时不重复推送。`domain=workspace` 且提供 `workspace_id` 时控制中心使用该工作区主题，否则使用控制中心主题；主题注入始终由 Rust 主动推送，前端不再主动请求主题链接。
 
 ### ui
 
@@ -499,7 +499,7 @@ TS 客户端统一封装为：
 - `permissions-changed`：插件授权变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `presets-changed`：场景预设变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `dock-changed`：程序坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
-- `preset-focus`：聚焦某个预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递。
+- `preset-focus`：聚焦某个嵌入主窗的预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递，仅嵌入式预设会触发。
 - `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口，供需要按主题刷新数据的页面使用。
 - `theme-links`：Rust 主动推送的宿主窗口主题样式链接，`data` 为 `{ links: string[] }`；按窗口类型与所属工作区（控制中心按 `theme.context.set` 上报的上下文）分别投递，前端只替换 `link[name="cogx-theme"]`，不刷新页面。
 - `developer-mode-changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。

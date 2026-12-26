@@ -21,8 +21,9 @@ const props = withDefaults(
     client: HostClient;
     collapsed: boolean;
     sidebarWidth?: string;
+    hideWhenCollapsed?: boolean;
   }>(),
-  { sidebarWidth: "220px" },
+  { sidebarWidth: "220px", hideWhenCollapsed: false },
 );
 
 const emit = defineEmits<{ "update:collapsed": [value: boolean] }>();
@@ -40,6 +41,10 @@ let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 const isMac = computed(() => platform.value === "macos");
 const showControls = computed(() => platform.value.length > 0 && !isMac.value);
 const rail = computed(() => !narrow.value && props.collapsed);
+// 折叠后整栏隐藏：用于折叠后没有图标可显示的侧栏（如工作区 Dock 已拆成独立窗口）。
+const sidebarHidden = computed(() => !narrow.value && props.collapsed && props.hideWhenCollapsed);
+// 侧栏不可见时禁止键盘聚焦：整栏隐藏或窄窗抽屉未打开。
+const sidebarInert = computed(() => sidebarHidden.value || (narrow.value && !overlayOpen.value));
 const headerLeftWidth = computed(() => {
   if (narrow.value) {
     return isMac.value ? "124px" : "44px";
@@ -52,6 +57,9 @@ const headerLeftWidth = computed(() => {
 const sidebarStyle = computed<Record<string, string>>((): Record<string, string> => {
   if (narrow.value) {
     return {};
+  }
+  if (sidebarHidden.value) {
+    return { width: "0px", borderRightWidth: "0px" };
   }
   return { width: props.collapsed ? "60px" : props.sidebarWidth };
 });
@@ -260,7 +268,8 @@ onBeforeUnmount(() => {
             : ['relative z-10 transition-[width] duration-200 ease-out']
         "
         :style="sidebarStyle"
-        :aria-hidden="narrow && !overlayOpen"
+        :inert="sidebarInert"
+        :aria-hidden="sidebarInert"
       >
         <slot name="sidebar" :rail="rail" :narrow="narrow" :close-overlay="closeOverlay" />
       </aside>

@@ -57,6 +57,16 @@ impl ControlThemeContext {
             None
         }
     }
+
+    /// 更新当前域与工作区；返回上下文是否发生变化。
+    pub fn update(&mut self, domain: String, workspace_id: Option<WorkspaceId>) -> bool {
+        if self.domain == domain && self.workspace_id == workspace_id {
+            return false;
+        }
+        self.domain = domain;
+        self.workspace_id = workspace_id;
+        true
+    }
 }
 
 /// Web 服务层状态：Core 句柄 + 本地服务资源与 Tauri 句柄。
@@ -154,4 +164,31 @@ pub(crate) fn log_core_call_failure(server: &ServerState, event: &str, error: &a
         "INTERNAL",
         Some(message.as_str()),
     );
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::ControlThemeContext;
+    use cogx_core::contract::WorkspaceId;
+
+    // 覆盖：只有 workspace 域且带工作区时主题生效；重复上报同一上下文返回未变化。
+    #[test]
+    fn control_theme_context_tracks_effective_workspace() -> anyhow::Result<()> {
+        let mut context = ControlThemeContext::default();
+        assert!(context.effective_workspace().is_none());
+        let workspace = WorkspaceId::parse("w-00")?;
+        assert!(context.update("global".to_string(), Some(workspace.clone())));
+        assert!(context.effective_workspace().is_none());
+        assert!(!context.update("global".to_string(), Some(workspace.clone())));
+        assert!(context.update("workspace".to_string(), Some(workspace.clone())));
+        assert_eq!(context.effective_workspace(), Some(&workspace));
+        assert!(!context.update("workspace".to_string(), Some(workspace.clone())));
+        assert!(context.update("workshop".to_string(), None));
+        assert!(context.effective_workspace().is_none());
+        Ok(())
+    }
 }

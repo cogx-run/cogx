@@ -59,6 +59,7 @@ describe("preset 与 dock 域", () => {
       removed: true,
     });
     expect(await api.preset.open({ workspace_id: "w-00", preset_id: "p-00" })).toEqual({ preset });
+    expect(await api.preset.close({ workspace_id: "w-00", preset_id: "p-00" })).toEqual({ preset });
     expect(
       await api.preset.reopen_slot({
         workspace_id: "w-00",
@@ -74,6 +75,7 @@ describe("preset 与 dock 域", () => {
       { method: "preset.set", params: { workspace_id: "w-00", preset: input } },
       { method: "preset.delete", params: { workspace_id: "w-00", preset_id: "p-00" } },
       { method: "preset.open", params: { workspace_id: "w-00", preset_id: "p-00" } },
+      { method: "preset.close", params: { workspace_id: "w-00", preset_id: "p-00" } },
       {
         method: "preset.reopen_slot",
         params: { workspace_id: "w-00", preset_id: "p-00", plugin_id: "local.demo" },

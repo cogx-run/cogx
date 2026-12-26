@@ -162,6 +162,7 @@ fn image_type_for_path(path: &str) -> Option<(&'static str, &'static str)> {
 
 #[cfg(test)]
 mod tests {
+    use super::MAX_PREVIEW_FILE_BYTES;
     use super::WorkspaceFilePreviewKind;
     use super::list_workspace_entries;
     use super::read_workspace_preview;
@@ -198,6 +199,65 @@ mod tests {
         assert_eq!(binary.kind, WorkspaceFilePreviewKind::Unsupported);
         assert!(binary.content.is_empty());
 
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：目录在前按名称排序；超大文件、非 UTF-8 文本返回占位；目录读取与非法路径报错。
+    #[test]
+    fn handles_oversized_binary_and_invalid_paths() -> anyhow::Result<()> {
+        let root = create_temp_root("explorer-limits")?;
+        fs::create_dir_all(root.join("dir"))?;
+        fs::create_dir_all(root.join("zeta"))?;
+        let big = vec![b'a'; (MAX_PREVIEW_FILE_BYTES + 1) as usize];
+        fs::write(root.join("big.txt"), &big)?;
+        fs::write(root.join("bad.bin"), [0xffu8, 0xfe])?;
+        fs::write(root.join("a.txt"), "a")?;
+        fs::write(root.join("b.txt"), "b")?;
+
+        let listed = list_workspace_entries(&root, "")?;
+        let names: Vec<String> = listed
+            .entries
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["dir", "zeta", "a.txt", "b.txt", "bad.bin", "big.txt"]
+        );
+
+        let oversized = read_workspace_preview(&root, "big.txt")?;
+        assert_eq!(oversized.kind, WorkspaceFilePreviewKind::Unsupported);
+        assert!(oversized.content.is_empty());
+        assert_eq!(oversized.size, MAX_PREVIEW_FILE_BYTES + 1);
+
+        let invalid_utf8 = read_workspace_preview(&root, "bad.bin")?;
+        assert_eq!(invalid_utf8.kind, WorkspaceFilePreviewKind::Unsupported);
+
+        assert!(read_workspace_preview(&root, "dir").is_err());
+        assert!(read_workspace_preview(&root, "../escape").is_err());
+        assert!(read_workspace_preview(&root, "/etc/passwd").is_err());
+        assert!(list_workspace_entries(&root, "/etc").is_err());
+        assert!(list_workspace_entries(&root, "a//b").is_err());
+
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：列目录跳过符号链接，避免通过链接越界访问。
+    #[cfg(unix)]
+    #[test]
+    fn skips_symlinks_in_listing() -> anyhow::Result<()> {
+        let root = create_temp_root("explorer-symlink")?;
+        fs::write(root.join("a.txt"), "a")?;
+        std::os::unix::fs::symlink(root.join("a.txt"), root.join("link.txt"))?;
+        let listed = list_workspace_entries(&root, "")?;
+        let names: Vec<String> = listed
+            .entries
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        assert_eq!(names, vec!["a.txt".to_string()]);
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }

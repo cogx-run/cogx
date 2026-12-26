@@ -1,0 +1,110 @@
+// 控制中心路由状态单元测试：每域标签组隔离、无工作区守卫、关闭相邻激活与拖动排序。
+
+import { describe, expect, test } from "bun:test";
+import type { HostClient } from "@cogx/ui-api";
+import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
+import { createControlStore } from "@src/control/store";
+
+// 构造只提供工作区列表与推送订阅的宿主客户端替身。
+function createClient(workspaces: WorkspaceView[] = []): HostClient {
+  const client = {
+    api: {
+      onPush: () => () => {},
+      workspace: {
+        list: async () => ({ workspaces }),
+      },
+    },
+    onOpen: () => {},
+    dispose: () => {},
+  };
+  return client as unknown as HostClient;
+}
+
+// 构造测试工作区视图。
+function makeWorkspace(id: string): WorkspaceView {
+  return {
+    workspace_id: id,
+    name: id,
+    path: `/tmp/${id}`,
+    last_opened_at: null,
+    open_on_startup: false,
+    open: false,
+    missing: false,
+    preferences: {
+      clear_auth_on_update: true,
+      external_editor: "vscode",
+      theme: "",
+      theme_schedule: { enabled: false, rules: [] },
+    },
+  };
+}
+
+describe("control store", () => {
+  // 覆盖：初始进入全局管理并自动打开默认页面标签。
+  test("starts with default global tab", () => {
+    const store = createControlStore(createClient());
+    expect(store.domain.value).toBe("global");
+    expect(store.activeMenu.value).toBe("workspaces");
+    expect(store.tabs.value).toEqual([{ menu: "workspaces" }]);
+    store.events.dispose();
+  });
+
+  // 覆盖：不同域与不同工作区各自维护标签组，切回时恢复标签与激活项。
+  test("keeps separate tab groups per domain and workspace", () => {
+    const store = createControlStore(createClient());
+    store.openWorkspaceDomain("w-00", "prefs");
+    expect(store.domain.value).toBe("workspace");
+    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
+    store.selectMenu("theme");
+    expect(store.tabs.value).toEqual([{ menu: "prefs" }, { menu: "theme" }]);
+    store.switchDomain("global");
+    expect(store.tabs.value).toEqual([{ menu: "workspaces" }]);
+    store.openWorkspaceDomain("w-01", "prefs");
+    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
+    store.switchDomain("workspace", "w-00");
+    expect(store.tabs.value).toEqual([{ menu: "prefs" }, { menu: "theme" }]);
+    expect(store.activeMenu.value).toBe("theme");
+    store.events.dispose();
+  });
+
+  // 覆盖：工作区域未选中工作区时点击菜单不创建空标签；刷新后选中工作区才打开默认标签。
+  test("ignores workspace menu selection without selected workspace", async () => {
+    const store = createControlStore(createClient([makeWorkspace("w-00")]));
+    store.switchDomain("workspace");
+    expect(store.tabs.value).toEqual([]);
+    expect(store.activeMenu.value).toBe("");
+    store.selectMenu("prefs");
+    expect(store.tabs.value).toEqual([]);
+    await store.refreshWorkspaces(null);
+    expect(store.selectedWorkspaceId.value).toBe("w-00");
+    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
+    expect(store.activeMenu.value).toBe("prefs");
+    store.events.dispose();
+  });
+
+  // 覆盖：关闭激活标签优先激活右侧相邻，其次左侧；关闭非激活标签保持当前激活。
+  test("closes active tab and activates neighbor", () => {
+    const store = createControlStore(createClient());
+    store.selectMenu("appearance");
+    store.selectMenu("system");
+    store.closeTab("workspaces");
+    expect(store.activeMenu.value).toBe("system");
+    expect(store.tabs.value.map((tab) => tab.menu)).toEqual(["appearance", "system"]);
+    store.closeTab("system");
+    expect(store.activeMenu.value).toBe("appearance");
+    store.closeTab("appearance");
+    expect(store.activeMenu.value).toBe("");
+    expect(store.tabs.value).toEqual([]);
+    store.events.dispose();
+  });
+
+  // 覆盖：拖动排序按给定顺序重排，未知标识被忽略，缺失标签追加到末尾。
+  test("reorders tabs and appends missing", () => {
+    const store = createControlStore(createClient());
+    store.selectMenu("appearance");
+    store.selectMenu("system");
+    store.reorderTabs(["system", "workspaces", "unknown"]);
+    expect(store.tabs.value.map((tab) => tab.menu)).toEqual(["system", "workspaces", "appearance"]);
+    store.events.dispose();
+  });
+});

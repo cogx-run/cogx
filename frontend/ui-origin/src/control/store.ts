@@ -54,12 +54,10 @@ export interface ControlStore {
   settingsFocus: Ref<PluginSettingsFocus | null>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
   events: HostEventCenter;
-  sidebarCollapsed: Ref<boolean>;
   getDraft(key: string): string | undefined;
   setDraft(key: string, value: string): void;
   refreshWorkspaces(preferredId?: string | null): Promise<void>;
   setNotice(message: string | null): void;
-  setSidebarCollapsed(collapsed: boolean): void;
   selectMenu(menu: string): void;
   closeTab(menu: string): void;
   reorderTabs(orderedMenus: string[]): void;
@@ -78,7 +76,6 @@ export function createControlStore(client: HostClient): ControlStore {
   const tabs = ref<ControlTab[]>([]);
   const focusWorkspaceAdd = ref(0);
   const settingsFocus = ref<PluginSettingsFocus | null>(null);
-  const sidebarCollapsed = ref(false);
   const drafts = new Map<string, string>();
   const tabGroups = new Map<string, ContextTabs>();
   const events = createHostEventCenter(client);
@@ -100,10 +97,6 @@ export function createControlStore(client: HostClient): ControlStore {
     if (message !== null && message.length > 0) {
       showToast(message, "error");
     }
-  }
-
-  function setSidebarCollapsed(collapsed: boolean): void {
-    sidebarCollapsed.value = collapsed;
   }
 
   function getDraft(key: string): string | undefined {
@@ -180,6 +173,10 @@ export function createControlStore(client: HostClient): ControlStore {
   }
 
   function selectMenu(menu: string): void {
+    // 工作区域没有选中工作区时页面无法解析，不创建空标签。
+    if (domain.value === "workspace" && selectedWorkspaceId.value === null) {
+      return;
+    }
     const group = ensureGroup();
     if (!group.tabs.some((tab) => tab.menu === menu)) {
       group.tabs.push({ menu });
@@ -284,12 +281,10 @@ export function createControlStore(client: HostClient): ControlStore {
     settingsFocus,
     selectedWorkspace,
     events,
-    sidebarCollapsed,
     getDraft,
     setDraft,
     refreshWorkspaces,
     setNotice,
-    setSidebarCollapsed,
     selectMenu,
     closeTab,
     reorderTabs,

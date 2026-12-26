@@ -717,7 +717,8 @@
   "workspaceExplorer": {
     "title": "Explorer",
     "refresh": "Refresh folder",
-    "empty": "No files in this workspace yet"
+    "empty": "No files in this workspace yet",
+    "truncated": "Too many entries; only the first 5000 are shown"
   },
   "workspacePreview": {
     "unsupportedTitle": "Preview is not supported for this file",

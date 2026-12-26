@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::DEFAULT_UI_ID;
+use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::ThemeCloneParams;
 use cogx_core::contract::ThemeContextSetParams;
@@ -20,11 +21,12 @@ use cogx_core::contract::ThemeSetParams;
 use cogx_core::contract::UiDetailParams;
 use cogx_core::contract::UiListResult;
 use cogx_core::contract::UiSetParams;
+use cogx_core::identity::TokenIdentity;
+use cogx_core::identity::WindowKind;
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
-use crate::state::ControlThemeContext;
 use crate::state::ServerState;
 
 /// `theme.list`：返回当前作用域可见的主题资源。
@@ -73,11 +75,19 @@ pub(super) async fn handle_theme_set(
     result_value(OkResult { ok: true })
 }
 
-/// `theme.context.set`：控制中心上报当前全域切换器所在域与工作区，随后由 Rust 主动推送主题链接。
+/// `theme.context.set`：控制中心上报当前全域切换器所在域与工作区；上下文变化时由 Rust 主动推送主题链接。
 pub(super) async fn handle_theme_context_set(
     state: &Arc<ServerState>,
+    identity: &TokenIdentity,
     params: Value,
 ) -> anyhow::Result<Value> {
+    if identity.window_kind() != WindowKind::Control {
+        return Err(CogxError::new(
+            ErrorCode::PermissionDenied,
+            "theme.context.set is only available for the control center window",
+        )
+        .into());
+    }
     let parsed: ThemeContextSetParams = parse_params(params, "theme.context.set")?;
     if !matches!(parsed.domain.as_str(), "global" | "workshop" | "workspace") {
         return Err(CogxError::invalid_argument(format!(
@@ -86,15 +96,33 @@ pub(super) async fn handle_theme_context_set(
         ))
         .into());
     }
-    let context = ControlThemeContext {
-        domain: parsed.domain,
-        workspace_id: parsed.workspace_id,
+    let domain = parsed.domain;
+    let workspace_id = parsed.workspace_id;
+    let effective = if domain == "workspace" {
+        workspace_id.clone()
+    } else {
+        None
     };
-    let effective = context.effective_workspace().cloned();
-    {
+    let changed = {
         let mut guard = cogx_core::lock_recover(&state.control_theme_context);
-        *guard = context;
+        guard.update(domain.clone(), workspace_id)
+    };
+    if !changed {
+        return result_value(OkResult { ok: true });
     }
+    let detail = format!(
+        "domain={} workspace={}",
+        domain,
+        effective.as_ref().map(|id| id.as_str()).unwrap_or("")
+    );
+    state.logger().log_system(
+        "info",
+        effective.as_ref(),
+        None,
+        "theme.context.set",
+        "OK",
+        Some(detail.as_str()),
+    );
     let port = state.port;
     state
         .core

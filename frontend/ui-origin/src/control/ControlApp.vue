@@ -18,6 +18,7 @@ import type { HostClient } from "@cogx/ui-api";
 import HostShell from "@src/components/shell/HostShell.vue";
 import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import type { ShellTab } from "@src/components/shell/types";
+import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
@@ -107,7 +108,15 @@ const { t } = useI18n();
 const props = defineProps<{ client: HostClient }>();
 const store = createControlStore(props.client);
 provide(CONTROL_STORE_KEY, store);
-const { domain, activeMenu, selectedWorkspaceId, sidebarCollapsed, tabs } = store;
+const { domain, activeMenu, selectedWorkspaceId, tabs } = store;
+const sidebar = useSidebarPreference(
+  props.client,
+  "control_sidebar_collapsed",
+  (message: string) => {
+    store.setNotice(message);
+  },
+);
+const sidebarCollapsed = sidebar.collapsed;
 
 /// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用作品。
 interface RateLimitAlert {
@@ -117,8 +126,6 @@ interface RateLimitAlert {
 
 const rateLimitAlert = ref<RateLimitAlert | null>(null);
 const rateLimitBusy = ref(false);
-let sidebarPersisting = false;
-let sidebarDirty = false;
 
 // 接收宿主限流提示：只保留最新一条，按钮可禁用作品。
 function handleRateLimitAlert(data: JsonValue): void {
@@ -194,7 +201,7 @@ const tabItems = computed(() => {
 
 const shellTabs = computed<ShellTab[]>(() => {
   const items: ShellTab[] = [];
-  for (const tab of tabs.value) {
+  for (const tab of tabItems.value) {
     items.push({ id: tab.menu, title: t(navLabelKey(domain.value, tab.menu)), closable: true });
   }
   return items;
@@ -216,50 +223,27 @@ function selectTab(menu: string): void {
   store.selectMenu(menu);
 }
 
-async function persistSidebarCollapsed(): Promise<void> {
-  if (sidebarPersisting) {
-    sidebarDirty = true;
-    return;
-  }
-  sidebarPersisting = true;
-  try {
-    do {
-      sidebarDirty = false;
-      try {
-        await props.client.api.settings.set({
-          control_sidebar_collapsed: sidebarCollapsed.value,
-        });
-      } catch (error) {
-        store.setNotice(errorMessage(error));
-      }
-    } while (sidebarDirty);
-  } finally {
-    sidebarPersisting = false;
-  }
+function handleSidebarCollapsed(next: boolean): void {
+  void sidebar.setCollapsed(next);
 }
 
-async function handleSidebarCollapsed(next: boolean): Promise<void> {
-  store.setSidebarCollapsed(next);
-  await persistSidebarCollapsed();
-}
-
-async function loadSidebarPreference(): Promise<void> {
-  try {
-    const result = await props.client.api.settings.get();
-    store.setSidebarCollapsed(result.settings.control_sidebar_collapsed);
-  } catch {
-    // 读取失败保持默认展开，不阻塞控制中心。
-  }
-}
+// 上次成功上报的主题上下文键；相同上下文不重复上报。
+let lastThemeContextKey: string | null = null;
 
 // 把当前域与工作区上报给 Rust，由 Rust 决定控制中心主题并主动推送 theme-links。
 function syncThemeContext(): void {
   const workspaceId = domain.value === "workspace" ? selectedWorkspaceId.value : null;
+  const contextKey = `${domain.value}:${workspaceId ?? ""}`;
+  if (contextKey === lastThemeContextKey) {
+    return;
+  }
+  lastThemeContextKey = contextKey;
   const params =
     workspaceId === null
       ? { domain: domain.value }
       : { domain: domain.value, workspace_id: workspaceId };
   void props.client.api.theme.context.set(params).catch((error: unknown) => {
+    lastThemeContextKey = null;
     console.warn("[cogx] sync theme context failed", error);
   });
 }
@@ -305,10 +289,11 @@ const disposers = [
 ];
 
 onMounted(() => {
-  void loadSidebarPreference();
+  void sidebar.load();
   void store.refreshWorkspaces(null);
   syncThemeContext();
   props.client.onOpen(() => {
+    lastThemeContextKey = null;
     syncThemeContext();
   });
 });

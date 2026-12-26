@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 工作区文件只读预览：文本用 pre 展示，图片用 img 展示，其余或超大文件显示占位提示。
 
-import { onMounted, ref, watch } from "vue";
+import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { WorkspaceFilePreviewResult } from "@cogx/shared/types/WorkspaceFilePreviewResult";
 import { errorMessage } from "@cogx/ui-api";
@@ -39,13 +39,6 @@ async function load(): Promise<void> {
 onMounted(() => {
   void load();
 });
-
-watch(
-  () => props.path,
-  () => {
-    void load();
-  },
-);
 </script>
 
 <template>

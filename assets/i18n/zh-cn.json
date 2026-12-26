@@ -717,7 +717,8 @@
   "workspaceExplorer": {
     "title": "资源管理器",
     "refresh": "刷新目录",
-    "empty": "工作区里还没有文件"
+    "empty": "工作区里还没有文件",
+    "truncated": "目录条目过多，仅显示前 5000 项"
   },
   "workspacePreview": {
     "unsupportedTitle": "暂不支持预览此文件",

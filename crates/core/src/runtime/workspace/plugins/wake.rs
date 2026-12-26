@@ -131,11 +131,11 @@ impl CoreRuntime {
         let mut focus_preset = false;
         if already_running && options.focus_when_running {
             if let Some(preset_id) = existing.as_ref().and_then(|item| item.preset_id().cloned()) {
+                // 独立预设窗由窗口层聚焦；嵌入式预设由窗口层在找不到预设窗时推送 preset-focus。
                 self.request_window(WindowRequest::FocusPreset {
                     workspace_id: workspace_id.clone(),
-                    preset_id: preset_id.clone(),
+                    preset_id,
                 });
-                self.notify_preset_focus(workspace_id, &preset_id);
                 focus_preset = true;
             } else if existing.as_ref().and_then(|item| item.plugin_mode())
                 == Some(PluginMode::Dock)

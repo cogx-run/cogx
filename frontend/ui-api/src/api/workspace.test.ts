@@ -88,6 +88,31 @@ describe("workspace 与 data 域", () => {
     ]);
   });
 
+  // 覆盖：资源管理器列目录与只读预览的必填入参、返回结构与截断标记。
+  test("工作区文件方法参数与返回值", async () => {
+    const entries = [
+      { path: ".hidden", name: ".hidden", is_directory: true, size: null, modified: null },
+      { path: "readme.md", name: "readme.md", is_directory: false, size: 5, modified: 2 },
+    ];
+    const listResult = { entries, truncated: false };
+    const preview = { kind: "text" as const, content: "hello", size: 5 };
+    const { transport, calls } = createFakeTransport((method) => {
+      if (method === "workspace.files.list") {
+        return listResult;
+      }
+      return preview;
+    });
+    const api = createHostApi(transport);
+    expect(await api.workspace.files.list({ path: "" })).toEqual(listResult);
+    expect(await api.workspace.files.list({ path: ".hidden" })).toEqual(listResult);
+    expect(await api.workspace.files.read({ path: "readme.md" })).toEqual(preview);
+    expect(calls).toEqual([
+      { method: "workspace.files.list", params: { path: "" } },
+      { method: "workspace.files.list", params: { path: ".hidden" } },
+      { method: "workspace.files.read", params: { path: "readme.md" } },
+    ]);
+  });
+
   // 覆盖：数据报告、残留扫描、清理与站点数据清除的参数和原始响应。
   test("数据管理方法参数与返回值", async () => {
     const report = {

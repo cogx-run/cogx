@@ -72,9 +72,8 @@ pub struct WorkspacePathParams {
 }
 
 /// `workspace.files.list` 请求：列出工作区目录的单层内容。
-#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
-#[serde(default)]
-#[ts(export, optional_fields)]
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
 pub struct WorkspaceFileListParams {
     /// 相对工作区根的目录路径；空字符串表示根目录。
     pub path: String,
