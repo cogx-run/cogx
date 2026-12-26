@@ -47,7 +47,7 @@ pub const READY_TIMEOUT_SECS: u64 = cogx_core::contract::READY_HANDSHAKE_TIMEOUT
 pub struct ServerConfig {
     /// 宿主页静态资源根目录。
     pub host_root: PathBuf,
-    /// CogX 基础样式 `cogx-base.css` 的路径（随包资源根目录下）。
+    /// CogX 基础样式 `system/cogx-base.css` 的路径（随包资源根目录下）。
     pub base_style_path: PathBuf,
     /// 随客户端打包的只读内置插件源码根目录（`assets/plugins`）。
     pub built_in_root: PathBuf,
@@ -347,7 +347,7 @@ mod tests {
         let root = create_temp_root("server-missing-inject")?;
         let config = ServerConfig {
             host_root: root.join("host"),
-            base_style_path: root.join("cogx-base.css"),
+            base_style_path: root.join("system").join("cogx-base.css"),
             built_in_root: root.join("assets").join("plugins"),
             inject_script_path: root.join("missing.js"),
             ipc_inject_script_path: root.join("missing-ipc.js"),
@@ -383,7 +383,11 @@ mod tests {
         fs::write(&inject_path, "console.info('inject');")?;
         let ipc_inject_path = root.join("inject-ipc.js");
         fs::write(&ipc_inject_path, "console.info('ipc');")?;
-        fs::write(root.join("cogx-base.css"), ":root{--background:#ffffff}")?;
+        fs::create_dir_all(root.join("system"))?;
+        fs::write(
+            root.join("system").join("cogx-base.css"),
+            ":root{--background:#ffffff}",
+        )?;
         let workspace = root.join("workspace");
         let cogx_dir = workspace.join(".cogx");
         fs::create_dir_all(&cogx_dir)?;
@@ -399,7 +403,7 @@ mod tests {
         write_atomic(&registry_path, &serde_json::to_vec_pretty(&records)?)?;
         let config = ServerConfig {
             host_root: root.join("host"),
-            base_style_path: root.join("cogx-base.css"),
+            base_style_path: root.join("system").join("cogx-base.css"),
             built_in_root: root.join("assets").join("plugins"),
             inject_script_path: inject_path,
             ipc_inject_script_path: ipc_inject_path,

@@ -37,7 +37,7 @@ pub struct ServerState {
     pub(crate) port: u16,
     /// 宿主页静态资源根目录：随当前 UI 热切换。
     pub(crate) host_root: RwLock<PathBuf>,
-    /// CogX 基础样式内容（从随包资源 `cogx-base.css` 读取），供一般插件页默认加载。
+    /// CogX 基础样式内容（从随包资源 `system/cogx-base.css` 读取），供一般插件页默认加载。
     pub(crate) base_style: String,
     /// 插件注入脚本内容。
     pub(crate) inject_script: String,

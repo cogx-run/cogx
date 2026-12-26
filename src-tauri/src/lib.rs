@@ -215,7 +215,7 @@ fn server_config(
 ) -> anyhow::Result<ServerConfig> {
     let assets_root = resolve_assets_root()?;
     let host_root = assets_root.join("ui").join("built-in.origin");
-    let base_style_path = assets_root.join("cogx-base.css");
+    let base_style_path = assets_root.join("system").join("cogx-base.css");
     let inject_script_path = assets_root
         .join("plugin-api")
         .join("plugin-api-http.min.js");
