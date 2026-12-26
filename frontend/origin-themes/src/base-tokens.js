@@ -1,5 +1,20 @@
 // 默认基调里的非颜色视觉变量：与《3.主题规范》保持逐项一致，主题只覆盖颜色与 color-scheme。
 
+/// 跨平台基础 reset：只抹平浏览器默认差异，不强制清空插件排版；后续 UI / 插件 / 主题样式可覆盖。
+export const BASE_RESET_CSS = [
+  "*,*::before,*::after{box-sizing:border-box}",
+  "html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-width:thin;scrollbar-color:var(--border) transparent}",
+  "body{margin:0}",
+  "button,input,textarea,select{font:inherit;color:inherit}",
+  "::selection{background:var(--primary);color:var(--primary-foreground)}",
+  "*{scrollbar-width:thin;scrollbar-color:var(--border) transparent}",
+  "::-webkit-scrollbar{width:10px;height:10px}",
+  "::-webkit-scrollbar-track{background:transparent}",
+  "::-webkit-scrollbar-thumb{background:var(--border);border-radius:9999px;border:2px solid transparent;background-clip:content-box}",
+  "::-webkit-scrollbar-thumb:hover{background:var(--ring)}",
+  "::-webkit-scrollbar-corner{background:transparent}",
+].join("");
+
 /// 非颜色变量声明，顺序与主题规范一致。
 export const BASE_NON_COLOR_TOKENS = [
   ["radius", "0.625rem"],

@@ -71,6 +71,10 @@ struct HostPageTarget {
 async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> Response {
     let policy = cogx_core::csp::host_csp(state.port);
     let path = request.uri().path().to_string();
+    // CogX 基础样式路由：宿主 UI 固定在 head 最前加载，不随 UI 与主题切换变化。
+    if path == theme::HOST_BASE_STYLE_ROUTE {
+        return theme::serve_base_style(state, request.method(), &policy);
+    }
     // 主题只读资源路由：宿主域路径包含页面作用域、归属工作区/控制中心与主题标识。
     if theme::is_theme_path(&path) {
         let segments = match theme::decode_theme_segments(&path) {
@@ -185,7 +189,12 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
             );
         }
     };
-    let injection = cogx_core::html_inject::build_host_injection(&bootstrap);
+    let base_link =
+        cogx_core::html_inject::build_base_link_tag(&theme::host_base_style_link(state.port));
+    let injection = format!(
+        "{base_link}{}",
+        cogx_core::html_inject::build_host_injection(&bootstrap)
+    );
     let theme_workspace = target
         .workspace_id
         .clone()

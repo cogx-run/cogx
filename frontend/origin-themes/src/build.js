@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BASE_NON_COLOR_TOKENS } from "./base-tokens.js";
+import { BASE_NON_COLOR_TOKENS, BASE_RESET_CSS } from "./base-tokens.js";
 import {
   COLOR_VARIABLE_ORDER,
   NEUTRAL_PALETTE,
@@ -96,11 +96,11 @@ function renderColorDeclarations(colors) {
   return parts.join(";");
 }
 
-// 生成 CogX 基础样式：完整视觉变量，宿主页面与一般插件页默认共同使用。
+// 生成 CogX 基础样式：完整视觉变量加跨平台保守 reset，宿主页面与一般插件页默认共同使用。
 export function buildBaseCss() {
   const colorPart = renderColorDeclarations(NEUTRAL_PALETTE.light);
   const basePart = BASE_NON_COLOR_TOKENS.map(([key, value]) => `--${key}:${value}`).join(";");
-  return `:root{${colorPart};color-scheme:light;${basePart}}\n`;
+  return `:root{${colorPart};color-scheme:light;${basePart}}${BASE_RESET_CSS}\n`;
 }
 
 // 生成单套主题的 common.css：只覆盖颜色变量，暗色补 color-scheme。

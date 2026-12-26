@@ -42,10 +42,29 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
         http_request(port, "GET", Some(&unknown), "/__plugin_api/inject.js", &[]).await?;
     assert_eq!(response.status, 404);
 
-    // 插件首页注入引导数据与 inject.js，位置在 </head> 前
+    // 插件首页把基础样式与引导数据注入 head 最前，主题样式仍留在 head 末尾
     let response = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
     assert_eq!(response.status, 200);
     let html = response.body_text()?;
+    let head_open = html.find("<head>").context("head open missing")?;
+    let base_link = html
+        .find("name=\"cogx-base\"")
+        .context("base style missing")?;
+    let base_style = http_request(
+        port,
+        "GET",
+        Some(&plugin_host),
+        "/__plugin_api/cogx-base.css",
+        &[],
+    )
+    .await?;
+    assert_eq!(base_style.status, 200);
+    assert_eq!(
+        base_style.header("content-type"),
+        Some("text/css; charset=utf-8")
+    );
+    assert!(base_style.body_text()?.contains("--background:#ffffff"));
+    assert!(head_open < base_link);
     let bootstrap = extract_bootstrap(&html)?;
     assert_eq!(bootstrap["role"], "plugin");
     let token = match bootstrap["token"].as_str() {
@@ -69,6 +88,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
         .find("/__plugin_api/inject.js")
         .context("inject script not in html")?;
     let head_end = html.find("</head>").context("head end missing")?;
+    assert!(base_link < bootstrap_index);
     assert!(bootstrap_index < script_index);
     assert!(script_index < head_end);
     let csp = response
@@ -255,7 +275,22 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     })??;
     let response = http_request(port, "GET", Some(&control_host), "/index.html", &[]).await?;
     assert_eq!(response.status, 200);
-    let bootstrap = extract_bootstrap(&response.body_text()?)?;
+    let control_html = response.body_text()?;
+    let control_base = control_html
+        .find("name=\"cogx-base\"")
+        .context("host base style missing")?;
+    let control_bootstrap = control_html
+        .find("cogx-bootstrap")
+        .context("host bootstrap missing")?;
+    assert!(control_base < control_bootstrap);
+    let host_base = http_request(port, "GET", Some(&control_host), "/__cogx_base.css", &[]).await?;
+    assert_eq!(host_base.status, 200);
+    assert_eq!(
+        host_base.header("content-type"),
+        Some("text/css; charset=utf-8")
+    );
+    assert!(host_base.body_text()?.contains("--background:#ffffff"));
+    let bootstrap = extract_bootstrap(&control_html)?;
     assert_eq!(bootstrap["role"], "host");
     assert_eq!(bootstrap["token"], control_token.as_str());
 
@@ -382,7 +417,7 @@ async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Re
     Ok(())
 }
 
-// 覆盖：没有 head/body 的 HTML 片段仍能在文档开头拿到注入内容。
+// 覆盖：没有 head/body 的 HTML 片段先补全完整结构，再在 head 最前注入基础样式与引导数据。
 #[tokio::test]
 async fn html_without_head_or_body_still_gets_injected() -> anyhow::Result<()> {
     let env = TempEnv::create("fragment")?;
@@ -392,10 +427,20 @@ async fn html_without_head_or_body_still_gets_injected() -> anyhow::Result<()> {
     let response = http_request(server.port, "GET", Some(&host), "/", &[]).await?;
     assert_eq!(response.status, 200);
     let html = response.body_text()?;
+    assert!(html.starts_with("<!DOCTYPE html><html><head>"));
+    let base_link = html
+        .find("name=\"cogx-base\"")
+        .context("base style missing")?;
     let bootstrap_index = html.find("cogx-bootstrap").context("bootstrap missing")?;
+    let head_end = html.find("</head>").context("head end missing")?;
+    let body_open = html.find("<body>").context("body open missing")?;
     let content_index = html.find("<div>hi</div>").context("content missing")?;
-    assert!(bootstrap_index < content_index);
+    assert!(base_link < bootstrap_index);
+    assert!(bootstrap_index < head_end);
+    assert!(head_end < body_open);
+    assert!(body_open < content_index);
     assert!(html.contains("/__plugin_api/inject.js"));
+    assert!(html.ends_with("</body></html>"));
     Ok(())
 }
 

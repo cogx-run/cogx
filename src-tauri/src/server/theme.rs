@@ -22,9 +22,55 @@ use crate::state::ServerState;
 /// CogX 基础样式：默认基调与公共变量，宿主 UI 与一般插件页都默认加载。
 pub const BASE_STYLE_ROUTE: &str = "/__plugin_api/cogx-base.css";
 
-/// 插件域基础样式地址：与插件页面同源，供 HTML 注入与主题切换链接复用。
+/// 宿主域基础样式路由：宿主 UI 同样在 head 最前加载同一份基础样式。
+pub const HOST_BASE_STYLE_ROUTE: &str = "/__cogx_base.css";
+
+/// 插件域基础样式地址：与插件页面同源，供 HTML 注入时放在 head 最前。
 pub fn plugin_base_style_link(plugin_domain: &str) -> String {
     format!("http://{plugin_domain}{BASE_STYLE_ROUTE}")
+}
+
+/// 宿主域基础样式地址：与宿主页面同源，独立于 UI 自身样式存在。
+pub fn host_base_style_link(port: u16) -> String {
+    format!("http://cogx.localhost:{port}{HOST_BASE_STYLE_ROUTE}")
+}
+
+/// 返回基础样式响应：只读、无缓存，供宿主域与插件域路由复用。
+pub fn serve_base_style(
+    state: &ServerState,
+    method: &axum::http::Method,
+    policy: &str,
+) -> Response {
+    if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
+        let mut response = assets::status_response(StatusCode::METHOD_NOT_ALLOWED);
+        insert_policy_header(&mut response, policy);
+        return response;
+    }
+    let body = if method == axum::http::Method::HEAD {
+        Body::empty()
+    } else {
+        Body::from(state.base_style.clone())
+    };
+    let mut response = Response::new(body);
+    response.headers_mut().insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/css; charset=utf-8"),
+    );
+    response.headers_mut().insert(
+        CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+    insert_policy_header(&mut response, policy);
+    response
+}
+
+// 给基础样式响应补上内容安全策略头。
+fn insert_policy_header(response: &mut Response, policy: &str) {
+    if let Ok(value) = axum::http::HeaderValue::from_str(policy) {
+        response
+            .headers_mut()
+            .insert(CONTENT_SECURITY_POLICY, value);
+    }
 }
 
 // 解析主题并记录 Core 调用失败；失败按“没有主题”降级，不阻断页面响应。
@@ -92,20 +138,20 @@ pub async fn host_theme_links(
         .collect()
 }
 
-/// 一般插件页主题链接：默认基调始终排第一，再追加主题的公共与 `plugin` 专属 CSS。
+/// 一般插件页主题链接：只返回主题 CSS；基础样式由宿主固定在 head 最前注入，不参与主题切换。
 pub fn plugin_theme_links(
     core: &CoreRuntime,
     plugin_domain: &str,
     workspace_id: &WorkspaceId,
 ) -> Vec<String> {
-    let mut links: Vec<String> = vec![plugin_base_style_link(plugin_domain)];
     let Some(theme) = core.resolve_workspace_theme(workspace_id) else {
-        return links;
+        return Vec::new();
     };
     let base = format!("http://{plugin_domain}/__cogx_theme/{}/", theme.theme_id);
     let mut paths: Vec<String> = Vec::new();
     paths.extend(theme.meta.style.common.iter().cloned());
     paths.extend(theme.meta.style.plugin.iter().cloned());
+    let mut links: Vec<String> = Vec::new();
     for path in paths {
         links.push(format!("{base}{}", normalize_theme_relative(path.as_str())));
     }
@@ -237,15 +283,22 @@ pub fn is_allowed_theme_asset(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::BASE_STYLE_ROUTE;
+    use super::HOST_BASE_STYLE_ROUTE;
+    use super::host_base_style_link;
     use super::plugin_base_style_link;
 
-    // 覆盖：基础样式地址固定为插件域同源保留路径。
+    // 覆盖：宿主域与插件域基础样式地址固定且互相独立。
     #[test]
-    fn base_style_link_is_stable() {
+    fn base_style_links_are_stable() {
         assert_eq!(BASE_STYLE_ROUTE, "/__plugin_api/cogx-base.css");
+        assert_eq!(HOST_BASE_STYLE_ROUTE, "/__cogx_base.css");
         assert_eq!(
             plugin_base_style_link("demo.local.w-00.localhost"),
             "http://demo.local.w-00.localhost/__plugin_api/cogx-base.css"
+        );
+        assert_eq!(
+            host_base_style_link(4321),
+            "http://cogx.localhost:4321/__cogx_base.css"
         );
     }
 }

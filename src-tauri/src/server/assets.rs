@@ -39,7 +39,7 @@ pub fn status_response(status: StatusCode) -> Response {
     response
 }
 
-/// 处理静态响应：附 CSP；HTML 导航统一在文档开头注入，静态资源原样透传。
+/// 处理静态响应：附 CSP；HTML 导航先补全文档结构，再在 head 最前注入基础样式与引导数据，静态资源原样透传。
 pub async fn finalize_response(
     response: Response,
     logger: &JsonlLogger,
@@ -81,8 +81,7 @@ pub async fn finalize_response(
                 return status_response(StatusCode::INTERNAL_SERVER_ERROR);
             }
         };
-        let rewritten = cogx_core::html_inject::inject_html(&bytes, injection);
-        let rewritten = cogx_core::html_inject::inject_head_html(&rewritten, head_injection);
+        let rewritten = cogx_core::html_inject::inject_document(&bytes, injection, head_injection);
         // 注入后原长度与校验头失效，统一改成不缓存。
         parts.headers.remove(CONTENT_LENGTH);
         parts.headers.remove(axum::http::header::ETAG);
