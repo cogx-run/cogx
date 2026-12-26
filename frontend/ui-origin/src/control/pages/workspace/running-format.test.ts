@@ -26,9 +26,8 @@ function buildRunning(): RunningPluginView {
       height: 480,
       always_on_top: false,
       click_through: false,
-      frame: false,
-      opacity: 1,
-      background_color: null,
+      titlebar: true,
+      transparent: false,
     },
     devtools_open: false,
     memory_bytes: null,
@@ -47,7 +46,7 @@ describe("running-format", () => {
     expect(stateText("unknown", t)).toBe("unknown");
   });
 
-  // 覆盖：时长格式化与外观补丁合并，背景色统一转大写。
+  // 覆盖：时长格式化与外观补丁合并，标题栏与透明开关写入本地快照。
   test("时长与外观补丁", () => {
     const t = (key: string) => key;
     expect(formatDuration(null, 1000, t)).toBe("—");
@@ -55,18 +54,14 @@ describe("running-format", () => {
     const updated = withWindowPatch(buildRunning(), {
       always_on_top: true,
       click_through: true,
-      frame: true,
-      opacity: 0.5,
-      background_color: "#aabbcc",
+      titlebar: false,
+      transparent: true,
     });
     expect(updated.solo_window).toMatchObject({
       always_on_top: true,
       click_through: true,
-      frame: true,
-      opacity: 0.5,
-      background_color: "#AABBCC",
+      titlebar: false,
+      transparent: true,
     });
-    const cleared = withWindowPatch(updated, { background_color: null });
-    expect(cleared.solo_window?.background_color).toBeNull();
   });
 });

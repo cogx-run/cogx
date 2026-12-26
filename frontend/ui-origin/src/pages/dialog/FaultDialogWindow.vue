@@ -6,6 +6,7 @@ import type { PluginFaultAction } from "@cogx/shared/types/PluginFaultAction";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { t } from "@src/i18n";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { Button } from "@src/components/ui/button";
 
 const props = defineProps<{ client: HostClient }>();
@@ -48,39 +49,47 @@ async function respond(action: PluginFaultAction): Promise<void> {
 </script>
 
 <template>
-  <div
-    v-if="faultId.length > 0"
-    class="flex h-screen w-screen flex-col justify-between gap-4 bg-background p-5 text-foreground"
-  >
-    <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <h1 class="text-sm font-medium text-foreground">{{ faultTitle }}</h1>
-      <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-        {{ faultDescription }}
-      </p>
-    </div>
-    <div class="flex flex-col items-end gap-2">
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <Button :disabled="pending" @click="respond('restart')">{{ t("fault.restart") }}</Button>
-        <Button variant="destructive" :disabled="pending" @click="respond('terminate')">
-          {{ t("fault.terminate") }}
-        </Button>
-        <Button variant="outline" :disabled="pending" @click="respond('dismiss')">
-          {{ t("fault.dismiss") }}
-        </Button>
-        <Button variant="outline" disabled :title="t('fault.feedbackTitle')">
-          {{ t("fault.feedback") }}
-        </Button>
+  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden text-foreground">
+    <WindowTitleBar
+      :client="client"
+      :title="faultTitle"
+      mode="dialog"
+      @close="respond('dismiss')"
+    />
+    <div
+      v-if="faultId.length > 0"
+      class="flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
+    >
+      <div class="flex min-h-0 flex-1 flex-col gap-2">
+        <h1 class="text-sm font-medium text-foreground">{{ faultTitle }}</h1>
+        <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+          {{ faultDescription }}
+        </p>
       </div>
-      <p v-if="sourceText.length > 0" class="max-w-full truncate text-xs text-muted-foreground">
-        {{ t("fault.from", { source: sourceText }) }}
-      </p>
+      <div class="flex flex-col items-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <Button :disabled="pending" @click="respond('restart')">{{ t("fault.restart") }}</Button>
+          <Button variant="destructive" :disabled="pending" @click="respond('terminate')">
+            {{ t("fault.terminate") }}
+          </Button>
+          <Button variant="outline" :disabled="pending" @click="respond('dismiss')">
+            {{ t("fault.dismiss") }}
+          </Button>
+          <Button variant="outline" disabled :title="t('fault.feedbackTitle')">
+            {{ t("fault.feedback") }}
+          </Button>
+        </div>
+        <p v-if="sourceText.length > 0" class="max-w-full truncate text-xs text-muted-foreground">
+          {{ t("fault.from", { source: sourceText }) }}
+        </p>
+      </div>
+      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
     </div>
-    <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
-  </div>
-  <div
-    v-else
-    class="flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground"
-  >
-    {{ t("fault.missingParams") }}
+    <div
+      v-else
+      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+    >
+      {{ t("fault.missingParams") }}
+    </div>
   </div>
 </template>

@@ -8,6 +8,9 @@ use tauri::AppHandle;
 use tauri::Manager;
 use tauri::WebviewUrl;
 use tauri::WebviewWindowBuilder;
+
+/// 自绘标题栏高度（逻辑像素），窗口高度在内容区基础上追加该值。
+const DIALOG_TITLEBAR_HEIGHT: f64 = 36.0;
 use tauri::WindowEvent;
 
 use super::WindowContext;
@@ -111,19 +114,24 @@ pub(super) fn ensure_notification_window(
     let url = build_page_url(HOST_DOMAIN, port, "/dialog.html", &pairs)?;
     let (x, y) = next_notification_position(app);
     let notify_title = super::label(app, "labels.notify_window_title");
-    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let chrome = crate::platform::window::dialog_window_chrome();
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(notify_title)
-        .inner_size(340.0, 96.0)
+        .inner_size(340.0, 96.0 + DIALOG_TITLEBAR_HEIGHT)
         .resizable(false)
-        .decorations(false)
+        .decorations(chrome.decorations)
+        .transparent(chrome.transparent)
+        .background_color(chrome.background)
         .always_on_top(true)
         .focused(false)
         .skip_taskbar(true)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
-        .position(x, y)
-        .build()
-    {
+        .position(x, y);
+    if let Some(shadow) = chrome.shadow {
+        builder = builder.shadow(shadow);
+    }
+    let window = match builder.build() {
         Ok(value) => value,
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
@@ -177,9 +185,10 @@ fn next_notification_position(app: &AppHandle) -> (f64, f64) {
     let monitor_width = f64::from(size.width) / scale;
     let monitor_height = f64::from(size.height) / scale;
     let card_width = 340.0;
-    let card_height = 96.0;
+    let card_height = 96.0 + DIALOG_TITLEBAR_HEIGHT;
     let x = monitor_x + (monitor_width - card_width - 16.0).max(0.0);
-    let y = monitor_y + (monitor_height - card_height - 16.0 - (existing as f64) * 104.0).max(0.0);
+    let y = monitor_y
+        + (monitor_height - card_height - 16.0 - (existing as f64) * (card_height + 8.0)).max(0.0);
     (x, y)
 }
 
@@ -222,17 +231,23 @@ pub(super) fn ensure_confirm_window(
     }
     let url = build_page_url(HOST_DOMAIN, port, "/dialog.html", &pairs)?;
     let confirm_title = super::label(app, "labels.confirm_window_title");
-    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let chrome = crate::platform::window::dialog_window_chrome();
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(confirm_title)
-        .inner_size(440.0, 240.0)
+        .inner_size(440.0, 240.0 + DIALOG_TITLEBAR_HEIGHT)
         .resizable(false)
+        .decorations(chrome.decorations)
+        .transparent(chrome.transparent)
+        .background_color(chrome.background)
         .always_on_top(true)
         .center()
         .focused(true)
         .browser_accelerator_keys(false)
-        .disable_drag_drop_handler()
-        .build()
-    {
+        .disable_drag_drop_handler();
+    if let Some(shadow) = chrome.shadow {
+        builder = builder.shadow(shadow);
+    }
+    let window = match builder.build() {
         Ok(value) => value,
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
@@ -301,17 +316,23 @@ pub(super) fn ensure_fault_window(
         ],
     )?;
     let fault_title = super::label(app, "labels.fault_window_title");
-    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let chrome = crate::platform::window::dialog_window_chrome();
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(fault_title)
-        .inner_size(480.0, 280.0)
+        .inner_size(480.0, 280.0 + DIALOG_TITLEBAR_HEIGHT)
         .resizable(false)
+        .decorations(chrome.decorations)
+        .transparent(chrome.transparent)
+        .background_color(chrome.background)
         .always_on_top(true)
         .center()
         .focused(true)
         .browser_accelerator_keys(false)
-        .disable_drag_drop_handler()
-        .build()
-    {
+        .disable_drag_drop_handler();
+    if let Some(shadow) = chrome.shadow {
+        builder = builder.shadow(shadow);
+    }
+    let window = match builder.build() {
         Ok(value) => value,
         Err(error) => {
             // 窗口创建失败时回收刚签发的令牌，避免遗留无主窗口令牌。
@@ -372,17 +393,23 @@ pub(super) fn ensure_auth_window(
         ],
     )?;
     let title = super::label(app, "labels.auth_window_title");
-    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let chrome = crate::platform::window::dialog_window_chrome();
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(title)
-        .inner_size(420.0, 220.0)
+        .inner_size(420.0, 220.0 + DIALOG_TITLEBAR_HEIGHT)
         .resizable(false)
+        .decorations(chrome.decorations)
+        .transparent(chrome.transparent)
+        .background_color(chrome.background)
         .always_on_top(true)
         .center()
         .focused(true)
         .browser_accelerator_keys(false)
-        .disable_drag_drop_handler()
-        .build()
-    {
+        .disable_drag_drop_handler();
+    if let Some(shadow) = chrome.shadow {
+        builder = builder.shadow(shadow);
+    }
+    let window = match builder.build() {
         Ok(value) => value,
         Err(error) => {
             revoke_dialog_token(app, &label);

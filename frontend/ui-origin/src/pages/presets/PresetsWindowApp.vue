@@ -11,6 +11,7 @@ import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { findPresetById } from "@src/ui/lookup";
 import PresetViewport from "@src/components/PresetViewport.vue";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 
 const props = defineProps<{
   client: HostClient;
@@ -93,25 +94,28 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="relative h-screen w-screen overflow-hidden bg-muted text-foreground">
-    <PresetViewport
-      v-if="currentPreset !== null"
-      :preset="currentPreset"
-      :plugins="plugins"
-      @open-plugin="openPlugin"
-      @reopen-slot="reopenSlot"
-    />
-    <div
-      v-else
-      class="flex h-full w-full items-center justify-center text-sm text-muted-foreground"
-    >
-      {{ t("presetsPage.empty") }}
+  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden">
+    <WindowTitleBar :client="client" :title="currentPreset?.name ?? t('presetsPage.empty')" />
+    <div class="relative min-h-0 flex-1 overflow-hidden bg-muted text-foreground">
+      <PresetViewport
+        v-if="currentPreset !== null"
+        :preset="currentPreset"
+        :plugins="plugins"
+        @open-plugin="openPlugin"
+        @reopen-slot="reopenSlot"
+      />
+      <div
+        v-else
+        class="flex h-full w-full items-center justify-center text-sm text-muted-foreground"
+      >
+        {{ t("presetsPage.empty") }}
+      </div>
+      <p
+        v-if="notice !== null"
+        class="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive shadow-sm"
+      >
+        {{ notice }}
+      </p>
     </div>
-    <p
-      v-if="notice !== null"
-      class="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive shadow-sm"
-    >
-      {{ notice }}
-    </p>
   </div>
 </template>

@@ -270,7 +270,7 @@ pub struct PluginConfigSetParams {
     pub config: PluginConfig,
 }
 
-/// 区分背景色字段的三种状态：缺省不修改、`null` 清空、字符串设置。
+/// 区分可空字符串字段的三种状态：缺省不修改、`null` 清空、字符串设置。
 pub(super) fn deserialize_nullable_string<'de, D>(
     deserializer: D,
 ) -> Result<Option<Option<String>>, D::Error>
@@ -294,13 +294,10 @@ pub struct PluginWindowUpdateParams {
     /// 是否鼠标穿透。
     #[serde(default)]
     pub click_through: Option<bool>,
-    /// 是否无边框。
+    /// 是否显示系统原生标题栏与边框。
     #[serde(default)]
-    pub frame: Option<bool>,
-    /// 窗口背景透明度 0.1–1.0。
+    pub titlebar: Option<bool>,
+    /// Webview 背景是否透明。
     #[serde(default)]
-    pub opacity: Option<f64>,
-    /// 窗口背景色 `#RRGGBB`；传 `null` 清空。
-    #[serde(default, deserialize_with = "deserialize_nullable_string")]
-    pub background_color: Option<Option<String>>,
+    pub transparent: Option<bool>,
 }

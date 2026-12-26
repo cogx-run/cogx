@@ -94,7 +94,8 @@ fn running_plugin_view_serializes_window_state() -> anyhow::Result<()> {
     assert_eq!(value["started_at"], 123);
     assert_eq!(value["devtools_open"], true);
     assert_eq!(value["memory_bytes"], 4096);
-    assert_eq!(value["solo_window"]["opacity"], 1.0);
+    assert_eq!(value["solo_window"]["titlebar"], true);
+    assert_eq!(value["solo_window"]["transparent"], false);
     let parsed: RunningPluginView = serde_json::from_value(value)?;
     assert_eq!(parsed, view);
     Ok(())

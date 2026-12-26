@@ -1,0 +1,114 @@
+//! 宿主自绘标题栏的窗口控制：最小化、切换最大化、关闭、拖动与状态读取。
+
+use std::sync::Arc;
+
+use cogx_core::CogxError;
+use cogx_core::contract::ErrorCode;
+use cogx_core::contract::OkResult;
+use cogx_core::contract::WindowStateResult;
+use cogx_core::identity::TokenIdentity;
+use serde_json::Value;
+use tauri::Manager;
+use tauri::WebviewWindow;
+
+use super::result_value;
+use crate::state::ServerState;
+
+// 按令牌绑定的当前宿主窗口取 WebviewWindow；无窗口层或窗口不存在时报错。
+fn current_window(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+) -> anyhow::Result<WebviewWindow> {
+    let app = state
+        .app_handle
+        .as_ref()
+        .ok_or_else(|| CogxError::new(ErrorCode::NotSupported, "window layer is unavailable"))?;
+    let label = identity
+        .window_label()
+        .ok_or_else(|| CogxError::new(ErrorCode::InvalidArgument, "window_label is required"))?;
+    app.get_webview_window(label)
+        .ok_or_else(|| CogxError::new(ErrorCode::NotFound, "window is not open").into())
+}
+
+/// 最小化当前宿主窗口。
+pub(super) async fn handle_window_minimize(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    _params: Value,
+) -> anyhow::Result<Value> {
+    let window = current_window(state, identity)?;
+    window
+        .minimize()
+        .map_err(|error| anyhow::anyhow!("failed to minimize window: {error}"))?;
+    result_value(OkResult { ok: true })
+}
+
+/// 切换当前宿主窗口最大化/还原，并返回最新状态与平台。
+pub(super) async fn handle_window_toggle_maximize(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    _params: Value,
+) -> anyhow::Result<Value> {
+    let window = current_window(state, identity)?;
+    let maximized = window
+        .is_maximized()
+        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
+    if maximized {
+        window
+            .unmaximize()
+            .map_err(|error| anyhow::anyhow!("failed to unmaximize window: {error}"))?;
+    } else {
+        window
+            .maximize()
+            .map_err(|error| anyhow::anyhow!("failed to maximize window: {error}"))?;
+    }
+    let next = window
+        .is_maximized()
+        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
+    result_value(WindowStateResult {
+        maximized: next,
+        platform: crate::platform::window::current_platform().to_string(),
+    })
+}
+
+/// 关闭当前宿主窗口，走各窗口既有的关闭收尾流程。
+pub(super) async fn handle_window_close(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    _params: Value,
+) -> anyhow::Result<Value> {
+    let window = current_window(state, identity)?;
+    window
+        .close()
+        .map_err(|error| anyhow::anyhow!("failed to close window: {error}"))?;
+    result_value(OkResult { ok: true })
+}
+
+/// 开始拖动当前宿主窗口。
+pub(super) async fn handle_window_start_dragging(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    _params: Value,
+) -> anyhow::Result<Value> {
+    let window = current_window(state, identity)?;
+    window
+        .start_dragging()
+        .map_err(|error| anyhow::anyhow!("failed to start dragging window: {error}"))?;
+    result_value(OkResult { ok: true })
+}
+
+/// 读取当前宿主窗口状态与平台标识。
+pub(super) async fn handle_window_state(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    _params: Value,
+) -> anyhow::Result<Value> {
+    let window = current_window(state, identity)?;
+    let maximized = window
+        .is_maximized()
+        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
+    result_value(WindowStateResult {
+        maximized,
+        platform: crate::platform::window::current_platform().to_string(),
+    })
+}

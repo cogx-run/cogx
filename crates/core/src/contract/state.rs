@@ -12,7 +12,8 @@ pub struct PluginState {
 
 /// Solo/Weblet 独立窗口的持久化状态：位置、尺寸与外观。
 ///
-/// Weblet 与一般插件使用同一结构，只是固定系统标题栏边框、忽略 `frame` 字段。
+/// `titlebar` 与 `transparent` 保存当前生效值：首次打开取 `meta.solo` 默认值，
+/// 用户手动调整后写回本文件，之后优先于插件声明。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
@@ -29,12 +30,10 @@ pub struct SoloWindowState {
     pub always_on_top: bool,
     /// 是否开启鼠标穿透。
     pub click_through: bool,
-    /// 是否保留系统边框；`false` 表示无边框挂件。
-    pub frame: bool,
-    /// 背景不透明度（0–1）。
-    pub opacity: f64,
-    /// 背景颜色（`#RRGGBB`）；为空时使用默认背景。
-    pub background_color: Option<String>,
+    /// 是否显示系统原生标题栏与边框。
+    pub titlebar: bool,
+    /// Webview 背景是否透明。
+    pub transparent: bool,
 }
 
 /// 首次打开尚无保存状态时的窗口默认值。
@@ -47,9 +46,8 @@ impl Default for SoloWindowState {
             height: 480.0,
             always_on_top: false,
             click_through: false,
-            frame: false,
-            opacity: 1.0,
-            background_color: None,
+            titlebar: true,
+            transparent: false,
         }
     }
 }
@@ -86,9 +84,8 @@ mod tests {
             assert_eq!(window.height, 480.0);
             assert!(!window.always_on_top);
             assert!(!window.click_through);
-            assert!(!window.frame);
-            assert_eq!(window.opacity, 1.0);
-            assert_eq!(window.background_color, None);
+            assert!(window.titlebar);
+            assert!(!window.transparent);
         }
         Ok(())
     }
@@ -104,9 +101,8 @@ mod tests {
                 "height": 520.0,
                 "always_on_top": true,
                 "click_through": true,
-                "frame": true,
-                "opacity": 0.85,
-                "background_color": "#112233"
+                "titlebar": false,
+                "transparent": true
             }
         }"##;
         let state: PluginState = serde_json::from_str(json)?;
@@ -118,9 +114,8 @@ mod tests {
             assert_eq!(window.height, 520.0);
             assert!(window.always_on_top);
             assert!(window.click_through);
-            assert!(window.frame);
-            assert_eq!(window.opacity, 0.85);
-            assert_eq!(window.background_color.as_deref(), Some("#112233"));
+            assert!(!window.titlebar);
+            assert!(window.transparent);
         }
         let reparsed: PluginState = serde_json::from_str(&serde_json::to_string(&state)?)?;
         assert_eq!(reparsed, state);

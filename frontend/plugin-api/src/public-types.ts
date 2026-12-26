@@ -71,7 +71,8 @@ export interface CogxMeta {
     height: number;
     minWidth: number;
     minHeight: number;
-    frame: boolean;
+    titlebar: boolean;
+    resizable: boolean;
     transparent: boolean;
   };
   weblet: {
@@ -277,6 +278,21 @@ export interface EventsApi {
   emit(options: EmitOptions): Promise<{ ok: true }>;
 }
 
+/** Solo 窗口状态快照。 */
+export interface WindowState {
+  maximized: boolean;
+  fullscreen: boolean;
+}
+
+/** `cogx.window`：Solo 窗口控制；Dock iframe 与 Weblet 调用会返回 NOT_SUPPORTED。 */
+export interface WindowApi {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<WindowState>;
+  toggleFullscreen(): Promise<WindowState>;
+  close(): Promise<void>;
+  getState(): Promise<WindowState>;
+}
+
 /** `window.cogx` 的完整对外对象；页面加载后由注入脚本自动挂载且只读。 */
 export interface Cogx {
   readonly instance: CogxInstance;
@@ -288,6 +304,7 @@ export interface Cogx {
   readonly fetch: CogxFetch;
   readonly timer: TimerApi;
   readonly plugin: PluginApi;
+  readonly window: WindowApi;
   readonly notify: (options: NotifyOptions) => Promise<{ ok: true }>;
   readonly confirm: (options: ConfirmOptions) => Promise<{ confirmed: boolean }>;
   readonly openUrl: (options: OpenUrlOptions) => Promise<{ ok: true }>;

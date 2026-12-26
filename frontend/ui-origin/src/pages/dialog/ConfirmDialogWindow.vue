@@ -5,6 +5,7 @@ import { computed, ref } from "vue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { t } from "@src/i18n";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { Button } from "@src/components/ui/button";
 
 const props = defineProps<{ client: HostClient }>();
@@ -59,31 +60,34 @@ async function respond(confirmed: boolean): Promise<void> {
 </script>
 
 <template>
-  <div
-    v-if="requestId.length > 0"
-    class="flex h-screen w-screen flex-col justify-between gap-4 bg-background p-5 text-foreground"
-  >
-    <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <h1 class="text-sm font-medium text-foreground">{{ title }}</h1>
-      <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">{{ message }}</p>
-    </div>
-    <div class="flex flex-col items-end gap-2">
-      <div class="flex items-center gap-2">
-        <Button variant="outline" :disabled="resolved" @click="respond(false)">{{
-          cancelText
-        }}</Button>
-        <Button :disabled="resolved" @click="respond(true)">{{ confirmText }}</Button>
+  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden text-foreground">
+    <WindowTitleBar :client="client" :title="title" mode="dialog" @close="respond(false)" />
+    <div
+      v-if="requestId.length > 0"
+      class="flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
+    >
+      <div class="flex min-h-0 flex-1 flex-col gap-2">
+        <h1 class="text-sm font-medium text-foreground">{{ title }}</h1>
+        <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">{{ message }}</p>
       </div>
-      <p class="max-w-full truncate text-xs text-muted-foreground">
-        {{ t("confirm.from", { source: sourceText }) }}
-      </p>
+      <div class="flex flex-col items-end gap-2">
+        <div class="flex items-center gap-2">
+          <Button variant="outline" :disabled="resolved" @click="respond(false)">{{
+            cancelText
+          }}</Button>
+          <Button :disabled="resolved" @click="respond(true)">{{ confirmText }}</Button>
+        </div>
+        <p class="max-w-full truncate text-xs text-muted-foreground">
+          {{ t("confirm.from", { source: sourceText }) }}
+        </p>
+      </div>
+      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
     </div>
-    <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
-  </div>
-  <div
-    v-else
-    class="flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground"
-  >
-    {{ t("confirm.missingParams") }}
+    <div
+      v-else
+      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+    >
+      {{ t("confirm.missingParams") }}
+    </div>
   </div>
 </template>

@@ -41,6 +41,7 @@ mod storage;
 mod table;
 mod timer;
 mod weblet;
+mod window;
 
 pub(crate) use self::inbound::process_binary_message;
 pub(crate) use self::inbound::process_binary_request;

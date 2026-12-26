@@ -27,6 +27,7 @@ import WorkspaceThemePage from "@src/control/pages/workspace/WorkspaceThemePage.
 import WorkspaceTrashPage from "@src/control/pages/workspace/WorkspaceTrashPage.vue";
 import WorkshopMountPage from "@src/control/pages/workshop/WorkshopMountPage.vue";
 import WorkshopPlaceholderPage from "@src/control/pages/workshop/WorkshopPlaceholderPage.vue";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { Button } from "@src/components/ui/button";
 import {
   Dialog,
@@ -143,7 +144,8 @@ void store.refreshWorkspaces(null);
 </script>
 
 <template>
-  <div class="flex h-screen w-screen flex-col bg-background text-foreground">
+  <div class="cogx-window-shell flex h-screen w-screen flex-col">
+    <WindowTitleBar :client="client" :title="t('labels.control_window_title')" />
     <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
       <ControlDomainSwitcher />
     </header>

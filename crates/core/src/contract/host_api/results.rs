@@ -44,6 +44,16 @@ pub struct RemovedResult {
     pub removed: bool,
 }
 
+/// 宿主窗口状态响应：当前是否最大化与平台标识（macos / windows / linux）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WindowStateResult {
+    /// 当前窗口是否最大化。
+    pub maximized: bool,
+    /// 运行平台标识：`macos` / `windows` / `linux` / `other`。
+    pub platform: String,
+}
+
 /// 通用回调响应：`{ resolved: boolean }`。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

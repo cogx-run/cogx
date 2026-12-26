@@ -39,9 +39,8 @@ pub(crate) async fn handle_plugin_runtime_window_set(
     let patch = SoloAppearancePatch {
         always_on_top: parsed.always_on_top,
         click_through: parsed.click_through,
-        frame: parsed.frame,
-        opacity: parsed.opacity,
-        background_color: parsed.background_color,
+        titlebar: parsed.titlebar,
+        transparent: parsed.transparent,
     };
     let instance = state
         .core

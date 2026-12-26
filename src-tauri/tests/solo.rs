@@ -17,7 +17,7 @@ use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const SOLO_PLUGIN_HTML: &str = r#"<!DOCTYPE html><html><head><title>Desk Pet</title>
-<script id="cogx-meta" type="application/json">{"title":"Desk Pet","defaultMode":"solo","solo":{"width":320,"height":420,"minWidth":200,"minHeight":200,"frame":false,"transparent":true}}</script>
+<script id="cogx-meta" type="application/json">{"title":"Desk Pet","defaultMode":"solo","solo":{"width":320,"height":420,"minWidth":200,"minHeight":200,"titlebar":false,"resizable":false,"transparent":true}}</script>
 </head><body><p>pet</p></body></html>"#;
 
 // 从窗口请求通道里等待满足条件的一条请求，忽略其它窗口操作。
@@ -86,7 +86,8 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
             assert_eq!(title, "Desk Pet");
             assert_eq!(solo.width, 320);
             assert_eq!(solo.height, 420);
-            assert!(!solo.frame);
+            assert!(!solo.titlebar);
+            assert!(!solo.resizable);
             assert!(solo.transparent);
             assert!(workspace_root.ends_with("workspace"));
         }
@@ -258,7 +259,8 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     assert_eq!(pet["plugin_id"], "local.pet");
     assert_eq!(pet["mode"], "solo");
     assert_eq!(pet["is_weblet"], false);
-    assert_eq!(pet["solo_window"]["opacity"], 1.0);
+    assert_eq!(pet["solo_window"]["titlebar"], false);
+    assert_eq!(pet["solo_window"]["transparent"], true);
     assert_eq!(pet["devtools_open"], false);
 
     let updated = request(
@@ -271,9 +273,8 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
             "plugin_id": "local.pet",
             "always_on_top": true,
             "click_through": true,
-            "opacity": 0.5,
-            "background_color": "#a1b2c3",
-            "frame": true
+            "titlebar": true,
+            "transparent": false
         }),
     )
     .await?;
@@ -281,52 +282,52 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     let window = &updated["result"]["instance"]["solo_window"];
     assert_eq!(window["always_on_top"], true);
     assert_eq!(window["click_through"], true);
-    assert_eq!(window["opacity"], 0.5);
-    assert_eq!(window["background_color"], "#A1B2C3");
-    assert_eq!(window["frame"], true);
+    assert_eq!(window["titlebar"], true);
+    assert_eq!(window["transparent"], false);
 
     let canonical_workspace = fs::canonicalize(&env.workspace)?;
     let plugin_id = PluginId::parse("local.pet")?;
     let state_path = solo_state_path(&canonical_workspace, &plugin_id);
     let raw = fs::read_to_string(&state_path)?;
     let stored: serde_json::Value = serde_json::from_str(&raw)?;
-    assert_eq!(stored["solo_window"]["opacity"], 0.5);
-    assert_eq!(stored["solo_window"]["background_color"], "#A1B2C3");
+    assert_eq!(stored["solo_window"]["titlebar"], true);
+    assert_eq!(stored["solo_window"]["transparent"], false);
 
-    let cleared = request(
+    // 未提供的字段保持原值，显式 null 同样视为未提供。
+    let untouched = request(
         &mut host,
         4,
         &host_token,
         "plugin.runtime.window.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": null }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "titlebar": null }),
     )
     .await?;
-    assert_eq!(cleared["ok"], true);
+    assert_eq!(untouched["ok"], true);
     assert_eq!(
-        cleared["result"]["instance"]["solo_window"]["background_color"],
-        serde_json::Value::Null
+        untouched["result"]["instance"]["solo_window"]["titlebar"],
+        true
     );
 
-    let bad_opacity = request(
+    let bad_titlebar = request(
         &mut host,
         5,
         &host_token,
         "plugin.runtime.window.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "opacity": 0.05 }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "titlebar": "yes" }),
     )
     .await?;
-    assert_eq!(bad_opacity["ok"], false);
-    assert_eq!(bad_opacity["error"]["code"], "INVALID_ARGUMENT");
-    let bad_color = request(
+    assert_eq!(bad_titlebar["ok"], false);
+    assert_eq!(bad_titlebar["error"]["code"], "INVALID_ARGUMENT");
+    let bad_transparent = request(
         &mut host,
         6,
         &host_token,
         "plugin.runtime.window.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "background_color": "red" }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "transparent": 1 }),
     )
     .await?;
-    assert_eq!(bad_color["ok"], false);
-    assert_eq!(bad_color["error"]["code"], "INVALID_ARGUMENT");
+    assert_eq!(bad_transparent["ok"], false);
+    assert_eq!(bad_transparent["error"]["code"], "INVALID_ARGUMENT");
 
     let centered = request(
         &mut host,

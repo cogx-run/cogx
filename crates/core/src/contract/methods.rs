@@ -194,6 +194,12 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("ui.language.get", "读取界面语言"),
     MethodSpec::host("ui.language.set", "保存界面语言并广播"),
     MethodSpec::host("ui.devtools.open", "打开指定或当前窗口的开发者工具"),
+    // window：宿主自绘标题栏的窗口控制
+    MethodSpec::host("window.minimize", "最小化当前宿主窗口"),
+    MethodSpec::host("window.toggle_maximize", "切换当前宿主窗口最大化状态"),
+    MethodSpec::host("window.close", "关闭当前宿主窗口"),
+    MethodSpec::host("window.start_dragging", "开始拖动当前宿主窗口"),
+    MethodSpec::host("window.state", "读取当前宿主窗口状态与平台"),
     // dialog：系统对话框与弹窗回调
     MethodSpec::host("dialog.pick_directory", "打开目录选择器"),
     MethodSpec::host("dialog.pick_files", "打开文件选择器"),
@@ -241,6 +247,12 @@ pub const PLUGIN_METHODS: &[MethodSpec] = &[
     MethodSpec::plugin("timer.after", "注册延迟一次定时器"),
     MethodSpec::plugin("timer.at", "注册指定时刻定时器"),
     MethodSpec::plugin("timer.clear", "取消定时器"),
+    // window：Solo 窗口控制
+    MethodSpec::plugin("window.minimize", "最小化当前 Solo 窗口"),
+    MethodSpec::plugin("window.toggle_maximize", "切换当前 Solo 窗口最大化状态"),
+    MethodSpec::plugin("window.toggle_fullscreen", "切换当前 Solo 窗口全屏状态"),
+    MethodSpec::plugin("window.close", "关闭当前 Solo 窗口"),
+    MethodSpec::plugin("window.state", "读取当前 Solo 窗口状态"),
     // 通知、确认、外链、授权与实例控制
     MethodSpec::plugin("notify", "弹出宿主通知").rate_limit(&NOTIFY_LIMIT),
     MethodSpec::plugin("confirm", "弹出宿主确认窗").rate_limit(&CONFIRM_LIMIT),

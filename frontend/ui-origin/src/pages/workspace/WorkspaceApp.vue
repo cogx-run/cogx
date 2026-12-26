@@ -30,6 +30,7 @@ import {
 import { WorkspaceFrames } from "@src/pages/workspace/frames";
 import { Button } from "@src/components/ui/button";
 import DockBar from "@src/components/DockBar.vue";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import PresetViewport from "@src/components/PresetViewport.vue";
 
 const props = defineProps<{
@@ -268,63 +269,68 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="relative h-screen w-screen overflow-hidden bg-background text-foreground">
-    <div
-      class="flex h-full min-w-0 flex-col"
-      :style="{ paddingLeft: dockConfig.detached ? '0px' : 'calc(72px + var(--spacing-lg))' }"
-    >
-      <header
-        class="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-4"
-      >
-        <span class="truncate text-sm font-medium text-foreground">{{ headerTitle }}</span>
-        <Button
-          v-if="showClose"
-          variant="outline"
-          size="sm"
-          class="border-destructive/40 text-destructive hover:bg-destructive/10"
-          @click="closeCurrent"
-        >
-          {{ t("workspacePage.closePlugin") }}
-        </Button>
-      </header>
+  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden">
+    <WindowTitleBar :client="client" :title="headerTitle" />
+    <div class="relative min-h-0 flex-1 overflow-hidden">
       <div
-        v-if="notice !== null"
-        class="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+        class="flex h-full min-w-0 flex-col"
+        :style="{ paddingLeft: dockConfig.detached ? '0px' : 'calc(72px + var(--spacing-lg))' }"
       >
-        {{ notice }}
-      </div>
-      <div class="relative min-h-0 flex-1 overflow-hidden bg-background">
-        <div ref="frameHost" class="absolute inset-0"></div>
-        <PresetViewport
-          v-for="preset in keepPresets"
-          :key="preset.preset_id"
-          v-show="activePresetId === preset.preset_id"
-          class="absolute inset-0"
-          :preset="preset"
-          :plugins="plugins"
-          @open-plugin="openPluginForReason"
-          @reopen-slot="(pluginId: string) => reopenSlot(preset.preset_id, pluginId)"
-        />
-        <div
-          v-if="activeView === null"
-          class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center"
+        <header
+          class="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-4"
         >
-          <h2 class="text-base font-medium text-foreground">{{ t("workspacePage.emptyTitle") }}</h2>
-          <p class="max-w-md text-sm text-muted-foreground">{{ t("workspacePage.emptyDesc") }}</p>
+          <span class="truncate text-sm font-medium text-foreground">{{ headerTitle }}</span>
+          <Button
+            v-if="showClose"
+            variant="outline"
+            size="sm"
+            class="border-destructive/40 text-destructive hover:bg-destructive/10"
+            @click="closeCurrent"
+          >
+            {{ t("workspacePage.closePlugin") }}
+          </Button>
+        </header>
+        <div
+          v-if="notice !== null"
+          class="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+        >
+          {{ notice }}
+        </div>
+        <div class="relative min-h-0 flex-1 overflow-hidden bg-background">
+          <div ref="frameHost" class="absolute inset-0"></div>
+          <PresetViewport
+            v-for="preset in keepPresets"
+            :key="preset.preset_id"
+            v-show="activePresetId === preset.preset_id"
+            class="absolute inset-0"
+            :preset="preset"
+            :plugins="plugins"
+            @open-plugin="openPluginForReason"
+            @reopen-slot="(pluginId: string) => reopenSlot(preset.preset_id, pluginId)"
+          />
+          <div
+            v-if="activeView === null"
+            class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center"
+          >
+            <h2 class="text-base font-medium text-foreground">
+              {{ t("workspacePage.emptyTitle") }}
+            </h2>
+            <p class="max-w-md text-sm text-muted-foreground">{{ t("workspacePage.emptyDesc") }}</p>
+          </div>
         </div>
       </div>
+      <aside v-if="!dockConfig.detached" class="absolute bottom-0 left-0 top-0 z-50 w-[72px]">
+        <DockBar
+          :plugins="plugins"
+          :presets="presets"
+          :dock="dockConfig"
+          :active-plugin-id="activePluginId"
+          :active-preset-id="activePresetId"
+          @select-plugin="selectPlugin"
+          @select-preset="selectPreset"
+          @reorder="saveDockItems"
+        />
+      </aside>
     </div>
-    <aside v-if="!dockConfig.detached" class="fixed bottom-0 left-0 top-0 z-50 w-[72px]">
-      <DockBar
-        :plugins="plugins"
-        :presets="presets"
-        :dock="dockConfig"
-        :active-plugin-id="activePluginId"
-        :active-preset-id="activePresetId"
-        @select-plugin="selectPlugin"
-        @select-preset="selectPreset"
-        @reorder="saveDockItems"
-      />
-    </aside>
   </div>
 </template>

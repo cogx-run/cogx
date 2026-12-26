@@ -35,7 +35,6 @@ use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
 
 use super::WindowContext;
-use super::appearance;
 
 /// Solo 窗口打开所需参数集合。
 pub(super) struct SoloOpenRequest {
@@ -86,29 +85,11 @@ pub(super) fn ensure_solo_window(
         Some(value) => value,
         None => SoloWindowState::initial(&request.solo, &monitors),
     };
-    // Weblet 固定系统标题栏与边框，忽略无边框设置；透明背景仍可用。
-    if is_weblet {
-        state.frame = true;
-    }
     state.sanitize();
     let fitted = state.fit_to_monitors(&constraints, &monitors);
-    let transparent_default = request.solo.transparent;
-    let window_background = appearance::background_color(
-        state.opacity,
-        state.background_color.as_deref(),
-        transparent_default,
-    );
-    // 统一用透明窗口创建；原生窗口背景 RGBA 只负责窗口底色，页面背景由插件自己绘制。
+    // 窗口统一透明绘制；Webview 背景只有透明与不透明两态，颜色由插件页面自绘。
     let window = if is_weblet {
-        super::weblet::build_weblet_window(
-            app,
-            &label,
-            port,
-            &request,
-            &state,
-            &constraints,
-            window_background,
-        )?
+        super::weblet::build_weblet_window(app, &label, port, &request, &state, &constraints)?
     } else {
         let url = solo_url(port, &request.domain)
             .parse::<tauri::Url>()
@@ -120,14 +101,17 @@ pub(super) fn ensure_solo_window(
         let watchdog_plugin = request.plugin_id.clone();
         let watchdog_domain = request.domain.clone();
         let watchdog_label = label.clone();
-        WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        let chrome =
+            crate::platform::window::plugin_window_chrome(state.titlebar, state.transparent);
+        let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(request.title.clone())
             .inner_size(state.width, state.height)
             .min_inner_size(constraints.min_width, constraints.min_height)
+            .resizable(request.solo.resizable)
             .position(state.x, state.y)
-            .decorations(state.frame)
-            .transparent(true)
-            .background_color(window_background)
+            .decorations(chrome.decorations)
+            .transparent(chrome.transparent)
+            .background_color(chrome.background)
             .always_on_top(state.always_on_top)
             .browser_accelerator_keys(false)
             .disable_drag_drop_handler()
@@ -142,8 +126,11 @@ pub(super) fn ensure_solo_window(
                     &watchdog_domain,
                     cogx_core::contract::PAGE_LOAD_TIMEOUT_SOLO_SECS,
                 );
-            })
-            .build()?
+            });
+        if let Some(shadow) = chrome.shadow {
+            builder = builder.shadow(shadow);
+        }
+        builder.build()?
     };
     // Weblet 不参与鼠标穿透，数据字段保持同构但逻辑中锁死为不启用。
     let click_through = if is_weblet {
@@ -162,13 +149,11 @@ pub(super) fn ensure_solo_window(
         workspace_root: request.workspace_root.clone(),
         title: request.title.clone(),
         is_weblet,
-        transparent_default,
+        titlebar: state.titlebar,
+        transparent: state.transparent,
         devtools_open: false,
         always_on_top: state.always_on_top,
         click_through,
-        frame: state.frame,
-        opacity: state.opacity,
-        background_color: state.background_color.clone(),
         visible: true,
     };
     {

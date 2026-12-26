@@ -155,7 +155,8 @@ export function toCogxMeta(bootstrap: PluginBootstrap): CogxMeta {
       height: meta.solo.height,
       minWidth: meta.solo.min_width,
       minHeight: meta.solo.min_height,
-      frame: meta.solo.frame,
+      titlebar: meta.solo.titlebar,
+      resizable: meta.solo.resizable,
       transparent: meta.solo.transparent,
     }),
     weblet:

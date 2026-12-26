@@ -33,15 +33,26 @@ pub(super) fn ensure_dock_window(
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid dock window url: {error}"))?;
     let dock_title = super::label(app, "labels.dock_window_title");
+    let chrome = crate::platform::window::host_window_chrome();
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .title(dock_title)
+        .inner_size(96.0, 600.0)
+        .min_inner_size(72.0, 240.0)
+        .decorations(chrome.decorations)
+        .transparent(chrome.transparent)
+        .background_color(chrome.background)
+        .browser_accelerator_keys(false)
+        .disable_drag_drop_handler();
+    if chrome.overlay_titlebar {
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+    }
+    if let Some(shadow) = chrome.shadow {
+        builder = builder.shadow(shadow);
+    }
     let window =
-        match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-            .title(dock_title)
-            .inner_size(96.0, 600.0)
-            .min_inner_size(72.0, 240.0)
-            .browser_accelerator_keys(false)
-            .disable_drag_drop_handler()
-            .build()
-        {
+        match builder.build() {
             Ok(value) => value,
             Err(error) => {
                 if let Some(context) = app.try_state::<WindowContext>() {

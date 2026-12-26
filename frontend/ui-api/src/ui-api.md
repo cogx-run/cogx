@@ -153,10 +153,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填。
   - 返回：`{ instances: RunningPluginView[] }`。
   - 行为：返回当前运行实例快照（运行形态、生命周期状态、启动时间、承载预设、Solo/Weblet 窗口状态、开发者工具开关与内存估算）；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
-- `plugin.runtime.window.set({ workspace_id, plugin_id, always_on_top?, click_through?, frame?, opacity?, background_color? })`
-  - 入参：`workspace_id`、`plugin_id` 必填；`opacity` 取值 0.1–1.0；`background_color` 传 `#RRGGBB` 设置、传 `null` 清空。
+- `plugin.runtime.window.set({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent? })`
+  - 入参：`workspace_id`、`plugin_id` 必填；`titlebar` 控制是否显示系统原生标题栏与边框；`transparent` 控制 Webview 背景是否透明；显式 `null` 与省略同义，表示不修改。
   - 返回：`{ instance: RunningPluginView }`。
-  - 行为：只适用于 Solo 形态，Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，推送 `plugins-changed`。
+  - 行为：只适用于 Solo 形态（含 Weblet），Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，推送 `plugins-changed`。`titlebar` 与 `transparent` 为用户覆盖值，初始值来自 `meta.solo`，写入后以当前生效值落盘并优先于 `meta.solo`。
 - `plugin.runtime.window.switch_mode({ workspace_id, plugin_id, mode })`
   - 入参：`mode` 为 `dock` 或 `solo`。
   - 返回：`{ ok: true }`。
@@ -257,6 +257,31 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`window_label` 可选；省略或为空时打开调用方当前窗口。
   - 返回：`{ ok: true }`。
   - 行为：打开指定宿主窗口或插件窗口的开发者工具；无法确定窗口标签时返回 `INVALID_ARGUMENT`。
+
+### window
+
+宿主窗口自绘标题栏使用的窗口控制；作用于调用方当前窗口。
+
+- `window.minimize()`
+  - 入参：无。
+  - 返回：`{ ok: true }`。
+  - 行为：最小化当前宿主窗口；无窗口层返回 `NOT_SUPPORTED`，窗口不存在返回 `NOT_FOUND`。
+- `window.toggle_maximize()`
+  - 入参：无。
+  - 返回：`{ maximized: boolean, platform: string }`；`platform` 取 `macos` / `windows` / `linux` / `other`。
+  - 行为：切换当前宿主窗口最大化与还原，返回切换后的状态与平台标识。
+- `window.close()`
+  - 入参：无。
+  - 返回：`{ ok: true }`。
+  - 行为：关闭当前宿主窗口，走各窗口既有的关闭收尾流程。
+- `window.start_dragging()`
+  - 入参：无。
+  - 返回：`{ ok: true }`。
+  - 行为：开始拖动当前宿主窗口，由标题栏按下事件触发。
+- `window.state()`
+  - 入参：无。
+  - 返回：`{ maximized: boolean, platform: string }`。
+  - 行为：读取当前宿主窗口最大化状态与平台标识；标题栏据此决定是否画最小化/最大化按钮。
 
 宿主托盘菜单、窗口标题与系统原生提示文案由 Rust 从 `@cogx/i18n` 共享字典读取，不再通过宿主 API 由前端推送。
 
@@ -483,7 +508,7 @@ TS 客户端统一封装为：
 
 新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。Host API 请求参数集中在 `crates/core/src/contract/host_api/params/`（workspace/data/plugin 在 `params.rs`，权限/备份/日志/缓存/设置/系统/源/回收站/预设/程序坞在 `params/resources.rs`，主题与 UI 在 `params/theme.rs`，对话框与弹窗回调在 `params/dialog.rs`）；响应契约集中在 `host_api/results.rs`，已有视图与结果类型直接复用。`events.ts` 与 `limits.ts` 由 Rust 常量生成，ui-api 与 plugin-api 直接引用。ui-api 不再手写 wire 响应形状，也没有参数转换层；各域接口类型定义在对应的 `api/*.ts`，`host-types.ts` 只组合 `HostApi` 与推送类型。
 
-- 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`LanguageResult`、`SettingsResult`、`AutostartResult`、`CacheCleanResult`、`DataCleanupResult` 等。
+- 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`LanguageResult`、`SettingsResult`、`AutostartResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult` 等。
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
 - 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
@@ -504,4 +529,5 @@ TS 客户端统一封装为：
 - **源码导入**：把 zip、文件夹或单个 HTML 读入全局暂存会话，再由 prepare/commit 导入当前工作区的插件与主题；仅支持插件与主题，不支持 UI、CogX 合集与工作区模板。
 - **剪贴板导入**：前端读取剪贴板原始 HTML 上传到缓存，由 Rust prepare 解析标题与候选；用户在 UI 敲定标题与目录名后，通过 commit 的 overrides 交给 Rust 完成校验、标题写回与落盘。
 - **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
+- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（`WindowTitleBar` 组件）；Windows 画方形主题色边框，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮。
 - **契约类型**：`contract/` 里带 `#[derive(TS)]` 的请求参数与资源结构，以及生成的 `events.ts` / `limits.ts` 常量，由 typegen 生成到 `frontend/shared/types`。

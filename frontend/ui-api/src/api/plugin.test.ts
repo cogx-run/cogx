@@ -39,9 +39,8 @@ function buildRunningPluginView(): RunningPluginView {
       height: 480,
       always_on_top: false,
       click_through: false,
-      frame: false,
-      opacity: 1,
-      background_color: null,
+      titlebar: true,
+      transparent: false,
     },
     devtools_open: false,
     memory_bytes: null,
@@ -205,16 +204,15 @@ describe("plugin 域", () => {
         plugin_id: "local.demo",
         always_on_top: true,
         click_through: true,
-        frame: true,
-        opacity: 0.5,
-        background_color: "#112233",
+        titlebar: false,
+        transparent: true,
       }),
     ).toEqual({ instance: running });
     expect(
       await api.plugin.runtime.window.set({
         workspace_id: "w-00",
         plugin_id: "local.demo",
-        background_color: null,
+        transparent: false,
       }),
     ).toEqual({ instance: running });
     expect(
@@ -243,14 +241,13 @@ describe("plugin 域", () => {
           plugin_id: "local.demo",
           always_on_top: true,
           click_through: true,
-          frame: true,
-          opacity: 0.5,
-          background_color: "#112233",
+          titlebar: false,
+          transparent: true,
         },
       },
       {
         method: "plugin.runtime.window.set",
-        params: { workspace_id: "w-00", plugin_id: "local.demo", background_color: null },
+        params: { workspace_id: "w-00", plugin_id: "local.demo", transparent: false },
       },
       {
         method: "plugin.runtime.window.switch_mode",

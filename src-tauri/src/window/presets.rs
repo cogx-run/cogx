@@ -35,13 +35,24 @@ pub(super) fn ensure_presets_window(
     let url = preset_window_url(port, workspace_id, preset_id)
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid preset window url: {error}"))?;
-    let window = match WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+    let chrome = crate::platform::window::host_window_chrome();
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .title(format!("CogX · {title}"))
         .inner_size(1080.0, 720.0)
+        .decorations(chrome.decorations)
+        .transparent(chrome.transparent)
+        .background_color(chrome.background)
         .browser_accelerator_keys(false)
-        .disable_drag_drop_handler()
-        .build()
-    {
+        .disable_drag_drop_handler();
+    if chrome.overlay_titlebar {
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+    }
+    if let Some(shadow) = chrome.shadow {
+        builder = builder.shadow(shadow);
+    }
+    let window = match builder.build() {
         Ok(value) => value,
         Err(error) => {
             if let Some(context) = app.try_state::<WindowContext>() {

@@ -20,9 +20,11 @@ pub struct SoloMeta {
     pub min_width: u32,
     /// 可缩放的最小高度。
     pub min_height: u32,
-    /// 是否使用系统原生的窗口边框。
-    pub frame: bool,
-    /// 是否使用透明背景。
+    /// 是否显示系统原生标题栏与边框；默认显示。
+    pub titlebar: bool,
+    /// 是否允许缩放窗口；默认允许。
+    pub resizable: bool,
+    /// Webview 背景是否透明；默认不透明。
     pub transparent: bool,
 }
 
@@ -33,7 +35,8 @@ impl Default for SoloMeta {
             height: 480,
             min_width: 200,
             min_height: 200,
-            frame: false,
+            titlebar: true,
+            resizable: true,
             transparent: false,
         }
     }

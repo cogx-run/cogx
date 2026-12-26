@@ -123,8 +123,7 @@ pub use ui::{
 };
 pub use window_state::{
     MAIN_WINDOW_MAX_SIZE, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, MonitorRect,
-    SoloAppearancePatch, SoloSizeConstraints, load_solo_state, parse_hex_color, save_solo_state,
-    solo_state_path,
+    SoloAppearancePatch, SoloSizeConstraints, load_solo_state, save_solo_state, solo_state_path,
 };
 pub use workspace::{
     WorkspaceLayoutOutcome, WorkspaceOpenOutcome, WorkspaceRegistry, ensure_workspace_layout,

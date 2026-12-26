@@ -82,7 +82,8 @@ function createBootstrap(): PluginBootstrap {
         height: 480,
         min_width: 200,
         min_height: 200,
-        frame: false,
+        titlebar: true,
+        resizable: true,
         transparent: false,
       },
       weblet: null,
@@ -123,6 +124,7 @@ describe("createCogxWindow", () => {
     expect(Object.isFrozen(services.cogx.workspace)).toBe(true);
     expect(Object.isFrozen(services.cogx.plugin)).toBe(true);
     expect(Object.isFrozen(services.cogx.timer)).toBe(true);
+    expect(Object.isFrozen(services.cogx.window)).toBe(true);
     expect(Object.keys(services.cogx).sort()).toEqual([
       "config",
       "confirm",
@@ -138,6 +140,7 @@ describe("createCogxWindow", () => {
       "requestAuth",
       "storage",
       "timer",
+      "window",
       "workspace",
     ]);
     expect(services.cogx.instance.language).toBe("zh-cn");

@@ -21,11 +21,9 @@ const emit = defineEmits<{
   disable: [];
   "always-on-top": [checked: boolean];
   "click-through": [checked: boolean];
-  frame: [checked: boolean];
+  titlebar: [checked: boolean];
+  transparent: [checked: boolean];
   devtools: [open: boolean];
-  opacity: [percent: number];
-  "background-color": [color: string];
-  "clear-background": [];
 }>();
 
 const { t } = useI18n();
@@ -85,11 +83,9 @@ const { t } = useI18n();
       :devtools-open="plugin.devtools_open"
       @always-on-top="emit('always-on-top', $event)"
       @click-through="emit('click-through', $event)"
-      @frame="emit('frame', $event)"
+      @titlebar="emit('titlebar', $event)"
+      @transparent="emit('transparent', $event)"
       @devtools="emit('devtools', $event)"
-      @opacity="emit('opacity', $event)"
-      @background-color="emit('background-color', $event)"
-      @clear-background="emit('clear-background')"
     />
     <p v-else-if="plugin.mode === 'dock'" class="text-xs text-muted-foreground">
       {{ t("workspaceRunning.dockHint") }}

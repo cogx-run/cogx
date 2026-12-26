@@ -91,10 +91,7 @@ impl CoreRuntime {
             },
         };
         state.sanitize();
-        state.apply_appearance(&patch, meta.is_weblet)?;
-        if meta.is_weblet {
-            state.frame = true;
-        }
+        state.apply_appearance(&patch)?;
         save_solo_state(&runtime.root, plugin_id, &state)?;
         self.window_port.apply_solo_appearance(&domain, &state);
         self.logger.log_system(
@@ -105,8 +102,8 @@ impl CoreRuntime {
             "UPDATED",
             Some(
                 format!(
-                    "always_on_top={} click_through={} opacity={}",
-                    state.always_on_top, state.click_through, state.opacity
+                    "always_on_top={} click_through={} titlebar={} transparent={}",
+                    state.always_on_top, state.click_through, state.titlebar, state.transparent
                 )
                 .as_str(),
             ),
@@ -266,9 +263,6 @@ impl CoreRuntime {
                 .or_else(|| load_solo_state(&runtime.root, &plugin_id))
                 .unwrap_or_else(|| SoloWindowState::initial(&meta.solo, &[]));
             loaded.sanitize();
-            if meta.is_weblet {
-                loaded.frame = true;
-            }
             solo_window = Some(loaded);
             devtools_open = self.window_port.is_solo_devtools_open(&domain);
         }

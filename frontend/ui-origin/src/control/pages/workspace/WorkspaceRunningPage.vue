@@ -155,32 +155,14 @@ function setClickThrough(plugin: RunningPluginView, checked: boolean): void {
   void pushAppearance(plugin, { click_through: checked });
 }
 
-function setFrame(plugin: RunningPluginView, checked: boolean): void {
-  if (plugin.is_weblet) {
-    return;
-  }
-  patchLocalSoloWindow(plugin.plugin_id, { frame: checked });
-  void pushAppearance(plugin, { frame: checked });
+function setTitlebar(plugin: RunningPluginView, checked: boolean): void {
+  patchLocalSoloWindow(plugin.plugin_id, { titlebar: checked });
+  void pushAppearance(plugin, { titlebar: checked });
 }
 
-function setOpacity(plugin: RunningPluginView, percent: number): void {
-  if (!Number.isFinite(percent)) {
-    return;
-  }
-  const opacity = Number((Math.min(100, Math.max(10, percent)) / 100).toFixed(2));
-  patchLocalSoloWindow(plugin.plugin_id, { opacity });
-  void pushAppearance(plugin, { opacity });
-}
-
-function setBackgroundColor(plugin: RunningPluginView, color: string): void {
-  const normalized = color.toUpperCase();
-  patchLocalSoloWindow(plugin.plugin_id, { background_color: normalized });
-  void pushAppearance(plugin, { background_color: normalized });
-}
-
-function clearBackgroundColor(plugin: RunningPluginView): void {
-  patchLocalSoloWindow(plugin.plugin_id, { background_color: null });
-  void pushAppearance(plugin, { background_color: null });
+function setTransparent(plugin: RunningPluginView, checked: boolean): void {
+  patchLocalSoloWindow(plugin.plugin_id, { transparent: checked });
+  void pushAppearance(plugin, { transparent: checked });
 }
 
 async function centerWindow(plugin: RunningPluginView): Promise<void> {
@@ -329,11 +311,9 @@ onBeforeUnmount(() => {
         @disable="disablePlugin(plugin)"
         @always-on-top="setAlwaysOnTop(plugin, $event)"
         @click-through="setClickThrough(plugin, $event)"
-        @frame="setFrame(plugin, $event)"
+        @titlebar="setTitlebar(plugin, $event)"
+        @transparent="setTransparent(plugin, $event)"
         @devtools="toggleDevtools(plugin, $event)"
-        @opacity="setOpacity(plugin, $event)"
-        @background-color="setBackgroundColor(plugin, $event)"
-        @clear-background="clearBackgroundColor(plugin)"
       />
     </div>
   </PageShell>

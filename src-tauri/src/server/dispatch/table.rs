@@ -31,6 +31,11 @@ use super::timer::handle_timer_at;
 use super::timer::handle_timer_clear;
 use super::timer::handle_timer_every;
 use super::weblet::handle_weblet_local_fetch;
+use super::window::handle_window_close;
+use super::window::handle_window_minimize;
+use super::window::handle_window_state;
+use super::window::handle_window_toggle_fullscreen;
+use super::window::handle_window_toggle_maximize;
 
 // 插件方法分发表：每个方法在这里登记一次名称与处理器，分发与注册表比对都基于同一份名单。
 macro_rules! plugin_methods {
@@ -238,6 +243,21 @@ plugin_methods! {
     .await
     .map(DispatchOutput::json),
     "timer.clear" => handle_timer_clear(state, connection_id, params)
+        .await
+        .map(DispatchOutput::json),
+    "window.minimize" => handle_window_minimize(state, &plugin_id, &domain)
+        .await
+        .map(DispatchOutput::json),
+    "window.toggle_maximize" => handle_window_toggle_maximize(state, &plugin_id, &domain)
+        .await
+        .map(DispatchOutput::json),
+    "window.toggle_fullscreen" => handle_window_toggle_fullscreen(state, &plugin_id, &domain)
+        .await
+        .map(DispatchOutput::json),
+    "window.close" => handle_window_close(state, &plugin_id, &domain)
+        .await
+        .map(DispatchOutput::json),
+    "window.state" => handle_window_state(state, &plugin_id, &domain)
         .await
         .map(DispatchOutput::json),
     "notify" => handle_notify(state, &workspace_id, &plugin_id, params)

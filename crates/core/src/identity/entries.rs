@@ -41,20 +41,16 @@ pub struct SoloWindowRuntime {
     pub title: String,
     /// 是否为 Weblet 窗口。
     pub is_weblet: bool,
-    /// 默认透明背景标记。
-    pub transparent_default: bool,
+    /// 当前是否显示系统原生标题栏与边框。
+    pub titlebar: bool,
+    /// 当前 Webview 背景是否透明。
+    pub transparent: bool,
     /// 开发者工具是否打开。
     pub devtools_open: bool,
     /// 当前是否置顶。
     pub always_on_top: bool,
     /// 当前是否鼠标穿透。
     pub click_through: bool,
-    /// 当前是否保留系统边框。
-    pub frame: bool,
-    /// 当前背景不透明度（0–1）。
-    pub opacity: f64,
-    /// 当前背景颜色（`#RRGGBB`）。
-    pub background_color: Option<String>,
     /// 当前窗口是否可见。
     pub visible: bool,
 }

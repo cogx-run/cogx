@@ -12,6 +12,7 @@ import { t } from "@src/i18n";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import DockBar from "@src/components/DockBar.vue";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 
 const props = defineProps<{
   client: HostClient;
@@ -107,23 +108,26 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="h-screen w-screen overflow-hidden bg-card text-foreground">
-    <DockBar
-      :plugins="plugins"
-      :presets="presets"
-      :dock="dock"
-      :active-plugin-id="null"
-      :active-preset-id="null"
-      overflow-more
-      @select-plugin="selectPlugin"
-      @select-preset="selectPreset"
-      @reorder="saveOrder"
-    />
-    <p
-      v-if="notice !== null"
-      class="fixed bottom-2 left-2 right-2 z-50 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs text-destructive"
-    >
-      {{ notice }}
-    </p>
+  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden">
+    <WindowTitleBar :client="client" title="" mode="compact" />
+    <div class="relative min-h-0 flex-1 overflow-hidden bg-card text-foreground">
+      <DockBar
+        :plugins="plugins"
+        :presets="presets"
+        :dock="dock"
+        :active-plugin-id="null"
+        :active-preset-id="null"
+        overflow-more
+        @select-plugin="selectPlugin"
+        @select-preset="selectPreset"
+        @reorder="saveOrder"
+      />
+      <p
+        v-if="notice !== null"
+        class="fixed bottom-2 left-2 right-2 z-50 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs text-destructive"
+      >
+        {{ notice }}
+      </p>
+    </div>
   </div>
 </template>

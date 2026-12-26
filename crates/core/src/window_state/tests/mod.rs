@@ -6,14 +6,15 @@ use crate::contract::SoloMeta;
 mod appearance;
 mod geometry;
 
-// 构造测试用 meta：默认 360x480、min 200x200、无边框。
+// 构造测试用 meta：默认 360x480、min 200x200、显示系统标题栏、不透明。
 fn sample_meta(width: u32, height: u32, min_width: u32, min_height: u32) -> SoloMeta {
     SoloMeta {
         width,
         height,
         min_width,
         min_height,
-        frame: false,
+        titlebar: true,
+        resizable: true,
         transparent: false,
     }
 }

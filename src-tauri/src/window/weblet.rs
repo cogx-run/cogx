@@ -15,7 +15,7 @@ use tauri::WebviewWindowBuilder;
 use super::WindowContext;
 use super::solo::SoloOpenRequest;
 
-/// 创建 Weblet 远程窗口：系统边框、透明背景、初始化脚本与 profile 站点数据隔离。
+/// 创建 Weblet 远程窗口：按 meta 决定系统标题栏与透明背景，注入初始化脚本并隔离站点数据。
 pub(super) fn build_weblet_window(
     app: &AppHandle,
     label: &str,
@@ -23,7 +23,6 @@ pub(super) fn build_weblet_window(
     request: &SoloOpenRequest,
     state: &SoloWindowState,
     constraints: &SoloSizeConstraints,
-    window_background: tauri::window::Color,
 ) -> anyhow::Result<WebviewWindow> {
     let Some(weblet) = request.weblet.as_ref() else {
         return Err(anyhow::anyhow!("weblet declaration missing"));
@@ -115,14 +114,16 @@ pub(super) fn build_weblet_window(
     let watchdog_domain = request.domain.clone();
     let watchdog_label = label.to_string();
     let profile = cogx_core::weblet::profile_identifier(&request.workspace_id, &request.plugin_id);
+    let chrome = crate::platform::window::plugin_window_chrome(state.titlebar, state.transparent);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(request.title.clone())
         .inner_size(state.width, state.height)
         .min_inner_size(constraints.min_width, constraints.min_height)
+        .resizable(request.solo.resizable)
         .position(state.x, state.y)
-        .decorations(true)
-        .transparent(true)
-        .background_color(window_background)
+        .decorations(chrome.decorations)
+        .transparent(chrome.transparent)
+        .background_color(chrome.background)
         .always_on_top(state.always_on_top)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
@@ -164,6 +165,9 @@ pub(super) fn build_weblet_window(
         && !user_agent.trim().is_empty()
     {
         builder = builder.user_agent(user_agent);
+    }
+    if let Some(shadow) = chrome.shadow {
+        builder = builder.shadow(shadow);
     }
     let window = builder.build()?;
     Ok(window)

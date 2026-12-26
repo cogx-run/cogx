@@ -78,9 +78,9 @@ pub use host_api::{
     ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult, ThemeScheduleResult,
     ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult,
     TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult,
-    UiSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams,
-    WorkspaceIdParams, WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams,
-    WorkspaceResult, WorkspaceUpdateParams,
+    UiSetParams, WindowStateResult, WorkspaceCleanupParams, WorkspaceCleanupTarget,
+    WorkspaceCreateParams, WorkspaceIdParams, WorkspaceListResult, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceResult, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{

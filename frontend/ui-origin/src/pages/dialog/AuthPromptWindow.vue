@@ -5,6 +5,7 @@ import { ref } from "vue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { t } from "@src/i18n";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { Button } from "@src/components/ui/button";
 
 const props = defineProps<{ client: HostClient }>();
@@ -47,28 +48,36 @@ async function openCenter(): Promise<void> {
 </script>
 
 <template>
-  <div
-    v-if="workspaceId.length > 0 && pluginId.length > 0"
-    class="flex h-screen w-screen flex-col justify-between gap-4 bg-background p-5 text-foreground"
-  >
-    <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <h1 class="text-sm font-medium text-foreground">{{ t("authPrompt.title") }}</h1>
-      <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-        {{ t("authPrompt.message", { plugin: pluginId }) }}
-      </p>
+  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden text-foreground">
+    <WindowTitleBar
+      :client="client"
+      :title="t('authPrompt.title')"
+      mode="dialog"
+      @close="dismiss"
+    />
+    <div
+      v-if="workspaceId.length > 0 && pluginId.length > 0"
+      class="flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
+    >
+      <div class="flex min-h-0 flex-1 flex-col gap-2">
+        <h1 class="text-sm font-medium text-foreground">{{ t("authPrompt.title") }}</h1>
+        <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+          {{ t("authPrompt.message", { plugin: pluginId }) }}
+        </p>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <Button variant="outline" :disabled="busy" @click="dismiss">{{
+          t("authPrompt.cancel")
+        }}</Button>
+        <Button :disabled="busy" @click="openCenter">{{ t("authPrompt.open") }}</Button>
+      </div>
+      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
     </div>
-    <div class="flex items-center justify-end gap-2">
-      <Button variant="outline" :disabled="busy" @click="dismiss">{{
-        t("authPrompt.cancel")
-      }}</Button>
-      <Button :disabled="busy" @click="openCenter">{{ t("authPrompt.open") }}</Button>
+    <div
+      v-else
+      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+    >
+      {{ t("authPrompt.missingParams") }}
     </div>
-    <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
-  </div>
-  <div
-    v-else
-    class="flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground"
-  >
-    {{ t("authPrompt.missingParams") }}
   </div>
 </template>

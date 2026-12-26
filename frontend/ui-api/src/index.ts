@@ -38,6 +38,7 @@ export type {
   UiApi,
   UiDevtoolsApi,
   UiLanguageApi,
+  WindowApi,
   WorkspaceApi,
 } from "./host-types";
 export { createHostError, errorMessage, setHostErrorTranslator } from "./error";

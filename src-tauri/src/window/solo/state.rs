@@ -66,9 +66,8 @@ pub(super) fn window_state(
         height: f64::from(size.height) / scale,
         always_on_top: entry.always_on_top,
         click_through: entry.click_through,
-        frame: entry.frame,
-        opacity: entry.opacity,
-        background_color: entry.background_color.clone(),
+        titlebar: entry.titlebar,
+        transparent: entry.transparent,
     })
 }
 
@@ -106,23 +105,14 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
                 core.update_solo_window(&domain, |entry| {
                     entry.always_on_top = state_owned.always_on_top;
                     entry.click_through = click_through;
-                    entry.frame = if runtime_is_weblet {
-                        true
-                    } else {
-                        state_owned.frame
-                    };
-                    entry.opacity = state_owned.opacity;
-                    entry.background_color = state_owned.background_color.clone();
-                    (
-                        entry.label.clone(),
-                        entry.is_weblet,
-                        entry.transparent_default,
-                    )
+                    entry.titlebar = state_owned.titlebar;
+                    entry.transparent = state_owned.transparent;
+                    entry.label.clone()
                 })
             })
             .unwrap_or(None)
     };
-    let Some((label, is_weblet, transparent_default)) = snapshot else {
+    let Some(label) = snapshot else {
         return;
     };
     let Some(window) = app.get_webview_window(&label) else {
@@ -130,15 +120,8 @@ pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloW
     };
     let _ = window.set_always_on_top(state.always_on_top);
     let _ = window.set_ignore_cursor_events(click_through);
-    if !is_weblet {
-        let _ = window.set_decorations(state.frame);
-    }
-    let background = appearance::background_color(
-        state.opacity,
-        state.background_color.as_deref(),
-        transparent_default,
-    );
-    let _ = window.set_background_color(Some(background));
+    let _ = window.set_decorations(state.titlebar);
+    let _ = window.set_background_color(Some(appearance::background_color(state.transparent)));
 }
 
 /// 读取 Solo/Weblet 窗口的实时状态（几何来自窗口，外观来自登记条目）。

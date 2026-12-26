@@ -12,3 +12,4 @@ pub mod paths;
 pub mod picker;
 pub mod prompt;
 pub mod tray;
+pub mod window;

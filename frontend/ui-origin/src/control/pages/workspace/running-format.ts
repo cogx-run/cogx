@@ -29,22 +29,6 @@ export function stateText(state: string, t: RunningTranslate): string {
   return state;
 }
 
-// 窗口不透明度百分比：缺少窗口状态时按 100 展示。
-export function opacityPercent(soloWindow: SoloWindowState | null): number {
-  if (soloWindow === null) {
-    return 100;
-  }
-  return Math.round(soloWindow.opacity * 100);
-}
-
-// 背景色展示文本：未设置时显示默认背景文案。
-export function backgroundText(soloWindow: SoloWindowState | null, t: RunningTranslate): string {
-  if (soloWindow === null || soloWindow.background_color === null) {
-    return t("workspaceRunning.defaultBackground");
-  }
-  return soloWindow.background_color;
-}
-
 // 把运行时长格式化为当前语言的易读文本；缺少启动时间显示破折号。
 export function formatDuration(startedAt: number | null, now: number, t: RunningTranslate): string {
   if (startedAt === null) {
@@ -84,15 +68,11 @@ export function withWindowPatch(
   if (patch.click_through !== undefined) {
     solo.click_through = patch.click_through;
   }
-  if (patch.frame !== undefined) {
-    solo.frame = patch.frame;
+  if (patch.titlebar !== undefined) {
+    solo.titlebar = patch.titlebar;
   }
-  if (patch.opacity !== undefined) {
-    solo.opacity = patch.opacity;
-  }
-  if (patch.background_color !== undefined) {
-    solo.background_color =
-      patch.background_color === null ? null : patch.background_color.toUpperCase();
+  if (patch.transparent !== undefined) {
+    solo.transparent = patch.transparent;
   }
   return {
     ...plugin,

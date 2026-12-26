@@ -47,12 +47,10 @@ pub struct SoloAppearancePatch {
     pub always_on_top: Option<bool>,
     /// 是否鼠标穿透；None 表示不修改。
     pub click_through: Option<bool>,
-    /// 是否保留系统边框；Weblet 固定为 true 并忽略该字段。
-    pub frame: Option<bool>,
-    /// 背景不透明度（0.1–1.0）；None 表示不修改。
-    pub opacity: Option<f64>,
-    /// 背景颜色；外层 None 表示不修改，内层 None 表示清空为默认背景。
-    pub background_color: Option<Option<String>>,
+    /// 是否显示系统原生标题栏与边框；None 表示不修改。
+    pub titlebar: Option<bool>,
+    /// Webview 背景是否透明；None 表示不修改。
+    pub transparent: Option<bool>,
 }
 
 /// Solo 窗口尺寸约束：meta 的最小尺寸与全局 160–4096 的上下限。
@@ -101,9 +99,8 @@ impl SoloWindowState {
             height,
             always_on_top: false,
             click_through: false,
-            frame: meta.frame,
-            opacity: 1.0,
-            background_color: None,
+            titlebar: meta.titlebar,
+            transparent: meta.transparent,
         };
         if let Some(primary) = monitors.first() {
             state.x = primary.x + (primary.width - width) / 2.0;
@@ -137,68 +134,22 @@ impl SoloWindowState {
         *self != original
     }
 
-    /// 规整从磁盘读入的外观字段：透明度夹到 0–1，颜色必须为 `#RRGGBB`。
-    pub fn sanitize(&mut self) {
-        if !self.opacity.is_finite() {
-            self.opacity = 1.0;
-        }
-        self.opacity = self.opacity.clamp(0.0, 1.0);
-        self.background_color = self
-            .background_color
-            .take()
-            .map(|value| value.trim().to_ascii_uppercase())
-            .filter(|value| is_hex_color(value));
-    }
+    /// 规整从磁盘读入的外观字段：当前字段均为布尔值，无需额外处理。
+    pub fn sanitize(&mut self) {}
 
-    /// 应用外观局部更新：先校验再写入；透明度限 0.1–1.0，背景色限 `#RRGGBB`。
-    ///
-    /// Weblet 固定系统边框，忽略 `frame` 修改，始终把 `frame` 保持为 true。
-    pub fn apply_appearance(
-        &mut self,
-        patch: &SoloAppearancePatch,
-        is_weblet: bool,
-    ) -> anyhow::Result<()> {
-        let opacity = match patch.opacity {
-            Some(value) => {
-                if !value.is_finite() || !(0.1..=1.0).contains(&value) {
-                    return Err(
-                        CogxError::invalid_argument("opacity must be between 0.1 and 1.0").into(),
-                    );
-                }
-                Some(value)
-            }
-            None => None,
-        };
-        let background_color = match &patch.background_color {
-            None => None,
-            Some(None) => Some(None),
-            Some(Some(raw)) => {
-                let normalized = raw.trim().to_ascii_uppercase();
-                if !is_hex_color(&normalized) {
-                    return Err(CogxError::invalid_argument(
-                        "background_color must be in #RRGGBB format",
-                    )
-                    .into());
-                }
-                Some(Some(normalized))
-            }
-        };
+    /// 应用外观局部更新：只覆盖出现的字段；Weblet 与一般插件使用同一规则。
+    pub fn apply_appearance(&mut self, patch: &SoloAppearancePatch) -> anyhow::Result<()> {
         if let Some(value) = patch.always_on_top {
             self.always_on_top = value;
         }
         if let Some(value) = patch.click_through {
             self.click_through = value;
         }
-        if let Some(value) = opacity {
-            self.opacity = value;
+        if let Some(value) = patch.titlebar {
+            self.titlebar = value;
         }
-        if let Some(value) = background_color {
-            self.background_color = value;
-        }
-        if is_weblet {
-            self.frame = true;
-        } else if let Some(value) = patch.frame {
-            self.frame = value;
+        if let Some(value) = patch.transparent {
+            self.transparent = value;
         }
         Ok(())
     }
@@ -310,72 +261,6 @@ fn clamp_size(value: f64, min: f64, max: f64) -> f64 {
         return min;
     }
     value.clamp(min, max)
-}
-
-// 校验 `#RRGGBB` 格式的颜色字符串。
-fn is_hex_color(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 7 || bytes[0] != b'#' {
-        return false;
-    }
-    bytes[1..].iter().all(|byte| byte.is_ascii_hexdigit())
-}
-
-/// 窗口背景 RGBA：只由窗口背景色与透明度计算，不触碰插件页面内容。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WindowBackground {
-    /// 红色通道（0–255）。
-    pub red: u8,
-    /// 绿色通道（0–255）。
-    pub green: u8,
-    /// 蓝色通道（0–255）。
-    pub blue: u8,
-    /// 透明度通道（0–255）。
-    pub alpha: u8,
-}
-
-/// 计算原生窗口背景色：显式颜色优先；否则非透明插件用白底、透明插件保持全透明。
-///
-/// `opacity` 只作为窗口背景颜色的 alpha（0–1），不会作用于插件页面本身。
-pub fn resolve_window_background(
-    opacity: f64,
-    background_color: Option<&str>,
-    transparent_default: bool,
-) -> WindowBackground {
-    let parsed = background_color.and_then(parse_hex_color);
-    let (red, green, blue, has_background) = match parsed {
-        Some((red, green, blue)) => (red, green, blue, true),
-        None if transparent_default => (0, 0, 0, false),
-        None => (255, 255, 255, true),
-    };
-    let alpha = if has_background {
-        let clamped = if opacity.is_finite() {
-            opacity.clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
-        (clamped * 255.0).round() as u8
-    } else {
-        0
-    };
-    WindowBackground {
-        red,
-        green,
-        blue,
-        alpha,
-    }
-}
-
-/// 解析 `#RRGGBB` 格式的颜色字符串为 RGB 分量；格式非法返回 None。
-pub fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
-    let normalized = value.trim();
-    if !is_hex_color(normalized) {
-        return None;
-    }
-    let red = u8::from_str_radix(&normalized[1..3], 16).ok()?;
-    let green = u8::from_str_radix(&normalized[3..5], 16).ok()?;
-    let blue = u8::from_str_radix(&normalized[5..7], 16).ok()?;
-    Some((red, green, blue))
 }
 
 /// 窗口状态文件路径：`<工作区>/.cogx/state/<plugin_id>.json`。

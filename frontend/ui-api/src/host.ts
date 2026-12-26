@@ -19,6 +19,7 @@ import { createSystemApi } from "./api/system";
 import { createThemeApi } from "./api/theme";
 import { createTrashApi } from "./api/trash";
 import { createUiApi } from "./api/ui";
+import { createWindowApi } from "./api/window";
 import { createWorkspaceApi } from "./api/workspace";
 
 // 创建宿主 API 客户端：各域直接转发同名 wire 方法，推送按事件白名单过滤并隔离异常。
@@ -69,6 +70,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     ui: createUiApi(transport),
     theme: createThemeApi(transport),
     dialog: createDialogApi(transport),
+    window: createWindowApi(transport),
     onPush,
   };
 }

@@ -63,7 +63,7 @@ fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
               "description": "描述",
               "defaultMode": "solo",
               "navbar": false,
-              "solo": { "width": 300, "height": 240, "minWidth": 420, "frame": true },
+              "solo": { "width": 300, "height": 240, "minWidth": 420, "titlebar": false, "resizable": false, "transparent": true },
               "weblet": { "url": "https://example.com", "userAgent": "UA", "stayInWindow": ["example.com", 3] },
               "permissions": {
                 "network": [
@@ -86,7 +86,9 @@ fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
     assert!(!meta.navbar);
     assert_eq!(meta.solo.width, 420);
     assert_eq!(meta.solo.height, 240);
-    assert!(meta.solo.frame);
+    assert!(!meta.solo.titlebar);
+    assert!(!meta.solo.resizable);
+    assert!(meta.solo.transparent);
     let weblet = meta
         .weblet
         .as_ref()
@@ -313,7 +315,7 @@ fn accepts_lenient_jsonc_meta() -> anyhow::Result<()> {
           solo: {
             width: 320,
             height: 240,
-            frame: false,
+            titlebar: false,
           },
           /* 块注释 */
           permissions: {
@@ -330,6 +332,7 @@ fn accepts_lenient_jsonc_meta() -> anyhow::Result<()> {
     assert_eq!(meta.default_mode, PluginMode::Solo);
     assert_eq!(meta.solo.width, 320);
     assert_eq!(meta.solo.height, 240);
+    assert!(!meta.solo.titlebar);
     assert_eq!(meta.permissions.network.len(), 1);
     assert_eq!(meta.permissions.network[0].host, "api.example.com");
     Ok(())

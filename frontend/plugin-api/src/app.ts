@@ -17,6 +17,7 @@ import { createOpenUrlApi } from "@src/api/open-url";
 import { createPluginAuthApi } from "@src/api/auth";
 import { createPluginApi } from "@src/api/plugin";
 import { createStorageApi } from "@src/api/storage";
+import { createWindowApi } from "@src/api/window";
 import { createTimerApi, publicTimerApi } from "@src/api/timer";
 import type { TimerRuntime } from "@src/api/timer";
 import { createWorkspaceApi } from "@src/api/workspace";
@@ -136,6 +137,7 @@ export function createCogxWindow(
     fetch: cogxFetch,
     timer: Object.freeze(publicTimerApi(timers)),
     plugin: Object.freeze(createPluginApi(transport)),
+    window: Object.freeze(createWindowApi(transport)),
     notify: notifyApi.notify,
     confirm: notifyApi.confirm,
     openUrl: openUrlApi.openUrl,

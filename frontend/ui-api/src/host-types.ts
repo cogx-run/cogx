@@ -18,6 +18,7 @@ import type { SystemApi } from "./api/system";
 import type { ThemeApi } from "./api/theme";
 import type { TrashApi } from "./api/trash";
 import type { UiApi } from "./api/ui";
+import type { WindowApi } from "./api/window";
 import type { WorkspaceApi } from "./api/workspace";
 
 export { HOST_PUSH_EVENTS };
@@ -51,6 +52,7 @@ export type { SettingsApi } from "./api/settings";
 export type { SystemApi, SystemAutostartApi } from "./api/system";
 export type { SourceApi, SourceMountApi } from "./api/source";
 export type { UiApi, UiDevtoolsApi, UiLanguageApi } from "./api/ui";
+export type { WindowApi } from "./api/window";
 export type { ThemeApi, ThemeScheduleApi } from "./api/theme";
 export type { DialogApi } from "./api/dialog";
 
@@ -79,6 +81,7 @@ export interface HostApi {
   ui: UiApi;
   theme: ThemeApi;
   dialog: DialogApi;
+  window: WindowApi;
   /// 注册宿主推送处理器，返回取消订阅函数。
   onPush(handler: HostPushHandler): () => void;
 }

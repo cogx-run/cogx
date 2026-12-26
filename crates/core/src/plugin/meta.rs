@@ -187,8 +187,11 @@ fn parse_solo(value: Option<&Value>) -> SoloMeta {
     if let Some(min_height) = read_u32(object, "minHeight", solo.min_height) {
         solo.min_height = min_height;
     }
-    if let Some(frame) = object.get("frame").and_then(|value| value.as_bool()) {
-        solo.frame = frame;
+    if let Some(titlebar) = object.get("titlebar").and_then(|value| value.as_bool()) {
+        solo.titlebar = titlebar;
+    }
+    if let Some(resizable) = object.get("resizable").and_then(|value| value.as_bool()) {
+        solo.resizable = resizable;
     }
     if let Some(transparent) = object.get("transparent").and_then(|value| value.as_bool()) {
         solo.transparent = transparent;

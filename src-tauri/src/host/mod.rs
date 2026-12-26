@@ -29,6 +29,7 @@ mod system;
 mod theme;
 mod trash;
 mod ui;
+mod window;
 mod workspace;
 
 /// 分发一条宿主请求：先校验宿主窗口令牌与方法名，再进入方法表。
@@ -112,6 +113,11 @@ host_methods! {
     "ui.language.get" => ui::handle_ui_language_get(state),
     "ui.language.set" => ui::handle_ui_language_set(state, params),
     "ui.devtools.open" => ui::handle_ui_devtools_open(state, identity, params),
+    "window.minimize" => window::handle_window_minimize(state, identity, params),
+    "window.toggle_maximize" => window::handle_window_toggle_maximize(state, identity, params),
+    "window.close" => window::handle_window_close(state, identity, params),
+    "window.start_dragging" => window::handle_window_start_dragging(state, identity, params),
+    "window.state" => window::handle_window_state(state, identity, params),
     "theme.list" => theme::handle_theme_list(state, params),
     "theme.detail" => theme::handle_theme_detail(state, params),
     "theme.set" => theme::handle_theme_set(state, params),

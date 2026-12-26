@@ -44,7 +44,8 @@ const validMeta = {
     height: 480,
     min_width: 200,
     min_height: 200,
-    frame: false,
+    titlebar: true,
+    resizable: true,
     transparent: false,
   },
   weblet: null,
@@ -379,7 +380,8 @@ describe("toCogxMeta", () => {
           height: 400,
           min_width: 220,
           min_height: 220,
-          frame: true,
+          titlebar: true,
+          resizable: false,
           transparent: true,
         },
         weblet: {
@@ -422,7 +424,8 @@ describe("toCogxMeta", () => {
       height: 400,
       minWidth: 220,
       minHeight: 220,
-      frame: true,
+      titlebar: true,
+      resizable: false,
       transparent: true,
     });
     expect(meta.permissions.network).toEqual([{ host: "api.example.com", reason: "同步" }]);

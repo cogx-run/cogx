@@ -11,26 +11,23 @@ use super::SettingsSetParams;
 use super::ThemeListParams;
 use super::WorkspaceCreateParams;
 
-// 覆盖：plugin.runtime.window.set 能区分 background_color 缺省、null 清空与字符串设置。
+// 覆盖：plugin.runtime.window.set 的 titlebar 与 transparent 支持缺省与显式设置。
 #[test]
-fn window_update_distinguishes_missing_and_null_background() -> anyhow::Result<()> {
+fn window_update_accepts_titlebar_and_transparent_patch() -> anyhow::Result<()> {
     let missing: PluginWindowUpdateParams = serde_json::from_value(serde_json::json!({
         "workspace_id": "w-00",
         "plugin_id": "local.demo"
     }))?;
-    assert!(missing.background_color.is_none());
-    let cleared: PluginWindowUpdateParams = serde_json::from_value(serde_json::json!({
+    assert!(missing.titlebar.is_none());
+    assert!(missing.transparent.is_none());
+    let updated: PluginWindowUpdateParams = serde_json::from_value(serde_json::json!({
         "workspace_id": "w-00",
         "plugin_id": "local.demo",
-        "background_color": null
+        "titlebar": false,
+        "transparent": true
     }))?;
-    assert_eq!(cleared.background_color, Some(None));
-    let colored: PluginWindowUpdateParams = serde_json::from_value(serde_json::json!({
-        "workspace_id": "w-00",
-        "plugin_id": "local.demo",
-        "background_color": "#112233"
-    }))?;
-    assert_eq!(colored.background_color, Some(Some("#112233".to_string())));
+    assert_eq!(updated.titlebar, Some(false));
+    assert_eq!(updated.transparent, Some(true));
     Ok(())
 }
 

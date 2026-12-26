@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";
 import { t } from "@src/i18n";
+import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 
 const props = defineProps<{ client: HostClient }>();
 const AUTO_DISMISS_MS = 6000;
@@ -47,6 +48,16 @@ function onClick(): void {
   });
 }
 
+// 标题栏关闭按钮按取消处理：通知卡直接忽略。
+function onDismiss(): void {
+  void finish(async () => {
+    await props.client.api.dialog.notify_ack({
+      notification_id: notificationId,
+      action: "dismiss",
+    });
+  });
+}
+
 onMounted(() => {
   if (notificationId.length === 0) {
     return;
@@ -70,23 +81,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    v-if="notificationId.length > 0"
-    class="flex h-screen w-screen cursor-pointer flex-col justify-between bg-card p-4 text-foreground"
-    @click="onClick"
-  >
-    <div class="flex flex-col gap-1.5">
-      <p class="truncate text-sm font-medium text-foreground">{{ title }}</p>
-      <p class="line-clamp-2 text-xs text-muted-foreground">{{ body }}</p>
+  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden text-foreground">
+    <WindowTitleBar :client="client" :title="title" mode="dialog" @close="onDismiss" />
+    <div
+      v-if="notificationId.length > 0"
+      class="flex min-h-0 flex-1 cursor-pointer flex-col justify-between bg-card p-4"
+      @click="onClick"
+    >
+      <div class="flex flex-col gap-1.5">
+        <p class="truncate text-sm font-medium text-foreground">{{ title }}</p>
+        <p class="line-clamp-2 text-xs text-muted-foreground">{{ body }}</p>
+      </div>
+      <p class="truncate text-xs text-muted-foreground">
+        {{ t("notify.from", { source: sourceText }) }}
+      </p>
     </div>
-    <p class="truncate text-xs text-muted-foreground">
-      {{ t("notify.from", { source: sourceText }) }}
-    </p>
-  </div>
-  <div
-    v-else
-    class="flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground"
-  >
-    {{ t("notify.missingParams") }}
+    <div
+      v-else
+      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+    >
+      {{ t("notify.missingParams") }}
+    </div>
   </div>
 </template>

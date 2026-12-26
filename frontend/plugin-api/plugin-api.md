@@ -9,7 +9,7 @@
 ## 注入与形态
 
 - 插件页面加载时自动注入只读的 `window.cogx`；一般插件令牌保存在注入脚本闭包内，页面不需要也不应该手动传令牌。
-- 一般插件（Solo 形态与 Dock 形态完全一致）与 Weblet 使用同一份 plugin-api，签名、返回值与错误语义一致。
+- 一般插件（Solo 形态与 Dock 形态完全一致）与 Weblet 使用同一份 plugin-api，签名、返回值与错误语义一致；窗口外观由 `meta.solo.titlebar` / `meta.solo.transparent` 申请，Weblet 与一般插件遵循同一套规则，不固定系统标题栏。
 - 一般插件页面通过 WS 二进制帧通信；Weblet 由引擎级初始化脚本注入，通过 Tauri IPC 二进制帧与私有推送通道通信，不携带令牌，宿主按 WebView 标签查内存令牌表识别身份。传输层统一封装，插件侧调用方式没有差别。
 - 普通网页里不存在 `window.cogx`，外部访问前先判断 `window.cogx` 是否存在。
 - 除同源静态资源加载与 Weblet 按 WebView 标签绑定的 IPC 外，所有通信帧都校验令牌。
@@ -17,7 +17,7 @@
 ## 类型声明
 
 - 公开类型的唯一源码入口是 `frontend/plugin-api/src/public-types.ts`；`bun run precompile` 会据此生成 `frontend/plugin-api/cogx.d.ts`，不要手改生成文件。
-- 声明文件包含 `Cogx`、`CogxInstance`、`CogxMeta`、`StorageApi`、`WorkspaceApi`、`EventsApi`、各方法入参与返回值类型，并额外声明全局 `cogx` 与可选的 `window.cogx`。
+- 声明文件包含 `Cogx`、`CogxInstance`、`CogxMeta`、`StorageApi`、`WorkspaceApi`、`EventsApi`、`WindowApi`、`WindowState`、各方法入参与返回值类型，并额外声明全局 `cogx` 与可选的 `window.cogx`。
 - TypeScript 插件可在自己的 `tsconfig.json` 里把 `cogx.d.ts` 加入 `include`，或通过 `/// <reference path="..." />` 引入，即可获得方法签名、返回类型与字段补全；普通网页代码仍先用 `if (window.cogx)` 判断。
 - 修改公开类型时只改 `src/public-types.ts`，再运行构建，并同步本文件与《4.1.API详细设计》。
 
@@ -27,7 +27,7 @@
   - `workspaceId`、`pluginId`、`source`、`pluginName`、`mode`：身份信息。
   - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据（宿主启动时已按系统 locale 初始化并写入 `settings.json`，引导数据始终携带具体语言代码），不读取浏览器语言；引导数据结构非法时不会启用 `window.cogx`；控制中心切换后宿主推送 `instance-change`。
   - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, csp: { static: boolean }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时由 Rust 逐字段降级；插件侧按契约读取引导数据里的结果，不再重复维护默认值表。`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题导航栏 CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时由 Rust 逐字段降级；插件侧按契约读取引导数据里的结果，不再重复维护默认值表。`solo` 含 `width`、`height`、`minWidth`、`minHeight`、`titlebar`、`resizable`、`transparent`：`titlebar` 控制系统原生标题栏与边框是否显示（默认 `true`），`resizable` 控制是否允许缩放（默认 `true`），`transparent` 控制 Webview 背景是否透明（默认 `false`，即不透明）；用户在插件管理中的手动覆盖优先于这里的声明。`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定挂载，主题导航栏 CSS 追加在基础样式之后；一般插件异步推送并随主题切换热更新，Weblet 随初始化脚本同步注入且不热更新。导航栏不做任何存储，每次启动历史栈清空并默认展开。
 - `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
 - 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
 
@@ -37,6 +37,7 @@
 - `cogx.workspace`：`read`、`write`、`list`、`delete`；签名与 `storage` 一致，需要 `workspace` 授权，删除走回收站软删。
 - `cogx.timer`：`every({ ms, handler })`、`after({ ms, handler })`、`at({ time, handler })`、`clear({ id })`。
 - `cogx.plugin`：`run({ target })`（精确插件标识或同源插件名，不支持通配；300 毫秒 1 次、一分钟最多 60 次）、`exit()`（结束自身实例，之后任何 API 抛 `NOT_FOUND`，message 为 `plugin instance has ended`）。
+- `cogx.window`：窗口控制，仅在一般插件 Solo 窗口可用；Dock 形态 iframe 与 Weblet 调用抛 `NOT_SUPPORTED`。方法：`minimize()`、`toggleMaximize()`、`toggleFullscreen()`、`close()`、`getState()`；`toggleMaximize`、`toggleFullscreen` 与 `getState` 返回 `{ maximized: boolean, fullscreen: boolean }`。插件把 `meta.solo.titlebar` 设为 `false`（或用户关闭系统标题栏）时需要自己画标题栏，拖拽区给元素标 `data-cogx-drag-region`，注入脚本会把按下事件转成窗口拖动。
 - `cogx.requestAuth()`：请求宿主弹出当前插件的授权提示窗（无入参，宿主从令牌识别插件）；2 秒内只弹一次、一分钟最多 10 次，超限抛 `RATE_LIMITED`。它不能直接授权，用户仍需在控制中心手动确认；按钮“去授权”经消息总线定位控制中心对应插件授权页。
 - `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
