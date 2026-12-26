@@ -66,6 +66,10 @@ impl TempEnv {
             "window.__cogxIpcInjected = true; // fake ipc inject script",
         )?;
         fs::write(
+            built_in.join("cogx-base.css"),
+            ":root{--background:#ffffff;color-scheme:light}",
+        )?;
+        fs::write(
             host.join("index.html"),
             "<!DOCTYPE html><html><head><title>host</title></head><body>host</body></html>",
         )?;
@@ -221,6 +225,7 @@ impl TempEnv {
     pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
         ServerConfig {
             host_root: self.host.clone(),
+            base_style_path: self.built_in.join("cogx-base.css"),
             built_in_root: self.built_in_plugins.clone(),
             inject_script_path: self.inject.clone(),
             ipc_inject_script_path: self.ipc_inject.clone(),

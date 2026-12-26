@@ -19,12 +19,12 @@ use super::assets;
 use super::route::HostPage;
 use crate::state::ServerState;
 
-/// 默认基调 CSS：直接内嵌 assets 中的生成副本，宿主 UI 同样从该资源导入。
-pub const DEFAULT_TONE_CSS: &str = include_str!("../../../assets/themes/default-tone.css");
+/// CogX 基础样式：默认基调与公共变量，宿主 UI 与一般插件页都默认加载。
+pub const BASE_STYLE_ROUTE: &str = "/__plugin_api/cogx-base.css";
 
-/// 插件域默认基调样式地址：与插件页面同源，供 HTML 注入与主题切换链接复用。
-pub fn plugin_default_tone_link(plugin_domain: &str) -> String {
-    format!("http://{plugin_domain}/__plugin_api/theme-default.css")
+/// 插件域基础样式地址：与插件页面同源，供 HTML 注入与主题切换链接复用。
+pub fn plugin_base_style_link(plugin_domain: &str) -> String {
+    format!("http://{plugin_domain}{BASE_STYLE_ROUTE}")
 }
 
 // 解析主题并记录 Core 调用失败；失败按“没有主题”降级，不阻断页面响应。
@@ -98,7 +98,7 @@ pub fn plugin_theme_links(
     plugin_domain: &str,
     workspace_id: &WorkspaceId,
 ) -> Vec<String> {
-    let mut links: Vec<String> = vec![plugin_default_tone_link(plugin_domain)];
+    let mut links: Vec<String> = vec![plugin_base_style_link(plugin_domain)];
     let Some(theme) = core.resolve_workspace_theme(workspace_id) else {
         return links;
     };
@@ -236,17 +236,16 @@ pub fn is_allowed_theme_asset(path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::DEFAULT_TONE_CSS;
-    use super::plugin_default_tone_link;
+    use super::BASE_STYLE_ROUTE;
+    use super::plugin_base_style_link;
 
-    // 覆盖：默认基调脚本非空且包含规范核心变量，插件页默认基调地址固定为同源保留路径。
+    // 覆盖：基础样式地址固定为插件域同源保留路径。
     #[test]
-    fn default_tone_is_embedded_and_link_is_stable() {
-        assert!(DEFAULT_TONE_CSS.contains("--background:#ffffff"));
-        assert!(DEFAULT_TONE_CSS.contains("--radius:0.625rem"));
+    fn base_style_link_is_stable() {
+        assert_eq!(BASE_STYLE_ROUTE, "/__plugin_api/cogx-base.css");
         assert_eq!(
-            plugin_default_tone_link("demo.local.w-00.localhost"),
-            "http://demo.local.w-00.localhost/__plugin_api/theme-default.css"
+            plugin_base_style_link("demo.local.w-00.localhost"),
+            "http://demo.local.w-00.localhost/__plugin_api/cogx-base.css"
         );
     }
 }

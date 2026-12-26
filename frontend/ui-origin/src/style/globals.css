@@ -1,7 +1,7 @@
 /* 全视口共享样式入口：默认基调变量、Tailwind 映射与基础排版。 */
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "../../../../assets/themes/default-tone.css";
+@import "../../../../assets/cogx-base.css";
 
 /* 不启用系统明暗模式：dark: 只认 .dark 类，而宿主永不挂 .dark，避免系统深色误伤 shadcn 组件。 */
 @custom-variant dark (&:where(.dark, .dark *));

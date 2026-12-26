@@ -130,8 +130,8 @@ pub(super) async fn handle_plugin(
             .await;
     }
 
-    // 插件域保留路径：默认基调样式与注入脚本单独处理，其余 __plugin_api 一律 404。
-    if path == "/__plugin_api/theme-default.css" {
+    // 插件域保留路径：基础样式与注入脚本单独处理，其余 __plugin_api 一律 404。
+    if path == theme::BASE_STYLE_ROUTE {
         if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
             return with_policy(
                 assets::status_response(StatusCode::METHOD_NOT_ALLOWED),
@@ -141,7 +141,7 @@ pub(super) async fn handle_plugin(
         let body = if method == axum::http::Method::HEAD {
             Body::empty()
         } else {
-            Body::from(theme::DEFAULT_TONE_CSS)
+            Body::from(state.base_style.clone())
         };
         let mut response = Response::new(body);
         response.headers_mut().insert(
