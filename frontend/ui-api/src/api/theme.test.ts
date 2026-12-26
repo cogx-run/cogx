@@ -37,6 +37,9 @@ describe("theme 域", () => {
       if (method === "theme.clone") {
         return { theme };
       }
+      if (method === "theme.links") {
+        return { links: ["http://cogx.localhost/theme.css"] };
+      }
       return { ok: true };
     });
     const api = createHostApi(transport);
@@ -58,6 +61,7 @@ describe("theme 域", () => {
     expect(await api.theme.delete({ workspace_id: "w-00", theme_id: theme.theme_id })).toEqual({
       ok: true,
     });
+    expect(await api.theme.links()).toEqual({ links: ["http://cogx.localhost/theme.css"] });
     expect(calls).toEqual([
       { method: "theme.list", params: {} },
       { method: "theme.list", params: { workspace_id: "w-00" } },
@@ -70,6 +74,7 @@ describe("theme 域", () => {
       { method: "theme.clone", params: { workspace_id: "w-00", theme_id: theme.theme_id } },
       { method: "theme.delete", params: { theme_id: theme.theme_id } },
       { method: "theme.delete", params: { workspace_id: "w-00", theme_id: theme.theme_id } },
+      { method: "theme.links", params: {} },
     ]);
   });
 });

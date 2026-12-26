@@ -8,6 +8,7 @@ import type { HostClient } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import { refreshThemeLinks } from "@src/theme-links";
 import AuthPromptWindow from "@src/pages/dialog/AuthPromptWindow.vue";
 import ConfirmDialogWindow from "@src/pages/dialog/ConfirmDialogWindow.vue";
 import FaultDialogWindow from "@src/pages/dialog/FaultDialogWindow.vue";
@@ -42,6 +43,11 @@ async function boot(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
+  client.api.onPush((event) => {
+    if (event === "theme-changed") {
+      void refreshThemeLinks(client);
+    }
+  });
   createApp(component, { client }).mount(root);
 }
 

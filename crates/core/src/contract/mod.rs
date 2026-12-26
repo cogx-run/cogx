@@ -75,12 +75,13 @@ pub use host_api::{
     PresetResult, PresetSetParams, PresetSlotParams, PresetTargetParams, RemovedResult,
     ResolvedResult, SettingsResult, SettingsSetParams, SourceMountIdParams,
     SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeDeleteParams,
-    ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult, ThemeScheduleResult,
-    ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult,
-    TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult,
-    UiSetParams, WindowStateResult, WorkspaceCleanupParams, WorkspaceCleanupTarget,
-    WorkspaceCreateParams, WorkspaceIdParams, WorkspaceListResult, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceResult, WorkspaceUpdateParams,
+    ThemeDetailParams, ThemeLinksResult, ThemeListParams, ThemeListResult, ThemeResult,
+    ThemeScheduleResult, ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult,
+    TrashEntryParams, TrashEntryResult, TrashSoftDeleteParams, UiDetailParams,
+    UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams, WindowStateResult,
+    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
+    WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult,
+    WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{

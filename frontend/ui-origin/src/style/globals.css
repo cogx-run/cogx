@@ -73,6 +73,15 @@
     outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
   }
 
+  /* 可点击元素统一显示手型光标；Tailwind v4 的按钮默认不是 pointer。 */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   html,
   body,
   #app {

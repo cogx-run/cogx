@@ -36,6 +36,8 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+// SelectItem 不接受空字符串 value；空槽与未选插件用哨兵值展示，提交前映射回 null 或空字符串。
+const EMPTY_SLOT_VALUE = "__empty__";
 const name = ref("");
 const mode = ref<PluginMode>("dock");
 const layout = ref<PresetLayout>("two");
@@ -100,13 +102,13 @@ function onLayoutChange(value: string): void {
 
 function onPanelSelect(index: number, value: string): void {
   const next = panelSlots.value.slice();
-  next[index] = value.length === 0 ? null : value;
+  next[index] = value === EMPTY_SLOT_VALUE ? null : value;
   panelSlots.value = next;
 }
 
 function onSoloSelect(index: number, value: string): void {
   const next = soloSlots.value.slice();
-  next[index] = value;
+  next[index] = value === EMPTY_SLOT_VALUE ? "" : value;
   soloSlots.value = next;
 }
 
@@ -199,14 +201,14 @@ function save(): void {
           {{ t("workspacePresets.slotIndex", { index: index + 1 }) }}
         </span>
         <Select
-          :model-value="slot ?? ''"
+          :model-value="slot !== null && slot.length > 0 ? slot : EMPTY_SLOT_VALUE"
           @update:model-value="(value) => onPanelSelect(index, String(value))"
         >
           <SelectTrigger class="w-72">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">{{ t("workspacePresets.emptySlot") }}</SelectItem>
+            <SelectItem :value="EMPTY_SLOT_VALUE">{{ t("workspacePresets.emptySlot") }}</SelectItem>
             <SelectItem
               v-for="plugin in panelCandidates"
               :key="plugin.plugin_id"
@@ -240,14 +242,16 @@ function save(): void {
       >
         <span class="w-16 shrink-0 text-xs text-muted-foreground">Solo {{ index + 1 }}</span>
         <Select
-          :model-value="solo"
+          :model-value="solo.length > 0 ? solo : EMPTY_SLOT_VALUE"
           @update:model-value="(value) => onSoloSelect(index, String(value))"
         >
           <SelectTrigger class="w-72">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">{{ t("workspacePresets.selectPlugin") }}</SelectItem>
+            <SelectItem :value="EMPTY_SLOT_VALUE">{{
+              t("workspacePresets.selectPlugin")
+            }}</SelectItem>
             <SelectItem
               v-for="plugin in soloCandidates"
               :key="plugin.plugin_id"

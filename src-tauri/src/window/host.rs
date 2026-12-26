@@ -455,10 +455,13 @@ fn build_host_window(
         .browser_accelerator_keys(false)
         // 关闭 Tauri 系统拖放接管，页面内原生 HTML5 拖放（导入 zip/文件夹）才能在所有平台生效。
         .disable_drag_drop_handler();
-    if chrome.overlay_titlebar {
-        builder = builder
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true);
+    #[cfg(target_os = "macos")]
+    {
+        if chrome.overlay_titlebar {
+            builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true);
+        }
     }
     if let Some(shadow) = chrome.shadow {
         builder = builder.shadow(shadow);

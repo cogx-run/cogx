@@ -1,34 +1,77 @@
 <script setup lang="ts">
 // CogX 控制中心 Vue 根组件：顶栏域切换器 + 分组侧栏 + 右侧单功能页。
 
-import { computed, provide, ref } from "vue";
+import { computed, defineAsyncComponent, provide, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
-import GlobalAppearancePage from "@src/control/pages/global/GlobalAppearancePage.vue";
-import GlobalBackupsPage from "@src/control/pages/global/GlobalBackupsPage.vue";
-import GlobalCachePage from "@src/control/pages/global/GlobalCachePage.vue";
-import GlobalExitPage from "@src/control/pages/global/GlobalExitPage.vue";
-import GlobalLanguagePage from "@src/control/pages/global/GlobalLanguagePage.vue";
-import GlobalLogsPage from "@src/control/pages/global/GlobalLogsPage.vue";
-import GlobalStartupPage from "@src/control/pages/global/GlobalStartupPage.vue";
-import GlobalSystemPage from "@src/control/pages/global/GlobalSystemPage.vue";
-import GlobalWorkspacePage from "@src/control/pages/global/GlobalWorkspacePage.vue";
-import WorkspaceDataPage from "@src/control/pages/workspace/WorkspaceDataPage.vue";
-import WorkspaceDockPage from "@src/control/pages/workspace/WorkspaceDockPage.vue";
-import WorkspaceImportPage from "@src/control/pages/workspace/WorkspaceImportPage.vue";
-import WorkspacePluginsPage from "@src/control/pages/workspace/WorkspacePluginsPage.vue";
-import WorkspacePrefsPage from "@src/control/pages/workspace/WorkspacePrefsPage.vue";
-import WorkspacePresetsPage from "@src/control/pages/workspace/WorkspacePresetsPage.vue";
-import WorkspaceRunningPage from "@src/control/pages/workspace/WorkspaceRunningPage.vue";
-import WorkspaceThemePage from "@src/control/pages/workspace/WorkspaceThemePage.vue";
-import WorkspaceTrashPage from "@src/control/pages/workspace/WorkspaceTrashPage.vue";
-import WorkshopMountPage from "@src/control/pages/workshop/WorkshopMountPage.vue";
-import WorkshopPlaceholderPage from "@src/control/pages/workshop/WorkshopPlaceholderPage.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { Button } from "@src/components/ui/button";
+import { refreshThemeLinks } from "@src/theme-links";
+
+// 控制中心各功能页拆成独立异步 chunk，避免首屏主包过大；v-show 保持已加载页面状态。
+const GlobalAppearancePage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalAppearancePage.vue"),
+);
+const GlobalBackupsPage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalBackupsPage.vue"),
+);
+const GlobalCachePage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalCachePage.vue"),
+);
+const GlobalExitPage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalExitPage.vue"),
+);
+const GlobalLanguagePage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalLanguagePage.vue"),
+);
+const GlobalLogsPage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalLogsPage.vue"),
+);
+const GlobalStartupPage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalStartupPage.vue"),
+);
+const GlobalSystemPage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalSystemPage.vue"),
+);
+const GlobalWorkspacePage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalWorkspacePage.vue"),
+);
+const WorkspaceDataPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspaceDataPage.vue"),
+);
+const WorkspaceDockPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspaceDockPage.vue"),
+);
+const WorkspaceImportPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspaceImportPage.vue"),
+);
+const WorkspacePluginsPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspacePluginsPage.vue"),
+);
+const WorkspacePrefsPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspacePrefsPage.vue"),
+);
+const WorkspacePresetsPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspacePresetsPage.vue"),
+);
+const WorkspaceRunningPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspaceRunningPage.vue"),
+);
+const WorkspaceThemePage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspaceThemePage.vue"),
+);
+const WorkspaceTrashPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspaceTrashPage.vue"),
+);
+const WorkshopMountPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopMountPage.vue"),
+);
+const WorkshopPlaceholderPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopPlaceholderPage.vue"),
+);
 import {
   Dialog,
   DialogContent,
@@ -135,7 +178,7 @@ props.client.api.onPush((event, data) => {
   if (event === "theme-changed" && data !== null && typeof data === "object") {
     const workspaceId = (data as Record<string, unknown>)["workspace_id"];
     if (workspaceId === null || workspaceId === undefined) {
-      window.location.reload();
+      void refreshThemeLinks(props.client);
     }
   }
 });

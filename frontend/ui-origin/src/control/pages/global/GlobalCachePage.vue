@@ -28,6 +28,8 @@ const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
 
+// SelectItem 不接受空字符串 value；没有已打开工作区时用哨兵值占位，实际目标仍为空字符串。
+const NO_WORKSPACE_VALUE = "__none__";
 const report = ref<CacheListView | null>(null);
 const notice = ref<string | null>(null);
 const targetWorkspaceId = ref("");
@@ -221,10 +223,11 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <Select
-            :model-value="targetWorkspaceId"
+            :model-value="targetWorkspaceId.length > 0 ? targetWorkspaceId : NO_WORKSPACE_VALUE"
             @update:model-value="
               (value) => {
-                targetWorkspaceId = String(value);
+                const next = String(value);
+                targetWorkspaceId = next === NO_WORKSPACE_VALUE ? '' : next;
               }
             "
           >
@@ -232,7 +235,7 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem v-if="openWorkspaces.length === 0" value="">
+              <SelectItem v-if="openWorkspaces.length === 0" :value="NO_WORKSPACE_VALUE">
                 {{ t("globalCache.noOpenWorkspace") }}
               </SelectItem>
               <SelectItem

@@ -31,6 +31,7 @@ import { WorkspaceFrames } from "@src/pages/workspace/frames";
 import { Button } from "@src/components/ui/button";
 import DockBar from "@src/components/DockBar.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
+import { refreshThemeLinks } from "@src/theme-links";
 import PresetViewport from "@src/components/PresetViewport.vue";
 
 const props = defineProps<{
@@ -249,7 +250,7 @@ onMounted(() => {
     }
     if (event === "theme-changed") {
       if (pushWorkspaceId(data) === props.workspaceId) {
-        window.location.reload();
+        void refreshThemeLinks(props.client);
       }
       return;
     }

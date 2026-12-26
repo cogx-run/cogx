@@ -31,9 +31,11 @@ const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
 
-const logType = ref("");
+// SelectItem 不接受空字符串 value；“全部”筛选项用哨兵值，查询前映射为不传该字段。
+const ALL_FILTER_VALUE = "__all__";
+const logType = ref(ALL_FILTER_VALUE);
 const levels = ref<string[]>([]);
-const workspaceId = ref("");
+const workspaceId = ref(ALL_FILTER_VALUE);
 const pluginId = ref("");
 const entries = ref<LogEntryView[]>([]);
 const page = ref(1);
@@ -71,13 +73,13 @@ function logTypeText(value: string): string {
 
 function currentFilter(): LogListParams {
   const filter: LogListParams = {};
-  if (logType.value.length > 0) {
+  if (logType.value !== ALL_FILTER_VALUE) {
     filter.log_type = logType.value;
   }
   if (levels.value.length > 0) {
     filter.levels = [...levels.value];
   }
-  if (workspaceId.value.length > 0) {
+  if (workspaceId.value !== ALL_FILTER_VALUE) {
     filter.workspace_id = workspaceId.value;
   }
   if (pluginId.value.trim().length > 0) {
@@ -140,7 +142,7 @@ function askCleanup(): void {
 async function cleanupLogs(): Promise<void> {
   try {
     const params: { log_type?: string; from_date?: string; to_date?: string } = {};
-    if (logType.value.length > 0) {
+    if (logType.value !== ALL_FILTER_VALUE) {
       params.log_type = logType.value;
     }
     if (fromDate.value.length > 0) {
@@ -231,7 +233,7 @@ useActivePage({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">{{ t("globalLogs.allTypes") }}</SelectItem>
+            <SelectItem :value="ALL_FILTER_VALUE">{{ t("globalLogs.allTypes") }}</SelectItem>
             <SelectItem value="system">{{ t("globalLogs.typeSystem") }}</SelectItem>
             <SelectItem value="startup">{{ t("globalLogs.typeStartup") }}</SelectItem>
             <SelectItem value="usage">{{ t("globalLogs.typeUsage") }}</SelectItem>
@@ -268,7 +270,7 @@ useActivePage({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">{{ t("globalLogs.allWorkspaces") }}</SelectItem>
+            <SelectItem :value="ALL_FILTER_VALUE">{{ t("globalLogs.allWorkspaces") }}</SelectItem>
             <SelectItem
               v-for="item in workspaces"
               :key="item.workspace_id"

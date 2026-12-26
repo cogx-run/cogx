@@ -25,6 +25,8 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
+// SelectItem 不接受空字符串 value；无主题用哨兵值，保存前再映射回空字符串。
+const NO_THEME_VALUE = "__none__";
 const enabled = ref(false);
 const rules = ref<ThemeScheduleRule[]>([]);
 const notice = ref<string | null>(null);
@@ -92,12 +94,19 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
         class="h-8 w-32"
         :aria-label="t('appearance.scheduleEnd')"
       />
-      <Select v-model="rule.theme">
+      <Select
+        :model-value="rule.theme.length > 0 ? rule.theme : NO_THEME_VALUE"
+        @update:model-value="
+          (value) => {
+            rule.theme = String(value) === NO_THEME_VALUE ? '' : String(value);
+          }
+        "
+      >
         <SelectTrigger class="h-8 min-w-0 flex-1">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="">{{ t("appearance.noTheme") }}</SelectItem>
+          <SelectItem :value="NO_THEME_VALUE">{{ t("appearance.noTheme") }}</SelectItem>
           <SelectItem v-for="theme in themes" :key="theme.theme_id" :value="theme.theme_id">
             {{ theme.title }}
           </SelectItem>

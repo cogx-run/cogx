@@ -5,6 +5,7 @@ import type { ThemeCloneParams } from "@cogx/shared/types/ThemeCloneParams";
 import type { ThemeDeleteParams } from "@cogx/shared/types/ThemeDeleteParams";
 import type { ThemeDetailParams } from "@cogx/shared/types/ThemeDetailParams";
 import type { ThemeDetailView } from "@cogx/shared/types/ThemeDetailView";
+import type { ThemeLinksResult } from "@cogx/shared/types/ThemeLinksResult";
 import type { ThemeListParams } from "@cogx/shared/types/ThemeListParams";
 import type { ThemeListResult } from "@cogx/shared/types/ThemeListResult";
 import type { ThemeResult } from "@cogx/shared/types/ThemeResult";
@@ -26,6 +27,7 @@ export interface ThemeApi {
   schedule: ThemeScheduleApi;
   clone(params: ThemeCloneParams): Promise<ThemeResult>;
   delete(params: ThemeDeleteParams): Promise<OkResult>;
+  links(): Promise<ThemeLinksResult>;
 }
 
 // 创建主题域客户端：每个方法直接转发同名 wire 方法。
@@ -42,5 +44,6 @@ export function createThemeApi(transport: HostTransport): ThemeApi {
     },
     clone: (params: ThemeCloneParams) => transport.request<ThemeResult>("theme.clone", params),
     delete: (params: ThemeDeleteParams) => transport.request<OkResult>("theme.delete", params),
+    links: () => transport.request<ThemeLinksResult>("theme.links", {}),
   };
 }

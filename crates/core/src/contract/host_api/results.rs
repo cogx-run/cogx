@@ -320,6 +320,14 @@ pub struct ThemeListResult {
     pub themes: Vec<ThemeView>,
 }
 
+/// `theme.links` 响应：当前宿主窗口页面需要加载的主题样式链接。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThemeLinksResult {
+    /// 按声明顺序排列的主题 CSS 地址。
+    pub links: Vec<String>,
+}
+
 /// `theme.clone` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

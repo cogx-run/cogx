@@ -16,7 +16,25 @@ const props = withDefaults(
 
 const emit = defineEmits<{ close: [] }>();
 
-const platform = ref<string>("");
+// 初始平台提示：在 window.state() 返回前先按 UA 粗判，避免 macOS 标题栏短暂盖到红绿灯下方。
+function detectInitialPlatform(): string {
+  if (typeof navigator === "undefined") {
+    return "";
+  }
+  const userAgent = navigator.userAgent;
+  if (userAgent.includes("Macintosh") || userAgent.includes("Mac OS X")) {
+    return "macos";
+  }
+  if (userAgent.includes("Windows")) {
+    return "windows";
+  }
+  if (userAgent.includes("Linux")) {
+    return "linux";
+  }
+  return "";
+}
+
+const platform = ref<string>(detectInitialPlatform());
 const maximized = ref(false);
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 

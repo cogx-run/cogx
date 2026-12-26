@@ -55,10 +55,9 @@ button {
 }
 .action { width: 36px; height: 36px; background: #ffffff; color: #171717; }
 .action:hover { background: #f5f5f5; }
-.toggle { width: 44px; height: 44px; background: #f5c518; color: #1a1a1a; }
+.toggle { width: 36px; height: 36px; background: #f5c518; color: #1a1a1a; }
 .toggle:hover { background: #facc15; }
 svg { width: 18px; height: 18px; display: block; }
-.toggle svg { width: 22px; height: 22px; }
 `;
 
 // 创建开发者工具栏控制器：构造时不触碰 DOM，首次启用时才挂载。

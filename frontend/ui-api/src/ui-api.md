@@ -230,6 +230,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：不带 `workspace_id` 删除全局主题；`theme_id` 必填。
   - 返回：`{ ok: true }`。
   - 行为：删除前自动备份；删除后清空引用它的主题选择与时间表规则并推送变更；内置主题不可删除，返回 `NOT_SUPPORTED` / `INVALID_ARGUMENT`。
+- `theme.links()`
+  - 入参：无。
+  - 返回：`{ links: string[] }`，按声明顺序排列的主题 CSS 地址。
+  - 行为：按调用方宿主窗口的类型与所属工作区返回当前页面的主题样式链接；前端收到 `theme-changed` 后用它动态替换 `link[name="cogx-theme"]`，不刷新页面。
 
 ### ui
 
@@ -480,7 +484,7 @@ TS 客户端统一封装为：
 - `presets-changed`：场景预设变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `dock-changed`：程序坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `preset-focus`：聚焦某个预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递。
-- `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
+- `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口，窗口收到后调用 `theme.links()` 替换主题样式链接，不刷新页面。
 - `developer-mode-changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。
 - `import-progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按候选资源数）；由导入相关页面监听处理。
 - `settings-open`：控制中心设置面板定位请求，由控制中心页面监听处理。

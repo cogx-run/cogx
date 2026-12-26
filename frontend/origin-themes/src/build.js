@@ -97,10 +97,11 @@ function renderColorDeclarations(colors) {
 }
 
 // 生成 CogX 基础样式：完整视觉变量加跨平台保守 reset，宿主页面与一般插件页默认共同使用。
+// 整体放进 @layer base，保证 Tailwind utilities 与插件/主题样式可以正常覆盖 reset 规则。
 export function buildBaseCss() {
   const colorPart = renderColorDeclarations(NEUTRAL_PALETTE.light);
   const basePart = BASE_NON_COLOR_TOKENS.map(([key, value]) => `--${key}:${value}`).join(";");
-  return `:root{${colorPart};color-scheme:light;${basePart}}${BASE_RESET_CSS}\n`;
+  return `@layer base{:root{${colorPart};color-scheme:light;${basePart}}${BASE_RESET_CSS}}\n`;
 }
 
 // 生成单套主题的 common.css：只覆盖颜色变量，暗色补 color-scheme。

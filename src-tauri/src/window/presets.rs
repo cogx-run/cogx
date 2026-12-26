@@ -44,10 +44,13 @@ pub(super) fn ensure_presets_window(
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler();
-    if chrome.overlay_titlebar {
-        builder = builder
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true);
+    #[cfg(target_os = "macos")]
+    {
+        if chrome.overlay_titlebar {
+            builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true);
+        }
     }
     if let Some(shadow) = chrome.shadow {
         builder = builder.shadow(shadow);

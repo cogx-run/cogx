@@ -187,6 +187,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("theme.schedule.set", "保存主题时间表"),
     MethodSpec::host("theme.clone", "克隆主题"),
     MethodSpec::host("theme.delete", "删除主题"),
+    MethodSpec::host("theme.links", "读取当前窗口页面的主题样式链接"),
     MethodSpec::host("ui.list", "列出可用 UI"),
     MethodSpec::host("ui.detail", "读取 UI 详情"),
     MethodSpec::host("ui.set", "切换当前 UI 并重载窗口"),

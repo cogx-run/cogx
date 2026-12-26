@@ -124,6 +124,7 @@ host_methods! {
     "theme.schedule.set" => theme::handle_theme_schedule_set(state, params),
     "theme.clone" => theme::handle_theme_clone(state, params),
     "theme.delete" => theme::handle_theme_delete(state, params),
+    "theme.links" => theme::handle_theme_links(state, identity),
     "ui.list" => theme::handle_ui_list(state),
     "ui.detail" => theme::handle_ui_detail(state, params),
     "ui.set" => theme::handle_ui_set(state, params),

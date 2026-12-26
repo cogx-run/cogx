@@ -9,6 +9,7 @@ use cogx_core::contract::OkResult;
 use cogx_core::contract::ThemeCloneParams;
 use cogx_core::contract::ThemeDeleteParams;
 use cogx_core::contract::ThemeDetailParams;
+use cogx_core::contract::ThemeLinksResult;
 use cogx_core::contract::ThemeListParams;
 use cogx_core::contract::ThemeListResult;
 use cogx_core::contract::ThemeResult;
@@ -18,10 +19,14 @@ use cogx_core::contract::ThemeSetParams;
 use cogx_core::contract::UiDetailParams;
 use cogx_core::contract::UiListResult;
 use cogx_core::contract::UiSetParams;
+use cogx_core::identity::TokenIdentity;
+use cogx_core::identity::WindowKind;
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
+use crate::server::route::HostPage;
+use crate::server::theme::host_theme_links;
 use crate::state::ServerState;
 
 /// `theme.list`：返回当前作用域可见的主题资源。
@@ -61,6 +66,45 @@ pub(super) async fn handle_theme_set(
         .call(move |core| core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme))
         .await??;
     result_value(OkResult { ok: true })
+}
+
+/// `theme.links`：按调用方宿主窗口类型与工作区返回当前页面的主题样式链接，供前端热替换。
+pub(super) async fn handle_theme_links(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+) -> anyhow::Result<Value> {
+    let page = match host_page_of(identity.window_kind()) {
+        Some(value) => value,
+        None => {
+            return Err(cogx_core::CogxError::new(
+                cogx_core::contract::ErrorCode::NotSupported,
+                "theme links are only available for host windows",
+            )
+            .into());
+        }
+    };
+    let workspace_id = identity.workspace_id().cloned();
+    let owner = match &workspace_id {
+        Some(id) => id.as_str().to_string(),
+        None => "cogx-control".to_string(),
+    };
+    let links = host_theme_links(state, page, &owner, workspace_id.as_ref()).await;
+    result_value(ThemeLinksResult { links })
+}
+
+// 把宿主窗口类型映射到页面类型；插件承载窗口没有独立页面作用域。
+fn host_page_of(kind: WindowKind) -> Option<HostPage> {
+    match kind {
+        WindowKind::Control => Some(HostPage::Control),
+        WindowKind::Workspace => Some(HostPage::Workspace),
+        WindowKind::Dock => Some(HostPage::Dock),
+        WindowKind::Presets => Some(HostPage::Presets),
+        WindowKind::DialogNotify
+        | WindowKind::DialogConfirm
+        | WindowKind::DialogFault
+        | WindowKind::DialogAuth => Some(HostPage::Dialog),
+        WindowKind::Solo | WindowKind::DockPlugin => None,
+    }
 }
 
 /// `theme.schedule.set`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。

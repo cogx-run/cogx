@@ -12,6 +12,7 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 import { findPresetById } from "@src/ui/lookup";
 import PresetViewport from "@src/components/PresetViewport.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
+import { refreshThemeLinks } from "@src/theme-links";
 
 const props = defineProps<{
   client: HostClient;
@@ -75,7 +76,7 @@ function handlePush(event: string, data: JsonValue): void {
       typeof data === "object" &&
       (data as Record<string, unknown>)["workspace_id"] === props.workspaceId
     ) {
-      window.location.reload();
+      void refreshThemeLinks(props.client);
     }
     return;
   }

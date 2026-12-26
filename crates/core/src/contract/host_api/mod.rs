@@ -32,8 +32,9 @@ pub use results::{
     PluginConfigResult, PluginImportCommitResult, PluginImportFromPathsResult,
     PluginImportPrepareResult, PluginListResult, PluginResult, PluginRuntimeListResult,
     PluginRuntimeResult, PresetListResult, PresetResult, RemovedResult, ResolvedResult,
-    SettingsResult, ThemeListResult, ThemeResult, ThemeScheduleResult, TrashEmptyResult,
-    TrashEntryResult, UiListResult, WindowStateResult, WorkspaceListResult, WorkspaceResult,
+    SettingsResult, ThemeLinksResult, ThemeListResult, ThemeResult, ThemeScheduleResult,
+    TrashEmptyResult, TrashEntryResult, UiListResult, WindowStateResult, WorkspaceListResult,
+    WorkspaceResult,
 };
 
 #[cfg(test)]

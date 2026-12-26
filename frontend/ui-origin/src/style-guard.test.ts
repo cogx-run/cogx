@@ -137,6 +137,7 @@ describe("宿主 UI 样式守卫", () => {
     for (const name of REQUIRED_PUBLIC_VARIABLES) {
       expect(defaultTone).toContain(`--${name}:`);
     }
+    expect(defaultTone).toContain("@layer base{");
     expect(defaultTone).toContain("box-sizing:border-box");
     expect(defaultTone).toContain("scrollbar-width:thin");
     expect(defaultTone).toContain("::-webkit-scrollbar");
