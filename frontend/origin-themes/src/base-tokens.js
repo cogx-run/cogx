@@ -56,7 +56,7 @@ export const BASE_NON_COLOR_TOKENS = [
   ["spacing-4xl", "4rem"],
   // 宿主窗口外壳与自绘标题栏令牌：默认跟随主题颜色变量，后续毛玻璃主题可单独覆盖。
   ["cogx-window-background", "var(--background)"],
-  ["cogx-window-border", "var(--border)"],
+  ["cogx-window-border", "color-mix(in srgb, var(--foreground) 20%, var(--background))"],
   ["cogx-titlebar-background", "var(--background)"],
   ["cogx-titlebar-foreground", "var(--foreground)"],
   ["cogx-titlebar-hover", "var(--accent)"],

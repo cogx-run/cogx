@@ -81,7 +81,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden text-foreground">
+  <div
+    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+  >
     <WindowTitleBar :client="client" :title="title" mode="dialog" @close="onDismiss" />
     <div
       v-if="notificationId.length > 0"

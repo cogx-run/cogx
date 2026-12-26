@@ -34,7 +34,11 @@ function detectInitialPlatform(): string {
   return "";
 }
 
-const platform = ref<string>(detectInitialPlatform());
+const initialPlatform = detectInitialPlatform();
+const platform = ref<string>(initialPlatform);
+if (initialPlatform.length > 0 && typeof document !== "undefined") {
+  document.documentElement.dataset.platform = initialPlatform;
+}
 const maximized = ref(false);
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 

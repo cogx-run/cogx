@@ -48,7 +48,9 @@ async function openCenter(): Promise<void> {
 </script>
 
 <template>
-  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden text-foreground">
+  <div
+    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+  >
     <WindowTitleBar
       :client="client"
       :title="t('authPrompt.title')"

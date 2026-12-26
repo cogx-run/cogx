@@ -88,11 +88,19 @@
     height: 100%;
   }
 
-  /* 宿主窗口外壳：透明窗口内由主题令牌画背景与方形边框；macOS 宿主窗口保留原生边框与红绿灯，弹窗全平台保留自绘边框。 */
+  /* 宿主窗口外壳：透明窗口内由主题令牌画背景与圆角边框；macOS 宿主窗口保留原生圆角与红绿灯，弹窗全平台保留自绘圆角边框。 */
   .cogx-window-shell {
     background: var(--cogx-window-background);
     border: 1px solid var(--cogx-window-border);
     color: var(--foreground);
+  }
+
+  html[data-platform="windows"] .cogx-window-shell,
+  html[data-platform="linux"] .cogx-window-shell,
+  html[data-platform="other"] .cogx-window-shell,
+  .cogx-window-shell--dialog {
+    border-radius: var(--radius-lg);
+    overflow: hidden;
   }
 
   html[data-platform="macos"] .cogx-window-shell--host {
@@ -199,7 +207,7 @@
 
   body {
     margin: 0;
-    background: var(--background);
+    background: transparent;
     color: var(--foreground);
     font-family: var(--font-sans);
     font-size: var(--font-size-sm);

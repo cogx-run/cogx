@@ -60,7 +60,9 @@ async function respond(confirmed: boolean): Promise<void> {
 </script>
 
 <template>
-  <div class="cogx-window-shell flex h-screen w-screen flex-col overflow-hidden text-foreground">
+  <div
+    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+  >
     <WindowTitleBar :client="client" :title="title" mode="dialog" @close="respond(false)" />
     <div
       v-if="requestId.length > 0"
