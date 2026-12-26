@@ -20,11 +20,12 @@ pub use dialog::{
     NotifyAckAction, NotifyAckParams,
 };
 pub use resources::{
-    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DockSetParams,
-    LogCleanupParams, LogExportParams, LogListParams, PermissionCspPatch, PermissionListDirsParams,
-    PermissionNetworkPatch, PermissionUpdateParams, PermissionWorkspacePatch, PresetSetParams,
-    PresetSlotParams, PresetTargetParams, SettingsSetParams, SourceMountIdParams,
-    SourceMountRegisterParams, SystemAutostartSetParams, TrashEntryParams, TrashSoftDeleteParams,
+    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, CacheListParams,
+    DockSetParams, LogCleanupParams, LogExportParams, LogListParams, PermissionCspPatch,
+    PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
+    PermissionWorkspacePatch, PresetSetParams, PresetSlotParams, PresetTargetParams,
+    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SystemAutostartSetParams,
+    TrashEntryParams, TrashListParams, TrashSoftDeleteParams,
 };
 pub use theme::{
     ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,

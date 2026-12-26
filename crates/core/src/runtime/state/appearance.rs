@@ -94,7 +94,9 @@ impl CoreRuntime {
             &self.global_theme_root(),
             workspace_root.as_deref(),
         );
-        Ok(themes.iter().map(ScannedTheme::to_view).collect())
+        let mut views: Vec<ThemeView> = themes.iter().map(ScannedTheme::to_view).collect();
+        views.sort_by(|left, right| left.theme_id.cmp(&right.theme_id));
+        Ok(views)
     }
 
     /// 读取主题详情：主题资源加说明书原文。

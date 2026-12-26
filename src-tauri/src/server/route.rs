@@ -397,8 +397,9 @@ async fn serve_static(
         headers.remove(axum::http::header::IF_MODIFIED_SINCE);
         headers.remove(axum::http::header::IF_RANGE);
     }
+    let request_path = request.uri().path().to_string();
     let response = assets::serve_dir(base_dir, request, &state.logger()).await;
-    assets::finalize_response(
+    let mut response = assets::finalize_response(
         response,
         &state.logger(),
         policy,
@@ -407,7 +408,29 @@ async fn serve_static(
         head_only,
         no_store,
     )
-    .await
+    .await;
+    apply_static_cache_headers(&mut response, &request_path, no_store);
+    response
+}
+
+// 静态资源缓存策略：带 hash 的 /assets/* 长期 immutable；主题与基础样式 no-cache 交给 ETag 304 校验。
+fn apply_static_cache_headers(response: &mut Response, path: &str, no_store: bool) {
+    if no_store || response.status() != axum::http::StatusCode::OK {
+        return;
+    }
+    let value = if path.starts_with("/assets/") {
+        Some("public, max-age=31536000, immutable")
+    } else if path.ends_with(".css") {
+        Some("no-cache")
+    } else {
+        None
+    };
+    if let Some(value) = value {
+        response.headers_mut().insert(
+            axum::http::header::CACHE_CONTROL,
+            axum::http::HeaderValue::from_static(value),
+        );
+    }
 }
 
 // 给响应补上对应域的内容安全策略头。

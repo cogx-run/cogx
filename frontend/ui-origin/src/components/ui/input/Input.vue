@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from "vue";
+import { ref, type HTMLAttributes } from "vue";
 import { useVModel } from "@vueuse/core";
 import { cn } from "cn";
 
@@ -17,10 +17,17 @@ const modelValue = useVModel(props, "modelValue", emits, {
   passive: true,
   defaultValue: props.defaultValue,
 });
+const input = ref<HTMLInputElement | null>(null);
+
+// 暴露 focus 给需要程序化聚焦的页面使用。
+defineExpose({
+  focus: () => input.value?.focus(),
+});
 </script>
 
 <template>
   <input
+    ref="input"
     v-model="modelValue"
     data-slot="input"
     :class="

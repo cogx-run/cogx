@@ -104,6 +104,7 @@ cogx/
 - 组件统一使用 `<script setup lang="ts">`。
 - 响应式状态统一使用 `ref()`，严禁使用 `reactive()`。
 - 计算属性与监听器逻辑一律平铺展开，禁用晦涩单行简写。
+- 能用 shadcn-vue 现成组件就不要自己写：优先复用 `frontend/ui-origin/src/components/ui` 下已有组件；缺失时按 shadcn-vue 风格补齐，不重复造按钮、卡片、输入框、弹窗、空状态等基础组件。
 
 ## 测试分级规范
 

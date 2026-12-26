@@ -10,7 +10,9 @@ import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
 import { Button } from "@src/components/ui/button";
+import { Item } from "@src/components/ui/item";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
@@ -19,32 +21,52 @@ const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId } = store;
 
+const PAGE_SIZE = 50;
 const entries = ref<TrashEntryView[]>([]);
 const warnBytes = ref(0);
 const loading = ref(false);
+const page = ref(1);
+const total = ref(0);
+const totalBytes = ref(0);
+const hasMore = ref(false);
 const pendingAction = ref<{ kind: "purge"; entry: TrashEntryView } | { kind: "empty" } | null>(
   null,
 );
-const sizeBytes = computed(() => {
-  return entries.value.reduce((sum, entry) => sum + entry.size_bytes, 0);
-});
+const sizeBytes = computed(() => totalBytes.value);
 
-async function refresh(): Promise<void> {
+// 加载回收站条目：reset 为 true 时重载第一页，否则追加下一页；排序、分页与总占用统计均在 Rust 端完成。
+async function load(reset: boolean): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     entries.value = [];
+    total.value = 0;
+    totalBytes.value = 0;
+    hasMore.value = false;
     return;
   }
   loading.value = true;
   try {
-    const result = await api.trash.list({ workspace_id: workspaceId });
-    entries.value = result.entries;
+    const targetPage = reset ? 1 : page.value + 1;
+    const result = await api.trash.list({
+      workspace_id: workspaceId,
+      page: targetPage,
+      page_size: PAGE_SIZE,
+    });
+    entries.value = reset ? result.entries : [...entries.value, ...result.entries];
+    page.value = result.page;
+    total.value = result.total;
+    totalBytes.value = result.total_bytes;
     warnBytes.value = result.warn_bytes;
+    hasMore.value = result.has_more;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
     loading.value = false;
   }
+}
+
+async function refresh(): Promise<void> {
+  await load(true);
 }
 
 const { notice, run } = usePageNotice(refresh);
@@ -65,7 +87,7 @@ function askPurge(entry: TrashEntryView): void {
 }
 
 function askEmpty(): void {
-  if (entries.value.length === 0) {
+  if (total.value === 0) {
     return;
   }
   pendingAction.value = { kind: "empty" };
@@ -123,21 +145,23 @@ useActivePage({
       >
         {{ t("workspaceTrash.usage", { size: formatBytes(sizeBytes) }) }}
       </span>
-      <Button variant="destructive" :disabled="entries.length === 0" @click="askEmpty">
+      <Button variant="destructive" :disabled="total === 0" @click="askEmpty">
         {{ t("workspaceTrash.emptyAll") }}
       </Button>
     </template>
     <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard>
-      <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceTrash.loading") }}</p>
-      <p v-else-if="entries.length === 0" class="py-6 text-center text-sm text-muted-foreground">
-        {{ t("workspaceTrash.empty") }}
+      <p v-if="loading && entries.length === 0" class="text-sm text-muted-foreground">
+        {{ t("workspaceTrash.loading") }}
       </p>
+      <EmptyState v-else-if="!loading && total === 0" :title="t('workspaceTrash.empty')" />
       <div v-else class="flex flex-col gap-2">
-        <div
+        <Item
           v-for="entry in entries"
           :key="entry.trash_name"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 p-3"
+          variant="muted"
+          size="sm"
+          class="justify-between gap-2"
         >
           <div class="min-w-0">
             <p class="truncate text-sm font-medium text-foreground">{{ entry.original_path }}</p>
@@ -162,7 +186,15 @@ useActivePage({
               {{ t("workspaceTrash.purge") }}
             </Button>
           </div>
-        </div>
+        </Item>
+      </div>
+      <div v-if="total > 0" class="flex items-center justify-between gap-2">
+        <span class="text-xs text-muted-foreground">
+          {{ t("workspaceTrash.shown", { count: entries.length, total }) }}
+        </span>
+        <Button v-if="hasMore" variant="outline" size="sm" :disabled="loading" @click="load(false)">
+          {{ t("workspaceTrash.loadMore") }}
+        </Button>
       </div>
     </SectionCard>
     <ConfirmDialog

@@ -26,9 +26,9 @@ use crate::time::now_unix_ms;
 use super::super::state::CoreRuntime;
 use super::runtime::PluginTarget;
 
-/// 在阻塞线程中组装数据管理报告：收藏条目在前，未收藏的已安装插件在后。
+/// 在阻塞线程中组装数据管理报告：按数据占用、代码占用从大到小，最后按插件标识升序排序。
 ///
-/// 目标列表与根目录由 Core 线程快照提供，本函数只做磁盘统计与视图拼装。
+/// 目标列表与根目录由 Core 线程快照提供，本函数只做磁盘统计、排序与视图拼装。
 pub fn build_data_report(
     root: &Path,
     targets: &[PluginTarget],
@@ -56,6 +56,15 @@ pub fn build_data_report(
             startup_phases,
         });
     }
+    plugins.sort_by(|left, right| {
+        if left.data_bytes != right.data_bytes {
+            return right.data_bytes.cmp(&left.data_bytes);
+        }
+        if left.code_bytes != right.code_bytes {
+            return right.code_bytes.cmp(&left.code_bytes);
+        }
+        left.plugin_id.as_str().cmp(right.plugin_id.as_str())
+    });
     Ok(WorkspaceDataView {
         workspace_id: workspace_id.clone(),
         plugins,

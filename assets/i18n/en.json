@@ -56,7 +56,8 @@
   "shell": {
     "title": "CogX Control Center",
     "subtitle": "Vue 3.5 · {'@'}src/api",
-    "asideHint": "The Control Center talks to Rust only through {'@'}src/api; page switching uses display:none.",
+    "asideHint": "The Control Center talks to Rust only through {'@'}src/api; pages load on demand and keep their state.",
+    "toggleSidebar": "Collapse or expand sidebar",
     "noWorkspace": "No workspaces registered yet. Use the domain switcher at the top → “Add Workspace” to register one in Global.",
     "placeholderTitle": "Coming soon",
     "bootMissingBootstrap": "CogX Control Center failed to initialize: host bootstrap data is missing.",
@@ -269,7 +270,9 @@
     "restored": "Restored {target} to {version}",
     "cleanupNotice": "Removed {deleted} backups for {target}, freed {size}",
     "confirmCleanupKeep": "Keep only the latest {count} backups for {target} and delete the rest?",
-    "confirmCleanupDays": "Delete backups for {target} older than {days} days?"
+    "confirmCleanupDays": "Delete backups for {target} older than {days} days?",
+    "shown": "Showing {count} / {total} backups",
+    "loadMore": "Load more backups"
   },
   "globalCache": {
     "title": "Cache",
@@ -300,7 +303,9 @@
     "history": "Import history",
     "reimport": "Import again",
     "import": "Import",
-    "cleanSession": "Clean this session"
+    "cleanSession": "Clean this session",
+    "shown": "Showing {count} / {total} import sessions",
+    "loadMore": "Load more sessions"
   },
   "workshopMount": {
     "title": "Mount Sources",
@@ -594,7 +599,9 @@
     "purgedNotice": "Permanently deleted {path}",
     "confirmPurge": "Permanently delete “{path}”? This cannot be undone.",
     "confirmEmpty": "Empty the trash? This permanently deletes {size}.",
-    "emptiedNotice": "Trash emptied, removed {count} items"
+    "emptiedNotice": "Trash emptied, removed {count} items",
+    "shown": "Showing {count} / {total} items",
+    "loadMore": "Load more"
   },
   "importPanel": {
     "title": "Source Import",

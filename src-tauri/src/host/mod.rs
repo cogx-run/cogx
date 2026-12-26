@@ -106,7 +106,7 @@ host_methods! {
     "log.list" => logs::handle_log_list(state, params),
     "log.export" => logs::handle_log_export(state, params),
     "log.cleanup" => logs::handle_log_cleanup(state, params),
-    "cache.list" => cache::handle_cache_list(state),
+    "cache.list" => cache::handle_cache_list(state, params),
     "cache.clean" => cache::handle_cache_clean(state, params),
     "settings.get" => settings::handle_settings_get(state),
     "settings.set" => settings::handle_settings_set(state, params),

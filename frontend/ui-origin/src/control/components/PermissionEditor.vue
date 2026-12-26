@@ -7,6 +7,17 @@ import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { PluginPermissions } from "@cogx/shared/types/PluginPermissions";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@src/components/ui/accordion";
+import { Button } from "@src/components/ui/button";
+import { Card, CardContent } from "@src/components/ui/card";
+import { Checkbox } from "@src/components/ui/checkbox";
+import { Input } from "@src/components/ui/input";
+import { Label } from "@src/components/ui/label";
 
 const props = defineProps<{ workspaceId: string; pluginId: string }>();
 const { t } = useI18n();
@@ -25,6 +36,7 @@ function defaultRecord(): AuthRecord {
 
 const loaded = ref(false);
 const loading = ref(false);
+const openSection = ref<string | undefined>(undefined);
 const record = ref<AuthRecord>(defaultRecord());
 const declared = ref<PluginPermissions | null>(null);
 const isWeblet = ref(false);
@@ -135,22 +147,16 @@ async function run(operation: () => Promise<void>): Promise<void> {
   }
 }
 
-function onToggle(event: Event): void {
-  const target = event.target;
-  if (!(target instanceof HTMLDetailsElement)) {
-    return;
-  }
-  if (target.open && !loaded.value && !loading.value) {
+// 首次展开授权面板时再按需加载记录与插件声明。
+function onAccordionChange(value: string | string[] | undefined): void {
+  const next = Array.isArray(value) ? value[0] : value;
+  openSection.value = next;
+  if (next === "permissions" && !loaded.value && !loading.value) {
     void load();
   }
 }
 
-async function toggleNetwork(host: string, event: Event): Promise<void> {
-  const target = event.target;
-  if (!(target instanceof HTMLInputElement)) {
-    return;
-  }
-  const allowed = target.checked;
+async function toggleNetwork(host: string, allowed: boolean): Promise<void> {
   await run(async () => {
     const result = await api.permission.set({
       workspace_id: props.workspaceId,
@@ -160,7 +166,6 @@ async function toggleNetwork(host: string, event: Event): Promise<void> {
     record.value = result.record;
     setNotice(t("permissionEditor.networkUpdated", { host }));
   });
-  target.checked = record.value.network.includes(host);
 }
 
 async function revokeGrant(access: "read" | "write", directory: string): Promise<void> {
@@ -216,12 +221,7 @@ function grantWrite(): void {
   void grant("write");
 }
 
-async function toggleCsp(event: Event): Promise<void> {
-  const target = event.target;
-  if (!(target instanceof HTMLInputElement)) {
-    return;
-  }
-  const allowed = target.checked;
+async function toggleCsp(allowed: boolean): Promise<void> {
   await run(async () => {
     const result = await api.permission.set({
       workspace_id: props.workspaceId,
@@ -231,7 +231,6 @@ async function toggleCsp(event: Event): Promise<void> {
     record.value = result.record;
     setNotice(t("permissionEditor.cspStaticUpdated"));
   });
-  target.checked = record.value.csp.static;
 }
 
 async function saveQuota(): Promise<void> {
@@ -254,199 +253,214 @@ async function saveQuota(): Promise<void> {
 </script>
 
 <template>
-  <details class="mt-1 rounded border border-border bg-muted/50 px-2 py-1" @toggle="onToggle">
-    <summary class="cursor-pointer select-none text-xs text-foreground">
-      {{ t("permissionEditor.summary") }}
-    </summary>
-    <div class="mt-2 flex flex-col gap-2 text-xs">
-      <template v-if="!loaded">
-        <p class="text-muted-foreground">
-          {{ loading ? t("permissionEditor.loadingPerm") : t("permissionEditor.expandToLoad") }}
-        </p>
-        <p v-if="message !== null" :class="messageIsError ? 'text-destructive' : 'text-primary'">
-          {{ message }}
-        </p>
-      </template>
-
-      <template v-else>
-        <p v-if="webletWorkspaceWarning" class="text-xs text-destructive">
-          {{ t("permissionEditor.webletWorkspaceWarning") }}
-        </p>
-        <p v-if="webletNetworkWarning" class="text-xs text-destructive">
-          {{ t("permissionEditor.webletNetworkWarning") }}
-        </p>
-
-        <div class="flex flex-col gap-1">
-          <p class="font-medium text-foreground">{{ t("permissionEditor.network") }}</p>
-          <p v-if="networkItems.length === 0" class="text-muted-foreground">
-            {{ t("permissionEditor.noNetwork") }}
+  <Accordion
+    type="single"
+    collapsible
+    :model-value="openSection"
+    class="mt-1 rounded-lg border border-border bg-muted/50 px-3"
+    @update:model-value="onAccordionChange"
+  >
+    <AccordionItem value="permissions" class="border-b-0">
+      <AccordionTrigger class="py-2 text-xs hover:no-underline">
+        {{ t("permissionEditor.summary") }}
+      </AccordionTrigger>
+      <AccordionContent class="flex flex-col gap-2 pb-2 text-xs">
+        <template v-if="!loaded">
+          <p class="text-muted-foreground">
+            {{ loading ? t("permissionEditor.loadingPerm") : t("permissionEditor.expandToLoad") }}
           </p>
-          <label v-for="item in networkItems" :key="item.host" class="flex items-start gap-1.5">
-            <input
-              type="checkbox"
-              :checked="record.network.includes(item.host)"
-              @change="toggleNetwork(item.host, $event)"
-            />
-            <span class="flex flex-col">
-              <span class="text-foreground">{{ item.host }}</span>
-              <span class="text-xs text-muted-foreground">{{ reasonText(item.reason) }}</span>
-            </span>
-          </label>
-        </div>
-
-        <div class="flex flex-col gap-1">
-          <p class="font-medium text-foreground">{{ t("permissionEditor.workspaceFiles") }}</p>
-          <p v-if="declaredWorkspace.length === 0" class="text-muted-foreground">
-            {{ t("permissionEditor.noWorkspacePerm") }}
+          <p v-if="message !== null" :class="messageIsError ? 'text-destructive' : 'text-primary'">
+            {{ message }}
           </p>
-          <template v-else>
-            <p
-              v-for="(item, index) in declaredWorkspace"
-              :key="`${item.access}-${index}`"
-              class="text-xs text-muted-foreground"
-            >
-              {{
-                t("permissionEditor.declared", {
-                  access: item.access,
-                  reason: t("permissionEditor.reasonSuffix", {
-                    reason: reasonText(item.reason),
-                  }),
-                })
-              }}
+        </template>
+
+        <template v-else>
+          <p v-if="webletWorkspaceWarning" class="text-xs text-destructive">
+            {{ t("permissionEditor.webletWorkspaceWarning") }}
+          </p>
+          <p v-if="webletNetworkWarning" class="text-xs text-destructive">
+            {{ t("permissionEditor.webletNetworkWarning") }}
+          </p>
+
+          <div class="flex flex-col gap-1">
+            <p class="font-medium text-foreground">{{ t("permissionEditor.network") }}</p>
+            <p v-if="networkItems.length === 0" class="text-muted-foreground">
+              {{ t("permissionEditor.noNetwork") }}
             </p>
+            <label v-for="item in networkItems" :key="item.host" class="flex items-start gap-1.5">
+              <Checkbox
+                :model-value="record.network.includes(item.host)"
+                class="mt-0.5"
+                @update:model-value="(checked) => toggleNetwork(item.host, checked === true)"
+              />
+              <span class="flex flex-col">
+                <span class="text-foreground">{{ item.host }}</span>
+                <span class="text-xs text-muted-foreground">{{ reasonText(item.reason) }}</span>
+              </span>
+            </label>
+          </div>
 
-            <template v-if="record.workspace.read.length > 0">
-              <p class="text-muted-foreground">{{ t("permissionEditor.readGrants") }}</p>
-              <div
-                v-for="directory in record.workspace.read"
-                :key="`read-${directory}`"
-                class="flex items-center justify-between gap-1"
+          <div class="flex flex-col gap-1">
+            <p class="font-medium text-foreground">{{ t("permissionEditor.workspaceFiles") }}</p>
+            <p v-if="declaredWorkspace.length === 0" class="text-muted-foreground">
+              {{ t("permissionEditor.noWorkspacePerm") }}
+            </p>
+            <template v-else>
+              <p
+                v-for="(item, index) in declaredWorkspace"
+                :key="`${item.access}-${index}`"
+                class="text-xs text-muted-foreground"
               >
-                <span class="truncate text-foreground">
-                  {{
-                    t("permissionEditor.accessGrant", {
-                      access: "read",
-                      dir: displayName(directory),
-                    })
-                  }}
-                </span>
-                <button
-                  type="button"
-                  class="shrink-0 rounded border border-destructive/40 px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10"
-                  @click="revokeGrant('read', directory)"
-                >
-                  {{ t("permissionEditor.remove") }}
-                </button>
-              </div>
-            </template>
-
-            <template v-if="record.workspace.write.length > 0">
-              <p class="text-muted-foreground">{{ t("permissionEditor.writeGrants") }}</p>
-              <div
-                v-for="directory in record.workspace.write"
-                :key="`write-${directory}`"
-                class="flex items-center justify-between gap-1"
-              >
-                <span class="truncate text-foreground">
-                  {{
-                    t("permissionEditor.accessGrant", {
-                      access: "write",
-                      dir: displayName(directory),
-                    })
-                  }}
-                </span>
-                <button
-                  type="button"
-                  class="shrink-0 rounded border border-destructive/40 px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10"
-                  @click="revokeGrant('write', directory)"
-                >
-                  {{ t("permissionEditor.remove") }}
-                </button>
-              </div>
-            </template>
-
-            <div class="mt-1 flex flex-col gap-1 rounded border border-border bg-card p-1.5">
-              <div class="flex items-center justify-between gap-1">
-                <span class="truncate text-foreground">
-                  {{ t("permissionEditor.browsing", { dir: displayName(browsePath) }) }}
-                </span>
-                <div class="flex shrink-0 gap-1">
-                  <button
-                    v-if="browsePath.length > 0"
-                    type="button"
-                    class="rounded border border-border bg-card px-1.5 py-0.5 text-xs text-foreground hover:border-primary"
-                    @click="goUp"
-                  >
-                    {{ t("permissionEditor.up") }}
-                  </button>
-                  <button
-                    v-if="hasRead && !hasGrant('read', browsePath)"
-                    type="button"
-                    class="rounded border border-ring px-1.5 py-0.5 text-xs text-accent-foreground hover:bg-muted"
-                    @click="grantRead"
-                  >
-                    {{ t("permissionEditor.grantRead") }}
-                  </button>
-                  <button
-                    v-if="hasWrite && !hasGrant('write', browsePath)"
-                    type="button"
-                    class="rounded border border-ring px-1.5 py-0.5 text-xs text-accent-foreground hover:bg-muted"
-                    @click="grantWrite"
-                  >
-                    {{ t("permissionEditor.grantWrite") }}
-                  </button>
-                </div>
-              </div>
-              <p v-if="dirs.length === 0" class="text-xs text-muted-foreground">
-                {{ t("permissionEditor.noSubdirs") }}
+                {{
+                  t("permissionEditor.declared", {
+                    access: item.access,
+                    reason: t("permissionEditor.reasonSuffix", {
+                      reason: reasonText(item.reason),
+                    }),
+                  })
+                }}
               </p>
-              <button
-                v-for="directory in dirs"
-                :key="directory"
-                type="button"
-                class="truncate text-left text-xs text-foreground hover:text-accent-foreground"
-                @click="enterDir(directory)"
-              >
-                {{ displayName(directory) }}/
-              </button>
+
+              <template v-if="record.workspace.read.length > 0">
+                <p class="text-muted-foreground">{{ t("permissionEditor.readGrants") }}</p>
+                <div
+                  v-for="directory in record.workspace.read"
+                  :key="`read-${directory}`"
+                  class="flex items-center justify-between gap-1"
+                >
+                  <span class="truncate text-foreground">
+                    {{
+                      t("permissionEditor.accessGrant", {
+                        access: "read",
+                        dir: displayName(directory),
+                      })
+                    }}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    class="shrink-0 text-destructive hover:text-destructive"
+                    @click="revokeGrant('read', directory)"
+                  >
+                    {{ t("permissionEditor.remove") }}
+                  </Button>
+                </div>
+              </template>
+
+              <template v-if="record.workspace.write.length > 0">
+                <p class="text-muted-foreground">{{ t("permissionEditor.writeGrants") }}</p>
+                <div
+                  v-for="directory in record.workspace.write"
+                  :key="`write-${directory}`"
+                  class="flex items-center justify-between gap-1"
+                >
+                  <span class="truncate text-foreground">
+                    {{
+                      t("permissionEditor.accessGrant", {
+                        access: "write",
+                        dir: displayName(directory),
+                      })
+                    }}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    class="shrink-0 text-destructive hover:text-destructive"
+                    @click="revokeGrant('write', directory)"
+                  >
+                    {{ t("permissionEditor.remove") }}
+                  </Button>
+                </div>
+              </template>
+
+              <Card class="mt-1 gap-0 py-1.5 shadow-none">
+                <CardContent class="flex flex-col gap-1 px-1.5">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="truncate text-foreground">
+                      {{ t("permissionEditor.browsing", { dir: displayName(browsePath) }) }}
+                    </span>
+                    <div class="flex shrink-0 gap-1">
+                      <Button
+                        v-if="browsePath.length > 0"
+                        variant="outline"
+                        size="xs"
+                        @click="goUp"
+                      >
+                        {{ t("permissionEditor.up") }}
+                      </Button>
+                      <Button
+                        v-if="hasRead && !hasGrant('read', browsePath)"
+                        variant="outline"
+                        size="xs"
+                        @click="grantRead"
+                      >
+                        {{ t("permissionEditor.grantRead") }}
+                      </Button>
+                      <Button
+                        v-if="hasWrite && !hasGrant('write', browsePath)"
+                        variant="outline"
+                        size="xs"
+                        @click="grantWrite"
+                      >
+                        {{ t("permissionEditor.grantWrite") }}
+                      </Button>
+                    </div>
+                  </div>
+                  <p v-if="dirs.length === 0" class="text-xs text-muted-foreground">
+                    {{ t("permissionEditor.noSubdirs") }}
+                  </p>
+                  <Button
+                    v-for="directory in dirs"
+                    :key="directory"
+                    variant="ghost"
+                    size="xs"
+                    class="justify-start px-1"
+                    @click="enterDir(directory)"
+                  >
+                    {{ displayName(directory) }}/
+                  </Button>
+                </CardContent>
+              </Card>
+            </template>
+          </div>
+
+          <div v-if="cspStatic !== null" class="flex flex-col gap-1">
+            <p class="font-medium text-foreground">{{ t("permissionEditor.cspStatic") }}</p>
+            <p class="text-xs text-muted-foreground">{{ cspReason }}</p>
+            <div class="flex items-center gap-1.5">
+              <Checkbox
+                id="cogx-permission-csp"
+                :model-value="record.csp.static"
+                @update:model-value="(checked) => toggleCsp(checked === true)"
+              />
+              <Label for="cogx-permission-csp" class="cursor-pointer text-xs font-normal">
+                {{ t("permissionEditor.cspStaticLabel") }}
+              </Label>
             </div>
-          </template>
-        </div>
+            <p class="text-xs text-destructive">{{ t("permissionEditor.cspStaticWarning") }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ t("permissionEditor.cspStaticReloadHint") }}
+            </p>
+          </div>
 
-        <div v-if="cspStatic !== null" class="flex flex-col gap-1">
-          <p class="font-medium text-foreground">{{ t("permissionEditor.cspStatic") }}</p>
-          <p class="text-xs text-muted-foreground">{{ cspReason }}</p>
-          <label class="flex items-center gap-1.5">
-            <input type="checkbox" :checked="record.csp.static" @change="toggleCsp($event)" />
-            <span class="text-foreground">{{ t("permissionEditor.cspStaticLabel") }}</span>
-          </label>
-          <p class="text-xs text-destructive">{{ t("permissionEditor.cspStaticWarning") }}</p>
-          <p class="text-xs text-muted-foreground">
-            {{ t("permissionEditor.cspStaticReloadHint") }}
+          <div class="flex items-center gap-1.5">
+            <span class="text-foreground">{{ t("permissionEditor.quotaLabel") }}</span>
+            <Input
+              v-model="quotaValue"
+              type="number"
+              min="1"
+              class="h-7 w-20 px-2 py-0.5 text-xs"
+            />
+            <Button variant="outline" size="xs" @click="saveQuota">
+              {{ t("permissionEditor.save") }}
+            </Button>
+          </div>
+
+          <p v-if="message !== null" :class="messageIsError ? 'text-destructive' : 'text-primary'">
+            {{ message }}
           </p>
-        </div>
-
-        <div class="flex items-center gap-1.5">
-          <span class="text-foreground">{{ t("permissionEditor.quotaLabel") }}</span>
-          <input
-            v-model="quotaValue"
-            type="number"
-            min="1"
-            class="w-20 rounded border border-border bg-card px-1 py-0.5 text-xs text-foreground"
-          />
-          <button
-            type="button"
-            class="rounded border border-border bg-card px-1.5 py-0.5 text-xs text-foreground hover:border-primary"
-            @click="saveQuota"
-          >
-            {{ t("permissionEditor.save") }}
-          </button>
-        </div>
-
-        <p v-if="message !== null" :class="messageIsError ? 'text-destructive' : 'text-primary'">
-          {{ message }}
-        </p>
-      </template>
-    </div>
-  </details>
+        </template>
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>
 </template>

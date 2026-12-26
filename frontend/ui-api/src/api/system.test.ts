@@ -25,8 +25,17 @@ describe("log / cache / settings / system / source 域", () => {
       theme: "",
       theme_schedule: { enabled: false, rules: [] },
       developer_mode: false,
+      control_sidebar_collapsed: false,
     };
-    const cacheList = { cache_root: "/tmp/cache", sessions: [] };
+    const cacheList = {
+      cache_root: "/tmp/cache",
+      sessions: [],
+      total_bytes: 0,
+      page: 1,
+      page_size: 50,
+      total: 0,
+      has_more: false,
+    };
     const mountSource = {
       source_id: "mount-0123456789abcdef0123456789abcdef",
       path: "/tmp/dev",
@@ -89,6 +98,7 @@ describe("log / cache / settings / system / source 域", () => {
       freed_bytes: 10,
     });
     expect(await api.cache.list()).toEqual(cacheList);
+    expect(await api.cache.list({ page: 2, page_size: 20 })).toEqual(cacheList);
     expect(await api.cache.clean({ staging_ids: ["sid1"], clear_all: false })).toEqual({
       removed_sessions: 1,
       freed_bytes: 8,
@@ -132,6 +142,7 @@ describe("log / cache / settings / system / source 域", () => {
       { method: "log.export", params: { log_type: "startup", levels: ["warn"] } },
       { method: "log.cleanup", params: { log_type: "usage", before_date: "2026-12-01" } },
       { method: "cache.list", params: {} },
+      { method: "cache.list", params: { page: 2, page_size: 20 } },
       { method: "cache.clean", params: { staging_ids: ["sid1"], clear_all: false } },
       { method: "cache.clean", params: { clear_all: true } },
       { method: "settings.get", params: {} },

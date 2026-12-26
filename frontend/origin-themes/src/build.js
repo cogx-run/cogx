@@ -11,9 +11,9 @@ import { BASE_NON_COLOR_TOKENS, BASE_RESET_CSS } from "./base-tokens.js";
 import {
   COLOR_VARIABLE_ORDER,
   NEUTRAL_PALETTE,
-  RAINBOW_PALETTES,
-  buildRainbowDarkColors,
-  buildRainbowLightColors,
+  THEME_PALETTES,
+  buildDarkColors,
+  buildLightColors,
 } from "./palettes.js";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -110,40 +110,26 @@ export function buildThemeCss(colors, mode) {
   return `:root{${renderColorDeclarations(colors)}${scheme}}\n`;
 }
 
-// 构造全部主题清单：neutral 亮暗 + 彩虹 7 色 × 亮暗。
+// 构造全部主题清单：每款主色各生成亮色与暗色两套。
 export function buildThemeEntries() {
   const entries = [];
-  entries.push({
-    themeId: "built-in.origin-light",
-    title: NEUTRAL_PALETTE.lightTitle,
-    description: NEUTRAL_PALETTE.lightDescription,
-    keywords: ["built-in", "origin", "neutral", "light"],
-    colors: NEUTRAL_PALETTE.light,
-    mode: "light",
-  });
-  entries.push({
-    themeId: "built-in.origin-dark",
-    title: NEUTRAL_PALETTE.darkTitle,
-    description: NEUTRAL_PALETTE.darkDescription,
-    keywords: ["built-in", "origin", "neutral", "dark"],
-    colors: NEUTRAL_PALETTE.dark,
-    mode: "dark",
-  });
-  for (const palette of RAINBOW_PALETTES) {
+  for (const palette of THEME_PALETTES) {
+    const isNeutral = palette.key === "origin";
+    const prefix = isNeutral ? "built-in.origin" : `built-in.origin-${palette.key}`;
     entries.push({
-      themeId: `built-in.origin-${palette.key}-light`,
+      themeId: `${prefix}-light`,
       title: palette.lightTitle,
       description: palette.lightDescription,
       keywords: ["built-in", "origin", palette.key, "light"],
-      colors: buildRainbowLightColors(palette.scale),
+      colors: buildLightColors(palette),
       mode: "light",
     });
     entries.push({
-      themeId: `built-in.origin-${palette.key}-dark`,
+      themeId: `${prefix}-dark`,
       title: palette.darkTitle,
       description: palette.darkDescription,
       keywords: ["built-in", "origin", palette.key, "dark"],
-      colors: buildRainbowDarkColors(palette.scale),
+      colors: buildDarkColors(palette),
       mode: "dark",
     });
   }

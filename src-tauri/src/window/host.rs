@@ -453,6 +453,9 @@ fn build_host_window(
         .transparent(chrome.transparent)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
+        .zoom_hotkeys_enabled(false)
+        .disable_drag_drop_handler()
+        .browser_accelerator_keys(false)
         // 关闭 Tauri 系统拖放接管，页面内原生 HTML5 拖放（导入 zip/文件夹）才能在所有平台生效。
         .disable_drag_drop_handler();
     #[cfg(target_os = "macos")]

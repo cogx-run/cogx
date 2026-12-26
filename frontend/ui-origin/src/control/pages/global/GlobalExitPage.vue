@@ -7,6 +7,7 @@ import type { ExitMode } from "@cogx/shared/types/ExitMode";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
+import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import PageShell from "@src/components/common/PageShell.vue";
@@ -54,7 +55,7 @@ useActivePage({ domain: "global", menu: "exit", refresh: load });
         :class="loading ? 'opacity-60' : ''"
         @update:model-value="save()"
       >
-        <div class="flex items-start gap-3 rounded-lg border border-border p-4">
+        <Item variant="outline" class="items-start">
           <RadioGroupItem id="cogx-exit-tray" value="keep_in_tray" class="mt-0.5" />
           <div class="flex flex-col gap-1">
             <Label for="cogx-exit-tray" class="cursor-pointer text-sm font-medium">
@@ -62,8 +63,8 @@ useActivePage({ domain: "global", menu: "exit", refresh: load });
             </Label>
             <p class="text-xs text-muted-foreground">{{ t("globalExit.trayDesc") }}</p>
           </div>
-        </div>
-        <div class="flex items-start gap-3 rounded-lg border border-border p-4">
+        </Item>
+        <Item variant="outline" class="items-start">
           <RadioGroupItem id="cogx-exit-quit" value="quit_on_last_window" class="mt-0.5" />
           <div class="flex flex-col gap-1">
             <Label for="cogx-exit-quit" class="cursor-pointer text-sm font-medium">
@@ -71,7 +72,7 @@ useActivePage({ domain: "global", menu: "exit", refresh: load });
             </Label>
             <p class="text-xs text-muted-foreground">{{ t("globalExit.quitDesc") }}</p>
           </div>
-        </div>
+        </Item>
       </RadioGroup>
     </SectionCard>
   </PageShell>

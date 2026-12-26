@@ -116,6 +116,7 @@ impl GlobalSettingsStore {
         exit_mode: Option<ExitMode>,
         network_proxy: Option<Option<String>>,
         developer_mode: Option<bool>,
+        control_sidebar_collapsed: Option<bool>,
     ) -> anyhow::Result<GlobalSettings> {
         let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
@@ -136,6 +137,9 @@ impl GlobalSettingsStore {
         }
         if let Some(enabled) = developer_mode {
             next.developer_mode = enabled;
+        }
+        if let Some(collapsed) = control_sidebar_collapsed {
+            next.control_sidebar_collapsed = collapsed;
         }
         if next == *guard {
             return Ok(next);

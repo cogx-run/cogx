@@ -13,6 +13,7 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { Button } from "@src/components/ui/button";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import PresetForm from "@src/control/pages/workspace/PresetForm.vue";
 import PresetListItem from "@src/control/pages/workspace/PresetListItem.vue";
@@ -146,12 +147,7 @@ useActivePage({
       @cancel="cancelForm"
     />
     <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspacePresets.loading") }}</p>
-    <p
-      v-else-if="presets.length === 0"
-      class="rounded-lg border border-border bg-card py-10 text-center text-sm text-muted-foreground"
-    >
-      {{ t("workspacePresets.empty") }}
-    </p>
+    <EmptyState v-else-if="presets.length === 0" :title="t('workspacePresets.empty')" />
     <div v-else class="flex flex-col gap-2">
       <PresetListItem
         v-for="preset in presets"

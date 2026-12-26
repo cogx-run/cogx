@@ -94,7 +94,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `data.report({ workspace_id, record_usage? })`
   - 入参：`workspace_id` 必填；`record_usage` 默认 `false`，只有显式传 `true` 才写入 usage 快照日志。
   - 返回：`{ report: WorkspaceDataView }`，含 `workspace_id`、`collected_at`、`cogx_memory_bytes`、`plugins: PluginUsageView[]`。
-  - 行为：重计算接口，异步扫描各插件源码与数据占用、汇总启动阶段与内存采样；`plugins` 不保证按占用排序，排序与合计由前端完成；普通读取不落盘。
+  - 行为：重计算接口，异步扫描各插件源码与数据占用、汇总启动阶段与内存采样；`plugins` 由 Rust 按数据占用、代码占用从大到小排序，最后按插件标识升序；合计由前端累加；普通读取不落盘。
 - `data.residuals({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ report: ResidualReportView }`，含 `workspace_id`、`entries`、`theme_backups`、`collected_at`；不返回聚合字段。
@@ -209,7 +209,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `theme.list({ workspace_id? })`
   - 入参：不带 `workspace_id` 为控制中心视角，只含内置与全局主题；带 `workspace_id` 时追加该工作区私有主题。
   - 返回：`{ themes: ThemeView[] }`。
-  - 行为：扫描可用主题，只返回元数据字段（`theme_id`、`source`、`title`、`version`、`author`、`description`、`keywords`、`ui`）；主题名、是否内置、是否可删除、兼容性与展示排序由前端完成。
+  - 行为：扫描可用主题，只返回元数据字段（`theme_id`、`source`、`title`、`version`、`author`、`description`、`keywords`、`ui`），由 Rust 按 `theme_id` 升序排序；主题名、是否内置、是否可删除与兼容性由前端完成。
 - `theme.detail({ workspace_id?, theme_id })`
   - 入参：`theme_id` 必填，`workspace_id` 可选。
   - 返回：`{ theme: ThemeView, readme: PluginReadme | null }`。
@@ -240,7 +240,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `ui.list()`
   - 入参：无。
   - 返回：`{ uis: UiView[] }`。
-  - 行为：扫描内置与全局 UI 资源；当前启用 UI 从 `settings.get().settings.ui` 读取，是否内置由来源前缀判断；排序与筛选由前端完成。
+  - 行为：扫描内置与全局 UI 资源，由 Rust 按 `ui_id` 升序排序；当前启用 UI 从 `settings.get().settings.ui` 读取，是否内置由来源前缀判断。
 - `ui.detail({ ui_id })`
   - 入参：`ui_id` 必填。
   - 返回：`{ ui: UiView, readme: PluginReadme | null }`。
@@ -323,10 +323,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`dock` 为 `DockConfig`。
   - 返回：`{ dock: DockConfig }`。
   - 行为：校验并落盘程序坞配置，按形态切换独立 Dock 窗口并推送 `dock-changed`。
-- `backup.list({ workspace_id?, kind?, target_id? })`
-  - 入参：可选按工作区、类别（`plugin` / `theme`）与目标标识过滤；不带 `workspace_id` 时同时返回全局主题备份。
-  - 返回：`{ backups: BackupView[] }`。
-  - 行为：扫描插件与主题备份索引；每项含 `in_use`（插件运行中或主题当前选中时不可回退）；顺序不保证，前端按需排序与分组。
+- `backup.list({ workspace_id?, kind?, target_id?, page?, page_size? })`
+  - 入参：可选按工作区、类别（`plugin` / `theme`）与目标标识过滤；不带 `workspace_id` 时同时返回全局主题备份；`page` 从 1 开始，默认 1；`page_size` 默认 50，范围 1–200。
+  - 返回：`{ backups: BackupView[], page, page_size, total, has_more }`。
+  - 行为：扫描插件与主题备份索引，由 Rust 按插件优先、工作区、目标标识、时间倒序与名称倒序排序并分页；每项含 `in_use`（插件运行中或主题当前选中时不可回退）；前端只按返回顺序分组展示。
 - `backup.restore({ kind, workspace_id?, target_id, name })`
   - 入参：插件备份必带 `workspace_id`，主题备份不带 `workspace_id` 表示全局主题；`name` 为备份目录名。
   - 返回：`{ restored: boolean }`。
@@ -338,10 +338,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 
 ### trash / log / cache / settings / system / source
 
-- `trash.list({ workspace_id })`
-  - 入参：`workspace_id` 必填。
-  - 返回：`{ entries: TrashEntryView[], warn_bytes: number }`。
-  - 行为：返回回收站条目与 Rust 给出的标黄提醒阈值常量 `warn_bytes`；总占用由前端按 `entries[].size_bytes` 累加后与该阈值比较，排序与展示由前端负责。
+- `trash.list({ workspace_id, page?, page_size? })`
+  - 入参：`workspace_id` 必填；`page` 从 1 开始，默认 1；`page_size` 默认 50，范围 1–200。
+  - 返回：`{ entries: TrashEntryView[], total_bytes, warn_bytes, page, page_size, total, has_more }`。
+  - 行为：由 Rust 按删除时间倒序、条目名升序排序并分页，同时返回全量占用 `total_bytes` 与标黄提醒阈值常量 `warn_bytes`；前端只展示与比较阈值。
 - `trash.soft_delete({ workspace_id, path })`
   - 入参：`path` 为工作区内相对路径。
   - 返回：`{ entry: TrashEntryView }`。
@@ -361,7 +361,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `log.list({ log_type?, levels?, workspace_id?, plugin_id?, page?, page_size? })`
   - 入参：全部可选；`levels` 为级别列表；`page` 从 1 开始，默认 1；`page_size` 默认 200，范围 1–1000。
   - 返回：`{ entries: LogEntryView[], page, page_size, total, has_more }`。
-  - 行为：唯一由 Rust 做筛选、按时间倒序排序与分页的列表；每条含解析字段与原始 `raw` JSON；非法筛选参数返回 `INVALID_ARGUMENT`。
+  - 行为：由 Rust 做筛选、按时间倒序排序与分页；每条含解析字段与原始 `raw` JSON；非法筛选参数返回 `INVALID_ARGUMENT`。
 - `log.export({ log_type?, levels?, workspace_id?, plugin_id? })`
   - 入参：同 `log.list` 的筛选字段，不分页。
   - 返回：`{ path, count, bytes }`。
@@ -370,10 +370,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：按日志类型与日期范围筛选。
   - 返回：`{ deleted_files, freed_bytes }`。
   - 行为：删除匹配的日志文件并返回删除文件数与释放字节数；日期格式非法返回 `INVALID_ARGUMENT`。
-- `cache.list()`
-  - 入参：无。
-  - 返回：`{ cache_root, sessions: ImportSessionView[] }`。
-  - 行为：扫描全局缓存根目录与全部导入会话，损坏会话也保留一条记录；顺序不保证，总占用由前端累加 `sessions[].dir_bytes`。
+- `cache.list({ page?, page_size? })`
+  - 入参：`page` 从 1 开始，默认 1；`page_size` 默认 50，范围 1–200。
+  - 返回：`{ cache_root, sessions: ImportSessionView[], total_bytes, page, page_size, total, has_more }`。
+  - 行为：扫描全局缓存根目录与导入会话，损坏会话也保留一条记录；由 Rust 按最近更新时间倒序、会话编号升序排序并分页，同时统计全量占用 `total_bytes`。
 - `cache.clean({ staging_ids?, clear_all? })`
   - 入参：`staging_ids` 与 `clear_all` 至少给一项；`clear_all: true` 清空缓存目录。
   - 返回：`{ removed_sessions, freed_bytes }`。
@@ -381,11 +381,11 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `settings.get()`
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理与开发者模式。
-- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode? })`
+  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理、开发者模式与控制中心侧栏折叠状态 `control_sidebar_collapsed`。
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode?, control_sidebar_collapsed? })`
   - 入参：全部可选；`network_proxy` 传 `null` 清空代理。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；代理格式非法由 Rust 拒绝。
+  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_collapsed` 用于控制中心侧栏折叠持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
 - `system.autostart.get()` / `system.autostart.set({ enabled })`
   - 入参：`set` 需要 `enabled` 布尔值。
   - 返回：`{ enabled: boolean }`。
@@ -393,7 +393,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `source.mount.list()`
   - 入参：无。
   - 返回：`{ sources: MountSourceView[] }`。
-  - 行为：列出全部挂载源及当前扫描到的插件；目录不可用时保留上次结果；顺序不保证，前端按需排序。
+  - 行为：列出全部挂载源及当前扫描到的插件，由 Rust 按 `source_id` 升序排序；目录不可用时保留上次结果。
 - `source.mount.register({ path })`
   - 入参：`path` 为本地目录路径，空白或非法目录被拒绝。
   - 返回：`{ source: MountSourceView }`。
@@ -500,10 +500,10 @@ TS 客户端统一封装为：
 - 插件有效状态：`favorited`、`enabled`（内置默认启用，普通插件需收藏且启用）、`auto_reload`、`navbar`（用户覆盖 > Weblet 默认开启 > `meta.navbar`）、`default_mode`（Weblet 固定 `solo`，其余按登记覆盖 > 元数据默认 > `dock`）。
 - 插件派生展示：`configurable`（`meta.config` 非空）、`authorized_network` 与 `authorized_workspace`（由授权记录组合）、`running` / `running_mode` / `running_preset_id` / `state`（与运行实例列表按 `plugin_id` 关联）、代码与数据占用（从 `data.report` 关联）。
 - 工作区派生展示：插件数量与插件标题列表（按需调用 `plugin.list` 后统计）、当前主题与主题时间表（读取 `workspace.preferences`）。
-- 主题与 UI 派生展示：主题名、是否内置、是否可删除、当前启用 UI、主题与当前 UI 的兼容性（`ui` 含 `*` 或当前 UI 标识）、主题列表排序与筛选。
+- 主题与 UI 派生展示：主题名、是否内置、是否可删除、当前启用 UI、主题与当前 UI 的兼容性（`ui` 含 `*` 或当前 UI 标识）与兼容性筛选。
 - 说明书展示：Markdown 渲染与 HTML 清洗统一在前端完成，Rust 只返回原始文本。
 - 图标兜底：无图标时由前端按插件标识哈希生成兜底色与首字图标。
-- 列表排序、筛选、搜索与分页展示：除 `log.list` 外由前端在完整列表上完成；`data.report` 插件占用排序、`data.residuals` 总计、`cache.list` 会话总占用与排序、`theme.list` / `ui.list` / `source.mount.list` / `backup.list` 排序均由前端计算。
+- 列表排序、筛选、搜索与分页展示：长列表（`log.list`、`backup.list`、`cache.list`、`trash.list`）的筛选、排序与分页均由 Rust 完成，前端只做「加载更多」追加；`data.report` 插件占用排序、`theme.list` / `ui.list` / `source.mount.list` 排序也由 Rust 完成；`data.residuals` 总计与短列表（插件、主题）的筛选/搜索仍由前端计算。
 - 时间表编辑：前端只编辑并提交 `ThemeScheduleConfig`，不启动本地计时器，不写本地存储；读取时间表直接取 `settings.get` 或工作区 `preferences`。
 - 源码导入候选展示：导入面板按候选类型展示插件与主题，主题展示 `title` 与预清洗名；模块结果同时展示 `plugins` 与 `themes`；导入历史与二次导入结果由 UI 合并插件名与主题名展示。
 - 剪贴板导入与单 HTML 命名：UI 只读取剪贴板原文上传到缓存，并在 prepare 后展示/编辑标题与插件目录名；HTML 元数据解析、标题写回、命名清洗、重名追号与落盘全部在 Rust。
@@ -519,7 +519,7 @@ TS 客户端统一封装为：
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
-- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`。
+- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupListParams`、`BackupCleanupResult`、`ThemeBackupResidualView`、`TrashEntryView`、`TrashListParams`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListParams`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`。
 
 ## 名词与概念
 

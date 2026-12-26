@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@src/components/ui/select";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import SettingRow from "@src/components/common/SettingRow.vue";
@@ -157,7 +158,9 @@ function confirmClose(): void {
             {{ t("workspacePrefs.missingTag") }}
           </Badge>
         </div>
-        <p class="break-all text-sm text-muted-foreground">{{ selectedWorkspace.path }}</p>
+        <p class="cogx-selectable break-all text-sm text-muted-foreground">
+          {{ selectedWorkspace.path }}
+        </p>
         <div class="flex flex-wrap items-center gap-2">
           <Button variant="outline" @click="toggleOpen">
             {{
@@ -207,9 +210,7 @@ function confirmClose(): void {
       <p class="text-xs text-muted-foreground">{{ t("workspacePrefs.hint") }}</p>
     </template>
     <SectionCard v-else>
-      <p class="py-6 text-center text-sm text-muted-foreground">
-        {{ t("workspacePrefs.pickWorkspace") }}
-      </p>
+      <EmptyState :title="t('workspacePrefs.pickWorkspace')" />
     </SectionCard>
     <ConfirmDialog
       :open="pendingClose"

@@ -8,6 +8,7 @@ import { errorMessage } from "@cogx/ui-api";
 import { switchLanguage } from "@src/i18n/host-language";
 import { useControlStore } from "@src/control/context";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, currentLanguage } from "@src/i18n";
+import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import PageShell from "@src/components/common/PageShell.vue";
@@ -51,16 +52,18 @@ async function choose(language: UiLanguage): Promise<void> {
         :disabled="switching"
         @update:model-value="(value) => choose(value as UiLanguage)"
       >
-        <div
+        <Item
           v-for="language in SUPPORTED_LANGUAGES"
           :key="language"
-          class="flex items-center gap-2 rounded-lg border border-border px-3 py-2"
+          variant="outline"
+          size="sm"
+          class="gap-2"
         >
           <RadioGroupItem :id="`cogx-language-${language}`" :value="language" />
           <Label :for="`cogx-language-${language}`" class="cursor-pointer text-sm font-medium">
             {{ LANGUAGE_NAMES[language] }}
           </Label>
-        </div>
+        </Item>
       </RadioGroup>
       <p class="text-xs text-muted-foreground">{{ t("language.note") }}</p>
     </SectionCard>

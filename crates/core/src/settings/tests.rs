@@ -22,14 +22,17 @@ fn loads_defaults_and_persists_updates() -> anyhow::Result<()> {
         None,
         None,
         Some(true),
+        Some(true),
     )?;
     assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
     assert!(!updated.batch_startup_enabled);
     assert!(updated.developer_mode);
+    assert!(updated.control_sidebar_collapsed);
     let updated = store.update(
         None,
         None,
         Some(crate::contract::ExitMode::QuitOnLastWindow),
+        None,
         None,
         None,
     )?;
@@ -142,7 +145,8 @@ fn load_or_init_writes_complete_defaults_with_system_language() -> anyhow::Resul
             "ui": "built-in.origin",
             "theme": "",
             "theme_schedule": { "enabled": false, "rules": [] },
-            "developer_mode": false
+            "developer_mode": false,
+            "control_sidebar_collapsed": false
         })
     );
     let reloaded = GlobalSettingsStore::load_or_init(path, UiLanguage::ZhCn);

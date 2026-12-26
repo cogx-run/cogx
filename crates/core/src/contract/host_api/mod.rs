@@ -8,11 +8,11 @@ pub mod results;
 
 pub use super::methods::{HOST_METHODS, host_method, is_host_method};
 pub use params::{
-    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, DataReportParams,
-    DialogConfirmRespondParams, DialogFaultResolveParams, DialogNativeAlertParams,
-    DialogPermissionOpenCenterParams, DialogPickDirectoryParams, DialogPickFilesParams,
-    DockSetParams, ImportStagingOverride, LogCleanupParams, LogExportParams, LogListParams,
-    NotifyAckAction, NotifyAckParams, PermissionCspPatch, PermissionListDirsParams,
+    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, CacheListParams,
+    DataReportParams, DialogConfirmRespondParams, DialogFaultResolveParams,
+    DialogNativeAlertParams, DialogPermissionOpenCenterParams, DialogPickDirectoryParams,
+    DialogPickFilesParams, DockSetParams, ImportStagingOverride, LogCleanupParams, LogExportParams,
+    LogListParams, NotifyAckAction, NotifyAckParams, PermissionCspPatch, PermissionListDirsParams,
     PermissionNetworkPatch, PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams,
     PluginConfigSetParams, PluginImportCommitParams, PluginImportFromPathsParams,
     PluginImportPrepareParams, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
@@ -20,9 +20,10 @@ pub use params::{
     PresetSlotParams, PresetTargetParams, SettingsSetParams, SourceMountIdParams,
     SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeDeleteParams,
     ThemeDetailParams, ThemeListParams, ThemeScheduleSetParams, ThemeSetParams, TrashEntryParams,
-    TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiSetParams,
-    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
-    WorkspacePathParams, WorkspaceReorderParams, WorkspaceUpdateParams,
+    TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams,
+    UiLanguageSetParams, UiSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget,
+    WorkspaceCreateParams, WorkspaceIdParams, WorkspacePathParams, WorkspaceReorderParams,
+    WorkspaceUpdateParams,
 };
 pub use results::{
     AutostartResult, BackupListResult, BackupRestoreResult, CacheCleanResult, DataCleanupResult,

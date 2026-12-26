@@ -6,6 +6,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { Card, CardContent } from "@src/components/ui/card";
 import { Checkbox } from "@src/components/ui/checkbox";
 import { Input } from "@src/components/ui/input";
 import { Label } from "@src/components/ui/label";
@@ -242,90 +243,89 @@ function countHint(field: ConfigField): string {
 </script>
 
 <template>
-  <div
-    class="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-4"
-    data-plugin-section="config"
-  >
-    <p class="text-sm font-medium text-foreground">{{ t("workspacePlugins.configTitle") }}</p>
-    <p v-if="!configurable" class="text-sm text-muted-foreground">
-      {{ t("workspacePlugins.noConfig") }}
-    </p>
-    <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
-    <div v-for="field in fields" :key="field.key" class="flex flex-col gap-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <Label class="text-sm text-foreground">{{ field.title }}</Label>
-        <span v-if="countHint(field).length > 0" class="text-xs text-muted-foreground">
-          {{ countHint(field) }}
-        </span>
-      </div>
-      <p v-if="field.description.length > 0" class="text-xs text-muted-foreground">
-        {{ field.description }}
+  <Card class="gap-0 bg-muted/30 py-4" data-plugin-section="config">
+    <CardContent class="flex flex-col gap-3 px-4">
+      <p class="text-sm font-medium text-foreground">{{ t("workspacePlugins.configTitle") }}</p>
+      <p v-if="!configurable" class="text-sm text-muted-foreground">
+        {{ t("workspacePlugins.noConfig") }}
       </p>
-      <Switch
-        v-if="field.type === 'boolean'"
-        :model-value="booleanValue(field.key)"
-        @update:model-value="onBooleanChange(field.key, $event === true)"
-      />
-      <template v-else-if="field.type === 'array'">
-        <div
-          v-if="itemEnumOptions(field).length > 0"
-          class="flex flex-wrap gap-3 rounded-lg border border-border bg-card p-3"
-        >
-          <div
-            v-for="option in itemEnumOptions(field)"
-            :key="String(option)"
-            class="flex items-center gap-2"
+      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
+      <div v-for="field in fields" :key="field.key" class="flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <Label class="text-sm text-foreground">{{ field.title }}</Label>
+          <span v-if="countHint(field).length > 0" class="text-xs text-muted-foreground">
+            {{ countHint(field) }}
+          </span>
+        </div>
+        <p v-if="field.description.length > 0" class="text-xs text-muted-foreground">
+          {{ field.description }}
+        </p>
+        <Switch
+          v-if="field.type === 'boolean'"
+          :model-value="booleanValue(field.key)"
+          @update:model-value="onBooleanChange(field.key, $event === true)"
+        />
+        <template v-else-if="field.type === 'array'">
+          <Card
+            v-if="itemEnumOptions(field).length > 0"
+            class="flex flex-wrap gap-3 bg-card p-3 shadow-none"
           >
-            <Checkbox
-              :id="`cogx-config-${field.key}-${String(option)}`"
-              :model-value="includesOption(arrayValue(field.key), option)"
-              @update:model-value="toggleEnumArrayItem(field, option, $event === true)"
-            />
-            <Label
-              :for="`cogx-config-${field.key}-${String(option)}`"
-              class="cursor-pointer text-sm font-normal"
+            <div
+              v-for="option in itemEnumOptions(field)"
+              :key="String(option)"
+              class="flex items-center gap-2"
+            >
+              <Checkbox
+                :id="`cogx-config-${field.key}-${String(option)}`"
+                :model-value="includesOption(arrayValue(field.key), option)"
+                @update:model-value="toggleEnumArrayItem(field, option, $event === true)"
+              />
+              <Label
+                :for="`cogx-config-${field.key}-${String(option)}`"
+                class="cursor-pointer text-sm font-normal"
+              >
+                {{ String(option) }}
+              </Label>
+            </div>
+          </Card>
+          <Input
+            v-else
+            :model-value="scalarArrayText(field.key)"
+            :placeholder="t('workspacePlugins.configArraySeparator')"
+            @change="onScalarArrayChange(field, ($event.target as HTMLInputElement).value)"
+          />
+        </template>
+        <Select
+          v-else-if="enumOptions(field).length > 0"
+          :model-value="stringValue(field.key)"
+          @update:model-value="(value) => onEnumChange(field, String(value))"
+        >
+          <SelectTrigger class="w-full max-w-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="option in enumOptions(field)"
+              :key="String(option)"
+              :value="String(option)"
             >
               {{ String(option) }}
-            </Label>
-          </div>
-        </div>
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Input
+          v-else-if="field.type === 'number' || field.type === 'integer'"
+          type="number"
+          class="w-44"
+          :model-value="numberValue(field.key)"
+          @change="onNumberChange(field, ($event.target as HTMLInputElement).value)"
+        />
         <Input
           v-else
-          :model-value="scalarArrayText(field.key)"
-          :placeholder="t('workspacePlugins.configArraySeparator')"
-          @change="onScalarArrayChange(field, ($event.target as HTMLInputElement).value)"
+          :model-value="stringValue(field.key)"
+          @change="onStringChange(field.key, ($event.target as HTMLInputElement).value)"
         />
-      </template>
-      <Select
-        v-else-if="enumOptions(field).length > 0"
-        :model-value="stringValue(field.key)"
-        @update:model-value="(value) => onEnumChange(field, String(value))"
-      >
-        <SelectTrigger class="w-full max-w-xs">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem
-            v-for="option in enumOptions(field)"
-            :key="String(option)"
-            :value="String(option)"
-          >
-            {{ String(option) }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      <Input
-        v-else-if="field.type === 'number' || field.type === 'integer'"
-        type="number"
-        class="w-44"
-        :model-value="numberValue(field.key)"
-        @change="onNumberChange(field, ($event.target as HTMLInputElement).value)"
-      />
-      <Input
-        v-else
-        :model-value="stringValue(field.key)"
-        @change="onStringChange(field.key, ($event.target as HTMLInputElement).value)"
-      />
-    </div>
-  </div>
+      </div>
+    </CardContent>
+  </Card>
 </template>

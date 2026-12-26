@@ -7,6 +7,8 @@ import { useControlStore } from "@src/control/context";
 import { errorMessage } from "@cogx/ui-api";
 import { renderReadmeHtml } from "@src/control/components/plugin-readme";
 import { Button } from "@src/components/ui/button";
+import { Card } from "@src/components/ui/card";
+import { Skeleton } from "@src/components/ui/skeleton";
 
 const props = defineProps<{ workspaceId: string; pluginId: string; title: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -21,7 +23,7 @@ let shadowRoot: ShadowRoot | null = null;
 
 const shadowStyle = `
   :host { display: block; }
-  .readme { color: var(--foreground); font-size: var(--font-size-sm); line-height: 1.7; word-break: break-word; }
+  .readme { color: var(--foreground); font-size: var(--font-size-sm); line-height: 1.7; word-break: break-word; user-select: text; -webkit-user-select: text; }
   .readme h1 { font-size: var(--font-size-lg); font-weight: 600; margin: 0 0 12px; }
   .readme h2 { font-size: var(--font-size-base); font-weight: 600; margin: 18px 0 8px; }
   .readme h3 { font-size: var(--font-size-sm); font-weight: 600; margin: 14px 0 6px; }
@@ -98,30 +100,30 @@ onMounted(() => {
 
 <template>
   <div class="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-6">
-    <div
-      class="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-lg border border-border bg-card shadow-xl"
-    >
+    <Card class="max-h-[85vh] w-full max-w-3xl gap-0 overflow-hidden rounded-lg py-0 shadow-xl">
       <header class="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <div class="flex min-w-0 flex-col">
           <h2 class="truncate text-sm font-semibold text-foreground">
             {{ t("pluginReadme.title", { title }) }}
           </h2>
-          <span class="truncate text-xs text-muted-foreground">{{ pluginId }}</span>
+          <span class="cogx-selectable truncate text-xs text-muted-foreground">{{ pluginId }}</span>
         </div>
         <Button variant="outline" size="sm" @click="emit('close')">
           {{ t("pluginReadme.close") }}
         </Button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <p v-if="status === 'loading'" class="text-xs text-muted-foreground">
-          {{ t("pluginReadme.loading") }}
-        </p>
+        <div v-if="status === 'loading'" class="flex flex-col gap-2">
+          <Skeleton class="h-4 w-2/3" />
+          <Skeleton class="h-4 w-full" />
+          <Skeleton class="h-4 w-4/5" />
+        </div>
         <p v-else-if="status === 'empty'" class="text-xs text-muted-foreground">
           {{ t("pluginReadme.empty") }}
         </p>
         <p v-else-if="status === 'error'" class="text-xs text-destructive">{{ message }}</p>
         <div ref="host" :class="status === 'ready' ? '' : 'hidden'"></div>
       </div>
-    </div>
+    </Card>
   </div>
 </template>

@@ -13,6 +13,8 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
+import { Card, CardContent } from "@src/components/ui/card";
+import { Item } from "@src/components/ui/item";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import DataUsageCard from "@src/control/pages/workspace/DataUsageCard.vue";
@@ -59,15 +61,6 @@ const usageRows = computed<UsageRow[]>(() => {
       isWeblet: model?.is_weblet ?? false,
     });
   }
-  rows.sort((left, right) => {
-    if (right.usage.data_bytes !== left.usage.data_bytes) {
-      return right.usage.data_bytes - left.usage.data_bytes;
-    }
-    if (right.usage.code_bytes !== left.usage.code_bytes) {
-      return right.usage.code_bytes - left.usage.code_bytes;
-    }
-    return left.usage.plugin_id.localeCompare(right.usage.plugin_id);
-  });
   return rows;
 });
 
@@ -334,33 +327,33 @@ useActivePage({
     </template>
     <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
 
-    <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-4"
-    >
-      <div class="flex flex-col gap-0.5 text-xs text-foreground">
-        <span v-if="dataReport !== null" class="font-medium">
-          {{
-            t("workspaceData.summary", {
-              code: formatBytes(totalCodeBytes),
-              data: formatBytes(totalDataBytes),
-              count: dataReport.plugins.length,
-            })
-          }}
-        </span>
-        <span v-else class="text-muted-foreground">{{ t("workspaceData.noUsage") }}</span>
-        <span v-if="dataReport !== null" class="text-xs text-muted-foreground">
-          {{
-            t("workspaceData.selfMemory", {
-              memory:
-                dataReport.cogx_memory_bytes === null
-                  ? "—"
-                  : formatBytes(dataReport.cogx_memory_bytes),
-              time: formatTime(dataReport.collected_at),
-            })
-          }}
-        </span>
-      </div>
-    </div>
+    <Card class="gap-0 py-4">
+      <CardContent class="flex flex-wrap items-center justify-between gap-2 px-4">
+        <div class="flex flex-col gap-0.5 text-xs text-foreground">
+          <span v-if="dataReport !== null" class="font-medium">
+            {{
+              t("workspaceData.summary", {
+                code: formatBytes(totalCodeBytes),
+                data: formatBytes(totalDataBytes),
+                count: dataReport.plugins.length,
+              })
+            }}
+          </span>
+          <span v-else class="text-muted-foreground">{{ t("workspaceData.noUsage") }}</span>
+          <span v-if="dataReport !== null" class="text-xs text-muted-foreground">
+            {{
+              t("workspaceData.selfMemory", {
+                memory:
+                  dataReport.cogx_memory_bytes === null
+                    ? "—"
+                    : formatBytes(dataReport.cogx_memory_bytes),
+                time: formatTime(dataReport.collected_at),
+              })
+            }}
+          </span>
+        </div>
+      </CardContent>
+    </Card>
 
     <p v-if="dataReport !== null && usageRows.length === 0" class="text-xs text-muted-foreground">
       {{ t("workspaceData.empty") }}
@@ -410,10 +403,12 @@ useActivePage({
         @delete-storage="deleteStorage(entry.plugin_id)"
         @clear-auth="clearAuth(entry.plugin_id)"
       />
-      <div
+      <Item
         v-for="item in residualReport?.theme_backups ?? []"
         :key="`theme:${item.theme_id}`"
-        class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+        variant="muted"
+        size="sm"
+        class="justify-between gap-2 text-xs text-muted-foreground"
       >
         <span>
           {{
@@ -424,7 +419,7 @@ useActivePage({
             })
           }}
         </span>
-      </div>
+      </Item>
     </div>
     <ConfirmDialog
       :open="pendingConfirm !== null"

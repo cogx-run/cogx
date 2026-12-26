@@ -15,6 +15,8 @@ import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "
 import type { DockEntry } from "@src/ui/dock-model";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Item } from "@src/components/ui/item";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
@@ -146,14 +148,14 @@ useActivePage({
     <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
     <SectionCard>
       <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceDock.loading") }}</p>
-      <p v-else-if="entries.length === 0" class="py-6 text-center text-sm text-muted-foreground">
-        {{ t("workspaceDock.empty") }}
-      </p>
+      <EmptyState v-else-if="entries.length === 0" :title="t('workspaceDock.empty')" />
       <div v-else class="flex flex-col gap-2">
-        <div
+        <Item
           v-for="(entry, index) in entries"
           :key="entry.key"
-          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2"
+          variant="muted"
+          size="sm"
+          class="justify-between gap-2"
           :class="isHidden(entry) ? 'opacity-60' : ''"
         >
           <div class="flex min-w-0 items-center gap-3">
@@ -194,7 +196,7 @@ useActivePage({
               {{ isHidden(entry) ? t("workspaceDock.showAction") : t("workspaceDock.hideAction") }}
             </Button>
           </div>
-        </div>
+        </Item>
       </div>
     </SectionCard>
   </PageShell>

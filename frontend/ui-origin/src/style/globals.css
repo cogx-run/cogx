@@ -73,13 +73,24 @@
     outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
   }
 
-  /* 可点击元素统一显示手型光标；Tailwind v4 的按钮默认不是 pointer。 */
+  /* 可点击元素统一显示手型光标与轻过渡；Tailwind v4 的按钮默认不是 pointer。 */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [role="option"]:not([aria-disabled="true"]),
   [role="menuitem"]:not([aria-disabled="true"]),
   [role="tab"]:not([aria-disabled="true"]) {
     cursor: pointer;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      border-color 140ms ease,
+      opacity 140ms ease,
+      transform 120ms ease;
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: scale(0.985);
   }
 
   html,
@@ -88,9 +99,29 @@
     height: 100%;
   }
 
+  /* 桌面应用默认禁止文字选中，需要复制的内容显式加 .cogx-selectable；输入与可编辑区域保持可选。 */
+  html,
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .cogx-selectable,
+  input,
+  textarea,
+  [contenteditable="true"],
+  [contenteditable=""] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   /* 宿主窗口外壳：透明窗口内由主题令牌画背景与圆角边框；macOS 宿主窗口保留原生圆角与红绿灯，弹窗全平台保留自绘圆角边框。 */
   .cogx-window-shell {
-    background: var(--cogx-window-background);
+    background-color: var(--cogx-window-background);
+    background-image: var(--cogx-surface-texture), var(--cogx-window-gradient);
+    background-size:
+      18px 18px,
+      auto;
     border: 1px solid var(--cogx-window-border);
     color: var(--foreground);
   }
@@ -111,7 +142,8 @@
     flex: 0 0 auto;
     align-items: center;
     height: var(--cogx-titlebar-height);
-    background: var(--cogx-titlebar-background);
+    background-color: var(--cogx-titlebar-background);
+    background-image: var(--cogx-titlebar-gradient);
     color: var(--cogx-titlebar-foreground);
     border-bottom: 1px solid var(--cogx-titlebar-border);
     user-select: none;
@@ -153,6 +185,32 @@
     font-size: var(--font-size-xs);
     line-height: var(--line-height-xs);
     font-weight: var(--font-weight-medium);
+  }
+
+  .cogx-titlebar__btn--leading {
+    width: 32px;
+    height: 28px;
+    margin-right: 6px;
+    border-radius: 6px;
+  }
+
+  .cogx-titlebar__btn--leading svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .cogx-scroll-area {
+    scrollbar-gutter: stable;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   .cogx-titlebar__controls {

@@ -76,6 +76,8 @@ pub struct GlobalSettings {
     pub theme_schedule: crate::contract::ThemeScheduleConfig,
     /// 开发者模式：开启后在宿主窗口与一般插件 Solo 窗口显示开发者工具栏；默认关闭。
     pub developer_mode: bool,
+    /// 控制中心侧栏是否收起为仅图标；默认展开。
+    pub control_sidebar_collapsed: bool,
 }
 
 impl Default for GlobalSettings {
@@ -90,6 +92,7 @@ impl Default for GlobalSettings {
             theme: String::new(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
             developer_mode: false,
+            control_sidebar_collapsed: false,
         }
     }
 }
@@ -280,14 +283,24 @@ pub struct ImportSessionView {
     pub imports: Vec<ImportHistoryView>,
 }
 
-/// 全局缓存管理列表：缓存根目录与导入会话列表；总占用由前端累加。
+/// 全局缓存管理列表：缓存根目录、分页导入会话与全量占用统计。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CacheListView {
     /// 全局缓存根目录文本。
     pub cache_root: String,
-    /// 当前缓存中的导入会话列表。
+    /// 当前页的导入会话列表（按最近更新时间倒序）。
     pub sessions: Vec<ImportSessionView>,
+    /// 全部导入会话目录占用字节数合计。
+    pub total_bytes: u64,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的会话总数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// 一条日志记录的统一视图。

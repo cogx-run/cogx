@@ -1,5 +1,14 @@
 <script setup lang="ts">
-// 内容分区卡片：统一描边、圆角与内边距，可按需带标题和说明。
+// 内容分区卡片：使用 shadcn-vue Card 组合，统一描边、圆角与内边距。
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@src/components/ui/card";
+
 defineProps<{
   title?: string;
   description?: string;
@@ -7,24 +16,23 @@ defineProps<{
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 rounded-lg border border-border bg-card p-5">
-    <header
-      v-if="title !== undefined || $slots.actions"
-      class="flex flex-wrap items-start justify-between gap-2"
+  <Card class="gap-4 py-5">
+    <CardHeader
+      v-if="title !== undefined || description !== undefined || $slots.actions"
+      class="gap-1 px-5"
     >
       <div class="flex min-w-0 flex-col gap-1">
-        <h2 v-if="title !== undefined" class="text-sm font-medium text-foreground">{{ title }}</h2>
-        <p
-          v-if="description !== undefined && description.length > 0"
-          class="text-xs text-muted-foreground"
-        >
+        <CardTitle v-if="title !== undefined" class="text-sm font-medium">{{ title }}</CardTitle>
+        <CardDescription v-if="description !== undefined && description.length > 0" class="text-xs">
           {{ description }}
-        </p>
+        </CardDescription>
       </div>
-      <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2">
+      <CardAction v-if="$slots.actions" class="flex items-center gap-2">
         <slot name="actions" />
-      </div>
-    </header>
-    <slot />
-  </section>
+      </CardAction>
+    </CardHeader>
+    <CardContent class="flex flex-col gap-4 px-5">
+      <slot />
+    </CardContent>
+  </Card>
 </template>

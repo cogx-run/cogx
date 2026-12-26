@@ -11,6 +11,7 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { useControlStore } from "@src/control/context";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Item } from "@src/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
@@ -52,9 +53,7 @@ async function refresh(): Promise<void> {
       api.theme.list({ workspace_id: workspaceId }),
       api.settings.get(),
     ]);
-    themes.value = [...themeList.themes].sort((left, right) =>
-      left.theme_id.localeCompare(right.theme_id),
-    );
+    themes.value = themeList.themes;
     activeUi.value = settingsResult.settings.ui;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -176,16 +175,18 @@ useActivePage({
         class="flex flex-col gap-2"
         @update:model-value="(value) => chooseTheme(String(value))"
       >
-        <div class="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
+        <Item variant="outline" size="sm" class="gap-3">
           <RadioGroupItem id="cogx-workspace-theme-none" value="" :disabled="busy" />
           <label for="cogx-workspace-theme-none" class="cursor-pointer text-sm text-foreground">
             {{ t("appearance.noTheme") }}
           </label>
-        </div>
-        <div
+        </Item>
+        <Item
           v-for="theme in themes"
           :key="theme.theme_id"
-          class="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2"
+          variant="outline"
+          size="sm"
+          class="gap-2"
           :class="isCompatible(theme) ? 'bg-card' : 'bg-muted/50 opacity-70'"
         >
           <RadioGroupItem
@@ -232,7 +233,7 @@ useActivePage({
           >
             {{ t("appearance.delete") }}
           </Button>
-        </div>
+        </Item>
       </RadioGroup>
     </SectionCard>
     <SectionCard>

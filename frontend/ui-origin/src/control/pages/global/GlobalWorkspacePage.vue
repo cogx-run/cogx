@@ -8,6 +8,7 @@ import { useControlStore } from "@src/control/context";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import { Button } from "@src/components/ui/button";
@@ -244,9 +245,7 @@ watch(
   <PageShell :title="t('globalWorkspaces.title')" :description="t('globalWorkspaces.desc')">
     <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <SectionCard>
-      <p v-if="workspaces.length === 0" class="py-6 text-center text-sm text-muted-foreground">
-        {{ t("globalWorkspaces.empty") }}
-      </p>
+      <EmptyState v-if="workspaces.length === 0" :title="t('globalWorkspaces.empty')" />
       <div v-else class="flex flex-col gap-2">
         <WorkspaceListItem
           v-for="(workspace, index) in workspaces"

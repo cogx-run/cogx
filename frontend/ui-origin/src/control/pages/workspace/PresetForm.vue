@@ -15,6 +15,7 @@ import {
   usedElsewhere,
 } from "@src/control/pages/workspace/presets-helpers";
 import { Button } from "@src/components/ui/button";
+import { Card, CardContent } from "@src/components/ui/card";
 import { Input } from "@src/components/ui/input";
 import { Label } from "@src/components/ui/label";
 import {
@@ -139,139 +140,143 @@ function save(): void {
 </script>
 
 <template>
-  <div
-    class="flex flex-col gap-4 rounded-lg border border-border bg-card p-5 text-sm text-foreground"
-  >
-    <p class="text-sm font-medium text-foreground">
-      {{
-        preset === null
-          ? t("workspacePresets.formNew")
-          : t("workspacePresets.formEdit", { id: preset.preset_id })
-      }}
-    </p>
-    <div class="flex flex-wrap items-end gap-4">
-      <div class="flex flex-col gap-1.5">
-        <Label for="cogx-preset-name">{{ t("workspacePresets.name") }}</Label>
-        <Input
-          id="cogx-preset-name"
-          v-model="name"
-          class="w-56"
-          :placeholder="t('workspacePresets.namePlaceholder')"
-        />
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <Label>{{ t("workspacePresets.mode") }}</Label>
-        <Select v-model="mode">
-          <SelectTrigger class="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="dock">{{ t("workspacePresets.modeDockOption") }}</SelectItem>
-            <SelectItem value="solo">{{ t("workspacePresets.modeSoloOption") }}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <Label>{{ t("workspacePresets.layout") }}</Label>
-        <Select
-          :model-value="layout"
-          @update:model-value="(value) => onLayoutChange(String(value))"
-        >
-          <SelectTrigger class="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="option in layoutOptions" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-    <div class="flex flex-col gap-2">
-      <span class="text-sm font-medium text-foreground">{{
-        t("workspacePresets.panelSlotsTitle")
-      }}</span>
-      <div
-        v-for="(slot, index) in panelSlots"
-        :key="`panel-${index}`"
-        class="flex items-center gap-3"
-      >
-        <span class="w-16 shrink-0 text-xs text-muted-foreground">
-          {{ t("workspacePresets.slotIndex", { index: index + 1 }) }}
-        </span>
-        <Select
-          :model-value="slot !== null && slot.length > 0 ? slot : EMPTY_SLOT_VALUE"
-          @update:model-value="(value) => onPanelSelect(index, String(value))"
-        >
-          <SelectTrigger class="w-72">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem :value="EMPTY_SLOT_VALUE">{{ t("workspacePresets.emptySlot") }}</SelectItem>
-            <SelectItem
-              v-for="plugin in panelCandidates"
-              :key="plugin.plugin_id"
-              :value="plugin.plugin_id"
-              :disabled="usedElsewhere(plugin.plugin_id, index, null, panelSlots, soloSlots)"
-            >
-              {{
-                t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
-              }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-    <div class="flex flex-col gap-2">
-      <div class="flex items-center gap-3">
-        <span class="text-sm font-medium text-foreground">{{
-          t("workspacePresets.soloSlotsTitle")
-        }}</span>
-        <Button variant="outline" size="sm" @click="addSoloSlot">
-          {{ t("workspacePresets.addSolo") }}
-        </Button>
-      </div>
-      <p v-if="soloSlots.length === 0" class="text-xs text-muted-foreground">
-        {{ t("workspacePresets.noSolo") }}
+  <Card class="gap-0 py-5 text-sm text-foreground">
+    <CardContent class="flex flex-col gap-4 px-5">
+      <p class="text-sm font-medium text-foreground">
+        {{
+          preset === null
+            ? t("workspacePresets.formNew")
+            : t("workspacePresets.formEdit", { id: preset.preset_id })
+        }}
       </p>
-      <div
-        v-for="(solo, index) in soloSlots"
-        :key="`solo-${index}`"
-        class="flex items-center gap-3"
-      >
-        <span class="w-16 shrink-0 text-xs text-muted-foreground">Solo {{ index + 1 }}</span>
-        <Select
-          :model-value="solo.length > 0 ? solo : EMPTY_SLOT_VALUE"
-          @update:model-value="(value) => onSoloSelect(index, String(value))"
-        >
-          <SelectTrigger class="w-72">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem :value="EMPTY_SLOT_VALUE">{{
-              t("workspacePresets.selectPlugin")
-            }}</SelectItem>
-            <SelectItem
-              v-for="plugin in soloCandidates"
-              :key="plugin.plugin_id"
-              :value="plugin.plugin_id"
-              :disabled="usedElsewhere(plugin.plugin_id, null, index, panelSlots, soloSlots)"
-            >
-              {{
-                t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
-              }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <Button variant="destructive" size="sm" @click="removeSoloSlot(index)">
-          {{ t("workspacePresets.remove") }}
-        </Button>
+      <div class="flex flex-wrap items-end gap-4">
+        <div class="flex flex-col gap-1.5">
+          <Label for="cogx-preset-name">{{ t("workspacePresets.name") }}</Label>
+          <Input
+            id="cogx-preset-name"
+            v-model="name"
+            class="w-56"
+            :placeholder="t('workspacePresets.namePlaceholder')"
+          />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <Label>{{ t("workspacePresets.mode") }}</Label>
+          <Select v-model="mode">
+            <SelectTrigger class="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="dock">{{ t("workspacePresets.modeDockOption") }}</SelectItem>
+              <SelectItem value="solo">{{ t("workspacePresets.modeSoloOption") }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <Label>{{ t("workspacePresets.layout") }}</Label>
+          <Select
+            :model-value="layout"
+            @update:model-value="(value) => onLayoutChange(String(value))"
+          >
+            <SelectTrigger class="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="option in layoutOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <Button @click="save">{{ t("workspacePresets.savePreset") }}</Button>
-      <Button variant="outline" @click="emit('cancel')">{{ t("workspacePresets.cancel") }}</Button>
-    </div>
-  </div>
+      <div class="flex flex-col gap-2">
+        <span class="text-sm font-medium text-foreground">{{
+          t("workspacePresets.panelSlotsTitle")
+        }}</span>
+        <div
+          v-for="(slot, index) in panelSlots"
+          :key="`panel-${index}`"
+          class="flex items-center gap-3"
+        >
+          <span class="w-16 shrink-0 text-xs text-muted-foreground">
+            {{ t("workspacePresets.slotIndex", { index: index + 1 }) }}
+          </span>
+          <Select
+            :model-value="slot !== null && slot.length > 0 ? slot : EMPTY_SLOT_VALUE"
+            @update:model-value="(value) => onPanelSelect(index, String(value))"
+          >
+            <SelectTrigger class="w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="EMPTY_SLOT_VALUE">{{
+                t("workspacePresets.emptySlot")
+              }}</SelectItem>
+              <SelectItem
+                v-for="plugin in panelCandidates"
+                :key="plugin.plugin_id"
+                :value="plugin.plugin_id"
+                :disabled="usedElsewhere(plugin.plugin_id, index, null, panelSlots, soloSlots)"
+              >
+                {{
+                  t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
+                }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-medium text-foreground">{{
+            t("workspacePresets.soloSlotsTitle")
+          }}</span>
+          <Button variant="outline" size="sm" @click="addSoloSlot">
+            {{ t("workspacePresets.addSolo") }}
+          </Button>
+        </div>
+        <p v-if="soloSlots.length === 0" class="text-xs text-muted-foreground">
+          {{ t("workspacePresets.noSolo") }}
+        </p>
+        <div
+          v-for="(solo, index) in soloSlots"
+          :key="`solo-${index}`"
+          class="flex items-center gap-3"
+        >
+          <span class="w-16 shrink-0 text-xs text-muted-foreground">Solo {{ index + 1 }}</span>
+          <Select
+            :model-value="solo.length > 0 ? solo : EMPTY_SLOT_VALUE"
+            @update:model-value="(value) => onSoloSelect(index, String(value))"
+          >
+            <SelectTrigger class="w-72">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="EMPTY_SLOT_VALUE">{{
+                t("workspacePresets.selectPlugin")
+              }}</SelectItem>
+              <SelectItem
+                v-for="plugin in soloCandidates"
+                :key="plugin.plugin_id"
+                :value="plugin.plugin_id"
+                :disabled="usedElsewhere(plugin.plugin_id, null, index, panelSlots, soloSlots)"
+              >
+                {{
+                  t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
+                }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="destructive" size="sm" @click="removeSoloSlot(index)">
+            {{ t("workspacePresets.remove") }}
+          </Button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button @click="save">{{ t("workspacePresets.savePreset") }}</Button>
+        <Button variant="outline" @click="emit('cancel')">{{
+          t("workspacePresets.cancel")
+        }}</Button>
+      </div>
+    </CardContent>
+  </Card>
 </template>

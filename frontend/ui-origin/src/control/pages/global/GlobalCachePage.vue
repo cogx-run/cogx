@@ -12,6 +12,7 @@ import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Card, CardContent } from "@src/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -20,6 +21,7 @@ import {
   SelectValue,
 } from "@src/components/ui/select";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
@@ -30,20 +32,17 @@ const { workspaces } = store;
 
 // SelectItem 不接受空字符串 value；没有已打开工作区时用哨兵值占位，实际目标仍为空字符串。
 const NO_WORKSPACE_VALUE = "__none__";
+const PAGE_SIZE = 50;
 const report = ref<CacheListView | null>(null);
 const notice = ref<string | null>(null);
 const targetWorkspaceId = ref("");
+const page = ref(1);
 const pendingClean = ref<{ kind: "session"; session: ImportSessionView } | { kind: "all" } | null>(
   null,
 );
 
 const openWorkspaces = computed(() => workspaces.value.filter((item) => item.open));
-const totalBytes = computed(() => {
-  if (report.value === null) {
-    return 0;
-  }
-  return report.value.sessions.reduce((sum, session) => sum + session.dir_bytes, 0);
-});
+const totalBytes = computed(() => report.value?.total_bytes ?? 0);
 
 // 把会话状态码映射为当前语言的状态文案。
 function sessionStatusText(status: string): string {
@@ -92,22 +91,28 @@ function historyNames(history: ImportHistoryView): string[] {
   return names;
 }
 
-async function loadCache(): Promise<void> {
+// 加载缓存会话：reset 为 true 时重载第一页，否则追加下一页；排序、分页与总占用统计均在 Rust 端完成。
+async function loadCache(reset = true): Promise<void> {
   try {
-    const loaded = await api.cache.list();
-    report.value = {
-      ...loaded,
-      sessions: [...loaded.sessions].sort((left, right) => {
-        if (right.updated_at !== left.updated_at) {
-          return right.updated_at - left.updated_at;
-        }
-        return left.staging_id.localeCompare(right.staging_id);
-      }),
-    };
+    const targetPage = reset ? 1 : page.value + 1;
+    const loaded = await api.cache.list({ page: targetPage, page_size: PAGE_SIZE });
+    if (reset || report.value === null) {
+      report.value = loaded;
+    } else {
+      report.value = {
+        ...loaded,
+        sessions: [...report.value.sessions, ...loaded.sessions],
+      };
+    }
+    page.value = loaded.page;
     notice.value = null;
   } catch (error) {
     notice.value = errorMessage(error);
   }
+}
+
+async function refresh(): Promise<void> {
+  await loadCache(true);
 }
 
 async function reimport(session: ImportSessionView): Promise<void> {
@@ -199,7 +204,7 @@ onMounted(() => {
   targetWorkspaceId.value = openWorkspaces.value[0]?.workspace_id ?? "";
 });
 
-useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
+useActivePage({ domain: "global", menu: "cache", refresh });
 </script>
 
 <template>
@@ -212,12 +217,15 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
             {{
               t("globalCache.total", {
                 size: formatBytes(totalBytes),
-                sessions: report.sessions.length,
+                sessions: report.total,
               })
             }}
           </span>
           <span v-else class="text-sm text-muted-foreground">{{ t("globalCache.unread") }}</span>
-          <span v-if="report !== null" class="break-all text-xs text-muted-foreground">
+          <span
+            v-if="report !== null"
+            class="cogx-selectable break-all text-xs text-muted-foreground"
+          >
             {{ report.cache_root }}
           </span>
         </div>
@@ -247,7 +255,7 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
               </SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" @click="loadCache">{{ t("globalCache.refresh") }}</Button>
+          <Button variant="outline" @click="refresh">{{ t("globalCache.refresh") }}</Button>
           <Button variant="destructive" @click="askClearAll">
             {{ t("globalCache.clearAll") }}
           </Button>
@@ -255,58 +263,70 @@ useActivePage({ domain: "global", menu: "cache", refresh: loadCache });
       </div>
     </SectionCard>
     <SectionCard>
-      <p
-        v-if="report !== null && report.sessions.length === 0"
-        class="py-6 text-center text-sm text-muted-foreground"
-      >
-        {{ t("globalCache.empty") }}
-      </p>
+      <EmptyState v-if="report !== null && report.total === 0" :title="t('globalCache.empty')" />
       <div v-else class="flex flex-col gap-2">
-        <div
+        <Card
           v-for="session in report?.sessions ?? []"
           :key="session.staging_id"
-          class="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-4"
+          class="gap-0 bg-muted/30 py-4"
         >
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <span class="truncate text-sm font-medium text-foreground">
-                {{ session.source_name }}
-              </span>
-              <span class="text-xs text-muted-foreground">
-                {{ session.kind }} · {{ session.staging_id }} ·
-                {{ formatBytes(session.dir_bytes) }} ·
-                {{ t("globalCache.updated", { time: formatTime(session.updated_at) }) }}
+          <CardContent class="flex flex-col gap-2 px-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="flex min-w-0 flex-col gap-0.5">
+                <span class="truncate text-sm font-medium text-foreground">
+                  {{ session.source_name }}
+                </span>
+                <span class="text-xs text-muted-foreground">
+                  {{ session.kind }} · {{ session.staging_id }} ·
+                  {{ formatBytes(session.dir_bytes) }} ·
+                  {{ t("globalCache.updated", { time: formatTime(session.updated_at) }) }}
+                </span>
+              </div>
+              <Badge variant="secondary">{{ sessionStatusText(session.status) }}</Badge>
+            </div>
+            <p v-if="session.error" class="cogx-selectable break-all text-xs text-destructive">
+              {{ session.error }}
+            </p>
+            <div
+              v-if="session.imports.length > 0"
+              class="flex flex-col gap-0.5 text-xs text-muted-foreground"
+            >
+              <span>{{ t("globalCache.history") }}</span>
+              <span v-for="(history, index) in session.imports" :key="index">
+                {{ history.workspace_id }} · {{ formatTime(history.imported_at) }} ·
+                {{ historyNames(history).join(t("common.listSeparator")) }}
               </span>
             </div>
-            <Badge variant="secondary">{{ sessionStatusText(session.status) }}</Badge>
-          </div>
-          <p v-if="session.error" class="break-all text-xs text-destructive">{{ session.error }}</p>
-          <div
-            v-if="session.imports.length > 0"
-            class="flex flex-col gap-0.5 text-xs text-muted-foreground"
-          >
-            <span>{{ t("globalCache.history") }}</span>
-            <span v-for="(history, index) in session.imports" :key="index">
-              {{ history.workspace_id }} · {{ formatTime(history.imported_at) }} ·
-              {{ historyNames(history).join(t("common.listSeparator")) }}
-            </span>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <Button
-              v-if="canReimport(session)"
-              variant="outline"
-              size="sm"
-              @click="reimport(session)"
-            >
-              {{
-                session.status === "imported" ? t("globalCache.reimport") : t("globalCache.import")
-              }}
-            </Button>
-            <Button variant="destructive" size="sm" @click="askCleanSession(session)">
-              {{ t("globalCache.cleanSession") }}
-            </Button>
-          </div>
-        </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                v-if="canReimport(session)"
+                variant="outline"
+                size="sm"
+                @click="reimport(session)"
+              >
+                {{
+                  session.status === "imported"
+                    ? t("globalCache.reimport")
+                    : t("globalCache.import")
+                }}
+              </Button>
+              <Button variant="destructive" size="sm" @click="askCleanSession(session)">
+                {{ t("globalCache.cleanSession") }}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+      <div
+        v-if="report !== null && report.total > 0"
+        class="flex items-center justify-between gap-2"
+      >
+        <span class="text-xs text-muted-foreground">
+          {{ t("globalCache.shown", { count: report.sessions.length, total: report.total }) }}
+        </span>
+        <Button v-if="report.has_more" variant="outline" size="sm" @click="loadCache(false)">
+          {{ t("globalCache.loadMore") }}
+        </Button>
       </div>
     </SectionCard>
     <ConfirmDialog

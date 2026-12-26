@@ -33,10 +33,7 @@ onMounted(() => {
       panel.handlePush(event, data);
     }
   };
-  store.pushListeners.add(listener);
-  disposePush = () => {
-    store.pushListeners.delete(listener);
-  };
+  disposePush = store.events.subscribeAll(listener);
 });
 
 watch(

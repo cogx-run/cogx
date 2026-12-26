@@ -27,16 +27,50 @@ pub struct CacheCleanOutcome {
     pub freed_bytes: u64,
 }
 
-/// 汇总缓存根目录与全部导入会话；总占用由前端累加会话体积。
-pub fn cache_report(cache_root: &Path, import_root: &Path) -> anyhow::Result<CacheListView> {
-    let sessions = list_import_sessions(import_root)?;
+/// 汇总缓存根目录与分页导入会话：按最近更新时间倒序，并统计全量会话占用。
+pub fn cache_report(
+    cache_root: &Path,
+    import_root: &Path,
+    page: u64,
+    page_size: u64,
+) -> anyhow::Result<CacheListView> {
+    let mut sessions = list_import_sessions(import_root)?;
+    sessions.sort_by(|left, right| {
+        right
+            .updated_at
+            .cmp(&left.updated_at)
+            .then_with(|| left.staging_id.cmp(&right.staging_id))
+    });
+    let mut total_bytes: u64 = 0;
+    for session in &sessions {
+        total_bytes = total_bytes.saturating_add(session.dir_bytes);
+    }
+    let total = sessions.len() as u64;
+    let page_size = page_size.clamp(1, 200);
+    let page = page.max(1);
+    let offset = page.saturating_sub(1).saturating_mul(page_size);
+    let has_more = offset.saturating_add(page_size) < total;
+    let page_sessions: Vec<ImportSessionView> = if offset >= total {
+        Vec::new()
+    } else {
+        sessions
+            .into_iter()
+            .skip(offset as usize)
+            .take(page_size as usize)
+            .collect()
+    };
     let cache_root_text = match cache_root.to_str() {
         Some(value) => value.to_string(),
         None => return Err(CogxError::internal("cache root is not valid UTF-8").into()),
     };
     Ok(CacheListView {
         cache_root: cache_root_text,
-        sessions,
+        sessions: page_sessions,
+        total_bytes,
+        page,
+        page_size,
+        total,
+        has_more,
     })
 }
 

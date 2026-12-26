@@ -5,13 +5,14 @@ import type { TrashEmptyResult } from "@cogx/shared/types/TrashEmptyResult";
 import type { TrashEntryParams } from "@cogx/shared/types/TrashEntryParams";
 import type { TrashEntryResult } from "@cogx/shared/types/TrashEntryResult";
 import type { TrashListView } from "@cogx/shared/types/TrashListView";
+import type { TrashListParams } from "@cogx/shared/types/TrashListParams";
 import type { TrashSoftDeleteParams } from "@cogx/shared/types/TrashSoftDeleteParams";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { HostTransport } from "../transport";
 
 /// 回收站域 API。
 export interface TrashApi {
-  list(params: WorkspaceIdParams): Promise<TrashListView>;
+  list(params: TrashListParams): Promise<TrashListView>;
   soft_delete(params: TrashSoftDeleteParams): Promise<TrashEntryResult>;
   restore(params: TrashEntryParams): Promise<TrashEntryResult>;
   purge(params: TrashEntryParams): Promise<RemovedResult>;
@@ -21,7 +22,7 @@ export interface TrashApi {
 // 创建回收站域客户端：每个方法直接转发同名 wire 方法。
 export function createTrashApi(transport: HostTransport): TrashApi {
   return {
-    list: (params: WorkspaceIdParams) => transport.request<TrashListView>("trash.list", params),
+    list: (params: TrashListParams) => transport.request<TrashListView>("trash.list", params),
     soft_delete: (params: TrashSoftDeleteParams) =>
       transport.request<TrashEntryResult>("trash.soft_delete", params),
     restore: (params: TrashEntryParams) =>

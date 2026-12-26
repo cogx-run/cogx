@@ -206,12 +206,20 @@ pub struct PluginRuntimeResult {
     pub instance: RunningPluginView,
 }
 
-/// `backup.list` 响应。
+/// `backup.list` 响应：按页返回备份快照。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct BackupListResult {
-    /// 备份快照列表。
+    /// 当前页的备份快照列表。
     pub backups: Vec<BackupView>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配筛选条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `backup.restore` 响应。

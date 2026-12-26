@@ -15,7 +15,9 @@ import { formatBytes, formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
+import { Item } from "@src/components/ui/item";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
@@ -42,8 +44,12 @@ const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
 
+const PAGE_SIZE = 50;
 const backups = ref<BackupView[]>([]);
 const loading = ref(false);
+const page = ref(1);
+const total = ref(0);
+const hasMore = ref(false);
 const keepCounts = ref<{ [key: string]: string }>({});
 const olderDays = ref<{ [key: string]: string }>({});
 const pendingAction = ref<PendingAction | null>(null);
@@ -106,32 +112,25 @@ const groups = computed<BackupGroup[]>(() => {
   return result;
 });
 
-async function refresh(): Promise<void> {
+// 加载备份快照：reset 为 true 时重载第一页，否则追加下一页；筛选、排序与分页均在 Rust 端完成。
+async function load(reset: boolean): Promise<void> {
   loading.value = true;
   try {
-    const result = await api.backup.list();
-    backups.value = [...result.backups].sort((left, right) => {
-      if (left.kind !== right.kind) {
-        return left.kind.localeCompare(right.kind);
-      }
-      const leftWorkspace = left.workspace_id ?? "";
-      const rightWorkspace = right.workspace_id ?? "";
-      if (leftWorkspace !== rightWorkspace) {
-        return leftWorkspace.localeCompare(rightWorkspace);
-      }
-      if (left.target_id !== right.target_id) {
-        return left.target_id.localeCompare(right.target_id);
-      }
-      if (left.timestamp_ms !== right.timestamp_ms) {
-        return right.timestamp_ms - left.timestamp_ms;
-      }
-      return right.name.localeCompare(left.name);
-    });
+    const targetPage = reset ? 1 : page.value + 1;
+    const result = await api.backup.list({ page: targetPage, page_size: PAGE_SIZE });
+    backups.value = reset ? result.backups : [...backups.value, ...result.backups];
+    page.value = result.page;
+    total.value = result.total;
+    hasMore.value = result.has_more;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
     loading.value = false;
   }
+}
+
+async function refresh(): Promise<void> {
+  await load(true);
 }
 
 const { notice, run } = usePageNotice(refresh);
@@ -258,12 +257,7 @@ useActivePage({
       </Button>
     </template>
     <p v-if="notice !== null" class="text-sm text-destructive">{{ notice }}</p>
-    <p
-      v-if="!loading && groups.length === 0"
-      class="py-6 text-center text-sm text-muted-foreground"
-    >
-      {{ t("globalBackups.empty") }}
-    </p>
+    <EmptyState v-if="!loading && groups.length === 0" :title="t('globalBackups.empty')" />
     <div class="flex flex-col gap-3">
       <SectionCard v-for="group in groups" :key="group.key">
         <div class="flex flex-wrap items-start justify-between gap-2">
@@ -276,10 +270,12 @@ useActivePage({
           <Badge v-if="group.inUse" variant="destructive">{{ t("globalBackups.tagInUse") }}</Badge>
         </div>
         <div class="flex flex-col gap-2">
-          <div
+          <Item
             v-for="backup in group.backups"
             :key="backup.name"
-            class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2"
+            variant="muted"
+            size="sm"
+            class="justify-between gap-2"
           >
             <div class="flex min-w-0 flex-col gap-0.5">
               <span class="text-sm text-foreground">
@@ -298,7 +294,7 @@ useActivePage({
             >
               {{ t("globalBackups.restore") }}
             </Button>
-          </div>
+          </Item>
         </div>
         <div class="flex flex-wrap items-center gap-3 border-t border-border pt-3">
           <div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -329,6 +325,14 @@ useActivePage({
           </div>
         </div>
       </SectionCard>
+    </div>
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs text-muted-foreground">
+        {{ t("globalBackups.shown", { count: backups.length, total }) }}
+      </span>
+      <Button v-if="hasMore" variant="outline" size="sm" :disabled="loading" @click="load(false)">
+        {{ t("globalBackups.loadMore") }}
+      </Button>
     </div>
     <ConfirmDialog
       :open="pendingAction !== null"

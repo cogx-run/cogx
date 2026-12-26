@@ -29,6 +29,7 @@ pub(super) async fn handle_settings_set(
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;
     let developer_mode = parsed.developer_mode;
+    let control_sidebar_collapsed = parsed.control_sidebar_collapsed;
     let updated = state
         .core
         .call(move |core| {
@@ -38,6 +39,7 @@ pub(super) async fn handle_settings_set(
                 exit_mode,
                 network_proxy,
                 developer_mode,
+                control_sidebar_collapsed,
             )
         })
         .await??;

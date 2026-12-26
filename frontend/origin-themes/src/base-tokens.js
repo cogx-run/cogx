@@ -57,6 +57,18 @@ export const BASE_NON_COLOR_TOKENS = [
   // 宿主窗口外壳与自绘标题栏令牌：默认跟随主题颜色变量，后续毛玻璃主题可单独覆盖。
   ["cogx-window-background", "var(--background)"],
   ["cogx-window-border", "color-mix(in srgb, var(--foreground) 20%, var(--background))"],
+  [
+    "cogx-window-gradient",
+    "linear-gradient(180deg, color-mix(in srgb, var(--primary) 6%, transparent), transparent 42%)",
+  ],
+  [
+    "cogx-titlebar-gradient",
+    "linear-gradient(180deg, color-mix(in srgb, var(--primary) 7%, transparent), transparent)",
+  ],
+  [
+    "cogx-surface-texture",
+    "radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 0)",
+  ],
   ["cogx-titlebar-background", "var(--background)"],
   ["cogx-titlebar-foreground", "var(--foreground)"],
   ["cogx-titlebar-hover", "var(--accent)"],

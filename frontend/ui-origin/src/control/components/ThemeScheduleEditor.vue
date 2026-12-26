@@ -9,6 +9,7 @@ import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
+import { Item } from "@src/components/ui/item";
 import {
   Select,
   SelectContent,
@@ -76,11 +77,7 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
         <Switch v-model="enabled" :disabled="busy" />
       </div>
     </div>
-    <div
-      v-for="(rule, index) in rules"
-      :key="index"
-      class="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2"
-    >
+    <Item v-for="(rule, index) in rules" :key="index" variant="outline" size="sm" class="gap-2">
       <Input
         v-model="rule.start"
         type="time"
@@ -115,7 +112,7 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
       <Button variant="destructive" size="sm" :disabled="busy" @click="removeRule(index)">
         {{ t("appearance.scheduleRemove") }}
       </Button>
-    </div>
+    </Item>
     <div class="flex flex-wrap items-center gap-2">
       <Button variant="outline" size="sm" :disabled="busy" @click="addRule">
         {{ t("appearance.scheduleAdd") }}

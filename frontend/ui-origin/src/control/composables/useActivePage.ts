@@ -1,8 +1,8 @@
-// 控制中心页面通用接线：在所属域菜单激活时刷新，并按需挂载推送监听。
+// 控制中心页面通用接线：在所属域菜单激活时刷新，并通过全局事件中心订阅推送。
 
 import { onBeforeUnmount, onMounted, watch } from "vue";
-import type { HostPushHandler } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
+import type { HostEventHandler } from "@src/control/events";
 import type { DomainKey } from "@src/control/store";
 
 /// 页面接线参数：所属域、菜单标识、刷新函数与触发刷新的推送事件。
@@ -20,6 +20,7 @@ export function useActivePage(options: ActivePageOptions): void {
   const store = useControlStore();
   const { domain, activeMenu } = store;
   const pushEvents = options.pushEvents ?? [];
+  const unsubscribers: Array<() => void> = [];
 
   function isActive(): boolean {
     return domain.value === options.domain && activeMenu.value === options.menu;
@@ -35,7 +36,7 @@ export function useActivePage(options: ActivePageOptions): void {
     void options.refresh();
   }
 
-  const listener: HostPushHandler = (event) => {
+  const listener: HostEventHandler = (event) => {
     if (!pushEvents.includes(event) || !isActive()) {
       return;
     }
@@ -49,14 +50,15 @@ export function useActivePage(options: ActivePageOptions): void {
   watch([store.selectedWorkspaceId, domain, activeMenu], activate, { immediate: true });
 
   onMounted(() => {
-    if (pushEvents.length > 0) {
-      store.pushListeners.add(listener);
+    for (const event of pushEvents) {
+      unsubscribers.push(store.events.subscribe(event, listener));
     }
   });
 
   onBeforeUnmount(() => {
-    if (pushEvents.length > 0) {
-      store.pushListeners.delete(listener);
+    for (const unsubscribe of unsubscribers) {
+      unsubscribe();
     }
+    unsubscribers.length = 0;
   });
 }

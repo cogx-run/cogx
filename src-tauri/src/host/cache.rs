@@ -8,19 +8,28 @@ use cogx_core::clean_import_sessions;
 use cogx_core::clear_cache;
 use cogx_core::contract::CacheCleanParams;
 use cogx_core::contract::CacheCleanResult;
+use cogx_core::contract::CacheListParams;
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// 汇总缓存根目录与全部导入会话；总占用由前端累加会话体积。
-pub(super) async fn handle_cache_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+/// 分页列出导入会话与缓存总占用；排序、分页与统计均由 Core 完成。
+pub(super) async fn handle_cache_list(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: CacheListParams = parse_params(params, "cache.list")?;
+    let page = parsed.page.unwrap_or(1).max(1);
+    let page_size = parsed.page_size.unwrap_or(50).clamp(1, 200);
     let cache_root = state.cache_root.clone();
     let import_root = state.import_root.clone();
-    let report = tokio::task::spawn_blocking(move || cache_report(&cache_root, &import_root))
-        .await
-        .map_err(|error| CogxError::internal(format!("cache list task failed: {error}")))??;
+    let report = tokio::task::spawn_blocking(move || {
+        cache_report(&cache_root, &import_root, page, page_size)
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("cache list task failed: {error}")))??;
     result_value(report)
 }
 

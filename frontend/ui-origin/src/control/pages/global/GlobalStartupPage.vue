@@ -7,6 +7,7 @@ import type { StartupMode } from "@cogx/shared/types/StartupMode";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
+import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import { Switch } from "@src/components/ui/switch";
@@ -56,7 +57,7 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
     <div class="flex flex-col gap-3" :class="loading ? 'opacity-60' : ''">
       <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
       <RadioGroup v-model="startupMode" class="flex flex-col gap-2" @update:model-value="save()">
-        <div class="flex items-start gap-3 rounded-lg border border-border bg-card p-4">
+        <Item variant="outline" class="items-start bg-card">
           <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
           <div class="flex flex-col gap-1">
             <Label for="cogx-startup-restore" class="cursor-pointer text-sm font-medium">
@@ -64,8 +65,8 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
             </Label>
             <p class="text-xs text-muted-foreground">{{ t("globalStartup.restoreDesc") }}</p>
           </div>
-        </div>
-        <div class="flex items-start gap-3 rounded-lg border border-border bg-card p-4">
+        </Item>
+        <Item variant="outline" class="items-start bg-card">
           <RadioGroupItem id="cogx-startup-control" value="open_control_center" class="mt-0.5" />
           <div class="flex flex-col gap-1">
             <Label for="cogx-startup-control" class="cursor-pointer text-sm font-medium">
@@ -73,7 +74,7 @@ useActivePage({ domain: "global", menu: "startup", refresh: load });
             </Label>
             <p class="text-xs text-muted-foreground">{{ t("globalStartup.controlDesc") }}</p>
           </div>
-        </div>
+        </Item>
       </RadioGroup>
       <SettingRow
         :title="t('globalStartup.batchTitle')"

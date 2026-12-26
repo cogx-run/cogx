@@ -175,6 +175,7 @@ onBeforeUnmount(() => {
     @dblclick="handleDoubleClick"
   >
     <div class="cogx-titlebar__drag">
+      <slot name="leading" />
       <span v-if="mode !== 'compact'" class="cogx-titlebar__title">{{ title }}</span>
     </div>
     <div v-if="showClose" class="cogx-titlebar__controls">

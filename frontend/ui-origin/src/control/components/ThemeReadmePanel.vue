@@ -4,6 +4,7 @@
 import { onMounted, ref, watch } from "vue";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import { renderReadmeHtml } from "@src/control/components/plugin-readme";
+import { Card, CardContent } from "@src/components/ui/card";
 
 const props = defineProps<{ readme: PluginReadme | null }>();
 
@@ -50,5 +51,9 @@ onMounted(paint);
 </script>
 
 <template>
-  <div ref="host" class="rounded-lg border border-border bg-muted/30 p-4"></div>
+  <Card class="gap-0 bg-muted/30 py-4">
+    <CardContent class="px-4">
+      <div ref="host"></div>
+    </CardContent>
+  </Card>
 </template>

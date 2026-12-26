@@ -58,7 +58,7 @@ pub use host::{
 };
 pub use host_api::{
     AutostartResult, BackupCleanupParams, BackupListParams, BackupListResult, BackupRestoreParams,
-    BackupRestoreResult, CacheCleanParams, CacheCleanResult, DataCleanupResult,
+    BackupRestoreResult, CacheCleanParams, CacheCleanResult, CacheListParams, DataCleanupResult,
     DataClearSiteDataResult, DataReportParams, DataReportResult, DataResidualsResult,
     DialogConfirmRespondParams, DialogFaultResolveParams, DialogNativeAlertParams,
     DialogPermissionOpenCenterParams, DialogPickDirectoryParams, DialogPickDirectoryResult,
@@ -77,7 +77,7 @@ pub use host_api::{
     SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeDeleteParams,
     ThemeDetailParams, ThemeLinksResult, ThemeListParams, ThemeListResult, ThemeResult,
     ThemeScheduleResult, ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult,
-    TrashEntryParams, TrashEntryResult, TrashSoftDeleteParams, UiDetailParams,
+    TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams, UiDetailParams,
     UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams, WindowStateResult,
     WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
     WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult,

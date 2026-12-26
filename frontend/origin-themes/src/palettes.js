@@ -1,298 +1,293 @@
-// 内置 origin 主题配方：neutral 与彩虹 7 色，每色各出亮色与暗色两套。
-// 色阶沿用常见 Tailwind 色板，生成时只取需要的档位并做对比度校验。
+// 内置 origin 主题配方：每款主题只定义一个主色调（OKLCH 色相与彩度），
+// 其余语义色、表面色、边框与图表色全部由主色在构建期推导，保证亮暗两套风格统一。
 
-/// 中性色（origin-light / origin-dark）直接使用主题规范里的 neutral 默认值。
-export const NEUTRAL_PALETTE = {
-  key: "origin",
-  lightTitle: "素笺白",
-  darkTitle: "玄墨夜",
-  lightDescription: "素净纸张白的中性亮色主题",
-  darkDescription: "墨色沉静的中性暗色主题",
-  light: {
-    background: "#ffffff",
-    foreground: "#0a0a0a",
-    card: "#ffffff",
-    "card-foreground": "#0a0a0a",
-    popover: "#ffffff",
-    "popover-foreground": "#0a0a0a",
-    primary: "#171717",
-    "primary-foreground": "#fafafa",
-    secondary: "#f5f5f5",
-    "secondary-foreground": "#171717",
-    muted: "#f5f5f5",
-    "muted-foreground": "#737373",
-    accent: "#f5f5f5",
-    "accent-foreground": "#171717",
-    destructive: "#e7000b",
-    border: "#e5e5e5",
-    input: "#e5e5e5",
-    ring: "#a1a1a1",
-    "chart-1": "#d4d4d4",
-    "chart-2": "#737373",
-    "chart-3": "#525252",
-    "chart-4": "#404040",
-    "chart-5": "#262626",
-    sidebar: "#fafafa",
-    "sidebar-foreground": "#0a0a0a",
-    "sidebar-primary": "#171717",
-    "sidebar-primary-foreground": "#fafafa",
-    "sidebar-accent": "#f5f5f5",
-    "sidebar-accent-foreground": "#171717",
-    "sidebar-border": "#e5e5e5",
-    "sidebar-ring": "#a1a1a1",
+/// 主题主色定义：hue 为 OKLCH 色相，chroma 为主色彩度，lightPrimaryL / darkPrimaryL 为主色明度。
+export const THEME_PALETTES = [
+  {
+    key: "origin",
+    lightTitle: "素笺白",
+    darkTitle: "玄墨夜",
+    lightDescription: "带一点冷墨底色的中性亮色主题",
+    darkDescription: "深墨蓝调的中性暗色主题",
+    hue: 250,
+    chroma: 0.01,
+    lightPrimaryL: 0.22,
+    darkPrimaryL: 0.92,
   },
-  dark: {
-    background: "#0a0a0a",
-    foreground: "#fafafa",
-    card: "#171717",
-    "card-foreground": "#fafafa",
-    popover: "#171717",
-    "popover-foreground": "#fafafa",
-    primary: "#fafafa",
-    "primary-foreground": "#171717",
-    secondary: "#262626",
-    "secondary-foreground": "#fafafa",
-    muted: "#262626",
-    "muted-foreground": "#a3a3a3",
-    accent: "#262626",
-    "accent-foreground": "#fafafa",
-    destructive: "#ff6467",
-    border: "#2e2e2e",
-    input: "#2e2e2e",
-    ring: "#737373",
-    "chart-1": "#d4d4d4",
-    "chart-2": "#a3a3a3",
-    "chart-3": "#737373",
-    "chart-4": "#525252",
-    "chart-5": "#404040",
-    sidebar: "#171717",
-    "sidebar-foreground": "#fafafa",
-    "sidebar-primary": "#fafafa",
-    "sidebar-primary-foreground": "#171717",
-    "sidebar-accent": "#262626",
-    "sidebar-accent-foreground": "#fafafa",
-    "sidebar-border": "#2e2e2e",
-    "sidebar-ring": "#737373",
-  },
-};
-
-/// 彩虹 7 色配方：title 三字含明暗提示，scale 为常用 50–950 色阶。
-export const RAINBOW_PALETTES = [
   {
     key: "red",
-    lightTitle: "赤霞晨",
-    darkTitle: "绯纱夜",
-    lightDescription: "朝霞般的红色亮色主题",
-    darkDescription: "绯纱般的红色暗色主题",
-    scale: {
-      50: "#fef2f2",
-      100: "#fee2e2",
-      200: "#fecaca",
-      300: "#fca5a5",
-      400: "#f87171",
-      500: "#ef4444",
-      600: "#dc2626",
-      700: "#b91c1c",
-      800: "#991b1b",
-      900: "#7f1d1d",
-      950: "#450a0a",
-    },
+    lightTitle: "朱砂",
+    darkTitle: "绛夜",
+    lightDescription: "朱砂红主色的克制亮色主题",
+    darkDescription: "绛红微光般的深色主题",
+    hue: 25,
+    chroma: 0.15,
+    lightPrimaryL: 0.5,
+    darkPrimaryL: 0.72,
   },
   {
     key: "orange",
-    lightTitle: "橙曦昼",
-    darkTitle: "琥珀夜",
-    lightDescription: "晨光橙色的亮色主题",
-    darkDescription: "琥珀灯色般的暗色主题",
-    scale: {
-      50: "#fff7ed",
-      100: "#ffedd5",
-      200: "#fed7aa",
-      300: "#fdba74",
-      400: "#fb923c",
-      500: "#f97316",
-      600: "#ea580c",
-      700: "#c2410c",
-      800: "#9a3412",
-      900: "#7c2d12",
-      950: "#431407",
-    },
+    lightTitle: "琥珀",
+    darkTitle: "暮橙",
+    lightDescription: "琥珀暖橙主色的亮色主题",
+    darkDescription: "暮色琥珀般的暗色主题",
+    hue: 55,
+    chroma: 0.14,
+    lightPrimaryL: 0.56,
+    darkPrimaryL: 0.78,
   },
   {
     key: "yellow",
-    lightTitle: "鎏金昼",
-    darkTitle: "流萤夜",
-    lightDescription: "鎏金明亮感的黄色亮色主题",
-    darkDescription: "流萤微光般的黄色暗色主题",
-    scale: {
-      50: "#fefce8",
-      100: "#fef9c3",
-      200: "#fef08a",
-      300: "#fde047",
-      400: "#facc15",
-      500: "#eab308",
-      600: "#ca8a04",
-      700: "#a16207",
-      800: "#854d0e",
-      900: "#713f12",
-      950: "#422006",
-    },
+    lightTitle: "鎏金",
+    darkTitle: "流萤",
+    lightDescription: "香槟鎏金主色的亮色主题",
+    darkDescription: "流萤暖光般的暗色主题",
+    hue: 90,
+    chroma: 0.12,
+    lightPrimaryL: 0.68,
+    darkPrimaryL: 0.84,
   },
   {
     key: "green",
-    lightTitle: "青岚昼",
-    darkTitle: "松影夜",
-    lightDescription: "青岚草木般的绿色亮色主题",
-    darkDescription: "松影沉静的绿色暗色主题",
-    scale: {
-      50: "#f0fdf4",
-      100: "#dcfce7",
-      200: "#bbf7d0",
-      300: "#86efac",
-      400: "#4ade80",
-      500: "#22c55e",
-      600: "#16a34a",
-      700: "#15803d",
-      800: "#166534",
-      900: "#14532d",
-      950: "#052e16",
-    },
+    lightTitle: "青瓷",
+    darkTitle: "松影",
+    lightDescription: "青瓷松绿主色的亮色主题",
+    darkDescription: "松影沉静的暗色主题",
+    hue: 155,
+    chroma: 0.1,
+    lightPrimaryL: 0.48,
+    darkPrimaryL: 0.74,
   },
   {
     key: "cyan",
-    lightTitle: "碧空晓",
-    darkTitle: "沧海夜",
-    lightDescription: "碧空清晓般的青色亮色主题",
-    darkDescription: "沧海深邃的青色暗色主题",
-    scale: {
-      50: "#ecfeff",
-      100: "#cffafe",
-      200: "#a5f3fc",
-      300: "#67e8f9",
-      400: "#22d3ee",
-      500: "#06b6d4",
-      600: "#0891b2",
-      700: "#0e7490",
-      800: "#155e75",
-      900: "#164e63",
-      950: "#083344",
-    },
+    lightTitle: "湖蓝",
+    darkTitle: "沧海",
+    lightDescription: "湖蓝青碧主色的亮色主题",
+    darkDescription: "沧海深邃的暗色主题",
+    hue: 215,
+    chroma: 0.1,
+    lightPrimaryL: 0.54,
+    darkPrimaryL: 0.78,
   },
   {
     key: "blue",
-    lightTitle: "晴空昼",
-    darkTitle: "深靛夜",
-    lightDescription: "晴空清朗的蓝色亮色主题",
-    darkDescription: "深靛沉静的蓝色暗色主题",
-    scale: {
-      50: "#eff6ff",
-      100: "#dbeafe",
-      200: "#bfdbfe",
-      300: "#93c5fd",
-      400: "#60a5fa",
-      500: "#3b82f6",
-      600: "#2563eb",
-      700: "#1d4ed8",
-      800: "#1e40af",
-      900: "#1e3a8a",
-      950: "#172554",
-    },
+    lightTitle: "靛青",
+    darkTitle: "深靛",
+    lightDescription: "靛青群蓝主色的亮色主题",
+    darkDescription: "深靛沉静的暗色主题",
+    hue: 265,
+    chroma: 0.13,
+    lightPrimaryL: 0.48,
+    darkPrimaryL: 0.74,
   },
   {
     key: "purple",
-    lightTitle: "紫烟晨",
-    darkTitle: "绛紫夜",
-    lightDescription: "紫烟晨光般的紫色亮色主题",
-    darkDescription: "绛紫幽深的紫色暗色主题",
-    scale: {
-      50: "#faf5ff",
-      100: "#f3e8ff",
-      200: "#e9d5ff",
-      300: "#d8b4fe",
-      400: "#c084fc",
-      500: "#a855f7",
-      600: "#9333ea",
-      700: "#7e22ce",
-      800: "#6b21a8",
-      900: "#581c87",
-      950: "#3b0764",
-    },
+    lightTitle: "紫檀",
+    darkTitle: "暮紫",
+    lightDescription: "紫檀暮色主色的亮色主题",
+    darkDescription: "暮紫幽深的暗色主题",
+    hue: 315,
+    chroma: 0.12,
+    lightPrimaryL: 0.5,
+    darkPrimaryL: 0.76,
   },
 ];
 
-/// 由彩虹色阶派生亮色主题颜色变量；未列出的语义色保持统一危险红。
-export function buildRainbowLightColors(scale) {
+// OKLCH 转线性 sRGB，用于构建期生成颜色与对比度校验。
+function oklchToLinearSrgb(lightness, chroma, hue) {
+  const hueRadians = (hue * Math.PI) / 180;
+  const a = chroma * Math.cos(hueRadians);
+  const b = chroma * Math.sin(hueRadians);
+  const l = lightness + 0.3963377774 * a + 0.2158037573 * b;
+  const m = lightness - 0.1055613458 * a - 0.0638541728 * b;
+  const s = lightness - 0.0894841775 * a - 1.291485548 * b;
+  const l3 = l ** 3;
+  const m3 = m ** 3;
+  const s3 = s ** 3;
+  return [
+    4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+    -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3,
+  ];
+}
+
+function linearToSrgb(value) {
+  const clamped = Math.min(1, Math.max(0, value));
+  if (clamped <= 0.0031308) {
+    return clamped * 12.92;
+  }
+  return 1.055 * clamped ** (1 / 2.4) - 0.055;
+}
+
+// 把 OKLCH 转成 sRGB 十六进制；超出色域时逐步降低彩度，尽量保留明度与色相。
+export function oklchToHex(lightness, chroma, hue) {
+  let currentChroma = chroma;
+  let linear = oklchToLinearSrgb(lightness, currentChroma, hue);
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const inGamut = linear.every((channel) => channel >= -0.0005 && channel <= 1.0005);
+    if (inGamut) {
+      break;
+    }
+    currentChroma *= 0.9;
+    linear = oklchToLinearSrgb(lightness, currentChroma, hue);
+  }
+  const channels = linear.map((channel) => Math.round(linearToSrgb(channel) * 255));
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function relativeLuminance(hex) {
+  const normalized = hex.replace("#", "");
+  const channels = [0, 2, 4].map((offset) => {
+    const value = Number.parseInt(normalized.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(foreground, background) {
+  const left = relativeLuminance(foreground);
+  const right = relativeLuminance(background);
+  const lighter = Math.max(left, right);
+  const darker = Math.min(left, right);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+// 根据背景亮度挑选白色或深墨色前景，保证主色按钮文字对比度。
+function pickForeground(backgroundHex, hue, chroma) {
+  const white = "#fafafa";
+  const ink = oklchToHex(0.16, chroma * 0.2, hue);
+  return contrastRatio(white, backgroundHex) >= contrastRatio(ink, backgroundHex) ? white : ink;
+}
+
+// 生成亮色主题：近白微染色背景 + 主色强调，表面色与边框都带主色色相。
+export function buildLightColors(palette) {
+  const { hue, chroma } = palette;
+  const background = oklchToHex(0.985, chroma * 0.16, hue);
+  const foreground = oklchToHex(0.17, chroma * 0.22, hue);
+  const primary = oklchToHex(palette.lightPrimaryL, chroma, hue);
+  const primaryForeground = pickForeground(primary, hue, chroma);
+  const secondary = oklchToHex(0.94, chroma * 0.14, hue);
+  const secondaryForeground = oklchToHex(0.29, chroma * 0.35, hue);
+  const muted = oklchToHex(0.955, chroma * 0.1, hue);
+  const mutedForeground = oklchToHex(0.45, chroma * 0.14, hue);
+  const accent = oklchToHex(0.93, chroma * 0.2, hue);
+  const accentForeground = oklchToHex(0.27, chroma * 0.38, hue);
+  const destructive = oklchToHex(0.52, 0.18, 25);
+  const border = oklchToHex(0.9, chroma * 0.12, hue);
+  const input = oklchToHex(0.9, chroma * 0.12, hue);
+  const ring = oklchToHex(0.6, chroma * 0.75, hue);
+  const sidebar = oklchToHex(0.972, chroma * 0.13, hue);
+  const sidebarPrimaryForeground = pickForeground(primary, hue, chroma);
+  const chart1 = oklchToHex(0.62, chroma * 0.7, hue);
+  const chart2 = oklchToHex(0.56, chroma * 0.9, hue + 12);
+  const chart3 = oklchToHex(0.5, chroma, hue - 12);
+  const chart4 = oklchToHex(0.44, chroma * 0.85, hue + 24);
+  const chart5 = oklchToHex(0.38, chroma * 0.7, hue - 24);
   return {
-    background: "#ffffff",
-    foreground: "#0a0a0a",
-    card: "#ffffff",
-    "card-foreground": "#0a0a0a",
-    popover: "#ffffff",
-    "popover-foreground": "#0a0a0a",
-    primary: scale[700],
-    "primary-foreground": "#fafafa",
-    secondary: scale[100],
-    "secondary-foreground": scale[900],
-    muted: scale[50],
-    "muted-foreground": "#737373",
-    accent: scale[100],
-    "accent-foreground": scale[900],
-    destructive: "#e7000b",
-    border: scale[200],
-    input: scale[200],
-    ring: scale[500],
-    "chart-1": scale[400],
-    "chart-2": scale[500],
-    "chart-3": scale[600],
-    "chart-4": scale[700],
-    "chart-5": scale[800],
-    sidebar: scale[50],
-    "sidebar-foreground": scale[900],
-    "sidebar-primary": scale[700],
-    "sidebar-primary-foreground": "#fafafa",
-    "sidebar-accent": scale[100],
-    "sidebar-accent-foreground": scale[900],
-    "sidebar-border": scale[200],
-    "sidebar-ring": scale[500],
+    background,
+    foreground,
+    card: oklchToHex(0.995, chroma * 0.06, hue),
+    "card-foreground": foreground,
+    popover: oklchToHex(0.995, chroma * 0.06, hue),
+    "popover-foreground": foreground,
+    primary,
+    "primary-foreground": primaryForeground,
+    secondary,
+    "secondary-foreground": secondaryForeground,
+    muted,
+    "muted-foreground": mutedForeground,
+    accent,
+    "accent-foreground": accentForeground,
+    destructive,
+    border,
+    input,
+    ring,
+    "chart-1": chart1,
+    "chart-2": chart2,
+    "chart-3": chart3,
+    "chart-4": chart4,
+    "chart-5": chart5,
+    sidebar,
+    "sidebar-foreground": foreground,
+    "sidebar-primary": primary,
+    "sidebar-primary-foreground": sidebarPrimaryForeground,
+    "sidebar-accent": accent,
+    "sidebar-accent-foreground": accentForeground,
+    "sidebar-border": border,
+    "sidebar-ring": ring,
   };
 }
 
-/// 由彩虹色阶派生暗色主题颜色变量；主色取 300 档配深色前景保证对比度。
-export function buildRainbowDarkColors(scale) {
+// 生成暗色主题：深色微染色背景 + 提亮主色，保持与亮色主题同一色相气质。
+export function buildDarkColors(palette) {
+  const { hue, chroma } = palette;
+  const background = oklchToHex(0.145, chroma * 0.22, hue);
+  const foreground = oklchToHex(0.95, chroma * 0.06, hue);
+  const primary = oklchToHex(palette.darkPrimaryL, chroma * 0.95, hue);
+  const primaryForeground = pickForeground(primary, hue, chroma);
+  const card = oklchToHex(0.19, chroma * 0.2, hue);
+  const secondary = oklchToHex(0.26, chroma * 0.18, hue);
+  const secondaryForeground = oklchToHex(0.93, chroma * 0.06, hue);
+  const muted = oklchToHex(0.25, chroma * 0.14, hue);
+  const mutedForeground = oklchToHex(0.72, chroma * 0.1, hue);
+  const accent = oklchToHex(0.3, chroma * 0.28, hue);
+  const accentForeground = oklchToHex(0.95, chroma * 0.05, hue);
+  const destructive = oklchToHex(0.72, 0.17, 25);
+  const border = oklchToHex(0.31, chroma * 0.16, hue);
+  const input = oklchToHex(0.31, chroma * 0.16, hue);
+  const ring = oklchToHex(0.72, chroma * 0.75, hue);
+  const sidebar = oklchToHex(0.17, chroma * 0.2, hue);
+  const sidebarPrimaryForeground = pickForeground(primary, hue, chroma);
+  const chart1 = oklchToHex(0.78, chroma * 0.7, hue);
+  const chart2 = oklchToHex(0.72, chroma * 0.9, hue + 12);
+  const chart3 = oklchToHex(0.66, chroma, hue - 12);
+  const chart4 = oklchToHex(0.6, chroma * 0.85, hue + 24);
+  const chart5 = oklchToHex(0.54, chroma * 0.7, hue - 24);
   return {
-    background: scale[950],
-    foreground: "#fafafa",
-    card: scale[900],
-    "card-foreground": "#fafafa",
-    popover: scale[900],
-    "popover-foreground": "#fafafa",
-    primary: scale[300],
-    "primary-foreground": scale[950],
-    secondary: scale[800],
-    "secondary-foreground": "#fafafa",
-    muted: scale[800],
-    "muted-foreground": "#a3a3a3",
-    accent: scale[800],
-    "accent-foreground": "#fafafa",
-    destructive: "#ff6467",
-    border: scale[800],
-    input: scale[800],
-    ring: scale[400],
-    "chart-1": scale[300],
-    "chart-2": scale[400],
-    "chart-3": scale[500],
-    "chart-4": scale[600],
-    "chart-5": scale[700],
-    sidebar: scale[950],
-    "sidebar-foreground": "#fafafa",
-    "sidebar-primary": scale[300],
-    "sidebar-primary-foreground": scale[950],
-    "sidebar-accent": scale[800],
-    "sidebar-accent-foreground": "#fafafa",
-    "sidebar-border": scale[800],
-    "sidebar-ring": scale[400],
+    background,
+    foreground,
+    card,
+    "card-foreground": foreground,
+    popover: card,
+    "popover-foreground": foreground,
+    primary,
+    "primary-foreground": primaryForeground,
+    secondary,
+    "secondary-foreground": secondaryForeground,
+    muted,
+    "muted-foreground": mutedForeground,
+    accent,
+    "accent-foreground": accentForeground,
+    destructive,
+    border,
+    input,
+    ring,
+    "chart-1": chart1,
+    "chart-2": chart2,
+    "chart-3": chart3,
+    "chart-4": chart4,
+    "chart-5": chart5,
+    sidebar,
+    "sidebar-foreground": foreground,
+    "sidebar-primary": primary,
+    "sidebar-primary-foreground": sidebarPrimaryForeground,
+    "sidebar-accent": accent,
+    "sidebar-accent-foreground": accentForeground,
+    "sidebar-border": border,
+    "sidebar-ring": ring,
   };
 }
+
+/// 中性主题（origin-light / origin-dark）的亮暗颜色，用于基础样式默认基调。
+export const NEUTRAL_PALETTE = {
+  key: "origin",
+  lightTitle: THEME_PALETTES[0].lightTitle,
+  darkTitle: THEME_PALETTES[0].darkTitle,
+  lightDescription: THEME_PALETTES[0].lightDescription,
+  darkDescription: THEME_PALETTES[0].darkDescription,
+  light: buildLightColors(THEME_PALETTES[0]),
+  dark: buildDarkColors(THEME_PALETTES[0]),
+};
 
 /// 生成主题 CSS 时变量声明的固定顺序。
 export const COLOR_VARIABLE_ORDER = [

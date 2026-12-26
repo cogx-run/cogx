@@ -8,6 +8,7 @@ import { formatDuration, modeText, stateText } from "@src/control/pages/workspac
 import { formatBytes } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Card, CardContent } from "@src/components/ui/card";
 
 defineProps<{
   plugin: RunningPluginView;
@@ -30,65 +31,67 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <p class="truncate text-sm font-medium text-foreground">{{ plugin.title }}</p>
-          <Badge :variant="plugin.mode === 'solo' ? 'default' : 'secondary'">
-            {{ modeText(plugin, t) }}
-          </Badge>
-          <Badge v-if="plugin.is_weblet" variant="outline">Weblet</Badge>
-          <Badge v-if="plugin.preset_id !== null" variant="outline">
-            {{ t("workspaceRunning.presetTag", { id: plugin.preset_id }) }}
-          </Badge>
+  <Card class="gap-0 py-4">
+    <CardContent class="flex flex-col gap-3 px-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <p class="truncate text-sm font-medium text-foreground">{{ plugin.title }}</p>
+            <Badge :variant="plugin.mode === 'solo' ? 'default' : 'secondary'">
+              {{ modeText(plugin, t) }}
+            </Badge>
+            <Badge v-if="plugin.is_weblet" variant="outline">Weblet</Badge>
+            <Badge v-if="plugin.preset_id !== null" variant="outline">
+              {{ t("workspaceRunning.presetTag", { id: plugin.preset_id }) }}
+            </Badge>
+          </div>
+          <p class="truncate text-xs text-muted-foreground">
+            {{ plugin.plugin_id }} ·
+            {{
+              t("workspaceRunning.runningFor", {
+                duration: formatDuration(plugin.started_at, now, t),
+              })
+            }}
+            · {{ t("workspaceRunning.stateLabel", { state: stateText(plugin.state, t) }) }}
+            <template v-if="plugin.memory_bytes !== null">
+              ·
+              {{ t("workspaceRunning.memoryEstimate", { size: formatBytes(plugin.memory_bytes) }) }}
+            </template>
+          </p>
         </div>
-        <p class="truncate text-xs text-muted-foreground">
-          {{ plugin.plugin_id }} ·
-          {{
-            t("workspaceRunning.runningFor", {
-              duration: formatDuration(plugin.started_at, now, t),
-            })
-          }}
-          · {{ t("workspaceRunning.stateLabel", { state: stateText(plugin.state, t) }) }}
-          <template v-if="plugin.memory_bytes !== null">
-            ·
-            {{ t("workspaceRunning.memoryEstimate", { size: formatBytes(plugin.memory_bytes) }) }}
-          </template>
-        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button v-if="!plugin.is_weblet" variant="outline" size="sm" @click="emit('switch-mode')">
+            {{
+              plugin.mode === "solo"
+                ? t("workspaceRunning.switchToDock")
+                : t("workspaceRunning.switchToSolo")
+            }}
+          </Button>
+          <Button v-if="plugin.mode === 'solo'" variant="outline" size="sm" @click="emit('center')">
+            {{ t("workspaceRunning.center") }}
+          </Button>
+          <Button variant="outline" size="sm" @click="emit('close')">
+            {{ t("workspaceRunning.closePlugin") }}
+          </Button>
+          <Button variant="destructive" size="sm" @click="emit('disable')">
+            {{ t("workspaceRunning.disablePlugin") }}
+          </Button>
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button v-if="!plugin.is_weblet" variant="outline" size="sm" @click="emit('switch-mode')">
-          {{
-            plugin.mode === "solo"
-              ? t("workspaceRunning.switchToDock")
-              : t("workspaceRunning.switchToSolo")
-          }}
-        </Button>
-        <Button v-if="plugin.mode === 'solo'" variant="outline" size="sm" @click="emit('center')">
-          {{ t("workspaceRunning.center") }}
-        </Button>
-        <Button variant="outline" size="sm" @click="emit('close')">
-          {{ t("workspaceRunning.closePlugin") }}
-        </Button>
-        <Button variant="destructive" size="sm" @click="emit('disable')">
-          {{ t("workspaceRunning.disablePlugin") }}
-        </Button>
-      </div>
-    </div>
-    <RunningSoloAppearance
-      v-if="plugin.mode === 'solo' && plugin.solo_window !== null"
-      :solo-window="plugin.solo_window"
-      :is-weblet="plugin.is_weblet"
-      :devtools-open="plugin.devtools_open"
-      @always-on-top="emit('always-on-top', $event)"
-      @click-through="emit('click-through', $event)"
-      @titlebar="emit('titlebar', $event)"
-      @transparent="emit('transparent', $event)"
-      @devtools="emit('devtools', $event)"
-    />
-    <p v-else-if="plugin.mode === 'dock'" class="text-xs text-muted-foreground">
-      {{ t("workspaceRunning.dockHint") }}
-    </p>
-  </div>
+      <RunningSoloAppearance
+        v-if="plugin.mode === 'solo' && plugin.solo_window !== null"
+        :solo-window="plugin.solo_window"
+        :is-weblet="plugin.is_weblet"
+        :devtools-open="plugin.devtools_open"
+        @always-on-top="emit('always-on-top', $event)"
+        @click-through="emit('click-through', $event)"
+        @titlebar="emit('titlebar', $event)"
+        @transparent="emit('transparent', $event)"
+        @devtools="emit('devtools', $event)"
+      />
+      <p v-else-if="plugin.mode === 'dock'" class="text-xs text-muted-foreground">
+        {{ t("workspaceRunning.dockHint") }}
+      </p>
+    </CardContent>
+  </Card>
 </template>

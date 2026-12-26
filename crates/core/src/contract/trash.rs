@@ -1,14 +1,24 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// 回收站列表视图：条目列表与提醒阈值；总占用由前端累加。
+/// 回收站列表视图：分页条目、全量占用与提醒阈值。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct TrashListView {
-    /// 回收站条目列表。
+    /// 当前页的回收站条目列表（按删除时间倒序）。
     pub entries: Vec<TrashEntryView>,
+    /// 全部回收站条目占用字节数合计。
+    pub total_bytes: u64,
     /// 提醒阈值（字节）；超过时前端提示用户清理。
     pub warn_bytes: u64,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 回收站条目总数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// 回收站条目视图：索引字段加上从磁盘实时读取的类型与体积。

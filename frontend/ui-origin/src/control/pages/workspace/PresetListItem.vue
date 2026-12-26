@@ -12,6 +12,7 @@ import {
 } from "@src/control/pages/workspace/presets-helpers";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Card, CardContent } from "@src/components/ui/card";
 
 defineProps<{
   preset: PresetView;
@@ -29,39 +30,41 @@ const layoutOptions = computed(() => presetLayoutOptions(t));
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
-    <div class="flex flex-wrap items-start justify-between gap-2">
-      <div class="min-w-0">
-        <p class="truncate text-sm font-medium text-foreground">{{ preset.name }}</p>
-        <p class="truncate text-xs text-muted-foreground">
-          {{ preset.preset_id }} ·
-          {{
-            preset.mode === "dock"
-              ? t("workspacePresets.modeEmbedded")
-              : t("workspacePresets.modeWindow")
-          }}
-          · {{ layoutLabel(preset.layout, layoutOptions) }}
-        </p>
+  <Card class="gap-0 py-4">
+    <CardContent class="flex flex-col gap-2 px-4">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0">
+          <p class="truncate text-sm font-medium text-foreground">{{ preset.name }}</p>
+          <p class="truncate text-xs text-muted-foreground">
+            {{ preset.preset_id }} ·
+            {{
+              preset.mode === "dock"
+                ? t("workspacePresets.modeEmbedded")
+                : t("workspacePresets.modeWindow")
+            }}
+            · {{ layoutLabel(preset.layout, layoutOptions) }}
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <Badge :variant="preset.running ? 'default' : 'secondary'">
+            {{
+              preset.running
+                ? preset.running_place === "window"
+                  ? t("workspacePresets.runningWindow")
+                  : t("workspacePresets.runningMain")
+                : t("workspacePresets.notOpen")
+            }}
+          </Badge>
+          <Button variant="outline" size="sm" @click="emit('edit')">
+            {{ t("workspacePresets.edit") }}
+          </Button>
+          <Button size="sm" @click="emit('open')">{{ t("workspacePresets.open") }}</Button>
+          <Button variant="destructive" size="sm" @click="emit('delete')">
+            {{ t("workspacePresets.delete") }}
+          </Button>
+        </div>
       </div>
-      <div class="flex shrink-0 items-center gap-1.5">
-        <Badge :variant="preset.running ? 'default' : 'secondary'">
-          {{
-            preset.running
-              ? preset.running_place === "window"
-                ? t("workspacePresets.runningWindow")
-                : t("workspacePresets.runningMain")
-              : t("workspacePresets.notOpen")
-          }}
-        </Badge>
-        <Button variant="outline" size="sm" @click="emit('edit')">
-          {{ t("workspacePresets.edit") }}
-        </Button>
-        <Button size="sm" @click="emit('open')">{{ t("workspacePresets.open") }}</Button>
-        <Button variant="destructive" size="sm" @click="emit('delete')">
-          {{ t("workspacePresets.delete") }}
-        </Button>
-      </div>
-    </div>
-    <p class="text-xs text-muted-foreground">{{ slotSummary(preset, plugins, t) }}</p>
-  </div>
+      <p class="text-xs text-muted-foreground">{{ slotSummary(preset, plugins, t) }}</p>
+    </CardContent>
+  </Card>
 </template>

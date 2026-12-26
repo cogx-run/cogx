@@ -12,6 +12,7 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { useControlStore } from "@src/control/context";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Item } from "@src/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
@@ -45,10 +46,8 @@ async function refresh(): Promise<void> {
       api.theme.list(),
       api.settings.get(),
     ]);
-    uis.value = [...uiList.uis].sort((left, right) => left.ui_id.localeCompare(right.ui_id));
-    themes.value = [...themeList.themes].sort((left, right) =>
-      left.theme_id.localeCompare(right.theme_id),
-    );
+    uis.value = uiList.uis;
+    themes.value = themeList.themes;
     activeUi.value = settingsResult.settings.ui;
     activeTheme.value = settingsResult.settings.theme;
     schedule.value = settingsResult.settings.theme_schedule;
@@ -150,17 +149,13 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
         class="flex flex-col gap-2"
         @update:model-value="(value) => chooseUi(String(value))"
       >
-        <div
-          v-for="ui in uis"
-          :key="ui.ui_id"
-          class="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
-        >
+        <Item v-for="ui in uis" :key="ui.ui_id" variant="outline" size="sm" class="gap-3">
           <RadioGroupItem :id="`cogx-ui-${ui.ui_id}`" :value="ui.ui_id" :disabled="busy" />
           <label :for="`cogx-ui-${ui.ui_id}`" class="flex min-w-0 flex-1 cursor-pointer flex-col">
             <span class="text-sm font-medium text-foreground">{{ ui.title }}</span>
             <span class="text-xs text-muted-foreground">{{ ui.ui_id }} · v{{ ui.version }}</span>
           </label>
-        </div>
+        </Item>
       </RadioGroup>
     </SectionCard>
     <SectionCard :title="t('appearance.themeSection')">
@@ -169,16 +164,18 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
         class="flex flex-col gap-2"
         @update:model-value="(value) => chooseTheme(String(value))"
       >
-        <div class="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
+        <Item variant="outline" size="sm" class="gap-3">
           <RadioGroupItem id="cogx-theme-none" value="" :disabled="busy" />
           <label for="cogx-theme-none" class="cursor-pointer text-sm text-foreground">
             {{ t("appearance.noTheme") }}
           </label>
-        </div>
-        <div
+        </Item>
+        <Item
           v-for="theme in themes"
           :key="theme.theme_id"
-          class="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2"
+          variant="outline"
+          size="sm"
+          class="gap-2"
           :class="isCompatible(theme) ? 'bg-card' : 'bg-muted/50 opacity-70'"
         >
           <RadioGroupItem
@@ -216,7 +213,7 @@ useActivePage({ domain: "global", menu: "appearance", refresh });
           >
             {{ t("appearance.delete") }}
           </Button>
-        </div>
+        </Item>
       </RadioGroup>
     </SectionCard>
     <SectionCard>

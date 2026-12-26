@@ -275,6 +275,7 @@ impl MountSourceRegistry {
                 updated_at: file.updated_at,
             });
         }
+        views.sort_by(|left, right| left.source_id.as_str().cmp(right.source_id.as_str()));
         views
     }
 

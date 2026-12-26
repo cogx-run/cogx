@@ -90,6 +90,9 @@ pub struct SettingsSetParams {
     /// 开发者模式开关；不传表示不改。
     #[serde(default)]
     pub developer_mode: Option<bool>,
+    /// 控制中心侧栏是否收起为仅图标；不传表示不改。
+    #[serde(default)]
+    pub control_sidebar_collapsed: Option<bool>,
 }
 
 /// `system.autostart.set` 请求。
@@ -116,7 +119,7 @@ pub struct SourceMountIdParams {
     pub source_id: SourceId,
 }
 
-/// `backup.list` 请求。
+/// `backup.list` 请求：筛选条件加分页参数。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct BackupListParams {
@@ -129,6 +132,44 @@ pub struct BackupListParams {
     /// 目标标识：插件标识或主题标识；缺省表示全部。
     #[serde(default)]
     pub target_id: Option<String>,
+    /// 页码，从 1 开始；缺省为 1。
+    #[serde(default)]
+    #[ts(optional)]
+    pub page: Option<u64>,
+    /// 每页条数，默认 50，最大 200。
+    #[serde(default)]
+    #[ts(optional)]
+    pub page_size: Option<u64>,
+}
+
+/// `cache.list` 请求：分页参数。
+#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct CacheListParams {
+    /// 页码，从 1 开始；缺省为 1。
+    #[serde(default)]
+    #[ts(optional)]
+    pub page: Option<u64>,
+    /// 每页条数，默认 50，最大 200。
+    #[serde(default)]
+    #[ts(optional)]
+    pub page_size: Option<u64>,
+}
+
+/// `trash.list` 请求：工作区与分页参数。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct TrashListParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 页码，从 1 开始；缺省为 1。
+    #[serde(default)]
+    #[ts(optional)]
+    pub page: Option<u64>,
+    /// 每页条数，默认 50，最大 200。
+    #[serde(default)]
+    #[ts(optional)]
+    pub page_size: Option<u64>,
 }
 
 /// `backup.restore` 请求。

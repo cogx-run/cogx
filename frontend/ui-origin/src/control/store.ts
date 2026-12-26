@@ -2,9 +2,11 @@
 
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import type { HostClient, HostPushHandler } from "@cogx/ui-api";
+import type { HostClient } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { errorMessage } from "@cogx/ui-api";
+import { createHostEventCenter } from "@src/control/events";
+import type { HostEventCenter } from "@src/control/events";
 
 export type DomainKey = "global" | "workshop" | "workspace";
 
@@ -75,9 +77,11 @@ export interface ControlStore {
   focusWorkspaceAdd: Ref<number>;
   settingsFocus: Ref<PluginSettingsFocus | null>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
-  pushListeners: Set<HostPushHandler>;
+  events: HostEventCenter;
+  sidebarCollapsed: Ref<boolean>;
   refreshWorkspaces(preferredId?: string | null): Promise<void>;
   setNotice(message: string | null): void;
+  setSidebarCollapsed(collapsed: boolean): void;
   selectMenu(menu: string): void;
   switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;
   openGlobalMenu(menu: string): void;
@@ -94,7 +98,8 @@ export function createControlStore(client: HostClient): ControlStore {
   const notice = ref<string | null>(null);
   const focusWorkspaceAdd = ref(0);
   const settingsFocus = ref<PluginSettingsFocus | null>(null);
-  const pushListeners = new Set<HostPushHandler>();
+  const sidebarCollapsed = ref(false);
+  const events = createHostEventCenter(client);
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
     const id = selectedWorkspaceId.value;
@@ -111,6 +116,10 @@ export function createControlStore(client: HostClient): ControlStore {
 
   function setNotice(message: string | null): void {
     notice.value = message;
+  }
+
+  function setSidebarCollapsed(collapsed: boolean): void {
+    sidebarCollapsed.value = collapsed;
   }
 
   function selectMenu(menu: string): void {
@@ -181,9 +190,11 @@ export function createControlStore(client: HostClient): ControlStore {
     focusWorkspaceAdd,
     settingsFocus,
     selectedWorkspace,
-    pushListeners,
+    events,
+    sidebarCollapsed,
     refreshWorkspaces,
     setNotice,
+    setSidebarCollapsed,
     selectMenu,
     switchDomain,
     openGlobalMenu,

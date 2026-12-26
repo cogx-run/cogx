@@ -6,6 +6,7 @@ import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Card } from "@src/components/ui/card";
 import { Checkbox } from "@src/components/ui/checkbox";
 import { Label } from "@src/components/ui/label";
 
@@ -30,9 +31,9 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div
-    class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
-    :class="workspace.missing ? 'border-destructive/40 bg-destructive/10' : 'border-border bg-card'"
+  <Card
+    class="flex flex-wrap items-center justify-between gap-3 py-4"
+    :class="workspace.missing ? 'border-destructive/40 bg-destructive/10' : 'bg-card'"
     draggable="true"
     @dragstart="emit('drag-start')"
     @dragover.prevent
@@ -88,5 +89,5 @@ const { t } = useI18n();
         </Label>
       </div>
     </div>
-  </div>
+  </Card>
 </template>

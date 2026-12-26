@@ -56,7 +56,8 @@
   "shell": {
     "title": "CogX 控制中心",
     "subtitle": "Vue 3.5 · {'@'}src/api",
-    "asideHint": "控制中心统一通过 {'@'}src/api 与 Rust 通信；页面切换使用 display:none。",
+    "asideHint": "控制中心统一通过 {'@'}src/api 与 Rust 通信；页面按需加载并保留访问状态。",
+    "toggleSidebar": "收起或展开侧边菜单",
     "noWorkspace": "还没有登记工作区。请通过顶部“全域切换器 → 添加新的工作区”前往全局管理登记。",
     "placeholderTitle": "实现中",
     "bootMissingBootstrap": "CogX 控制中心初始化失败：缺少宿主引导数据。",
@@ -269,7 +270,9 @@
     "restored": "已将 {target} 回退到 {version}",
     "cleanupNotice": "已清理 {target} 的 {deleted} 份备份，释放 {size}",
     "confirmCleanupKeep": "确定只保留 {target} 最近的 {count} 份备份，删除其余快照吗？",
-    "confirmCleanupDays": "确定清理 {target} {days} 天前的备份快照吗？"
+    "confirmCleanupDays": "确定清理 {target} {days} 天前的备份快照吗？",
+    "shown": "已显示 {count} / {total} 份备份",
+    "loadMore": "加载更多备份"
   },
   "globalCache": {
     "title": "缓存管理",
@@ -300,7 +303,9 @@
     "history": "导入历史",
     "reimport": "二次导入",
     "import": "导入",
-    "cleanSession": "清理此会话"
+    "cleanSession": "清理此会话",
+    "shown": "已显示 {count} / {total} 个导入会话",
+    "loadMore": "加载更多会话"
   },
   "workshopMount": {
     "title": "挂载源",
@@ -594,7 +599,9 @@
     "purgedNotice": "已彻底删除 {path}",
     "confirmPurge": "确定彻底删除“{path}”吗？不可恢复。",
     "confirmEmpty": "确定清空回收站吗？将永久删除 {size}。",
-    "emptiedNotice": "已清空回收站，删除 {count} 项"
+    "emptiedNotice": "已清空回收站，删除 {count} 项",
+    "shown": "已显示 {count} / {total} 个条目",
+    "loadMore": "加载更多"
   },
   "importPanel": {
     "title": "源码导入",

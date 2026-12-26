@@ -43,6 +43,9 @@ pub(super) fn ensure_presets_window(
         .transparent(chrome.transparent)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
+        .zoom_hotkeys_enabled(false)
+        .disable_drag_drop_handler()
+        .browser_accelerator_keys(false)
         .disable_drag_drop_handler();
     #[cfg(target_os = "macos")]
     {

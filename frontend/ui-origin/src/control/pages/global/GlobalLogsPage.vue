@@ -12,6 +12,7 @@ import { basename, formatBytes } from "@src/ui/format";
 import { phaseText } from "@src/ui/phase";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import { Card, CardContent } from "@src/components/ui/card";
 import { Checkbox } from "@src/components/ui/checkbox";
 import { Input } from "@src/components/ui/input";
 import { Label } from "@src/components/ui/label";
@@ -23,6 +24,7 @@ import {
   SelectValue,
 } from "@src/components/ui/select";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
@@ -302,57 +304,60 @@ useActivePage({
     </SectionCard>
     <SectionCard>
       <div ref="listEl" class="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1">
-        <p v-if="entries.length === 0" class="py-6 text-center text-sm text-muted-foreground">
-          {{ loading ? t("globalLogs.loading") : t("globalLogs.empty") }}
-        </p>
-        <div
+        <EmptyState
+          v-if="entries.length === 0"
+          :title="loading ? t('globalLogs.loading') : t('globalLogs.empty')"
+        />
+        <Card
           v-for="(entry, index) in entries"
           :key="`${entry.time}-${index}`"
-          class="flex flex-col gap-1 rounded-lg border border-border bg-muted/30 px-3 py-2"
+          class="cogx-selectable gap-0 bg-muted/30 py-3"
         >
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span class="text-muted-foreground">{{ entry.time }}</span>
-            <Badge :variant="levelVariant(entry.level)">{{ entry.level.toUpperCase() }}</Badge>
-            <Badge variant="outline">{{ logTypeText(entry.log_type) }}</Badge>
-            <span v-if="entry.event" class="font-medium text-foreground">
-              {{ entry.log_type === "startup" ? phaseText(entry.event, t) : entry.event }}
-            </span>
-            <span v-if="entry.result" class="text-muted-foreground">{{ entry.result }}</span>
-            <span v-if="entry.elapsed_ms !== null" class="text-muted-foreground">
-              {{ entry.elapsed_ms }} ms
-            </span>
-            <span v-if="entry.workspace_id || entry.plugin_id" class="text-muted-foreground">
-              {{ [entry.workspace_id ?? "", entry.plugin_id ?? ""].filter(Boolean).join(" · ") }}
-            </span>
-            <Button
-              v-if="entry.result === 'PERMISSION_DENIED' && entry.workspace_id"
-              variant="outline"
-              size="xs"
-              class="ml-auto"
-              @click="openPermissionWorkspace(entry.workspace_id)"
-            >
-              {{ t("globalLogs.gotoPermissions") }}
-            </Button>
-            <Button
-              v-if="entry.event === 'plugin.rate_limit' && entry.workspace_id && entry.plugin_id"
-              variant="destructive"
-              size="xs"
-              class="ml-auto"
-              @click="askDisablePlugin(entry.workspace_id, entry.plugin_id)"
-            >
-              {{ t("globalLogs.disablePlugin") }}
-            </Button>
-          </div>
-          <p v-if="entry.message" class="break-all text-xs text-muted-foreground">
-            {{ entry.message }}
-          </p>
-          <details class="text-xs text-muted-foreground">
-            <summary class="cursor-pointer select-none">{{ t("globalLogs.details") }}</summary>
-            <pre class="mt-1 overflow-x-auto rounded-md bg-muted p-2 text-xs text-foreground">{{
-              JSON.stringify(entry.raw, null, 2)
-            }}</pre>
-          </details>
-        </div>
+          <CardContent class="flex flex-col gap-1 px-3">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-muted-foreground">{{ entry.time }}</span>
+              <Badge :variant="levelVariant(entry.level)">{{ entry.level.toUpperCase() }}</Badge>
+              <Badge variant="outline">{{ logTypeText(entry.log_type) }}</Badge>
+              <span v-if="entry.event" class="font-medium text-foreground">
+                {{ entry.log_type === "startup" ? phaseText(entry.event, t) : entry.event }}
+              </span>
+              <span v-if="entry.result" class="text-muted-foreground">{{ entry.result }}</span>
+              <span v-if="entry.elapsed_ms !== null" class="text-muted-foreground">
+                {{ entry.elapsed_ms }} ms
+              </span>
+              <span v-if="entry.workspace_id || entry.plugin_id" class="text-muted-foreground">
+                {{ [entry.workspace_id ?? "", entry.plugin_id ?? ""].filter(Boolean).join(" · ") }}
+              </span>
+              <Button
+                v-if="entry.result === 'PERMISSION_DENIED' && entry.workspace_id"
+                variant="outline"
+                size="xs"
+                class="ml-auto"
+                @click="openPermissionWorkspace(entry.workspace_id)"
+              >
+                {{ t("globalLogs.gotoPermissions") }}
+              </Button>
+              <Button
+                v-if="entry.event === 'plugin.rate_limit' && entry.workspace_id && entry.plugin_id"
+                variant="destructive"
+                size="xs"
+                class="ml-auto"
+                @click="askDisablePlugin(entry.workspace_id, entry.plugin_id)"
+              >
+                {{ t("globalLogs.disablePlugin") }}
+              </Button>
+            </div>
+            <p v-if="entry.message" class="break-all text-xs text-muted-foreground">
+              {{ entry.message }}
+            </p>
+            <details class="text-xs text-muted-foreground">
+              <summary class="cursor-pointer select-none">{{ t("globalLogs.details") }}</summary>
+              <pre class="mt-1 overflow-x-auto rounded-md bg-muted p-2 text-xs text-foreground">{{
+                JSON.stringify(entry.raw, null, 2)
+              }}</pre>
+            </details>
+          </CardContent>
+        </Card>
       </div>
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs text-muted-foreground">

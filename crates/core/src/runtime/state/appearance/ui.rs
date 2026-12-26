@@ -17,12 +17,14 @@ use crate::workspace::read_workspace_meta;
 use crate::workspace::write_workspace_meta;
 
 impl CoreRuntime {
-    /// 列出 UI 资源：内置与全局 UI，不标记启用项（由前端对比 settings.ui）。
+    /// 列出 UI 资源：内置与全局 UI，按 UI 标识升序；不标记启用项（由前端对比 settings.ui）。
     pub fn list_uis(&self) -> Vec<UiView> {
-        scan_uis(&self.built_in_ui_root(), &self.global_ui_root())
+        let mut views: Vec<UiView> = scan_uis(&self.built_in_ui_root(), &self.global_ui_root())
             .iter()
             .map(|ui| ui.to_view())
-            .collect()
+            .collect();
+        views.sort_by(|left, right| left.ui_id.cmp(&right.ui_id));
+        views
     }
 
     /// 读取 UI 详情：UI 资源加说明书原文。

@@ -18,9 +18,16 @@ describe("backup 域", () => {
       size_bytes: 128,
       in_use: false,
     };
+    const listResult = {
+      backups: [backup],
+      page: 1,
+      page_size: 50,
+      total: 1,
+      has_more: false,
+    };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "backup.list") {
-        return { backups: [backup] };
+        return listResult;
       }
       if (method === "backup.restore") {
         return { restored: true };
@@ -28,10 +35,16 @@ describe("backup 域", () => {
       return { deleted_backups: 2, freed_bytes: 64 };
     });
     const api = createHostApi(transport);
-    expect(await api.backup.list()).toEqual({ backups: [backup] });
+    expect(await api.backup.list()).toEqual(listResult);
     expect(
-      await api.backup.list({ workspace_id: "w-00", kind: "plugin", target_id: "local.demo" }),
-    ).toEqual({ backups: [backup] });
+      await api.backup.list({
+        workspace_id: "w-00",
+        kind: "plugin",
+        target_id: "local.demo",
+        page: 1,
+        page_size: 50,
+      }),
+    ).toEqual(listResult);
     expect(
       await api.backup.restore({
         kind: "plugin",
@@ -55,7 +68,13 @@ describe("backup 域", () => {
       { method: "backup.list", params: {} },
       {
         method: "backup.list",
-        params: { workspace_id: "w-00", kind: "plugin", target_id: "local.demo" },
+        params: {
+          workspace_id: "w-00",
+          kind: "plugin",
+          target_id: "local.demo",
+          page: 1,
+          page_size: 50,
+        },
       },
       {
         method: "backup.restore",

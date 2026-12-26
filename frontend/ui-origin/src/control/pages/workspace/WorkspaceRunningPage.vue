@@ -11,6 +11,7 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
+import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 
 type WindowAppearancePatch = Omit<PluginWindowUpdateParams, "workspace_id" | "plugin_id">;
@@ -293,12 +294,7 @@ onBeforeUnmount(() => {
     </template>
     <p v-if="notice !== null" class="text-sm text-muted-foreground">{{ notice }}</p>
     <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceRunning.loading") }}</p>
-    <p
-      v-else-if="running.length === 0"
-      class="rounded-lg border border-border bg-card py-10 text-center text-sm text-muted-foreground"
-    >
-      {{ t("workspaceRunning.empty") }}
-    </p>
+    <EmptyState v-else-if="running.length === 0" :title="t('workspaceRunning.empty')" />
     <div class="flex flex-col gap-2">
       <RunningPluginCard
         v-for="plugin in running"
