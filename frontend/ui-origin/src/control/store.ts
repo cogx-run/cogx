@@ -67,13 +67,25 @@ export interface PluginSettingsFocus {
   nonce: number;
 }
 
-/// 控制中心路由状态：当前全域菜单与页面标识。
+/// 控制中心标签：同一域内一个菜单对应一个标签。
+export interface ControlTab {
+  menu: string;
+}
+
+/// 单个域/工作区上下文的标签组。
+interface ContextTabs {
+  tabs: ControlTab[];
+  activeMenu: string | null;
+}
+
+/// 控制中心路由状态：当前全域菜单、页面标签与工作区选择。
 export interface ControlStore {
   client: HostClient;
   workspaces: Ref<WorkspaceView[]>;
   selectedWorkspaceId: Ref<string | null>;
   domain: Ref<DomainKey>;
   activeMenu: Ref<string>;
+  tabs: Ref<ControlTab[]>;
   focusWorkspaceAdd: Ref<number>;
   settingsFocus: Ref<PluginSettingsFocus | null>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
@@ -85,6 +97,8 @@ export interface ControlStore {
   setNotice(message: string | null): void;
   setSidebarCollapsed(collapsed: boolean): void;
   selectMenu(menu: string): void;
+  closeTab(menu: string): void;
+  reorderTabs(orderedMenus: string[]): void;
   switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;
   openGlobalMenu(menu: string): void;
   openWorkspaceDomain(workspaceId: string, menu?: string): void;
@@ -96,11 +110,13 @@ export function createControlStore(client: HostClient): ControlStore {
   const workspaces = ref<WorkspaceView[]>([]);
   const selectedWorkspaceId = ref<string | null>(null);
   const domain = ref<DomainKey>("global");
-  const activeMenu = ref<string>("workspaces");
+  const activeMenu = ref<string>("");
+  const tabs = ref<ControlTab[]>([]);
   const focusWorkspaceAdd = ref(0);
   const settingsFocus = ref<PluginSettingsFocus | null>(null);
   const sidebarCollapsed = ref(false);
   const drafts = new Map<string, string>();
+  const tabGroups = new Map<string, ContextTabs>();
   const events = createHostEventCenter(client);
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
@@ -138,8 +154,106 @@ export function createControlStore(client: HostClient): ControlStore {
     drafts.set(key, value);
   }
 
+  // 当前域与工作区对应的标签组键；不同域/工作区互不串标签。
+  function contextKey(): string {
+    if (domain.value === "workspace") {
+      return `workspace:${selectedWorkspaceId.value ?? ""}`;
+    }
+    return domain.value;
+  }
+
+  // 当前域的默认菜单；工作区域未选工作区时返回 null。
+  function defaultMenu(): string | null {
+    if (domain.value === "global") {
+      return "workspaces";
+    }
+    if (domain.value === "workshop") {
+      return "mount";
+    }
+    if (selectedWorkspaceId.value === null) {
+      return null;
+    }
+    return "prefs";
+  }
+
+  function ensureGroup(): ContextTabs {
+    const key = contextKey();
+    let group = tabGroups.get(key);
+    if (group === undefined) {
+      group = { tabs: [], activeMenu: null };
+      tabGroups.set(key, group);
+    }
+    return group;
+  }
+
+  // 把当前标签组同步到响应式引用；激活项失效时回落到首个标签。
+  function syncActive(): void {
+    const group = ensureGroup();
+    tabs.value = group.tabs.map((tab) => ({ menu: tab.menu }));
+    if (group.tabs.length === 0) {
+      group.activeMenu = null;
+      activeMenu.value = "";
+      return;
+    }
+    const exists = group.tabs.some((tab) => tab.menu === group.activeMenu);
+    if (!exists) {
+      group.activeMenu = group.tabs[0]?.menu ?? null;
+    }
+    activeMenu.value = group.activeMenu ?? "";
+  }
+
+  // 上下文切换后载入对应标签组；空组自动打开该域默认页面标签。
+  function syncContext(): void {
+    const group = ensureGroup();
+    if (group.tabs.length === 0) {
+      const menu = defaultMenu();
+      if (menu !== null) {
+        group.tabs.push({ menu });
+        group.activeMenu = menu;
+      }
+    }
+    syncActive();
+  }
+
   function selectMenu(menu: string): void {
-    activeMenu.value = menu;
+    const group = ensureGroup();
+    if (!group.tabs.some((tab) => tab.menu === menu)) {
+      group.tabs.push({ menu });
+    }
+    group.activeMenu = menu;
+    syncActive();
+  }
+
+  function closeTab(menu: string): void {
+    const group = ensureGroup();
+    const index = group.tabs.findIndex((tab) => tab.menu === menu);
+    if (index < 0) {
+      return;
+    }
+    group.tabs.splice(index, 1);
+    if (group.activeMenu === menu) {
+      const next = group.tabs[index] ?? group.tabs[index - 1] ?? null;
+      group.activeMenu = next?.menu ?? null;
+    }
+    syncActive();
+  }
+
+  function reorderTabs(orderedMenus: string[]): void {
+    const group = ensureGroup();
+    const ordered: ControlTab[] = [];
+    for (const menu of orderedMenus) {
+      const tab = group.tabs.find((item) => item.menu === menu);
+      if (tab !== undefined) {
+        ordered.push(tab);
+      }
+    }
+    for (const tab of group.tabs) {
+      if (!ordered.includes(tab)) {
+        ordered.push(tab);
+      }
+    }
+    group.tabs = ordered;
+    syncActive();
   }
 
   function switchDomain(next: DomainKey, workspaceId?: string | null, menu?: string): void {
@@ -148,32 +262,26 @@ export function createControlStore(client: HostClient): ControlStore {
       selectedWorkspaceId.value = workspaceId;
     }
     if (menu !== undefined) {
-      activeMenu.value = menu;
+      selectMenu(menu);
       return;
     }
-    if (next === "global") {
-      activeMenu.value = "workspaces";
-    } else if (next === "workshop") {
-      activeMenu.value = "mount";
-    } else {
-      activeMenu.value = "prefs";
-    }
+    syncContext();
   }
 
   function openGlobalMenu(menu: string): void {
     domain.value = "global";
-    activeMenu.value = menu;
+    selectMenu(menu);
   }
 
   function openWorkspaceDomain(workspaceId: string, menu = "prefs"): void {
     selectedWorkspaceId.value = workspaceId;
     domain.value = "workspace";
-    activeMenu.value = menu;
+    selectMenu(menu);
   }
 
   function addWorkspace(): void {
     domain.value = "global";
-    activeMenu.value = "workspaces";
+    selectMenu("workspaces");
     focusWorkspaceAdd.value += 1;
   }
 
@@ -194,7 +302,12 @@ export function createControlStore(client: HostClient): ControlStore {
     } else {
       selectedWorkspaceId.value = null;
     }
+    if (domain.value === "workspace") {
+      syncContext();
+    }
   }
+
+  syncContext();
 
   return {
     client,
@@ -202,6 +315,7 @@ export function createControlStore(client: HostClient): ControlStore {
     selectedWorkspaceId,
     domain,
     activeMenu,
+    tabs,
     focusWorkspaceAdd,
     settingsFocus,
     selectedWorkspace,
@@ -213,6 +327,8 @@ export function createControlStore(client: HostClient): ControlStore {
     setNotice,
     setSidebarCollapsed,
     selectMenu,
+    closeTab,
+    reorderTabs,
     switchDomain,
     openGlobalMenu,
     openWorkspaceDomain,

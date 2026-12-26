@@ -1,15 +1,20 @@
 //! Web 服务层事件投递：把 Core 的领域事件按工作区归属过滤并编码成推送帧。
 
+use std::sync::Arc;
+use std::sync::Mutex;
+
 use serde_json::Value;
 
 use cogx_core::contract::EventName;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::lock_recover;
 use cogx_core::runtime::ports::EventSink;
 use cogx_core::runtime::state::CoreRuntime;
 use cogx_core::runtime::state::HostConnection;
 
 use super::push::encode_push;
+use crate::state::ControlThemeContext;
 
 // 编码一条推送帧；事件名非法或编码失败时写系统日志并返回 None。
 fn encode_event_push(
@@ -49,8 +54,23 @@ fn encode_event_push(
 }
 
 /// Web 服务层事件端口实现：Core 决定事件与接收范围，这里负责帧编码、过滤与发送。
-#[derive(Debug, Default)]
-pub struct WebEventSink;
+#[derive(Debug)]
+pub struct WebEventSink {
+    /// 本地服务监听端口；主题链接推送需要拼出完整地址。
+    port: u16,
+    /// 控制中心主题上下文；控制中心窗口的主题链接按它选择来源。
+    control_theme_context: Arc<Mutex<ControlThemeContext>>,
+}
+
+impl WebEventSink {
+    /// 创建事件端口实现，绑定本地服务端口与控制中心主题上下文。
+    pub fn new(port: u16, control_theme_context: Arc<Mutex<ControlThemeContext>>) -> Self {
+        Self {
+            port,
+            control_theme_context,
+        }
+    }
+}
 
 impl EventSink for WebEventSink {
     fn broadcast_host_event(&self, core: &CoreRuntime, event: &str, data: Value) {
@@ -105,5 +125,10 @@ impl EventSink for WebEventSink {
 
     fn push_theme_change(&self, core: &CoreRuntime, workspace_id: Option<&WorkspaceId>) {
         crate::server::injection::push_theme_change(core, workspace_id);
+        let control_workspace = {
+            let guard = lock_recover(&self.control_theme_context);
+            guard.effective_workspace().cloned()
+        };
+        crate::server::theme::push_theme_links(core, self.port, control_workspace.as_ref(), None);
     }
 }

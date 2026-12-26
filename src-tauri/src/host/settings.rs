@@ -30,17 +30,19 @@ pub(super) async fn handle_settings_set(
     let network_proxy = parsed.network_proxy;
     let developer_mode = parsed.developer_mode;
     let control_sidebar_collapsed = parsed.control_sidebar_collapsed;
+    let workspace_sidebar_collapsed = parsed.workspace_sidebar_collapsed;
     let updated = state
         .core
         .call(move |core| {
-            core.settings().update(
+            core.settings().update(cogx_core::settings::SettingsUpdate {
                 startup_mode,
                 batch_startup_enabled,
                 exit_mode,
                 network_proxy,
                 developer_mode,
                 control_sidebar_collapsed,
-            )
+                workspace_sidebar_collapsed,
+            })
         })
         .await??;
     // 开发者模式变化即时通知已打开的宿主窗口与运行中的插件页面。

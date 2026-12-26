@@ -2,6 +2,10 @@
 
 import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { WorkspaceCreateParams } from "@cogx/shared/types/WorkspaceCreateParams";
+import type { WorkspaceFileListParams } from "@cogx/shared/types/WorkspaceFileListParams";
+import type { WorkspaceFileListResult } from "@cogx/shared/types/WorkspaceFileListResult";
+import type { WorkspaceFilePreviewResult } from "@cogx/shared/types/WorkspaceFilePreviewResult";
+import type { WorkspaceFileReadParams } from "@cogx/shared/types/WorkspaceFileReadParams";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { WorkspaceListResult } from "@cogx/shared/types/WorkspaceListResult";
 import type { WorkspacePathParams } from "@cogx/shared/types/WorkspacePathParams";
@@ -9,6 +13,12 @@ import type { WorkspaceReorderParams } from "@cogx/shared/types/WorkspaceReorder
 import type { WorkspaceResult } from "@cogx/shared/types/WorkspaceResult";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import type { HostTransport } from "../transport";
+
+/// 工作区文件子域 API：资源管理器列目录与只读预览。
+export interface WorkspaceFilesApi {
+  list(params: WorkspaceFileListParams): Promise<WorkspaceFileListResult>;
+  read(params: WorkspaceFileReadParams): Promise<WorkspaceFilePreviewResult>;
+}
 
 /// 工作区域 API：方法名与 wire 的 workspace.* 一一对应。
 export interface WorkspaceApi {
@@ -24,6 +34,7 @@ export interface WorkspaceApi {
   reorder(params: WorkspaceReorderParams): Promise<WorkspaceListResult>;
   open_dir(params: WorkspaceIdParams): Promise<OkResult>;
   open_editor(params: WorkspaceIdParams): Promise<OkResult>;
+  files: WorkspaceFilesApi;
 }
 
 // 创建工作区域客户端：每个方法直接转发同名 wire 方法。
@@ -51,5 +62,11 @@ export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
       transport.request<OkResult>("workspace.open_dir", params),
     open_editor: (params: WorkspaceIdParams) =>
       transport.request<OkResult>("workspace.open_editor", params),
+    files: {
+      list: (params: WorkspaceFileListParams) =>
+        transport.request<WorkspaceFileListResult>("workspace.files.list", params),
+      read: (params: WorkspaceFileReadParams) =>
+        transport.request<WorkspaceFilePreviewResult>("workspace.files.read", params),
+    },
   };
 }

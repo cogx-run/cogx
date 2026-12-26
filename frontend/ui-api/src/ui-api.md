@@ -88,6 +88,14 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
   - 行为：用工作区偏好里的外部编辑器（VS Code / Cursor）打开目录；目录不可用返回 `NOT_FOUND`，启动失败返回系统错误。
+- `workspace.files.list({ path? })`
+  - 入参：`path` 为相对工作区根的目录路径，空字符串或省略表示根目录；仅工作区窗口令牌可用。
+  - 返回：`{ entries: WorkspaceFileEntry[], truncated: boolean }`；条目含 `path`、`name`、`is_directory`、`size`、`modified`。
+  - 行为：列出单层目录供资源管理器使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
+- `workspace.files.read({ path })`
+  - 入参：`path` 为相对工作区根的文件路径；仅工作区窗口令牌可用。
+  - 返回：`{ kind: "text" | "image" | "unsupported", content, size }`。
+  - 行为：只读预览；文本按 UTF-8 返回原文，图片转 data URL，二进制或超过 2 MB 的文件返回 `unsupported` 占位；目录、越界路径与不存在返回对应错误。
 
 ### data
 
@@ -217,7 +225,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `theme.set({ workspace_id?, theme })`
   - 入参：不带 `workspace_id` 设置控制中心主题；`theme` 空字符串表示清空。
   - 返回：`{ ok: true }`。
-  - 行为：校验主题存在且与当前 UI 兼容后落盘并应用，推送 `theme-changed`；非法或不存在返回 `INVALID_ARGUMENT` / `NOT_FOUND`。
+  - 行为：校验主题存在且与当前 UI 兼容后落盘并应用，推送 `theme-changed` 与 `theme-links`；非法或不存在返回 `INVALID_ARGUMENT` / `NOT_FOUND`。
 - `theme.schedule.set({ workspace_id?, schedule })`
   - 入参：不带 `workspace_id` 设置控制中心时间表；`schedule` 为 `ThemeScheduleConfig`。
   - 返回：`{ schedule: ThemeScheduleConfig }`。
@@ -230,10 +238,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：不带 `workspace_id` 删除全局主题；`theme_id` 必填。
   - 返回：`{ ok: true }`。
   - 行为：删除前自动备份；删除后清空引用它的主题选择与时间表规则并推送变更；内置主题不可删除，返回 `NOT_SUPPORTED` / `INVALID_ARGUMENT`。
-- `theme.links()`
-  - 入参：无。
-  - 返回：`{ links: string[] }`，按声明顺序排列的主题 CSS 地址。
-  - 行为：按调用方宿主窗口的类型与所属工作区返回当前页面的主题样式链接；前端收到 `theme-changed` 后用它动态替换 `link[name="cogx-theme"]`，不刷新页面。
+- `theme.context.set({ domain, workspace_id? })`
+  - 入参：`domain` 取 `global` / `workshop` / `workspace`；`workspace_id` 为当前选中的工作区短 ID，非工作区域或未选中时省略。
+  - 返回：`{ ok: true }`。
+  - 行为：控制中心上报全域切换器当前所在域与工作区；Rust 记录控制中心主题上下文并立即向控制中心窗口推送 `theme-links`。`domain=workspace` 且提供 `workspace_id` 时控制中心使用该工作区主题，否则使用控制中心主题；主题注入始终由 Rust 主动推送，前端不再主动请求主题链接。
 
 ### ui
 
@@ -311,6 +319,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id`、`preset_id` 必填。
   - 返回：`{ preset: PresetView }`。
   - 行为：唤起场景预设窗口与对应插件实例，按槽位恢复；已打开时聚焦已有窗口；重置或恢复失败按 Rust 规则返回错误。
+- `preset.close({ workspace_id, preset_id })`
+  - 入参：`workspace_id`、`preset_id` 必填。
+  - 返回：`{ preset: PresetView }`。
+  - 行为：关闭场景预设：撤销预设能力令牌、终止归属该预设的插件实例、独立预设窗请求关闭并广播 `presets-changed` / `plugins-changed`。
 - `preset.reopen_slot({ workspace_id, preset_id, plugin_id })`
   - 入参：三个字段均必填。
   - 返回：`{ ok: true }`。
@@ -385,11 +397,11 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `settings.get()`
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理、开发者模式与控制中心侧栏折叠状态 `control_sidebar_collapsed`。
-- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode?, control_sidebar_collapsed? })`
+  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理、开发者模式与控制中心/工作区主窗侧栏折叠状态 `control_sidebar_collapsed`、`workspace_sidebar_collapsed`。
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode?, control_sidebar_collapsed?, workspace_sidebar_collapsed? })`
   - 入参：全部可选；`network_proxy` 传 `null` 清空代理。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_collapsed` 用于控制中心侧栏折叠持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
+  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_collapsed` 与 `workspace_sidebar_collapsed` 分别用于控制中心与工作区主窗侧栏折叠持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
 - `system.autostart.get()` / `system.autostart.set({ enabled })`
   - 入参：`set` 需要 `enabled` 布尔值。
   - 返回：`{ enabled: boolean }`。
@@ -479,7 +491,7 @@ TS 客户端统一封装为：
 
 ## 推送事件
 
-事件只携带最小变更标识，前端收到后重新拉取受影响资源；宿主不推送拼装好的视图快照。事件名清单由 Rust `crates/core/src/contract/events.rs` 生成到 `frontend/shared/types/events.ts`。
+事件主要携带最小变更标识，前端收到后重新拉取受影响资源；主题样式链接由 `theme-links` 直接推送地址数组，宿主不推送拼装好的业务视图快照。事件名清单由 Rust `crates/core/src/contract/events.rs` 生成到 `frontend/shared/types/events.ts`。
 
 - `language-changed`：界面语言变化，全部宿主窗口接收。
 - `workspaces-changed`：工作区登记或打开状态变化，`data` 为 `{ workspace_id? }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
@@ -488,7 +500,8 @@ TS 客户端统一封装为：
 - `presets-changed`：场景预设变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `dock-changed`：程序坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `preset-focus`：聚焦某个预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递。
-- `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口，窗口收到后调用 `theme.links()` 替换主题样式链接，不刷新页面。
+- `theme-changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口，供需要按主题刷新数据的页面使用。
+- `theme-links`：Rust 主动推送的宿主窗口主题样式链接，`data` 为 `{ links: string[] }`；按窗口类型与所属工作区（控制中心按 `theme.context.set` 上报的上下文）分别投递，前端只替换 `link[name="cogx-theme"]`，不刷新页面。
 - `developer-mode-changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。
 - `import-progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按候选资源数）；由导入相关页面监听处理。
 - `settings-open`：控制中心设置面板定位请求，由控制中心页面监听处理。
@@ -519,10 +532,10 @@ TS 客户端统一封装为：
 - 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`LanguageResult`、`SettingsResult`、`AutostartResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult` 等。
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
-- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`。
+- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFileListParams`、`WorkspaceFileReadParams`。
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
-- 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
+- 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeContextSetParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
 - 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupListParams`、`BackupCleanupResult`、`ThemeBackupResidualView`、`ThemePreviewView`、`TrashEntryView`、`TrashListParams`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListParams`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`。
 
 ## 名词与概念

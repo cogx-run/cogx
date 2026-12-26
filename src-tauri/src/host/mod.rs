@@ -31,6 +31,7 @@ mod trash;
 mod ui;
 mod window;
 mod workspace;
+mod workspace_files;
 
 /// 分发一条宿主请求：先校验宿主窗口令牌与方法名，再进入方法表。
 ///
@@ -97,6 +98,8 @@ host_methods! {
     "workspace.reorder" => workspace::handle_workspace_reorder(state, params),
     "workspace.open_dir" => workspace::handle_workspace_open_dir(state, params),
     "workspace.open_editor" => workspace::handle_workspace_open_editor(state, params),
+    "workspace.files.list" => workspace_files::handle_workspace_files_list(state, identity, params),
+    "workspace.files.read" => workspace_files::handle_workspace_files_read(state, identity, params),
     "data.report" => data::handle_data_report(state, params),
     "data.residuals" => data::handle_data_residuals(state, params),
     "data.cleanup" => data::handle_data_cleanup(state, params),
@@ -125,7 +128,7 @@ host_methods! {
     "theme.schedule.set" => theme::handle_theme_schedule_set(state, params),
     "theme.clone" => theme::handle_theme_clone(state, params),
     "theme.delete" => theme::handle_theme_delete(state, params),
-    "theme.links" => theme::handle_theme_links(state, identity),
+    "theme.context.set" => theme::handle_theme_context_set(state, params),
     "ui.list" => theme::handle_ui_list(state),
     "ui.detail" => theme::handle_ui_detail(state, params),
     "ui.set" => theme::handle_ui_set(state, params),
@@ -181,6 +184,7 @@ host_methods! {
     "preset.set" => preset::handle_preset_set(state, params),
     "preset.delete" => preset::handle_preset_delete(state, params),
     "preset.open" => preset::handle_preset_open(state, params),
+    "preset.close" => preset::handle_preset_close(state, params),
     "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params),
     "dock.get" => dock::handle_dock_get(state, params),
     "dock.set" => dock::handle_dock_set(state, params),

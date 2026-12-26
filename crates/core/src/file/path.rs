@@ -131,6 +131,39 @@ pub fn validate_relative_path(raw: &str) -> anyhow::Result<String> {
     Ok(raw.to_string())
 }
 
+/// 校验资源管理器相对路径：允许 `.` 开头的真实名称，其余仍禁止空段、`.`、`..` 与非法字符。
+pub fn validate_explorer_relative_path(raw: &str) -> anyhow::Result<String> {
+    if raw.is_empty() {
+        return Err(CogxError::invalid_argument("path must not be empty").into());
+    }
+    let length = raw.chars().count();
+    if length > MAX_RELATIVE_PATH_LEN {
+        return Err(CogxError::invalid_argument(format!(
+            "path exceeds {MAX_RELATIVE_PATH_LEN} characters: {length}"
+        ))
+        .into());
+    }
+    if raw.starts_with('/') {
+        return Err(CogxError::invalid_argument("path must be relative").into());
+    }
+    for segment in raw.split('/') {
+        validate_common_segment(segment)?;
+        if segment.ends_with(' ') || segment.ends_with('.') {
+            return Err(CogxError::invalid_argument(format!(
+                "path segment must not end with a space or dot: {segment}"
+            ))
+            .into());
+        }
+        if is_reserved_windows_name(segment) {
+            return Err(CogxError::invalid_argument(format!(
+                "path uses a reserved name: {segment}"
+            ))
+            .into());
+        }
+    }
+    Ok(raw.to_string())
+}
+
 /// 基础相对路径安全检查，供静态资源等只关心逃逸的调用方复用（不含点文件护盾）。
 fn ensure_safe_relative(raw: &str) -> anyhow::Result<()> {
     if raw.is_empty() {

@@ -16,26 +16,23 @@ fn loads_defaults_and_persists_updates() -> anyhow::Result<()> {
     assert_eq!(store.get(), GlobalSettings::default());
     assert!(store.load_warning().is_none());
 
-    let updated = store.update(
-        Some(StartupMode::OpenControlCenter),
-        Some(false),
-        None,
-        None,
-        Some(true),
-        Some(true),
-    )?;
+    let updated = store.update(super::SettingsUpdate {
+        startup_mode: Some(StartupMode::OpenControlCenter),
+        batch_startup_enabled: Some(false),
+        developer_mode: Some(true),
+        control_sidebar_collapsed: Some(true),
+        workspace_sidebar_collapsed: Some(true),
+        ..Default::default()
+    })?;
     assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
     assert!(!updated.batch_startup_enabled);
     assert!(updated.developer_mode);
     assert!(updated.control_sidebar_collapsed);
-    let updated = store.update(
-        None,
-        None,
-        Some(crate::contract::ExitMode::QuitOnLastWindow),
-        None,
-        None,
-        None,
-    )?;
+    assert!(updated.workspace_sidebar_collapsed);
+    let updated = store.update(super::SettingsUpdate {
+        exit_mode: Some(crate::contract::ExitMode::QuitOnLastWindow),
+        ..Default::default()
+    })?;
     assert_eq!(
         updated.exit_mode,
         crate::contract::ExitMode::QuitOnLastWindow
@@ -146,7 +143,8 @@ fn load_or_init_writes_complete_defaults_with_system_language() -> anyhow::Resul
             "theme": "",
             "theme_schedule": { "enabled": false, "rules": [] },
             "developer_mode": false,
-            "control_sidebar_collapsed": false
+            "control_sidebar_collapsed": false,
+            "workspace_sidebar_collapsed": false
         })
     );
     let reloaded = GlobalSettingsStore::load_or_init(path, UiLanguage::ZhCn);

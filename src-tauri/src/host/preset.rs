@@ -90,6 +90,19 @@ pub(super) async fn handle_preset_open(
     result_value(PresetResult { preset })
 }
 
+/// 关闭场景预设：撤销预设能力、终止槽位插件并返回最新预设视图。
+pub(super) async fn handle_preset_close(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PresetTargetParams = parse_params(params, "preset.close")?;
+    let preset = state
+        .core
+        .call(move |core| core.close_preset(&parsed.workspace_id, &parsed.preset_id))
+        .await??;
+    result_value(PresetResult { preset })
+}
+
 /// 槽位占位页【在此处重新打开】：已运行则先弹确认窗，确认后保留令牌重启到该槽位。
 pub(super) async fn handle_preset_reopen_slot(
     state: &Arc<ServerState>,

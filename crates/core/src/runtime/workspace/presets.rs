@@ -165,6 +165,55 @@ impl CoreRuntime {
         Ok(true)
     }
 
+    /// 关闭场景预设：撤销预设能力、终止归属该预设的插件实例并广播刷新。
+    pub fn close_preset(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+    ) -> anyhow::Result<PresetView> {
+        self.workspace_runtime(workspace_id)?;
+        let capability = {
+            let tokens = lock_recover(&self.tokens);
+            tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
+        };
+        if let Some((_, entry)) = capability
+            && !entry.embedded()
+        {
+            self.request_window(WindowRequest::ClosePresets {
+                workspace_id: workspace_id.clone(),
+                preset_id: preset_id.clone(),
+            });
+        }
+        self.revoke_preset_capability(workspace_id, preset_id);
+        let affected: Vec<PluginId> = {
+            let tokens = lock_recover(&self.tokens);
+            let mut items: Vec<PluginId> = Vec::new();
+            for entry in tokens.plugin_instances() {
+                if entry.workspace_id() == Some(workspace_id)
+                    && entry.preset_id() == Some(preset_id)
+                    && let Some(plugin_id) = entry.plugin_id()
+                {
+                    items.push(plugin_id);
+                }
+            }
+            items
+        };
+        for plugin_id in affected {
+            self.terminate_plugin_instance(workspace_id, &plugin_id);
+        }
+        self.notify_presets_changed(workspace_id);
+        self.notify_plugins_changed(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "preset.lifecycle",
+            "CLOSED",
+            Some(format!("preset_id={}", preset_id.as_str()).as_str()),
+        );
+        self.preset_view_from_list(workspace_id, preset_id)
+    }
+
     /// 打开场景预设：未打开时建立承载位置并批量启动槽位，已打开时聚焦现有视口。
     pub fn open_preset(
         &self,

@@ -187,16 +187,185 @@
     font-weight: var(--font-weight-medium);
   }
 
-  .cogx-titlebar__btn--leading {
+  /* 两栏外壳：顶部固定行由侧栏头部与标签栏拼接，背景一致视觉上像一条横条。 */
+  .cogx-shell-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    height: var(--cogx-titlebar-height);
+    background-color: var(--cogx-titlebar-background);
+    background-image: var(--cogx-titlebar-gradient);
+    color: var(--cogx-titlebar-foreground);
+    border-bottom: 1px solid var(--cogx-titlebar-border);
+    user-select: none;
+    -webkit-user-select: none;
+    position: relative;
+    z-index: 100;
+  }
+
+  .cogx-shell-sidebar-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 6px;
+    transition: width 200ms ease-out;
+  }
+
+  .cogx-shell-header--mac .cogx-shell-sidebar-header {
+    padding-left: 78px;
+  }
+
+  .cogx-titlebar__btn.cogx-shell-toggle {
     width: 32px;
     height: 28px;
-    margin-right: 8px;
     border-radius: 6px;
   }
 
-  .cogx-titlebar__btn--leading svg {
+  .cogx-titlebar__btn.cogx-shell-toggle svg {
     width: 16px;
     height: 16px;
+  }
+
+  .cogx-shell-tabbar {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .cogx-shell-tabs {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 0;
+    padding: 4px 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .cogx-shell-tabs::-webkit-scrollbar {
+    height: 3px;
+  }
+
+  .cogx-shell-tab {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 4px;
+    min-width: 96px;
+    max-width: 220px;
+    padding: 0 6px 0 10px;
+    border-radius: 6px;
+    color: var(--cogx-titlebar-foreground);
+    opacity: 0.78;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease-out,
+      opacity 120ms ease-out;
+  }
+
+  .cogx-shell-tab:hover {
+    background: var(--cogx-titlebar-hover);
+    opacity: 1;
+  }
+
+  .cogx-shell-tab--active {
+    background: var(--background);
+    color: var(--foreground);
+    opacity: 1;
+    box-shadow: 0 0 0 1px var(--cogx-titlebar-border);
+  }
+
+  .cogx-shell-tab__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .cogx-shell-tab__close {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .cogx-shell-tab__close:hover {
+    background: var(--cogx-titlebar-hover);
+  }
+
+  /* 工作区主窗左栏 Dock：展开时 4 列网格，折叠后单列窄栏。 */
+  .cogx-workspace-dock {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 8px;
+  }
+
+  .cogx-workspace-dock--rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+  }
+
+  .cogx-workspace-dock__item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--muted);
+    cursor: pointer;
+    transition:
+      border-color 120ms ease-out,
+      background-color 120ms ease-out;
+  }
+
+  .cogx-workspace-dock--rail .cogx-workspace-dock__item {
+    width: 44px;
+    height: 44px;
+    aspect-ratio: auto;
+  }
+
+  .cogx-workspace-dock__item:hover {
+    border-color: var(--ring);
+  }
+
+  .cogx-workspace-dock__item--active {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px var(--ring);
+  }
+
+  .cogx-workspace-dock__dot {
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--primary);
+    transform: translateX(-50%);
   }
 
   .cogx-scroll-area {
@@ -223,10 +392,6 @@
 
   .cogx-preset-cell--lead {
     grid-row: span 2;
-  }
-
-  .cogx-workspace-content {
-    padding-left: calc(72px + var(--spacing-lg));
   }
 
   @keyframes cogx-page-enter {

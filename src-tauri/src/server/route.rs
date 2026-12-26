@@ -71,6 +71,21 @@ impl HostPage {
     }
 }
 
+/// 把宿主窗口类型映射到页面类型；插件承载窗口没有独立页面作用域。
+pub(crate) fn host_page_of(kind: WindowKind) -> Option<HostPage> {
+    match kind {
+        WindowKind::Control => Some(HostPage::Control),
+        WindowKind::Workspace => Some(HostPage::Workspace),
+        WindowKind::Dock => Some(HostPage::Dock),
+        WindowKind::Presets => Some(HostPage::Presets),
+        WindowKind::DialogNotify
+        | WindowKind::DialogConfirm
+        | WindowKind::DialogFault
+        | WindowKind::DialogAuth => Some(HostPage::Dialog),
+        WindowKind::Solo | WindowKind::DockPlugin => None,
+    }
+}
+
 /// 解析后的宿主页面目标：令牌标签与工作区/预设定位参数。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HostPageTarget {
@@ -117,9 +132,6 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         let Some(page) = HostPage::from_theme_scope(page_scope) else {
             return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
         };
-        if page == HostPage::Control && workspace_id.is_some() {
-            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
-        }
         if page != HostPage::Control && workspace_id.is_none() && page != HostPage::Dialog {
             return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
         }

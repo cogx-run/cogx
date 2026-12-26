@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区主窗 Vue 外壳：标题条、提示条、程序坞、保活插件 iframe 与场景预设嵌入视图。
+// 工作区主窗 Vue 外壳：两栏布局、左栏 Dock 与资源管理器、右侧插件/预设/文件标签页。
 
 import { computed, onMounted, ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
@@ -12,15 +12,14 @@ import { t } from "@src/i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
 import {
-  pickInitialActiveView,
   pushPresetFocusId,
   pushWorkspaceId,
   shouldKeepPluginView,
   shouldKeepPresetView,
 } from "@src/pages/workspace/active-view";
-import type { ActiveView } from "@src/pages/workspace/active-view";
 import {
   closeWorkspacePlugin,
+  closeWorkspacePreset,
   loadWorkspaceData,
   openWorkspacePlugin,
   openWorkspacePreset,
@@ -28,49 +27,58 @@ import {
   saveWorkspaceDock,
 } from "@src/pages/workspace/workspace-actions";
 import { WorkspaceFrames } from "@src/pages/workspace/frames";
-import { Button } from "@src/components/ui/button";
-import DockBar from "@src/components/DockBar.vue";
-import WindowTitleBar from "@src/components/WindowTitleBar.vue";
-import { refreshThemeLinks } from "@src/theme-links";
+import HostShell from "@src/components/shell/HostShell.vue";
+import ShellTabs from "@src/components/shell/ShellTabs.vue";
+import type { ShellTab } from "@src/components/shell/types";
 import PresetViewport from "@src/components/PresetViewport.vue";
+import FilePreview from "@src/components/workspace/FilePreview.vue";
+import WorkspaceDock from "@src/components/workspace/WorkspaceDock.vue";
+import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
+import { applyThemeLinksEvent } from "@src/theme-links";
 
 const props = defineProps<{
   client: HostClient;
   workspaceId: string;
 }>();
 
+/// 插件标签：对应主窗内嵌 iframe 插件。
+interface PluginTab {
+  id: string;
+  kind: "plugin";
+  pluginId: string;
+}
+
+/// 预设标签：对应嵌入主窗的场景预设。
+interface PresetTab {
+  id: string;
+  kind: "preset";
+  presetId: string;
+}
+
+/// 文件标签：对应只读文件预览。
+interface FileTab {
+  id: string;
+  kind: "file";
+  path: string;
+  title: string;
+}
+
+type WorkspaceTab = PluginTab | PresetTab | FileTab;
+
 const plugins = ref<PluginViewModel[]>([]);
 const presets = ref<PresetView[]>([]);
 const dockConfig = ref<DockConfig>({ detached: false, edge: "left", items: [], hidden: [] });
-const activeView = ref<ActiveView>(null);
+const tabs = ref<WorkspaceTab[]>([]);
+const activeTabId = ref<string | null>(null);
 const notice = ref<string | null>(null);
+const sidebarCollapsed = ref(false);
 const opening = ref(false);
-const closing = ref(false);
+const closingIds = ref<{ [id: string]: boolean }>({});
 const frameHost = ref<HTMLElement | null>(null);
 let frames: WorkspaceFrames | null = null;
-
-const activePluginId = computed(() =>
-  activeView.value?.kind === "plugin" ? activeView.value.pluginId : null,
-);
-const activePresetId = computed(() =>
-  activeView.value?.kind === "preset" ? activeView.value.presetId : null,
-);
-const keepPresets = computed(() => presets.value.filter(shouldKeepPresetView));
-
-const headerTitle = computed(() => {
-  const view = activeView.value;
-  if (view === null) {
-    return "CogX";
-  }
-  if (view.kind === "plugin") {
-    const plugin = pluginById(view.pluginId);
-    return plugin?.title ?? "CogX";
-  }
-  const preset = presetById(view.presetId);
-  return preset?.name ?? t("workspacePage.presetFallback");
-});
-
-const showClose = computed(() => activeView.value?.kind === "plugin");
+let sidebarPersisting = false;
+let sidebarDirty = false;
+let initialTabsOpened = false;
 
 function pluginById(pluginId: string): PluginViewModel | null {
   return findPluginById(plugins.value, pluginId);
@@ -80,16 +88,81 @@ function presetById(presetId: string): PresetView | null {
   return findPresetById(presets.value, presetId);
 }
 
-// 按当前激活视图同步保活 iframe 的显示状态，并懒创建目标插件页面。
+function pluginTabId(pluginId: string): string {
+  return `plugin:${pluginId}`;
+}
+
+function presetTabId(presetId: string): string {
+  return `preset:${presetId}`;
+}
+
+function fileTabId(path: string): string {
+  return `file:${path}`;
+}
+
+function tabTitle(tab: WorkspaceTab): string {
+  if (tab.kind === "plugin") {
+    return pluginById(tab.pluginId)?.title ?? "CogX";
+  }
+  if (tab.kind === "preset") {
+    return presetById(tab.presetId)?.name ?? t("workspacePage.presetFallback");
+  }
+  return tab.title;
+}
+
+const shellTabs = computed<ShellTab[]>(() =>
+  tabs.value.map((tab) => ({ id: tab.id, title: tabTitle(tab), closable: true })),
+);
+
+const activeTab = computed<WorkspaceTab | null>(() => {
+  const id = activeTabId.value;
+  if (id === null) {
+    return null;
+  }
+  return tabs.value.find((tab) => tab.id === id) ?? null;
+});
+
+const activePluginId = computed(() =>
+  activeTab.value?.kind === "plugin" ? activeTab.value.pluginId : null,
+);
+const activePresetId = computed(() =>
+  activeTab.value?.kind === "preset" ? activeTab.value.presetId : null,
+);
+
+const presetViews = computed(() => {
+  const items: Array<{ id: string; preset: PresetView }> = [];
+  for (const tab of tabs.value) {
+    if (tab.kind !== "preset") {
+      continue;
+    }
+    const preset = presetById(tab.presetId);
+    if (preset !== null) {
+      items.push({ id: tab.id, preset });
+    }
+  }
+  return items;
+});
+
+const fileViews = computed(() => {
+  const items: FileTab[] = [];
+  for (const tab of tabs.value) {
+    if (tab.kind === "file") {
+      items.push(tab);
+    }
+  }
+  return items;
+});
+
+// 按当前激活标签同步插件 iframe 显示状态，并懒创建目标插件页面。
 function renderActiveView(): void {
   if (frames === null) {
     return;
   }
-  const view = activeView.value;
-  if (view?.kind === "plugin") {
-    const plugin = pluginById(view.pluginId);
+  const active = activeTab.value;
+  if (active?.kind === "plugin") {
+    const plugin = pluginById(active.pluginId);
     if (plugin !== null) {
-      frames.mountPluginFrame(plugin, view.pluginId);
+      frames.mountPluginFrame(plugin, active.pluginId);
     }
   }
   for (const pluginId of frames.pluginIds()) {
@@ -97,35 +170,125 @@ function renderActiveView(): void {
     if (frame === undefined) {
       continue;
     }
-    frame.style.display = view?.kind === "plugin" && view.pluginId === pluginId ? "block" : "none";
+    frame.style.display =
+      active?.kind === "plugin" && active.pluginId === pluginId ? "block" : "none";
   }
 }
 
-// 清理已失效的插件 iframe 与激活视图，保证保活内容与当前状态一致。
-function reconcileViews(): void {
+function activateTab(id: string): void {
+  if (!tabs.value.some((tab) => tab.id === id)) {
+    return;
+  }
+  activeTabId.value = id;
+  renderActiveView();
+}
+
+function openTab(tab: WorkspaceTab): void {
+  if (!tabs.value.some((item) => item.id === tab.id)) {
+    tabs.value = [...tabs.value, tab];
+  }
+  activeTabId.value = tab.id;
+  renderActiveView();
+}
+
+function removeTab(id: string): void {
+  const index = tabs.value.findIndex((tab) => tab.id === id);
+  if (index < 0) {
+    return;
+  }
+  const next = tabs.value.slice();
+  next.splice(index, 1);
+  tabs.value = next;
+  if (activeTabId.value === id) {
+    const neighbor = next[index] ?? next[index - 1] ?? null;
+    activeTabId.value = neighbor?.id ?? null;
+  }
+  renderActiveView();
+}
+
+function reorderTabs(orderedIds: string[]): void {
+  const ordered: WorkspaceTab[] = [];
+  for (const id of orderedIds) {
+    const tab = tabs.value.find((item) => item.id === id);
+    if (tab !== undefined) {
+      ordered.push(tab);
+    }
+  }
+  for (const tab of tabs.value) {
+    if (!ordered.includes(tab)) {
+      ordered.push(tab);
+    }
+  }
+  tabs.value = ordered;
+}
+
+// 首次载入时把运行中的嵌入预设与保活插件打开为标签。
+function openInitialTabs(): void {
+  const initial: WorkspaceTab[] = [];
+  for (const preset of presets.value) {
+    if (shouldKeepPresetView(preset)) {
+      initial.push({
+        id: presetTabId(preset.preset_id),
+        kind: "preset",
+        presetId: preset.preset_id,
+      });
+    }
+  }
+  for (const plugin of plugins.value) {
+    if (shouldKeepPluginView(plugin)) {
+      initial.push({
+        id: pluginTabId(plugin.plugin_id),
+        kind: "plugin",
+        pluginId: plugin.plugin_id,
+      });
+    }
+  }
+  if (initial.length === 0) {
+    return;
+  }
+  tabs.value = initial;
+  activeTabId.value = initial[0]?.id ?? null;
+}
+
+// 数据刷新后清理已失效的插件/预设标签与 iframe，保留文件标签。
+function reconcileTabs(): void {
+  const next: WorkspaceTab[] = [];
+  for (const tab of tabs.value) {
+    if (tab.kind === "plugin") {
+      if (shouldKeepPluginView(pluginById(tab.pluginId))) {
+        next.push(tab);
+      } else {
+        frames?.removeFrame(tab.pluginId);
+      }
+      continue;
+    }
+    if (tab.kind === "preset") {
+      if (shouldKeepPresetView(presetById(tab.presetId))) {
+        next.push(tab);
+      }
+      continue;
+    }
+    next.push(tab);
+  }
+  tabs.value = next;
+  if (!initialTabsOpened) {
+    initialTabsOpened = true;
+    if (tabs.value.length === 0) {
+      openInitialTabs();
+    }
+  }
+  if (activeTabId.value !== null && !tabs.value.some((tab) => tab.id === activeTabId.value)) {
+    activeTabId.value = tabs.value[0]?.id ?? null;
+  }
   if (frames !== null) {
     for (const pluginId of frames.pluginIds()) {
-      const plugin = pluginById(pluginId);
-      if (!shouldKeepPluginView(plugin)) {
+      const open = tabs.value.some((tab) => tab.kind === "plugin" && tab.pluginId === pluginId);
+      if (!open) {
         frames.removeFrame(pluginId);
       }
     }
   }
-  if (activeView.value?.kind === "plugin") {
-    const id = activeView.value.pluginId;
-    if (!shouldKeepPluginView(pluginById(id))) {
-      activeView.value = null;
-    }
-  }
-  if (activeView.value?.kind === "preset") {
-    const preset = presetById(activeView.value.presetId);
-    if (!shouldKeepPresetView(preset)) {
-      activeView.value = null;
-    }
-  }
-  if (activeView.value === null) {
-    activeView.value = pickInitialActiveView(presets.value, plugins.value);
-  }
+  renderActiveView();
 }
 
 async function refreshData(): Promise<void> {
@@ -138,8 +301,7 @@ async function refreshData(): Promise<void> {
     notice.value = errorMessage(error);
     return;
   }
-  reconcileViews();
-  renderActiveView();
+  reconcileTabs();
 }
 
 async function saveDockItems(items: DockItem[]): Promise<void> {
@@ -157,6 +319,7 @@ async function saveDockItems(items: DockItem[]): Promise<void> {
   await refreshData();
 }
 
+// 点击 Dock 插件：Solo 聚焦独立窗口；Dock 形态打开或激活标签；预设归属聚焦预设标签。
 async function selectPlugin(plugin: PluginViewModel): Promise<void> {
   if (opening.value) {
     return;
@@ -164,6 +327,19 @@ async function selectPlugin(plugin: PluginViewModel): Promise<void> {
   opening.value = true;
   try {
     notice.value = null;
+    if (plugin.running && plugin.running_mode === "solo") {
+      try {
+        await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
+      } catch {
+        // 唤醒失败由宿主通知窗反馈。
+      }
+      await refreshData();
+      return;
+    }
+    if (plugin.running && shouldKeepPluginView(plugin)) {
+      openTab({ id: pluginTabId(plugin.plugin_id), kind: "plugin", pluginId: plugin.plugin_id });
+      return;
+    }
     try {
       await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
     } catch {
@@ -178,17 +354,22 @@ async function selectPlugin(plugin: PluginViewModel): Promise<void> {
     if (updated.running_preset_id !== null) {
       const preset = presetById(updated.running_preset_id);
       if (preset !== null && preset.running_place !== "window") {
-        activeView.value = { kind: "preset", presetId: preset.preset_id };
+        openTab({ id: presetTabId(preset.preset_id), kind: "preset", presetId: preset.preset_id });
       }
-    } else if (updated.running_mode !== "solo") {
-      activeView.value = { kind: "plugin", pluginId: updated.plugin_id };
+      return;
     }
-    renderActiveView();
+    if (updated.running_mode === "solo") {
+      return;
+    }
+    if (shouldKeepPluginView(updated)) {
+      openTab({ id: pluginTabId(updated.plugin_id), kind: "plugin", pluginId: updated.plugin_id });
+    }
   } finally {
     opening.value = false;
   }
 }
 
+// 点击 Dock 预设：Dock 形态打开或激活标签；Solo 形态打开或聚焦独立预设窗。
 async function selectPreset(preset: PresetView): Promise<void> {
   if (opening.value) {
     return;
@@ -196,6 +377,10 @@ async function selectPreset(preset: PresetView): Promise<void> {
   opening.value = true;
   try {
     notice.value = null;
+    if (preset.running && preset.running_place === "embedded") {
+      openTab({ id: presetTabId(preset.preset_id), kind: "preset", presetId: preset.preset_id });
+      return;
+    }
     let updated: PresetView | null = null;
     try {
       updated = await openWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
@@ -205,11 +390,50 @@ async function selectPreset(preset: PresetView): Promise<void> {
     }
     await refreshData();
     if (updated.running_place !== "window") {
-      activeView.value = { kind: "preset", presetId: preset.preset_id };
+      openTab({ id: presetTabId(preset.preset_id), kind: "preset", presetId: preset.preset_id });
     }
-    renderActiveView();
   } finally {
     opening.value = false;
+  }
+}
+
+async function closeTab(id: string): Promise<void> {
+  const tab = tabs.value.find((item) => item.id === id);
+  if (tab === undefined) {
+    return;
+  }
+  if (tab.kind === "file") {
+    removeTab(id);
+    return;
+  }
+  if (closingIds.value[id] === true) {
+    return;
+  }
+  closingIds.value = { ...closingIds.value, [id]: true };
+  try {
+    notice.value = null;
+    if (tab.kind === "plugin") {
+      try {
+        await closeWorkspacePlugin(props.client.api, props.workspaceId, tab.pluginId);
+      } catch (error) {
+        notice.value = errorMessage(error);
+        return;
+      }
+      frames?.removeFrame(tab.pluginId);
+    } else {
+      try {
+        await closeWorkspacePreset(props.client.api, props.workspaceId, tab.presetId);
+      } catch (error) {
+        notice.value = errorMessage(error);
+        return;
+      }
+    }
+    removeTab(id);
+    await refreshData();
+  } finally {
+    const next = { ...closingIds.value };
+    delete next[id];
+    closingIds.value = next;
   }
 }
 
@@ -248,25 +472,58 @@ async function openPluginForReason(pluginId: string): Promise<void> {
   }
 }
 
-async function closeCurrent(): Promise<void> {
-  if (activeView.value?.kind !== "plugin" || closing.value) {
+function openFile(path: string, name: string): void {
+  openTab({ id: fileTabId(path), kind: "file", path, title: name });
+}
+
+function chooseDockPlugin(plugin: PluginViewModel, closeOverlay: () => void): void {
+  closeOverlay();
+  void selectPlugin(plugin);
+}
+
+function chooseDockPreset(preset: PresetView, closeOverlay: () => void): void {
+  closeOverlay();
+  void selectPreset(preset);
+}
+
+function chooseFile(path: string, name: string, closeOverlay: () => void): void {
+  closeOverlay();
+  openFile(path, name);
+}
+
+async function persistSidebarCollapsed(): Promise<void> {
+  if (sidebarPersisting) {
+    sidebarDirty = true;
     return;
   }
-  const pluginId = activeView.value.pluginId;
-  closing.value = true;
+  sidebarPersisting = true;
   try {
-    notice.value = null;
-    try {
-      await closeWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
-    } catch (error) {
-      notice.value = errorMessage(error);
-      return;
-    }
-    frames?.removeFrame(pluginId);
-    activeView.value = null;
-    await refreshData();
+    do {
+      sidebarDirty = false;
+      try {
+        await props.client.api.settings.set({
+          workspace_sidebar_collapsed: sidebarCollapsed.value,
+        });
+      } catch (error) {
+        notice.value = errorMessage(error);
+      }
+    } while (sidebarDirty);
   } finally {
-    closing.value = false;
+    sidebarPersisting = false;
+  }
+}
+
+async function handleSidebarCollapsed(next: boolean): Promise<void> {
+  sidebarCollapsed.value = next;
+  await persistSidebarCollapsed();
+}
+
+async function loadSidebarPreference(): Promise<void> {
+  try {
+    const result = await props.client.api.settings.get();
+    sidebarCollapsed.value = result.settings.workspace_sidebar_collapsed;
+  } catch {
+    // 读取失败保持默认展开，不阻塞工作区主窗。
   }
 }
 
@@ -287,16 +544,14 @@ onMounted(() => {
       }
       return;
     }
-    if (event === "theme-changed") {
-      if (pushWorkspaceId(data) === props.workspaceId) {
-        void refreshThemeLinks(props.client);
-      }
+    if (event === "theme-links") {
+      applyThemeLinksEvent(data);
       return;
     }
     if (event === "preset-focus") {
       const presetId = pushPresetFocusId(data, props.workspaceId);
       if (presetId !== null) {
-        activeView.value = { kind: "preset", presetId };
+        openTab({ id: presetTabId(presetId), kind: "preset", presetId });
         void refreshData();
       }
     }
@@ -304,76 +559,87 @@ onMounted(() => {
   props.client.onOpen(() => {
     void refreshData();
   });
+  void loadSidebarPreference();
   void refreshData();
 });
 </script>
 
 <template>
-  <div
-    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden"
+  <HostShell
+    :client="client"
+    :collapsed="sidebarCollapsed"
+    sidebar-width="240px"
+    @update:collapsed="handleSidebarCollapsed"
   >
-    <WindowTitleBar :client="client" :title="headerTitle" />
-    <div class="relative min-h-0 flex-1 overflow-hidden">
-      <div
-        class="flex h-full min-w-0 flex-col"
-        :class="{ 'cogx-workspace-content': !dockConfig.detached }"
-      >
-        <header
-          class="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-4"
-        >
-          <span class="truncate text-sm font-medium text-foreground">{{ headerTitle }}</span>
-          <Button
-            v-if="showClose"
-            variant="outline"
-            size="sm"
-            class="border-destructive/40 text-destructive hover:bg-destructive/10"
-            :loading="closing"
-            @click="closeCurrent"
-          >
-            {{ t("workspacePage.closePlugin") }}
-          </Button>
-        </header>
-        <div
-          v-if="notice !== null"
-          class="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive"
-        >
-          {{ notice }}
-        </div>
-        <div class="relative min-h-0 flex-1 overflow-hidden bg-background">
-          <div ref="frameHost" class="absolute inset-0"></div>
-          <PresetViewport
-            v-for="preset in keepPresets"
-            :key="preset.preset_id"
-            v-show="activePresetId === preset.preset_id"
-            class="absolute inset-0"
-            :preset="preset"
-            :plugins="plugins"
-            @open-plugin="openPluginForReason"
-            @reopen-slot="(pluginId: string) => reopenSlot(preset.preset_id, pluginId)"
-          />
-          <div
-            v-if="activeView === null"
-            class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center"
-          >
-            <h2 class="text-base font-medium text-foreground">
-              {{ t("workspacePage.emptyTitle") }}
-            </h2>
-            <p class="max-w-md text-sm text-muted-foreground">{{ t("workspacePage.emptyDesc") }}</p>
-          </div>
-        </div>
-      </div>
-      <aside v-if="!dockConfig.detached" class="absolute bottom-0 left-0 top-0 z-50 w-[72px]">
-        <DockBar
+    <template #tabs>
+      <ShellTabs
+        :tabs="shellTabs"
+        :active-id="activeTabId"
+        @select="activateTab"
+        @close="closeTab"
+        @reorder="reorderTabs"
+      />
+    </template>
+    <template #sidebar="{ rail, closeOverlay }">
+      <div class="flex h-full flex-col overflow-y-auto">
+        <WorkspaceDock
+          v-if="!dockConfig.detached"
           :plugins="plugins"
           :presets="presets"
           :dock="dockConfig"
           :active-plugin-id="activePluginId"
           :active-preset-id="activePresetId"
-          @select-plugin="selectPlugin"
-          @select-preset="selectPreset"
+          :rail="rail"
+          @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
+          @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
           @reorder="saveDockItems"
         />
-      </aside>
+        <div v-if="!rail" class="border-t border-sidebar-border">
+          <WorkspaceExplorer
+            :client="client"
+            @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
+          />
+        </div>
+      </div>
+    </template>
+    <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <div
+        v-if="notice !== null"
+        class="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+      >
+        {{ notice }}
+      </div>
+      <div class="relative min-h-0 flex-1 overflow-hidden bg-background">
+        <div ref="frameHost" class="absolute inset-0"></div>
+        <PresetViewport
+          v-for="item in presetViews"
+          :key="item.id"
+          v-show="activeTabId === item.id"
+          class="absolute inset-0"
+          :preset="item.preset"
+          :plugins="plugins"
+          @open-plugin="openPluginForReason"
+          @reopen-slot="(pluginId: string) => reopenSlot(item.preset.preset_id, pluginId)"
+        />
+        <FilePreview
+          v-for="tab in fileViews"
+          :key="tab.id"
+          v-show="activeTabId === tab.id"
+          class="absolute inset-0"
+          :client="client"
+          :path="tab.path"
+          :title="tab.title"
+        />
+        <div
+          v-if="tabs.length === 0"
+          class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center"
+        >
+          <h2 class="text-base font-medium text-foreground">
+            {{ t("workspacePage.emptyTitle") }}
+          </h2>
+          <p class="max-w-md text-sm text-muted-foreground">{{ t("workspacePage.emptyDesc") }}</p>
+        </div>
+      </div>
     </div>
-  </div>
+  </HostShell>
 </template>

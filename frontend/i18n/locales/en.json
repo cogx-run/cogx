@@ -58,7 +58,9 @@
     "subtitle": "Vue 3.5 · {'@'}src/api",
     "asideHint": "The Control Center talks to Rust only through {'@'}src/api; pages load on demand and release the old page when switching.",
     "toggleSidebar": "Collapse or expand sidebar",
-    "noWorkspace": "No workspaces registered yet. Use the domain switcher at the top → “Add Workspace” to register one in Global.",
+    "closeTab": "Close tab",
+    "noWorkspace": "No workspaces registered yet. Use the domain switcher on the left → “Add Workspace” to register one in Global.",
+    "noOpenTab": "Choose a page from the left menu to open a tab.",
     "placeholderTitle": "Coming soon",
     "bootMissingBootstrap": "CogX Control Center failed to initialize: host bootstrap data is missing.",
     "bootFailed": "CogX Control Center failed to start: {message}"
@@ -711,6 +713,15 @@
     "missingWorkspace": "Missing workspace parameter; unable to open the main window.",
     "bootMissingBootstrap": "CogX workspace failed to initialize: host bootstrap data is missing.",
     "bootFailed": "CogX workspace failed to start: {message}"
+  },
+  "workspaceExplorer": {
+    "title": "Explorer",
+    "refresh": "Refresh folder",
+    "empty": "No files in this workspace yet"
+  },
+  "workspacePreview": {
+    "unsupportedTitle": "Preview is not supported for this file",
+    "unsupportedDesc": "File size {size}; only text, code, Markdown and image previews are supported for now."
   },
   "dockPage": {
     "missingWorkspace": "Missing workspace parameter; unable to open the dock.",

@@ -93,6 +93,9 @@ pub struct SettingsSetParams {
     /// 控制中心侧栏是否收起为仅图标；不传表示不改。
     #[serde(default)]
     pub control_sidebar_collapsed: Option<bool>,
+    /// 工作区主窗侧栏是否收起为仅图标；不传表示不改。
+    #[serde(default)]
+    pub workspace_sidebar_collapsed: Option<bool>,
 }
 
 /// `system.autostart.set` 请求。

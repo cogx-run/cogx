@@ -23,6 +23,7 @@ mod plugin_resources;
 mod solo;
 mod theme_schedule;
 mod tokens;
+mod workspace_explorer;
 mod workspace_service;
 
 pub use admission::RequestAdmission;

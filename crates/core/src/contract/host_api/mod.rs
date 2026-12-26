@@ -18,12 +18,12 @@ pub use params::{
     PluginImportPrepareParams, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
     PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetSetParams,
     PresetSlotParams, PresetTargetParams, SettingsSetParams, SourceMountIdParams,
-    SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeDeleteParams,
-    ThemeDetailParams, ThemeListParams, ThemeScheduleSetParams, ThemeSetParams, TrashEntryParams,
-    TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams,
+    SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeContextSetParams,
+    ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeScheduleSetParams, ThemeSetParams,
+    TrashEntryParams, TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams,
     UiLanguageSetParams, UiSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget,
-    WorkspaceCreateParams, WorkspaceIdParams, WorkspacePathParams, WorkspaceReorderParams,
-    WorkspaceUpdateParams,
+    WorkspaceCreateParams, WorkspaceFileListParams, WorkspaceFileReadParams, WorkspaceIdParams,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceUpdateParams,
 };
 pub use results::{
     AutostartResult, BackupListResult, BackupRestoreResult, CacheCleanResult, DataCleanupResult,
@@ -33,9 +33,8 @@ pub use results::{
     PluginConfigResult, PluginImportCommitResult, PluginImportFromPathsResult,
     PluginImportPrepareResult, PluginListResult, PluginResult, PluginRuntimeListResult,
     PluginRuntimeResult, PresetListResult, PresetResult, RemovedResult, ResolvedResult,
-    SettingsResult, ThemeLinksResult, ThemeListResult, ThemeResult, ThemeScheduleResult,
-    TrashEmptyResult, TrashEntryResult, UiListResult, WindowStateResult, WorkspaceListResult,
-    WorkspaceResult,
+    SettingsResult, ThemeListResult, ThemeResult, ThemeScheduleResult, TrashEmptyResult,
+    TrashEntryResult, UiListResult, WindowStateResult, WorkspaceListResult, WorkspaceResult,
 };
 
 #[cfg(test)]

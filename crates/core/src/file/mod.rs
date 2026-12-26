@@ -24,6 +24,7 @@ pub use path::normalize_path_key;
 pub use path::path_to_text;
 pub use path::resolve_api_path;
 pub use path::resolve_within_root;
+pub use path::validate_explorer_relative_path;
 pub use path::validate_relative_path;
 pub use size::directory_stats;
 pub use transaction::DirectoryRollback;

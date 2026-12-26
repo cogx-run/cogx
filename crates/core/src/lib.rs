@@ -37,6 +37,7 @@ pub mod validation;
 pub mod weblet;
 pub mod window_state;
 pub mod workspace;
+pub mod workspace_explorer;
 pub mod workspace_files;
 
 pub use address::{

@@ -4,12 +4,13 @@
 
 use std::sync::Arc;
 
+use cogx_core::CogxError;
 use cogx_core::contract::DEFAULT_UI_ID;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::ThemeCloneParams;
+use cogx_core::contract::ThemeContextSetParams;
 use cogx_core::contract::ThemeDeleteParams;
 use cogx_core::contract::ThemeDetailParams;
-use cogx_core::contract::ThemeLinksResult;
 use cogx_core::contract::ThemeListParams;
 use cogx_core::contract::ThemeListResult;
 use cogx_core::contract::ThemeResult;
@@ -19,14 +20,11 @@ use cogx_core::contract::ThemeSetParams;
 use cogx_core::contract::UiDetailParams;
 use cogx_core::contract::UiListResult;
 use cogx_core::contract::UiSetParams;
-use cogx_core::identity::TokenIdentity;
-use cogx_core::identity::WindowKind;
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
-use crate::server::route::HostPage;
-use crate::server::theme::host_theme_links;
+use crate::state::ControlThemeContext;
 use crate::state::ServerState;
 
 /// `theme.list`：返回当前作用域可见的主题资源。
@@ -75,43 +73,41 @@ pub(super) async fn handle_theme_set(
     result_value(OkResult { ok: true })
 }
 
-/// `theme.links`：按调用方宿主窗口类型与工作区返回当前页面的主题样式链接，供前端热替换。
-pub(super) async fn handle_theme_links(
+/// `theme.context.set`：控制中心上报当前全域切换器所在域与工作区，随后由 Rust 主动推送主题链接。
+pub(super) async fn handle_theme_context_set(
     state: &Arc<ServerState>,
-    identity: &TokenIdentity,
+    params: Value,
 ) -> anyhow::Result<Value> {
-    let page = match host_page_of(identity.window_kind()) {
-        Some(value) => value,
-        None => {
-            return Err(cogx_core::CogxError::new(
-                cogx_core::contract::ErrorCode::NotSupported,
-                "theme links are only available for host windows",
-            )
-            .into());
-        }
-    };
-    let workspace_id = identity.workspace_id().cloned();
-    let owner = match &workspace_id {
-        Some(id) => id.as_str().to_string(),
-        None => "cogx-control".to_string(),
-    };
-    let links = host_theme_links(state, page, &owner, workspace_id.as_ref()).await;
-    result_value(ThemeLinksResult { links })
-}
-
-// 把宿主窗口类型映射到页面类型；插件承载窗口没有独立页面作用域。
-fn host_page_of(kind: WindowKind) -> Option<HostPage> {
-    match kind {
-        WindowKind::Control => Some(HostPage::Control),
-        WindowKind::Workspace => Some(HostPage::Workspace),
-        WindowKind::Dock => Some(HostPage::Dock),
-        WindowKind::Presets => Some(HostPage::Presets),
-        WindowKind::DialogNotify
-        | WindowKind::DialogConfirm
-        | WindowKind::DialogFault
-        | WindowKind::DialogAuth => Some(HostPage::Dialog),
-        WindowKind::Solo | WindowKind::DockPlugin => None,
+    let parsed: ThemeContextSetParams = parse_params(params, "theme.context.set")?;
+    if !matches!(parsed.domain.as_str(), "global" | "workshop" | "workspace") {
+        return Err(CogxError::invalid_argument(format!(
+            "unsupported control domain: {}",
+            parsed.domain
+        ))
+        .into());
     }
+    let context = ControlThemeContext {
+        domain: parsed.domain,
+        workspace_id: parsed.workspace_id,
+    };
+    let effective = context.effective_workspace().cloned();
+    {
+        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
+        *guard = context;
+    }
+    let port = state.port;
+    state
+        .core
+        .call(move |core| {
+            crate::server::theme::push_theme_links(
+                core,
+                port,
+                effective.as_ref(),
+                Some(cogx_core::CONTROL_WINDOW_LABEL),
+            );
+        })
+        .await?;
+    result_value(OkResult { ok: true })
 }
 
 /// `theme.schedule.set`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。

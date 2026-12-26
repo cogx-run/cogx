@@ -57,6 +57,15 @@ export async function openWorkspacePreset(
   return result.preset;
 }
 
+// 关闭场景预设及其槽位实例。
+export async function closeWorkspacePreset(
+  api: HostApi,
+  workspaceId: string,
+  presetId: string,
+): Promise<void> {
+  await api.preset.close({ workspace_id: workspaceId, preset_id: presetId });
+}
+
 // 重开预设中缺失的插件槽位。
 export async function reopenWorkspacePresetSlot(
   api: HostApi,

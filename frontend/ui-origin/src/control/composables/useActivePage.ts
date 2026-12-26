@@ -1,4 +1,4 @@
-// 控制中心页面通用接线：在所属域菜单激活时刷新，并通过全局事件中心订阅推送。
+// 控制中心页面通用接线：标签激活时刷新，并通过全局事件中心订阅推送。
 
 import { onBeforeUnmount, onMounted, watch } from "vue";
 import { useControlStore } from "@src/control/context";
@@ -15,13 +15,20 @@ export interface ActivePageOptions {
   onActivate?: () => void;
 }
 
-// 挂载激活刷新与推送监听；仅在当前页面激活时响应，离开时自动清理。
+// 挂载激活刷新与推送监听；标签未激活时不刷新，切到该标签时再刷新。
 export function useActivePage(options: ActivePageOptions): void {
   const store = useControlStore();
   const pushEvents = options.pushEvents ?? [];
   const unsubscribers: Array<() => void> = [];
 
+  function isActive(): boolean {
+    return store.domain.value === options.domain && store.activeMenu.value === options.menu;
+  }
+
   function activate(): void {
+    if (!isActive()) {
+      return;
+    }
     if (options.onActivate !== undefined) {
       options.onActivate();
     }
@@ -29,7 +36,7 @@ export function useActivePage(options: ActivePageOptions): void {
   }
 
   const listener: HostEventHandler = (event) => {
-    if (!pushEvents.includes(event)) {
+    if (!pushEvents.includes(event) || !isActive()) {
       return;
     }
     if (options.onPush !== undefined) {
@@ -39,7 +46,11 @@ export function useActivePage(options: ActivePageOptions): void {
     void options.refresh();
   };
 
-  watch(store.selectedWorkspaceId, activate, { immediate: true });
+  watch(
+    () => [store.domain.value, store.activeMenu.value, store.selectedWorkspaceId.value],
+    activate,
+    { immediate: true },
+  );
 
   onMounted(() => {
     for (const event of pushEvents) {

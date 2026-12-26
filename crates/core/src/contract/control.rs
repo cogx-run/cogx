@@ -78,6 +78,8 @@ pub struct GlobalSettings {
     pub developer_mode: bool,
     /// 控制中心侧栏是否收起为仅图标；默认展开。
     pub control_sidebar_collapsed: bool,
+    /// 工作区主窗侧栏是否收起为仅图标；默认展开。
+    pub workspace_sidebar_collapsed: bool,
 }
 
 impl Default for GlobalSettings {
@@ -93,6 +95,7 @@ impl Default for GlobalSettings {
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
             developer_mode: false,
             control_sidebar_collapsed: false,
+            workspace_sidebar_collapsed: false,
         }
     }
 }

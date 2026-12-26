@@ -22,6 +22,25 @@ use crate::file::load_json_or_default;
 use crate::file::write_json_atomic;
 use crate::lock_recover;
 
+/// 全局设置更新补丁：未提供的字段保持不变。
+#[derive(Debug, Clone, Default)]
+pub struct SettingsUpdate {
+    /// 启动模式。
+    pub startup_mode: Option<StartupMode>,
+    /// 随启动批量拉起开关。
+    pub batch_startup_enabled: Option<bool>,
+    /// 退出偏好。
+    pub exit_mode: Option<ExitMode>,
+    /// 网络代理地址；`Some(None)` 表示清除代理。
+    pub network_proxy: Option<Option<String>>,
+    /// 开发者模式开关。
+    pub developer_mode: Option<bool>,
+    /// 控制中心侧栏折叠状态。
+    pub control_sidebar_collapsed: Option<bool>,
+    /// 工作区主窗侧栏折叠状态。
+    pub workspace_sidebar_collapsed: Option<bool>,
+}
+
 /// 全局设置存储：把设置文件路径与内存镜像收在一处。
 #[derive(Debug)]
 pub struct GlobalSettingsStore {
@@ -109,37 +128,32 @@ impl GlobalSettingsStore {
     }
 
     /// 更新设置：未提供的字段保持不变；原子写盘成功后替换内存镜像。
-    pub fn update(
-        &self,
-        startup_mode: Option<StartupMode>,
-        batch_startup_enabled: Option<bool>,
-        exit_mode: Option<ExitMode>,
-        network_proxy: Option<Option<String>>,
-        developer_mode: Option<bool>,
-        control_sidebar_collapsed: Option<bool>,
-    ) -> anyhow::Result<GlobalSettings> {
+    pub fn update(&self, patch: SettingsUpdate) -> anyhow::Result<GlobalSettings> {
         let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
-        if let Some(mode) = startup_mode {
+        if let Some(mode) = patch.startup_mode {
             next.startup_mode = mode;
         }
-        if let Some(enabled) = batch_startup_enabled {
+        if let Some(enabled) = patch.batch_startup_enabled {
             next.batch_startup_enabled = enabled;
         }
-        if let Some(mode) = exit_mode {
+        if let Some(mode) = patch.exit_mode {
             next.exit_mode = mode;
         }
-        if let Some(proxy) = network_proxy {
+        if let Some(proxy) = patch.network_proxy {
             next.network_proxy = match proxy {
                 Some(raw) => Some(normalize_proxy_url(&raw)?),
                 None => None,
             };
         }
-        if let Some(enabled) = developer_mode {
+        if let Some(enabled) = patch.developer_mode {
             next.developer_mode = enabled;
         }
-        if let Some(collapsed) = control_sidebar_collapsed {
+        if let Some(collapsed) = patch.control_sidebar_collapsed {
             next.control_sidebar_collapsed = collapsed;
+        }
+        if let Some(collapsed) = patch.workspace_sidebar_collapsed {
+            next.workspace_sidebar_collapsed = collapsed;
         }
         if next == *guard {
             return Ok(next);

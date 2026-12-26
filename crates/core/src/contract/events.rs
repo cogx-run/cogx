@@ -26,11 +26,13 @@ pub const HOST_EVENT_IMPORT_PROGRESS: &str = "import-progress";
 pub const HOST_EVENT_PLUGIN_RATE_LIMIT: &str = "plugin-rate-limit";
 /// 主题变化事件名。
 pub const HOST_EVENT_THEME_CHANGED: &str = "theme-changed";
+/// 宿主窗口主题样式链接推送事件名；负载 `{ links }`。
+pub const HOST_EVENT_THEME_LINKS: &str = "theme-links";
 /// 开发者模式变化事件名；负载 `{ enabled }`。
 pub const HOST_EVENT_DEVELOPER_MODE_CHANGED: &str = "developer-mode-changed";
 
 /// 宿主 ui-api 可接收的全部推送事件名。
-pub const HOST_PUSH_EVENTS: [&str; 12] = [
+pub const HOST_PUSH_EVENTS: [&str; 13] = [
     HOST_EVENT_WORKSPACES_CHANGED,
     HOST_EVENT_PLUGINS_CHANGED,
     HOST_EVENT_PRESETS_CHANGED,
@@ -42,6 +44,7 @@ pub const HOST_PUSH_EVENTS: [&str; 12] = [
     HOST_EVENT_LANGUAGE_CHANGED,
     HOST_EVENT_PLUGIN_RATE_LIMIT,
     HOST_EVENT_THEME_CHANGED,
+    HOST_EVENT_THEME_LINKS,
     HOST_EVENT_DEVELOPER_MODE_CHANGED,
 ];
 

@@ -69,6 +69,17 @@ pub struct ThemeDeleteParams {
     pub theme_id: String,
 }
 
+/// `theme.context.set` 请求：控制中心当前全域切换器所在域与工作区。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct ThemeContextSetParams {
+    /// 当前域：`global` / `workshop` / `workspace`。
+    pub domain: String,
+    /// 当前选中的工作区短 ID；非工作区域或未选中时为空。
+    #[serde(default)]
+    pub workspace_id: Option<WorkspaceId>,
+}
+
 /// `ui.set` 请求：切换全局 UI。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]

@@ -9,13 +9,17 @@ use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::response::Response;
 
+use cogx_core::contract::EventName;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::file::is_file_within_root;
 use cogx_core::file::validate_relative_path;
+use cogx_core::identity::WindowKind;
 use cogx_core::runtime::state::CoreRuntime;
 use cogx_core::theme::ScannedTheme;
+use serde_json::json;
 
 use super::assets;
+use super::push::encode_push;
 use super::route::HostPage;
 use crate::state::ServerState;
 
@@ -116,6 +120,11 @@ pub async fn host_theme_links(
     let Some(theme) = theme else {
         return Vec::new();
     };
+    theme_link_urls(state.port, page, owner, &theme)
+}
+
+// 把主题样式分组与资源地址拼成 `<link>` 列表。
+fn theme_link_urls(port: u16, page: HostPage, owner: &str, theme: &ScannedTheme) -> Vec<String> {
     let mut paths: Vec<String> = Vec::new();
     paths.extend(theme.meta.style.common.iter().cloned());
     match page {
@@ -127,7 +136,7 @@ pub async fn host_theme_links(
     }
     let base = format!(
         "http://cogx.localhost:{}/__cogx_theme/{}/{}/{}/",
-        state.port,
+        port,
         page.theme_scope(),
         owner,
         theme.theme_id
@@ -136,6 +145,73 @@ pub async fn host_theme_links(
         .iter()
         .map(|path| format!("{base}{}", normalize_theme_relative(path)))
         .collect()
+}
+
+/// 用 Core 内存里的主题解析结果同步拼出指定窗口页面的主题链接。
+pub fn host_theme_links_from_core(
+    core: &CoreRuntime,
+    port: u16,
+    page: HostPage,
+    owner: &str,
+    workspace_id: Option<&WorkspaceId>,
+) -> Vec<String> {
+    let theme = match workspace_id {
+        Some(id) => core.resolve_workspace_theme(id),
+        None => core.resolve_control_theme(),
+    };
+    let Some(theme) = theme else {
+        return Vec::new();
+    };
+    theme_link_urls(port, page, owner, &theme)
+}
+
+/// 主题变化或控制中心上下文变化后，向宿主窗口主动推送 `theme-links`。
+///
+/// `only_window` 为空时推给全部宿主窗口；控制中心窗口使用 `control_workspace` 覆盖主题来源。
+pub fn push_theme_links(
+    core: &CoreRuntime,
+    port: u16,
+    control_workspace: Option<&WorkspaceId>,
+    only_window: Option<&str>,
+) {
+    let Ok(event) = EventName::parse(cogx_core::contract::HOST_EVENT_THEME_LINKS) else {
+        return;
+    };
+    let connections = core.connections().host_connections_snapshot();
+    for connection in connections {
+        if let Some(label) = only_window
+            && connection.window_label.as_deref() != Some(label)
+        {
+            continue;
+        }
+        let Some(page) = super::route::host_page_of(connection.window_kind) else {
+            continue;
+        };
+        let workspace_id = match connection.window_kind {
+            WindowKind::Control => control_workspace,
+            _ => connection.workspace_id.as_ref(),
+        };
+        let owner = match workspace_id {
+            Some(id) => id.as_str().to_string(),
+            None => "cogx-control".to_string(),
+        };
+        let links = host_theme_links_from_core(core, port, page, &owner, workspace_id);
+        let frame = match encode_push(&event, json!({ "links": links }), false, &[]) {
+            Ok(value) => value,
+            Err(error) => {
+                core.logger().log_system(
+                    "warn",
+                    None,
+                    None,
+                    "theme.push",
+                    "ENCODE_FAILED",
+                    Some(error.to_string().as_str()),
+                );
+                continue;
+            }
+        };
+        core.send_frame(connection.connection_id, frame);
+    }
 }
 
 /// 一般插件页主题链接：只返回主题 CSS；基础样式由宿主固定在 head 最前注入，不参与主题切换。

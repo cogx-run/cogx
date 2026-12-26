@@ -40,6 +40,18 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+// 取指定域菜单的翻译键；未登记返回占位页标题键。
+export function navLabelKey(domain: DomainKey, menu: string): string {
+  for (const group of CONTROL_NAV[domain]) {
+    for (const item of group.items) {
+      if (item.id === menu) {
+        return item.labelKey;
+      }
+    }
+  }
+  return "shell.placeholderTitle";
+}
+
 /// 三个域的侧栏分组配置；同一侧栏内图标互不重复。
 export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
   global: [

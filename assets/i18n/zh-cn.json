@@ -58,7 +58,9 @@
     "subtitle": "Vue 3.5 · {'@'}src/api",
     "asideHint": "控制中心统一通过 {'@'}src/api 与 Rust 通信；页面按需加载，切换时释放旧页面。",
     "toggleSidebar": "收起或展开侧边菜单",
-    "noWorkspace": "还没有登记工作区。请通过顶部“全域切换器 → 添加新的工作区”前往全局管理登记。",
+    "closeTab": "关闭标签页",
+    "noWorkspace": "还没有登记工作区。请通过左侧“全域切换器 → 添加新的工作区”前往全局管理登记。",
+    "noOpenTab": "从左侧菜单选择页面即可打开标签页。",
     "placeholderTitle": "实现中",
     "bootMissingBootstrap": "CogX 控制中心初始化失败：缺少宿主引导数据。",
     "bootFailed": "CogX 控制中心启动失败：{message}"
@@ -711,6 +713,15 @@
     "missingWorkspace": "缺少工作区参数，无法打开主窗。",
     "bootMissingBootstrap": "CogX 工作区初始化失败：缺少宿主引导数据。",
     "bootFailed": "CogX 工作区启动失败：{message}"
+  },
+  "workspaceExplorer": {
+    "title": "资源管理器",
+    "refresh": "刷新目录",
+    "empty": "工作区里还没有文件"
+  },
+  "workspacePreview": {
+    "unsupportedTitle": "暂不支持预览此文件",
+    "unsupportedDesc": "文件大小 {size}；当前只支持文本、代码、Markdown 与图片预览。"
   },
   "dockPage": {
     "missingWorkspace": "缺少工作区参数，无法打开程序坞。",

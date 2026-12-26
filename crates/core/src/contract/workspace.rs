@@ -101,6 +101,44 @@ pub struct WorkspaceMeta {
     pub main_window: Option<MainWindowState>,
 }
 
+/// 工作区资源管理器单条目录项。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileEntry {
+    /// 相对工作区根的路径，使用 `/` 分隔。
+    pub path: String,
+    /// 条目名称。
+    pub name: String,
+    /// 是否为目录。
+    pub is_directory: bool,
+    /// 文件字节数；目录为空。
+    pub size: Option<u64>,
+    /// 最后修改时间（Unix 毫秒）；目录为空。
+    pub modified: Option<i64>,
+}
+
+/// `workspace.files.list` 响应：单层目录列表。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileListResult {
+    /// 当前目录的条目，目录在前、文件在后按名称升序。
+    pub entries: Vec<WorkspaceFileEntry>,
+    /// 是否因超过条目上限被截断。
+    pub truncated: bool,
+}
+
+/// `workspace.files.read` 响应：只读预览结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFilePreviewResult {
+    /// 预览类型：`text` / `image` / `unsupported`。
+    pub kind: String,
+    /// 文本内容或图片 data URL；不支持时为空。
+    pub content: String,
+    /// 文件字节数。
+    pub size: u64,
+}
+
 // ============================================================================
 // 单元测试
 // ============================================================================

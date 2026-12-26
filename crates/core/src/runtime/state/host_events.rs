@@ -28,6 +28,7 @@ impl CoreRuntime {
         let is_control = identity.window_label() == Some(CONTROL_WINDOW_LABEL);
         let entry = HostConnection {
             connection_id,
+            window_kind: identity.window_kind(),
             window_label: identity.window_label().map(str::to_string),
             workspace_id: identity.workspace_id().cloned(),
         };

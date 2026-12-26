@@ -15,6 +15,7 @@ use crate::contract::EventName;
 use crate::contract::PageConnectionId;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
+use crate::identity::WindowKind;
 use crate::liveness::PageStateTracker;
 use crate::lock_recover;
 use serde_json::Value;
@@ -31,11 +32,13 @@ pub struct ConnectionHandle {
     pub sender: Sender<Vec<u8>>,
 }
 
-/// 一条宿主页面连接的登记：所属窗口标签与工作区归属。
+/// 一条宿主页面连接的登记：窗口类型、窗口标签与工作区归属。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostConnection {
     /// 页面连接编号。
     pub connection_id: PageConnectionId,
+    /// 宿主窗口类型；用于确定页面作用域与主题样式分组。
+    pub window_kind: WindowKind,
     /// 所属窗口标签；无窗口环境测试令牌可为空。
     pub window_label: Option<String>,
     /// 所属工作区；控制中心与弹窗为空，工作区类窗口用于按工作区过滤广播。

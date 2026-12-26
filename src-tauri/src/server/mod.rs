@@ -158,6 +158,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         config.app_handle.clone(),
         config.window_requests,
     ));
+    let control_theme_context = Arc::new(Mutex::new(crate::state::ControlThemeContext::default()));
     let runtime = CoreRuntime::new(CoreRuntimeConfig {
         tokens: token_table,
         connections: Default::default(),
@@ -178,7 +179,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         pending_settings_open: None,
         window_port,
         metrics_port: Arc::new(crate::platform::metrics::PlatformMetricsPort),
-        event_sink: Arc::new(crate::server::events::WebEventSink),
+        event_sink: Arc::new(crate::server::events::WebEventSink::new(
+            port,
+            Arc::clone(&control_theme_context),
+        )),
     });
     let core = CoreHandle::spawn(runtime)?;
     // 启动时校验当前 UI：缺失或页面不全时回退内置默认 UI，并记录提示文本供启动流程弹窗。
@@ -208,6 +212,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         app_handle: config.app_handle,
         startup_notice: Mutex::new(ui_error),
         invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),
+        control_theme_context,
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));

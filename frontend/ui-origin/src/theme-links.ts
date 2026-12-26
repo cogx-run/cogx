@@ -1,6 +1,6 @@
-// 主题样式热切换：按服务端返回的链接替换文档里的 link[name="cogx-theme"]，不刷新页面。
+// 主题样式热切换：由 Rust 主动推送 theme-links 事件，前端只替换 link[name="cogx-theme"]。
 
-import type { HostClient } from "@cogx/ui-api";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 // 替换文档中的主题样式链接，保持声明顺序。
 export function replaceThemeLinks(links: string[]): void {
@@ -20,12 +20,20 @@ export function replaceThemeLinks(links: string[]): void {
   }
 }
 
-// 向宿主重新读取当前窗口页面的主题链接并替换；失败只记录，不阻塞页面。
-export async function refreshThemeLinks(client: HostClient): Promise<void> {
-  try {
-    const result = await client.api.theme.links();
-    replaceThemeLinks(result.links);
-  } catch (error) {
-    console.warn("[cogx] refresh theme links failed", error);
+// 处理 Rust 推送的 theme-links 负载：校验 links 数组后替换主题样式链接。
+export function applyThemeLinksEvent(data: JsonValue): void {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    return;
   }
+  const raw = (data as Record<string, unknown>)["links"];
+  if (!Array.isArray(raw)) {
+    return;
+  }
+  const links: string[] = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      links.push(item);
+    }
+  }
+  replaceThemeLinks(links);
 }

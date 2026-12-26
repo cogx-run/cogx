@@ -28,7 +28,7 @@ pub use resources::{
     TrashEntryParams, TrashListParams, TrashSoftDeleteParams,
 };
 pub use theme::{
-    ThemeCloneParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
+    ThemeCloneParams, ThemeContextSetParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
     ThemeScheduleSetParams, ThemeSetParams, UiDetailParams, UiDevtoolsOpenParams,
     UiLanguageSetParams, UiSetParams,
 };
@@ -68,6 +68,23 @@ pub struct WorkspacePathParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 新目录路径。
+    pub path: String,
+}
+
+/// `workspace.files.list` 请求：列出工作区目录的单层内容。
+#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
+#[serde(default)]
+#[ts(export, optional_fields)]
+pub struct WorkspaceFileListParams {
+    /// 相对工作区根的目录路径；空字符串表示根目录。
+    pub path: String,
+}
+
+/// `workspace.files.read` 请求：读取工作区文件的只读预览。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileReadParams {
+    /// 相对工作区根的文件路径。
     pub path: String,
 }
 

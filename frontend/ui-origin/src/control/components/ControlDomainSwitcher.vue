@@ -3,7 +3,7 @@
 
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { PhCaretDown, PhCheck, PhPlus } from "@phosphor-icons/vue";
+import { PhCaretDown, PhCheck, PhFolders, PhPlus } from "@phosphor-icons/vue";
 import { Button } from "@src/components/ui/button";
 import {
   DropdownMenu,
@@ -14,6 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@src/components/ui/dropdown-menu";
 import { useControlStore } from "@src/control/context";
+
+withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -58,9 +60,20 @@ function chooseAddWorkspace(): void {
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
       <Button
+        v-if="compact"
+        variant="outline"
+        size="icon"
+        class="size-9 rounded-md bg-card"
+        :title="currentLabel"
+        :aria-label="currentLabel"
+      >
+        <PhFolders class="size-4" aria-hidden="true" />
+      </Button>
+      <Button
+        v-else
         variant="outline"
         size="sm"
-        class="h-7 min-w-40 justify-between rounded-md bg-card px-2 text-xs font-medium"
+        class="h-8 w-full justify-between rounded-md bg-card px-2 text-xs font-medium"
       >
         <span class="truncate">{{ currentLabel }}</span>
         <PhCaretDown class="size-3 text-muted-foreground" />

@@ -26,6 +26,7 @@ describe("log / cache / settings / system / source 域", () => {
       theme_schedule: { enabled: false, rules: [] },
       developer_mode: false,
       control_sidebar_collapsed: false,
+      workspace_sidebar_collapsed: false,
     };
     const cacheList = {
       cache_root: "/tmp/cache",

@@ -41,11 +41,11 @@ pub use events::{
     HOST_EVENT_DEVELOPER_MODE_CHANGED, HOST_EVENT_DOCK_CHANGED, HOST_EVENT_IMPORT_PROGRESS,
     HOST_EVENT_LANGUAGE_CHANGED, HOST_EVENT_PERMISSIONS_CHANGED, HOST_EVENT_PLUGIN_RATE_LIMIT,
     HOST_EVENT_PLUGINS_CHANGED, HOST_EVENT_PRESET_FOCUS, HOST_EVENT_PRESETS_CHANGED,
-    HOST_EVENT_SETTINGS_OPEN, HOST_EVENT_THEME_CHANGED, HOST_EVENT_WORKSPACES_CHANGED,
-    HOST_PUSH_EVENTS, PLUGIN_INTERNAL_CONFIG_EVENT, PLUGIN_INTERNAL_DEVELOPER_EVENT,
-    PLUGIN_INTERNAL_EVENT_PREFIX, PLUGIN_INTERNAL_INJECT_EVENT, PLUGIN_INTERNAL_NAVBAR_EVENT,
-    PLUGIN_INTERNAL_RELOAD_EVENT, PLUGIN_INTERNAL_THEME_EVENT, PLUGIN_INTERNAL_TIMER_EVENT,
-    PLUGIN_RESERVED_EVENTS,
+    HOST_EVENT_SETTINGS_OPEN, HOST_EVENT_THEME_CHANGED, HOST_EVENT_THEME_LINKS,
+    HOST_EVENT_WORKSPACES_CHANGED, HOST_PUSH_EVENTS, PLUGIN_INTERNAL_CONFIG_EVENT,
+    PLUGIN_INTERNAL_DEVELOPER_EVENT, PLUGIN_INTERNAL_EVENT_PREFIX, PLUGIN_INTERNAL_INJECT_EVENT,
+    PLUGIN_INTERNAL_NAVBAR_EVENT, PLUGIN_INTERNAL_RELOAD_EVENT, PLUGIN_INTERNAL_THEME_EVENT,
+    PLUGIN_INTERNAL_TIMER_EVENT, PLUGIN_RESERVED_EVENTS,
 };
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use frame::{
@@ -74,14 +74,14 @@ pub use host_api::{
     PluginScopedParams, PluginUpdateParams, PluginWindowUpdateParams, PresetListResult,
     PresetResult, PresetSetParams, PresetSlotParams, PresetTargetParams, RemovedResult,
     ResolvedResult, SettingsResult, SettingsSetParams, SourceMountIdParams,
-    SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeDeleteParams,
-    ThemeDetailParams, ThemeLinksResult, ThemeListParams, ThemeListResult, ThemeResult,
+    SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeContextSetParams,
+    ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult,
     ThemeScheduleResult, ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult,
     TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams, UiDetailParams,
     UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams, WindowStateResult,
-    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceIdParams,
-    WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult,
-    WorkspaceUpdateParams,
+    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceFileListParams,
+    WorkspaceFileReadParams, WorkspaceIdParams, WorkspaceListResult, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceResult, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -117,5 +117,6 @@ pub use theme::{
 };
 pub use trash::{TrashEntryView, TrashListView};
 pub use workspace::{
-    ExternalEditor, MainWindowState, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
+    ExternalEditor, MainWindowState, WorkspaceFileEntry, WorkspaceFileListResult,
+    WorkspaceFilePreviewResult, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
 };

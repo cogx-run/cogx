@@ -17,6 +17,7 @@ export interface PresetApi {
   set(params: PresetSetParams): Promise<PresetResult>;
   delete(params: PresetTargetParams): Promise<RemovedResult>;
   open(params: PresetTargetParams): Promise<PresetResult>;
+  close(params: PresetTargetParams): Promise<PresetResult>;
   reopen_slot(params: PresetSlotParams): Promise<OkResult>;
 }
 
@@ -30,6 +31,7 @@ export function createPresetApi(transport: HostTransport): PresetApi {
     delete: (params: PresetTargetParams) =>
       transport.request<RemovedResult>("preset.delete", params),
     open: (params: PresetTargetParams) => transport.request<PresetResult>("preset.open", params),
+    close: (params: PresetTargetParams) => transport.request<PresetResult>("preset.close", params),
     reopen_slot: (params: PresetSlotParams) =>
       transport.request<OkResult>("preset.reopen_slot", params),
   };

@@ -1,15 +1,24 @@
 <script setup lang="ts">
-// CogX 控制中心 Vue 根组件：顶栏域切换器 + 可折叠侧栏 + 右侧单功能页。
+// CogX 控制中心 Vue 根组件：两栏外壳、侧栏域切换与菜单、按域隔离的页面标签与主题跟随。
 
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  watch,
+} from "vue";
 import type { Component } from "vue";
 import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
-import { PhSidebarSimple } from "@phosphor-icons/vue";
+import HostShell from "@src/components/shell/HostShell.vue";
+import ShellTabs from "@src/components/shell/ShellTabs.vue";
+import type { ShellTab } from "@src/components/shell/types";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
-import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 import {
@@ -20,10 +29,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@src/components/ui/dialog";
-import { refreshThemeLinks } from "@src/theme-links";
+import { applyThemeLinksEvent } from "@src/theme-links";
 import ToastHost from "@src/components/common/ToastHost.vue";
 import { CONTROL_STORE_KEY } from "@src/control/context";
-import { CONTROL_NAV } from "@src/control/navigation";
+import { CONTROL_NAV, navLabelKey } from "@src/control/navigation";
 import { createControlStore, workshopTitleKey } from "@src/control/store";
 
 const loadGlobalAppearance = () => import("@src/control/pages/global/GlobalAppearancePage.vue");
@@ -48,7 +57,7 @@ const loadWorkshopMount = () => import("@src/control/pages/workshop/WorkshopMoun
 const loadWorkshopPlaceholder = () =>
   import("@src/control/pages/workshop/WorkshopPlaceholderPage.vue");
 
-// 控制中心各功能页按需异步加载；切换时直接销毁旧页面，避免缓存实例占用内存。
+// 控制中心各功能页按需异步加载；同一域内已打开标签用 v-show 保活。
 const GlobalAppearancePage = defineAsyncComponent(loadGlobalAppearance);
 const GlobalBackupsPage = defineAsyncComponent(loadGlobalBackups);
 const GlobalCachePage = defineAsyncComponent(loadGlobalCache);
@@ -98,7 +107,7 @@ const { t } = useI18n();
 const props = defineProps<{ client: HostClient }>();
 const store = createControlStore(props.client);
 provide(CONTROL_STORE_KEY, store);
-const { domain, activeMenu, selectedWorkspaceId, sidebarCollapsed } = store;
+const { domain, activeMenu, selectedWorkspaceId, sidebarCollapsed, tabs } = store;
 
 /// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用作品。
 interface RateLimitAlert {
@@ -108,9 +117,6 @@ interface RateLimitAlert {
 
 const rateLimitAlert = ref<RateLimitAlert | null>(null);
 const rateLimitBusy = ref(false);
-const isNarrow = ref(false);
-const overlayOpen = ref(false);
-const NARROW_BREAKPOINT = 960;
 let sidebarPersisting = false;
 let sidebarDirty = false;
 
@@ -149,59 +155,65 @@ function disableRateLimitedPlugin(): void {
 }
 
 const navGroups = computed(() => CONTROL_NAV[domain.value]);
-const pageKey = computed(
-  () => `${domain.value}:${activeMenu.value}:${selectedWorkspaceId.value ?? ""}`,
-);
+const contextKey = computed(() => `${domain.value}:${selectedWorkspaceId.value ?? ""}`);
 
-const placeholderTitle = computed(() => {
-  return t(workshopTitleKey(activeMenu.value));
-});
-
-const activePage = computed<{ component: Component; props: Record<string, unknown> } | null>(() => {
+// 当前域菜单对应的页面组件；工作区未选择时返回 null。
+function resolvePage(
+  menu: string,
+): { component: Component; props: Record<string, unknown> } | null {
   if (domain.value === "global") {
-    const component = GLOBAL_PAGES[activeMenu.value] ?? GlobalWorkspacePage;
+    const component = GLOBAL_PAGES[menu] ?? GlobalWorkspacePage;
     return { component, props: {} };
   }
   if (domain.value === "workshop") {
-    if (activeMenu.value === "mount") {
+    if (menu === "mount") {
       return { component: WorkshopMountPage, props: {} };
     }
-    return { component: WorkshopPlaceholderPage, props: { title: placeholderTitle.value } };
+    return {
+      component: WorkshopPlaceholderPage,
+      props: { title: t(workshopTitleKey(menu)) },
+    };
   }
   if (selectedWorkspaceId.value === null) {
     return null;
   }
-  const component = WORKSPACE_PAGES[activeMenu.value] ?? WorkspacePrefsPage;
+  const component = WORKSPACE_PAGES[menu] ?? WorkspacePrefsPage;
   return { component, props: {} };
-});
-
-const collapsedIcons = computed(() => !isNarrow.value && sidebarCollapsed.value);
-
-const sidebarClass = computed(() => {
-  if (isNarrow.value) {
-    return [
-      "absolute inset-y-0 left-0 z-40 w-[240px] p-3 shadow-xl transition-transform duration-200 ease-out",
-      overlayOpen.value ? "translate-x-0" : "-translate-x-full",
-    ];
-  }
-  return [
-    "relative z-10 p-3 transition-[width,padding] duration-200 ease-out",
-    sidebarCollapsed.value ? "w-[60px] px-2" : "w-[220px]",
-  ];
-});
-
-function selectMenu(menu: string): void {
-  store.selectMenu(menu);
-  if (isNarrow.value) {
-    overlayOpen.value = false;
-  }
 }
 
-function updateViewport(): void {
-  isNarrow.value = window.innerWidth < NARROW_BREAKPOINT;
-  if (!isNarrow.value) {
-    overlayOpen.value = false;
+const tabItems = computed(() => {
+  const items: Array<{ menu: string; component: Component; props: Record<string, unknown> }> = [];
+  for (const tab of tabs.value) {
+    const page = resolvePage(tab.menu);
+    if (page !== null) {
+      items.push({ menu: tab.menu, component: page.component, props: page.props });
+    }
   }
+  return items;
+});
+
+const shellTabs = computed<ShellTab[]>(() => {
+  const items: ShellTab[] = [];
+  for (const tab of tabs.value) {
+    items.push({ id: tab.menu, title: t(navLabelKey(domain.value, tab.menu)), closable: true });
+  }
+  return items;
+});
+
+const emptyMessage = computed(() => {
+  if (domain.value === "workspace" && selectedWorkspaceId.value === null) {
+    return t("shell.noWorkspace");
+  }
+  return t("shell.noOpenTab");
+});
+
+function chooseMenu(menu: string, closeOverlay: () => void): void {
+  store.selectMenu(menu);
+  closeOverlay();
+}
+
+function selectTab(menu: string): void {
+  store.selectMenu(menu);
 }
 
 async function persistSidebarCollapsed(): Promise<void> {
@@ -226,12 +238,8 @@ async function persistSidebarCollapsed(): Promise<void> {
   }
 }
 
-async function toggleSidebar(): Promise<void> {
-  if (isNarrow.value) {
-    overlayOpen.value = !overlayOpen.value;
-    return;
-  }
-  store.setSidebarCollapsed(!sidebarCollapsed.value);
+async function handleSidebarCollapsed(next: boolean): Promise<void> {
+  store.setSidebarCollapsed(next);
   await persistSidebarCollapsed();
 }
 
@@ -244,10 +252,16 @@ async function loadSidebarPreference(): Promise<void> {
   }
 }
 
-function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape" && isNarrow.value && overlayOpen.value) {
-    overlayOpen.value = false;
-  }
+// 把当前域与工作区上报给 Rust，由 Rust 决定控制中心主题并主动推送 theme-links。
+function syncThemeContext(): void {
+  const workspaceId = domain.value === "workspace" ? selectedWorkspaceId.value : null;
+  const params =
+    workspaceId === null
+      ? { domain: domain.value }
+      : { domain: domain.value, workspace_id: workspaceId };
+  void props.client.api.theme.context.set(params).catch((error: unknown) => {
+    console.warn("[cogx] sync theme context failed", error);
+  });
 }
 
 // 处理 openUrl 的 settings/open 定位推送：切到对应工作区作品管理并高亮目标作品。
@@ -271,6 +285,10 @@ function handleSettingsOpen(data: JsonValue): void {
   };
 }
 
+watch([domain, selectedWorkspaceId], () => {
+  syncThemeContext();
+});
+
 const disposers = [
   store.events.subscribe("workspaces-changed", () => {
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
@@ -281,27 +299,21 @@ const disposers = [
   store.events.subscribe("plugin-rate-limit", (_event, data) => {
     handleRateLimitAlert(data);
   }),
-  store.events.subscribe("theme-changed", (_event, data) => {
-    if (data !== null && typeof data === "object" && !Array.isArray(data)) {
-      const workspaceId = (data as Record<string, unknown>)["workspace_id"];
-      if (workspaceId === null || workspaceId === undefined) {
-        void refreshThemeLinks(props.client);
-      }
-    }
+  store.events.subscribe("theme-links", (_event, data) => {
+    applyThemeLinksEvent(data);
   }),
 ];
 
 onMounted(() => {
-  updateViewport();
-  window.addEventListener("resize", updateViewport);
-  window.addEventListener("keydown", handleKeydown);
   void loadSidebarPreference();
   void store.refreshWorkspaces(null);
+  syncThemeContext();
+  props.client.onOpen(() => {
+    syncThemeContext();
+  });
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener("resize", updateViewport);
-  window.removeEventListener("keydown", handleKeydown);
   for (const dispose of disposers) {
     dispose();
   }
@@ -310,36 +322,30 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden"
+  <HostShell
+    :client="client"
+    :collapsed="sidebarCollapsed"
+    sidebar-width="220px"
+    @update:collapsed="handleSidebarCollapsed"
   >
-    <WindowTitleBar :client="client" :title="t('labels.control_window_title')">
-      <template #leading>
-        <button
-          type="button"
-          class="cogx-titlebar__btn cogx-titlebar__btn--leading"
-          :aria-label="t('shell.toggleSidebar')"
-          :aria-expanded="isNarrow ? overlayOpen : !sidebarCollapsed"
-          @click="toggleSidebar"
-        >
-          <PhSidebarSimple aria-hidden="true" />
-        </button>
-        <ControlDomainSwitcher />
-      </template>
-    </WindowTitleBar>
-    <div class="relative flex min-h-0 flex-1">
+    <template #tabs>
+      <ShellTabs
+        :tabs="shellTabs"
+        :active-id="activeMenu === '' ? null : activeMenu"
+        @select="selectTab"
+        @close="store.closeTab"
+        @reorder="store.reorderTabs"
+      />
+    </template>
+    <template #sidebar="{ rail, closeOverlay }">
       <div
-        v-if="isNarrow && overlayOpen"
-        class="absolute inset-0 z-30 bg-black/25"
-        @click="overlayOpen = false"
-      ></div>
-      <aside
-        class="flex shrink-0 flex-col gap-4 overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
-        :class="sidebarClass"
+        class="flex h-full flex-col gap-3 overflow-hidden p-3"
+        :class="rail ? 'items-center px-2' : ''"
       >
+        <ControlDomainSwitcher :compact="rail" />
         <div class="min-h-0 flex-1 overflow-y-auto">
           <nav v-for="group in navGroups" :key="group.id" class="flex flex-col gap-1">
-            <p v-if="!collapsedIcons" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
+            <p v-if="!rail" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
               {{ t(group.labelKey) }}
             </p>
             <Button
@@ -351,66 +357,69 @@ onBeforeUnmount(() => {
                 activeMenu === item.id
                   ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
                   : '',
-                collapsedIcons ? 'justify-center px-0' : 'justify-start gap-2',
+                rail ? 'justify-center px-0' : 'justify-start gap-2',
               ]"
-              :title="collapsedIcons ? t(item.labelKey) : undefined"
+              :title="rail ? t(item.labelKey) : undefined"
               :aria-label="t(item.labelKey)"
-              @click="selectMenu(item.id)"
+              @click="chooseMenu(item.id, closeOverlay)"
             >
               <component :is="item.icon" class="size-4 shrink-0" />
-              <span v-if="!collapsedIcons" class="truncate">{{ t(item.labelKey) }}</span>
+              <span v-if="!rail" class="truncate">{{ t(item.labelKey) }}</span>
             </Button>
           </nav>
         </div>
-      </aside>
-      <main class="cogx-scroll-area min-w-0 flex-1 overflow-y-auto bg-background">
-        <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
-          <div :key="pageKey" class="cogx-page-enter">
-            <Card v-if="activePage === null">
-              <CardContent class="px-6 text-sm text-muted-foreground">
-                {{ t("shell.noWorkspace") }}
-              </CardContent>
-            </Card>
-            <component v-else :is="activePage.component" v-bind="activePage.props" />
-          </div>
-        </div>
-      </main>
+      </div>
+    </template>
+    <div v-if="tabItems.length === 0" class="flex h-full items-center justify-center p-6">
+      <Card class="w-full max-w-md">
+        <CardContent class="px-6 text-sm text-muted-foreground">
+          {{ emptyMessage }}
+        </CardContent>
+      </Card>
     </div>
-    <Dialog
-      :open="rateLimitAlert !== null"
-      @update:open="
-        (open: boolean) => {
-          if (!open) {
-            dismissRateLimitAlert();
-          }
-        }
-      "
+    <div
+      v-for="item in tabItems"
+      v-show="item.menu === activeMenu"
+      :key="`${contextKey}:${item.menu}`"
+      class="cogx-scroll-area h-full overflow-y-auto bg-background"
     >
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{{ t("rateLimitAlert.title") }}</DialogTitle>
-          <DialogDescription class="cogx-selectable break-all">
-            {{
-              rateLimitAlert !== null
-                ? t("rateLimitAlert.message", { plugin: rateLimitAlert.plugin_id })
-                : ""
-            }}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter class="gap-2">
-          <Button variant="outline" :disabled="rateLimitBusy" @click="dismissRateLimitAlert()">
-            {{ t("rateLimitAlert.dismiss") }}
-          </Button>
-          <Button
-            variant="destructive"
-            :loading="rateLimitBusy"
-            @click="disableRateLimitedPlugin()"
-          >
-            {{ t("rateLimitAlert.disable") }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-    <ToastHost />
-  </div>
+      <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
+        <div class="cogx-page-enter">
+          <component :is="item.component" v-bind="item.props" />
+        </div>
+      </div>
+    </div>
+  </HostShell>
+  <Dialog
+    :open="rateLimitAlert !== null"
+    @update:open="
+      (open: boolean) => {
+        if (!open) {
+          dismissRateLimitAlert();
+        }
+      }
+    "
+  >
+    <DialogContent class="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>{{ t("rateLimitAlert.title") }}</DialogTitle>
+        <DialogDescription class="cogx-selectable break-all">
+          {{
+            rateLimitAlert !== null
+              ? t("rateLimitAlert.message", { plugin: rateLimitAlert.plugin_id })
+              : ""
+          }}
+        </DialogDescription>
+      </DialogHeader>
+      <DialogFooter class="gap-2">
+        <Button variant="outline" :disabled="rateLimitBusy" @click="dismissRateLimitAlert()">
+          {{ t("rateLimitAlert.dismiss") }}
+        </Button>
+        <Button variant="destructive" :loading="rateLimitBusy" @click="disableRateLimitedPlugin()">
+          {{ t("rateLimitAlert.disable") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+  <ToastHost />
 </template>

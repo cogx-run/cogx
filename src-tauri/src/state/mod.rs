@@ -11,6 +11,7 @@ use std::sync::RwLock;
 use tauri::AppHandle;
 
 use cogx_core::MountSourceRegistry;
+use cogx_core::contract::WorkspaceId;
 use cogx_core::lock_recover;
 use cogx_core::logs::JsonlLogger;
 use cogx_core::read_recover;
@@ -28,6 +29,35 @@ use cogx_core::time::now_unix_ms;
 use cogx_core::write_recover;
 
 use crate::server::frame_log::InvalidFrameLimiter;
+
+/// 控制中心主题上下文：当前全域切换器所在域与工作区。
+#[derive(Debug, Clone)]
+pub struct ControlThemeContext {
+    /// 当前域：`global` / `workshop` / `workspace`。
+    pub domain: String,
+    /// 当前选中的工作区短 ID；非工作区域为空。
+    pub workspace_id: Option<WorkspaceId>,
+}
+
+impl Default for ControlThemeContext {
+    fn default() -> Self {
+        Self {
+            domain: "global".to_string(),
+            workspace_id: None,
+        }
+    }
+}
+
+impl ControlThemeContext {
+    /// 当前生效的主题工作区：仅工作区域且有选中工作区时返回。
+    pub fn effective_workspace(&self) -> Option<&WorkspaceId> {
+        if self.domain == "workspace" {
+            self.workspace_id.as_ref()
+        } else {
+            None
+        }
+    }
+}
 
 /// Web 服务层状态：Core 句柄 + 本地服务资源与 Tauri 句柄。
 pub struct ServerState {
@@ -53,6 +83,8 @@ pub struct ServerState {
     pub(crate) startup_notice: Mutex<Option<String>>,
     /// 非法帧日志限频状态：同一事件 60 秒窗口内只记首条并累计抑制条数。
     pub(crate) invalid_frame_logs: Mutex<InvalidFrameLimiter>,
+    /// 控制中心主题上下文：控制中心切域时由前端上报，主题推送按它选择主题来源。
+    pub(crate) control_theme_context: Arc<Mutex<ControlThemeContext>>,
 }
 
 impl ServerState {
