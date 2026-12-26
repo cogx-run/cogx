@@ -1,13 +1,12 @@
 // CogX 控制中心入口：Vue 3.5 管理台，统一通过 @cogx/ui-api 与 Rust 宿主通信。
 
 import "../style/globals.css";
-import { watch } from "vue";
 import { createApp } from "vue";
-import { createI18n } from "vue-i18n";
 import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeControlLanguage } from "@src/i18n/host-language";
+import { installVueI18n } from "@src/i18n/vue-i18n";
 import ControlApp from "@src/control/ControlApp.vue";
-import { currentLanguage, i18nMessages, t } from "@src/i18n";
+import { t } from "@src/i18n";
 import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 
@@ -22,16 +21,9 @@ async function boot(): Promise<void> {
   }
   await initializeControlLanguage(client);
   void setupDeveloperToolbar(client);
-  const i18n = createI18n({
-    legacy: false,
-    locale: currentLanguage.value,
-    fallbackLocale: "en",
-    messages: i18nMessages,
-  });
-  watch(currentLanguage, (language) => {
-    i18n.global.locale.value = language;
-  });
-  createApp(ControlApp, { client }).use(i18n).mount(root);
+  const app = createApp(ControlApp, { client });
+  installVueI18n(app);
+  app.mount(root);
 }
 
 boot().catch((error: unknown) => {

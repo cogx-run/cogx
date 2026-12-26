@@ -233,6 +233,9 @@
     align-items: stretch;
     min-width: 0;
     height: 100%;
+    /* 标签栏叠一层主色轻底并与侧栏头部留分隔线，避免和标题栏融成一片。 */
+    background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+    box-shadow: inset 1px 0 0 var(--cogx-titlebar-border);
   }
 
   .cogx-shell-tabs {
@@ -259,6 +262,7 @@
     max-width: 220px;
     padding: 0 6px 0 10px;
     border-radius: 6px;
+    background-color: color-mix(in srgb, var(--background) 38%, transparent);
     color: var(--cogx-titlebar-foreground);
     opacity: 0.78;
     cursor: pointer;

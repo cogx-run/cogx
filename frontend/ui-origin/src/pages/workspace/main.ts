@@ -6,6 +6,7 @@ import { createApp } from "vue";
 import { createHostClient, errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
+import { installVueI18n } from "@src/i18n/vue-i18n";
 import { t } from "@src/i18n";
 import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
@@ -33,7 +34,9 @@ async function boot(): Promise<void> {
   }
   await initializeHostLanguage(client);
   void setupDeveloperToolbar(client);
-  createApp(WorkspaceApp, { client, workspaceId }).mount(root);
+  const app = createApp(WorkspaceApp, { client, workspaceId });
+  installVueI18n(app);
+  app.mount(root);
 }
 
 void boot().catch((error: unknown) => {
