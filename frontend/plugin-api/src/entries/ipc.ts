@@ -2,15 +2,14 @@
 // 由引擎级初始化脚本注入远程页面，调用与推送走 Tauri IPC，身份由宿主按 WebView 标签绑定。
 
 import { parsePluginBootstrap } from "@src/bootstrap";
-import { installContextMenuGuard } from "@src/lifecycle";
 import { installNewWindowGuard, urlMatchesStayInWindow } from "@src/new-window";
 import { startCogxPage } from "@src/page";
 import { createIpcTransport } from "@src/transport/ipc";
 import { WEBLET_BASE_HREF, createWebletLocalFetch, readWebletBootstrapText } from "@src/weblet";
 
 // 初始化 Weblet 的 window.cogx：走 IPC 传输、虚拟插件根与 IPC 文件代读。
+// Weblet 保留 WebView 原生右键菜单，不安装右键屏蔽。
 function boot(): void {
-  installContextMenuGuard();
   const rawBootstrap = readWebletBootstrapText();
   if (rawBootstrap === null) {
     console.error("[cogx] ipc bootstrap data missing; window.cogx disabled");

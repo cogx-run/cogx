@@ -32,7 +32,7 @@ export function requireRoot(): HTMLElement {
   return root;
 }
 
-// 宿主视口同样屏蔽浏览器默认右键菜单。
+// 宿主视口同样屏蔽浏览器默认右键菜单；页面自己的 contextmenu 监听仍能收到事件。
 export function installContextMenuGuard(): void {
   document.addEventListener(
     "contextmenu",

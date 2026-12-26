@@ -6,6 +6,7 @@ export interface PageLifecycleHandlers {
 }
 
 // 在捕获阶段屏蔽浏览器默认右键菜单；插件自己的 contextmenu 监听仍能收到事件。
+// 一般插件调用；Weblet 不调用，保留原生右键菜单。
 export function installContextMenuGuard(): void {
   const handler = (event: Event): void => {
     event.preventDefault();
