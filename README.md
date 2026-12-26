@@ -59,7 +59,7 @@ cd cogx
 
 # 2. 安装依赖
 bun install
-cargo build && cargo check --locked
+cargo build
 
 # 3. 启动本地桌面端开发环境
 bun run dev
