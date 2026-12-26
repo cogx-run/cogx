@@ -14,10 +14,19 @@ const BACKUP_DIR_NAME: &str = ".assets.old";
 
 /// 摘要一致时直接使用已有资源；摘要缺失或不一致时解压并原子替换目标目录。
 pub fn ensure_extracted(target: &Path) -> anyhow::Result<()> {
-    if read_digest(target).as_deref() == Some(DIGEST) {
+    let previous = read_digest(target);
+    if previous.as_deref() == Some(DIGEST) {
         return Ok(());
     }
-    extract_assets(target)
+    match previous {
+        Some(value) => {
+            eprintln!("[cogx] built-in assets digest changed ({value} -> {DIGEST}), re-extracting")
+        }
+        None => eprintln!("[cogx] built-in assets digest missing, extracting {DIGEST}"),
+    }
+    extract_assets(target)?;
+    eprintln!("[cogx] built-in assets ready: {DIGEST}");
+    Ok(())
 }
 
 // 读取目标目录里的摘要标记。

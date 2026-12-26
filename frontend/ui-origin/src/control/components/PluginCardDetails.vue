@@ -4,7 +4,7 @@
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import PermissionEditorHost from "@src/control/components/PermissionEditorHost.vue";
+import PermissionEditor from "@src/control/components/PermissionEditor.vue";
 import PluginConfigForm from "@src/control/components/PluginConfigForm.vue";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
@@ -154,7 +154,7 @@ function onSaveConfig(key: string, value: JsonValue): void {
     </div>
   </div>
   <div data-plugin-section="permissions">
-    <PermissionEditorHost
+    <PermissionEditor
       v-if="workspaceId.length > 0"
       :workspace-id="workspaceId"
       :plugin-id="plugin.plugin_id"

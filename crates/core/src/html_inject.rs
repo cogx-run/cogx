@@ -179,66 +179,80 @@ struct DocumentStructure {
     body_close: Option<TagSpan>,
 }
 
-// 扫描文档主要结构标签；跳过注释与 script/style 等原始文本内容，避免误判字符串里的标签。
-fn scan_document(bytes: &[u8]) -> DocumentStructure {
-    let mut structure = DocumentStructure::default();
-    let mut index = 0usize;
-    while index < bytes.len() {
-        let Some(offset) = bytes[index..].iter().position(|byte| *byte == b'<') else {
-            break;
-        };
-        let start = index + offset;
-        if bytes[start..].starts_with(b"<!--") {
-            match find_bytes(bytes, start + 4, b"-->") {
-                Some(position) => {
-                    index = position + 3;
-                    continue;
-                }
-                None => break,
+/// 扫描到的顶层标签：位置、小写标签名与是否闭合。
+struct ScannedTag {
+    span: TagSpan,
+    name: String,
+    closing: bool,
+}
+
+// 取下一个顶层标签；跳过注释、声明与 script/style 等原始文本内容，避免误判字符串里的标签。
+fn next_document_tag(bytes: &[u8], index: &mut usize, limit: usize) -> Option<ScannedTag> {
+    let limit = limit.min(bytes.len());
+    while *index < limit {
+        let offset = bytes[*index..limit].iter().position(|byte| *byte == b'<')?;
+        let start = *index + offset;
+        if bytes[start..limit].starts_with(b"<!--") {
+            let position = find_bytes(bytes, start + 4, b"-->")?;
+            if position + 3 > limit {
+                return None;
             }
+            *index = position + 3;
+            continue;
         }
-        if start + 1 >= bytes.len() {
-            break;
+        if start + 1 >= limit {
+            return None;
         }
         let next = bytes[start + 1];
         if next == b'!' || next == b'?' {
-            match find_tag_end(bytes, start + 2) {
-                Some(end) => {
-                    index = end;
-                    continue;
-                }
-                None => break,
+            let end = find_tag_end(bytes, start + 2)?;
+            if end > limit {
+                return None;
             }
+            *index = end;
+            continue;
         }
         let closing = next == b'/';
         let name_start = if closing { start + 2 } else { start + 1 };
         let name_end = scan_tag_name(bytes, name_start);
         if name_end == name_start {
-            index = start + 1;
+            *index = start + 1;
             continue;
         }
-        let Some(end) = find_tag_end(bytes, name_end) else {
-            break;
-        };
+        let end = find_tag_end(bytes, name_end)?;
+        if end > limit {
+            return None;
+        }
         let name = ascii_lower(&bytes[name_start..name_end]);
-        let span = TagSpan { start, end };
-        if closing {
-            record_close_tag(&mut structure, name.as_str(), span);
-            index = end;
+        let self_closing = ends_with_self_closing(bytes, start, end);
+        *index = end;
+        if !closing && is_raw_text_tag(name.as_str()) && !self_closing {
+            let next_index = find_closing_raw_tag(bytes, end, name.as_str())?;
+            if next_index > limit {
+                return None;
+            }
+            *index = next_index;
             continue;
         }
-        record_open_tag(&mut structure, name.as_str(), span);
-        let self_closing = ends_with_self_closing(bytes, start, end);
-        if is_raw_text_tag(name.as_str()) && !self_closing {
-            match find_closing_raw_tag(bytes, end, &name) {
-                Some(next_index) => {
-                    index = next_index;
-                    continue;
-                }
-                None => break,
-            }
+        return Some(ScannedTag {
+            span: TagSpan { start, end },
+            name,
+            closing,
+        });
+    }
+    None
+}
+
+// 扫描文档主要结构标签，交给统一的顶层标签迭代器处理原始文本跳过。
+fn scan_document(bytes: &[u8]) -> DocumentStructure {
+    let mut structure = DocumentStructure::default();
+    let mut index = 0usize;
+    while let Some(tag) = next_document_tag(bytes, &mut index, bytes.len()) {
+        if tag.closing {
+            record_close_tag(&mut structure, tag.name.as_str(), tag.span);
+        } else {
+            record_open_tag(&mut structure, tag.name.as_str(), tag.span);
         }
-        index = end;
     }
     structure
 }
@@ -308,61 +322,14 @@ fn find_closing_raw_tag(bytes: &[u8], from: usize, name: &str) -> Option<usize> 
 fn find_charset_meta_end(bytes: &[u8], start: usize, end: usize) -> Option<usize> {
     let limit = end.min(bytes.len());
     let mut index = start;
-    while index < limit {
-        let offset = bytes[index..limit].iter().position(|byte| *byte == b'<')?;
-        let tag_start = index + offset;
-        if bytes[tag_start..limit].starts_with(b"<!--") {
-            match find_bytes(bytes, tag_start + 4, b"-->") {
-                Some(position) if position + 3 <= limit => {
-                    index = position + 3;
-                    continue;
-                }
-                _ => return None,
-            }
+    while let Some(tag) = next_document_tag(bytes, &mut index, limit) {
+        if tag.closing || tag.name != "meta" {
+            continue;
         }
-        if tag_start + 1 >= limit {
-            return None;
+        let raw_tag = &bytes[tag.span.start..tag.span.end];
+        if contains_ascii_case_insensitive(raw_tag, b"charset") {
+            return Some(tag.span.end);
         }
-        let next = bytes[tag_start + 1];
-        if next == b'!' || next == b'?' {
-            match find_tag_end(bytes, tag_start + 2) {
-                Some(tag_end) if tag_end <= limit => {
-                    index = tag_end;
-                    continue;
-                }
-                _ => return None,
-            }
-        }
-        let closing = next == b'/';
-        let name_start = if closing {
-            tag_start + 2
-        } else {
-            tag_start + 1
-        };
-        let name_end = scan_tag_name(bytes, name_start);
-        let tag_end = find_tag_end(bytes, name_end)?;
-        if tag_end > limit {
-            return None;
-        }
-        if !closing {
-            let name = ascii_lower(&bytes[name_start..name_end]);
-            if name == "meta"
-                && contains_ascii_case_insensitive(&bytes[tag_start..tag_end], b"charset")
-            {
-                return Some(tag_end);
-            }
-            if is_raw_text_tag(name.as_str()) && !ends_with_self_closing(bytes, tag_start, tag_end)
-            {
-                match find_closing_raw_tag(bytes, tag_end, name.as_str()) {
-                    Some(next_index) if next_index <= limit => {
-                        index = next_index;
-                        continue;
-                    }
-                    _ => return None,
-                }
-            }
-        }
-        index = tag_end;
     }
     None
 }
