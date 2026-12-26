@@ -56,6 +56,19 @@ impl HostPage {
             Self::Dialog => "theme-dialog",
         }
     }
+
+    /// 由主题资源路由的作用域段反查宿主页面类型。
+    pub(crate) fn from_theme_scope(scope: &str) -> Option<Self> {
+        [
+            Self::Control,
+            Self::Workspace,
+            Self::Dock,
+            Self::Presets,
+            Self::Dialog,
+        ]
+        .into_iter()
+        .find(|page| page.theme_scope() == scope)
+    }
 }
 
 /// 解析后的宿主页面目标：令牌标签与工作区/预设定位参数。
@@ -101,17 +114,13 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
                 }
             }
         };
-        let valid_scope = matches!(
-            page_scope,
-            "theme-control" | "theme-workspace" | "theme-dock" | "theme-presets" | "theme-dialog"
-        );
-        if !valid_scope {
+        let Some(page) = HostPage::from_theme_scope(page_scope) else {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        };
+        if page == HostPage::Control && workspace_id.is_some() {
             return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
         }
-        if page_scope == "theme-control" && workspace_id.is_some() {
-            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
-        }
-        if page_scope != "theme-control" && workspace_id.is_none() && page_scope != "theme-dialog" {
+        if page != HostPage::Control && workspace_id.is_none() && page != HostPage::Dialog {
             return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
         }
         return theme::serve_theme_asset(

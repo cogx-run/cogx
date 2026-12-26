@@ -113,6 +113,17 @@ impl ServerHandle {
     }
 }
 
+// 读取服务启动必需的文本资源；失败包装成内部错误。
+fn read_required(path: &std::path::Path, label: &str) -> anyhow::Result<String> {
+    cogx_fs::read_to_string(path).map_err(|error| {
+        CogxError::internal(format!(
+            "failed to read {label} {}: {error}",
+            path.display()
+        ))
+        .into()
+    })
+}
+
 /// 绑定 `127.0.0.1:0` 并启动本地资源服务；绑不上直接报错，不降级。
 pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let listener = TcpListener::bind(("127.0.0.1", 0))
@@ -122,36 +133,9 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         .local_addr()
         .context("failed to read local server address")?;
     let port = address.port();
-    let inject_script = match cogx_fs::read_to_string(&config.inject_script_path) {
-        Ok(value) => value,
-        Err(error) => {
-            return Err(CogxError::internal(format!(
-                "failed to read inject script {}: {error}",
-                config.inject_script_path.display()
-            ))
-            .into());
-        }
-    };
-    let ipc_inject_script = match cogx_fs::read_to_string(&config.ipc_inject_script_path) {
-        Ok(value) => value,
-        Err(error) => {
-            return Err(CogxError::internal(format!(
-                "failed to read ipc inject script {}: {error}",
-                config.ipc_inject_script_path.display()
-            ))
-            .into());
-        }
-    };
-    let base_style = match cogx_fs::read_to_string(&config.base_style_path) {
-        Ok(value) => value,
-        Err(error) => {
-            return Err(CogxError::internal(format!(
-                "failed to read base style {}: {error}",
-                config.base_style_path.display()
-            ))
-            .into());
-        }
-    };
+    let inject_script = read_required(&config.inject_script_path, "inject script")?;
+    let ipc_inject_script = read_required(&config.ipc_inject_script_path, "ipc inject script")?;
+    let base_style = read_required(&config.base_style_path, "base style")?;
 
     let mut token_table = TokenTable::new();
     if config.app_handle.is_none() {

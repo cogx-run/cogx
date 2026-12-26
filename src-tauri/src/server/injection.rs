@@ -85,7 +85,7 @@ pub fn push_navbar_change(
     let state_frame = match encode_navbar_state(enabled) {
         Ok(frame) => frame,
         Err(error) => {
-            log_inject_failure(
+            log_navbar_encode_failure(
                 state,
                 workspace_id,
                 plugin_id,
@@ -230,7 +230,7 @@ fn push_navbar_theme_style(
                 "warn",
                 Some(workspace_id),
                 None,
-                "injection.package",
+                "injection.navbar",
                 "ENCODE_FAILED",
                 Some(format!("encode navbar theme style failed: {error}").as_str()),
             );
@@ -255,8 +255,8 @@ fn encode_navbar_theme(css: Option<&str>) -> anyhow::Result<Vec<u8>> {
     )
 }
 
-// 记录注入失败日志，调用方不向页面或插件传播错误。
-fn log_inject_failure(
+// 记录导航栏注入编码失败日志，调用方不向页面或插件传播错误。
+fn log_navbar_encode_failure(
     state: &CoreRuntime,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
@@ -266,8 +266,8 @@ fn log_inject_failure(
         "warn",
         Some(workspace_id),
         Some(plugin_id),
-        "injection.package",
-        "LOAD_FAILED",
+        "injection.navbar",
+        "ENCODE_FAILED",
         Some(message),
     );
 }

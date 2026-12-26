@@ -22,6 +22,11 @@ pub const PAGE_LOAD_TIMEOUT_SOLO_SECS: u64 = 10;
 /// Weblet 页面加载 Started 后等待 Finished 的超时（秒）。
 pub const PAGE_LOAD_TIMEOUT_WEBLET_SECS: u64 = 30;
 
+/// 一般插件页面慢启动告警阈值（秒）：`plugin_api_ready` 耗时超过该值记 warn。
+pub const SLOW_START_SOLO_SECS: u64 = 10;
+/// Weblet 页面慢启动告警阈值（秒）：加载远程站点，阈值放宽到 30 秒。
+pub const SLOW_START_WEBLET_SECS: u64 = 30;
+
 /// 本地路径导入一次最多传入的路径数量，避免一次请求长时间阻塞。
 pub const MAX_LOCAL_IMPORT_PATHS: usize = 64;
 

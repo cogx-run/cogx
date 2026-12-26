@@ -66,14 +66,6 @@ async fn handle_socket(state: Arc<ServerState>, socket: WebSocket) {
             return;
         }
     };
-    state.logger().log_system(
-        "info",
-        None,
-        None,
-        "ws.connection",
-        "OPENED",
-        Some(format!("connection={}", connection_id.0).as_str()),
-    );
     let (mut sender, mut receiver) = socket.split();
     let mut ping_interval = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_secs(PING_INTERVAL_SECS),
@@ -170,12 +162,4 @@ async fn cleanup_connection(state: &ServerState, connection_id: PageConnectionId
             Some(message.as_str()),
         );
     }
-    state.logger().log_system(
-        "info",
-        None,
-        None,
-        "ws.connection",
-        "CLOSED",
-        Some(format!("connection={}", connection_id.0).as_str()),
-    );
 }

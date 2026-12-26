@@ -209,7 +209,11 @@ pub(super) async fn handle_page_ready(
                 .plugin_asset(&domain)
                 .map(|asset| asset.meta.weblet.is_some())
                 .unwrap_or(false);
-            let slow_threshold_ms = if is_weblet { 30_000 } else { 10_000 };
+            let slow_threshold_ms = if is_weblet {
+                cogx_core::contract::SLOW_START_WEBLET_SECS * 1000
+            } else {
+                cogx_core::contract::SLOW_START_SOLO_SECS * 1000
+            };
             if elapsed > slow_threshold_ms {
                 core.logger().log_startup(
                     "warn",
