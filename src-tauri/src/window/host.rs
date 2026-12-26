@@ -451,6 +451,8 @@ fn build_host_window(
         .title(title)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
+        // Windows 透明窗口关闭重定向位图，避免重绘时闪透明。
+        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
         // 关闭 Tauri 系统拖放接管，页面内原生 HTML5 拖放（导入 zip/文件夹）才能在所有平台生效。

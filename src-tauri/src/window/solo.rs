@@ -111,6 +111,7 @@ pub(super) fn ensure_solo_window(
             .position(state.x, state.y)
             .decorations(chrome.decorations)
             .transparent(chrome.transparent)
+            .no_redirection_bitmap(true)
             .background_color(chrome.background)
             .always_on_top(state.always_on_top)
             .browser_accelerator_keys(false)

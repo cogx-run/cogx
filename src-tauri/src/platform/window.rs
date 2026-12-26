@@ -1,5 +1,6 @@
 //! 窗口外观平台差异：宿主窗口 macOS 保留原生红绿灯/边框/阴影（Overlay），其他平台自绘标题栏与方形边框；
 //! dialog 窗口全平台自绘标题栏；Solo/Weblet 跟随 titlebar 与 transparent 设置。
+//! 所有透明窗口在创建时统一开启 `no_redirection_bitmap`，Windows 上可避免重绘时透出桌面造成闪窗。
 
 use tauri::window::Color;
 

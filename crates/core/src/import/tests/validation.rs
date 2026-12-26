@@ -1,4 +1,5 @@
 use super::super::ImportSessionStatus;
+#[cfg(unix)]
 use super::super::content_dir;
 use super::super::import_staging;
 use super::super::load_session_meta;

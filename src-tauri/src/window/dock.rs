@@ -40,6 +40,7 @@ pub(super) fn ensure_dock_window(
         .min_inner_size(72.0, 240.0)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
+        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler();

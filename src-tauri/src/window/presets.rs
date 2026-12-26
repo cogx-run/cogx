@@ -41,6 +41,7 @@ pub(super) fn ensure_presets_window(
         .inner_size(1080.0, 720.0)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
+        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler();
