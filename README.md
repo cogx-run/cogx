@@ -57,8 +57,9 @@ Rust crates 会在首次构建时由 Cargo 自动下载，无需手动逐个安�
 git clone https://github.com/cogx-run/cogx.git
 cd cogx
 
-# 2. 安装前端依赖
+# 2. 安装依赖
 bun install
+cargo build && cargo check --locked
 
 # 3. 启动本地桌面端开发环境
 bun run dev
