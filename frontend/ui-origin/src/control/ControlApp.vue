@@ -144,7 +144,9 @@ void store.refreshWorkspaces(null);
 </script>
 
 <template>
-  <div class="cogx-window-shell flex h-screen w-screen flex-col">
+  <div
+    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden"
+  >
     <WindowTitleBar :client="client" :title="t('labels.control_window_title')" />
     <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
       <ControlDomainSwitcher />

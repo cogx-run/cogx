@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 宿主自绘标题栏：macOS 宿主窗口保留原生红绿灯（Overlay）只画拖拽与标题；
-// Windows/Linux 宿主窗口画标题与最小化/最大化/关闭；dialog 只画关闭；compact 只画关闭与拖拽区。
+// Windows/Linux 宿主窗口画标题与最小化/最大化/关闭；dialog 只画关闭；compact 画拖拽区与非 macOS 关闭按钮。
 
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";
@@ -21,21 +21,33 @@ const maximized = ref(false);
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const isMac = computed(() => platform.value === "macos");
-// macOS 宿主窗口保留原生红绿灯，不再画自定义窗口按钮；dialog/compact 全平台都需自绘关闭按钮。
-const showControls = computed(
-  () => props.mode === "host" && platform.value.length > 0 && !isMac.value,
-);
-const showMinMax = computed(() => props.mode === "host");
-const showClose = computed(() => props.mode !== "host" || showControls.value);
+const isHost = computed(() => props.mode === "host");
+const isDialog = computed(() => props.mode === "dialog");
+const isCompact = computed(() => props.mode === "compact");
+// macOS 宿主窗口保留原生红绿灯，不再画自定义窗口按钮；dialog 全平台只画关闭按钮；
+// compact（独立程序坞窗口）在 macOS 有原生红绿灯，不重复画关闭按钮。
+const showControls = computed(() => isHost.value && platform.value.length > 0 && !isMac.value);
+const showClose = computed(() => {
+  if (isDialog.value) {
+    return true;
+  }
+  if (isHost.value) {
+    return showControls.value;
+  }
+  return platform.value.length > 0 && !isMac.value;
+});
 const barClass = computed(() => ({
   "cogx-titlebar--mac": isMac.value,
-  "cogx-titlebar--host": props.mode === "host",
-  "cogx-titlebar--dialog": props.mode === "dialog",
-  "cogx-titlebar--compact": props.mode === "compact",
+  "cogx-titlebar--host": isHost.value,
+  "cogx-titlebar--dialog": isDialog.value,
+  "cogx-titlebar--compact": isCompact.value,
 }));
 
-// 读取窗口状态与平台标识，同步到 html[data-platform] 供窗口外壳边框样式使用。
+// 读取窗口状态与平台标识，同步到 html[data-platform] 供窗口外壳边框样式使用；dialog 不需要平台信息。
 async function refreshState(): Promise<void> {
+  if (isDialog.value) {
+    return;
+  }
   try {
     const state = await props.client.api.window.state();
     maximized.value = state.maximized;
@@ -47,7 +59,7 @@ async function refreshState(): Promise<void> {
 }
 
 function handleResize(): void {
-  if (!showMinMax.value) {
+  if (!showControls.value) {
     return;
   }
   if (resizeTimer !== null) {
@@ -94,7 +106,7 @@ async function toggleMaximize(): Promise<void> {
 
 // 双击标题栏空白区域切换最大化（仅宿主窗口）。
 async function handleDoubleClick(event: MouseEvent): Promise<void> {
-  if (!showMinMax.value) {
+  if (!isHost.value) {
     return;
   }
   const target = event.target as HTMLElement | null;
@@ -117,6 +129,9 @@ async function closeWindow(): Promise<void> {
 }
 
 onMounted(() => {
+  if (isDialog.value) {
+    return;
+  }
   void refreshState();
   window.addEventListener("resize", handleResize);
 });
@@ -142,7 +157,7 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="showClose" class="cogx-titlebar__controls">
       <button
-        v-if="showControls && showMinMax"
+        v-if="showControls"
         type="button"
         class="cogx-titlebar__btn"
         aria-label="minimize"
@@ -159,7 +174,7 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <button
-        v-if="showControls && showMinMax"
+        v-if="showControls"
         type="button"
         class="cogx-titlebar__btn"
         :aria-label="maximized ? 'restore' : 'maximize'"
@@ -188,7 +203,6 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <button
-        v-if="showClose"
         type="button"
         class="cogx-titlebar__btn cogx-titlebar__btn--close"
         aria-label="close"
