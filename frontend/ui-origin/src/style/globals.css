@@ -96,10 +96,8 @@
   }
 
   html[data-platform="windows"] .cogx-window-shell,
-  html[data-platform="linux"] .cogx-window-shell,
-  html[data-platform="other"] .cogx-window-shell,
   .cogx-window-shell--dialog {
-    border-radius: var(--radius-lg);
+    border-radius: 10px;
     overflow: hidden;
   }
 

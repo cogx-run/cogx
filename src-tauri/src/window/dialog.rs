@@ -121,7 +121,6 @@ pub(super) fn ensure_notification_window(
         .resizable(false)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .always_on_top(true)
         .focused(false)
@@ -140,6 +139,7 @@ pub(super) fn ensure_notification_window(
             return Err(error.into());
         }
     };
+    crate::platform::window::apply_host_window_corners(&window);
     let app_handle = app.clone();
     let label_owned = label.clone();
     let id_owned = notification_id.to_string();
@@ -239,7 +239,6 @@ pub(super) fn ensure_confirm_window(
         .resizable(false)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .always_on_top(true)
         .center()
@@ -257,6 +256,7 @@ pub(super) fn ensure_confirm_window(
             return Err(error.into());
         }
     };
+    crate::platform::window::apply_host_window_corners(&window);
     let app_handle = app.clone();
     let request_owned = request_id.to_string();
     let label_owned = label.clone();
@@ -325,7 +325,6 @@ pub(super) fn ensure_fault_window(
         .resizable(false)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .always_on_top(true)
         .center()
@@ -343,6 +342,7 @@ pub(super) fn ensure_fault_window(
             return Err(error.into());
         }
     };
+    crate::platform::window::apply_host_window_corners(&window);
     let app_handle = app.clone();
     let fault_owned = fault_id.to_string();
     let label_owned = label.clone();
@@ -403,7 +403,6 @@ pub(super) fn ensure_auth_window(
         .resizable(false)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .always_on_top(true)
         .center()
@@ -420,6 +419,7 @@ pub(super) fn ensure_auth_window(
             return Err(error.into());
         }
     };
+    crate::platform::window::apply_host_window_corners(&window);
     let app_handle = app.clone();
     let label_owned = label.clone();
     window.on_window_event(move |event| {

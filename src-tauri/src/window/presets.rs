@@ -41,7 +41,6 @@ pub(super) fn ensure_presets_window(
         .inner_size(1080.0, 720.0)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler();
@@ -80,6 +79,7 @@ pub(super) fn ensure_presets_window(
             return Err(error.into());
         }
     };
+    crate::platform::window::apply_host_window_corners(&window);
     let app_handle = app.clone();
     let workspace_owned = workspace_id.clone();
     let preset_owned = preset_id.clone();

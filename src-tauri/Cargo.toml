@@ -31,6 +31,9 @@ futures-util.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
 [dev-dependencies]
 tokio-tungstenite.workspace = true
 zip.workspace = true

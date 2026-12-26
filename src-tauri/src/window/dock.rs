@@ -40,7 +40,6 @@ pub(super) fn ensure_dock_window(
         .min_inner_size(72.0, 240.0)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
         .disable_drag_drop_handler();
@@ -74,6 +73,7 @@ pub(super) fn ensure_dock_window(
                 return Err(error.into());
             }
         };
+    crate::platform::window::apply_host_window_corners(&window);
     let app_handle = app.clone();
     let workspace_owned = workspace_id.clone();
     window.on_window_event(move |event| {
