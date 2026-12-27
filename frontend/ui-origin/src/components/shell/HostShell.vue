@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import type { HostClient } from "@cogx/ui-api";
 import { PhSidebarSimple } from "@phosphor-icons/vue";
 import WindowControlButtons from "@src/components/WindowControlButtons.vue";
+import { clampSidebarWidth } from "@src/components/shell/useSidebarPreference";
 import {
   applyPlatformAttribute,
   detectInitialPlatform,
@@ -20,13 +21,17 @@ const props = withDefaults(
   defineProps<{
     client: HostClient;
     collapsed: boolean;
-    sidebarWidth?: string;
+    sidebarWidth?: number;
     title?: string;
   }>(),
-  { sidebarWidth: "220px", title: "" },
+  { sidebarWidth: 220, title: "" },
 );
 
-const emit = defineEmits<{ "update:collapsed": [value: boolean] }>();
+const emit = defineEmits<{
+  "update:collapsed": [value: boolean];
+  "update:sidebarWidth": [value: number];
+  "sidebar-resize-end": [];
+}>();
 const { t } = useI18n();
 
 const RAIL_WIDTH = "60px";
@@ -37,7 +42,9 @@ const platform = ref(initialPlatform);
 const maximized = ref(false);
 const narrow = ref(false);
 const overlayOpen = ref(false);
+const resizing = ref(false);
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+let stopResize: (() => void) | null = null;
 
 const isMac = computed(() => platform.value === "macos");
 const showControls = computed(() => platform.value.length > 0 && !isMac.value);
@@ -45,24 +52,62 @@ const showControls = computed(() => platform.value.length > 0 && !isMac.value);
 const expanded = computed(() => (narrow.value ? overlayOpen.value : !props.collapsed));
 // 收起或窄窗折叠时统一显示窄栏；侧边栏不会消失。
 const rail = computed(() => !expanded.value);
-const sidebarWidth = computed(() => (expanded.value ? props.sidebarWidth : RAIL_WIDTH));
+const expandedWidth = computed(() => `${props.sidebarWidth}px`);
+const asideWidth = computed(() => (expanded.value ? expandedWidth.value : RAIL_WIDTH));
 // 内容区左侧 padding：宽窗跟随侧边栏宽度；窄窗始终保留窄栏宽度，展开的侧边栏改为覆盖内容。
 const contentPadding = computed(() => {
   if (narrow.value) {
     return RAIL_WIDTH;
   }
-  return expanded.value ? props.sidebarWidth : RAIL_WIDTH;
+  return expanded.value ? expandedWidth.value : RAIL_WIDTH;
 });
 const headerLeftWidth = computed(() => {
   if (isMac.value) {
-    return narrow.value || props.collapsed ? "124px" : props.sidebarWidth;
+    return narrow.value || props.collapsed ? "124px" : expandedWidth.value;
   }
   if (narrow.value) {
     return RAIL_WIDTH;
   }
-  return props.collapsed ? RAIL_WIDTH : props.sidebarWidth;
+  return props.collapsed ? RAIL_WIDTH : expandedWidth.value;
 });
 const showTitle = computed(() => !narrow.value && expanded.value && props.title.length > 0);
+
+// 拖动侧栏右缘调整展开宽度；松手时通知父级持久化。
+function startResize(event: PointerEvent): void {
+  if (event.button !== 0) {
+    return;
+  }
+  event.preventDefault();
+  stopResize?.();
+  const startX = event.clientX;
+  const startWidth = props.sidebarWidth;
+  resizing.value = true;
+  const previousCursor = document.body.style.cursor;
+  const previousUserSelect = document.body.style.userSelect;
+  document.body.style.cursor = "col-resize";
+  document.body.style.userSelect = "none";
+  const onMove = (moveEvent: PointerEvent): void => {
+    emit("update:sidebarWidth", clampSidebarWidth(startWidth + moveEvent.clientX - startX));
+  };
+  const finish = (persist: boolean): void => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    document.body.style.cursor = previousCursor;
+    document.body.style.userSelect = previousUserSelect;
+    resizing.value = false;
+    stopResize = null;
+    if (persist) {
+      emit("sidebar-resize-end");
+    }
+  };
+  const onUp = (): void => finish(true);
+  const onCancel = (): void => finish(true);
+  stopResize = () => finish(false);
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onCancel);
+}
 
 function updateNarrow(): void {
   narrow.value = window.innerWidth < NARROW_BREAKPOINT;
@@ -141,6 +186,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener("resize", handleResize);
   window.removeEventListener("keydown", handleKeydown);
+  stopResize?.();
   if (resizeTimer !== null) {
     clearTimeout(resizeTimer);
     resizeTimer = null;
@@ -184,14 +230,25 @@ onBeforeUnmount(() => {
       <aside
         class="cogx-shell-sidebar absolute inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out"
         :class="{ 'shadow-xl': narrow && overlayOpen }"
-        :style="{ width: sidebarWidth }"
+        :style="{ width: asideWidth, transition: resizing ? 'none' : undefined }"
       >
         <slot name="sidebar" :rail="rail" :narrow="narrow" :close-overlay="closeOverlay" />
       </aside>
+      <div
+        v-if="!rail"
+        class="cogx-sidebar-resizer"
+        :class="{ 'cogx-sidebar-resizer--dragging': resizing }"
+        role="separator"
+        aria-orientation="vertical"
+        :aria-label="t('shell.resizeSidebar')"
+        :title="t('shell.resizeSidebar')"
+        :style="{ left: asideWidth }"
+        @pointerdown="startResize"
+      ></div>
       <main class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
         <div
           class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-[padding-left] duration-200 ease-out"
-          :style="{ paddingLeft: contentPadding }"
+          :style="{ paddingLeft: contentPadding, transition: resizing ? 'none' : undefined }"
         >
           <slot />
         </div>

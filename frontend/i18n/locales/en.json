@@ -58,6 +58,7 @@
     "subtitle": "Vue 3.5 · {'@'}src/api",
     "asideHint": "The Control Center talks to Rust only through {'@'}src/api; pages load on demand and release the old page when switching.",
     "toggleSidebar": "Collapse or expand sidebar",
+    "resizeSidebar": "Drag to resize sidebar",
     "closeTab": "Close tab",
     "noWorkspace": "No workspaces registered yet. Use the domain switcher on the left → “Add Workspace” to register one in Global.",
     "noOpenTab": "Choose a page from the left menu to open a tab.",

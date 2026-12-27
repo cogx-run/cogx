@@ -71,7 +71,7 @@
   .cogx-hover {
     --cogx-hover-scale: 1.04;
     --cogx-hover-opacity: 0.88;
-    --cogx-hover-filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.22));
+    --cogx-hover-filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.16));
     --cogx-hover-sheen: 1;
     position: relative;
     z-index: 0;
@@ -83,14 +83,18 @@
     transform-origin: center;
   }
 
-  /* 玻璃高光：悬停时叠一层极淡的白色斜向高光，不改变组件原色，亮暗主题都成立。 */
+  /* 毛玻璃层：低透明度前景色打底 + 斜向白色高光与细描边，亮暗主题都能形成浮起的玻璃感。 */
   .cogx-hover::before {
     content: "";
     position: absolute;
     inset: 0;
+    z-index: -1;
     border-radius: inherit;
     pointer-events: none;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 56%);
+    background:
+      linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 58%),
+      color-mix(in srgb, var(--foreground) 7%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent);
     opacity: 0;
     transition: opacity 160ms ease;
   }
@@ -101,8 +105,8 @@
     transform: scale(var(--cogx-hover-scale));
     opacity: var(--cogx-hover-opacity);
     filter: var(--cogx-hover-filter);
-    -webkit-backdrop-filter: blur(10px) saturate(1.15);
-    backdrop-filter: blur(10px) saturate(1.15);
+    -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    backdrop-filter: blur(12px) saturate(1.2);
   }
 
   .cogx-hover:hover:not(:disabled):not([aria-disabled="true"])::before,
@@ -168,6 +172,15 @@
   body,
   #app {
     height: 100%;
+  }
+
+  /* 所有纵向滚动容器提前预留滚动条宽度，内容增多时布局不晃动。 */
+  .overflow-auto,
+  .overflow-y-auto,
+  .overflow-scroll,
+  .overflow-y-scroll,
+  .cogx-scroll-area {
+    scrollbar-gutter: stable;
   }
 
   /* 宿主页面用不透明文档底色，避免 Windows WebView2 在点击重绘时闪出透明帧；弹窗仍保持透明圆角。 */
@@ -438,10 +451,11 @@
     cursor: pointer;
   }
 
-  /* 工作区主窗左栏 Dock：展开时 4 列网格，折叠后单列窄栏。 */
+  /* 工作区主窗左栏 Dock：图标固定 44px，展开时按可用宽度排布，折叠后单列窄栏。 */
   .cogx-workspace-dock {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, 44px);
+    justify-content: space-between;
     gap: 8px;
     padding: 10px 8px;
   }
@@ -459,19 +473,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    aspect-ratio: 1 / 1;
+    width: 44px;
+    height: 44px;
     min-width: 0;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--muted);
     cursor: pointer;
-  }
-
-  .cogx-workspace-dock--rail .cogx-workspace-dock__item {
-    width: 44px;
-    height: 44px;
-    aspect-ratio: auto;
   }
 
   .cogx-workspace-dock__item--active {
@@ -490,8 +498,33 @@
     transform: translateX(-50%);
   }
 
-  .cogx-scroll-area {
-    scrollbar-gutter: stable;
+  /* 侧栏右缘拖拽把手：透明热区覆盖边框，悬停或拖动时显示高亮线。 */
+  .cogx-sidebar-resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 50;
+    width: 8px;
+    transform: translateX(-50%);
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .cogx-sidebar-resizer::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: transparent;
+    transition: background-color 140ms ease;
+  }
+
+  .cogx-sidebar-resizer:hover::after,
+  .cogx-sidebar-resizer--dragging::after {
+    background: var(--cogx-window-border);
   }
 
   .cogx-page-enter {

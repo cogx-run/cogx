@@ -39,6 +39,10 @@ pub struct SettingsUpdate {
     pub control_sidebar_collapsed: Option<bool>,
     /// 工作区主窗侧栏折叠状态。
     pub workspace_sidebar_collapsed: Option<bool>,
+    /// 控制中心侧栏宽度（像素）。
+    pub control_sidebar_width: Option<u32>,
+    /// 工作区主窗侧栏宽度（像素）。
+    pub workspace_sidebar_width: Option<u32>,
 }
 
 /// 全局设置存储：把设置文件路径与内存镜像收在一处。
@@ -154,6 +158,12 @@ impl GlobalSettingsStore {
         }
         if let Some(collapsed) = patch.workspace_sidebar_collapsed {
             next.workspace_sidebar_collapsed = collapsed;
+        }
+        if let Some(width) = patch.control_sidebar_width {
+            next.control_sidebar_width = clamp_sidebar_width(width);
+        }
+        if let Some(width) = patch.workspace_sidebar_width {
+            next.workspace_sidebar_width = clamp_sidebar_width(width);
         }
         if next == *guard {
             return Ok(next);
@@ -316,7 +326,18 @@ fn normalize_settings(
         }
     }
     settings.theme = settings.theme.trim().to_string();
+    settings.control_sidebar_width = clamp_sidebar_width(settings.control_sidebar_width);
+    settings.workspace_sidebar_width = clamp_sidebar_width(settings.workspace_sidebar_width);
     settings
+}
+
+// 侧栏展开宽度允许范围（像素）。
+const SIDEBAR_WIDTH_MIN: u32 = 180;
+const SIDEBAR_WIDTH_MAX: u32 = 420;
+
+// 把侧栏宽度限制在可拖动范围内。
+fn clamp_sidebar_width(width: u32) -> u32 {
+    width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX)
 }
 
 /// 只读取设置文件里已保存的界面语言；缺失、损坏或为空时返回 None。

@@ -31,6 +31,8 @@ pub(super) async fn handle_settings_set(
     let developer_mode = parsed.developer_mode;
     let control_sidebar_collapsed = parsed.control_sidebar_collapsed;
     let workspace_sidebar_collapsed = parsed.workspace_sidebar_collapsed;
+    let control_sidebar_width = parsed.control_sidebar_width;
+    let workspace_sidebar_width = parsed.workspace_sidebar_width;
     let updated = state
         .core
         .call(move |core| {
@@ -42,6 +44,8 @@ pub(super) async fn handle_settings_set(
                 developer_mode,
                 control_sidebar_collapsed,
                 workspace_sidebar_collapsed,
+                control_sidebar_width,
+                workspace_sidebar_width,
             })
         })
         .await??;

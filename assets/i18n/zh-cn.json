@@ -58,6 +58,7 @@
     "subtitle": "Vue 3.5 · {'@'}src/api",
     "asideHint": "控制中心统一通过 {'@'}src/api 与 Rust 通信；页面按需加载，切换时释放旧页面。",
     "toggleSidebar": "收起或展开侧边菜单",
+    "resizeSidebar": "拖动调整侧边栏宽度",
     "closeTab": "关闭标签页",
     "noWorkspace": "还没有登记工作区。请通过左侧“全域切换器 → 添加新的工作区”前往全局管理登记。",
     "noOpenTab": "从左侧菜单选择页面即可打开标签页。",

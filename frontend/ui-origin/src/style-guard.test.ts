@@ -154,6 +154,10 @@ describe("宿主 UI 样式守卫", () => {
       "::-webkit-scrollbar{width:10px;height:10px;background:transparent}",
     );
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb{");
+    expect(defaultTone).toContain(
+      "::-webkit-scrollbar-thumb:vertical{border-top-width:10px;border-bottom-width:10px}",
+    );
+    expect(defaultTone).toContain("scrollbar-gutter:stable");
     expect(defaultTone).toContain("backdrop-filter:blur(10px)");
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb:hover{border-width:2px}");
     expect(globals).toContain("@layer components {");

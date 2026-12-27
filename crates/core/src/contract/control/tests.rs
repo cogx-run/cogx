@@ -28,7 +28,9 @@ fn global_settings_defaults_and_round_trips() -> anyhow::Result<()> {
             "theme_schedule": { "enabled": false, "rules": [] },
             "developer_mode": false,
             "control_sidebar_collapsed": false,
-            "workspace_sidebar_collapsed": false
+            "workspace_sidebar_collapsed": false,
+            "control_sidebar_width": 220,
+            "workspace_sidebar_width": 240
         })
     );
     let parsed: GlobalSettings = serde_json::from_value(value)?;

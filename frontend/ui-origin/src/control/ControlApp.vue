@@ -91,24 +91,11 @@ const props = defineProps<{ client: HostClient; store: ControlStore }>();
 const store = props.store;
 provide(CONTROL_STORE_KEY, store);
 const { domain, activeMenu, selectedWorkspaceId, tabs } = store;
-const sidebar = useSidebarPreference(
-  props.client,
-  "control_sidebar_collapsed",
-  (message: string) => {
-    store.setNotice(message);
-  },
-);
+const sidebar = useSidebarPreference(props.client, "control", (message: string) => {
+  store.setNotice(message);
+});
 const sidebarCollapsed = sidebar.collapsed;
-// 侧栏折叠状态直接复用仓库里的 settings，不再单独发一次 settings.get。
-watch(
-  () => store.settings.value?.control_sidebar_collapsed,
-  (value) => {
-    if (typeof value === "boolean") {
-      sidebar.collapsed.value = value;
-    }
-  },
-  { immediate: true },
-);
+const sidebarWidth = sidebar.width;
 
 /// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用插件。
 interface RateLimitAlert {
@@ -283,6 +270,7 @@ store.events.subscribe("theme-links", (_event, data) => {
 });
 
 onMounted(() => {
+  void sidebar.load();
   void store.initialize(store.selectedWorkspaceId.value);
   syncThemeContext();
   props.client.onOpen(() => {
@@ -302,8 +290,10 @@ onBeforeUnmount(() => {
     :client="client"
     :collapsed="sidebarCollapsed"
     :title="t('shell.title')"
-    sidebar-width="220px"
+    :sidebar-width="sidebarWidth"
     @update:collapsed="handleSidebarCollapsed"
+    @update:sidebar-width="sidebar.setWidth"
+    @sidebar-resize-end="sidebar.saveWidth"
   >
     <template #tabs>
       <ShellTabs
@@ -320,7 +310,7 @@ onBeforeUnmount(() => {
         :class="rail ? 'items-center px-2' : ''"
       >
         <ControlDomainSwitcher :compact="rail" />
-        <div class="min-h-0 flex-1 overflow-y-auto">
+        <div class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-1.5 py-1">
           <nav v-for="group in navGroups" :key="group.id" class="flex flex-col gap-1">
             <p v-if="!rail" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
               {{ t(group.labelKey) }}

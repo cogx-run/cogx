@@ -406,11 +406,11 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `settings.get()`
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理、开发者模式与控制中心/工作区主窗侧栏折叠状态 `control_sidebar_collapsed`、`workspace_sidebar_collapsed`。
-- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode?, control_sidebar_collapsed?, workspace_sidebar_collapsed? })`
-  - 入参：全部可选；`network_proxy` 传 `null` 清空代理。
+  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理、开发者模式、控制中心/工作区主窗侧栏折叠状态 `control_sidebar_collapsed`、`workspace_sidebar_collapsed` 与侧栏展开宽度 `control_sidebar_width`、`workspace_sidebar_width`（默认 220 / 240，范围 180–420）。
+- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode?, control_sidebar_collapsed?, workspace_sidebar_collapsed?, control_sidebar_width?, workspace_sidebar_width? })`
+  - 入参：全部可选；`network_proxy` 传 `null` 清空代理；侧栏宽度超出 180–420 时由 Rust 夹取到范围内。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_collapsed` 与 `workspace_sidebar_collapsed` 分别用于控制中心与工作区主窗侧栏折叠持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
+  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_collapsed`、`workspace_sidebar_collapsed` 与对应宽度字段用于控制中心与工作区主窗侧栏偏好持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
 - `system.autostart.get()` / `system.autostart.set({ enabled })`
   - 入参：`set` 需要 `enabled` 布尔值。
   - 返回：`{ enabled: boolean }`。

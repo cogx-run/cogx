@@ -58,14 +58,11 @@ const store = createWorkspaceStore(props.client, props.workspaceId);
 const { plugins, presets, dock: dockConfig, notice } = store;
 const tabs = ref<WorkspaceTab[]>([]);
 const activeTabId = ref<string | null>(null);
-const sidebar = useSidebarPreference(
-  props.client,
-  "workspace_sidebar_collapsed",
-  (message: string) => {
-    notice.value = message;
-  },
-);
+const sidebar = useSidebarPreference(props.client, "workspace", (message: string) => {
+  notice.value = message;
+});
 const sidebarCollapsed = sidebar.collapsed;
+const sidebarWidth = sidebar.width;
 const opening = ref(false);
 const closingAll = ref(false);
 const searchOpen = ref(false);
@@ -551,8 +548,10 @@ onBeforeUnmount(() => {
     :client="client"
     :collapsed="sidebarCollapsed"
     :title="t('workspacePage.windowTitle')"
-    sidebar-width="240px"
+    :sidebar-width="sidebarWidth"
     @update:collapsed="handleSidebarCollapsed"
+    @update:sidebar-width="sidebar.setWidth"
+    @sidebar-resize-end="sidebar.saveWidth"
   >
     <template #tabs>
       <ShellTabs
@@ -565,7 +564,7 @@ onBeforeUnmount(() => {
     </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div class="flex h-full flex-col overflow-hidden">
-        <div class="min-h-0 flex-1 overflow-y-auto">
+        <div class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-1.5 py-1">
           <DockBar
             v-if="!dockConfig.detached"
             :plugins="plugins"

@@ -8,17 +8,24 @@ export const BASE_RESET_CSS = [
   "body{margin:0}",
   "button,input,select,textarea{font:inherit;color:inherit}",
   // 桌面应用默认文字与图片不可选中；需要复制的内容显式加 .cogx-selectable，输入与可编辑区域保持可选。
-  "html,body{user-select:none;-webkit-user-select:none}",
+  "html,body{user-select:none;-webkit-user-select:none;scrollbar-gutter:stable}",
   "img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none}",
   '.cogx-selectable,input,textarea,[contenteditable="true"],[contenteditable=""]{user-select:text;-webkit-user-select:text}',
   "::selection{background:var(--primary);color:var(--primary-foreground)}",
-  // 统一 macOS 风格滚动条：轨道不可见，滑块是一块半透明小玻璃；四周留 3px 透明边，
+  // 统一 macOS 风格滚动条：轨道不可见，滑块是一块半透明小玻璃；纵向上下与横向左右各内缩 10px 避开窗口圆角，
   // hover 只在固定轨道内变宽（10px 占位不变），不改变颜色、不挤压内容。
   "::-webkit-scrollbar{width:10px;height:10px;background:transparent}",
   "::-webkit-scrollbar-track{background:transparent}",
   "::-webkit-scrollbar-thumb{min-width:32px;min-height:32px;background-color:color-mix(in srgb,var(--foreground) 28%,transparent);background-image:linear-gradient(180deg,rgba(255,255,255,.32),rgba(255,255,255,0) 58%);border-radius:9999px;border:3px solid transparent;background-clip:content-box;cursor:pointer;-webkit-backdrop-filter:blur(10px) saturate(1.25);backdrop-filter:blur(10px) saturate(1.25);transition:border-width 140ms ease,opacity 140ms ease}",
+  // 纵向滑块上下各留 10px，横向滑块左右各留 10px，避免滑到端点时被窗口圆角裁切。
+  "::-webkit-scrollbar-thumb:vertical{border-top-width:10px;border-bottom-width:10px}",
+  "::-webkit-scrollbar-thumb:horizontal{border-left-width:10px;border-right-width:10px}",
   "::-webkit-scrollbar-thumb:hover{border-width:2px}",
+  "::-webkit-scrollbar-thumb:vertical:hover{border-top-width:10px;border-bottom-width:10px}",
+  "::-webkit-scrollbar-thumb:horizontal:hover{border-left-width:10px;border-right-width:10px}",
   "::-webkit-scrollbar-thumb:active{border-width:2px;opacity:.9}",
+  "::-webkit-scrollbar-thumb:vertical:active{border-top-width:10px;border-bottom-width:10px}",
+  "::-webkit-scrollbar-thumb:horizontal:active{border-left-width:10px;border-right-width:10px}",
   "::-webkit-scrollbar-corner{background:transparent}",
   "::-webkit-scrollbar-button{display:none;width:0;height:0}",
 ].join("");
