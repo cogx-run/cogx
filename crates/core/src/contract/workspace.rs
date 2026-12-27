@@ -152,6 +152,43 @@ pub struct WorkspaceFilePreviewResult {
     pub size: u64,
 }
 
+/// 工作区文件搜索命中类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WorkspaceFileSearchKind {
+    /// 文件名或路径命中。
+    Name,
+    /// 文件内容命中。
+    Content,
+}
+
+/// `workspace.files.search` 单条命中。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileSearchHit {
+    /// 相对工作区根的路径，使用 `/` 分隔。
+    pub path: String,
+    /// 文件名称。
+    pub name: String,
+    /// 命中类型。
+    pub kind: WorkspaceFileSearchKind,
+    /// 内容命中时的行号（从 1 开始）；文件名命中为空。
+    pub line: Option<u32>,
+    /// 内容命中时的行片段；文件名命中为空。
+    pub snippet: String,
+}
+
+/// `workspace.files.search` 响应：文件名与文本内容搜索命中。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileSearchResult {
+    /// 命中列表。
+    pub hits: Vec<WorkspaceFileSearchHit>,
+    /// 是否因达到数量或扫描上限被截断。
+    pub truncated: bool,
+}
+
 // ============================================================================
 // 单元测试
 // ============================================================================

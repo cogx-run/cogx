@@ -79,10 +79,7 @@ function restore(entry: TrashEntryView): void {
   if (workspaceId === null) {
     return;
   }
-  void run(
-    () => api.trash.restore({ workspace_id: workspaceId, trash_name: entry.trash_name }),
-    t("workspaceTrash.restoredNotice", { path: entry.original_path }),
-  );
+  void run(() => api.trash.restore({ workspace_id: workspaceId, trash_name: entry.trash_name }));
 }
 
 function askPurge(entry: TrashEntryView): void {
@@ -115,19 +112,12 @@ function confirmPending(): void {
     return;
   }
   if (action.kind === "purge") {
-    void run(
-      () =>
-        api.trash
-          .purge({ workspace_id: workspaceId, trash_name: action.entry.trash_name })
-          .then(() => undefined),
-      t("workspaceTrash.purgedNotice", { path: action.entry.original_path }),
+    void run(() =>
+      api.trash.purge({ workspace_id: workspaceId, trash_name: action.entry.trash_name }),
     );
     return;
   }
-  void run(async () => {
-    const result = await api.trash.empty({ workspace_id: workspaceId });
-    notice.value = t("workspaceTrash.emptiedNotice", { count: result.removed });
-  });
+  void run(() => api.trash.empty({ workspace_id: workspaceId }));
 }
 
 useActivePage({

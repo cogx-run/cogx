@@ -706,7 +706,11 @@
     "uploadBeginFailed": "Failed to start upload session: missing staging_id"
   },
   "workspacePage": {
+    "windowTitle": "CogX Workspace",
     "openSettings": "Workspace Settings",
+    "openWorkspaceDir": "Open Workspace Folder",
+    "closeAllPlugins": "Close All Plugins",
+    "search": "Search Plugins and Files",
     "closePlugin": "Close Plugin",
     "presetFallback": "Scene Preset",
     "emptyTitle": "No plugins open yet",
@@ -714,6 +718,17 @@
     "missingWorkspace": "Missing workspace parameter; unable to open the main window.",
     "bootMissingBootstrap": "CogX workspace failed to initialize: host bootstrap data is missing.",
     "bootFailed": "CogX workspace failed to start: {message}"
+  },
+  "workspaceSearch": {
+    "title": "Search Plugins and Workspace Files",
+    "placeholder": "Search plugins, file names and file contents",
+    "plugins": "Plugins",
+    "files": "Files",
+    "hint": "Type a keyword to quickly find plugins, file names and file contents",
+    "empty": "No matching results",
+    "searching": "Searching…",
+    "truncated": "Too many results; only the first 50 are shown",
+    "contentHit": "Line {line}"
   },
   "workspaceExplorer": {
     "title": "Explorer",

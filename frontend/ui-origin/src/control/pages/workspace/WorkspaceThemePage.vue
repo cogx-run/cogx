@@ -68,7 +68,6 @@ async function chooseTheme(themeId: string): Promise<void> {
   try {
     await api.theme.set({ workspace_id: workspaceId, theme: themeId });
     await store.refreshWorkspaces(workspaceId);
-    notice.value = t("workspaceTheme.saved");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -86,7 +85,6 @@ async function cloneTheme(theme: ThemeView): Promise<void> {
   try {
     await api.theme.clone({ workspace_id: workspaceId, theme_id: theme.theme_id });
     await refresh();
-    notice.value = t("workspaceTheme.cloned");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -114,7 +112,6 @@ async function confirmDelete(): Promise<void> {
     await api.theme.delete({ workspace_id: workspaceId, theme_id: theme.theme_id });
     await store.refreshWorkspaces(workspaceId);
     await refresh();
-    notice.value = t("workspaceTheme.deleted");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -165,7 +162,7 @@ watch(selectedWorkspaceId, () => {
     <SectionCard>
       <RadioGroup
         :model-value="activeTheme"
-        class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         @update:model-value="(value) => chooseTheme(String(value))"
       >
         <ThemeCard

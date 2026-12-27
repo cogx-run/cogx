@@ -31,9 +31,14 @@ const props = withDefaults(defineProps<Props>(), {
     :as-child="asChild"
     :disabled="props.disabled || props.loading"
     :aria-busy="props.loading ? 'true' : undefined"
-    :class="cn(buttonVariants({ variant, size }), props.class)"
+    :class="cn('relative', buttonVariants({ variant, size }), props.class)"
   >
-    <Spinner v-if="props.loading" class="size-4" />
-    <slot />
+    <Spinner
+      v-if="props.loading"
+      class="absolute left-1/2 top-1/2 size-4 -translate-x-1/2 -translate-y-1/2"
+    />
+    <span class="contents" :class="{ invisible: props.loading }">
+      <slot />
+    </span>
   </Primitive>
 </template>

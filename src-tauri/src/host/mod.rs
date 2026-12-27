@@ -100,6 +100,9 @@ host_methods! {
     "workspace.open_editor" => workspace::handle_workspace_open_editor(state, params),
     "workspace.files.list" => workspace_files::handle_workspace_files_list(state, identity, params),
     "workspace.files.read" => workspace_files::handle_workspace_files_read(state, identity, params),
+    "workspace.files.search" => {
+        workspace_files::handle_workspace_files_search(state, identity, params)
+    },
     "data.report" => data::handle_data_report(state, params),
     "data.residuals" => data::handle_data_residuals(state, params),
     "data.cleanup" => data::handle_data_cleanup(state, params),

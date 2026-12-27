@@ -93,15 +93,11 @@ function setAutoReload(plugin: PluginViewModel, enabled: boolean): void {
   if (workspaceId === null) {
     return;
   }
-  void run(
-    () =>
-      api.plugin.set({
-        workspace_id: workspaceId,
-        plugin_id: plugin.plugin_id,
-        auto_reload: enabled,
-      }),
-    t(enabled ? "workspacePlugins.autoReloadOn" : "workspacePlugins.autoReloadOff", {
-      title: plugin.title,
+  void run(() =>
+    api.plugin.set({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+      auto_reload: enabled,
     }),
   );
 }
@@ -111,11 +107,8 @@ function setNavbar(plugin: PluginViewModel, navbar: boolean): void {
   if (workspaceId === null) {
     return;
   }
-  void run(
-    () => api.plugin.set({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, navbar }),
-    t(navbar ? "workspacePlugins.navbarShown" : "workspacePlugins.navbarHidden", {
-      title: plugin.title,
-    }),
+  void run(() =>
+    api.plugin.set({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, navbar }),
   );
 }
 
@@ -124,15 +117,11 @@ function setOpenWithWorkspace(plugin: PluginViewModel, next: boolean): void {
   if (workspaceId === null) {
     return;
   }
-  void run(
-    () =>
-      api.plugin.set({
-        workspace_id: workspaceId,
-        plugin_id: plugin.plugin_id,
-        open_with_workspace: next,
-      }),
-    t(next ? "workspacePlugins.openWithWorkspaceOn" : "workspacePlugins.openWithWorkspaceOff", {
-      title: plugin.title,
+  void run(() =>
+    api.plugin.set({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+      open_with_workspace: next,
     }),
   );
 }
@@ -162,13 +151,10 @@ function clone(plugin: PluginViewModel): void {
   }
   const withData = cloneDataFlags.value[plugin.plugin_id] === true;
   void run(async () => {
-    const result = await api.plugin.clone({
+    await api.plugin.clone({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       copy_data: withData,
-    });
-    notice.value = t(withData ? "workspacePlugins.clonedWithData" : "workspacePlugins.cloned", {
-      id: result.plugin.plugin_id,
     });
     cloneDataFlags.value = { ...cloneDataFlags.value, [plugin.plugin_id]: false };
   });
@@ -187,7 +173,6 @@ function confirmDeletePlugin(): void {
   }
   void run(async () => {
     await api.plugin.delete({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
-    notice.value = t("workspacePlugins.deleted", { title: plugin.title });
   });
 }
 
@@ -278,7 +263,6 @@ async function saveConfigValue(
       config: next,
     });
     pluginConfigs.value = { ...pluginConfigs.value, [plugin.plugin_id]: result.config };
-    notice.value = t("workspacePlugins.configSaved", { title: plugin.title });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

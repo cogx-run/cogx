@@ -146,14 +146,6 @@ async function reimport(session: ImportSessionView): Promise<void> {
       notice.value = outcome?.error_message ?? t("globalCache.importFailed");
       return;
     }
-    const names = [
-      ...outcome.plugins.map((item) => item.plugin_name),
-      ...outcome.themes.map((item) => item.theme_name),
-    ];
-    notice.value = t("globalCache.importedTo", {
-      workspace: targetWorkspaceId.value,
-      names: names.join(t("common.listSeparator")),
-    });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     await loadCache();
   } catch (error) {
@@ -197,14 +189,12 @@ async function confirmClean(): Promise<void> {
   cleaning.value = true;
   try {
     if (pending.kind === "all") {
-      const result = await api.cache.clean({ clear_all: true });
-      notice.value = t("globalCache.clearedAll", { size: formatBytes(result.freed_bytes) });
+      await api.cache.clean({ clear_all: true });
     } else {
-      const result = await api.cache.clean({
+      await api.cache.clean({
         staging_ids: [pending.session.staging_id],
         clear_all: false,
       });
-      notice.value = t("globalCache.cleanedSession", { size: formatBytes(result.freed_bytes) });
     }
     await loadCache();
   } catch (error) {

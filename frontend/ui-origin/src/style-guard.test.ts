@@ -139,6 +139,8 @@ describe("宿主 UI 样式守卫", () => {
     }
     expect(defaultTone).toContain("@layer base{");
     expect(defaultTone).toContain("box-sizing:border-box");
+    expect(defaultTone).toContain("user-select:none");
+    expect(defaultTone).toContain(".cogx-selectable");
     expect(defaultTone).toContain("::selection{background:var(--primary)");
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb{");
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb:hover{");

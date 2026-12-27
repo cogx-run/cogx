@@ -165,10 +165,6 @@ function askRestore(group: BackupGroup, backup: BackupView): void {
 async function restore(group: BackupGroup, backup: BackupView): Promise<void> {
   await run(async () => {
     await api.backup.restore({ ...targetOf(group), name: backup.name });
-    notice.value = t("globalBackups.restored", {
-      target: group.targetId,
-      version: backup.version,
-    });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
   });
 }
@@ -178,12 +174,7 @@ async function cleanup(
   options: Pick<BackupCleanupParams, "keep_count" | "older_than_days">,
 ): Promise<void> {
   await run(async () => {
-    const result = await api.backup.cleanup({ ...targetOf(group), ...options });
-    notice.value = t("globalBackups.cleanupNotice", {
-      target: group.targetId,
-      deleted: result.deleted_backups,
-      size: formatBytes(result.freed_bytes),
-    });
+    await api.backup.cleanup({ ...targetOf(group), ...options });
   });
 }
 

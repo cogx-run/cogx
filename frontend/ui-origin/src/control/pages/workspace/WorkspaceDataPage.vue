@@ -140,13 +140,9 @@ function clearSiteData(pluginId: string, title: string): void {
         workspace_id: workspaceId,
         plugin_id: pluginId,
       });
-      const cleared = result.cleared;
-      notice.value = t(
-        cleared ? "workspaceData.clearSiteDataNotice" : "workspaceData.clearSiteDataUnavailable",
-        {
-          title,
-        },
-      );
+      if (!result.cleared) {
+        notice.value = t("workspaceData.clearSiteDataUnavailable", { title });
+      }
     },
   );
 }
@@ -190,14 +186,10 @@ function resetPluginData(row: UsageRow): void {
       size: formatBytes(row.usage.data_bytes),
     }),
     async () => {
-      const result = await api.data.cleanup({
+      await api.data.cleanup({
         workspace_id: workspaceId,
         target: "storage",
         plugin_id: row.usage.plugin_id,
-      });
-      notice.value = t("workspaceData.resetDataNotice", {
-        title: row.title,
-        size: formatBytes(result.freed_bytes),
       });
     },
   );
@@ -212,13 +204,10 @@ function resetConfig(pluginId: string): void {
     t("workspaceData.resetConfig"),
     t("workspaceData.confirmResetConfig", { id: pluginId }),
     async () => {
-      const result = await api.data.cleanup({
+      await api.data.cleanup({
         workspace_id: workspaceId,
         target: "config",
         plugin_id: pluginId,
-      });
-      notice.value = t("workspaceData.resetConfigNotice", {
-        size: formatBytes(result.freed_bytes),
       });
     },
   );
@@ -233,13 +222,10 @@ function deleteStorage(pluginId: string): void {
     t("workspaceData.deleteData"),
     t("workspaceData.confirmDeleteStorage", { id: pluginId }),
     async () => {
-      const result = await api.data.cleanup({
+      await api.data.cleanup({
         workspace_id: workspaceId,
         target: "storage",
         plugin_id: pluginId,
-      });
-      notice.value = t("workspaceData.deleteStorageNotice", {
-        size: formatBytes(result.freed_bytes),
       });
     },
   );
@@ -254,12 +240,11 @@ function clearAuth(pluginId: string): void {
     t("workspaceData.clearAuth"),
     t("workspaceData.confirmClearAuth", { id: pluginId }),
     async () => {
-      const result = await api.data.cleanup({
+      await api.data.cleanup({
         workspace_id: workspaceId,
         target: "auth",
         plugin_id: pluginId,
       });
-      notice.value = t("workspaceData.clearAuthNotice", { size: formatBytes(result.freed_bytes) });
     },
   );
 }
@@ -277,11 +262,7 @@ function cleanupAll(): void {
       count: residualCount.value,
     }),
     async () => {
-      const result = await api.data.cleanup({ workspace_id: workspaceId, target: "all" });
-      notice.value = t("workspaceData.cleanupAllNotice", {
-        count: result.plugin_count + result.theme_backup_count,
-        size: formatBytes(result.freed_bytes),
-      });
+      await api.data.cleanup({ workspace_id: workspaceId, target: "all" });
     },
   );
 }

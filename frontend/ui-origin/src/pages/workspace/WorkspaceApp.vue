@@ -7,7 +7,7 @@ import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { errorMessage } from "@cogx/ui-api";
-import { PhGear } from "@phosphor-icons/vue";
+import { PhFolderOpen, PhGear, PhMagnifyingGlass, PhXCircle } from "@phosphor-icons/vue";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
@@ -46,6 +46,7 @@ import PresetViewport from "@src/components/PresetViewport.vue";
 import { Alert, AlertDescription } from "@src/components/ui/alert";
 import FilePreview from "@src/components/workspace/FilePreview.vue";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
+import WorkspaceSearchDialog from "@src/components/workspace/WorkspaceSearchDialog.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
 
 const props = defineProps<{
@@ -66,6 +67,8 @@ const sidebar = useSidebarPreference(
 );
 const sidebarCollapsed = sidebar.collapsed;
 const opening = ref(false);
+const closingAll = ref(false);
+const searchOpen = ref(false);
 const closingIds = ref<{ [id: string]: boolean }>({});
 const frameHost = ref<HTMLElement | null>(null);
 let frames: WorkspaceFrames | null = null;
@@ -422,6 +425,55 @@ function handleOpenWorkspaceSettings(): void {
   });
 }
 
+// 在系统文件管理器中打开当前工作区目录。
+function handleOpenWorkspaceDir(): void {
+  void props.client.api.workspace
+    .open_dir({ workspace_id: props.workspaceId })
+    .catch((error: unknown) => {
+      notice.value = errorMessage(error);
+    });
+}
+
+// 关闭当前工作区的全部运行中预设与插件实例。
+async function handleCloseAllPlugins(): Promise<void> {
+  if (closingAll.value) {
+    return;
+  }
+  closingAll.value = true;
+  notice.value = null;
+  try {
+    const runningPresets = presets.value.filter((preset) => preset.running);
+    for (const preset of runningPresets) {
+      await closeWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
+    }
+    const runningPlugins = plugins.value.filter(
+      (plugin) => plugin.running && plugin.running_preset_id === null,
+    );
+    for (const plugin of runningPlugins) {
+      try {
+        await closeWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
+      } catch {
+        // 单个插件关闭失败不阻断其余插件关闭，最终刷新后以宿主状态为准。
+      }
+    }
+    await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    closingAll.value = false;
+  }
+}
+
+function handleSearchSelectPlugin(plugin: PluginViewModel): void {
+  searchOpen.value = false;
+  void selectPlugin(plugin);
+}
+
+function handleSearchSelectFile(path: string, name: string): void {
+  searchOpen.value = false;
+  openFile(path, name);
+}
+
 function chooseDockPreset(preset: PresetView, closeOverlay: () => void): void {
   closeOverlay();
   void selectPreset(preset);
@@ -488,7 +540,7 @@ onBeforeUnmount(() => {
   <HostShell
     :client="client"
     :collapsed="sidebarCollapsed"
-    :hide-when-collapsed="dockConfig.detached"
+    :title="t('workspacePage.windowTitle')"
     sidebar-width="240px"
     @update:collapsed="handleSidebarCollapsed"
   >
@@ -526,17 +578,59 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="shrink-0 border-t border-sidebar-border p-2">
-          <button
-            type="button"
-            class="cogx-hover cogx-hover--subtle flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground"
-            :class="rail ? 'justify-center px-0' : ''"
-            :title="t('workspacePage.openSettings')"
-            :aria-label="t('workspacePage.openSettings')"
-            @click="handleOpenWorkspaceSettings"
+          <div
+            :class="rail ? 'grid grid-cols-2 justify-items-center gap-1' : 'grid grid-cols-4 gap-1'"
           >
-            <PhGear class="size-4 shrink-0" aria-hidden="true" />
-            <span v-if="!rail" class="truncate">{{ t("workspacePage.openSettings") }}</span>
-          </button>
+            <button
+              type="button"
+              :class="[
+                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground',
+                rail ? 'size-6' : 'h-8 w-full',
+              ]"
+              :title="t('workspacePage.openSettings')"
+              :aria-label="t('workspacePage.openSettings')"
+              @click="handleOpenWorkspaceSettings"
+            >
+              <PhGear class="size-4 shrink-0" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              :class="[
+                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground',
+                rail ? 'size-6' : 'h-8 w-full',
+              ]"
+              :title="t('workspacePage.openWorkspaceDir')"
+              :aria-label="t('workspacePage.openWorkspaceDir')"
+              @click="handleOpenWorkspaceDir"
+            >
+              <PhFolderOpen class="size-4 shrink-0" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              :class="[
+                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground disabled:cursor-not-allowed disabled:opacity-50',
+                rail ? 'size-6' : 'h-8 w-full',
+              ]"
+              :title="t('workspacePage.closeAllPlugins')"
+              :aria-label="t('workspacePage.closeAllPlugins')"
+              :disabled="closingAll"
+              @click="handleCloseAllPlugins"
+            >
+              <PhXCircle class="size-4 shrink-0" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              :class="[
+                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground',
+                rail ? 'size-6' : 'h-8 w-full',
+              ]"
+              :title="t('workspacePage.search')"
+              :aria-label="t('workspacePage.search')"
+              @click="searchOpen = true"
+            >
+              <PhMagnifyingGlass class="size-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </template>
@@ -581,4 +675,12 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </HostShell>
+  <WorkspaceSearchDialog
+    :open="searchOpen"
+    :client="client"
+    :plugins="plugins"
+    @update:open="(value: boolean) => (searchOpen = value)"
+    @select-plugin="handleSearchSelectPlugin"
+    @select-file="handleSearchSelectFile"
+  />
 </template>

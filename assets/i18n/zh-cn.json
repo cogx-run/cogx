@@ -706,7 +706,11 @@
     "uploadBeginFailed": "开始上传会话失败：缺少 staging_id"
   },
   "workspacePage": {
+    "windowTitle": "CogX 工作区",
     "openSettings": "工作区设置",
+    "openWorkspaceDir": "打开工作区目录",
+    "closeAllPlugins": "关闭全部插件",
+    "search": "搜索插件与文件",
     "closePlugin": "关闭插件",
     "presetFallback": "场景预设",
     "emptyTitle": "还没有打开的插件",
@@ -714,6 +718,17 @@
     "missingWorkspace": "缺少工作区参数，无法打开主窗。",
     "bootMissingBootstrap": "CogX 工作区初始化失败：缺少宿主引导数据。",
     "bootFailed": "CogX 工作区启动失败：{message}"
+  },
+  "workspaceSearch": {
+    "title": "搜索插件与工作区文件",
+    "placeholder": "输入关键字搜索插件、文件名与文件内容",
+    "plugins": "插件",
+    "files": "文件",
+    "hint": "输入关键字快速查找插件、文件名与文件内容",
+    "empty": "没有找到匹配项",
+    "searching": "正在搜索…",
+    "truncated": "结果过多，仅显示前 50 条",
+    "contentHit": "第 {line} 行"
   },
   "workspaceExplorer": {
     "title": "资源管理器",

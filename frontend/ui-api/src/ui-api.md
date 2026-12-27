@@ -97,6 +97,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`path` 为相对工作区根的文件路径；仅工作区窗口令牌可用。
   - 返回：`{ kind: "text" | "image" | "unsupported", content, size }`。
   - 行为：只读预览；文本按 UTF-8 返回原文，图片转 data URL，二进制或超过 2 MB 的文件返回 `unsupported` 占位；目录、越界路径与不存在返回对应错误。
+- `workspace.files.search({ query, limit? })`
+  - 入参：`query` 为搜索关键字（忽略大小写，空串返回空结果）；`limit` 可选，默认 50、范围 1–200；仅工作区窗口令牌可用。
+  - 返回：`{ hits: WorkspaceFileSearchHit[], truncated: boolean }`；命中含 `path`、`name`、`kind`（`name` / `content`）、`line` 与 `snippet`。
+  - 行为：递归搜索工作区文件名与文本内容，跳过符号链接、`.cogx` 与 `.git` 目录；文件名命中排在内容命中之前，再按路径与行号排序；单次最多扫描 4000 个文件、深度 12 层，超过 2 MB 或非 UTF-8 的文件只匹配文件名。
 
 ### data
 

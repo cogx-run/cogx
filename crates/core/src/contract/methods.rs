@@ -117,6 +117,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("workspace.open_editor", "用外部编辑器打开工作区"),
     MethodSpec::host("workspace.files.list", "列出工作区目录内容（资源管理器）"),
     MethodSpec::host("workspace.files.read", "读取工作区文件只读预览"),
+    MethodSpec::host("workspace.files.search", "搜索工作区文件名与文本内容"),
     // data：工作区数据管理
     MethodSpec::host("data.report", "统计工作区数据占用"),
     MethodSpec::host("data.residuals", "扫描残留数据与残留备份"),

@@ -73,6 +73,7 @@
   --cogx-hover-scale: 1.04;
   --cogx-hover-opacity: 0.86;
   --cogx-hover-brightness: 0.94;
+  cursor: pointer;
   transition:
     transform 140ms ease,
     opacity 140ms ease,
@@ -86,6 +87,11 @@
   transform: scale(var(--cogx-hover-scale));
   opacity: var(--cogx-hover-opacity);
   filter: brightness(var(--cogx-hover-brightness));
+}
+
+.cogx-hover:disabled,
+.cogx-hover[aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 .cogx-hover:active:not(:disabled):not([aria-disabled="true"]) {
@@ -146,20 +152,11 @@
     height: 100%;
   }
 
-  /* 桌面应用默认禁止文字选中，需要复制的内容显式加 .cogx-selectable；输入与可编辑区域保持可选。 */
-  html,
-  body {
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  .cogx-selectable,
-  input,
-  textarea,
-  [contenteditable="true"],
-  [contenteditable=""] {
-    user-select: text;
-    -webkit-user-select: text;
+  /* 宿主页面用不透明文档底色，避免 Windows WebView2 在点击重绘时闪出透明帧；弹窗仍保持透明圆角。 */
+  html.cogx-host-document,
+  html.cogx-host-document body,
+  html.cogx-host-document #app {
+    background-color: var(--cogx-window-background);
   }
 
   /* 宿主窗口外壳：透明窗口内由主题令牌画背景与圆角边框；macOS 宿主窗口保留原生圆角与红绿灯，弹窗全平台保留自绘圆角边框。 */
@@ -255,13 +252,26 @@
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
+    gap: 4px;
     padding: 0 6px;
     transition: width 200ms ease-out;
   }
 
   .cogx-shell-header--mac .cogx-shell-sidebar-header {
     padding-left: 78px;
+  }
+
+  .cogx-shell-sidebar-title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--cogx-titlebar-foreground);
+    opacity: 0.72;
   }
 
   .cogx-titlebar__btn.cogx-shell-toggle {
@@ -539,6 +549,12 @@
 
   .cogx-titlebar__btn--close:hover {
     color: var(--cogx-titlebar-close-hover);
+  }
+
+  /* Windows 关闭按钮保留红色悬停底，仍叠加统一 hover 的缩放与透明度变化。 */
+  html[data-platform="windows"] .cogx-titlebar__btn--close:hover {
+    background-color: #c42b1c;
+    color: #ffffff;
   }
 
   /* Windows 保持右上角硬朗方块按钮：方角、满高；hover 统一走缩放/透明度/亮度。 */

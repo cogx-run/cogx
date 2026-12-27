@@ -6,6 +6,8 @@ import type { WorkspaceFileListParams } from "@cogx/shared/types/WorkspaceFileLi
 import type { WorkspaceFileListResult } from "@cogx/shared/types/WorkspaceFileListResult";
 import type { WorkspaceFilePreviewResult } from "@cogx/shared/types/WorkspaceFilePreviewResult";
 import type { WorkspaceFileReadParams } from "@cogx/shared/types/WorkspaceFileReadParams";
+import type { WorkspaceFileSearchParams } from "@cogx/shared/types/WorkspaceFileSearchParams";
+import type { WorkspaceFileSearchResult } from "@cogx/shared/types/WorkspaceFileSearchResult";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { WorkspaceListResult } from "@cogx/shared/types/WorkspaceListResult";
 import type { WorkspacePathParams } from "@cogx/shared/types/WorkspacePathParams";
@@ -14,10 +16,11 @@ import type { WorkspaceResult } from "@cogx/shared/types/WorkspaceResult";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import type { HostTransport } from "../transport";
 
-/// 工作区文件子域 API：资源管理器列目录与只读预览。
+/// 工作区文件子域 API：资源管理器列目录、只读预览与文件内容搜索。
 export interface WorkspaceFilesApi {
   list(params: WorkspaceFileListParams): Promise<WorkspaceFileListResult>;
   read(params: WorkspaceFileReadParams): Promise<WorkspaceFilePreviewResult>;
+  search(params: WorkspaceFileSearchParams): Promise<WorkspaceFileSearchResult>;
 }
 
 /// 工作区域 API：方法名与 wire 的 workspace.* 一一对应。
@@ -67,6 +70,8 @@ export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
         transport.request<WorkspaceFileListResult>("workspace.files.list", params),
       read: (params: WorkspaceFileReadParams) =>
         transport.request<WorkspaceFilePreviewResult>("workspace.files.read", params),
+      search: (params: WorkspaceFileSearchParams) =>
+        transport.request<WorkspaceFileSearchResult>("workspace.files.search", params),
     },
   };
 }

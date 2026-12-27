@@ -96,9 +96,24 @@ describe("workspace 与 data 域", () => {
     ];
     const listResult = { entries, truncated: false };
     const preview = { kind: "text" as const, content: "hello", size: 5 };
+    const searchResult = {
+      hits: [
+        {
+          path: "readme.md",
+          name: "readme.md",
+          kind: "content" as const,
+          line: 1,
+          snippet: "hello",
+        },
+      ],
+      truncated: false,
+    };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "workspace.files.list") {
         return listResult;
+      }
+      if (method === "workspace.files.search") {
+        return searchResult;
       }
       return preview;
     });
@@ -106,10 +121,12 @@ describe("workspace 与 data 域", () => {
     expect(await api.workspace.files.list({ path: "" })).toEqual(listResult);
     expect(await api.workspace.files.list({ path: ".hidden" })).toEqual(listResult);
     expect(await api.workspace.files.read({ path: "readme.md" })).toEqual(preview);
+    expect(await api.workspace.files.search({ query: "hello" })).toEqual(searchResult);
     expect(calls).toEqual([
       { method: "workspace.files.list", params: { path: "" } },
       { method: "workspace.files.list", params: { path: ".hidden" } },
       { method: "workspace.files.read", params: { path: "readme.md" } },
+      { method: "workspace.files.search", params: { query: "hello" } },
     ]);
   });
 

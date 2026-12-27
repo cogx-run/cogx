@@ -326,6 +326,7 @@ onBeforeUnmount(() => {
   <HostShell
     :client="client"
     :collapsed="sidebarCollapsed"
+    :title="t('shell.title')"
     sidebar-width="220px"
     @update:collapsed="handleSidebarCollapsed"
   >

@@ -6,12 +6,16 @@ export const BASE_RESET_CSS = [
   "html{-webkit-text-size-adjust:100%;text-size-adjust:100%}",
   "body{margin:0}",
   "button,input,textarea,select{font:inherit;color:inherit}",
+  // 桌面应用默认文字与图片不可选中；需要复制的内容显式加 .cogx-selectable，输入与可编辑区域保持可选。
+  "html,body{user-select:none;-webkit-user-select:none}",
+  "img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none}",
+  '.cogx-selectable,input,textarea,[contenteditable="true"],[contenteditable=""]{user-select:text;-webkit-user-select:text}',
   "::selection{background:var(--primary);color:var(--primary-foreground)}",
   // 统一滚动条：透明轨道 + 圆角滑块；滑块四周留 4px 透明边形成与窗口边缘的空隙，
   // hover 只高亮并让滑块在固定轨道内变宽，不改变滚动条占位，避免挤压内容。
   "::-webkit-scrollbar{width:12px;height:12px;background:transparent}",
   "::-webkit-scrollbar-track{background:transparent}",
-  "::-webkit-scrollbar-thumb{min-width:32px;min-height:32px;background-color:color-mix(in srgb,var(--foreground) 26%,transparent);border-radius:9999px;border:4px solid transparent;background-clip:content-box}",
+  "::-webkit-scrollbar-thumb{min-width:32px;min-height:32px;background-color:color-mix(in srgb,var(--foreground) 26%,transparent);border-radius:9999px;border:4px solid transparent;background-clip:content-box;cursor:pointer}",
   "::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--primary) 72%,transparent);border-width:3px}",
   "::-webkit-scrollbar-thumb:active{background-color:var(--primary);border-width:3px}",
   "::-webkit-scrollbar-corner{background:transparent}",

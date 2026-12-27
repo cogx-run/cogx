@@ -87,6 +87,17 @@ pub struct WorkspaceFileReadParams {
     pub path: String,
 }
 
+/// `workspace.files.search` 请求：按关键字搜索工作区文件名与文本内容。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct WorkspaceFileSearchParams {
+    /// 搜索关键字；空串返回空结果。
+    pub query: String,
+    /// 最大返回条数；不传时使用默认值 50。
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
 /// `workspace.reorder` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]

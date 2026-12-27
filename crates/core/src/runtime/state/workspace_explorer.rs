@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use crate::contract::WorkspaceFileListResult;
 use crate::contract::WorkspaceFilePreviewResult;
+use crate::contract::WorkspaceFileSearchResult;
 use crate::contract::identifiers::WorkspaceId;
 use crate::workspace_explorer;
 
@@ -37,5 +38,16 @@ impl CoreRuntime {
     ) -> anyhow::Result<WorkspaceFilePreviewResult> {
         let root = self.explorer_root(workspace_id)?;
         workspace_explorer::read_workspace_preview(&root, path)
+    }
+
+    /// 搜索工作区文件名与文本内容。
+    pub fn workspace_files_search(
+        &self,
+        workspace_id: &WorkspaceId,
+        query: &str,
+        limit: Option<u32>,
+    ) -> anyhow::Result<WorkspaceFileSearchResult> {
+        let root = self.explorer_root(workspace_id)?;
+        workspace_explorer::search_workspace_files(&root, query, limit)
     }
 }

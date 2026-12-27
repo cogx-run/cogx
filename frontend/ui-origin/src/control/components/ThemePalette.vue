@@ -19,8 +19,8 @@ const swatchFields: Array<{ key: keyof ThemePreviewView; labelKey: string }> = [
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <div class="flex h-16 gap-1 overflow-hidden rounded-lg border border-border">
+  <div class="flex flex-col gap-1.5">
+    <div class="flex h-12 gap-1 overflow-hidden rounded-md border border-border">
       <div class="w-1/3" :style="{ backgroundColor: preview.primary }" />
       <div class="flex flex-1 flex-col">
         <div class="flex flex-1">
@@ -37,7 +37,7 @@ const swatchFields: Array<{ key: keyof ThemePreviewView; labelKey: string }> = [
       <span
         v-for="(color, index) in preview.chart"
         :key="index"
-        class="h-2 flex-1 rounded-sm"
+        class="h-1.5 flex-1 rounded-sm"
         :style="{ backgroundColor: color }"
       />
     </div>
@@ -45,7 +45,7 @@ const swatchFields: Array<{ key: keyof ThemePreviewView; labelKey: string }> = [
       <span
         v-for="field in swatchFields"
         :key="field.key"
-        class="size-3 rounded-full border border-border"
+        class="size-2.5 rounded-full border border-border"
         :title="t(field.labelKey)"
         :style="{ backgroundColor: String(preview[field.key]) }"
       />

@@ -75,7 +75,6 @@ async function chooseTheme(themeId: string): Promise<void> {
       store.refreshGlobalThemes(),
       store.refreshWorkspaces(store.selectedWorkspaceId.value),
     ]);
-    notice.value = t("appearance.saved");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -129,7 +128,6 @@ async function confirmDelete(): Promise<void> {
       store.refreshSettings(),
       store.refreshWorkspaces(store.selectedWorkspaceId.value),
     ]);
-    notice.value = t("appearance.deleted");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -165,7 +163,7 @@ async function confirmDelete(): Promise<void> {
     <SectionCard :title="t('appearance.themeSection')">
       <RadioGroup
         :model-value="activeTheme"
-        class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
         @update:model-value="(value) => chooseTheme(String(value))"
       >
         <ThemeCard

@@ -97,11 +97,6 @@ function reasonText(reason: string | null | undefined): string {
   return t("permissionEditor.noReason");
 }
 
-function setNotice(text: string): void {
-  message.value = text;
-  messageIsError.value = false;
-}
-
 function setError(text: string): void {
   message.value = text;
   messageIsError.value = true;
@@ -171,7 +166,6 @@ async function toggleNetwork(host: string, allowed: boolean): Promise<void> {
       network: { host, allowed },
     });
     record.value = result.record;
-    setNotice(t("permissionEditor.networkUpdated", { host }));
   });
 }
 
@@ -183,7 +177,6 @@ async function revokeGrant(access: "read" | "write", directory: string): Promise
       workspace: { access, path: directory, allowed: false },
     });
     record.value = result.record;
-    setNotice(t("permissionEditor.revokedNotice", { access, dir: displayName(directory) }));
   });
 }
 
@@ -212,11 +205,6 @@ async function grant(access: "read" | "write"): Promise<void> {
       workspace: { access, path, allowed: true },
     });
     record.value = result.record;
-    setNotice(
-      t(access === "read" ? "permissionEditor.readGranted" : "permissionEditor.writeGranted", {
-        dir: displayName(path),
-      }),
-    );
   });
 }
 
@@ -236,7 +224,6 @@ async function toggleCsp(allowed: boolean): Promise<void> {
       csp: { static: allowed },
     });
     record.value = result.record;
-    setNotice(t("permissionEditor.cspStaticUpdated"));
   });
 }
 
@@ -254,7 +241,6 @@ async function saveQuota(): Promise<void> {
     });
     record.value = result.record;
     quotaValue.value = String(result.record.quota_mb);
-    setNotice(t("permissionEditor.quotaUpdated", { quota }));
   });
 }
 </script>

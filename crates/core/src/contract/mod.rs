@@ -80,8 +80,9 @@ pub use host_api::{
     TrashEmptyResult, TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams,
     UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams,
     WindowStateResult, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams,
-    WorkspaceFileListParams, WorkspaceFileReadParams, WorkspaceIdParams, WorkspaceListResult,
-    WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult, WorkspaceUpdateParams,
+    WorkspaceFileListParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
+    WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult,
+    WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -118,6 +119,7 @@ pub use theme::{
 pub use trash::{TrashEntryView, TrashListView};
 pub use workspace::{
     ExternalEditor, MainWindowState, WorkspaceFileEntry, WorkspaceFileListResult,
-    WorkspaceFilePreviewKind, WorkspaceFilePreviewResult, WorkspaceMeta, WorkspacePreferences,
+    WorkspaceFilePreviewKind, WorkspaceFilePreviewResult, WorkspaceFileSearchHit,
+    WorkspaceFileSearchKind, WorkspaceFileSearchResult, WorkspaceMeta, WorkspacePreferences,
     WorkspaceRecord,
 };

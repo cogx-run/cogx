@@ -39,7 +39,11 @@ const { t } = useI18n();
     @dragover.prevent
     @drop="emit('drop')"
   >
-    <button type="button" class="min-w-0 flex-1 text-left" @click="emit('enter')">
+    <button
+      type="button"
+      class="cogx-hover cogx-hover--subtle min-w-0 flex-1 rounded-md text-left"
+      @click="emit('enter')"
+    >
       <div class="flex flex-wrap items-center gap-2">
         <span class="truncate text-sm font-medium text-foreground">{{ workspace.name }}</span>
         <Badge :variant="workspace.open ? 'default' : 'secondary'">

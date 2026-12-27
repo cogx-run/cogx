@@ -6,6 +6,7 @@ use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::host_api::WorkspaceFileListParams;
 use cogx_core::contract::host_api::WorkspaceFileReadParams;
+use cogx_core::contract::host_api::WorkspaceFileSearchParams;
 use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
 
@@ -53,6 +54,23 @@ pub(super) async fn handle_workspace_files_read(
     let result = state
         .core
         .call(move |core| core.workspace_file_preview(&workspace_id, &path))
+        .await??;
+    result_value(result)
+}
+
+/// `workspace.files.search`：搜索当前工作区文件名与文本内容。
+pub(super) async fn handle_workspace_files_search(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let workspace_id = workspace_id_of(identity)?;
+    let parsed: WorkspaceFileSearchParams = parse_params(params, "workspace.files.search")?;
+    let query = parsed.query;
+    let limit = parsed.limit;
+    let result = state
+        .core
+        .call(move |core| core.workspace_files_search(&workspace_id, &query, limit))
         .await??;
     result_value(result)
 }

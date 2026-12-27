@@ -97,12 +97,6 @@ async function register(): Promise<void> {
     nameValue.value = "";
     openOnStartup.value = false;
     await store.refreshWorkspaces(workspace.workspace_id);
-    setNotice(
-      t("globalWorkspaces.noticeRegistered", {
-        name: workspace.name,
-        id: workspace.workspace_id,
-      }),
-    );
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {
@@ -123,9 +117,6 @@ async function toggleOpen(workspace: WorkspaceView): Promise<void> {
       await api.workspace.open({ workspace_id: workspace.workspace_id });
     }
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    setNotice(
-      t(workspace.open ? "globalWorkspaces.noticeClosed" : "globalWorkspaces.noticeOpened"),
-    );
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {
@@ -141,7 +132,6 @@ async function toggleStartup(workspaceId: string, next: boolean): Promise<void> 
   try {
     await api.workspace.set({ workspace_id: workspaceId, open_on_startup: next });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    setNotice(t(next ? "globalWorkspaces.noticeStartupOn" : "globalWorkspaces.noticeStartupOff"));
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {
@@ -162,12 +152,11 @@ async function confirmRename(): Promise<void> {
   }
   busy.value = true;
   try {
-    const result = await api.workspace.set({
+    await api.workspace.set({
       workspace_id: workspace.workspace_id,
       name: renameValue.value,
     });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    setNotice(t("globalWorkspaces.noticeRenamed", { name: result.workspace.name }));
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {
@@ -192,7 +181,6 @@ async function confirmUnregister(): Promise<void> {
   try {
     await api.workspace.delete({ workspace_id: workspace.workspace_id });
     await store.refreshWorkspaces(null);
-    setNotice(t("globalWorkspaces.noticeUnregistered", { name: workspace.name }));
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {
@@ -210,9 +198,8 @@ async function moveWorkspace(workspace: WorkspaceView): Promise<void> {
   }
   busy.value = true;
   try {
-    const result = await api.workspace.move({ workspace_id: workspace.workspace_id, path: target });
+    await api.workspace.move({ workspace_id: workspace.workspace_id, path: target });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    setNotice(t("globalWorkspaces.noticeMoved", { path: result.workspace.path }));
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {
@@ -232,7 +219,6 @@ async function relocateWorkspace(workspace: WorkspaceView): Promise<void> {
   try {
     await api.workspace.relocate({ workspace_id: workspace.workspace_id, path: target });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    setNotice(t("globalWorkspaces.noticeRelocated"));
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {
@@ -279,7 +265,6 @@ async function onDrop(targetIndex: number): Promise<void> {
   try {
     await api.workspace.reorder({ workspace_ids: ids });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    setNotice(t("globalWorkspaces.noticeReordered"));
   } catch (error) {
     setNotice(errorMessage(error));
   } finally {

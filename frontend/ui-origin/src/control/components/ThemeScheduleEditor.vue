@@ -58,7 +58,6 @@ async function save(): Promise<void> {
       enabled: enabled.value,
       rules: rules.value.map((rule) => ({ ...rule })),
     });
-    notice.value = t("appearance.scheduleSaved");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

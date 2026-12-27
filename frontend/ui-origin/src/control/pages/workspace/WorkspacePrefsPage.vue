@@ -58,7 +58,6 @@ function closeWorkspace(): void {
   void runAction("toggle", async () => {
     await api.workspace.close({ workspace_id: workspace.workspace_id });
     await store.refreshWorkspaces(workspace.workspace_id);
-    notice.value = t("workspacePrefs.closedNotice");
   });
 }
 
@@ -74,7 +73,6 @@ function toggleOpen(): void {
   void runAction("toggle", async () => {
     await api.workspace.open({ workspace_id: workspace.workspace_id });
     await store.refreshWorkspaces(workspace.workspace_id);
-    notice.value = t("workspacePrefs.openedNotice");
   });
 }
 
@@ -86,7 +84,6 @@ function toggleStartup(next: boolean): void {
   void runAction("startup", async () => {
     await api.workspace.set({ workspace_id: workspace.workspace_id, open_on_startup: next });
     await store.refreshWorkspaces(workspace.workspace_id);
-    notice.value = t(next ? "workspacePrefs.startupOn" : "workspacePrefs.startupOff");
   });
 }
 
@@ -130,7 +127,6 @@ function updatePreferences(patch: WorkspaceUpdatePatch): void {
   void runAction("prefs", async () => {
     await api.workspace.set({ workspace_id: workspace.workspace_id, ...patch });
     await store.refreshWorkspaces(workspace.workspace_id);
-    notice.value = t("workspacePrefs.prefsSaved");
   });
 }
 

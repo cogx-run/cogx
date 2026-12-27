@@ -30,7 +30,6 @@ async function save(next: ExitMode): Promise<void> {
   try {
     const result = await api.settings.set({ exit_mode: next });
     store.settings.value = result.settings;
-    notice.value = t("globalExit.saved");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

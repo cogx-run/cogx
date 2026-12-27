@@ -31,7 +31,6 @@ async function choose(language: UiLanguage): Promise<void> {
   notice.value = null;
   try {
     await switchLanguage(store.client, language);
-    notice.value = t("language.saved", { language: LANGUAGE_NAMES[language] });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

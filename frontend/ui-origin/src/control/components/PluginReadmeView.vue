@@ -100,7 +100,9 @@ onMounted(() => {
         <p v-else-if="status === 'empty'" class="text-xs text-muted-foreground">
           {{ t("pluginReadme.empty") }}
         </p>
-        <p v-else-if="status === 'error'" class="text-xs text-destructive">{{ message }}</p>
+        <p v-else-if="status === 'error'" class="cogx-selectable text-xs text-destructive">
+          {{ message }}
+        </p>
         <div ref="host" :class="status === 'ready' ? '' : 'hidden'"></div>
       </div>
     </Card>

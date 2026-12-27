@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 控制中心与工作区主窗共用两栏外壳：顶部固定行为侧栏头部 + 标签栏，下方为侧栏与内容区。
+// 控制中心与工作区主窗共用两栏外壳：顶部固定行为侧栏头部 + 标签栏；
+// 侧边栏悬浮在内容区左侧并常驻（窄栏/展开栏），内容区左侧始终保留与侧边栏同宽的 padding。
 
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -20,14 +21,15 @@ const props = withDefaults(
     client: HostClient;
     collapsed: boolean;
     sidebarWidth?: string;
-    hideWhenCollapsed?: boolean;
+    title?: string;
   }>(),
-  { sidebarWidth: "220px", hideWhenCollapsed: false },
+  { sidebarWidth: "220px", title: "" },
 );
 
 const emit = defineEmits<{ "update:collapsed": [value: boolean] }>();
 const { t } = useI18n();
 
+const RAIL_WIDTH = "60px";
 const NARROW_BREAKPOINT = 960;
 const initialPlatform = detectInitialPlatform();
 applyPlatformAttribute(initialPlatform);
@@ -39,29 +41,28 @@ let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const isMac = computed(() => platform.value === "macos");
 const showControls = computed(() => platform.value.length > 0 && !isMac.value);
-const rail = computed(() => !narrow.value && props.collapsed);
-// 折叠后整栏隐藏：用于折叠后没有图标可显示的侧栏（如工作区 Dock 已拆成独立窗口）。
-const sidebarHidden = computed(() => !narrow.value && props.collapsed && props.hideWhenCollapsed);
-// 侧栏不可见时禁止键盘聚焦：整栏隐藏或窄窗抽屉未打开。
-const sidebarInert = computed(() => sidebarHidden.value || (narrow.value && !overlayOpen.value));
+// 展开态：宽窗看折叠偏好，窄窗看悬浮展开开关。
+const expanded = computed(() => (narrow.value ? overlayOpen.value : !props.collapsed));
+// 收起或窄窗折叠时统一显示窄栏；侧边栏不会消失。
+const rail = computed(() => !expanded.value);
+const sidebarWidth = computed(() => (expanded.value ? props.sidebarWidth : RAIL_WIDTH));
+// 内容区左侧 padding：宽窗跟随侧边栏宽度；窄窗始终保留窄栏宽度，展开的侧边栏改为覆盖内容。
+const contentPadding = computed(() => {
+  if (narrow.value) {
+    return RAIL_WIDTH;
+  }
+  return expanded.value ? props.sidebarWidth : RAIL_WIDTH;
+});
 const headerLeftWidth = computed(() => {
+  if (isMac.value) {
+    return narrow.value || props.collapsed ? "124px" : props.sidebarWidth;
+  }
   if (narrow.value) {
-    return isMac.value ? "124px" : "44px";
+    return RAIL_WIDTH;
   }
-  if (props.collapsed) {
-    return isMac.value ? "124px" : "60px";
-  }
-  return props.sidebarWidth;
+  return props.collapsed ? RAIL_WIDTH : props.sidebarWidth;
 });
-const sidebarStyle = computed<Record<string, string>>((): Record<string, string> => {
-  if (narrow.value) {
-    return {};
-  }
-  if (sidebarHidden.value) {
-    return { width: "0px", borderRightWidth: "0px" };
-  }
-  return { width: props.collapsed ? "60px" : props.sidebarWidth };
-});
+const showTitle = computed(() => !narrow.value && expanded.value && props.title.length > 0);
 
 function updateNarrow(): void {
   narrow.value = window.innerWidth < NARROW_BREAKPOINT;
@@ -167,6 +168,7 @@ onBeforeUnmount(() => {
         >
           <PhSidebarSimple aria-hidden="true" />
         </button>
+        <span v-if="showTitle" class="cogx-shell-sidebar-title">{{ title }}</span>
       </div>
       <div class="cogx-shell-tabbar">
         <slot name="tabs" />
@@ -179,30 +181,26 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div class="relative flex min-h-0 flex-1 overflow-hidden">
+      <aside
+        class="cogx-shell-sidebar absolute inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out"
+        :class="{ 'shadow-xl': narrow && overlayOpen }"
+        :style="{ width: sidebarWidth }"
+      >
+        <slot name="sidebar" :rail="rail" :narrow="narrow" :close-overlay="closeOverlay" />
+      </aside>
+      <main class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+        <div
+          class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-[padding-left] duration-200 ease-out"
+          :style="{ paddingLeft: contentPadding }"
+        >
+          <slot />
+        </div>
+      </main>
       <div
         v-if="narrow && overlayOpen"
         class="absolute inset-0 z-30 bg-black/25"
         @click="overlayOpen = false"
       ></div>
-      <aside
-        class="cogx-shell-sidebar flex shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
-        :class="
-          narrow
-            ? [
-                'cogx-shell-sidebar-overlay absolute inset-y-0 left-0 z-40 w-[240px] shadow-xl transition-transform duration-200 ease-out',
-                overlayOpen ? 'translate-x-0' : '-translate-x-full',
-              ]
-            : ['relative z-10 transition-[width] duration-200 ease-out']
-        "
-        :style="sidebarStyle"
-        :inert="sidebarInert"
-        :aria-hidden="sidebarInert"
-      >
-        <slot name="sidebar" :rail="rail" :narrow="narrow" :close-overlay="closeOverlay" />
-      </aside>
-      <main class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        <slot />
-      </main>
     </div>
   </div>
 </template>

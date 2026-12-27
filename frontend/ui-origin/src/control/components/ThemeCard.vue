@@ -23,7 +23,7 @@ const { t } = useI18n();
 
 <template>
   <div
-    class="relative flex flex-col gap-3 rounded-xl border border-border bg-card p-3"
+    class="cogx-hover cogx-hover--subtle relative flex flex-col gap-2 rounded-lg border border-border bg-card p-2"
     :class="[
       selected ? 'border-primary ring-2 ring-ring/30' : '',
       incompatible ? 'bg-muted/50 opacity-70' : '',
@@ -33,29 +33,29 @@ const { t } = useI18n();
       :id="radioId"
       :value="value"
       :disabled="incompatible === true"
-      class="absolute right-3 top-3 z-10"
+      class="sr-only"
     />
-    <label :for="radioId" class="flex cursor-pointer flex-col gap-3">
+    <label :for="radioId" class="flex cursor-pointer flex-col gap-2">
       <ThemePalette :preview="preview" />
-      <span class="flex min-w-0 flex-col gap-0.5 pr-6">
-        <span class="flex flex-wrap items-center gap-2">
-          <span class="truncate text-sm font-medium text-foreground">{{ title }}</span>
+      <span class="flex min-w-0 flex-col gap-0.5">
+        <span class="flex flex-wrap items-center gap-1.5">
+          <span class="truncate text-xs font-medium text-foreground">{{ title }}</span>
           <Badge v-if="incompatible" variant="secondary">
             {{ t("appearance.incompatible") }}
           </Badge>
         </span>
         <span
           v-if="subtitle !== undefined && subtitle.length > 0"
-          class="truncate text-xs text-muted-foreground"
+          class="truncate text-[11px] text-muted-foreground"
         >
           {{ subtitle }}
         </span>
-        <span v-if="description.length > 0" class="line-clamp-2 text-xs text-muted-foreground">
+        <span v-if="description.length > 0" class="line-clamp-1 text-[11px] text-muted-foreground">
           {{ description }}
         </span>
       </span>
     </label>
-    <div v-if="$slots.actions" class="mt-auto flex flex-wrap items-center gap-2">
+    <div v-if="$slots.actions" class="mt-auto flex flex-wrap items-center gap-1.5">
       <slot name="actions" />
     </div>
   </div>

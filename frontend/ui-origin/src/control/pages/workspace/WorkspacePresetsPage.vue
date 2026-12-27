@@ -61,7 +61,7 @@ async function savePreset(input: PresetInput): Promise<void> {
     await run(async () => {
       await api.preset.set({ workspace_id: workspaceId, preset: input });
       formOpen.value = false;
-    }, t("workspacePresets.savedNotice"));
+    });
   } finally {
     savingPreset.value = false;
   }
@@ -78,10 +78,7 @@ function confirmDelete(): void {
   if (preset === null || workspaceId === null) {
     return;
   }
-  void run(
-    () => api.preset.delete({ workspace_id: workspaceId, preset_id: preset.preset_id }),
-    t("workspacePresets.deletedNotice", { name: preset.name }),
-  );
+  void run(() => api.preset.delete({ workspace_id: workspaceId, preset_id: preset.preset_id }));
 }
 
 function openPreset(preset: PresetView): void {
@@ -89,18 +86,15 @@ function openPreset(preset: PresetView): void {
   if (workspaceId === null) {
     return;
   }
-  void run(
-    async () => {
-      const result = await api.preset.open({
-        workspace_id: workspaceId,
-        preset_id: preset.preset_id,
-      });
-      if (result.preset.running_place === "embedded") {
-        await api.workspace.open({ workspace_id: workspaceId });
-      }
-    },
-    t("workspacePresets.openedNotice", { name: preset.name }),
-  );
+  void run(async () => {
+    const result = await api.preset.open({
+      workspace_id: workspaceId,
+      preset_id: preset.preset_id,
+    });
+    if (result.preset.running_place === "embedded") {
+      await api.workspace.open({ workspace_id: workspaceId });
+    }
+  });
 }
 </script>
 

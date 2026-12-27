@@ -62,7 +62,7 @@ async function refresh(): Promise<void> {
 
 const { busy, run } = usePageNotice();
 
-async function saveDock(next: DockConfig, message?: string): Promise<void> {
+async function saveDock(next: DockConfig): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -70,7 +70,7 @@ async function saveDock(next: DockConfig, message?: string): Promise<void> {
   await run(async () => {
     const result = await api.dock.set({ workspace_id: workspaceId, dock: next });
     dock.value = result.dock;
-  }, message);
+  });
 }
 
 async function toggleDetached(): Promise<void> {
@@ -85,10 +85,7 @@ async function toggleDetached(): Promise<void> {
   };
   detaching.value = true;
   try {
-    await saveDock(
-      next,
-      next.detached ? t("workspaceDock.detachedNotice") : t("workspaceDock.attachedNotice"),
-    );
+    await saveDock(next);
   } finally {
     detaching.value = false;
   }

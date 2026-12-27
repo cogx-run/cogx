@@ -64,7 +64,7 @@ function isBuiltIn(plugin: PluginViewModel): boolean {
       <div class="flex flex-wrap items-start justify-between gap-3">
         <button
           type="button"
-          class="flex min-w-0 flex-1 items-start gap-3 text-left"
+          class="cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-md text-left"
           @click="emit('toggle')"
         >
           <PluginAvatar

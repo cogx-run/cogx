@@ -64,13 +64,9 @@ async function register(): Promise<void> {
   }
   registering.value = true;
   try {
-    const result = await api.source.mount.register({ path: pathValue.value.trim() });
+    await api.source.mount.register({ path: pathValue.value.trim() });
     pathValue.value = "";
     await loadSources();
-    notice.value = t("workshopMount.registered", {
-      id: result.source.source_id,
-      count: result.source.plugins.length,
-    });
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
     notice.value = errorMessage(error);
@@ -85,12 +81,8 @@ async function rescan(sourceId: string): Promise<void> {
   }
   rescanningId.value = sourceId;
   try {
-    const result = await api.source.mount.rescan({ source_id: sourceId });
+    await api.source.mount.rescan({ source_id: sourceId });
     await loadSources();
-    notice.value = t("workshopMount.rescanned", {
-      id: sourceId,
-      count: result.source.plugins.length,
-    });
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
     notice.value = errorMessage(error);
@@ -116,7 +108,6 @@ async function confirmRemove(): Promise<void> {
   try {
     await api.source.mount.remove({ source_id: source.source_id });
     await loadSources();
-    notice.value = t("workshopMount.removed", { id: source.source_id });
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
     notice.value = errorMessage(error);

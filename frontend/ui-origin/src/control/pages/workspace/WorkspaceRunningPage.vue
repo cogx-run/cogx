@@ -170,7 +170,6 @@ async function centerWindow(plugin: RunningPluginView): Promise<void> {
       plugin_id: plugin.plugin_id,
     });
     replaceItem(result.instance);
-    notice.value = t("workspaceRunning.centeredNotice", { title: plugin.title });
   });
 }
 
@@ -186,9 +185,6 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
       open,
     });
     replaceItem(result.instance);
-    notice.value = t(open ? "workspaceRunning.devtoolsOpened" : "workspaceRunning.devtoolsClosed", {
-      title: plugin.title,
-    });
   });
 }
 
@@ -204,10 +200,6 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
       plugin_id: plugin.plugin_id,
       mode: target,
     });
-    notice.value = t(
-      target === "solo" ? "workspaceRunning.switchedSolo" : "workspaceRunning.switchedDock",
-      { title: plugin.title },
-    );
     await store.refreshRunning();
   });
 }
@@ -219,7 +211,6 @@ async function closePlugin(plugin: RunningPluginView): Promise<void> {
   }
   await runPluginAction(plugin, async () => {
     await api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
-    notice.value = t("workspaceRunning.closedNotice", { title: plugin.title });
     await store.refreshRunning();
   });
 }
@@ -235,7 +226,6 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
       plugin_id: plugin.plugin_id,
       enabled: false,
     });
-    notice.value = t("workspaceRunning.disabledNotice", { title: plugin.title });
     await store.refreshRunning();
   });
 }

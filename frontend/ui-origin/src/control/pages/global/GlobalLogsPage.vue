@@ -182,14 +182,7 @@ async function cleanupLogs(): Promise<void> {
     if (toDate.value.length > 0) {
       params.to_date = toDate.value;
     }
-    const result = await api.log.cleanup(params);
-    showToast(
-      t("globalLogs.cleaned", {
-        files: result.deleted_files,
-        size: formatBytes(result.freed_bytes),
-      }),
-      "success",
-    );
+    await api.log.cleanup(params);
     await loadLogs(true);
   } catch (error) {
     notice.value = errorMessage(error);
@@ -239,7 +232,6 @@ async function disablePlugin(targetWorkspaceId: string, targetPluginId: string):
       plugin_id: targetPluginId,
       enabled: false,
     });
-    notice.value = t("globalLogs.disabledNotice", { plugin: targetPluginId });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

@@ -41,7 +41,6 @@ async function save(
       batch_startup_enabled: patch.batch_startup_enabled ?? batchEnabled.value,
     });
     store.settings.value = result.settings;
-    notice.value = t("globalStartup.saved");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

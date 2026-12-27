@@ -71,9 +71,6 @@ async function saveProxy(): Promise<void> {
     store.settings.value = saved;
     proxy.value = saved.network_proxy ?? "";
     syncedProxy.value = proxy.value;
-    notice.value = t(
-      saved.network_proxy === null ? "globalSystem.proxyCleared" : "globalSystem.proxySaved",
-    );
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -92,7 +89,6 @@ async function clearProxy(): Promise<void> {
     store.settings.value = result.settings;
     proxy.value = "";
     syncedProxy.value = "";
-    notice.value = t("globalSystem.proxyCleared");
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -109,9 +105,6 @@ async function toggleAutostart(next: boolean): Promise<void> {
   try {
     const result = await api.system.autostart.set({ enabled: next });
     autostart.value = result.enabled;
-    notice.value = t(
-      autostart.value ? "globalSystem.autostartOnNotice" : "globalSystem.autostartOffNotice",
-    );
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -128,11 +121,6 @@ async function toggleDeveloperMode(next: boolean): Promise<void> {
   try {
     const result = await api.settings.set({ developer_mode: next });
     store.settings.value = result.settings;
-    notice.value = t(
-      developerMode.value
-        ? "globalSystem.developerModeOnNotice"
-        : "globalSystem.developerModeOffNotice",
-    );
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
