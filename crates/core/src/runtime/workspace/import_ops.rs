@@ -33,7 +33,7 @@ impl CoreRuntime {
         import_root: &Path,
         renames: &HashMap<String, ImportRename>,
     ) -> anyhow::Result<Vec<ImportOutcomeView>> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         if let Err(error) = runtime.rescan() {
             self.logger().log_system(
                 "warn",

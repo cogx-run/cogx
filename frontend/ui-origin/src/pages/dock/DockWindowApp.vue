@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden"
+    class="cogx-window-shell cogx-window-shell--host flex h-full w-full flex-col overflow-hidden"
   >
     <WindowTitleBar :client="client" title="" mode="compact" />
     <div class="relative min-h-0 flex-1 overflow-hidden bg-card text-foreground">

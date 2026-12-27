@@ -4,13 +4,18 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::PresetListParams;
 use cogx_core::contract::PresetListResult;
 use cogx_core::contract::PresetResult;
 use cogx_core::contract::PresetSetParams;
 use cogx_core::contract::PresetSlotParams;
 use cogx_core::contract::PresetTargetParams;
 use cogx_core::contract::RemovedResult;
-use cogx_core::contract::WorkspaceIdParams;
+use cogx_core::contract::SortOrder;
+use cogx_core::contract::contains_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use cogx_core::runtime::workspace::PresetReopenStep;
 use serde_json::Value;
 
@@ -18,17 +23,55 @@ use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// 列出工作区场景预设。
+/// 列出工作区场景预设：支持搜索、排序与分页。
 pub(super) async fn handle_preset_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "preset.list")?;
-    let presets = state
+    let parsed: PresetListParams = parse_params(params, "preset.list")?;
+    let mut presets = state
         .core
         .call(move |core| core.list_presets(&parsed.workspace_id))
         .await??;
-    result_value(PresetListResult { presets })
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        presets.retain(|preset| {
+            let haystack = format!("{} {}", preset.preset_id.as_str(), preset.name);
+            contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(SortOrder::Asc);
+    let sort_key = parsed.sort.as_deref().unwrap_or("default");
+    match sort_key {
+        "default" => {
+            if order == SortOrder::Desc {
+                presets.reverse();
+            }
+        }
+        "name" | "title" => presets.sort_by(|left, right| {
+            left.name
+                .to_lowercase()
+                .cmp(&right.name.to_lowercase())
+                .then_with(|| left.preset_id.cmp(&right.preset_id))
+        }),
+        "id" => presets.sort_by(|left, right| left.preset_id.cmp(&right.preset_id)),
+        other => {
+            return Err(
+                CogxError::invalid_argument(format!("unsupported preset sort: {other}")).into(),
+            );
+        }
+    }
+    if order == SortOrder::Desc && sort_key != "default" {
+        presets.reverse();
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_presets, total, has_more) = paginate(presets, window);
+    result_value(PresetListResult {
+        presets: page_presets,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
+    })
 }
 
 /// 读取单个场景预设。

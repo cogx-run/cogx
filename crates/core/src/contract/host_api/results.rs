@@ -90,8 +90,16 @@ pub struct AutostartResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceListResult {
-    /// 工作区资源列表。
+    /// 工作区资源列表（当前页）。
     pub workspaces: Vec<WorkspaceView>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `workspace.detail` / `create` / `set` / `open` / `close` / `move` / `relocate` 响应。
@@ -114,8 +122,16 @@ pub struct DataReportResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DataResidualsResult {
-    /// 工作区残留数据报告。
+    /// 工作区残留数据报告（entries 为当前页）。
     pub report: ResidualReportView,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `data.cleanup` 响应：释放字节数、涉及插件数与残留主题备份数。
@@ -142,8 +158,18 @@ pub struct DataClearSiteDataResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginListResult {
-    /// 插件资源列表。
+    /// 插件资源列表（当前页）。
     pub plugins: Vec<PluginView>,
+    /// 当前工作区全部插件的来源清单，供前端来源筛选使用。
+    pub sources: Vec<String>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `plugin.set` / `plugin.clone` 响应。
@@ -194,8 +220,16 @@ pub struct PluginImportFromPathsResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginRuntimeListResult {
-    /// 运行中插件实例列表。
+    /// 运行中插件实例列表（当前页）。
     pub instances: Vec<RunningPluginView>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `plugin.runtime.window.set` / `center` / `devtools` 响应。
@@ -234,8 +268,16 @@ pub struct BackupRestoreResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetListResult {
-    /// 场景预设列表。
+    /// 场景预设列表（当前页）。
     pub presets: Vec<PresetView>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `preset.detail` / `preset.set` / `preset.open` 响应。
@@ -258,8 +300,16 @@ pub struct DockResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PermissionListResult {
-    /// 全部授权记录条目。
+    /// 授权记录条目（当前页）。
     pub records: Vec<PermissionRecordView>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `permission.detail` / `permission.set` 响应。
@@ -308,8 +358,16 @@ pub struct CacheCleanResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct MountSourceListResult {
-    /// 挂载源列表。
+    /// 挂载源列表（当前页）。
     pub sources: Vec<MountSourceView>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `source.mount.register` / `source.mount.rescan` 响应。
@@ -324,10 +382,18 @@ pub struct MountSourceResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ThemeListResult {
-    /// 主题资源列表。
+    /// 主题资源列表（当前页）。
     pub themes: Vec<ThemeView>,
     /// 默认基调色阶预览。
     pub base_preview: crate::contract::ThemePreviewView,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `theme.clone` 响应。
@@ -350,8 +416,16 @@ pub struct ThemeScheduleResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct UiListResult {
-    /// UI 资源列表。
+    /// UI 资源列表（当前页）。
     pub uis: Vec<UiView>,
+    /// 当前页码，从 1 开始。
+    pub page: u64,
+    /// 每页条数。
+    pub page_size: u64,
+    /// 匹配条件的总条数。
+    pub total: u64,
+    /// 是否还有下一页。
+    pub has_more: bool,
 }
 
 /// `dialog.pick_directory` 响应。

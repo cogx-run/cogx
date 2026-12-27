@@ -63,7 +63,7 @@
     "expandSection": "Expand section",
     "collapseSection": "Collapse section",
     "noWorkspace": "No workspaces registered yet. Use the domain switcher on the left → “Add Workspace” to register one in Global.",
-    "noOpenTab": "Choose a page from the left menu to open a tab.",
+    "noOpenTab": "Choose a page from the sidebar menu.",
     "placeholderTitle": "Coming soon",
     "bootMissingBootstrap": "CogX Control Center failed to initialize: host bootstrap data is missing.",
     "bootFailed": "CogX Control Center failed to start: {message}"
@@ -83,7 +83,7 @@
     "online": "Online Sources (coming soon)",
     "collections": "CogX Collections (coming soon)",
     "templates": "Workspace Templates (coming soon)",
-    "prefs": "Workspace",
+    "prefs": "Workspace Settings",
     "running": "Running Plugins",
     "plugins": "Plugins",
     "presets": "Scene Presets",
@@ -350,7 +350,7 @@
     "templatesTitle": "Workspace Templates"
   },
   "workspacePrefs": {
-    "title": "Workspace",
+    "title": "Workspace Settings",
     "confirmClose": "Closing the workspace also closes its running windows. Continue?",
     "closedNotice": "Workspace closed with its plugins",
     "openedNotice": "Workspace opened",
@@ -370,7 +370,7 @@
     "editorCursor": "Cursor",
     "clearAuthLabel": "Clear authorization on upgrade or re-import",
     "clearAuthHint": "When enabled, upgrading or re-importing a plugin stops running instances and clears its authorization in this workspace; disable to keep existing grants.",
-    "prefsSaved": "Workspace preferences saved",
+    "prefsSaved": "Workspace settings saved",
     "missingTag": "Location lost",
     "hint": "Closing the main window does not close the workspace; manage state and running instances on the Running Plugins page.",
     "pickWorkspace": "Select a workspace from the switcher first."
@@ -416,7 +416,7 @@
   },
   "workspacePlugins": {
     "title": "Plugins",
-    "desc": "{name} · search and filters run entirely in the frontend",
+    "desc": "{name} · search, filters, sorting and paging are handled by Rust",
     "refresh": "Refresh plugins",
     "searchPlaceholder": "Search name, ID, or plugin name",
     "allSources": "All sources",
@@ -424,6 +424,7 @@
     "enabled": "Enabled",
     "disabled": "Disabled",
     "count": "Showing {shown} / {total} plugins",
+    "loadMore": "Load more plugins",
     "loading": "Loading…",
     "emptyDir": "No plugin directories found in this workspace.",
     "emptyFilter": "No plugins match the current filters.",

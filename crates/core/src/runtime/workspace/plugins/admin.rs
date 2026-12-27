@@ -44,7 +44,7 @@ impl CoreRuntime {
         if !has_patch {
             return self.plugin_view(workspace_id, plugin_id);
         }
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         if default_mode_update.is_some() {
             runtime.rescan()?;
             let scanned = match runtime.scanned_plugin(plugin_id) {
@@ -181,7 +181,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         copy_data: bool,
     ) -> anyhow::Result<PluginView> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,
@@ -240,7 +240,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<(PluginConfig, Value)> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let schema = runtime
             .scanned_plugin(plugin_id)
@@ -257,7 +257,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         values: &PluginConfig,
     ) -> anyhow::Result<PluginConfig> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,
@@ -285,7 +285,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<std::path::PathBuf> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let source = plugin_id.source()?;
         if !source.is_local() {
             return Err(CogxError::new(
@@ -307,7 +307,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<()> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let source = plugin_id.source()?;
         if !source.is_local() {
             return Err(CogxError::new(

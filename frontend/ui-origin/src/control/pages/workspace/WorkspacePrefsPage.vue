@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 工作区偏好：展示名称/短 ID、打开关闭、目录入口、外部编辑器与偏好开关。
+// 工作区 → 工作区设置：展示名称/短 ID、打开关闭、目录入口、外部编辑器与设置开关。
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";

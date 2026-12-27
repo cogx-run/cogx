@@ -3,11 +3,18 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use cogx_core::CogxError;
 use cogx_core::contract::MountSourceListResult;
 use cogx_core::contract::MountSourceResult;
 use cogx_core::contract::RemovedResult;
+use cogx_core::contract::SortOrder;
 use cogx_core::contract::SourceMountIdParams;
+use cogx_core::contract::SourceMountListParams;
 use cogx_core::contract::SourceMountRegisterParams;
+use cogx_core::contract::contains_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use cogx_core::time::now_unix_ms;
 use serde_json::Value;
 
@@ -15,10 +22,57 @@ use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// 列出全部挂载源及其当前扫描到的插件。
-pub(super) async fn handle_source_mount_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let sources = state.mount_sources().list();
-    result_value(MountSourceListResult { sources })
+/// 列出挂载源及其扫描到的插件：支持搜索、排序与分页。
+pub(super) async fn handle_source_mount_list(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: SourceMountListParams = parse_params(params, "source.mount.list")?;
+    let mut sources = state.mount_sources().list();
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        sources.retain(|source| {
+            let mut haystack = format!("{} {}", source.source_id.as_str(), source.path);
+            for plugin in &source.plugins {
+                haystack.push(' ');
+                haystack.push_str(plugin.plugin_name.as_str());
+                haystack.push(' ');
+                haystack.push_str(&plugin.title);
+            }
+            contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(SortOrder::Asc);
+    let sort_key = parsed.sort.as_deref().unwrap_or("default");
+    match sort_key {
+        "default" | "id" => {
+            sources.sort_by(|left, right| left.source_id.cmp(&right.source_id));
+        }
+        "name" => sources.sort_by(|left, right| {
+            left.plugins
+                .len()
+                .cmp(&right.plugins.len())
+                .then_with(|| left.source_id.as_str().cmp(right.source_id.as_str()))
+        }),
+        "updated" => sources.sort_by_key(|source| source.updated_at),
+        other => {
+            return Err(CogxError::invalid_argument(format!(
+                "unsupported mount source sort: {other}"
+            ))
+            .into());
+        }
+    }
+    if order == SortOrder::Desc && sort_key != "default" {
+        sources.reverse();
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_sources, total, has_more) = paginate(sources, window);
+    result_value(MountSourceListResult {
+        sources: page_sources,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
+    })
 }
 
 /// 登记本地目录为挂载源：原路径扫描，不写入挂载目录。

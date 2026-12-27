@@ -5,23 +5,76 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::SortOrder;
 use cogx_core::contract::WorkspaceCreateParams;
 use cogx_core::contract::WorkspaceIdParams;
+use cogx_core::contract::WorkspaceListParams;
 use cogx_core::contract::WorkspaceListResult;
 use cogx_core::contract::WorkspacePathParams;
 use cogx_core::contract::WorkspaceReorderParams;
 use cogx_core::contract::WorkspaceResult;
 use cogx_core::contract::WorkspaceUpdateParams;
+use cogx_core::contract::contains_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// 列出全部工作区及打开状态。
-pub(super) async fn handle_workspace_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let workspaces = state.core.call(|core| core.list_workspaces()).await??;
-    result_value(WorkspaceListResult { workspaces })
+/// 列出工作区及打开状态：支持按名称/短 ID/路径搜索，按登记顺序、名称、短 ID 或最近打开时间排序与分页。
+pub(super) async fn handle_workspace_list(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceListParams = parse_params(params, "workspace.list")?;
+    let mut workspaces = state.core.call(|core| core.list_workspaces()).await??;
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        workspaces.retain(|workspace| {
+            let haystack = format!(
+                "{} {} {}",
+                workspace.workspace_id.as_str(),
+                workspace.name,
+                workspace.path
+            );
+            contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(SortOrder::Asc);
+    match parsed.sort.as_deref().unwrap_or("default") {
+        "default" => {
+            if order == SortOrder::Desc {
+                workspaces.reverse();
+            }
+        }
+        "name" => workspaces.sort_by(|left, right| left.name.cmp(&right.name)),
+        "id" => workspaces.sort_by(|left, right| left.workspace_id.cmp(&right.workspace_id)),
+        "last_opened" => workspaces.sort_by(|left, right| {
+            left.last_opened_at
+                .unwrap_or(i64::MIN)
+                .cmp(&right.last_opened_at.unwrap_or(i64::MIN))
+        }),
+        other => {
+            return Err(CogxError::invalid_argument(format!(
+                "unsupported workspace sort: {other}"
+            ))
+            .into());
+        }
+    }
+    if order == SortOrder::Desc && parsed.sort.as_deref().unwrap_or("default") != "default" {
+        workspaces.reverse();
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_workspaces, total, has_more) = paginate(workspaces, window);
+    result_value(WorkspaceListResult {
+        workspaces: page_workspaces,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
+    })
 }
 
 /// 读取单个工作区资源。
@@ -151,7 +204,14 @@ pub(super) async fn handle_workspace_reorder(
         .core
         .call(move |core| core.reorder_workspaces(&parsed.workspace_ids))
         .await??;
-    result_value(WorkspaceListResult { workspaces })
+    let total = workspaces.len() as u64;
+    result_value(WorkspaceListResult {
+        workspaces,
+        page: 1,
+        page_size: total.max(1),
+        total,
+        has_more: false,
+    })
 }
 
 /// 用工作区选择的外部编辑器（VS Code / Cursor）打开工作区目录。

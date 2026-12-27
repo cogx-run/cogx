@@ -5,6 +5,7 @@ import type { InstanceState } from "@cogx/shared/types/InstanceState";
 import type { PluginEntry } from "@cogx/shared/types/PluginEntry";
 import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
+import type { PluginListParams } from "@cogx/shared/types/PluginListParams";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { PresetId } from "@cogx/shared/types/PresetId";
@@ -128,17 +129,24 @@ export function buildPluginModel(
   };
 }
 
-/// 批量加载插件模型时可选的关联资源开关。
+/// 批量加载插件模型时可选的关联资源开关与列表查询参数。
 export interface LoadPluginOptions {
   includeRuntime?: boolean;
   includePermissions?: boolean;
   includeUsage?: boolean;
+  /// 转交给 `plugin.list` 的查询参数（搜索、筛选、排序与分页）；缺省按 200 条拉取。
+  listParams?: Omit<PluginListParams, "workspace_id">;
 }
 
-/// 插件模型与运行实例的批量拉取结果：供仓库一次请求同时更新两个切片。
+/// 插件模型与运行实例的批量拉取结果：供仓库一次请求同时更新两个切片与当前页信息。
 export interface PluginModelBundle {
   models: PluginViewModel[];
   instances: RunningPluginView[];
+  sources: string[];
+  page: number;
+  page_size: number;
+  total: number;
+  has_more: boolean;
 }
 
 /// 一次拉取插件资源并组装展示模型，同时返回原始运行实例列表避免重复请求。
@@ -151,12 +159,12 @@ export async function loadPluginModelsBundle(
   const includePermissions = options.includePermissions ?? false;
   const includeUsage = options.includeUsage ?? false;
   const [plugins, permissions, instances, report] = await Promise.all([
-    api.plugin.list({ workspace_id: workspaceId }),
+    api.plugin.list({ page_size: 200, ...options.listParams, workspace_id: workspaceId }),
     includePermissions
-      ? api.permission.list({ workspace_id: workspaceId })
+      ? api.permission.list({ workspace_id: workspaceId, page_size: 200 })
       : Promise.resolve({ records: [] }),
     includeRuntime
-      ? api.plugin.runtime.list({ workspace_id: workspaceId })
+      ? api.plugin.runtime.list({ workspace_id: workspaceId, page_size: 200 })
       : Promise.resolve({ instances: [] }),
     includeUsage
       ? api.data.report({ workspace_id: workspaceId })
@@ -187,7 +195,15 @@ export async function loadPluginModelsBundle(
       }),
     );
   }
-  return { models, instances: instances.instances };
+  return {
+    models,
+    instances: instances.instances,
+    sources: plugins.sources,
+    page: plugins.page,
+    page_size: plugins.page_size,
+    total: plugins.total,
+    has_more: plugins.has_more,
+  };
 }
 
 /// 拉取插件资源并按需关联运行实例、授权与占用数据。

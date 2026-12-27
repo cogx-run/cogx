@@ -7,6 +7,7 @@ use crate::contract::WorkspaceMeta;
 use crate::contract::WorkspaceRecord;
 use crate::file::normalize_path_key;
 use crate::file::write_atomic;
+use crate::test_support::canonical_text;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use crate::workspace::layout::RECOMMENDED_GITIGNORE;
@@ -26,8 +27,8 @@ fn register_creates_layout_allocates_ids_and_persists() -> anyhow::Result<()> {
     let first = registry.register(&first_dir, None, false)?;
     assert_eq!(first.workspace_id, WorkspaceId::parse("w-00")?);
     assert_eq!(first.name, "first-workspace");
-    let canonical_first = fs::canonicalize(&first_dir)?;
-    assert_eq!(first.path, canonical_first.to_string_lossy().to_string());
+    let canonical_first = canonical_text(&first_dir)?;
+    assert_eq!(first.path, canonical_first);
     assert!(first.last_opened_at.is_some());
     assert!(!first.open_on_startup);
 
@@ -197,9 +198,7 @@ fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()
     let root = create_temp_root("workspace-pool")?;
     let reused_path = registry_path(&root);
     let existing_dir = create_workspace_dir(&root, "existing")?;
-    let existing_canonical = fs::canonicalize(&existing_dir)?
-        .to_string_lossy()
-        .to_string();
+    let existing_canonical = canonical_text(&existing_dir)?;
     let records = vec![WorkspaceRecord {
         workspace_id: WorkspaceId::parse("w-01")?,
         name: "existing".to_string(),

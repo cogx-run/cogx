@@ -121,9 +121,34 @@ pub fn apply_host_window_corners(window: &WebviewWindow) {
     }
 }
 
-// Windows 上按窗口尺寸与 DPI 创建圆角矩形区域并应用到窗口；系统接管成功后的区域，失败时手动释放。
+// Windows 宿主窗口圆角：优先使用 Win11 的 DWM 系统圆角（不裁剪窗口区域，四角可斜向缩放）；
+// 系统不支持时回退到窗口区域裁剪（Win10）。
 #[cfg(target_os = "windows")]
 fn apply_windows_round_region(window: &WebviewWindow) -> anyhow::Result<()> {
+    use windows::Win32::Graphics::Dwm::DWMWA_WINDOW_CORNER_PREFERENCE;
+    use windows::Win32::Graphics::Dwm::DWMWCP_ROUND;
+    use windows::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+
+    let hwnd = window.hwnd()?;
+    let preference: windows::Win32::Graphics::Dwm::DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
+    let dwm_result = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&preference as *const windows::Win32::Graphics::Dwm::DWM_WINDOW_CORNER_PREFERENCE)
+                .cast(),
+            std::mem::size_of_val(&preference) as u32,
+        )
+    };
+    if dwm_result.is_ok() {
+        return Ok(());
+    }
+    apply_windows_round_region_fallback(window)
+}
+
+// Windows 10 回退方案：按窗口尺寸与 DPI 创建圆角矩形区域并应用到窗口；失败时手动释放。
+#[cfg(target_os = "windows")]
+fn apply_windows_round_region_fallback(window: &WebviewWindow) -> anyhow::Result<()> {
     use windows::Win32::Graphics::Gdi::CreateRoundRectRgn;
     use windows::Win32::Graphics::Gdi::DeleteObject;
     use windows::Win32::Graphics::Gdi::HGDIOBJ;

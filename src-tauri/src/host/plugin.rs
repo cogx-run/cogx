@@ -3,17 +3,23 @@
 
 use std::sync::Arc;
 
+use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::PluginCloneParams;
 use cogx_core::contract::PluginConfigResult;
 use cogx_core::contract::PluginConfigSetParams;
+use cogx_core::contract::PluginListParams;
 use cogx_core::contract::PluginListResult;
 use cogx_core::contract::PluginOpenParams;
 use cogx_core::contract::PluginResult;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginUpdateParams;
 use cogx_core::contract::RemovedResult;
-use cogx_core::contract::WorkspaceIdParams;
+use cogx_core::contract::SortOrder;
+use cogx_core::contract::contains_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
 use super::parse_params;
@@ -23,17 +29,118 @@ use crate::state::ServerState;
 pub(crate) mod import;
 pub(crate) mod runtime;
 
-/// 列出工作区插件资源（收藏在前、未收藏已安装在后）。
+// 计算插件在当前工作区的有效启用状态：内置插件默认启用，其余需已收藏且启用。
+fn effective_enabled(plugin: &cogx_core::contract::PluginView) -> bool {
+    if plugin.source.as_str() == "built-in" {
+        return plugin
+            .record
+            .as_ref()
+            .map(|entry| entry.enabled)
+            .unwrap_or(true);
+    }
+    match &plugin.record {
+        Some(entry) => entry.favorited && entry.enabled,
+        None => false,
+    }
+}
+
+/// 列出工作区插件资源：筛选、排序与分页在 Rust 端完成，同时返回全部插件来源供筛选使用。
 pub(super) async fn handle_plugin_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "plugin.list")?;
-    let plugins = state
+    let parsed: PluginListParams = parse_params(params, "plugin.list")?;
+    let mut plugins = state
         .core
         .call(move |core| core.list_plugins(&parsed.workspace_id))
         .await??;
-    result_value(PluginListResult { plugins })
+    let mut sources: Vec<String> = Vec::new();
+    for plugin in &plugins {
+        let source = plugin.source.as_str().to_string();
+        if !sources.contains(&source) {
+            sources.push(source);
+        }
+    }
+    sources.sort();
+    if let Some(source) = parsed.source.as_deref() {
+        let trimmed = source.trim();
+        if !trimmed.is_empty() && trimmed != "all" {
+            plugins.retain(|plugin| plugin.source.as_str() == trimmed);
+        }
+    }
+    if let Some(enabled) = parsed.enabled {
+        plugins.retain(|plugin| effective_enabled(plugin) == enabled);
+    }
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        plugins.retain(|plugin| {
+            let mut haystack = format!(
+                "{} {} {}",
+                plugin.plugin_id.as_str(),
+                plugin.source.as_str(),
+                plugin.plugin_name.as_str()
+            );
+            if let Some(meta) = &plugin.meta {
+                haystack.push(' ');
+                haystack.push_str(&meta.title);
+                haystack.push(' ');
+                haystack.push_str(&meta.description);
+                haystack.push(' ');
+                haystack.push_str(&meta.author);
+                for keyword in &meta.keywords {
+                    haystack.push(' ');
+                    haystack.push_str(keyword);
+                }
+            }
+            contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(SortOrder::Asc);
+    let sort_key = parsed.sort.as_deref().unwrap_or("default");
+    let title_of = |plugin: &cogx_core::contract::PluginView| {
+        plugin
+            .meta
+            .as_ref()
+            .map(|meta| meta.title.clone())
+            .unwrap_or_else(|| plugin.plugin_name.as_str().to_string())
+    };
+    match sort_key {
+        "default" => {
+            if order == SortOrder::Desc {
+                plugins.reverse();
+            }
+        }
+        "name" | "title" => plugins.sort_by(|left, right| {
+            title_of(left)
+                .to_lowercase()
+                .cmp(&title_of(right).to_lowercase())
+                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+        }),
+        "id" => plugins.sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id)),
+        "source" => plugins.sort_by(|left, right| {
+            left.source
+                .as_str()
+                .cmp(right.source.as_str())
+                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+        }),
+        other => {
+            return Err(
+                CogxError::invalid_argument(format!("unsupported plugin sort: {other}")).into(),
+            );
+        }
+    }
+    if order == SortOrder::Desc && sort_key != "default" {
+        plugins.reverse();
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_plugins, total, has_more) = paginate(plugins, window);
+    result_value(PluginListResult {
+        plugins: page_plugins,
+        sources,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
+    })
 }
 
 /// 读取插件详情：原始资源加说明书原文。

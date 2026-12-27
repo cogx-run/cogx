@@ -2,13 +2,15 @@
 // 工作区 → 插件管理：卡片图标/占用/权限标签、原地展开配置表单与授权、说明书单屏、
 // 收藏/启停/打开/克隆/删除/查看源码/随工作区启用/默认形态与自动重载。
 
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
@@ -18,19 +20,26 @@ import PageShell from "@src/components/common/PageShell.vue";
 import PluginCard from "@src/control/components/PluginCard.vue";
 import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
-import { collectPluginSources, filterPlugins } from "@src/control/pages/workspace/plugin-filter";
 import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";
+import { loadPluginModelsBundle } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace, settingsFocus, plugins } = store;
+const { selectedWorkspaceId, selectedWorkspace, settingsFocus } = store;
 
 const searchText = useDraft("plugins.searchText", "");
 const sourceFilter = useDraft("plugins.sourceFilter", "all");
 const enabledFilter = ref<EnabledFilter>("all");
 const loading = ref(false);
+const loadingMore = ref(false);
 const savingConfig = ref(false);
+// 当前页插件模型与分页信息（筛选、排序、搜索与分页均由 Rust 端完成）。
+const plugins = ref<PluginViewModel[]>([]);
+const sources = ref<string[]>([]);
+const page = ref(1);
+const total = ref(0);
+const hasMore = ref(false);
 // 每张插件卡片的「连同数据一起克隆」选项，默认不勾选。
 const cloneDataFlags = ref<{ [key: string]: boolean }>({});
 // 被 settings/open 定位高亮的插件卡片。
@@ -43,26 +52,97 @@ const pluginSchemas = ref<{ [key: string]: JsonValue }>({});
 // 说明书单屏视图当前展示的插件。
 const readmePlugin = ref<PluginViewModel | null>(null);
 const pendingDelete = ref<PluginViewModel | null>(null);
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-const sources = computed(() => collectPluginSources(plugins.value));
-const filtered = computed(() =>
-  filterPlugins(plugins.value, {
-    search: searchText.value,
-    source: sourceFilter.value,
-    enabled: enabledFilter.value,
-  }),
+const hasActiveFilter = computed(
+  () =>
+    searchText.value.trim().length > 0 ||
+    sourceFilter.value !== "all" ||
+    enabledFilter.value !== "all",
 );
 
-async function refresh(): Promise<void> {
-  loading.value = true;
+async function refresh(reset = true): Promise<void> {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    plugins.value = [];
+    sources.value = [];
+    total.value = 0;
+    hasMore.value = false;
+    page.value = 1;
+    return;
+  }
+  if (!reset && (loading.value || loadingMore.value)) {
+    return;
+  }
+  if (reset) {
+    loading.value = true;
+  } else {
+    loadingMore.value = true;
+  }
   try {
-    await store.refreshPlugins();
+    const targetPage = reset ? 1 : page.value + 1;
+    const bundle = await loadPluginModelsBundle(api, workspaceId, {
+      includeRuntime: true,
+      includePermissions: true,
+      includeUsage: true,
+      listParams: {
+        search: searchText.value.trim().length > 0 ? searchText.value.trim() : undefined,
+        source: sourceFilter.value === "all" ? undefined : sourceFilter.value,
+        enabled: enabledFilter.value === "all" ? undefined : enabledFilter.value === "enabled",
+        page: targetPage,
+        page_size: DEFAULT_PAGE_SIZE,
+      },
+    });
+    if (selectedWorkspaceId.value !== workspaceId) {
+      return;
+    }
+    plugins.value = reset ? bundle.models : [...plugins.value, ...bundle.models];
+    sources.value = bundle.sources;
+    page.value = bundle.page;
+    total.value = bundle.total;
+    hasMore.value = bundle.has_more;
+  } catch (error) {
+    notice.value = errorMessage(error);
   } finally {
     loading.value = false;
+    loadingMore.value = false;
   }
 }
 
-const { notice, run } = usePageNotice();
+const { notice, run } = usePageNotice(async () => {
+  await refresh(true);
+  await store.refreshPlugins();
+});
+
+useActivePage({
+  domain: "workspace",
+  menu: "plugins",
+  refresh: () => refresh(true),
+  pushEvents: ["plugins-changed", "permissions-changed"],
+});
+
+// 筛选条件变化后延迟刷新，避免每次输入都立即请求。
+watch([searchText, sourceFilter, enabledFilter], () => {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer);
+  }
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
+    void refresh(true);
+  }, 250);
+});
+
+watch(selectedWorkspaceId, () => {
+  expandedPluginId.value = null;
+  void refresh(true);
+});
+
+onBeforeUnmount(() => {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+});
 
 function setFavorite(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -335,7 +415,7 @@ watch(
     }
     highlightPluginId.value = focus.plugin_id;
     expandedPluginId.value = focus.plugin_id;
-    void refresh().then(async () => {
+    void refresh(true).then(async () => {
       const plugin = pluginById(focus.plugin_id);
       if (plugin !== null) {
         await loadConfig(plugin);
@@ -357,7 +437,7 @@ watch(
     "
   >
     <template #actions>
-      <Button variant="outline" :loading="loading" @click="refresh">
+      <Button variant="outline" :loading="loading" @click="refresh(true)">
         {{ t("workspacePlugins.refresh") }}
       </Button>
     </template>
@@ -366,22 +446,22 @@ watch(
       :source-filter="sourceFilter"
       :enabled-filter="enabledFilter"
       :sources="sources"
-      :shown="filtered.length"
-      :total="plugins.length"
+      :shown="plugins.length"
+      :total="total"
       @search="searchText = $event"
       @source="sourceFilter = $event"
       @enabled="enabledFilter = $event"
     />
     <p v-if="loading" class="text-xs text-muted-foreground">{{ t("workspacePlugins.loading") }}</p>
-    <p v-else-if="plugins.length === 0" class="text-xs text-muted-foreground">
+    <p v-else-if="plugins.length === 0 && !hasActiveFilter" class="text-xs text-muted-foreground">
       {{ t("workspacePlugins.emptyDir") }}
     </p>
-    <p v-else-if="filtered.length === 0" class="text-xs text-muted-foreground">
+    <p v-else-if="plugins.length === 0" class="text-xs text-muted-foreground">
       {{ t("workspacePlugins.emptyFilter") }}
     </p>
     <div class="flex flex-col gap-2">
       <PluginCard
-        v-for="plugin in filtered"
+        v-for="plugin in plugins"
         :key="plugin.plugin_id"
         :plugin="plugin"
         :expanded="expandedPluginId === plugin.plugin_id"
@@ -408,6 +488,11 @@ watch(
         @save-config="onSaveConfig(plugin, $event)"
         @dismiss-highlight="dismissHighlight"
       />
+    </div>
+    <div v-if="hasMore" class="flex justify-center">
+      <Button variant="outline" :loading="loadingMore" @click="refresh(false)">
+        {{ t("workspacePlugins.loadMore") }}
+      </Button>
     </div>
     <PluginReadmeView
       v-if="readmePlugin !== null && selectedWorkspaceId !== null"

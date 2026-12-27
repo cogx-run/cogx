@@ -8,8 +8,7 @@ export const BASE_RESET_CSS = [
   "html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
   "body{margin:0}",
   "button,input,select,textarea{font:inherit;color:inherit}",
-  // 只统一滚动条槽位与滚动条样式；文字与图片是否可选中由各 UI 层自行决定。
-  "html,body{scrollbar-gutter:stable}",
+  // 根元素不预留滚动条槽位，避免宿主窗口 100vw 布局在经典滚动条平台出现右侧留白；滚动容器按需预留槽位。
   "::selection{background:var(--primary);color:var(--primary-foreground)}",
   // 统一 macOS 风格滚动条：轨道不可见，滑块是一块圆角半透明玻璃；纵向上下与横向左右内缩避开窗口圆角，
   // hover 只在固定轨道内变宽（10px 占位不变），不改变颜色、不挤压内容；background-clip 用 padding-box 保证圆角不被内缩边框吃掉。
@@ -29,14 +28,14 @@ export const BASE_RESET_CSS = [
   "::-webkit-scrollbar-button{display:none;width:0;height:0}",
   // 可滚动区域统一预留两侧滚动条槽位：滚动条出现或消失时内容宽度不变，左右视觉对称。
   ".cogx-scroll-area{scrollbar-gutter:stable both-edges}",
-  // 统一玻璃 hover：轻微放大并向左上偏移，阴影窄而靠右下，左上角斜向高光形成悬浮玻璃质感；不改文字与背景颜色。
+  // 统一玻璃 hover：原地轻微放大，阴影窄而靠右下，左上角斜向高光形成悬浮玻璃质感；不位移，也不改文字与背景颜色。
   // 宿主与插件共用；密集区域加 --subtle 收敛幅度，区域可覆盖 --cogx-hover-* 变量微调。
-  ".cogx-hover{position:relative;z-index:0;cursor:pointer;--cogx-hover-scale:1.03;--cogx-hover-opacity:.9;--cogx-hover-shift-x:-1px;--cogx-hover-shift-y:-1px;--cogx-hover-shadow:0 2px 4px rgba(0,0,0,.16);--cogx-hover-sheen:1;transition:transform 160ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease,filter 160ms ease;transform-origin:center}",
-  '.cogx-hover::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.36),rgba(255,255,255,0) 56%),color-mix(in srgb,var(--foreground) 6%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground) 9%,transparent);opacity:0;transition:opacity 160ms ease}',
-  '.cogx-hover:hover:not(:disabled):not([aria-disabled="true"]),.cogx-hover[data-highlighted]{z-index:1;transform:translate(var(--cogx-hover-shift-x),var(--cogx-hover-shift-y)) scale(var(--cogx-hover-scale));opacity:var(--cogx-hover-opacity);filter:drop-shadow(var(--cogx-hover-shadow));-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}',
+  ".cogx-hover{position:relative;z-index:0;cursor:pointer;--cogx-hover-scale:1.03;--cogx-hover-opacity:.9;--cogx-hover-shadow:0 2px 4px rgba(0,0,0,.16);--cogx-hover-sheen:1;transition:transform 160ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease,filter 160ms ease;transform-origin:center}",
+  '.cogx-hover::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.24),rgba(255,255,255,0) 56%),color-mix(in srgb,var(--foreground) 5%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--foreground) 8%,transparent);opacity:0;transition:opacity 160ms ease}',
+  '.cogx-hover:hover:not(:disabled):not([aria-disabled="true"]),.cogx-hover[data-highlighted]{z-index:1;transform:scale(var(--cogx-hover-scale));opacity:var(--cogx-hover-opacity);filter:drop-shadow(var(--cogx-hover-shadow));-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}',
   '.cogx-hover:hover:not(:disabled):not([aria-disabled="true"])::before,.cogx-hover[data-highlighted]::before{opacity:var(--cogx-hover-sheen)}',
   '.cogx-hover:disabled,.cogx-hover[aria-disabled="true"]{cursor:not-allowed}',
-  '.cogx-hover:active:not(:disabled):not([aria-disabled="true"]){transform:translate(0,0) scale(calc(var(--cogx-hover-scale) - .02));opacity:.84}',
+  '.cogx-hover:active:not(:disabled):not([aria-disabled="true"]){transform:scale(calc(var(--cogx-hover-scale) - .02));opacity:.84}',
   ".cogx-hover--subtle{--cogx-hover-scale:1.015;--cogx-hover-opacity:.92;--cogx-hover-shadow:0 1px 3px rgba(0,0,0,.14)}",
   // 统一定位高亮圈：Rust 定位目标后由 JS 挂到目标元素，悬停即消失；用 outline 画圈，避免被卡片的阴影工具类覆盖。
   ".cogx-highlight{--cogx-highlight-color:var(--ring,#7d8185);outline:2px solid var(--cogx-highlight-color);outline-offset:2px;transition:outline-color 160ms ease}",

@@ -36,7 +36,7 @@ describe("preset 与 dock 域", () => {
     };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "preset.list") {
-        return { presets: [preset] };
+        return { presets: [preset], page: 1, page_size: 30, total: 1, has_more: false };
       }
       if (method === "preset.delete") {
         return { removed: true };
@@ -50,7 +50,13 @@ describe("preset 与 dock 域", () => {
       return { preset };
     });
     const api = createHostApi(transport);
-    expect(await api.preset.list({ workspace_id: "w-00" })).toEqual({ presets: [preset] });
+    expect(await api.preset.list({ workspace_id: "w-00" })).toEqual({
+      presets: [preset],
+      page: 1,
+      page_size: 30,
+      total: 1,
+      has_more: false,
+    });
     expect(await api.preset.detail({ workspace_id: "w-00", preset_id: "p-00" })).toEqual({
       preset,
     });

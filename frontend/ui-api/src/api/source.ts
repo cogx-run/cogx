@@ -4,12 +4,13 @@ import type { MountSourceListResult } from "@cogx/shared/types/MountSourceListRe
 import type { MountSourceResult } from "@cogx/shared/types/MountSourceResult";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
 import type { SourceMountIdParams } from "@cogx/shared/types/SourceMountIdParams";
+import type { SourceMountListParams } from "@cogx/shared/types/SourceMountListParams";
 import type { SourceMountRegisterParams } from "@cogx/shared/types/SourceMountRegisterParams";
 import type { HostTransport } from "../transport";
 
 /// 挂载源子域 API。
 export interface SourceMountApi {
-  list(): Promise<MountSourceListResult>;
+  list(params?: SourceMountListParams): Promise<MountSourceListResult>;
   register(params: SourceMountRegisterParams): Promise<MountSourceResult>;
   rescan(params: SourceMountIdParams): Promise<MountSourceResult>;
   remove(params: SourceMountIdParams): Promise<RemovedResult>;
@@ -24,7 +25,8 @@ export interface SourceApi {
 export function createSourceApi(transport: HostTransport): SourceApi {
   return {
     mount: {
-      list: () => transport.request<MountSourceListResult>("source.mount.list", {}),
+      list: (params?: SourceMountListParams) =>
+        transport.request<MountSourceListResult>("source.mount.list", params ?? {}),
       register: (params: SourceMountRegisterParams) =>
         transport.request<MountSourceResult>("source.mount.register", params),
       rescan: (params: SourceMountIdParams) =>

@@ -17,8 +17,6 @@ import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { PhFolders, PhGlobe, PhPackage } from "@phosphor-icons/vue";
 import HostShell from "@src/components/shell/HostShell.vue";
-import ShellTabs from "@src/components/shell/ShellTabs.vue";
-import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
 import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import { Button } from "@src/components/ui/button";
@@ -90,7 +88,7 @@ const { t } = useI18n();
 const props = defineProps<{ client: HostClient; store: ControlStore }>();
 const store = props.store;
 provide(CONTROL_STORE_KEY, store);
-const { domain, activeMenu, selectedWorkspaceId, tabs } = store;
+const { domain, activeMenu, selectedWorkspaceId } = store;
 const sidebar = useSidebarPreference(props.client, "control", (message: string) => {
   store.setNotice(message);
 });
@@ -198,23 +196,12 @@ function resolvePage(
   return { component, props: {} };
 }
 
-const tabItems = computed(() => {
-  const items: Array<{ menu: string; component: Component; props: Record<string, unknown> }> = [];
-  for (const tab of tabs.value) {
-    const page = resolvePage(tab.menu);
-    if (page !== null) {
-      items.push({ menu: tab.menu, component: page.component, props: page.props });
-    }
+// 控制中心已取消页面标签页：当前菜单直接对应唯一展示页面。
+const currentPage = computed(() => {
+  if (activeMenu.value === "") {
+    return null;
   }
-  return items;
-});
-
-const shellTabs = computed<ShellTab[]>(() => {
-  const items: ShellTab[] = [];
-  for (const tab of tabItems.value) {
-    items.push({ id: tab.menu, title: t(navLabelKey(domain.value, tab.menu)), closable: true });
-  }
-  return items;
+  return resolvePage(activeMenu.value);
 });
 
 const emptyMessage = computed(() => {
@@ -227,10 +214,6 @@ const emptyMessage = computed(() => {
 function chooseMenu(menu: string, closeOverlay: () => void): void {
   store.selectMenu(menu);
   closeOverlay();
-}
-
-function selectTab(menu: string): void {
-  store.selectMenu(menu);
 }
 
 function handleSidebarCollapsed(next: boolean): void {
@@ -295,14 +278,6 @@ onBeforeUnmount(() => {
     @update:sidebar-width="sidebar.setWidth"
     @sidebar-resize-end="sidebar.saveWidth"
   >
-    <template #tabs>
-      <ShellTabs
-        :tabs="shellTabs"
-        :active-id="activeMenu === '' ? null : activeMenu"
-        @select="selectTab"
-        @close="store.closeTab"
-      />
-    </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div
         class="flex h-full flex-col gap-3 overflow-hidden p-3"
@@ -347,7 +322,7 @@ onBeforeUnmount(() => {
           <span class="truncate font-medium text-foreground">{{ breadcrumbPage }}</span>
         </template>
       </div>
-      <div v-if="tabItems.length === 0" class="flex flex-1 items-center justify-center p-6">
+      <div v-if="currentPage === null" class="flex flex-1 items-center justify-center p-6">
         <Card class="w-full max-w-md">
           <CardContent class="px-6 text-sm text-muted-foreground">
             {{ emptyMessage }}
@@ -355,15 +330,12 @@ onBeforeUnmount(() => {
         </Card>
       </div>
       <div
-        v-for="item in tabItems"
-        v-show="item.menu === activeMenu"
-        :key="`${contextKey}:${item.menu}`"
+        v-else
+        :key="`${contextKey}:${activeMenu}`"
         class="cogx-scroll-area min-h-0 flex-1 overflow-y-auto bg-background"
       >
         <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
-          <div class="cogx-page-enter">
-            <component :is="item.component" v-bind="item.props" />
-          </div>
+          <component :is="currentPage.component" v-bind="currentPage.props" />
         </div>
       </div>
     </div>

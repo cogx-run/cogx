@@ -19,7 +19,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<AuthRecord> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let record = self
             .plugin_auth_snapshot(workspace_id, plugin_id)
             .unwrap_or_else(|| runtime.permissions().read_record(plugin_id));
@@ -31,7 +31,7 @@ impl CoreRuntime {
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<Vec<PermissionRecordView>> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         Ok(runtime.permissions().list_records())
     }
 
@@ -43,7 +43,7 @@ impl CoreRuntime {
         host: &str,
         allowed: bool,
     ) -> anyhow::Result<AuthRecord> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let record = runtime
             .permissions()
             .set_network(plugin_id, host, allowed)?;
@@ -67,7 +67,7 @@ impl CoreRuntime {
         allowed: bool,
     ) -> anyhow::Result<AuthRecord> {
         let access = WorkspaceAccess::parse(access_text)?;
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let record = runtime
             .permissions()
             .set_workspace_dir(plugin_id, access, path, allowed)?;
@@ -93,7 +93,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         allowed: bool,
     ) -> anyhow::Result<AuthRecord> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let record = runtime.permissions().set_csp_static(plugin_id, allowed)?;
         let detail = format!("static={allowed}");
         Ok(self.finish_permission_change(
@@ -112,7 +112,7 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         quota_mb: u32,
     ) -> anyhow::Result<AuthRecord> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let record = runtime.permissions().set_quota_mb(plugin_id, quota_mb)?;
         runtime
             .storage()

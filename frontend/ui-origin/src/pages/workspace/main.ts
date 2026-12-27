@@ -16,19 +16,19 @@ import WorkspaceApp from "@src/pages/workspace/WorkspaceApp.vue";
 async function boot(): Promise<void> {
   installContextMenuGuard();
   const root = requireRoot();
-  root.className = "h-screen w-screen overflow-hidden";
+  root.className = "h-full w-full overflow-hidden";
   const params = new URLSearchParams(window.location.search);
   const workspaceId = params.get("workspace") ?? "";
   if (workspaceId.length === 0) {
     root.className =
-      "flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground";
+      "flex h-full w-full items-center justify-center bg-background p-6 text-sm text-muted-foreground";
     root.textContent = t("workspacePage.missingWorkspace");
     return;
   }
   const client: HostClient | null = createHostClient();
   if (client === null) {
     root.className =
-      "flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground";
+      "flex h-full w-full items-center justify-center bg-background p-6 text-sm text-muted-foreground";
     root.textContent = t("workspacePage.bootMissingBootstrap");
     return;
   }
@@ -43,7 +43,7 @@ void boot().catch((error: unknown) => {
   const root = document.getElementById("app");
   if (root !== null) {
     root.className =
-      "flex h-screen w-screen items-center justify-center bg-background p-6 text-sm text-destructive";
+      "flex h-full w-full items-center justify-center bg-background p-6 text-sm text-destructive";
     root.textContent = t("workspacePage.bootFailed", { message: errorMessage(error) });
   }
   console.error("[cogx] workspace boot failed", error);

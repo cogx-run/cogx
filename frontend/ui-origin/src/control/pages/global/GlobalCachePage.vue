@@ -34,7 +34,7 @@ const { workspaces } = store;
 
 // SelectItem 不接受空字符串 value；没有已打开工作区时用哨兵值占位，实际目标仍为空字符串。
 const NO_WORKSPACE_VALUE = "__none__";
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
 const report = ref<CacheListView | null>(null);
 const loading = ref(false);
 const reimportingId = ref<string | null>(null);

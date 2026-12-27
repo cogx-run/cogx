@@ -25,6 +25,32 @@ impl CoreRuntime {
         }
     }
 
+    /// 取工作区数据运行时：已打开直接用内存运行时，未打开则从本地磁盘临时加载。
+    ///
+    /// 设置、插件管理、导入与权限等本地数据读写不依赖工作区主窗是否打开；
+    /// 写操作通过临时运行时的存储服务原子落盘，调用结束后临时运行时即可释放。
+    pub fn workspace_data_runtime(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<Arc<WorkspaceRuntime>> {
+        let existing = {
+            let workspaces = self.workspace.runtimes();
+            workspaces.get(workspace_id).cloned()
+        };
+        if let Some(runtime) = existing {
+            return Ok(runtime);
+        }
+        let record = {
+            let registry = self.workspace.registry();
+            registry.record_or_not_found(workspace_id)?
+        };
+        WorkspaceRuntime::load(
+            record,
+            Arc::clone(&self.mount_sources),
+            self.built_in_root.clone(),
+        )
+    }
+
     /// 列出全局工作区，并标记每个工作区当前是否已打开。
     pub fn list_workspaces(&self) -> anyhow::Result<Vec<WorkspaceView>> {
         let registry = self.workspace.registry();

@@ -30,6 +30,12 @@ pub(crate) fn create_temp_root(tag: &str) -> anyhow::Result<PathBuf> {
     Ok(root)
 }
 
+/// 取规范化后的路径文本，与生产代码 `path_to_text(canonicalize(path))` 一致（Windows 去除 `\\?\` 前缀）。
+pub(crate) fn canonical_text(path: &Path) -> anyhow::Result<String> {
+    let canonical = std::fs::canonicalize(path)?;
+    crate::file::path_to_text(&canonical)
+}
+
 /// 取出错误链上的标准错误码，供单测断言使用。
 pub(crate) fn error_code(error: &anyhow::Error) -> Option<ErrorCode> {
     error.downcast_ref::<CogxError>().map(|value| value.code)

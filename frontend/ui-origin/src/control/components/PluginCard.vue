@@ -128,7 +128,12 @@ function onMouseEnter(): void {
         {{ plugin.description }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('favorite')">
+        <Button
+          v-if="plugin.installed || plugin.favorited"
+          variant="outline"
+          size="sm"
+          @click="emit('favorite')"
+        >
           {{ plugin.favorited ? t("workspacePlugins.unfavorite") : t("workspacePlugins.favorite") }}
         </Button>
         <Button

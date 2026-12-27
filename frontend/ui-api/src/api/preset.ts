@@ -1,18 +1,18 @@
 // 场景预设域宿主 API：方法名、入参与返回值与 Rust 契约一一对应。
 
 import type { OkResult } from "@cogx/shared/types/OkResult";
+import type { PresetListParams } from "@cogx/shared/types/PresetListParams";
 import type { PresetListResult } from "@cogx/shared/types/PresetListResult";
 import type { PresetResult } from "@cogx/shared/types/PresetResult";
 import type { PresetSetParams } from "@cogx/shared/types/PresetSetParams";
 import type { PresetSlotParams } from "@cogx/shared/types/PresetSlotParams";
 import type { PresetTargetParams } from "@cogx/shared/types/PresetTargetParams";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
-import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { HostTransport } from "../transport";
 
 /// 场景预设域 API。
 export interface PresetApi {
-  list(params: WorkspaceIdParams): Promise<PresetListResult>;
+  list(params: PresetListParams): Promise<PresetListResult>;
   detail(params: PresetTargetParams): Promise<PresetResult>;
   set(params: PresetSetParams): Promise<PresetResult>;
   delete(params: PresetTargetParams): Promise<RemovedResult>;
@@ -24,7 +24,7 @@ export interface PresetApi {
 // 创建场景预设域客户端：每个方法直接转发同名 wire 方法。
 export function createPresetApi(transport: HostTransport): PresetApi {
   return {
-    list: (params: WorkspaceIdParams) => transport.request<PresetListResult>("preset.list", params),
+    list: (params: PresetListParams) => transport.request<PresetListResult>("preset.list", params),
     detail: (params: PresetTargetParams) =>
       transport.request<PresetResult>("preset.detail", params),
     set: (params: PresetSetParams) => transport.request<PresetResult>("preset.set", params),

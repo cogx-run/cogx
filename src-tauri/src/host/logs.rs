@@ -39,7 +39,7 @@ pub(super) async fn handle_log_list(
         parsed.plugin_id.as_deref(),
     )?;
     let page = parsed.page.unwrap_or(1).max(1) as usize;
-    let page_size = parsed.page_size.unwrap_or(200).clamp(1, 1000) as usize;
+    let page_size = parsed.page_size.unwrap_or(30).clamp(1, 1000) as usize;
     let task_state = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
         task_state.logger().read_entries(&filter, page, page_size)

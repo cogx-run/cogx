@@ -24,8 +24,23 @@ describe("workspace 与 data 域", () => {
       },
     };
     const { transport, calls } = createFakeTransport((method) => {
-      if (method === "workspace.list" || method === "workspace.reorder") {
-        return { workspaces: [workspace] };
+      if (method === "workspace.list") {
+        return {
+          workspaces: [workspace],
+          page: 1,
+          page_size: 30,
+          total: 1,
+          has_more: false,
+        };
+      }
+      if (method === "workspace.reorder") {
+        return {
+          workspaces: [workspace],
+          page: 1,
+          page_size: 1,
+          total: 1,
+          has_more: false,
+        };
       }
       if (
         method === "workspace.delete" ||
@@ -37,7 +52,13 @@ describe("workspace 与 data 域", () => {
       return { workspace: { ...workspace, open: method === "workspace.open" } };
     });
     const api = createHostApi(transport);
-    expect(await api.workspace.list()).toEqual({ workspaces: [workspace] });
+    expect(await api.workspace.list()).toEqual({
+      workspaces: [workspace],
+      page: 1,
+      page_size: 30,
+      total: 1,
+      has_more: false,
+    });
     expect(await api.workspace.detail({ workspace_id: "w-00" })).toMatchObject({
       workspace: { workspace_id: "w-00" },
     });
@@ -65,6 +86,10 @@ describe("workspace 与 data 域", () => {
     ).toMatchObject({ workspace: { workspace_id: "w-00" } });
     expect(await api.workspace.reorder({ workspace_ids: ["w-00"] })).toEqual({
       workspaces: [workspace],
+      page: 1,
+      page_size: 1,
+      total: 1,
+      has_more: false,
     });
     expect(await api.workspace.open_dir({ workspace_id: "w-00" })).toEqual({ ok: true });
     expect(await api.workspace.open_editor({ workspace_id: "w-00" })).toEqual({ ok: true });
@@ -186,7 +211,7 @@ describe("workspace 与 data 域", () => {
         return { report };
       }
       if (method === "data.residuals") {
-        return { report: residual };
+        return { report: residual, page: 1, page_size: 30, total: 0, has_more: false };
       }
       if (method === "data.cleanup") {
         return cleanup;
@@ -201,7 +226,13 @@ describe("workspace 与 data 域", () => {
     expect(await api.data.report({ workspace_id: "w-00", record_usage: true })).toEqual({
       report,
     });
-    expect(await api.data.residuals({ workspace_id: "w-00" })).toEqual({ report: residual });
+    expect(await api.data.residuals({ workspace_id: "w-00" })).toEqual({
+      report: residual,
+      page: 1,
+      page_size: 30,
+      total: 0,
+      has_more: false,
+    });
     expect(
       await api.data.cleanup({ workspace_id: "w-00", target: "config", plugin_id: "local.demo" }),
     ).toEqual(cleanup);

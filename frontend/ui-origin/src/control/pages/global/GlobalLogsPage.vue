@@ -108,7 +108,7 @@ async function loadLogs(reset: boolean): Promise<void> {
     const result = await api.log.list({
       ...currentFilter(),
       page: nextPage,
-      page_size: 200,
+      page_size: 30,
     });
     entries.value = reset ? result.entries : entries.value.concat(result.entries);
     page.value = result.page;

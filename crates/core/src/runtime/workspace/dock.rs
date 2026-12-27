@@ -11,7 +11,7 @@ use crate::runtime::window_request::WindowRequest;
 impl CoreRuntime {
     /// 读取工作区程序坞配置。
     pub fn get_dock(&self, workspace_id: &WorkspaceId) -> anyhow::Result<DockConfig> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let store = lock_recover(&runtime.dock_store);
         Ok(store.config().clone())
     }
@@ -22,7 +22,8 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         next: DockConfig,
     ) -> anyhow::Result<DockConfig> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        let is_open = self.is_workspace_open(workspace_id);
         let previous_detached = {
             let store = lock_recover(&runtime.dock_store);
             store.config().detached
@@ -31,20 +32,23 @@ impl CoreRuntime {
             let mut store = lock_recover(&runtime.dock_store);
             store.save(next)?
         };
-        if saved.detached {
-            self.ensure_dock_window_token(workspace_id)?;
-            if !previous_detached {
-                self.request_window(WindowRequest::OpenDock {
-                    workspace_id: workspace_id.clone(),
-                });
+        // 工作区未打开时只落盘配置，不创建窗口或能力令牌；下次打开工作区时按配置生效。
+        if is_open {
+            if saved.detached {
+                self.ensure_dock_window_token(workspace_id)?;
+                if !previous_detached {
+                    self.request_window(WindowRequest::OpenDock {
+                        workspace_id: workspace_id.clone(),
+                    });
+                }
+            } else {
+                if previous_detached {
+                    self.request_window(WindowRequest::CloseDock {
+                        workspace_id: workspace_id.clone(),
+                    });
+                }
+                self.ensure_dock_embedded_capability(workspace_id)?;
             }
-        } else {
-            if previous_detached {
-                self.request_window(WindowRequest::CloseDock {
-                    workspace_id: workspace_id.clone(),
-                });
-            }
-            self.ensure_dock_embedded_capability(workspace_id)?;
         }
         self.notify_dock_changed(workspace_id);
         self.logger.log_system(

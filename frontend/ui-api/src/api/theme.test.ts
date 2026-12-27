@@ -41,7 +41,14 @@ describe("theme 域", () => {
   test("主题方法参数与返回值", async () => {
     const theme = buildTheme();
     const basePreview = buildPreview();
-    const listResult = { themes: [theme], base_preview: basePreview };
+    const listResult = {
+      themes: [theme],
+      base_preview: basePreview,
+      page: 1,
+      page_size: 30,
+      total: 1,
+      has_more: false,
+    };
     const schedule = { enabled: false, rules: [] };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "theme.list") {

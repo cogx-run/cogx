@@ -18,7 +18,7 @@ describe("permission 域", () => {
     const recordItem: PermissionRecordView = { plugin_id: "local.alpha", record };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "permission.list") {
-        return { records: [recordItem] };
+        return { records: [recordItem], page: 1, page_size: 30, total: 1, has_more: false };
       }
       if (method === "permission.detail" || method === "permission.set") {
         return { record };
@@ -31,6 +31,10 @@ describe("permission 域", () => {
     const api = createHostApi(transport);
     expect(await api.permission.list({ workspace_id: "w-00" })).toEqual({
       records: [recordItem],
+      page: 1,
+      page_size: 30,
+      total: 1,
+      has_more: false,
     });
     expect(await api.permission.detail({ workspace_id: "w-00", plugin_id: "local.alpha" })).toEqual(
       { record },

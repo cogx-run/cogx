@@ -13,6 +13,16 @@ use crate::contract::identifiers::WorkspaceId;
 pub struct ThemeListParams {
     /// 目标工作区；控制中心视角为空。
     pub workspace_id: Option<WorkspaceId>,
+    /// 搜索关键字：匹配主题标识、名称、作者与关键字。
+    pub search: Option<String>,
+    /// 排序字段：`default`（主题标识升序）/ `title`。
+    pub sort: Option<String>,
+    /// 排序方向，缺省为升序。
+    pub order: Option<crate::contract::paging::SortOrder>,
+    /// 页码，从 1 开始。
+    pub page: Option<u64>,
+    /// 每页条数，缺省 30，最大 200。
+    pub page_size: Option<u64>,
 }
 
 /// `theme.set` 请求：不带 workspace_id 表示设置控制中心主题。

@@ -161,7 +161,7 @@ async function refresh(recordUsage = false): Promise<void> {
       : { workspace_id: workspaceId };
     const [report, residuals] = await Promise.all([
       api.data.report(reportParams),
-      api.data.residuals({ workspace_id: workspaceId }),
+      api.data.residuals({ workspace_id: workspaceId, page_size: 200 }),
     ]);
     dataReport.value = report.report;
     residualReport.value = residuals.report;

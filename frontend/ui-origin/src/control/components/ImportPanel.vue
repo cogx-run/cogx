@@ -42,7 +42,7 @@ const scheduler = createUploadScheduler(MAX_CONCURRENT_UPLOADS);
 
 const workspaceId = computed<string | null>(() => {
   const workspace = store.selectedWorkspace.value;
-  if (workspace === null || !workspace.open) {
+  if (workspace === null) {
     return null;
   }
   return workspace.workspace_id;

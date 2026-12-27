@@ -5,6 +5,7 @@ use crate::contract::ErrorCode;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
 use crate::file::write_atomic;
+use crate::test_support::canonical_text;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use crate::workspace::layout::WORKSPACE_SUBDIRS;
@@ -20,8 +21,8 @@ fn open_resolves_in_priority_order_and_updates_timestamp() -> anyhow::Result<()>
     let dir_b = create_workspace_dir(&root, "dir-b")?;
     ensure_workspace_layout(&dir_a, 1, true)?;
     ensure_workspace_layout(&dir_b, 1, true)?;
-    let canonical_a = fs::canonicalize(&dir_a)?.to_string_lossy().to_string();
-    let canonical_b = fs::canonicalize(&dir_b)?.to_string_lossy().to_string();
+    let canonical_a = canonical_text(&dir_a)?;
+    let canonical_b = canonical_text(&dir_b)?;
     let records = vec![
         WorkspaceRecord {
             workspace_id: WorkspaceId::parse("w-00")?,
@@ -104,7 +105,7 @@ fn open_rebuilds_missing_layout_and_reports_invalid_paths() -> anyhow::Result<()
     // 手动把工作区移进点目录后，重新打开按失效处理
     let hidden_root = create_workspace_dir(&root, ".hidden")?;
     let hidden_dir = create_workspace_dir(&hidden_root, "ws")?;
-    let canonical_hidden = fs::canonicalize(&hidden_dir)?.to_string_lossy().to_string();
+    let canonical_hidden = canonical_text(&hidden_dir)?;
     let hidden_path = root.join("global-hidden").join("workspaces.json");
     let hidden_records = vec![WorkspaceRecord {
         workspace_id: WorkspaceId::parse("w-00")?,
@@ -223,8 +224,8 @@ fn moves_workspace_and_updates_path() -> anyhow::Result<()> {
     let destination_parent = create_workspace_dir(&root, "destination")?;
     let moved = registry.move_to(&record.workspace_id, &destination_parent)?;
     assert_eq!(moved.workspace_id, record.workspace_id);
-    let expected = fs::canonicalize(&destination_parent)?.join("original");
-    assert_eq!(moved.path, expected.to_string_lossy().to_string());
+    let expected = std::path::PathBuf::from(canonical_text(&destination_parent)?).join("original");
+    assert_eq!(moved.path, canonical_text(&expected)?);
     assert!(expected.join(".cogx").is_dir());
     assert!(!original.exists());
 
@@ -256,10 +257,7 @@ fn relocates_workspace_to_new_directory() -> anyhow::Result<()> {
     let relocated = registry.relocate(&record.workspace_id, &moved_dir)?;
     assert_eq!(relocated.workspace_id, record.workspace_id);
     assert_eq!(relocated.name, "Alpha");
-    assert_eq!(
-        relocated.path,
-        fs::canonicalize(&moved_dir)?.to_string_lossy().to_string()
-    );
+    assert_eq!(relocated.path, canonical_text(&moved_dir)?);
     assert!(
         registry
             .relocate(&record.workspace_id, &root.join("missing"))

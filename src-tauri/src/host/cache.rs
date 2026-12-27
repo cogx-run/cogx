@@ -22,7 +22,7 @@ pub(super) async fn handle_cache_list(
 ) -> anyhow::Result<Value> {
     let parsed: CacheListParams = parse_params(params, "cache.list")?;
     let page = parsed.page.unwrap_or(1).max(1);
-    let page_size = parsed.page_size.unwrap_or(50).clamp(1, 200);
+    let page_size = parsed.page_size.unwrap_or(30).clamp(1, 200);
     let cache_root = state.cache_root.clone();
     let import_root = state.import_root.clone();
     let report = tokio::task::spawn_blocking(move || {

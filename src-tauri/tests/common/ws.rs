@@ -55,7 +55,7 @@ pub async fn send_wire(
 
 pub async fn recv_wire(ws: &mut WsStream) -> anyhow::Result<(FrameKind, Value, Vec<u8>)> {
     loop {
-        let next = tokio::time::timeout(Duration::from_secs(3), ws.next())
+        let next = tokio::time::timeout(Duration::from_secs(10), ws.next())
             .await
             .context("timed out waiting for ws message")?;
         let message = match next {

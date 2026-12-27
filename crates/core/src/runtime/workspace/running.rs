@@ -34,7 +34,9 @@ impl CoreRuntime {
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<Vec<RunningPluginView>> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let Ok(runtime) = self.workspace_runtime(workspace_id) else {
+            return Ok(Vec::new());
+        };
         let instances = {
             let tokens = lock_recover(&self.tokens);
             let mut items: Vec<TokenIdentity> = Vec::new();

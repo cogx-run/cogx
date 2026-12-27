@@ -105,14 +105,15 @@ mod imp {
 
     /// 读取 Windows 开机自启状态：查询 HKCU Run 注册表项。
     pub(super) fn is_enabled() -> anyhow::Result<bool> {
-        let status = Command::new("reg")
+        let mut command = Command::new("reg");
+        command
             .args(["query", RUN_KEY, "/v", VALUE_NAME])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|error| {
-                CogxError::internal(format!("failed to query autostart registry: {error}"))
-            })?;
+            .stderr(Stdio::null());
+        crate::platform::process::hide_console_window(&mut command);
+        let status = command.status().map_err(|error| {
+            CogxError::internal(format!("failed to query autostart registry: {error}"))
+        })?;
         Ok(status.success())
     }
 
@@ -121,26 +122,29 @@ mod imp {
         if enabled {
             let exe = current_exe_text()?;
             let command = format!("\"{exe}\"");
-            let status = Command::new("reg")
+            let mut child = Command::new("reg");
+            child
                 .args([
                     "add", RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", &command, "/f",
                 ])
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map_err(|error| {
-                    CogxError::internal(format!("failed to write autostart registry: {error}"))
-                })?;
+                .stderr(Stdio::null());
+            crate::platform::process::hide_console_window(&mut child);
+            let status = child.status().map_err(|error| {
+                CogxError::internal(format!("failed to write autostart registry: {error}"))
+            })?;
             if !status.success() {
                 return Err(CogxError::internal("failed to write autostart registry").into());
             }
             return Ok(());
         }
-        let _ = Command::new("reg")
+        let mut child = Command::new("reg");
+        child
             .args(["delete", RUN_KEY, "/v", VALUE_NAME, "/f"])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+            .stderr(Stdio::null());
+        crate::platform::process::hide_console_window(&mut child);
+        let _ = child.status();
         Ok(())
     }
 }

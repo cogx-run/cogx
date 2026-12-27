@@ -33,10 +33,10 @@ fn platform_process_tree_memory_bytes() -> Option<u64> {
     let script = format!(
         "$root = {pid}; $procs = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize; $ids = New-Object System.Collections.Generic.HashSet[int]; [void]$ids.Add($root); $changed = $true; while ($changed) {{ $changed = $false; foreach ($p in $procs) {{ if ($ids.Contains([int]$p.ParentProcessId) -and -not $ids.Contains([int]$p.ProcessId)) {{ [void]$ids.Add([int]$p.ProcessId); $changed = $true }} }} }}; $sum = 0; foreach ($p in $procs) {{ if ($ids.Contains([int]$p.ProcessId)) {{ $sum += [int64]$p.WorkingSetSize }} }}; Write-Output $sum"
     );
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .ok()?;
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    super::process::hide_console_window(&mut command);
+    let output = command.output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -90,10 +90,10 @@ fn platform_process_memory_bytes() -> Option<u64> {
 fn platform_process_memory_bytes() -> Option<u64> {
     let pid = std::process::id();
     let script = format!("(Get-Process -Id {pid}).WorkingSet64");
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
-        .output()
-        .ok()?;
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-Command", &script]);
+    super::process::hide_console_window(&mut command);
+    let output = command.output().ok()?;
     if !output.status.success() {
         return None;
     }

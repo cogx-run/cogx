@@ -2,16 +2,16 @@
 
 import type { PermissionDirsResult } from "@cogx/shared/types/PermissionDirsResult";
 import type { PermissionListDirsParams } from "@cogx/shared/types/PermissionListDirsParams";
+import type { PermissionListParams } from "@cogx/shared/types/PermissionListParams";
 import type { PermissionListResult } from "@cogx/shared/types/PermissionListResult";
 import type { PermissionRecordResult } from "@cogx/shared/types/PermissionRecordResult";
 import type { PermissionUpdateParams } from "@cogx/shared/types/PermissionUpdateParams";
 import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
-import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { HostTransport } from "../transport";
 
 /// 授权域 API。
 export interface PermissionApi {
-  list(params: WorkspaceIdParams): Promise<PermissionListResult>;
+  list(params: PermissionListParams): Promise<PermissionListResult>;
   detail(params: PluginScopedParams): Promise<PermissionRecordResult>;
   set(params: PermissionUpdateParams): Promise<PermissionRecordResult>;
   list_dirs(params: PermissionListDirsParams): Promise<PermissionDirsResult>;
@@ -20,7 +20,7 @@ export interface PermissionApi {
 // 创建授权域客户端：每个方法直接转发同名 wire 方法。
 export function createPermissionApi(transport: HostTransport): PermissionApi {
   return {
-    list: (params: WorkspaceIdParams) =>
+    list: (params: PermissionListParams) =>
       transport.request<PermissionListResult>("permission.list", params),
     detail: (params: PluginScopedParams) =>
       transport.request<PermissionRecordResult>("permission.detail", params),

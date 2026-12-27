@@ -11,9 +11,11 @@ import type { PluginImportFromPathsParams } from "@cogx/shared/types/PluginImpor
 import type { PluginImportFromPathsResult } from "@cogx/shared/types/PluginImportFromPathsResult";
 import type { PluginImportPrepareParams } from "@cogx/shared/types/PluginImportPrepareParams";
 import type { PluginImportPrepareResult } from "@cogx/shared/types/PluginImportPrepareResult";
+import type { PluginListParams } from "@cogx/shared/types/PluginListParams";
 import type { PluginListResult } from "@cogx/shared/types/PluginListResult";
 import type { PluginOpenParams } from "@cogx/shared/types/PluginOpenParams";
 import type { PluginResult } from "@cogx/shared/types/PluginResult";
+import type { PluginRuntimeListParams } from "@cogx/shared/types/PluginRuntimeListParams";
 import type { PluginRuntimeListResult } from "@cogx/shared/types/PluginRuntimeListResult";
 import type { PluginRuntimeResult } from "@cogx/shared/types/PluginRuntimeResult";
 import type { PluginRuntimeWindowDevtoolsParams } from "@cogx/shared/types/PluginRuntimeWindowDevtoolsParams";
@@ -22,7 +24,6 @@ import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
 import type { PluginUpdateParams } from "@cogx/shared/types/PluginUpdateParams";
 import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
-import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { HostTransport } from "../transport";
 
 /// 插件配置子域 API。
@@ -48,13 +49,13 @@ export interface PluginRuntimeWindowApi {
 
 /// 插件运行实例子域 API。
 export interface PluginRuntimeApi {
-  list(params: WorkspaceIdParams): Promise<PluginRuntimeListResult>;
+  list(params: PluginRuntimeListParams): Promise<PluginRuntimeListResult>;
   window: PluginRuntimeWindowApi;
 }
 
 /// 插件域 API：方法名与 wire 的 plugin.* 一一对应。
 export interface PluginApi {
-  list(params: WorkspaceIdParams): Promise<PluginListResult>;
+  list(params: PluginListParams): Promise<PluginListResult>;
   detail(params: PluginScopedParams): Promise<PluginDetailView>;
   set(params: PluginUpdateParams): Promise<PluginResult>;
   config: PluginConfigApi;
@@ -70,7 +71,7 @@ export interface PluginApi {
 // 创建插件域客户端：含 config / import / runtime 子命名空间。
 export function createPluginApi(transport: HostTransport): PluginApi {
   return {
-    list: (params: WorkspaceIdParams) => transport.request<PluginListResult>("plugin.list", params),
+    list: (params: PluginListParams) => transport.request<PluginListResult>("plugin.list", params),
     detail: (params: PluginScopedParams) =>
       transport.request<PluginDetailView>("plugin.detail", params),
     set: (params: PluginUpdateParams) => transport.request<PluginResult>("plugin.set", params),
@@ -96,7 +97,7 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         transport.request<PluginImportFromPathsResult>("plugin.import.from_paths", params),
     },
     runtime: {
-      list: (params: WorkspaceIdParams) =>
+      list: (params: PluginRuntimeListParams) =>
         transport.request<PluginRuntimeListResult>("plugin.runtime.list", params),
       window: {
         set: (params: PluginWindowUpdateParams) =>

@@ -2,6 +2,7 @@
 
 use super::MountSourceRegistry;
 use super::mount_source_id_for;
+use crate::test_support::canonical_text;
 use crate::test_support::create_temp_root;
 use cogx_fs as fs;
 
@@ -35,7 +36,7 @@ fn registers_scans_and_rescans_mount_source() -> anyhow::Result<()> {
     assert!(view.source_id.as_str().starts_with("mount-"));
     assert_eq!(view.source_id.as_str().len(), 38);
     assert!(view.available);
-    assert_eq!(view.path, fs::canonicalize(&mount_dir)?.to_string_lossy());
+    assert_eq!(view.path, canonical_text(&mount_dir)?);
     assert_eq!(view.plugins.len(), 1);
     assert_eq!(view.plugins[0].plugin_name.as_str(), "alpha");
     assert_eq!(view.plugins[0].title, "Alpha");

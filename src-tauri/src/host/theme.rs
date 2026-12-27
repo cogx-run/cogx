@@ -8,6 +8,7 @@ use cogx_core::CogxError;
 use cogx_core::contract::DEFAULT_UI_ID;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::SortOrder;
 use cogx_core::contract::ThemeCloneParams;
 use cogx_core::contract::ThemeContextSetParams;
 use cogx_core::contract::ThemeDeleteParams;
@@ -19,8 +20,13 @@ use cogx_core::contract::ThemeScheduleResult;
 use cogx_core::contract::ThemeScheduleSetParams;
 use cogx_core::contract::ThemeSetParams;
 use cogx_core::contract::UiDetailParams;
+use cogx_core::contract::UiListParams;
 use cogx_core::contract::UiListResult;
 use cogx_core::contract::UiSetParams;
+use cogx_core::contract::contains_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
 use serde_json::Value;
@@ -29,23 +35,61 @@ use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// `theme.list`：返回当前作用域可见的主题资源。
+/// `theme.list`：返回当前作用域可见的主题资源，支持搜索、排序与分页。
 pub(super) async fn handle_theme_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ThemeListParams = parse_params(params, "theme.list")?;
-    let (themes, base_preview) = state
+    let (mut themes, base_preview) = state
         .core
         .call(move |core| {
-            let themes = core.list_themes(parsed.workspace_id.as_ref())?;
             let base_preview = core.base_theme_preview();
+            let themes = core.list_themes(parsed.workspace_id.as_ref())?;
             Ok::<_, anyhow::Error>((themes, base_preview))
         })
         .await??;
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        themes.retain(|theme| {
+            let mut haystack = format!(
+                "{} {} {} {}",
+                theme.theme_id, theme.title, theme.author, theme.description
+            );
+            for keyword in &theme.keywords {
+                haystack.push(' ');
+                haystack.push_str(keyword);
+            }
+            contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(SortOrder::Asc);
+    let sort_key = parsed.sort.as_deref().unwrap_or("default");
+    match sort_key {
+        "default" | "id" => themes.sort_by(|left, right| left.theme_id.cmp(&right.theme_id)),
+        "title" | "name" => themes.sort_by(|left, right| {
+            left.title
+                .to_lowercase()
+                .cmp(&right.title.to_lowercase())
+                .then_with(|| left.theme_id.cmp(&right.theme_id))
+        }),
+        other => {
+            return Err(
+                CogxError::invalid_argument(format!("unsupported theme sort: {other}")).into(),
+            );
+        }
+    }
+    if order == SortOrder::Desc {
+        themes.reverse();
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_themes, total, has_more) = paginate(themes, window);
     result_value(ThemeListResult {
-        themes,
+        themes: page_themes,
         base_preview,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
     })
 }
 
@@ -177,10 +221,53 @@ pub(super) async fn handle_theme_delete(
     result_value(OkResult { ok: true })
 }
 
-/// `ui.list`：列出内置与全局 UI 资源。
-pub(super) async fn handle_ui_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let uis = state.core.call(|core| core.list_uis()).await?;
-    result_value(UiListResult { uis })
+/// `ui.list`：列出内置与全局 UI 资源，支持搜索、排序与分页。
+pub(super) async fn handle_ui_list(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: UiListParams = parse_params(params, "ui.list")?;
+    let mut uis = state.core.call(|core| core.list_uis()).await?;
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        uis.retain(|ui| {
+            let mut haystack =
+                format!("{} {} {} {}", ui.ui_id, ui.title, ui.author, ui.description);
+            for keyword in &ui.keywords {
+                haystack.push(' ');
+                haystack.push_str(keyword);
+            }
+            contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(SortOrder::Asc);
+    let sort_key = parsed.sort.as_deref().unwrap_or("default");
+    match sort_key {
+        "default" | "id" => uis.sort_by(|left, right| left.ui_id.cmp(&right.ui_id)),
+        "title" | "name" => uis.sort_by(|left, right| {
+            left.title
+                .to_lowercase()
+                .cmp(&right.title.to_lowercase())
+                .then_with(|| left.ui_id.cmp(&right.ui_id))
+        }),
+        other => {
+            return Err(cogx_core::CogxError::invalid_argument(format!(
+                "unsupported ui sort: {other}"
+            ))
+            .into());
+        }
+    }
+    if order == SortOrder::Desc {
+        uis.reverse();
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_uis, total, has_more) = paginate(uis, window);
+    result_value(UiListResult {
+        uis: page_uis,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
+    })
 }
 
 /// `ui.detail`：读取 UI 资源与说明书原文。

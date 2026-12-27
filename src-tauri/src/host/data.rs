@@ -20,7 +20,6 @@ use cogx_core::runtime::workspace::build_data_report;
 use cogx_core::runtime::workspace::build_residual_report;
 use serde_json::Value;
 
-use super::params::parse_workspace_id;
 use super::params::parse_workspace_plugin;
 use super::parse_params;
 use super::result_value;
@@ -114,19 +113,59 @@ pub(super) async fn handle_data_residuals(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let workspace_id = parse_workspace_id(params, "data.residuals")?;
+    let parsed: cogx_core::contract::DataResidualsParams = parse_params(params, "data.residuals")?;
+    let workspace_id = parsed.workspace_id;
     let snapshot_workspace = workspace_id.clone();
     let snapshot = state
         .core
         .call(move |core| core.residual_report_snapshot(&snapshot_workspace))
         .await??;
-    let report = build_residual_report(
+    let mut report = build_residual_report(
         &snapshot.root,
         &snapshot.favorited,
         &snapshot.installed,
         &workspace_id,
     )?;
-    result_value(DataResidualsResult { report })
+    if let Some(needle) = cogx_core::contract::normalize_search(parsed.search.as_deref()) {
+        report.entries.retain(|entry| {
+            let haystack = format!(
+                "{} {}",
+                entry.plugin_id.as_str(),
+                entry.plugin_name.as_str()
+            );
+            cogx_core::contract::contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(cogx_core::contract::SortOrder::Asc);
+    match parsed.sort.as_deref().unwrap_or("default") {
+        "default" | "id" => report
+            .entries
+            .sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id)),
+        "size" => report.entries.sort_by(|left, right| {
+            left.size_bytes
+                .cmp(&right.size_bytes)
+                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+        }),
+        other => {
+            return Err(cogx_core::CogxError::invalid_argument(format!(
+                "unsupported residual sort: {other}"
+            ))
+            .into());
+        }
+    }
+    if order == cogx_core::contract::SortOrder::Desc {
+        report.entries.reverse();
+    }
+    let window = cogx_core::contract::resolve_page(parsed.page, parsed.page_size);
+    let (page_entries, total, has_more) = cogx_core::contract::paginate(report.entries, window);
+    report.entries = page_entries;
+    result_value(DataResidualsResult {
+        report,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
+    })
 }
 
 /// 合并清理入口：按目标选择重置配置、删除数据、清除授权或清理全部残留。
@@ -183,7 +222,7 @@ pub(super) async fn handle_data_clear_site_data(
         let is_weblet = state
             .core
             .call(move |core| {
-                let runtime = core.workspace_runtime(&check_workspace)?;
+                let runtime = core.workspace_data_runtime(&check_workspace)?;
                 runtime.rescan()?;
                 let is_weblet = core.plugin_is_weblet(&check_workspace, &check_plugin);
                 if is_weblet {

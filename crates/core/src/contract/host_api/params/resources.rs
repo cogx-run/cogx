@@ -159,19 +159,26 @@ pub struct CacheListParams {
     pub page_size: Option<u64>,
 }
 
-/// `trash.list` 请求：工作区与分页参数。
+/// `trash.list` 请求：工作区、搜索、排序与分页参数。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct TrashListParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
+    /// 搜索关键字：匹配回收站文件名、原名与原路径。
+    #[serde(default)]
+    pub search: Option<String>,
+    /// 排序字段：`default`（删除时间倒序）/ `name` / `size` / `deleted`。
+    #[serde(default)]
+    pub sort: Option<String>,
+    /// 排序方向，缺省按字段默认方向。
+    #[serde(default)]
+    pub order: Option<crate::contract::paging::SortOrder>,
     /// 页码，从 1 开始；缺省为 1。
     #[serde(default)]
-    #[ts(optional)]
     pub page: Option<u64>,
-    /// 每页条数，默认 50，最大 200。
+    /// 每页条数，缺省 30，最大 200。
     #[serde(default)]
-    #[ts(optional)]
     pub page_size: Option<u64>,
 }
 

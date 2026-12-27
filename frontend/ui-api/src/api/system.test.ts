@@ -71,7 +71,13 @@ describe("log / cache / settings / system / source 域", () => {
         return { enabled: true };
       }
       if (method === "source.mount.list") {
-        return { sources: [mountSource] };
+        return {
+          sources: [mountSource],
+          page: 1,
+          page_size: 30,
+          total: 1,
+          has_more: false,
+        };
       }
       if (method === "source.mount.register" || method === "source.mount.rescan") {
         return { source: mountSource };
@@ -122,7 +128,13 @@ describe("log / cache / settings / system / source 域", () => {
     expect(await api.settings.set({ network_proxy: null })).toEqual({ settings });
     expect(await api.system.autostart.get()).toEqual({ enabled: true });
     expect(await api.system.autostart.set({ enabled: true })).toEqual({ enabled: true });
-    expect(await api.source.mount.list()).toEqual({ sources: [mountSource] });
+    expect(await api.source.mount.list()).toEqual({
+      sources: [mountSource],
+      page: 1,
+      page_size: 30,
+      total: 1,
+      has_more: false,
+    });
     expect(await api.source.mount.register({ path: "/tmp/dev" })).toEqual({
       source: mountSource,
     });

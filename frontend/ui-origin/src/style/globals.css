@@ -71,8 +71,6 @@
   .cogx-titlebar__btn.cogx-hover {
     --cogx-hover-scale: 1.02;
     --cogx-hover-opacity: 0.85;
-    --cogx-hover-shift-x: 0px;
-    --cogx-hover-shift-y: -1px;
   }
 
   /* 激活标签与内容区连成一体，悬停不缩放、不浮起、不加玻璃高光。 */
@@ -81,8 +79,6 @@
     --cogx-hover-opacity: 1;
     --cogx-hover-shadow: none;
     --cogx-hover-sheen: 0;
-    --cogx-hover-shift-x: 0px;
-    --cogx-hover-shift-y: 0px;
   }
 
   /* 激活标签不浮起时也不要透明滤镜阴影。 */
@@ -156,11 +152,17 @@
     scrollbar-gutter: stable both-edges;
   }
 
-  /* 宿主页面用不透明文档底色，避免 Windows WebView2 在点击重绘时闪出透明帧；弹窗仍保持透明圆角。 */
+  /* 宿主页面用不透明文档底色且禁用根滚动条，避免 Windows WebView2 在点击重绘时闪出透明帧或预留右侧槽位。 */
   html.cogx-host-document,
   html.cogx-host-document body,
   html.cogx-host-document #app {
     background-color: var(--cogx-window-background);
+  }
+
+  html.cogx-host-document,
+  html.cogx-host-document body {
+    overflow: hidden;
+    scrollbar-gutter: auto;
   }
 
   /* 宿主窗口外壳：透明窗口内由主题令牌画背景与圆角边框；macOS 宿主窗口保留原生圆角与红绿灯，弹窗全平台保留自绘圆角边框。 */
@@ -257,6 +259,11 @@
     gap: 4px;
     padding: 0 6px;
     transition: width 200ms ease-out;
+  }
+
+  /* 拖动侧栏宽度时标题栏左段与侧栏同步变化，不再延迟过渡。 */
+  .cogx-shell-header--resizing .cogx-shell-sidebar-header {
+    transition: none;
   }
 
   .cogx-shell-header--mac .cogx-shell-sidebar-header {
@@ -501,10 +508,6 @@
     background: var(--cogx-window-border);
   }
 
-  .cogx-page-enter {
-    animation: cogx-page-enter 140ms ease-out;
-  }
-
   .cogx-preset-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -521,17 +524,6 @@
 
   .cogx-preset-cell--lead {
     grid-row: span 2;
-  }
-
-  @keyframes cogx-page-enter {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -113,7 +113,7 @@ impl CoreRuntime {
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<DataReportSnapshot> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         Ok(DataReportSnapshot {
             root: runtime.root().to_path_buf(),
@@ -126,7 +126,7 @@ impl CoreRuntime {
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<ResidualReportSnapshot> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let favorited: BTreeSet<PluginId> = runtime
             .entries_snapshot()
@@ -143,7 +143,7 @@ impl CoreRuntime {
 
     /// 判断工作区已安装插件是否为 Weblet；用于清理站点数据前的判定。
     pub fn plugin_is_weblet(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) -> bool {
-        let Ok(runtime) = self.workspace_runtime(workspace_id) else {
+        let Ok(runtime) = self.workspace_data_runtime(workspace_id) else {
             return false;
         };
         runtime
@@ -158,7 +158,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<u64> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let schema = runtime
             .scanned_plugin(plugin_id)
             .map(|plugin| plugin.meta.config)
@@ -188,7 +188,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<u64> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         self.terminate_plugin_instance(workspace_id, plugin_id);
         let freed_bytes = runtime.storage().reset(plugin_id)?;
         self.logger().log_system(
@@ -209,7 +209,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<u64> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let freed_bytes = runtime.permissions().clear_record(plugin_id)?;
         self.update_plugin_auth(workspace_id, plugin_id, AuthRecord::default());
         runtime
@@ -233,7 +233,7 @@ impl CoreRuntime {
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<(Vec<ResidualEntryView>, ResidualCleanupOutcome)> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let snapshot = self.residual_report_snapshot(workspace_id)?;
         let scan = scan_residuals(&snapshot.root, &snapshot.favorited, &snapshot.installed)?;
         let entries = scan.entries;

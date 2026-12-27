@@ -57,7 +57,7 @@ pub(super) async fn handle_backup_list(
         right.name.cmp(&left.name)
     });
     let page = parsed.page.unwrap_or(1).max(1) as usize;
-    let page_size = parsed.page_size.unwrap_or(50).clamp(1, 200) as usize;
+    let page_size = parsed.page_size.unwrap_or(30).clamp(1, 200) as usize;
     let total = backups.len() as u64;
     let offset = page.saturating_sub(1).saturating_mul(page_size);
     let has_more = offset.saturating_add(page_size) < backups.len();

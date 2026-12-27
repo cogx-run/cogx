@@ -268,10 +268,14 @@ export interface WindowState {
 }
 /** `cogx.window`：Solo 窗口控制；Dock iframe 与 Weblet 调用会返回 NOT_SUPPORTED。 */
 export interface WindowApi {
-    minimize(): Promise<void>;
+    minimize(): Promise<{
+        ok: true;
+    }>;
     toggleMaximize(): Promise<WindowState>;
     toggleFullscreen(): Promise<WindowState>;
-    close(): Promise<void>;
+    close(): Promise<{
+        ok: true;
+    }>;
     getState(): Promise<WindowState>;
 }
 /** `window.cogx` 的完整对外对象；页面加载后由注入脚本自动挂载且只读。 */

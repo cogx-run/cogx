@@ -54,16 +54,16 @@ pub fn check_platform_baseline(language: cogx_core::contract::UiLanguage) -> Res
 /// Windows 准入基线：Windows 10 22H2（构建号 19045）及以上。
 #[cfg(target_os = "windows")]
 pub fn check_platform_baseline(language: cogx_core::contract::UiLanguage) -> Result<(), String> {
-    let output = Command::new("cmd")
-        .args(["/C", "ver"])
-        .output()
-        .map_err(|error| {
-            crate::i18n::text_with(
-                language,
-                "startup.platform.windowsReadFailed",
-                &[("error", error.to_string().as_str())],
-            )
-        })?;
+    let mut command = Command::new("cmd");
+    command.args(["/C", "ver"]);
+    super::process::hide_console_window(&mut command);
+    let output = command.output().map_err(|error| {
+        crate::i18n::text_with(
+            language,
+            "startup.platform.windowsReadFailed",
+            &[("error", error.to_string().as_str())],
+        )
+    })?;
     let text = String::from_utf8_lossy(&output.stdout);
     let build = text
         .split(|ch: char| !ch.is_ascii_digit() && ch != '.')

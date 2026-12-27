@@ -52,15 +52,14 @@ mod imp {
     /// Windows 走 `cmd /C` 启动编辑器命令。
     pub(super) fn launch(editor: ExternalEditor, path: &Path) -> anyhow::Result<()> {
         let command = editor.command();
-        std::process::Command::new("cmd")
-            .args(["/C", command])
-            .arg(path)
-            .spawn()
-            .map_err(|error| {
-                CogxError::internal(format!(
-                    "failed to launch external editor {command}: {error}"
-                ))
-            })?;
+        let mut child = std::process::Command::new("cmd");
+        child.args(["/C", command]).arg(path);
+        crate::platform::process::hide_console_window(&mut child);
+        child.spawn().map_err(|error| {
+            CogxError::internal(format!(
+                "failed to launch external editor {command}: {error}"
+            ))
+        })?;
         Ok(())
     }
 }

@@ -15,6 +15,7 @@ pub mod instance;
 pub mod limits;
 pub mod message;
 pub mod methods;
+pub mod paging;
 pub mod plugin;
 pub mod preset;
 pub mod source;
@@ -60,29 +61,32 @@ pub use host_api::{
     AutostartResult, BackupCleanupParams, BackupListParams, BackupListResult, BackupRestoreParams,
     BackupRestoreResult, CacheCleanParams, CacheCleanResult, CacheListParams,
     ControlSettingsOpenParams, DataCleanupResult, DataClearSiteDataResult, DataReportParams,
-    DataReportResult, DataResidualsResult, DialogConfirmRespondParams, DialogFaultResolveParams,
-    DialogNativeAlertParams, DialogPermissionOpenCenterParams, DialogPickDirectoryParams,
-    DialogPickDirectoryResult, DialogPickFilesParams, DialogPickFilesResult, DockResult,
-    DockSetParams, ImportStagingOverride, LanguageResult, LogCleanupParams, LogExportParams,
-    LogListParams, MountSourceListResult, MountSourceResult, NotifyAckAction, NotifyAckParams,
-    OkResult, PermissionCspPatch, PermissionDirsResult, PermissionListDirsParams,
-    PermissionListResult, PermissionNetworkPatch, PermissionRecordResult, PermissionUpdateParams,
-    PermissionWorkspacePatch, PluginCloneParams, PluginConfigResult, PluginConfigSetParams,
-    PluginImportCommitParams, PluginImportCommitResult, PluginImportFromPathsParams,
-    PluginImportFromPathsResult, PluginImportPrepareParams, PluginImportPrepareResult,
-    PluginListResult, PluginOpenParams, PluginResult, PluginRuntimeListResult, PluginRuntimeResult,
+    DataReportResult, DataResidualsParams, DataResidualsResult, DialogConfirmRespondParams,
+    DialogFaultResolveParams, DialogNativeAlertParams, DialogPermissionOpenCenterParams,
+    DialogPickDirectoryParams, DialogPickDirectoryResult, DialogPickFilesParams,
+    DialogPickFilesResult, DockResult, DockSetParams, ImportStagingOverride, LanguageResult,
+    LogCleanupParams, LogExportParams, LogListParams, MountSourceListResult, MountSourceResult,
+    NotifyAckAction, NotifyAckParams, OkResult, PermissionCspPatch, PermissionDirsResult,
+    PermissionListDirsParams, PermissionListParams, PermissionListResult, PermissionNetworkPatch,
+    PermissionRecordResult, PermissionUpdateParams, PermissionWorkspacePatch, PluginCloneParams,
+    PluginConfigResult, PluginConfigSetParams, PluginImportCommitParams, PluginImportCommitResult,
+    PluginImportFromPathsParams, PluginImportFromPathsResult, PluginImportPrepareParams,
+    PluginImportPrepareResult, PluginListParams, PluginListResult, PluginOpenParams, PluginResult,
+    PluginRuntimeListParams, PluginRuntimeListResult, PluginRuntimeResult,
     PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams, PluginScopedParams,
-    PluginUpdateParams, PluginWindowUpdateParams, PresetListResult, PresetResult, PresetSetParams,
-    PresetSlotParams, PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult,
-    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SystemAutostartSetParams,
-    ThemeCloneParams, ThemeContextSetParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
-    ThemeListResult, ThemeResult, ThemeScheduleResult, ThemeScheduleSetParams, ThemeSetParams,
-    TrashEmptyResult, TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams,
-    UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams,
+    PluginUpdateParams, PluginWindowUpdateParams, PresetListParams, PresetListResult, PresetResult,
+    PresetSetParams, PresetSlotParams, PresetTargetParams, RemovedResult, ResolvedResult,
+    SettingsResult, SettingsSetParams, SourceMountIdParams, SourceMountListParams,
+    SourceMountRegisterParams, SystemAutostartSetParams, ThemeCloneParams, ThemeContextSetParams,
+    ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult,
+    ThemeScheduleResult, ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult,
+    TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams, UiDetailParams,
+    UiDevtoolsOpenParams, UiLanguageSetParams, UiListParams, UiListResult, UiSetParams,
     WindowStateResult, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams,
     WorkspaceFileListParams, WorkspaceFileOpenParams, WorkspaceFileReadParams,
-    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListResult, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams, WorkspaceUpdateParams,
+    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams, WorkspaceListResult,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams,
+    WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -103,6 +107,10 @@ pub use message::{
 pub use methods::{
     HOST_METHODS, MethodSpec, PLUGIN_METHODS, PermissionKind, host_method, is_host_method,
     plugin_method,
+};
+pub use paging::{
+    DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageWindow, SortOrder, contains_search, matches_search,
+    normalize_search, paginate, resolve_page,
 };
 pub use plugin::{
     CspPermission, CspPermissions, NetworkPermission, PluginEntry, PluginFault, PluginFaultAction,

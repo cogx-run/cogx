@@ -10,6 +10,7 @@ import type { WorkspaceFileReadParams } from "@cogx/shared/types/WorkspaceFileRe
 import type { WorkspaceFileSearchParams } from "@cogx/shared/types/WorkspaceFileSearchParams";
 import type { WorkspaceFileSearchResult } from "@cogx/shared/types/WorkspaceFileSearchResult";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
+import type { WorkspaceListParams } from "@cogx/shared/types/WorkspaceListParams";
 import type { WorkspaceListResult } from "@cogx/shared/types/WorkspaceListResult";
 import type { WorkspacePathParams } from "@cogx/shared/types/WorkspacePathParams";
 import type { WorkspaceReorderParams } from "@cogx/shared/types/WorkspaceReorderParams";
@@ -36,7 +37,7 @@ export interface WorkspaceTabsApi {
 
 /// 工作区域 API：方法名与 wire 的 workspace.* 一一对应。
 export interface WorkspaceApi {
-  list(): Promise<WorkspaceListResult>;
+  list(params?: WorkspaceListParams): Promise<WorkspaceListResult>;
   detail(params: WorkspaceIdParams): Promise<WorkspaceResult>;
   create(params: WorkspaceCreateParams): Promise<WorkspaceResult>;
   set(params: WorkspaceUpdateParams): Promise<WorkspaceResult>;
@@ -55,7 +56,8 @@ export interface WorkspaceApi {
 // 创建工作区域客户端：每个方法直接转发同名 wire 方法。
 export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
   return {
-    list: () => transport.request<WorkspaceListResult>("workspace.list", {}),
+    list: (params?: WorkspaceListParams) =>
+      transport.request<WorkspaceListResult>("workspace.list", params ?? {}),
     detail: (params: WorkspaceIdParams) =>
       transport.request<WorkspaceResult>("workspace.detail", params),
     create: (params: WorkspaceCreateParams) =>

@@ -4,16 +4,16 @@ import type { DataClearSiteDataResult } from "@cogx/shared/types/DataClearSiteDa
 import type { DataCleanupResult } from "@cogx/shared/types/DataCleanupResult";
 import type { DataReportParams } from "@cogx/shared/types/DataReportParams";
 import type { DataReportResult } from "@cogx/shared/types/DataReportResult";
+import type { DataResidualsParams } from "@cogx/shared/types/DataResidualsParams";
 import type { DataResidualsResult } from "@cogx/shared/types/DataResidualsResult";
 import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
 import type { WorkspaceCleanupParams } from "@cogx/shared/types/WorkspaceCleanupParams";
-import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { HostTransport } from "../transport";
 
 /// 数据管理域 API：方法名与 wire 的 data.* 一一对应。
 export interface DataApi {
   report(params: DataReportParams): Promise<DataReportResult>;
-  residuals(params: WorkspaceIdParams): Promise<DataResidualsResult>;
+  residuals(params: DataResidualsParams): Promise<DataResidualsResult>;
   cleanup(params: WorkspaceCleanupParams): Promise<DataCleanupResult>;
   clear_site_data(params: PluginScopedParams): Promise<DataClearSiteDataResult>;
 }
@@ -23,7 +23,7 @@ export function createDataApi(transport: HostTransport): DataApi {
   return {
     report: (params: DataReportParams) =>
       transport.request<DataReportResult>("data.report", params),
-    residuals: (params: WorkspaceIdParams) =>
+    residuals: (params: DataResidualsParams) =>
       transport.request<DataResidualsResult>("data.residuals", params),
     cleanup: (params: WorkspaceCleanupParams) =>
       transport.request<DataCleanupResult>("data.cleanup", params),

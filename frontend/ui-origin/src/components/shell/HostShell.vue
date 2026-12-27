@@ -196,11 +196,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden"
+    class="cogx-window-shell cogx-window-shell--host flex h-full w-full flex-col overflow-hidden"
   >
     <header
       class="cogx-shell-header"
-      :class="{ 'cogx-shell-header--mac': isMac }"
+      :class="{ 'cogx-shell-header--mac': isMac, 'cogx-shell-header--resizing': resizing }"
       @mousedown="handleMouseDown"
       @dblclick="handleDoubleClick"
     >

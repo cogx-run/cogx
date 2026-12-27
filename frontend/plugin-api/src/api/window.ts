@@ -20,16 +20,12 @@ function parseWindowState(value: unknown): WindowState {
 // 创建窗口控制 API；wire 字段保持 snake_case。
 export function createWindowApi(transport: PluginTransport): WindowApi {
   return {
-    minimize: async () => {
-      await transport.request("window.minimize", {});
-    },
+    minimize: async () => await transport.request<{ ok: true }>("window.minimize", {}),
     toggleMaximize: async () =>
       parseWindowState(await transport.request("window.toggle_maximize", {})),
     toggleFullscreen: async () =>
       parseWindowState(await transport.request("window.toggle_fullscreen", {})),
-    close: async () => {
-      await transport.request("window.close", {});
-    },
+    close: async () => await transport.request<{ ok: true }>("window.close", {}),
     getState: async () => parseWindowState(await transport.request("window.state", {})),
   };
 }

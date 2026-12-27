@@ -63,7 +63,7 @@
     "expandSection": "展开分区",
     "collapseSection": "收起分区",
     "noWorkspace": "还没有登记工作区。请通过左侧“全域切换器 → 添加新的工作区”前往全局管理登记。",
-    "noOpenTab": "从左侧菜单选择页面即可打开标签页。",
+    "noOpenTab": "从左侧菜单选择要查看的设置页面。",
     "placeholderTitle": "实现中",
     "bootMissingBootstrap": "CogX 控制中心初始化失败：缺少宿主引导数据。",
     "bootFailed": "CogX 控制中心启动失败：{message}"
@@ -83,7 +83,7 @@
     "online": "在线源（实现中）",
     "collections": "CogX 合集（实现中）",
     "templates": "工作区模板（实现中）",
-    "prefs": "工作区偏好",
+    "prefs": "工作区设置",
     "running": "运行中的插件",
     "plugins": "插件管理",
     "presets": "场景预设",
@@ -350,7 +350,7 @@
     "templatesTitle": "工作区模板"
   },
   "workspacePrefs": {
-    "title": "工作区偏好",
+    "title": "工作区设置",
     "confirmClose": "关闭工作区后，运行中的插件窗口会一并关闭，确定继续吗？",
     "closedNotice": "已联动关闭工作区",
     "openedNotice": "已打开工作区",
@@ -370,7 +370,7 @@
     "editorCursor": "Cursor",
     "clearAuthLabel": "升级或重新导入时清空授权",
     "clearAuthHint": "开启后，插件升级或被重新导入时会停掉运行中的实例并清空它在当前工作区的授权；关掉则沿用原授权。",
-    "prefsSaved": "工作区偏好已保存",
+    "prefsSaved": "工作区设置已保存",
     "missingTag": "位置已丢失",
     "hint": "关闭主窗不等于关闭工作区；状态与运行实例在“运行中的插件”页管理。",
     "pickWorkspace": "请先通过全域切换器选择工作区。"
@@ -416,14 +416,15 @@
   },
   "workspacePlugins": {
     "title": "插件管理",
-    "desc": "{name} · 搜索与筛选纯前端过滤",
+    "desc": "{name} · 搜索、筛选、排序与分页由 Rust 完成",
     "refresh": "刷新插件",
     "searchPlaceholder": "搜索名称、标识或插件名",
     "allSources": "全部来源",
     "allStates": "全部状态",
     "enabled": "已启用",
     "disabled": "已禁用",
-    "count": "显示 {shown} / {total} 个插件",
+    "count": "已显示 {shown} / {total} 个插件",
+    "loadMore": "加载更多插件",
     "loading": "正在加载…",
     "emptyDir": "该工作区没有发现插件目录。",
     "emptyFilter": "没有匹配搜索条件的插件。",

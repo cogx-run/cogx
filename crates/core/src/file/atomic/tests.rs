@@ -83,7 +83,12 @@ fn concurrent_writes_never_produce_partial_file() -> anyhow::Result<()> {
     let reader = std::thread::spawn(move || -> anyhow::Result<usize> {
         let mut reads = 0usize;
         while !reader_done.load(Ordering::SeqCst) {
-            let bytes = fs::read(&reader_target)?;
+            let bytes = match fs::read(&reader_target) {
+                Ok(bytes) => bytes,
+                // Windows 上并发替换目标文件时，读取可能短暂观察到文件不存在，重试即可。
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.into()),
+            };
             if bytes.len() != 64 * 1024 {
                 return Err(anyhow::anyhow!("partial file length: {}", bytes.len()));
             }

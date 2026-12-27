@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use cogx_core::TRASH_WARN_BYTES;
 use cogx_core::contract::RemovedResult;
+use cogx_core::contract::SortOrder;
 use cogx_core::contract::TrashEmptyResult;
 use cogx_core::contract::TrashEntryParams;
 use cogx_core::contract::TrashEntryResult;
@@ -11,6 +12,10 @@ use cogx_core::contract::TrashListParams;
 use cogx_core::contract::TrashListView;
 use cogx_core::contract::TrashSoftDeleteParams;
 use cogx_core::contract::WorkspaceIdParams;
+use cogx_core::contract::contains_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use cogx_core::time::now_unix_ms;
 
 use serde_json::Value;
@@ -19,46 +24,68 @@ use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// 分页列出回收站条目、全量占用与标黄阈值；按删除时间倒序排序。
+/// 列出回收站条目、全量占用与标黄阈值：支持搜索、排序与分页。
 pub(super) async fn handle_trash_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: TrashListParams = parse_params(params, "trash.list")?;
-    let page = parsed.page.unwrap_or(1).max(1);
-    let page_size = parsed.page_size.unwrap_or(50).clamp(1, 200);
     let snapshot = state
         .core
         .call(move |core| {
-            let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
             Ok::<_, anyhow::Error>(runtime.trash().snapshot())
         })
         .await??;
     let mut entries = snapshot.entries;
-    entries.sort_by(|left, right| {
-        right
-            .deleted_at
-            .cmp(&left.deleted_at)
-            .then_with(|| left.trash_name.cmp(&right.trash_name))
-    });
-    let total = entries.len() as u64;
-    let offset = page.saturating_sub(1).saturating_mul(page_size);
-    let has_more = offset.saturating_add(page_size) < total;
-    let page_entries = if offset >= total {
-        Vec::new()
-    } else {
-        entries
-            .into_iter()
-            .skip(offset as usize)
-            .take(page_size as usize)
-            .collect()
-    };
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        entries.retain(|entry| {
+            let haystack = format!("{} {}", entry.trash_name, entry.original_path);
+            contains_search(&haystack, &needle)
+        });
+    }
+    let sort_key = parsed.sort.as_deref().unwrap_or("default");
+    let order = parsed.order;
+    match sort_key {
+        "default" | "deleted" => {
+            let descending = order.unwrap_or(SortOrder::Desc) == SortOrder::Desc;
+            entries.sort_by(|left, right| {
+                let base = left
+                    .deleted_at
+                    .cmp(&right.deleted_at)
+                    .then_with(|| left.trash_name.cmp(&right.trash_name));
+                if descending { base.reverse() } else { base }
+            });
+        }
+        "name" => {
+            let descending = order.unwrap_or(SortOrder::Asc) == SortOrder::Desc;
+            entries.sort_by(|left, right| {
+                let base = left.trash_name.cmp(&right.trash_name);
+                if descending { base.reverse() } else { base }
+            });
+        }
+        "size" => {
+            let descending = order.unwrap_or(SortOrder::Desc) == SortOrder::Desc;
+            entries.sort_by(|left, right| {
+                let base = left.size_bytes.cmp(&right.size_bytes);
+                if descending { base.reverse() } else { base }
+            });
+        }
+        other => {
+            return Err(cogx_core::CogxError::invalid_argument(format!(
+                "unsupported trash sort: {other}"
+            ))
+            .into());
+        }
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_entries, total, has_more) = paginate(entries, window);
     let view = TrashListView {
         entries: page_entries,
         total_bytes: snapshot.size_bytes,
         warn_bytes: TRASH_WARN_BYTES,
-        page,
-        page_size,
+        page: window.page,
+        page_size: window.page_size,
         total,
         has_more,
     };
@@ -76,7 +103,7 @@ pub(super) async fn handle_trash_soft_delete(
     let entry = state
         .core
         .call(move |core| {
-            let runtime = core.workspace_runtime(&workspace_id)?;
+            let runtime = core.workspace_data_runtime(&workspace_id)?;
             runtime.trash().soft_delete(&parsed.path, now_unix_ms())
         })
         .await??;
@@ -107,7 +134,7 @@ pub(super) async fn handle_trash_restore(
     let entry = state
         .core
         .call(move |core| {
-            let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
             runtime.trash().restore(&parsed.trash_name)
         })
         .await??;
@@ -139,7 +166,7 @@ pub(super) async fn handle_trash_purge(
     let removed = state
         .core
         .call(move |core| {
-            let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
             runtime.trash().purge(&parsed.trash_name)
         })
         .await??;
@@ -164,7 +191,7 @@ pub(super) async fn handle_trash_empty(
     let removed = state
         .core
         .call(move |core| {
-            let runtime = core.workspace_runtime(&parsed.workspace_id)?;
+            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
             runtime.trash().empty()
         })
         .await??;

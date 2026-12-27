@@ -32,7 +32,7 @@ pub enum PresetReopenStep {
 impl CoreRuntime {
     /// 列出工作区场景预设及其运行状态。
     pub fn list_presets(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PresetView>> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let presets: Vec<Preset> = {
             let store = lock_recover(&runtime.preset_store);
             store.presets().to_vec()
@@ -70,7 +70,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         input: PresetInput,
     ) -> anyhow::Result<PresetView> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let scanned = runtime.scanned_snapshot();
         crate::preset::validate_weblet_slot_placement(&input, |plugin_id| {
@@ -102,7 +102,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         preset_id: &PresetId,
     ) -> anyhow::Result<bool> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         let removed = {
             let mut store = lock_recover(&runtime.preset_store);
             store.delete(preset_id)?

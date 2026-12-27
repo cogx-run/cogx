@@ -56,8 +56,12 @@ tauri = { version = "2.13.1", features = [
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-dialog = "2.9.0"
-# Windows 宿主窗口圆角：通过窗口区域裁剪实现，不依赖透明窗口。
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
+# Windows 宿主窗口圆角：Win11 使用 DWM 系统圆角，Win10 回退窗口区域裁剪；均不依赖透明窗口。
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+] }
 
 # 仅对 `cargo build --release` 生效；日常 `cargo build` 使用 dev profile，不受这些设置影响。
 # 以下选项都是性能、体积和构建耗时之间的取舍，没有哪一项是发版硬性要求。

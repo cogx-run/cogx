@@ -19,12 +19,10 @@ impl CoreRuntime {
         if let Some(config) = self.plugin_config_snapshot(workspace_id, plugin_id) {
             return config;
         }
-        let root = {
-            let workspaces = self.workspace.runtimes();
-            workspaces
-                .get(workspace_id)
-                .map(|runtime| runtime.root.clone())
-        };
+        let root = self
+            .workspace_data_runtime(workspace_id)
+            .ok()
+            .map(|runtime| runtime.root.clone());
         match root {
             Some(root) => crate::effective_config(&root, plugin_id, schema),
             None => crate::resolve_config(schema, &json!({})),

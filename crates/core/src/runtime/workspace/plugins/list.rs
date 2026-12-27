@@ -19,7 +19,7 @@ use std::sync::Arc;
 impl CoreRuntime {
     /// 列出工作区插件资源：收藏条目按清单顺序在前，未收藏的已安装插件按名称在后。
     pub fn list_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PluginView>> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let targets = runtime.ordered_targets();
         let mut views: Vec<PluginView> = Vec::new();
@@ -92,7 +92,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         self.terminate_plugin_instance(workspace_id, plugin_id);
         let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);
@@ -113,7 +113,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         self.build_plugin_view_for(&runtime, workspace_id, plugin_id)
     }
@@ -140,7 +140,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginDetailView> {
-        let runtime = self.workspace_runtime(workspace_id)?;
+        let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let plugin = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         let readme = runtime

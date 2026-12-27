@@ -53,7 +53,14 @@ describe("plugin 域", () => {
     const plugin = buildPluginView();
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "plugin.list") {
-        return { plugins: [plugin] };
+        return {
+          plugins: [plugin],
+          sources: ["local"],
+          page: 1,
+          page_size: 30,
+          total: 1,
+          has_more: false,
+        };
       }
       if (method === "plugin.detail") {
         return { plugin, readme: null };
@@ -77,7 +84,14 @@ describe("plugin 域", () => {
       return { plugin };
     });
     const api = createHostApi(transport);
-    expect(await api.plugin.list({ workspace_id: "w-00" })).toEqual({ plugins: [plugin] });
+    expect(await api.plugin.list({ workspace_id: "w-00" })).toEqual({
+      plugins: [plugin],
+      sources: ["local"],
+      page: 1,
+      page_size: 30,
+      total: 1,
+      has_more: false,
+    });
     expect(await api.plugin.detail({ workspace_id: "w-00", plugin_id: "local.demo" })).toEqual({
       plugin,
       readme: null,
@@ -187,7 +201,7 @@ describe("plugin 域", () => {
     const running = buildRunningPluginView();
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "plugin.runtime.list") {
-        return { instances: [running] };
+        return { instances: [running], page: 1, page_size: 30, total: 1, has_more: false };
       }
       if (method === "plugin.runtime.window.switch_mode") {
         return { ok: true };
@@ -197,6 +211,10 @@ describe("plugin 域", () => {
     const api = createHostApi(transport);
     expect(await api.plugin.runtime.list({ workspace_id: "w-00" })).toEqual({
       instances: [running],
+      page: 1,
+      page_size: 30,
+      total: 1,
+      has_more: false,
     });
     expect(
       await api.plugin.runtime.window.set({

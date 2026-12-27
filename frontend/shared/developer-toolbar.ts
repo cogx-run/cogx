@@ -37,7 +37,7 @@ const ICON_CODE =
 const REPAIR_YELLOW = "#f2c200";
 
 // 工具条样式：纵向胶囊、阴影常驻；收起时只显示可点击的代码按钮，悬停展开上方刷新按钮。
-// 两个按钮都使用透明玻璃反光层 + 小位移 + 窄阴影，和宿主 cogx-hover 保持同一种悬浮质感。
+// 两个按钮都使用透明玻璃反光层 + 原地放大 + 窄阴影，和宿主 cogx-hover 保持同一种悬浮质感。
 const TOOLBAR_STYLE = `
 .toolbar {
   display: flex;
@@ -48,8 +48,8 @@ const TOOLBAR_STYLE = `
   border-radius: 9999px;
   background: ${REPAIR_YELLOW};
   box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.32),
-    0 0 0 1px rgba(0, 0, 0, 0.14);
+    0 2px 5px rgba(0, 0, 0, 0.26),
+    0 0 0 1px rgba(0, 0, 0, 0.12);
   pointer-events: auto;
   transition: padding 140ms ease;
 }
@@ -98,9 +98,9 @@ const TOOLBAR_STYLE = `
 }
 .action:hover {
   z-index: 1;
-  transform: translate(-1px, -1px) scale(1.08);
+  transform: scale(1.08);
   opacity: 0.9;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   backdrop-filter: blur(12px) saturate(1.2);
 }

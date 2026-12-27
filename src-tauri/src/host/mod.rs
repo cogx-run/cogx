@@ -86,7 +86,7 @@ macro_rules! host_methods {
 
 host_methods! {
     (state, identity, method, params) => {
-    "workspace.list" => workspace::handle_workspace_list(state),
+    "workspace.list" => workspace::handle_workspace_list(state, params),
     "workspace.detail" => workspace::handle_workspace_detail(state, params),
     "workspace.create" => workspace::handle_workspace_create(state, params),
     "workspace.set" => workspace::handle_workspace_set(state, params),
@@ -137,10 +137,10 @@ host_methods! {
     "theme.clone" => theme::handle_theme_clone(state, params),
     "theme.delete" => theme::handle_theme_delete(state, params),
     "theme.context.set" => theme::handle_theme_context_set(state, identity, params),
-    "ui.list" => theme::handle_ui_list(state),
+    "ui.list" => theme::handle_ui_list(state, params),
     "ui.detail" => theme::handle_ui_detail(state, params),
     "ui.set" => theme::handle_ui_set(state, params),
-    "source.mount.list" => source::handle_source_mount_list(state),
+    "source.mount.list" => source::handle_source_mount_list(state, params),
     "source.mount.register" => source::handle_source_mount_register(state, params),
     "source.mount.rescan" => source::handle_source_mount_rescan(state, params),
     "source.mount.remove" => source::handle_source_mount_remove(state, params),

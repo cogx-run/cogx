@@ -21,7 +21,7 @@ const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId } = store;
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
 const entries = ref<TrashEntryView[]>([]);
 const warnBytes = ref(0);
 const loading = ref(false);

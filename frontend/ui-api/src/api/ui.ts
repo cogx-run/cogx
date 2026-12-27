@@ -6,6 +6,7 @@ import type { UiDetailParams } from "@cogx/shared/types/UiDetailParams";
 import type { UiDetailView } from "@cogx/shared/types/UiDetailView";
 import type { UiDevtoolsOpenParams } from "@cogx/shared/types/UiDevtoolsOpenParams";
 import type { UiLanguageSetParams } from "@cogx/shared/types/UiLanguageSetParams";
+import type { UiListParams } from "@cogx/shared/types/UiListParams";
 import type { UiListResult } from "@cogx/shared/types/UiListResult";
 import type { UiSetParams } from "@cogx/shared/types/UiSetParams";
 import type { HostTransport } from "../transport";
@@ -25,7 +26,7 @@ export interface UiDevtoolsApi {
 export interface UiApi {
   language: UiLanguageApi;
   devtools: UiDevtoolsApi;
-  list(): Promise<UiListResult>;
+  list(params?: UiListParams): Promise<UiListResult>;
   detail(params: UiDetailParams): Promise<UiDetailView>;
   set(params: UiSetParams): Promise<OkResult>;
 }
@@ -42,7 +43,7 @@ export function createUiApi(transport: HostTransport): UiApi {
       open: (params: UiDevtoolsOpenParams = {}) =>
         transport.request<OkResult>("ui.devtools.open", params),
     },
-    list: () => transport.request<UiListResult>("ui.list", {}),
+    list: (params?: UiListParams) => transport.request<UiListResult>("ui.list", params ?? {}),
     detail: (params: UiDetailParams) => transport.request<UiDetailView>("ui.detail", params),
     set: (params: UiSetParams) => transport.request<OkResult>("ui.set", params),
   };

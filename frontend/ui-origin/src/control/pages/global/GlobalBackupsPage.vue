@@ -44,7 +44,7 @@ const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
 const backups = ref<BackupView[]>([]);
 const loading = ref(false);
 const page = ref(1);

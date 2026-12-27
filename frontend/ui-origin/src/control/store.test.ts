@@ -1,4 +1,4 @@
-// 控制中心路由状态单元测试：每域标签组隔离、无工作区守卫与关闭相邻激活。
+// 控制中心路由状态单元测试：菜单直接切换单页、按域/工作区记忆菜单与 settings-open 定位。
 
 import { describe, expect, test } from "bun:test";
 import type { HostClient } from "@cogx/ui-api";
@@ -83,61 +83,41 @@ function createPushableClient(workspaces: WorkspaceView[]): {
 }
 
 describe("control store", () => {
-  // 覆盖：初始进入全局管理并自动打开默认页面标签。
-  test("starts with default global tab", () => {
+  // 覆盖：初始进入全局管理并显示默认页面。
+  test("starts with default global page", () => {
     const store = createControlStore(createClient());
     expect(store.domain.value).toBe("global");
     expect(store.activeMenu.value).toBe("workspaces");
-    expect(store.tabs.value).toEqual([{ menu: "workspaces" }]);
     store.events.dispose();
   });
 
-  // 覆盖：不同域与不同工作区各自维护标签组，切回时恢复标签与激活项。
-  test("keeps separate tab groups per domain and workspace", () => {
+  // 覆盖：菜单直接切换页面，没有标签累积；切回上下文时恢复上次菜单。
+  test("switches pages directly and remembers last menu per context", () => {
     const store = createControlStore(createClient());
     store.openWorkspaceDomain("w-00", "prefs");
     expect(store.domain.value).toBe("workspace");
-    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
+    expect(store.activeMenu.value).toBe("prefs");
     store.selectMenu("theme");
-    expect(store.tabs.value).toEqual([{ menu: "prefs" }, { menu: "theme" }]);
+    expect(store.activeMenu.value).toBe("theme");
     store.switchDomain("global");
-    expect(store.tabs.value).toEqual([{ menu: "workspaces" }]);
+    expect(store.activeMenu.value).toBe("workspaces");
     store.openWorkspaceDomain("w-01", "prefs");
-    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
+    expect(store.activeMenu.value).toBe("prefs");
     store.switchDomain("workspace", "w-00");
-    expect(store.tabs.value).toEqual([{ menu: "prefs" }, { menu: "theme" }]);
     expect(store.activeMenu.value).toBe("theme");
     store.events.dispose();
   });
 
-  // 覆盖：工作区域未选中工作区时点击菜单不创建空标签；刷新后选中工作区才打开默认标签。
+  // 覆盖：工作区域未选中工作区时点击菜单不切页；刷新后选中工作区再显示默认菜单。
   test("ignores workspace menu selection without selected workspace", async () => {
     const store = createControlStore(createClient([makeWorkspace("w-00")]));
     store.switchDomain("workspace");
-    expect(store.tabs.value).toEqual([]);
     expect(store.activeMenu.value).toBe("");
     store.selectMenu("prefs");
-    expect(store.tabs.value).toEqual([]);
+    expect(store.activeMenu.value).toBe("");
     await store.refreshWorkspaces(null);
     expect(store.selectedWorkspaceId.value).toBe("w-00");
-    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
     expect(store.activeMenu.value).toBe("prefs");
-    store.events.dispose();
-  });
-
-  // 覆盖：关闭激活标签优先激活右侧相邻，其次左侧；关闭非激活标签保持当前激活。
-  test("closes active tab and activates neighbor", () => {
-    const store = createControlStore(createClient());
-    store.selectMenu("appearance");
-    store.selectMenu("system");
-    store.closeTab("workspaces");
-    expect(store.activeMenu.value).toBe("system");
-    expect(store.tabs.value.map((tab) => tab.menu)).toEqual(["appearance", "system"]);
-    store.closeTab("system");
-    expect(store.activeMenu.value).toBe("appearance");
-    store.closeTab("appearance");
-    expect(store.activeMenu.value).toBe("");
-    expect(store.tabs.value).toEqual([]);
     store.events.dispose();
   });
 
@@ -151,7 +131,6 @@ describe("control store", () => {
     expect(store.domain.value).toBe("workspace");
     expect(store.selectedWorkspaceId.value).toBe("w-01");
     expect(store.activeMenu.value).toBe("prefs");
-    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
     store.events.dispose();
   });
 });

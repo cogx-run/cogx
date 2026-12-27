@@ -57,15 +57,15 @@ pub fn system_locale_tag() -> Option<String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let output = Command::new("reg")
-            .args([
-                "query",
-                r"HKCU\Control Panel\International",
-                "/v",
-                "LocaleName",
-            ])
-            .output()
-            .ok()?;
+        let mut command = Command::new("reg");
+        command.args([
+            "query",
+            r"HKCU\Control Panel\International",
+            "/v",
+            "LocaleName",
+        ]);
+        super::process::hide_console_window(&mut command);
+        let output = command.output().ok()?;
         let text = String::from_utf8_lossy(&output.stdout);
         for line in text.lines() {
             if line.contains("LocaleName") {

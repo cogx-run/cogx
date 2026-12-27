@@ -10,6 +10,7 @@ pub mod metrics;
 pub mod opener;
 pub mod paths;
 pub mod picker;
+pub mod process;
 pub mod prompt;
 pub mod tray;
 pub mod window;

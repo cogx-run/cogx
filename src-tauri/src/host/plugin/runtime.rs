@@ -2,14 +2,21 @@
 
 use std::sync::Arc;
 
+use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::PluginMode;
+use cogx_core::contract::PluginRuntimeListParams;
 use cogx_core::contract::PluginRuntimeListResult;
 use cogx_core::contract::PluginRuntimeResult;
 use cogx_core::contract::PluginRuntimeWindowDevtoolsParams;
 use cogx_core::contract::PluginRuntimeWindowModeParams;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginWindowUpdateParams;
-use cogx_core::contract::WorkspaceIdParams;
+use cogx_core::contract::SortOrder;
+use cogx_core::contract::contains_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use cogx_core::window_state::SoloAppearancePatch;
 use serde_json::Value;
 
@@ -17,17 +24,70 @@ use super::super::parse_params;
 use super::super::result_value;
 use crate::state::ServerState;
 
-/// 列出工作区运行中的插件实例。
+/// 列出工作区运行中的插件实例：支持搜索、排序与分页。
 pub(crate) async fn handle_plugin_runtime_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "plugin.runtime.list")?;
-    let instances = state
+    let parsed: PluginRuntimeListParams = parse_params(params, "plugin.runtime.list")?;
+    let mut instances = state
         .core
         .call(move |core| core.list_running_plugins(&parsed.workspace_id))
         .await??;
-    result_value(PluginRuntimeListResult { instances })
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
+        instances.retain(|instance| {
+            let mode_text = match instance.mode {
+                PluginMode::Dock => "dock",
+                PluginMode::Solo => "solo",
+            };
+            let haystack = format!(
+                "{} {} {}",
+                instance.plugin_id.as_str(),
+                instance.title,
+                mode_text
+            );
+            contains_search(&haystack, &needle)
+        });
+    }
+    let order = parsed.order.unwrap_or(SortOrder::Asc);
+    let sort_key = parsed.sort.as_deref().unwrap_or("default");
+    match sort_key {
+        "default" => {
+            if order == SortOrder::Desc {
+                instances.reverse();
+            }
+        }
+        "title" | "name" => instances.sort_by(|left, right| {
+            left.title
+                .to_lowercase()
+                .cmp(&right.title.to_lowercase())
+                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+        }),
+        "id" => instances.sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id)),
+        "started" => instances.sort_by(|left, right| {
+            left.started_at
+                .unwrap_or(i64::MIN)
+                .cmp(&right.started_at.unwrap_or(i64::MIN))
+        }),
+        other => {
+            return Err(CogxError::invalid_argument(format!(
+                "unsupported running plugin sort: {other}"
+            ))
+            .into());
+        }
+    }
+    if order == SortOrder::Desc && sort_key != "default" {
+        instances.reverse();
+    }
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_instances, total, has_more) = paginate(instances, window);
+    result_value(PluginRuntimeListResult {
+        instances: page_instances,
+        page: window.page,
+        page_size: window.page_size,
+        total,
+        has_more,
+    })
 }
 
 /// 局部更新 Solo/Weblet 窗口外观并实时生效。
