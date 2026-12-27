@@ -137,6 +137,25 @@ pub(super) async fn handle_window_open_control_settings(
         "plugin_id": parsed.plugin_id.as_ref().map(|id| id.as_str()),
         "panel": panel,
     });
+    state.logger().log_system(
+        "info",
+        Some(&workspace_id),
+        parsed.plugin_id.as_ref(),
+        "control.locate",
+        "OK",
+        Some(
+            format!(
+                "workspace={} plugin={} panel={panel}",
+                workspace_id.as_str(),
+                parsed
+                    .plugin_id
+                    .as_ref()
+                    .map(|id| id.as_str())
+                    .unwrap_or("")
+            )
+            .as_str(),
+        ),
+    );
     let port = state.port;
     let theme_workspace = workspace_id.clone();
     state

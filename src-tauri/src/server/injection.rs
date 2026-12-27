@@ -19,7 +19,7 @@ use super::theme::navbar_theme_css;
 /// 导航栏主题样式注入项标识。
 pub const NAVBAR_THEME_ID: &str = "navbar-theme";
 
-/// Weblet 文档级基础样式注入项标识（滚动条与选区子集）。
+/// Weblet 文档级基础样式注入项标识（完整 cogx-base.css，变量加 --cogx- 前缀）。
 pub const DOCUMENT_CSS_TARGET: &str = "document-css";
 
 /// 计算导航栏有效开关：用户覆盖优先，其次 Weblet 默认开启，一般插件按 `meta.navbar`。
@@ -105,7 +105,7 @@ pub fn push_navbar_change(
 }
 
 /// 主题切换后向对应工作区插件顶层页面推送最新导航栏样式；一般插件另推页面主题链接，
-/// Weblet 另推文档级基础样式（滚动条/选区），让窗口内滚动条颜色同步跟随主题。
+/// Weblet 另推文档级基础样式（完整 cogx-base.css），让窗口内滚动条、hover 与选区同步跟随主题。
 pub fn push_theme_change(
     state: &CoreRuntime,
     workspace_id: Option<&WorkspaceId>,

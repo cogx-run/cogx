@@ -233,33 +233,6 @@ fn theme_common_variables(theme: &ScannedTheme) -> Vec<(String, String)> {
     variables
 }
 
-// 只保留规则直接或间接引用到的变量，避免把整份基调变量注入第三方页面。
-fn select_referenced_variables(
-    variables: Vec<(String, String)>,
-    rules: &str,
-) -> Vec<(String, String)> {
-    let mut needed = cogx_core::theme::extract_css_var_references(rules);
-    let mut index = 0usize;
-    while index < needed.len() {
-        let current = needed[index].clone();
-        for (name, value) in &variables {
-            if name != &current {
-                continue;
-            }
-            for reference in cogx_core::theme::extract_css_var_references(value) {
-                if !needed.contains(&reference) {
-                    needed.push(reference);
-                }
-            }
-        }
-        index += 1;
-    }
-    variables
-        .into_iter()
-        .filter(|(name, _)| needed.contains(name))
-        .collect()
-}
-
 /// 读取工作区当前主题的导航栏样式：注入主题公共变量，再追加导航栏专属 CSS 并内联相对资源。
 ///
 /// Weblet 页面不加载主题 `common` 样式，Shadow DOM 也无法读取文档 `:root` 变量；
@@ -292,27 +265,25 @@ pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Optio
     }
 }
 
-/// Weblet 文档级基础样式：当前主题变量 + 基础样式里的滚动条与选区规则。
+/// Weblet 文档级基础样式：完整注入 `cogx-base.css` 的 reset、公开工具类与滚动条/选区规则，并叠加当前主题变量。
 ///
-/// 不注入完整 `cogx-base.css`：其中的盒模型、表单与全局 reset 会破坏第三方站点布局；
-/// 只把变量与滚动条/选区子集写进远程页面，保证滚动条与 CogX 其它位置完全一致。
-/// 变量统一加 `--cogx-` 前缀并改写规则里的 `var()` 引用，避免覆盖站点自身的通用变量名。
+/// 变量统一加 `--cogx-` 前缀并改写规则里的 `var()` 引用，避免覆盖站点自身的通用变量名；
+/// reset 与滚动条规则放在 `@layer base` 内，让第三方站点未分层的样式仍可覆盖基础 reset；
+/// `.cogx-*` 公开工具类放在层外，保证站点里也能直接使用 hover / 高亮 / 选区等能力。
 pub fn weblet_document_css(
     core: &CoreRuntime,
     workspace_id: &WorkspaceId,
     base_style: &str,
 ) -> String {
-    let rules = cogx_core::theme::extract_css_rules(base_style, |selector| {
-        selector.contains("::-webkit-scrollbar") || selector == "::selection"
+    let reset_rules = cogx_core::theme::extract_css_rules(base_style, |selector| {
+        selector != ":root" && !selector.contains(".cogx-")
     });
-    if rules.is_empty() {
-        return String::new();
-    }
+    let public_rules =
+        cogx_core::theme::extract_css_rules(base_style, |selector| selector.contains(".cogx-"));
     let mut variables = cogx_core::theme::extract_css_variables(base_style);
     if let Some(theme) = core.resolve_workspace_theme(workspace_id) {
         variables.extend(theme_common_variables(&theme));
     }
-    let variables = select_referenced_variables(variables, &rules);
     let mut output = String::new();
     if !variables.is_empty() {
         output.push_str(":root{");
@@ -328,8 +299,17 @@ pub fn weblet_document_css(
         }
         output.push('}');
     }
+    if !reset_rules.is_empty() {
+        output.push_str("@layer base{");
+        output.push_str(&cogx_core::theme::prefix_css_var_references(
+            &reset_rules,
+            "--cogx-",
+        ));
+        output.push('}');
+    }
     output.push_str(&cogx_core::theme::prefix_css_var_references(
-        &rules, "--cogx-",
+        &public_rules,
+        "--cogx-",
     ));
     output
 }
@@ -531,21 +511,23 @@ mod tests {
         }))
     }
 
-    // 覆盖：Weblet 文档样式只带 --cogx- 前缀变量与滚动条/选区规则，不注入整份基础 reset。
+    // 覆盖：Weblet 文档样式注入完整基础 reset、公开工具类与滚动条规则，变量统一加 --cogx- 前缀。
     #[test]
-    fn weblet_document_css_prefixes_variables_and_keeps_scrollbar_rules() -> anyhow::Result<()> {
+    fn weblet_document_css_injects_full_base_with_prefixed_variables() -> anyhow::Result<()> {
         let root = create_temp_root("weblet-document-css")?;
         let core = create_core(root.join("logs"))?;
         let workspace_id = WorkspaceId::parse("w-00")?;
-        let base = "@layer base{:root{--primary:#171b1f;--foreground:#0f0f10;--cogx-titlebar-height:2.25rem}body{margin:0}::selection{background:var(--primary)}::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--foreground) 28%,transparent)}}";
+        let base = "@layer base{:root{--primary:#171b1f;--foreground:#0f0f10;--cogx-titlebar-height:2.25rem}body{margin:0}::selection{background:var(--primary)}::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--foreground) 28%,transparent)}.cogx-hover:hover{transform:scale(1.03);filter:drop-shadow(0 2px 4px var(--foreground))}.cogx-highlight{outline:2px solid var(--ring)}}";
         let css = super::weblet_document_css(&core, &workspace_id, base);
         assert!(css.contains("--cogx-primary:#171b1f"));
         assert!(css.contains("--cogx-foreground:#0f0f10"));
-        assert!(!css.contains("--cogx-titlebar-height"));
         assert!(!css.contains("--primary:"));
-        assert!(!css.contains("body{"));
+        assert!(css.contains("@layer base{"));
+        assert!(css.contains("body{margin:0}"));
         assert!(css.contains("::selection{background:var(--cogx-primary)}"));
         assert!(css.contains("var(--cogx-foreground)"));
+        assert!(css.contains(".cogx-hover:hover{"));
+        assert!(css.contains(".cogx-highlight{"));
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }

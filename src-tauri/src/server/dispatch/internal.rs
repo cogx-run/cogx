@@ -100,6 +100,21 @@ pub(super) async fn handle_open_plugin_settings(
         "plugin_id": plugin_id.as_str(),
         "panel": "plugins",
     });
+    state.logger().log_system(
+        "info",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "control.locate",
+        "OK",
+        Some(
+            format!(
+                "workspace={} plugin={} panel=plugins",
+                workspace_id.as_str(),
+                plugin_id.as_str()
+            )
+            .as_str(),
+        ),
+    );
     let port = state.port;
     let theme_workspace = workspace_id.clone();
     state

@@ -210,6 +210,7 @@ onBeforeUnmount(() => {
           class="cogx-titlebar__btn cogx-shell-toggle cogx-hover"
           :aria-label="t('shell.toggleSidebar')"
           :aria-expanded="narrow ? overlayOpen : !collapsed"
+          :title="t('shell.toggleSidebar')"
           @click="toggleSidebar"
         >
           <PhSidebarSimple aria-hidden="true" />

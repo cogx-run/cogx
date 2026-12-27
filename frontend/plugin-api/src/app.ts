@@ -24,6 +24,7 @@ import { createWorkspaceApi } from "@src/api/workspace";
 import { createInternalRuntime, INTERNAL_CONFIG_EVENT } from "@src/internal";
 import type { InternalRuntime } from "@src/internal";
 import { createNavbarController, createNavbarThemeReceiver } from "@src/navbar";
+import { replaceThemeLinks } from "@cogx/shared/protocol/theme-links";
 import type { Cogx, JsonValue } from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
 import { createWebletBaseCssReceiver } from "@src/weblet";
@@ -180,22 +181,4 @@ function createPluginDeveloperToolbar(
       });
     },
   });
-}
-
-// 替换一般插件文档里的主题样式链接，保持声明顺序。
-function replaceThemeLinks(links: string[]): void {
-  if (typeof document === "undefined" || document.head === null) {
-    return;
-  }
-  const existing = document.head.querySelectorAll('link[name="cogx-theme"]');
-  for (const node of existing) {
-    node.remove();
-  }
-  for (const href of links) {
-    const link = document.createElement("link");
-    link.setAttribute("rel", "stylesheet");
-    link.setAttribute("name", "cogx-theme");
-    link.setAttribute("href", href);
-    document.head.appendChild(link);
-  }
 }

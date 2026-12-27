@@ -365,7 +365,10 @@ onBeforeUnmount(() => {
     <template #sidebar="{ rail, closeOverlay }">
       <div class="flex h-full min-h-0 flex-col overflow-hidden">
         <template v-if="rail">
-          <div class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-1 py-1">
+          <!-- 窄栏只有 60px，滚动条只预留单侧槽位，避免两侧槽位把 44px 图标挤裁切。 -->
+          <div
+            class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-0.5 py-1 [scrollbar-gutter:stable]"
+          >
             <DockBar
               v-if="!dockConfig.detached"
               :plugins="plugins"

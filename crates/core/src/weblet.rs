@@ -77,7 +77,7 @@ pub struct WebletInitContent {
     pub scripts: Vec<String>,
     /// 当前工作区主题的导航栏样式（已内联资源）。
     pub navbar_css: String,
-    /// 注入远程页面的文档级基础样式（主题变量 + 滚动条/选区规则子集）。
+    /// 注入远程页面的文档级基础样式（完整 cogx-base.css，变量加 --cogx- 前缀）。
     pub base_css: String,
 }
 
@@ -241,7 +241,7 @@ mod tests {
         assert!(script.contains(r#"\"role\":\"plugin\""#));
     }
 
-    // 覆盖：Weblet 初始化脚本把文档级基础样式（滚动条/选区子集）写入 data-cogx-base 样式标签。
+    // 覆盖：Weblet 初始化脚本把文档级基础样式写入 data-cogx-base 样式标签。
     #[test]
     fn injects_weblet_base_css() {
         let content = WebletInitContent {

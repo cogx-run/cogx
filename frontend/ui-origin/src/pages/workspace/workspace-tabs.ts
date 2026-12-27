@@ -126,6 +126,13 @@ export function createWorkspaceTabs(
     apply(parseWorkspaceTabsResult(result));
   }
 
+  // 重连后补拉一次标签快照，避免断线期间漏掉 workspace-tabs 推送。
+  client.onOpen(() => {
+    void load().catch(() => {
+      // 重连补拉失败不阻塞窗口，后续推送或手动操作会再次刷新。
+    });
+  });
+
   async function activate(tabId: string): Promise<void> {
     const result = await client.api.workspace.tabs.activate({
       workspace_id: workspaceId,

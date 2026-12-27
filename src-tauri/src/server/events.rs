@@ -60,7 +60,7 @@ pub struct WebEventSink {
     port: u16,
     /// 控制中心主题上下文；控制中心窗口的主题链接按它选择来源。
     control_theme_context: Arc<Mutex<ControlThemeContext>>,
-    /// 基础样式原文；主题切换时给 Weblet 重新拼出文档级滚动条/选区样式。
+    /// 基础样式原文；主题切换时给 Weblet 重新拼出文档级基础样式。
     base_style: String,
 }
 

@@ -69,7 +69,7 @@ pub fn extract_css_variables(css: &str) -> Vec<(String, String)> {
     variables
 }
 
-/// 从基础 CSS 中按选择器筛选规则，并去掉外层 `@layer` 包裹；用于给 Weblet 注入滚动条等安全子集。
+/// 从基础 CSS 中按选择器筛选规则，并去掉外层 `@layer` 包裹；用于给 Weblet 拆分 reset 与公开工具类。
 pub fn extract_css_rules(css: &str, predicate: fn(&str) -> bool) -> String {
     let without_comments = strip_css_comments(css);
     let mut body = without_comments.trim();

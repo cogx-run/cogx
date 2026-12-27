@@ -62,8 +62,9 @@ impl CoreRuntime {
             .next()
             .unwrap_or(validated.as_str())
             .to_string();
+        let tab_id = format!("file:{validated}");
         let tab = WorkspaceTabView {
-            tab_id: format!("file:{validated}"),
+            tab_id: tab_id.clone(),
             kind: WorkspaceTabKind::File,
             title: name,
             path: Some(validated),
@@ -78,6 +79,14 @@ impl CoreRuntime {
             (changed, guard.view())
         };
         if changed {
+            self.logger().log_system(
+                "info",
+                Some(workspace_id),
+                None,
+                "workspace.tabs",
+                "OPENED",
+                Some(format!("tab_id={tab_id} renderer=builtin.preview").as_str()),
+            );
             self.broadcast_workspace_tabs(workspace_id, &view);
         }
         Ok(view)
@@ -96,6 +105,14 @@ impl CoreRuntime {
             (changed, guard.view())
         };
         if changed {
+            self.logger().log_system(
+                "info",
+                Some(workspace_id),
+                None,
+                "workspace.tabs",
+                "ACTIVATED",
+                Some(format!("tab_id={tab_id}").as_str()),
+            );
             self.broadcast_workspace_tabs(workspace_id, &view);
         }
         Ok(view)
@@ -116,6 +133,19 @@ impl CoreRuntime {
             let guard = lock_recover(&runtime.tabs);
             return Ok(guard.view());
         };
+        let kind_text = match tab.kind {
+            WorkspaceTabKind::File => "file",
+            WorkspaceTabKind::Plugin => "plugin",
+            WorkspaceTabKind::Preset => "preset",
+        };
+        self.logger().log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.tabs",
+            "CLOSED",
+            Some(format!("tab_id={} kind={kind_text}", tab.tab_id).as_str()),
+        );
         match tab.kind {
             WorkspaceTabKind::File => {}
             WorkspaceTabKind::Plugin => {
