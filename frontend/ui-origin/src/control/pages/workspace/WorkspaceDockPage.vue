@@ -8,6 +8,8 @@ import { useControlStore } from "@src/control/context";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
+import { dockEntryIconUrl } from "@src/ui/dock-model";
+import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Item } from "@src/components/ui/item";
@@ -142,11 +144,12 @@ function move(entry: DockEntry, delta: number): void {
           :class="isHidden(entry) ? 'opacity-60' : ''"
         >
           <div class="flex min-w-0 items-center gap-3">
-            <span
-              class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-medium text-muted-foreground"
-            >
-              {{ entry.title.trim().charAt(0) || "?" }}
-            </span>
+            <PluginAvatar
+              :icon-url="dockEntryIconUrl(entry)"
+              :title="entry.title"
+              :seed="entry.id"
+              size="sm"
+            />
             <div class="min-w-0">
               <p class="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
                 <span class="truncate">{{ entry.title }}</span>

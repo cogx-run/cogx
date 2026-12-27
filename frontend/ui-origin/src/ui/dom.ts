@@ -33,10 +33,18 @@ export function requireRoot(): HTMLElement {
 }
 
 // 宿主视口同样屏蔽浏览器默认右键菜单；页面自己的 contextmenu 监听仍能收到事件。
+// 自定义右键菜单触发器需要保留未取消状态，否则 reka-ui 等组件会跳过打开。
 export function installContextMenuGuard(): void {
   document.addEventListener(
     "contextmenu",
     (event) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('[data-slot="context-menu-trigger"], [data-allow-context-menu]') !== null
+      ) {
+        return;
+      }
       event.preventDefault();
     },
     true,

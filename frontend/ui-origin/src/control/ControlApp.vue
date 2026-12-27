@@ -15,6 +15,7 @@ import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
+import { PhFolders, PhGlobe, PhPackage } from "@phosphor-icons/vue";
 import HostShell from "@src/components/shell/HostShell.vue";
 import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import type { ShellTab } from "@src/components/shell/types";
@@ -117,6 +118,16 @@ const sidebar = useSidebarPreference(
   },
 );
 const sidebarCollapsed = sidebar.collapsed;
+// 侧栏折叠状态直接复用仓库里的 settings，不再单独发一次 settings.get。
+watch(
+  () => store.settings.value?.control_sidebar_collapsed,
+  (value) => {
+    if (typeof value === "boolean") {
+      sidebar.collapsed.value = value;
+    }
+  },
+  { immediate: true },
+);
 
 /// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用插件。
 interface RateLimitAlert {
@@ -163,6 +174,37 @@ function disableRateLimitedPlugin(): void {
 
 const navGroups = computed(() => CONTROL_NAV[domain.value]);
 const contextKey = computed(() => `${domain.value}:${selectedWorkspaceId.value ?? ""}`);
+
+const breadcrumbIcon = computed(() => {
+  if (domain.value === "global") {
+    return PhGlobe;
+  }
+  if (domain.value === "workshop") {
+    return PhPackage;
+  }
+  return PhFolders;
+});
+
+const breadcrumbRoot = computed(() => {
+  if (domain.value === "global") {
+    return t("switcher.global");
+  }
+  if (domain.value === "workshop") {
+    return t("switcher.workshop");
+  }
+  const workspace = store.selectedWorkspace.value;
+  if (workspace === null) {
+    return t("switcher.workspaceFallback");
+  }
+  return workspace.name;
+});
+
+const breadcrumbPage = computed(() => {
+  if (activeMenu.value === "") {
+    return "";
+  }
+  return t(navLabelKey(domain.value, activeMenu.value));
+});
 
 // 当前域菜单对应的页面组件；工作区未选择时返回 null。
 function resolvePage(
@@ -248,7 +290,7 @@ function syncThemeContext(): void {
   });
 }
 
-// 处理 openUrl 的 settings/open 定位推送：切到对应工作区插件管理并高亮目标插件。
+// 处理 settings-open 定位推送：切到对应工作区页面，有插件标识时高亮目标插件。
 function handleSettingsOpen(data: JsonValue): void {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return;
@@ -256,17 +298,38 @@ function handleSettingsOpen(data: JsonValue): void {
   const workspaceId = data["workspace_id"];
   const pluginId = data["plugin_id"];
   const panel = data["panel"];
-  if (typeof workspaceId !== "string" || typeof pluginId !== "string") {
+  if (typeof workspaceId !== "string" || workspaceId.length === 0) {
     return;
   }
-  store.openWorkspaceDomain(workspaceId, "plugins");
-  const previousNonce = store.settingsFocus.value?.nonce ?? 0;
-  store.settingsFocus.value = {
-    workspace_id: workspaceId,
-    plugin_id: pluginId,
-    panel: typeof panel === "string" ? panel : "permissions",
-    nonce: previousNonce + 1,
-  };
+  const knownMenus = new Set([
+    "prefs",
+    "theme",
+    "running",
+    "plugins",
+    "presets",
+    "dock",
+    "import",
+    "data",
+    "trash",
+  ]);
+  const hasPlugin = typeof pluginId === "string" && pluginId.length > 0;
+  const requested = typeof panel === "string" ? panel : "";
+  let menu = "prefs";
+  if (knownMenus.has(requested)) {
+    menu = requested;
+  } else if (hasPlugin) {
+    menu = "plugins";
+  }
+  store.openWorkspaceDomain(workspaceId, menu);
+  if (hasPlugin) {
+    const previousNonce = store.settingsFocus.value?.nonce ?? 0;
+    store.settingsFocus.value = {
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      panel: requested.length > 0 ? requested : "permissions",
+      nonce: previousNonce + 1,
+    };
+  }
 }
 
 watch([domain, selectedWorkspaceId], () => {
@@ -286,21 +349,12 @@ const disposers = [
 ];
 
 onMounted(() => {
-  void sidebar.load();
-  void store.refreshWorkspaces(null);
-  void store.refreshSettings();
-  void store.refreshUis();
-  void store.refreshGlobalThemes();
-  void store.refreshMountSources();
+  void store.initialize(null);
   syncThemeContext();
   props.client.onOpen(() => {
     lastThemeContextKey = null;
     syncThemeContext();
-    void store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    void store.refreshSettings();
-    void store.refreshUis();
-    void store.refreshGlobalThemes();
-    void store.refreshMountSources();
+    void store.initialize(store.selectedWorkspaceId.value);
   });
 });
 
@@ -361,22 +415,34 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
-    <div v-if="tabItems.length === 0" class="flex h-full items-center justify-center p-6">
-      <Card class="w-full max-w-md">
-        <CardContent class="px-6 text-sm text-muted-foreground">
-          {{ emptyMessage }}
-        </CardContent>
-      </Card>
-    </div>
-    <div
-      v-for="item in tabItems"
-      v-show="item.menu === activeMenu"
-      :key="`${contextKey}:${item.menu}`"
-      class="cogx-scroll-area h-full overflow-y-auto bg-background"
-    >
-      <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
-        <div class="cogx-page-enter">
-          <component :is="item.component" v-bind="item.props" />
+    <div class="flex min-h-0 flex-1 flex-col">
+      <div
+        class="cogx-breadcrumb flex shrink-0 items-center gap-1.5 border-b border-border bg-background/70 px-6 py-2 text-xs text-muted-foreground"
+      >
+        <component :is="breadcrumbIcon" class="size-3.5 shrink-0" aria-hidden="true" />
+        <span class="truncate">{{ breadcrumbRoot }}</span>
+        <template v-if="breadcrumbPage.length > 0">
+          <span class="text-muted-foreground/50">/</span>
+          <span class="truncate font-medium text-foreground">{{ breadcrumbPage }}</span>
+        </template>
+      </div>
+      <div v-if="tabItems.length === 0" class="flex flex-1 items-center justify-center p-6">
+        <Card class="w-full max-w-md">
+          <CardContent class="px-6 text-sm text-muted-foreground">
+            {{ emptyMessage }}
+          </CardContent>
+        </Card>
+      </div>
+      <div
+        v-for="item in tabItems"
+        v-show="item.menu === activeMenu"
+        :key="`${contextKey}:${item.menu}`"
+        class="cogx-scroll-area min-h-0 flex-1 overflow-y-auto bg-background"
+      >
+        <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
+          <div class="cogx-page-enter">
+            <component :is="item.component" v-bind="item.props" />
+          </div>
         </div>
       </div>
     </div>

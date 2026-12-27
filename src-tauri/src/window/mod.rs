@@ -47,6 +47,7 @@ pub use host::close_workspace_window;
 pub use host::ensure_control_window;
 pub use host::ensure_workspace_window;
 pub use request::handle_window_request;
+pub(crate) use solo::SoloWindowCache;
 pub(crate) use solo::close_solo_window;
 pub(crate) use solo::save_entry_state;
 
@@ -58,19 +59,47 @@ pub use cogx_core::address::{
 pub use cogx_core::runtime::WindowRequest;
 pub use port::TauriWindowPort;
 
-/// 窗口层共享上下文：端口、服务状态与 Solo 窗口登记表。
+/// 窗口层共享上下文：端口、服务状态与 Solo 窗口运行态缓存。
 pub struct WindowContext {
     /// 本地服务端口。
     pub port: u16,
     /// 服务端共享状态；Solo 窗口运行态也存放在其中的内存令牌表条目里。
     pub server: Arc<ServerState>,
+    /// 窗口层独占的 Solo/Weblet 运行态与几何缓存，不依赖令牌即可读写。
+    solo_windows: SoloWindowCache,
 }
 
 impl WindowContext {
     /// 创建窗口上下文；由 `lib.rs` 启动后托管给 Tauri。
     pub fn new(port: u16, server: Arc<ServerState>) -> Self {
-        Self { port, server }
+        Self {
+            port,
+            server,
+            solo_windows: SoloWindowCache::default(),
+        }
     }
+
+    /// 读取 Solo/Weblet 窗口运行态缓存。
+    pub(crate) fn solo_windows(&self) -> &SoloWindowCache {
+        &self.solo_windows
+    }
+}
+
+/// 在后台提交一条 Core 操作；失败写系统日志，不阻塞窗口主线程。
+pub(crate) fn spawn_core_task<F>(app: &AppHandle, event: &'static str, job: F)
+where
+    F: FnOnce(&mut cogx_core::runtime::state::CoreRuntime) + Send + 'static,
+{
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return;
+    };
+    let server = Arc::clone(&context.server);
+    let core = context.server.core.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = core.call(move |core| job(core)).await {
+            crate::state::log_core_call_failure(&server, event, &error);
+        }
+    });
 }
 
 /// 宿主窗口构建参数：统一外链本地服务、禁用浏览器快捷键与系统拖放，并按平台应用外壳。
@@ -275,6 +304,8 @@ pub(super) async fn report_page_load_fault(
 }
 
 /// 收到插件故障后弹出故障窗；同一插件同类型故障已有挂起弹窗时不再重复创建。
+///
+/// Core 准备与窗口创建分两段异步执行，避免在主线程上阻塞等待 Core。
 pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
     let Some(context) = app.try_state::<WindowContext>() else {
         return;
@@ -287,49 +318,59 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
     let plugin_id = fault.plugin_id.as_str().to_string();
     let detail = fault.message.clone();
     let prepare_fault = fault.clone();
-    let prepared = context
-        .server
-        .core
-        .call_blocking(move |core| {
-            if core.has_pending_fault(&prepare_fault) {
-                return None;
-            }
-            let fault_id = core.next_notification_id();
-            let source_label = format!(
-                "{} · {}",
-                core.workspace_display_name(&prepare_fault.workspace_id),
-                prepare_fault.plugin_id.as_str()
-            );
-            core.remember_fault(fault_id.clone(), prepare_fault);
-            Some((fault_id, source_label))
-        })
-        .unwrap_or(None);
-    let Some((fault_id, source_label)) = prepared else {
-        return;
-    };
     let port = context.port;
-    if let Err(error) = dialog::ensure_fault_window(
-        app,
-        port,
-        &fault_id,
-        kind_text,
-        &plugin_id,
-        &detail,
-        &source_label,
-    ) {
-        if let Err(error) = context
-            .server
-            .core
-            .call_blocking(move |core| core.forget_fault(&fault_id))
-        {
-            crate::state::log_core_call_failure(&context.server, "window.fault.open", &error);
-        }
-        log_failure(
-            app,
-            "window.open_fault",
-            format!("failed to open fault dialog: {error}").as_str(),
-        );
-    }
+    let core = context.server.core.clone();
+    let server = Arc::clone(&context.server);
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let prepared = core
+            .call(move |core| {
+                if core.has_pending_fault(&prepare_fault) {
+                    return None;
+                }
+                let fault_id = core.next_notification_id();
+                let source_label = format!(
+                    "{} · {}",
+                    core.workspace_display_name(&prepare_fault.workspace_id),
+                    prepare_fault.plugin_id.as_str()
+                );
+                core.remember_fault(fault_id.clone(), prepare_fault);
+                Some((fault_id, source_label))
+            })
+            .await;
+        let prepared = match prepared {
+            Ok(value) => value,
+            Err(error) => {
+                crate::state::log_core_call_failure(&server, "window.fault.open", &error);
+                None
+            }
+        };
+        let Some((fault_id, source_label)) = prepared else {
+            return;
+        };
+        let app_main = app_handle.clone();
+        let _ = app_handle.run_on_main_thread(move || {
+            if let Err(error) = dialog::ensure_fault_window(
+                &app_main,
+                port,
+                &fault_id,
+                kind_text,
+                &plugin_id,
+                &detail,
+                &source_label,
+            ) {
+                let fault_id_owned = fault_id.clone();
+                spawn_core_task(&app_main, "window.fault.open", move |core| {
+                    core.forget_fault(&fault_id_owned);
+                });
+                log_failure(
+                    &app_main,
+                    "window.open_fault",
+                    format!("failed to open fault dialog: {error}").as_str(),
+                );
+            }
+        });
+    });
 }
 
 // 窗口与托盘操作失败：终端保留同样文本，同时写 JSONL 日志供日志查询页定位。

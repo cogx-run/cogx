@@ -706,6 +706,7 @@
     "uploadBeginFailed": "开始上传会话失败：缺少 staging_id"
   },
   "workspacePage": {
+    "openSettings": "工作区设置",
     "closePlugin": "关闭插件",
     "presetFallback": "场景预设",
     "emptyTitle": "还没有打开的插件",
@@ -740,6 +741,13 @@
     "more": "更多",
     "allPlugins": "全部入口",
     "close": "关闭"
+  },
+  "dockMenu": {
+    "openSettings": "跳转到设置",
+    "restartSolo": "以 Solo 模式重启",
+    "restartDock": "以 Dock 模式重启",
+    "startSolo": "以 Solo 模式启动",
+    "startDock": "以 Dock 模式启动"
   },
   "presetView": {
     "emptySlot": "空槽位",

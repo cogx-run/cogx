@@ -80,18 +80,12 @@ fn ensure_dialog_token(app: &AppHandle, options: &DialogWindowOptions) -> anyhow
     Ok(())
 }
 
-// 弹窗创建失败时回收刚签发的令牌。
+// 弹窗创建失败时异步回收刚签发的令牌。
 fn revoke_dialog_token(app: &AppHandle, label: &str) {
-    if let Some(context) = app.try_state::<WindowContext>() {
-        let label = label.to_string();
-        if let Err(error) = context
-            .server
-            .core
-            .call_blocking(move |core| core.revoke_host_window(&label))
-        {
-            crate::state::log_core_call_failure(&context.server, "dialog.window.cleanup", &error);
-        }
-    }
+    let label_owned = label.to_string();
+    super::spawn_core_task(app, "dialog.window.cleanup", move |core| {
+        core.revoke_host_window(&label_owned);
+    });
 }
 
 // 打开弹窗：登记令牌、复用已有窗口或按统一外观创建新窗口，并挂上销毁清理。
@@ -146,22 +140,18 @@ fn open_dialog_window(app: &AppHandle, options: DialogWindowOptions) -> anyhow::
         if !matches!(event, WindowEvent::Destroyed) {
             return;
         }
-        let Some(context) = app_handle.try_state::<WindowContext>() else {
-            return;
-        };
         let label_inner = label.clone();
         let cleanup_inner = cleanup.clone();
-        if let Err(error) = context.server.core.call_blocking(move |core| {
-            core.revoke_host_window(&label_inner);
+        super::spawn_core_task(&app_handle, close_event, move |core| {
+            // 先清理挂起状态，宿主窗口令牌最后吊销。
             match &cleanup_inner {
                 DialogCleanup::Notify(id) => core.forget_notification(id),
                 DialogCleanup::Confirm(id) => core.cancel_pending_confirm(id),
                 DialogCleanup::Fault(id) => core.forget_fault(id),
                 DialogCleanup::Auth => {}
             }
-        }) {
-            crate::state::log_core_call_failure(&context.server, close_event, &error);
-        }
+            core.revoke_host_window(&label_inner);
+        });
     });
     if options.focus {
         let _ = window.set_focus();

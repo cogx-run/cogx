@@ -23,7 +23,18 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PluginView> {
+        self.open_plugin_with_mode(workspace_id, plugin_id, None)
+    }
+
+    /// 打开插件并按需强制指定运行形态；缺省沿用插件默认形态。
+    pub fn open_plugin_with_mode(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        mode: Option<PluginMode>,
+    ) -> anyhow::Result<PluginView> {
         let options = WakeOptions {
+            force_mode: mode,
             focus_when_running: true,
             notify_failure: true,
             ..WakeOptions::default()

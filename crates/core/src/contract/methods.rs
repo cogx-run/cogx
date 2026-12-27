@@ -205,6 +205,10 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("window.close", "关闭当前宿主窗口"),
     MethodSpec::host("window.start_dragging", "开始拖动当前宿主窗口"),
     MethodSpec::host("window.state", "读取当前宿主窗口状态与平台"),
+    MethodSpec::host(
+        "window.open_control_settings",
+        "打开控制中心并定位到工作区设置页面",
+    ),
     // dialog：系统对话框与弹窗回调
     MethodSpec::host("dialog.pick_directory", "打开目录选择器"),
     MethodSpec::host("dialog.pick_files", "打开文件选择器"),

@@ -94,15 +94,8 @@ pub enum WindowRequest {
         /// 已校验的 http/https 地址。
         url: String,
     },
-    /// 聚焦控制中心并定位工作区插件面板。
-    OpenControlSettings {
-        /// 目标工作区短 ID。
-        workspace_id: WorkspaceId,
-        /// 目标插件标识。
-        plugin_id: PluginId,
-        /// 目标面板：`permissions` 或 `config`。
-        panel: String,
-    },
+    /// 打开（或聚焦）控制中心窗口；定位数据由 `settings-open` 推送单独携带。
+    OpenControl,
     /// 请求窗口层对指定标签的窗口调用系统拖动。
     StartDragging {
         /// 目标窗口标签（仅 Solo 窗口会收到）。

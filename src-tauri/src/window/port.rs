@@ -8,6 +8,7 @@ use tauri::AppHandle;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::solo::apply_solo_appearance;
+use super::solo::persist_solo_state;
 use super::solo::set_solo_devtools;
 
 /// Tauri 窗口端口：持有可选的 Tauri 应用句柄与窗口请求发送端，测试环境可为空。
@@ -48,6 +49,12 @@ impl WindowPort for TauriWindowPort {
     fn apply_solo_appearance(&self, runtime: &SoloWindowRuntime, state: &SoloWindowState) {
         if let Some(app) = self.app.as_ref() {
             apply_solo_appearance(app, runtime, state);
+        }
+    }
+
+    fn persist_solo_state(&self, runtime: &SoloWindowRuntime) {
+        if let Some(app) = self.app.as_ref() {
+            persist_solo_state(app, runtime);
         }
     }
 

@@ -9,10 +9,14 @@ use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
+use crate::identity::SoloWindowRuntime;
 use crate::lock_recover;
+use crate::runtime::ports::WindowPort;
 use crate::runtime::state::PluginAsset;
 use cogx_fs as fs;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 // 覆盖：登记本地实例不写启动日志，同域重复登记被拒并回收临时令牌。
 #[test]
@@ -281,6 +285,62 @@ fn auth_snapshot_follows_running_instance() -> anyhow::Result<()> {
 
     state.terminate_instance(&registered.domain, None, false, |_| {});
     assert_eq!(state.plugin_auth_snapshot(&workspace_id, &plugin_id), None);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 记录 Solo 状态落盘调用的窗口端口替身。
+struct PersistRecorder {
+    called: Arc<AtomicBool>,
+}
+
+impl WindowPort for PersistRecorder {
+    fn persist_solo_state(&self, _runtime: &SoloWindowRuntime) {
+        self.called.store(true, Ordering::SeqCst);
+    }
+}
+
+// 覆盖：终止 Solo 实例时先把窗口状态落盘，再吊销令牌。
+#[test]
+fn terminate_instance_persists_solo_window_before_revoking_token() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-solo-persist")?;
+    let mut state = create_state(root.join("logs"))?;
+    let called = Arc::new(AtomicBool::new(false));
+    state.window_port = Arc::new(PersistRecorder {
+        called: Arc::clone(&called),
+    });
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_name = PluginName::parse("solo-demo")?;
+    let registered = state.register_local_instance(
+        &workspace_id,
+        &plugin_name,
+        PluginMode::Solo,
+        "solo-w-00-solo-demo".to_string(),
+    )?;
+    let plugin_id = PluginId::parse("local.solo-demo")?;
+    let runtime = SoloWindowRuntime {
+        domain: registered.domain.clone(),
+        label: "solo-w-00-solo-demo".to_string(),
+        workspace_id: workspace_id.clone(),
+        plugin_id,
+        workspace_root: root.clone(),
+        title: "Solo Demo".to_string(),
+        is_weblet: false,
+        titlebar: true,
+        transparent: false,
+        devtools_open: false,
+        always_on_top: false,
+        click_through: false,
+        visible: true,
+    };
+    assert!(state.set_solo_window(&registered.domain, runtime));
+    let removed =
+        state.terminate_instance(&registered.domain, Some(&registered.token), false, |_| {});
+    assert!(removed.is_some());
+    assert!(called.load(Ordering::SeqCst));
+    let tokens = lock_recover(&state.tokens);
+    assert!(tokens.lookup(&registered.token).is_none());
+    drop(tokens);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

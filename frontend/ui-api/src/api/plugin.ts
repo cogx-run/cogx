@@ -12,6 +12,7 @@ import type { PluginImportFromPathsResult } from "@cogx/shared/types/PluginImpor
 import type { PluginImportPrepareParams } from "@cogx/shared/types/PluginImportPrepareParams";
 import type { PluginImportPrepareResult } from "@cogx/shared/types/PluginImportPrepareResult";
 import type { PluginListResult } from "@cogx/shared/types/PluginListResult";
+import type { PluginOpenParams } from "@cogx/shared/types/PluginOpenParams";
 import type { PluginResult } from "@cogx/shared/types/PluginResult";
 import type { PluginRuntimeListResult } from "@cogx/shared/types/PluginRuntimeListResult";
 import type { PluginRuntimeResult } from "@cogx/shared/types/PluginRuntimeResult";
@@ -57,7 +58,7 @@ export interface PluginApi {
   detail(params: PluginScopedParams): Promise<PluginDetailView>;
   set(params: PluginUpdateParams): Promise<PluginResult>;
   config: PluginConfigApi;
-  open(params: PluginScopedParams): Promise<OkResult>;
+  open(params: PluginOpenParams): Promise<OkResult>;
   close(params: PluginScopedParams): Promise<OkResult>;
   delete(params: PluginScopedParams): Promise<RemovedResult>;
   clone(params: PluginCloneParams): Promise<PluginResult>;
@@ -79,7 +80,7 @@ export function createPluginApi(transport: HostTransport): PluginApi {
       set: (params: PluginConfigSetParams) =>
         transport.request<PluginConfigResult>("plugin.config.set", params),
     },
-    open: (params: PluginScopedParams) => transport.request<OkResult>("plugin.open", params),
+    open: (params: PluginOpenParams) => transport.request<OkResult>("plugin.open", params),
     close: (params: PluginScopedParams) => transport.request<OkResult>("plugin.close", params),
     delete: (params: PluginScopedParams) =>
       transport.request<RemovedResult>("plugin.delete", params),

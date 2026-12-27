@@ -4,7 +4,6 @@ import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import { textIconInitial } from "@src/ui/icon";
 
 /// 程序坞中的一个可见入口。
 export type DockEntry =
@@ -143,17 +142,9 @@ export function dockEntryIsRunning(entry: DockEntry): boolean {
   return entry.preset.running;
 }
 
-/// 取程序坞条目的文字兜底图标字符。
-export function dockEntryInitial(entry: DockEntry): string {
-  return textIconInitial(entry.title);
-}
-
-/// 取程序坞条目的图标地址；预设、缺图标或加载失败返回 null。
-export function dockEntryIconUrl(
-  entry: DockEntry,
-  failedIcons: { [key: string]: boolean },
-): string | null {
-  if (entry.kind !== "plugin" || failedIcons[entry.key] === true) {
+/// 取程序坞条目的图标地址；预设或缺少图标返回 null。
+export function dockEntryIconUrl(entry: DockEntry): string | null {
+  if (entry.kind !== "plugin") {
     return null;
   }
   return pluginIconUrl(entry.plugin);

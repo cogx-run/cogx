@@ -135,12 +135,18 @@ export interface LoadPluginOptions {
   includeUsage?: boolean;
 }
 
-/// 拉取插件资源并按需关联运行实例、授权与占用数据。
-export async function loadPluginModels(
+/// 插件模型与运行实例的批量拉取结果：供仓库一次请求同时更新两个切片。
+export interface PluginModelBundle {
+  models: PluginViewModel[];
+  instances: RunningPluginView[];
+}
+
+/// 一次拉取插件资源并组装展示模型，同时返回原始运行实例列表避免重复请求。
+export async function loadPluginModelsBundle(
   api: HostApi,
   workspaceId: string,
   options: LoadPluginOptions = {},
-): Promise<PluginViewModel[]> {
+): Promise<PluginModelBundle> {
   const includeRuntime = options.includeRuntime ?? true;
   const includePermissions = options.includePermissions ?? false;
   const includeUsage = options.includeUsage ?? false;
@@ -181,5 +187,15 @@ export async function loadPluginModels(
       }),
     );
   }
-  return models;
+  return { models, instances: instances.instances };
+}
+
+/// 拉取插件资源并按需关联运行实例、授权与占用数据。
+export async function loadPluginModels(
+  api: HostApi,
+  workspaceId: string,
+  options: LoadPluginOptions = {},
+): Promise<PluginViewModel[]> {
+  const bundle = await loadPluginModelsBundle(api, workspaceId, options);
+  return bundle.models;
 }

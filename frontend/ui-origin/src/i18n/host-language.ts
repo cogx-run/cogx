@@ -4,7 +4,10 @@
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import type { HostClient } from "@cogx/ui-api";
+import { createHostEventCenter } from "@src/data/events";
 import { applyLanguage, isUiLanguage } from "@src/i18n";
+
+const boundClients = new WeakSet<HostClient>();
 
 // 从推送载荷里取出合法语言代码。
 function parseLanguagePayload(data: JsonValue): UiLanguage | null {
@@ -18,12 +21,13 @@ function parseLanguagePayload(data: JsonValue): UiLanguage | null {
   return null;
 }
 
-// 监听宿主 language-changed 推送并更新全局语言状态。
+// 监听宿主 language-changed 推送并更新全局语言状态；同一客户端只绑定一次。
 function bindLanguagePush(client: HostClient): void {
-  client.api.onPush((event, data) => {
-    if (event !== "language-changed") {
-      return;
-    }
+  if (boundClients.has(client)) {
+    return;
+  }
+  boundClients.add(client);
+  createHostEventCenter(client).subscribe("language-changed", (_event, data) => {
     const language = parseLanguagePayload(data);
     if (language !== null) {
       applyLanguage(language);

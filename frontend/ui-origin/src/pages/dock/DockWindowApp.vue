@@ -9,6 +9,12 @@ import { errorMessage } from "@cogx/ui-api";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
+import {
+  openPluginSettings,
+  openWorkspacePlugin,
+  openWorkspacePreset,
+  restartPluginInMode,
+} from "@src/pages/workspace/workspace-actions";
 import DockBar from "@src/components/DockBar.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
@@ -30,10 +36,7 @@ async function selectPlugin(plugin: PluginViewModel): Promise<void> {
   opening.value = true;
   try {
     notice.value = null;
-    await props.client.api.plugin.open({
-      workspace_id: props.workspaceId,
-      plugin_id: plugin.plugin_id,
-    });
+    await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
   } catch {
     // 唤醒失败由宿主通知窗反馈。
   } finally {
@@ -48,10 +51,33 @@ async function selectPreset(preset: PresetView): Promise<void> {
   opening.value = true;
   try {
     notice.value = null;
-    await props.client.api.preset.open({
-      workspace_id: props.workspaceId,
-      preset_id: preset.preset_id,
-    });
+    await openWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    opening.value = false;
+  }
+}
+
+// Dock 右键菜单：打开控制中心该工作区插件管理页并高亮插件。
+function handleOpenPluginSettings(plugin: PluginViewModel): void {
+  void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(
+    (error: unknown) => {
+      notice.value = errorMessage(error);
+    },
+  );
+}
+
+// Dock 右键菜单：以指定形态启动或重启插件。
+async function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Promise<void> {
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
+  try {
+    notice.value = null;
+    await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
+    await store.refreshPlugins();
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -110,6 +136,8 @@ onBeforeUnmount(() => {
         @select-plugin="selectPlugin"
         @select-preset="selectPreset"
         @reorder="saveOrder"
+        @open-settings="handleOpenPluginSettings"
+        @restart-plugin="handleRestartPlugin"
       />
       <p
         v-if="notice !== null"

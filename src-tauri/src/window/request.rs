@@ -91,18 +91,10 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                     format!("failed to center solo window: {error}").as_str(),
                 );
             }
-            if let Some(context) = app.try_state::<WindowContext>() {
-                let workspace_id = window.workspace_id.clone();
-                if let Err(error) = context.server.core.call_blocking(move |core| {
-                    core.notify_plugins_changed(&workspace_id);
-                }) {
-                    crate::state::log_core_call_failure(
-                        &context.server,
-                        "window.center_solo",
-                        &error,
-                    );
-                }
-            }
+            let workspace_id = window.workspace_id.clone();
+            super::spawn_core_task(app, "window.center_solo", move |core| {
+                core.notify_plugins_changed(&workspace_id);
+            });
         }
         WindowRequest::OpenPresets {
             workspace_id,
@@ -157,7 +149,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 );
             }
         }
-        WindowRequest::OpenControlSettings { .. } => {
+        WindowRequest::OpenControl => {
             let port = current_port(app);
             if let Err(error) = ensure_control_window(app, port) {
                 log_failure(
@@ -233,18 +225,9 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                     format!("failed to open confirm window: {error}").as_str(),
                 );
                 // 窗口创建失败时按取消处理，避免插件请求永久挂起。
-                let context = app.state::<WindowContext>();
-                if let Err(error) = context
-                    .server
-                    .core
-                    .call_blocking(move |core| core.cancel_pending_confirm(&request_id))
-                {
-                    crate::state::log_core_call_failure(
-                        &context.server,
-                        "window.confirm.cancel",
-                        &error,
-                    );
-                }
+                super::spawn_core_task(app, "window.confirm.cancel", move |core| {
+                    core.cancel_pending_confirm(&request_id);
+                });
             }
         }
         WindowRequest::CloseConfirm { request_id } => {
@@ -293,15 +276,11 @@ fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &
         crate::window::focus_window(&window);
         return;
     }
-    if let Some(context) = app.try_state::<WindowContext>() {
-        let workspace_owned = workspace_id.clone();
-        let preset_owned = preset_id.clone();
-        if let Err(error) = context.server.core.call_blocking(move |core| {
-            core.notify_preset_focus(&workspace_owned, &preset_owned);
-        }) {
-            crate::state::log_core_call_failure(&context.server, "window.preset.focus", &error);
-        }
-    }
+    let workspace_owned = workspace_id.clone();
+    let preset_owned = preset_id.clone();
+    super::spawn_core_task(app, "window.preset.focus", move |core| {
+        core.notify_preset_focus(&workspace_owned, &preset_owned);
+    });
     let workspace_window = workspace_label(workspace_id);
     if let Some(window) = app.get_webview_window(&workspace_window) {
         crate::window::focus_window(&window);
@@ -310,17 +289,9 @@ fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &
 
 // 聚焦插件窗口：优先 Solo 小窗，否则聚焦工作区主窗；窗口不存在时不新建。
 fn focus_plugin_window(app: &AppHandle, workspace_id: &WorkspaceId, domain: &str) {
-    let solo_label = match app.try_state::<WindowContext>() {
-        Some(context) => {
-            let domain = domain.to_string();
-            context
-                .server
-                .core
-                .call_blocking(move |core| core.solo_window(&domain).map(|entry| entry.label))
-                .unwrap_or(None)
-        }
-        None => None,
-    };
+    let solo_label = app
+        .try_state::<WindowContext>()
+        .and_then(|context| context.solo_windows().label_for_domain(domain));
     if let Some(label) = solo_label
         && let Some(window) = app.get_webview_window(&label)
     {

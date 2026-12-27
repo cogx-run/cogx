@@ -3,14 +3,18 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::contract::ControlSettingsOpenParams;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::WindowStateResult;
 use cogx_core::identity::TokenIdentity;
+use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
+use serde_json::json;
 use tauri::Manager;
 use tauri::WebviewWindow;
 
+use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -111,4 +115,26 @@ pub(super) async fn handle_window_state(
         maximized,
         platform: crate::platform::window::current_platform().to_string(),
     })
+}
+
+/// 打开控制中心并定位到指定工作区页面；插件定位由 `settings-open` 推送携带。
+pub(super) async fn handle_window_open_control_settings(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: ControlSettingsOpenParams = parse_params(params, "window.open_control_settings")?;
+    let panel = parsed.panel.unwrap_or_else(|| "prefs".to_string());
+    let data = json!({
+        "workspace_id": parsed.workspace_id.as_str(),
+        "plugin_id": parsed.plugin_id.as_ref().map(|id| id.as_str()),
+        "panel": panel,
+    });
+    state
+        .core
+        .call(move |core| {
+            core.emit_settings_open(data);
+            core.request_window(WindowRequest::OpenControl);
+        })
+        .await?;
+    result_value(OkResult { ok: true })
 }

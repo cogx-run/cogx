@@ -1,23 +1,32 @@
 <script setup lang="ts">
-// 程序坞图标区：独立程序坞窗口纵向栏、工作区主窗网格与折叠窄栏共用同一套图标与拖拽逻辑。
+// 程序坞图标区：独立程序坞窗口纵向栏、工作区主窗网格与折叠窄栏共用同一套图标、拖拽与右键菜单逻辑。
 
 import { computed, nextTick, onMounted, onUpdated, ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { PluginViewModel } from "@src/ui/plugin-model";
+import { PhArrowsClockwise, PhGear, PhPlay } from "@phosphor-icons/vue";
 import {
   buildDockEntries,
   buildDockItemsAfterReorder,
   dockEntryIconUrl,
-  dockEntryInitial,
   dockEntryIsActive,
   dockEntryIsRunning,
   reorderDockEntries,
 } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
 import { t } from "@src/i18n";
+import DockEntryButton from "@src/components/DockEntryButton.vue";
+import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Button } from "@src/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@src/components/ui/context-menu";
 
 const props = withDefaults(
   defineProps<{
@@ -36,13 +45,14 @@ const emit = defineEmits<{
   "select-plugin": [plugin: PluginViewModel];
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
+  "open-settings": [plugin: PluginViewModel];
+  "restart-plugin": [plugin: PluginViewModel, mode: "solo" | "dock"];
 }>();
 
 const container = ref<HTMLElement | null>(null);
 const overflowing = ref(false);
 const moreOpen = ref(false);
 const draggedKey = ref<string | null>(null);
-const failedIcons = ref<{ [key: string]: boolean }>({});
 
 const isColumn = computed(() => props.layout === "column");
 
@@ -64,20 +74,8 @@ function isActive(entry: DockEntry): boolean {
   return dockEntryIsActive(entry, props.activePluginId, props.activePresetId);
 }
 
-function entryInitial(entry: DockEntry): string {
-  return dockEntryInitial(entry);
-}
-
-function entryIconUrl(entry: DockEntry): string | null {
-  return dockEntryIconUrl(entry, failedIcons.value);
-}
-
 function entryIsRunning(entry: DockEntry): boolean {
   return dockEntryIsRunning(entry);
-}
-
-function markIconFailed(key: string): void {
-  failedIcons.value = { ...failedIcons.value, [key]: true };
 }
 
 function selectEntry(entry: DockEntry): void {
@@ -133,54 +131,67 @@ onUpdated(() => {
 <template>
   <div ref="container" :class="containerClass">
     <div :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'">
-      <button
-        v-for="entry in entries"
-        :key="entry.key"
-        type="button"
-        draggable="true"
-        :class="
-          isColumn
-            ? [
-                'relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border transition-colors',
-                isActive(entry)
-                  ? 'border-primary bg-card ring-2 ring-ring/30'
-                  : 'border-border bg-muted/40 hover:border-ring hover:bg-muted',
-              ]
-            : [
-                'cogx-workspace-dock__item',
-                isActive(entry) ? 'cogx-workspace-dock__item--active' : '',
-              ]
-        "
-        :title="entry.title"
-        :data-dock-key="entry.key"
-        @click="selectEntry(entry)"
-        @dragstart="onDragStart(entry, $event)"
-        @dragover.prevent
-        @drop="onDrop(entry, $event)"
-      >
-        <img
-          v-if="entryIconUrl(entry) !== null"
-          :src="entryIconUrl(entry) ?? undefined"
-          :alt="entry.title"
-          class="size-9 rounded-md object-cover"
-          @error="markIconFailed(entry.key)"
+      <template v-for="entry in entries" :key="entry.key">
+        <ContextMenu v-if="entry.kind === 'plugin'">
+          <ContextMenuTrigger as-child>
+            <DockEntryButton
+              :entry="entry"
+              :column="isColumn"
+              :active="isActive(entry)"
+              :running="entryIsRunning(entry)"
+              @select="selectEntry(entry)"
+              @drag-start="onDragStart(entry, $event)"
+              @drop="onDrop(entry, $event)"
+            />
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem @select="emit('open-settings', entry.plugin)">
+              <PhGear class="size-4" />
+              <span>{{ t("dockMenu.openSettings") }}</span>
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <template v-if="entry.plugin.running">
+              <ContextMenuItem
+                v-if="entry.plugin.running_mode !== 'solo'"
+                @select="emit('restart-plugin', entry.plugin, 'solo')"
+              >
+                <PhArrowsClockwise class="size-4" />
+                <span>{{ t("dockMenu.restartSolo") }}</span>
+              </ContextMenuItem>
+              <ContextMenuItem
+                v-if="!entry.plugin.is_weblet && entry.plugin.running_mode !== 'dock'"
+                @select="emit('restart-plugin', entry.plugin, 'dock')"
+              >
+                <PhArrowsClockwise class="size-4" />
+                <span>{{ t("dockMenu.restartDock") }}</span>
+              </ContextMenuItem>
+            </template>
+            <template v-else>
+              <ContextMenuItem @select="emit('restart-plugin', entry.plugin, 'solo')">
+                <PhPlay class="size-4" />
+                <span>{{ t("dockMenu.startSolo") }}</span>
+              </ContextMenuItem>
+              <ContextMenuItem
+                v-if="!entry.plugin.is_weblet"
+                @select="emit('restart-plugin', entry.plugin, 'dock')"
+              >
+                <PhPlay class="size-4" />
+                <span>{{ t("dockMenu.startDock") }}</span>
+              </ContextMenuItem>
+            </template>
+          </ContextMenuContent>
+        </ContextMenu>
+        <DockEntryButton
+          v-else
+          :entry="entry"
+          :column="isColumn"
+          :active="isActive(entry)"
+          :running="entryIsRunning(entry)"
+          @select="selectEntry(entry)"
+          @drag-start="onDragStart(entry, $event)"
+          @drop="onDrop(entry, $event)"
         />
-        <span v-else class="text-sm font-medium text-muted-foreground">
-          {{ entryInitial(entry) }}
-        </span>
-        <span
-          v-if="entryIsRunning(entry)"
-          :class="
-            isColumn
-              ? 'absolute bottom-1 right-1 size-2 rounded-full bg-primary ring-2 ring-card'
-              : 'cogx-workspace-dock__dot'
-          "
-        ></span>
-        <span
-          v-if="isColumn && isActive(entry)"
-          class="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-r bg-primary"
-        ></span>
-      </button>
+      </template>
       <p v-if="entries.length === 0" class="px-2 py-2 text-center text-xs text-muted-foreground">
         {{ t("dockUi.empty") }}
       </p>
@@ -219,11 +230,12 @@ onUpdated(() => {
           :title="entry.title"
           @click="selectEntry(entry)"
         >
-          <span
-            class="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-xs text-muted-foreground"
-          >
-            {{ entryInitial(entry) }}
-          </span>
+          <PluginAvatar
+            :icon-url="dockEntryIconUrl(entry)"
+            :title="entry.title"
+            :seed="entry.id"
+            size="xs"
+          />
           <span class="truncate">{{ entry.title }}</span>
         </button>
       </div>

@@ -239,14 +239,9 @@ pub(crate) fn cleanup_weblet(app: &AppHandle, label: &str) {
     let Some(connection_id) = runtime.remove(label) else {
         return;
     };
-    if let Some(context) = app.try_state::<WindowContext>()
-        && let Err(error) = context
-            .server
-            .core
-            .call_blocking(move |core| core.cleanup_connection(connection_id))
-    {
-        crate::state::log_core_call_failure(&context.server, "weblet.ipc.cleanup", &error);
-    }
+    crate::window::spawn_core_task(app, "weblet.ipc.cleanup", move |core| {
+        core.cleanup_connection(connection_id);
+    });
 }
 
 // ============================================================================

@@ -52,19 +52,10 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
     ) {
         Ok(value) => value,
         Err(error) => {
-            // 窗口创建失败时回收刚签发的令牌。
-            if let Some(context) = app.try_state::<WindowContext>()
-                && let Err(cleanup_error) = context
-                    .server
-                    .core
-                    .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL))
-            {
-                crate::state::log_core_call_failure(
-                    &context.server,
-                    "window.control.create",
-                    &cleanup_error,
-                );
-            }
+            // 窗口创建失败时异步回收刚签发的令牌。
+            super::spawn_core_task(app, "window.control.create", |core| {
+                core.revoke_host_window(CONTROL_WINDOW_LABEL);
+            });
             return Err(error);
         }
     };
@@ -90,17 +81,9 @@ fn attach_control_window_events(app: &AppHandle, window: &WebviewWindow) {
             return;
         }
         if let Some(context) = app_handle.try_state::<WindowContext>() {
-            if let Err(error) = context
-                .server
-                .core
-                .call_blocking(|core| core.revoke_host_window(CONTROL_WINDOW_LABEL))
-            {
-                crate::state::log_core_call_failure(
-                    &context.server,
-                    "window.control.close",
-                    &error,
-                );
-            }
+            super::spawn_core_task(&app_handle, "window.control.close", |core| {
+                core.revoke_host_window(CONTROL_WINDOW_LABEL);
+            });
             context.server.logger().log_system(
                 "info",
                 None,
@@ -165,21 +148,11 @@ pub fn ensure_workspace_window(
     ) {
         Ok(value) => value,
         Err(error) => {
-            // 窗口创建失败时回收刚签发的令牌，避免工作区被误判为仍有存活窗口。
-            if let Some(context) = app.try_state::<WindowContext>() {
-                let label_owned = label.clone();
-                if let Err(cleanup_error) = context
-                    .server
-                    .core
-                    .call_blocking(move |core| core.revoke_host_window(&label_owned))
-                {
-                    crate::state::log_core_call_failure(
-                        &context.server,
-                        "window.workspace.create",
-                        &cleanup_error,
-                    );
-                }
-            }
+            // 窗口创建失败时异步回收刚签发的令牌，避免工作区被误判为仍有存活窗口。
+            let label_owned = label.clone();
+            super::spawn_core_task(app, "window.workspace.create", move |core| {
+                core.revoke_host_window(&label_owned);
+            });
             return Err(error);
         }
     };
@@ -257,11 +230,22 @@ fn attach_workspace_window_events(
             schedule_workspace_window_save(&app_handle, &workspace_owned, &window_owned, &track);
         }
         WindowEvent::CloseRequested { .. } => {
-            flush_workspace_window_save(&app_handle, &workspace_owned, &label_owned, &track);
+            if let Some(state) = take_flush_state(&app_handle, &label_owned, &track) {
+                let app_for_save = app_handle.clone();
+                let workspace_for_save = workspace_owned.clone();
+                tauri::async_runtime::spawn(async move {
+                    save_workspace_window_state(&app_for_save, &workspace_for_save, state).await;
+                });
+            }
         }
         WindowEvent::Destroyed => {
-            flush_workspace_window_save(&app_handle, &workspace_owned, &label_owned, &track);
-            handle_workspace_window_destroyed(&app_handle, &workspace_owned, &label_owned);
+            let final_state = take_flush_state(&app_handle, &label_owned, &track);
+            handle_workspace_window_destroyed(
+                &app_handle,
+                &workspace_owned,
+                &label_owned,
+                final_state,
+            );
         }
         _ => {}
     });
@@ -321,43 +305,37 @@ fn schedule_workspace_window_save(
         if !still_current {
             return;
         }
-        save_workspace_window_state(&app_handle, &workspace_owned, state);
+        save_workspace_window_state(&app_handle, &workspace_owned, state).await;
     });
 }
 
-// 立即保存最后状态并让未执行的防抖任务失效；关闭或销毁窗口时调用。
-fn flush_workspace_window_save(
+// 读取最后状态并让未执行的防抖任务失效；关闭或销毁窗口时调用。
+fn take_flush_state(
     app: &AppHandle,
-    workspace_id: &WorkspaceId,
     label: &str,
     track: &Arc<Mutex<WindowPlacementTrack>>,
-) {
-    let state = {
-        let mut guard = lock_recover(track);
-        guard.generation = guard.generation.wrapping_add(1);
-        if let Some(window) = app.get_webview_window(label) {
-            let maximized = window.is_maximized().unwrap_or(guard.maximized);
-            if !maximized && let Some(rect) = read_window_rect(&window) {
-                guard.normal = Some(rect);
-            }
-            guard.maximized = maximized;
+) -> Option<MainWindowState> {
+    let mut guard = lock_recover(track);
+    guard.generation = guard.generation.wrapping_add(1);
+    if let Some(window) = app.get_webview_window(label) {
+        let maximized = window.is_maximized().unwrap_or(guard.maximized);
+        if !maximized && let Some(rect) = read_window_rect(&window) {
+            guard.normal = Some(rect);
         }
-        let Some(normal) = guard.normal else {
-            return;
-        };
-        MainWindowState {
-            x: normal.0,
-            y: normal.1,
-            w: normal.2,
-            h: normal.3,
-            maximized: guard.maximized,
-        }
-    };
-    save_workspace_window_state(app, workspace_id, state);
+        guard.maximized = maximized;
+    }
+    let normal = guard.normal?;
+    Some(MainWindowState {
+        x: normal.0,
+        y: normal.1,
+        w: normal.2,
+        h: normal.3,
+        maximized: guard.maximized,
+    })
 }
 
 // 写入 workspace.json 的 main_window；失败只记系统日志，不阻断窗口关闭。
-fn save_workspace_window_state(
+async fn save_workspace_window_state(
     app: &AppHandle,
     workspace_id: &WorkspaceId,
     state: MainWindowState,
@@ -369,7 +347,8 @@ fn save_workspace_window_state(
     let saved = context
         .server
         .core
-        .call_blocking(move |core| core.save_workspace_main_window_state(&workspace_owned, state));
+        .call(move |core| core.save_workspace_main_window_state(&workspace_owned, state))
+        .await;
     let error = match saved {
         Ok(Ok(())) => return,
         Ok(Err(error)) => error,
@@ -385,48 +364,80 @@ fn save_workspace_window_state(
     );
 }
 
-// 工作区主窗关闭后的收尾：吊销令牌、终止该窗口承载的 Dock 实例；无剩余窗口与实例时自动卸载工作区。
-fn handle_workspace_window_destroyed(app: &AppHandle, workspace_id: &WorkspaceId, label: &str) {
+// 工作区主窗关闭后的收尾：先落盘窗口状态，再吊销令牌、终止 Dock 实例并按需退出应用。
+fn handle_workspace_window_destroyed(
+    app: &AppHandle,
+    workspace_id: &WorkspaceId,
+    label: &str,
+    final_state: Option<MainWindowState>,
+) {
     let Some(context) = app.try_state::<WindowContext>() else {
         return;
     };
     let server = Arc::clone(&context.server);
+    let core = context.server.core.clone();
     let label_owned = label.to_string();
     let workspace_owned = workspace_id.clone();
-    if let Err(error) = server.core.call_blocking(move |core| {
-        core.revoke_host_window(&label_owned);
-        let terminated = core.terminate_instances_in_window(&workspace_owned, &label_owned);
-        core.unload_workspace_if_idle(&workspace_owned);
-        if terminated > 0 {
-            core.notify_plugins_changed(&workspace_owned);
-        }
-    }) {
-        crate::state::log_core_call_failure(&server, "window.workspace.close", &error);
-    }
-    context.server.logger().log_system(
-        "info",
-        Some(workspace_id),
-        None,
-        "window.host",
-        "CLOSED",
-        Some(label),
-    );
-    crate::tray::refresh_menu(app);
-    // 退出偏好为“关掉最后一个窗口后彻底退出”时，最后一个窗口销毁后直接退出应用。
-    let exit_mode = context
-        .server
-        .core
-        .call_blocking(|core| core.settings().get().exit_mode)
-        .unwrap_or(cogx_core::contract::ExitMode::KeepInTray);
-    if exit_mode == cogx_core::contract::ExitMode::QuitOnLastWindow {
-        let has_other_window = app
-            .webview_windows()
-            .keys()
-            .any(|window_label| window_label != label);
-        if !has_other_window {
-            app.exit(0);
-        }
-    }
+    let workspace_log = workspace_id.clone();
+    let label_log = label.to_string();
+    let app_handle = app.clone();
+    let log_server = Arc::clone(&server);
+    tauri::async_runtime::spawn(async move {
+        let outcome = core
+            .call(move |core| {
+                if let Some(state) = final_state
+                    && let Err(error) =
+                        core.save_workspace_main_window_state(&workspace_owned, state)
+                {
+                    core.logger().log_system(
+                        "warn",
+                        Some(&workspace_owned),
+                        None,
+                        "workspace.window",
+                        "SAVE_FAILED",
+                        Some(error.to_string().as_str()),
+                    );
+                }
+                let terminated = core.terminate_instances_in_window(&workspace_owned, &label_owned);
+                if terminated > 0 {
+                    core.notify_plugins_changed(&workspace_owned);
+                }
+                core.revoke_host_window(&label_owned);
+                core.unload_workspace_if_idle(&workspace_owned);
+                core.settings().get().exit_mode
+            })
+            .await;
+        let exit_mode = match outcome {
+            Ok(value) => value,
+            Err(error) => {
+                crate::state::log_core_call_failure(&log_server, "window.workspace.close", &error);
+                cogx_core::contract::ExitMode::KeepInTray
+            }
+        };
+        log_server.logger().log_system(
+            "info",
+            Some(&workspace_log),
+            None,
+            "window.host",
+            "CLOSED",
+            Some(label_log.as_str()),
+        );
+        let app_for_main = app_handle.clone();
+        let label_for_exit = label_log.clone();
+        let _ = app_handle.run_on_main_thread(move || {
+            crate::tray::refresh_menu(&app_for_main);
+            // 退出偏好为“关掉最后一个窗口后彻底退出”时，最后一个窗口销毁后直接退出应用。
+            if exit_mode == cogx_core::contract::ExitMode::QuitOnLastWindow {
+                let has_other_window = app_for_main
+                    .webview_windows()
+                    .keys()
+                    .any(|window_label| window_label != &label_for_exit);
+                if !has_other_window {
+                    app_for_main.exit(0);
+                }
+            }
+        });
+    });
 }
 
 /// 关闭工作区主窗；主窗关闭不等于结束工作区，实例仍由服务端状态托管。

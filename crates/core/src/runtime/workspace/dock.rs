@@ -58,8 +58,33 @@ impl CoreRuntime {
         Ok(saved)
     }
 
-    /// 独立 Dock 窗口销毁后的收尾：能力令牌降回主窗寄生形态并把配置写回未拆出。
+    /// 独立 Dock 窗口销毁后的收尾：先把配置写回未拆出，再把能力令牌降回主窗寄生形态。
     pub fn handle_dock_window_destroyed(&self, workspace_id: &WorkspaceId) {
+        if let Ok(runtime) = self.workspace_runtime(workspace_id) {
+            let current = {
+                let store = lock_recover(&runtime.dock_store);
+                store.config().clone()
+            };
+            if current.detached {
+                let mut next = current;
+                next.detached = false;
+                let save_result = {
+                    let mut store = lock_recover(&runtime.dock_store);
+                    store.save(next)
+                };
+                if let Err(error) = save_result {
+                    self.logger.log_system(
+                        "warn",
+                        Some(workspace_id),
+                        None,
+                        "workspace.dock",
+                        "SAVE_FAILED",
+                        Some(error.to_string().as_str()),
+                    );
+                }
+            }
+        }
+        // 状态落盘后再切换能力令牌，令牌始终最后回收。
         if let Err(error) = self.ensure_dock_embedded_capability(workspace_id) {
             self.logger.log_system(
                 "warn",
@@ -70,42 +95,16 @@ impl CoreRuntime {
                 Some(error.to_string().as_str()),
             );
         }
-        let Ok(runtime) = self.workspace_runtime(workspace_id) else {
-            return;
-        };
-        let current = {
-            let store = lock_recover(&runtime.dock_store);
-            store.config().clone()
-        };
-        if current.detached {
-            let mut next = current;
-            next.detached = false;
-            let save_result = {
-                let mut store = lock_recover(&runtime.dock_store);
-                store.save(next)
-            };
-            if let Err(error) = save_result {
-                self.logger.log_system(
-                    "warn",
-                    Some(workspace_id),
-                    None,
-                    "workspace.dock",
-                    "SAVE_FAILED",
-                    Some(error.to_string().as_str()),
-                );
-            }
-        }
         self.notify_dock_changed(workspace_id);
     }
 
-    /// 独立场景预设窗销毁后的收尾：撤销预设能力令牌、终止窗内插件、清理归属并广播刷新。
+    /// 独立场景预设窗销毁后的收尾：终止窗内插件并清理归属，最后撤销预设能力令牌。
     pub fn handle_preset_window_destroyed(
         &self,
         workspace_id: &WorkspaceId,
         preset_id: &PresetId,
         window_label: &str,
     ) {
-        self.revoke_preset_capability(workspace_id, preset_id);
         let terminated = self.terminate_instances_in_window(workspace_id, window_label);
         // 仍在运行的 Solo 槽插件（以及未随窗结束的实例）清除预设归属，避免聚焦已关闭预设。
         let affected = self.preset_plugin_ids(workspace_id, preset_id);
@@ -129,6 +128,7 @@ impl CoreRuntime {
             self.notify_plugins_changed(workspace_id);
         }
         self.notify_presets_changed(workspace_id);
+        self.revoke_preset_capability(workspace_id, preset_id);
         self.unload_workspace_if_idle(workspace_id);
     }
 }

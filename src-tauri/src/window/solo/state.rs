@@ -1,4 +1,4 @@
-//! Solo/Weblet 窗口状态：几何读取、状态落盘与外观实时应用。
+//! Solo/Weblet 窗口状态：几何读取、缓存刷新、防抖落盘与外观实时应用。
 
 use cogx_core::contract::SoloWindowState;
 use cogx_core::identity::SoloWindowRuntime;
@@ -9,46 +9,12 @@ use tauri::WebviewWindow;
 
 use super::super::WindowContext;
 use super::super::appearance;
+use super::cache::CachedSoloWindow;
 
-/// 把当前窗口几何与登记标记写回 `.cogx/state/<plugin_id>.json`，失败只记录到终端。
-pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
-    let entry = {
-        let context = app.state::<WindowContext>();
-        let domain = domain.to_string();
-        match context
-            .server
-            .core
-            .call_blocking(move |core| core.solo_window(&domain))
-            .unwrap_or(None)
-        {
-            Some(value) => value,
-            None => return false,
-        }
-    };
-    let Some(window) = app.get_webview_window(&entry.label) else {
-        return false;
-    };
-    let Some(state) = window_state(&window, &entry) else {
-        return false;
-    };
-    match save_solo_state(&entry.workspace_root, &entry.plugin_id, &state) {
-        Ok(()) => true,
-        Err(error) => {
-            let message = error.to_string();
-            app.state::<WindowContext>().server.logger().log_system(
-                "warn",
-                Some(&entry.workspace_id),
-                Some(&entry.plugin_id),
-                "window.solo",
-                "SAVE_FAILED",
-                Some(message.as_str()),
-            );
-            false
-        }
-    }
-}
+/// 窗口移动/缩放后的落盘防抖间隔（毫秒）。
+pub(super) const SOLO_STATE_SAVE_DEBOUNCE_MS: u64 = 300;
 
-// 从真实窗口读取几何并合入登记标记；读取失败返回 None。
+// 从真实窗口读取几何并合入登记外观标记；读取失败返回 None。
 pub(super) fn window_state(
     window: &WebviewWindow,
     entry: &SoloWindowRuntime,
@@ -71,6 +37,93 @@ pub(super) fn window_state(
     })
 }
 
+// 把指定状态写入磁盘并标记缓存干净；失败只记系统日志。
+pub(super) fn persist_state(
+    app: &AppHandle,
+    runtime: &SoloWindowRuntime,
+    state: &SoloWindowState,
+) -> bool {
+    match save_solo_state(&runtime.workspace_root, &runtime.plugin_id, state) {
+        Ok(()) => {
+            if let Some(context) = app.try_state::<WindowContext>() {
+                context.solo_windows().mark_clean(&runtime.domain);
+            }
+            true
+        }
+        Err(error) => {
+            if let Some(context) = app.try_state::<WindowContext>() {
+                let message = error.to_string();
+                context.server.logger().log_system(
+                    "warn",
+                    Some(&runtime.workspace_id),
+                    Some(&runtime.plugin_id),
+                    "window.solo",
+                    "SAVE_FAILED",
+                    Some(message.as_str()),
+                );
+            }
+            false
+        }
+    }
+}
+
+/// 把缓存中的最新状态落盘；Core 删除令牌前与窗口关闭收尾调用。
+///
+/// 只读写窗口层缓存与状态文件，不回调 Core，可在 Core 线程安全执行。
+pub(crate) fn persist_solo_state(app: &AppHandle, runtime: &SoloWindowRuntime) -> bool {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return false;
+    };
+    let Some(cached) = context.solo_windows().get(&runtime.domain) else {
+        return false;
+    };
+    persist_state(app, &cached.runtime, &cached.state)
+}
+
+// 从真实窗口刷新缓存并立即落盘；窗口关闭与显式保存调用。
+pub(crate) fn save_entry_state(app: &AppHandle, domain: &str) -> bool {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return false;
+    };
+    let Some(cached) = context.solo_windows().get(domain) else {
+        return false;
+    };
+    let state = match app.get_webview_window(&cached.runtime.label) {
+        Some(window) => match window_state(&window, &cached.runtime) {
+            Some(value) => value,
+            None => cached.state.clone(),
+        },
+        None => cached.state.clone(),
+    };
+    context
+        .solo_windows()
+        .update_state(domain, state.clone(), true);
+    persist_state(app, &cached.runtime, &state)
+}
+
+// 只从窗口读取几何更新内存缓存（不落盘），移动/缩放事件立即同步用。
+pub(super) fn refresh_cached_state(app: &AppHandle, domain: &str) -> bool {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return false;
+    };
+    let Some(cached) = context.solo_windows().get(domain) else {
+        return false;
+    };
+    let Some(window) = app.get_webview_window(&cached.runtime.label) else {
+        return false;
+    };
+    let Some(state) = window_state(&window, &cached.runtime) else {
+        return false;
+    };
+    context.solo_windows().update_state(domain, state, true);
+    true
+}
+
+// 在阻塞线程把缓存快照写入磁盘；由防抖任务调用。
+pub(super) fn persist_cached_blocking(app: &AppHandle, cached: &CachedSoloWindow) -> bool {
+    persist_state(app, &cached.runtime, &cached.state)
+}
+
 /// 把持久化的外观实时应用到 Solo/Weblet 窗口。
 ///
 /// 窗口登记由 Core 直接传入，窗口层不回调 Core，避免在 Core 线程上重入；
@@ -80,6 +133,9 @@ pub(crate) fn apply_solo_appearance(
     runtime: &SoloWindowRuntime,
     state: &SoloWindowState,
 ) {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.solo_windows().update_appearance(runtime, state);
+    }
     let Some(window) = app.get_webview_window(&runtime.label) else {
         return;
     };

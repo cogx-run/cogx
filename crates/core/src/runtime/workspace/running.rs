@@ -119,7 +119,7 @@ impl CoreRuntime {
                 .as_str(),
             ),
         );
-        self.notify_plugins_changed(workspace_id);
+        // 返回最新实例视图即可，调用方本地更新；避免每次勾选触发所有窗口全量刷新。
         self.build_running_view(&runtime, &entry)
     }
 
@@ -237,7 +237,6 @@ impl CoreRuntime {
         self.update_solo_window(&domain, |entry| {
             entry.devtools_open = open;
         });
-        self.notify_plugins_changed(workspace_id);
         self.running_plugin_view(workspace_id, plugin_id)
     }
 

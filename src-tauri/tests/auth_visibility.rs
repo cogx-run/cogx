@@ -204,10 +204,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
     .await?;
     assert_eq!(opened["ok"], true);
     let open_center = windows.recv().await.context("open control settings")?;
-    assert!(matches!(
-        open_center,
-        WindowRequest::OpenControlSettings { .. }
-    ));
+    assert!(matches!(open_center, WindowRequest::OpenControl));
     let close_dialog = windows.recv().await.context("close auth dialog")?;
     assert_eq!(
         close_dialog,

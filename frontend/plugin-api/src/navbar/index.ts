@@ -1,6 +1,6 @@
 // 导航栏控制器：plugin-api 固定结构与行为，主题只提供 Shadow DOM 内的追加样式。
 // 一般插件与 Weblet 共用同一套接口，样式到达方式差异在内部消化。
-// 导航栏不做任何存储：每次启动历史栈清空，默认展开。
+// 导航栏不做任何存储：每次启动历史栈清空，默认收起，鼠标悬停展开。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
 import { INTERNAL_INJECT_EVENT } from "@src/internal";
@@ -148,7 +148,7 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   const addressRow = root.querySelector<HTMLElement>("[data-cogx-navbar-address-row]");
   const addressText = root.querySelector<HTMLElement>("[data-cogx-navbar-address]");
   const copyButton = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="copy"]');
-  const ball = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="expand"]');
+  const trigger = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="expand"]');
   if (
     capsule === null ||
     backButton === null ||
@@ -165,8 +165,9 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
 
   let destroyed = false;
   let copyResetTimer: number | null = null;
+  let suppressHover = false;
   let addressVisible = window.location.href;
-  // 导航栏不做任何持久化：每次页面启动历史栈从当前地址重新开始，默认展开。
+  // 导航栏不做任何持久化：每次页面启动历史栈从当前地址重新开始，默认收起。
   let entries: string[] = [window.location.href];
   let index = 0;
 
@@ -219,12 +220,12 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
       return;
     }
     capsule.hidden = collapsed;
-    if (ball !== null) {
-      ball.hidden = !collapsed;
+    if (trigger !== null) {
+      trigger.hidden = !collapsed;
     }
   }
 
-  applyCollapsed(false);
+  applyCollapsed(true);
   refreshControls();
 
   function onHistoryPush(url: string): void {
@@ -281,10 +282,21 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     window.location.assign(homeUrl);
   };
   const onClickCollapse = (): void => {
+    suppressHover = true;
     applyCollapsed(true);
   };
   const onClickExpand = (): void => {
+    suppressHover = false;
     applyCollapsed(false);
+  };
+  const onMouseEnter = (): void => {
+    if (!suppressHover) {
+      applyCollapsed(false);
+    }
+  };
+  const onMouseLeave = (): void => {
+    suppressHover = false;
+    applyCollapsed(true);
   };
   const onClickCopy = (): void => {
     if (!isWeblet || copyButton === null || copyButton.disabled) {
@@ -314,8 +326,10 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   reloadButton.addEventListener("click", onClickReload);
   homeButton.addEventListener("click", onClickHome);
   collapseButton.addEventListener("click", onClickCollapse);
-  ball?.addEventListener("click", onClickExpand);
+  trigger?.addEventListener("click", onClickExpand);
   copyButton?.addEventListener("click", onClickCopy);
+  root.addEventListener("mouseenter", onMouseEnter);
+  root.addEventListener("mouseleave", onMouseLeave);
 
   const originalPushState = window.history.pushState;
   const originalReplaceState = window.history.replaceState;
@@ -346,8 +360,10 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     reloadButton.removeEventListener("click", onClickReload);
     homeButton.removeEventListener("click", onClickHome);
     collapseButton.removeEventListener("click", onClickCollapse);
-    ball?.removeEventListener("click", onClickExpand);
+    trigger?.removeEventListener("click", onClickExpand);
     copyButton?.removeEventListener("click", onClickCopy);
+    root.removeEventListener("mouseenter", onMouseEnter);
+    root.removeEventListener("mouseleave", onMouseLeave);
     window.removeEventListener("popstate", onPopState);
     window.history.pushState = originalPushState;
     window.history.replaceState = originalReplaceState;

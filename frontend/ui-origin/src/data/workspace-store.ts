@@ -1,10 +1,11 @@
-// 工作区窗口共享数据仓库：统一从宿主拉取插件模型、预设与程序坞配置，并按推送事件刷新。
-// 页面只读这里的数据，写操作（打开插件、保存顺序等）由具体页面调用宿主 API 完成。
+// 工作区窗口共享数据仓库：按 ui-api 区域分片拉取插件模型、预设与程序坞配置，
+// 并按推送事件只刷新相关分片；页面只读这里的数据，写操作由具体页面调用宿主 API 完成。
 
 import { ref } from "vue";
 import type { Ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { PresetView } from "@cogx/shared/types/PresetView";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createHostEventCenter } from "@src/data/events";
@@ -24,13 +25,13 @@ export interface WorkspaceStore {
   dock: Ref<DockConfig>;
   /// 最近一次拉取失败的提示文本。
   notice: Ref<string | null>;
-  /// 全量刷新插件、预设与程序坞。
+  /// 按需刷新插件、预设与程序坞；多次触发合并为同一轮请求。
   refresh(): Promise<void>;
-  /// 只刷新插件模型。
+  /// 只刷新插件模型分片。
   refreshPlugins(): Promise<void>;
-  /// 只刷新场景预设。
+  /// 只刷新场景预设分片。
   refreshPresets(): Promise<void>;
-  /// 只刷新程序坞配置。
+  /// 只刷新程序坞配置分片。
   refreshDock(): Promise<void>;
   /// 解除推送订阅与定时器。
   dispose(): void;
@@ -40,6 +41,8 @@ export interface WorkspaceStore {
 export function emptyDockConfig(detached = false): DockConfig {
   return { detached, edge: "left", items: [], hidden: [] };
 }
+
+type SliceKey = "plugins" | "presets" | "dock";
 
 // 创建指定工作区的数据仓库；workspaceId 在窗口生命周期内固定。
 export function createWorkspaceStore(
@@ -54,10 +57,11 @@ export function createWorkspaceStore(
   const dock = ref<DockConfig>(emptyDockConfig(detached));
   const notice = ref<string | null>(null);
   const unsubscribers: Array<() => void> = [];
+  const pendingSlices = new Set<SliceKey>();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
-  async function refreshPlugins(): Promise<void> {
+  async function fetchPlugins(): Promise<void> {
     try {
       plugins.value = await loadPluginModels(api, workspaceId);
     } catch (error) {
@@ -65,7 +69,7 @@ export function createWorkspaceStore(
     }
   }
 
-  async function refreshPresets(): Promise<void> {
+  async function fetchPresets(): Promise<void> {
     try {
       const result = await api.preset.list({ workspace_id: workspaceId });
       presets.value = result.presets;
@@ -74,7 +78,7 @@ export function createWorkspaceStore(
     }
   }
 
-  async function refreshDock(): Promise<void> {
+  async function fetchDock(): Promise<void> {
     try {
       const result = await api.dock.get({ workspace_id: workspaceId });
       dock.value = result.dock;
@@ -83,42 +87,96 @@ export function createWorkspaceStore(
     }
   }
 
-  async function refresh(): Promise<void> {
-    try {
-      const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-        loadPluginModels(api, workspaceId),
-        api.preset.list({ workspace_id: workspaceId }),
-        api.dock.get({ workspace_id: workspaceId }),
-      ]);
-      if (disposed) {
-        return;
-      }
-      plugins.value = nextPlugins;
-      presets.value = nextPresets.presets;
-      dock.value = nextDock.dock;
-    } catch (error) {
-      notice.value = errorMessage(error);
+  function fetchSlice(key: SliceKey): Promise<void> {
+    if (key === "plugins") {
+      return fetchPlugins();
     }
+    if (key === "presets") {
+      return fetchPresets();
+    }
+    return fetchDock();
   }
 
-  // 合并短时间内的多次推送，避免一次打开插件触发多轮重复拉取。
-  function scheduleRefresh(): void {
+  // 每个分片独立合并：请求进行中再次触发只标记补拉一次，调用方等待同一轮结束。
+  function makeSliceRunner(key: SliceKey): () => Promise<void> {
+    let runningTask: Promise<void> | null = null;
+    let rerun = false;
+    return () => {
+      if (runningTask !== null) {
+        rerun = true;
+        return runningTask;
+      }
+      const execute = async (): Promise<void> => {
+        do {
+          rerun = false;
+          await fetchSlice(key);
+        } while (rerun);
+      };
+      runningTask = execute().finally(() => {
+        runningTask = null;
+      });
+      return runningTask;
+    };
+  }
+
+  const sliceRunners: Record<SliceKey, () => Promise<void>> = {
+    plugins: makeSliceRunner("plugins"),
+    presets: makeSliceRunner("presets"),
+    dock: makeSliceRunner("dock"),
+  };
+
+  function requestSlice(key: SliceKey): Promise<void> {
+    return sliceRunners[key]();
+  }
+
+  async function refresh(): Promise<void> {
+    await Promise.all([requestSlice("plugins"), requestSlice("presets"), requestSlice("dock")]);
+  }
+
+  // 合并短时间内的多次推送，按分片合并成一次刷新。
+  function scheduleRefresh(...keys: SliceKey[]): void {
     if (disposed) {
       return;
     }
+    for (const key of keys) {
+      pendingSlices.add(key);
+    }
     if (refreshTimer !== null) {
-      globalThis.clearTimeout(refreshTimer);
+      return;
     }
     refreshTimer = globalThis.setTimeout(() => {
       refreshTimer = null;
-      void refresh();
+      const keysNow = Array.from(pendingSlices);
+      pendingSlices.clear();
+      void Promise.all(keysNow.map(requestSlice));
     }, 50);
   }
 
+  // 推送是否属于当前工作区；没有 workspace_id 字段时按本窗口事件处理。
+  function matchesWorkspace(data: JsonValue): boolean {
+    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+      return true;
+    }
+    const value = (data as Record<string, unknown>)["workspace_id"];
+    return typeof value !== "string" || value === workspaceId;
+  }
+
   unsubscribers.push(
-    events.subscribe("plugins-changed", scheduleRefresh),
-    events.subscribe("presets-changed", scheduleRefresh),
-    events.subscribe("dock-changed", scheduleRefresh),
+    events.subscribe("plugins-changed", (_event, data) => {
+      if (matchesWorkspace(data)) {
+        scheduleRefresh("plugins");
+      }
+    }),
+    events.subscribe("presets-changed", (_event, data) => {
+      if (matchesWorkspace(data)) {
+        scheduleRefresh("presets", "plugins");
+      }
+    }),
+    events.subscribe("dock-changed", (_event, data) => {
+      if (matchesWorkspace(data)) {
+        scheduleRefresh("dock");
+      }
+    }),
   );
   client.onOpen(() => {
     void refresh();
@@ -134,6 +192,7 @@ export function createWorkspaceStore(
       globalThis.clearTimeout(refreshTimer);
       refreshTimer = null;
     }
+    pendingSlices.clear();
     for (const unsubscribe of unsubscribers) {
       unsubscribe();
     }
@@ -148,9 +207,9 @@ export function createWorkspaceStore(
     dock,
     notice,
     refresh,
-    refreshPlugins,
-    refreshPresets,
-    refreshDock,
+    refreshPlugins: () => requestSlice("plugins"),
+    refreshPresets: () => requestSlice("presets"),
+    refreshDock: () => requestSlice("dock"),
     dispose,
   };
 }

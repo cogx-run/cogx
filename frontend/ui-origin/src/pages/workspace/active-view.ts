@@ -24,18 +24,6 @@ export function shouldKeepPresetView(preset: PresetView | null): boolean {
   return preset !== null && preset.running && preset.running_place === "embedded";
 }
 
-// 从推送数据中读取工作区短 ID；非对象或字段类型不符返回 null。
-export function pushWorkspaceId(data: JsonValue): string | null {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    return null;
-  }
-  const value = data["workspace_id"];
-  if (typeof value !== "string") {
-    return null;
-  }
-  return value;
-}
-
 // 从 preset-focus 推送读取目标预设 ID；工作区不匹配或字段缺失返回 null。
 export function pushPresetFocusId(data: JsonValue, workspaceId: string): string | null {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {

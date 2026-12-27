@@ -1,6 +1,6 @@
 // 控制中心前端状态仓库：基于 ref() 的轻量共享状态，不使用 Pinia。
-// 读数据统一收口在这里（工作区、插件、运行实例、预设、程序坞、主题、设置、挂载源），
-// 页面只订阅这里的响应式数据；写操作由各页面调用宿主 API 后触发仓库刷新。
+// 读数据按 ui-api 区域分片拉取，每个分片独立合并去重；页面只订阅响应式数据，
+// 写操作由各页面调用宿主 API 后按需刷新对应分片。
 
 import { computed, ref, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
@@ -12,13 +12,14 @@ import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostClient } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { errorMessage } from "@cogx/ui-api";
 import { createHostEventCenter } from "@src/data/events";
 import type { HostEventCenter } from "@src/data/events";
 import { showToast } from "@src/control/toast";
-import { loadPluginModels } from "@src/ui/plugin-model";
+import { loadPluginModelsBundle } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 export type DomainKey = "global" | "workshop" | "workspace";
@@ -35,7 +36,7 @@ export function workshopTitleKey(menuId: string): string {
   return WORKSHOP_TITLE_KEYS[menuId] ?? "shell.placeholderTitle";
 }
 
-/// 控制中心插件面板定位请求：来自 openUrl 的 settings/open。
+/// 控制中心插件面板定位请求：来自 settings-open 推送。
 export interface PluginSettingsFocus {
   workspace_id: string;
   plugin_id: string;
@@ -53,6 +54,19 @@ interface ContextTabs {
   tabs: ControlTab[];
   activeMenu: string | null;
 }
+
+/// 控制中心可独立刷新的数据分片，与 ui-api 区域一一对应。
+type SliceKey =
+  | "workspaces"
+  | "plugins"
+  | "running"
+  | "presets"
+  | "dock"
+  | "themes"
+  | "globalThemes"
+  | "settings"
+  | "uis"
+  | "mountSources";
 
 /// 控制中心路由与数据状态：当前全域菜单、页面标签、工作区选择与共享数据切片。
 export interface ControlStore {
@@ -79,8 +93,8 @@ export interface ControlStore {
   events: HostEventCenter;
   getDraft(key: string): string | undefined;
   setDraft(key: string, value: string): void;
+  initialize(preferredId?: string | null): Promise<void>;
   refreshWorkspaces(preferredId?: string | null): Promise<void>;
-  refreshWorkspaceData(): Promise<void>;
   refreshPlugins(): Promise<void>;
   refreshRunning(): Promise<void>;
   refreshPresets(): Promise<void>;
@@ -95,7 +109,6 @@ export interface ControlStore {
   closeTab(menu: string): void;
   reorderTabs(orderedMenus: string[]): void;
   switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;
-  openGlobalMenu(menu: string): void;
   openWorkspaceDomain(workspaceId: string, menu?: string): void;
   addWorkspace(): void;
   dispose(): void;
@@ -127,8 +140,9 @@ export function createControlStore(client: HostClient): ControlStore {
   const drafts = new Map<string, string>();
   const tabGroups = new Map<string, ContextTabs>();
   const events = createHostEventCenter(client);
-  const pendingRefreshes = new Set<string>();
+  const pendingRefreshes = new Set<SliceKey>();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  let workspacePreferredId: string | null | undefined;
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
     const id = selectedWorkspaceId.value;
@@ -166,27 +180,53 @@ export function createControlStore(client: HostClient): ControlStore {
     return selectedWorkspace.value?.open === true;
   }
 
-  async function refreshPlugins(): Promise<void> {
+  async function fetchWorkspaces(): Promise<void> {
+    try {
+      const result = await api.workspace.list();
+      workspaces.value = result.workspaces;
+    } catch (error) {
+      setNotice(errorMessage(error));
+      return;
+    }
+    const wanted =
+      workspacePreferredId === undefined ? selectedWorkspaceId.value : workspacePreferredId;
+    workspacePreferredId = undefined;
+    const exists = wanted !== null && workspaces.value.some((item) => item.workspace_id === wanted);
+    if (exists) {
+      selectedWorkspaceId.value = wanted;
+    } else if (workspaces.value.length > 0) {
+      selectedWorkspaceId.value = workspaces.value[0]?.workspace_id ?? null;
+    } else {
+      selectedWorkspaceId.value = null;
+    }
+    if (domain.value === "workspace") {
+      syncContext();
+    }
+  }
+
+  async function fetchPlugins(): Promise<void> {
     const workspaceId = selectedWorkspaceId.value;
     if (workspaceId === null || !workspaceIsOpen()) {
       plugins.value = [];
+      running.value = [];
       return;
     }
     try {
-      const models = await loadPluginModels(api, workspaceId, {
+      const bundle = await loadPluginModelsBundle(api, workspaceId, {
         includeRuntime: true,
         includePermissions: true,
         includeUsage: true,
       });
       if (selectedWorkspaceId.value === workspaceId) {
-        plugins.value = models;
+        plugins.value = bundle.models;
+        running.value = bundle.instances;
       }
     } catch (error) {
       setNotice(errorMessage(error));
     }
   }
 
-  async function refreshRunning(): Promise<void> {
+  async function fetchRunning(): Promise<void> {
     const workspaceId = selectedWorkspaceId.value;
     if (workspaceId === null || !workspaceIsOpen()) {
       running.value = [];
@@ -202,7 +242,7 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  async function refreshPresets(): Promise<void> {
+  async function fetchPresets(): Promise<void> {
     const workspaceId = selectedWorkspaceId.value;
     if (workspaceId === null || !workspaceIsOpen()) {
       presets.value = [];
@@ -218,7 +258,7 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  async function refreshDock(): Promise<void> {
+  async function fetchDock(): Promise<void> {
     const workspaceId = selectedWorkspaceId.value;
     if (workspaceId === null || !workspaceIsOpen()) {
       dock.value = EMPTY_DOCK;
@@ -234,7 +274,7 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  async function refreshThemes(): Promise<void> {
+  async function fetchThemes(): Promise<void> {
     const workspaceId = selectedWorkspaceId.value;
     if (workspaceId === null) {
       themes.value = [];
@@ -252,7 +292,7 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  async function refreshGlobalThemes(): Promise<void> {
+  async function fetchGlobalThemes(): Promise<void> {
     try {
       const result = await api.theme.list({});
       globalThemes.value = result.themes;
@@ -262,7 +302,7 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  async function refreshSettings(): Promise<void> {
+  async function fetchSettings(): Promise<void> {
     try {
       const result = await api.settings.get();
       settings.value = result.settings;
@@ -271,7 +311,7 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  async function refreshUis(): Promise<void> {
+  async function fetchUis(): Promise<void> {
     try {
       const result = await api.ui.list();
       uis.value = result.uis;
@@ -280,13 +320,112 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  async function refreshMountSources(): Promise<void> {
+  async function fetchMountSources(): Promise<void> {
     try {
       const result = await api.source.mount.list();
       mountSources.value = result.sources;
     } catch (error) {
       setNotice(errorMessage(error));
     }
+  }
+
+  function fetchSlice(key: SliceKey): Promise<void> {
+    if (key === "workspaces") {
+      return fetchWorkspaces();
+    }
+    if (key === "plugins") {
+      return fetchPlugins();
+    }
+    if (key === "running") {
+      return fetchRunning();
+    }
+    if (key === "presets") {
+      return fetchPresets();
+    }
+    if (key === "dock") {
+      return fetchDock();
+    }
+    if (key === "themes") {
+      return fetchThemes();
+    }
+    if (key === "globalThemes") {
+      return fetchGlobalThemes();
+    }
+    if (key === "settings") {
+      return fetchSettings();
+    }
+    if (key === "uis") {
+      return fetchUis();
+    }
+    return fetchMountSources();
+  }
+
+  // 每个分片独立合并：请求进行中再次触发只标记补拉一次，调用方等待同一轮结束。
+  function makeSliceRunner(key: SliceKey): () => Promise<void> {
+    let runningTask: Promise<void> | null = null;
+    let rerun = false;
+    return () => {
+      if (runningTask !== null) {
+        rerun = true;
+        return runningTask;
+      }
+      const execute = async (): Promise<void> => {
+        do {
+          rerun = false;
+          await fetchSlice(key);
+        } while (rerun);
+      };
+      runningTask = execute().finally(() => {
+        runningTask = null;
+      });
+      return runningTask;
+    };
+  }
+
+  const sliceRunners: Record<SliceKey, () => Promise<void>> = {
+    workspaces: makeSliceRunner("workspaces"),
+    plugins: makeSliceRunner("plugins"),
+    running: makeSliceRunner("running"),
+    presets: makeSliceRunner("presets"),
+    dock: makeSliceRunner("dock"),
+    themes: makeSliceRunner("themes"),
+    globalThemes: makeSliceRunner("globalThemes"),
+    settings: makeSliceRunner("settings"),
+    uis: makeSliceRunner("uis"),
+    mountSources: makeSliceRunner("mountSources"),
+  };
+
+  function requestSlice(key: SliceKey): Promise<void> {
+    return sliceRunners[key]();
+  }
+
+  // 把同一批推送里需要刷新的分片合并成一次批量请求；先刷工作区列表再刷工作区数据。
+  function scheduleRefresh(...keys: SliceKey[]): void {
+    for (const key of keys) {
+      pendingRefreshes.add(key);
+    }
+    if (refreshTimer !== null) {
+      return;
+    }
+    refreshTimer = globalThis.setTimeout(() => {
+      refreshTimer = null;
+      const keysNow = Array.from(pendingRefreshes);
+      pendingRefreshes.clear();
+      void flushRefreshes(keysNow);
+    }, 50);
+  }
+
+  async function flushRefreshes(keys: SliceKey[]): Promise<void> {
+    if (keys.includes("workspaces")) {
+      await requestSlice("workspaces");
+    }
+    const tasks: Array<Promise<void>> = [];
+    for (const key of keys) {
+      if (key !== "workspaces") {
+        tasks.push(requestSlice(key));
+      }
+    }
+    await Promise.all(tasks);
   }
 
   async function refreshWorkspaceData(): Promise<void> {
@@ -300,76 +439,71 @@ export function createControlStore(client: HostClient): ControlStore {
       return;
     }
     await Promise.all([
-      refreshPlugins(),
-      refreshRunning(),
-      refreshPresets(),
-      refreshDock(),
-      refreshThemes(),
+      requestSlice("plugins"),
+      requestSlice("presets"),
+      requestSlice("dock"),
+      requestSlice("themes"),
     ]);
   }
 
-  // 把同一批推送里需要刷新的数据切片合并成一次批量请求；先刷工作区列表再刷工作区数据。
-  function scheduleRefresh(...keys: string[]): void {
-    for (const key of keys) {
-      pendingRefreshes.add(key);
+  async function initialize(preferredId?: string | null): Promise<void> {
+    workspacePreferredId = preferredId === undefined ? selectedWorkspaceId.value : preferredId;
+    await Promise.all([
+      requestSlice("workspaces"),
+      requestSlice("settings"),
+      requestSlice("uis"),
+      requestSlice("globalThemes"),
+      requestSlice("mountSources"),
+    ]);
+    if (domain.value === "workspace" && selectedWorkspaceId.value !== null) {
+      await refreshWorkspaceData();
     }
-    if (refreshTimer !== null) {
-      return;
-    }
-    refreshTimer = globalThis.setTimeout(() => {
-      refreshTimer = null;
-      const keysNow = Array.from(pendingRefreshes);
-      pendingRefreshes.clear();
-      void runScheduledRefreshes(keysNow);
-    }, 50);
   }
 
-  async function runScheduledRefreshes(keys: string[]): Promise<void> {
-    if (keys.includes("workspaces")) {
-      await refreshWorkspaces(selectedWorkspaceId.value);
+  // 从推送载荷读取工作区短 ID；无该字段返回 null。
+  function payloadWorkspaceId(data: JsonValue): string | null {
+    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+      return null;
     }
-    const tasks: Array<Promise<void>> = [];
-    for (const key of keys) {
-      if (key === "plugins") {
-        tasks.push(refreshPlugins());
-      } else if (key === "running") {
-        tasks.push(refreshRunning());
-      } else if (key === "presets") {
-        tasks.push(refreshPresets());
-      } else if (key === "dock") {
-        tasks.push(refreshDock());
-      } else if (key === "themes") {
-        tasks.push(refreshThemes());
-      } else if (key === "globalThemes") {
-        tasks.push(refreshGlobalThemes());
-      } else if (key === "settings") {
-        tasks.push(refreshSettings());
-      }
-    }
-    await Promise.all(tasks);
+    const value = (data as Record<string, unknown>)["workspace_id"];
+    return typeof value === "string" ? value : null;
   }
 
-  // 统一订阅宿主推送：数据刷新全部收口到仓库，页面不再各自注册底层推送。
+  // 推送是否属于当前选中的工作区；没有 workspace_id 字段时按全局事件处理。
+  function matchesSelectedWorkspace(data: JsonValue): boolean {
+    const id = payloadWorkspaceId(data);
+    return id === null || id === selectedWorkspaceId.value;
+  }
+
+  // 统一订阅宿主推送：数据刷新全部收口到仓库，按 ui-api 区域只刷相关分片。
   events.subscribe("workspaces-changed", () => {
-    scheduleRefresh("workspaces", "plugins", "running", "presets", "dock");
+    scheduleRefresh("workspaces");
   });
-  events.subscribe("plugins-changed", () => {
-    scheduleRefresh("plugins", "running", "presets");
+  events.subscribe("plugins-changed", (_event, data) => {
+    if (matchesSelectedWorkspace(data)) {
+      scheduleRefresh("plugins");
+    }
   });
-  events.subscribe("presets-changed", () => {
-    scheduleRefresh("plugins", "running", "presets");
+  events.subscribe("presets-changed", (_event, data) => {
+    if (matchesSelectedWorkspace(data)) {
+      scheduleRefresh("presets", "plugins");
+    }
   });
-  events.subscribe("dock-changed", () => {
-    scheduleRefresh("dock");
+  events.subscribe("dock-changed", (_event, data) => {
+    if (matchesSelectedWorkspace(data)) {
+      scheduleRefresh("dock");
+    }
   });
-  events.subscribe("permissions-changed", () => {
-    scheduleRefresh("plugins");
+  events.subscribe("permissions-changed", (_event, data) => {
+    if (matchesSelectedWorkspace(data)) {
+      scheduleRefresh("plugins");
+    }
   });
   events.subscribe("theme-changed", () => {
     scheduleRefresh("themes", "globalThemes", "settings");
   });
   events.subscribe("language-changed", () => {
-    scheduleRefresh("settings", "workspaces");
+    scheduleRefresh("settings");
   });
   events.subscribe("developer-mode-changed", () => {
     scheduleRefresh("settings");
@@ -493,11 +627,6 @@ export function createControlStore(client: HostClient): ControlStore {
     syncContext();
   }
 
-  function openGlobalMenu(menu: string): void {
-    domain.value = "global";
-    selectMenu(menu);
-  }
-
   function openWorkspaceDomain(workspaceId: string, menu = "prefs"): void {
     selectedWorkspaceId.value = workspaceId;
     domain.value = "workspace";
@@ -510,26 +639,9 @@ export function createControlStore(client: HostClient): ControlStore {
     focusWorkspaceAdd.value += 1;
   }
 
-  async function refreshWorkspaces(preferredId?: string | null): Promise<void> {
-    try {
-      const result = await api.workspace.list();
-      workspaces.value = result.workspaces;
-    } catch (error) {
-      setNotice(errorMessage(error));
-      return;
-    }
-    const wanted = preferredId === undefined ? selectedWorkspaceId.value : preferredId;
-    const exists = wanted !== null && workspaces.value.some((item) => item.workspace_id === wanted);
-    if (exists) {
-      selectedWorkspaceId.value = wanted;
-    } else if (workspaces.value.length > 0) {
-      selectedWorkspaceId.value = workspaces.value[0]?.workspace_id ?? null;
-    } else {
-      selectedWorkspaceId.value = null;
-    }
-    if (domain.value === "workspace") {
-      syncContext();
-    }
+  function refreshWorkspaces(preferredId?: string | null): Promise<void> {
+    workspacePreferredId = preferredId === undefined ? selectedWorkspaceId.value : preferredId;
+    return requestSlice("workspaces");
   }
 
   // 进入工作区域、切换工作区或工作区开关状态变化时统一刷新该工作区的数据切片。
@@ -578,23 +690,22 @@ export function createControlStore(client: HostClient): ControlStore {
     events,
     getDraft,
     setDraft,
+    initialize,
     refreshWorkspaces,
-    refreshWorkspaceData,
-    refreshPlugins,
-    refreshRunning,
-    refreshPresets,
-    refreshDock,
-    refreshThemes,
-    refreshGlobalThemes,
-    refreshSettings,
-    refreshUis,
-    refreshMountSources,
+    refreshPlugins: () => requestSlice("plugins"),
+    refreshRunning: () => requestSlice("running"),
+    refreshPresets: () => requestSlice("presets"),
+    refreshDock: () => requestSlice("dock"),
+    refreshThemes: () => requestSlice("themes"),
+    refreshGlobalThemes: () => requestSlice("globalThemes"),
+    refreshSettings: () => requestSlice("settings"),
+    refreshUis: () => requestSlice("uis"),
+    refreshMountSources: () => requestSlice("mountSources"),
     setNotice,
     selectMenu,
     closeTab,
     reorderTabs,
     switchDomain,
-    openGlobalMenu,
     openWorkspaceDomain,
     addWorkspace,
     dispose,

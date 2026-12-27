@@ -208,7 +208,7 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
       target === "solo" ? "workspaceRunning.switchedSolo" : "workspaceRunning.switchedDock",
       { title: plugin.title },
     );
-    await refresh();
+    await store.refreshRunning();
   });
 }
 
@@ -220,7 +220,7 @@ async function closePlugin(plugin: RunningPluginView): Promise<void> {
   await runPluginAction(plugin, async () => {
     await api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
     notice.value = t("workspaceRunning.closedNotice", { title: plugin.title });
-    await refresh();
+    await store.refreshRunning();
   });
 }
 
@@ -236,7 +236,7 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
       enabled: false,
     });
     notice.value = t("workspaceRunning.disabledNotice", { title: plugin.title });
-    await refresh();
+    await store.refreshRunning();
   });
 }
 

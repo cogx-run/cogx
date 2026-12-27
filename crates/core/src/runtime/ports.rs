@@ -37,6 +37,11 @@ pub trait WindowPort: Send + Sync {
     /// 只做非阻塞的窗口设置调用，入参携带窗口运行态，避免窗口层回调 Core 造成同线程重入。
     fn apply_solo_appearance(&self, _runtime: &SoloWindowRuntime, _state: &SoloWindowState) {}
 
+    /// 在删除插件令牌前把 Solo/Weblet 窗口的最新状态落盘；无窗口层或缓存缺失时静默跳过。
+    ///
+    /// 只读写窗口层缓存与状态文件，不回调 Core，可在 Core 线程安全调用。
+    fn persist_solo_state(&self, _runtime: &SoloWindowRuntime) {}
+
     /// 打开或关闭 Solo/Weblet 窗口的开发者工具。
     fn set_solo_devtools(&self, _runtime: &SoloWindowRuntime, _open: bool) -> anyhow::Result<()> {
         Err(anyhow::anyhow!("window layer is unavailable"))

@@ -706,6 +706,7 @@
     "uploadBeginFailed": "Failed to start upload session: missing staging_id"
   },
   "workspacePage": {
+    "openSettings": "Workspace Settings",
     "closePlugin": "Close Plugin",
     "presetFallback": "Scene Preset",
     "emptyTitle": "No plugins open yet",
@@ -740,6 +741,13 @@
     "more": "More",
     "allPlugins": "All entries",
     "close": "Close"
+  },
+  "dockMenu": {
+    "openSettings": "Open Settings",
+    "restartSolo": "Restart in Solo mode",
+    "restartDock": "Restart in Dock mode",
+    "startSolo": "Start in Solo mode",
+    "startDock": "Start in Dock mode"
   },
   "presetView": {
     "emptySlot": "Empty slot",

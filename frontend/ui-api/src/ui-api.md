@@ -22,7 +22,7 @@
 ## 入口与传输
 
 - 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`、启动 WS 传输并返回 `HostClient`：`{ api, onOpen(handler), dispose() }`。`bootstrap` 与 `transport` 均不对外暴露；业务代码只调用 `client.api.<资源>.<方法>` 与 `client.onOpen`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`；`@cogx/ui-api/api/*`、`host*`、`transport` 等内部路径不对 UI 层开放。
-- 前端状态约定：每个窗口由一个数据仓库统一拉取宿主数据并订阅推送刷新（控制中心 `control/store.ts`，工作区主窗、独立程序坞与独立预设窗共用 `data/workspace-store.ts`），页面只读取仓库里的响应式状态；写操作仍由具体页面调用 `client.api.*` 完成，成功后由宿主推送或仓库刷新同步到所有页面。所有推送经 `data/events.ts` 的事件中心按事件名分发，页面不再各自注册底层 `onPush`。
+- 前端状态约定：每个窗口由一个数据仓库统一拉取宿主数据并订阅推送刷新（控制中心 `control/store.ts`，工作区主窗、独立程序坞与独立预设窗共用 `data/workspace-store.ts`），页面只读取仓库里的响应式状态；写操作仍由具体页面调用 `client.api.*` 完成，写完只刷新对应 ui-api 区域的分片（`plugins` / `presets` / `dock` / `themes` / `settings` 等），不做全量拉取；每个分片自带请求合并与补拉，短时间内多次触发只发一轮请求。所有推送经 `data/events.ts` 的共享事件中心按事件名分发：每个 `HostClient` 只注册一次底层 `onPush`，语言、开发者工具栏、数据仓库与页面共用同一个事件中心，页面不再各自注册底层 `onPush`。
 - 宿主界面不再读取 WebView 的 `navigator.language`：控制中心与所有宿主窗口统一通过 `ui.language.get` 获取当前语言；启动时 Rust 已把默认设置写入 `settings.json`，`settings.get` 与 `ui.language.get` 返回的字段总是完整、具体，前端不再维护默认值副本。
 - 所有 `api.*` 方法名、入参字段与返回值字段与 Rust `host_api` 契约一一对应且统一 snake_case：入参为单个对象（可选项可省略，显式 `null` 表示清空），返回值直接是本文列出的响应对象；前端按需组合原始资源，不做二次转换。
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__plugin_api/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`；文本帧直接忽略并记警告。
@@ -139,10 +139,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`config` 为完整配置对象。
   - 返回：`{ config: PluginConfig }`。
   - 行为：Rust 按 schema 校验并归一化后落盘；推送 `config-change` 给宿主、推送 `_cogx_config` 与 `config-change` 给运行中插件；返回归一化后的生效配置。
-- `plugin.open({ workspace_id, plugin_id })` / `plugin.close({ workspace_id, plugin_id })`
-  - 入参：`workspace_id`、`plugin_id` 必填。
+- `plugin.open({ workspace_id, plugin_id, mode? })` / `plugin.close({ workspace_id, plugin_id })`
+  - 入参：`workspace_id`、`plugin_id` 必填；`open` 可选 `mode` 为 `dock` 或 `solo`，缺省按插件默认形态；Weblet 传 `dock` 返回 `INVALID_ARGUMENT`。
   - 返回：`{ ok: true }`。
-  - 行为：`open` 要求插件已收藏且已启用，否则返回对应错误；`close` 结束运行实例但保留收藏与启用状态；两者都会推送 `plugins-changed`。
+  - 行为：`open` 要求插件已收藏且已启用，否则返回对应错误；`close` 结束运行实例但保留收藏与启用状态；两者都会推送 `plugins-changed`。`close` 会先把 Solo/Weblet 窗口最新状态落盘，再吊销令牌并请求关闭窗口。
 - `plugin.delete({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ removed: boolean }`。
@@ -165,7 +165,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.runtime.window.set({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent? })`
   - 入参：`workspace_id`、`plugin_id` 必填；`titlebar` 控制是否显示系统原生标题栏与边框；`transparent` 控制 Webview 背景是否透明；显式 `null` 与省略同义，表示不修改。
   - 返回：`{ instance: RunningPluginView }`。
-  - 行为：只适用于 Solo 形态（含 Weblet），Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，推送 `plugins-changed`。`titlebar` 与 `transparent` 为用户覆盖值，初始值来自 `meta.solo`，写入后以当前生效值落盘并优先于 `meta.solo`。
+  - 行为：只适用于 Solo 形态（含 Weblet），Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，直接返回最新实例，不再广播 `plugins-changed`（调用方本地更新即可，避免高频勾选触发全窗口全量刷新）。`titlebar` 与 `transparent` 为用户覆盖值，初始值来自 `meta.solo`，写入后以当前生效值落盘并优先于 `meta.solo`。
 - `plugin.runtime.window.switch_mode({ workspace_id, plugin_id, mode })`
   - 入参：`mode` 为 `dock` 或 `solo`。
   - 返回：`{ ok: true }`。
@@ -177,7 +177,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.runtime.window.devtools({ workspace_id, plugin_id, open })`
   - 入参：`workspace_id`、`plugin_id`、`open` 必填。
   - 返回：`{ instance: RunningPluginView }`。
-  - 行为：只适用于 Solo 形态；打开或关闭承载窗口的开发者工具并推送 `plugins-changed`。
+  - 行为：只适用于 Solo 形态；打开或关闭承载窗口的开发者工具并直接返回最新实例，不再广播 `plugins-changed`。
 
 #### plugin.import
 
@@ -297,6 +297,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：无。
   - 返回：`{ maximized: boolean, platform: string }`。
   - 行为：读取当前宿主窗口最大化状态与平台标识；标题栏据此决定是否画最小化/最大化按钮。
+- `window.open_control_settings({ workspace_id, plugin_id?, panel? })`
+  - 入参：`workspace_id` 必填；`plugin_id` 可选，用于定位并高亮插件；`panel` 可选，取工作区菜单标识（如 `prefs`、`plugins`），缺省 `prefs`。
+  - 返回：`{ ok: true }`。
+  - 行为：向控制中心推送 `settings-open` 定位数据并请求打开控制中心窗口；控制中心未打开时先暂存，待控制中心连接后补发。控制中心按 `panel` 切到对应工作区页面，带 `plugin_id` 时进一步打开插件管理并高亮该插件。
 
 ### preset / dock / backup
 
@@ -508,7 +512,7 @@ TS 客户端统一封装为：
 - `settings-open`：控制中心设置面板定位请求，由控制中心页面监听处理。
 - `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。
 - 广播按 `data.workspace_id` 过滤：控制中心与弹窗接收全部事件，工作区类窗口只接收本工作区事件；弹窗只处理 `language-changed`，其余事件忽略。
-- TS 侧统一用 `api.onPush(handler)` 注册推送处理器并返回取消订阅函数；同一客户端可注册多个处理器，事件名收窄为已知事件。运行期按生成的 `HOST_PUSH_EVENTS` 白名单过滤未知事件；某个处理器抛错只记录日志，不影响同事件的其他处理器。
+- TS 侧统一用 `api.onPush(handler)` 注册推送处理器并返回取消订阅函数；同一客户端可注册多个处理器，事件名收窄为已知事件。宿主前端业务统一通过 `data/events.ts` 的共享事件中心订阅：每个 `HostClient` 只注册一次底层 `onPush`，再按事件名分发给语言、开发者工具栏与数据仓库。运行期按生成的 `HOST_PUSH_EVENTS` 白名单过滤未知事件；某个处理器抛错只记录日志，不影响同事件的其他处理器。
 - TS 侧用 `client.onOpen(handler)` 订阅 WS 建立或重连成功事件，用于重新拉取资源；`client.dispose()` 停止重连并关闭连接。
 
 ## 前端组合职责
@@ -534,10 +538,10 @@ TS 客户端统一封装为：
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
 - 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`、`WorkspaceFileListParams`、`WorkspaceFileReadParams`。
-- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
+- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginOpenParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionUpdateParams`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSetParams`、`ThemeDetailParams`、`ThemeContextSetParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSetParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSetParams`、`UiLanguageSetParams`、`UiDevtoolsOpenParams`。
-- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupListParams`、`BackupCleanupResult`、`ThemeBackupResidualView`、`ThemePreviewView`、`TrashEntryView`、`TrashListParams`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListParams`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`MountSourceView`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`。
+- 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSetParams`、`PresetTargetParams`、`PresetSlotParams`、`DockConfig`、`DockSetParams`、`BackupView`、`BackupKind`、`BackupListParams`、`BackupCleanupResult`、`ThemeBackupResidualView`、`ThemePreviewView`、`TrashEntryView`、`TrashListParams`、`TrashListView`、`LogEntryView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListParams`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsSetParams`、`ControlSettingsOpenParams`、`MountSourceView`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`。
 
 ## 名词与概念
 

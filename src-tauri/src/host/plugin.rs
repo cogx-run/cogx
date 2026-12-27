@@ -8,6 +8,7 @@ use cogx_core::contract::PluginCloneParams;
 use cogx_core::contract::PluginConfigResult;
 use cogx_core::contract::PluginConfigSetParams;
 use cogx_core::contract::PluginListResult;
+use cogx_core::contract::PluginOpenParams;
 use cogx_core::contract::PluginResult;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginUpdateParams;
@@ -61,15 +62,17 @@ pub(super) async fn handle_plugin_set(
     result_value(PluginResult { plugin })
 }
 
-/// 打开插件实例；要求已收藏且启用。
+/// 打开插件实例；要求已收藏且启用，可按需指定运行形态。
 pub(super) async fn handle_plugin_open(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.open")?;
+    let parsed: PluginOpenParams = parse_params(params, "plugin.open")?;
     state
         .core
-        .call(move |core| core.open_plugin(&parsed.workspace_id, &parsed.plugin_id))
+        .call(move |core| {
+            core.open_plugin_with_mode(&parsed.workspace_id, &parsed.plugin_id, parsed.mode)
+        })
         .await??;
     result_value(OkResult { ok: true })
 }

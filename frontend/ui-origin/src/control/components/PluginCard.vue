@@ -2,7 +2,6 @@
 // 单张插件卡片：图标/占用/权限标签、展开后的配置表单、外观开关与授权区。
 // 所有操作通过 emit 交给页面执行，卡片自身不直接调用宿主 API。
 
-import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
@@ -10,12 +9,12 @@ import PluginCardDetails from "@src/control/components/PluginCardDetails.vue";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
 import { formatBytes } from "@src/ui/format";
-import { textIconInitial } from "@src/ui/icon";
+import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 
-const props = defineProps<{
+defineProps<{
   plugin: PluginViewModel;
   expanded: boolean;
   highlighted: boolean;
@@ -46,43 +45,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-// 图标加载失败时退回中性文字图标，避免展示破图。
-const iconFailed = ref(false);
-const iconUrl = computed(() => (iconFailed.value ? null : pluginIconUrl(props.plugin)));
-
 // 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
 function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
-}
-
-function toggleExpand(plugin: PluginViewModel): void {
-  void plugin;
-  emit("toggle");
-}
-
-function setFavorite(plugin: PluginViewModel): void {
-  void plugin;
-  emit("favorite");
-}
-
-function setEnabled(plugin: PluginViewModel, enabled: boolean): void {
-  void plugin;
-  emit("set-enabled", enabled);
-}
-
-function open(plugin: PluginViewModel): void {
-  void plugin;
-  emit("open");
-}
-
-function close(plugin: PluginViewModel): void {
-  void plugin;
-  emit("close");
-}
-
-function openReadme(plugin: PluginViewModel): void {
-  void plugin;
-  emit("readme");
 }
 </script>
 
@@ -100,25 +65,14 @@ function openReadme(plugin: PluginViewModel): void {
         <button
           type="button"
           class="flex min-w-0 flex-1 items-start gap-3 text-left"
-          @click="toggleExpand(plugin)"
+          @click="emit('toggle')"
         >
-          <span
-            v-if="iconUrl !== null"
-            class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted"
-          >
-            <img
-              :src="iconUrl"
-              :alt="plugin.title"
-              class="size-10 object-cover"
-              @error="iconFailed = true"
-            />
-          </span>
-          <span
-            v-else
-            class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-medium text-muted-foreground"
-          >
-            {{ textIconInitial(plugin.title) }}
-          </span>
+          <PluginAvatar
+            :icon-url="pluginIconUrl(plugin)"
+            :title="plugin.title"
+            :seed="plugin.plugin_id"
+            size="lg"
+          />
           <span class="min-w-0">
             <span class="block truncate text-sm font-medium text-foreground">
               {{ plugin.title }}
@@ -168,27 +122,27 @@ function openReadme(plugin: PluginViewModel): void {
         {{ plugin.description }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="setFavorite(plugin)">
+        <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('favorite')">
           {{ plugin.favorited ? t("workspacePlugins.unfavorite") : t("workspacePlugins.favorite") }}
         </Button>
         <Button
           v-if="plugin.favorited || isBuiltIn(plugin)"
           variant="outline"
           size="sm"
-          @click="setEnabled(plugin, !plugin.enabled)"
+          @click="emit('set-enabled', !plugin.enabled)"
         >
           {{ plugin.enabled ? t("workspacePlugins.disable") : t("workspacePlugins.enable") }}
         </Button>
-        <Button v-if="plugin.installed && !plugin.running" size="sm" @click="open(plugin)">
+        <Button v-if="plugin.installed && !plugin.running" size="sm" @click="emit('open')">
           {{ plugin.enabled ? t("workspacePlugins.open") : t("workspacePlugins.enableAndOpen") }}
         </Button>
-        <Button v-else-if="plugin.installed" variant="destructive" size="sm" @click="close(plugin)">
+        <Button v-else-if="plugin.installed" variant="destructive" size="sm" @click="emit('close')">
           {{ t("workspacePlugins.close") }}
         </Button>
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="openReadme(plugin)">
+        <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('readme')">
           {{ t("workspacePlugins.infoAction") }}
         </Button>
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="toggleExpand(plugin)">
+        <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('toggle')">
           {{ expanded ? t("workspacePlugins.collapseAction") : t("workspacePlugins.expandAction") }}
         </Button>
       </div>

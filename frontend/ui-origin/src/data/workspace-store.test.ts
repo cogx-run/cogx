@@ -130,23 +130,31 @@ describe("createWorkspaceStore", () => {
     store.dispose();
   });
 
-  // 覆盖：多次推送合并为一次刷新，销毁后不再响应推送。
-  test("推送触发刷新并在销毁后停止", async () => {
+  // 覆盖：推送按分片合并刷新（不误刷无关分片），销毁后不再响应推送。
+  test("推送按分片刷新并在销毁后停止", async () => {
     const fake = createClient();
     const store = createWorkspaceStore(fake.client, "w-00");
     await store.refresh();
-    const presetsBefore = fake.counts.presets;
+    const before = { ...fake.counts };
+    fake.emit("plugins-changed");
     fake.emit("plugins-changed");
     fake.emit("dock-changed");
     await waitForRefresh();
-    expect(fake.counts.presets).toBe(presetsBefore + 1);
+    expect(fake.counts.plugins).toBe(before.plugins + 1);
+    expect(fake.counts.dock).toBe(before.dock + 1);
+    expect(fake.counts.presets).toBe(before.presets);
     expect(fake.handlerCount()).toBe(1);
 
+    fake.emit("presets-changed");
+    await waitForRefresh();
+    expect(fake.counts.presets).toBe(before.presets + 1);
+    expect(fake.counts.plugins).toBe(before.plugins + 2);
+
     store.dispose();
-    const presetsAfterDispose = fake.counts.presets;
+    const pluginsAfterDispose = fake.counts.plugins;
     fake.emit("plugins-changed");
     await waitForRefresh();
-    expect(fake.counts.presets).toBe(presetsAfterDispose);
+    expect(fake.counts.plugins).toBe(pluginsAfterDispose);
     expect(fake.handlerCount()).toBe(0);
   });
 });

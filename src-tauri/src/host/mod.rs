@@ -122,6 +122,7 @@ host_methods! {
     "window.close" => window::handle_window_close(state, identity, params),
     "window.start_dragging" => window::handle_window_start_dragging(state, identity, params),
     "window.state" => window::handle_window_state(state, identity, params),
+    "window.open_control_settings" => window::handle_window_open_control_settings(state, params),
     "theme.list" => theme::handle_theme_list(state, params),
     "theme.detail" => theme::handle_theme_detail(state, params),
     "theme.set" => theme::handle_theme_set(state, params),

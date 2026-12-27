@@ -6,6 +6,7 @@ import type { HostClient } from "@cogx/ui-api";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
 import { findPresetById } from "@src/ui/lookup";
+import { openWorkspacePlugin } from "@src/pages/workspace/workspace-actions";
 import PresetViewport from "@src/components/PresetViewport.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
@@ -29,10 +30,7 @@ async function openPlugin(pluginId: string): Promise<void> {
   opening.value = true;
   try {
     notice.value = null;
-    await props.client.api.plugin.open({
-      workspace_id: props.workspaceId,
-      plugin_id: pluginId,
-    });
+    await openWorkspacePlugin(props.client.api, props.workspaceId, pluginId);
   } catch {
     // 唤醒失败由宿主通知窗反馈。
   } finally {
@@ -56,7 +54,7 @@ async function reopenSlot(pluginId: string): Promise<void> {
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
-    await store.refresh();
+    await Promise.all([store.refreshPresets(), store.refreshPlugins()]);
   } finally {
     opening.value = false;
   }

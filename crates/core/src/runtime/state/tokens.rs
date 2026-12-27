@@ -121,6 +121,9 @@ impl CoreRuntime {
         }
         // 数据与日志先落盘，令牌作为身份根基最后吊销。
         log_before_revoke(&removed);
+        if let Some(window) = removed.solo_window() {
+            self.window_port.persist_solo_state(window);
+        }
         {
             let mut tokens = lock_recover(&self.tokens);
             tokens.remove_by_domain(domain);
@@ -321,7 +324,9 @@ impl CoreRuntime {
     }
 
     /// 按承载窗口标签判断插件是否仍在该窗口，只有匹配时才终止实例（重启迁移时不误杀）。
-    pub fn terminate_instance_if_in_window(&self, domain: &str, window_label: &str) {
+    ///
+    /// 返回是否实际终止了实例，供窗口销毁后决定是否广播刷新。
+    pub fn terminate_instance_if_in_window(&self, domain: &str, window_label: &str) -> bool {
         let matched = {
             let tokens = lock_recover(&self.tokens);
             match tokens.find_by_domain(domain) {
@@ -330,7 +335,10 @@ impl CoreRuntime {
             }
         };
         if matched {
-            self.terminate_instance(domain, None, false, |_| {});
+            self.terminate_instance(domain, None, false, |_| {})
+                .is_some()
+        } else {
+            false
         }
     }
 

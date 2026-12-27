@@ -27,57 +27,38 @@ pub(super) fn ensure_dock_window(
         crate::window::focus_window(&window);
         return Ok(());
     }
-    let window =
-        match super::build_host_window(
-            app,
-            super::HostWindowOptions {
-                label: label.clone(),
-                url: dock_window_url(port, workspace_id),
-                title: super::label(app, "labels.dock_window_title"),
-                width: 96.0,
-                height: 600.0,
-                min_size: Some((72.0, 240.0)),
-                placement: None,
-            },
-        ) {
-            Ok(value) => value,
-            Err(error) => {
-                if let Some(context) = app.try_state::<WindowContext>() {
-                    let workspace_owned = workspace_id.clone();
-                    if let Err(error) = context.server.core.call_blocking(move |core| {
-                        core.handle_dock_window_destroyed(&workspace_owned)
-                    }) {
-                        crate::state::log_core_call_failure(
-                            &context.server,
-                            "dock.window.destroyed",
-                            &error,
-                        );
-                    }
-                }
-                return Err(error);
-            }
-        };
+    let window = match super::build_host_window(
+        app,
+        super::HostWindowOptions {
+            label: label.clone(),
+            url: dock_window_url(port, workspace_id),
+            title: super::label(app, "labels.dock_window_title"),
+            width: 96.0,
+            height: 600.0,
+            min_size: Some((72.0, 240.0)),
+            placement: None,
+        },
+    ) {
+        Ok(value) => value,
+        Err(error) => {
+            let workspace_owned = workspace_id.clone();
+            super::spawn_core_task(app, "dock.window.destroyed", move |core| {
+                core.handle_dock_window_destroyed(&workspace_owned);
+            });
+            return Err(error);
+        }
+    };
     let app_handle = app.clone();
     let workspace_owned = workspace_id.clone();
     window.on_window_event(move |event| {
         if !matches!(event, WindowEvent::Destroyed) {
             return;
         }
-        if let Some(context) = app_handle.try_state::<WindowContext>() {
-            let workspace_owned = workspace_owned.clone();
-            if let Err(error) = context
-                .server
-                .core
-                .call_blocking(move |core| core.handle_dock_window_destroyed(&workspace_owned))
-            {
-                crate::state::log_core_call_failure(
-                    &context.server,
-                    "dock.window.destroyed",
-                    &error,
-                );
-            }
-            crate::tray::refresh_menu(&app_handle);
-        }
+        let workspace_owned = workspace_owned.clone();
+        super::spawn_core_task(&app_handle, "dock.window.destroyed", move |core| {
+            core.handle_dock_window_destroyed(&workspace_owned);
+        });
+        crate::tray::refresh_menu(&app_handle);
     });
     Ok(())
 }

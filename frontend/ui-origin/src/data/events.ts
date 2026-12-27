@@ -1,4 +1,4 @@
-// 宿主推送事件中心：每个窗口只订阅一次 ui-api 推送，再按事件名分发给数据仓库与页面。
+// 宿主推送事件中心：每个 HostClient 唯一，所有模块共享同一次 ui-api onPush 订阅。
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostClient } from "@cogx/ui-api";
@@ -10,8 +10,14 @@ export interface HostEventCenter {
   dispose(): void;
 }
 
-// 创建事件中心：所有模块共享同一个底层 onPush 订阅，避免重复注册与遗漏清理。
+const centers = new WeakMap<HostClient, HostEventCenter>();
+
+// 取指定客户端的共享事件中心：同一窗口内语言、工具栏、数据仓库共用一次底层订阅。
 export function createHostEventCenter(client: HostClient): HostEventCenter {
+  const existing = centers.get(client);
+  if (existing !== undefined) {
+    return existing;
+  }
   const byEvent = new Map<string, Set<HostEventHandler>>();
 
   function emit(event: string, data: JsonValue): void {
@@ -46,7 +52,10 @@ export function createHostEventCenter(client: HostClient): HostEventCenter {
   function dispose(): void {
     unsubscribe();
     byEvent.clear();
+    centers.delete(client);
   }
 
-  return { subscribe, dispose };
+  const center: HostEventCenter = { subscribe, dispose };
+  centers.set(client, center);
+  return center;
 }

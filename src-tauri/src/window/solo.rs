@@ -2,10 +2,9 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
-use std::time::Instant;
 
 use cogx_core::CogxError;
 use cogx_core::MonitorRect;
@@ -21,7 +20,6 @@ use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::SoloWindowRuntime;
 use cogx_core::window_state::SoloSizeConstraints;
 use cogx_core::window_state::load_solo_state;
-use cogx_core::window_state::save_solo_state;
 use tauri::AppHandle;
 use tauri::LogicalPosition;
 use tauri::LogicalSize;
@@ -69,12 +67,20 @@ pub(super) fn ensure_solo_window(
     if let Some(window) = app.get_webview_window(&label) {
         crate::window::focus_window(&window);
         let context = app.state::<WindowContext>();
-        let domain = request.domain.clone();
-        if let Err(error) = context.server.core.call_blocking(move |core| {
-            core.update_solo_window(&domain, |entry| entry.visible = true)
-        }) {
-            crate::state::log_core_call_failure(&context.server, "solo.window.show", &error);
+        if let Some(cached) = context.solo_windows().get(&request.domain) {
+            let mut runtime = cached.runtime.clone();
+            runtime.visible = true;
+            context.solo_windows().update_runtime(&runtime);
+            if let Some(state) = state::window_state(&window, &runtime) {
+                context
+                    .solo_windows()
+                    .update_state(&request.domain, state, false);
+            }
         }
+        let domain_owned = request.domain.clone();
+        crate::window::spawn_core_task(app, "solo.window.show", move |core| {
+            core.update_solo_window(&domain_owned, |entry| entry.visible = true);
+        });
         return Ok(());
     }
     let monitors = collect_monitor_rects(app);
@@ -117,8 +123,6 @@ pub(super) fn ensure_solo_window(
             .zoom_hotkeys_enabled(false)
             .disable_drag_drop_handler()
             .always_on_top(state.always_on_top)
-            .browser_accelerator_keys(false)
-            .disable_drag_drop_handler()
             .on_page_load(move |_window, payload| {
                 super::handle_page_load_event(
                     &watchdog_app,
@@ -162,6 +166,7 @@ pub(super) fn ensure_solo_window(
     };
     {
         let context = app.state::<WindowContext>();
+        context.solo_windows().insert(entry.clone(), state.clone());
         let domain = request.domain.clone();
         if let Err(error) = context
             .server
@@ -180,19 +185,18 @@ pub(super) fn ensure_solo_window(
     Ok(())
 }
 
-// 监听 Solo 窗口移动/缩放并节流落盘，关闭时最终保存并终止实例。
+// 监听 Solo 窗口移动/缩放并防抖落盘，关闭时最终保存并终止实例。
 fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
     let app_handle = app.clone();
     let domain_owned = domain.to_string();
     let window_label = window.label().to_string();
-    let last_save = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(10)));
+    let save_generation = Arc::new(AtomicU64::new(0));
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-            let mut last = lock_recover(&last_save);
-            if last.elapsed() >= Duration::from_millis(300) {
-                *last = Instant::now();
-                save_entry_state(&app_handle, &domain_owned);
-            }
+            // 高频几何变化先写内存缓存，再防抖落盘，避免拖动时频繁写文件。
+            let _ = state::refresh_cached_state(&app_handle, &domain_owned);
+            let generation = save_generation.fetch_add(1, Ordering::SeqCst) + 1;
+            schedule_solo_state_save(&app_handle, &domain_owned, &save_generation, generation);
         }
         WindowEvent::CloseRequested { .. } => {
             save_entry_state(&app_handle, &domain_owned);
@@ -200,9 +204,41 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
         WindowEvent::Destroyed => {
             save_entry_state(&app_handle, &domain_owned);
             crate::ipc::cleanup_weblet(&app_handle, &window_label);
-            cleanup_solo_window(&app_handle, &domain_owned);
+            cleanup_solo_window(&app_handle, &domain_owned, &window_label);
         }
         _ => {}
+    });
+}
+
+// 防抖落盘：静默 300ms 后把最新缓存状态交给阻塞线程写入磁盘。
+fn schedule_solo_state_save(
+    app: &AppHandle,
+    domain: &str,
+    generation_counter: &Arc<AtomicU64>,
+    generation: u64,
+) {
+    let app_clone = app.clone();
+    let domain_clone = domain.to_string();
+    let counter = Arc::clone(generation_counter);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(state::SOLO_STATE_SAVE_DEBOUNCE_MS)).await;
+        if counter.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        let Some(context) = app_clone.try_state::<WindowContext>() else {
+            return;
+        };
+        let Some(cached) = context.solo_windows().get(&domain_clone) else {
+            return;
+        };
+        if !cached.dirty {
+            return;
+        }
+        let app_for_write = app_clone.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            state::persist_cached_blocking(&app_for_write, &cached);
+        })
+        .await;
     });
 }
 
@@ -213,49 +249,56 @@ pub(crate) fn close_solo_window(app: &AppHandle, domain: &str, window_label: &st
     if let Some(window) = app.get_webview_window(window_label) {
         let _ = window.close();
     } else {
-        cleanup_solo_window(app, domain);
+        cleanup_solo_window(app, domain, window_label);
     }
 }
 
-// 窗口销毁后的收尾：移除登记、终止运行实例并通知宿主前端刷新。
-fn cleanup_solo_window(app: &AppHandle, domain: &str) {
-    let removed = {
-        let context = app.state::<WindowContext>();
-        let domain = domain.to_string();
-        context
-            .server
-            .core
-            .call_blocking(move |core| core.take_solo_window(&domain))
-            .unwrap_or(None)
+// 窗口销毁后的收尾：先落盘缓存状态，再异步终止运行实例并通知宿主前端刷新。
+fn cleanup_solo_window(app: &AppHandle, domain: &str, window_label: &str) {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return;
     };
-    if let Some(entry) = removed {
-        let context = app.state::<WindowContext>();
-        let domain_owned = domain.to_string();
-        let label_owned = entry.label.clone();
-        let workspace_owned = entry.workspace_id.clone();
-        if let Err(error) = context.server.core.call_blocking(move |core| {
-            core.terminate_instance_if_in_window(&domain_owned, &label_owned);
-            core.notify_plugins_changed(&workspace_owned);
-        }) {
-            crate::state::log_core_call_failure(&context.server, "solo.window.close", &error);
-        }
+    if let Some(cached) = context.solo_windows().get(domain)
+        && cached.dirty
+    {
+        state::persist_cached_blocking(app, &cached);
+    }
+    let removed = context.solo_windows().remove(domain);
+    if let Some(entry) = &removed {
         context.server.logger().log_system(
             "info",
-            Some(&entry.workspace_id),
-            Some(&entry.plugin_id),
+            Some(&entry.runtime.workspace_id),
+            Some(&entry.runtime.plugin_id),
             "window.solo",
             "CLOSED",
-            Some(entry.domain.as_str()),
+            Some(entry.runtime.domain.as_str()),
         );
     }
+    let domain_owned = domain.to_string();
+    let label_owned = window_label.to_string();
+    let cached_workspace = removed
+        .as_ref()
+        .map(|entry| entry.runtime.workspace_id.clone());
+    crate::window::spawn_core_task(app, "solo.window.close", move |core| {
+        let workspace_id = cached_workspace.or_else(|| {
+            core.solo_window(&domain_owned)
+                .map(|entry| entry.workspace_id)
+        });
+        let terminated = core.terminate_instance_if_in_window(&domain_owned, &label_owned);
+        if terminated && let Some(workspace_id) = workspace_id {
+            core.notify_plugins_changed(&workspace_id);
+        }
+    });
 }
 
+mod cache;
 mod state;
 
+pub(crate) use self::cache::SoloWindowCache;
 pub(crate) use self::state::apply_solo_appearance;
+pub(crate) use self::state::persist_solo_state;
 pub(crate) use self::state::save_entry_state;
 use self::state::window_state;
-use cogx_core::lock_recover;
 
 /// 把 Solo/Weblet 窗口拉回主显示器中央，显示并聚焦窗口，随后写回位置状态。
 ///
@@ -282,7 +325,14 @@ pub(crate) fn center_solo_window(
     let size = Size::Logical(LogicalSize::new(state.width, state.height));
     let _ = window.set_size(size);
     crate::window::focus_window(&window);
-    save_solo_state(&entry.workspace_root, &entry.plugin_id, &state)?;
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context
+            .solo_windows()
+            .update_state(&entry.domain, state.clone(), true);
+    }
+    if !state::persist_state(app, entry, &state) {
+        return Err(anyhow::anyhow!("failed to save solo window state"));
+    }
     Ok(state)
 }
 

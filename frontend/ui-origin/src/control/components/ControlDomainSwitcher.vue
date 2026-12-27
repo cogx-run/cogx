@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 全域切换器：用 shadcn-vue DropdownMenu 在全局管理、CogX 工坊与工作区之间切换。
+// 展开态与收窄态都显示当前域图标，下拉项带域图标与明确的选中标记。
 
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { PhCaretDown, PhCheck, PhFolders, PhPlus } from "@phosphor-icons/vue";
+import { PhCaretDown, PhCheck, PhFolders, PhGlobe, PhPackage, PhPlus } from "@phosphor-icons/vue";
 import { Button } from "@src/components/ui/button";
 import {
   DropdownMenu,
@@ -20,6 +21,16 @@ withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
 const { t } = useI18n();
 const store = useControlStore();
 const { domain, selectedWorkspaceId, workspaces } = store;
+
+const currentIcon = computed(() => {
+  if (domain.value === "global") {
+    return PhGlobe;
+  }
+  if (domain.value === "workshop") {
+    return PhPackage;
+  }
+  return PhFolders;
+});
 
 const currentLabel = computed(() => {
   if (domain.value === "global") {
@@ -67,7 +78,7 @@ function chooseAddWorkspace(): void {
         :title="currentLabel"
         :aria-label="currentLabel"
       >
-        <PhFolders class="size-4" aria-hidden="true" />
+        <component :is="currentIcon" class="size-4" aria-hidden="true" />
       </Button>
       <Button
         v-else
@@ -75,21 +86,32 @@ function chooseAddWorkspace(): void {
         size="sm"
         class="h-8 w-full justify-between rounded-md bg-card px-2 text-xs font-medium"
       >
-        <span class="truncate">{{ currentLabel }}</span>
-        <PhCaretDown class="size-3 text-muted-foreground" />
+        <span class="flex min-w-0 items-center gap-1.5">
+          <component :is="currentIcon" class="size-3.5 shrink-0 text-muted-foreground" />
+          <span class="truncate">{{ currentLabel }}</span>
+        </span>
+        <PhCaretDown class="size-3 shrink-0 text-muted-foreground" />
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" class="w-72">
       <DropdownMenuLabel class="text-xs text-muted-foreground">
         {{ t("menuGroup.workspace") }}
       </DropdownMenuLabel>
-      <DropdownMenuItem @select="chooseGlobal">
-        <PhCheck class="size-4" :class="domain === 'global' ? 'opacity-100' : 'opacity-0'" />
-        <span>{{ t("switcher.global") }}</span>
+      <DropdownMenuItem
+        :class="domain === 'global' ? 'bg-accent font-medium text-accent-foreground' : ''"
+        @select="chooseGlobal"
+      >
+        <PhGlobe class="size-4" />
+        <span class="flex-1">{{ t("switcher.global") }}</span>
+        <PhCheck v-if="domain === 'global'" class="size-4 text-primary" />
       </DropdownMenuItem>
-      <DropdownMenuItem @select="chooseWorkshop">
-        <PhCheck class="size-4" :class="domain === 'workshop' ? 'opacity-100' : 'opacity-0'" />
-        <span>{{ t("switcher.workshop") }}</span>
+      <DropdownMenuItem
+        :class="domain === 'workshop' ? 'bg-accent font-medium text-accent-foreground' : ''"
+        @select="chooseWorkshop"
+      >
+        <PhPackage class="size-4" />
+        <span class="flex-1">{{ t("switcher.workshop") }}</span>
+        <PhCheck v-if="domain === 'workshop'" class="size-4 text-primary" />
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuLabel class="text-xs text-muted-foreground">
@@ -101,21 +123,25 @@ function chooseAddWorkspace(): void {
       <DropdownMenuItem
         v-for="workspace in workspaces"
         :key="workspace.workspace_id"
-        class="justify-between gap-2"
+        :class="
+          domain === 'workspace' && selectedWorkspaceId === workspace.workspace_id
+            ? 'bg-accent font-medium text-accent-foreground'
+            : ''
+        "
+        class="gap-2"
         @select="chooseWorkspace(workspace.workspace_id)"
       >
-        <span class="flex min-w-0 items-center gap-2">
-          <PhCheck
-            class="size-4"
-            :class="
-              domain === 'workspace' && selectedWorkspaceId === workspace.workspace_id
-                ? 'opacity-100'
-                : 'opacity-0'
-            "
-          />
+        <PhFolders class="size-4" />
+        <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate">{{ workspace.name }}</span>
+          <span class="truncate text-xs font-normal text-muted-foreground">
+            {{ workspace.workspace_id }}
+          </span>
         </span>
-        <span class="shrink-0 text-xs text-muted-foreground">{{ workspace.workspace_id }}</span>
+        <PhCheck
+          v-if="domain === 'workspace' && selectedWorkspaceId === workspace.workspace_id"
+          class="size-4 text-primary"
+        />
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="chooseAddWorkspace">

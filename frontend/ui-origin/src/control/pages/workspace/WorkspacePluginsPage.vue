@@ -62,13 +62,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-// 插件变更后同步刷新工作区列表，更新插件数量等摘要信息。
-async function refreshWithWorkspaces(): Promise<void> {
-  await store.refreshPlugins();
-  await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-}
-
-const { notice, run } = usePageNotice(refreshWithWorkspaces);
+const { notice, run } = usePageNotice();
 
 function setFavorite(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;

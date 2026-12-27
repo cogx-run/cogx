@@ -7,6 +7,7 @@ import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { errorMessage } from "@cogx/ui-api";
+import { PhGear } from "@phosphor-icons/vue";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
@@ -18,9 +19,12 @@ import {
 import {
   closeWorkspacePlugin,
   closeWorkspacePreset,
+  openPluginSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
+  openWorkspaceSettings,
   reopenWorkspacePresetSlot,
+  restartPluginInMode,
 } from "@src/pages/workspace/workspace-actions";
 import { WorkspaceFrames } from "@src/pages/workspace/frames";
 import {
@@ -217,10 +221,6 @@ function reconcileTabs(): void {
   renderActiveView();
 }
 
-async function refreshData(): Promise<void> {
-  await store.refresh();
-}
-
 async function saveDockItems(items: DockItem[]): Promise<void> {
   try {
     const result = await props.client.api.dock.set({
@@ -230,9 +230,7 @@ async function saveDockItems(items: DockItem[]): Promise<void> {
     dockConfig.value = result.dock;
   } catch (error) {
     notice.value = errorMessage(error);
-    return;
   }
-  await store.refresh();
 }
 
 // 互斥执行一次打开/关闭流程：进入时清理上一条提示，同一时间只允许一个流程。
@@ -264,7 +262,7 @@ function selectPlugin(plugin: PluginViewModel): Promise<void> {
   return runExclusive(async () => {
     if (plugin.running && plugin.running_mode === "solo") {
       await wakePlugin(plugin.plugin_id);
-      await refreshData();
+      await store.refreshPlugins();
       return;
     }
     if (plugin.running && shouldKeepPluginView(plugin)) {
@@ -274,7 +272,7 @@ function selectPlugin(plugin: PluginViewModel): Promise<void> {
     if (!(await wakePlugin(plugin.plugin_id))) {
       return;
     }
-    await refreshData();
+    await store.refreshPlugins();
     const updated = pluginById(plugin.plugin_id);
     if (updated === null) {
       return;
@@ -306,7 +304,7 @@ function selectPreset(preset: PresetView): Promise<void> {
       notice.value = errorMessage(error);
       return;
     }
-    await refreshData();
+    await store.refreshPresets();
     if (updated.running_place !== "window") {
       openTab(presetTab(preset.preset_id));
     }
@@ -345,7 +343,11 @@ async function closeTab(id: string): Promise<void> {
       }
     }
     removeTab(id);
-    await refreshData();
+    if (tab.kind === "plugin") {
+      await store.refreshPlugins();
+    } else {
+      await store.refreshPresets();
+    }
   } finally {
     const next = { ...closingIds.value };
     delete next[id];
@@ -360,14 +362,14 @@ function reopenSlot(presetId: string, pluginId: string): Promise<void> {
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
-    await refreshData();
+    await Promise.all([store.refreshPresets(), store.refreshPlugins()]);
   });
 }
 
 function openPluginForReason(pluginId: string): Promise<void> {
   return runExclusive(async () => {
     await wakePlugin(pluginId);
-    await refreshData();
+    await store.refreshPlugins();
   });
 }
 
@@ -378,6 +380,45 @@ function openFile(path: string, name: string): void {
 function chooseDockPlugin(plugin: PluginViewModel, closeOverlay: () => void): void {
   closeOverlay();
   void selectPlugin(plugin);
+}
+
+// Dock 右键菜单：打开控制中心该工作区插件管理页并高亮插件。
+function handleOpenPluginSettings(plugin: PluginViewModel): void {
+  void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(
+    (error: unknown) => {
+      notice.value = errorMessage(error);
+    },
+  );
+}
+
+// Dock 右键菜单：以指定形态启动或重启插件，并同步打开/关闭标签。
+function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Promise<void> {
+  return runExclusive(async () => {
+    notice.value = null;
+    try {
+      await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
+    } catch (error) {
+      notice.value = errorMessage(error);
+      return;
+    }
+    await store.refreshPlugins();
+    const updated = pluginById(plugin.plugin_id);
+    if (
+      updated !== null &&
+      updated.running &&
+      updated.running_mode === "dock" &&
+      shouldKeepPluginView(updated)
+    ) {
+      openTab(pluginTab(updated.plugin_id));
+    }
+  });
+}
+
+// 左下角设置入口：打开控制中心该工作区设置页。
+function handleOpenWorkspaceSettings(): void {
+  void openWorkspaceSettings(props.client.api, props.workspaceId).catch((error: unknown) => {
+    notice.value = errorMessage(error);
+  });
 }
 
 function chooseDockPreset(preset: PresetView, closeOverlay: () => void): void {
@@ -396,7 +437,7 @@ function handleSidebarCollapsed(next: boolean): void {
 
 // 聚焦嵌入主窗的预设标签：先刷新数据，仅当预设仍嵌入运行时打开标签。
 async function focusPresetTab(presetId: string): Promise<void> {
-  await refreshData();
+  await store.refreshPresets();
   if (!shouldKeepPresetView(presetById(presetId))) {
     return;
   }
@@ -460,24 +501,41 @@ onBeforeUnmount(() => {
       />
     </template>
     <template #sidebar="{ rail, closeOverlay }">
-      <div class="flex h-full flex-col overflow-y-auto">
-        <DockBar
-          v-if="!dockConfig.detached"
-          :plugins="plugins"
-          :presets="presets"
-          :dock="dockConfig"
-          :active-plugin-id="activePluginId"
-          :active-preset-id="activePresetId"
-          :layout="rail ? 'rail' : 'grid'"
-          @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
-          @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
-          @reorder="saveDockItems"
-        />
-        <div v-if="!rail" class="border-t border-sidebar-border">
-          <WorkspaceExplorer
-            :client="client"
-            @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
+      <div class="flex h-full flex-col overflow-hidden">
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <DockBar
+            v-if="!dockConfig.detached"
+            :plugins="plugins"
+            :presets="presets"
+            :dock="dockConfig"
+            :active-plugin-id="activePluginId"
+            :active-preset-id="activePresetId"
+            :layout="rail ? 'rail' : 'grid'"
+            @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
+            @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
+            @reorder="saveDockItems"
+            @open-settings="handleOpenPluginSettings"
+            @restart-plugin="handleRestartPlugin"
           />
+          <div v-if="!rail" class="border-t border-sidebar-border">
+            <WorkspaceExplorer
+              :client="client"
+              @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
+            />
+          </div>
+        </div>
+        <div class="shrink-0 border-t border-sidebar-border p-2">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            :class="rail ? 'justify-center px-0' : ''"
+            :title="t('workspacePage.openSettings')"
+            :aria-label="t('workspacePage.openSettings')"
+            @click="handleOpenWorkspaceSettings"
+          >
+            <PhGear class="size-4 shrink-0" aria-hidden="true" />
+            <span v-if="!rail" class="truncate">{{ t("workspacePage.openSettings") }}</span>
+          </button>
         </div>
       </div>
     </template>

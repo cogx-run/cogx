@@ -34,7 +34,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { notice, run } = usePageNotice();
 
 function openCreate(): void {
   editingPreset.value = null;

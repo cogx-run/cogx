@@ -1,5 +1,5 @@
 // 开发者工具栏：宿主提供的 Shadow DOM 悬浮工具条，仅开发者模式开启时显示。
-// 使用固定配色与 Shadow DOM 隔离，不受主题与插件样式影响；默认收起，展开后提供刷新与打开开发者工具。
+// 默认收起；鼠标悬停时展开成维修黄胶囊，提供刷新与打开开发者工具两个动作。
 
 /// 开发者工具栏按钮提示文案（无可见文字，仅 title / aria-label）。
 export interface DeveloperToolbarLabels {
@@ -37,27 +37,53 @@ const ICON_CODE =
 const ICON_TOOL =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
 
+// 维修工黄：高饱和警示黄，配柔和外阴影形成悬浮胶囊。
+const REPAIR_YELLOW = "#f2c200";
+
 // 工具条样式：固定配色与高 z-index，不引用主题变量。
 const TOOLBAR_STYLE = `
-.toolbar { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
-.actions { display: flex; flex-direction: column; gap: 8px; }
-.actions[hidden] { display: none; }
+.toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  padding: 2px;
+  border-radius: 9999px;
+  background: ${REPAIR_YELLOW};
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(0, 0, 0, 0.12);
+  pointer-events: auto;
+  transition: gap 140ms ease, padding 140ms ease;
+}
+.toolbar[data-expanded="true"] { gap: 2px; padding: 3px; }
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-width 160ms ease, opacity 120ms ease;
+}
+.toolbar[data-expanded="true"] .actions { max-width: 64px; opacity: 1; }
 button {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
+  border: 0;
   border-radius: 9999px;
+  background: transparent;
+  color: #1a1a1a;
   cursor: pointer;
-  border: 1px solid rgba(0, 0, 0, 0.16);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  transition: background-color 120ms ease;
 }
-.action { width: 36px; height: 36px; background: #ffffff; color: #171717; }
-.action:hover { background: #f5f5f5; }
-.toggle { width: 36px; height: 36px; background: #f5c518; color: #1a1a1a; }
-.toggle:hover { background: #facc15; }
-svg { width: 18px; height: 18px; display: block; }
+button:hover { background: rgba(0, 0, 0, 0.14); }
+.action { width: 24px; height: 24px; }
+.toggle { width: 24px; height: 24px; }
+svg { width: 13px; height: 13px; display: block; }
 `;
 
 // 创建开发者工具栏控制器：构造时不触碰 DOM，首次启用时才挂载。
@@ -67,16 +93,16 @@ export function createDeveloperToolbar(options: DeveloperToolbarOptions): Develo
   let enabled = false;
   let expanded = false;
 
-  // 更新展开状态：同步按钮区的 hidden 与 aria-expanded。
+  // 更新展开状态：同步胶囊的 data-expanded 与主按钮 aria-expanded。
   function setExpanded(next: boolean): void {
     expanded = next;
     if (shadow === null) {
       return;
     }
-    const actions = shadow.querySelector<HTMLElement>("[data-actions]");
+    const toolbar = shadow.querySelector<HTMLElement>("[data-toolbar]");
     const toggle = shadow.querySelector<HTMLButtonElement>("[data-toggle]");
-    if (actions !== null) {
-      actions.hidden = !expanded;
+    if (toolbar !== null) {
+      toolbar.setAttribute("data-expanded", String(expanded));
     }
     if (toggle !== null) {
       toggle.setAttribute("aria-expanded", String(expanded));
@@ -126,24 +152,30 @@ export function createDeveloperToolbar(options: DeveloperToolbarOptions): Develo
     const style = element.style;
     style.setProperty("all", "initial", "important");
     style.setProperty("position", "fixed", "important");
-    style.setProperty("right", "16px", "important");
-    style.setProperty("bottom", "16px", "important");
+    style.setProperty("right", "8px", "important");
+    style.setProperty("bottom", "8px", "important");
     style.setProperty("z-index", "2147483647", "important");
     style.setProperty("display", "block", "important");
     style.setProperty("pointer-events", "none", "important");
     const root = element.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>${TOOLBAR_STYLE}</style>
-      <div class="toolbar">
-        <div class="actions" data-actions hidden>
+      <div class="toolbar" data-toolbar data-expanded="false">
+        <div class="actions" data-actions>
           <button type="button" class="action" data-action="refresh">${ICON_REFRESH}</button>
           <button type="button" class="action" data-action="devtools">${ICON_CODE}</button>
         </div>
         <button type="button" class="toggle" data-toggle aria-expanded="false">${ICON_TOOL}</button>
       </div>`;
+    const toolbar = root.querySelector<HTMLElement>("[data-toolbar]");
     const refreshButton = root.querySelector<HTMLButtonElement>('[data-action="refresh"]');
     const devtoolsButton = root.querySelector<HTMLButtonElement>('[data-action="devtools"]');
     const toggleButton = root.querySelector<HTMLButtonElement>("[data-toggle]");
-    if (refreshButton === null || devtoolsButton === null || toggleButton === null) {
+    if (
+      toolbar === null ||
+      refreshButton === null ||
+      devtoolsButton === null ||
+      toggleButton === null
+    ) {
       return;
     }
     refreshButton.title = options.labels.refresh;
@@ -152,6 +184,8 @@ export function createDeveloperToolbar(options: DeveloperToolbarOptions): Develo
     devtoolsButton.setAttribute("aria-label", options.labels.devtools);
     toggleButton.title = options.labels.toggle;
     toggleButton.setAttribute("aria-label", options.labels.toggle);
+    toolbar.addEventListener("mouseenter", () => setExpanded(true));
+    toolbar.addEventListener("mouseleave", () => setExpanded(false));
     toggleButton.addEventListener("click", () => setExpanded(!expanded));
     refreshButton.addEventListener("click", handleRefresh);
     devtoolsButton.addEventListener("click", handleOpenDevtools);

@@ -44,24 +44,12 @@ pub(super) fn ensure_presets_window(
     ) {
         Ok(value) => value,
         Err(error) => {
-            if let Some(context) = app.try_state::<WindowContext>() {
-                let workspace_owned = workspace_id.clone();
-                let preset_owned = preset_id.clone();
-                let label_owned = label.clone();
-                if let Err(error) = context.server.core.call_blocking(move |core| {
-                    core.handle_preset_window_destroyed(
-                        &workspace_owned,
-                        &preset_owned,
-                        &label_owned,
-                    );
-                }) {
-                    crate::state::log_core_call_failure(
-                        &context.server,
-                        "preset.window.destroyed",
-                        &error,
-                    );
-                }
-            }
+            let workspace_owned = workspace_id.clone();
+            let preset_owned = preset_id.clone();
+            let label_owned = label.clone();
+            super::spawn_core_task(app, "preset.window.destroyed", move |core| {
+                core.handle_preset_window_destroyed(&workspace_owned, &preset_owned, &label_owned);
+            });
             return Err(error);
         }
     };
@@ -73,22 +61,15 @@ pub(super) fn ensure_presets_window(
         if !matches!(event, WindowEvent::Destroyed) {
             return;
         }
-        if let Some(context) = app_handle.try_state::<WindowContext>() {
-            let workspace_owned = workspace_owned.clone();
-            let preset_owned = preset_owned.clone();
-            let label_owned = label_owned.clone();
-            if let Err(error) = context.server.core.call_blocking(move |core| {
-                core.revoke_host_window(&label_owned);
-                core.handle_preset_window_destroyed(&workspace_owned, &preset_owned, &label_owned);
-            }) {
-                crate::state::log_core_call_failure(
-                    &context.server,
-                    "preset.window.destroyed",
-                    &error,
-                );
-            }
-            crate::tray::refresh_menu(&app_handle);
-        }
+        let workspace_owned = workspace_owned.clone();
+        let preset_owned = preset_owned.clone();
+        let label_owned = label_owned.clone();
+        super::spawn_core_task(&app_handle, "preset.window.destroyed", move |core| {
+            // 先清理预设状态与窗内实例，宿主窗口令牌最后吊销。
+            core.handle_preset_window_destroyed(&workspace_owned, &preset_owned, &label_owned);
+            core.revoke_host_window(&label_owned);
+        });
+        crate::tray::refresh_menu(&app_handle);
     });
     Ok(())
 }

@@ -6,8 +6,8 @@ export const NAVBAR_BASE_CSS = `
   all: initial;
   display: block;
   position: fixed !important;
-  left: var(--spacing-lg, 16px) !important;
-  bottom: var(--spacing-lg, 16px) !important;
+  left: 6px !important;
+  bottom: 6px !important;
   z-index: 2147483647 !important;
   color: var(--foreground, #0a0a0a);
   font: var(--font-size-xs, 12px)/var(--line-height-xs, 16px) var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
@@ -67,26 +67,30 @@ export const NAVBAR_BASE_CSS = `
 .cogx-navbar-copy.copied { color: var(--primary, #171717); border-color: var(--ring, #a1a1a1); }
 .cogx-navbar-copy.copied .cogx-navbar-icon-copy { display: none; }
 .cogx-navbar-copy.copied .cogx-navbar-icon-check { display: block; }
-.cogx-navbar-ball {
+.cogx-navbar-trigger {
   all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 9999px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   background: var(--popover, #ffffff);
   color: var(--popover-foreground, #0a0a0a);
   border: 1px solid var(--border, #e5e5e5);
-  box-shadow: 0 6px 24px color-mix(in srgb, var(--foreground, #0a0a0a) 12%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--foreground, #0a0a0a) 14%, transparent);
   cursor: pointer;
 }
-.cogx-navbar-ball[hidden] { display: none; }
-.cogx-navbar-ring {
+.cogx-navbar-trigger[hidden] { display: none; }
+.cogx-navbar-trigger svg {
+  display: block;
   width: 14px;
   height: 14px;
-  border-radius: 9999px;
-  border: 2px solid currentColor;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 `;

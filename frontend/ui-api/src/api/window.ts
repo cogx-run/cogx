@@ -1,5 +1,6 @@
-// 宿主窗口控制 API：供宿主自绘标题栏调用，统一走 window.* 方法。
+// 宿主窗口控制 API：供宿主自绘标题栏与设置跳转调用，统一走 window.* 方法。
 
+import type { ControlSettingsOpenParams } from "@cogx/shared/types/ControlSettingsOpenParams";
 import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { WindowStateResult } from "@cogx/shared/types/WindowStateResult";
 import type { HostTransport } from "../transport";
@@ -11,6 +12,7 @@ export interface WindowApi {
   close(): Promise<OkResult>;
   start_dragging(): Promise<OkResult>;
   state(): Promise<WindowStateResult>;
+  open_control_settings(params: ControlSettingsOpenParams): Promise<OkResult>;
 }
 
 // 创建窗口控制客户端：方法名与 HOST_METHODS 一一对应。
@@ -21,5 +23,7 @@ export function createWindowApi(transport: HostTransport): WindowApi {
     close: () => transport.request<OkResult>("window.close", {}),
     start_dragging: () => transport.request<OkResult>("window.start_dragging", {}),
     state: () => transport.request<WindowStateResult>("window.state", {}),
+    open_control_settings: (params: ControlSettingsOpenParams) =>
+      transport.request<OkResult>("window.open_control_settings", params),
   };
 }

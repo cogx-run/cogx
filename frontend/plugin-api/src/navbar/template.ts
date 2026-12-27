@@ -45,8 +45,10 @@ export const NAVBAR_TEMPLATE = `
       </button>
     </div>
   </div>
-  <button type="button" class="cogx-navbar-ball" data-cogx-navbar-action="expand" hidden>
-    <span class="cogx-navbar-ring"></span>
+  <button type="button" class="cogx-navbar-trigger" data-cogx-navbar-action="expand" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 11l19-9-9 19-2-8-8-2z"></path>
+    </svg>
   </button>
 </div>
 `;

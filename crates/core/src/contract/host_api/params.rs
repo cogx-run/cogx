@@ -195,6 +195,33 @@ pub struct PluginScopedParams {
     pub plugin_id: PluginId,
 }
 
+/// `plugin.open` 请求：可选指定运行形态。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct PluginOpenParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 目标插件标识。
+    pub plugin_id: PluginId,
+    /// 目标运行形态；缺省按插件默认形态。
+    #[serde(default)]
+    pub mode: Option<PluginMode>,
+}
+
+/// `window.open_control_settings` 请求：打开控制中心并定位到工作区页面。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct ControlSettingsOpenParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 目标插件标识；缺省只定位页面，不聚焦插件。
+    #[serde(default)]
+    pub plugin_id: Option<PluginId>,
+    /// 目标页面标识；缺省定位工作区偏好页。
+    #[serde(default)]
+    pub panel: Option<String>,
+}
+
 /// `plugin.clone` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]

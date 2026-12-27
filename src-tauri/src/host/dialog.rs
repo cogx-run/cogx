@@ -219,11 +219,7 @@ pub(super) async fn handle_dialog_permission_open_center(
         .core
         .call(move |core| {
             core.emit_settings_open(panel_data);
-            core.request_window(WindowRequest::OpenControlSettings {
-                workspace_id,
-                plugin_id,
-                panel: "permissions".to_string(),
-            });
+            core.request_window(WindowRequest::OpenControl);
             if let Some(label) = auth_label {
                 core.request_window(WindowRequest::CloseAuthDialog {
                     window_label: label,
