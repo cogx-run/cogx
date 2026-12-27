@@ -40,7 +40,7 @@ async function handleClose(): Promise<void> {
     <button
       v-if="showWindowButtons"
       type="button"
-      class="cogx-titlebar__btn"
+      class="cogx-titlebar__btn cogx-hover"
       aria-label="minimize"
       @click="handleMinimize"
     >
@@ -57,7 +57,7 @@ async function handleClose(): Promise<void> {
     <button
       v-if="showWindowButtons"
       type="button"
-      class="cogx-titlebar__btn"
+      class="cogx-titlebar__btn cogx-hover"
       :aria-label="maximized ? 'restore' : 'maximize'"
       @click="handleToggleMaximize"
     >
@@ -85,7 +85,7 @@ async function handleClose(): Promise<void> {
     </button>
     <button
       type="button"
-      class="cogx-titlebar__btn cogx-titlebar__btn--close"
+      class="cogx-titlebar__btn cogx-titlebar__btn--close cogx-hover"
       aria-label="close"
       @click="handleClose"
     >

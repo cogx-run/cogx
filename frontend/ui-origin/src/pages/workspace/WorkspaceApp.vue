@@ -43,6 +43,7 @@ import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
 import PresetViewport from "@src/components/PresetViewport.vue";
+import { Alert, AlertDescription } from "@src/components/ui/alert";
 import FilePreview from "@src/components/workspace/FilePreview.vue";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
@@ -527,7 +528,7 @@ onBeforeUnmount(() => {
         <div class="shrink-0 border-t border-sidebar-border p-2">
           <button
             type="button"
-            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            class="cogx-hover cogx-hover--subtle flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-sidebar-foreground"
             :class="rail ? 'justify-center px-0' : ''"
             :title="t('workspacePage.openSettings')"
             :aria-label="t('workspacePage.openSettings')"
@@ -540,12 +541,13 @@ onBeforeUnmount(() => {
       </div>
     </template>
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <div
+      <Alert
         v-if="notice !== null"
-        class="shrink-0 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+        variant="destructive"
+        class="shrink-0 rounded-none border-x-0 border-t-0 px-4 py-2"
       >
-        {{ notice }}
-      </div>
+        <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
+      </Alert>
       <div class="relative min-h-0 flex-1 overflow-hidden bg-background">
         <div ref="frameHost" class="absolute inset-0"></div>
         <PresetViewport

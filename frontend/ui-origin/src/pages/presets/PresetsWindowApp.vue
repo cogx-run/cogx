@@ -10,6 +10,7 @@ import { openWorkspacePlugin } from "@src/pages/workspace/workspace-actions";
 import PresetViewport from "@src/components/PresetViewport.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
+import { Alert, AlertDescription } from "@src/components/ui/alert";
 
 const props = defineProps<{
   client: HostClient;
@@ -96,12 +97,13 @@ onBeforeUnmount(() => {
       >
         {{ t("presetsPage.empty") }}
       </div>
-      <p
+      <Alert
         v-if="notice !== null"
-        class="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive shadow-sm"
+        variant="destructive"
+        class="fixed bottom-3 left-1/2 z-50 w-auto -translate-x-1/2 rounded-md px-3 py-1.5 shadow-sm"
       >
-        {{ notice }}
-      </p>
+        <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
+      </Alert>
     </div>
   </div>
 </template>

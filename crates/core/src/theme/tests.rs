@@ -4,6 +4,7 @@ use std::path::Path;
 
 use cogx_fs as fs;
 
+use super::css::extract_css_variables;
 use super::css::inline_css_url_assets;
 use super::css::validate_theme_css;
 use super::meta::parse_theme_meta;
@@ -157,6 +158,24 @@ fn validates_css_imports_and_urls() {
     assert!(validate_theme_css("body { background: url(\"a.png?x=1\"); }").is_err());
     assert!(validate_theme_css("body { background: url(\"a.png#frag\"); }").is_err());
     assert!(validate_theme_css("body { background: url(\"broken").is_err());
+}
+
+// 覆盖：提取主题自定义属性时跳过注释、保持声明顺序，并忽略非变量属性。
+#[test]
+fn extracts_css_variables_in_declaration_order() {
+    let css = "/* --ignored: 1; */ :root { --background: #fff; --primary: color-mix(in srgb, #000 20%, #fff); color: red; --radius: 8px; }";
+    let variables = extract_css_variables(css);
+    assert_eq!(
+        variables,
+        vec![
+            ("--background".to_string(), "#fff".to_string()),
+            (
+                "--primary".to_string(),
+                "color-mix(in srgb, #000 20%, #fff)".to_string()
+            ),
+            ("--radius".to_string(), "8px".to_string()),
+        ]
+    );
 }
 
 // 覆盖：导航栏相对 url() 内联为 data URL，缺失或越界资源保持原样。

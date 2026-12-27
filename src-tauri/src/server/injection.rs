@@ -74,10 +74,6 @@ pub fn push_navbar_change(
         Err(_) => return,
     };
     let domain = plugin_domain(&plugin_name, &source, workspace_id);
-    let is_weblet = state
-        .plugin_asset(&domain)
-        .map(|asset| asset.meta.weblet.is_some())
-        .unwrap_or(false);
     let connections = top_connections_for_domain(state, &domain);
     if connections.is_empty() {
         return;
@@ -97,15 +93,15 @@ pub fn push_navbar_change(
     for connection in &connections {
         state.send_frame(*connection, state_frame.clone());
     }
-    // 开关即时推送对 Weblet 同样生效；导航栏主题样式仍只随初始化脚本同步注入。
-    if enabled && !is_weblet {
+    // 开关即时推送对 Weblet 同样生效；重新开启时同步补发导航栏主题样式。
+    if enabled {
         for connection in connections {
             push_navbar_theme_style(state, connection, workspace_id, false);
         }
     }
 }
 
-/// 主题切换后向对应工作区的一般插件顶层页面推送最新导航栏样式与页面主题链接。
+/// 主题切换后向对应工作区插件顶层页面推送最新导航栏样式；一般插件另推页面主题链接。
 pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>) {
     let Some(workspace_id) = workspace_id else {
         return;
@@ -144,11 +140,11 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
         list
     });
     for (connection, domain, is_weblet) in targets {
+        // 导航栏样式对 Weblet 也即时生效；页面主题链接只推给一般插件页。
+        push_navbar_theme_style(state, connection, workspace_id, true);
         if is_weblet {
-            // Weblet 不做主题，也不接收 `_cogx_inject`；导航栏样式只在初始化时同步注入。
             continue;
         }
-        push_navbar_theme_style(state, connection, workspace_id, true);
         let links = super::theme::plugin_theme_links(state, &domain, workspace_id);
         match encode_theme_links(&links) {
             Ok(frame) => {

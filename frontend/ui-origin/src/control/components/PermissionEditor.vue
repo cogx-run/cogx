@@ -347,7 +347,7 @@ async function saveQuota(): Promise<void> {
                   <Button
                     variant="outline"
                     size="xs"
-                    class="shrink-0 text-destructive hover:text-destructive"
+                    class="shrink-0 text-destructive"
                     :disabled="busy"
                     @click="revokeGrant('read', directory)"
                   >
@@ -374,7 +374,7 @@ async function saveQuota(): Promise<void> {
                   <Button
                     variant="outline"
                     size="xs"
-                    class="shrink-0 text-destructive hover:text-destructive"
+                    class="shrink-0 text-destructive"
                     :disabled="busy"
                     @click="revokeGrant('write', directory)"
                   >

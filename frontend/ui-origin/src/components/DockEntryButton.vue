@@ -23,16 +23,15 @@ const emit = defineEmits<{
   <button
     type="button"
     draggable="true"
-    :class="
+    :class="[
+      'cogx-hover cogx-hover--subtle',
       column
         ? [
-            'relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border transition-colors',
-            active
-              ? 'border-primary bg-card ring-2 ring-ring/30'
-              : 'border-border bg-muted/40 hover:border-ring hover:bg-muted',
+            'relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border',
+            active ? 'border-primary bg-card ring-2 ring-ring/30' : 'border-border bg-muted/40',
           ]
-        : ['cogx-workspace-dock__item', active ? 'cogx-workspace-dock__item--active' : '']
-    "
+        : ['cogx-workspace-dock__item', active ? 'cogx-workspace-dock__item--active' : ''],
+    ]"
     :title="entry.title"
     :data-dock-key="entry.key"
     @click="emit('select')"

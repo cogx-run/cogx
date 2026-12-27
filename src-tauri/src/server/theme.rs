@@ -220,14 +220,43 @@ pub fn plugin_theme_links(
     theme_links(&base, &[&theme.meta.style.common, &theme.meta.style.plugin])
 }
 
-/// 读取工作区当前主题的导航栏样式，并把相对 url() 资源内联成 data URL。
+/// 读取工作区当前主题的导航栏样式：注入主题公共变量，再追加导航栏专属 CSS 并内联相对资源。
+///
+/// Weblet 页面不加载主题 `common` 样式，Shadow DOM 也无法读取文档 `:root` 变量；
+/// 这里把 `common` 里的自定义属性改写到 `:host`，让导航栏始终跟随当前主题色。
 pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Option<String> {
     let theme = core.resolve_workspace_theme(workspace_id)?;
-    let relative = theme.meta.style.navbar.as_deref()?;
-    let normalized = normalize_theme_relative(relative);
-    let path = theme.directory.join(normalized);
-    let css = cogx_fs::read_to_string(&path).ok()?;
-    Some(cogx_core::inline_css_url_assets(&theme.directory, &css))
+    let mut output = String::new();
+    let mut variables: Vec<(String, String)> = Vec::new();
+    for path in &theme.meta.style.common {
+        let normalized = normalize_theme_relative(path);
+        let full = theme.directory.join(normalized);
+        if let Ok(css) = cogx_fs::read_to_string(&full) {
+            variables.extend(cogx_core::theme::extract_css_variables(&css));
+        }
+    }
+    if !variables.is_empty() {
+        output.push_str(":host{");
+        for (name, value) in variables {
+            output.push_str(&name);
+            output.push(':');
+            output.push_str(&value);
+            output.push(';');
+        }
+        output.push('}');
+    }
+    if let Some(relative) = theme.meta.style.navbar.as_deref() {
+        let normalized = normalize_theme_relative(relative);
+        let path = theme.directory.join(normalized);
+        if let Ok(css) = cogx_fs::read_to_string(&path) {
+            output.push_str(&cogx_core::inline_css_url_assets(&theme.directory, &css));
+        }
+    }
+    if output.is_empty() {
+        None
+    } else {
+        Some(output)
+    }
 }
 
 /// 处理 `/__cogx_theme/` 只读资源请求：按可见主题目录读取文件并附带安全响应头。

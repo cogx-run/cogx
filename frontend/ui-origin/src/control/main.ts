@@ -6,6 +6,7 @@ import { createHostClient, errorMessage } from "@cogx/ui-api";
 import { initializeControlLanguage } from "@src/i18n/host-language";
 import { installVueI18n } from "@src/i18n/vue-i18n";
 import ControlApp from "@src/control/ControlApp.vue";
+import { createControlStore } from "@src/control/store";
 import { t } from "@src/i18n";
 import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
@@ -19,9 +20,11 @@ async function boot(): Promise<void> {
     root.textContent = t("shell.bootMissingBootstrap");
     return;
   }
+  // 先创建数据仓库并订阅推送，避免宿主在连接建立瞬间补发的 settings-open 等事件丢失。
+  const store = createControlStore(client);
   await initializeControlLanguage(client);
   void setupDeveloperToolbar(client);
-  const app = createApp(ControlApp, { client });
+  const app = createApp(ControlApp, { client, store });
   installVueI18n(app);
   app.mount(root);
 }

@@ -41,7 +41,7 @@ import { dismissToast, toasts } from "@src/control/toast";
         {{ item.action.label }}
       </Button>
       <ToastClose
-        class="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="cogx-hover cogx-hover--subtle shrink-0 rounded-md p-1 text-muted-foreground"
         aria-label="Close"
       >
         <PhX class="size-3.5" />

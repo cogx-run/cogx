@@ -24,6 +24,19 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 
 export type DomainKey = "global" | "workshop" | "workspace";
 
+/// 控制中心工作区域支持的菜单标识，用于校验 settings-open 的 panel 参数。
+const WORKSPACE_MENUS = new Set([
+  "prefs",
+  "theme",
+  "running",
+  "plugins",
+  "presets",
+  "dock",
+  "import",
+  "data",
+  "trash",
+]);
+
 /// 工坊占位页标题对应的翻译键。
 const WORKSHOP_TITLE_KEYS: Record<string, string> = {
   online: "workshopPlaceholder.onlineTitle",
@@ -475,7 +488,43 @@ export function createControlStore(client: HostClient): ControlStore {
     return id === null || id === selectedWorkspaceId.value;
   }
 
+  // 处理 settings-open 定位推送：切到对应工作区页面，有插件标识时高亮目标插件。
+  function applySettingsOpen(data: JsonValue): void {
+    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+      return;
+    }
+    const workspaceId = data["workspace_id"];
+    const pluginId = data["plugin_id"];
+    const panel = data["panel"];
+    if (typeof workspaceId !== "string" || workspaceId.length === 0) {
+      return;
+    }
+    const hasPlugin = typeof pluginId === "string" && pluginId.length > 0;
+    const requested = typeof panel === "string" ? panel : "";
+    let menu = "prefs";
+    if (WORKSPACE_MENUS.has(requested)) {
+      menu = requested;
+    } else if (hasPlugin) {
+      menu = "plugins";
+    }
+    // 正在刷新工作区列表时，以本次定位目标为准，避免随后返回的列表把选中项改回默认工作区。
+    workspacePreferredId = workspaceId;
+    openWorkspaceDomain(workspaceId, menu);
+    if (hasPlugin) {
+      const previousNonce = settingsFocus.value?.nonce ?? 0;
+      settingsFocus.value = {
+        workspace_id: workspaceId,
+        plugin_id: pluginId,
+        panel: requested.length > 0 ? requested : "permissions",
+        nonce: previousNonce + 1,
+      };
+    }
+  }
+
   // 统一订阅宿主推送：数据刷新全部收口到仓库，按 ui-api 区域只刷相关分片。
+  events.subscribe("settings-open", (_event, data) => {
+    applySettingsOpen(data);
+  });
   events.subscribe("workspaces-changed", () => {
     scheduleRefresh("workspaces");
   });

@@ -3,7 +3,7 @@
 
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
-import ImportPanelHost from "@src/control/components/ImportPanelHost.vue";
+import ImportPanel from "@src/control/components/ImportPanel.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
@@ -22,7 +22,7 @@ const { selectedWorkspace } = store;
     "
   >
     <SectionCard>
-      <ImportPanelHost />
+      <ImportPanel />
     </SectionCard>
   </PageShell>
 </template>

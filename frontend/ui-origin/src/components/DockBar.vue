@@ -226,7 +226,7 @@ onUpdated(() => {
           v-for="entry in entries"
           :key="`more-${entry.key}`"
           type="button"
-          class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-popover-foreground hover:bg-accent hover:text-accent-foreground"
+          class="cogx-hover cogx-hover--subtle flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-popover-foreground"
           :title="entry.title"
           @click="selectEntry(entry)"
         >

@@ -509,7 +509,7 @@ TS 客户端统一封装为：
 - `theme-links`：Rust 主动推送的宿主窗口主题样式链接，`data` 为 `{ links: string[] }`；按窗口类型与所属工作区（控制中心按 `theme.context.set` 上报的上下文）分别投递，前端只替换 `link[name="cogx-theme"]`，不刷新页面。
 - `developer-mode-changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。
 - `import-progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按候选资源数）；由导入相关页面监听处理。
-- `settings-open`：控制中心设置面板定位请求，由控制中心页面监听处理。
+- `settings-open`：控制中心设置面板定位请求，由控制中心 `store` 在启动时直接订阅处理：切到目标工作区并打开对应设置页，避免页面尚未挂载时丢失早期推送。
 - `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。
 - 广播按 `data.workspace_id` 过滤：控制中心与弹窗接收全部事件，工作区类窗口只接收本工作区事件；弹窗只处理 `language-changed`，其余事件忽略。
 - TS 侧统一用 `api.onPush(handler)` 注册推送处理器并返回取消订阅函数；同一客户端可注册多个处理器，事件名收窄为已知事件。宿主前端业务统一通过 `data/events.ts` 的共享事件中心订阅：每个 `HostClient` 只注册一次底层 `onPush`，再按事件名分发给语言、开发者工具栏与数据仓库。运行期按生成的 `HOST_PUSH_EVENTS` 白名单过滤未知事件；某个处理器抛错只记录日志，不影响同事件的其他处理器。

@@ -139,8 +139,9 @@ describe("宿主 UI 样式守卫", () => {
     }
     expect(defaultTone).toContain("@layer base{");
     expect(defaultTone).toContain("box-sizing:border-box");
-    expect(defaultTone).toContain("scrollbar-width:thin");
-    expect(defaultTone).toContain("::-webkit-scrollbar");
+    expect(defaultTone).toContain("::selection{background:var(--primary)");
+    expect(defaultTone).toContain("::-webkit-scrollbar-thumb{");
+    expect(defaultTone).toContain("::-webkit-scrollbar-thumb:hover{");
     for (const name of [
       "background",
       "foreground",

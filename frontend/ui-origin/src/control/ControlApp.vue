@@ -35,7 +35,8 @@ import { applyThemeLinksEvent } from "@src/theme-links";
 import ToastHost from "@src/components/common/ToastHost.vue";
 import { CONTROL_STORE_KEY } from "@src/control/context";
 import { CONTROL_NAV, navLabelKey } from "@src/control/navigation";
-import { createControlStore, workshopTitleKey } from "@src/control/store";
+import { workshopTitleKey } from "@src/control/store";
+import type { ControlStore } from "@src/control/store";
 
 const loadGlobalAppearance = () => import("@src/control/pages/global/GlobalAppearancePage.vue");
 const loadGlobalBackups = () => import("@src/control/pages/global/GlobalBackupsPage.vue");
@@ -106,8 +107,8 @@ const WORKSPACE_PAGES: Record<string, Component> = {
 };
 
 const { t } = useI18n();
-const props = defineProps<{ client: HostClient }>();
-const store = createControlStore(props.client);
+const props = defineProps<{ client: HostClient; store: ControlStore }>();
+const store = props.store;
 provide(CONTROL_STORE_KEY, store);
 const { domain, activeMenu, selectedWorkspaceId, tabs } = store;
 const sidebar = useSidebarPreference(
@@ -290,56 +291,11 @@ function syncThemeContext(): void {
   });
 }
 
-// 处理 settings-open 定位推送：切到对应工作区页面，有插件标识时高亮目标插件。
-function handleSettingsOpen(data: JsonValue): void {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    return;
-  }
-  const workspaceId = data["workspace_id"];
-  const pluginId = data["plugin_id"];
-  const panel = data["panel"];
-  if (typeof workspaceId !== "string" || workspaceId.length === 0) {
-    return;
-  }
-  const knownMenus = new Set([
-    "prefs",
-    "theme",
-    "running",
-    "plugins",
-    "presets",
-    "dock",
-    "import",
-    "data",
-    "trash",
-  ]);
-  const hasPlugin = typeof pluginId === "string" && pluginId.length > 0;
-  const requested = typeof panel === "string" ? panel : "";
-  let menu = "prefs";
-  if (knownMenus.has(requested)) {
-    menu = requested;
-  } else if (hasPlugin) {
-    menu = "plugins";
-  }
-  store.openWorkspaceDomain(workspaceId, menu);
-  if (hasPlugin) {
-    const previousNonce = store.settingsFocus.value?.nonce ?? 0;
-    store.settingsFocus.value = {
-      workspace_id: workspaceId,
-      plugin_id: pluginId,
-      panel: requested.length > 0 ? requested : "permissions",
-      nonce: previousNonce + 1,
-    };
-  }
-}
-
 watch([domain, selectedWorkspaceId], () => {
   syncThemeContext();
 });
 
 const disposers = [
-  store.events.subscribe("settings-open", (_event, data) => {
-    handleSettingsOpen(data);
-  }),
   store.events.subscribe("plugin-rate-limit", (_event, data) => {
     handleRateLimitAlert(data);
   }),
@@ -349,7 +305,7 @@ const disposers = [
 ];
 
 onMounted(() => {
-  void store.initialize(null);
+  void store.initialize(store.selectedWorkspaceId.value);
   syncThemeContext();
   props.client.onOpen(() => {
     lastThemeContextKey = null;
@@ -397,7 +353,7 @@ onBeforeUnmount(() => {
               v-for="item in group.items"
               :key="item.id"
               variant="ghost"
-              class="w-full rounded-lg px-2.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              class="cogx-hover cogx-hover--subtle w-full rounded-lg px-2.5 text-sidebar-foreground"
               :class="[
                 activeMenu === item.id
                   ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'

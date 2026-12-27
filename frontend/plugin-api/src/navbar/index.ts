@@ -142,9 +142,6 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   );
   const reloadButton = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="reload"]');
   const homeButton = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="home"]');
-  const collapseButton = root.querySelector<HTMLButtonElement>(
-    '[data-cogx-navbar-action="collapse"]',
-  );
   const addressRow = root.querySelector<HTMLElement>("[data-cogx-navbar-address-row]");
   const addressText = root.querySelector<HTMLElement>("[data-cogx-navbar-address]");
   const copyButton = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="copy"]');
@@ -154,8 +151,7 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     backButton === null ||
     forwardButton === null ||
     reloadButton === null ||
-    homeButton === null ||
-    collapseButton === null
+    homeButton === null
   ) {
     return null;
   }
@@ -165,7 +161,6 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
 
   let destroyed = false;
   let copyResetTimer: number | null = null;
-  let suppressHover = false;
   let addressVisible = window.location.href;
   // 导航栏不做任何持久化：每次页面启动历史栈从当前地址重新开始，默认收起。
   let entries: string[] = [window.location.href];
@@ -281,21 +276,13 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   const onClickHome = (): void => {
     window.location.assign(homeUrl);
   };
-  const onClickCollapse = (): void => {
-    suppressHover = true;
-    applyCollapsed(true);
-  };
   const onClickExpand = (): void => {
-    suppressHover = false;
     applyCollapsed(false);
   };
   const onMouseEnter = (): void => {
-    if (!suppressHover) {
-      applyCollapsed(false);
-    }
+    applyCollapsed(false);
   };
   const onMouseLeave = (): void => {
-    suppressHover = false;
     applyCollapsed(true);
   };
   const onClickCopy = (): void => {
@@ -325,7 +312,6 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   forwardButton.addEventListener("click", onClickForward);
   reloadButton.addEventListener("click", onClickReload);
   homeButton.addEventListener("click", onClickHome);
-  collapseButton.addEventListener("click", onClickCollapse);
   trigger?.addEventListener("click", onClickExpand);
   copyButton?.addEventListener("click", onClickCopy);
   root.addEventListener("mouseenter", onMouseEnter);
@@ -359,7 +345,6 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     forwardButton.removeEventListener("click", onClickForward);
     reloadButton.removeEventListener("click", onClickReload);
     homeButton.removeEventListener("click", onClickHome);
-    collapseButton.removeEventListener("click", onClickCollapse);
     trigger?.removeEventListener("click", onClickExpand);
     copyButton?.removeEventListener("click", onClickCopy);
     root.removeEventListener("mouseenter", onMouseEnter);

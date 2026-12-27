@@ -29,6 +29,46 @@ pub fn validate_theme_css(css: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// 从主题 CSS 中提取自定义属性声明，保持出现顺序；供 Shadow DOM 导航栏复用主题色。
+pub fn extract_css_variables(css: &str) -> Vec<(String, String)> {
+    let without_comments = strip_css_comments(css);
+    let bytes = without_comments.as_bytes();
+    let mut variables: Vec<(String, String)> = Vec::new();
+    let mut index = 0usize;
+    while index + 2 < bytes.len() {
+        if bytes[index] == b'-' && bytes[index + 1] == b'-' {
+            let start = index;
+            let mut cursor = index + 2;
+            while cursor < bytes.len()
+                && (bytes[cursor].is_ascii_alphanumeric()
+                    || bytes[cursor] == b'-'
+                    || bytes[cursor] == b'_')
+            {
+                cursor += 1;
+            }
+            if cursor < bytes.len() && bytes[cursor] == b':' {
+                let name = &without_comments[start..cursor];
+                let value_start = cursor + 1;
+                let mut value_end = value_start;
+                while value_end < bytes.len()
+                    && bytes[value_end] != b';'
+                    && bytes[value_end] != b'}'
+                {
+                    value_end += 1;
+                }
+                let value = without_comments[value_start..value_end].trim();
+                if !value.is_empty() {
+                    variables.push((name.to_string(), value.to_string()));
+                }
+                index = value_end;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    variables
+}
+
 /// 校验单个 `url()` 引用：只允许 `./filename` 或 `filename` 形式的包内相对路径。
 pub fn validate_css_url(value: &str) -> anyhow::Result<()> {
     if value.is_empty() {

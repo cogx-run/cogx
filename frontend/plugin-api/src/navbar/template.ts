@@ -26,11 +26,6 @@ export const NAVBAR_TEMPLATE = `
           <path d="M5 9.5V21h14V9.5"></path>
         </svg>
       </button>
-      <button type="button" class="cogx-navbar-button" data-cogx-navbar-action="collapse">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
-      </button>
     </div>
     <div class="cogx-navbar-address-row" data-cogx-navbar-address-row hidden>
       <span class="cogx-navbar-address" data-cogx-navbar-address></span>

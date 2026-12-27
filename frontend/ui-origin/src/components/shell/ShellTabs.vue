@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
         draggable="true"
         data-no-drag="true"
         :data-tab-id="tab.id"
-        class="cogx-shell-tab"
+        class="cogx-shell-tab cogx-hover cogx-hover--subtle"
         :class="{ 'cogx-shell-tab--active': tab.id === activeId }"
         :aria-selected="tab.id === activeId"
         :title="tab.title"
@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
         <button
           v-if="tab.closable !== false"
           type="button"
-          class="cogx-shell-tab__close"
+          class="cogx-shell-tab__close cogx-hover cogx-hover--subtle"
           :aria-label="t('shell.closeTab')"
           @click.stop="emit('close', tab.id)"
         >

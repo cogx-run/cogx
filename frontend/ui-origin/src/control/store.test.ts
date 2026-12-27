@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { HostClient } from "@cogx/ui-api";
+import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { makeWorkspace } from "@src/test-support/fixtures";
 import { createControlStore } from "@src/control/store";
@@ -53,6 +54,32 @@ function createClient(workspaces: WorkspaceView[] = []): HostClient {
     dispose: () => {},
   };
   return client as unknown as HostClient;
+}
+
+// 构造可注入推送的宿主客户端替身：返回客户端与按事件名触发 onPush 的辅助函数。
+function createPushableClient(workspaces: WorkspaceView[]): {
+  client: HostClient;
+  push: (event: string, data: JsonValue) => void;
+} {
+  const client = createClient(workspaces);
+  let handler: ((event: string, data: JsonValue) => void) | null = null;
+  const api = (
+    client as unknown as {
+      api: { onPush: (fn: (event: string, data: JsonValue) => void) => () => void };
+    }
+  ).api;
+  api.onPush = (fn) => {
+    handler = fn;
+    return () => {
+      handler = null;
+    };
+  };
+  return {
+    client,
+    push: (event, data) => {
+      handler?.(event, data);
+    },
+  };
 }
 
 describe("control store", () => {
@@ -121,6 +148,20 @@ describe("control store", () => {
     store.selectMenu("system");
     store.reorderTabs(["system", "workspaces", "unknown"]);
     expect(store.tabs.value.map((tab) => tab.menu)).toEqual(["system", "workspaces", "appearance"]);
+    store.events.dispose();
+  });
+
+  // 覆盖：settings-open 在早期初始化途中到达时，仍切到目标工作区设置页，不被工作区列表刷新覆盖。
+  test("opens target workspace settings from settings-open push", async () => {
+    const { client, push } = createPushableClient([makeWorkspace("w-00"), makeWorkspace("w-01")]);
+    const store = createControlStore(client);
+    const pending = store.initialize(store.selectedWorkspaceId.value);
+    push("settings-open", { workspace_id: "w-01", plugin_id: null, panel: "prefs" });
+    await pending;
+    expect(store.domain.value).toBe("workspace");
+    expect(store.selectedWorkspaceId.value).toBe("w-01");
+    expect(store.activeMenu.value).toBe("prefs");
+    expect(store.tabs.value).toEqual([{ menu: "prefs" }]);
     store.events.dispose();
   });
 });

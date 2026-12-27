@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
       <div class="cogx-shell-sidebar-header" :style="{ width: headerLeftWidth }">
         <button
           type="button"
-          class="cogx-titlebar__btn cogx-shell-toggle"
+          class="cogx-titlebar__btn cogx-shell-toggle cogx-hover"
           :aria-label="t('shell.toggleSidebar')"
           :aria-expanded="narrow ? overlayOpen : !collapsed"
           @click="toggleSidebar"

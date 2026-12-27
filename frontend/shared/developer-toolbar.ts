@@ -40,49 +40,59 @@ const ICON_TOOL =
 // 维修工黄：高饱和警示黄，配柔和外阴影形成悬浮胶囊。
 const REPAIR_YELLOW = "#f2c200";
 
-// 工具条样式：固定配色与高 z-index，不引用主题变量。
+// 工具条样式：纵向胶囊、阴影常驻；扳手只是视觉标识，不可点击也不做 hover。
 const TOOLBAR_STYLE = `
 .toolbar {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
-  gap: 0;
+  gap: 2px;
   padding: 2px;
   border-radius: 9999px;
   background: ${REPAIR_YELLOW};
   box-shadow:
-    0 4px 16px rgba(0, 0, 0, 0.28),
-    0 0 0 1px rgba(0, 0, 0, 0.12);
+    0 6px 20px rgba(0, 0, 0, 0.32),
+    0 0 0 1px rgba(0, 0, 0, 0.14);
   pointer-events: auto;
-  transition: gap 140ms ease, padding 140ms ease;
+  transition: padding 140ms ease;
 }
-.toolbar[data-expanded="true"] { gap: 2px; padding: 3px; }
+.toolbar[data-expanded="true"] { padding: 3px; }
 .actions {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 2px;
-  max-width: 0;
+  max-height: 0;
   opacity: 0;
   overflow: hidden;
-  transition: max-width 160ms ease, opacity 120ms ease;
+  transition: max-height 180ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 130ms ease;
 }
-.toolbar[data-expanded="true"] .actions { max-width: 64px; opacity: 1; }
-button {
+.toolbar[data-expanded="true"] .actions { max-height: 56px; opacity: 1; }
+.action {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 9999px;
   background: transparent;
   color: #1a1a1a;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: transform 140ms ease, opacity 140ms ease, color 140ms ease;
 }
-button:hover { background: rgba(0, 0, 0, 0.14); }
-.action { width: 24px; height: 24px; }
-.toggle { width: 24px; height: 24px; }
+.action:hover { transform: scale(1.1); opacity: 0.78; color: #000000; }
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #1a1a1a;
+  pointer-events: none;
+}
 svg { width: 13px; height: 13px; display: block; }
 `;
 
@@ -100,12 +110,8 @@ export function createDeveloperToolbar(options: DeveloperToolbarOptions): Develo
       return;
     }
     const toolbar = shadow.querySelector<HTMLElement>("[data-toolbar]");
-    const toggle = shadow.querySelector<HTMLButtonElement>("[data-toggle]");
     if (toolbar !== null) {
       toolbar.setAttribute("data-expanded", String(expanded));
-    }
-    if (toggle !== null) {
-      toggle.setAttribute("aria-expanded", String(expanded));
     }
   }
 
@@ -164,29 +170,22 @@ export function createDeveloperToolbar(options: DeveloperToolbarOptions): Develo
           <button type="button" class="action" data-action="refresh">${ICON_REFRESH}</button>
           <button type="button" class="action" data-action="devtools">${ICON_CODE}</button>
         </div>
-        <button type="button" class="toggle" data-toggle aria-expanded="false">${ICON_TOOL}</button>
+        <span class="toggle" data-toggle aria-hidden="true">${ICON_TOOL}</span>
       </div>`;
     const toolbar = root.querySelector<HTMLElement>("[data-toolbar]");
     const refreshButton = root.querySelector<HTMLButtonElement>('[data-action="refresh"]');
     const devtoolsButton = root.querySelector<HTMLButtonElement>('[data-action="devtools"]');
-    const toggleButton = root.querySelector<HTMLButtonElement>("[data-toggle]");
-    if (
-      toolbar === null ||
-      refreshButton === null ||
-      devtoolsButton === null ||
-      toggleButton === null
-    ) {
+    const toggle = root.querySelector<HTMLElement>("[data-toggle]");
+    if (toolbar === null || refreshButton === null || devtoolsButton === null || toggle === null) {
       return;
     }
     refreshButton.title = options.labels.refresh;
     refreshButton.setAttribute("aria-label", options.labels.refresh);
     devtoolsButton.title = options.labels.devtools;
     devtoolsButton.setAttribute("aria-label", options.labels.devtools);
-    toggleButton.title = options.labels.toggle;
-    toggleButton.setAttribute("aria-label", options.labels.toggle);
+    toolbar.title = options.labels.toggle;
     toolbar.addEventListener("mouseenter", () => setExpanded(true));
     toolbar.addEventListener("mouseleave", () => setExpanded(false));
-    toggleButton.addEventListener("click", () => setExpanded(!expanded));
     refreshButton.addEventListener("click", handleRefresh);
     devtoolsButton.addEventListener("click", handleOpenDevtools);
     // 脚本在文档开头注入时 body 可能尚未创建，先挂到 documentElement。

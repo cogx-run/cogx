@@ -67,6 +67,52 @@
   --spacing-16: var(--spacing-4xl);
 }
 
+/* 统一 hover 交互：点击区域轻微放大 + 透明度/亮度变化，不改背景色，避免与选中态撞车。
+   不同区域可覆盖 --cogx-hover-* 调整幅度；--subtle 用于菜单项、标签等密集区域。 */
+.cogx-hover {
+  --cogx-hover-scale: 1.04;
+  --cogx-hover-opacity: 0.86;
+  --cogx-hover-brightness: 0.94;
+  transition:
+    transform 140ms ease,
+    opacity 140ms ease,
+    filter 140ms ease,
+    color 140ms ease;
+  transform-origin: center;
+}
+
+.cogx-hover:hover:not(:disabled):not([aria-disabled="true"]),
+.cogx-hover[data-highlighted] {
+  transform: scale(var(--cogx-hover-scale));
+  opacity: var(--cogx-hover-opacity);
+  filter: brightness(var(--cogx-hover-brightness));
+}
+
+.cogx-hover:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(calc(var(--cogx-hover-scale) - 0.02));
+  opacity: 0.78;
+}
+
+.cogx-hover--subtle {
+  --cogx-hover-scale: 1.015;
+  --cogx-hover-opacity: 0.88;
+  --cogx-hover-brightness: 0.96;
+}
+
+/* 标题栏窗口按钮放大更克制、压暗更深。 */
+.cogx-titlebar__btn.cogx-hover {
+  --cogx-hover-scale: 1.02;
+  --cogx-hover-opacity: 0.82;
+  --cogx-hover-brightness: 0.92;
+}
+
+/* 激活标签与内容区连成一体，悬停不缩放不变暗。 */
+.cogx-shell-tab--active.cogx-hover {
+  --cogx-hover-scale: 1;
+  --cogx-hover-opacity: 1;
+  --cogx-hover-brightness: 1;
+}
+
 @layer base {
   * {
     border-color: var(--border);
@@ -85,7 +131,8 @@
       color 140ms ease,
       border-color 140ms ease,
       opacity 140ms ease,
-      transform 120ms ease;
+      transform 120ms ease,
+      filter 140ms ease;
   }
 
   button:not(:disabled):active,
@@ -272,12 +319,20 @@
     left: 0;
     height: 100%;
     border-radius: 999px;
-    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 32%, transparent);
-    transition: background-color 120ms ease-out;
+    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 34%, transparent);
+    transform-origin: center;
+    transition:
+      background-color 120ms ease-out,
+      transform 140ms ease,
+      opacity 140ms ease,
+      filter 140ms ease;
   }
 
   .cogx-shell-tabs__scrollbar:hover .cogx-shell-tabs__thumb {
-    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 48%, transparent);
+    background-color: color-mix(in srgb, var(--primary) 72%, transparent);
+    transform: scaleY(1.6);
+    opacity: 0.9;
+    filter: brightness(0.95);
   }
 
   .cogx-shell-tabs__row {
@@ -302,22 +357,14 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 4px;
-    width: 176px;
+    width: 152px;
     margin-bottom: 3px;
     padding: 0 6px 0 10px;
     border-radius: 6px;
-    background-color: color-mix(in srgb, var(--background) 38%, transparent);
+    background-color: color-mix(in srgb, var(--foreground) 12%, var(--background));
     color: var(--cogx-titlebar-foreground);
-    opacity: 0.78;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 72%, transparent);
     cursor: pointer;
-    transition:
-      background-color 120ms ease-out,
-      opacity 120ms ease-out;
-  }
-
-  .cogx-shell-tab:hover {
-    background: var(--cogx-titlebar-hover);
-    opacity: 1;
   }
 
   /* 激活标签贴到底部并与内容区同底色，视觉上连成一体。 */
@@ -326,7 +373,6 @@
     border-radius: 7px 7px 0 0;
     background: var(--background);
     color: var(--foreground);
-    opacity: 1;
     box-shadow:
       inset 0 1px 0 var(--cogx-titlebar-border),
       inset 1px 0 0 var(--cogx-titlebar-border),
@@ -369,7 +415,7 @@
   }
 
   .cogx-shell-tab__close:hover {
-    background: var(--cogx-titlebar-hover);
+    color: var(--foreground);
   }
 
   /* 工作区主窗左栏 Dock：展开时 4 列网格，折叠后单列窄栏。 */
@@ -400,19 +446,12 @@
     border-radius: 10px;
     background: var(--muted);
     cursor: pointer;
-    transition:
-      border-color 120ms ease-out,
-      background-color 120ms ease-out;
   }
 
   .cogx-workspace-dock--rail .cogx-workspace-dock__item {
     width: 44px;
     height: 44px;
     aspect-ratio: auto;
-  }
-
-  .cogx-workspace-dock__item:hover {
-    border-color: var(--ring);
   }
 
   .cogx-workspace-dock__item--active {
@@ -498,20 +537,11 @@
     cursor: pointer;
   }
 
-  .cogx-titlebar__btn:hover {
-    background: var(--cogx-titlebar-hover);
-  }
-
-  .cogx-titlebar__btn:active {
-    background: var(--cogx-titlebar-active);
-  }
-
   .cogx-titlebar__btn--close:hover {
-    background: var(--cogx-titlebar-close-hover);
-    color: var(--cogx-titlebar-close-foreground);
+    color: var(--cogx-titlebar-close-hover);
   }
 
-  /* Windows 保持右上角硬朗方块按钮：方角、满高、纯色 hover。 */
+  /* Windows 保持右上角硬朗方块按钮：方角、满高；hover 统一走缩放/透明度/亮度。 */
   html[data-platform="windows"] .cogx-titlebar__btn {
     width: 44px;
     border-radius: 0;
@@ -520,11 +550,6 @@
   html[data-platform="windows"] .cogx-titlebar__btn svg {
     width: 12px;
     height: 12px;
-  }
-
-  html[data-platform="windows"] .cogx-titlebar__btn--close:hover {
-    background: #c42b1c;
-    color: #ffffff;
   }
 
   .cogx-titlebar__btn svg {

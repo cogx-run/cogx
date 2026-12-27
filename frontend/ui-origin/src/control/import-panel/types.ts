@@ -3,21 +3,6 @@
 import type { ImportCandidateView } from "@cogx/shared/types/ImportCandidateView";
 import type { ImportedPluginView } from "@cogx/shared/types/ImportedPluginView";
 import type { ImportedThemeView } from "@cogx/shared/types/ImportedThemeView";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-
-/// 面板与所在页面之间的挂钩：当前打开的工作区与导入完成后的刷新。
-export interface ImportPanelHooks {
-  getWorkspaceId(): string | null;
-  onImported(): Promise<void>;
-}
-
-/// 导入面板对外接口：挂载元素、消费进度推送、刷新工作区可用状态与卸载清理。
-export interface ImportPanel {
-  element: HTMLElement;
-  handlePush(event: string, data: JsonValue): boolean;
-  refresh(): void;
-  dispose(): void;
-}
 
 export type ItemStage = "uploading" | "extracting" | "ready" | "importing" | "done" | "failed";
 

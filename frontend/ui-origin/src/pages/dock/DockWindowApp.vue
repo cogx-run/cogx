@@ -18,6 +18,7 @@ import {
 import DockBar from "@src/components/DockBar.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
+import { Alert, AlertDescription } from "@src/components/ui/alert";
 
 const props = defineProps<{
   client: HostClient;
@@ -139,12 +140,13 @@ onBeforeUnmount(() => {
         @open-settings="handleOpenPluginSettings"
         @restart-plugin="handleRestartPlugin"
       />
-      <p
+      <Alert
         v-if="notice !== null"
-        class="fixed bottom-2 left-2 right-2 z-50 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs text-destructive"
+        variant="destructive"
+        class="fixed bottom-2 left-2 right-2 z-50 w-auto rounded-md px-2 py-1"
       >
-        {{ notice }}
-      </p>
+        <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
+      </Alert>
     </div>
   </div>
 </template>

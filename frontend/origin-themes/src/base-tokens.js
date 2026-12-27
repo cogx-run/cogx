@@ -3,16 +3,19 @@
 /// 跨平台基础 reset：只抹平浏览器默认差异，不强制清空插件排版；后续 UI / 插件 / 主题样式可覆盖。
 export const BASE_RESET_CSS = [
   "*,*::before,*::after{box-sizing:border-box}",
-  "html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-width:thin;scrollbar-color:var(--border) transparent}",
+  "html{-webkit-text-size-adjust:100%;text-size-adjust:100%}",
   "body{margin:0}",
   "button,input,textarea,select{font:inherit;color:inherit}",
   "::selection{background:var(--primary);color:var(--primary-foreground)}",
-  "*{scrollbar-width:thin;scrollbar-color:var(--border) transparent}",
-  "::-webkit-scrollbar{width:10px;height:10px}",
+  // 统一滚动条：透明轨道 + 圆角滑块；滑块四周留 4px 透明边形成与窗口边缘的空隙，
+  // hover 只高亮并让滑块在固定轨道内变宽，不改变滚动条占位，避免挤压内容。
+  "::-webkit-scrollbar{width:12px;height:12px;background:transparent}",
   "::-webkit-scrollbar-track{background:transparent}",
-  "::-webkit-scrollbar-thumb{background:var(--border);border-radius:9999px;border:2px solid transparent;background-clip:content-box}",
-  "::-webkit-scrollbar-thumb:hover{background:var(--ring)}",
+  "::-webkit-scrollbar-thumb{min-width:32px;min-height:32px;background-color:color-mix(in srgb,var(--foreground) 26%,transparent);border-radius:9999px;border:4px solid transparent;background-clip:content-box}",
+  "::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--primary) 72%,transparent);border-width:3px}",
+  "::-webkit-scrollbar-thumb:active{background-color:var(--primary);border-width:3px}",
   "::-webkit-scrollbar-corner{background:transparent}",
+  "::-webkit-scrollbar-button{display:none;width:0;height:0}",
 ].join("");
 
 /// 非颜色变量声明，顺序与主题规范一致。
