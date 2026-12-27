@@ -152,7 +152,7 @@ impl CoreRuntime {
             registry.record_or_not_found(workspace_id)?
         };
         let plugin_ids = self.collect_site_profile_plugin_ids(workspace_id, &existing);
-        if self.is_workspace_open(workspace_id) {
+        if self.has_workspace_runtime(workspace_id) {
             let _ = self.close_workspace(workspace_id);
         }
         let record = {
@@ -181,7 +181,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         target: &std::path::Path,
     ) -> anyhow::Result<WorkspaceView> {
-        if self.is_workspace_open(workspace_id) {
+        if self.has_workspace_runtime(workspace_id) {
             let _ = self.close_workspace(workspace_id);
         }
         let record = {
@@ -209,7 +209,7 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         directory: &std::path::Path,
     ) -> anyhow::Result<WorkspaceView> {
-        if self.is_workspace_open(workspace_id) {
+        if self.has_workspace_runtime(workspace_id) {
             let _ = self.close_workspace(workspace_id);
         }
         let record = {

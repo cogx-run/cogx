@@ -11,6 +11,7 @@ const { t } = useI18n();
 defineProps<{
   soloWindow: SoloWindowState;
   isWeblet: boolean;
+  transparentAllowed: boolean;
   devtoolsOpen: boolean;
   idPrefix: string;
 }>();
@@ -66,7 +67,7 @@ const emit = defineEmits<{
             {{ t("workspaceRunning.titlebar") }}
           </Label>
         </div>
-        <div class="flex items-center gap-2">
+        <div v-if="transparentAllowed" class="flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-transparent`"
             :model-value="soloWindow.transparent"

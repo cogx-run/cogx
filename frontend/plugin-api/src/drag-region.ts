@@ -5,6 +5,10 @@ import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 /// 拖拽区属性名；插件通过该属性声明可拖拽区域。
 export const DRAG_REGION_ATTR = "data-cogx-drag-region";
 
+/// 交互控件选择器：位于拖拽区内的按钮、链接与输入控件不触发窗口拖动。
+const INTERACTIVE_SELECTOR =
+  "button, a[href], input, select, textarea, label, summary, [role='button'], [contenteditable='true']";
+
 /// 最小传输接口，避免拖拽模块依赖具体 WS 实现。
 export interface DragTransport {
   request(method: string, params: JsonValue): Promise<unknown>;
@@ -20,6 +24,9 @@ export function isDragRegionTarget(button: number, target: unknown): boolean {
   }
   const candidate = target as { closest?: (selector: string) => unknown };
   if (typeof candidate.closest !== "function") {
+    return false;
+  }
+  if (candidate.closest(INTERACTIVE_SELECTOR) !== null) {
     return false;
   }
   return candidate.closest(`[${DRAG_REGION_ATTR}]`) !== null;

@@ -10,20 +10,14 @@ export const BASE_RESET_CSS = [
   "button,input,select,textarea{font:inherit;color:inherit}",
   // 根元素不预留滚动条槽位，避免宿主窗口 100vw 布局在经典滚动条平台出现右侧留白；滚动容器按需预留槽位。
   "::selection{background:var(--primary);color:var(--primary-foreground)}",
-  // 统一 macOS 风格滚动条：轨道不可见，滑块是一块圆角半透明玻璃；纵向上下与横向左右内缩避开窗口圆角，
-  // hover 只在固定轨道内变宽（10px 占位不变），不改变颜色、不挤压内容；background-clip 用 padding-box 保证圆角不被内缩边框吃掉。
+  // 统一 macOS 风格滚动条：轨道不可见，滑块是一块圆角半透明玻璃；
+  // hover 只在固定轨道内变宽（10px 占位不变），不改变颜色、不挤压内容。
+  // 四边使用等宽透明边框 + 圆角 + padding-box 裁剪，保证纵向与横向滑块两端都是完整圆角胶囊。
   "::-webkit-scrollbar{width:10px;height:10px;background:transparent}",
   "::-webkit-scrollbar-track{background:transparent}",
   "::-webkit-scrollbar-thumb{min-width:32px;min-height:32px;background-color:color-mix(in srgb,var(--foreground) 28%,transparent);background-image:linear-gradient(180deg,rgba(255,255,255,.32),rgba(255,255,255,0) 58%);border-radius:9999px;border:3px solid transparent;background-clip:padding-box;cursor:pointer;-webkit-backdrop-filter:blur(10px) saturate(1.25);backdrop-filter:blur(10px) saturate(1.25);transition:border-width 140ms ease,opacity 140ms ease}",
-  // 纵向滑块顶部留 10px、底部留 18px，横向滑块左右各留 10px，避免滑到端点时被窗口圆角裁切。
-  "::-webkit-scrollbar-thumb:vertical{border-top-width:10px;border-bottom-width:18px}",
-  "::-webkit-scrollbar-thumb:horizontal{border-left-width:10px;border-right-width:10px}",
   "::-webkit-scrollbar-thumb:hover{border-width:2px}",
-  "::-webkit-scrollbar-thumb:vertical:hover{border-top-width:10px;border-bottom-width:18px}",
-  "::-webkit-scrollbar-thumb:horizontal:hover{border-left-width:10px;border-right-width:10px}",
   "::-webkit-scrollbar-thumb:active{border-width:2px;opacity:.9}",
-  "::-webkit-scrollbar-thumb:vertical:active{border-top-width:10px;border-bottom-width:18px}",
-  "::-webkit-scrollbar-thumb:horizontal:active{border-left-width:10px;border-right-width:10px}",
   "::-webkit-scrollbar-corner{background:transparent}",
   "::-webkit-scrollbar-button{display:none;width:0;height:0}",
   // 可滚动区域统一预留两侧滚动条槽位：滚动条出现或消失时内容宽度不变，左右视觉对称。

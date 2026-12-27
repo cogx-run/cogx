@@ -3,6 +3,7 @@
 //! 锁的创建、获取与中毒恢复都收口在这里；业务层通过方法或访问器取得的守卫读写，不直接接触 Mutex / RwLock。
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -30,6 +31,8 @@ pub struct WorkspaceService {
     data_cache: RwLock<HashMap<WorkspaceId, WorkspaceDataView>>,
     /// 工作区级批量启动队列。
     batch_queues: Mutex<HashMap<WorkspaceId, BatchQueue>>,
+    /// 仅加载了运行时、主窗尚未打开的工作区集合。
+    deferred_windows: Mutex<HashSet<WorkspaceId>>,
 }
 
 impl WorkspaceService {
@@ -40,6 +43,7 @@ impl WorkspaceService {
             runtimes: RwLock::new(HashMap::new()),
             data_cache: RwLock::new(HashMap::new()),
             batch_queues: Mutex::new(HashMap::new()),
+            deferred_windows: Mutex::new(HashSet::new()),
         }
     }
 
@@ -69,5 +73,23 @@ impl WorkspaceService {
     /// 获取工作区批量启动队列的锁守卫。
     pub fn batch_queues(&self) -> MutexGuard<'_, HashMap<WorkspaceId, BatchQueue>> {
         lock_recover(&self.batch_queues)
+    }
+
+    /// 标记工作区仅加载了运行时、主窗尚未打开。
+    pub fn mark_window_deferred(&self, workspace_id: &WorkspaceId) {
+        let mut deferred = lock_recover(&self.deferred_windows);
+        deferred.insert(workspace_id.clone());
+    }
+
+    /// 清除工作区主窗延迟标记。
+    pub fn clear_window_deferred(&self, workspace_id: &WorkspaceId) {
+        let mut deferred = lock_recover(&self.deferred_windows);
+        deferred.remove(workspace_id);
+    }
+
+    /// 工作区是否处于“运行时已加载但主窗尚未打开”的延迟状态。
+    pub fn is_window_deferred(&self, workspace_id: &WorkspaceId) -> bool {
+        let deferred = lock_recover(&self.deferred_windows);
+        deferred.contains(workspace_id)
     }
 }

@@ -9,37 +9,13 @@ use anyhow::Context;
 use cogx_core::contract::PluginId;
 use cogx_core::window_state::solo_state_path;
 use cogx_tauri::window::WindowRequest;
+use common::SOLO_PLUGIN_HTML;
 use common::TempEnv;
 use common::connect_ws;
 use common::fetch_plugin_token;
 use common::request;
+use common::wait_for_window_request as wait_for_request;
 use serde_json::json;
-use tokio::sync::mpsc::UnboundedReceiver;
-
-const SOLO_PLUGIN_HTML: &str = r#"<!DOCTYPE html><html><head><title>Desk Pet</title>
-<script id="cogx-meta" type="application/json">{"title":"Desk Pet","defaultMode":"solo","solo":{"width":320,"height":420,"minWidth":200,"minHeight":200,"titlebar":false,"resizable":false,"transparent":true}}</script>
-</head><body><p>pet</p></body></html>"#;
-
-// 从窗口请求通道里等待满足条件的一条请求，忽略其它窗口操作。
-async fn wait_for_request<F>(
-    receiver: &mut UnboundedReceiver<WindowRequest>,
-    mut predicate: F,
-) -> anyhow::Result<Option<WindowRequest>>
-where
-    F: FnMut(&WindowRequest) -> bool,
-{
-    for _ in 0..12 {
-        match tokio::time::timeout(Duration::from_millis(500), receiver.recv()).await {
-            Ok(Some(request)) => {
-                if predicate(&request) {
-                    return Ok(Some(request));
-                }
-            }
-            _ => break,
-        }
-    }
-    Ok(None)
-}
 
 // 覆盖：default_mode=solo 的插件打开时发 OpenSolo；内部拖拽请求只转发 StartDragging；关闭时发 CloseSolo。
 #[tokio::test]
@@ -262,6 +238,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     assert_eq!(pet["is_weblet"], false);
     assert_eq!(pet["solo_window"]["titlebar"], false);
     assert_eq!(pet["solo_window"]["transparent"], true);
+    assert_eq!(pet["transparent_allowed"], true);
     assert_eq!(pet["devtools_open"], false);
 
     let updated = request(

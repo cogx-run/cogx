@@ -91,9 +91,12 @@ impl CoreRuntime {
         };
         state.sanitize();
         state.apply_appearance(&patch)?;
-        // Weblet 不参与鼠标穿透，落盘与运行时都固定为关闭。
+        // Weblet 不参与鼠标穿透且固定不透明；未声明透明背景的一般插件也不允许开启透明窗口。
         if meta.is_weblet {
             state.click_through = false;
+            state.transparent = false;
+        } else if !meta.solo.transparent {
+            state.transparent = false;
         }
         save_solo_state(&runtime.root, plugin_id, &state)?;
         // 先同步登记表里的外观标记，再把最新状态应用到窗口；两步都不回调 Core，避免同线程重入。
@@ -281,6 +284,12 @@ impl CoreRuntime {
             let mut loaded = load_solo_state(&runtime.root, &plugin_id)
                 .unwrap_or_else(|| SoloWindowState::initial(&meta.solo, &[]));
             loaded.sanitize();
+            if meta.is_weblet || !meta.solo.transparent {
+                loaded.transparent = false;
+            }
+            if meta.is_weblet {
+                loaded.click_through = false;
+            }
             solo_window = Some(loaded);
             devtools_open = self
                 .solo_window(&domain)
@@ -296,6 +305,7 @@ impl CoreRuntime {
             started_at: entry.started_at(),
             preset_id: entry.preset_id().cloned(),
             solo_window,
+            transparent_allowed: !meta.is_weblet && meta.solo.transparent,
             devtools_open,
             memory_bytes: self.plugin_memory_bytes(&domain),
         })

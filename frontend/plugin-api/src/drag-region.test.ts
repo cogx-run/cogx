@@ -4,11 +4,14 @@ import { describe, expect, test } from "bun:test";
 
 import { DRAG_REGION_ATTR, installDragRegion, isDragRegionTarget } from "@src/drag-region";
 
-// 构造带 closest 的假事件目标。
-function fakeTarget(matched: boolean): unknown {
+// 构造带 closest 的假事件目标；interactive 表示命中按钮等交互控件。
+function fakeTarget(matched: boolean, interactive = false): unknown {
   return {
     closest: (selector: string) => {
       if (selector === `[${DRAG_REGION_ATTR}]` && matched) {
+        return {};
+      }
+      if (interactive && selector.includes("button")) {
         return {};
       }
       return null;
@@ -22,6 +25,7 @@ describe("isDragRegionTarget", () => {
   test("左键命中属性才返回 true", () => {
     expect(isDragRegionTarget(0, fakeTarget(true))).toBe(true);
     expect(isDragRegionTarget(0, fakeTarget(false))).toBe(false);
+    expect(isDragRegionTarget(0, fakeTarget(true, true))).toBe(false);
     expect(isDragRegionTarget(2, fakeTarget(true))).toBe(false);
     expect(isDragRegionTarget(0, null)).toBe(false);
     expect(isDragRegionTarget(0, {})).toBe(false);

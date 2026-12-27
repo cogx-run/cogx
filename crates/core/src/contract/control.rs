@@ -168,6 +168,8 @@ pub struct RunningPluginView {
     pub preset_id: Option<PresetId>,
     /// Solo/Weblet 窗口状态；Dock 形态为空。
     pub solo_window: Option<SoloWindowState>,
+    /// 是否允许透明窗口：仅显式声明 `meta.solo.transparent` 的一般插件 Solo 窗口为 true，Weblet 恒为 false。
+    pub transparent_allowed: bool,
     /// Solo 窗口开发者工具是否打开；Dock 形态恒为 false。
     pub devtools_open: bool,
     /// 按进程增量粗估的内存字节数；平台拿不到或尚未采样为空。

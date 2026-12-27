@@ -2,8 +2,6 @@
 
 mod common;
 
-use std::time::Duration;
-
 use anyhow::Context;
 use cogx_tauri::window::WindowRequest;
 use common::TempEnv;
@@ -11,33 +9,12 @@ use common::connect_ws;
 use common::fetch_plugin_token;
 use common::request;
 use common::request_with_payload;
+use common::wait_for_window_request as wait_for_request;
 use serde_json::json;
-use tokio::sync::mpsc::UnboundedReceiver;
 
 const WEBLET_PLUGIN_HTML: &str = r#"<!DOCTYPE html><html><head><title>Site</title>
 <script id="cogx-meta" type="application/json">{"title":"Site","defaultMode":"dock","weblet":{"url":"https://example.com","stayInWindow":["example.com","*.assets.example.com"]}}</script>
 </head><body><div id="app">injected</div></body></html>"#;
-
-// 从窗口请求通道里等待满足条件的一条请求，忽略其它窗口操作。
-async fn wait_for_request<F>(
-    receiver: &mut UnboundedReceiver<WindowRequest>,
-    mut predicate: F,
-) -> anyhow::Result<Option<WindowRequest>>
-where
-    F: FnMut(&WindowRequest) -> bool,
-{
-    for _ in 0..12 {
-        match tokio::time::timeout(Duration::from_millis(500), receiver.recv()).await {
-            Ok(Some(request)) => {
-                if predicate(&request) {
-                    return Ok(Some(request));
-                }
-            }
-            _ => break,
-        }
-    }
-    Ok(None)
-}
 
 // 覆盖：声明 weblet.url 的插件被强制按 Solo 打开并携带 Weblet 声明，内部文件代读可用且拒绝拖拽。
 #[tokio::test]

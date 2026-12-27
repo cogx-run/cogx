@@ -154,8 +154,9 @@ pub(crate) fn apply_solo_appearance(
     if let Err(error) = window.set_decorations(state.titlebar) {
         log_apply_failure(app, runtime, "titlebar", &error);
     }
-    if let Err(error) =
-        window.set_background_color(Some(appearance::background_color(state.transparent)))
+    // Weblet 固定不透明，主题切换或外观更新都只写白色背景。
+    let transparent = state.transparent && !runtime.is_weblet;
+    if let Err(error) = window.set_background_color(Some(appearance::background_color(transparent)))
     {
         log_apply_failure(app, runtime, "transparent", &error);
     }

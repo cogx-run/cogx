@@ -146,7 +146,8 @@ pub(super) fn build_weblet_window(
     let watchdog_domain = request.domain.clone();
     let watchdog_label = label.to_string();
     let profile = cogx_core::weblet::profile_identifier(&request.workspace_id, &request.plugin_id);
-    let chrome = crate::platform::window::plugin_window_chrome(state.titlebar, state.transparent);
+    // Weblet 固定不透明窗口：不启用透明背景，也不设置 no_redirection_bitmap。
+    let chrome = crate::platform::window::plugin_window_chrome(state.titlebar, false);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(request.title.clone())
         .inner_size(state.width, state.height)
@@ -155,7 +156,6 @@ pub(super) fn build_weblet_window(
         .position(state.x, state.y)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .no_redirection_bitmap(true)
         .background_color(chrome.background)
         .browser_accelerator_keys(false)
         .zoom_hotkeys_enabled(false)

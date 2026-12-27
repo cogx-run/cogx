@@ -92,8 +92,16 @@ pub(super) fn ensure_solo_window(
         None => SoloWindowState::initial(&request.solo, &monitors),
     };
     state.sanitize();
+    // 透明窗口能力仅允许显式声明需要透明背景的一般插件使用；Weblet 与未声明的普通插件强制不透明。
+    let transparent_capable = !is_weblet && request.solo.transparent;
+    if !transparent_capable {
+        state.transparent = false;
+    }
+    if is_weblet {
+        state.click_through = false;
+    }
     let fitted = state.fit_to_monitors(&constraints, &monitors);
-    // 窗口统一透明绘制；Webview 背景只有透明与不透明两态，颜色由插件页面自绘。
+    // 声明透明的一般插件保持透明窗口能力，运行时切换透明背景时只需改 Webview 背景色；其余窗口固定不透明。
     let window = if is_weblet {
         super::weblet::build_weblet_window(app, &label, port, &request, &state, &constraints)?
     } else {
@@ -108,7 +116,7 @@ pub(super) fn ensure_solo_window(
         let watchdog_domain = request.domain.clone();
         let watchdog_label = label.clone();
         let chrome =
-            crate::platform::window::plugin_window_chrome(state.titlebar, state.transparent);
+            crate::platform::window::plugin_window_chrome(state.titlebar, transparent_capable);
         let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
             .title(request.title.clone())
             .inner_size(state.width, state.height)
@@ -117,8 +125,7 @@ pub(super) fn ensure_solo_window(
             .position(state.x, state.y)
             .decorations(chrome.decorations)
             .transparent(chrome.transparent)
-            .no_redirection_bitmap(true)
-            .background_color(chrome.background)
+            .background_color(super::appearance::background_color(state.transparent))
             .browser_accelerator_keys(false)
             .zoom_hotkeys_enabled(false)
             .disable_drag_drop_handler()
@@ -135,6 +142,9 @@ pub(super) fn ensure_solo_window(
                     cogx_core::contract::PAGE_LOAD_TIMEOUT_SOLO_SECS,
                 );
             });
+        if chrome.transparent {
+            builder = builder.no_redirection_bitmap(true);
+        }
         if let Some(shadow) = chrome.shadow {
             builder = builder.shadow(shadow);
         }
@@ -285,8 +295,11 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str, window_label: &str) {
                 .map(|entry| entry.workspace_id)
         });
         let terminated = core.terminate_instance_if_in_window(&domain_owned, &label_owned);
-        if terminated && let Some(workspace_id) = workspace_id {
-            core.notify_plugins_changed(&workspace_id);
+        if let Some(workspace_id) = workspace_id {
+            if terminated {
+                core.notify_plugins_changed(&workspace_id);
+            }
+            core.unload_workspace_if_idle(&workspace_id);
         }
     });
 }

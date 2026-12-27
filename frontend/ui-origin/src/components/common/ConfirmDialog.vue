@@ -2,7 +2,6 @@
 // 统一二次确认弹窗：基于 shadcn-vue AlertDialog，替代浏览器原生 confirm。
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -10,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@src/components/ui/alert-dialog";
-import { buttonVariants } from "@src/components/ui/button";
+import { Button } from "@src/components/ui/button";
 
 const props = withDefaults(
   defineProps<{
@@ -50,12 +49,13 @@ function onConfirm(): void {
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>{{ props.cancelText }}</AlertDialogCancel>
-        <AlertDialogAction
-          :class="buttonVariants({ variant: props.destructive ? 'destructive' : 'default' })"
-          @click="onConfirm"
-        >
+        <!--
+          不能直接用 AlertDialogAction：它内部是 DialogClose，会在点击时先触发 update:open(false)，
+          父组件随即清空待确认对象，业务确认回调只能读到空值导致删除/移除无效。
+        -->
+        <Button :variant="props.destructive ? 'destructive' : 'default'" @click="onConfirm">
           {{ props.confirmText }}
-        </AlertDialogAction>
+        </Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

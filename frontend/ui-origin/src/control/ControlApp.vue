@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// CogX 控制中心 Vue 根组件：两栏外壳、侧栏域切换与菜单、按域隔离的页面标签与主题跟随。
+// CogX 控制中心 Vue 根组件：两栏外壳、标题栏全域切换、侧栏菜单与主题跟随。
 
 import {
   computed,
@@ -15,10 +15,11 @@ import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
-import { PhFolders, PhGlobe, PhPackage } from "@phosphor-icons/vue";
+import { PhFolders, PhGear, PhGlobe, PhPackage } from "@phosphor-icons/vue";
 import HostShell from "@src/components/shell/HostShell.vue";
+import ShellTabs from "@src/components/shell/ShellTabs.vue";
+import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
-import ControlDomainSwitcher from "@src/control/components/ControlDomainSwitcher.vue";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 import {
@@ -88,7 +89,7 @@ const { t } = useI18n();
 const props = defineProps<{ client: HostClient; store: ControlStore }>();
 const store = props.store;
 provide(CONTROL_STORE_KEY, store);
-const { domain, activeMenu, selectedWorkspaceId } = store;
+const { domain, activeMenu, selectedWorkspaceId, workspaces } = store;
 const sidebar = useSidebarPreference(props.client, "control", (message: string) => {
   store.setNotice(message);
 });
@@ -140,6 +141,50 @@ function disableRateLimitedPlugin(): void {
 
 const navGroups = computed(() => CONTROL_NAV[domain.value]);
 const contextKey = computed(() => `${domain.value}:${selectedWorkspaceId.value ?? ""}`);
+
+// 标题栏全域切换器：设置图标（全局管理）、CogX 工坊、以及每个工作区名称。
+const domainTabs = computed<ShellTab[]>(() => {
+  const tabs: ShellTab[] = [
+    { id: "global", title: t("switcher.global"), icon: PhGear, iconOnly: true, closable: false },
+    { id: "workshop", title: t("switcher.workshop"), closable: false },
+  ];
+  for (const workspace of workspaces.value) {
+    tabs.push({
+      id: `workspace:${workspace.workspace_id}`,
+      title: workspace.name,
+      closable: false,
+    });
+  }
+  return tabs;
+});
+
+const activeDomainTabId = computed<string | null>(() => {
+  if (domain.value === "global") {
+    return "global";
+  }
+  if (domain.value === "workshop") {
+    return "workshop";
+  }
+  if (selectedWorkspaceId.value === null) {
+    return null;
+  }
+  return `workspace:${selectedWorkspaceId.value}`;
+});
+
+// 点击标题栏标签切换全域：设置图标回到全局管理，工作区标签进入对应工作区设置页。
+function selectDomainTab(id: string): void {
+  if (id === "global") {
+    store.switchDomain("global", null, "workspaces");
+    return;
+  }
+  if (id === "workshop") {
+    store.switchDomain("workshop", null, "mount");
+    return;
+  }
+  if (id.startsWith("workspace:")) {
+    store.openWorkspaceDomain(id.slice("workspace:".length), "prefs");
+  }
+}
 
 const breadcrumbIcon = computed(() => {
   if (domain.value === "global") {
@@ -278,12 +323,14 @@ onBeforeUnmount(() => {
     @update:sidebar-width="sidebar.setWidth"
     @sidebar-resize-end="sidebar.saveWidth"
   >
+    <template #tabs>
+      <ShellTabs :tabs="domainTabs" :active-id="activeDomainTabId" @select="selectDomainTab" />
+    </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div
         class="flex h-full flex-col gap-3 overflow-hidden p-3"
         :class="rail ? 'items-center px-2' : ''"
       >
-        <ControlDomainSwitcher :compact="rail" />
         <div class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-1.5 py-1">
           <nav v-for="group in navGroups" :key="group.id" class="flex flex-col gap-1">
             <p v-if="!rail" class="px-2 pb-1 text-xs font-medium text-muted-foreground">

@@ -26,7 +26,7 @@ import { loadPluginModelsBundle } from "@src/ui/plugin-model";
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace, settingsFocus } = store;
+const { selectedWorkspace, selectedWorkspaceId, settingsFocus } = store;
 
 const searchText = useDraft("plugins.searchText", "");
 const sourceFilter = useDraft("plugins.sourceFilter", "all");
@@ -286,10 +286,7 @@ function open(plugin: PluginViewModel): void {
         enabled: true,
       });
     }
-    const workspace = selectedWorkspace.value;
-    if (workspace !== null && !workspace.open) {
-      await api.workspace.open({ workspace_id: workspaceId });
-    }
+    // 运行形态决定是否唤醒工作区主窗：Dock 由宿主打开主窗，Solo 只打开独立窗口。
     await api.plugin.open({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
   });
 }

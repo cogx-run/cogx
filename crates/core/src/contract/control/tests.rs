@@ -87,6 +87,7 @@ fn running_plugin_view_serializes_window_state() -> anyhow::Result<()> {
         started_at: Some(123),
         preset_id: None,
         solo_window: Some(SoloWindowState::default()),
+        transparent_allowed: true,
         devtools_open: true,
         memory_bytes: Some(4096),
     };
@@ -95,6 +96,7 @@ fn running_plugin_view_serializes_window_state() -> anyhow::Result<()> {
     assert_eq!(value["is_weblet"], false);
     assert_eq!(value["started_at"], 123);
     assert_eq!(value["devtools_open"], true);
+    assert_eq!(value["transparent_allowed"], true);
     assert_eq!(value["memory_bytes"], 4096);
     assert_eq!(value["solo_window"]["titlebar"], true);
     assert_eq!(value["solo_window"]["transparent"], false);

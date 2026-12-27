@@ -174,6 +174,22 @@ impl CoreRuntime {
         false
     }
 
+    /// 指定工作区的主窗（`workspace` 宿主窗口）是否仍存活；独立坞窗口与预设窗不计入。
+    pub fn has_live_workspace_main_window(&self, workspace_id: &WorkspaceId) -> bool {
+        let table = lock_recover(&self.tokens);
+        for entry in table.all_entries() {
+            if !entry.is_host_window() {
+                continue;
+            }
+            if entry.window_kind() == WindowKind::Workspace
+                && entry.workspace_id() == Some(workspace_id)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
     /// 指定工作区是否还有运行中的插件实例（含 Dock 与 Solo）。
     pub fn has_running_instances(&self, workspace_id: &WorkspaceId) -> bool {
         let table = lock_recover(&self.tokens);

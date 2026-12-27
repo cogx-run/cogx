@@ -1,7 +1,7 @@
 //! 窗口外观平台差异：宿主窗口 macOS 保留原生红绿灯/边框/阴影（Overlay），其他平台自绘标题栏与圆角边框；
-//! dialog 窗口全平台自绘标题栏；Solo/Weblet 跟随 titlebar 与 transparent 设置。
-//! 宿主窗口不再使用透明窗口，Windows 通过窗口区域裁剪实现圆角，避免透明 WebView2 重绘闪窗；
-//! Solo/Weblet 透明窗口在创建时开启 `no_redirection_bitmap`。
+//! dialog 窗口全平台自绘标题栏且不透明；Solo/Weblet 跟随 titlebar 与声明透明确认外观。
+//! 宿主窗口、弹窗与 Weblet 均不启用透明窗口，Windows 通过窗口区域裁剪实现圆角，避免透明 WebView2 重绘闪窗；
+//! 只有明确声明需要透明背景的一般插件 Solo 窗口才启用透明窗口与 `no_redirection_bitmap`。
 
 use tauri::WebviewWindow;
 use tauri::window::Color;
@@ -48,31 +48,26 @@ pub fn host_window_chrome() -> WindowChrome {
     }
 }
 
-/// dialog 窗口外观：Windows 不透明并用窗口区域裁剪圆角；其他平台透明无边框以 CSS 圆角绘制。
+/// dialog 窗口外观：宿主弹窗全平台统一不透明窗口，Windows 用窗口区域裁剪圆角。
 pub fn dialog_window_chrome() -> WindowChrome {
-    #[cfg(target_os = "windows")]
-    {
-        WindowChrome {
-            decorations: false,
-            shadow: Some(false),
-            transparent: false,
-            background: Color(255, 255, 255, 255),
-            overlay_titlebar: false,
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        WindowChrome {
-            decorations: false,
-            shadow: None,
-            transparent: true,
-            background: Color(0, 0, 0, 0),
-            overlay_titlebar: false,
-        }
+    let shadow = if cfg!(target_os = "windows") {
+        Some(false)
+    } else {
+        None
+    };
+    WindowChrome {
+        decorations: false,
+        shadow,
+        transparent: false,
+        background: Color(255, 255, 255, 255),
+        overlay_titlebar: false,
     }
 }
 
 /// Solo/Weblet 窗口外观：titlebar 控制原生标题栏与边框显示，transparent 控制 Webview 背景是否透明。
+///
+/// 只有显式声明需要透明背景的一般插件 Solo 窗口才会传入 `transparent = true` 以保留透明窗口能力；
+/// 宿主窗口、Weblet 与未声明透明的一般插件始终使用不透明窗口；声明插件实际背景色由窗口层按当前状态设置。
 pub fn plugin_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
     let background = if transparent {
         Color(0, 0, 0, 0)
@@ -89,7 +84,7 @@ pub fn plugin_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
     WindowChrome {
         decorations: titlebar,
         shadow,
-        transparent: true,
+        transparent,
         background,
         overlay_titlebar: false,
     }
@@ -187,5 +182,26 @@ pub fn current_platform() -> &'static str {
         "linux"
     } else {
         "other"
+    }
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::plugin_window_chrome;
+    use tauri::window::Color;
+
+    // 覆盖：只有显式请求透明时才启用透明窗口，默认不透明且使用白色背景。
+    #[test]
+    fn plugin_chrome_only_transparent_when_requested() {
+        let opaque = plugin_window_chrome(false, false);
+        assert!(!opaque.transparent);
+        assert_eq!(opaque.background, Color(255, 255, 255, 255));
+        let clear = plugin_window_chrome(false, true);
+        assert!(clear.transparent);
+        assert_eq!(clear.background, Color(0, 0, 0, 0));
     }
 }

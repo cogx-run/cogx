@@ -207,8 +207,12 @@ onBeforeUnmount(() => {
         data-no-drag="true"
         :data-tab-id="tab.id"
         class="cogx-shell-tab cogx-hover cogx-hover--subtle"
-        :class="{ 'cogx-shell-tab--active': tab.id === activeId }"
+        :class="{
+          'cogx-shell-tab--active': tab.id === activeId,
+          'cogx-shell-tab--icon': tab.iconOnly === true,
+        }"
         :aria-selected="tab.id === activeId"
+        :aria-label="tab.title"
         :title="tab.title"
         @click="emit('select', tab.id)"
         @keydown.enter.prevent="emit('select', tab.id)"
@@ -216,7 +220,13 @@ onBeforeUnmount(() => {
         @keydown.left.prevent="selectByOffset(tab.id, -1)"
         @keydown.right.prevent="selectByOffset(tab.id, 1)"
       >
-        <span class="cogx-shell-tab__title">{{ tab.title }}</span>
+        <component
+          :is="tab.icon"
+          v-if="tab.icon !== undefined"
+          class="size-3.5 shrink-0"
+          aria-hidden="true"
+        />
+        <span v-if="tab.iconOnly !== true" class="cogx-shell-tab__title">{{ tab.title }}</span>
         <button
           v-if="tab.closable !== false"
           type="button"

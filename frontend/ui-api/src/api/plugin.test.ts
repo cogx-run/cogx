@@ -42,6 +42,7 @@ function buildRunningPluginView(): RunningPluginView {
       titlebar: true,
       transparent: false,
     },
+    transparent_allowed: true,
     devtools_open: false,
     memory_bytes: null,
   };

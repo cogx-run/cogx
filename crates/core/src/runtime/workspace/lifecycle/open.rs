@@ -23,6 +23,9 @@ impl CoreRuntime {
             workspaces.get(workspace_id).cloned()
         };
         if let Some(runtime) = existing {
+            // 运行时可能只是被 Solo 独立窗口按需加载或主窗已关闭后残留，此时仍需补齐主窗依赖的服务。
+            let main_window_open = self.is_workspace_open(workspace_id);
+            self.workspace.clear_window_deferred(workspace_id);
             // 已打开的工作区再次请求打开时刷新最后使用时间，供“恢复上次工作区”使用。
             let touch_result = {
                 let mut registry = self.workspace.registry();
@@ -42,6 +45,13 @@ impl CoreRuntime {
                 workspace_id: workspace_id.clone(),
                 name: self.workspace_display_name(workspace_id),
             });
+            if !main_window_open {
+                self.ensure_workspace_window_services(workspace_id, &runtime);
+                self.broadcast_host_event(
+                    crate::contract::HOST_EVENT_PLUGINS_CHANGED,
+                    json!({ "workspace_id": workspace_id.as_str() }),
+                );
+            }
             self.broadcast_host_event(
                 crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
                 json!({ "workspace_id": workspace_id.as_str() }),
@@ -117,6 +127,7 @@ impl CoreRuntime {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.insert(workspace_id.clone(), Arc::clone(&runtime));
         }
+        self.workspace.clear_window_deferred(workspace_id);
         self.request_window(WindowRequest::OpenWorkspace {
             workspace_id: workspace_id.clone(),
             name: record.name.clone(),
@@ -138,6 +149,16 @@ impl CoreRuntime {
             Some(format!("name={}", record.name).as_str()),
         );
 
+        self.ensure_workspace_window_services(workspace_id, &runtime);
+        Ok(self.workspace_view(&record, true))
+    }
+
+    // 工作区主窗打开所需服务：程序坞能力令牌与随工作区启用的插件批量启动队列。
+    fn ensure_workspace_window_services(
+        &self,
+        workspace_id: &WorkspaceId,
+        runtime: &WorkspaceRuntime,
+    ) {
         // 程序坞能力令牌：默认寄生于主窗；配置为 detached 时改为独立 dock.html 窗口形态。
         let dock_config = {
             let store = lock_recover(&runtime.dock_store);
@@ -181,7 +202,56 @@ impl CoreRuntime {
             });
         }
         self.enqueue_batch(workspace_id, items);
-        Ok(self.workspace_view(&record, true))
+    }
+
+    /// 加载工作区运行时但不打开工作区主窗，供 Solo 独立窗口在未打开工作区时使用。
+    ///
+    /// 已加载时直接返回现有运行时；不请求主窗、不创建 Dock 能力、不触发随工作区启动队列。
+    pub fn ensure_workspace_runtime_loaded(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<Arc<WorkspaceRuntime>> {
+        let existing = {
+            let workspaces = self.workspace.runtimes();
+            workspaces.get(workspace_id).cloned()
+        };
+        if let Some(runtime) = existing {
+            return Ok(runtime);
+        }
+        let (record, layout_rebuilt) = {
+            let mut registry = self.workspace.registry();
+            let outcome = registry.open(workspace_id.as_str())?;
+            (outcome.record, outcome.layout_rebuilt)
+        };
+        if layout_rebuilt {
+            self.logger.log_system(
+                "warn",
+                Some(&record.workspace_id),
+                None,
+                "workspace.layout",
+                "REBUILT",
+                Some("workspace .cogx layout was missing and has been rebuilt"),
+            );
+        }
+        let runtime = WorkspaceRuntime::load(
+            record.clone(),
+            Arc::clone(&self.mount_sources),
+            self.built_in_root.clone(),
+        )?;
+        {
+            let mut workspaces = self.workspace.runtimes_mut();
+            workspaces.insert(workspace_id.clone(), Arc::clone(&runtime));
+        }
+        self.workspace.mark_window_deferred(workspace_id);
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.lifecycle",
+            "RUNTIME_LOADED",
+            Some(format!("name={} window=deferred", record.name).as_str()),
+        );
+        Ok(runtime)
     }
 
     /// 关闭工作区：结束该工作区全部运行实例并卸载运行时，磁盘文件保持不动。
@@ -194,6 +264,7 @@ impl CoreRuntime {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.remove(workspace_id);
         }
+        self.workspace.clear_window_deferred(workspace_id);
         let targets = {
             let tokens = lock_recover(&self.tokens);
             let mut targets: Vec<(String, PluginMode, Option<String>)> = Vec::new();
@@ -319,6 +390,11 @@ impl CoreRuntime {
             return;
         }
         if !self.workspace_is_idle(workspace_id) {
+            // 主窗已关闭但仍有 Solo 实例等存活内容时，广播工作区状态变化以同步“已关闭”标记。
+            self.broadcast_host_event(
+                crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
+                json!({ "workspace_id": workspace_id.as_str() }),
+            );
             return;
         }
         let removed = {
@@ -328,6 +404,7 @@ impl CoreRuntime {
         if removed.is_none() {
             return;
         }
+        self.workspace.clear_window_deferred(workspace_id);
         self.logger.log_system(
             "info",
             Some(workspace_id),

@@ -59,7 +59,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的 `search`、`sort`（`default` 登记顺序 / `name` / `id` / `last_opened`）、`order`、`page`、`page_size`。
   - 返回：`{ workspaces: WorkspaceView[], page, page_size, total, has_more }`。
-  - 行为：返回已登记工作区及打开状态；搜索、排序与分页由 Rust 完成，`sort=default` 沿用登记顺序（`workspace.reorder` 持久化的顺序）。
+  - 行为：返回已登记工作区及打开状态；“已打开”表示工作区主窗已打开，若运行时仅因 Solo 窗口按需加载而主窗尚未打开仍视为未打开；搜索、排序与分页由 Rust 完成，`sort=default` 沿用登记顺序（`workspace.reorder` 持久化的顺序）。
 - `workspace.detail({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ workspace: WorkspaceView }`。
@@ -79,7 +79,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.open({ workspace_id })` / `workspace.close({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ workspace: WorkspaceView }`。
-  - 行为：`open` 加载工作区运行时、扫描插件并推送变更；`close` 结束该工作区运行实例；均校验工作区存在，失败返回 `NOT_FOUND`。
+  - 行为：`open` 确保工作区主窗打开并恢复运行环境：未加载运行时先加载并扫描，运行时已由 Solo 窗口按需加载但主窗尚未打开时补齐程序坞能力与随工作区启动队列并请求打开主窗，已经打开时聚焦现有主窗；`close` 结束该工作区运行实例并清理运行时；均校验工作区存在，失败返回 `NOT_FOUND`。
 - `workspace.move({ workspace_id, path })` / `workspace.relocate({ workspace_id, path })`
   - 入参：`workspace_id` 必填，`path` 为目标目录绝对路径。
   - 返回：`{ workspace: WorkspaceView }`。
@@ -169,7 +169,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.open({ workspace_id, plugin_id, mode? })` / `plugin.close({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填；`open` 可选 `mode` 为 `dock` 或 `solo`，缺省按插件默认形态；Weblet 传 `dock` 返回 `INVALID_ARGUMENT`。
   - 返回：`{ ok: true }`。
-  - 行为：`open` 要求插件已收藏且已启用，否则返回对应错误；`close` 结束运行实例但保留收藏与启用状态；两者都会推送 `plugins-changed`。`close` 会先把 Solo/Weblet 窗口最新状态落盘，再吊销令牌并请求关闭窗口。
+  - 行为：`open` 要求插件已收藏且已启用，否则返回对应错误；打开 Dock 形态插件时必须打开或聚焦工作区主窗，打开 Solo 形态插件（含 Weblet）不唤醒工作区主窗（工作区运行时未加载时只按需加载运行时并请求打开独立窗口）；已在运行则按当前形态聚焦；`close` 结束运行实例但保留收藏与启用状态；两者都会推送 `plugins-changed`。`close` 会先把 Solo/Weblet 窗口最新状态落盘，再吊销令牌并请求关闭窗口。
 - `plugin.delete({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ removed: boolean }`。
@@ -186,13 +186,13 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 #### plugin.runtime
 
 - `plugin.runtime.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
-  - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页；工作区主窗未打开时返回空列表。
+  - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页；工作区运行时未加载时返回空列表，仅打开 Solo 窗口时运行时已按需加载，仍会列出运行实例。
   - 返回：`{ instances: RunningPluginView[], page, page_size, total, has_more }`。
-  - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、承载预设、Solo/Weblet 窗口状态、开发者工具开关与内存估算）；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
+  - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、承载预设、Solo/Weblet 窗口状态、`transparent_allowed`、开发者工具开关与内存估算）；`transparent_allowed` 仅在显式声明 `meta.solo.transparent: true` 的一般插件 Solo 窗口为 `true`，Weblet 恒为 `false`；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
 - `plugin.runtime.window.set({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent? })`
   - 入参：`workspace_id`、`plugin_id` 必填；`titlebar` 控制是否显示系统原生标题栏与边框；`transparent` 控制 Webview 背景是否透明；显式 `null` 与省略同义，表示不修改。
   - 返回：`{ instance: RunningPluginView }`。
-  - 行为：只适用于 Solo 形态（含 Weblet），Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，直接返回最新实例，不再广播 `plugins-changed`（调用方本地更新即可，避免高频勾选触发全窗口全量刷新）。`titlebar` 与 `transparent` 为用户覆盖值，初始值来自 `meta.solo`，写入后以当前生效值落盘并优先于 `meta.solo`。
+  - 行为：只适用于 Solo 形态（含 Weblet），Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，直接返回最新实例，不再广播 `plugins-changed`（调用方本地更新即可，避免高频勾选触发全窗口全量刷新）。`titlebar` 与 `transparent` 为用户覆盖值，初始值来自 `meta.solo`，写入后以当前生效值落盘并优先于 `meta.solo`；但 `transparent` 仅对显式声明 `meta.solo.transparent: true` 的一般插件 Solo 生效，未声明的一般插件请求 `transparent: true` 会被强制回落为 `false`；Weblet 的 `transparent` 与 `click_through` 均强制为 `false`。
 - `plugin.runtime.window.switch_mode({ workspace_id, plugin_id, mode })`
   - 入参：`mode` 为 `dock` 或 `solo`。
   - 返回：`{ ok: true }`。
@@ -583,5 +583,5 @@ TS 客户端统一封装为：
 - **源码导入**：把 zip、文件夹或单个 HTML 读入全局暂存会话，再由 prepare/commit 导入当前工作区的插件与主题；仅支持插件与主题，不支持 UI、CogX 合集与工作区模板。
 - **剪贴板导入**：前端读取剪贴板原始 HTML 上传到缓存，由 Rust prepare 解析标题与候选；用户在 UI 敲定标题与目录名后，通过 commit 的 overrides 交给 Rust 完成校验、标题写回与落盘。
 - **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
-- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（两栏外壳 `HostShell`/`ShellTabs`、自绘标题栏 `WindowTitleBar`、共用窗口按钮 `WindowControlButtons`）；Windows 画圆角主题色边框，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮。
+- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（两栏外壳 `HostShell`/`ShellTabs`、自绘标题栏 `WindowTitleBar`、共用窗口按钮 `WindowControlButtons`）；控制中心标题栏右侧以标签形态展示全域切换器（设置图标「全局管理」、CogX 工坊与各工作区名称），Windows 画圆角主题色边框并把窗口按钮靠右对齐，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮且全平台不透明。
 - **契约类型**：`contract/` 里带 `#[derive(TS)]` 的请求参数与资源结构，以及生成的 `events.ts` / `limits.ts` 常量，由 typegen 生成到 `frontend/shared/types`。

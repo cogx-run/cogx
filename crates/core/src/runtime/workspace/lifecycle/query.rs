@@ -51,22 +51,38 @@ impl CoreRuntime {
         )
     }
 
-    /// 列出全局工作区，并标记每个工作区当前是否已打开。
+    /// 列出全局工作区，并标记每个工作区当前是否已打开（主窗已打开）。
     pub fn list_workspaces(&self) -> anyhow::Result<Vec<WorkspaceView>> {
         let registry = self.workspace.registry();
-        let workspaces = self.workspace.runtimes();
         let mut views = Vec::new();
         for record in registry.records() {
-            let open = workspaces.contains_key(&record.workspace_id);
+            let open = self.is_workspace_open(&record.workspace_id);
             views.push(self.workspace_view(record, open));
         }
         Ok(views)
     }
 
-    /// 判断工作区是否已打开。
-    pub fn is_workspace_open(&self, workspace_id: &WorkspaceId) -> bool {
+    /// 工作区运行时是否已加载；包含仅由 Solo 独立窗口按需加载、主窗尚未打开的情况。
+    pub fn has_workspace_runtime(&self, workspace_id: &WorkspaceId) -> bool {
         let workspaces = self.workspace.runtimes();
         workspaces.contains_key(workspace_id)
+    }
+
+    /// 判断工作区主窗是否已打开。
+    ///
+    /// 运行时可能因 Solo 独立窗口而按需加载（延迟主窗），此时视为未打开；
+    /// 未接入真实窗口层（单测）时按运行时是否加载判断。
+    pub fn is_workspace_open(&self, workspace_id: &WorkspaceId) -> bool {
+        if !self.has_workspace_runtime(workspace_id) {
+            return false;
+        }
+        if self.workspace.is_window_deferred(workspace_id) {
+            return false;
+        }
+        if self.has_tauri_window_layer() {
+            return self.has_live_workspace_main_window(workspace_id);
+        }
+        true
     }
 
     /// 组装工作区视图：只补齐失效状态与偏好，插件数量与标题由前端按需组合。

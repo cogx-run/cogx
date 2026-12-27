@@ -156,10 +156,11 @@ describe("宿主 UI 样式守卫", () => {
       "::-webkit-scrollbar{width:10px;height:10px;background:transparent}",
     );
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb{");
-    expect(defaultTone).toContain(
-      "::-webkit-scrollbar-thumb:vertical{border-top-width:10px;border-bottom-width:18px}",
-    );
+    expect(defaultTone).toContain("border:3px solid transparent");
+    expect(defaultTone).toContain("border-radius:9999px");
     expect(defaultTone).toContain("background-clip:padding-box");
+    expect(defaultTone).not.toContain("::-webkit-scrollbar-thumb:vertical");
+    expect(defaultTone).not.toContain("::-webkit-scrollbar-thumb:horizontal");
     expect(defaultTone).toContain("scrollbar-gutter:stable");
     expect(defaultTone).toContain("scrollbar-gutter:stable both-edges");
     expect(defaultTone).toContain("backdrop-filter:blur(10px)");

@@ -74,12 +74,17 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         options: &WakeOptions,
     ) -> anyhow::Result<PluginView> {
-        let runtime = self.workspace_runtime(workspace_id)?;
-        runtime.rescan()?;
-        let scanned = match runtime.scanned_plugin(plugin_id) {
+        // 未打开的工作区先用磁盘数据运行时完成预检，再按运行形态决定是否加载运行时与唤醒主窗。
+        let (probe_runtime, runtime_loaded) = match self.workspace_runtime(workspace_id) {
+            Ok(runtime) => (runtime, true),
+            Err(_) => (self.workspace_data_runtime(workspace_id)?, false),
+        };
+        probe_runtime.rescan()?;
+        let scanned = match probe_runtime.scanned_plugin(plugin_id) {
             Some(value) => value,
             None => return Err(CogxError::not_found("plugin is not installed").into()),
         };
+        let runtime = probe_runtime;
         let entry = {
             let store = lock_recover(&runtime.store);
             store.entry(plugin_id).cloned()
@@ -133,6 +138,18 @@ impl CoreRuntime {
                 Some(label) => label.clone(),
                 None => crate::address::workspace_label(workspace_id),
             },
+        };
+        // 运行时加载策略：Dock 插件在主窗未打开时必须唤醒主窗（含运行时已由 Solo 预加载的情况）；
+        // 主窗已打开时直接复用；Solo 独立窗口只加载运行时、不唤醒主窗。
+        let needs_workspace_window =
+            mode == PluginMode::Dock && (!runtime_loaded || !self.is_workspace_open(workspace_id));
+        let runtime = if needs_workspace_window {
+            self.open_workspace(workspace_id)?;
+            self.workspace_runtime(workspace_id)?
+        } else if runtime_loaded {
+            runtime
+        } else {
+            self.ensure_workspace_runtime_loaded(workspace_id)?
         };
         let existing = {
             let tokens = lock_recover(&self.tokens);

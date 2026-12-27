@@ -85,8 +85,15 @@ fn concurrent_writes_never_produce_partial_file() -> anyhow::Result<()> {
         while !reader_done.load(Ordering::SeqCst) {
             let bytes = match fs::read(&reader_target) {
                 Ok(bytes) => bytes,
-                // Windows 上并发替换目标文件时，读取可能短暂观察到文件不存在，重试即可。
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                // Windows 上并发替换目标文件时，读取可能短暂观察到文件不存在或共享冲突，重试即可。
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                    ) =>
+                {
+                    continue;
+                }
                 Err(error) => return Err(error.into()),
             };
             if bytes.len() != 64 * 1024 {

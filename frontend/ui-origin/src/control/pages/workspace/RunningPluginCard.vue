@@ -95,6 +95,7 @@ const { t } = useI18n();
         v-if="plugin.mode === 'solo' && plugin.solo_window !== null"
         :solo-window="plugin.solo_window"
         :is-weblet="plugin.is_weblet"
+        :transparent-allowed="plugin.transparent_allowed"
         :devtools-open="plugin.devtools_open"
         :id-prefix="`cogx-solo-${plugin.plugin_id}`"
         @always-on-top="emit('always-on-top', $event)"
