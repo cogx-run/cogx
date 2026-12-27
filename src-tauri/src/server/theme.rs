@@ -220,13 +220,8 @@ pub fn plugin_theme_links(
     theme_links(&base, &[&theme.meta.style.common, &theme.meta.style.plugin])
 }
 
-/// 读取工作区当前主题的导航栏样式：注入主题公共变量，再追加导航栏专属 CSS 并内联相对资源。
-///
-/// Weblet 页面不加载主题 `common` 样式，Shadow DOM 也无法读取文档 `:root` 变量；
-/// 这里把 `common` 里的自定义属性改写到 `:host`，让导航栏始终跟随当前主题色。
-pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Option<String> {
-    let theme = core.resolve_workspace_theme(workspace_id)?;
-    let mut output = String::new();
+// 读取主题 common 样式里的自定义属性，按出现顺序返回。
+fn theme_common_variables(theme: &ScannedTheme) -> Vec<(String, String)> {
     let mut variables: Vec<(String, String)> = Vec::new();
     for path in &theme.meta.style.common {
         let normalized = normalize_theme_relative(path);
@@ -235,6 +230,44 @@ pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Optio
             variables.extend(cogx_core::theme::extract_css_variables(&css));
         }
     }
+    variables
+}
+
+// 只保留规则直接或间接引用到的变量，避免把整份基调变量注入第三方页面。
+fn select_referenced_variables(
+    variables: Vec<(String, String)>,
+    rules: &str,
+) -> Vec<(String, String)> {
+    let mut needed = cogx_core::theme::extract_css_var_references(rules);
+    let mut index = 0usize;
+    while index < needed.len() {
+        let current = needed[index].clone();
+        for (name, value) in &variables {
+            if name != &current {
+                continue;
+            }
+            for reference in cogx_core::theme::extract_css_var_references(value) {
+                if !needed.contains(&reference) {
+                    needed.push(reference);
+                }
+            }
+        }
+        index += 1;
+    }
+    variables
+        .into_iter()
+        .filter(|(name, _)| needed.contains(name))
+        .collect()
+}
+
+/// 读取工作区当前主题的导航栏样式：注入主题公共变量，再追加导航栏专属 CSS 并内联相对资源。
+///
+/// Weblet 页面不加载主题 `common` 样式，Shadow DOM 也无法读取文档 `:root` 变量；
+/// 这里把 `common` 里的自定义属性改写到 `:host`，让导航栏始终跟随当前主题色。
+pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Option<String> {
+    let theme = core.resolve_workspace_theme(workspace_id)?;
+    let mut output = String::new();
+    let variables = theme_common_variables(&theme);
     if !variables.is_empty() {
         output.push_str(":host{");
         for (name, value) in variables {
@@ -269,16 +302,17 @@ pub fn weblet_document_css(
     workspace_id: &WorkspaceId,
     base_style: &str,
 ) -> String {
+    let rules = cogx_core::theme::extract_css_rules(base_style, |selector| {
+        selector.contains("::-webkit-scrollbar") || selector == "::selection"
+    });
+    if rules.is_empty() {
+        return String::new();
+    }
     let mut variables = cogx_core::theme::extract_css_variables(base_style);
     if let Some(theme) = core.resolve_workspace_theme(workspace_id) {
-        for path in &theme.meta.style.common {
-            let normalized = normalize_theme_relative(path);
-            let full = theme.directory.join(normalized);
-            if let Ok(css) = cogx_fs::read_to_string(&full) {
-                variables.extend(cogx_core::theme::extract_css_variables(&css));
-            }
-        }
+        variables.extend(theme_common_variables(&theme));
     }
+    let variables = select_referenced_variables(variables, &rules);
     let mut output = String::new();
     if !variables.is_empty() {
         output.push_str(":root{");
@@ -294,9 +328,6 @@ pub fn weblet_document_css(
         }
         output.push('}');
     }
-    let rules = cogx_core::theme::extract_css_rules(base_style, |selector| {
-        selector.contains("::-webkit-scrollbar") || selector == "::selection"
-    });
     output.push_str(&cogx_core::theme::prefix_css_var_references(
         &rules, "--cogx-",
     ));
@@ -510,7 +541,7 @@ mod tests {
         let css = super::weblet_document_css(&core, &workspace_id, base);
         assert!(css.contains("--cogx-primary:#171b1f"));
         assert!(css.contains("--cogx-foreground:#0f0f10"));
-        assert!(css.contains("--cogx-titlebar-height:2.25rem"));
+        assert!(!css.contains("--cogx-titlebar-height"));
         assert!(!css.contains("--primary:"));
         assert!(!css.contains("body{"));
         assert!(css.contains("::selection{background:var(--cogx-primary)}"));

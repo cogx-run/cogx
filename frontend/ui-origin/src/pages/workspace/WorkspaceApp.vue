@@ -225,6 +225,11 @@ function reconcileTabs(): void {
   renderActiveView();
 }
 
+// 统一把错误转成提示文本。
+function reportError(error: unknown): void {
+  notice.value = errorMessage(error);
+}
+
 async function saveDockItems(items: DockItem[]): Promise<void> {
   try {
     const result = await props.client.api.dock.set({
@@ -233,7 +238,7 @@ async function saveDockItems(items: DockItem[]): Promise<void> {
     });
     dockConfig.value = result.dock;
   } catch (error) {
-    notice.value = errorMessage(error);
+    reportError(error);
   }
 }
 
@@ -305,7 +310,7 @@ function selectPreset(preset: PresetView): Promise<void> {
     try {
       updated = await openWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
     } catch (error) {
-      notice.value = errorMessage(error);
+      reportError(error);
       return;
     }
     await store.refreshPresets();
@@ -334,7 +339,7 @@ async function closeTab(id: string): Promise<void> {
       try {
         await closeWorkspacePlugin(props.client.api, props.workspaceId, tab.pluginId);
       } catch (error) {
-        notice.value = errorMessage(error);
+        reportError(error);
         return;
       }
       frames?.removeFrame(tab.pluginId);
@@ -342,7 +347,7 @@ async function closeTab(id: string): Promise<void> {
       try {
         await closeWorkspacePreset(props.client.api, props.workspaceId, tab.presetId);
       } catch (error) {
-        notice.value = errorMessage(error);
+        reportError(error);
         return;
       }
     }
@@ -359,22 +364,33 @@ async function closeTab(id: string): Promise<void> {
   }
 }
 
-function reopenSlot(presetId: string, pluginId: string): Promise<void> {
+// 互斥执行一次操作后刷新指定数据；失败原因已由宿主通知窗反馈。
+function runAndRefresh(
+  action: () => Promise<unknown>,
+  refresh: () => Promise<unknown>,
+): Promise<void> {
   return runExclusive(async () => {
     try {
-      await reopenWorkspacePresetSlot(props.client.api, props.workspaceId, presetId, pluginId);
+      await action();
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
-    await Promise.all([store.refreshPresets(), store.refreshPlugins()]);
+    await refresh();
   });
 }
 
+function reopenSlot(presetId: string, pluginId: string): Promise<void> {
+  return runAndRefresh(
+    () => reopenWorkspacePresetSlot(props.client.api, props.workspaceId, presetId, pluginId),
+    () => Promise.all([store.refreshPresets(), store.refreshPlugins()]),
+  );
+}
+
 function openPluginForReason(pluginId: string): Promise<void> {
-  return runExclusive(async () => {
-    await wakePlugin(pluginId);
-    await store.refreshPlugins();
-  });
+  return runAndRefresh(
+    () => wakePlugin(pluginId),
+    () => store.refreshPlugins(),
+  );
 }
 
 function openFile(path: string, name: string): void {
@@ -388,11 +404,7 @@ function chooseDockPlugin(plugin: PluginViewModel, closeOverlay: () => void): vo
 
 // Dock 右键菜单：打开控制中心该工作区插件管理页并高亮插件。
 function handleOpenPluginSettings(plugin: PluginViewModel): void {
-  void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(
-    (error: unknown) => {
-      notice.value = errorMessage(error);
-    },
-  );
+  void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(reportError);
 }
 
 // Dock 右键菜单：以指定形态启动或重启插件，并同步打开/关闭标签。
@@ -402,7 +414,7 @@ function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Pr
     try {
       await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
     } catch (error) {
-      notice.value = errorMessage(error);
+      reportError(error);
       return;
     }
     await store.refreshPlugins();
@@ -420,18 +432,12 @@ function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Pr
 
 // 左下角设置入口：打开控制中心该工作区设置页。
 function handleOpenWorkspaceSettings(): void {
-  void openWorkspaceSettings(props.client.api, props.workspaceId).catch((error: unknown) => {
-    notice.value = errorMessage(error);
-  });
+  void openWorkspaceSettings(props.client.api, props.workspaceId).catch(reportError);
 }
 
 // 在系统文件管理器中打开当前工作区目录。
 function handleOpenWorkspaceDir(): void {
-  void props.client.api.workspace
-    .open_dir({ workspace_id: props.workspaceId })
-    .catch((error: unknown) => {
-      notice.value = errorMessage(error);
-    });
+  void props.client.api.workspace.open_dir({ workspace_id: props.workspaceId }).catch(reportError);
 }
 
 // 关闭当前工作区的全部运行中预设与插件实例。
@@ -458,7 +464,7 @@ async function handleCloseAllPlugins(): Promise<void> {
     }
     await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
   } catch (error) {
-    notice.value = errorMessage(error);
+    reportError(error);
   } finally {
     closingAll.value = false;
   }
@@ -488,6 +494,15 @@ function handleSidebarCollapsed(next: boolean): void {
   void sidebar.setCollapsed(next);
 }
 
+// 左下角快捷入口按钮的统一外观：窄栏为方形图标按钮，宽栏铺满一列。
+function quickActionClass(rail: boolean, disabled = false): string {
+  const base =
+    "cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground";
+  const size = rail ? "size-6" : "h-8 w-full";
+  const disabledClass = disabled ? " disabled:cursor-not-allowed disabled:opacity-50" : "";
+  return `${base} ${size}${disabledClass}`;
+}
+
 // 聚焦嵌入主窗的预设标签：先刷新数据，仅当预设仍嵌入运行时打开标签。
 async function focusPresetTab(presetId: string): Promise<void> {
   await store.refreshPresets();
@@ -505,21 +520,19 @@ watch(
   { flush: "post" },
 );
 
-const eventDisposers = [
-  store.events.subscribe("language-changed", () => {
-    notice.value = null;
-    renderActiveView();
-  }),
-  store.events.subscribe("theme-links", (_event, data) => {
-    applyThemeLinksEvent(data);
-  }),
-  store.events.subscribe("preset-focus", (_event, data) => {
-    const presetId = pushPresetFocusId(data, props.workspaceId);
-    if (presetId !== null) {
-      void focusPresetTab(presetId);
-    }
-  }),
-];
+store.events.subscribe("language-changed", () => {
+  notice.value = null;
+  renderActiveView();
+});
+store.events.subscribe("theme-links", (_event, data) => {
+  applyThemeLinksEvent(data);
+});
+store.events.subscribe("preset-focus", (_event, data) => {
+  const presetId = pushPresetFocusId(data, props.workspaceId);
+  if (presetId !== null) {
+    void focusPresetTab(presetId);
+  }
+});
 
 onMounted(() => {
   if (frameHost.value !== null) {
@@ -529,9 +542,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  for (const dispose of eventDisposers) {
-    dispose();
-  }
   store.dispose();
 });
 </script>
@@ -583,10 +593,7 @@ onBeforeUnmount(() => {
           >
             <button
               type="button"
-              :class="[
-                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground',
-                rail ? 'size-6' : 'h-8 w-full',
-              ]"
+              :class="quickActionClass(rail)"
               :title="t('workspacePage.openSettings')"
               :aria-label="t('workspacePage.openSettings')"
               @click="handleOpenWorkspaceSettings"
@@ -595,10 +602,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              :class="[
-                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground',
-                rail ? 'size-6' : 'h-8 w-full',
-              ]"
+              :class="quickActionClass(rail)"
               :title="t('workspacePage.openWorkspaceDir')"
               :aria-label="t('workspacePage.openWorkspaceDir')"
               @click="handleOpenWorkspaceDir"
@@ -607,10 +611,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              :class="[
-                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground disabled:cursor-not-allowed disabled:opacity-50',
-                rail ? 'size-6' : 'h-8 w-full',
-              ]"
+              :class="quickActionClass(rail, true)"
               :title="t('workspacePage.closeAllPlugins')"
               :aria-label="t('workspacePage.closeAllPlugins')"
               :disabled="closingAll"
@@ -620,10 +621,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              :class="[
-                'cogx-hover cogx-hover--subtle flex items-center justify-center rounded-md text-sidebar-foreground',
-                rail ? 'size-6' : 'h-8 w-full',
-              ]"
+              :class="quickActionClass(rail)"
               :title="t('workspacePage.search')"
               :aria-label="t('workspacePage.search')"
               @click="searchOpen = true"

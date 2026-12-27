@@ -1,22 +1,12 @@
 // 默认基调里的非颜色视觉变量：与《3.主题规范》保持逐项一致，主题只覆盖颜色与 color-scheme。
 
-/// 跨平台基础 reset：统一各平台（macOS / Windows / Linux / Android / iOS）的盒模型、表单、边框、选区与滚动条；
-/// 只抹平系统默认差异，具体视觉交给 UI / 插件 / 主题样式覆盖。
+/// 跨平台基础 reset：只统一各平台（macOS / Windows / Linux / Android / iOS）最容易分叉、且不影响原生控件与第三方框架的默认差异；
+/// 不重置表单外观、边框与排版细节，主题变量负责配色与字体，具体视觉交给 UI / 插件 / 主题样式。
 export const BASE_RESET_CSS = [
   "*,*::before,*::after{box-sizing:border-box}",
-  "html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
+  "html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
   "body{margin:0}",
-  // 表单控件跨平台归一：清掉系统默认边距、边框、圆角与外观，由组件/插件样式接管。
-  "button,input,select,textarea{font:inherit;color:inherit;margin:0;padding:0;border:0;border-radius:0;background:transparent;appearance:none;-webkit-appearance:none}",
-  "button{cursor:pointer}",
-  "button:disabled{cursor:not-allowed}",
-  "input::placeholder,textarea::placeholder{color:inherit;opacity:.55}",
-  "select{background-image:none}",
-  "textarea{resize:vertical}",
-  "fieldset{margin:0;padding:0;border:0}",
-  "legend{padding:0}",
-  "table{border-collapse:collapse;border-spacing:0}",
-  "[hidden]{display:none!important}",
+  "button,input,select,textarea{font:inherit;color:inherit}",
   // 桌面应用默认文字与图片不可选中；需要复制的内容显式加 .cogx-selectable，输入与可编辑区域保持可选。
   "html,body{user-select:none;-webkit-user-select:none}",
   "img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none}",

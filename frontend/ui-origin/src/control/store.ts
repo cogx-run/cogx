@@ -18,6 +18,7 @@ import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { errorMessage } from "@cogx/ui-api";
 import { createHostEventCenter } from "@src/data/events";
 import type { HostEventCenter } from "@src/data/events";
+import { createSliceRunner } from "@src/data/slice-runner";
 import { showToast } from "@src/control/toast";
 import { loadPluginModelsBundle } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -342,70 +343,17 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  function fetchSlice(key: SliceKey): Promise<void> {
-    if (key === "workspaces") {
-      return fetchWorkspaces();
-    }
-    if (key === "plugins") {
-      return fetchPlugins();
-    }
-    if (key === "running") {
-      return fetchRunning();
-    }
-    if (key === "presets") {
-      return fetchPresets();
-    }
-    if (key === "dock") {
-      return fetchDock();
-    }
-    if (key === "themes") {
-      return fetchThemes();
-    }
-    if (key === "globalThemes") {
-      return fetchGlobalThemes();
-    }
-    if (key === "settings") {
-      return fetchSettings();
-    }
-    if (key === "uis") {
-      return fetchUis();
-    }
-    return fetchMountSources();
-  }
-
-  // 每个分片独立合并：请求进行中再次触发只标记补拉一次，调用方等待同一轮结束。
-  function makeSliceRunner(key: SliceKey): () => Promise<void> {
-    let runningTask: Promise<void> | null = null;
-    let rerun = false;
-    return () => {
-      if (runningTask !== null) {
-        rerun = true;
-        return runningTask;
-      }
-      const execute = async (): Promise<void> => {
-        do {
-          rerun = false;
-          await fetchSlice(key);
-        } while (rerun);
-      };
-      runningTask = execute().finally(() => {
-        runningTask = null;
-      });
-      return runningTask;
-    };
-  }
-
   const sliceRunners: Record<SliceKey, () => Promise<void>> = {
-    workspaces: makeSliceRunner("workspaces"),
-    plugins: makeSliceRunner("plugins"),
-    running: makeSliceRunner("running"),
-    presets: makeSliceRunner("presets"),
-    dock: makeSliceRunner("dock"),
-    themes: makeSliceRunner("themes"),
-    globalThemes: makeSliceRunner("globalThemes"),
-    settings: makeSliceRunner("settings"),
-    uis: makeSliceRunner("uis"),
-    mountSources: makeSliceRunner("mountSources"),
+    workspaces: createSliceRunner(fetchWorkspaces),
+    plugins: createSliceRunner(fetchPlugins),
+    running: createSliceRunner(fetchRunning),
+    presets: createSliceRunner(fetchPresets),
+    dock: createSliceRunner(fetchDock),
+    themes: createSliceRunner(fetchThemes),
+    globalThemes: createSliceRunner(fetchGlobalThemes),
+    settings: createSliceRunner(fetchSettings),
+    uis: createSliceRunner(fetchUis),
+    mountSources: createSliceRunner(fetchMountSources),
   };
 
   function requestSlice(key: SliceKey): Promise<void> {
@@ -741,15 +689,15 @@ export function createControlStore(client: HostClient): ControlStore {
     setDraft,
     initialize,
     refreshWorkspaces,
-    refreshPlugins: () => requestSlice("plugins"),
-    refreshRunning: () => requestSlice("running"),
-    refreshPresets: () => requestSlice("presets"),
-    refreshDock: () => requestSlice("dock"),
-    refreshThemes: () => requestSlice("themes"),
-    refreshGlobalThemes: () => requestSlice("globalThemes"),
-    refreshSettings: () => requestSlice("settings"),
-    refreshUis: () => requestSlice("uis"),
-    refreshMountSources: () => requestSlice("mountSources"),
+    refreshPlugins: sliceRunners.plugins,
+    refreshRunning: sliceRunners.running,
+    refreshPresets: sliceRunners.presets,
+    refreshDock: sliceRunners.dock,
+    refreshThemes: sliceRunners.themes,
+    refreshGlobalThemes: sliceRunners.globalThemes,
+    refreshSettings: sliceRunners.settings,
+    refreshUis: sliceRunners.uis,
+    refreshMountSources: sliceRunners.mountSources,
     setNotice,
     selectMenu,
     closeTab,

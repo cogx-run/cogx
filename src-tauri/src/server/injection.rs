@@ -147,44 +147,33 @@ pub fn push_theme_change(
         }
         list
     });
+    let mut document_css: Option<String> = None;
     for (connection, domain, is_weblet) in targets {
         // 导航栏样式对 Weblet 也即时生效；页面主题链接只推给一般插件页。
         push_navbar_theme_style(state, connection, workspace_id, true);
         if is_weblet {
-            let document_css = super::theme::weblet_document_css(state, workspace_id, base_style);
-            match encode_document_css(&document_css) {
-                Ok(frame) => {
-                    state.send_frame(connection, frame);
-                }
-                Err(error) => {
-                    state.logger().log_system(
-                        "warn",
-                        Some(workspace_id),
-                        None,
-                        "injection.document_css",
-                        "ENCODE_FAILED",
-                        Some(format!("error={error}").as_str()),
-                    );
-                }
-            }
+            let css = document_css.get_or_insert_with(|| {
+                super::theme::weblet_document_css(state, workspace_id, base_style)
+            });
+            send_or_log(
+                state,
+                workspace_id,
+                connection,
+                "injection.document_css",
+                "encode document css failed",
+                encode_inject_css(DOCUMENT_CSS_TARGET, Some(css.as_str())),
+            );
             continue;
         }
         let links = super::theme::plugin_theme_links(state, &domain, workspace_id);
-        match encode_theme_links(&links) {
-            Ok(frame) => {
-                state.send_frame(connection, frame);
-            }
-            Err(error) => {
-                state.logger().log_system(
-                    "warn",
-                    Some(workspace_id),
-                    None,
-                    "injection.theme",
-                    "ENCODE_FAILED",
-                    Some(format!("domain={domain} error={error}").as_str()),
-                );
-            }
-        }
+        send_or_log(
+            state,
+            workspace_id,
+            connection,
+            "injection.theme",
+            &format!("domain={domain}"),
+            encode_theme_links(&links),
+        );
     }
 }
 
@@ -230,6 +219,32 @@ fn top_connections_for_domain(state: &CoreRuntime, domain: &str) -> Vec<PageConn
         .collect()
 }
 
+// 发送已编码帧；编码失败时写系统日志，不向页面传播错误。
+fn send_or_log(
+    state: &CoreRuntime,
+    workspace_id: &WorkspaceId,
+    connection_id: PageConnectionId,
+    log_event: &str,
+    context: &str,
+    frame: anyhow::Result<Vec<u8>>,
+) {
+    match frame {
+        Ok(bytes) => {
+            state.send_frame(connection_id, bytes);
+        }
+        Err(error) => {
+            state.logger().log_system(
+                "warn",
+                Some(workspace_id),
+                None,
+                log_event,
+                "ENCODE_FAILED",
+                Some(format!("{context} error={error}").as_str()),
+            );
+        }
+    }
+}
+
 // 向指定连接推送导航栏主题样式；主题为空或未声明 `meta.navbar` 时按需发送卸载帧。
 fn push_navbar_theme_style(
     state: &CoreRuntime,
@@ -241,21 +256,14 @@ fn push_navbar_theme_style(
     if css.is_none() && !clear_when_missing {
         return;
     }
-    match encode_navbar_theme(css.as_deref()) {
-        Ok(frame) => {
-            state.send_frame(connection_id, frame);
-        }
-        Err(error) => {
-            state.logger().log_system(
-                "warn",
-                Some(workspace_id),
-                None,
-                "injection.navbar",
-                "ENCODE_FAILED",
-                Some(format!("encode navbar theme style failed: {error}").as_str()),
-            );
-        }
-    }
+    send_or_log(
+        state,
+        workspace_id,
+        connection_id,
+        "injection.navbar",
+        "encode navbar theme style failed",
+        encode_inject_css(NAVBAR_THEME_ID, css.as_deref()),
+    );
 }
 
 /// 编码导航栏开关状态推送帧。
@@ -264,26 +272,10 @@ fn encode_navbar_state(enabled: bool) -> anyhow::Result<Vec<u8>> {
     encode_push(&event, json!({ "enabled": enabled }), false, &[])
 }
 
-/// 编码导航栏主题样式推送帧：单帧携带 CSS 文本，`css` 为 null 表示卸载。
-fn encode_navbar_theme(css: Option<&str>) -> anyhow::Result<Vec<u8>> {
+/// 编码 `_cogx_inject` 推送帧：携带目标标识与 CSS 文本，`css` 为 null 表示卸载。
+fn encode_inject_css(target: &str, css: Option<&str>) -> anyhow::Result<Vec<u8>> {
     let event = EventName::parse(INJECT_EVENT)?;
-    encode_push(
-        &event,
-        json!({ "target": NAVBAR_THEME_ID, "css": css }),
-        false,
-        &[],
-    )
-}
-
-/// 编码 Weblet 文档级基础样式推送帧：替换页面里的 `<style data-cogx-base>`。
-fn encode_document_css(css: &str) -> anyhow::Result<Vec<u8>> {
-    let event = EventName::parse(INJECT_EVENT)?;
-    encode_push(
-        &event,
-        json!({ "target": DOCUMENT_CSS_TARGET, "css": css }),
-        false,
-        &[],
-    )
+    encode_push(&event, json!({ "target": target, "css": css }), false, &[])
 }
 
 // 记录导航栏注入编码失败日志，调用方不向页面或插件传播错误。
@@ -309,15 +301,16 @@ fn log_navbar_encode_failure(
 
 #[cfg(test)]
 mod tests {
-    use super::encode_document_css;
+    use super::DOCUMENT_CSS_TARGET;
+    use super::NAVBAR_THEME_ID;
+    use super::encode_inject_css;
     use super::encode_navbar_state;
-    use super::encode_navbar_theme;
     use cogx_core::contract::parse_frame_layout;
 
-    // 覆盖：导航栏主题样式用单帧推送，css 为 null 表示卸载；开关状态帧保持独立事件。
+    // 覆盖：导航栏主题样式用单帧推送，css 为 null 表示卸载；文档样式复用同一编码器；开关状态帧保持独立事件。
     #[test]
     fn encodes_navbar_theme_and_state_frames() -> anyhow::Result<()> {
-        let frame = encode_navbar_theme(Some("body{}"))?;
+        let frame = encode_inject_css(NAVBAR_THEME_ID, Some("body{}"))?;
         let layout = parse_frame_layout(&frame)?;
         let header: serde_json::Value =
             serde_json::from_slice(&frame[layout.header_start..layout.header_end])?;
@@ -329,14 +322,15 @@ mod tests {
         assert_eq!(header["data"]["css"], "body{}");
         assert_eq!(header["binary"], false);
 
-        let unmount = encode_navbar_theme(None)?;
+        let unmount = encode_inject_css(NAVBAR_THEME_ID, None)?;
         let layout = parse_frame_layout(&unmount)?;
         let header: serde_json::Value =
             serde_json::from_slice(&unmount[layout.header_start..layout.header_end])?;
         assert_eq!(header["data"]["target"], "navbar-theme");
         assert_eq!(header["data"]["css"], serde_json::Value::Null);
 
-        let document_frame = encode_document_css("::-webkit-scrollbar{width:10px}")?;
+        let document_frame =
+            encode_inject_css(DOCUMENT_CSS_TARGET, Some("::-webkit-scrollbar{width:10px}"))?;
         let document_layout = parse_frame_layout(&document_frame)?;
         let document_header: serde_json::Value = serde_json::from_slice(
             &document_frame[document_layout.header_start..document_layout.header_end],

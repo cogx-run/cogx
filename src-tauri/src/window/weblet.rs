@@ -3,8 +3,13 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
+use cogx_core::contract::PluginConfig;
 use cogx_core::contract::PluginTransportKind;
 use cogx_core::contract::SoloWindowState;
+use cogx_core::contract::UiLanguage;
+use cogx_core::identity::Token;
+use cogx_core::identity::TokenIdentity;
+use cogx_core::runtime::state::PluginAsset;
 use cogx_core::window_state::SoloSizeConstraints;
 use tauri::AppHandle;
 use tauri::Manager;
@@ -14,6 +19,19 @@ use tauri::WebviewWindowBuilder;
 
 use super::WindowContext;
 use super::solo::SoloOpenRequest;
+
+// Weblet 窗口初始化数据：令牌、插件资源、配置与注入样式。
+struct WebletWindowData {
+    token: Token,
+    identity: TokenIdentity,
+    asset: PluginAsset,
+    config: PluginConfig,
+    navbar_enabled: bool,
+    language: Option<UiLanguage>,
+    developer_mode: bool,
+    navbar_css: String,
+    document_css: String,
+}
 
 /// 创建 Weblet 远程窗口：按 meta 决定系统标题栏与透明背景，注入初始化脚本并隔离站点数据。
 pub(super) fn build_weblet_window(
@@ -32,7 +50,7 @@ pub(super) fn build_weblet_window(
     let workspace_id = request.workspace_id.clone();
     let plugin_id = request.plugin_id.clone();
     let base_style = context.server.base_style.clone();
-    let (
+    let WebletWindowData {
         token,
         identity,
         asset,
@@ -42,10 +60,10 @@ pub(super) fn build_weblet_window(
         developer_mode,
         navbar_css,
         document_css,
-    ) = context
+    } = context
         .server
         .core
-        .call_blocking(move |core| -> anyhow::Result<_> {
+        .call_blocking(move |core| -> anyhow::Result<WebletWindowData> {
             let found = core.with_tokens(|tokens| tokens.find_by_domain(&domain));
             let Some((token, identity)) = found else {
                 return Err(anyhow::anyhow!("weblet instance token missing"));
@@ -67,7 +85,7 @@ pub(super) fn build_weblet_window(
                 crate::server::theme::navbar_theme_css(core, &workspace_id).unwrap_or_default();
             let document_css =
                 crate::server::theme::weblet_document_css(core, &workspace_id, &base_style);
-            Ok((
+            Ok(WebletWindowData {
                 token,
                 identity,
                 asset,
@@ -77,7 +95,7 @@ pub(super) fn build_weblet_window(
                 developer_mode,
                 navbar_css,
                 document_css,
-            ))
+            })
         })??;
     let bootstrap_json = cogx_core::contract::plugin_bootstrap_json(
         port,

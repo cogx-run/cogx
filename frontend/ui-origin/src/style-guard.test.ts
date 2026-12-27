@@ -81,14 +81,18 @@ const REQUIRED_PUBLIC_VARIABLES = [
   "spacing-4xl",
 ];
 
-function collectSourceFiles(directory: string, output: string[]): void {
+function collectSourceFiles(
+  directory: string,
+  output: string[],
+  includeUiComponents = false,
+): void {
   for (const name of readdirSync(directory)) {
     const path = join(directory, name);
     if (statSync(path).isDirectory()) {
-      if (path === UI_COMPONENTS) {
+      if (path === UI_COMPONENTS && !includeUiComponents) {
         continue;
       }
-      collectSourceFiles(path, output);
+      collectSourceFiles(path, output, includeUiComponents);
       continue;
     }
     if (!name.endsWith(".vue") && !name.endsWith(".ts")) {
@@ -139,9 +143,10 @@ describe("宿主 UI 样式守卫", () => {
     }
     expect(defaultTone).toContain("@layer base{");
     expect(defaultTone).toContain("box-sizing:border-box");
-    expect(defaultTone).toContain("appearance:none");
-    expect(defaultTone).toContain("fieldset{margin:0;padding:0;border:0}");
-    expect(defaultTone).toContain("table{border-collapse:collapse");
+    expect(defaultTone).toContain("button,input,select,textarea{font:inherit;color:inherit}");
+    expect(defaultTone).not.toContain("appearance:none");
+    expect(defaultTone).not.toContain("fieldset{");
+    expect(defaultTone).not.toContain("border-collapse");
     expect(defaultTone).toContain("user-select:none");
     expect(defaultTone).toContain(".cogx-selectable");
     expect(defaultTone).toContain("::selection{background:var(--primary)");
@@ -152,6 +157,7 @@ describe("宿主 UI 样式守卫", () => {
     expect(defaultTone).toContain("backdrop-filter:blur(10px)");
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb:hover{border-width:2px}");
     expect(globals).toContain("@layer components {");
+    expect(globals).not.toContain("@custom-variant dark");
     for (const name of [
       "background",
       "foreground",
@@ -174,5 +180,25 @@ describe("宿主 UI 样式守卫", () => {
       expect(globals).toContain(`--text-${size}: var(--font-size-${size})`);
       expect(globals).toContain(`--text-${size}--line-height: var(--line-height-${size})`);
     }
+  });
+
+  test("宿主 UI 不使用 dark: 变体", () => {
+    const files: string[] = [];
+    collectSourceFiles(SRC_ROOT, files, true);
+    const failures: string[] = [];
+    for (const file of files) {
+      const lines = readFileSync(file, "utf8").split("\n");
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index] ?? "";
+        const trimmed = line.trim();
+        if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+          continue;
+        }
+        if (/\bdark:/.test(line)) {
+          failures.push(`${file}:${index + 1} dark 变体：${trimmed}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });

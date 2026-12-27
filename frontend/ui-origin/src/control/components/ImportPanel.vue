@@ -2,10 +2,9 @@
 // 控制中心源码导入面板：拖放/选择路径/剪贴板导入，上传进度、候选确认与批量导入。
 
 import type { ImportStagingOverride } from "@cogx/shared/types/ImportStagingOverride";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { DirectoryUploadFile, ImportUploadKind, UploadProgress } from "@src/upload";
 import type { UploadItem } from "@src/control/import-panel/types";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { errorMessage } from "@cogx/ui-api";
 import { t } from "@src/i18n";
 import { uploadDirectory, uploadSingleFile } from "@src/upload";
@@ -159,17 +158,16 @@ async function prepareItem(item: UploadItem, stagingId: string): Promise<void> {
   }
 }
 
-function enqueueSingleFile(file: File, kind: ImportUploadKind | null): void {
-  if (kind === null) {
-    notice.value = t("importPanel.unsupportedFile", { name: file.name });
-    return;
-  }
-  const item = pushItem(createItem(file.name, kind));
+// 排队执行一次上传：统一创建导入项、转发进度并在结束后 prepare。
+function enqueueUpload(
+  displayName: string,
+  kind: UploadItem["kind"],
+  upload: (onProgress: (progress: UploadProgress) => void) => Promise<string>,
+): void {
+  const item = pushItem(createItem(displayName, kind));
   scheduler.schedule(async () => {
     try {
-      const stagingId = await uploadSingleFile(store.client.api.file, file, kind, {
-        onProgress: (progress) => updateProgress(item, progress),
-      });
+      const stagingId = await upload((progress) => updateProgress(item, progress));
       await prepareItem(item, stagingId);
     } catch (error) {
       failItem(item, errorMessage(error));
@@ -177,20 +175,21 @@ function enqueueSingleFile(file: File, kind: ImportUploadKind | null): void {
   });
 }
 
-function enqueueDirectory(folderName: string, files: DirectoryUploadFile[]): void {
-  const item = pushItem(
-    createItem(folderName.length > 0 ? folderName : t("importPanel.folderFallback"), "directory"),
+function enqueueSingleFile(file: File, kind: ImportUploadKind | null): void {
+  if (kind === null) {
+    notice.value = t("importPanel.unsupportedFile", { name: file.name });
+    return;
+  }
+  enqueueUpload(file.name, kind, (onProgress) =>
+    uploadSingleFile(store.client.api.file, file, kind, { onProgress }),
   );
-  scheduler.schedule(async () => {
-    try {
-      const stagingId = await uploadDirectory(store.client.api.file, folderName, files, {
-        onProgress: (progress) => updateProgress(item, progress),
-      });
-      await prepareItem(item, stagingId);
-    } catch (error) {
-      failItem(item, errorMessage(error));
-    }
-  });
+}
+
+function enqueueDirectory(folderName: string, files: DirectoryUploadFile[]): void {
+  const name = folderName.length > 0 ? folderName : t("importPanel.folderFallback");
+  enqueueUpload(name, "directory", (onProgress) =>
+    uploadDirectory(store.client.api.file, folderName, files, { onProgress }),
+  );
 }
 
 // 本地路径批量导入：Rust 直接读盘建暂存会话，再逐个 prepare 进入待导入状态。
@@ -217,59 +216,50 @@ async function importPaths(paths: string[]): Promise<void> {
   }
 }
 
-async function pickZipPaths(): Promise<void> {
+// 统一处理选择对话框的忙碌态、工作区校验与错误提示。
+async function pickWithDialog(action: () => Promise<void>): Promise<void> {
   if (picking.value || ensureWorkspaceId() === null) {
     return;
   }
   picking.value = true;
   try {
+    await action();
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    picking.value = false;
+  }
+}
+
+function pickZipPaths(): Promise<void> {
+  return pickWithDialog(async () => {
     const result = await store.client.api.dialog.pick_files({
       title: t("importPanel.pickZip"),
       extensions: ["zip"],
     });
     await importPaths(result.paths);
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    picking.value = false;
-  }
+  });
 }
 
-async function pickHtmlPaths(): Promise<void> {
-  if (picking.value || ensureWorkspaceId() === null) {
-    return;
-  }
-  picking.value = true;
-  try {
+function pickHtmlPaths(): Promise<void> {
+  return pickWithDialog(async () => {
     const result = await store.client.api.dialog.pick_files({
       title: t("importPanel.pickHtml"),
       extensions: ["html", "htm"],
     });
     await importPaths(result.paths);
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    picking.value = false;
-  }
+  });
 }
 
-async function pickFolderPath(): Promise<void> {
-  if (picking.value || ensureWorkspaceId() === null) {
-    return;
-  }
-  picking.value = true;
-  try {
+function pickFolderPath(): Promise<void> {
+  return pickWithDialog(async () => {
     const result = await store.client.api.dialog.pick_directory({
       title: t("importPanel.pickFolder"),
     });
     if (result.path !== null) {
       await importPaths([result.path]);
     }
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    picking.value = false;
-  }
+  });
 }
 
 async function handleDrop(event: DragEvent): Promise<void> {
@@ -329,17 +319,9 @@ async function runClipboardImport(): Promise<void> {
     return;
   }
   const file = new File([html], "clipboard.html", { type: "text/html" });
-  const item = pushItem(createItem(t("importPanel.clipboardName"), "html"));
-  scheduler.schedule(async () => {
-    try {
-      const stagingId = await uploadSingleFile(store.client.api.file, file, "html", {
-        onProgress: (progress) => updateProgress(item, progress),
-      });
-      await prepareItem(item, stagingId);
-    } catch (error) {
-      failItem(item, errorMessage(error));
-    }
-  });
+  enqueueUpload(t("importPanel.clipboardName"), "html", (onProgress) =>
+    uploadSingleFile(store.client.api.file, file, "html", { onProgress }),
+  );
 }
 
 async function runBatchImport(): Promise<void> {
@@ -409,21 +391,12 @@ async function runBatchImport(): Promise<void> {
   }
 }
 
-function handleImportProgress(data: JsonValue): void {
+const disposeProgress = store.events.subscribe("import-progress", (_event, data) => {
   applyImportProgress(items.value, data);
-}
-
-let disposeProgress: (() => void) | null = null;
-
-onMounted(() => {
-  disposeProgress = store.events.subscribe("import-progress", (_event, data) => {
-    handleImportProgress(data);
-  });
 });
 
 onBeforeUnmount(() => {
-  disposeProgress?.();
-  disposeProgress = null;
+  disposeProgress();
 });
 </script>
 

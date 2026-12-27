@@ -38,72 +38,52 @@ import { CONTROL_NAV, navLabelKey } from "@src/control/navigation";
 import { workshopTitleKey } from "@src/control/store";
 import type { ControlStore } from "@src/control/store";
 
-const loadGlobalAppearance = () => import("@src/control/pages/global/GlobalAppearancePage.vue");
-const loadGlobalBackups = () => import("@src/control/pages/global/GlobalBackupsPage.vue");
-const loadGlobalCache = () => import("@src/control/pages/global/GlobalCachePage.vue");
-const loadGlobalExit = () => import("@src/control/pages/global/GlobalExitPage.vue");
-const loadGlobalLanguage = () => import("@src/control/pages/global/GlobalLanguagePage.vue");
-const loadGlobalLogs = () => import("@src/control/pages/global/GlobalLogsPage.vue");
-const loadGlobalStartup = () => import("@src/control/pages/global/GlobalStartupPage.vue");
-const loadGlobalSystem = () => import("@src/control/pages/global/GlobalSystemPage.vue");
-const loadGlobalWorkspace = () => import("@src/control/pages/global/GlobalWorkspacePage.vue");
-const loadWorkspaceData = () => import("@src/control/pages/workspace/WorkspaceDataPage.vue");
-const loadWorkspaceDock = () => import("@src/control/pages/workspace/WorkspaceDockPage.vue");
-const loadWorkspaceImport = () => import("@src/control/pages/workspace/WorkspaceImportPage.vue");
-const loadWorkspacePlugins = () => import("@src/control/pages/workspace/WorkspacePluginsPage.vue");
-const loadWorkspacePrefs = () => import("@src/control/pages/workspace/WorkspacePrefsPage.vue");
-const loadWorkspacePresets = () => import("@src/control/pages/workspace/WorkspacePresetsPage.vue");
-const loadWorkspaceRunning = () => import("@src/control/pages/workspace/WorkspaceRunningPage.vue");
-const loadWorkspaceTheme = () => import("@src/control/pages/workspace/WorkspaceThemePage.vue");
-const loadWorkspaceTrash = () => import("@src/control/pages/workspace/WorkspaceTrashPage.vue");
-const loadWorkshopMount = () => import("@src/control/pages/workshop/WorkshopMountPage.vue");
-const loadWorkshopPlaceholder = () =>
-  import("@src/control/pages/workshop/WorkshopPlaceholderPage.vue");
-
 // 控制中心各功能页按需异步加载；同一域内已打开标签用 v-show 保活。
-const GlobalAppearancePage = defineAsyncComponent(loadGlobalAppearance);
-const GlobalBackupsPage = defineAsyncComponent(loadGlobalBackups);
-const GlobalCachePage = defineAsyncComponent(loadGlobalCache);
-const GlobalExitPage = defineAsyncComponent(loadGlobalExit);
-const GlobalLanguagePage = defineAsyncComponent(loadGlobalLanguage);
-const GlobalLogsPage = defineAsyncComponent(loadGlobalLogs);
-const GlobalStartupPage = defineAsyncComponent(loadGlobalStartup);
-const GlobalSystemPage = defineAsyncComponent(loadGlobalSystem);
-const GlobalWorkspacePage = defineAsyncComponent(loadGlobalWorkspace);
-const WorkspaceDataPage = defineAsyncComponent(loadWorkspaceData);
-const WorkspaceDockPage = defineAsyncComponent(loadWorkspaceDock);
-const WorkspaceImportPage = defineAsyncComponent(loadWorkspaceImport);
-const WorkspacePluginsPage = defineAsyncComponent(loadWorkspacePlugins);
-const WorkspacePrefsPage = defineAsyncComponent(loadWorkspacePrefs);
-const WorkspacePresetsPage = defineAsyncComponent(loadWorkspacePresets);
-const WorkspaceRunningPage = defineAsyncComponent(loadWorkspaceRunning);
-const WorkspaceThemePage = defineAsyncComponent(loadWorkspaceTheme);
-const WorkspaceTrashPage = defineAsyncComponent(loadWorkspaceTrash);
-const WorkshopMountPage = defineAsyncComponent(loadWorkshopMount);
-const WorkshopPlaceholderPage = defineAsyncComponent(loadWorkshopPlaceholder);
+const GlobalWorkspacePage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalWorkspacePage.vue"),
+);
+const WorkspacePrefsPage = defineAsyncComponent(
+  () => import("@src/control/pages/workspace/WorkspacePrefsPage.vue"),
+);
+const WorkshopMountPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopMountPage.vue"),
+);
+const WorkshopPlaceholderPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopPlaceholderPage.vue"),
+);
 
 const GLOBAL_PAGES: Record<string, Component> = {
   workspaces: GlobalWorkspacePage,
-  appearance: GlobalAppearancePage,
-  startup: GlobalStartupPage,
-  exit: GlobalExitPage,
-  system: GlobalSystemPage,
-  language: GlobalLanguagePage,
-  logs: GlobalLogsPage,
-  backups: GlobalBackupsPage,
-  cache: GlobalCachePage,
+  appearance: defineAsyncComponent(
+    () => import("@src/control/pages/global/GlobalAppearancePage.vue"),
+  ),
+  startup: defineAsyncComponent(() => import("@src/control/pages/global/GlobalStartupPage.vue")),
+  exit: defineAsyncComponent(() => import("@src/control/pages/global/GlobalExitPage.vue")),
+  system: defineAsyncComponent(() => import("@src/control/pages/global/GlobalSystemPage.vue")),
+  language: defineAsyncComponent(() => import("@src/control/pages/global/GlobalLanguagePage.vue")),
+  logs: defineAsyncComponent(() => import("@src/control/pages/global/GlobalLogsPage.vue")),
+  backups: defineAsyncComponent(() => import("@src/control/pages/global/GlobalBackupsPage.vue")),
+  cache: defineAsyncComponent(() => import("@src/control/pages/global/GlobalCachePage.vue")),
 };
 
 const WORKSPACE_PAGES: Record<string, Component> = {
   prefs: WorkspacePrefsPage,
-  theme: WorkspaceThemePage,
-  running: WorkspaceRunningPage,
-  plugins: WorkspacePluginsPage,
-  presets: WorkspacePresetsPage,
-  dock: WorkspaceDockPage,
-  import: WorkspaceImportPage,
-  data: WorkspaceDataPage,
-  trash: WorkspaceTrashPage,
+  theme: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceThemePage.vue")),
+  running: defineAsyncComponent(
+    () => import("@src/control/pages/workspace/WorkspaceRunningPage.vue"),
+  ),
+  plugins: defineAsyncComponent(
+    () => import("@src/control/pages/workspace/WorkspacePluginsPage.vue"),
+  ),
+  presets: defineAsyncComponent(
+    () => import("@src/control/pages/workspace/WorkspacePresetsPage.vue"),
+  ),
+  dock: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceDockPage.vue")),
+  import: defineAsyncComponent(
+    () => import("@src/control/pages/workspace/WorkspaceImportPage.vue"),
+  ),
+  data: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceDataPage.vue")),
+  trash: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceTrashPage.vue")),
 };
 
 const { t } = useI18n();
@@ -276,11 +256,11 @@ let lastThemeContextKey: string | null = null;
 // 把当前域与工作区上报给 Rust，由 Rust 决定控制中心主题并主动推送 theme-links。
 function syncThemeContext(): void {
   const workspaceId = domain.value === "workspace" ? selectedWorkspaceId.value : null;
-  const contextKey = `${domain.value}:${workspaceId ?? ""}`;
-  if (contextKey === lastThemeContextKey) {
+  const nextContextKey = `${domain.value}:${workspaceId ?? ""}`;
+  if (nextContextKey === lastThemeContextKey) {
     return;
   }
-  lastThemeContextKey = contextKey;
+  lastThemeContextKey = nextContextKey;
   const params =
     workspaceId === null
       ? { domain: domain.value }
@@ -295,14 +275,12 @@ watch([domain, selectedWorkspaceId], () => {
   syncThemeContext();
 });
 
-const disposers = [
-  store.events.subscribe("plugin-rate-limit", (_event, data) => {
-    handleRateLimitAlert(data);
-  }),
-  store.events.subscribe("theme-links", (_event, data) => {
-    applyThemeLinksEvent(data);
-  }),
-];
+store.events.subscribe("plugin-rate-limit", (_event, data) => {
+  handleRateLimitAlert(data);
+});
+store.events.subscribe("theme-links", (_event, data) => {
+  applyThemeLinksEvent(data);
+});
 
 onMounted(() => {
   void store.initialize(store.selectedWorkspaceId.value);
@@ -315,9 +293,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  for (const dispose of disposers) {
-    dispose();
-  }
   store.dispose();
 });
 </script>

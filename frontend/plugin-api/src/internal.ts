@@ -23,6 +23,30 @@ export const INTERNAL_THEME_EVENT = PLUGIN_INTERNAL_THEME_EVENT;
 export const INTERNAL_CONFIG_EVENT = PLUGIN_INTERNAL_CONFIG_EVENT;
 export const INTERNAL_DEVELOPER_EVENT = PLUGIN_INTERNAL_DEVELOPER_EVENT;
 
+/// 解析 `_cogx_inject` 帧里指定 target 的 CSS 载荷：不是该事件或 target 时返回 undefined，
+/// `css` 为 null 表示卸载，为字符串表示更新。
+export function parseInjectCssPayload(
+  frame: { event: string; data: unknown },
+  target: string,
+): string | null | undefined {
+  if (frame.event !== INTERNAL_INJECT_EVENT) {
+    return undefined;
+  }
+  const data = frame.data;
+  if (typeof data !== "object" || data === null) {
+    return undefined;
+  }
+  const record = data as Record<string, unknown>;
+  if (record["target"] !== target) {
+    return undefined;
+  }
+  const css = record["css"];
+  if (css === null) {
+    return null;
+  }
+  return typeof css === "string" ? css : undefined;
+}
+
 /// 内部运行时环境：注入脚本用它上报页面可见性。
 export interface InternalRuntimeOptions {
   transport: PluginTransport;

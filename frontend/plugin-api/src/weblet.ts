@@ -5,7 +5,7 @@ import { createApiError } from "@src/api/error";
 import { createFetchResponse } from "@src/api/fetch";
 import type { FetchResponse } from "@src/api/fetch";
 import type { LocalFetchHandler } from "@src/api/fetch";
-import { INTERNAL_INJECT_EVENT } from "@src/internal";
+import { parseInjectCssPayload } from "@src/internal";
 import type { PluginTransport } from "@src/transport/types";
 
 /// Weblet 相对路径 fetch 的虚拟根地址：只用于拼出同源本地路径，不发起真实 HTTP。
@@ -34,18 +34,7 @@ export function readWebletBootstrapText(): string | null {
 /// 解析 `_cogx_inject` 帧里的 `document-css` 样式：主题切换时更新页面里的 `<style data-cogx-base>`。
 export function createWebletBaseCssReceiver(): (frame: { event: string; data: unknown }) => void {
   return (frame) => {
-    if (frame.event !== INTERNAL_INJECT_EVENT) {
-      return;
-    }
-    const data = frame.data;
-    if (typeof data !== "object" || data === null) {
-      return;
-    }
-    const record = data as Record<string, unknown>;
-    if (record["target"] !== "document-css") {
-      return;
-    }
-    const css = record["css"];
+    const css = parseInjectCssPayload(frame, "document-css");
     if (typeof css !== "string") {
       return;
     }

@@ -10,6 +10,7 @@ import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createHostEventCenter } from "@src/data/events";
 import type { HostEventCenter } from "@src/data/events";
+import { createSliceRunner } from "@src/data/slice-runner";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
@@ -56,7 +57,6 @@ export function createWorkspaceStore(
   const presets = ref<PresetView[]>([]);
   const dock = ref<DockConfig>(emptyDockConfig(detached));
   const notice = ref<string | null>(null);
-  const unsubscribers: Array<() => void> = [];
   const pendingSlices = new Set<SliceKey>();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -87,42 +87,10 @@ export function createWorkspaceStore(
     }
   }
 
-  function fetchSlice(key: SliceKey): Promise<void> {
-    if (key === "plugins") {
-      return fetchPlugins();
-    }
-    if (key === "presets") {
-      return fetchPresets();
-    }
-    return fetchDock();
-  }
-
-  // 每个分片独立合并：请求进行中再次触发只标记补拉一次，调用方等待同一轮结束。
-  function makeSliceRunner(key: SliceKey): () => Promise<void> {
-    let runningTask: Promise<void> | null = null;
-    let rerun = false;
-    return () => {
-      if (runningTask !== null) {
-        rerun = true;
-        return runningTask;
-      }
-      const execute = async (): Promise<void> => {
-        do {
-          rerun = false;
-          await fetchSlice(key);
-        } while (rerun);
-      };
-      runningTask = execute().finally(() => {
-        runningTask = null;
-      });
-      return runningTask;
-    };
-  }
-
   const sliceRunners: Record<SliceKey, () => Promise<void>> = {
-    plugins: makeSliceRunner("plugins"),
-    presets: makeSliceRunner("presets"),
-    dock: makeSliceRunner("dock"),
+    plugins: createSliceRunner(fetchPlugins),
+    presets: createSliceRunner(fetchPresets),
+    dock: createSliceRunner(fetchDock),
   };
 
   function requestSlice(key: SliceKey): Promise<void> {
@@ -161,23 +129,21 @@ export function createWorkspaceStore(
     return typeof value !== "string" || value === workspaceId;
   }
 
-  unsubscribers.push(
-    events.subscribe("plugins-changed", (_event, data) => {
-      if (matchesWorkspace(data)) {
-        scheduleRefresh("plugins");
-      }
-    }),
-    events.subscribe("presets-changed", (_event, data) => {
-      if (matchesWorkspace(data)) {
-        scheduleRefresh("presets", "plugins");
-      }
-    }),
-    events.subscribe("dock-changed", (_event, data) => {
-      if (matchesWorkspace(data)) {
-        scheduleRefresh("dock");
-      }
-    }),
-  );
+  events.subscribe("plugins-changed", (_event, data) => {
+    if (matchesWorkspace(data)) {
+      scheduleRefresh("plugins");
+    }
+  });
+  events.subscribe("presets-changed", (_event, data) => {
+    if (matchesWorkspace(data)) {
+      scheduleRefresh("presets", "plugins");
+    }
+  });
+  events.subscribe("dock-changed", (_event, data) => {
+    if (matchesWorkspace(data)) {
+      scheduleRefresh("dock");
+    }
+  });
   client.onOpen(() => {
     void refresh();
   });
@@ -193,10 +159,6 @@ export function createWorkspaceStore(
       refreshTimer = null;
     }
     pendingSlices.clear();
-    for (const unsubscribe of unsubscribers) {
-      unsubscribe();
-    }
-    unsubscribers.length = 0;
     events.dispose();
   }
 

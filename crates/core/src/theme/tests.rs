@@ -5,6 +5,7 @@ use std::path::Path;
 use cogx_fs as fs;
 
 use super::css::extract_css_rules;
+use super::css::extract_css_var_references;
 use super::css::extract_css_variables;
 use super::css::inline_css_url_assets;
 use super::css::prefix_css_var_references;
@@ -191,6 +192,20 @@ fn extracts_selected_css_rules_from_layer() {
     assert_eq!(
         rules,
         "::selection{background:var(--primary)}::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{border-width:3px}"
+    );
+}
+
+// 覆盖：按出现顺序收集 var() 引用的变量名并去重，非自定义属性引用忽略。
+#[test]
+fn extracts_css_var_references() {
+    let css = "a{color:var(--foreground);background:var(--primary, var(--fallback));border:var(--cogx-window-border);width:var(--foreground)}";
+    assert_eq!(
+        extract_css_var_references(css),
+        vec![
+            "--foreground".to_string(),
+            "--primary".to_string(),
+            "--cogx-window-border".to_string()
+        ]
     );
 }
 

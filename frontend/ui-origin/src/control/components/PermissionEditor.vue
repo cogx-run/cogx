@@ -4,6 +4,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
+import type { PermissionUpdateParams } from "@cogx/shared/types/PermissionUpdateParams";
 import type { PluginPermissions } from "@cogx/shared/types/PluginPermissions";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
@@ -158,26 +159,26 @@ function onAccordionChange(value: string | string[] | undefined): void {
   }
 }
 
-async function toggleNetwork(host: string, allowed: boolean): Promise<void> {
+// 统一提交授权变更并回写最新授权记录。
+async function applyPermission(
+  patch: Omit<PermissionUpdateParams, "workspace_id" | "plugin_id">,
+): Promise<void> {
   await run(async () => {
     const result = await api.permission.set({
       workspace_id: props.workspaceId,
       plugin_id: props.pluginId,
-      network: { host, allowed },
+      ...patch,
     });
     record.value = result.record;
   });
 }
 
+async function toggleNetwork(host: string, allowed: boolean): Promise<void> {
+  await applyPermission({ network: { host, allowed } });
+}
+
 async function revokeGrant(access: "read" | "write", directory: string): Promise<void> {
-  await run(async () => {
-    const result = await api.permission.set({
-      workspace_id: props.workspaceId,
-      plugin_id: props.pluginId,
-      workspace: { access, path: directory, allowed: false },
-    });
-    record.value = result.record;
-  });
+  await applyPermission({ workspace: { access, path: directory, allowed: false } });
 }
 
 async function navigate(path: string): Promise<void> {
@@ -197,15 +198,7 @@ function enterDir(directory: string): void {
 }
 
 async function grant(access: "read" | "write"): Promise<void> {
-  const path = browsePath.value;
-  await run(async () => {
-    const result = await api.permission.set({
-      workspace_id: props.workspaceId,
-      plugin_id: props.pluginId,
-      workspace: { access, path, allowed: true },
-    });
-    record.value = result.record;
-  });
+  await applyPermission({ workspace: { access, path: browsePath.value, allowed: true } });
 }
 
 function grantRead(): void {
@@ -217,14 +210,7 @@ function grantWrite(): void {
 }
 
 async function toggleCsp(allowed: boolean): Promise<void> {
-  await run(async () => {
-    const result = await api.permission.set({
-      workspace_id: props.workspaceId,
-      plugin_id: props.pluginId,
-      csp: { static: allowed },
-    });
-    record.value = result.record;
-  });
+  await applyPermission({ csp: { static: allowed } });
 }
 
 async function saveQuota(): Promise<void> {

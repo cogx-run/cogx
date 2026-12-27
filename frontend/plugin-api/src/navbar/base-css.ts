@@ -28,39 +28,39 @@ export const NAVBAR_BASE_CSS = `
   transform-origin: left bottom;
   animation: cogx-navbar-expand 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.cogx-navbar-capsule[hidden] { display: none; }
+.cogx-navbar-capsule[hidden], .cogx-navbar-trigger[hidden], .cogx-navbar-address-row[hidden] { display: none; }
 @keyframes cogx-navbar-expand {
   from { opacity: 0; transform: translateY(6px) scale(0.94); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .cogx-navbar-row { display: flex; align-items: center; gap: var(--spacing-xs, 4px); }
-.cogx-navbar-button {
+.cogx-navbar-button, .cogx-navbar-trigger {
   all: unset;
   box-sizing: border-box;
-  display: inline-flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+}
+.cogx-navbar-button {
+  display: inline-flex;
   width: 26px;
   height: 26px;
   border-radius: var(--radius-sm, 6px);
   color: inherit;
-  cursor: pointer;
   transition: transform 160ms ease, opacity 160ms ease, filter 160ms ease;
 }
-.cogx-navbar-button svg {
+.cogx-navbar-button svg, .cogx-navbar-trigger svg {
   display: block;
-  width: 15px;
-  height: 15px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.cogx-navbar-button svg { width: 15px; height: 15px; }
 .cogx-navbar-button:hover:not(:disabled) { transform: scale(1.08); opacity: 0.88; filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--foreground, #0a0a0a) 22%, transparent)); }
 .cogx-navbar-button:disabled { opacity: 0.35; cursor: default; }
 .cogx-navbar-address-row { display: flex; align-items: center; gap: var(--spacing-xs, 4px); }
-.cogx-navbar-address-row[hidden] { display: none; }
 .cogx-navbar-address {
   max-width: 280px;
   overflow: hidden;
@@ -75,11 +75,7 @@ export const NAVBAR_BASE_CSS = `
 .cogx-navbar-copy.copied .cogx-navbar-icon-copy { display: none; }
 .cogx-navbar-copy.copied .cogx-navbar-icon-check { display: block; }
 .cogx-navbar-trigger {
-  all: unset;
-  box-sizing: border-box;
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: 8px;
@@ -87,23 +83,12 @@ export const NAVBAR_BASE_CSS = `
   color: var(--popover-foreground, #0a0a0a);
   border: 1px solid var(--border, #e5e5e5);
   box-shadow: 0 4px 16px color-mix(in srgb, var(--foreground, #0a0a0a) 14%, transparent);
-  cursor: pointer;
   transform-origin: left bottom;
   animation: cogx-navbar-trigger-in 150ms ease-out;
 }
-.cogx-navbar-trigger[hidden] { display: none; }
 @keyframes cogx-navbar-trigger-in {
   from { opacity: 0; transform: scale(0.88); }
   to { opacity: 1; transform: scale(1); }
 }
-.cogx-navbar-trigger svg {
-  display: block;
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
+.cogx-navbar-trigger svg { width: 14px; height: 14px; }
 `;

@@ -142,11 +142,6 @@ pub fn build_weblet_initialization_script(
     )
 }
 
-// 组装旧的仅含引导数据与 IPC 脚本的初始化脚本，保留给单测与兼容调用。
-pub fn build_initialization_script(bootstrap_json: &str, ipc_script: &str) -> String {
-    build_weblet_initialization_script(bootstrap_json, ipc_script, &WebletInitContent::default())
-}
-
 // 生成安全的 JS 字符串字面量，额外转义行分隔符。
 fn js_string_literal(value: &str) -> String {
     let literal = match serde_json::to_string(value) {
@@ -224,7 +219,6 @@ fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::WebletInitContent;
-    use super::build_initialization_script;
     use super::build_weblet_initialization_script;
     use super::extract_body_html;
     use super::host_matches_stay_in_window;
@@ -235,9 +229,10 @@ mod tests {
     // 覆盖：初始化脚本带顶层帧守卫、引导数据字面量与清理逻辑，并内联 IPC 脚本。
     #[test]
     fn composes_initialization_script() {
-        let script = build_initialization_script(
+        let script = build_weblet_initialization_script(
             r#"{"role":"plugin","token":"abc"}"#,
             "window.__ipcLoaded = true;",
+            &WebletInitContent::default(),
         );
         assert!(script.contains("window.top !== window"));
         assert!(script.contains("__COGX_IPC_BOOTSTRAP__"));

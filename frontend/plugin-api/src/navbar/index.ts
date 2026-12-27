@@ -3,7 +3,7 @@
 // 导航栏不做任何存储：每次启动历史栈清空，默认收起，鼠标悬停展开。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
-import { INTERNAL_INJECT_EVENT } from "@src/internal";
+import { parseInjectCssPayload } from "@src/internal";
 import { NAVBAR_BASE_CSS } from "@src/navbar/base-css";
 import { NAVBAR_TEMPLATE } from "@src/navbar/template";
 
@@ -360,23 +360,8 @@ export function createNavbarThemeReceiver(
   onCss: (css: string | null) => void,
 ): (frame: { event: string; data: unknown }) => void {
   return (frame) => {
-    if (frame.event !== INTERNAL_INJECT_EVENT) {
-      return;
-    }
-    const data = frame.data;
-    if (typeof data !== "object" || data === null) {
-      return;
-    }
-    const record = data as Record<string, unknown>;
-    if (record["target"] !== "navbar-theme") {
-      return;
-    }
-    const css = record["css"];
-    if (css === null) {
-      onCss(null);
-      return;
-    }
-    if (typeof css === "string") {
+    const css = parseInjectCssPayload(frame, "navbar-theme");
+    if (css !== undefined) {
       onCss(css);
     }
   };

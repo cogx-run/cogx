@@ -169,6 +169,25 @@ pub fn prefix_css_var_references(css: &str, prefix: &str) -> String {
     output
 }
 
+/// 收集 CSS 文本里 `var(--name)` 引用的自定义属性名，按首次出现顺序去重。
+pub fn extract_css_var_references(css: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut rest = css;
+    while let Some(start) = rest.find("var(") {
+        let after = &rest[start + 4..];
+        let Some(close) = after.find(')') else {
+            break;
+        };
+        let inner = &after[..close];
+        let name = inner.split(',').next().unwrap_or(inner).trim();
+        if name.starts_with("--") && !names.iter().any(|item| item == name) {
+            names.push(name.to_string());
+        }
+        rest = &after[close + 1..];
+    }
+    names
+}
+
 /// 校验单个 `url()` 引用：只允许 `./filename` 或 `filename` 形式的包内相对路径。
 pub fn validate_css_url(value: &str) -> anyhow::Result<()> {
     if value.is_empty() {
