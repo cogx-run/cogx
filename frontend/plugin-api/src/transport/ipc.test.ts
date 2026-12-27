@@ -211,6 +211,50 @@ describe("createIpcTransport", () => {
     await expectApiError(pending, "DISCONNECTED");
   });
 
+  // 覆盖：Tauri postMessage 回退把原始字节序列化成数字数组，响应与推送都能还原
+  test("兼容数字数组形态的二进制响应与推送", async () => {
+    const bridge = new FakeBridge();
+    bridge.responder = (_cmd, payload) => {
+      const request = decodeRequest(payload);
+      const encoded = encodeResponse(
+        { id: request.id, ok: true, result: { ok: true } },
+        new Uint8Array([5, 6]).buffer,
+      );
+      return Promise.resolve(Array.from(new Uint8Array(encoded)));
+    };
+    const transport = createIpcTransport({ bridge });
+    transport.start();
+    const outcome = await transport.requestWithPayload<{ ok: boolean }>("storage.read", {
+      path: "a",
+      response_type: "binary",
+    });
+    expect(outcome.result).toEqual({ ok: true });
+    expect(Array.from(new Uint8Array(outcome.payload ?? new ArrayBuffer(0)))).toEqual([5, 6]);
+
+    const callbackId = bridge.callbacks.keys().next().value;
+    if (callbackId === undefined) {
+      throw new Error("channel callback missing");
+    }
+    const pushes: ArrayBuffer[] = [];
+    transport.setPushHandler((_frame, payload) => {
+      if (payload !== null) {
+        pushes.push(payload);
+      }
+    });
+    const pushFrame = encodeBinaryFrame(
+      FRAME_KIND_PUSH,
+      JSON.stringify({ event: "bin", sender: "CogX", data: null, binary: true }),
+      new Uint8Array([3, 4]).buffer,
+    );
+    bridge.callbacks.get(callbackId)?.({
+      message: Array.from(new Uint8Array(pushFrame)),
+      index: 0,
+    });
+    expect(pushes).toHaveLength(1);
+    expect(Array.from(new Uint8Array(pushes[0]))).toEqual([3, 4]);
+    transport.dispose();
+  });
+
   // 覆盖：旧的原生脚本求值通道已移除，IPC 传输不再暴露 nativeEval
   test("不再暴露 nativeEval 命令", () => {
     const bridge = new FakeBridge();

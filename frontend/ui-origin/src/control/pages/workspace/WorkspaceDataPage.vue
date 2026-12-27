@@ -3,9 +3,7 @@
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PermissionRecordView } from "@cogx/shared/types/PermissionRecordView";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
-import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { ResidualReportView } from "@cogx/shared/types/ResidualReportView";
 import type { WorkspaceDataView } from "@cogx/shared/types/WorkspaceDataView";
 import { useControlStore } from "@src/control/context";
@@ -20,21 +18,18 @@ import PageShell from "@src/components/common/PageShell.vue";
 import DataUsageCard from "@src/control/pages/workspace/DataUsageCard.vue";
 import ResidualEntryCard from "@src/control/pages/workspace/ResidualEntryCard.vue";
 import { formatBytes, formatTime } from "@src/ui/format";
-import { buildPluginModel } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId } = store;
+const { selectedWorkspaceId, selectedWorkspace, plugins } = store;
 
 const dataReport = ref<WorkspaceDataView | null>(null);
 const residualReport = ref<ResidualReportView | null>(null);
-const plugins = ref<PluginViewModel[]>([]);
-const quotaMap = ref<Map<string, number>>(new Map());
 const loading = ref(false);
 
-// 数据卡片展示行：把占用指标与前端组合的插件标题、配额与 Weblet 判断拼在一起。
+// 数据卡片展示行：把占用指标与仓库里的插件标题、配额与 Weblet 判断拼在一起。
 interface UsageRow {
   usage: PluginUsageView;
   title: string;
@@ -53,11 +48,10 @@ const usageRows = computed<UsageRow[]>(() => {
   const rows: UsageRow[] = [];
   for (const usage of dataReport.value.plugins) {
     const model = modelMap.get(usage.plugin_id);
-    const quotaMb = quotaMap.value.get(usage.plugin_id) ?? 1024;
     rows.push({
       usage,
       title: model?.title ?? usage.plugin_id,
-      quotaBytes: quotaMb * 1024 * 1024,
+      quotaBytes: (model?.quota_mb ?? 1024) * 1024 * 1024,
       isWeblet: model?.is_weblet ?? false,
     });
   }
@@ -159,10 +153,9 @@ function clearSiteData(pluginId: string, title: string): void {
 
 async function refresh(recordUsage = false): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
+  if (workspaceId === null || selectedWorkspace.value?.open !== true) {
     dataReport.value = null;
     residualReport.value = null;
-    plugins.value = [];
     return;
   }
   loading.value = true;
@@ -170,35 +163,12 @@ async function refresh(recordUsage = false): Promise<void> {
     const reportParams = recordUsage
       ? { workspace_id: workspaceId, record_usage: true }
       : { workspace_id: workspaceId };
-    const [report, residuals, list, permissions] = await Promise.all([
+    const [report, residuals] = await Promise.all([
       api.data.report(reportParams),
       api.data.residuals({ workspace_id: workspaceId }),
-      api.plugin.list({ workspace_id: workspaceId }),
-      api.permission.list({ workspace_id: workspaceId }),
     ]);
     dataReport.value = report.report;
     residualReport.value = residuals.report;
-    const usageMap = new Map<string, PluginUsageView>();
-    for (const item of report.report.plugins) {
-      usageMap.set(item.plugin_id, item);
-    }
-    const permissionMap = new Map<string, PermissionRecordView>();
-    const quotas = new Map<string, number>();
-    for (const item of permissions.records) {
-      permissionMap.set(item.plugin_id, item);
-      quotas.set(item.plugin_id, item.record.quota_mb);
-    }
-    quotaMap.value = quotas;
-    const models: PluginViewModel[] = [];
-    for (const plugin of list.plugins) {
-      models.push(
-        buildPluginModel(plugin, {
-          permission: permissionMap.get(plugin.plugin_id)?.record ?? null,
-          usage: usageMap.get(plugin.plugin_id) ?? null,
-        }),
-      );
-    }
-    plugins.value = models;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

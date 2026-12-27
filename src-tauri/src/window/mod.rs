@@ -32,6 +32,7 @@ pub(crate) fn close_window_by_label(app: &AppHandle, label: &str) {
     }
 }
 
+use cogx_core::contract::InstanceState;
 use cogx_core::contract::MainWindowState;
 use cogx_core::contract::PluginFault;
 use cogx_core::contract::PluginFaultKind;
@@ -231,6 +232,9 @@ pub(crate) fn handle_page_load_event(
 }
 
 /// 上报页面加载失败故障：排队到 Core，触发 `dialog.html` 故障窗并写日志。
+///
+/// 只对仍停留在 loading 阶段的实例上报：页面已完成内部 ready 握手说明插件可用，
+/// 个别慢资源拖住 load 事件不算加载失败。
 pub(super) async fn report_page_load_fault(
     app: &AppHandle,
     workspace_id: cogx_core::contract::WorkspaceId,
@@ -243,9 +247,19 @@ pub(super) async fn report_page_load_fault(
         None => return,
     };
     let log_server = Arc::clone(&server);
+    let check_domain = domain.clone();
     let result = server
         .core
         .call(move |core| {
+            let still_loading = core.with_tokens(|tokens| {
+                tokens
+                    .lookup_by_domain(&check_domain)
+                    .and_then(|entry| entry.state())
+                    == Some(InstanceState::Loading)
+            });
+            if !still_loading {
+                return;
+            }
             core.report_fault(
                 PluginFaultKind::PageLoadFailed,
                 workspace_id,

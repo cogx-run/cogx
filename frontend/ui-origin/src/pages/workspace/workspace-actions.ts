@@ -1,42 +1,7 @@
-// 工作区主窗数据与动作：统一调用宿主 API，页面只处理状态与渲染。
+// 工作区主窗动作：统一调用宿主 API，页面只处理状态与渲染。
 
-import type { DockConfig } from "@cogx/shared/types/DockConfig";
-import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostApi } from "@cogx/ui-api";
-import { loadPluginModels } from "@src/ui/plugin-model";
-import type { PluginViewModel } from "@src/ui/plugin-model";
-
-/// 主窗一次刷新的数据快照。
-export interface WorkspaceDataSnapshot {
-  plugins: PluginViewModel[];
-  presets: PresetView[];
-  dock: DockConfig;
-}
-
-// 并行读取工作区的插件模型、预设与程序坞配置。
-export async function loadWorkspaceData(
-  api: HostApi,
-  workspaceId: string,
-): Promise<WorkspaceDataSnapshot> {
-  const [plugins, presets, dock] = await Promise.all([
-    loadPluginModels(api, workspaceId),
-    api.preset.list({ workspace_id: workspaceId }),
-    api.dock.get({ workspace_id: workspaceId }),
-  ]);
-  return { plugins, presets: presets.presets, dock: dock.dock };
-}
-
-// 保存程序坞条目顺序并返回最新配置。
-export async function saveWorkspaceDock(
-  api: HostApi,
-  workspaceId: string,
-  dock: DockConfig,
-  items: DockItem[],
-): Promise<DockConfig> {
-  const result = await api.dock.set({ workspace_id: workspaceId, dock: { ...dock, items } });
-  return result.dock;
-}
 
 // 打开插件实例；最新运行状态由调用方刷新数据后读取。
 export async function openWorkspacePlugin(

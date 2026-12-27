@@ -4,12 +4,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
-import { loadPluginModels } from "@src/ui/plugin-model";
-import type { PluginViewModel } from "@src/ui/plugin-model";
-import type { PresetView } from "@cogx/shared/types/PresetView";
-import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
@@ -21,15 +16,10 @@ import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
-const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidden: [] };
-
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace } = store;
+const { selectedWorkspaceId, selectedWorkspace, dock, plugins, presets } = store;
 
-const dock = ref<DockConfig>(EMPTY_DOCK);
-const plugins = ref<PluginViewModel[]>([]);
-const presets = ref<PresetView[]>([]);
 const loading = ref(false);
 const detaching = ref(false);
 
@@ -60,31 +50,15 @@ function toggleHidden(entry: DockEntry): void {
 }
 
 async function refresh(): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    dock.value = EMPTY_DOCK;
-    plugins.value = [];
-    presets.value = [];
-    return;
-  }
   loading.value = true;
   try {
-    const [nextPlugins, nextPresets, nextDock] = await Promise.all([
-      loadPluginModels(api, workspaceId),
-      api.preset.list({ workspace_id: workspaceId }),
-      api.dock.get({ workspace_id: workspaceId }),
-    ]);
-    plugins.value = nextPlugins;
-    presets.value = nextPresets.presets;
-    dock.value = nextDock.dock;
-  } catch (error) {
-    notice.value = errorMessage(error);
+    await Promise.all([store.refreshPlugins(), store.refreshPresets(), store.refreshDock()]);
   } finally {
     loading.value = false;
   }
 }
 
-const { notice, busy, run } = usePageNotice(refresh);
+const { busy, run } = usePageNotice();
 
 async function saveDock(next: DockConfig, message?: string): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
@@ -129,13 +103,6 @@ function move(entry: DockEntry, delta: number): void {
   const items = buildDockItemsAfterReorder(reordered, dock.value.items);
   void saveDock({ ...dock.value, items });
 }
-
-useActivePage({
-  domain: "workspace",
-  menu: "dock",
-  refresh,
-  pushEvents: ["plugins-changed", "presets-changed", "dock-changed"],
-});
 </script>
 
 <template>

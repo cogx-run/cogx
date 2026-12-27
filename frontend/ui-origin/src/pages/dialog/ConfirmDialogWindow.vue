@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 确认浮窗：展示作品或宿主语义键决定的标题/正文/按钮文字，返回用户选择。
+// 确认浮窗：展示插件或宿主语义键决定的标题/正文/按钮文字，返回用户选择。
 
 import { computed, ref } from "vue";
 import { errorMessage } from "@cogx/ui-api";

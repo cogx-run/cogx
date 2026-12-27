@@ -241,25 +241,64 @@
   .cogx-shell-tabs {
     display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* 顶部常驻窄滚动条：全平台统一占位，避免 Windows 原生滚动条挤占内容。 */
+  .cogx-shell-tabs__scrollbar {
+    position: relative;
+    flex: 0 0 auto;
+    height: 4px;
+    margin-top: 2px;
+    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 8%, transparent);
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .cogx-shell-tabs__scrollbar--hidden {
+    cursor: default;
+  }
+
+  .cogx-shell-tabs__thumb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 32%, transparent);
+    transition: background-color 120ms ease-out;
+  }
+
+  .cogx-shell-tabs__scrollbar:hover .cogx-shell-tabs__thumb {
+    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 48%, transparent);
+  }
+
+  .cogx-shell-tabs__row {
+    display: flex;
+    flex: 1 1 auto;
     align-items: stretch;
     gap: 2px;
     min-width: 0;
-    padding: 4px 6px;
+    min-height: 0;
+    padding: 3px 6px 4px;
     overflow-x: auto;
     overflow-y: hidden;
+    scrollbar-width: none;
   }
 
-  .cogx-shell-tabs::-webkit-scrollbar {
-    height: 3px;
+  .cogx-shell-tabs__row::-webkit-scrollbar {
+    display: none;
   }
 
   .cogx-shell-tab {
     display: flex;
-    flex: 1 1 0;
+    flex: 0 0 auto;
     align-items: center;
     gap: 4px;
-    min-width: 96px;
-    max-width: 220px;
+    width: 176px;
     padding: 0 6px 0 10px;
     border-radius: 6px;
     background-color: color-mix(in srgb, var(--background) 38%, transparent);

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use cogx_core::contract::PageConnectionId;
+use serde_json::Value;
 use tauri::AppHandle;
 use tauri::Manager;
 use tauri::Webview;
@@ -66,7 +67,10 @@ pub async fn cogx_ipc_open(
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
-    weblet_plugin_identity(&context.server, &label).await?;
+    if let Err(error) = weblet_plugin_identity(&context.server, &label).await {
+        log_ipc_error(&context.server, "OPEN_REJECTED", error.as_str());
+        return Err(error);
+    }
     let (connection_id, _tx, mut rx) = context
         .server
         .core
@@ -161,31 +165,70 @@ fn weblet_ipc_allowed(
 }
 
 /// `cogx_ipc`：接收一帧二进制请求，复用统一分发后返回编码好的二进制响应帧。
+///
+/// 正常走自定义协议时请求体是 Raw 字节；远程页面 CSP 拦截自定义协议会回退到 postMessage，
+/// 此时 ArrayBuffer 被序列化成 JSON 数字数组，这里一并兼容。
 #[tauri::command]
 pub async fn cogx_ipc(
     app: AppHandle,
     webview: Webview,
     request: Request<'_>,
 ) -> Result<Response, String> {
+    let label = webview.label().to_string();
+    let context = app.state::<WindowContext>();
     let body = match request.body() {
         InvokeBody::Raw(bytes) => bytes.clone(),
-        _ => return Err("ipc payload must be binary".to_string()),
+        InvokeBody::Json(value) => match json_bytes_to_vec(value) {
+            Some(bytes) => bytes,
+            None => {
+                log_ipc_error(
+                    &context.server,
+                    "INVALID_PAYLOAD",
+                    "ipc payload must be binary",
+                );
+                return Err("ipc payload must be binary".to_string());
+            }
+        },
     };
-    let label = webview.label().to_string();
-    let connection_id = app
-        .state::<IpcRuntime>()
-        .connection_id(&label)
-        .ok_or_else(|| "ipc channel is not open".to_string())?;
-    let (token, server) = {
-        let context = app.state::<WindowContext>();
-        let (token, _identity) = weblet_plugin_identity(&context.server, &label).await?;
-        (token, Arc::clone(&context.server))
+    let connection_id = match app.state::<IpcRuntime>().connection_id(&label) {
+        Some(value) => value,
+        None => {
+            log_ipc_error(&context.server, "NOT_OPEN", "ipc channel is not open");
+            return Err("ipc channel is not open".to_string());
+        }
     };
-    let response =
-        dispatch::process_binary_request(&server, connection_id, body, "ipc", Some(token))
-            .await
-            .ok_or_else(|| "invalid ipc frame".to_string())?;
+    let (token, server) = match weblet_plugin_identity(&context.server, &label).await {
+        Ok((token, _identity)) => (token, Arc::clone(&context.server)),
+        Err(error) => {
+            log_ipc_error(&context.server, "REJECTED", error.as_str());
+            return Err(error);
+        }
+    };
+    let Some(response) =
+        dispatch::process_binary_request(&server, connection_id, body, "ipc", Some(token)).await
+    else {
+        log_ipc_error(&server, "INVALID_FRAME", "invalid ipc frame");
+        return Err("invalid ipc frame".to_string());
+    };
     Ok(Response::new(response))
+}
+
+// 兼容 Tauri postMessage 回退路径：ArrayBuffer 会被序列化成 JSON 数字数组。
+fn json_bytes_to_vec(value: &Value) -> Option<Vec<u8>> {
+    let items = value.as_array()?;
+    let mut bytes = Vec::with_capacity(items.len());
+    for item in items {
+        let number = item.as_u64()?;
+        bytes.push(u8::try_from(number).ok()?);
+    }
+    Some(bytes)
+}
+
+// 记录 Weblet IPC 失败原因，便于排查远程页面注入与调用问题。
+fn log_ipc_error(server: &ServerState, result: &str, detail: &str) {
+    server
+        .logger()
+        .log_system("warn", None, None, "weblet.ipc", result, Some(detail));
 }
 
 /// 窗口销毁时清理 Weblet 的 IPC 连接映射与页面连接。
@@ -213,6 +256,7 @@ pub(crate) fn cleanup_weblet(app: &AppHandle, label: &str) {
 #[cfg(test)]
 mod tests {
     use super::IpcRuntime;
+    use super::json_bytes_to_vec;
     use super::weblet_ipc_allowed;
     use cogx_core::contract::PageConnectionId;
     use cogx_core::contract::PluginMode;
@@ -265,6 +309,18 @@ mod tests {
         assert!(!weblet_ipc_allowed(Some(&identity), "solo-w-00-local-site"));
         assert!(!weblet_ipc_allowed(None, "weblet-w-00-site"));
         Ok(())
+    }
+
+    // 覆盖：postMessage 回退的数字数组只接受 0-255 的整数，其余形态返回 None。
+    #[test]
+    fn converts_json_byte_array() {
+        let bytes = serde_json::json!([0, 1, 127, 255]);
+        assert_eq!(json_bytes_to_vec(&bytes), Some(vec![0, 1, 127, 255]));
+        assert_eq!(json_bytes_to_vec(&serde_json::json!([])), Some(Vec::new()));
+        assert_eq!(json_bytes_to_vec(&serde_json::json!([256])), None);
+        assert_eq!(json_bytes_to_vec(&serde_json::json!([-1])), None);
+        assert_eq!(json_bytes_to_vec(&serde_json::json!([1.5])), None);
+        assert_eq!(json_bytes_to_vec(&serde_json::json!({"0": 1})), None);
     }
 
     // 覆盖：仅当映射仍指向指定连接时才移除，旧连接收尾不误删新连接。

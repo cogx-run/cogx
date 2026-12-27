@@ -9,7 +9,6 @@ import type { PluginMode } from "@cogx/shared/types/PluginMode";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { useControlStore } from "@src/control/context";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
@@ -21,14 +20,12 @@ import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
 import { collectPluginSources, filterPlugins } from "@src/control/pages/workspace/plugin-filter";
 import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";
-import { loadPluginModels } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace, settingsFocus } = store;
+const { selectedWorkspaceId, selectedWorkspace, settingsFocus, plugins } = store;
 
-const plugins = ref<PluginViewModel[]>([]);
 const searchText = useDraft("plugins.searchText", "");
 const sourceFilter = useDraft("plugins.sourceFilter", "all");
 const enabledFilter = ref<EnabledFilter>("all");
@@ -57,20 +54,9 @@ const filtered = computed(() =>
 );
 
 async function refresh(): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    plugins.value = [];
-    return;
-  }
   loading.value = true;
   try {
-    plugins.value = await loadPluginModels(api, workspaceId, {
-      includeRuntime: true,
-      includePermissions: true,
-      includeUsage: true,
-    });
-  } catch (error) {
-    notice.value = errorMessage(error);
+    await store.refreshPlugins();
   } finally {
     loading.value = false;
   }
@@ -78,7 +64,7 @@ async function refresh(): Promise<void> {
 
 // 插件变更后同步刷新工作区列表，更新插件数量等摘要信息。
 async function refreshWithWorkspaces(): Promise<void> {
-  await refresh();
+  await store.refreshPlugins();
   await store.refreshWorkspaces(store.selectedWorkspaceId.value);
 }
 
@@ -334,13 +320,6 @@ function pluginById(pluginId: string): PluginViewModel | null {
   }
   return null;
 }
-
-useActivePage({
-  domain: "workspace",
-  menu: "plugins",
-  refresh,
-  pushEvents: ["plugins-changed"],
-});
 
 // 滚动到指定插件卡片；列表渲染完成后执行。
 async function scrollToPlugin(pluginId: string): Promise<void> {

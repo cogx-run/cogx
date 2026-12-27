@@ -1,14 +1,10 @@
 <script setup lang="ts">
-// 独立场景预设窗口 Vue 组件：按槽位渲染作品 iframe 与 Solo 槽状态栏。
+// 独立场景预设窗口 Vue 组件：按槽位渲染插件 iframe 与 Solo 槽状态栏。
 
-import { computed, onMounted, ref } from "vue";
-import { errorMessage } from "@cogx/ui-api";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";
-import type { PresetView } from "@cogx/shared/types/PresetView";
+import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
-import { loadPluginModels } from "@src/ui/plugin-model";
-import type { PluginViewModel } from "@src/ui/plugin-model";
 import { findPresetById } from "@src/ui/lookup";
 import PresetViewport from "@src/components/PresetViewport.vue";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
@@ -20,25 +16,11 @@ const props = defineProps<{
   presetId: string;
 }>();
 
-const plugins = ref<PluginViewModel[]>([]);
-const presets = ref<PresetView[]>([]);
-const notice = ref<string | null>(null);
+const store = createWorkspaceStore(props.client, props.workspaceId);
+const { plugins, presets, notice } = store;
 const opening = ref(false);
 
 const currentPreset = computed(() => findPresetById(presets.value, props.presetId));
-
-async function refresh(): Promise<void> {
-  try {
-    const [nextPlugins, nextPresets] = await Promise.all([
-      loadPluginModels(props.client.api, props.workspaceId),
-      props.client.api.preset.list({ workspace_id: props.workspaceId }),
-    ]);
-    plugins.value = nextPlugins;
-    presets.value = nextPresets.presets;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
-}
 
 async function openPlugin(pluginId: string): Promise<void> {
   if (opening.value) {
@@ -74,32 +56,26 @@ async function reopenSlot(pluginId: string): Promise<void> {
     } catch {
       // 失败原因已由宿主通知窗反馈。
     }
-    await refresh();
+    await store.refresh();
   } finally {
     opening.value = false;
   }
 }
 
-function handlePush(event: string, data: JsonValue): void {
-  if (event === "language-changed") {
+const eventDisposers = [
+  store.events.subscribe("language-changed", () => {
     notice.value = null;
-    return;
-  }
-  if (event === "theme-links") {
+  }),
+  store.events.subscribe("theme-links", (_event, data) => {
     applyThemeLinksEvent(data);
-    return;
-  }
-  if (event === "plugins-changed" || event === "presets-changed") {
-    void refresh();
-  }
-}
+  }),
+];
 
-onMounted(() => {
-  props.client.api.onPush(handlePush);
-  props.client.onOpen(() => {
-    void refresh();
-  });
-  void refresh();
+onBeforeUnmount(() => {
+  for (const dispose of eventDisposers) {
+    dispose();
+  }
+  store.dispose();
 });
 </script>
 

@@ -3,13 +3,9 @@
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { loadPluginModels } from "@src/ui/plugin-model";
-import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { Button } from "@src/components/ui/button";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
@@ -21,10 +17,8 @@ import PresetListItem from "@src/control/pages/workspace/PresetListItem.vue";
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace } = store;
+const { selectedWorkspaceId, selectedWorkspace, plugins, presets } = store;
 
-const presets = ref<PresetView[]>([]);
-const plugins = ref<PluginViewModel[]>([]);
 const loading = ref(false);
 const savingPreset = ref(false);
 const formOpen = ref(false);
@@ -32,22 +26,9 @@ const editingPreset = ref<PresetView | null>(null);
 const pendingDelete = ref<PresetView | null>(null);
 
 async function refresh(): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    presets.value = [];
-    plugins.value = [];
-    return;
-  }
   loading.value = true;
   try {
-    const [nextPlugins, nextPresets] = await Promise.all([
-      loadPluginModels(api, workspaceId),
-      api.preset.list({ workspace_id: workspaceId }),
-    ]);
-    plugins.value = nextPlugins;
-    presets.value = nextPresets.presets;
-  } catch (error) {
-    notice.value = errorMessage(error);
+    await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
   } finally {
     loading.value = false;
   }
@@ -121,13 +102,6 @@ function openPreset(preset: PresetView): void {
     t("workspacePresets.openedNotice", { name: preset.name }),
   );
 }
-
-useActivePage({
-  domain: "workspace",
-  menu: "presets",
-  refresh,
-  pushEvents: ["plugins-changed", "presets-changed"],
-});
 </script>
 
 <template>

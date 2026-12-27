@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 授权提示窗：展示宿主发起的作品授权申请，按钮经消息总线定位控制中心作品授权区。
+// 授权提示窗：展示宿主发起的插件授权申请，按钮经消息总线定位控制中心插件授权区。
 
 import { ref } from "vue";
 import { errorMessage } from "@cogx/ui-api";

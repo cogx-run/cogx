@@ -1,12 +1,11 @@
 <script setup lang="ts">
 // 全局管理 → 启动偏好。
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { StartupMode } from "@cogx/shared/types/StartupMode";
 import { useControlStore } from "@src/control/context";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
 import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
@@ -19,10 +18,12 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 
-const startupMode = ref<StartupMode>("restore_last_workspace");
-const batchEnabled = ref(true);
+const startupMode = computed<StartupMode>(
+  () => store.settings.value?.startup_mode ?? "restore_last_workspace",
+);
+const batchEnabled = computed(() => store.settings.value?.batch_startup_enabled ?? true);
+const loading = computed(() => store.settings.value === null);
 const notice = useToastNotice();
-const loading = ref(true);
 const pending = ref<"mode" | "batch" | null>(null);
 
 // 保存启动偏好：按操作来源记录 pending，只禁用被操作的那一项，避免其他控件闪动。
@@ -39,8 +40,7 @@ async function save(
       startup_mode: patch.startup_mode ?? startupMode.value,
       batch_startup_enabled: patch.batch_startup_enabled ?? batchEnabled.value,
     });
-    startupMode.value = result.settings.startup_mode;
-    batchEnabled.value = result.settings.batch_startup_enabled;
+    store.settings.value = result.settings;
     notice.value = t("globalStartup.saved");
   } catch (error) {
     notice.value = errorMessage(error);
@@ -48,21 +48,6 @@ async function save(
     pending.value = null;
   }
 }
-
-async function load(): Promise<void> {
-  loading.value = true;
-  try {
-    const result = await api.settings.get();
-    startupMode.value = result.settings.startup_mode;
-    batchEnabled.value = result.settings.batch_startup_enabled;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    loading.value = false;
-  }
-}
-
-useActivePage({ domain: "global", menu: "startup", refresh: load });
 </script>
 
 <template>

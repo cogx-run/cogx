@@ -1,12 +1,11 @@
 <script setup lang="ts">
 // 全局管理 → 退出偏好：常驻托盘或关掉最后一个窗口后彻底退出。
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ExitMode } from "@cogx/shared/types/ExitMode";
 import { useControlStore } from "@src/control/context";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { errorMessage } from "@cogx/ui-api";
 import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
@@ -18,9 +17,9 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 
-const exitMode = ref<ExitMode>("keep_in_tray");
+const exitMode = computed<ExitMode>(() => store.settings.value?.exit_mode ?? "keep_in_tray");
+const loading = computed(() => store.settings.value === null);
 const notice = useToastNotice();
-const loading = ref(true);
 const busy = ref(false);
 
 async function save(next: ExitMode): Promise<void> {
@@ -30,7 +29,7 @@ async function save(next: ExitMode): Promise<void> {
   busy.value = true;
   try {
     const result = await api.settings.set({ exit_mode: next });
-    exitMode.value = result.settings.exit_mode;
+    store.settings.value = result.settings;
     notice.value = t("globalExit.saved");
   } catch (error) {
     notice.value = errorMessage(error);
@@ -38,20 +37,6 @@ async function save(next: ExitMode): Promise<void> {
     busy.value = false;
   }
 }
-
-async function load(): Promise<void> {
-  loading.value = true;
-  try {
-    const result = await api.settings.get();
-    exitMode.value = result.settings.exit_mode;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    loading.value = false;
-  }
-}
-
-useActivePage({ domain: "global", menu: "exit", refresh: load });
 </script>
 
 <template>

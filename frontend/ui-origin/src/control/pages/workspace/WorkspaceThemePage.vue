@@ -4,11 +4,9 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
-import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useControlStore } from "@src/control/context";
 import { isThemeCompatible } from "@src/ui/theme-model";
@@ -24,11 +22,15 @@ import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspace, selectedWorkspaceId } = store;
+const {
+  selectedWorkspace,
+  selectedWorkspaceId,
+  themes,
+  themeBasePreview: basePreview,
+  settings,
+} = store;
 
-const themes = ref<ThemeView[]>([]);
-const basePreview = ref<ThemePreviewView | null>(null);
-const activeUi = ref("");
+const activeUi = computed(() => settings.value?.ui ?? "");
 const readme = ref<PluginReadme | null>(null);
 const notice = useToastNotice();
 const busy = ref(false);
@@ -46,23 +48,8 @@ function isCompatible(theme: ThemeView): boolean {
 }
 
 async function refresh(): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    themes.value = [];
-    return;
-  }
   notice.value = null;
-  try {
-    const [themeList, settingsResult] = await Promise.all([
-      api.theme.list({ workspace_id: workspaceId }),
-      api.settings.get(),
-    ]);
-    themes.value = themeList.themes;
-    basePreview.value = themeList.base_preview;
-    activeUi.value = settingsResult.settings.ui;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  await Promise.all([store.refreshThemes(), store.refreshSettings()]);
 }
 
 async function chooseTheme(themeId: string): Promise<void> {
@@ -163,14 +150,6 @@ async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
 
 watch(selectedWorkspaceId, () => {
   readme.value = null;
-  void refresh();
-});
-
-useActivePage({
-  domain: "workspace",
-  menu: "theme",
-  refresh,
-  pushEvents: ["plugins-changed"],
 });
 </script>
 

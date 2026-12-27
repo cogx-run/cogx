@@ -6,13 +6,47 @@ import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { makeWorkspace } from "@src/test-support/fixtures";
 import { createControlStore } from "@src/control/store";
 
-// 构造只提供工作区列表与推送订阅的宿主客户端替身。
+// 构造宿主客户端替身：工作区列表可配置，其余数据切片返回空结果。
 function createClient(workspaces: WorkspaceView[] = []): HostClient {
   const client = {
     api: {
       onPush: () => () => {},
       workspace: {
         list: async () => ({ workspaces }),
+      },
+      plugin: {
+        list: async () => ({ plugins: [] }),
+        runtime: {
+          list: async () => ({ instances: [] }),
+        },
+      },
+      permission: {
+        list: async () => ({ records: [] }),
+      },
+      data: {
+        report: async () => ({ report: null }),
+      },
+      preset: {
+        list: async () => ({ presets: [] }),
+      },
+      dock: {
+        get: async () => ({
+          dock: { detached: false, edge: "left", items: [], hidden: [] },
+        }),
+      },
+      theme: {
+        list: async () => ({ themes: [], base_preview: null }),
+      },
+      settings: {
+        get: async () => ({ settings: null }),
+      },
+      ui: {
+        list: async () => ({ uis: [] }),
+      },
+      source: {
+        mount: {
+          list: async () => ({ sources: [] }),
+        },
       },
     },
     onOpen: () => {},

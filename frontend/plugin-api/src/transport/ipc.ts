@@ -49,6 +49,7 @@ function errorText(error: unknown): string {
 }
 
 // 把推送通道消息统一转成 ArrayBuffer；不认识的类型返回 null。
+// Tauri 在远程页面 CSP 拦截自定义协议时会回退到 postMessage，原始字节会被序列化成数字数组。
 function toArrayBuffer(value: unknown): ArrayBuffer | null {
   if (value instanceof ArrayBuffer) {
     return value;
@@ -57,6 +58,17 @@ function toArrayBuffer(value: unknown): ArrayBuffer | null {
     const copy = new Uint8Array(value.byteLength);
     copy.set(value);
     return copy.buffer;
+  }
+  if (Array.isArray(value)) {
+    const bytes = new Uint8Array(value.length);
+    for (let index = 0; index < value.length; index += 1) {
+      const item = value[index];
+      if (typeof item !== "number" || !Number.isInteger(item) || item < 0 || item > 255) {
+        return null;
+      }
+      bytes[index] = item;
+    }
+    return bytes.buffer;
   }
   return null;
 }

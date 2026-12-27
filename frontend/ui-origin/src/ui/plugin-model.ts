@@ -37,6 +37,7 @@ export interface PluginViewModel {
   open_with_workspace: boolean;
   authorized_network: boolean;
   authorized_workspace: boolean;
+  quota_mb: number;
   running: boolean;
   running_mode: PluginMode | null;
   running_preset_id: PresetId | null;
@@ -117,6 +118,7 @@ export function buildPluginModel(
     authorized_workspace:
       permission !== null &&
       (permission.workspace.read.length > 0 || permission.workspace.write.length > 0),
+    quota_mb: permission?.quota_mb ?? 1024,
     running: runtime !== null,
     running_mode: runtime?.mode ?? null,
     running_preset_id: runtime?.preset_id ?? null,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 作品配置表单：按宿主下发的扁平 schema 渲染字段，变更交给父级保存。
+// 插件配置表单：按宿主下发的扁平 schema 渲染字段，变更交给父级保存。
 // 支持布尔开关、枚举下拉、数组（items.enum 多选 / 标量多值）与 minItems/maxItems 校验。
 
 import { computed, ref } from "vue";

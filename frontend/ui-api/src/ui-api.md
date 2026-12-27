@@ -22,6 +22,7 @@
 ## 入口与传输
 
 - 宿主页面通过 `createHostClient()` 读取 `#cogx-bootstrap`、启动 WS 传输并返回 `HostClient`：`{ api, onOpen(handler), dispose() }`。`bootstrap` 与 `transport` 均不对外暴露；业务代码只调用 `client.api.<资源>.<方法>` 与 `client.onOpen`，不直接操作 `WebSocket` 或裸写 `invoke` / `listen`；`@cogx/ui-api/api/*`、`host*`、`transport` 等内部路径不对 UI 层开放。
+- 前端状态约定：每个窗口由一个数据仓库统一拉取宿主数据并订阅推送刷新（控制中心 `control/store.ts`，工作区主窗、独立程序坞与独立预设窗共用 `data/workspace-store.ts`），页面只读取仓库里的响应式状态；写操作仍由具体页面调用 `client.api.*` 完成，成功后由宿主推送或仓库刷新同步到所有页面。所有推送经 `data/events.ts` 的事件中心按事件名分发，页面不再各自注册底层 `onPush`。
 - 宿主界面不再读取 WebView 的 `navigator.language`：控制中心与所有宿主窗口统一通过 `ui.language.get` 获取当前语言；启动时 Rust 已把默认设置写入 `settings.json`，`settings.get` 与 `ui.language.get` 返回的字段总是完整、具体，前端不再维护默认值副本。
 - 所有 `api.*` 方法名、入参字段与返回值字段与 Rust `host_api` 契约一一对应且统一 snake_case：入参为单个对象（可选项可省略，显式 `null` 表示清空），返回值直接是本文列出的响应对象；前端按需组合原始资源，不做二次转换。
 - 所有宿主窗口共用 WS 端点 `ws://cogx.localhost:<端口>/__plugin_api/ws`，只收发二进制帧：`[版本 u8][类型 u8][头长度 u32 大端][UTF-8 JSON 头][可选原始载荷]`；文本帧直接忽略并记警告。

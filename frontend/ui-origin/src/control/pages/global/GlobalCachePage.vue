@@ -84,7 +84,7 @@ function canReimport(session: ImportSessionView): boolean {
   );
 }
 
-// 把一条导入历史里的作品与主题最终名合并成展示列表。
+// 把一条导入历史里的插件与主题最终名合并成展示列表。
 function historyNames(history: ImportHistoryView): string[] {
   const names: string[] = [];
   for (const plugin of history.plugins) {

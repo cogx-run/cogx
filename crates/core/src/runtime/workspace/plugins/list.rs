@@ -162,9 +162,17 @@ impl CoreRuntime {
         if let Some(instance) = &terminated
             && instance.plugin_mode() == Some(PluginMode::Solo)
         {
-            self.request_window(WindowRequest::CloseSolo {
-                domain: domain.clone(),
-            });
+            // 令牌条目已随实例结束移除，窗口标签必须在移除前从返回的旧条目里取出。
+            let window_label = instance
+                .solo_window()
+                .map(|window| window.label.clone())
+                .or_else(|| instance.window_label().map(str::to_string));
+            if let Some(window_label) = window_label {
+                self.request_window(WindowRequest::CloseSolo {
+                    domain: domain.clone(),
+                    window_label,
+                });
+            }
         }
         terminated
     }

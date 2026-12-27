@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 运行中作品页的 Solo/Weblet 外观设置块：置顶、穿透、系统标题栏、透明背景与开发者工具。
+// 运行中插件页的 Solo/Weblet 外观设置块：置顶、穿透、系统标题栏、透明背景与开发者工具。
 
 import { useI18n } from "vue-i18n";
 import type { SoloWindowState } from "@cogx/shared/types/SoloWindowState";

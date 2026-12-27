@@ -1,30 +1,26 @@
 <script setup lang="ts">
 // 工作区主窗 Vue 外壳：两栏布局、左栏 Dock 与资源管理器、右侧插件/预设/文件标签页。
 
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import type { DockConfig } from "@cogx/shared/types/DockConfig";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostClient } from "@cogx/ui-api";
-import { errorMessage } from "@cogx/ui-api";
-import { t } from "@src/i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
+import { errorMessage } from "@cogx/ui-api";
+import { createWorkspaceStore } from "@src/data/workspace-store";
+import { t } from "@src/i18n";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
 import {
   pushPresetFocusId,
-  pushWorkspaceId,
   shouldKeepPluginView,
   shouldKeepPresetView,
 } from "@src/pages/workspace/active-view";
 import {
   closeWorkspacePlugin,
   closeWorkspacePreset,
-  loadWorkspaceData,
   openWorkspacePlugin,
   openWorkspacePreset,
   reopenWorkspacePresetSlot,
-  saveWorkspaceDock,
 } from "@src/pages/workspace/workspace-actions";
 import { WorkspaceFrames } from "@src/pages/workspace/frames";
 import {
@@ -52,12 +48,10 @@ const props = defineProps<{
   workspaceId: string;
 }>();
 
-const plugins = ref<PluginViewModel[]>([]);
-const presets = ref<PresetView[]>([]);
-const dockConfig = ref<DockConfig>({ detached: false, edge: "left", items: [], hidden: [] });
+const store = createWorkspaceStore(props.client, props.workspaceId);
+const { plugins, presets, dock: dockConfig, notice } = store;
 const tabs = ref<WorkspaceTab[]>([]);
 const activeTabId = ref<string | null>(null);
-const notice = ref<string | null>(null);
 const sidebar = useSidebarPreference(
   props.client,
   "workspace_sidebar_collapsed",
@@ -70,7 +64,6 @@ const opening = ref(false);
 const closingIds = ref<{ [id: string]: boolean }>({});
 const frameHost = ref<HTMLElement | null>(null);
 let frames: WorkspaceFrames | null = null;
-let disposePush: (() => void) | null = null;
 let initialTabsOpened = false;
 
 function pluginById(pluginId: string): PluginViewModel | null {
@@ -225,31 +218,21 @@ function reconcileTabs(): void {
 }
 
 async function refreshData(): Promise<void> {
-  try {
-    const snapshot = await loadWorkspaceData(props.client.api, props.workspaceId);
-    plugins.value = snapshot.plugins;
-    presets.value = snapshot.presets;
-    dockConfig.value = snapshot.dock;
-  } catch (error) {
-    notice.value = errorMessage(error);
-    return;
-  }
-  reconcileTabs();
+  await store.refresh();
 }
 
 async function saveDockItems(items: DockItem[]): Promise<void> {
   try {
-    dockConfig.value = await saveWorkspaceDock(
-      props.client.api,
-      props.workspaceId,
-      dockConfig.value,
-      items,
-    );
+    const result = await props.client.api.dock.set({
+      workspace_id: props.workspaceId,
+      dock: { ...dockConfig.value, items },
+    });
+    dockConfig.value = result.dock;
   } catch (error) {
     notice.value = errorMessage(error);
     return;
   }
-  await refreshData();
+  await store.refresh();
 }
 
 // 互斥执行一次打开/关闭流程：进入时清理上一条提示，同一时间只允许一个流程。
@@ -420,46 +403,42 @@ async function focusPresetTab(presetId: string): Promise<void> {
   openTab(presetTab(presetId));
 }
 
+watch(
+  [plugins, presets, dockConfig],
+  () => {
+    reconcileTabs();
+  },
+  { flush: "post" },
+);
+
+const eventDisposers = [
+  store.events.subscribe("language-changed", () => {
+    notice.value = null;
+    renderActiveView();
+  }),
+  store.events.subscribe("theme-links", (_event, data) => {
+    applyThemeLinksEvent(data);
+  }),
+  store.events.subscribe("preset-focus", (_event, data) => {
+    const presetId = pushPresetFocusId(data, props.workspaceId);
+    if (presetId !== null) {
+      void focusPresetTab(presetId);
+    }
+  }),
+];
+
 onMounted(() => {
   if (frameHost.value !== null) {
     frames = new WorkspaceFrames(frameHost.value);
   }
-  disposePush = props.client.api.onPush((event: string, data: JsonValue) => {
-    if (event === "language-changed") {
-      notice.value = null;
-      renderActiveView();
-      return;
-    }
-    if (event === "plugins-changed" || event === "presets-changed" || event === "dock-changed") {
-      const changedWorkspace = pushWorkspaceId(data);
-      if (changedWorkspace === null || changedWorkspace === props.workspaceId) {
-        void refreshData();
-      }
-      return;
-    }
-    if (event === "theme-links") {
-      applyThemeLinksEvent(data);
-      return;
-    }
-    if (event === "preset-focus") {
-      const presetId = pushPresetFocusId(data, props.workspaceId);
-      if (presetId !== null) {
-        void focusPresetTab(presetId);
-      }
-    }
-  });
-  props.client.onOpen(() => {
-    void refreshData();
-  });
   void sidebar.load();
-  void refreshData();
 });
 
 onBeforeUnmount(() => {
-  if (disposePush !== null) {
-    disposePush();
-    disposePush = null;
+  for (const dispose of eventDisposers) {
+    dispose();
   }
+  store.dispose();
 });
 </script>
 

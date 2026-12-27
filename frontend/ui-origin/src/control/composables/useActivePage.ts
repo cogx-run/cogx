@@ -2,7 +2,7 @@
 
 import { onBeforeUnmount, onMounted, watch } from "vue";
 import { useControlStore } from "@src/control/context";
-import type { HostEventHandler } from "@src/control/events";
+import type { HostEventHandler } from "@src/data/events";
 import type { DomainKey } from "@src/control/store";
 
 /// 页面接线参数：所属域、菜单标识、刷新函数与触发刷新的推送事件。

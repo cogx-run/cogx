@@ -83,17 +83,28 @@ impl CoreRuntime {
             .domain()
             .ok_or_else(|| CogxError::internal("plugin instance is missing domain"))?;
         let meta = self.running_plugin_meta(&runtime, &domain, plugin_id)?;
-        let mut state = match self.window_port.live_solo_state(&domain) {
+        let mut state = match load_solo_state(&runtime.root, plugin_id) {
             Some(value) => value,
-            None => match load_solo_state(&runtime.root, plugin_id) {
-                Some(value) => value,
-                None => SoloWindowState::initial(&meta.solo, &[]),
-            },
+            None => SoloWindowState::initial(&meta.solo, &[]),
         };
         state.sanitize();
         state.apply_appearance(&patch)?;
+        // Weblet 不参与鼠标穿透，落盘与运行时都固定为关闭。
+        if meta.is_weblet {
+            state.click_through = false;
+        }
         save_solo_state(&runtime.root, plugin_id, &state)?;
-        self.window_port.apply_solo_appearance(&domain, &state);
+        // 先同步登记表里的外观标记，再把最新状态应用到窗口；两步都不回调 Core，避免同线程重入。
+        let applied = self.update_solo_window(&domain, |window| {
+            window.always_on_top = state.always_on_top;
+            window.click_through = state.click_through;
+            window.titlebar = state.titlebar;
+            window.transparent = state.transparent;
+            window.clone()
+        });
+        if let Some(window) = applied {
+            self.window_port.apply_solo_appearance(&window, &state);
+        }
         self.logger.log_system(
             "info",
             Some(workspace_id),
@@ -188,8 +199,11 @@ impl CoreRuntime {
                 CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into(),
             );
         }
-        self.window_port.center_solo_window(&domain)?;
-        self.notify_plugins_changed(workspace_id);
+        let window = self
+            .solo_window(&domain)
+            .ok_or_else(|| CogxError::not_found("solo window is not open"))?;
+        // 居中需要读取窗口几何与显示器，交给主线程窗口层执行，完成后由窗口层推送刷新。
+        self.request_window(WindowRequest::CenterSolo { window });
         self.running_plugin_view(workspace_id, plugin_id)
     }
 
@@ -216,7 +230,13 @@ impl CoreRuntime {
                 CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into(),
             );
         }
-        self.window_port.set_solo_devtools(&domain, open)?;
+        let window = self
+            .solo_window(&domain)
+            .ok_or_else(|| CogxError::not_found("solo window is not open"))?;
+        self.window_port.set_solo_devtools(&window, open)?;
+        self.update_solo_window(&domain, |entry| {
+            entry.devtools_open = open;
+        });
         self.notify_plugins_changed(workspace_id);
         self.running_plugin_view(workspace_id, plugin_id)
     }
@@ -257,14 +277,14 @@ impl CoreRuntime {
         let mut solo_window: Option<SoloWindowState> = None;
         let mut devtools_open = false;
         if mode == PluginMode::Solo {
-            let mut loaded = self
-                .window_port
-                .live_solo_state(&domain)
-                .or_else(|| load_solo_state(&runtime.root, &plugin_id))
+            let mut loaded = load_solo_state(&runtime.root, &plugin_id)
                 .unwrap_or_else(|| SoloWindowState::initial(&meta.solo, &[]));
             loaded.sanitize();
             solo_window = Some(loaded);
-            devtools_open = self.window_port.is_solo_devtools_open(&domain);
+            devtools_open = self
+                .solo_window(&domain)
+                .map(|item| item.devtools_open)
+                .unwrap_or(false);
         }
         Ok(RunningPluginView {
             plugin_id,

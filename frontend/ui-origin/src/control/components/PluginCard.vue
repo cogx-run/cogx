@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 单张作品卡片：图标/占用/权限标签、展开后的配置表单、外观开关与授权区。
+// 单张插件卡片：图标/占用/权限标签、展开后的配置表单、外观开关与授权区。
 // 所有操作通过 emit 交给页面执行，卡片自身不直接调用宿主 API。
 
 import { computed, ref } from "vue";
@@ -50,7 +50,7 @@ const { t } = useI18n();
 const iconFailed = ref(false);
 const iconUrl = computed(() => (iconFailed.value ? null : pluginIconUrl(props.plugin)));
 
-// 内置作品来源固定在安装包只读目录，不可删除、卸载或查看源码。
+// 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
 function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
 }

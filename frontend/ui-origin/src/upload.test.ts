@@ -86,7 +86,7 @@ describe("describeImportFailure", () => {
   // 覆盖：无候选或含保留项时返回明确的中文错误。
   test("无候选与保留项给出明确中文提示", () => {
     expect(describeImportFailure("INVALID_ARGUMENT", "no plugin or theme detected")).toBe(
-      "导入失败：没有检测到可导入的作品或主题",
+      "导入失败：没有检测到可导入的插件或主题",
     );
     expect(
       describeImportFailure("INVALID_ARGUMENT", "plugin directory contains reserved __plugin_api"),

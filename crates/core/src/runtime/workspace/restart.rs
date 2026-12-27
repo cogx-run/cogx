@@ -71,6 +71,7 @@ impl CoreRuntime {
             .set_quota(plugin_id, crate::quota_mb_to_bytes(auth.quota_mb));
         let old_mode = old_entry.plugin_mode();
         let old_label = old_entry.window_label().map(str::to_string);
+        let old_solo_label = old_entry.solo_window().map(|window| window.label.clone());
         self.reset_instance_keeping_token(workspace_id, plugin_id);
         let started_at = now_unix_ms();
         let config = crate::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
@@ -118,10 +119,13 @@ impl CoreRuntime {
         }
         self.spawn_memory_baseline(&domain);
         // 关闭旧 Solo 窗口（目标窗口标签变化时）；Dock 旧展示面由前端刷新移除。
-        if old_mode == Some(PluginMode::Solo) && old_label.as_deref() != Some(window_label.as_str())
+        if old_mode == Some(PluginMode::Solo)
+            && old_label.as_deref() != Some(window_label.as_str())
+            && let Some(old_window_label) = old_solo_label.or(old_label)
         {
             self.request_window(WindowRequest::CloseSolo {
                 domain: domain.clone(),
+                window_label: old_window_label,
             });
         }
         if mode == PluginMode::Solo {

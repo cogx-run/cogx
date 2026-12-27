@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 备份：按类别、工作区与目标分组展示作品与主题快照，支持一键回退与按条数/天数清理。
+// 全局管理 → 备份：按类别、工作区与目标分组展示插件与主题快照，支持一键回退与按条数/天数清理。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";

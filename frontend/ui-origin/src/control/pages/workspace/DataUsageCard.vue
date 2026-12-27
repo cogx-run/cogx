@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区数据卡片：展示单个作品的占用、启动阶段与清理入口。
+// 工作区数据卡片：展示单个插件的占用、启动阶段与清理入口。
 
 import { useI18n } from "vue-i18n";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";

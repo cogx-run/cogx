@@ -196,7 +196,7 @@ impl CoreRuntime {
         }
         let targets = {
             let tokens = lock_recover(&self.tokens);
-            let mut targets: Vec<(String, PluginMode)> = Vec::new();
+            let mut targets: Vec<(String, PluginMode, Option<String>)> = Vec::new();
             for entry in tokens.plugin_instances() {
                 if entry.workspace_id() != Some(workspace_id) {
                     continue;
@@ -207,14 +207,23 @@ impl CoreRuntime {
                 let Some(mode) = entry.plugin_mode() else {
                     continue;
                 };
-                targets.push((domain, mode));
+                let window_label = entry
+                    .solo_window()
+                    .map(|window| window.label.clone())
+                    .or_else(|| entry.window_label().map(str::to_string));
+                targets.push((domain, mode, window_label));
             }
             targets
         };
-        for (domain, mode) in targets {
+        for (domain, mode, window_label) in targets {
             self.terminate_instance(&domain, None, false, |_| {});
-            if mode == PluginMode::Solo {
-                self.request_window(WindowRequest::CloseSolo { domain });
+            if mode == PluginMode::Solo
+                && let Some(window_label) = window_label
+            {
+                self.request_window(WindowRequest::CloseSolo {
+                    domain,
+                    window_label,
+                });
             }
         }
         // 关闭该工作区的独立场景预设窗与独立 Dock 窗，清理宿主能力令牌与批量队列。

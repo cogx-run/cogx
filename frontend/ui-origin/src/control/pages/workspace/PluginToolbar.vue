@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 作品管理工具栏：搜索、来源筛选、启用状态筛选与数量统计。
+// 插件管理工具栏：搜索、来源筛选、启用状态筛选与数量统计。
 
 import { useI18n } from "vue-i18n";
 import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";

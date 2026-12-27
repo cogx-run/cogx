@@ -118,7 +118,7 @@ const sidebar = useSidebarPreference(
 );
 const sidebarCollapsed = sidebar.collapsed;
 
-/// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用作品。
+/// 限流弹窗数据：首次超限时由宿主推送，控制中心展示一次并允许禁用插件。
 interface RateLimitAlert {
   workspace_id: string;
   plugin_id: string;
@@ -127,7 +127,7 @@ interface RateLimitAlert {
 const rateLimitAlert = ref<RateLimitAlert | null>(null);
 const rateLimitBusy = ref(false);
 
-// 接收宿主限流提示：只保留最新一条，按钮可禁用作品。
+// 接收宿主限流提示：只保留最新一条，按钮可禁用插件。
 function handleRateLimitAlert(data: JsonValue): void {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return;
@@ -248,7 +248,7 @@ function syncThemeContext(): void {
   });
 }
 
-// 处理 openUrl 的 settings/open 定位推送：切到对应工作区作品管理并高亮目标作品。
+// 处理 openUrl 的 settings/open 定位推送：切到对应工作区插件管理并高亮目标插件。
 function handleSettingsOpen(data: JsonValue): void {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return;
@@ -274,9 +274,6 @@ watch([domain, selectedWorkspaceId], () => {
 });
 
 const disposers = [
-  store.events.subscribe("workspaces-changed", () => {
-    void store.refreshWorkspaces(store.selectedWorkspaceId.value);
-  }),
   store.events.subscribe("settings-open", (_event, data) => {
     handleSettingsOpen(data);
   }),
@@ -291,10 +288,19 @@ const disposers = [
 onMounted(() => {
   void sidebar.load();
   void store.refreshWorkspaces(null);
+  void store.refreshSettings();
+  void store.refreshUis();
+  void store.refreshGlobalThemes();
+  void store.refreshMountSources();
   syncThemeContext();
   props.client.onOpen(() => {
     lastThemeContextKey = null;
     syncThemeContext();
+    void store.refreshWorkspaces(store.selectedWorkspaceId.value);
+    void store.refreshSettings();
+    void store.refreshUis();
+    void store.refreshGlobalThemes();
+    void store.refreshMountSources();
   });
 });
 
@@ -302,7 +308,7 @@ onBeforeUnmount(() => {
   for (const dispose of disposers) {
     dispose();
   }
-  store.events.dispose();
+  store.dispose();
 });
 </script>
 

@@ -8,6 +8,20 @@ import type { CogxWindowServices } from "@src/app";
 import { installPageLifecycle, waitForPageReady } from "@src/lifecycle";
 import type { PluginTransport } from "@src/transport/types";
 
+/// 判断当前文档是否为插件顶层页面：顶层窗口或宿主页面（跨域父页面）里的插件 iframe 都算顶层；
+/// 只有同源父页面内的子 iframe 才视为插件内部子页面。
+export function detectIsTop(): boolean {
+  if (window.top === window) {
+    return true;
+  }
+  try {
+    return window.parent.location.origin !== window.location.origin;
+  } catch {
+    // 跨域父页面无法读取 location：说明承载页面是宿主窗口，本页是插件顶层文档。
+    return true;
+  }
+}
+
 /// 启动插件页面运行时：装配只读 window.cogx、挂接生命周期并启动传输。
 export function startCogxPage(
   transport: PluginTransport,
@@ -15,7 +29,7 @@ export function startCogxPage(
   environment: Partial<CogxRuntimeEnvironment> = {},
 ): CogxWindowServices {
   let visible = document.visibilityState === "visible";
-  const isTop = environment.isTop ?? window.top === window;
+  const isTop = environment.isTop ?? detectIsTop();
   const services = createCogxWindow(transport, bootstrap, {
     isTop,
     getVisible: () => visible,

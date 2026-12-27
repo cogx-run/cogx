@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 作品授权编辑器：展开后读取授权记录与插件声明，逐条批准网络、工作区目录、外部静态资源与配额。
+// 插件授权编辑器：展开后读取授权记录与插件声明，逐条批准网络、工作区目录、外部静态资源与配额。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";

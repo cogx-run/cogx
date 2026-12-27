@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::contract::PluginId;
 use crate::contract::SoloWindowState;
 use crate::contract::WorkspaceId;
+use crate::identity::SoloWindowRuntime;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
 
@@ -31,27 +32,14 @@ pub trait WindowPort: Send + Sync {
     /// 向窗口层发送一条窗口操作请求；无窗口环境忽略。
     fn request_window(&self, _request: WindowRequest) {}
 
-    /// 读取 Solo/Weblet 窗口的实时状态；窗口不存在时返回 None。
-    fn live_solo_state(&self, _domain: &str) -> Option<SoloWindowState> {
-        None
-    }
-
     /// 把外观变化实时应用到已存在的 Solo/Weblet 窗口；无窗口时静默跳过。
-    fn apply_solo_appearance(&self, _domain: &str, _state: &SoloWindowState) {}
-
-    /// 把 Solo/Weblet 窗口拉回主显示器中央并返回最新窗口状态。
-    fn center_solo_window(&self, _domain: &str) -> anyhow::Result<SoloWindowState> {
-        Err(anyhow::anyhow!("window layer is unavailable"))
-    }
+    ///
+    /// 只做非阻塞的窗口设置调用，入参携带窗口运行态，避免窗口层回调 Core 造成同线程重入。
+    fn apply_solo_appearance(&self, _runtime: &SoloWindowRuntime, _state: &SoloWindowState) {}
 
     /// 打开或关闭 Solo/Weblet 窗口的开发者工具。
-    fn set_solo_devtools(&self, _domain: &str, _open: bool) -> anyhow::Result<()> {
+    fn set_solo_devtools(&self, _runtime: &SoloWindowRuntime, _open: bool) -> anyhow::Result<()> {
         Err(anyhow::anyhow!("window layer is unavailable"))
-    }
-
-    /// 查询 Solo/Weblet 窗口开发者工具是否打开。
-    fn is_solo_devtools_open(&self, _domain: &str) -> bool {
-        false
     }
 
     /// 在后台清理 Weblet 站点数据 profile；完成后通过回调返回结果。

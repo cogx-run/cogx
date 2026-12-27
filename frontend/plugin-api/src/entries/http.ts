@@ -31,8 +31,8 @@ function boot(): void {
     ws_url: bootstrap.ws_url,
   });
   installDragRegion(transport);
-  const isTop = window.top === window;
-  const services = startCogxPage(transport, bootstrap, { isTop });
+  // 顶层判定交给 startCogxPage：Dock 插件在宿主跨域 iframe 中同样属于顶层页面。
+  const services = startCogxPage(transport, bootstrap);
   installNewWindowGuard({
     openUrl: (url) => services.cogx.openUrl({ url }),
   });

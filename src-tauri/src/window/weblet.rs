@@ -129,8 +129,6 @@ pub(super) fn build_weblet_window(
         .zoom_hotkeys_enabled(false)
         .disable_drag_drop_handler()
         .always_on_top(state.always_on_top)
-        .browser_accelerator_keys(false)
-        .disable_drag_drop_handler()
         .initialization_script(script)
         .profile_identifier(profile)
         .on_navigation(move |target| {

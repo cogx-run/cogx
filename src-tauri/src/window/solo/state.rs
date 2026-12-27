@@ -71,90 +71,55 @@ pub(super) fn window_state(
     })
 }
 
-/// 把持久化的外观实时应用到 Solo/Weblet 窗口，并同步窗口登记表。
+/// 把持久化的外观实时应用到 Solo/Weblet 窗口。
 ///
-/// 仅做尽力而为的窗口调用：窗口已销毁或平台不支持某项设置时只跳过，不影响已落盘状态。
-pub(crate) fn apply_solo_appearance(app: &AppHandle, domain: &str, state: &SoloWindowState) {
-    let Some(context) = app.try_state::<WindowContext>() else {
-        return;
-    };
-    let runtimes = {
-        let domain = domain.to_string();
-        context
-            .server
-            .core
-            .call_blocking(move |core| core.solo_window(&domain))
-            .unwrap_or(None)
-    };
-    let Some(runtime_is_weblet) = runtimes.as_ref().map(|entry| entry.is_weblet) else {
+/// 窗口登记由 Core 直接传入，窗口层不回调 Core，避免在 Core 线程上重入；
+/// 单项窗口调用失败只记日志，不影响已落盘状态。
+pub(crate) fn apply_solo_appearance(
+    app: &AppHandle,
+    runtime: &SoloWindowRuntime,
+    state: &SoloWindowState,
+) {
+    let Some(window) = app.get_webview_window(&runtime.label) else {
         return;
     };
     // Weblet 不参与鼠标穿透；置顶与其余外观照常生效。
-    let click_through = if runtime_is_weblet {
+    let click_through = if runtime.is_weblet {
         false
     } else {
         state.click_through
     };
-    let state_owned = state.clone();
-    let snapshot = {
-        let domain = domain.to_string();
-        context
-            .server
-            .core
-            .call_blocking(move |core| {
-                core.update_solo_window(&domain, |entry| {
-                    entry.always_on_top = state_owned.always_on_top;
-                    entry.click_through = click_through;
-                    entry.titlebar = state_owned.titlebar;
-                    entry.transparent = state_owned.transparent;
-                    entry.label.clone()
-                })
-            })
-            .unwrap_or(None)
-    };
-    let Some(label) = snapshot else {
-        return;
-    };
-    let Some(window) = app.get_webview_window(&label) else {
-        return;
-    };
-    let _ = window.set_always_on_top(state.always_on_top);
-    let _ = window.set_ignore_cursor_events(click_through);
-    let _ = window.set_decorations(state.titlebar);
-    let _ = window.set_background_color(Some(appearance::background_color(state.transparent)));
+    if let Err(error) = window.set_always_on_top(state.always_on_top) {
+        log_apply_failure(app, runtime, "always_on_top", &error);
+    }
+    if let Err(error) = window.set_ignore_cursor_events(click_through) {
+        log_apply_failure(app, runtime, "click_through", &error);
+    }
+    if let Err(error) = window.set_decorations(state.titlebar) {
+        log_apply_failure(app, runtime, "titlebar", &error);
+    }
+    if let Err(error) =
+        window.set_background_color(Some(appearance::background_color(state.transparent)))
+    {
+        log_apply_failure(app, runtime, "transparent", &error);
+    }
 }
 
-/// 读取 Solo/Weblet 窗口的实时状态（几何来自窗口，外观来自登记条目）。
-pub(crate) fn live_solo_state(
-    app_handle: Option<&AppHandle>,
-    domain: &str,
-) -> Option<SoloWindowState> {
-    let app = app_handle?;
-    let context = app.try_state::<WindowContext>()?;
-    let domain = domain.to_string();
-    let entry = context
-        .server
-        .core
-        .call_blocking(move |core| core.solo_window(&domain))
-        .unwrap_or(None)?;
-    let window = app.get_webview_window(&entry.label)?;
-    window_state(&window, &entry)
-}
-
-/// 查询 Solo 窗口开发者工具开关登记；窗口层缺失或未登记返回 false。
-pub(crate) fn is_solo_devtools_open(app_handle: Option<&AppHandle>, domain: &str) -> bool {
-    let Some(app) = app_handle else {
-        return false;
-    };
-    let Some(context) = app.try_state::<WindowContext>() else {
-        return false;
-    };
-    let domain = domain.to_string();
-    context
-        .server
-        .core
-        .call_blocking(move |core| core.solo_window(&domain))
-        .unwrap_or(None)
-        .map(|entry| entry.devtools_open)
-        .unwrap_or(false)
+// 外观单项应用失败：写系统日志，便于定位平台差异或窗口已销毁。
+fn log_apply_failure(
+    app: &AppHandle,
+    runtime: &SoloWindowRuntime,
+    field: &str,
+    error: &tauri::Error,
+) {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.logger().log_system(
+            "warn",
+            Some(&runtime.workspace_id),
+            Some(&runtime.plugin_id),
+            "window.solo",
+            "APPLY_FAILED",
+            Some(format!("{field}: {error}").as_str()),
+        );
+    }
 }

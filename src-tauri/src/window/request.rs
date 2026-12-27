@@ -76,9 +76,33 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             }
             crate::tray::refresh_menu(app);
         }
-        WindowRequest::CloseSolo { domain } => {
-            close_solo_window(app, &domain);
+        WindowRequest::CloseSolo {
+            domain,
+            window_label,
+        } => {
+            close_solo_window(app, &domain, &window_label);
             crate::tray::refresh_menu(app);
+        }
+        WindowRequest::CenterSolo { window } => {
+            if let Err(error) = super::solo::center_solo_window(app, &window) {
+                log_failure(
+                    app,
+                    "window.center_solo",
+                    format!("failed to center solo window: {error}").as_str(),
+                );
+            }
+            if let Some(context) = app.try_state::<WindowContext>() {
+                let workspace_id = window.workspace_id.clone();
+                if let Err(error) = context.server.core.call_blocking(move |core| {
+                    core.notify_plugins_changed(&workspace_id);
+                }) {
+                    crate::state::log_core_call_failure(
+                        &context.server,
+                        "window.center_solo",
+                        &error,
+                    );
+                }
+            }
         }
         WindowRequest::OpenPresets {
             workspace_id,

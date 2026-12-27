@@ -206,23 +206,11 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
     });
 }
 
-/// 关闭指定插件域的 Solo 窗口；窗口不存在时直接清理登记。
-pub(crate) fn close_solo_window(app: &AppHandle, domain: &str) {
-    let label = match app.try_state::<WindowContext>() {
-        Some(context) => {
-            let domain = domain.to_string();
-            context
-                .server
-                .core
-                .call_blocking(move |core| core.solo_window(&domain).map(|entry| entry.label))
-                .unwrap_or(None)
-        }
-        None => None,
-    };
-    let Some(label) = label else {
-        return;
-    };
-    if let Some(window) = app.get_webview_window(&label) {
+/// 关闭指定插件域的 Solo/Weblet 窗口；窗口不存在时按插件域清理登记。
+///
+/// 实例结束时令牌条目已移除，窗口标签由 Core 在结束前取出后随请求传入。
+pub(crate) fn close_solo_window(app: &AppHandle, domain: &str, window_label: &str) {
+    if let Some(window) = app.get_webview_window(window_label) {
         let _ = window.close();
     } else {
         cleanup_solo_window(app, domain);
@@ -265,33 +253,23 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str) {
 mod state;
 
 pub(crate) use self::state::apply_solo_appearance;
-pub(crate) use self::state::is_solo_devtools_open;
-pub(crate) use self::state::live_solo_state;
 pub(crate) use self::state::save_entry_state;
 use self::state::window_state;
 use cogx_core::lock_recover;
 
 /// 把 Solo/Weblet 窗口拉回主显示器中央，显示并聚焦窗口，随后写回位置状态。
-pub(crate) fn center_solo_window(app: &AppHandle, domain: &str) -> anyhow::Result<SoloWindowState> {
-    let Some(context) = app.try_state::<WindowContext>() else {
-        return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
-    };
-    let domain_owned = domain.to_string();
-    let entry = match context
-        .server
-        .core
-        .call_blocking(move |core| core.solo_window(&domain_owned))
-        .unwrap_or(None)
-    {
-        Some(value) => value,
-        None => return Err(CogxError::not_found("solo window is not open").into()),
-    };
+///
+/// 窗口登记由 Core 直接传入，窗口层不回调 Core，避免在 Core 线程上重入。
+pub(crate) fn center_solo_window(
+    app: &AppHandle,
+    entry: &SoloWindowRuntime,
+) -> anyhow::Result<SoloWindowState> {
     let Some(window) = app.get_webview_window(&entry.label) else {
         return Err(CogxError::not_found("solo window is not open").into());
     };
     let monitor = primary_monitor_rect(app)
         .ok_or_else(|| CogxError::new(ErrorCode::NotSupported, "primary monitor is unavailable"))?;
-    let mut state = match window_state(&window, &entry) {
+    let mut state = match window_state(&window, entry) {
         Some(value) => value,
         None => load_solo_state(&entry.workspace_root, &entry.plugin_id).unwrap_or_default(),
     };
@@ -308,34 +286,19 @@ pub(crate) fn center_solo_window(app: &AppHandle, domain: &str) -> anyhow::Resul
     Ok(state)
 }
 
-/// 控制 Solo/Weblet 窗口开发者工具开关，并同步窗口登记表里的开关状态。
-pub(crate) fn set_solo_devtools(app: &AppHandle, domain: &str, open: bool) -> anyhow::Result<()> {
-    let Some(context) = app.try_state::<WindowContext>() else {
-        return Err(CogxError::new(ErrorCode::NotSupported, "window layer is unavailable").into());
-    };
-    let domain_owned = domain.to_string();
-    let label = match context
-        .server
-        .core
-        .call_blocking(move |core| core.solo_window(&domain_owned))
-        .unwrap_or(None)
-    {
-        Some(entry) => entry.label,
-        None => return Err(CogxError::not_found("solo window is not open").into()),
-    };
-    let Some(window) = app.get_webview_window(&label) else {
+/// 控制 Solo/Weblet 窗口开发者工具开关；登记状态由 Core 同步更新。
+pub(crate) fn set_solo_devtools(
+    app: &AppHandle,
+    entry: &SoloWindowRuntime,
+    open: bool,
+) -> anyhow::Result<()> {
+    let Some(window) = app.get_webview_window(&entry.label) else {
         return Err(CogxError::not_found("solo window is not open").into());
     };
     if open {
         window.open_devtools();
     } else {
         window.close_devtools();
-    }
-    let domain = domain.to_string();
-    if let Err(error) = context.server.core.call_blocking(move |core| {
-        core.update_solo_window(&domain, |entry| entry.devtools_open = open)
-    }) {
-        crate::state::log_core_call_failure(&context.server, "solo.devtools", &error);
     }
     Ok(())
 }

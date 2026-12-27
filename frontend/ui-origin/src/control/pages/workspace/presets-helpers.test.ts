@@ -30,6 +30,7 @@ function buildPlugin(pluginId: string, title: string): PluginViewModel {
     open_with_workspace: false,
     authorized_network: false,
     authorized_workspace: false,
+    quota_mb: 1024,
     code_bytes: 0,
     data_bytes: 0,
     installed: true,

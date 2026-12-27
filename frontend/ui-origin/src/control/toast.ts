@@ -20,14 +20,14 @@ const TOAST_DURATION_MS = 3200;
 const MAX_TOASTS = 5;
 
 export const toasts = ref<ToastItem[]>([]);
-const timers = new Map<number, number>();
+const timers = new Map<number, ReturnType<typeof setTimeout>>();
 let sequence = 0;
 
 // 清理单个提示的定时器；用于主动关闭或超出上限被淘汰的提示。
 function clearTimer(id: number): void {
   const timer = timers.get(id);
   if (timer !== undefined) {
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
     timers.delete(id);
   }
 }
@@ -60,7 +60,7 @@ export function showToast(
   toasts.value = next;
   timers.set(
     id,
-    window.setTimeout(() => dismissToast(id), TOAST_DURATION_MS),
+    globalThis.setTimeout(() => dismissToast(id), TOAST_DURATION_MS),
   );
   return id;
 }

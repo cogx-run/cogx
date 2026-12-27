@@ -53,7 +53,20 @@ pub(super) fn handle_action(app: &AppHandle, action: TrayAction) {
         TrayAction::SoloTopToggle(domain) => toggle_always_on_top(app, &domain),
         TrayAction::SoloClickToggle(domain) => toggle_click_through(app, &domain),
         TrayAction::SoloClose(domain) => {
-            window::close_solo_window(app, &domain);
+            let label = {
+                let context = app.state::<WindowContext>();
+                let domain_owned = domain.clone();
+                context
+                    .server
+                    .core
+                    .call_blocking(move |core| {
+                        core.solo_window(&domain_owned).map(|entry| entry.label)
+                    })
+                    .unwrap_or(None)
+            };
+            if let Some(label) = label {
+                window::close_solo_window(app, &domain, &label);
+            }
             refresh_menu(app);
         }
         TrayAction::Quit => app.exit(0),

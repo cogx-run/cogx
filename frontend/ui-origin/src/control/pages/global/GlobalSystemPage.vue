@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // 全局管理 → 系统接入：网络代理、开机自启与开发者模式。
 
-import { ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
@@ -19,24 +18,37 @@ const store = useControlStore();
 const { api } = store.client;
 
 const proxy = ref("");
+const syncedProxy = ref<string | null>(null);
 const loading = ref(true);
 const savingProxy = ref(false);
 const togglingAutostart = ref(false);
 const togglingDeveloper = ref(false);
 const notice = useToastNotice();
 const autostart = ref(false);
-const developerMode = ref(false);
+const developerMode = computed(() => store.settings.value?.developer_mode ?? false);
+
+watch(
+  store.settings,
+  (next) => {
+    if (next === null) {
+      return;
+    }
+    const value = next.network_proxy ?? "";
+    if (syncedProxy.value !== value) {
+      syncedProxy.value = value;
+      proxy.value = value;
+    }
+  },
+  { immediate: true },
+);
 
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    const [settingsResult, autostartResult] = await Promise.all([
-      api.settings.get(),
-      api.system.autostart.get(),
-    ]);
-    proxy.value = settingsResult.settings.network_proxy ?? "";
+    const settingsPromise =
+      store.settings.value === null ? store.refreshSettings() : Promise.resolve();
+    const [autostartResult] = await Promise.all([api.system.autostart.get(), settingsPromise]);
     autostart.value = autostartResult.enabled;
-    developerMode.value = settingsResult.settings.developer_mode;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -56,7 +68,9 @@ async function saveProxy(): Promise<void> {
       network_proxy: trimmed.length > 0 ? trimmed : null,
     });
     const saved = result.settings;
+    store.settings.value = saved;
     proxy.value = saved.network_proxy ?? "";
+    syncedProxy.value = proxy.value;
     notice.value = t(
       saved.network_proxy === null ? "globalSystem.proxyCleared" : "globalSystem.proxySaved",
     );
@@ -74,8 +88,10 @@ async function clearProxy(): Promise<void> {
   savingProxy.value = true;
   notice.value = null;
   try {
-    await api.settings.set({ network_proxy: null });
+    const result = await api.settings.set({ network_proxy: null });
+    store.settings.value = result.settings;
     proxy.value = "";
+    syncedProxy.value = "";
     notice.value = t("globalSystem.proxyCleared");
   } catch (error) {
     notice.value = errorMessage(error);
@@ -111,7 +127,7 @@ async function toggleDeveloperMode(next: boolean): Promise<void> {
   notice.value = null;
   try {
     const result = await api.settings.set({ developer_mode: next });
-    developerMode.value = result.settings.developer_mode;
+    store.settings.value = result.settings;
     notice.value = t(
       developerMode.value
         ? "globalSystem.developerModeOnNotice"
@@ -124,7 +140,9 @@ async function toggleDeveloperMode(next: boolean): Promise<void> {
   }
 }
 
-useActivePage({ domain: "global", menu: "system", refresh: load });
+onMounted(() => {
+  void load();
+});
 </script>
 
 <template>

@@ -1,4 +1,4 @@
-// 控制中心全局事件中心：唯一订阅 ui-api 推送，按事件类型分发给页面与全局状态处理。
+// 宿主推送事件中心：每个窗口只订阅一次 ui-api 推送，再按事件名分发给数据仓库与页面。
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostClient } from "@cogx/ui-api";
@@ -10,7 +10,7 @@ export interface HostEventCenter {
   dispose(): void;
 }
 
-// 创建事件中心：所有页面共享同一个底层 onPush 订阅，避免重复注册与遗漏清理。
+// 创建事件中心：所有模块共享同一个底层 onPush 订阅，避免重复注册与遗漏清理。
 export function createHostEventCenter(client: HostClient): HostEventCenter {
   const byEvent = new Map<string, Set<HostEventHandler>>();
 

@@ -7,7 +7,6 @@ import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { SoloWindowState } from "@cogx/shared/types/SoloWindowState";
 import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
 import { useControlStore } from "@src/control/context";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
@@ -21,52 +20,26 @@ import { withWindowPatch } from "@src/control/pages/workspace/running-format";
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId } = store;
+const { selectedWorkspaceId, running } = store;
 
-const running = ref<RunningPluginView[]>([]);
 const loading = ref(false);
 const pendingPluginId = ref<string | null>(null);
 const now = ref(Date.now());
 let clockTimer: number | null = null;
-let refreshTimer: number | null = null;
 // 同一插件的外观更新串行发送，拖动滑块时把连续变更合并成最新一次请求。
 const pendingPatches = new Map<string, WindowAppearancePatch>();
 const applyingIds = new Set<string>();
 
 async function refresh(): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    running.value = [];
-    return;
-  }
-  if (running.value.length === 0) {
-    loading.value = true;
-  }
+  loading.value = true;
   try {
-    const result = await api.plugin.runtime.list({ workspace_id: workspaceId });
-    if (selectedWorkspaceId.value !== workspaceId) {
-      return;
-    }
-    running.value = result.instances;
-  } catch (error) {
-    notice.value = errorMessage(error);
+    await store.refreshRunning();
   } finally {
     loading.value = false;
   }
 }
 
-const { notice } = usePageNotice(refresh);
-
-// 合并推送触发的短时间多次刷新，避免拖动滑块时反复重建列表。
-function scheduleRefresh(): void {
-  if (refreshTimer !== null) {
-    window.clearTimeout(refreshTimer);
-  }
-  refreshTimer = window.setTimeout(() => {
-    refreshTimer = null;
-    void refresh();
-  }, 150);
-}
+const { notice } = usePageNotice();
 
 function replaceItem(plugin: RunningPluginView): void {
   const next = running.value.slice();
@@ -267,17 +240,6 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
   });
 }
 
-useActivePage({
-  domain: "workspace",
-  menu: "running",
-  refresh,
-  pushEvents: ["plugins-changed"],
-  onPush: scheduleRefresh,
-  onActivate: () => {
-    notice.value = null;
-  },
-});
-
 onMounted(() => {
   clockTimer = window.setInterval(() => {
     if (running.value.length > 0) {
@@ -289,9 +251,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (clockTimer !== null) {
     window.clearInterval(clockTimer);
-  }
-  if (refreshTimer !== null) {
-    window.clearTimeout(refreshTimer);
   }
 });
 </script>

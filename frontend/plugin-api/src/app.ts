@@ -52,9 +52,10 @@ export function createCogxWindow(
   bootstrap: PluginBootstrap,
   runtime: CogxRuntimeEnvironment,
 ): CogxWindowServices {
+  // 导航栏只挂在独立窗口（Solo/Weblet）；Dock iframe 的窗口外壳由宿主页面承载。
   const navbar = createNavbarController({
     bootstrap,
-    isTop: runtime.isTop,
+    isTop: runtime.isTop && bootstrap.instance.mode === "solo",
     initialThemeCss: runtime.navbarThemeCss ?? "",
   });
   const navbarTheme = createNavbarThemeReceiver((css) => {

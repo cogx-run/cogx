@@ -25,7 +25,7 @@ const pluginById = computed(() => {
   return map;
 });
 
-// 返回作品无法启动的当前语言原因；可启动时返回 null。
+// 返回插件无法启动的当前语言原因；可启动时返回 null。
 function describeInvalid(plugin: PluginViewModel | undefined): string | null {
   if (plugin === undefined || !plugin.installed) {
     return t("presetView.reasonNotInstalled");

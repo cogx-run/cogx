@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 界面语言：只提供具体语言选项，切换后立即同步窗口、托盘与作品。
+// 全局管理 → 界面语言：只提供具体语言选项，切换后立即同步窗口、托盘与插件。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";

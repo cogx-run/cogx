@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 通知卡窗：展示作品标题/正文与宿主追加的来源标注，点击推送 notify-click，数秒后自动消失。
+// 通知卡窗：展示插件标题/正文与宿主追加的来源标注，点击推送 notify-click，数秒后自动消失。
 
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";

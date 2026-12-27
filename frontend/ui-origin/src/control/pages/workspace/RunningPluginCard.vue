@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 运行中作品卡片：展示运行形态、时长与状态，提供形态切换、窗口外观与关闭禁用入口。
+// 运行中插件卡片：展示运行形态、时长与状态，提供形态切换、窗口外观与关闭禁用入口。
 
 import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";

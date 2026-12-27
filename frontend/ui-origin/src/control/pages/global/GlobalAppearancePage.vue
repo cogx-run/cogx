@@ -1,15 +1,12 @@
 <script setup lang="ts">
 // 全局管理 → 主题与界面：切换 UI、给控制中心选择主题、管理全局主题。
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
-import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
-import type { UiView } from "@cogx/shared/types/UiView";
 import { errorMessage } from "@cogx/ui-api";
-import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useControlStore } from "@src/control/context";
 import { isThemeCompatible } from "@src/ui/theme-model";
@@ -26,13 +23,14 @@ import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
+const { uis, globalThemes: themes, globalThemeBasePreview: basePreview, settings } = store;
 
-const uis = ref<UiView[]>([]);
-const themes = ref<ThemeView[]>([]);
-const basePreview = ref<ThemePreviewView | null>(null);
-const activeUi = ref("");
-const activeTheme = ref("");
-const schedule = ref<ThemeScheduleConfig>({ enabled: false, rules: [] });
+const activeUi = computed(() => settings.value?.ui ?? "");
+const activeTheme = computed(() => settings.value?.theme ?? "");
+const emptySchedule: ThemeScheduleConfig = { enabled: false, rules: [] };
+const schedule = computed<ThemeScheduleConfig>(
+  () => settings.value?.theme_schedule ?? emptySchedule,
+);
 const readme = ref<PluginReadme | null>(null);
 const notice = useToastNotice();
 const busy = ref(false);
@@ -43,28 +41,9 @@ function isCompatible(theme: ThemeView): boolean {
   return isThemeCompatible(theme, activeUi.value);
 }
 
-async function refresh(): Promise<void> {
-  notice.value = null;
-  try {
-    const [uiList, themeList, settingsResult] = await Promise.all([
-      api.ui.list(),
-      api.theme.list(),
-      api.settings.get(),
-    ]);
-    uis.value = uiList.uis;
-    themes.value = themeList.themes;
-    basePreview.value = themeList.base_preview;
-    activeUi.value = settingsResult.settings.ui;
-    activeTheme.value = settingsResult.settings.theme;
-    schedule.value = settingsResult.settings.theme_schedule;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
-}
-
 async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
-  const result = await api.theme.schedule.set({ schedule: next });
-  schedule.value = result.schedule;
+  await api.theme.schedule.set({ schedule: next });
+  await store.refreshSettings();
 }
 
 async function chooseUi(uiId: string): Promise<void> {
@@ -75,6 +54,7 @@ async function chooseUi(uiId: string): Promise<void> {
   notice.value = null;
   try {
     await api.ui.set({ ui_id: uiId });
+    await store.refreshSettings();
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -90,7 +70,11 @@ async function chooseTheme(themeId: string): Promise<void> {
   notice.value = null;
   try {
     await api.theme.set({ theme: themeId });
-    activeTheme.value = themeId;
+    await Promise.all([
+      store.refreshSettings(),
+      store.refreshGlobalThemes(),
+      store.refreshWorkspaces(store.selectedWorkspaceId.value),
+    ]);
     notice.value = t("appearance.saved");
   } catch (error) {
     notice.value = errorMessage(error);
@@ -140,7 +124,11 @@ async function confirmDelete(): Promise<void> {
   notice.value = null;
   try {
     await api.theme.delete({ theme_id: theme.theme_id });
-    await refresh();
+    await Promise.all([
+      store.refreshGlobalThemes(),
+      store.refreshSettings(),
+      store.refreshWorkspaces(store.selectedWorkspaceId.value),
+    ]);
     notice.value = t("appearance.deleted");
   } catch (error) {
     notice.value = errorMessage(error);
@@ -148,8 +136,6 @@ async function confirmDelete(): Promise<void> {
     busy.value = false;
   }
 }
-
-useActivePage({ domain: "global", menu: "appearance", refresh });
 </script>
 
 <template>

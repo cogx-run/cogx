@@ -21,8 +21,8 @@ import SectionCard from "@src/components/common/SectionCard.vue";
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
+const { mountSources: sources } = store;
 
-const sources = ref<MountSourceView[]>([]);
 const pathValue = useDraft("mount.pathValue", "");
 const notice = useToastNotice();
 const picking = ref(false);
@@ -32,12 +32,7 @@ const removing = ref(false);
 const pendingRemove = ref<MountSourceView | null>(null);
 
 async function loadSources(): Promise<void> {
-  try {
-    const result = await api.source.mount.list();
-    sources.value = result.sources;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
+  await store.refreshMountSources();
 }
 
 async function pickDirectory(): Promise<void> {

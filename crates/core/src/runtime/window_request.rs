@@ -8,6 +8,7 @@ use crate::contract::PresetId;
 use crate::contract::SoloMeta;
 use crate::contract::WebletMeta;
 use crate::contract::WorkspaceId;
+use crate::identity::SoloWindowRuntime;
 
 /// 宿主窗口操作请求：由宿主 API、托盘与启动流程发出，窗口层异步消费。
 #[derive(Debug, Clone, PartialEq)]
@@ -43,10 +44,17 @@ pub enum WindowRequest {
         /// Weblet 声明；为空表示普通 Solo 窗口。
         weblet: Option<WebletMeta>,
     },
-    /// 关闭指定插件域的 Solo 窗口。
+    /// 关闭指定插件域的 Solo/Weblet 窗口。
     CloseSolo {
-        /// 插件域。
+        /// 插件域，用于窗口不存在时兜底清理。
         domain: String,
+        /// 目标窗口标签；实例已结束而窗口仍存在时按标签直接关闭。
+        window_label: String,
+    },
+    /// 把 Solo/Weblet 窗口拉回主显示器中央并写回位置状态。
+    CenterSolo {
+        /// 目标窗口运行态快照。
+        window: SoloWindowRuntime,
     },
     /// 打开（或聚焦）独立场景预设窗口。
     OpenPresets {

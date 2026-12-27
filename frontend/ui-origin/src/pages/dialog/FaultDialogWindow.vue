@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 故障弹窗：按语言字典生成故障标题与说明，提供重启作品、终止运行、按误报忽略与后续诊断入口。
+// 故障弹窗：按语言字典生成故障标题与说明，提供重启插件、终止运行、按误报忽略与后续诊断入口。
 
 import { computed, ref } from "vue";
 import type { PluginFaultAction } from "@cogx/shared/types/PluginFaultAction";
