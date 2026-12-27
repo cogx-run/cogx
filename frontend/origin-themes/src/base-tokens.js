@@ -1,17 +1,15 @@
 // 默认基调里的非颜色视觉变量：与《3.主题规范》保持逐项一致，主题只覆盖颜色与 color-scheme。
 
 /// 跨平台基础 reset 与公开工具类：只统一各平台（macOS / Windows / Linux / Android / iOS）最容易分叉、且不影响原生控件与第三方框架的默认差异；
-/// 不重置表单外观、边框与排版细节，主题变量负责配色与字体，具体视觉交给 UI / 插件 / 主题样式。
-/// 以 `cogx-` 开头的公开类（`cogx-selectable`、`cogx-hover`、`cogx-highlight`、`cogx-scroll-area`）宿主 UI、主题与插件都可直接复用。
+/// 不重置表单外观、边框、排版细节与选中逻辑，主题变量负责配色与字体，具体视觉交给 UI / 插件 / 主题样式。
+/// 以 `cogx-` 开头的公开类（`cogx-hover`、`cogx-highlight`、`cogx-scroll-area`）宿主 UI、主题与插件都可直接复用。
 export const BASE_RESET_CSS = [
   "*,*::before,*::after{box-sizing:border-box}",
   "html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
   "body{margin:0}",
   "button,input,select,textarea{font:inherit;color:inherit}",
-  // 桌面应用默认文字与图片不可选中；需要复制的内容显式加 .cogx-selectable，输入与可编辑区域保持可选。
-  "html,body{user-select:none;-webkit-user-select:none;scrollbar-gutter:stable}",
-  "img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none}",
-  '.cogx-selectable,input,textarea,[contenteditable="true"],[contenteditable=""]{user-select:text;-webkit-user-select:text}',
+  // 只统一滚动条槽位与滚动条样式；文字与图片是否可选中由各 UI 层自行决定。
+  "html,body{scrollbar-gutter:stable}",
   "::selection{background:var(--primary);color:var(--primary-foreground)}",
   // 统一 macOS 风格滚动条：轨道不可见，滑块是一块圆角半透明玻璃；纵向上下与横向左右内缩避开窗口圆角，
   // hover 只在固定轨道内变宽（10px 占位不变），不改变颜色、不挤压内容；background-clip 用 padding-box 保证圆角不被内缩边框吃掉。

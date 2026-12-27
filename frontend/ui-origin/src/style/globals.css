@@ -94,6 +94,29 @@
 }
 
 @layer base {
+  /* 宿主 UI 的选择逻辑：默认文字与图片不可选中，需要复制的区域加 .cogx-selectable；输入与可编辑区域保持可选。
+     该逻辑只属于 CogX UI 层，不放进 cogx-base.css，避免影响插件、Weblet 与其它页面。 */
+  html,
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  img {
+    -webkit-user-drag: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .cogx-selectable,
+  input,
+  textarea,
+  [contenteditable="true"],
+  [contenteditable=""] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   * {
     border-color: var(--border);
     outline-color: color-mix(in srgb, var(--ring) 50%, transparent);

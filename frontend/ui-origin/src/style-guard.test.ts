@@ -147,8 +147,10 @@ describe("宿主 UI 样式守卫", () => {
     expect(defaultTone).not.toContain("appearance:none");
     expect(defaultTone).not.toContain("fieldset{");
     expect(defaultTone).not.toContain("border-collapse");
-    expect(defaultTone).toContain("user-select:none");
-    expect(defaultTone).toContain(".cogx-selectable");
+    expect(defaultTone).not.toContain("user-select:none");
+    expect(defaultTone).not.toContain(".cogx-selectable");
+    expect(globals).toContain("user-select: none");
+    expect(globals).toContain(".cogx-selectable");
     expect(defaultTone).toContain("::selection{background:var(--primary)");
     expect(defaultTone).toContain(
       "::-webkit-scrollbar{width:10px;height:10px;background:transparent}",
