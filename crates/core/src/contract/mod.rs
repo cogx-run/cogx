@@ -42,10 +42,10 @@ pub use events::{
     HOST_EVENT_LANGUAGE_CHANGED, HOST_EVENT_PERMISSIONS_CHANGED, HOST_EVENT_PLUGIN_RATE_LIMIT,
     HOST_EVENT_PLUGINS_CHANGED, HOST_EVENT_PRESET_FOCUS, HOST_EVENT_PRESETS_CHANGED,
     HOST_EVENT_SETTINGS_OPEN, HOST_EVENT_THEME_CHANGED, HOST_EVENT_THEME_LINKS,
-    HOST_EVENT_WORKSPACES_CHANGED, HOST_PUSH_EVENTS, PLUGIN_INTERNAL_CONFIG_EVENT,
-    PLUGIN_INTERNAL_DEVELOPER_EVENT, PLUGIN_INTERNAL_EVENT_PREFIX, PLUGIN_INTERNAL_INJECT_EVENT,
-    PLUGIN_INTERNAL_NAVBAR_EVENT, PLUGIN_INTERNAL_RELOAD_EVENT, PLUGIN_INTERNAL_THEME_EVENT,
-    PLUGIN_INTERNAL_TIMER_EVENT, PLUGIN_RESERVED_EVENTS,
+    HOST_EVENT_WORKSPACE_TABS, HOST_EVENT_WORKSPACES_CHANGED, HOST_PUSH_EVENTS,
+    PLUGIN_INTERNAL_CONFIG_EVENT, PLUGIN_INTERNAL_DEVELOPER_EVENT, PLUGIN_INTERNAL_EVENT_PREFIX,
+    PLUGIN_INTERNAL_INJECT_EVENT, PLUGIN_INTERNAL_NAVBAR_EVENT, PLUGIN_INTERNAL_RELOAD_EVENT,
+    PLUGIN_INTERNAL_THEME_EVENT, PLUGIN_INTERNAL_TIMER_EVENT, PLUGIN_RESERVED_EVENTS,
 };
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use frame::{
@@ -80,9 +80,9 @@ pub use host_api::{
     TrashEmptyResult, TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams,
     UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListResult, UiSetParams,
     WindowStateResult, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams,
-    WorkspaceFileListParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
-    WorkspaceListResult, WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult,
-    WorkspaceUpdateParams,
+    WorkspaceFileListParams, WorkspaceFileOpenParams, WorkspaceFileReadParams,
+    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListResult, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -121,5 +121,5 @@ pub use workspace::{
     ExternalEditor, MainWindowState, WorkspaceFileEntry, WorkspaceFileListResult,
     WorkspaceFilePreviewKind, WorkspaceFilePreviewResult, WorkspaceFileSearchHit,
     WorkspaceFileSearchKind, WorkspaceFileSearchResult, WorkspaceMeta, WorkspacePreferences,
-    WorkspaceRecord,
+    WorkspaceRecord, WorkspaceTabKind, WorkspaceTabView, WorkspaceTabsResult,
 };

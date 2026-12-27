@@ -118,21 +118,37 @@ pub(super) async fn handle_window_state(
 }
 
 /// 打开控制中心并定位到指定工作区页面；插件定位由 `settings-open` 推送携带。
+///
+/// Rust 在打开窗口前把控制中心主题上下文切到目标工作区，首次 HTML 直接注入该工作区主题；
+/// 控制中心已打开时同时推送一次 `theme-links`，避免沿用上一次的全局主题。
 pub(super) async fn handle_window_open_control_settings(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: ControlSettingsOpenParams = parse_params(params, "window.open_control_settings")?;
     let panel = parsed.panel.unwrap_or_else(|| "prefs".to_string());
+    let workspace_id = parsed.workspace_id.clone();
+    {
+        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
+        guard.update("workspace".to_string(), Some(workspace_id.clone()));
+    }
     let data = json!({
         "workspace_id": parsed.workspace_id.as_str(),
         "plugin_id": parsed.plugin_id.as_ref().map(|id| id.as_str()),
         "panel": panel,
     });
+    let port = state.port;
+    let theme_workspace = workspace_id.clone();
     state
         .core
         .call(move |core| {
             core.emit_settings_open(data);
+            crate::server::theme::push_theme_links(
+                core,
+                port,
+                Some(&theme_workspace),
+                Some(cogx_core::CONTROL_WINDOW_LABEL),
+            );
             core.request_window(WindowRequest::OpenControl);
         })
         .await?;

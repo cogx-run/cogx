@@ -116,7 +116,7 @@ async function waitForRefresh(): Promise<void> {
 
 describe("createWorkspaceStore", () => {
   // 覆盖：首次创建即拉取三类数据，并把插件模型同步到响应式状态。
-  test("首次拉取插件、预设与程序坞", async () => {
+  test("首次拉取插件、预设与插件坞", async () => {
     const fake = createClient();
     const store = createWorkspaceStore(fake.client, "w-00");
     await waitForRefresh();

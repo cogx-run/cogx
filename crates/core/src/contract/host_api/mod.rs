@@ -23,9 +23,9 @@ pub use params::{
     ThemeDetailParams, ThemeListParams, ThemeScheduleSetParams, ThemeSetParams, TrashEntryParams,
     TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams,
     UiLanguageSetParams, UiSetParams, WorkspaceCleanupParams, WorkspaceCleanupTarget,
-    WorkspaceCreateParams, WorkspaceFileListParams, WorkspaceFileReadParams,
-    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspacePathParams, WorkspaceReorderParams,
-    WorkspaceUpdateParams,
+    WorkspaceCreateParams, WorkspaceFileListParams, WorkspaceFileOpenParams,
+    WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceTabTargetParams, WorkspaceUpdateParams,
 };
 pub use results::{
     AutostartResult, BackupListResult, BackupRestoreResult, CacheCleanResult, DataCleanupResult,

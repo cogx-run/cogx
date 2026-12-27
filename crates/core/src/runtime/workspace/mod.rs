@@ -10,6 +10,7 @@ mod presets;
 mod restart;
 mod running;
 mod runtime;
+mod tabs;
 mod view;
 mod window_state;
 

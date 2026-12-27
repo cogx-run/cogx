@@ -25,6 +25,7 @@ mod theme_schedule;
 mod tokens;
 mod workspace_explorer;
 mod workspace_service;
+mod workspace_tabs;
 
 pub use admission::RequestAdmission;
 pub use batch::BatchItem;

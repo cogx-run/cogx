@@ -115,9 +115,16 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("workspace.reorder", "调整工作区列表顺序"),
     MethodSpec::host("workspace.open_dir", "在系统文件管理器中打开工作区"),
     MethodSpec::host("workspace.open_editor", "用外部编辑器打开工作区"),
-    MethodSpec::host("workspace.files.list", "列出工作区目录内容（资源管理器）"),
+    MethodSpec::host("workspace.files.list", "列出工作区目录内容（文件列表）"),
     MethodSpec::host("workspace.files.read", "读取工作区文件只读预览"),
     MethodSpec::host("workspace.files.search", "搜索工作区文件名与文本内容"),
+    MethodSpec::host(
+        "workspace.files.open",
+        "由 Rust 解析文件处理器并打开文件标签页",
+    ),
+    MethodSpec::host("workspace.tabs.list", "读取工作区标签页列表与激活项"),
+    MethodSpec::host("workspace.tabs.activate", "激活工作区指定标签页"),
+    MethodSpec::host("workspace.tabs.close", "关闭工作区指定标签页"),
     // data：工作区数据管理
     MethodSpec::host("data.report", "统计工作区数据占用"),
     MethodSpec::host("data.residuals", "扫描残留数据与残留备份"),
@@ -232,6 +239,11 @@ pub const PLUGIN_METHODS: &[MethodSpec] = &[
     MethodSpec::plugin("internal.page_state", "上报页面可见性状态").internal(),
     MethodSpec::plugin("internal.start_dragging", "请求宿主拖动当前窗口").internal(),
     MethodSpec::plugin("internal.open_devtools", "打开当前实例开发者工具").internal(),
+    MethodSpec::plugin(
+        "internal.open_plugin_settings",
+        "打开控制中心并定位当前插件的设置面板",
+    )
+    .internal(),
     MethodSpec::plugin("internal.weblet_local_fetch", "Weblet 代读插件本地资源").internal(),
     // events
     MethodSpec::plugin("events.on", "订阅事件"),

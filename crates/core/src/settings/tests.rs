@@ -20,8 +20,6 @@ fn loads_defaults_and_persists_updates() -> anyhow::Result<()> {
         startup_mode: Some(StartupMode::OpenControlCenter),
         batch_startup_enabled: Some(false),
         developer_mode: Some(true),
-        control_sidebar_collapsed: Some(true),
-        workspace_sidebar_collapsed: Some(true),
         control_sidebar_width: Some(260),
         workspace_sidebar_width: Some(999),
         ..Default::default()
@@ -29,8 +27,6 @@ fn loads_defaults_and_persists_updates() -> anyhow::Result<()> {
     assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
     assert!(!updated.batch_startup_enabled);
     assert!(updated.developer_mode);
-    assert!(updated.control_sidebar_collapsed);
-    assert!(updated.workspace_sidebar_collapsed);
     assert_eq!(updated.control_sidebar_width, 260);
     assert_eq!(updated.workspace_sidebar_width, 420);
     let updated = store.update(super::SettingsUpdate {
@@ -147,8 +143,6 @@ fn load_or_init_writes_complete_defaults_with_system_language() -> anyhow::Resul
             "theme": "",
             "theme_schedule": { "enabled": false, "rules": [] },
             "developer_mode": false,
-            "control_sidebar_collapsed": false,
-            "workspace_sidebar_collapsed": false,
             "control_sidebar_width": 220,
             "workspace_sidebar_width": 240
         })

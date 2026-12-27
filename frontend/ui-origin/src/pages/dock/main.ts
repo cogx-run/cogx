@@ -1,4 +1,4 @@
-// CogX 独立 Dock 窗口入口：校验参数并挂载 Vue 程序坞浮窗组件。
+// CogX 独立 Dock 窗口入口：校验参数并挂载 Vue 插件坞浮窗组件。
 
 import "../../style/globals.css";
 import { createApp } from "vue";

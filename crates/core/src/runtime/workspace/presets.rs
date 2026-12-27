@@ -112,6 +112,7 @@ impl CoreRuntime {
         }
         self.request_close_preset_window(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
+        self.remove_preset_tab(workspace_id, preset_id);
         let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
             let token = {
@@ -151,6 +152,7 @@ impl CoreRuntime {
         self.workspace_runtime(workspace_id)?;
         self.request_close_preset_window(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
+        self.remove_preset_tab(workspace_id, preset_id);
         let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
             self.terminate_plugin_instance(workspace_id, &plugin_id);
@@ -236,6 +238,7 @@ impl CoreRuntime {
                         workspace_id: workspace_id.clone(),
                         name: self.workspace_display_name(workspace_id),
                     });
+                    self.ensure_preset_tab(workspace_id, preset_id, &preset.name, true);
                     self.notify_preset_focus(workspace_id, preset_id);
                 }
                 PresetPlace::Window => {
@@ -254,6 +257,7 @@ impl CoreRuntime {
                     workspace_id: workspace_id.clone(),
                     name: self.workspace_display_name(workspace_id),
                 });
+                self.ensure_preset_tab(workspace_id, preset_id, &preset.name, true);
                 self.notify_preset_focus(workspace_id, preset_id);
             }
             PluginMode::Solo => {

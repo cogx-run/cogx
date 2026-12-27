@@ -26,6 +26,8 @@ export function createNavbarController(options: {
   bootstrap: PluginBootstrap;
   isTop: boolean;
   initialThemeCss?: string;
+  /// 点击设置按钮：由装配层调用内部方法打开控制中心插件设置。
+  onOpenSettings?: () => void;
 }): NavbarController {
   const { bootstrap, isTop } = options;
   let enabled = bootstrap.navbar_enabled === true;
@@ -56,7 +58,7 @@ export function createNavbarController(options: {
     shadow.appendChild(themeStyle);
     shadow.appendChild(document.createRange().createContextualFragment(NAVBAR_TEMPLATE));
     body.appendChild(host);
-    cleanup = bindNavbar(shadow, bootstrap);
+    cleanup = bindNavbar(shadow, bootstrap, options.onOpenSettings);
   }
 
   function unmount(): void {
@@ -130,7 +132,11 @@ export function createNavbarController(options: {
 }
 
 // 在 ShadowRoot 内绑定按钮、历史栈与折叠状态；返回清理函数。
-function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void) | null {
+function bindNavbar(
+  shadow: ShadowRoot,
+  bootstrap: PluginBootstrap,
+  onOpenSettings?: () => void,
+): (() => void) | null {
   const root = shadow.querySelector<HTMLElement>("[data-cogx-navbar]");
   if (root === null) {
     return null;
@@ -142,18 +148,28 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   );
   const reloadButton = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="reload"]');
   const homeButton = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="home"]');
+  const settingsButton = root.querySelector<HTMLButtonElement>(
+    '[data-cogx-navbar-action="settings"]',
+  );
   const addressRow = root.querySelector<HTMLElement>("[data-cogx-navbar-address-row]");
+  const addressButton = root.querySelector<HTMLButtonElement>(
+    '[data-cogx-navbar-action="copy-address"]',
+  );
   const addressText = root.querySelector<HTMLElement>("[data-cogx-navbar-address]");
-  const copyButton = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="copy"]');
+  const copiedLabel = root.querySelector<HTMLElement>("[data-cogx-navbar-copied]");
   const trigger = root.querySelector<HTMLButtonElement>('[data-cogx-navbar-action="expand"]');
   if (
     capsule === null ||
     backButton === null ||
     forwardButton === null ||
     reloadButton === null ||
-    homeButton === null
+    homeButton === null ||
+    settingsButton === null
   ) {
     return null;
+  }
+  if (copiedLabel !== null) {
+    copiedLabel.textContent = bootstrap.language === "en" ? "Copied" : "已复制";
   }
   const weblet = bootstrap.meta.weblet;
   const isWeblet = weblet !== null;
@@ -206,7 +222,9 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
       addressRow.hidden = false;
       addressVisible = window.location.href;
       addressText.textContent = truncateMiddle(addressVisible, ADDRESS_MAX_LENGTH);
-      addressText.title = addressVisible;
+      if (addressButton !== null) {
+        addressButton.title = addressVisible;
+      }
     }
   }
 
@@ -285,24 +303,25 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   const onMouseLeave = (): void => {
     applyCollapsed(true);
   };
-  const onClickCopy = (): void => {
-    if (!isWeblet || copyButton === null || copyButton.disabled) {
+  const onClickSettings = (): void => {
+    onOpenSettings?.();
+  };
+  const onClickCopyAddress = (): void => {
+    if (!isWeblet || addressButton === null) {
       return;
     }
     void copyToClipboard(addressVisible).then((copied) => {
-      if (!copied || destroyed) {
+      if (!copied || destroyed || copiedLabel === null) {
         return;
       }
-      copyButton.classList.add("copied");
-      copyButton.disabled = true;
+      copiedLabel.hidden = false;
       if (copyResetTimer !== null) {
         window.clearTimeout(copyResetTimer);
       }
       copyResetTimer = window.setTimeout(() => {
         copyResetTimer = null;
         if (!destroyed) {
-          copyButton.classList.remove("copied");
-          copyButton.disabled = false;
+          copiedLabel.hidden = true;
         }
       }, COPY_FEEDBACK_MS);
     });
@@ -312,8 +331,9 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
   forwardButton.addEventListener("click", onClickForward);
   reloadButton.addEventListener("click", onClickReload);
   homeButton.addEventListener("click", onClickHome);
+  settingsButton.addEventListener("click", onClickSettings);
   trigger?.addEventListener("click", onClickExpand);
-  copyButton?.addEventListener("click", onClickCopy);
+  addressButton?.addEventListener("click", onClickCopyAddress);
   root.addEventListener("mouseenter", onMouseEnter);
   root.addEventListener("mouseleave", onMouseLeave);
 
@@ -345,8 +365,9 @@ function bindNavbar(shadow: ShadowRoot, bootstrap: PluginBootstrap): (() => void
     forwardButton.removeEventListener("click", onClickForward);
     reloadButton.removeEventListener("click", onClickReload);
     homeButton.removeEventListener("click", onClickHome);
+    settingsButton.removeEventListener("click", onClickSettings);
     trigger?.removeEventListener("click", onClickExpand);
-    copyButton?.removeEventListener("click", onClickCopy);
+    addressButton?.removeEventListener("click", onClickCopyAddress);
     root.removeEventListener("mouseenter", onMouseEnter);
     root.removeEventListener("mouseleave", onMouseLeave);
     window.removeEventListener("popstate", onPopState);

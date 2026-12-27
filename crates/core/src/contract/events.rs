@@ -30,9 +30,11 @@ pub const HOST_EVENT_THEME_CHANGED: &str = "theme-changed";
 pub const HOST_EVENT_THEME_LINKS: &str = "theme-links";
 /// 开发者模式变化事件名；负载 `{ enabled }`。
 pub const HOST_EVENT_DEVELOPER_MODE_CHANGED: &str = "developer-mode-changed";
+/// 工作区标签页变化事件名；负载 `{ workspace_id, tabs, active_tab_id }`。
+pub const HOST_EVENT_WORKSPACE_TABS: &str = "workspace-tabs";
 
 /// 宿主 ui-api 可接收的全部推送事件名。
-pub const HOST_PUSH_EVENTS: [&str; 13] = [
+pub const HOST_PUSH_EVENTS: [&str; 14] = [
     HOST_EVENT_WORKSPACES_CHANGED,
     HOST_EVENT_PLUGINS_CHANGED,
     HOST_EVENT_PRESETS_CHANGED,
@@ -46,6 +48,7 @@ pub const HOST_PUSH_EVENTS: [&str; 13] = [
     HOST_EVENT_THEME_CHANGED,
     HOST_EVENT_THEME_LINKS,
     HOST_EVENT_DEVELOPER_MODE_CHANGED,
+    HOST_EVENT_WORKSPACE_TABS,
 ];
 
 /// 插件内部保留事件名：注入脚本消费，不投递给插件订阅。

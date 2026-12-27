@@ -1,4 +1,4 @@
-// 资源管理器目录树扁平化单元测试：展开层级、加载态与未加载目录。
+// 文件列表目录树扁平化单元测试：展开层级、加载态与未加载目录。
 
 import { describe, expect, test } from "bun:test";
 import type { WorkspaceFileEntry } from "@cogx/shared/types/WorkspaceFileEntry";

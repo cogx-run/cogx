@@ -103,6 +103,10 @@ host_methods! {
     "workspace.files.search" => {
         workspace_files::handle_workspace_files_search(state, identity, params)
     },
+    "workspace.files.open" => workspace_files::handle_workspace_files_open(state, identity, params),
+    "workspace.tabs.list" => workspace_files::handle_workspace_tabs_list(state, params),
+    "workspace.tabs.activate" => workspace_files::handle_workspace_tabs_activate(state, params),
+    "workspace.tabs.close" => workspace_files::handle_workspace_tabs_close(state, params),
     "data.report" => data::handle_data_report(state, params),
     "data.residuals" => data::handle_data_residuals(state, params),
     "data.cleanup" => data::handle_data_cleanup(state, params),

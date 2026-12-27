@@ -174,6 +174,8 @@ impl CoreRuntime {
                 });
             }
         }
+        // 插件实例结束时同步移除它的工作区标签页。
+        self.remove_plugin_tab(workspace_id, plugin_id);
         terminated
     }
 }

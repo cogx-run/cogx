@@ -216,10 +216,16 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
         "{base_link}{}",
         cogx_core::html_inject::build_host_injection(&bootstrap)
     );
-    let theme_workspace = target
-        .workspace_id
-        .clone()
-        .or_else(|| identity.workspace_id().cloned());
+    // 控制中心初始 HTML 跟随 Rust 保存的主题上下文，重开时直接加载当前区域主题。
+    let theme_workspace = if target.page == HostPage::Control {
+        let guard = cogx_core::lock_recover(&state.control_theme_context);
+        guard.effective_workspace().cloned()
+    } else {
+        target
+            .workspace_id
+            .clone()
+            .or_else(|| identity.workspace_id().cloned())
+    };
     let owner = match &theme_workspace {
         Some(workspace_id) => workspace_id.as_str().to_string(),
         None => "cogx-control".to_string(),

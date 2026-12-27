@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 程序坞：形态切换与独立排序设置。
+// 工作区 → 插件坞：形态切换与独立排序设置。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";

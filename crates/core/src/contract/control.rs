@@ -76,13 +76,9 @@ pub struct GlobalSettings {
     pub theme_schedule: crate::contract::ThemeScheduleConfig,
     /// 开发者模式：开启后在宿主窗口与一般插件 Solo 窗口显示开发者工具栏；默认关闭。
     pub developer_mode: bool,
-    /// 控制中心侧栏是否收起为仅图标；默认展开。
-    pub control_sidebar_collapsed: bool,
-    /// 工作区主窗侧栏是否收起为仅图标；默认展开。
-    pub workspace_sidebar_collapsed: bool,
-    /// 控制中心侧栏展开时的宽度（像素）。
+    /// 控制中心侧栏展开时的宽度（像素）；折叠状态只存在窗口内，不落盘。
     pub control_sidebar_width: u32,
-    /// 工作区主窗侧栏展开时的宽度（像素）。
+    /// 工作区主窗侧栏展开时的宽度（像素）；折叠状态只存在窗口内，不落盘。
     pub workspace_sidebar_width: u32,
 }
 
@@ -98,8 +94,6 @@ impl Default for GlobalSettings {
             theme: String::new(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
             developer_mode: false,
-            control_sidebar_collapsed: false,
-            workspace_sidebar_collapsed: false,
             control_sidebar_width: 220,
             workspace_sidebar_width: 240,
         }

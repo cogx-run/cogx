@@ -1,95 +1,91 @@
-// 工作区主窗标签模型单元测试：标签标识、关闭相邻激活、拖动排序、保留过滤与初始标签。
+// 工作区标签页模块单元测试：Rust 结果解析、工作区过滤与推送载荷校验。
 
 import { describe, expect, test } from "bun:test";
-import { makePlugin, makePreset } from "@src/test-support/fixtures";
+import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
-  closeWorkspaceTab,
-  fileTab,
-  initialWorkspaceTabs,
-  pluginTab,
-  presetTab,
-  reconcileWorkspaceTabs,
-  reorderWorkspaceTabs,
+  parseWorkspaceTab,
+  parseWorkspaceTabsPush,
+  parseWorkspaceTabsResult,
 } from "@src/pages/workspace/workspace-tabs";
-import type { WorkspaceTab } from "@src/pages/workspace/workspace-tabs";
+
+const FILE_TAB = {
+  tab_id: "file:readme.md",
+  kind: "file",
+  title: "readme.md",
+  path: "readme.md",
+  plugin_id: null,
+  preset_id: null,
+  renderer: "builtin.preview",
+  editable: false,
+};
 
 describe("workspace-tabs", () => {
-  // 覆盖：插件、预设与文件标签使用互不冲突的标识前缀。
-  test("builds namespaced tab ids", () => {
-    expect(pluginTab("local.a").id).toBe("plugin:local.a");
-    expect(presetTab("p-00").id).toBe("preset:p-00");
-    expect(fileTab("readme.md", "readme.md").id).toBe("file:readme.md");
+  // 覆盖：合法标签解析为强类型视图，缺关键字段或未知类型被丢弃。
+  test("parses tab views and drops invalid entries", () => {
+    const parsed = parseWorkspaceTab(FILE_TAB);
+    expect(parsed).toEqual({
+      tab_id: "file:readme.md",
+      kind: "file",
+      title: "readme.md",
+      path: "readme.md",
+      plugin_id: null,
+      preset_id: null,
+      renderer: "builtin.preview",
+      editable: false,
+    });
+    if (parsed === null) {
+      throw new Error("valid file tab should parse");
+    }
+    expect(parseWorkspaceTab({ tab_id: "file:x", kind: "unknown" })).toBeNull();
+    expect(parseWorkspaceTab({ kind: "file", renderer: "builtin.preview" })).toBeNull();
+    expect(parseWorkspaceTab("bad")).toBeNull();
   });
 
-  // 覆盖：关闭激活标签优先激活右侧相邻，其次左侧；关闭非激活标签保持当前激活。
-  test("closes active tab and activates neighbor", () => {
-    const tabs: WorkspaceTab[] = [
-      pluginTab("local.a"),
-      presetTab("p-00"),
-      fileTab("readme.md", "readme.md"),
-    ];
-    const closedActive = closeWorkspaceTab(tabs, "preset:p-00", "preset:p-00");
-    expect(closedActive.tabs.map((tab) => tab.id)).toEqual(["plugin:local.a", "file:readme.md"]);
-    expect(closedActive.activeId).toBe("file:readme.md");
-    const closedLast = closeWorkspaceTab(tabs, "file:readme.md", "file:readme.md");
-    expect(closedLast.activeId).toBe("preset:p-00");
-    const closedInactive = closeWorkspaceTab(tabs, "plugin:local.a", "preset:p-00");
-    expect(closedInactive.activeId).toBe("plugin:local.a");
-    expect(closedInactive.tabs.map((tab) => tab.id)).toEqual(["plugin:local.a", "file:readme.md"]);
-    const closedOnly = closeWorkspaceTab(
-      [pluginTab("local.a")],
-      "plugin:local.a",
-      "plugin:local.a",
-    );
-    expect(closedOnly).toEqual({ tabs: [], activeId: null });
-  });
-
-  // 覆盖：按给定标识顺序重排，未出现的标签按原顺序追加到末尾。
-  test("reorders tabs by ids and appends missing", () => {
-    const tabs: WorkspaceTab[] = [pluginTab("local.a"), pluginTab("local.b"), presetTab("p-00")];
-    const reordered = reorderWorkspaceTabs(tabs, ["preset:p-00", "unknown", "plugin:local.a"]);
-    expect(reordered.map((tab) => tab.id)).toEqual([
-      "preset:p-00",
-      "plugin:local.a",
-      "plugin:local.b",
-    ]);
-  });
-
-  // 覆盖：插件与预设按保留判定过滤，文件标签始终保留，被移除插件标识返回给调用方清理 iframe。
-  test("reconciles tabs and reports removed plugins", () => {
-    const tabs: WorkspaceTab[] = [
-      pluginTab("local.a"),
-      pluginTab("local.b"),
-      presetTab("p-00"),
-      fileTab("readme.md", "readme.md"),
-    ];
-    const result = reconcileWorkspaceTabs(
-      tabs,
-      (pluginId) => pluginId === "local.a",
-      () => false,
-    );
-    expect(result.tabs.map((tab) => tab.id)).toEqual(["plugin:local.a", "file:readme.md"]);
-    expect(result.removedPluginIds).toEqual(["local.b"]);
-  });
-
-  // 覆盖：初始标签只包含运行中的嵌入预设与运行中的 Dock 插件，Solo、预设归属与已停止的不进入。
-  test("builds initial tabs for embedded presets and running dock plugins", () => {
-    const presets = [
-      makePreset("p-01", { running: true, running_place: "embedded" }),
-      makePreset("p-02", { running: true, running_place: "window" }),
-      makePreset("p-03"),
-    ];
-    const plugins = [
-      makePlugin("local.dock", { running: true, running_mode: "dock" }),
-      makePlugin("local.solo", { running: true, running_mode: "solo" }),
-      makePlugin("local.preset", {
-        running: true,
-        running_mode: "dock",
-        running_preset_id: "p-01",
+  // 覆盖：列表结果只保留合法标签，缺失激活项返回 null。
+  test("parses tabs result", () => {
+    const parsedTab = parseWorkspaceTab(FILE_TAB);
+    if (parsedTab === null) {
+      throw new Error("valid file tab should parse");
+    }
+    expect(
+      parseWorkspaceTabsResult({
+        tabs: [FILE_TAB, { tab_id: "bad" }],
+        active_tab_id: "file:readme.md",
       }),
-      makePlugin("local.stopped"),
-    ];
-    const tabs = initialWorkspaceTabs(presets, plugins);
-    expect(tabs.map((tab) => tab.id)).toEqual(["preset:p-01", "plugin:local.dock"]);
+    ).toEqual({
+      tabs: [parsedTab],
+      active_tab_id: "file:readme.md",
+    });
+    expect(parseWorkspaceTabsResult({ tabs: "bad" })).toEqual({
+      tabs: [],
+      active_tab_id: null,
+    });
+  });
+
+  // 覆盖：推送载荷按 workspace_id 过滤，匹配时解析标签快照。
+  test("filters push payload by workspace", () => {
+    const parsedTab = parseWorkspaceTab(FILE_TAB);
+    if (parsedTab === null) {
+      throw new Error("valid file tab should parse");
+    }
+    const payload = {
+      workspace_id: "w-00",
+      tabs: [FILE_TAB],
+      active_tab_id: "file:readme.md",
+    };
+    expect(parseWorkspaceTabsPush(payload, "w-00")).toEqual({
+      tabs: [parsedTab],
+      active_tab_id: "file:readme.md",
+    });
+    expect(parseWorkspaceTabsPush(payload, "w-01")).toBeNull();
+    expect(parseWorkspaceTabsPush(null, "w-00")).toBeNull();
+  });
+
+  // 覆盖：preset-focus 只接受当前工作区的非空预设标识。
+  test("parses preset focus push", () => {
+    expect(pushPresetFocusId({ workspace_id: "w-00", preset_id: "p-00" }, "w-00")).toBe("p-00");
+    expect(pushPresetFocusId({ workspace_id: "w-01", preset_id: "p-00" }, "w-00")).toBeNull();
+    expect(pushPresetFocusId({ workspace_id: "w-00", preset_id: "" }, "w-00")).toBeNull();
+    expect(pushPresetFocusId(null, "w-00")).toBeNull();
   });
 });

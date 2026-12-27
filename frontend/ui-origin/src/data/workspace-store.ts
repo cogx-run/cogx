@@ -1,4 +1,4 @@
-// 工作区窗口共享数据仓库：按 ui-api 区域分片拉取插件模型、预设与程序坞配置，
+// 工作区窗口共享数据仓库：按 ui-api 区域分片拉取插件模型、预设与插件坞配置，
 // 并按推送事件只刷新相关分片；页面只读这里的数据，写操作由具体页面调用宿主 API 完成。
 
 import { ref } from "vue";
@@ -14,7 +14,7 @@ import { createSliceRunner } from "@src/data/slice-runner";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
-/// 工作区数据仓库：主窗、独立程序坞与独立预设窗共用同一套拉取与刷新逻辑。
+/// 工作区数据仓库：主窗、独立插件坞与独立预设窗共用同一套拉取与刷新逻辑。
 export interface WorkspaceStore {
   /// 本窗口的推送事件中心。
   events: HostEventCenter;
@@ -22,23 +22,23 @@ export interface WorkspaceStore {
   plugins: Ref<PluginViewModel[]>;
   /// 当前工作区场景预设。
   presets: Ref<PresetView[]>;
-  /// 当前工作区程序坞配置。
+  /// 当前工作区插件坞配置。
   dock: Ref<DockConfig>;
   /// 最近一次拉取失败的提示文本。
   notice: Ref<string | null>;
-  /// 按需刷新插件、预设与程序坞；多次触发合并为同一轮请求。
+  /// 按需刷新插件、预设与插件坞；多次触发合并为同一轮请求。
   refresh(): Promise<void>;
   /// 只刷新插件模型分片。
   refreshPlugins(): Promise<void>;
   /// 只刷新场景预设分片。
   refreshPresets(): Promise<void>;
-  /// 只刷新程序坞配置分片。
+  /// 只刷新插件坞配置分片。
   refreshDock(): Promise<void>;
   /// 解除推送订阅与定时器。
   dispose(): void;
 }
 
-/// 默认程序坞配置：未从宿主拿到前用于占位。
+/// 默认插件坞配置：未从宿主拿到前用于占位。
 export function emptyDockConfig(detached = false): DockConfig {
   return { detached, edge: "left", items: [], hidden: [] };
 }

@@ -1,4 +1,4 @@
-// 资源管理器目录树扁平化：按展开状态把各层条目展开成可见行，纯函数便于单测。
+// 文件列表目录树扁平化：按展开状态把各层条目展开成可见行，纯函数便于单测。
 
 import type { WorkspaceFileEntry } from "@cogx/shared/types/WorkspaceFileEntry";
 

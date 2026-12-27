@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 程序坞图标区：独立程序坞窗口纵向栏、工作区主窗网格与折叠窄栏共用同一套图标、拖拽与右键菜单逻辑。
+// 插件坞图标区：独立插件坞窗口纵向栏、工作区主窗网格与折叠窄栏共用同一套图标、拖拽与右键菜单逻辑。
 
 import { computed, nextTick, onMounted, onUpdated, ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
@@ -109,7 +109,7 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
   emit("reorder", buildDockItemsAfterReorder(next, props.dock.items));
 }
 
-// 独立程序坞窗口内容超出高度时显示“更多”入口。
+// 独立插件坞窗口内容超出高度时显示“更多”入口。
 function updateOverflow(): void {
   if (!props.overflowMore || !isColumn.value || container.value === null) {
     overflowing.value = false;

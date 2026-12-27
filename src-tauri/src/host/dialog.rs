@@ -210,6 +210,12 @@ pub(super) async fn handle_dialog_permission_open_center(
         "plugin_id": plugin_id.as_str(),
         "panel": "permissions",
     });
+    {
+        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
+        guard.update("workspace".to_string(), Some(workspace_id.clone()));
+    }
+    let theme_workspace = workspace_id.clone();
+    let port = state.port;
     let auth_label = if identity.window_kind() == WindowKind::DialogAuth {
         identity.window_label().map(str::to_string)
     } else {
@@ -219,6 +225,12 @@ pub(super) async fn handle_dialog_permission_open_center(
         .core
         .call(move |core| {
             core.emit_settings_open(panel_data);
+            crate::server::theme::push_theme_links(
+                core,
+                port,
+                Some(&theme_workspace),
+                Some(cogx_core::CONTROL_WINDOW_LABEL),
+            );
             core.request_window(WindowRequest::OpenControl);
             if let Some(label) = auth_label {
                 core.request_window(WindowRequest::CloseAuthDialog {

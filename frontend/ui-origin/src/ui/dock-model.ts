@@ -1,11 +1,11 @@
-// 程序坞数据模型：合并插件与预设、按 dock.json items 排序并支持重排回写。
+// 插件坞数据模型：合并插件与预设、按 dock.json items 排序并支持重排回写。
 
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 
-/// 程序坞中的一个可见入口。
+/// 插件坞中的一个可见入口。
 export type DockEntry =
   | {
       kind: "plugin";
@@ -122,7 +122,7 @@ export function buildDockItemsAfterReorder(ordered: DockEntry[], existing: DockI
   return result;
 }
 
-/// 判断程序坞条目是否为当前激活的插件或预设。
+/// 判断插件坞条目是否为当前激活的插件或预设。
 export function dockEntryIsActive(
   entry: DockEntry,
   activePluginId: string | null,
@@ -134,7 +134,7 @@ export function dockEntryIsActive(
   return entry.id === activePresetId;
 }
 
-/// 判断程序坞条目对应的插件或预设实例是否正在运行。
+/// 判断插件坞条目对应的插件或预设实例是否正在运行。
 export function dockEntryIsRunning(entry: DockEntry): boolean {
   if (entry.kind === "plugin") {
     return entry.plugin.running;
@@ -142,7 +142,7 @@ export function dockEntryIsRunning(entry: DockEntry): boolean {
   return entry.preset.running;
 }
 
-/// 取程序坞条目的图标地址；预设或缺少图标返回 null。
+/// 取插件坞条目的图标地址；预设或缺少图标返回 null。
 export function dockEntryIconUrl(entry: DockEntry): string | null {
   if (entry.kind !== "plugin") {
     return null;

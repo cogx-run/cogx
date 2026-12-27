@@ -28,6 +28,8 @@ use crate::storage::StorageService;
 use crate::workspace::COGX_DIR_NAME;
 use crate::write_recover;
 
+use super::tabs::WorkspaceTabsState;
+
 /// 工作区插件目标：收藏条目在前、未收藏的已安装插件在后。
 pub struct PluginTarget {
     /// 插件标识（含来源前缀）。
@@ -68,6 +70,8 @@ pub struct WorkspaceRuntime {
     pub(crate) files: WorkspaceFiles,
     /// 全局挂载源登记表：工作区原路径扫描挂载目录插件。
     pub(crate) mount_sources: Arc<MountSourceRegistry>,
+    /// 工作区标签页内存状态：由 Rust 维护，不落盘。
+    pub(crate) tabs: Mutex<WorkspaceTabsState>,
 }
 
 impl WorkspaceRuntime {
@@ -138,6 +142,7 @@ impl WorkspaceRuntime {
             permissions,
             files,
             mount_sources,
+            tabs: Mutex::new(WorkspaceTabsState::default()),
         });
         runtime.rescan()?;
         for plugin_id in runtime.scanned_plugin_ids() {

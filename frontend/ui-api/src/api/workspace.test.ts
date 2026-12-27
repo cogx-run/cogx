@@ -88,7 +88,7 @@ describe("workspace 与 data 域", () => {
     ]);
   });
 
-  // 覆盖：资源管理器列目录与只读预览的必填入参、返回结构与截断标记。
+  // 覆盖：文件列表列目录与只读预览的必填入参、返回结构与截断标记。
   test("工作区文件方法参数与返回值", async () => {
     const entries = [
       { path: ".hidden", name: ".hidden", is_directory: true, size: null, modified: null },
@@ -108,6 +108,21 @@ describe("workspace 与 data 域", () => {
       ],
       truncated: false,
     };
+    const tabsResult = {
+      tabs: [
+        {
+          tab_id: "file:readme.md",
+          kind: "file" as const,
+          title: "readme.md",
+          path: "readme.md",
+          plugin_id: null,
+          preset_id: null,
+          renderer: "builtin.preview",
+          editable: false,
+        },
+      ],
+      active_tab_id: "file:readme.md",
+    };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "workspace.files.list") {
         return listResult;
@@ -115,18 +130,39 @@ describe("workspace 与 data 域", () => {
       if (method === "workspace.files.search") {
         return searchResult;
       }
-      return preview;
+      if (method === "workspace.files.read") {
+        return preview;
+      }
+      return tabsResult;
     });
     const api = createHostApi(transport);
     expect(await api.workspace.files.list({ path: "" })).toEqual(listResult);
     expect(await api.workspace.files.list({ path: ".hidden" })).toEqual(listResult);
     expect(await api.workspace.files.read({ path: "readme.md" })).toEqual(preview);
     expect(await api.workspace.files.search({ query: "hello" })).toEqual(searchResult);
+    expect(await api.workspace.files.open({ path: "readme.md" })).toEqual(tabsResult);
+    expect(await api.workspace.tabs.list({ workspace_id: "w-00" })).toEqual(tabsResult);
+    expect(
+      await api.workspace.tabs.activate({ workspace_id: "w-00", tab_id: "file:readme.md" }),
+    ).toEqual(tabsResult);
+    expect(
+      await api.workspace.tabs.close({ workspace_id: "w-00", tab_id: "file:readme.md" }),
+    ).toEqual(tabsResult);
     expect(calls).toEqual([
       { method: "workspace.files.list", params: { path: "" } },
       { method: "workspace.files.list", params: { path: ".hidden" } },
       { method: "workspace.files.read", params: { path: "readme.md" } },
       { method: "workspace.files.search", params: { query: "hello" } },
+      { method: "workspace.files.open", params: { path: "readme.md" } },
+      { method: "workspace.tabs.list", params: { workspace_id: "w-00" } },
+      {
+        method: "workspace.tabs.activate",
+        params: { workspace_id: "w-00", tab_id: "file:readme.md" },
+      },
+      {
+        method: "workspace.tabs.close",
+        params: { workspace_id: "w-00", tab_id: "file:readme.md" },
+      },
     ]);
   });
 

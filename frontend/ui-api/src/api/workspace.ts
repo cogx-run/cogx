@@ -4,6 +4,7 @@ import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { WorkspaceCreateParams } from "@cogx/shared/types/WorkspaceCreateParams";
 import type { WorkspaceFileListParams } from "@cogx/shared/types/WorkspaceFileListParams";
 import type { WorkspaceFileListResult } from "@cogx/shared/types/WorkspaceFileListResult";
+import type { WorkspaceFileOpenParams } from "@cogx/shared/types/WorkspaceFileOpenParams";
 import type { WorkspaceFilePreviewResult } from "@cogx/shared/types/WorkspaceFilePreviewResult";
 import type { WorkspaceFileReadParams } from "@cogx/shared/types/WorkspaceFileReadParams";
 import type { WorkspaceFileSearchParams } from "@cogx/shared/types/WorkspaceFileSearchParams";
@@ -13,14 +14,24 @@ import type { WorkspaceListResult } from "@cogx/shared/types/WorkspaceListResult
 import type { WorkspacePathParams } from "@cogx/shared/types/WorkspacePathParams";
 import type { WorkspaceReorderParams } from "@cogx/shared/types/WorkspaceReorderParams";
 import type { WorkspaceResult } from "@cogx/shared/types/WorkspaceResult";
+import type { WorkspaceTabTargetParams } from "@cogx/shared/types/WorkspaceTabTargetParams";
+import type { WorkspaceTabsResult } from "@cogx/shared/types/WorkspaceTabsResult";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import type { HostTransport } from "../transport";
 
-/// 工作区文件子域 API：资源管理器列目录、只读预览与文件内容搜索。
+/// 工作区文件子域 API：文件列表列目录、只读预览、文件内容搜索与交给 Rust 打开标签页。
 export interface WorkspaceFilesApi {
   list(params: WorkspaceFileListParams): Promise<WorkspaceFileListResult>;
   read(params: WorkspaceFileReadParams): Promise<WorkspaceFilePreviewResult>;
   search(params: WorkspaceFileSearchParams): Promise<WorkspaceFileSearchResult>;
+  open(params: WorkspaceFileOpenParams): Promise<WorkspaceTabsResult>;
+}
+
+/// 工作区标签页子域 API：列表、激活与关闭，变化由 Rust 推送 `workspace-tabs`。
+export interface WorkspaceTabsApi {
+  list(params: WorkspaceIdParams): Promise<WorkspaceTabsResult>;
+  activate(params: WorkspaceTabTargetParams): Promise<WorkspaceTabsResult>;
+  close(params: WorkspaceTabTargetParams): Promise<WorkspaceTabsResult>;
 }
 
 /// 工作区域 API：方法名与 wire 的 workspace.* 一一对应。
@@ -38,6 +49,7 @@ export interface WorkspaceApi {
   open_dir(params: WorkspaceIdParams): Promise<OkResult>;
   open_editor(params: WorkspaceIdParams): Promise<OkResult>;
   files: WorkspaceFilesApi;
+  tabs: WorkspaceTabsApi;
 }
 
 // 创建工作区域客户端：每个方法直接转发同名 wire 方法。
@@ -72,6 +84,16 @@ export function createWorkspaceApi(transport: HostTransport): WorkspaceApi {
         transport.request<WorkspaceFilePreviewResult>("workspace.files.read", params),
       search: (params: WorkspaceFileSearchParams) =>
         transport.request<WorkspaceFileSearchResult>("workspace.files.search", params),
+      open: (params: WorkspaceFileOpenParams) =>
+        transport.request<WorkspaceTabsResult>("workspace.files.open", params),
+    },
+    tabs: {
+      list: (params: WorkspaceIdParams) =>
+        transport.request<WorkspaceTabsResult>("workspace.tabs.list", params),
+      activate: (params: WorkspaceTabTargetParams) =>
+        transport.request<WorkspaceTabsResult>("workspace.tabs.activate", params),
+      close: (params: WorkspaceTabTargetParams) =>
+        transport.request<WorkspaceTabsResult>("workspace.tabs.close", params),
     },
   };
 }

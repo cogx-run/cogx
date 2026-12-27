@@ -14,7 +14,7 @@ import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 
-defineProps<{
+const props = defineProps<{
   plugin: PluginViewModel;
   expanded: boolean;
   highlighted: boolean;
@@ -41,6 +41,7 @@ const emit = defineEmits<{
   "source-dir": [];
   delete: [];
   "save-config": [payload: { key: string; value: JsonValue }];
+  "dismiss-highlight": [];
 }>();
 
 const { t } = useI18n();
@@ -49,22 +50,27 @@ const { t } = useI18n();
 function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
 }
+
+// 定位高亮在鼠标移入卡片后消失。
+function onMouseEnter(): void {
+  if (props.highlighted) {
+    emit("dismiss-highlight");
+  }
+}
 </script>
 
 <template>
   <Card
     :data-plugin-id="plugin.plugin_id"
     class="gap-0 py-4 transition-colors"
-    :class="[
-      highlighted ? 'border-ring ring-2 ring-ring/30' : '',
-      plugin.installed ? '' : 'opacity-70',
-    ]"
+    :class="[highlighted ? 'cogx-highlight' : '', plugin.installed ? '' : 'opacity-70']"
+    @mouseenter="onMouseEnter"
   >
     <CardContent class="flex flex-col gap-3 px-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <button
           type="button"
-          class="cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-md text-left"
+          class="cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-md p-2 text-left"
           @click="emit('toggle')"
         >
           <PluginAvatar

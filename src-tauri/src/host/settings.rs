@@ -29,8 +29,6 @@ pub(super) async fn handle_settings_set(
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;
     let developer_mode = parsed.developer_mode;
-    let control_sidebar_collapsed = parsed.control_sidebar_collapsed;
-    let workspace_sidebar_collapsed = parsed.workspace_sidebar_collapsed;
     let control_sidebar_width = parsed.control_sidebar_width;
     let workspace_sidebar_width = parsed.workspace_sidebar_width;
     let updated = state
@@ -42,8 +40,6 @@ pub(super) async fn handle_settings_set(
                 exit_mode,
                 network_proxy,
                 developer_mode,
-                control_sidebar_collapsed,
-                workspace_sidebar_collapsed,
                 control_sidebar_width,
                 workspace_sidebar_width,
             })

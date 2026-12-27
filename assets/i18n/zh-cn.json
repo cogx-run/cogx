@@ -34,7 +34,7 @@
     "confirm_window_title": "CogX 确认",
     "fault_window_title": "CogX 插件故障",
     "auth_window_title": "CogX 授权",
-    "dock_window_title": "CogX 程序坞",
+    "dock_window_title": "CogX 插件坞",
     "tray_show_control": "显示控制中心",
     "tray_workspace_menu": "工作区",
     "tray_workspace_empty": "暂无工作区",
@@ -60,6 +60,8 @@
     "toggleSidebar": "收起或展开侧边菜单",
     "resizeSidebar": "拖动调整侧边栏宽度",
     "closeTab": "关闭标签页",
+    "expandSection": "展开分区",
+    "collapseSection": "收起分区",
     "noWorkspace": "还没有登记工作区。请通过左侧“全域切换器 → 添加新的工作区”前往全局管理登记。",
     "noOpenTab": "从左侧菜单选择页面即可打开标签页。",
     "placeholderTitle": "实现中",
@@ -85,7 +87,7 @@
     "running": "运行中的插件",
     "plugins": "插件管理",
     "presets": "场景预设",
-    "dock": "程序坞",
+    "dock": "插件坞",
     "import": "源码导入",
     "data": "数据管理",
     "trash": "工作区回收站"
@@ -225,7 +227,7 @@
     "autostartOffNotice": "已关闭开机自启",
     "developerModeTitle": "开发者模式",
     "developerModeLabel": "显示开发者工具栏",
-    "developerModeDesc": "开启后，宿主窗口与一般插件 Solo 窗口右下角显示开发者工具栏（默认收起），可刷新页面或打开开发者工具；Weblet、插件 iframe、独立程序坞窗口与弹窗不显示。",
+    "developerModeDesc": "开启后，宿主窗口与一般插件 Solo 窗口右下角显示开发者工具栏（默认收起），可刷新页面或打开开发者工具；Weblet、插件 iframe、独立插件坞窗口与弹窗不显示。",
     "developerModeOnNotice": "已开启开发者模式",
     "developerModeOffNotice": "已关闭开发者模式"
   },
@@ -525,16 +527,16 @@
     "confirmDelete": "确定删除场景预设「{name}」吗？"
   },
   "workspaceDock": {
-    "title": "程序坞",
+    "title": "插件坞",
     "desc": "{name} · 显示已收藏且启用的插件（无论形态）与全部场景预设，排序独立于插件清单",
     "refresh": "刷新",
     "detachAction": "拆成独立 Dock 窗口",
     "attachAction": "停靠回工作区主窗",
-    "formLine": "当前形态：{form}（也可直接在主窗或独立程序坞上拖拽图标排序）",
+    "formLine": "当前形态：{form}（也可直接在主窗或独立插件坞上拖拽图标排序）",
     "formDetached": "独立 dock.html 窗口",
     "formAttached": "浮在工作区主窗内",
     "loading": "正在加载…",
-    "empty": "当前没有可显示在程序坞上的插件或场景预设。",
+    "empty": "当前没有可显示在插件坞上的插件或场景预设。",
     "kindPlugin": "插件 · {id}",
     "kindPreset": "场景预设 · {id}",
     "moveUp": "上移",
@@ -542,7 +544,7 @@
     "hiddenTag": "已隐藏",
     "hideAction": "隐藏",
     "showAction": "显示",
-    "detachedNotice": "已拆成独立程序坞窗口",
+    "detachedNotice": "已拆成独立插件坞窗口",
     "attachedNotice": "已停靠回工作区主窗"
   },
   "workspaceImport": {
@@ -715,7 +717,7 @@
     "closePlugin": "关闭插件",
     "presetFallback": "场景预设",
     "emptyTitle": "还没有打开的插件",
-    "emptyDesc": "在左侧程序坞点击插件或场景预设图标即可打开；收藏、启停与场景预设配置在 CogX 控制中心管理。",
+    "emptyDesc": "在左侧插件坞点击插件或场景预设图标即可打开；收藏、启停与场景预设配置在 CogX 控制中心管理。",
     "missingWorkspace": "缺少工作区参数，无法打开主窗。",
     "bootMissingBootstrap": "CogX 工作区初始化失败：缺少宿主引导数据。",
     "bootFailed": "CogX 工作区启动失败：{message}"
@@ -732,7 +734,7 @@
     "contentHit": "第 {line} 行"
   },
   "workspaceExplorer": {
-    "title": "资源管理器",
+    "title": "文件列表",
     "refresh": "刷新目录",
     "empty": "工作区里还没有文件",
     "truncated": "目录条目过多，仅显示前 5000 项"
@@ -742,9 +744,9 @@
     "unsupportedDesc": "文件大小 {size}；当前只支持文本、代码、Markdown 与图片预览。"
   },
   "dockPage": {
-    "missingWorkspace": "缺少工作区参数，无法打开程序坞。",
-    "bootMissingBootstrap": "程序坞初始化失败：缺少宿主引导数据。",
-    "bootFailed": "CogX 程序坞启动失败：{message}"
+    "missingWorkspace": "缺少工作区参数，无法打开插件坞。",
+    "bootMissingBootstrap": "插件坞初始化失败：缺少宿主引导数据。",
+    "bootFailed": "CogX 插件坞启动失败：{message}"
   },
   "presetsPage": {
     "missingParams": "缺少工作区或场景预设参数，无法打开场景预设窗。",

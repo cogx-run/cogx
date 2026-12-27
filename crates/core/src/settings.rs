@@ -35,10 +35,6 @@ pub struct SettingsUpdate {
     pub network_proxy: Option<Option<String>>,
     /// 开发者模式开关。
     pub developer_mode: Option<bool>,
-    /// 控制中心侧栏折叠状态。
-    pub control_sidebar_collapsed: Option<bool>,
-    /// 工作区主窗侧栏折叠状态。
-    pub workspace_sidebar_collapsed: Option<bool>,
     /// 控制中心侧栏宽度（像素）。
     pub control_sidebar_width: Option<u32>,
     /// 工作区主窗侧栏宽度（像素）。
@@ -152,12 +148,6 @@ impl GlobalSettingsStore {
         }
         if let Some(enabled) = patch.developer_mode {
             next.developer_mode = enabled;
-        }
-        if let Some(collapsed) = patch.control_sidebar_collapsed {
-            next.control_sidebar_collapsed = collapsed;
-        }
-        if let Some(collapsed) = patch.workspace_sidebar_collapsed {
-            next.workspace_sidebar_collapsed = collapsed;
         }
         if let Some(width) = patch.control_sidebar_width {
             next.control_sidebar_width = clamp_sidebar_width(width);

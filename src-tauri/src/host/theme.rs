@@ -107,22 +107,22 @@ pub(super) async fn handle_theme_context_set(
         let mut guard = cogx_core::lock_recover(&state.control_theme_context);
         guard.update(domain.clone(), workspace_id)
     };
-    if !changed {
-        return result_value(OkResult { ok: true });
+    if changed {
+        let detail = format!(
+            "domain={} workspace={}",
+            domain,
+            effective.as_ref().map(|id| id.as_str()).unwrap_or("")
+        );
+        state.logger().log_system(
+            "info",
+            effective.as_ref(),
+            None,
+            "theme.context.set",
+            "OK",
+            Some(detail.as_str()),
+        );
     }
-    let detail = format!(
-        "domain={} workspace={}",
-        domain,
-        effective.as_ref().map(|id| id.as_str()).unwrap_or("")
-    );
-    state.logger().log_system(
-        "info",
-        effective.as_ref(),
-        None,
-        "theme.context.set",
-        "OK",
-        Some(detail.as_str()),
-    );
+    // 即使上下文未变也补推一次：控制中心重开或重连后可能刚加载过初始 HTML，需要按当前上下文刷新主题。
     let port = state.port;
     state
         .core

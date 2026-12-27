@@ -189,6 +189,51 @@ pub struct WorkspaceFileSearchResult {
     pub truncated: bool,
 }
 
+/// 工作区标签页类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WorkspaceTabKind {
+    /// 文件标签：由 Rust 解析渲染处理器。
+    File,
+    /// 插件标签：对应运行中的 Dock 形态插件。
+    Plugin,
+    /// 场景预设标签：对应嵌入式运行预设。
+    Preset,
+}
+
+/// 工作区标签页视图：由 Rust 维护并通过 `workspace-tabs` 推送。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceTabView {
+    /// 标签页唯一标识：`file:<path>` / `plugin:<plugin_id>` / `preset:<preset_id>`。
+    pub tab_id: String,
+    /// 标签页类型。
+    pub kind: WorkspaceTabKind,
+    /// 展示标题。
+    pub title: String,
+    /// 文件标签的相对路径；其他类型为空。
+    pub path: Option<String>,
+    /// 插件标签的插件标识；其他类型为空。
+    pub plugin_id: Option<String>,
+    /// 预设标签的预设标识；其他类型为空。
+    pub preset_id: Option<String>,
+    /// 负责渲染与编辑的处理器标识：内置预览为 `builtin.preview`，插件/预设为 `builtin.plugin` / `builtin.preset`。
+    pub renderer: String,
+    /// 是否具备编辑能力；内置只读预览为 false。
+    pub editable: bool,
+}
+
+/// 工作区标签页列表与当前激活项。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceTabsResult {
+    /// 当前工作区的全部标签页，按打开顺序排列。
+    pub tabs: Vec<WorkspaceTabView>,
+    /// 当前激活的标签页标识；没有标签时为空。
+    pub active_tab_id: Option<String>,
+}
+
 // ============================================================================
 // 单元测试
 // ============================================================================

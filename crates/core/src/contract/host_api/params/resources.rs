@@ -90,12 +90,6 @@ pub struct SettingsSetParams {
     /// 开发者模式开关；不传表示不改。
     #[serde(default)]
     pub developer_mode: Option<bool>,
-    /// 控制中心侧栏是否收起为仅图标；不传表示不改。
-    #[serde(default)]
-    pub control_sidebar_collapsed: Option<bool>,
-    /// 工作区主窗侧栏是否收起为仅图标；不传表示不改。
-    #[serde(default)]
-    pub workspace_sidebar_collapsed: Option<bool>,
     /// 控制中心侧栏宽度（像素）；不传表示不改。
     #[serde(default)]
     pub control_sidebar_width: Option<u32>,

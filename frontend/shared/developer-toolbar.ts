@@ -1,5 +1,5 @@
 // 开发者工具栏：宿主提供的 Shadow DOM 悬浮工具条，仅开发者模式开启时显示。
-// 默认收起；鼠标悬停时展开成维修黄胶囊，提供刷新与打开开发者工具两个动作。
+// 默认收起只显示可点击的代码按钮；鼠标悬停展开上方刷新按钮，两个按钮都可点击。
 
 /// 开发者工具栏按钮提示文案（无可见文字，仅 title / aria-label）。
 export interface DeveloperToolbarLabels {
@@ -7,8 +7,6 @@ export interface DeveloperToolbarLabels {
   refresh: string;
   /// 打开开发者工具按钮提示文案。
   devtools: string;
-  /// 主按钮提示文案。
-  toggle: string;
 }
 
 /// 开发者工具栏创建选项。
@@ -29,18 +27,17 @@ export interface DeveloperToolbar {
   dispose(): void;
 }
 
-// 工具条内联图标：刷新、代码块、工具（扳手）。
+// 工具条内联图标：刷新、代码块。
 const ICON_REFRESH =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
 const ICON_CODE =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>';
-const ICON_TOOL =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
 
 // 维修工黄：高饱和警示黄，配柔和外阴影形成悬浮胶囊。
 const REPAIR_YELLOW = "#f2c200";
 
-// 工具条样式：纵向胶囊、阴影常驻；扳手只是视觉标识，不可点击也不做 hover。
+// 工具条样式：纵向胶囊、阴影常驻；收起时只显示可点击的代码按钮，悬停展开上方刷新按钮。
+// 两个按钮都使用透明玻璃反光层 + 小位移 + 窄阴影，和宿主 cogx-hover 保持同一种悬浮质感。
 const TOOLBAR_STYLE = `
 .toolbar {
   display: flex;
@@ -69,6 +66,8 @@ const TOOLBAR_STYLE = `
 }
 .toolbar[data-expanded="true"] .actions { max-height: 56px; opacity: 1; }
 .action {
+  position: relative;
+  z-index: 0;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -83,16 +82,29 @@ const TOOLBAR_STYLE = `
   cursor: pointer;
   transition: transform 160ms ease, opacity 160ms ease, filter 160ms ease;
 }
-.action:hover { transform: scale(1.1); opacity: 0.88; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.28)); }
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  color: #1a1a1a;
+.action::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   pointer-events: none;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0) 56%),
+    rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+  opacity: 0;
+  transition: opacity 160ms ease;
 }
+.action:hover {
+  z-index: 1;
+  transform: translate(-1px, -1px) scale(1.08);
+  opacity: 0.9;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+}
+.action:hover::before { opacity: 1; }
 svg { width: 13px; height: 13px; display: block; }
 `;
 
@@ -168,22 +180,19 @@ export function createDeveloperToolbar(options: DeveloperToolbarOptions): Develo
       <div class="toolbar" data-toolbar data-expanded="false">
         <div class="actions" data-actions>
           <button type="button" class="action" data-action="refresh">${ICON_REFRESH}</button>
-          <button type="button" class="action" data-action="devtools">${ICON_CODE}</button>
         </div>
-        <span class="toggle" data-toggle aria-hidden="true">${ICON_TOOL}</span>
+        <button type="button" class="action" data-action="devtools">${ICON_CODE}</button>
       </div>`;
     const toolbar = root.querySelector<HTMLElement>("[data-toolbar]");
     const refreshButton = root.querySelector<HTMLButtonElement>('[data-action="refresh"]');
     const devtoolsButton = root.querySelector<HTMLButtonElement>('[data-action="devtools"]');
-    const toggle = root.querySelector<HTMLElement>("[data-toggle]");
-    if (toolbar === null || refreshButton === null || devtoolsButton === null || toggle === null) {
+    if (toolbar === null || refreshButton === null || devtoolsButton === null) {
       return;
     }
     refreshButton.title = options.labels.refresh;
     refreshButton.setAttribute("aria-label", options.labels.refresh);
     devtoolsButton.title = options.labels.devtools;
     devtoolsButton.setAttribute("aria-label", options.labels.devtools);
-    toolbar.title = options.labels.toggle;
     toolbar.addEventListener("mouseenter", () => setExpanded(true));
     toolbar.addEventListener("mouseleave", () => setExpanded(false));
     refreshButton.addEventListener("click", handleRefresh);

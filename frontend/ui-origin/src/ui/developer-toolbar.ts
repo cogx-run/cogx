@@ -1,5 +1,5 @@
 // 宿主页开发者工具栏装配：读取开发者模式设置，并随宿主推送即时显示或隐藏。
-// 仅控制中心、工作区主窗与场景预设窗调用；独立程序坞与弹窗窗口不挂载。
+// 仅控制中心、工作区主窗与场景预设窗调用；独立插件坞与弹窗窗口不挂载。
 
 import type { HostClient } from "@cogx/ui-api";
 import { createDeveloperToolbar } from "@cogx/shared/developer-toolbar";
@@ -12,7 +12,6 @@ export async function setupDeveloperToolbar(client: HostClient): Promise<void> {
     labels: {
       refresh: t("developerToolbar.refresh"),
       devtools: t("developerToolbar.devtools"),
-      toggle: t("developerToolbar.toggle"),
     },
     onOpenDevtools: () => {
       void client.api.ui.devtools.open({}).catch((error: unknown) => {

@@ -81,6 +81,43 @@ pub(super) async fn handle_open_devtools(
     Ok(result)
 }
 
+/// `internal.open_plugin_settings`：从插件页导航栏打开控制中心并定位当前插件设置。
+///
+/// 与宿主 `window.open_control_settings` 走同一套定位与主题上下文：先切主题上下文，再推送 `settings-open` 与 `theme-links`。
+pub(super) async fn handle_open_plugin_settings(
+    state: &std::sync::Arc<ServerState>,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> anyhow::Result<Value> {
+    let workspace_id = workspace_id.clone();
+    let plugin_id = plugin_id.clone();
+    {
+        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
+        guard.update("workspace".to_string(), Some(workspace_id.clone()));
+    }
+    let panel_data = json!({
+        "workspace_id": workspace_id.as_str(),
+        "plugin_id": plugin_id.as_str(),
+        "panel": "plugins",
+    });
+    let port = state.port;
+    let theme_workspace = workspace_id.clone();
+    state
+        .core
+        .call(move |core| {
+            core.emit_settings_open(panel_data);
+            crate::server::theme::push_theme_links(
+                core,
+                port,
+                Some(&theme_workspace),
+                Some(cogx_core::CONTROL_WINDOW_LABEL),
+            );
+            core.request_window(WindowRequest::OpenControl);
+        })
+        .await?;
+    Ok(json!({ "ok": true }))
+}
+
 /// 内部 ready 握手：首次将实例从 loading 切到 ready 并记录启动耗时；顶层页面登记可见性基线。
 pub(super) async fn handle_ready(
     state: &std::sync::Arc<ServerState>,

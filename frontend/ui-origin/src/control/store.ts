@@ -121,7 +121,6 @@ export interface ControlStore {
   setNotice(message: string | null): void;
   selectMenu(menu: string): void;
   closeTab(menu: string): void;
-  reorderTabs(orderedMenus: string[]): void;
   switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;
   openWorkspaceDomain(workspaceId: string, menu?: string): void;
   addWorkspace(): void;
@@ -594,24 +593,6 @@ export function createControlStore(client: HostClient): ControlStore {
     syncActive();
   }
 
-  function reorderTabs(orderedMenus: string[]): void {
-    const group = ensureGroup();
-    const ordered: ControlTab[] = [];
-    for (const menu of orderedMenus) {
-      const tab = group.tabs.find((item) => item.menu === menu);
-      if (tab !== undefined) {
-        ordered.push(tab);
-      }
-    }
-    for (const tab of group.tabs) {
-      if (!ordered.includes(tab)) {
-        ordered.push(tab);
-      }
-    }
-    group.tabs = ordered;
-    syncActive();
-  }
-
   function switchDomain(next: DomainKey, workspaceId?: string | null, menu?: string): void {
     domain.value = next;
     if (workspaceId !== undefined) {
@@ -701,7 +682,6 @@ export function createControlStore(client: HostClient): ControlStore {
     setNotice,
     selectMenu,
     closeTab,
-    reorderTabs,
     switchDomain,
     openWorkspaceDomain,
     addWorkspace,

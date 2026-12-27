@@ -81,6 +81,11 @@ fn attach_control_window_events(app: &AppHandle, window: &WebviewWindow) {
             return;
         }
         if let Some(context) = app_handle.try_state::<WindowContext>() {
+            // 控制中心关闭后主题上下文回到全局，避免下次从托盘打开时沿用上次工作区主题。
+            {
+                let mut guard = lock_recover(&context.server.control_theme_context);
+                guard.update("global".to_string(), None);
+            }
             super::spawn_core_task(&app_handle, "window.control.close", |core| {
                 core.revoke_host_window(CONTROL_WINDOW_LABEL);
             });

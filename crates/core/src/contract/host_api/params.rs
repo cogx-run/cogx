@@ -87,6 +87,24 @@ pub struct WorkspaceFileReadParams {
     pub path: String,
 }
 
+/// `workspace.files.open` 请求：交给 Rust 解析文件处理器并打开或激活文件标签页。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileOpenParams {
+    /// 相对工作区根的文件路径。
+    pub path: String,
+}
+
+/// `workspace.tabs.activate` / `workspace.tabs.close` 请求。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WorkspaceTabTargetParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 目标标签页标识。
+    pub tab_id: String,
+}
+
 /// `workspace.files.search` 请求：按关键字搜索工作区文件名与文本内容。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]

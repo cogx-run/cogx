@@ -5,8 +5,11 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::host_api::WorkspaceFileListParams;
+use cogx_core::contract::host_api::WorkspaceFileOpenParams;
 use cogx_core::contract::host_api::WorkspaceFileReadParams;
 use cogx_core::contract::host_api::WorkspaceFileSearchParams;
+use cogx_core::contract::host_api::WorkspaceIdParams;
+use cogx_core::contract::host_api::WorkspaceTabTargetParams;
 use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
 
@@ -71,6 +74,66 @@ pub(super) async fn handle_workspace_files_search(
     let result = state
         .core
         .call(move |core| core.workspace_files_search(&workspace_id, &query, limit))
+        .await??;
+    result_value(result)
+}
+
+/// `workspace.files.open`：由 Rust 解析文件处理器、打开或激活文件标签页并推送变化。
+pub(super) async fn handle_workspace_files_open(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let workspace_id = workspace_id_of(identity)?;
+    let parsed: WorkspaceFileOpenParams = parse_params(params, "workspace.files.open")?;
+    let path = parsed.path;
+    let result = state
+        .core
+        .call(move |core| core.workspace_open_file(&workspace_id, &path))
+        .await??;
+    result_value(result)
+}
+
+/// `workspace.tabs.list`：读取工作区标签页列表与当前激活项。
+pub(super) async fn handle_workspace_tabs_list(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceIdParams = parse_params(params, "workspace.tabs.list")?;
+    let workspace_id = parsed.workspace_id;
+    let result = state
+        .core
+        .call(move |core| core.workspace_tabs_list(&workspace_id))
+        .await??;
+    result_value(result)
+}
+
+/// `workspace.tabs.activate`：激活工作区指定标签页并推送变化。
+pub(super) async fn handle_workspace_tabs_activate(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceTabTargetParams = parse_params(params, "workspace.tabs.activate")?;
+    let workspace_id = parsed.workspace_id;
+    let tab_id = parsed.tab_id;
+    let result = state
+        .core
+        .call(move |core| core.workspace_tab_activate(&workspace_id, &tab_id))
+        .await??;
+    result_value(result)
+}
+
+/// `workspace.tabs.close`：关闭工作区指定标签页并推送变化。
+pub(super) async fn handle_workspace_tabs_close(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceTabTargetParams = parse_params(params, "workspace.tabs.close")?;
+    let workspace_id = parsed.workspace_id;
+    let tab_id = parsed.tab_id;
+    let result = state
+        .core
+        .call(move |core| core.workspace_tab_close(&workspace_id, &tab_id))
         .await??;
     result_value(result)
 }

@@ -1,4 +1,4 @@
-// 场景预设与程序坞域单元测试：校验对象参数与原始响应。
+// 场景预设与插件坞域单元测试：校验对象参数与原始响应。
 
 import { describe, expect, test } from "bun:test";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
@@ -8,8 +8,8 @@ import { createHostApi } from "../host";
 import { createFakeTransport } from "../test-support";
 
 describe("preset 与 dock 域", () => {
-  // 覆盖：场景预设与程序坞方法的对象参数和原始响应。
-  test("场景预设与程序坞方法参数与返回值", async () => {
+  // 覆盖：场景预设与插件坞方法的对象参数和原始响应。
+  test("场景预设与插件坞方法参数与返回值", async () => {
     const preset: PresetView = {
       preset_id: "p-00",
       name: "办公",

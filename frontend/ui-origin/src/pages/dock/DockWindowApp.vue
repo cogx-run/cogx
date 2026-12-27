@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 独立程序坞窗口 Vue 组件：浮窗图标、拖拽排序、超出显示“更多”完整入口列表。
+// 独立插件坞窗口 Vue 组件：浮窗图标、拖拽排序、超出显示“更多”完整入口列表。
 
 import { onBeforeUnmount, ref } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";

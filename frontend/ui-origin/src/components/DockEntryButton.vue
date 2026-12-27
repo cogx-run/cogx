@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 程序坞单个入口按钮：统一图标、运行点、激活态与拖拽事件，供右键菜单与普通按钮共用。
+// 插件坞单个入口按钮：统一图标、运行点、激活态与拖拽事件，供右键菜单与普通按钮共用。
 
 import type { DockEntry } from "@src/ui/dock-model";
 import { dockEntryIconUrl } from "@src/ui/dock-model";

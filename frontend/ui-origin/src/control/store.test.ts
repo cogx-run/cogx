@@ -1,4 +1,4 @@
-// 控制中心路由状态单元测试：每域标签组隔离、无工作区守卫、关闭相邻激活与拖动排序。
+// 控制中心路由状态单元测试：每域标签组隔离、无工作区守卫与关闭相邻激活。
 
 import { describe, expect, test } from "bun:test";
 import type { HostClient } from "@cogx/ui-api";
@@ -138,16 +138,6 @@ describe("control store", () => {
     store.closeTab("appearance");
     expect(store.activeMenu.value).toBe("");
     expect(store.tabs.value).toEqual([]);
-    store.events.dispose();
-  });
-
-  // 覆盖：拖动排序按给定顺序重排，未知标识被忽略，缺失标签追加到末尾。
-  test("reorders tabs and appends missing", () => {
-    const store = createControlStore(createClient());
-    store.selectMenu("appearance");
-    store.selectMenu("system");
-    store.reorderTabs(["system", "workspaces", "unknown"]);
-    expect(store.tabs.value.map((tab) => tab.menu)).toEqual(["system", "workspaces", "appearance"]);
     store.events.dispose();
   });
 

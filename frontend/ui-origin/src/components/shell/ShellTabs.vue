@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 外壳标签条：固定宽度标签横向排列，顶部常驻窄滚动条，滚轮横向滚动，支持拖动排序与关闭。
+// 外壳标签条：固定宽度标签横向排列，顶部常驻窄滚动条，滚轮横向滚动，支持关闭与键盘切换。
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -14,27 +14,26 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [id: string];
   close: [id: string];
-  reorder: [ids: string[]];
 }>();
 
 const { t } = useI18n();
-const draggedId = ref<string | null>(null);
 const scroller = ref<HTMLElement | null>(null);
+const track = ref<HTMLElement | null>(null);
 const scrollLeft = ref(0);
 const scrollWidth = ref(0);
 const clientWidth = ref(0);
+const trackWidth = ref(0);
 let resizeObserver: ResizeObserver | null = null;
 
 const canScroll = computed(() => scrollWidth.value > clientWidth.value + 1);
 
-// 顶部滚动条滑块：宽度按可视比例，位置按滚动进度映射到剩余轨道。
+// 顶部滚动条滑块：宽度按可视比例，位置按滚动进度映射到预留左右安全区的轨道。
 const thumbStyle = computed((): Record<string, string> => {
   if (!canScroll.value) {
     return { display: "none" };
   }
-  const trackWidth = clientWidth.value;
-  const width = Math.max(28, (clientWidth.value / scrollWidth.value) * trackWidth);
-  const usable = Math.max(1, trackWidth - width);
+  const width = Math.max(28, (clientWidth.value / scrollWidth.value) * trackWidth.value);
+  const usable = Math.max(1, trackWidth.value - width);
   const maxScroll = scrollWidth.value - clientWidth.value;
   const offset = maxScroll > 0 ? (scrollLeft.value / maxScroll) * usable : 0;
   return { display: "block", width: `${width}px`, transform: `translateX(${offset}px)` };
@@ -49,6 +48,7 @@ function updateMetrics(): void {
   scrollLeft.value = element.scrollLeft;
   scrollWidth.value = element.scrollWidth;
   clientWidth.value = element.clientWidth;
+  trackWidth.value = track.value?.clientWidth ?? element.clientWidth;
 }
 
 function onScroll(): void {
@@ -79,11 +79,12 @@ function onWheel(event: WheelEvent): void {
 // 拖动或点击顶部滚动条：按轨道比例换算成横向滚动。
 function onScrollbarPointerDown(event: PointerEvent): void {
   const element = scroller.value;
-  if (element === null) {
+  const trackElement = track.value;
+  if (element === null || trackElement === null) {
     return;
   }
   const max = element.scrollWidth - element.clientWidth;
-  const rect = element.getBoundingClientRect();
+  const rect = trackElement.getBoundingClientRect();
   if (max <= 0 || rect.width <= 0) {
     return;
   }
@@ -133,36 +134,6 @@ function revealActiveTab(): void {
   updateMetrics();
 }
 
-function onDragStart(id: string, event: DragEvent): void {
-  draggedId.value = id;
-  event.dataTransfer?.setData("text/plain", id);
-  if (event.dataTransfer !== null) {
-    event.dataTransfer.effectAllowed = "move";
-  }
-}
-
-function onDrop(targetId: string, event: DragEvent): void {
-  event.preventDefault();
-  const sourceId = draggedId.value ?? event.dataTransfer?.getData("text/plain") ?? null;
-  draggedId.value = null;
-  if (sourceId === null || sourceId === targetId) {
-    return;
-  }
-  const ids = props.tabs.map((tab) => tab.id);
-  const fromIndex = ids.indexOf(sourceId);
-  const toIndex = ids.indexOf(targetId);
-  if (fromIndex < 0 || toIndex < 0) {
-    return;
-  }
-  const moved = ids[fromIndex];
-  if (moved === undefined) {
-    return;
-  }
-  ids.splice(fromIndex, 1);
-  ids.splice(toIndex, 0, moved);
-  emit("reorder", ids);
-}
-
 // 键盘左右方向键在标签间切换，首尾循环。
 function selectByOffset(id: string, offset: number): void {
   const index = props.tabs.findIndex((tab) => tab.id === id);
@@ -202,6 +173,9 @@ onMounted(() => {
       updateMetrics();
     });
     resizeObserver.observe(element);
+    if (track.value !== null) {
+      resizeObserver.observe(track.value);
+    }
   }
   updateMetrics();
 });
@@ -216,6 +190,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="cogx-shell-tabs">
     <div
+      ref="track"
       class="cogx-shell-tabs__scrollbar"
       :class="{ 'cogx-shell-tabs__scrollbar--hidden': !canScroll }"
       aria-hidden="true"
@@ -229,7 +204,6 @@ onBeforeUnmount(() => {
         :key="tab.id"
         role="tab"
         tabindex="0"
-        draggable="true"
         data-no-drag="true"
         :data-tab-id="tab.id"
         class="cogx-shell-tab cogx-hover cogx-hover--subtle"
@@ -241,9 +215,6 @@ onBeforeUnmount(() => {
         @keydown.space.prevent="emit('select', tab.id)"
         @keydown.left.prevent="selectByOffset(tab.id, -1)"
         @keydown.right.prevent="selectByOffset(tab.id, 1)"
-        @dragstart="onDragStart(tab.id, $event)"
-        @dragover.prevent
-        @drop="onDrop(tab.id, $event)"
       >
         <span class="cogx-shell-tab__title">{{ tab.title }}</span>
         <button

@@ -36,7 +36,7 @@ const isHost = computed(() => props.mode === "host");
 const isDialog = computed(() => props.mode === "dialog");
 const isCompact = computed(() => props.mode === "compact");
 // macOS 宿主窗口保留原生红绿灯，不再画自定义窗口按钮；dialog 全平台只画关闭按钮；
-// compact（独立程序坞窗口）在 macOS 有原生红绿灯，不重复画关闭按钮。
+// compact（独立插件坞窗口）在 macOS 有原生红绿灯，不重复画关闭按钮。
 const showControls = computed(() => isHost.value && platform.value.length > 0 && !isMac.value);
 const showClose = computed(() => {
   if (isDialog.value) {

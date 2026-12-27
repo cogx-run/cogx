@@ -16,6 +16,7 @@ use super::files::handle_file_list;
 use super::files::handle_file_read;
 use super::files::handle_file_write;
 use super::internal::handle_open_devtools;
+use super::internal::handle_open_plugin_settings;
 use super::internal::handle_page_ready;
 use super::internal::handle_page_state;
 use super::internal::handle_ready;
@@ -101,6 +102,11 @@ plugin_methods! {
     "internal.open_devtools" => handle_open_devtools(state, &domain)
         .await
         .map(DispatchOutput::json),
+    "internal.open_plugin_settings" => {
+        handle_open_plugin_settings(state, &workspace_id, &plugin_id)
+            .await
+            .map(DispatchOutput::json)
+    },
     "internal.weblet_local_fetch" => {
         handle_weblet_local_fetch(state, &domain, params).await
     },

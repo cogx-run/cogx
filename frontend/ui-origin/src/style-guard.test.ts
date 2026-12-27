@@ -155,11 +155,18 @@ describe("宿主 UI 样式守卫", () => {
     );
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb{");
     expect(defaultTone).toContain(
-      "::-webkit-scrollbar-thumb:vertical{border-top-width:10px;border-bottom-width:10px}",
+      "::-webkit-scrollbar-thumb:vertical{border-top-width:10px;border-bottom-width:18px}",
     );
+    expect(defaultTone).toContain("background-clip:padding-box");
     expect(defaultTone).toContain("scrollbar-gutter:stable");
+    expect(defaultTone).toContain("scrollbar-gutter:stable both-edges");
     expect(defaultTone).toContain("backdrop-filter:blur(10px)");
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb:hover{border-width:2px}");
+    expect(defaultTone).toContain(".cogx-hover{");
+    expect(defaultTone).toContain(".cogx-hover--subtle{");
+    expect(defaultTone).toContain(".cogx-highlight{");
+    expect(defaultTone).toContain("outline:2px solid var(--cogx-highlight-color)");
+    expect(defaultTone).toContain(".cogx-scroll-area{");
     expect(globals).toContain("@layer components {");
     expect(globals).not.toContain("@custom-variant dark");
     for (const name of [

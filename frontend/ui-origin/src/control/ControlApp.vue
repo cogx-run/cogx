@@ -301,7 +301,6 @@ onBeforeUnmount(() => {
         :active-id="activeMenu === '' ? null : activeMenu"
         @select="selectTab"
         @close="store.closeTab"
-        @reorder="store.reorderTabs"
       />
     </template>
     <template #sidebar="{ rail, closeOverlay }">

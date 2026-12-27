@@ -58,6 +58,11 @@ export function createCogxWindow(
     bootstrap,
     isTop: runtime.isTop && bootstrap.instance.mode === "solo",
     initialThemeCss: runtime.navbarThemeCss ?? "",
+    onOpenSettings: () => {
+      void transport.request("internal.open_plugin_settings", {}).catch((error: unknown) => {
+        console.warn("[cogx] open plugin settings failed", error);
+      });
+    },
   });
   const navbarTheme = createNavbarThemeReceiver((css) => {
     navbar.setThemeCss(css);
@@ -165,8 +170,8 @@ function createPluginDeveloperToolbar(
   }
   const labels =
     bootstrap.language === "en"
-      ? { refresh: "Refresh", devtools: "Open DevTools", toggle: "Developer toolbar" }
-      : { refresh: "刷新", devtools: "打开开发者工具", toggle: "开发者工具栏" };
+      ? { refresh: "Refresh", devtools: "Open DevTools" }
+      : { refresh: "刷新", devtools: "打开开发者工具" };
   return createDeveloperToolbar({
     labels,
     onOpenDevtools: () => {

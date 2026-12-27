@@ -1,13 +1,12 @@
 <script setup lang="ts">
-// 工作区资源管理器：懒加载目录树，不隐藏点开头目录，点击文件交给主窗打开预览标签。
+// 工作区文件列表：懒加载目录树，不隐藏点开头目录，点击文件交给 Rust 打开标签页。
 
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { PhArrowClockwise, PhCaretRight, PhFile, PhFolder } from "@phosphor-icons/vue";
+import { PhCaretRight, PhFile, PhFolder } from "@phosphor-icons/vue";
 import type { WorkspaceFileEntry } from "@cogx/shared/types/WorkspaceFileEntry";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
-import { Button } from "@src/components/ui/button";
 import { Spinner } from "@src/components/ui/spinner";
 import { flattenExplorerRows } from "@src/components/workspace/explorer-rows";
 import type { ExplorerRow } from "@src/components/workspace/explorer-rows";
@@ -107,26 +106,12 @@ const hasTruncated = computed(() => {
 onMounted(() => {
   void refresh();
 });
+
+defineExpose({ refresh, rootLoading });
 </script>
 
 <template>
   <div class="flex min-h-0 flex-col">
-    <div class="flex items-center justify-between gap-2 px-2 py-1">
-      <span class="text-xs font-medium text-muted-foreground">
-        {{ t("workspaceExplorer.title") }}
-      </span>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="size-6"
-        :disabled="rootLoading"
-        :aria-label="t('workspaceExplorer.refresh')"
-        :title="t('workspaceExplorer.refresh')"
-        @click="refresh"
-      >
-        <PhArrowClockwise class="size-3.5" :class="{ 'animate-spin': rootLoading }" />
-      </Button>
-    </div>
     <p v-if="error !== null" class="cogx-selectable px-2 py-1 text-xs text-destructive">
       {{ error }}
     </p>
@@ -136,7 +121,7 @@ onMounted(() => {
     >
       {{ t("workspaceExplorer.empty") }}
     </p>
-    <div class="flex flex-col pb-2">
+    <div class="flex flex-col py-1">
       <button
         v-for="row in visibleRows"
         :key="row.entry.path"

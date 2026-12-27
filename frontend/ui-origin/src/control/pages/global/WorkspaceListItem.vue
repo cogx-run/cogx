@@ -41,7 +41,7 @@ const { t } = useI18n();
   >
     <button
       type="button"
-      class="cogx-hover cogx-hover--subtle min-w-0 flex-1 rounded-md text-left"
+      class="cogx-hover cogx-hover--subtle min-w-0 flex-1 rounded-md p-2 text-left"
       @click="emit('enter')"
     >
       <div class="flex flex-wrap items-center gap-2">

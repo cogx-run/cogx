@@ -227,6 +227,15 @@ impl CoreRuntime {
             });
         }
         let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
+        // Dock 形态且不属于预设的插件由 Rust 打开或激活对应标签页。
+        if mode == PluginMode::Dock && options.preset_id.is_none() {
+            self.ensure_plugin_tab(
+                workspace_id,
+                plugin_id,
+                &scanned.meta.title,
+                !already_running || options.focus_when_running,
+            );
+        }
         self.notify_plugins_changed(workspace_id);
         Ok(view)
     }

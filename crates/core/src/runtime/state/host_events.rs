@@ -98,12 +98,13 @@ impl CoreRuntime {
         );
     }
 
-    /// 通知工作区窗口聚焦指定场景预设页面。
+    /// 通知工作区窗口聚焦指定场景预设页面；聚焦前确保预设标签页已打开。
     pub fn notify_preset_focus(
         &self,
         workspace_id: &crate::contract::WorkspaceId,
         preset_id: &crate::contract::PresetId,
     ) {
+        self.ensure_preset_tab_by_id(workspace_id, preset_id);
         self.broadcast_host_event(
             crate::contract::HOST_EVENT_PRESET_FOCUS,
             json!({

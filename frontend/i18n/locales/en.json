@@ -34,7 +34,7 @@
     "confirm_window_title": "CogX Confirm",
     "fault_window_title": "CogX Plugin Fault",
     "auth_window_title": "CogX Authorization",
-    "dock_window_title": "CogX Dock",
+    "dock_window_title": "CogX Plugin Dock",
     "tray_show_control": "Show Control Center",
     "tray_workspace_menu": "Workspaces",
     "tray_workspace_empty": "No workspaces",
@@ -60,6 +60,8 @@
     "toggleSidebar": "Collapse or expand sidebar",
     "resizeSidebar": "Drag to resize sidebar",
     "closeTab": "Close tab",
+    "expandSection": "Expand section",
+    "collapseSection": "Collapse section",
     "noWorkspace": "No workspaces registered yet. Use the domain switcher on the left → “Add Workspace” to register one in Global.",
     "noOpenTab": "Choose a page from the left menu to open a tab.",
     "placeholderTitle": "Coming soon",
@@ -85,7 +87,7 @@
     "running": "Running Plugins",
     "plugins": "Plugins",
     "presets": "Scene Presets",
-    "dock": "Dock",
+    "dock": "Plugin Dock",
     "import": "Source Import",
     "data": "Data",
     "trash": "Workspace Trash"
@@ -225,7 +227,7 @@
     "autostartOffNotice": "Launch at login disabled",
     "developerModeTitle": "Developer Mode",
     "developerModeLabel": "Show developer toolbar",
-    "developerModeDesc": "When enabled, a developer toolbar appears at the bottom-right of host windows and general plugin Solo windows (collapsed by default) to refresh the page or open DevTools. Hidden in Weblets, plugin iframes, the standalone dock window and dialogs.",
+    "developerModeDesc": "When enabled, a developer toolbar appears at the bottom-right of host windows and general plugin Solo windows (collapsed by default) to refresh the page or open DevTools. Hidden in Weblets, plugin iframes, the standalone plugin dock window and dialogs.",
     "developerModeOnNotice": "Developer mode enabled",
     "developerModeOffNotice": "Developer mode disabled"
   },
@@ -525,16 +527,16 @@
     "confirmDelete": "Delete scene preset \"{name}\"?"
   },
   "workspaceDock": {
-    "title": "Dock",
+    "title": "Plugin Dock",
     "desc": "{name} · shows favorited and enabled plugins (any mode) plus all scene presets; order is independent of the plugin list",
     "refresh": "Refresh",
-    "detachAction": "Detach into Dock Window",
+    "detachAction": "Detach into Plugin Dock Window",
     "attachAction": "Dock into Main Window",
-    "formLine": "Current form: {form} (you can also drag icons in the main window or detached dock to reorder)",
+    "formLine": "Current form: {form} (you can also drag icons in the main window or detached plugin dock to reorder)",
     "formDetached": "standalone dock.html window",
     "formAttached": "floating inside the workspace main window",
     "loading": "Loading…",
-    "empty": "No plugins or scene presets available for the dock.",
+    "empty": "No plugins or scene presets available for the plugin dock.",
     "kindPlugin": "Plugin · {id}",
     "kindPreset": "Scene Preset · {id}",
     "moveUp": "Move Up",
@@ -542,7 +544,7 @@
     "hiddenTag": "Hidden",
     "hideAction": "Hide",
     "showAction": "Show",
-    "detachedNotice": "Detached into a standalone dock window",
+    "detachedNotice": "Detached into a standalone plugin dock window",
     "attachedNotice": "Docked back into the workspace main window"
   },
   "workspaceImport": {
@@ -715,7 +717,7 @@
     "closePlugin": "Close Plugin",
     "presetFallback": "Scene Preset",
     "emptyTitle": "No plugins open yet",
-    "emptyDesc": "Click a plugin or scene preset icon in the dock on the left to open it; manage favorites, toggles, and scene presets in the CogX Control Center.",
+    "emptyDesc": "Click a plugin or scene preset icon in the plugin dock on the left to open it; manage favorites, toggles, and scene presets in the CogX Control Center.",
     "missingWorkspace": "Missing workspace parameter; unable to open the main window.",
     "bootMissingBootstrap": "CogX workspace failed to initialize: host bootstrap data is missing.",
     "bootFailed": "CogX workspace failed to start: {message}"
@@ -732,7 +734,7 @@
     "contentHit": "Line {line}"
   },
   "workspaceExplorer": {
-    "title": "Explorer",
+    "title": "File List",
     "refresh": "Refresh folder",
     "empty": "No files in this workspace yet",
     "truncated": "Too many entries; only the first 5000 are shown"
@@ -742,9 +744,9 @@
     "unsupportedDesc": "File size {size}; only text, code, Markdown and image previews are supported for now."
   },
   "dockPage": {
-    "missingWorkspace": "Missing workspace parameter; unable to open the dock.",
-    "bootMissingBootstrap": "Dock failed to initialize: host bootstrap data is missing.",
-    "bootFailed": "CogX dock failed to start: {message}"
+    "missingWorkspace": "Missing workspace parameter; unable to open the plugin dock.",
+    "bootMissingBootstrap": "Plugin dock failed to initialize: host bootstrap data is missing.",
+    "bootFailed": "CogX plugin dock failed to start: {message}"
   },
   "presetsPage": {
     "missingParams": "Missing workspace or scene preset parameter; unable to open the scene preset window.",

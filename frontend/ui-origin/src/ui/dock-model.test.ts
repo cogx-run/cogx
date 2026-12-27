@@ -1,4 +1,4 @@
-// 程序坞数据模型单元测试：可见项过滤、独立排序与重排回写。
+// 插件坞数据模型单元测试：可见项过滤、独立排序与重排回写。
 
 import { describe, expect, test } from "bun:test";
 import { makePlugin, makePreset } from "@src/test-support/fixtures";
@@ -66,7 +66,7 @@ describe("dock-model", () => {
     expect(moveDockEntry(entries, "missing", 1)).toEqual(entries);
   });
 
-  // 覆盖：隐藏集合里的条目从可见程序坞中剔除，但全部入口列表仍保留。
+  // 覆盖：隐藏集合里的条目从可见插件坞中剔除，但全部入口列表仍保留。
   test("buildDockEntries filters hidden items", () => {
     const plugins = [makePlugin("local.a", { title: "A" }), makePlugin("local.b", { title: "B" })];
     const hidden = [{ kind: "plugin" as const, id: "local.a" }];

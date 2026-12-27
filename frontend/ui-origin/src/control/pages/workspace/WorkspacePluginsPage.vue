@@ -299,13 +299,32 @@ function pluginById(pluginId: string): PluginViewModel | null {
   return null;
 }
 
-// 滚动到指定插件卡片；列表渲染完成后执行。
-async function scrollToPlugin(pluginId: string): Promise<void> {
+// 滚动到指定插件卡片；若定位面板是配置或授权，再滚动到卡片内对应区块。
+async function scrollToPlugin(pluginId: string, panel: string): Promise<void> {
   await nextTick();
-  const node = document.querySelector(`[data-plugin-id="${pluginId}"]`);
-  if (node instanceof HTMLElement) {
-    node.scrollIntoView({ behavior: "smooth", block: "center" });
+  const node = document.querySelector(`[data-plugin-id="${CSS.escape(pluginId)}"]`);
+  if (!(node instanceof HTMLElement)) {
+    return;
   }
+  node.scrollIntoView({ behavior: "smooth", block: "center" });
+  let selector = "";
+  if (panel === "permissions") {
+    selector = '[data-plugin-section="permissions"]';
+  } else if (panel === "config") {
+    selector = '[data-plugin-section="config"]';
+  }
+  if (selector.length === 0) {
+    return;
+  }
+  const section = node.querySelector(selector);
+  if (section instanceof HTMLElement) {
+    section.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+// 鼠标移入被定位的插件卡片后收起高亮圈。
+function dismissHighlight(): void {
+  highlightPluginId.value = null;
 }
 
 watch(
@@ -321,7 +340,7 @@ watch(
       if (plugin !== null) {
         await loadConfig(plugin);
       }
-      await scrollToPlugin(focus.plugin_id);
+      await scrollToPlugin(focus.plugin_id, focus.panel);
     });
   },
   { immediate: true },
@@ -387,6 +406,7 @@ watch(
         @source-dir="openSourceDir(plugin)"
         @delete="askDeletePlugin(plugin)"
         @save-config="onSaveConfig(plugin, $event)"
+        @dismiss-highlight="dismissHighlight"
       />
     </div>
     <PluginReadmeView

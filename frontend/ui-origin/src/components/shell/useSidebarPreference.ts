@@ -1,4 +1,4 @@
-// 侧栏偏好持久化：折叠状态与展开宽度写入 settings.json，写入串行化并合并连续变更。
+// 侧栏偏好：展开宽度写入 settings.json 持久化，展开/收起状态只保留在当前窗口内，不落盘。
 
 import { ref } from "vue";
 import type { SettingsSetParams } from "@cogx/shared/types/SettingsSetParams";
@@ -22,24 +22,21 @@ type SidebarKind = "control" | "workspace";
 const SIDEBAR_DEFAULTS: Record<
   SidebarKind,
   {
-    collapsedKey: "control_sidebar_collapsed" | "workspace_sidebar_collapsed";
     widthKey: "control_sidebar_width" | "workspace_sidebar_width";
     width: number;
   }
 > = {
   control: {
-    collapsedKey: "control_sidebar_collapsed",
     widthKey: "control_sidebar_width",
     width: 220,
   },
   workspace: {
-    collapsedKey: "workspace_sidebar_collapsed",
     widthKey: "workspace_sidebar_width",
     width: 240,
   },
 };
 
-/// 创建侧栏偏好状态：折叠、宽度与持久化；错误通过 onError 反馈。
+/// 创建侧栏偏好状态：折叠只在当前窗口内生效，宽度持久化；错误通过 onError 反馈。
 export function useSidebarPreference(
   client: HostClient,
   kind: SidebarKind,
@@ -53,15 +50,9 @@ export function useSidebarPreference(
 
   function buildPatch(): SettingsSetParams {
     if (kind === "control") {
-      return {
-        control_sidebar_collapsed: collapsed.value,
-        control_sidebar_width: width.value,
-      };
+      return { control_sidebar_width: width.value };
     }
-    return {
-      workspace_sidebar_collapsed: collapsed.value,
-      workspace_sidebar_width: width.value,
-    };
+    return { workspace_sidebar_width: width.value };
   }
 
   async function persist(): Promise<void> {
@@ -87,16 +78,15 @@ export function useSidebarPreference(
   async function load(): Promise<void> {
     try {
       const result = await client.api.settings.get();
-      collapsed.value = result.settings[config.collapsedKey];
       width.value = clampSidebarWidth(result.settings[config.widthKey]);
     } catch {
       // 读取失败保持默认展开与默认宽度，不阻塞窗口。
     }
   }
 
-  async function setCollapsed(next: boolean): Promise<void> {
+  // 展开/收起只改当前窗口状态，不写盘。
+  function setCollapsed(next: boolean): void {
     collapsed.value = next;
-    await persist();
   }
 
   // 拖动过程中只更新本地宽度，松手后再调用 saveWidth 写盘。

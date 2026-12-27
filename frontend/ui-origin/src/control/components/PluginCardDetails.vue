@@ -59,13 +59,15 @@ function onSaveConfig(key: string, value: JsonValue): void {
 </script>
 
 <template>
-  <PluginConfigForm
-    :config="config"
-    :schema="schema"
-    :configurable="plugin.configurable"
-    :busy="busy"
-    @save="onSaveConfig"
-  />
+  <div data-plugin-section="config">
+    <PluginConfigForm
+      :config="config"
+      :schema="schema"
+      :configurable="plugin.configurable"
+      :busy="busy"
+      @save="onSaveConfig"
+    />
+  </div>
   <Card class="gap-0 bg-muted/30 py-4">
     <CardContent class="flex flex-col gap-3 px-4">
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
