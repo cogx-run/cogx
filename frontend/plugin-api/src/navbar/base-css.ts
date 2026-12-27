@@ -45,7 +45,7 @@ export const NAVBAR_BASE_CSS = `
   border-radius: var(--radius-sm, 6px);
   color: inherit;
   cursor: pointer;
-  transition: transform 140ms ease, opacity 140ms ease, color 140ms ease;
+  transition: transform 160ms ease, opacity 160ms ease, filter 160ms ease;
 }
 .cogx-navbar-button svg {
   display: block;
@@ -57,7 +57,7 @@ export const NAVBAR_BASE_CSS = `
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.cogx-navbar-button:hover:not(:disabled) { transform: scale(1.08); opacity: 0.8; color: var(--foreground, #0a0a0a); }
+.cogx-navbar-button:hover:not(:disabled) { transform: scale(1.08); opacity: 0.88; filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--foreground, #0a0a0a) 22%, transparent)); }
 .cogx-navbar-button:disabled { opacity: 0.35; cursor: default; }
 .cogx-navbar-address-row { display: flex; align-items: center; gap: var(--spacing-xs, 4px); }
 .cogx-navbar-address-row[hidden] { display: none; }

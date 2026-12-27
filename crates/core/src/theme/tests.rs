@@ -4,8 +4,11 @@ use std::path::Path;
 
 use cogx_fs as fs;
 
+use super::css::extract_css_rules;
 use super::css::extract_css_variables;
 use super::css::inline_css_url_assets;
+use super::css::prefix_css_var_references;
+use super::css::prefix_css_variable_name;
 use super::css::validate_theme_css;
 use super::meta::parse_theme_meta;
 use super::preview::ThemePreviewCache;
@@ -175,6 +178,39 @@ fn extracts_css_variables_in_declaration_order() {
             ),
             ("--radius".to_string(), "8px".to_string()),
         ]
+    );
+}
+
+// 覆盖：按选择器从 @layer 基础样式里提取规则，只保留滚动条与选区子集。
+#[test]
+fn extracts_selected_css_rules_from_layer() {
+    let css = "@layer base{:root{--primary:#111} html{user-select:none} ::selection{background:var(--primary)} ::-webkit-scrollbar{width:10px} ::-webkit-scrollbar-thumb{border-width:3px}}\n";
+    let rules = extract_css_rules(css, |selector| {
+        selector.contains("::-webkit-scrollbar") || selector == "::selection"
+    });
+    assert_eq!(
+        rules,
+        "::selection{background:var(--primary)}::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{border-width:3px}"
+    );
+}
+
+// 覆盖：变量名前缀改写只给未带 cogx 前缀的变量加前缀，var() 引用与 fallback 原样保留。
+#[test]
+fn prefixes_css_variable_references() {
+    assert_eq!(
+        prefix_css_variable_name("--foreground", "--cogx-"),
+        "--cogx-foreground"
+    );
+    assert_eq!(
+        prefix_css_variable_name("--cogx-titlebar-height", "--cogx-"),
+        "--cogx-titlebar-height"
+    );
+    assert_eq!(
+        prefix_css_var_references(
+            "color-mix(in srgb, var(--foreground) 28%, transparent) var(--cogx-window-border) var(--missing, var(--primary))",
+            "--cogx-"
+        ),
+        "color-mix(in srgb, var(--cogx-foreground) 28%, transparent) var(--cogx-window-border) var(--cogx-missing, var(--primary))"
     );
 }
 

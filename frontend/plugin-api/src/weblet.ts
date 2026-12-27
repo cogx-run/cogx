@@ -5,6 +5,7 @@ import { createApiError } from "@src/api/error";
 import { createFetchResponse } from "@src/api/fetch";
 import type { FetchResponse } from "@src/api/fetch";
 import type { LocalFetchHandler } from "@src/api/fetch";
+import { INTERNAL_INJECT_EVENT } from "@src/internal";
 import type { PluginTransport } from "@src/transport/types";
 
 /// Weblet 相对路径 fetch 的虚拟根地址：只用于拼出同源本地路径，不发起真实 HTTP。
@@ -28,6 +29,34 @@ export function readWebletBootstrapText(): string | null {
     // 属性不可删除时忽略，包装脚本的 finally 会再次清理。
   }
   return typeof value === "string" ? value : null;
+}
+
+/// 解析 `_cogx_inject` 帧里的 `document-css` 样式：主题切换时更新页面里的 `<style data-cogx-base>`。
+export function createWebletBaseCssReceiver(): (frame: { event: string; data: unknown }) => void {
+  return (frame) => {
+    if (frame.event !== INTERNAL_INJECT_EVENT) {
+      return;
+    }
+    const data = frame.data;
+    if (typeof data !== "object" || data === null) {
+      return;
+    }
+    const record = data as Record<string, unknown>;
+    if (record["target"] !== "document-css") {
+      return;
+    }
+    const css = record["css"];
+    if (typeof css !== "string") {
+      return;
+    }
+    let style = document.head.querySelector<HTMLStyleElement>("style[data-cogx-base]");
+    if (style === null) {
+      style = document.createElement("style");
+      style.setAttribute("data-cogx-base", "");
+      document.head.appendChild(style);
+    }
+    style.textContent = css;
+  };
 }
 
 // Weblet 本地相对路径读取：经 IPC 分块代读插件目录文件，返回与一般插件一致的 Response。

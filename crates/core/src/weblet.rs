@@ -77,6 +77,8 @@ pub struct WebletInitContent {
     pub scripts: Vec<String>,
     /// 当前工作区主题的导航栏样式（已内联资源）。
     pub navbar_css: String,
+    /// 注入远程页面的文档级基础样式（主题变量 + 滚动条/选区规则子集）。
+    pub base_css: String,
 }
 
 /// 读取 Weblet 插件 `index.html` 并组装同步注入内容。
@@ -101,6 +103,7 @@ pub fn load_weblet_content(package_dir: &Path) -> anyhow::Result<WebletInitConte
         styles,
         scripts: content.scripts,
         navbar_css: String::new(),
+        base_css: String::new(),
     })
 }
 
@@ -122,6 +125,7 @@ pub fn build_weblet_initialization_script(
 ) -> String {
     let bootstrap_literal = js_string_literal(bootstrap_json);
     let navbar_literal = js_string_literal(&content.navbar_css);
+    let base_literal = js_string_literal(&content.base_css);
     let template_literal = js_string_literal(&content.template_html);
     let styles_literal = match serde_json::to_string(&content.styles) {
         Ok(value) => value,
@@ -134,7 +138,7 @@ pub fn build_weblet_initialization_script(
         script_blocks.push_str("\n        }).call(window);\n      } catch (error) {\n        console.error(\"[cogx] weblet script failed\", error);\n      }\n");
     }
     format!(
-        "(function () {{\n  try {{ if (window.top !== window) {{ return; }} }} catch (_) {{ return; }}\n  Object.defineProperty(window, \"__COGX_IPC_BOOTSTRAP__\", {{\n    value: {bootstrap_literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  Object.defineProperty(window, \"__COGX_NAVBAR_THEME_CSS__\", {{\n    value: {navbar_literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  try {{\n{ipc_script}\n  }} finally {{\n    try {{ delete window.__COGX_IPC_BOOTSTRAP__; }} catch (_) {{}}\n    try {{ delete window.__COGX_NAVBAR_THEME_CSS__; }} catch (_) {{}}\n  }}\n  function __cogxMountWebletContent() {{\n    const styleTexts = {styles_literal};\n    for (let i = 0; i < styleTexts.length; i += 1) {{\n      const style = document.createElement(\"style\");\n      style.textContent = styleTexts[i];\n      document.head.appendChild(style);\n    }}\n    const container = document.createElement(\"div\");\n    container.setAttribute(\"data-cogx-weblet-content\", \"\");\n    container.innerHTML = {template_literal};\n    document.body.appendChild(container);\n{script_blocks}  }}\n  if (document.readyState === \"loading\") {{\n    document.addEventListener(\"DOMContentLoaded\", __cogxMountWebletContent, {{ once: true }});\n  }} else {{\n    __cogxMountWebletContent();\n  }}\n}})();"
+        "(function () {{\n  try {{ if (window.top !== window) {{ return; }} }} catch (_) {{ return; }}\n  Object.defineProperty(window, \"__COGX_IPC_BOOTSTRAP__\", {{\n    value: {bootstrap_literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  Object.defineProperty(window, \"__COGX_NAVBAR_THEME_CSS__\", {{\n    value: {navbar_literal},\n    configurable: true,\n    enumerable: false,\n    writable: false\n  }});\n  try {{\n{ipc_script}\n  }} finally {{\n    try {{ delete window.__COGX_IPC_BOOTSTRAP__; }} catch (_) {{}}\n    try {{ delete window.__COGX_NAVBAR_THEME_CSS__; }} catch (_) {{}}\n  }}\n  function __cogxMountWebletContent() {{\n    const baseCssText = {base_literal};\n    if (baseCssText.length > 0) {{\n      const baseStyle = document.createElement(\"style\");\n      baseStyle.setAttribute(\"data-cogx-base\", \"\");\n      baseStyle.textContent = baseCssText;\n      document.head.appendChild(baseStyle);\n    }}\n    const styleTexts = {styles_literal};\n    for (let i = 0; i < styleTexts.length; i += 1) {{\n      const style = document.createElement(\"style\");\n      style.textContent = styleTexts[i];\n      document.head.appendChild(style);\n    }}\n    const container = document.createElement(\"div\");\n    container.setAttribute(\"data-cogx-weblet-content\", \"\");\n    container.innerHTML = {template_literal};\n    document.body.appendChild(container);\n{script_blocks}  }}\n  if (document.readyState === \"loading\") {{\n    document.addEventListener(\"DOMContentLoaded\", __cogxMountWebletContent, {{ once: true }});\n  }} else {{\n    __cogxMountWebletContent();\n  }}\n}})();"
     )
 }
 
@@ -219,7 +223,9 @@ fn find_tag_end(bytes: &[u8], start: usize) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use super::WebletInitContent;
     use super::build_initialization_script;
+    use super::build_weblet_initialization_script;
     use super::extract_body_html;
     use super::host_matches_stay_in_window;
     use super::profile_identifier;
@@ -238,6 +244,18 @@ mod tests {
         assert!(script.contains("window.__ipcLoaded = true;"));
         assert!(script.contains("delete window.__COGX_IPC_BOOTSTRAP__"));
         assert!(script.contains(r#"\"role\":\"plugin\""#));
+    }
+
+    // 覆盖：Weblet 初始化脚本把文档级基础样式（滚动条/选区子集）写入 data-cogx-base 样式标签。
+    #[test]
+    fn injects_weblet_base_css() {
+        let content = WebletInitContent {
+            base_css: "::-webkit-scrollbar{width:10px}".to_string(),
+            ..Default::default()
+        };
+        let script = build_weblet_initialization_script("{}", "", &content);
+        assert!(script.contains("data-cogx-base"));
+        assert!(script.contains("::-webkit-scrollbar{width:10px}"));
     }
 
     // 覆盖：同一工作区与插件派生相同 profile 标识，换工作区或插件都会变化。

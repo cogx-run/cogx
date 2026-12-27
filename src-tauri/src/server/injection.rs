@@ -19,6 +19,9 @@ use super::theme::navbar_theme_css;
 /// 导航栏主题样式注入项标识。
 pub const NAVBAR_THEME_ID: &str = "navbar-theme";
 
+/// Weblet 文档级基础样式注入项标识（滚动条与选区子集）。
+pub const DOCUMENT_CSS_TARGET: &str = "document-css";
+
 /// 计算导航栏有效开关：用户覆盖优先，其次 Weblet 默认开启，一般插件按 `meta.navbar`。
 pub fn effective_navbar_enabled(
     state: &CoreRuntime,
@@ -101,8 +104,13 @@ pub fn push_navbar_change(
     }
 }
 
-/// 主题切换后向对应工作区插件顶层页面推送最新导航栏样式；一般插件另推页面主题链接。
-pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>) {
+/// 主题切换后向对应工作区插件顶层页面推送最新导航栏样式；一般插件另推页面主题链接，
+/// Weblet 另推文档级基础样式（滚动条/选区），让窗口内滚动条颜色同步跟随主题。
+pub fn push_theme_change(
+    state: &CoreRuntime,
+    workspace_id: Option<&WorkspaceId>,
+    base_style: &str,
+) {
     let Some(workspace_id) = workspace_id else {
         return;
     };
@@ -143,6 +151,22 @@ pub fn push_theme_change(state: &CoreRuntime, workspace_id: Option<&WorkspaceId>
         // 导航栏样式对 Weblet 也即时生效；页面主题链接只推给一般插件页。
         push_navbar_theme_style(state, connection, workspace_id, true);
         if is_weblet {
+            let document_css = super::theme::weblet_document_css(state, workspace_id, base_style);
+            match encode_document_css(&document_css) {
+                Ok(frame) => {
+                    state.send_frame(connection, frame);
+                }
+                Err(error) => {
+                    state.logger().log_system(
+                        "warn",
+                        Some(workspace_id),
+                        None,
+                        "injection.document_css",
+                        "ENCODE_FAILED",
+                        Some(format!("error={error}").as_str()),
+                    );
+                }
+            }
             continue;
         }
         let links = super::theme::plugin_theme_links(state, &domain, workspace_id);
@@ -251,6 +275,17 @@ fn encode_navbar_theme(css: Option<&str>) -> anyhow::Result<Vec<u8>> {
     )
 }
 
+/// 编码 Weblet 文档级基础样式推送帧：替换页面里的 `<style data-cogx-base>`。
+fn encode_document_css(css: &str) -> anyhow::Result<Vec<u8>> {
+    let event = EventName::parse(INJECT_EVENT)?;
+    encode_push(
+        &event,
+        json!({ "target": DOCUMENT_CSS_TARGET, "css": css }),
+        false,
+        &[],
+    )
+}
+
 // 记录导航栏注入编码失败日志，调用方不向页面或插件传播错误。
 fn log_navbar_encode_failure(
     state: &CoreRuntime,
@@ -274,6 +309,7 @@ fn log_navbar_encode_failure(
 
 #[cfg(test)]
 mod tests {
+    use super::encode_document_css;
     use super::encode_navbar_state;
     use super::encode_navbar_theme;
     use cogx_core::contract::parse_frame_layout;
@@ -299,6 +335,17 @@ mod tests {
             serde_json::from_slice(&unmount[layout.header_start..layout.header_end])?;
         assert_eq!(header["data"]["target"], "navbar-theme");
         assert_eq!(header["data"]["css"], serde_json::Value::Null);
+
+        let document_frame = encode_document_css("::-webkit-scrollbar{width:10px}")?;
+        let document_layout = parse_frame_layout(&document_frame)?;
+        let document_header: serde_json::Value = serde_json::from_slice(
+            &document_frame[document_layout.header_start..document_layout.header_end],
+        )?;
+        assert_eq!(document_header["data"]["target"], "document-css");
+        assert_eq!(
+            document_header["data"]["css"],
+            "::-webkit-scrollbar{width:10px}"
+        );
 
         let state_frame = encode_navbar_state(true)?;
         let state_layout = parse_frame_layout(&state_frame)?;

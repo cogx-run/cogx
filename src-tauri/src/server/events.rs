@@ -60,14 +60,21 @@ pub struct WebEventSink {
     port: u16,
     /// 控制中心主题上下文；控制中心窗口的主题链接按它选择来源。
     control_theme_context: Arc<Mutex<ControlThemeContext>>,
+    /// 基础样式原文；主题切换时给 Weblet 重新拼出文档级滚动条/选区样式。
+    base_style: String,
 }
 
 impl WebEventSink {
-    /// 创建事件端口实现，绑定本地服务端口与控制中心主题上下文。
-    pub fn new(port: u16, control_theme_context: Arc<Mutex<ControlThemeContext>>) -> Self {
+    /// 创建事件端口实现，绑定本地服务端口、控制中心主题上下文与基础样式。
+    pub fn new(
+        port: u16,
+        control_theme_context: Arc<Mutex<ControlThemeContext>>,
+        base_style: String,
+    ) -> Self {
         Self {
             port,
             control_theme_context,
+            base_style,
         }
     }
 }
@@ -124,7 +131,7 @@ impl EventSink for WebEventSink {
     }
 
     fn push_theme_change(&self, core: &CoreRuntime, workspace_id: Option<&WorkspaceId>) {
-        crate::server::injection::push_theme_change(core, workspace_id);
+        crate::server::injection::push_theme_change(core, workspace_id, &self.base_style);
         let control_workspace = {
             let guard = lock_recover(&self.control_theme_context);
             guard.effective_workspace().cloned()

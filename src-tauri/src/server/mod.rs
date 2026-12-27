@@ -182,6 +182,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         event_sink: Arc::new(crate::server::events::WebEventSink::new(
             port,
             Arc::clone(&control_theme_context),
+            base_style.clone(),
         )),
     });
     let core = CoreHandle::spawn(runtime)?;

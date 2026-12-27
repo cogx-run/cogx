@@ -26,6 +26,7 @@ import type { InternalRuntime } from "@src/internal";
 import { createNavbarController, createNavbarThemeReceiver } from "@src/navbar";
 import type { Cogx, JsonValue } from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
+import { createWebletBaseCssReceiver } from "@src/weblet";
 
 /// 页面运行环境：不同承载页面提供各自的 DOM/位置/本地读取实现。
 export interface CogxRuntimeEnvironment {
@@ -61,6 +62,7 @@ export function createCogxWindow(
   const navbarTheme = createNavbarThemeReceiver((css) => {
     navbar.setThemeCss(css);
   });
+  const webletBaseCss = createWebletBaseCssReceiver();
   // 开发者工具栏只挂在一般插件 Solo 顶层页面；Weblet 由导航栏提供刷新，Dock iframe 不挂载。
   const developerToolbar = createPluginDeveloperToolbar(transport, bootstrap, runtime.isTop);
   const internal = createInternalRuntime({
@@ -70,6 +72,7 @@ export function createCogxWindow(
     reloadPage: runtime.reloadPage,
     onInject: (frame) => {
       navbarTheme(frame);
+      webletBaseCss(frame);
     },
     onNavbarState: (enabled) => {
       navbar.setEnabled(enabled);

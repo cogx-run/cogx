@@ -10,8 +10,11 @@ pub mod readme;
 pub mod scan;
 pub mod schedule;
 
+pub use css::extract_css_rules;
 pub use css::extract_css_variables;
 pub use css::inline_css_url_assets;
+pub use css::prefix_css_var_references;
+pub use css::prefix_css_variable_name;
 pub use css::validate_theme_css;
 pub use meta::ThemeMeta;
 pub use meta::ThemeStyle;

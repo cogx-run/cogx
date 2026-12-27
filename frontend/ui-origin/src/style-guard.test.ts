@@ -139,11 +139,19 @@ describe("宿主 UI 样式守卫", () => {
     }
     expect(defaultTone).toContain("@layer base{");
     expect(defaultTone).toContain("box-sizing:border-box");
+    expect(defaultTone).toContain("appearance:none");
+    expect(defaultTone).toContain("fieldset{margin:0;padding:0;border:0}");
+    expect(defaultTone).toContain("table{border-collapse:collapse");
     expect(defaultTone).toContain("user-select:none");
     expect(defaultTone).toContain(".cogx-selectable");
     expect(defaultTone).toContain("::selection{background:var(--primary)");
+    expect(defaultTone).toContain(
+      "::-webkit-scrollbar{width:10px;height:10px;background:transparent}",
+    );
     expect(defaultTone).toContain("::-webkit-scrollbar-thumb{");
-    expect(defaultTone).toContain("::-webkit-scrollbar-thumb:hover{");
+    expect(defaultTone).toContain("backdrop-filter:blur(10px)");
+    expect(defaultTone).toContain("::-webkit-scrollbar-thumb:hover{border-width:2px}");
+    expect(globals).toContain("@layer components {");
     for (const name of [
       "background",
       "foreground",

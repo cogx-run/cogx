@@ -3,8 +3,9 @@
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { CogxApiError } from "@src/api/error";
+import { INTERNAL_INJECT_EVENT } from "@src/internal";
 import type { PluginTransport } from "@src/transport/types";
-import { createWebletLocalFetch } from "@src/weblet";
+import { createWebletBaseCssReceiver, createWebletLocalFetch } from "@src/weblet";
 
 interface RecordedCall {
   method: string;
@@ -66,6 +67,55 @@ async function expectApiError(
   expect(caught).toBeInstanceOf(Error);
   expect((caught as CogxApiError).code).toBe(code);
 }
+
+// 覆盖：document-css 推送更新或创建 style[data-cogx-base]，导航栏样式与其它事件不受影响。
+describe("createWebletBaseCssReceiver", () => {
+  interface FakeStyle {
+    textContent: string;
+    setAttribute: (name: string, value: string) => void;
+  }
+
+  test("更新已有样式标签并按需创建", () => {
+    const existing: FakeStyle = {
+      textContent: "old",
+      setAttribute() {},
+    };
+    const appended: FakeStyle[] = [];
+    let present: FakeStyle | null = existing;
+    const fakeDocument = {
+      head: {
+        querySelector(selector: string) {
+          return selector === "style[data-cogx-base]" ? present : null;
+        },
+        appendChild(node: FakeStyle) {
+          appended.push(node);
+          return node;
+        },
+      },
+      createElement() {
+        return { textContent: "", setAttribute() {} };
+      },
+    };
+    const previous = (globalThis as { document?: unknown }).document;
+    (globalThis as { document?: unknown }).document = fakeDocument;
+    try {
+      const receiver = createWebletBaseCssReceiver();
+      receiver({ event: INTERNAL_INJECT_EVENT, data: { target: "navbar-theme", css: "ignored" } });
+      expect(existing.textContent).toBe("old");
+      receiver({
+        event: INTERNAL_INJECT_EVENT,
+        data: { target: "document-css", css: "::-webkit-scrollbar{width:10px}" },
+      });
+      expect(existing.textContent).toBe("::-webkit-scrollbar{width:10px}");
+      present = null;
+      receiver({ event: INTERNAL_INJECT_EVENT, data: { target: "document-css", css: "new" } });
+      expect(appended).toHaveLength(1);
+      expect(appended[0]?.textContent).toBe("new");
+    } finally {
+      (globalThis as { document?: unknown }).document = previous;
+    }
+  });
+});
 
 // Weblet 本地读取：与一般插件一致的 Response 风格，底层分块走内部 IPC 方法。
 describe("createWebletLocalFetch", () => {

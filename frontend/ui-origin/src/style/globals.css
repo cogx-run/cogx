@@ -67,56 +67,80 @@
   --spacing-16: var(--spacing-4xl);
 }
 
-/* 统一 hover 交互：点击区域轻微放大 + 透明度/亮度变化，不改背景色，避免与选中态撞车。
-   不同区域可覆盖 --cogx-hover-* 调整幅度；--subtle 用于菜单项、标签等密集区域。 */
-.cogx-hover {
-  --cogx-hover-scale: 1.04;
-  --cogx-hover-opacity: 0.86;
-  --cogx-hover-brightness: 0.94;
-  cursor: pointer;
-  transition:
-    transform 140ms ease,
-    opacity 140ms ease,
-    filter 140ms ease,
-    color 140ms ease;
-  transform-origin: center;
-}
+/* 统一玻璃 hover：轻微放大 + 透明度变化 + 悬浮阴影 + 玻璃高光，不改文字与背景颜色。
+   放在 components 层，让 Tailwind 工具类（absolute、z-*、opacity-* 等）仍可覆盖默认定位与层叠；
+   不同区域覆盖 --cogx-hover-* 调整幅度；--subtle 用于菜单项、标签等密集区域。 */
+@layer components {
+  .cogx-hover {
+    --cogx-hover-scale: 1.04;
+    --cogx-hover-opacity: 0.88;
+    --cogx-hover-filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.22));
+    --cogx-hover-sheen: 1;
+    position: relative;
+    z-index: 0;
+    cursor: pointer;
+    transition:
+      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 160ms ease,
+      filter 160ms ease;
+    transform-origin: center;
+  }
 
-.cogx-hover:hover:not(:disabled):not([aria-disabled="true"]),
-.cogx-hover[data-highlighted] {
-  transform: scale(var(--cogx-hover-scale));
-  opacity: var(--cogx-hover-opacity);
-  filter: brightness(var(--cogx-hover-brightness));
-}
+  /* 玻璃高光：悬停时叠一层极淡的白色斜向高光，不改变组件原色，亮暗主题都成立。 */
+  .cogx-hover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 56%);
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
 
-.cogx-hover:disabled,
-.cogx-hover[aria-disabled="true"] {
-  cursor: not-allowed;
-}
+  .cogx-hover:hover:not(:disabled):not([aria-disabled="true"]),
+  .cogx-hover[data-highlighted] {
+    z-index: 1;
+    transform: scale(var(--cogx-hover-scale));
+    opacity: var(--cogx-hover-opacity);
+    filter: var(--cogx-hover-filter);
+    -webkit-backdrop-filter: blur(10px) saturate(1.15);
+    backdrop-filter: blur(10px) saturate(1.15);
+  }
 
-.cogx-hover:active:not(:disabled):not([aria-disabled="true"]) {
-  transform: scale(calc(var(--cogx-hover-scale) - 0.02));
-  opacity: 0.78;
-}
+  .cogx-hover:hover:not(:disabled):not([aria-disabled="true"])::before,
+  .cogx-hover[data-highlighted]::before {
+    opacity: var(--cogx-hover-sheen);
+  }
 
-.cogx-hover--subtle {
-  --cogx-hover-scale: 1.015;
-  --cogx-hover-opacity: 0.88;
-  --cogx-hover-brightness: 0.96;
-}
+  .cogx-hover:disabled,
+  .cogx-hover[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 
-/* 标题栏窗口按钮放大更克制、压暗更深。 */
-.cogx-titlebar__btn.cogx-hover {
-  --cogx-hover-scale: 1.02;
-  --cogx-hover-opacity: 0.82;
-  --cogx-hover-brightness: 0.92;
-}
+  .cogx-hover:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(calc(var(--cogx-hover-scale) - 0.02));
+    opacity: 0.82;
+  }
 
-/* 激活标签与内容区连成一体，悬停不缩放不变暗。 */
-.cogx-shell-tab--active.cogx-hover {
-  --cogx-hover-scale: 1;
-  --cogx-hover-opacity: 1;
-  --cogx-hover-brightness: 1;
+  .cogx-hover--subtle {
+    --cogx-hover-scale: 1.015;
+    --cogx-hover-opacity: 0.9;
+  }
+
+  /* 标题栏窗口按钮放大更克制。 */
+  .cogx-titlebar__btn.cogx-hover {
+    --cogx-hover-scale: 1.02;
+    --cogx-hover-opacity: 0.85;
+  }
+
+  /* 激活标签与内容区连成一体，悬停不缩放、不浮起、不加玻璃高光。 */
+  .cogx-shell-tab--active.cogx-hover {
+    --cogx-hover-scale: 1;
+    --cogx-hover-opacity: 1;
+    --cogx-hover-filter: none;
+    --cogx-hover-sheen: 0;
+  }
 }
 
 @layer base {
@@ -308,13 +332,13 @@
     overflow: visible;
   }
 
-  /* 顶部常驻窄滚动条：全平台统一占位，避免 Windows 原生滚动条挤占内容。 */
+  /* 顶部常驻窄滚动条：轨道不可见，滑块与系统滚动条一致为半透明小玻璃；hover 只轻微变宽。 */
   .cogx-shell-tabs__scrollbar {
     position: relative;
     flex: 0 0 auto;
     height: 4px;
     margin-top: 2px;
-    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 8%, transparent);
+    background-color: transparent;
     cursor: pointer;
     touch-action: none;
   }
@@ -329,20 +353,19 @@
     left: 0;
     height: 100%;
     border-radius: 999px;
-    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 34%, transparent);
+    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 28%, transparent);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 58%);
     transform-origin: center;
     transition:
-      background-color 120ms ease-out,
       transform 140ms ease,
       opacity 140ms ease,
       filter 140ms ease;
   }
 
   .cogx-shell-tabs__scrollbar:hover .cogx-shell-tabs__thumb {
-    background-color: color-mix(in srgb, var(--primary) 72%, transparent);
-    transform: scaleY(1.6);
-    opacity: 0.9;
-    filter: brightness(0.95);
+    transform: scaleY(1.45);
+    opacity: 0.95;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22));
   }
 
   .cogx-shell-tabs__row {
@@ -422,10 +445,6 @@
     background: transparent;
     color: inherit;
     cursor: pointer;
-  }
-
-  .cogx-shell-tab__close:hover {
-    color: var(--foreground);
   }
 
   /* 工作区主窗左栏 Dock：展开时 4 列网格，折叠后单列窄栏。 */
@@ -547,17 +566,7 @@
     cursor: pointer;
   }
 
-  .cogx-titlebar__btn--close:hover {
-    color: var(--cogx-titlebar-close-hover);
-  }
-
-  /* Windows 关闭按钮保留红色悬停底，仍叠加统一 hover 的缩放与透明度变化。 */
-  html[data-platform="windows"] .cogx-titlebar__btn--close:hover {
-    background-color: #c42b1c;
-    color: #ffffff;
-  }
-
-  /* Windows 保持右上角硬朗方块按钮：方角、满高；hover 统一走缩放/透明度/亮度。 */
+  /* Windows 保持右上角硬朗方块按钮：方角、满高；hover 统一走玻璃缩放/透明度。 */
   html[data-platform="windows"] .cogx-titlebar__btn {
     width: 44px;
     border-radius: 0;

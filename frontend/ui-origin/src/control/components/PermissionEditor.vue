@@ -254,7 +254,7 @@ async function saveQuota(): Promise<void> {
     @update:model-value="onAccordionChange"
   >
     <AccordionItem value="permissions" class="border-b-0">
-      <AccordionTrigger class="py-2 text-xs hover:no-underline">
+      <AccordionTrigger class="py-2 text-xs">
         {{ t("permissionEditor.summary") }}
       </AccordionTrigger>
       <AccordionContent class="flex flex-col gap-2 pb-2 text-xs">

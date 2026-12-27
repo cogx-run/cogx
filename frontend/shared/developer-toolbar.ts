@@ -81,9 +81,9 @@ const TOOLBAR_STYLE = `
   background: transparent;
   color: #1a1a1a;
   cursor: pointer;
-  transition: transform 140ms ease, opacity 140ms ease, color 140ms ease;
+  transition: transform 160ms ease, opacity 160ms ease, filter 160ms ease;
 }
-.action:hover { transform: scale(1.1); opacity: 0.78; color: #000000; }
+.action:hover { transform: scale(1.1); opacity: 0.88; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.28)); }
 .toggle {
   display: inline-flex;
   align-items: center;

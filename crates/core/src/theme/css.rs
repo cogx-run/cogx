@@ -69,6 +69,106 @@ pub fn extract_css_variables(css: &str) -> Vec<(String, String)> {
     variables
 }
 
+/// 从基础 CSS 中按选择器筛选规则，并去掉外层 `@layer` 包裹；用于给 Weblet 注入滚动条等安全子集。
+pub fn extract_css_rules(css: &str, predicate: fn(&str) -> bool) -> String {
+    let without_comments = strip_css_comments(css);
+    let mut body = without_comments.trim();
+    if let Some(open) = body.find('{') {
+        let prefix = body[..open].trim();
+        if prefix.starts_with("@layer") && body.ends_with('}') {
+            body = &body[open + 1..body.len() - 1];
+        }
+    }
+    let bytes = body.as_bytes();
+    let mut output = String::new();
+    let mut index = 0usize;
+    while index < bytes.len() {
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            break;
+        }
+        let selector_start = index;
+        while index < bytes.len() && bytes[index] != b'{' && bytes[index] != b'}' {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            break;
+        }
+        if bytes[index] == b'}' {
+            index += 1;
+            continue;
+        }
+        let selector = body[selector_start..index].trim();
+        let declaration_start = index + 1;
+        let mut depth = 1usize;
+        index = declaration_start;
+        while index < bytes.len() && depth > 0 {
+            if bytes[index] == b'{' {
+                depth += 1;
+            } else if bytes[index] == b'}' {
+                depth -= 1;
+            }
+            index += 1;
+        }
+        if depth != 0 {
+            break;
+        }
+        if predicate(selector) {
+            output.push_str(selector);
+            output.push('{');
+            output.push_str(&body[declaration_start..index - 1]);
+            output.push('}');
+        }
+    }
+    output
+}
+
+/// 给自定义属性名统一加前缀：已是 `--cogx-` 前缀的保持不变，其余在 `--` 后补前缀。
+pub fn prefix_css_variable_name(name: &str, prefix: &str) -> String {
+    if name.starts_with("--cogx-") {
+        return name.to_string();
+    }
+    if let Some(rest) = name.strip_prefix("--") {
+        return format!("{prefix}{rest}");
+    }
+    name.to_string()
+}
+
+/// 把 CSS 文本里的 `var(--name)` 引用改写为带前缀的变量名，保留 `var()` 的 fallback 部分；
+/// 用于向第三方页面注入主题变量时避开站点自身的通用变量名。
+pub fn prefix_css_var_references(css: &str, prefix: &str) -> String {
+    let mut output = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("var(") {
+        output.push_str(&rest[..start]);
+        let after = &rest[start + 4..];
+        let Some(close) = after.find(')') else {
+            output.push_str(&rest[start..]);
+            return output;
+        };
+        let inner = &after[..close];
+        let name = inner.split(',').next().unwrap_or(inner).trim();
+        if name.starts_with("--") {
+            let renamed = prefix_css_variable_name(name, prefix);
+            output.push_str("var(");
+            output.push_str(&renamed);
+            if let Some(rest_inner) = inner.strip_prefix(name) {
+                output.push_str(rest_inner);
+            }
+            output.push(')');
+        } else {
+            output.push_str("var(");
+            output.push_str(inner);
+            output.push(')');
+        }
+        rest = &after[close + 1..];
+    }
+    output.push_str(rest);
+    output
+}
+
 /// 校验单个 `url()` 引用：只允许 `./filename` 或 `filename` 形式的包内相对路径。
 pub fn validate_css_url(value: &str) -> anyhow::Result<()> {
     if value.is_empty() {

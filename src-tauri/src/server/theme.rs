@@ -259,6 +259,50 @@ pub fn navbar_theme_css(core: &CoreRuntime, workspace_id: &WorkspaceId) -> Optio
     }
 }
 
+/// Weblet 文档级基础样式：当前主题变量 + 基础样式里的滚动条与选区规则。
+///
+/// 不注入完整 `cogx-base.css`：其中的盒模型、表单与全局 reset 会破坏第三方站点布局；
+/// 只把变量与滚动条/选区子集写进远程页面，保证滚动条与 CogX 其它位置完全一致。
+/// 变量统一加 `--cogx-` 前缀并改写规则里的 `var()` 引用，避免覆盖站点自身的通用变量名。
+pub fn weblet_document_css(
+    core: &CoreRuntime,
+    workspace_id: &WorkspaceId,
+    base_style: &str,
+) -> String {
+    let mut variables = cogx_core::theme::extract_css_variables(base_style);
+    if let Some(theme) = core.resolve_workspace_theme(workspace_id) {
+        for path in &theme.meta.style.common {
+            let normalized = normalize_theme_relative(path);
+            let full = theme.directory.join(normalized);
+            if let Ok(css) = cogx_fs::read_to_string(&full) {
+                variables.extend(cogx_core::theme::extract_css_variables(&css));
+            }
+        }
+    }
+    let mut output = String::new();
+    if !variables.is_empty() {
+        output.push_str(":root{");
+        for (name, value) in variables {
+            output.push_str(&cogx_core::theme::prefix_css_variable_name(
+                &name, "--cogx-",
+            ));
+            output.push(':');
+            output.push_str(&cogx_core::theme::prefix_css_var_references(
+                &value, "--cogx-",
+            ));
+            output.push(';');
+        }
+        output.push('}');
+    }
+    let rules = cogx_core::theme::extract_css_rules(base_style, |selector| {
+        selector.contains("::-webkit-scrollbar") || selector == "::selection"
+    });
+    output.push_str(&cogx_core::theme::prefix_css_var_references(
+        &rules, "--cogx-",
+    ));
+    output
+}
+
 /// 处理 `/__cogx_theme/` 只读资源请求：按可见主题目录读取文件并附带安全响应头。
 pub async fn serve_theme_asset(
     state: &Arc<ServerState>,
@@ -454,6 +498,25 @@ mod tests {
             metrics_port: Arc::new(NoopMetricsPort),
             event_sink: Arc::new(NoopEventSink),
         }))
+    }
+
+    // 覆盖：Weblet 文档样式只带 --cogx- 前缀变量与滚动条/选区规则，不注入整份基础 reset。
+    #[test]
+    fn weblet_document_css_prefixes_variables_and_keeps_scrollbar_rules() -> anyhow::Result<()> {
+        let root = create_temp_root("weblet-document-css")?;
+        let core = create_core(root.join("logs"))?;
+        let workspace_id = WorkspaceId::parse("w-00")?;
+        let base = "@layer base{:root{--primary:#171b1f;--foreground:#0f0f10;--cogx-titlebar-height:2.25rem}body{margin:0}::selection{background:var(--primary)}::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--foreground) 28%,transparent)}}";
+        let css = super::weblet_document_css(&core, &workspace_id, base);
+        assert!(css.contains("--cogx-primary:#171b1f"));
+        assert!(css.contains("--cogx-foreground:#0f0f10"));
+        assert!(css.contains("--cogx-titlebar-height:2.25rem"));
+        assert!(!css.contains("--primary:"));
+        assert!(!css.contains("body{"));
+        assert!(css.contains("::selection{background:var(--cogx-primary)}"));
+        assert!(css.contains("var(--cogx-foreground)"));
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 
     // 覆盖：指定窗口推送只发目标连接；不指定时向控制中心与工作区窗口都推送 theme-links。
