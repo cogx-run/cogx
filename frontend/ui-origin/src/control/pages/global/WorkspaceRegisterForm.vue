@@ -75,7 +75,7 @@ defineExpose({ focusChoose });
         :disabled="busy"
         @click="emit('choose-dir')"
       >
-        {{ picking ? t("globalWorkspaces.choosing") : t("globalWorkspaces.chooseDir") }}
+        {{ t("globalWorkspaces.chooseDir") }}
       </Button>
       <Button
         bem="cogx-workspace-register-form__register-button"

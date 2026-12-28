@@ -6,6 +6,8 @@ use cogx_core::CogxError;
 use cogx_core::contract::HelperCopyResult;
 use cogx_core::contract::HelperDocView;
 use cogx_core::contract::HelperDocsResult;
+use cogx_core::contract::UiLanguage;
+use cogx_core::contract::WorkspaceView;
 use serde_json::Value;
 
 use super::result_value;
@@ -42,12 +44,15 @@ pub(super) async fn handle_helper_docs(state: &Arc<ServerState>) -> anyhow::Resu
 /// 合并四份文档并复制到系统剪贴板；helper.md 正文后追加当前运行环境与工作区路径。
 pub(super) async fn handle_helper_copy(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let docs = read_docs(state)?;
-    let workspaces = state.core.call(|core| core.list_workspaces()).await??;
-    let language = state
+    // 一次 Core 调用同时取工作区清单与当前语言，避免两次排队往返。
+    let (workspaces, language) = state
         .core
-        .call(|core| core.current_language())
-        .await?
-        .unwrap_or_default();
+        .call(|core| -> anyhow::Result<(Vec<WorkspaceView>, UiLanguage)> {
+            let workspaces = core.list_workspaces()?;
+            let language = core.current_language().unwrap_or_default();
+            Ok((workspaces, language))
+        })
+        .await??;
     let workspace_lines: Vec<(String, String)> = workspaces
         .into_iter()
         .map(|workspace| (workspace.name, workspace.path))
@@ -55,13 +60,14 @@ pub(super) async fn handle_helper_copy(state: &Arc<ServerState>) -> anyhow::Resu
     let prompt = build_helper_prompt(&docs, &workspace_lines, os_label(), language.as_str());
     let chars = prompt.chars().count();
     crate::platform::clipboard::write_clipboard(&prompt)?;
+    let detail = format!("docs={} chars={chars}", docs.len());
     state.logger().log_system(
         "info",
         None,
         None,
         "helper.prompt",
         "COPIED",
-        Some(format!("docs={} chars={chars}", docs.len()).as_str()),
+        Some(detail.as_str()),
     );
     result_value(HelperCopyResult {
         chars,

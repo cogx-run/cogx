@@ -33,6 +33,7 @@ function boot(): void {
     localFetch: createWebletLocalFetch(transport, baseOrigin),
     navbarThemeCss: typeof rawNavbarCss === "string" ? rawNavbarCss : "",
   });
+  // 引导数据保持 snake_case；公开 meta 的 openExternal 映射在 toCogxMeta 中完成。
   const openExternal = bootstrap.meta.weblet?.open_external ?? [];
   installNewWindowGuard({
     openUrl: (url) => services.cogx.openUrl({ url }),

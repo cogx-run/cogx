@@ -1,4 +1,4 @@
-// 新窗口拦截单元测试：覆盖 target="_blank"、window.open、Weblet 白名单与非法协议。
+// 新窗口拦截单元测试：覆盖 target="_blank"、window.open、Weblet 应用外跳转名单与非法协议。
 
 import { describe, expect, test } from "bun:test";
 import {

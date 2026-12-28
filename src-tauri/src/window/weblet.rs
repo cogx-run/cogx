@@ -1,4 +1,4 @@
-//! Weblet 远程窗口：远程页面加载、引擎级初始化脚本注入、独立站点数据与跳转白名单。
+//! Weblet 远程窗口：远程页面加载、引擎级初始化脚本注入、独立站点数据与应用外跳转名单。
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
