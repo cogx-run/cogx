@@ -78,18 +78,18 @@ pub use host_api::{
     PluginScopedParams, PluginSoloAppearanceResult, PluginUpdateParams, PluginWindowUpdateParams,
     PresetListParams, PresetListResult, PresetResult, PresetSetParams, PresetSlotParams,
     PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult, SettingsSetParams,
-    SourceMountIdParams, SourceMountListParams, SourceMountRegisterParams,
+    SourceMountIdParams, SourceMountListParams, SourceMountRegisterParams, SourceMountRenameParams,
     SystemAutostartSetParams, ThemeCloneParams, ThemeContextSetParams, ThemeDeleteParams,
     ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult, ThemeScheduleResult,
     ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult,
     TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams,
     UiLanguageSetParams, UiListParams, UiListResult, UiSetParams, WindowAlwaysOnTopParams,
-    WindowStateResult, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams,
-    WorkspaceFileListParams, WorkspaceFileOpenParams, WorkspaceFileReadParams,
-    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams, WorkspaceListResult,
-    WorkspacePathCheckParams, WorkspacePathCheckResult, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams,
-    WorkspaceTabsReorderParams, WorkspaceUpdateParams,
+    WindowResizeDirection, WindowStartResizeDraggingParams, WindowStateResult,
+    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceFileListParams,
+    WorkspaceFileOpenParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
+    WorkspaceListParams, WorkspaceListResult, WorkspacePathCheckParams, WorkspacePathCheckResult,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams,
+    WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -121,7 +121,7 @@ pub use plugin::{
     WorkspacePermission,
 };
 pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
-pub use source::{MountPluginView, MountSourceView};
+pub use source::{MountPluginView, MountSourceView, MountThemeView, MountUiView};
 pub use state::{PluginState, SoloWindowState};
 pub use theme::{
     DEFAULT_UI_ID, ThemeDetailView, ThemePreviewView, ThemeScheduleConfig, ThemeScheduleRule,

@@ -7,6 +7,8 @@ use cogx_core::contract::ControlSettingsOpenParams;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::WindowAlwaysOnTopParams;
+use cogx_core::contract::WindowResizeDirection;
+use cogx_core::contract::WindowStartResizeDraggingParams;
 use cogx_core::contract::WindowStateResult;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::runtime::WindowRequest;
@@ -100,6 +102,40 @@ pub(super) async fn handle_window_start_dragging(
         .start_dragging()
         .map_err(|error| anyhow::anyhow!("failed to start dragging window: {error}"))?;
     result_value(OkResult { ok: true })
+}
+
+/// 按页面自绘热区的方向开始缩放当前宿主窗口（独立 Dock 等无边框窗口使用）。
+///
+/// 缩放接口只挂在 `tauri::Window` 上，`WebviewWindow` 没有转发方法，因此从内嵌 Webview 取原生窗口。
+pub(super) async fn handle_window_start_resize_dragging(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WindowStartResizeDraggingParams =
+        parse_params(params, "window.start_resize_dragging")?;
+    let direction = resize_direction(parsed.direction);
+    let webview_window = current_window(state, identity)?;
+    webview_window
+        .as_ref()
+        .window()
+        .start_resize_dragging(direction)
+        .map_err(|error| anyhow::anyhow!("failed to start resizing window: {error}"))?;
+    result_value(OkResult { ok: true })
+}
+
+// 把契约里的缩放方向映射为 Tauri 运行时方向枚举。
+fn resize_direction(direction: WindowResizeDirection) -> tauri_runtime::ResizeDirection {
+    match direction {
+        WindowResizeDirection::North => tauri_runtime::ResizeDirection::North,
+        WindowResizeDirection::South => tauri_runtime::ResizeDirection::South,
+        WindowResizeDirection::East => tauri_runtime::ResizeDirection::East,
+        WindowResizeDirection::West => tauri_runtime::ResizeDirection::West,
+        WindowResizeDirection::NorthEast => tauri_runtime::ResizeDirection::NorthEast,
+        WindowResizeDirection::NorthWest => tauri_runtime::ResizeDirection::NorthWest,
+        WindowResizeDirection::SouthEast => tauri_runtime::ResizeDirection::SouthEast,
+        WindowResizeDirection::SouthWest => tauri_runtime::ResizeDirection::SouthWest,
+    }
 }
 
 /// 设置当前宿主窗口置顶状态（独立 Dock 窗口标题栏置顶按钮使用）。

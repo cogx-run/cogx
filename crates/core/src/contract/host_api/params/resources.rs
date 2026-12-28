@@ -119,6 +119,16 @@ pub struct SourceMountIdParams {
     pub source_id: SourceId,
 }
 
+/// `source.mount.rename` 请求。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct SourceMountRenameParams {
+    /// 挂载源标识。
+    pub source_id: SourceId,
+    /// 新的挂载源名称。
+    pub title: String,
+}
+
 /// `backup.list` 请求：筛选条件加分页参数。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]

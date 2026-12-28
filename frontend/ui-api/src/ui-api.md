@@ -344,6 +344,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：无。
   - 返回：`{ ok: true }`。
   - 行为：开始拖动当前宿主窗口，由标题栏按下事件触发。
+- `window.start_resize_dragging({ direction })`
+  - 入参：`direction` 取 `north` / `south` / `east` / `west` / `north_east` / `north_west` / `south_east` / `south_west`，对应窗口四边与四角。
+  - 返回：`{ ok: true }`。
+  - 行为：由页面自绘边缘热区发起窗口缩放；独立 Dock 等无边框透明窗口没有系统可拖拽边缘，由前端四边四角透明热区调用该接口，最小尺寸仍受窗口层约束。
 - `window.set_always_on_top({ always_on_top })`
   - 入参：`always_on_top` 布尔值。
   - 返回：`{ ok: true }`。
@@ -477,15 +481,19 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `source.mount.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的搜索、排序与分页字段。
   - 返回：`{ sources: MountSourceView[], page, page_size, total, has_more }`。
-  - 行为：列出挂载源及当前扫描到的插件（当前页），搜索、排序与分页由 Rust 完成（默认按 `source_id` 升序）；目录不可用时保留上次结果。
+  - 行为：列出挂载源及当前扫描到的插件、主题与 UI 包摘要（当前页）；`MountSourceView` 含 `source_id`、`title`、`path`、`available`、`plugins`、`themes`、`uis`、`created_at` 与 `updated_at`。搜索匹配源名称、来源标识、目录路径及插件/主题/UI 名称，排序与分页由 Rust 完成（默认按 `source_id` 升序）；目录不可用时保留上次结果；含 5 个页面入口的目录按 UI 包识别，不重复计入插件。
 - `source.mount.register({ path })`
   - 入参：`path` 为本地目录路径，空白或非法目录被拒绝。
   - 返回：`{ source: MountSourceView }`。
-  - 行为：登记挂载源并重新扫描全部已打开工作区，推送插件变更与日志。
+  - 行为：登记挂载源并重新扫描全部已打开工作区，推送插件变更与日志；新登记源默认以目录最后一段作为 `title`，重复登记保留已有名称。
 - `source.mount.rescan({ source_id })`
   - 入参：`source_id` 必填。
   - 返回：`{ source: MountSourceView }`。
-  - 行为：重新扫描指定挂载源并刷新已打开工作区；来源不存在返回 `NOT_FOUND`。
+  - 行为：重新扫描指定挂载源（插件、主题与 UI 包）并刷新已打开工作区；来源不存在返回 `NOT_FOUND`。
+- `source.mount.rename({ source_id, title })`
+  - 入参：`source_id` 必填；`title` 去掉首尾空白后不能为空，最长 80 个字符。
+  - 返回：`{ source: MountSourceView }`。
+  - 行为：只修改登记文件里的 `title` 字段并返回最新视图，不重新扫描目录、不改变 `updated_at`、不动挂载目录与工作区数据。
 - `source.mount.open_dir({ source_id })`
   - 入参：`source_id` 必填。
   - 返回：`{ ok: true }`。

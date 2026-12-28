@@ -143,6 +143,7 @@ pub(super) fn build_host_window(
         tauri::WebviewUrl::External(parsed),
     )
     .title(options.title)
+    .resizable(true)
     .decorations(chrome.decorations)
     .transparent(chrome.transparent)
     .background_color(chrome.background)

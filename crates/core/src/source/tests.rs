@@ -35,6 +35,7 @@ fn registers_scans_and_rescans_mount_source() -> anyhow::Result<()> {
     let view = registry.register(&mount_dir, 100)?;
     assert!(view.source_id.as_str().starts_with("mount-"));
     assert_eq!(view.source_id.as_str().len(), 38);
+    assert_eq!(view.title, "my-mount");
     assert!(view.available);
     assert_eq!(view.path, canonical_text(&mount_dir)?);
     assert_eq!(view.plugins.len(), 1);
@@ -71,10 +72,15 @@ fn registers_scans_and_rescans_mount_source() -> anyhow::Result<()> {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].0, view.source_id);
 
-    // 重新加载登记表仍可读回
+    // 重新加载登记表仍可读回；改名只更新 title 并持久化，不影响来源标识与扫描时间
+    let renamed = registry.rename(&view.source_id, "  我的挂载源  ")?;
+    assert_eq!(renamed.title, "我的挂载源");
+    assert_eq!(renamed.updated_at, 300);
+    assert!(registry.rename(&view.source_id, "   ").is_err());
     let reloaded = MountSourceRegistry::load(sources_root.clone());
     let reloaded_list = reloaded.list();
     assert_eq!(reloaded_list.len(), 1);
+    assert_eq!(reloaded_list[0].title, "我的挂载源");
     assert_eq!(reloaded_list[0].plugins.len(), 2);
 
     // 移除只删登记文件，挂载目录里的文件不动
@@ -131,6 +137,62 @@ fn handles_hash_unavailable_and_corrupted_sources() -> anyhow::Result<()> {
     let corrupted = MountSourceRegistry::load(corrupt_root);
     assert!(corrupted.load_warning().is_some());
     assert!(corrupted.list().is_empty());
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：挂载源同时扫描主题与 UI 包，UI 目录不重复计入插件，改名持久化。
+#[test]
+fn scans_mount_themes_and_uis_without_double_counting_plugins() -> anyhow::Result<()> {
+    let root = create_temp_root("mount-assets")?;
+    let sources_root = root.join("sources");
+    let mount_dir = root.join("bundle");
+    write_plugin(&mount_dir, "alpha", "Alpha")?;
+
+    let theme_dir = mount_dir.join("night-theme");
+    fs::create_dir_all(&theme_dir)?;
+    fs::write(
+        theme_dir.join("meta.json"),
+        r#"{"title":"Night","version":"1.0.0","description":"dark","ui":["*"],"style":{"common":["./common.css"]}}"#,
+    )?;
+    fs::write(theme_dir.join("common.css"), ":root{}")?;
+
+    let ui_dir = mount_dir.join("origin-ui");
+    fs::create_dir_all(&ui_dir)?;
+    let ui_pages = [
+        (
+            "index.html",
+            "<!DOCTYPE html><html><head><title>Origin UI</title><script id=\"cogx-meta\" type=\"application/json\">{\"title\":\"Origin UI\",\"version\":\"2.0.0\",\"description\":\"ui desc\"}</script></head><body></body></html>",
+        ),
+        (
+            "workspace.html",
+            "<!DOCTYPE html><html><body></body></html>",
+        ),
+        ("dock.html", "<!DOCTYPE html><html><body></body></html>"),
+        ("presets.html", "<!DOCTYPE html><html><body></body></html>"),
+        ("dialog.html", "<!DOCTYPE html><html><body></body></html>"),
+    ];
+    for (name, content) in ui_pages {
+        fs::write(ui_dir.join(name), content)?;
+    }
+    fs::create_dir_all(mount_dir.join("broken-ui"))?;
+    fs::write(mount_dir.join("broken-ui/workspace.html"), b"<html></html>")?;
+
+    let registry = MountSourceRegistry::load(sources_root);
+    let view = registry.register(&mount_dir, 10)?;
+    assert_eq!(view.title, "bundle");
+    assert_eq!(view.plugins.len(), 1);
+    assert_eq!(view.plugins[0].plugin_name.as_str(), "alpha");
+    assert_eq!(view.themes.len(), 1);
+    assert_eq!(view.themes[0].theme_name.as_str(), "night-theme");
+    assert_eq!(view.themes[0].title, "Night");
+    assert_eq!(view.uis.len(), 1);
+    assert_eq!(view.uis[0].ui_name.as_str(), "origin-ui");
+    assert_eq!(view.uis[0].title, "Origin UI");
+    let listed = registry.list();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].themes.len(), 1);
+    assert_eq!(listed[0].uis.len(), 1);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

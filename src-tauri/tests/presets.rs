@@ -3,10 +3,12 @@
 mod common;
 
 use anyhow::Context;
+use cogx_tauri::window::WindowRequest;
 use common::TempEnv;
 use common::connect_ws;
 use common::fetch_plugin_token;
 use common::request;
+use common::wait_for_window_request;
 use serde_json::Value;
 use serde_json::json;
 
@@ -427,5 +429,56 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
     let persisted: Value = serde_json::from_str(&raw)?;
     assert_eq!(persisted["transparent"], false);
     assert_eq!(persisted["titlebar"], true);
+    Ok(())
+}
+
+// 覆盖：主窗未打开时先拆出独立坞再停靠回侧栏，必须先请求打开工作区主窗再关闭独立坞，避免主窗竞态。
+#[tokio::test]
+async fn dock_attach_requests_workspace_before_closing_dock_window() -> anyhow::Result<()> {
+    let env = TempEnv::create("dock-attach-order")?;
+    env.set_open_on_startup(false)?;
+    let (server, mut windows) = env.start_with_windows(5).await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let mut host = connect_ws(port, &host_host).await?;
+
+    let detached = request(
+        &mut host,
+        1,
+        &host_token,
+        "dock.set",
+        json!({ "workspace_id": "w-00", "dock": { "detached": true, "edge": "left", "items": [] } }),
+    )
+    .await?;
+    assert_eq!(detached["ok"], true);
+    let open_dock = wait_for_window_request(&mut windows, |request| {
+        matches!(request, WindowRequest::OpenDock { .. })
+    })
+    .await?;
+    assert!(open_dock.is_some());
+
+    let attached = request(
+        &mut host,
+        2,
+        &host_token,
+        "dock.set",
+        json!({ "workspace_id": "w-00", "dock": { "detached": false, "edge": "left", "items": [] } }),
+    )
+    .await?;
+    assert_eq!(attached["ok"], true);
+    let first = wait_for_window_request(&mut windows, |request| {
+        matches!(
+            request,
+            WindowRequest::OpenWorkspace { .. } | WindowRequest::CloseDock { .. }
+        )
+    })
+    .await?;
+    assert!(matches!(first, Some(WindowRequest::OpenWorkspace { .. })));
+    let second = wait_for_window_request(&mut windows, |request| {
+        matches!(request, WindowRequest::CloseDock { .. })
+    })
+    .await?;
+    assert!(matches!(second, Some(WindowRequest::CloseDock { .. })));
     Ok(())
 }

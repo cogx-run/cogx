@@ -53,7 +53,9 @@ export function buildWorkshopNav(
   ];
   for (const source of mountSources) {
     const segments = source.path.split(/[\\/]/).filter((part) => part.length > 0);
-    const name = segments[segments.length - 1] ?? source.source_id;
+    const fallback = segments[segments.length - 1] ?? source.source_id;
+    const title = source.title.trim();
+    const name = title.length > 0 ? title : fallback;
     localItems.push({
       id: `mount:${source.source_id}`,
       labelKey: "menu.mount",

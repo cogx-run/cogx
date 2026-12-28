@@ -77,6 +77,64 @@ pub fn scan_uis(built_in_root: &Path, global_root: &Path) -> Vec<ScannedUi> {
     result
 }
 
+/// 扫描挂载源目录下的 UI 包：目录名即 UI 名，必须含 5 个页面入口；不合规目录忽略。
+pub fn scan_mount_uis(root: &Path, source: SourceId) -> Vec<ScannedUi> {
+    let mut result: Vec<ScannedUi> = Vec::new();
+    let metadata = match fs::symlink_metadata(root) {
+        Ok(value) => value,
+        Err(_) => return result,
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return result;
+    }
+    let entries = match fs::read_dir(root) {
+        Ok(value) => value,
+        Err(_) => return result,
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let file_type = match entry.file_type() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let name = match entry.file_name().to_str() {
+            Some(value) => value.to_string(),
+            None => continue,
+        };
+        if is_hidden_name(&name) {
+            continue;
+        }
+        let ui_name = match PluginName::parse(&name) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let directory = entry.path();
+        if validate_ui_directory(&directory).is_err() {
+            continue;
+        }
+        let ui_id = format!("{}.{}", source.as_str(), ui_name.as_str());
+        let bytes = fs::read(directory.join("index.html")).unwrap_or_default();
+        let meta = parse_index_meta(&ui_name, &bytes);
+        let readme = parse_index_readme(&bytes);
+        result.push(ScannedUi {
+            ui_id,
+            ui_name,
+            source: source.clone(),
+            directory,
+            meta,
+            readme,
+            built_in: false,
+        });
+    }
+    result
+}
+
 /// 按标识查找 UI。
 pub fn find_ui(built_in_root: &Path, global_root: &Path, ui_id: &str) -> Option<ScannedUi> {
     scan_uis(built_in_root, global_root)

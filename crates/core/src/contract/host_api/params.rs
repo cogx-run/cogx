@@ -29,8 +29,8 @@ pub use resources::{
     DockSetParams, LogCleanupParams, LogExportParams, LogListParams, PermissionCspPatch,
     PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
     PermissionWorkspacePatch, PresetSetParams, PresetSlotParams, PresetTargetParams,
-    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SystemAutostartSetParams,
-    TrashEntryParams, TrashListParams, TrashSoftDeleteParams,
+    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SourceMountRenameParams,
+    SystemAutostartSetParams, TrashEntryParams, TrashListParams, TrashSoftDeleteParams,
 };
 pub use theme::{
     ThemeCloneParams, ThemeContextSetParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
@@ -223,6 +223,37 @@ pub struct WorkspaceCleanupParams {
 pub struct WindowAlwaysOnTopParams {
     /// 是否置顶。
     pub always_on_top: bool,
+}
+
+/// 窗口缩放方向：对应窗口的四边与四角。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowResizeDirection {
+    /// 上边。
+    North,
+    /// 下边。
+    South,
+    /// 右边。
+    East,
+    /// 左边。
+    West,
+    /// 右上角。
+    NorthEast,
+    /// 左上角。
+    NorthWest,
+    /// 右下角。
+    SouthEast,
+    /// 左下角。
+    SouthWest,
+}
+
+/// `window.start_resize_dragging` 请求：由页面自绘热区发起窗口缩放。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WindowStartResizeDraggingParams {
+    /// 缩放方向。
+    pub direction: WindowResizeDirection,
 }
 
 /// `plugin.set` 请求：只处理传入的可选字段，未传字段保持不变。

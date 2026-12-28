@@ -38,9 +38,12 @@ describe("log / cache / settings / system / source 域", () => {
     };
     const mountSource = {
       source_id: "mount-0123456789abcdef0123456789abcdef",
+      title: "dev",
       path: "/tmp/dev",
       available: true,
       plugins: [],
+      themes: [],
+      uis: [],
       created_at: 1,
       updated_at: 2,
     };
@@ -90,7 +93,11 @@ describe("log / cache / settings / system / source 域", () => {
           has_more: false,
         };
       }
-      if (method === "source.mount.register" || method === "source.mount.rescan") {
+      if (
+        method === "source.mount.register" ||
+        method === "source.mount.rescan" ||
+        method === "source.mount.rename"
+      ) {
         return { source: mountSource };
       }
       if (method === "source.mount.remove") {
@@ -166,6 +173,9 @@ describe("log / cache / settings / system / source 域", () => {
     expect(await api.source.mount.rescan({ source_id: mountSource.source_id })).toEqual({
       source: mountSource,
     });
+    expect(
+      await api.source.mount.rename({ source_id: mountSource.source_id, title: "My Dev" }),
+    ).toEqual({ source: mountSource });
     expect(await api.source.mount.open_dir({ source_id: mountSource.source_id })).toEqual({
       ok: true,
     });
@@ -213,6 +223,10 @@ describe("log / cache / settings / system / source 域", () => {
       { method: "source.mount.list", params: {} },
       { method: "source.mount.register", params: { path: "/tmp/dev" } },
       { method: "source.mount.rescan", params: { source_id: mountSource.source_id } },
+      {
+        method: "source.mount.rename",
+        params: { source_id: mountSource.source_id, title: "My Dev" },
+      },
       { method: "source.mount.open_dir", params: { source_id: mountSource.source_id } },
       { method: "source.mount.remove", params: { source_id: mountSource.source_id } },
     ]);

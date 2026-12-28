@@ -201,6 +201,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("source.mount.list", "列出挂载源"),
     MethodSpec::host("source.mount.register", "登记本地挂载源"),
     MethodSpec::host("source.mount.rescan", "重新扫描挂载源"),
+    MethodSpec::host("source.mount.rename", "重命名挂载源"),
     MethodSpec::host("source.mount.open_dir", "在系统文件管理器中打开挂载源目录"),
     MethodSpec::host("source.mount.remove", "移除挂载源"),
     // theme / ui：主题与 UI 管理
@@ -223,6 +224,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("window.toggle_maximize", "切换当前宿主窗口最大化状态"),
     MethodSpec::host("window.close", "关闭当前宿主窗口"),
     MethodSpec::host("window.start_dragging", "开始拖动当前宿主窗口"),
+    MethodSpec::host("window.start_resize_dragging", "开始缩放当前宿主窗口"),
     MethodSpec::host("window.set_always_on_top", "设置当前宿主窗口置顶状态"),
     MethodSpec::host("window.state", "读取当前宿主窗口状态与平台"),
     MethodSpec::host(

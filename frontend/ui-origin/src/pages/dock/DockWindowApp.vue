@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
+import type { WindowStartResizeDraggingParams } from "@cogx/shared/types/WindowStartResizeDraggingParams";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createWorkspaceStore } from "@src/data/workspace-store";
@@ -35,9 +36,30 @@ const workspaceName = ref(props.workspaceId);
 const glass = computed(() => dock.value.transparent);
 const systemTitlebar = computed(() => dock.value.titlebar);
 
+type ResizeDirection = WindowStartResizeDraggingParams["direction"];
+
+// 自绘窗口的八方向缩放热区：无边框透明窗口没有系统可拖拽边缘，统一由页面发起缩放。
+const resizeHandles: Array<{ direction: ResizeDirection; className: string }> = [
+  { direction: "north", className: "dock-resize-n" },
+  { direction: "south", className: "dock-resize-s" },
+  { direction: "east", className: "dock-resize-e" },
+  { direction: "west", className: "dock-resize-w" },
+  { direction: "north_east", className: "dock-resize-ne" },
+  { direction: "north_west", className: "dock-resize-nw" },
+  { direction: "south_east", className: "dock-resize-se" },
+  { direction: "south_west", className: "dock-resize-sw" },
+];
+
 // 标题栏拖动：调用宿主开始拖动当前窗口。
 function startDragging(): void {
   void props.client.api.window.start_dragging().catch((error: unknown) => {
+    notice.value = errorMessage(error);
+  });
+}
+
+// 边缘缩放：把方向交给宿主调用窗口层 start_resize_dragging。
+function startResize(direction: ResizeDirection): void {
+  void props.client.api.window.start_resize_dragging({ direction }).catch((error: unknown) => {
     notice.value = errorMessage(error);
   });
 }
@@ -208,6 +230,15 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="dock-window-root" :class="{ 'dock-window-root--framed': !systemTitlebar }">
+    <template v-if="!systemTitlebar">
+      <div
+        v-for="handle in resizeHandles"
+        :key="handle.direction"
+        class="dock-resize-handle"
+        :class="handle.className"
+        @pointerdown.prevent.stop="startResize(handle.direction)"
+      />
+    </template>
     <div
       class="dock-window-shell"
       :class="{
@@ -285,6 +316,75 @@ onBeforeUnmount(() => {
 
 .dock-window-root--framed {
   padding: 18px;
+}
+
+.dock-resize-handle {
+  position: absolute;
+  z-index: 30;
+}
+
+.dock-resize-n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.dock-resize-s {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.dock-resize-e {
+  top: 12px;
+  right: 0;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.dock-resize-w {
+  top: 12px;
+  left: 0;
+  bottom: 12px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.dock-resize-ne {
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.dock-resize-nw {
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+
+.dock-resize-se {
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+
+.dock-resize-sw {
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
 }
 
 .dock-window-shell {

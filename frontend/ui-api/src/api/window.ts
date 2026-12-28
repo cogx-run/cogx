@@ -3,6 +3,7 @@
 import type { ControlSettingsOpenParams } from "@cogx/shared/types/ControlSettingsOpenParams";
 import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { WindowAlwaysOnTopParams } from "@cogx/shared/types/WindowAlwaysOnTopParams";
+import type { WindowStartResizeDraggingParams } from "@cogx/shared/types/WindowStartResizeDraggingParams";
 import type { WindowStateResult } from "@cogx/shared/types/WindowStateResult";
 import type { HostTransport } from "../transport";
 
@@ -12,6 +13,7 @@ export interface WindowApi {
   toggle_maximize(): Promise<WindowStateResult>;
   close(): Promise<OkResult>;
   start_dragging(): Promise<OkResult>;
+  start_resize_dragging(params: WindowStartResizeDraggingParams): Promise<OkResult>;
   set_always_on_top(params: WindowAlwaysOnTopParams): Promise<OkResult>;
   state(): Promise<WindowStateResult>;
   open_control_settings(params: ControlSettingsOpenParams): Promise<OkResult>;
@@ -24,6 +26,8 @@ export function createWindowApi(transport: HostTransport): WindowApi {
     toggle_maximize: () => transport.request<WindowStateResult>("window.toggle_maximize", {}),
     close: () => transport.request<OkResult>("window.close", {}),
     start_dragging: () => transport.request<OkResult>("window.start_dragging", {}),
+    start_resize_dragging: (params: WindowStartResizeDraggingParams) =>
+      transport.request<OkResult>("window.start_resize_dragging", params),
     set_always_on_top: (params: WindowAlwaysOnTopParams) =>
       transport.request<OkResult>("window.set_always_on_top", params),
     state: () => transport.request<WindowStateResult>("window.state", {}),

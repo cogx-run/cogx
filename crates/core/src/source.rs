@@ -15,22 +15,35 @@ use serde::Serialize;
 
 use crate::contract::MountPluginView;
 use crate::contract::MountSourceView;
+use crate::contract::MountThemeView;
+use crate::contract::MountUiView;
 use crate::contract::SourceId;
 use crate::error::CogxError;
 use crate::file::normalize_path_key;
 use crate::file::path_to_text;
 use crate::file::write_json_atomic;
 use crate::lock_recover;
-use crate::plugin::scan_plugins;
+
+use scan::MountScanSnapshot;
+use scan::default_mount_title;
+use scan::mount_title_or_default;
+use scan::scan_mount_directory;
+
+mod scan;
 
 /// 128 位 FNV-1a 偏移基。
 const FNV_OFFSET_128: u128 = 0x6c62272e07bb014262b821756295c58d;
 /// 128 位 FNV-1a 质数。
 const FNV_PRIME_128: u128 = 0x0000000001000000000000000000013b;
+/// 挂载源名称最大字符数。
+const MOUNT_SOURCE_TITLE_MAX_CHARS: usize = 80;
 
 /// 挂载源落盘文件内容：文件名即来源标识，内部不重复存。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct MountSourceFile {
+    /// 用户给挂载源起的名称；旧记录缺失时回退目录名。
+    #[serde(default)]
+    title: String,
     /// 规范化的本地目录绝对路径。
     path: String,
     /// 登记时间（Unix 毫秒）。
@@ -40,6 +53,12 @@ struct MountSourceFile {
     /// 最近一次扫描到的插件摘要。
     #[serde(default)]
     plugins: Vec<MountPluginView>,
+    /// 最近一次扫描到的主题摘要。
+    #[serde(default)]
+    themes: Vec<MountThemeView>,
+    /// 最近一次扫描到的 UI 包摘要。
+    #[serde(default)]
+    uis: Vec<MountUiView>,
 }
 
 struct MountSourceState {
@@ -153,14 +172,15 @@ impl MountSourceRegistry {
         roots
     }
 
-    /// 登记本地目录为挂载源：扫描目录并原子写盘，重复登记同一路径会刷新扫描结果。
+    /// 登记本地目录为挂载源：扫描目录并原子写盘，重复登记同一路径会刷新扫描结果并保留已有名称。
     pub fn register(&self, directory: &Path, now_ms: i64) -> anyhow::Result<MountSourceView> {
         let canonical = validate_mount_directory(directory)?;
         let path_text = path_to_text(&canonical)?;
         let source_id = mount_source_id_for_path_text(&path_text)?;
-        let plugins = scan_mount_plugins(&canonical)?;
+        let snapshot = scan_mount_directory(&canonical, &source_id)?;
         let mut state = lock_recover(&self.state);
-        let created_at = match state.sources.get(&source_id) {
+        let default_title = default_mount_title(&path_text, &source_id);
+        let (created_at, title) = match state.sources.get(&source_id) {
             Some(existing) => {
                 if existing.path != path_text {
                     return Err(CogxError::internal(format!(
@@ -168,23 +188,34 @@ impl MountSourceRegistry {
                     ))
                     .into());
                 }
-                existing.created_at
+                let title = if existing.title.trim().is_empty() {
+                    default_title
+                } else {
+                    existing.title.trim().to_string()
+                };
+                (existing.created_at, title)
             }
-            None => now_ms,
+            None => (now_ms, default_title),
         };
         let file = MountSourceFile {
+            title: title.clone(),
             path: path_text.clone(),
             created_at,
             updated_at: now_ms,
-            plugins: plugins.clone(),
+            plugins: snapshot.plugins.clone(),
+            themes: snapshot.themes.clone(),
+            uis: snapshot.uis.clone(),
         };
         self.persist(&source_id, &file)?;
         state.sources.insert(source_id.clone(), file);
         Ok(MountSourceView {
             source_id,
+            title,
             path: path_text,
             available: true,
-            plugins,
+            plugins: snapshot.plugins,
+            themes: snapshot.themes,
+            uis: snapshot.uis,
             created_at,
             updated_at: now_ms,
         })
@@ -219,23 +250,62 @@ impl MountSourceRegistry {
                 existing.path
             ))
         })?;
-        let plugins = scan_mount_plugins(&canonical)?;
+        let snapshot = scan_mount_directory(&canonical, source_id)?;
+        let title = mount_title_or_default(&existing.title, &existing.path, source_id);
         let file = MountSourceFile {
+            title: title.clone(),
             path: existing.path.clone(),
             created_at: existing.created_at,
             updated_at: now_ms,
-            plugins: plugins.clone(),
+            plugins: snapshot.plugins.clone(),
+            themes: snapshot.themes.clone(),
+            uis: snapshot.uis.clone(),
         };
         self.persist(source_id, &file)?;
         state.sources.insert(source_id.clone(), file);
         Ok(MountSourceView {
             source_id: source_id.clone(),
+            title,
             path: existing.path,
             available: true,
-            plugins,
+            plugins: snapshot.plugins,
+            themes: snapshot.themes,
+            uis: snapshot.uis,
             created_at: existing.created_at,
             updated_at: now_ms,
         })
+    }
+
+    /// 修改挂载源名称并落盘；只改登记文件中的 title，不动目录与扫描时间。
+    pub fn rename(&self, source_id: &SourceId, title: &str) -> anyhow::Result<MountSourceView> {
+        require_mount_source(source_id)?;
+        let trimmed = title.trim();
+        if trimmed.is_empty() {
+            return Err(CogxError::invalid_argument("mount source title must not be empty").into());
+        }
+        if trimmed.chars().count() > MOUNT_SOURCE_TITLE_MAX_CHARS {
+            return Err(CogxError::invalid_argument("mount source title is too long").into());
+        }
+        let existing = {
+            let state = lock_recover(&self.state);
+            match state.sources.get(source_id) {
+                Some(file) => file.clone(),
+                None => {
+                    return Err(CogxError::not_found(format!(
+                        "mount source not found: {source_id}"
+                    ))
+                    .into());
+                }
+            }
+        };
+        let mut next = existing;
+        next.title = trimmed.to_string();
+        self.persist(source_id, &next)?;
+        {
+            let mut state = lock_recover(&self.state);
+            state.sources.insert(source_id.clone(), next.clone());
+        }
+        Ok(build_source_view(source_id, &next))
     }
 
     /// 移除挂载源登记：只删全局登记文件，不触碰挂载目录与工作区数据。
@@ -257,7 +327,7 @@ impl MountSourceRegistry {
         Ok(file_removed || memory_removed)
     }
 
-    /// 列出全部挂载源：目录可用时实时扫描插件列表，不可用时保留上次结果。
+    /// 列出全部挂载源：目录可用时实时扫描插件、主题与 UI，不可用时保留上次结果。
     pub fn list(&self) -> Vec<MountSourceView> {
         let records: Vec<(SourceId, MountSourceFile)> = {
             let state = lock_recover(&self.state);
@@ -269,24 +339,7 @@ impl MountSourceRegistry {
         };
         let mut views: Vec<MountSourceView> = Vec::new();
         for (source_id, file) in records {
-            let directory = PathBuf::from(&file.path);
-            let available = directory.is_dir();
-            let plugins = if available {
-                match scan_mount_plugins(&directory) {
-                    Ok(value) => value,
-                    Err(_) => file.plugins.clone(),
-                }
-            } else {
-                file.plugins.clone()
-            };
-            views.push(MountSourceView {
-                source_id,
-                path: file.path,
-                available,
-                plugins,
-                created_at: file.created_at,
-                updated_at: file.updated_at,
-            });
+            views.push(build_source_view(&source_id, &file));
         }
         views.sort_by(|left, right| left.source_id.as_str().cmp(right.source_id.as_str()));
         views
@@ -390,20 +443,37 @@ fn require_mount_source(source_id: &SourceId) -> anyhow::Result<()> {
     Ok(())
 }
 
-// 扫描挂载目录（0–1 级），只读取元数据并转为视图摘要；不合规目录由扫描器忽略。
-fn scan_mount_plugins(directory: &Path) -> anyhow::Result<Vec<MountPluginView>> {
-    let scanned = scan_plugins(directory)?;
-    let mut plugins: Vec<MountPluginView> = Vec::new();
-    for plugin in scanned {
-        plugins.push(MountPluginView {
-            plugin_name: plugin.plugin_name,
-            title: plugin.meta.title,
-            version: plugin.meta.version,
-            description: plugin.meta.description,
-        });
+// 由登记记录构建视图：目录可用时实时扫描，不可用或扫描失败时保留上次快照。
+fn build_source_view(source_id: &SourceId, file: &MountSourceFile) -> MountSourceView {
+    let directory = PathBuf::from(&file.path);
+    let available = directory.is_dir();
+    let snapshot: MountScanSnapshot = if available {
+        match scan_mount_directory(&directory, source_id) {
+            Ok(value) => value,
+            Err(_) => MountScanSnapshot {
+                plugins: file.plugins.clone(),
+                themes: file.themes.clone(),
+                uis: file.uis.clone(),
+            },
+        }
+    } else {
+        MountScanSnapshot {
+            plugins: file.plugins.clone(),
+            themes: file.themes.clone(),
+            uis: file.uis.clone(),
+        }
+    };
+    MountSourceView {
+        source_id: source_id.clone(),
+        title: mount_title_or_default(&file.title, &file.path, source_id),
+        path: file.path.clone(),
+        available,
+        plugins: snapshot.plugins,
+        themes: snapshot.themes,
+        uis: snapshot.uis,
+        created_at: file.created_at,
+        updated_at: file.updated_at,
     }
-    plugins.sort_by(|left, right| left.plugin_name.cmp(&right.plugin_name));
-    Ok(plugins)
 }
 
 // ============================================================================

@@ -26,6 +26,7 @@ pub use scan::ScannedTheme;
 pub use scan::ThemeScope;
 pub use scan::find_theme;
 pub use scan::inspect_theme_directory;
+pub use scan::scan_mount_themes;
 pub use scan::scan_themes;
 pub use scan::validate_theme_id;
 pub use schedule::minute_in_schedule_range;

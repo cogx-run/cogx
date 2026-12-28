@@ -11,6 +11,7 @@ use cogx_core::contract::SortOrder;
 use cogx_core::contract::SourceMountIdParams;
 use cogx_core::contract::SourceMountListParams;
 use cogx_core::contract::SourceMountRegisterParams;
+use cogx_core::contract::SourceMountRenameParams;
 use cogx_core::contract::contains_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
@@ -31,12 +32,29 @@ pub(super) async fn handle_source_mount_list(
     let mut sources = state.mount_sources().list();
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         sources.retain(|source| {
-            let mut haystack = format!("{} {}", source.source_id.as_str(), source.path);
+            let mut haystack = format!(
+                "{} {} {}",
+                source.source_id.as_str(),
+                source.title,
+                source.path
+            );
             for plugin in &source.plugins {
                 haystack.push(' ');
                 haystack.push_str(plugin.plugin_name.as_str());
                 haystack.push(' ');
                 haystack.push_str(&plugin.title);
+            }
+            for theme in &source.themes {
+                haystack.push(' ');
+                haystack.push_str(theme.theme_name.as_str());
+                haystack.push(' ');
+                haystack.push_str(&theme.title);
+            }
+            for ui in &source.uis {
+                haystack.push(' ');
+                haystack.push_str(ui.ui_name.as_str());
+                haystack.push(' ');
+                haystack.push_str(&ui.title);
             }
             contains_search(&haystack, &needle)
         });
@@ -140,6 +158,36 @@ pub(super) async fn handle_source_mount_rescan(
                 "source={} plugins={}",
                 source.source_id.as_str(),
                 source.plugins.len()
+            )
+            .as_str(),
+        ),
+    );
+    result_value(MountSourceResult { source })
+}
+
+/// 修改挂载源名称：只更新登记文件中的 title 字段，不重新扫描目录。
+pub(super) async fn handle_source_mount_rename(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: SourceMountRenameParams = parse_params(params, "source.mount.rename")?;
+    let source_id = parsed.source_id;
+    let title = parsed.title;
+    let source = state
+        .core
+        .call(move |core| core.mount_sources().rename(&source_id, &title))
+        .await??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "source.mount",
+        "RENAMED",
+        Some(
+            format!(
+                "source={} title={}",
+                source.source_id.as_str(),
+                source.title
             )
             .as_str(),
         ),

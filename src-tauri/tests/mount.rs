@@ -126,8 +126,11 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         .to_string();
     assert!(source_id.starts_with("mount-"));
     assert_eq!(source_id.len(), 38);
+    assert_eq!(source["title"], "mount-dev");
     assert_eq!(source["available"], true);
     assert_eq!(source["plugins"].as_array().context("plugins")?.len(), 1);
+    assert!(source["themes"].is_array());
+    assert!(source["uis"].is_array());
     assert_eq!(source["plugins"][0]["plugin_name"], "alpha");
     assert_eq!(source["plugins"][0]["title"], "Mounted Alpha");
     assert_eq!(snapshot_directory(&mount_dir)?, initial_snapshot);
@@ -252,6 +255,30 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
                 && item["installed"] == true)
     );
     assert_eq!(snapshot_directory(&mount_dir)?, with_beta_snapshot);
+
+    // 修改挂载源名称：持久化 title 并支持按名称搜索
+    let renamed = request(
+        &mut host,
+        30,
+        &host_token,
+        "source.mount.rename",
+        json!({ "source_id": source_id, "title": "我的挂载源" }),
+    )
+    .await?;
+    assert_eq!(renamed["ok"], true);
+    assert_eq!(renamed["result"]["source"]["title"], "我的挂载源");
+    let searched = request(
+        &mut host,
+        31,
+        &host_token,
+        "source.mount.list",
+        json!({ "search": "我的挂载源" }),
+    )
+    .await?;
+    assert_eq!(
+        searched["result"]["sources"].as_array().map(Vec::len),
+        Some(1)
+    );
 
     // 移除挂载源：只删登记，工作区收藏降级为本机没有代码，挂载目录文件不动
     let removed = request(

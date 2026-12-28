@@ -17,6 +17,7 @@ tauri-build.workspace = true
 cogx-core.workspace = true
 cogx-fs.workspace = true
 tauri.workspace = true
+tauri-runtime.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-single-instance.workspace = true
 tauri-plugin-dialog.workspace = true

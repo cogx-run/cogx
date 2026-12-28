@@ -53,6 +53,8 @@ tauri = { version = "2.13.1", features = [
   "image-png",
   "devtools",
 ] }
+# 自绘窗口边缘缩放方向类型：window.start_resize_dragging 使用。
+tauri-runtime = "2.13.1"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-dialog = "2.9.0"

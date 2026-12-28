@@ -134,6 +134,9 @@ host_methods! {
     "window.toggle_maximize" => window::handle_window_toggle_maximize(state, identity, params),
     "window.close" => window::handle_window_close(state, identity, params),
     "window.start_dragging" => window::handle_window_start_dragging(state, identity, params),
+    "window.start_resize_dragging" => {
+        window::handle_window_start_resize_dragging(state, identity, params)
+    },
     "window.set_always_on_top" => {
         window::handle_window_set_always_on_top(state, identity, params)
     },
@@ -152,6 +155,7 @@ host_methods! {
     "source.mount.list" => source::handle_source_mount_list(state, params),
     "source.mount.register" => source::handle_source_mount_register(state, params),
     "source.mount.rescan" => source::handle_source_mount_rescan(state, params),
+    "source.mount.rename" => source::handle_source_mount_rename(state, params),
     "source.mount.open_dir" => source::handle_source_mount_open_dir(state, params),
     "source.mount.remove" => source::handle_source_mount_remove(state, params),
     "dialog.notify_ack" => dialog::handle_dialog_notify_ack(state, params),

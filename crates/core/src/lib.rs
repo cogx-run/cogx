@@ -52,11 +52,12 @@ pub use cache::{
 pub use contract::{
     CacheListView, ErrorCode, EventName, GlobalSettings, HostError, ImportHistoryPluginView,
     ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
-    LogQueryResult, MountPluginView, MountSourceView, PermissionRecordView, PluginDetailView,
-    PluginId, PluginMode, PluginName, PluginState, PluginUsageView, PluginView, ResidualEntryView,
-    ResidualReportView, RunningPluginView, SoloWindowState, SourceId, StartupMode,
-    StartupPhaseView, ThemeBackupResidualView, ThemeDetailView, ThemeView, UiDetailView,
-    UiLanguage, UiView, WorkspaceDataView, WorkspaceId, WorkspaceView,
+    LogQueryResult, MountPluginView, MountSourceView, MountThemeView, MountUiView,
+    PermissionRecordView, PluginDetailView, PluginId, PluginMode, PluginName, PluginState,
+    PluginUsageView, PluginView, ResidualEntryView, ResidualReportView, RunningPluginView,
+    SoloWindowState, SourceId, StartupMode, StartupPhaseView, ThemeBackupResidualView,
+    ThemeDetailView, ThemeView, UiDetailView, UiLanguage, UiView, WorkspaceDataView, WorkspaceId,
+    WorkspaceView,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
@@ -120,7 +121,8 @@ pub use theme::{
 pub use timer::{MAX_TIMERS_PER_INSTANCE, TimerFire, TimerKind, TimerOwner, TimerQueue};
 pub use trash::{TRASH_WARN_BYTES, TrashService, TrashSnapshot};
 pub use ui::{
-    ScannedUi, find_ui, read_ui_readme, scan_uis, validate_required_files, validate_ui_directory,
+    ScannedUi, find_ui, read_ui_readme, scan_mount_uis, scan_uis, validate_required_files,
+    validate_ui_directory,
 };
 pub use window_state::{
     MAIN_WINDOW_MAX_SIZE, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, MonitorRect,

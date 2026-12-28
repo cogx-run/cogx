@@ -7,6 +7,7 @@ import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
 import type { SourceMountIdParams } from "@cogx/shared/types/SourceMountIdParams";
 import type { SourceMountListParams } from "@cogx/shared/types/SourceMountListParams";
 import type { SourceMountRegisterParams } from "@cogx/shared/types/SourceMountRegisterParams";
+import type { SourceMountRenameParams } from "@cogx/shared/types/SourceMountRenameParams";
 import type { HostTransport } from "../transport";
 
 /// 挂载源子域 API。
@@ -14,6 +15,7 @@ export interface SourceMountApi {
   list(params?: SourceMountListParams): Promise<MountSourceListResult>;
   register(params: SourceMountRegisterParams): Promise<MountSourceResult>;
   rescan(params: SourceMountIdParams): Promise<MountSourceResult>;
+  rename(params: SourceMountRenameParams): Promise<MountSourceResult>;
   open_dir(params: SourceMountIdParams): Promise<OkResult>;
   remove(params: SourceMountIdParams): Promise<RemovedResult>;
 }
@@ -33,6 +35,8 @@ export function createSourceApi(transport: HostTransport): SourceApi {
         transport.request<MountSourceResult>("source.mount.register", params),
       rescan: (params: SourceMountIdParams) =>
         transport.request<MountSourceResult>("source.mount.rescan", params),
+      rename: (params: SourceMountRenameParams) =>
+        transport.request<MountSourceResult>("source.mount.rename", params),
       open_dir: (params: SourceMountIdParams) =>
         transport.request<OkResult>("source.mount.open_dir", params),
       remove: (params: SourceMountIdParams) =>
