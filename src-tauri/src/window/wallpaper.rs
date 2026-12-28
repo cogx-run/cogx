@@ -95,16 +95,20 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
         }
     };
     let _ = window.set_ignore_cursor_events(true);
-    if let Err(error) = crate::platform::wallpaper::attach_desktop_window(
+    let attach_note = match crate::platform::wallpaper::attach_desktop_window(
         &window,
         (monitor.x, monitor.y, monitor.width, monitor.height),
     ) {
-        log_failure(
-            app,
-            "window.wallpaper.attach",
-            format!("failed to attach wallpaper desktop layer: {error}").as_str(),
-        );
-    }
+        Ok(note) => note,
+        Err(error) => {
+            log_failure(
+                app,
+                "window.wallpaper.attach",
+                format!("failed to attach wallpaper desktop layer: {error}").as_str(),
+            );
+            format!("attach-failed:{error}")
+        }
+    };
     // 完成嵌入与定位后再显示，避免顶层窗口闪现或盖住桌面。
     let _ = window.show();
     attach_wallpaper_events(app, &window, &request.display_id, &label);
@@ -115,7 +119,13 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
             Some(&request.plugin_id),
             "window.wallpaper",
             "OPENED",
-            Some(format!("display={} label={label}", request.display_id).as_str()),
+            Some(
+                format!(
+                    "display={} label={label} attach={attach_note}",
+                    request.display_id
+                )
+                .as_str(),
+            ),
         );
     }
 }

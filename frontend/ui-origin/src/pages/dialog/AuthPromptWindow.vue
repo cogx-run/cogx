@@ -355,25 +355,6 @@ onMounted(() => {
       v-if="workspaceId.length > 0 && pluginId.length > 0"
       class="cogx-auth-prompt-window__body flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-background p-4"
     >
-      <div class="cogx-auth-prompt-window__header flex shrink-0 flex-col gap-1">
-        <p
-          class="cogx-auth-prompt-window__plugin-title break-all text-sm font-medium text-foreground"
-        >
-          {{ pluginTitle }}
-        </p>
-        <p
-          class="cogx-auth-prompt-window__plugin-id cogx-selectable break-all text-xs text-muted-foreground"
-        >
-          {{ pluginId }}
-        </p>
-        <p
-          v-if="description.length > 0"
-          class="cogx-auth-prompt-window__description whitespace-pre-wrap break-words text-xs text-muted-foreground"
-        >
-          {{ description }}
-        </p>
-      </div>
-
       <div
         v-if="loading"
         class="cogx-auth-prompt-window__loading flex min-h-0 flex-1 items-center justify-center"
@@ -386,6 +367,24 @@ onMounted(() => {
         v-else
         class="cogx-auth-prompt-window__form cogx-scroll-area min-h-0 flex-1 overflow-y-auto pr-1"
       >
+        <div class="cogx-auth-prompt-window__header mb-3 flex flex-col gap-1">
+          <p
+            class="cogx-auth-prompt-window__plugin-title break-all text-sm font-medium text-foreground"
+          >
+            {{ pluginTitle }}
+          </p>
+          <p
+            class="cogx-auth-prompt-window__plugin-id cogx-selectable break-all text-xs text-muted-foreground"
+          >
+            {{ pluginId }}
+          </p>
+          <p
+            v-if="description.length > 0"
+            class="cogx-auth-prompt-window__description whitespace-pre-wrap break-words text-xs text-muted-foreground"
+          >
+            {{ description }}
+          </p>
+        </div>
         <div class="cogx-auth-prompt-window__sections flex flex-col gap-4">
           <!-- 数据存储配额：调整配额无需申请 -->
           <section

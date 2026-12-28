@@ -10,6 +10,7 @@ import { t } from "@src/i18n";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
 import { createHostEventCenter } from "@src/data/events";
 import { applyThemeLinksEvent } from "@src/theme-links";
+import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import AuthPromptWindow from "@src/pages/dialog/AuthPromptWindow.vue";
 import ConfirmDialogWindow from "@src/pages/dialog/ConfirmDialogWindow.vue";
 import FaultDialogWindow from "@src/pages/dialog/FaultDialogWindow.vue";
@@ -50,6 +51,7 @@ async function boot(): Promise<void> {
   events.subscribe("theme-links", (_event, data) => {
     applyThemeLinksEvent(data);
   });
+  void setupDeveloperToolbar(client);
   createApp(component, { client }).mount(root);
 }
 
