@@ -99,6 +99,8 @@ impl CoreRuntime {
         };
         if outcome.favorited_cleared || outcome.disabled {
             self.terminate_plugin_instance(workspace_id, plugin_id);
+            // 插件被禁用或取消收藏后壁纸镜像不可继续运行；取消收藏时同时清空壁纸插件选择。
+            self.stop_wallpapers_for_plugin(workspace_id, plugin_id, outcome.favorited_cleared);
         }
         if let Some(navbar) = patch.navbar {
             self.event_sink
@@ -336,6 +338,8 @@ impl CoreRuntime {
             )
             .into());
         }
+        // 删除插件前先停掉它的壁纸镜像并清空选择，避免镜像继续引用已删源码。
+        self.stop_wallpapers_for_plugin(workspace_id, plugin_id, true);
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,

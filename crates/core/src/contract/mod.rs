@@ -23,6 +23,7 @@ pub mod source;
 pub mod state;
 pub mod theme;
 pub mod trash;
+pub mod wallpaper;
 pub mod workspace;
 
 pub use auth::{AuthRecord, CspGrants, WorkspaceGrants};
@@ -85,9 +86,10 @@ pub use host_api::{
     ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult, ThemeScheduleResult,
     ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult,
     TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams,
-    UiLanguageSetParams, UiListParams, UiListResult, UiSetParams, WindowAlwaysOnTopParams,
-    WindowResizeDirection, WindowStartResizeDraggingParams, WindowStateResult,
-    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceFileListParams,
+    UiLanguageSetParams, UiListParams, UiListResult, UiSetParams, WallpaperListParams,
+    WallpaperSetParams, WallpaperTargetParams, WindowAlwaysOnTopParams, WindowResizeDirection,
+    WindowStartResizeDraggingParams, WindowStateResult, WorkspaceCleanupParams,
+    WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceFileListParams,
     WorkspaceFileOpenParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
     WorkspaceListParams, WorkspaceListResult, WorkspacePathCheckParams, WorkspacePathCheckResult,
     WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams,
@@ -130,6 +132,10 @@ pub use theme::{
     ThemeView, UiDetailView, UiView,
 };
 pub use trash::{TrashEntryView, TrashListView};
+pub use wallpaper::{
+    DEFAULT_WALLPAPER_SCALE_PERCENT, MAX_WALLPAPER_SCALE_PERCENT, MIN_WALLPAPER_SCALE_PERCENT,
+    WallpaperDisplayConfig, WallpaperDisplayView, WallpaperListResult, WallpaperMonitor,
+};
 pub use workspace::{
     MainWindowState, WorkspaceFileEntry, WorkspaceFileListResult, WorkspaceFilePreviewKind,
     WorkspaceFilePreviewResult, WorkspaceFileSearchHit, WorkspaceFileSearchKind,

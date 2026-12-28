@@ -13,6 +13,7 @@ import {
   PhFolders,
   PhGlobe,
   PhHardDrives,
+  PhMonitor,
   PhPackage,
   PhPaintBrush,
   PhPalette,
@@ -187,6 +188,7 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
       items: [
         { id: "prefs", labelKey: "menu.prefs", icon: PhSlidersHorizontal },
         { id: "theme", labelKey: "menu.theme", icon: PhPaintBrush },
+        { id: "wallpaper", labelKey: "menu.wallpaper", icon: PhMonitor },
       ],
     },
     {

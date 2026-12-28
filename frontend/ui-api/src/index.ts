@@ -39,6 +39,7 @@ export type {
   UiApi,
   UiDevtoolsApi,
   UiLanguageApi,
+  WallpaperApi,
   WindowApi,
   WorkspaceApi,
 } from "./host-types";

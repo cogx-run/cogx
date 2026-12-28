@@ -84,6 +84,8 @@ pub enum WindowKind {
     Solo,
     /// 嵌在工作区窗口里的 Dock iframe。
     DockPlugin,
+    /// 全屏铺在显示器桌面层的壁纸镜像窗口。
+    Wallpaper,
     /// 通知卡窗。
     DialogNotify,
     /// 确认浮窗。
@@ -104,6 +106,7 @@ impl WindowKind {
             Self::Presets => "presets",
             Self::Solo => "solo",
             Self::DockPlugin => "dock-plugin",
+            Self::Wallpaper => "wallpaper",
             Self::DialogNotify => "dialog-notify",
             Self::DialogConfirm => "dialog-confirm",
             Self::DialogFault => "dialog-fault",
@@ -210,6 +213,36 @@ impl TokenIdentity {
             auth,
             config: None,
             solo_window: None,
+            wallpaper_display_id: None,
+        }))
+    }
+
+    /// 壁纸镜像实例条目：独立令牌与独立镜像域，形态固定按 Solo 运行且挂接显示器短 ID。
+    pub fn wallpaper(
+        workspace_id: WorkspaceId,
+        source: SourceId,
+        plugin_name: PluginName,
+        display_id: String,
+        window_label: String,
+        started_at: i64,
+        auth: AuthRecord,
+    ) -> Self {
+        Self::Plugin(Box::new(PluginInstanceEntry {
+            window_label,
+            window_kind: WindowKind::Wallpaper,
+            workspace_id,
+            source,
+            plugin_name,
+            plugin_mode: PluginMode::Solo,
+            preset_id: None,
+            state: InstanceState::Loading,
+            started_at,
+            page_connections: Vec::new(),
+            page_ready_recorded: false,
+            auth,
+            config: None,
+            solo_window: None,
+            wallpaper_display_id: Some(display_id),
         }))
     }
 
@@ -230,6 +263,19 @@ impl TokenIdentity {
     /// 是否为插件实例令牌。
     pub fn is_plugin(&self) -> bool {
         matches!(self, Self::Plugin(_))
+    }
+
+    /// 是否为壁纸镜像令牌。
+    pub fn is_wallpaper(&self) -> bool {
+        matches!(self, Self::Plugin(_)) && self.window_kind() == WindowKind::Wallpaper
+    }
+
+    /// 壁纸镜像所在显示器短 ID；非壁纸镜像为空。
+    pub fn wallpaper_display_id(&self) -> Option<&str> {
+        match self {
+            Self::Plugin(entry) => entry.wallpaper_display_id.as_deref(),
+            _ => None,
+        }
     }
 
     /// 承载窗口标签；宿主能力条目可能为空。
@@ -379,9 +425,18 @@ impl TokenIdentity {
         }
     }
 
-    /// 拼出插件域；非插件返回 None。
+    /// 拼出插件域；非插件返回 None，壁纸镜像返回独立镜像域。
     pub fn domain(&self) -> Option<String> {
         match self {
+            Self::Plugin(entry) if entry.window_kind == WindowKind::Wallpaper => {
+                let display_id = entry.wallpaper_display_id.as_deref()?;
+                Some(wallpaper_domain(
+                    &entry.plugin_name,
+                    &entry.source,
+                    &entry.workspace_id,
+                    display_id,
+                ))
+            }
             Self::Plugin(entry) => Some(plugin_domain(
                 &entry.plugin_name,
                 &entry.source,
@@ -422,6 +477,22 @@ pub fn plugin_domain(
         plugin_name.as_str(),
         source.as_str(),
         workspace_id.as_str()
+    )
+}
+
+/// 拼出壁纸镜像域：`<插件名>.<来源>.<短ID>.<显示器短ID>.mirror.localhost`（不带端口）。
+pub fn wallpaper_domain(
+    plugin_name: &PluginName,
+    source: &SourceId,
+    workspace_id: &WorkspaceId,
+    display_id: &str,
+) -> String {
+    format!(
+        "{}.{}.{}.{}.mirror.localhost",
+        plugin_name.as_str(),
+        source.as_str(),
+        workspace_id.as_str(),
+        display_id
     )
 }
 

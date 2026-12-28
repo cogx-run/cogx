@@ -2,10 +2,50 @@
 
 use super::log_level_for_error;
 use super::table::DISPATCHED_PLUGIN_METHODS;
+use super::wallpaper_blocked_output;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PLUGIN_METHODS;
 use cogx_core::host_error_from;
+
+// 覆盖：壁纸镜像写保护只拦截写入与副作用方法，读取、订阅、定时器与 fetch 保持放行。
+#[test]
+fn wallpaper_write_gate_blocks_only_side_effects() {
+    for method in [
+        "storage.write",
+        "workspace.write",
+        "events.emit",
+        "notify",
+        "plugin.run",
+    ] {
+        assert!(
+            wallpaper_blocked_output(method).is_some(),
+            "{method} should be blocked"
+        );
+    }
+    let confirm = wallpaper_blocked_output("confirm").expect("confirm should be blocked");
+    assert_eq!(confirm.result, serde_json::json!({ "confirmed": false }));
+    let storage =
+        wallpaper_blocked_output("storage.write").expect("storage.write should be blocked");
+    assert_eq!(storage.result, serde_json::json!({ "ok": true }));
+    for method in [
+        "storage.read",
+        "storage.list",
+        "storage.usage",
+        "workspace.read",
+        "events.on",
+        "events.off",
+        "timer.every",
+        "fetch",
+        "internal.ready",
+        "internal.page_ready",
+    ] {
+        assert!(
+            wallpaper_blocked_output(method).is_none(),
+            "{method} should stay allowed"
+        );
+    }
+}
 
 // 覆盖：分发层登记的方法名与插件注册表完全一致，新增或删除方法时两边不会漏改。
 #[test]

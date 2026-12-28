@@ -19,6 +19,7 @@ import type { SystemApi } from "./api/system";
 import type { ThemeApi } from "./api/theme";
 import type { TrashApi } from "./api/trash";
 import type { UiApi } from "./api/ui";
+import type { WallpaperApi } from "./api/wallpaper";
 import type { WindowApi } from "./api/window";
 import type { WorkspaceApi } from "./api/workspace";
 
@@ -45,6 +46,7 @@ export type {
 export type { BackupApi } from "./api/backup";
 export type { PresetApi } from "./api/preset";
 export type { DockApi } from "./api/dock";
+export type { WallpaperApi } from "./api/wallpaper";
 export type { PermissionApi } from "./api/permission";
 export type { TrashApi } from "./api/trash";
 export type { LogApi } from "./api/log";
@@ -73,6 +75,7 @@ export interface HostApi {
   backup: BackupApi;
   preset: PresetApi;
   dock: DockApi;
+  wallpaper: WallpaperApi;
   permission: PermissionApi;
   trash: TrashApi;
   log: LogApi;

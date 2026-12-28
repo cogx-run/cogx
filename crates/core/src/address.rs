@@ -16,6 +16,7 @@ pub const CONTROL_WINDOW_LABEL: &str = "control";
 pub const WORKSPACE_LABEL_PREFIX: &str = "workspace-";
 pub const SOLO_LABEL_PREFIX: &str = "solo-";
 pub const WEBLET_LABEL_PREFIX: &str = "weblet-";
+pub const WALLPAPER_LABEL_PREFIX: &str = "wallpaper-";
 pub const DOCK_LABEL_PREFIX: &str = "dock-";
 pub const PRESET_LABEL_PREFIX: &str = "preset-";
 pub const NOTIFY_LABEL_PREFIX: &str = "notify-";
@@ -31,6 +32,16 @@ pub fn is_workspace_label(label: &str) -> bool {
 /// 判断窗口标签是否为 Weblet 窗口。
 pub fn is_weblet_label(label: &str) -> bool {
     label.starts_with(WEBLET_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为壁纸镜像窗口。
+pub fn is_wallpaper_label(label: &str) -> bool {
+    label.starts_with(WALLPAPER_LABEL_PREFIX)
+}
+
+/// 壁纸镜像窗口标签：`wallpaper-<显示器短ID>`，同一显示器全局仅一个壁纸窗口。
+pub fn wallpaper_window_label(display_id: &str) -> String {
+    format!("{WALLPAPER_LABEL_PREFIX}{display_id}")
 }
 
 /// 判断窗口标签是否为独立 Dock 窗口。
@@ -134,6 +145,24 @@ pub fn workspace_url(port: u16, workspace_id: &WorkspaceId) -> String {
 /// Solo 窗口加载地址：插件域根路径。
 pub fn solo_url(port: u16, domain: &str) -> String {
     format!("http://{domain}:{port}/")
+}
+
+/// 壁纸镜像窗口加载地址：镜像域根路径，查询参数携带壁纸标记与整体缩放比例。
+pub fn wallpaper_url(port: u16, domain: &str, scale_percent: u32) -> String {
+    format!("http://{domain}:{port}/?__cogx_wallpaper=1&__cogx_scale={scale_percent}")
+}
+
+/// 判断显示器短 ID 是否可用作域名标签与窗口标签：非空、短小、只含小写字母数字与连字符。
+pub fn is_valid_display_id(display_id: &str) -> bool {
+    if display_id.is_empty() || display_id.len() > 48 {
+        return false;
+    }
+    if display_id.starts_with('-') || display_id.ends_with('-') {
+        return false;
+    }
+    display_id
+        .bytes()
+        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// 独立 Dock 窗口加载地址：统一落在宿主域的 `dock.html`。

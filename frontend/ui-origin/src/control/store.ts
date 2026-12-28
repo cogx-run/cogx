@@ -29,6 +29,7 @@ export type DomainKey = "global" | "workshop" | "workspace";
 const WORKSPACE_MENUS = new Set([
   "prefs",
   "theme",
+  "wallpaper",
   "running",
   "plugins",
   "presets",

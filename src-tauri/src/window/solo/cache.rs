@@ -108,10 +108,4 @@ impl SoloWindowCache {
         let mut entries = lock_recover(&self.entries);
         entries.remove(domain)
     }
-
-    /// 全部插件域列表（托盘批量操作使用）。
-    pub fn domains(&self) -> Vec<String> {
-        let entries = lock_recover(&self.entries);
-        entries.keys().cloned().collect()
-    }
 }

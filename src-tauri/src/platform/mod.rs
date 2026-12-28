@@ -5,6 +5,7 @@
 pub mod autostart;
 pub mod clipboard;
 pub mod clock;
+pub mod display;
 pub mod editor;
 pub mod locale;
 pub mod metrics;
@@ -14,4 +15,5 @@ pub mod picker;
 pub mod process;
 pub mod prompt;
 pub mod tray;
+pub mod wallpaper;
 pub mod window;

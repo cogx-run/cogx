@@ -29,6 +29,7 @@ mod runtime;
 mod theme;
 mod theme_schedule;
 mod tokens;
+mod wallpaper;
 
 // 组装最小 CoreRuntime，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。
 pub(crate) fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {

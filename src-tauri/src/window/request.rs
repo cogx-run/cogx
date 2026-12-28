@@ -295,6 +295,37 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 window.open_devtools();
             }
         }
+        WindowRequest::OpenWallpaper {
+            workspace_id,
+            plugin_id,
+            domain,
+            window_label: _,
+            display_id,
+            title,
+            scale_percent,
+        } => {
+            let request = super::wallpaper::WallpaperOpenRequest {
+                workspace_id,
+                plugin_id,
+                domain,
+                display_id,
+                title,
+                scale_percent,
+            };
+            super::wallpaper::ensure_wallpaper_window(app, request);
+        }
+        WindowRequest::CloseWallpaper {
+            domain: _domain,
+            window_label,
+        } => {
+            super::wallpaper::close_wallpaper_window(app, &window_label);
+        }
+        WindowRequest::ApplyWallpaperScale {
+            window_label,
+            scale_percent,
+        } => {
+            super::wallpaper::apply_wallpaper_scale(app, &window_label, scale_percent);
+        }
     }
 }
 

@@ -81,6 +81,7 @@ fn window_kind_labels_and_host_classification() {
     assert_eq!(WindowKind::Presets.as_str(), "presets");
     assert_eq!(WindowKind::Solo.as_str(), "solo");
     assert_eq!(WindowKind::DockPlugin.as_str(), "dock-plugin");
+    assert_eq!(WindowKind::Wallpaper.as_str(), "wallpaper");
     assert_eq!(WindowKind::DialogNotify.as_str(), "dialog-notify");
     assert_eq!(WindowKind::DialogConfirm.as_str(), "dialog-confirm");
     assert_eq!(WindowKind::DialogFault.as_str(), "dialog-fault");
@@ -92,6 +93,44 @@ fn window_kind_labels_and_host_classification() {
     assert!(WindowKind::DialogFault.is_host_window());
     assert!(!WindowKind::Solo.is_host_window());
     assert!(!WindowKind::DockPlugin.is_host_window());
+    assert!(!WindowKind::Wallpaper.is_host_window());
+}
+
+// 覆盖：壁纸镜像身份使用独立镜像域并按 Solo 形态运行，携带显示器短 ID。
+#[test]
+fn wallpaper_identity_uses_mirror_domain_and_display_id() -> anyhow::Result<()> {
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let identity = TokenIdentity::wallpaper(
+        workspace_id.clone(),
+        SourceId::local(),
+        PluginName::parse("clock")?,
+        "display1-1920x1080".to_string(),
+        "wallpaper-display1-1920x1080".to_string(),
+        1765584000123,
+        crate::contract::AuthRecord::default(),
+    );
+    assert!(identity.is_plugin());
+    assert!(identity.is_wallpaper());
+    assert!(!identity.is_host_window());
+    assert_eq!(identity.window_kind(), WindowKind::Wallpaper);
+    assert_eq!(identity.plugin_mode(), Some(PluginMode::Solo));
+    assert_eq!(identity.wallpaper_display_id(), Some("display1-1920x1080"));
+    assert_eq!(
+        identity.domain().as_deref(),
+        Some("clock.local.w-00.display1-1920x1080.mirror.localhost")
+    );
+    let normal = plugin_identity(
+        workspace_id,
+        PluginName::parse("clock")?,
+        PluginMode::Solo,
+        "solo-w-00-local-clock",
+    )?;
+    assert!(!normal.is_wallpaper());
+    assert_eq!(
+        normal.domain().as_deref(),
+        Some("clock.local.w-00.localhost")
+    );
+    Ok(())
 }
 
 // 覆盖：通知/确认浮窗身份归属控制中心作用域并携带 subject，工作区窗口身份带 workspace_id。

@@ -20,6 +20,7 @@ import { createSystemApi } from "./api/system";
 import { createThemeApi } from "./api/theme";
 import { createTrashApi } from "./api/trash";
 import { createUiApi } from "./api/ui";
+import { createWallpaperApi } from "./api/wallpaper";
 import { createWindowApi } from "./api/window";
 import { createWorkspaceApi } from "./api/workspace";
 
@@ -61,6 +62,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     backup: createBackupApi(transport),
     preset: createPresetApi(transport),
     dock: createDockApi(transport),
+    wallpaper: createWallpaperApi(transport),
     permission: createPermissionApi(transport),
     trash: createTrashApi(transport),
     log: createLogApi(transport),

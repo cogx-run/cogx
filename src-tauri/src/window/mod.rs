@@ -11,6 +11,7 @@ mod port;
 mod presets;
 mod request;
 mod solo;
+mod wallpaper;
 mod weblet;
 
 /// 所有可调整大小的独立窗口统一最小宽度（逻辑像素）。
@@ -51,8 +52,6 @@ pub use host::ensure_control_window;
 pub use host::ensure_workspace_window;
 pub use request::handle_window_request;
 pub(crate) use solo::SoloWindowCache;
-pub(crate) use solo::close_solo_window;
-pub(crate) use solo::save_entry_state;
 
 pub use cogx_core::address::{
     CONTROL_WINDOW_LABEL, confirm_window_label, control_url, dock_window_label, dock_window_url,

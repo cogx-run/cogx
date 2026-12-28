@@ -38,6 +38,8 @@ pub struct WorkspacePreferences {
     pub theme: String,
     /// 工作区主题时间表，由 Rust 统一调度。
     pub theme_schedule: crate::contract::ThemeScheduleConfig,
+    /// 壁纸镜像配置：每个显示器一条；同一显示器全局只属于一个工作区。
+    pub wallpapers: Vec<crate::contract::WallpaperDisplayConfig>,
 }
 
 impl Default for WorkspacePreferences {
@@ -48,6 +50,7 @@ impl Default for WorkspacePreferences {
             keep_tabs_on_close: false,
             theme: String::new(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
+            wallpapers: Vec::new(),
         }
     }
 }
@@ -341,6 +344,12 @@ mod tests {
                         theme: "local.dark".to_string(),
                     }],
                 },
+                wallpapers: vec![crate::contract::WallpaperDisplayConfig {
+                    display_id: "display1-1920x1080".to_string(),
+                    plugin_id: "local.clock".to_string(),
+                    scale_percent: 100,
+                    running: true,
+                }],
             },
             main_window: Some(MainWindowState {
                 x: 10.0,

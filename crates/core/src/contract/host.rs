@@ -178,6 +178,7 @@ mod tests {
             keep_tabs_on_close: true,
             theme: "local.dark".to_string(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
+            wallpapers: Vec::new(),
         };
         let view = WorkspaceView::from_record_details(&record, true, false, &preferences, true);
         assert_eq!(view.workspace_id.as_str(), "w-00");

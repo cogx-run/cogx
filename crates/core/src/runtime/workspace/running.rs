@@ -43,7 +43,7 @@ impl CoreRuntime {
             let tokens = lock_recover(&self.tokens);
             let mut items: Vec<TokenIdentity> = Vec::new();
             for entry in tokens.plugin_instances() {
-                if entry.workspace_id() == Some(workspace_id) {
+                if entry.workspace_id() == Some(workspace_id) && !entry.is_wallpaper() {
                     items.push(entry);
                 }
             }

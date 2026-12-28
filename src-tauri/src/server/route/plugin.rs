@@ -181,6 +181,44 @@ pub(super) async fn handle_plugin(
         );
         return with_policy(response, &policy);
     }
+    if path == "/__plugin_api/wallpaper.js" {
+        if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
+            return with_policy(
+                assets::status_response(StatusCode::METHOD_NOT_ALLOWED),
+                &policy,
+            );
+        }
+        let lookup_domain = domain.clone();
+        let exists = match state
+            .core
+            .call(move |core| core.plugin_asset(&lookup_domain).is_some())
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => {
+                crate::state::log_core_call_failure(state, "http.plugin.wallpaper_script", &error);
+                false
+            }
+        };
+        if !exists {
+            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
+        }
+        let body = if method == axum::http::Method::HEAD {
+            Body::empty()
+        } else {
+            Body::from(state.wallpaper_script.clone())
+        };
+        let mut response = Response::new(body);
+        response.headers_mut().insert(
+            CONTENT_TYPE,
+            axum::http::HeaderValue::from_static("text/javascript; charset=utf-8"),
+        );
+        response.headers_mut().insert(
+            CACHE_CONTROL,
+            axum::http::HeaderValue::from_static("no-store"),
+        );
+        return with_policy(response, &policy);
+    }
     if path == "/__plugin_api" || path.starts_with("/__plugin_api/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
@@ -258,6 +296,9 @@ async fn serve_plugin_page(
     default_policy: String,
     relative: String,
 ) -> Response {
+    let scale_percent = super::query_param(request.uri().query(), "__cogx_scale")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(100);
     let lookup_domain = domain.clone();
     let link_domain = domain.clone();
     let lookup = state
@@ -280,20 +321,25 @@ async fn serve_plugin_page(
                     plugin_id,
                 };
             };
-            let allow_external_static = core
-                .plugin_auth_snapshot(&workspace_id, &plugin_id)
+            let allow_external_static = instance
+                .auth()
                 .map(|auth| auth.csp.static_assets)
                 .unwrap_or(false);
-            let navbar_enabled = crate::server::injection::effective_navbar_enabled(
-                core,
-                &workspace_id,
-                &plugin_id,
-                &asset.meta,
-            );
+            let is_wallpaper = instance.is_wallpaper();
+            let navbar_enabled = if is_wallpaper {
+                false
+            } else {
+                crate::server::injection::effective_navbar_enabled(
+                    core,
+                    &workspace_id,
+                    &plugin_id,
+                    &asset.meta,
+                )
+            };
             let config =
                 core.effective_plugin_config(&workspace_id, &plugin_id, &asset.meta.config);
             let language = core.current_language();
-            let developer_mode = core.settings().get().developer_mode;
+            let developer_mode = !is_wallpaper && core.settings().get().developer_mode;
             let theme_links = theme::plugin_theme_links(core, &link_domain, &workspace_id);
             let auto_reload = match core.workspace_runtime(&workspace_id) {
                 Ok(runtime) => runtime.entry_auto_reload(&plugin_id),
@@ -406,8 +452,23 @@ async fn serve_plugin_page(
     };
     let base_link =
         cogx_core::html_inject::build_base_link_tag(&theme::plugin_base_style_link(&domain));
+    // 一般插件页注入壁纸鼠标同步脚本：壁纸镜像页带壁纸配置，普通插件页作为事件源。
+    let mirror_injection = if context.instance.is_wallpaper() {
+        let config = serde_json::json!({
+            "role": "wallpaper",
+            "scale": scale_percent,
+        });
+        format!(
+            "<script id=\"cogx-wallpaper-config\" type=\"application/json\">{}</script><script src=\"/__plugin_api/wallpaper.js\"></script>",
+            cogx_core::html_inject::escape_json_for_html(config.to_string().as_str())
+        )
+    } else if context.meta.weblet.is_none() {
+        "<script src=\"/__plugin_api/wallpaper.js\"></script>".to_string()
+    } else {
+        String::new()
+    };
     let injection = format!(
-        "{base_link}{}",
+        "{base_link}{}{mirror_injection}",
         cogx_core::html_inject::build_plugin_injection(&bootstrap)
     );
     let head_injection = cogx_core::html_inject::build_theme_link_tags(&context.theme_links);

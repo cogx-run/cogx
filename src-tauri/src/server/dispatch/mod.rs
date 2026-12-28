@@ -218,6 +218,37 @@ pub(crate) async fn handle_request(
     } = frame;
     let audit_target = audit_target_for(method.as_str(), &params);
     let is_internal = method.starts_with("internal.");
+    // 壁纸镜像写保护：正常插件与壁纸镜像同时运行时，仅正常插件可以写入与产生副作用；
+    // 壁纸镜像的写请求全部伪造成功且不落盘、不发请求，读取、订阅、定时器与 fetch 不受影响。
+    if identity.is_wallpaper()
+        && let Some(fake) = wallpaper_blocked_output(method.as_str())
+        && let (Some(workspace_id), Some(plugin_id)) =
+            (identity.workspace_id().cloned(), identity.plugin_id())
+    {
+        let normal_running = state
+            .core
+            .call(move |core| core.has_plugin_instance(&workspace_id, &plugin_id))
+            .await
+            .unwrap_or(false);
+        if normal_running {
+            if !is_internal {
+                let authorization = authorization_label(method.as_str(), None);
+                log_api_audit(
+                    state,
+                    &identity,
+                    method.as_str(),
+                    "OK",
+                    authorization,
+                    &audit_target,
+                    None,
+                );
+            }
+            return RequestResponse {
+                frame: ResponseFrame::ok(id, fake.result),
+                payload: fake.payload.unwrap_or_default(),
+            };
+        }
+    }
     // 限流判定已在准入阶段完成：拒绝不重复写审计，合并调用按成功返回。
     if let Some(RateDecision::RateLimited { .. }) = rate_decision {
         let limit_key = plugin_method(method.as_str())
@@ -356,6 +387,31 @@ async fn dispatch_plugin(
         payload,
     )
     .await
+}
+
+// 壁纸镜像在正常插件共存时会被拦截的方法：返回伪造成功响应；读取、订阅、定时器与 fetch 不在其中。
+fn wallpaper_blocked_output(method: &str) -> Option<DispatchOutput> {
+    match method {
+        "confirm" => Some(DispatchOutput::json(json!({ "confirmed": false }))),
+        "storage.write"
+        | "storage.delete"
+        | "workspace.write"
+        | "workspace.delete"
+        | "events.emit"
+        | "notify"
+        | "openUrl"
+        | "requestAuth"
+        | "plugin.run"
+        | "plugin.exit"
+        | "window.minimize"
+        | "window.toggle_maximize"
+        | "window.toggle_fullscreen"
+        | "window.close"
+        | "internal.open_plugin_settings"
+        | "internal.open_devtools"
+        | "internal.start_dragging" => Some(DispatchOutput::json(json!({ "ok": true }))),
+        _ => None,
+    }
 }
 
 // ============================================================================

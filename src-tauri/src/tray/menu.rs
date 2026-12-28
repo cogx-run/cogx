@@ -11,11 +11,12 @@ use tauri::tray::TrayIconBuilder;
 
 use crate::window;
 use crate::window::WindowContext;
+use cogx_core::contract::UiLanguage;
 
 use super::actions::handle_action;
 use super::model::{
-    MENU_CLEAR_CLICK, MENU_HIDE_ALL, MENU_NOOP, MENU_QUIT, MENU_SHOW_ALL, MENU_SHOW_CONTROL,
-    TRAY_ID, build_model, parse_menu_id, solo_menu_id, workspace_menu_id,
+    MENU_NOOP, MENU_QUIT, MENU_SHOW_CONTROL, TRAY_ID, TrayWorkspace, build_model, parse_menu_id,
+    split_tray_workspaces, workspace_menu_id,
 };
 
 /// 创建常驻托盘图标与首版菜单；失败时返回错误由启动流程记录。
@@ -107,7 +108,7 @@ pub fn menu_fingerprint(app: &AppHandle) -> String {
     }
 }
 
-// 按当前模型与共享字典构建原生菜单。
+// 按当前模型与共享字典构建原生菜单：控制中心 → 工作区（溢出收进更多）→ 退出 CogX。
 fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     let context = app.state::<WindowContext>();
     let model = build_model(&context);
@@ -119,6 +120,7 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
         .flatten()
         .unwrap_or_default();
     let text = |key: &str| crate::i18n::text(language, key);
+    let menu = Menu::new(app)?;
     let show_control = MenuItem::with_id(
         app,
         MENU_SHOW_CONTROL,
@@ -126,9 +128,9 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
         true,
         None::<&str>,
     )?;
-
-    let workspace_menu = Submenu::new(app, text("labels.tray_workspace_menu"), true)?;
-    if model.workspaces.is_empty() {
+    menu.append(&show_control)?;
+    let (visible, overflow) = split_tray_workspaces(&model.workspaces);
+    if visible.is_empty() {
         let empty = MenuItem::with_id(
             app,
             MENU_NOOP,
@@ -136,145 +138,46 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
             false,
             None::<&str>,
         )?;
-        workspace_menu.append(&empty)?;
-    } else {
-        for workspace in &model.workspaces {
-            let text = if workspace.open {
-                crate::i18n::text_with(
-                    language,
-                    "labels.tray_workspace_open",
-                    &[("name", workspace.name.as_str())],
-                )
-            } else {
-                workspace.name.clone()
-            };
-            let item = MenuItem::with_id(
-                app,
-                workspace_menu_id(&workspace.workspace_id),
-                text,
-                true,
-                None::<&str>,
-            )?;
-            workspace_menu.append(&item)?;
-        }
+        menu.append(&empty)?;
     }
-
-    let solo_menu = Submenu::new(app, text("labels.tray_solo_menu"), true)?;
-    let show_all = MenuItem::with_id(
-        app,
-        MENU_SHOW_ALL,
-        text("labels.tray_show_all"),
-        true,
-        None::<&str>,
-    )?;
-    let hide_all = MenuItem::with_id(
-        app,
-        MENU_HIDE_ALL,
-        text("labels.tray_hide_all"),
-        true,
-        None::<&str>,
-    )?;
-    let clear_click = MenuItem::with_id(
-        app,
-        MENU_CLEAR_CLICK,
-        text("labels.tray_clear_click_through"),
-        true,
-        None::<&str>,
-    )?;
-    solo_menu.append(&show_all)?;
-    solo_menu.append(&hide_all)?;
-    solo_menu.append(&clear_click)?;
-    if model.solos.is_empty() {
-        let empty = MenuItem::with_id(
-            app,
-            MENU_NOOP,
-            text("labels.tray_solo_empty"),
-            false,
-            None::<&str>,
-        )?;
-        solo_menu.append(&empty)?;
-    } else {
-        solo_menu.append(&PredefinedMenuItem::separator(app)?)?;
-        for solo in &model.solos {
-            let title = solo.title.as_str();
-            let (visible_id, visible_text) = if solo.visible {
-                (
-                    "hide",
-                    crate::i18n::text_with(language, "labels.tray_solo_hide", &[("title", title)]),
-                )
-            } else {
-                (
-                    "show",
-                    crate::i18n::text_with(language, "labels.tray_solo_show", &[("title", title)]),
-                )
-            };
-            let visible_item = MenuItem::with_id(
-                app,
-                solo_menu_id(&solo.domain, visible_id),
-                visible_text,
-                true,
-                None::<&str>,
-            )?;
-            solo_menu.append(&visible_item)?;
-
-            let top_text = if solo.always_on_top {
-                crate::i18n::text_with(language, "labels.tray_solo_untop", &[("title", title)])
-            } else {
-                crate::i18n::text_with(language, "labels.tray_solo_top", &[("title", title)])
-            };
-            let top_item = MenuItem::with_id(
-                app,
-                solo_menu_id(&solo.domain, "toggle-top"),
-                top_text,
-                true,
-                None::<&str>,
-            )?;
-            solo_menu.append(&top_item)?;
-
-            let click_text = if solo.click_through {
-                crate::i18n::text_with(
-                    language,
-                    "labels.tray_solo_click_disable",
-                    &[("title", title)],
-                )
-            } else {
-                crate::i18n::text_with(
-                    language,
-                    "labels.tray_solo_click_enable",
-                    &[("title", title)],
-                )
-            };
-            let click_item = MenuItem::with_id(
-                app,
-                solo_menu_id(&solo.domain, "toggle-click"),
-                click_text,
-                true,
-                None::<&str>,
-            )?;
-            solo_menu.append(&click_item)?;
-
-            let close_item = MenuItem::with_id(
-                app,
-                solo_menu_id(&solo.domain, "close"),
-                crate::i18n::text_with(language, "labels.tray_solo_close", &[("title", title)]),
-                true,
-                None::<&str>,
-            )?;
-            solo_menu.append(&close_item)?;
-        }
+    for workspace in &visible {
+        menu.append(&workspace_item(app, language, workspace)?)?;
     }
-
+    if !overflow.is_empty() {
+        let more = Submenu::new(app, text("labels.tray_more"), true)?;
+        for workspace in &overflow {
+            more.append(&workspace_item(app, language, workspace)?)?;
+        }
+        menu.append(&more)?;
+    }
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, MENU_QUIT, text("labels.tray_quit"), true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show_control,
-            &workspace_menu,
-            &solo_menu,
-            &separator,
-            &quit,
-        ],
-    )?;
+    menu.append(&separator)?;
+    menu.append(&quit)?;
     Ok(menu)
+}
+
+// 构造单个工作区菜单项：已打开的工作区在名称后追加状态标注。
+fn workspace_item(
+    app: &AppHandle,
+    language: UiLanguage,
+    workspace: &TrayWorkspace,
+) -> anyhow::Result<MenuItem<Wry>> {
+    let text = if workspace.open {
+        crate::i18n::text_with(
+            language,
+            "labels.tray_workspace_open",
+            &[("name", workspace.name.as_str())],
+        )
+    } else {
+        workspace.name.clone()
+    };
+    let item = MenuItem::with_id(
+        app,
+        workspace_menu_id(&workspace.workspace_id),
+        text,
+        true,
+        None::<&str>,
+    )?;
+    Ok(item)
 }

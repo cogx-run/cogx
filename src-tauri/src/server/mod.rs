@@ -9,6 +9,7 @@ pub mod route;
 mod tasks;
 pub(crate) mod theme;
 pub mod upload;
+pub mod wallpaper_sync;
 pub mod ws;
 
 use std::path::PathBuf;
@@ -138,6 +139,11 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let inject_script = read_required(&config.inject_script_path, "inject script")?;
     let ipc_inject_script = read_required(&config.ipc_inject_script_path, "ipc inject script")?;
     let base_style = read_required(&config.base_style_path, "base style")?;
+    // 壁纸镜像注入脚本随 plugin-api 一起构建；缺失时允许服务启动，只是不注入鼠标同步。
+    let wallpaper_script_path = config
+        .inject_script_path
+        .with_file_name("plugin-api-wallpaper.min.js");
+    let wallpaper_script = cogx_fs::read_to_string(&wallpaper_script_path).unwrap_or_default();
 
     let mut token_table = TokenTable::new();
     if config.app_handle.is_none() {
@@ -217,6 +223,8 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         startup_notice: Mutex::new(ui_error),
         invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),
         control_theme_context,
+        wallpaper_script,
+        wallpaper_sync: crate::server::wallpaper_sync::WallpaperSyncHub::new(),
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
@@ -269,6 +277,18 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         .core
         .call(move |core| core.set_startup_show_control(show_control))
         .await?;
+    // 启动恢复：仅真实窗口层下按当前显示器列表恢复上次运行中的壁纸镜像。
+    if state.app_handle.is_some() {
+        let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
+        let display_ids: Vec<String> = monitors
+            .into_iter()
+            .map(|monitor| monitor.display_id)
+            .collect();
+        state
+            .core
+            .call(move |core| core.restore_wallpapers(&display_ids))
+            .await?;
+    }
     let state_sync_task = if config.state_sync_timeout_ms > 0 {
         Some(tasks::spawn_state_sync_monitor(
             Arc::clone(&state),
@@ -280,6 +300,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
 
     let app = Router::new()
         .route("/__plugin_api/ws", get(ws::handler))
+        .route("/__plugin_api/wallpaper-sync", get(wallpaper_sync::handler))
         .route("/__plugin_api/import/upload", post(upload::upload_single))
         .route("/__plugin_api/import/begin", post(upload::begin_directory))
         .route("/__plugin_api/import/file", put(upload::put_directory_file))

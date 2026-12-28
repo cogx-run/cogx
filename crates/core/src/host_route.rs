@@ -10,7 +10,7 @@ use crate::identity::HOST_DOMAIN;
 pub enum HostRoute {
     /// 宿主域 `cogx.localhost`，服务全部宿主页面与宿主 API 端点。
     Host,
-    /// 插件域 `<插件名>.<来源>.<短ID>.localhost`。
+    /// 插件域 `<插件名>.<来源>.<短ID>.localhost`，壁纸镜像域额外带显示器段与 `mirror` 段。
     Plugin {
         /// 插件目录名。
         plugin_name: PluginName,
@@ -20,10 +20,12 @@ pub enum HostRoute {
         workspace_id: WorkspaceId,
         /// 规范化后的完整域名（不含端口）。
         domain: String,
+        /// 是否为壁纸镜像域。
+        mirror: bool,
     },
 }
 
-/// 按标签逐段校验 Host，只接受宿主域与四段插件域；端口若出现必须与实际监听端口一致。
+/// 按标签逐段校验 Host，只接受宿主域、四段插件域与六段镜像域；端口若出现必须与实际监听端口一致。
 pub fn parse_host(host_value: &str, port: u16) -> Option<HostRoute> {
     let trimmed = host_value.trim();
     if trimmed.is_empty() {
@@ -50,9 +52,16 @@ pub fn parse_host(host_value: &str, port: u16) -> Option<HostRoute> {
         return Some(HostRoute::Host);
     }
     let labels: Vec<&str> = hostname.split('.').collect();
-    if labels.len() != 4 || labels[3] != "localhost" {
-        return None;
-    }
+    let mirror = match labels.len() {
+        4 if labels[3] == "localhost" => false,
+        6 if labels[4] == "mirror" && labels[5] == "localhost" => {
+            if !crate::address::is_valid_display_id(labels[3]) {
+                return None;
+            }
+            true
+        }
+        _ => return None,
+    };
     let plugin_name = match PluginName::parse(labels[0]) {
         Ok(value) => value,
         Err(_) => return None,
@@ -70,6 +79,7 @@ pub fn parse_host(host_value: &str, port: u16) -> Option<HostRoute> {
         source,
         workspace_id,
         domain: hostname,
+        mirror,
     })
 }
 

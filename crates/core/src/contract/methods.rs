@@ -173,6 +173,11 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("preset.reopen_slot", "重新打开场景预设槽位中的插件"),
     MethodSpec::host("dock.get", "读取程序坞配置"),
     MethodSpec::host("dock.set", "保存程序坞配置"),
+    // wallpaper：显示器壁纸镜像配置与启停
+    MethodSpec::host("wallpaper.list", "列出显示器与壁纸镜像状态"),
+    MethodSpec::host("wallpaper.set", "保存显示器的壁纸镜像插件与缩放比例"),
+    MethodSpec::host("wallpaper.start", "在指定显示器启动壁纸镜像"),
+    MethodSpec::host("wallpaper.stop", "停止指定显示器的壁纸镜像"),
     // permission / trash
     MethodSpec::host("permission.list", "列出工作区全部授权记录"),
     MethodSpec::host("permission.detail", "读取单个插件授权记录"),

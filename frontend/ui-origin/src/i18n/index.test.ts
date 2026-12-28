@@ -45,7 +45,7 @@ describe("i18n", () => {
   test("错误码与原生文案模板", () => {
     expect(translate("zh-cn", "errors.NOT_FOUND")?.length ?? 0).toBeGreaterThan(0);
     expect(translate("zh-cn", "labels.control_window_title")?.length ?? 0).toBeGreaterThan(0);
-    expect(translate("zh-cn", "labels.tray_solo_hide")).toContain("{title}");
+    expect(translate("zh-cn", "labels.tray_more")?.length ?? 0).toBeGreaterThan(0);
     expect(translate("zh-cn", "labels.tray_workspace_open")).toContain("{name}");
     expect(translate("en", "labels.tray_quit")?.length ?? 0).toBeGreaterThan(0);
   });

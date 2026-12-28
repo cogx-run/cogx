@@ -30,6 +30,7 @@ mod system;
 mod theme;
 mod trash;
 mod ui;
+mod wallpaper;
 mod window;
 mod workspace;
 mod workspace_files;
@@ -217,6 +218,10 @@ host_methods! {
     "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params),
     "dock.get" => dock::handle_dock_get(state, params),
     "dock.set" => dock::handle_dock_set(state, params),
+    "wallpaper.list" => wallpaper::handle_wallpaper_list(state, params),
+    "wallpaper.set" => wallpaper::handle_wallpaper_set(state, params),
+    "wallpaper.start" => wallpaper::handle_wallpaper_start(state, params),
+    "wallpaper.stop" => wallpaper::handle_wallpaper_stop(state, params),
     "permission.list" => permission::handle_permission_list(state, params),
     "permission.detail" => permission::handle_permission_detail(state, params),
     "permission.list_dirs" => permission::handle_permission_list_dirs(state, params),

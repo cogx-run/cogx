@@ -61,10 +61,15 @@ impl CoreRuntime {
 
     /// 结束指定挂载来源在全部工作区里的运行实例（移除挂载源时使用）。
     pub fn terminate_instances_for_source(&self, source_id: &SourceId) {
+        // 壁纸镜像按显示器维度单独清理，不按普通插件实例处理。
+        self.stop_wallpapers_for_source(source_id);
         let mut targets: Vec<(WorkspaceId, PluginId)> = Vec::new();
         {
             let tokens = lock_recover(&self.tokens);
             for entry in tokens.plugin_instances() {
+                if entry.is_wallpaper() {
+                    continue;
+                }
                 let matched = entry.source() == Some(source_id);
                 if !matched {
                     continue;

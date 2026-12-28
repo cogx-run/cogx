@@ -66,18 +66,15 @@ cogx/
 - 事件与注入由 Core 定义（`EventSink`、`HostEventSpec`、注入规则），Web 服务层负责编码、过滤与投递。
 - 平台能力统一收口在 `src-tauri/src/platform`，后续平台 API 调用全部在该层实现；Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用。
 
-本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订 Api 文档：
+本项目为前后端分离架构，每次代码修改需要核对并修订 `frontend/ui-api/src/ui-api.md`。
 
-- assets/doc/plugin-api.md
-- frontend/ui-api/src/ui-api.md
+AI 助手文档要求：
 
-AI 助手文档与产品文档同步要求（四份文档各司其职，不使用模板占位符，每份一级标题写自身文件名）：
-
-- 修改功能、按钮名称、按钮所在页面或操作路径时，同步修订 `assets/doc/cogx.md`（写到“xx 页面下的 xxx”）。
-- 修改插件公开 API、`#cogx-meta`、权限或限额时，同步修订 `assets/doc/plugin-api.md`。
-- 修改主题目录结构、`meta.json` 字段或 CSS 变量规范时，同步修订 `assets/doc/theme.md`。
+- 文档保持通俗、精简、流畅，概念和名词解释统一放到 `assets/doc/cogx.md`。
+- 修改或新增功能、按钮名称或位置，同步修订`assets/doc/cogx.md`。
+- 修改 plugin-api，同步修订 `assets/doc/plugin-api.md`。
+- 修改主题定义或 CSS 变量规范时，同步修订 `assets/doc/theme.md`。
 - 修改 AI 助手提示词规则、文档清单或写入路径约定时，同步修订 `assets/doc/helper.md`。
-- 文档保持精简、无废话，但该有的 API 说明与字段一个都不能少。
 
 ## Rust 规范
 

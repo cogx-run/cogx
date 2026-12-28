@@ -82,7 +82,7 @@ pub(crate) fn host_page_of(kind: WindowKind) -> Option<HostPage> {
         | WindowKind::DialogConfirm
         | WindowKind::DialogFault
         | WindowKind::DialogAuth => Some(HostPage::Dialog),
-        WindowKind::Solo | WindowKind::DockPlugin => None,
+        WindowKind::Solo | WindowKind::DockPlugin | WindowKind::Wallpaper => None,
     }
 }
 

@@ -80,6 +80,9 @@ const GLOBAL_PAGES: Record<string, Component> = {
 const WORKSPACE_PAGES: Record<string, Component> = {
   prefs: WorkspacePrefsPage,
   theme: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceThemePage.vue")),
+  wallpaper: defineAsyncComponent(
+    () => import("@src/control/pages/workspace/WallpaperMirrorPage.vue"),
+  ),
   running: defineAsyncComponent(
     () => import("@src/control/pages/workspace/WorkspaceRunningPage.vue"),
   ),

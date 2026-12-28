@@ -7,6 +7,7 @@ pub mod params;
 pub mod results;
 
 pub use super::methods::{HOST_METHODS, host_method, is_host_method};
+pub use super::wallpaper::WallpaperListResult;
 pub use params::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, CacheListParams,
     ControlSettingsOpenParams, DataReportParams, DataResidualsParams, DialogConfirmRespondParams,
@@ -24,7 +25,8 @@ pub use params::{
     ThemeContextSetParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
     ThemeScheduleSetParams, ThemeSetParams, TrashEntryParams, TrashListParams,
     TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams, UiLanguageSetParams, UiListParams,
-    UiSetParams, WindowAlwaysOnTopParams, WindowResizeDirection, WindowStartResizeDraggingParams,
+    UiSetParams, WallpaperListParams, WallpaperSetParams, WallpaperTargetParams,
+    WindowAlwaysOnTopParams, WindowResizeDirection, WindowStartResizeDraggingParams,
     WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceFileListParams,
     WorkspaceFileOpenParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
     WorkspaceListParams, WorkspacePathCheckParams, WorkspacePathParams, WorkspaceReorderParams,

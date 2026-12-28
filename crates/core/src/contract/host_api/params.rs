@@ -13,6 +13,7 @@ mod dialog;
 mod lists;
 mod resources;
 mod theme;
+mod wallpaper;
 
 pub use crate::contract::paging::SortOrder;
 pub use dialog::{
@@ -37,6 +38,7 @@ pub use theme::{
     ThemeScheduleSetParams, ThemeSetParams, UiDetailParams, UiDevtoolsOpenParams,
     UiLanguageSetParams, UiSetParams,
 };
+pub use wallpaper::{WallpaperListParams, WallpaperSetParams, WallpaperTargetParams};
 
 // serde 跳过默认 false 字段的判定函数，供各参数模块复用。
 pub(super) fn is_false(value: &bool) -> bool {

@@ -21,11 +21,12 @@ impl TokenTable {
         None
     }
 
-    /// 返回某工作区运行中的插件标识（按字典序）。
+    /// 返回某工作区运行中的插件标识（按字典序）；壁纸镜像不计入交互插件集合。
     pub fn running_plugin_ids(&self, workspace_id: &WorkspaceId) -> Vec<PluginId> {
         let mut ids: Vec<PluginId> = Vec::new();
         for entry in self.entries.values() {
             if entry.is_plugin()
+                && !entry.is_wallpaper()
                 && entry.workspace_id() == Some(workspace_id)
                 && let Some(plugin_id) = entry.plugin_id()
             {
@@ -34,6 +35,46 @@ impl TokenTable {
         }
         ids.sort();
         ids
+    }
+
+    /// 返回全部壁纸镜像条目快照（按域名排序），供生命周期管理与配置列表查询。
+    pub fn wallpaper_instances(&self) -> Vec<TokenIdentity> {
+        let mut items: Vec<TokenIdentity> = Vec::new();
+        for entry in self.entries.values() {
+            if entry.is_wallpaper() {
+                items.push(entry.clone());
+            }
+        }
+        items.sort_by_key(|entry| entry.domain().unwrap_or_default());
+        items
+    }
+
+    /// 按显示器短 ID 查找正在运行的壁纸镜像令牌与条目快照。
+    pub fn find_wallpaper_by_display(&self, display_id: &str) -> Option<(Token, TokenIdentity)> {
+        for (token, entry) in &self.entries {
+            if entry.is_wallpaper() && entry.wallpaper_display_id() == Some(display_id) {
+                return Some((token.clone(), entry.clone()));
+            }
+        }
+        None
+    }
+
+    /// 按工作区与插件标识查找对应显示器的壁纸镜像令牌与条目快照。
+    pub fn find_wallpaper(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        display_id: &str,
+    ) -> Option<(Token, TokenIdentity)> {
+        let source = plugin_id.source().ok()?;
+        let plugin_name = plugin_id.plugin_name().ok()?;
+        let domain =
+            super::super::wallpaper_domain(&plugin_name, &source, workspace_id, display_id);
+        let (token, entry) = self.find_by_domain(&domain)?;
+        if !entry.is_wallpaper() {
+            return None;
+        }
+        Some((token, entry))
     }
 
     /// 返回全部插件条目快照（按域名排序，便于稳定输出）。

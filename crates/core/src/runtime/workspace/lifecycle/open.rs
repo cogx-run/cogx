@@ -299,6 +299,8 @@ impl CoreRuntime {
 
     // 卸下运行时：结束全部插件实例并关闭 Solo、预设与独立 Dock 窗口，清理能力令牌与批量队列。
     fn shutdown_workspace_instances_and_windows(&self, workspace_id: &WorkspaceId) {
+        // 壁纸镜像随工作区管理性关闭一并停止，并清理窗口与运行标记。
+        self.stop_workspace_wallpapers(workspace_id);
         {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.remove(workspace_id);

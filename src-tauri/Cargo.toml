@@ -35,6 +35,10 @@ reqwest.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+
 [dev-dependencies]
 tokio-tungstenite.workspace = true
 zip.workspace = true

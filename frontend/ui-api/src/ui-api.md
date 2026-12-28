@@ -425,6 +425,27 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 返回：`{ deleted_backups, freed_bytes }`。
   - 行为：插件与主题共用同一套清理规则，删除过期备份并释放空间。
 
+### wallpaper
+
+显示器壁纸镜像：每个显示器全局只允许一条配置与一个运行窗口，配置持久化在工作区 `workspace.json` 的 `preferences.wallpapers`（`WallpaperDisplayConfig`：`display_id`、`plugin_id`、`scale_percent`、`running`）。所有方法返回最新 `{ displays: WallpaperDisplayView[] }`，字段含显示器信息、当前工作区选中的 `plugin_id`、`scale_percent`、是否 `running` 与占用工作区 `owner_workspace_id` / `owner_workspace_name`。
+
+- `wallpaper.list({ workspace_id })`
+  - 入参：`workspace_id` 必填。
+  - 返回：`{ displays: WallpaperDisplayView[] }`，主显示器优先，其余按坐标排序。
+  - 行为：枚举当前全部显示器并合并当前工作区配置与运行中实例；当前工作区未选择插件但其他工作区占用该显示器时通过 owner 字段提示。
+- `wallpaper.set({ workspace_id, display_id, plugin_id?, scale_percent? })`
+  - 入参：`display_id` 必填；`plugin_id` 不传保持不变、空字符串清空选择；`scale_percent` 为 25–400 的整体缩放百分比（默认 100）。
+  - 返回：`{ displays }`。
+  - 行为：校验显示器短 ID、插件已安装/启用/非 Weblet 与缩放比例后写回工作区元数据；同一显示器在其他工作区的配置自动清除（最后设置者胜出）；正在运行的壁纸在换插件时保持运行并复用窗口导航到新镜像，仅叠加缩放时热更新页面缩放；推送 `workspaces-changed`。
+- `wallpaper.start({ workspace_id, display_id })`
+  - 入参：工作区与显示器短 ID 必填；显示器当前不存在时返回 `NOT_FOUND`。
+  - 返回：`{ displays }`。
+  - 行为：不要求插件已启动或工作区主窗已打开；未加载时按需加载工作区运行时，为壁纸镜像签发独立令牌与独立镜像域（`<插件>.<来源>.<工作区>.<显示器>.mirror.localhost`），按 `running=true` 落盘并在显示器桌面层打开全屏无边框壁纸窗口；窗口销毁或启动失败会回滚实例并清除运行标记。
+- `wallpaper.stop({ workspace_id, display_id })`
+  - 入参：工作区与显示器短 ID 必填。
+  - 返回：`{ displays }`。
+  - 行为：终止该显示器的壁纸镜像实例、关闭壁纸窗口并清除运行标记，推送 `workspaces-changed`。
+
 ### trash / log / cache / settings / system / source
 
 - `trash.list({ workspace_id, search?, sort?, order?, page?, page_size? })`

@@ -120,18 +120,9 @@ pub fn push_theme_change(
             if entry.workspace_id() != Some(workspace_id) {
                 continue;
             }
-            let Some(plugin_id) = entry.plugin_id() else {
+            let Some(domain) = entry.domain() else {
                 continue;
             };
-            let source = match plugin_id.source() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            let plugin_name = match plugin_id.plugin_name() {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            let domain = plugin_domain(&plugin_name, &source, workspace_id);
             let is_weblet = {
                 let assets = state.plugin_resources().assets();
                 assets

@@ -114,4 +114,6 @@ pub struct PluginInstanceEntry {
     pub config: Option<PluginConfig>,
     /// Solo/Weblet 独立窗口运行态；非 Solo 插件为空。
     pub solo_window: Option<SoloWindowRuntime>,
+    /// 壁纸镜像所在显示器短 ID；非壁纸镜像为空。
+    pub wallpaper_display_id: Option<String>,
 }
