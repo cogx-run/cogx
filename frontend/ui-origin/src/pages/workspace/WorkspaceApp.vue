@@ -395,6 +395,7 @@ onBeforeUnmount(() => {
 <template>
   <HostShell
     block="cogx-workspace-app"
+    data-cogx-workspace-window
     :client="client"
     :collapsed="sidebarCollapsed"
     :title="t('workspacePage.windowTitle')"
@@ -414,7 +415,10 @@ onBeforeUnmount(() => {
       />
     </template>
     <template #sidebar="{ rail, closeOverlay }">
-      <div class="cogx-workspace-app__sidebar flex h-full min-h-0 flex-col overflow-hidden">
+      <div
+        class="cogx-workspace-app__sidebar flex h-full min-h-0 flex-col overflow-hidden"
+        data-cogx-workspace-sidebar
+      >
         <WorkspaceRail
           v-if="rail"
           :client="client"
@@ -555,6 +559,7 @@ onBeforeUnmount(() => {
     </template>
     <div
       class="cogx-workspace-app__content relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+      data-cogx-workspace-content
     >
       <Alert
         v-if="notice !== null"

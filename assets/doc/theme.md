@@ -59,6 +59,8 @@
 - 支持常见图片与字体格式（PNG/JPEG/WebP/AVIF/GIF/SVG/ICO/WOFF/WOFF2/TTF/OTF）。
 - 主题应只使用标准 CSS、公开视觉变量与 `data-cogx-*` 钩子，不依赖 UI 内部类名与 DOM 结构。
 - 宿主页面加载顺序：基础样式 → UI 样式 → `common` → 当前页面专属样式；导航栏样式排在基础导航栏样式之后。
+- 宿主 UI 自带样式全部放在 `@layer base` / `@layer components`（Tailwind 工具类在 `@layer utilities`）；主题样式不在任何 `@layer` 内，所以主题规则无需 `!important` 即可覆盖宿主样式。
+- 侧栏宽度、标签宽度、目录缩进与主题色卡色块等运行时布局使用内联样式；主题应改容器、尺寸令牌与 `data-cogx-*` 钩子，不依赖覆盖这些动态计算的内联值。
 - 无明暗切换字段；深色主题直接覆盖同名变量。
 - 公开工具类：`.cogx-hover`、`.cogx-hover--subtle`、`.cogx-highlight`、`.cogx-scroll-area`。
 
@@ -150,6 +152,8 @@
   --font-weight-semibold: 600;
 
   /* 字号与行高 */
+  --font-size-2xs: 0.6875rem;
+  --line-height-2xs: 1rem;
   --font-size-xs: 0.75rem;
   --line-height-xs: 1rem;
   --font-size-sm: 0.875rem;
@@ -176,6 +180,17 @@
 }
 ```
 
+## 宿主界面钩子
+
+宿主窗口与主要区域提供稳定的 `data-cogx-*` 属性钩子，主题可直接用属性选择器定制外观：
+
+- 窗口根节点：`[data-cogx-workspace-window]`（工作区主窗）、`[data-cogx-control-window]`（控制中心）、`[data-cogx-dock-window]`（独立插件坞）、`[data-cogx-presets-window]`（场景预设窗）、`[data-cogx-dialog-window][data-cogx-window-kind="auth" | "confirm" | "fault" | "notify" | "quota"]`（弹窗）。
+- 共享外壳与区域：`[data-cogx-shell]`（`data-cogx-shell-block` 为 `cogx-workspace-app` 或 `cogx-control-app`）、`[data-cogx-titlebar]`、`[data-cogx-shell-header]`、`[data-cogx-shell-sidebar-header]`、`[data-cogx-shell-tabbar]`、`[data-cogx-sidebar]` / `[data-cogx-shell-sidebar]`、`[data-cogx-sidebar-resizer]`、`[data-cogx-shell-main]`、`[data-cogx-shell-content]`、`[data-cogx-workspace-sidebar]`、`[data-cogx-workspace-content]`、`[data-cogx-control-sidebar]`、`[data-cogx-control-main]`、`[data-cogx-control-page]`、`[data-cogx-control-page-inner]`、`[data-cogx-presets-content]`。
+- 标题栏与窗口按钮：`[data-cogx-titlebar-drag]`、`[data-cogx-titlebar-title]`、`[data-cogx-window-controls]`、`[data-cogx-window-control="minimize" | "maximize" | "close"]`、`[data-cogx-resize-handles]`。
+- 标签栏：`[data-cogx-tabs]`、`[data-cogx-tabs-row]`、`[data-cogx-tab]`；激活标签带 `[data-cogx-active="true"]`。
+- 独立插件坞：`[data-cogx-dock-shell]`（`data-cogx-glass="true" | "false"`）、`[data-cogx-dock-titlebar]`、`[data-cogx-dock-content]`、`[data-cogx-dock-grid]`、`[data-cogx-dock-card]`（激活与运行态带 `data-cogx-active="true"` / `data-cogx-running="true"`）、`[data-cogx-dock-pin]`、`[data-cogx-dock-close]`。
+- 目录树：`[data-cogx-explorer]`（工作区文件列表）、`[data-cogx-tree]`（授权弹窗目录树）；两者共用 `.cogx-tree-row`、`.cogx-tree-row__caret`、`.cogx-tree-row__icon`、`.cogx-tree-row__name`、`.cogx-tree-row__spinner`。
+
 ## 导航栏钩子
 
 - 导航栏挂在 Shadow DOM 中：`[data-cogx-navbar-host]`、`[data-cogx-navbar-capsule]`、`[data-cogx-navbar-action="back" | "forward" | "reload" | "home" | "settings" | "copy-address" | "expand"]`、`[data-cogx-navbar-address-row]`、`[data-cogx-navbar-address]`、`[data-cogx-navbar-copied]`。
@@ -183,4 +198,4 @@
 
 ## 插件使用变量
 
-插件 CSS 直接使用 `var(--background)`、`var(--foreground)`、`var(--card)`、`var(--card-foreground)`、`var(--border)`、`var(--radius-lg)`、`var(--spacing-lg)`、`var(--font-sans)`、`var(--font-size-sm)` 等；一般插件页面加载主题 `common` 与 `plugin` 样式并随主题切换热更新，Weblet 只接收导航栏与基础样式变量。
+插件 CSS 直接使用 `var(--background)`、`var(--foreground)`、`var(--card)`、`var(--card-foreground)`、`var(--border)`、`var(--radius-lg)`、`var(--spacing-lg)`、`var(--font-sans)`、`var(--font-size-2xs)`、`var(--font-size-sm)` 等；一般插件页面加载主题 `common` 与 `plugin` 样式并随主题切换热更新，Weblet 只接收导航栏与基础样式变量。

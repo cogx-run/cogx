@@ -213,10 +213,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="cogx-dock-window-app">
+  <div class="cogx-dock-window-app" data-cogx-dock-window>
     <WindowResizeHandles v-if="!systemTitlebar" :client="client" @error="handleResizeError" />
     <div
       class="cogx-dock-window-app__shell"
+      data-cogx-dock-shell
+      :data-cogx-glass="glass ? 'true' : 'false'"
       :class="{
         'cogx-dock-window-app__shell--opaque': !glass,
         'cogx-dock-window-app__shell--native-titlebar': systemTitlebar,
@@ -225,6 +227,7 @@ onBeforeUnmount(() => {
       <div
         v-if="!systemTitlebar"
         class="cogx-dock-window-app__titlebar"
+        data-cogx-dock-titlebar
         data-dock-titlebar="true"
         @pointerdown="startDragging"
       >
@@ -240,6 +243,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="cogx-dock-window-app__titlebar-button cogx-dock-window-app__pin-button"
+            data-cogx-dock-pin
             :class="{ 'cogx-dock-window-app__titlebar-button--pinned': pinned }"
             :title="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
             :aria-label="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
@@ -251,6 +255,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="cogx-dock-window-app__titlebar-button cogx-dock-window-app__close-button"
+            data-cogx-dock-close
             :title="t('dockUi.closeWindow')"
             :aria-label="t('dockUi.closeWindow')"
             @pointerdown.stop
@@ -260,7 +265,10 @@ onBeforeUnmount(() => {
           </button>
         </span>
       </div>
-      <div class="cogx-dock-window-app__content relative min-h-0 flex-1 overflow-hidden">
+      <div
+        class="cogx-dock-window-app__content relative min-h-0 flex-1 overflow-hidden"
+        data-cogx-dock-content
+      >
         <DockWindowGrid
           :plugins="plugins"
           :presets="presets"
@@ -285,96 +293,3 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.cogx-dock-window-app {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-  background: transparent;
-}
-
-.cogx-dock-window-app__shell {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 22%, #ffffff 38%);
-  background-color: color-mix(in srgb, var(--background) 38%, transparent);
-  background-image: linear-gradient(
-    145deg,
-    color-mix(in srgb, #ffffff 16%, transparent),
-    transparent 42%,
-    color-mix(in srgb, var(--foreground) 4%, transparent)
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(30px) saturate(165%);
-  -webkit-backdrop-filter: blur(30px) saturate(165%);
-  color: var(--foreground);
-}
-
-.cogx-dock-window-app__shell--opaque {
-  background-color: var(--background);
-  background-image: none;
-  border-color: var(--border);
-}
-
-.cogx-dock-window-app__shell--native-titlebar {
-  border-radius: 0;
-  border: 0;
-  box-shadow: none;
-}
-
-.cogx-dock-window-app__titlebar {
-  display: flex;
-  flex: 0 0 auto;
-  height: 2.25rem;
-  cursor: move;
-  user-select: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0 0.65rem;
-  border-bottom: 1px solid color-mix(in srgb, #ffffff 22%, transparent);
-  background-color: color-mix(in srgb, var(--background) 28%, transparent);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, #ffffff 14%, transparent),
-    transparent
-  );
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-}
-
-.cogx-dock-window-app__titlebar-button {
-  display: flex;
-  width: 1.5rem;
-  height: 1.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.375rem;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease;
-}
-
-.cogx-dock-window-app__titlebar-button:hover {
-  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
-  color: var(--foreground);
-}
-
-.cogx-dock-window-app__titlebar-button--pinned {
-  background-color: color-mix(in srgb, var(--primary) 18%, transparent);
-  color: var(--primary);
-}
-</style>

@@ -2,6 +2,7 @@
 // 独立授权弹窗：展示插件信息与申请原因，编辑配额、网络域名与工作区文件授权后保存。
 
 import { computed, onMounted, ref } from "vue";
+import { PhCaretRight, PhFile, PhFolder } from "@phosphor-icons/vue";
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { WorkspaceFileEntry } from "@cogx/shared/types/WorkspaceFileEntry";
 import { errorMessage } from "@cogx/ui-api";
@@ -12,6 +13,8 @@ import WindowResizeHandles from "@src/components/WindowResizeHandles.vue";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
 import { Input } from "@src/components/ui/input";
+import { Spinner } from "@src/components/ui/spinner";
+import { flattenExplorerRows } from "@src/components/workspace/explorer-rows";
 
 const props = defineProps<{ client: HostClient }>();
 const params = new URLSearchParams(window.location.search);
@@ -30,13 +33,6 @@ interface DeclaredWorkspace {
   reason: string | null;
 }
 
-interface TreeRow {
-  path: string;
-  name: string;
-  is_directory: boolean;
-  depth: number;
-}
-
 const loading = ref(true);
 const busy = ref(false);
 const errorText = ref<string | null>(null);
@@ -48,8 +44,10 @@ const draftNetwork = ref<Set<string>>(new Set());
 const draftRead = ref<Set<string>>(new Set());
 const draftWrite = ref<Set<string>>(new Set());
 const draftQuota = ref("1024");
-// 文件树：启动时递归加载并全部展开，勾选项与“全部”分别记录。
-const levels = ref<Record<string, WorkspaceFileEntry[]>>({});
+// 文件树：默认只加载根目录并折叠目录，展开时懒加载子项；勾选项与“全部”分别记录。
+const entriesByDir = ref<Record<string, WorkspaceFileEntry[]>>({});
+const expandedDirs = ref<Record<string, boolean>>({});
+const loadingDirs = ref<Record<string, boolean>>({});
 const selectedPaths = ref<Set<string>>(new Set());
 const selectAll = ref(false);
 
@@ -86,26 +84,10 @@ const networkRows = computed(() =>
 
 const hasDeclaredWorkspace = computed(() => declaredWorkspace.value.length > 0);
 
-// 把已全部加载的目录层级压平成完整展开的可渲染行。
-const treeRows = computed<TreeRow[]>(() => {
-  const rows: TreeRow[] = [];
-  const walk = (parentPath: string, depth: number): void => {
-    const entries = levels.value[parentPath] ?? [];
-    for (const entry of entries) {
-      rows.push({
-        path: entry.path,
-        name: entry.name,
-        is_directory: entry.is_directory,
-        depth,
-      });
-      if (entry.is_directory) {
-        walk(entry.path, depth + 1);
-      }
-    }
-  };
-  walk("", 0);
-  return rows;
-});
+// 复用工作区文件列表的扁平化逻辑：按展开状态输出当前可见行。
+const treeRows = computed(() =>
+  flattenExplorerRows(entriesByDir.value, expandedDirs.value, loadingDirs.value),
+);
 
 const grantPaths = computed(() => {
   const paths = new Set<string>();
@@ -125,17 +107,38 @@ function reasonLabel(reason: string | null): string {
   return t("authDialog.noReason");
 }
 
-// 递归加载目录树并缓存全部层级；父路径为空表示工作区根。
-async function loadTree(path: string): Promise<void> {
-  const result = await props.client.api.permission.list_entries({
-    workspace_id: workspaceId,
-    path,
-  });
-  levels.value = { ...levels.value, [path]: result.entries };
-  for (const entry of result.entries) {
-    if (entry.is_directory) {
-      await loadTree(entry.path);
-    }
+// 懒加载单层目录；父路径为空表示工作区根。
+async function fetchDir(path: string): Promise<void> {
+  if (loadingDirs.value[path] === true) {
+    return;
+  }
+  loadingDirs.value = { ...loadingDirs.value, [path]: true };
+  try {
+    const result = await props.client.api.permission.list_entries({
+      workspace_id: workspaceId,
+      path,
+    });
+    entriesByDir.value = { ...entriesByDir.value, [path]: result.entries };
+  } catch (error) {
+    errorText.value = errorMessage(error);
+  } finally {
+    const next = { ...loadingDirs.value };
+    delete next[path];
+    loadingDirs.value = next;
+  }
+}
+
+// 切换目录展开态；首次展开时读取该目录的直接子项。
+async function toggleTreeDir(path: string): Promise<void> {
+  if (expandedDirs.value[path] === true) {
+    const next = { ...expandedDirs.value };
+    delete next[path];
+    expandedDirs.value = next;
+    return;
+  }
+  expandedDirs.value = { ...expandedDirs.value, [path]: true };
+  if (entriesByDir.value[path] === undefined) {
+    await fetchDir(path);
   }
 }
 
@@ -228,6 +231,11 @@ async function load(): Promise<void> {
     draftRead.value = new Set(recordResult.record.workspace.read);
     draftWrite.value = new Set(recordResult.record.workspace.write);
     draftQuota.value = String(recordResult.record.quota_mb);
+    entriesByDir.value = {};
+    expandedDirs.value = {};
+    loadingDirs.value = {};
+    selectedPaths.value = new Set();
+    selectAll.value = false;
     description.value = detail.plugin.meta?.description ?? "";
     const permissions = detail.plugin.meta?.permissions;
     declaredNetwork.value = (permissions?.network ?? []).map((item) => ({
@@ -238,7 +246,7 @@ async function load(): Promise<void> {
       access: item.access,
       reason: item.reason ?? null,
     }));
-    await loadTree("");
+    await fetchDir("");
   } catch (error) {
     errorText.value = errorMessage(error);
   } finally {
@@ -338,6 +346,8 @@ onMounted(() => {
 <template>
   <div
     class="cogx-window-shell cogx-auth-prompt-window cogx-window-shell--dialog relative flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    data-cogx-dialog-window
+    data-cogx-window-kind="auth"
   >
     <WindowResizeHandles :client="client" @error="handleResizeError" />
     <WindowTitleBar :client="client" :title="windowTitle" mode="dialog" @close="cancel" />
@@ -535,8 +545,11 @@ onMounted(() => {
               </div>
             </div>
 
-            <!-- 目录列表：全部选项在最上方，无边框无内滚动区，全部节点直接展开 -->
-            <div class="cogx-auth-prompt-window__tree cogx-selectable flex flex-col gap-0.5">
+            <!-- 目录列表：全部选项在最上方，目录默认折叠，点击目录按需展开 -->
+            <div
+              class="cogx-auth-prompt-window__tree cogx-selectable flex flex-col gap-0.5"
+              data-cogx-tree
+            >
               <div class="cogx-auth-prompt-window__tree-all flex items-center gap-2 px-1 py-0.5">
                 <Checkbox
                   id="cogx-auth-select-all"
@@ -559,18 +572,52 @@ onMounted(() => {
               </p>
               <div
                 v-for="row in treeRows"
-                :key="row.path"
-                class="cogx-auth-prompt-window__tree-row flex items-center gap-1.5 px-1 py-0.5 text-xs hover:bg-muted/30"
-                :style="{ paddingLeft: `${4 + row.depth * 16}px` }"
+                :key="row.entry.path"
+                class="cogx-auth-prompt-window__tree-row cogx-tree-row hover:bg-muted/30"
+                :style="{ paddingLeft: `${4 + row.depth * 14}px` }"
               >
                 <Checkbox
-                  :model-value="selectedPaths.has(row.path)"
+                  :model-value="selectedPaths.has(row.entry.path)"
                   :disabled="busy || selectAll"
-                  @update:model-value="toggleSelected(row.path, $event === true)"
+                  @update:model-value="toggleSelected(row.entry.path, $event === true)"
                 />
-                <span class="cogx-auth-prompt-window__tree-row-name break-all text-foreground">
-                  {{ row.name }}{{ row.is_directory ? "/" : "" }}
-                </span>
+                <button
+                  v-if="row.entry.is_directory"
+                  type="button"
+                  class="cogx-auth-prompt-window__tree-toggle flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  :aria-expanded="row.expanded"
+                  @click="toggleTreeDir(row.entry.path)"
+                >
+                  <PhCaretRight
+                    class="cogx-auth-prompt-window__tree-caret cogx-tree-row__caret"
+                    :class="{ 'cogx-tree-row__caret--expanded': row.expanded }"
+                    aria-hidden="true"
+                  />
+                  <PhFolder class="cogx-tree-row__icon" aria-hidden="true" />
+                  <span
+                    class="cogx-auth-prompt-window__tree-row-name cogx-tree-row__name text-foreground"
+                  >
+                    {{ row.entry.name }}/
+                  </span>
+                  <Spinner
+                    v-if="row.loading"
+                    class="cogx-auth-prompt-window__tree-spinner cogx-tree-row__spinner"
+                  />
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="cogx-auth-prompt-window__tree-toggle flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  @click="toggleSelected(row.entry.path, !selectedPaths.has(row.entry.path))"
+                >
+                  <span class="cogx-tree-row__spacer"></span>
+                  <PhFile class="cogx-tree-row__icon" aria-hidden="true" />
+                  <span
+                    class="cogx-auth-prompt-window__tree-row-name cogx-tree-row__name text-foreground"
+                  >
+                    {{ row.entry.name }}
+                  </span>
+                </button>
               </div>
             </div>
           </section>

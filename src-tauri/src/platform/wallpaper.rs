@@ -78,27 +78,31 @@ fn attach_windows_desktop_window(
     let target_center_y = y + (height as i32 / 2);
     let desktop_host = unsafe { find_desktop_host(progman, target_center_x, target_center_y) };
     if let Some(host_info) = desktop_host {
-        unsafe {
-            let _ = SetParent(hwnd, Some(host_info.host));
-            apply_child_styles(hwnd);
-            // 把目标显示器的物理屏幕坐标换算成宿主客户区坐标，避免多屏与 DPI 缩放时偏移或跨屏。
-            let mut point = POINT { x, y };
-            let _ = MapWindowPoints(None, Some(host_info.host), std::slice::from_mut(&mut point));
-            // below 为图标层 DefView 时插入到它下方，保证桌面图标始终可见；否则放到宿主顶层。
-            let insert_after = host_info.below.or(Some(HWND_TOP));
-            let _ = SetWindowPos(
-                hwnd,
-                insert_after,
-                point.x,
-                point.y,
-                width as i32,
-                height as i32,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
-            );
+        // 只有 SetParent 成功才切成子窗口样式；跨进程 SetParent 失败时保持顶层窗口，避免窗口不可见。
+        let attached = unsafe { SetParent(hwnd, Some(host_info.host)).is_ok() };
+        if attached {
+            unsafe {
+                apply_child_styles(hwnd);
+                // 把目标显示器的物理屏幕坐标换算成宿主客户区坐标，避免多屏与 DPI 缩放时偏移或跨屏。
+                let mut point = POINT { x, y };
+                let _ =
+                    MapWindowPoints(None, Some(host_info.host), std::slice::from_mut(&mut point));
+                // below 为图标层 DefView 时插入到它下方，保证桌面图标始终可见；否则放到宿主顶层。
+                let insert_after = host_info.below.or(Some(HWND_TOP));
+                let _ = SetWindowPos(
+                    hwnd,
+                    insert_after,
+                    point.x,
+                    point.y,
+                    width as i32,
+                    height as i32,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+                );
+            }
+            return Ok(());
         }
-        return Ok(());
     }
-    // 找不到桌面宿主时退回普通置底顶层窗口，至少不遮挡其他应用且铺满目标显示器。
+    // 找不到可用桌面宿主或嵌入失败时退回普通置底顶层窗口，至少可见且铺满目标显示器。
     unsafe {
         let _ = SetWindowPos(
             hwnd,
@@ -129,7 +133,7 @@ struct HostSearch {
     sibling_worker: Option<windows::Win32::Foundation::HWND>,
 }
 
-// 查找桌面宿主：只选用覆盖目标显示器中心点的候选宿主，优先经典壁纸 WorkerW，其次图标宿主 DefView 下方。
+// 查找桌面宿主：优先 Windows 11 24H2 的 Progman 内嵌 WorkerW，其次经典顶层壁纸 WorkerW，最后图标宿主 DefView 下方。
 #[cfg(target_os = "windows")]
 unsafe fn find_desktop_host(
     progman: Option<windows::Win32::Foundation::HWND>,
@@ -149,6 +153,14 @@ unsafe fn find_desktop_host(
         let _ = EnumWindows(Some(enum_host_window), LPARAM(search_pointer as isize));
     }
     let mut candidates: Vec<DesktopHost> = Vec::new();
+    if let Some(progman) = progman
+        && let Some(worker) = unsafe { find_progman_child_worker(progman, target_x, target_y) }
+    {
+        candidates.push(DesktopHost {
+            host: worker,
+            below: None,
+        });
+    }
     if let Some(worker) = search.sibling_worker {
         candidates.push(DesktopHost {
             host: worker,
@@ -174,13 +186,57 @@ unsafe fn find_desktop_host(
             below: defview,
         });
     }
-    let fallback = candidates.first().copied();
+    let mut visible_fallback: Option<DesktopHost> = None;
     for candidate in candidates {
+        if !unsafe { host_is_usable(candidate.host, target_x, target_y) } {
+            continue;
+        }
+        if visible_fallback.is_none() {
+            visible_fallback = Some(candidate);
+        }
         if unsafe { host_covers_point(candidate.host, target_x, target_y) } {
             return Some(candidate);
         }
     }
-    fallback
+    visible_fallback
+}
+
+// 查找 Progman 的子 WorkerW（Windows 11 24H2 桌面壁纸层位于 Progman 内部）。
+#[cfg(target_os = "windows")]
+unsafe fn find_progman_child_worker(
+    progman: windows::Win32::Foundation::HWND,
+    target_x: i32,
+    target_y: i32,
+) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    use windows::core::PCWSTR;
+    use windows::core::w;
+
+    unsafe {
+        let mut current = FindWindowExW(Some(progman), None, w!("WorkerW"), PCWSTR::null()).ok();
+        let mut visible_fallback = None;
+        while let Some(worker) = current {
+            if host_is_usable(worker, target_x, target_y) {
+                if host_covers_point(worker, target_x, target_y) {
+                    return Some(worker);
+                }
+                if visible_fallback.is_none() {
+                    visible_fallback = Some(worker);
+                }
+            }
+            current =
+                FindWindowExW(Some(progman), Some(worker), w!("WorkerW"), PCWSTR::null()).ok();
+        }
+        visible_fallback
+    }
+}
+
+// 宿主是否可见，过滤系统里的不可见占位 WorkerW（常见 136x38 幽灵窗口）。
+#[cfg(target_os = "windows")]
+unsafe fn host_is_usable(hwnd: windows::Win32::Foundation::HWND, _x: i32, _y: i32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+
+    unsafe { IsWindowVisible(hwnd).as_bool() }
 }
 
 // 判断窗口矩形是否覆盖指定屏幕坐标点，防止把窗口嵌进不覆盖目标显示器的隐藏 WorkerW。
@@ -289,7 +345,9 @@ unsafe fn find_worker_without_defview(
     unsafe {
         let mut current = FindWindowExW(None, None, w!("WorkerW"), PCWSTR::null()).ok();
         while let Some(worker) = current {
-            if find_defview_descendant(worker).is_none() {
+            if host_is_usable(worker, target_x, target_y)
+                && find_defview_descendant(worker).is_none()
+            {
                 if host_covers_point(worker, target_x, target_y) {
                     return Some(worker);
                 }

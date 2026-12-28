@@ -199,7 +199,7 @@ defineExpose({ refresh, rootLoading });
 </script>
 
 <template>
-  <div class="cogx-workspace-explorer flex min-h-0 flex-col">
+  <div class="cogx-workspace-explorer flex min-h-0 flex-col" data-cogx-explorer>
     <p
       v-if="error !== null"
       class="cogx-workspace-explorer__error cogx-selectable px-2 py-1 text-xs text-destructive"
@@ -217,23 +217,28 @@ defineExpose({ refresh, rootLoading });
         v-for="row in visibleRows"
         :key="row.entry.path"
         type="button"
-        class="cogx-workspace-explorer__row cogx-hover cogx-hover--subtle flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-xs text-sidebar-foreground"
+        class="cogx-workspace-explorer__row cogx-tree-row cogx-hover cogx-hover--subtle text-left text-sidebar-foreground"
         :style="{ paddingLeft: `${row.depth * 14 + 8}px` }"
         :title="row.entry.name"
         @click="onRowClick(row)"
       >
         <PhCaretRight
           v-if="row.entry.is_directory"
-          class="cogx-workspace-explorer__row-caret size-3 shrink-0 transition-transform"
-          :class="{ 'rotate-90': row.expanded }"
+          class="cogx-workspace-explorer__row-caret cogx-tree-row__caret"
+          :class="{ 'cogx-tree-row__caret--expanded': row.expanded }"
         />
-        <span v-else class="cogx-workspace-explorer__row-spacer w-3 shrink-0"></span>
+        <span v-else class="cogx-workspace-explorer__row-spacer cogx-tree-row__spacer"></span>
         <component
           :is="row.entry.is_directory ? PhFolder : PhFile"
-          class="cogx-workspace-explorer__row-icon size-3.5 shrink-0 text-muted-foreground"
+          class="cogx-workspace-explorer__row-icon cogx-tree-row__icon"
         />
-        <span class="cogx-workspace-explorer__row-name truncate">{{ row.entry.name }}</span>
-        <Spinner v-if="row.loading" class="cogx-workspace-explorer__row-spinner ml-auto size-3" />
+        <span class="cogx-workspace-explorer__row-name cogx-tree-row__name">{{
+          row.entry.name
+        }}</span>
+        <Spinner
+          v-if="row.loading"
+          class="cogx-workspace-explorer__row-spinner cogx-tree-row__spinner"
+        />
       </button>
     </div>
     <p

@@ -62,6 +62,8 @@ async function respond(confirmed: boolean): Promise<void> {
 <template>
   <div
     class="cogx-window-shell cogx-confirm-dialog-window cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    data-cogx-dialog-window
+    data-cogx-window-kind="confirm"
   >
     <WindowTitleBar :client="client" :title="title" mode="dialog" @close="respond(false)" />
     <div

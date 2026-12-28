@@ -36,11 +36,12 @@ async function handleClose(): Promise<void> {
 </script>
 
 <template>
-  <div class="cogx-titlebar__controls">
+  <div class="cogx-titlebar__controls" data-cogx-window-controls>
     <button
       v-if="showWindowButtons"
       type="button"
       class="cogx-titlebar__btn cogx-hover"
+      data-cogx-window-control="minimize"
       aria-label="minimize"
       @click="handleMinimize"
     >
@@ -58,6 +59,7 @@ async function handleClose(): Promise<void> {
       v-if="showWindowButtons"
       type="button"
       class="cogx-titlebar__btn cogx-hover"
+      data-cogx-window-control="maximize"
       :aria-label="maximized ? 'restore' : 'maximize'"
       @click="handleToggleMaximize"
     >
@@ -86,6 +88,7 @@ async function handleClose(): Promise<void> {
     <button
       type="button"
       class="cogx-titlebar__btn cogx-titlebar__btn--close cogx-hover"
+      data-cogx-window-control="close"
       aria-label="close"
       @click="handleClose"
     >

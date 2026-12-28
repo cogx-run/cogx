@@ -54,6 +54,8 @@ export const BASE_NON_COLOR_TOKENS = [
   ["font-weight-normal", "400"],
   ["font-weight-medium", "500"],
   ["font-weight-semibold", "600"],
+  ["font-size-2xs", "0.6875rem"],
+  ["line-height-2xs", "1rem"],
   ["font-size-xs", "0.75rem"],
   ["line-height-xs", "1rem"],
   ["font-size-sm", "0.875rem"],

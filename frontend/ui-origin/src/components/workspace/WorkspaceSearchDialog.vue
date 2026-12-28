@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
                 >{{ plugin.title }}</span
               >
               <span
-                class="cogx-workspace-search-dialog__plugin-id truncate text-[11px] text-muted-foreground"
+                class="cogx-workspace-search-dialog__plugin-id truncate text-2xs text-muted-foreground"
               >
                 {{ plugin.plugin_id }}
               </span>
@@ -274,18 +274,18 @@ onBeforeUnmount(() => {
                 >
                 <span
                   v-if="hit.kind === 'content' && hit.line !== null"
-                  class="cogx-workspace-search-dialog__file-line shrink-0 text-[11px] text-muted-foreground"
+                  class="cogx-workspace-search-dialog__file-line shrink-0 text-2xs text-muted-foreground"
                 >
                   {{ t("workspaceSearch.contentHit", { line: hit.line }) }}
                 </span>
               </span>
               <span
-                class="cogx-workspace-search-dialog__file-path truncate text-[11px] text-muted-foreground"
+                class="cogx-workspace-search-dialog__file-path truncate text-2xs text-muted-foreground"
                 >{{ hit.path }}</span
               >
               <span
                 v-if="hit.kind === 'content' && hit.snippet.length > 0"
-                class="cogx-workspace-search-dialog__file-snippet truncate text-[11px] text-muted-foreground/80"
+                class="cogx-workspace-search-dialog__file-snippet truncate text-2xs text-muted-foreground/80"
               >
                 {{ hit.snippet }}
               </span>
@@ -295,7 +295,7 @@ onBeforeUnmount(() => {
 
         <p
           v-if="truncated"
-          class="cogx-workspace-search-dialog__truncated px-1 text-[11px] text-muted-foreground"
+          class="cogx-workspace-search-dialog__truncated px-1 text-2xs text-muted-foreground"
         >
           {{ t("workspaceSearch.truncated") }}
         </p>

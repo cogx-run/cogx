@@ -120,13 +120,16 @@ onBeforeUnmount(() => {
 <template>
   <header
     class="cogx-titlebar"
+    data-cogx-titlebar
     :class="barClass"
     @mousedown="startDragging"
     @dblclick="handleDoubleClick"
   >
-    <div class="cogx-titlebar__drag">
+    <div class="cogx-titlebar__drag" data-cogx-titlebar-drag>
       <slot name="leading" />
-      <span v-if="mode !== 'compact'" class="cogx-titlebar__title">{{ title }}</span>
+      <span v-if="mode !== 'compact'" class="cogx-titlebar__title" data-cogx-titlebar-title>{{
+        title
+      }}</span>
     </div>
     <WindowControlButtons
       v-if="showClose"

@@ -48,13 +48,13 @@ const { t } = useI18n();
         </span>
         <span
           v-if="subtitle !== undefined && subtitle.length > 0"
-          class="cogx-theme-card__subtitle truncate text-[11px] text-muted-foreground"
+          class="cogx-theme-card__subtitle truncate text-2xs text-muted-foreground"
         >
           {{ subtitle }}
         </span>
         <span
           v-if="description.length > 0"
-          class="cogx-theme-card__description line-clamp-1 text-[11px] text-muted-foreground"
+          class="cogx-theme-card__description line-clamp-1 text-2xs text-muted-foreground"
         >
           {{ description }}
         </span>

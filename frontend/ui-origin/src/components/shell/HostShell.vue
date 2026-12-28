@@ -201,14 +201,22 @@ onBeforeUnmount(() => {
       props.block,
       'cogx-window-shell cogx-window-shell--host flex h-full w-full flex-col overflow-hidden',
     ]"
+    data-cogx-shell
+    :data-cogx-shell-block="props.block"
   >
     <header
       class="cogx-shell-header"
+      data-cogx-titlebar
+      data-cogx-shell-header
       :class="{ 'cogx-shell-header--mac': isMac, 'cogx-shell-header--resizing': resizing }"
       @mousedown="handleMouseDown"
       @dblclick="handleDoubleClick"
     >
-      <div class="cogx-shell-sidebar-header" :style="{ width: headerLeftWidth }">
+      <div
+        class="cogx-shell-sidebar-header"
+        data-cogx-shell-sidebar-header
+        :style="{ width: headerLeftWidth }"
+      >
         <button
           type="button"
           class="cogx-titlebar__btn cogx-shell-toggle cogx-hover"
@@ -221,7 +229,7 @@ onBeforeUnmount(() => {
         </button>
         <span v-if="showTitle" class="cogx-shell-sidebar-title">{{ title }}</span>
       </div>
-      <div class="cogx-shell-tabbar">
+      <div class="cogx-shell-tabbar" data-cogx-shell-tabbar>
         <slot name="tabs" />
         <WindowControlButtons
           v-if="showControls"
@@ -234,6 +242,8 @@ onBeforeUnmount(() => {
     <div class="relative flex min-h-0 flex-1 overflow-hidden">
       <aside
         class="cogx-shell-sidebar absolute inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out"
+        data-cogx-sidebar
+        data-cogx-shell-sidebar
         :class="{ 'shadow-xl': narrow && overlayOpen }"
         :style="{ width: asideWidth, transition: resizing ? 'none' : undefined }"
       >
@@ -242,6 +252,7 @@ onBeforeUnmount(() => {
       <div
         v-if="!rail"
         class="cogx-sidebar-resizer"
+        data-cogx-sidebar-resizer
         :class="{ 'cogx-sidebar-resizer--dragging': resizing }"
         role="separator"
         aria-orientation="vertical"
@@ -250,9 +261,13 @@ onBeforeUnmount(() => {
         :style="{ left: asideWidth }"
         @pointerdown="startResize"
       ></div>
-      <main class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+      <main
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
+        data-cogx-shell-main
+      >
         <div
           class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-[padding-left] duration-200 ease-out"
+          data-cogx-shell-content
           :style="{ paddingLeft: contentPadding, transition: resizing ? 'none' : undefined }"
         >
           <slot />

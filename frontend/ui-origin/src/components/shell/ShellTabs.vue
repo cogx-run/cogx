@@ -159,14 +159,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="cogx-shell-tabs">
-    <div class="cogx-shell-tabs__row" role="tablist">
+  <div ref="root" class="cogx-shell-tabs" data-cogx-tabs>
+    <div class="cogx-shell-tabs__row" data-cogx-tabs-row role="tablist">
       <div
         v-for="tab in layout.visibleTabs"
         :key="tab.id"
         role="tab"
         tabindex="0"
         data-no-drag="true"
+        data-cogx-tab
+        :data-cogx-active="tab.id === activeId ? 'true' : null"
         :data-tab-id="tab.id"
         class="cogx-shell-tab cogx-hover cogx-hover--subtle"
         :class="{

@@ -51,6 +51,8 @@ async function respond(action: PluginFaultAction): Promise<void> {
 <template>
   <div
     class="cogx-window-shell cogx-fault-dialog-window cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    data-cogx-dialog-window
+    data-cogx-window-kind="fault"
   >
     <WindowTitleBar
       :client="client"

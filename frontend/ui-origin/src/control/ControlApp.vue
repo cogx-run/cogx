@@ -369,6 +369,7 @@ onBeforeUnmount(() => {
 <template>
   <HostShell
     block="cogx-control-app"
+    data-cogx-control-window
     :client="client"
     :collapsed="sidebarCollapsed"
     :title="t('shell.title')"
@@ -383,6 +384,7 @@ onBeforeUnmount(() => {
     <template #sidebar="{ rail, closeOverlay }">
       <div
         class="cogx-control-app__sidebar flex h-full flex-col gap-3 overflow-hidden"
+        data-cogx-control-sidebar
         :class="rail ? 'items-center px-2 py-3' : 'p-3'"
       >
         <div
@@ -440,7 +442,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
-    <div class="cogx-control-app__main flex min-h-0 flex-1 flex-col">
+    <div class="cogx-control-app__main flex min-h-0 flex-1 flex-col" data-cogx-control-main>
       <div
         class="cogx-control-app__breadcrumb cogx-breadcrumb flex shrink-0 items-center gap-1.5 border-b border-border bg-background/70 px-6 py-2 text-xs text-muted-foreground"
       >
@@ -467,9 +469,11 @@ onBeforeUnmount(() => {
         v-else
         :key="`${contextKey}:${activeMenu}`"
         class="cogx-control-app__page cogx-scroll-area min-h-0 flex-1 overflow-y-auto bg-background"
+        data-cogx-control-page
       >
         <div
           class="cogx-control-app__page-inner mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6"
+          data-cogx-control-page-inner
         >
           <component :is="currentPage.component" v-bind="currentPage.props" />
         </div>

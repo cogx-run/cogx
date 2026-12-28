@@ -81,10 +81,12 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="cogx-window-shell cogx-presets-window-app cogx-window-shell--host flex h-full w-full flex-col overflow-hidden"
+    data-cogx-presets-window
   >
     <WindowTitleBar :client="client" :title="currentPreset?.name ?? t('presetsPage.empty')" />
     <div
       class="cogx-presets-window-app__content relative min-h-0 flex-1 overflow-hidden bg-muted text-foreground"
+      data-cogx-presets-content
     >
       <PresetViewport
         v-if="ready && currentPreset !== null"

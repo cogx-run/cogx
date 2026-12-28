@@ -83,6 +83,8 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="cogx-window-shell cogx-notify-card cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    data-cogx-dialog-window
+    data-cogx-window-kind="notify"
   >
     <WindowTitleBar :client="client" :title="title" mode="dialog" @close="onDismiss" />
     <div

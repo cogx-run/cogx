@@ -30,7 +30,7 @@ function startResize(direction: ResizeDirection): void {
 </script>
 
 <template>
-  <div class="cogx-window-resize-handles">
+  <div class="cogx-window-resize-handles" data-cogx-resize-handles>
     <div
       v-for="handle in handles"
       :key="handle.direction"
@@ -40,81 +40,3 @@ function startResize(direction: ResizeDirection): void {
     />
   </div>
 </template>
-
-<style scoped>
-.cogx-window-resize-handles {
-  position: absolute;
-  inset: 0;
-  z-index: 150;
-  pointer-events: none;
-}
-
-.cogx-window-resize-handles__handle {
-  position: absolute;
-  pointer-events: auto;
-}
-
-.cogx-window-resize-handles__handle--north {
-  top: 0;
-  left: 10px;
-  right: 10px;
-  height: 6px;
-  cursor: ns-resize;
-}
-
-.cogx-window-resize-handles__handle--south {
-  bottom: 0;
-  left: 10px;
-  right: 10px;
-  height: 6px;
-  cursor: ns-resize;
-}
-
-.cogx-window-resize-handles__handle--east {
-  top: 10px;
-  right: 0;
-  bottom: 10px;
-  width: 6px;
-  cursor: ew-resize;
-}
-
-.cogx-window-resize-handles__handle--west {
-  top: 10px;
-  left: 0;
-  bottom: 10px;
-  width: 6px;
-  cursor: ew-resize;
-}
-
-.cogx-window-resize-handles__handle--north-east {
-  top: 0;
-  right: 0;
-  width: 10px;
-  height: 10px;
-  cursor: nesw-resize;
-}
-
-.cogx-window-resize-handles__handle--north-west {
-  top: 0;
-  left: 0;
-  width: 10px;
-  height: 10px;
-  cursor: nwse-resize;
-}
-
-.cogx-window-resize-handles__handle--south-east {
-  right: 0;
-  bottom: 0;
-  width: 10px;
-  height: 10px;
-  cursor: nwse-resize;
-}
-
-.cogx-window-resize-handles__handle--south-west {
-  bottom: 0;
-  left: 0;
-  width: 10px;
-  height: 10px;
-  cursor: nesw-resize;
-}
-</style>

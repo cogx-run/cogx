@@ -84,7 +84,10 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
 </script>
 
 <template>
-  <div class="cogx-dock-window-grid h-full w-full overflow-x-hidden overflow-y-auto px-3 py-3">
+  <div
+    class="cogx-dock-window-grid h-full w-full overflow-x-hidden overflow-y-auto px-3 py-3"
+    data-cogx-dock-grid
+  >
     <template v-for="entry in entries" :key="entry.key">
       <ContextMenu v-if="entry.kind === 'plugin'">
         <ContextMenuTrigger as-child>
@@ -124,12 +127,3 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
     </p>
   </div>
 </template>
-
-<style scoped>
-.cogx-dock-window-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
-  gap: 0.625rem;
-  align-content: start;
-}
-</style>

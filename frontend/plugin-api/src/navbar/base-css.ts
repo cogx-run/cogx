@@ -99,7 +99,7 @@ export const NAVBAR_BASE_CSS = `
   user-select: none;
   -webkit-user-select: none;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
+  font-size: var(--font-size-2xs, 11px);
   color: var(--muted-foreground, #737373);
   transition: transform 160ms ease, opacity 160ms ease, filter 160ms ease;
 }
@@ -114,8 +114,8 @@ export const NAVBAR_BASE_CSS = `
   color: var(--popover-foreground, #0a0a0a);
   border: 1px solid var(--border, #e5e5e5);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--foreground, #0a0a0a) 18%, transparent);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-2xs, 11px);
+  line-height: var(--line-height-2xs, 16px);
   white-space: nowrap;
   pointer-events: none;
   animation: cogx-navbar-copied-in 140ms ease-out;
