@@ -75,7 +75,7 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
         .skip_taskbar(true)
         .focused(false)
         .focusable(false)
-        .visible(false)
+        .visible(true)
         .transparent(false)
         .background_color(super::appearance::background_color(false))
         .browser_accelerator_keys(false)
