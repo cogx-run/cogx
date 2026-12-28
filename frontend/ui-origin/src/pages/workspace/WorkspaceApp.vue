@@ -50,7 +50,7 @@ const props = defineProps<{
 }>();
 
 const store = createWorkspaceStore(props.client, props.workspaceId);
-const { plugins, presets, dock: dockConfig, notice } = store;
+const { plugins, presets, dock: dockConfig, notice, ready } = store;
 const tabsController = createWorkspaceTabs(props.client, props.workspaceId);
 const { tabs, activeTabId } = tabsController;
 const sidebar = useSidebarPreference(props.client, "workspace", (message: string) => {
@@ -394,6 +394,7 @@ onBeforeUnmount(() => {
 
 <template>
   <HostShell
+    block="cogx-workspace-app"
     :client="client"
     :collapsed="sidebarCollapsed"
     :title="t('workspacePage.windowTitle')"
@@ -413,7 +414,7 @@ onBeforeUnmount(() => {
       />
     </template>
     <template #sidebar="{ rail, closeOverlay }">
-      <div class="flex h-full min-h-0 flex-col overflow-hidden">
+      <div class="cogx-workspace-app__sidebar flex h-full min-h-0 flex-col overflow-hidden">
         <WorkspaceRail
           v-if="rail"
           :client="client"
@@ -423,6 +424,7 @@ onBeforeUnmount(() => {
           :active-plugin-id="activePluginId"
           :active-preset-id="activePresetId"
           :dock-detached="dockConfig.detached"
+          :ready="ready"
           @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
           @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
           @reorder="saveDockItems"
@@ -433,7 +435,10 @@ onBeforeUnmount(() => {
           @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
         />
         <!-- 展开态：插件坞与文件列表按自身高度纵向展开，整个侧栏共用一个滚动条。 -->
-        <div v-else class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <div
+          v-else
+          class="cogx-workspace-app__sidebar-body min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
           <SidebarSection
             v-if="!dockConfig.detached"
             :title="t('workspaceDock.title')"
@@ -444,7 +449,7 @@ onBeforeUnmount(() => {
             <template #actions>
               <button
                 type="button"
-                class="cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
+                class="cogx-workspace-app__dock-detach-button cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
                 :title="t('workspaceDock.detach')"
                 :aria-label="t('workspaceDock.detach')"
                 @click.stop="detachDock"
@@ -458,6 +463,7 @@ onBeforeUnmount(() => {
               :dock="dockConfig"
               :active-plugin-id="activePluginId"
               :active-preset-id="activePresetId"
+              :ready="ready"
               layout="grid"
               @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
               @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
@@ -477,7 +483,7 @@ onBeforeUnmount(() => {
             <template #actions>
               <button
                 type="button"
-                class="cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
+                class="cogx-workspace-app__explorer-refresh-button cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
                 :title="t('workspaceExplorer.refresh')"
                 :aria-label="t('workspaceExplorer.refresh')"
                 @click.stop="refreshExplorer"
@@ -496,10 +502,14 @@ onBeforeUnmount(() => {
             />
           </SidebarSection>
         </div>
-        <div class="shrink-0 border-t border-sidebar-border p-2">
-          <div :class="rail ? 'flex justify-center' : 'flex items-center justify-between gap-1'">
+        <div class="cogx-workspace-app__sidebar-footer shrink-0 border-t border-sidebar-border p-2">
+          <div
+            class="cogx-workspace-app__sidebar-footer-actions"
+            :class="rail ? 'flex justify-center' : 'flex items-center justify-between gap-1'"
+          >
             <button
               type="button"
+              class="cogx-workspace-app__settings-button"
               :class="quickActionClass()"
               :title="t('workspacePage.openSettings')"
               :aria-label="t('workspacePage.openSettings')"
@@ -510,6 +520,7 @@ onBeforeUnmount(() => {
             <template v-if="!rail">
               <button
                 type="button"
+                class="cogx-workspace-app__open-dir-button"
                 :class="quickActionClass()"
                 :title="t('workspacePage.openWorkspaceDir')"
                 :aria-label="t('workspacePage.openWorkspaceDir')"
@@ -519,6 +530,7 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
+                class="cogx-workspace-app__close-all-button"
                 :class="quickActionClass()"
                 :title="t('workspacePage.closeAllTabs')"
                 :aria-label="t('workspacePage.closeAllTabs')"
@@ -528,6 +540,7 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
+                class="cogx-workspace-app__search-button"
                 :class="quickActionClass()"
                 :title="t('workspacePage.search')"
                 :aria-label="t('workspacePage.search')"
@@ -540,7 +553,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
-    <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div
+      class="cogx-workspace-app__content relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
       <Alert
         v-if="notice !== null"
         variant="destructive"
@@ -550,6 +565,7 @@ onBeforeUnmount(() => {
       </Alert>
       <WorkspaceTabsContent
         :client="client"
+        :ready="ready"
         :tabs="tabs"
         :active-tab-id="activeTabId"
         :plugins="plugins"

@@ -218,11 +218,20 @@ useActivePage({ domain: "global", menu: "cache", refresh });
 </script>
 
 <template>
-  <PageShell :title="t('globalCache.title')" :description="t('globalCache.desc')">
-    <SectionCard>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <span v-if="report !== null" class="text-sm font-medium text-foreground">
+  <PageShell
+    block="cogx-page-global-cache"
+    :title="t('globalCache.title')"
+    :description="t('globalCache.desc')"
+  >
+    <SectionCard block="cogx-page-global-cache__summary-card">
+      <div
+        class="cogx-page-global-cache__summary flex flex-wrap items-center justify-between gap-3"
+      >
+        <div class="cogx-page-global-cache__summary-info flex min-w-0 flex-col gap-0.5">
+          <span
+            v-if="report !== null"
+            class="cogx-page-global-cache__total text-sm font-medium text-foreground"
+          >
             {{
               t("globalCache.total", {
                 size: formatBytes(totalBytes),
@@ -230,15 +239,17 @@ useActivePage({ domain: "global", menu: "cache", refresh });
               })
             }}
           </span>
-          <span v-else class="text-sm text-muted-foreground">{{ t("globalCache.unread") }}</span>
+          <span v-else class="cogx-page-global-cache__unread text-sm text-muted-foreground">{{
+            t("globalCache.unread")
+          }}</span>
           <span
             v-if="report !== null"
-            class="cogx-selectable break-all text-xs text-muted-foreground"
+            class="cogx-page-global-cache__root cogx-selectable break-all text-xs text-muted-foreground"
           >
             {{ report.cache_root }}
           </span>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="cogx-page-global-cache__toolbar flex flex-wrap items-center gap-2">
           <Select
             :model-value="targetWorkspaceId.length > 0 ? targetWorkspaceId : NO_WORKSPACE_VALUE"
             @update:model-value="
@@ -264,30 +275,46 @@ useActivePage({ domain: "global", menu: "cache", refresh });
               </SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" :loading="loading" @click="refresh">
+          <Button
+            bem="cogx-page-global-cache__refresh-button"
+            variant="outline"
+            :loading="loading"
+            @click="refresh"
+          >
             {{ t("globalCache.refresh") }}
           </Button>
-          <Button variant="destructive" @click="askClearAll">
+          <Button
+            bem="cogx-page-global-cache__clear-all-button"
+            variant="destructive"
+            @click="askClearAll"
+          >
             {{ t("globalCache.clearAll") }}
           </Button>
         </div>
       </div>
     </SectionCard>
-    <SectionCard>
-      <EmptyState v-if="report !== null && report.total === 0" :title="t('globalCache.empty')" />
-      <div v-else class="flex flex-col gap-2">
+    <SectionCard block="cogx-page-global-cache__session-card">
+      <div v-if="report !== null && report.total === 0" class="cogx-page-global-cache__empty">
+        <EmptyState :title="t('globalCache.empty')" />
+      </div>
+      <div v-else class="cogx-page-global-cache__session-list flex flex-col gap-2">
         <Card
           v-for="session in report?.sessions ?? []"
           :key="session.staging_id"
+          bem="cogx-page-global-cache__session"
           class="gap-0 bg-muted/30 py-4"
         >
           <CardContent class="flex flex-col gap-2 px-4">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="flex min-w-0 flex-col gap-0.5">
-                <span class="truncate text-sm font-medium text-foreground">
+            <div
+              class="cogx-page-global-cache__session-header flex flex-wrap items-start justify-between gap-2"
+            >
+              <div class="cogx-page-global-cache__session-info flex min-w-0 flex-col gap-0.5">
+                <span
+                  class="cogx-page-global-cache__session-name truncate text-sm font-medium text-foreground"
+                >
                   {{ session.source_name }}
                 </span>
-                <span class="text-xs text-muted-foreground">
+                <span class="cogx-page-global-cache__session-meta text-xs text-muted-foreground">
                   {{ session.kind }} · {{ session.staging_id }} ·
                   {{ formatBytes(session.dir_bytes) }} ·
                   {{ t("globalCache.updated", { time: formatTime(session.updated_at) }) }}
@@ -295,22 +322,32 @@ useActivePage({ domain: "global", menu: "cache", refresh });
               </div>
               <Badge variant="secondary">{{ sessionStatusText(session.status) }}</Badge>
             </div>
-            <p v-if="session.error" class="cogx-selectable break-all text-xs text-destructive">
+            <p
+              v-if="session.error"
+              class="cogx-page-global-cache__session-error cogx-selectable break-all text-xs text-destructive"
+            >
               {{ session.error }}
             </p>
             <div
               v-if="session.imports.length > 0"
-              class="flex flex-col gap-0.5 text-xs text-muted-foreground"
+              class="cogx-page-global-cache__history flex flex-col gap-0.5 text-xs text-muted-foreground"
             >
-              <span>{{ t("globalCache.history") }}</span>
-              <span v-for="(history, index) in session.imports" :key="index">
+              <span class="cogx-page-global-cache__history-label">{{
+                t("globalCache.history")
+              }}</span>
+              <span
+                v-for="(history, index) in session.imports"
+                :key="index"
+                class="cogx-page-global-cache__history-item"
+              >
                 {{ history.workspace_id }} · {{ formatTime(history.imported_at) }} ·
                 {{ historyNames(history).join(t("common.listSeparator")) }}
               </span>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="cogx-page-global-cache__session-actions flex flex-wrap items-center gap-2">
               <Button
                 v-if="canReimport(session)"
+                bem="cogx-page-global-cache__reimport-button"
                 variant="outline"
                 size="sm"
                 :loading="reimportingId === session.staging_id"
@@ -322,7 +359,12 @@ useActivePage({ domain: "global", menu: "cache", refresh });
                     : t("globalCache.import")
                 }}
               </Button>
-              <Button variant="destructive" size="sm" @click="askCleanSession(session)">
+              <Button
+                bem="cogx-page-global-cache__clean-session-button"
+                variant="destructive"
+                size="sm"
+                @click="askCleanSession(session)"
+              >
                 {{ t("globalCache.cleanSession") }}
               </Button>
             </div>
@@ -331,13 +373,14 @@ useActivePage({ domain: "global", menu: "cache", refresh });
       </div>
       <div
         v-if="report !== null && report.total > 0"
-        class="flex items-center justify-between gap-2"
+        class="cogx-page-global-cache__footer flex items-center justify-between gap-2"
       >
-        <span class="text-xs text-muted-foreground">
+        <span class="cogx-page-global-cache__shown text-xs text-muted-foreground">
           {{ t("globalCache.shown", { count: report.sessions.length, total: report.total }) }}
         </span>
         <Button
           v-if="report.has_more"
+          bem="cogx-page-global-cache__load-more-button"
           variant="outline"
           size="sm"
           :loading="loading"

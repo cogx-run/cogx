@@ -56,7 +56,7 @@ async function modifyQuota(): Promise<void> {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    class="cogx-window-shell cogx-quota-warning-window cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
   >
     <WindowTitleBar
       :client="client"
@@ -64,10 +64,16 @@ async function modifyQuota(): Promise<void> {
       mode="dialog"
       @close="dismiss"
     />
-    <div class="flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5">
-      <div class="flex min-h-0 flex-1 flex-col gap-2">
-        <h1 class="text-sm font-medium text-foreground">{{ t("quotaWarning.title") }}</h1>
-        <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+    <div
+      class="cogx-quota-warning-window__body flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
+    >
+      <div class="cogx-quota-warning-window__info flex min-h-0 flex-1 flex-col gap-2">
+        <h1 class="cogx-quota-warning-window__title text-sm font-medium text-foreground">
+          {{ t("quotaWarning.title") }}
+        </h1>
+        <p
+          class="cogx-quota-warning-window__message whitespace-pre-wrap break-words text-sm text-muted-foreground"
+        >
           {{
             t("quotaWarning.message", {
               workspace: workspaceName,
@@ -78,15 +84,29 @@ async function modifyQuota(): Promise<void> {
           }}
         </p>
       </div>
-      <div class="flex items-center justify-end gap-2">
-        <Button variant="outline" :disabled="busy" @click="dismiss">
+      <div class="cogx-quota-warning-window__actions flex items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          bem="cogx-quota-warning-window__ack-button"
+          :disabled="busy"
+          @click="dismiss"
+        >
           {{ t("quotaWarning.ack") }}
         </Button>
-        <Button :disabled="busy" @click="modifyQuota">
+        <Button
+          bem="cogx-quota-warning-window__modify-quota-button"
+          :disabled="busy"
+          @click="modifyQuota"
+        >
           {{ t("quotaWarning.modifyQuota") }}
         </Button>
       </div>
-      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
+      <p
+        v-if="errorText !== null"
+        class="cogx-quota-warning-window__error text-xs text-destructive"
+      >
+        {{ errorText }}
+      </p>
     </div>
   </div>
 </template>

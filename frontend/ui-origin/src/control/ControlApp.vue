@@ -53,6 +53,9 @@ const WorkshopPlaceholderPage = defineAsyncComponent(
 const WorkshopHomePage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopHomePage.vue"),
 );
+const WorkshopHelperPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopHelperPage.vue"),
+);
 const WorkshopMountSourcePage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopMountSourcePage.vue"),
 );
@@ -258,6 +261,9 @@ function resolvePage(
     if (menu === "home") {
       return { component: WorkshopHomePage, props: {} };
     }
+    if (menu === "helper") {
+      return { component: WorkshopHelperPage, props: {} };
+    }
     if (menu === "mount") {
       return { component: WorkshopMountPage, props: {} };
     }
@@ -359,6 +365,7 @@ onBeforeUnmount(() => {
 
 <template>
   <HostShell
+    block="cogx-control-app"
     :client="client"
     :collapsed="sidebarCollapsed"
     :title="t('shell.title')"
@@ -372,15 +379,16 @@ onBeforeUnmount(() => {
     </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div
-        class="flex h-full flex-col gap-3 overflow-hidden"
+        class="cogx-control-app__sidebar flex h-full flex-col gap-3 overflow-hidden"
         :class="rail ? 'items-center px-2 py-3' : 'p-3'"
       >
         <div
-          class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto py-2"
+          class="cogx-control-app__nav min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto py-2"
           :class="rail ? 'px-0' : 'px-1.5'"
         >
           <template v-for="(group, groupIndex) in navGroups" :key="group.id">
             <div
+              class="cogx-control-app__nav-group"
               :class="[
                 rail ? 'flex flex-col items-center' : 'flex flex-col',
                 !rail && groupIndex > 0 ? 'mt-5' : '',
@@ -388,16 +396,23 @@ onBeforeUnmount(() => {
             >
               <div
                 v-if="rail && groupIndex > 0"
-                class="my-1.5 h-px w-6 shrink-0 bg-sidebar-border"
+                class="cogx-control-app__nav-divider my-1.5 h-px w-6 shrink-0 bg-sidebar-border"
                 aria-hidden="true"
               ></div>
-              <p v-if="!rail" class="mb-1.5 px-2 text-xs font-medium text-muted-foreground">
+              <p
+                v-if="!rail"
+                class="cogx-control-app__nav-label mb-1.5 px-2 text-xs font-medium text-muted-foreground"
+              >
                 {{ t(group.labelKey) }}
               </p>
-              <nav class="flex flex-col gap-1.5" :class="rail ? 'items-center' : ''">
+              <nav
+                class="cogx-control-app__nav-list flex flex-col gap-1.5"
+                :class="rail ? 'items-center' : ''"
+              >
                 <Button
                   v-for="item in group.items"
                   :key="item.id"
+                  bem="cogx-control-app__menu-item"
                   variant="ghost"
                   :size="rail ? 'icon-lg' : 'default'"
                   class="cogx-hover cogx-hover--subtle text-sidebar-foreground"
@@ -422,19 +437,24 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="cogx-control-app__main flex min-h-0 flex-1 flex-col">
       <div
-        class="cogx-breadcrumb flex shrink-0 items-center gap-1.5 border-b border-border bg-background/70 px-6 py-2 text-xs text-muted-foreground"
+        class="cogx-control-app__breadcrumb cogx-breadcrumb flex shrink-0 items-center gap-1.5 border-b border-border bg-background/70 px-6 py-2 text-xs text-muted-foreground"
       >
         <component :is="breadcrumbIcon" class="size-3.5 shrink-0" aria-hidden="true" />
-        <span class="truncate">{{ breadcrumbRoot }}</span>
+        <span class="cogx-control-app__breadcrumb-root truncate">{{ breadcrumbRoot }}</span>
         <template v-if="breadcrumbPage.length > 0">
-          <span class="text-muted-foreground/50">/</span>
-          <span class="truncate font-medium text-foreground">{{ breadcrumbPage }}</span>
+          <span class="cogx-control-app__breadcrumb-separator text-muted-foreground/50">/</span>
+          <span class="cogx-control-app__breadcrumb-page truncate font-medium text-foreground">{{
+            breadcrumbPage
+          }}</span>
         </template>
       </div>
-      <div v-if="currentPage === null" class="flex flex-1 items-center justify-center p-6">
-        <Card class="w-full max-w-md">
+      <div
+        v-if="currentPage === null"
+        class="cogx-control-app__empty flex flex-1 items-center justify-center p-6"
+      >
+        <Card bem="cogx-control-app__empty-card" class="w-full max-w-md">
           <CardContent class="px-6 text-sm text-muted-foreground">
             {{ emptyMessage }}
           </CardContent>
@@ -443,9 +463,11 @@ onBeforeUnmount(() => {
       <div
         v-else
         :key="`${contextKey}:${activeMenu}`"
-        class="cogx-scroll-area min-h-0 flex-1 overflow-y-auto bg-background"
+        class="cogx-control-app__page cogx-scroll-area min-h-0 flex-1 overflow-y-auto bg-background"
       >
-        <div class="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6">
+        <div
+          class="cogx-control-app__page-inner mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-6"
+        >
           <component :is="currentPage.component" v-bind="currentPage.props" />
         </div>
       </div>
@@ -473,10 +495,20 @@ onBeforeUnmount(() => {
         </DialogDescription>
       </DialogHeader>
       <DialogFooter class="gap-2">
-        <Button variant="outline" :disabled="rateLimitBusy" @click="dismissRateLimitAlert()">
+        <Button
+          variant="outline"
+          :disabled="rateLimitBusy"
+          bem="cogx-control-app__rate-limit-dismiss-button"
+          @click="dismissRateLimitAlert()"
+        >
           {{ t("rateLimitAlert.dismiss") }}
         </Button>
-        <Button variant="destructive" :loading="rateLimitBusy" @click="disableRateLimitedPlugin()">
+        <Button
+          variant="destructive"
+          :loading="rateLimitBusy"
+          bem="cogx-control-app__rate-limit-disable-button"
+          @click="disableRateLimitedPlugin()"
+        >
           {{ t("rateLimitAlert.disable") }}
         </Button>
       </DialogFooter>

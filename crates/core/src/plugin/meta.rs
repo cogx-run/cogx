@@ -227,21 +227,21 @@ fn parse_weblet(value: Option<&Value>) -> Option<WebletMeta> {
         .get("userAgent")
         .and_then(|value| value.as_str())
         .and_then(non_empty);
-    let mut stay_in_window = Vec::new();
+    let mut open_external = Vec::new();
     if let Some(items) = object
-        .get("stayInWindow")
+        .get("openExternal")
         .and_then(|value| value.as_array())
     {
         for item in items {
             if let Some(text) = item.as_str().and_then(non_empty) {
-                stay_in_window.push(text);
+                open_external.push(text);
             }
         }
     }
     Some(WebletMeta {
         url,
         user_agent,
-        stay_in_window,
+        open_external,
     })
 }
 

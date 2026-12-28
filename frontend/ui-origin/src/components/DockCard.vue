@@ -69,10 +69,10 @@ function tagKey(tag: DockEntryTag): string {
   <button
     type="button"
     draggable="true"
-    class="dock-glass-card"
+    class="cogx-dock-card"
     :class="{
-      'dock-glass-card--active': active,
-      'dock-glass-card--running': running,
+      'cogx-dock-card--active': active,
+      'cogx-dock-card--running': running,
     }"
     :title="entry.title"
     :data-dock-key="entry.key"
@@ -87,9 +87,9 @@ function tagKey(tag: DockEntryTag): string {
       :seed="entry.id"
       size="xl"
     />
-    <span class="flex min-w-0 flex-1 flex-col gap-1.5">
-      <span class="dock-glass-card__title">{{ entry.title }}</span>
-      <span class="flex flex-wrap items-center gap-1">
+    <span class="cogx-dock-card__body flex min-w-0 flex-1 flex-col gap-1.5">
+      <span class="cogx-dock-card__title">{{ entry.title }}</span>
+      <span class="cogx-dock-card__tags flex flex-wrap items-center gap-1">
         <Badge
           v-for="tag in tags"
           :key="tagKey(tag)"
@@ -104,7 +104,7 @@ function tagKey(tag: DockEntryTag): string {
 </template>
 
 <style scoped>
-.dock-glass-card {
+.cogx-dock-card {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -137,7 +137,7 @@ function tagKey(tag: DockEntryTag): string {
     transform 160ms ease;
 }
 
-.dock-glass-card:hover {
+.cogx-dock-card:hover {
   background-color: color-mix(in srgb, var(--card) 78%, transparent);
   border-color: color-mix(in srgb, #ffffff 50%, transparent);
   box-shadow:
@@ -147,11 +147,11 @@ function tagKey(tag: DockEntryTag): string {
   transform: translateY(-1px);
 }
 
-.dock-glass-card--running {
+.cogx-dock-card--running {
   border-color: color-mix(in srgb, var(--primary) 55%, #ffffff 25%);
 }
 
-.dock-glass-card--active {
+.cogx-dock-card--active {
   background-color: color-mix(
     in srgb,
     var(--primary) 24%,
@@ -160,7 +160,7 @@ function tagKey(tag: DockEntryTag): string {
   border-color: color-mix(in srgb, var(--primary) 62%, #ffffff 20%);
 }
 
-.dock-glass-card__title {
+.cogx-dock-card__title {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

@@ -40,9 +40,9 @@ onMounted(paint);
 </script>
 
 <template>
-  <Card class="gap-0 bg-muted/30 py-4">
+  <Card bem="cogx-theme-readme-panel" class="gap-0 bg-muted/30 py-4">
     <CardContent class="px-4">
-      <div ref="host"></div>
+      <div ref="host" class="cogx-theme-readme-panel__content"></div>
     </CardContent>
   </Card>
 </template>

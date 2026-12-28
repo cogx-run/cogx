@@ -2,7 +2,7 @@
 // 由引擎级初始化脚本注入远程页面，调用与推送走 Tauri IPC，身份由宿主按 WebView 标签绑定。
 
 import { parsePluginBootstrap } from "@src/bootstrap";
-import { installNewWindowGuard, urlMatchesStayInWindow } from "@src/new-window";
+import { installNewWindowGuard, urlMatchesOpenExternal } from "@src/new-window";
 import { startCogxPage } from "@src/page";
 import { createIpcTransport } from "@src/transport/ipc";
 import { WEBLET_BASE_HREF, createWebletLocalFetch, readWebletBootstrapText } from "@src/weblet";
@@ -33,10 +33,10 @@ function boot(): void {
     localFetch: createWebletLocalFetch(transport, baseOrigin),
     navbarThemeCss: typeof rawNavbarCss === "string" ? rawNavbarCss : "",
   });
-  const stayInWindow = bootstrap.meta.weblet?.stay_in_window ?? [];
+  const openExternal = bootstrap.meta.weblet?.open_external ?? [];
   installNewWindowGuard({
     openUrl: (url) => services.cogx.openUrl({ url }),
-    stayInWindow: (url) => urlMatchesStayInWindow(url, stayInWindow),
+    openExternal: (url) => urlMatchesOpenExternal(url, openExternal),
     navigate: (url) => {
       window.location.href = url;
     },

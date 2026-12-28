@@ -204,6 +204,9 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("source.mount.rename", "重命名挂载源"),
     MethodSpec::host("source.mount.open_dir", "在系统文件管理器中打开挂载源目录"),
     MethodSpec::host("source.mount.remove", "移除挂载源"),
+    // helper：AI 助手内置文档与提示词复制
+    MethodSpec::host("helper.docs", "读取 AI 助手内置文档"),
+    MethodSpec::host("helper.copy", "合并 AI 助手文档与工作区路径并复制到剪贴板"),
     // theme / ui：主题与 UI 管理
     MethodSpec::host("theme.list", "列出可用主题"),
     MethodSpec::host("theme.detail", "读取主题详情与说明书"),

@@ -15,7 +15,7 @@ import { dismissToast, toasts } from "@src/control/toast";
       :open="true"
       :duration="3200"
       :type="item.variant === 'error' ? 'foreground' : 'background'"
-      class="pointer-events-auto flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-card-foreground shadow-lg"
+      class="cogx-toast-host__toast pointer-events-auto flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-card-foreground shadow-lg"
       :class="item.variant === 'error' ? 'border-destructive/50' : ''"
       @update:open="
         (open: boolean) => {
@@ -25,11 +25,14 @@ import { dismissToast, toasts } from "@src/control/toast";
         }
       "
     >
-      <ToastTitle class="min-w-0 break-words">{{ item.message }}</ToastTitle>
+      <ToastTitle class="cogx-toast-host__message min-w-0 break-words">{{
+        item.message
+      }}</ToastTitle>
       <Button
         v-if="item.action !== null"
         variant="outline"
         size="xs"
+        bem="cogx-toast-host__action-button"
         class="shrink-0"
         @click="
           () => {
@@ -41,14 +44,14 @@ import { dismissToast, toasts } from "@src/control/toast";
         {{ item.action.label }}
       </Button>
       <ToastClose
-        class="cogx-hover cogx-hover--subtle shrink-0 rounded-md p-1 text-muted-foreground"
+        class="cogx-toast-host__close cogx-hover cogx-hover--subtle shrink-0 rounded-md p-1 text-muted-foreground"
         aria-label="Close"
       >
         <PhX class="size-3.5" />
       </ToastClose>
     </ToastRoot>
     <ToastViewport
-      class="pointer-events-none fixed bottom-4 left-4 z-[200] flex w-auto max-w-sm flex-col gap-2 p-0 outline-none"
+      class="cogx-toast-host cogx-toast-host__viewport pointer-events-none fixed bottom-4 left-4 z-[200] flex w-auto max-w-sm flex-col gap-2 p-0 outline-none"
     />
   </ToastProvider>
 </template>

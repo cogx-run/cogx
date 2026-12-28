@@ -183,11 +183,19 @@ function confirmClose(): void {
 </script>
 
 <template>
-  <PageShell :title="t('workspacePrefs.title')" :description="t('workspacePrefs.desc')">
+  <PageShell
+    block="cogx-page-workspace-prefs"
+    :title="t('workspacePrefs.title')"
+    :description="t('workspacePrefs.desc')"
+  >
     <template v-if="selectedWorkspace !== null">
-      <SectionCard>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-base font-medium text-foreground">{{ selectedWorkspace.name }}</span>
+      <SectionCard block="cogx-page-workspace-prefs__overview-card">
+        <div class="cogx-page-workspace-prefs__identity-row flex flex-wrap items-center gap-2">
+          <span
+            class="cogx-page-workspace-prefs__identity-name text-base font-medium text-foreground"
+          >
+            {{ selectedWorkspace.name }}
+          </span>
           <Badge variant="secondary">{{ selectedWorkspace.workspace_id }}</Badge>
           <Badge :variant="selectedWorkspace.open ? 'default' : 'secondary'">
             {{ selectedWorkspace.open ? t("workspacePrefs.running") : t("workspacePrefs.notOpen") }}
@@ -196,12 +204,15 @@ function confirmClose(): void {
             {{ t("workspacePrefs.missingTag") }}
           </Badge>
         </div>
-        <p class="cogx-selectable break-all text-sm text-muted-foreground">
+        <p
+          class="cogx-page-workspace-prefs__path cogx-selectable break-all text-sm text-muted-foreground"
+        >
           {{ selectedWorkspace.path }}
         </p>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="cogx-page-workspace-prefs__actions flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
+            bem="cogx-page-workspace-prefs__toggle-button"
             :loading="pendingAction === 'toggle'"
             :disabled="selectedWorkspace.missing"
             @click="toggleOpen"
@@ -212,7 +223,7 @@ function confirmClose(): void {
                 : t("workspacePrefs.launchAction")
             }}
           </Button>
-          <div class="flex items-center gap-1.5">
+          <div class="cogx-page-workspace-prefs__keep-tabs-field flex items-center gap-1.5">
             <Checkbox
               id="cogx-workspace-keep-tabs"
               :model-value="selectedWorkspace.preferences.keep_tabs_on_close"
@@ -229,6 +240,7 @@ function confirmClose(): void {
           <Button
             v-if="selectedWorkspace.open"
             variant="outline"
+            bem="cogx-page-workspace-prefs__locate-button"
             :loading="pendingAction === 'locate'"
             :disabled="selectedWorkspace.missing"
             @click="locateWorkspace"
@@ -237,6 +249,7 @@ function confirmClose(): void {
           </Button>
           <Button
             variant="outline"
+            bem="cogx-page-workspace-prefs__open-dir-button"
             :loading="pendingAction === 'dir'"
             :disabled="selectedWorkspace.missing"
             @click="openDirectory"
@@ -247,6 +260,7 @@ function confirmClose(): void {
             <DropdownMenuTrigger as-child>
               <Button
                 variant="outline"
+                bem="cogx-page-workspace-prefs__open-with-button"
                 :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
                 :title="t('workspacePrefs.openWithLabel')"
               >
@@ -266,9 +280,13 @@ function confirmClose(): void {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant="outline" @click="copyId">{{ t("workspacePrefs.copyId") }}</Button>
+          <Button variant="outline" bem="cogx-page-workspace-prefs__copy-id-button" @click="copyId">
+            {{ t("workspacePrefs.copyId") }}
+          </Button>
         </div>
-        <p class="text-xs text-muted-foreground">{{ t("workspacePrefs.keepTabsHint") }}</p>
+        <p class="cogx-page-workspace-prefs__keep-tabs-hint text-xs text-muted-foreground">
+          {{ t("workspacePrefs.keepTabsHint") }}
+        </p>
       </SectionCard>
       <SettingRow :title="t('workspacePrefs.startupLabel')">
         <Checkbox
@@ -287,9 +305,11 @@ function confirmClose(): void {
           @update:model-value="setClearAuth($event === true)"
         />
       </SettingRow>
-      <p class="text-xs text-muted-foreground">{{ t("workspacePrefs.hint") }}</p>
+      <p class="cogx-page-workspace-prefs__hint text-xs text-muted-foreground">
+        {{ t("workspacePrefs.hint") }}
+      </p>
     </template>
-    <SectionCard v-else>
+    <SectionCard v-else block="cogx-page-workspace-prefs__empty-card">
       <EmptyState :title="t('workspacePrefs.pickWorkspace')" />
     </SectionCard>
     <ConfirmDialog

@@ -23,6 +23,7 @@ const emit = defineEmits<{
   <button
     type="button"
     draggable="true"
+    class="cogx-dock-entry-button"
     :class="[
       'cogx-hover cogx-hover--subtle',
       column
@@ -47,6 +48,7 @@ const emit = defineEmits<{
     />
     <span
       v-if="running"
+      class="cogx-dock-entry-button__running-dot"
       :class="
         column
           ? 'absolute bottom-1 right-1 size-2 rounded-full bg-primary ring-2 ring-card'
@@ -55,7 +57,7 @@ const emit = defineEmits<{
     ></span>
     <span
       v-if="column && active"
-      class="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-r bg-primary"
+      class="cogx-dock-entry-button__active-indicator absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-r bg-primary"
     ></span>
   </button>
 </template>

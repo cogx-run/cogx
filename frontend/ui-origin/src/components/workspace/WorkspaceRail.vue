@@ -20,6 +20,7 @@ const props = defineProps<{
   activePluginId: string | null;
   activePresetId: string | null;
   dockDetached: boolean;
+  ready?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -98,11 +99,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col items-center gap-2 px-0 py-2">
+  <div class="cogx-workspace-rail flex min-h-0 flex-1 flex-col items-center gap-2 px-0 py-2">
     <button
       v-if="!props.dockDetached"
       type="button"
-      class="cogx-hover cogx-hover--subtle flex size-10 items-center justify-center rounded-lg text-sidebar-foreground"
+      class="cogx-workspace-rail__dock-button cogx-hover cogx-hover--subtle flex size-10 items-center justify-center rounded-lg text-sidebar-foreground"
       :title="t('workspaceDock.title')"
       :aria-label="t('workspaceDock.title')"
       :aria-expanded="popover === 'dock'"
@@ -114,7 +115,7 @@ onBeforeUnmount(() => {
     </button>
     <button
       type="button"
-      class="cogx-hover cogx-hover--subtle flex size-10 items-center justify-center rounded-lg text-sidebar-foreground"
+      class="cogx-workspace-rail__files-button cogx-hover cogx-hover--subtle flex size-10 items-center justify-center rounded-lg text-sidebar-foreground"
       :title="t('workspaceExplorer.title')"
       :aria-label="t('workspaceExplorer.title')"
       :aria-expanded="popover === 'files'"
@@ -128,25 +129,26 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       v-show="popover === 'dock' && !props.dockDetached"
-      class="cogx-rail-popover"
+      class="cogx-workspace-rail__popover cogx-rail-popover"
       :style="popoverStyle"
       data-workspace-rail-popover="dock"
       @pointerenter="cancelClose"
       @pointerleave="scheduleClose"
     >
-      <div class="cogx-rail-popover__header">
+      <div class="cogx-workspace-rail__popover-header cogx-rail-popover__header">
         <span class="flex min-w-0 items-center gap-1.5">
           <PhSquaresFour class="size-3.5 shrink-0" aria-hidden="true" />
           <span class="truncate">{{ t("workspaceDock.title") }}</span>
         </span>
       </div>
-      <div class="cogx-rail-popover__body">
+      <div class="cogx-workspace-rail__popover-body cogx-rail-popover__body">
         <DockBar
           :plugins="props.plugins"
           :presets="props.presets"
           :dock="props.dock"
           :active-plugin-id="props.activePluginId"
           :active-preset-id="props.activePresetId"
+          :ready="props.ready !== false"
           layout="grid"
           @select-plugin="(plugin: PluginViewModel) => emit('select-plugin', plugin)"
           @select-preset="(preset: PresetView) => emit('select-preset', preset)"
@@ -165,20 +167,20 @@ onBeforeUnmount(() => {
     </div>
     <div
       v-show="popover === 'files'"
-      class="cogx-rail-popover"
+      class="cogx-workspace-rail__popover cogx-rail-popover"
       :style="popoverStyle"
       data-workspace-rail-popover="files"
       @pointerenter="cancelClose"
       @pointerleave="scheduleClose"
     >
-      <div class="cogx-rail-popover__header">
+      <div class="cogx-workspace-rail__popover-header cogx-rail-popover__header">
         <span class="flex min-w-0 items-center gap-1.5">
           <PhFolderOpen class="size-3.5 shrink-0" aria-hidden="true" />
           <span class="truncate">{{ t("workspaceExplorer.title") }}</span>
         </span>
         <button
           type="button"
-          class="cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
+          class="cogx-workspace-rail__explorer-refresh-button cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
           :title="t('workspaceExplorer.refresh')"
           :aria-label="t('workspaceExplorer.refresh')"
           @click.stop="refreshExplorer"
@@ -190,7 +192,7 @@ onBeforeUnmount(() => {
           />
         </button>
       </div>
-      <div class="cogx-rail-popover__body">
+      <div class="cogx-workspace-rail__popover-body cogx-rail-popover__body">
         <WorkspaceExplorer
           ref="explorerRef"
           :client="props.client"

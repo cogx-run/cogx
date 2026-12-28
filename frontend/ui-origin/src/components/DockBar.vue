@@ -31,8 +31,9 @@ const props = withDefaults(
     activePresetId: string | null;
     layout?: "column" | "grid";
     overflowMore?: boolean;
+    ready?: boolean;
   }>(),
-  { layout: "column", overflowMore: false },
+  { layout: "column", overflowMore: false, ready: true },
 );
 
 const emit = defineEmits<{
@@ -125,8 +126,11 @@ onUpdated(() => {
 </script>
 
 <template>
-  <div ref="container" :class="containerClass">
-    <div :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'">
+  <div ref="container" class="cogx-dock-bar" :class="containerClass">
+    <div
+      class="cogx-dock-bar__entries"
+      :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'"
+    >
       <template v-for="entry in entries" :key="entry.key">
         <ContextMenu v-if="entry.kind === 'plugin'">
           <ContextMenuTrigger as-child>
@@ -159,7 +163,10 @@ onUpdated(() => {
           @drop="onDrop(entry, $event)"
         />
       </template>
-      <p v-if="entries.length === 0" class="px-2 py-2 text-center text-xs text-muted-foreground">
+      <p
+        v-if="props.ready && entries.length === 0"
+        class="cogx-dock-bar__empty px-2 py-2 text-center text-xs text-muted-foreground"
+      >
         {{ t("dockUi.empty") }}
       </p>
     </div>
@@ -167,6 +174,7 @@ onUpdated(() => {
       v-if="isColumn && overflowMore && overflowing"
       variant="outline"
       size="sm"
+      bem="cogx-dock-bar__more-button"
       class="w-12 shrink-0 px-0 text-xs"
       @click="moreOpen = !moreOpen"
     >
@@ -174,18 +182,23 @@ onUpdated(() => {
     </Button>
     <div
       v-if="isColumn && moreOpen"
-      class="fixed inset-0 z-50 flex items-start justify-end bg-foreground/20 p-2"
+      class="cogx-dock-bar__more-panel fixed inset-0 z-50 flex items-start justify-end bg-foreground/20 p-2"
       data-dock-more-panel="true"
       @click.self="moreOpen = false"
     >
       <div
-        class="flex max-h-full w-60 flex-col gap-2 overflow-y-auto rounded-lg border border-border bg-popover p-3 shadow-lg"
+        class="cogx-dock-bar__more-content flex max-h-full w-60 flex-col gap-2 overflow-y-auto rounded-lg border border-border bg-popover p-3 shadow-lg"
       >
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-sm font-medium text-popover-foreground">{{
+        <div class="cogx-dock-bar__more-header flex items-center justify-between gap-2">
+          <span class="cogx-dock-bar__more-title text-sm font-medium text-popover-foreground">{{
             t("dockUi.allPlugins")
           }}</span>
-          <Button variant="outline" size="xs" @click="moreOpen = false">
+          <Button
+            variant="outline"
+            size="xs"
+            bem="cogx-dock-bar__more-close-button"
+            @click="moreOpen = false"
+          >
             {{ t("dockUi.close") }}
           </Button>
         </div>
@@ -193,7 +206,7 @@ onUpdated(() => {
           v-for="entry in entries"
           :key="`more-${entry.key}`"
           type="button"
-          class="cogx-hover cogx-hover--subtle flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-popover-foreground"
+          class="cogx-dock-bar__more-item cogx-hover cogx-hover--subtle flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-popover-foreground"
           :title="entry.title"
           @click="selectEntry(entry)"
         >
@@ -203,7 +216,7 @@ onUpdated(() => {
             :seed="entry.id"
             size="xs"
           />
-          <span class="truncate">{{ entry.title }}</span>
+          <span class="cogx-dock-bar__more-item-title truncate">{{ entry.title }}</span>
         </button>
       </div>
     </div>

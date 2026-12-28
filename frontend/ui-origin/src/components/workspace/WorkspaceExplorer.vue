@@ -199,41 +199,47 @@ defineExpose({ refresh, rootLoading });
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-col">
-    <p v-if="error !== null" class="cogx-selectable px-2 py-1 text-xs text-destructive">
+  <div class="cogx-workspace-explorer flex min-h-0 flex-col">
+    <p
+      v-if="error !== null"
+      class="cogx-workspace-explorer__error cogx-selectable px-2 py-1 text-xs text-destructive"
+    >
       {{ error }}
     </p>
     <p
       v-if="visibleRows.length === 0 && !rootLoading"
-      class="px-2 py-2 text-xs text-muted-foreground"
+      class="cogx-workspace-explorer__empty px-2 py-2 text-xs text-muted-foreground"
     >
       {{ t("workspaceExplorer.empty") }}
     </p>
-    <div class="flex flex-col py-1">
+    <div class="cogx-workspace-explorer__tree flex flex-col py-1">
       <button
         v-for="row in visibleRows"
         :key="row.entry.path"
         type="button"
-        class="cogx-hover cogx-hover--subtle flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-xs text-sidebar-foreground"
+        class="cogx-workspace-explorer__row cogx-hover cogx-hover--subtle flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-xs text-sidebar-foreground"
         :style="{ paddingLeft: `${row.depth * 14 + 8}px` }"
         :title="row.entry.name"
         @click="onRowClick(row)"
       >
         <PhCaretRight
           v-if="row.entry.is_directory"
-          class="size-3 shrink-0 transition-transform"
+          class="cogx-workspace-explorer__row-caret size-3 shrink-0 transition-transform"
           :class="{ 'rotate-90': row.expanded }"
         />
-        <span v-else class="w-3 shrink-0"></span>
+        <span v-else class="cogx-workspace-explorer__row-spacer w-3 shrink-0"></span>
         <component
           :is="row.entry.is_directory ? PhFolder : PhFile"
-          class="size-3.5 shrink-0 text-muted-foreground"
+          class="cogx-workspace-explorer__row-icon size-3.5 shrink-0 text-muted-foreground"
         />
-        <span class="truncate">{{ row.entry.name }}</span>
-        <Spinner v-if="row.loading" class="ml-auto size-3" />
+        <span class="cogx-workspace-explorer__row-name truncate">{{ row.entry.name }}</span>
+        <Spinner v-if="row.loading" class="cogx-workspace-explorer__row-spinner ml-auto size-3" />
       </button>
     </div>
-    <p v-if="hasTruncated" class="px-2 py-1 text-xs text-muted-foreground">
+    <p
+      v-if="hasTruncated"
+      class="cogx-workspace-explorer__truncated px-2 py-1 text-xs text-muted-foreground"
+    >
       {{ t("workspaceExplorer.truncated") }}
     </p>
   </div>

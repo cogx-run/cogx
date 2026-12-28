@@ -69,17 +69,24 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-sm font-medium text-foreground">{{ t("appearance.scheduleTitle") }}</h3>
-      <div class="flex items-center gap-2">
-        <span class="text-xs text-muted-foreground">{{ t("appearance.scheduleEnable") }}</span>
+  <div class="cogx-theme-schedule-editor flex flex-col gap-3">
+    <div
+      class="cogx-theme-schedule-editor__header flex flex-wrap items-center justify-between gap-2"
+    >
+      <h3 class="cogx-theme-schedule-editor__title text-sm font-medium text-foreground">
+        {{ t("appearance.scheduleTitle") }}
+      </h3>
+      <div class="cogx-theme-schedule-editor__enable flex items-center gap-2">
+        <span class="cogx-theme-schedule-editor__enable-label text-xs text-muted-foreground">{{
+          t("appearance.scheduleEnable")
+        }}</span>
         <Switch v-model="enabled" :disabled="busy" />
       </div>
     </div>
     <Item
       v-for="(rule, index) in rules"
       :key="index"
+      bem="cogx-theme-schedule-editor__rule"
       variant="outline"
       size="sm"
       class="flex-wrap gap-2"
@@ -90,7 +97,7 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
         class="h-7 w-28 shrink-0 px-2 text-xs"
         :aria-label="t('appearance.scheduleStart')"
       />
-      <span class="text-xs text-muted-foreground">-</span>
+      <span class="cogx-theme-schedule-editor__separator text-xs text-muted-foreground">-</span>
       <Input
         v-model="rule.end"
         type="time"
@@ -115,15 +122,27 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
           </SelectItem>
         </SelectContent>
       </Select>
-      <Button variant="destructive" size="xs" :disabled="busy" @click="removeRule(index)">
+      <Button
+        variant="destructive"
+        size="xs"
+        bem="cogx-theme-schedule-editor__remove-button"
+        :disabled="busy"
+        @click="removeRule(index)"
+      >
         {{ t("appearance.scheduleRemove") }}
       </Button>
     </Item>
-    <div class="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" :disabled="busy" @click="addRule">
+    <div class="cogx-theme-schedule-editor__actions flex flex-wrap items-center gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        bem="cogx-theme-schedule-editor__add-button"
+        :disabled="busy"
+        @click="addRule"
+      >
         {{ t("appearance.scheduleAdd") }}
       </Button>
-      <Button size="sm" :loading="busy" @click="save">
+      <Button size="sm" bem="cogx-theme-schedule-editor__save-button" :loading="busy" @click="save">
         {{ t("appearance.scheduleSave") }}
       </Button>
     </div>

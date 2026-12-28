@@ -136,7 +136,7 @@ pub(super) fn build_weblet_window(
     let mut initial_base = url.clone();
     initial_base.set_fragment(None);
     let initial_url = initial_base.as_str().to_string();
-    let stay_in_window = weblet.stay_in_window.clone();
+    let open_external = weblet.open_external.clone();
     let opener_app = app.clone();
     let load_token = Arc::new(AtomicU64::new(0));
     let event_token = Arc::clone(&load_token);
@@ -173,15 +173,16 @@ pub(super) fn build_weblet_window(
             if target.scheme() != "http" && target.scheme() != "https" {
                 return target.scheme() == "about";
             }
-            let allowed = target
+            let external = target
                 .host_str()
-                .map(|host| cogx_core::weblet::host_matches_stay_in_window(host, &stay_in_window))
+                .map(|host| cogx_core::weblet::host_matches_open_external(host, &open_external))
                 .unwrap_or(false);
-            if allowed {
-                return true;
+            if external {
+                let _ = crate::platform::opener::open_external_url(Some(&opener_app), text);
+                return false;
             }
-            let _ = crate::platform::opener::open_external_url(Some(&opener_app), text);
-            false
+            // 未命中应用外跳转名单的 http/https 导航一律留在 Weblet 窗口内完成。
+            true
         })
         .on_page_load(move |_window, payload| {
             super::handle_page_load_event(

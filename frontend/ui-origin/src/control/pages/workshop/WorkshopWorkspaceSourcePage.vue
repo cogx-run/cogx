@@ -23,7 +23,7 @@ const { api } = store.client;
 const notice = useToastNotice();
 const plugins = ref<PluginViewModel[]>([]);
 const search = ref("");
-const loading = ref(false);
+const loading = ref(true);
 const busyId = ref<string | null>(null);
 
 const workspace = computed(
@@ -119,25 +119,44 @@ onMounted(() => {
 
 <template>
   <PageShell
+    block="cogx-page-workshop-workspace-source"
     :title="workspace?.name ?? workspaceId"
     :description="t('workshopWorkspaceSource.desc')"
   >
-    <SectionCard>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <span class="truncate text-sm font-medium text-foreground">
+    <SectionCard block="cogx-page-workshop-workspace-source__summary-card">
+      <div
+        class="cogx-page-workshop-workspace-source__summary-header flex flex-wrap items-center justify-between gap-2"
+      >
+        <div
+          class="cogx-page-workshop-workspace-source__summary-main flex min-w-0 flex-col gap-0.5"
+        >
+          <span
+            class="cogx-page-workshop-workspace-source__summary-title truncate text-sm font-medium text-foreground"
+          >
             {{ workspace?.name ?? workspaceId }}
           </span>
-          <span class="cogx-selectable break-all text-xs text-muted-foreground">
+          <span
+            class="cogx-page-workshop-workspace-source__summary-path cogx-selectable break-all text-xs text-muted-foreground"
+          >
             {{ workspace?.path ?? workspaceId }} · .cogx/plugins ·
             {{ t("workshopWorkspaceSource.total", { count: sourcePlugins.length }) }}
           </span>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <Button variant="outline" @click="openMainWindow">
+        <div
+          class="cogx-page-workshop-workspace-source__summary-actions flex flex-wrap items-center gap-2"
+        >
+          <Button
+            variant="outline"
+            bem="cogx-page-workshop-workspace-source__open-main-window-button"
+            @click="openMainWindow"
+          >
             {{ t("workshopWorkspaceSource.openMainWindow") }}
           </Button>
-          <Button variant="outline" @click="openDockWindow">
+          <Button
+            variant="outline"
+            bem="cogx-page-workshop-workspace-source__open-dock-window-button"
+            @click="openDockWindow"
+          >
             {{ t("workshopWorkspaceSource.openDockWindow") }}
           </Button>
         </div>
@@ -147,36 +166,57 @@ onMounted(() => {
         class="max-w-sm"
         :placeholder="t('workshopMountSource.searchPlaceholder')"
       />
-      <p v-if="loading" class="text-xs text-muted-foreground">
-        {{ t("workshopWorkspaceSource.loading") }}
+      <p class="cogx-page-workshop-workspace-source__loading min-h-4 text-xs text-muted-foreground">
+        {{ loading ? t("workshopWorkspaceSource.loading") : "" }}
       </p>
     </SectionCard>
-    <SectionCard>
-      <EmptyState v-if="filtered.length === 0" :title="t('workshopWorkspaceSource.empty')" />
-      <div v-else class="grid gap-2 sm:grid-cols-2">
+    <SectionCard block="cogx-page-workshop-workspace-source__plugins-card">
+      <EmptyState
+        v-if="!loading && filtered.length === 0"
+        :title="t('workshopWorkspaceSource.empty')"
+      />
+      <div
+        v-else
+        class="cogx-page-workshop-workspace-source__plugin-list grid gap-2 sm:grid-cols-2"
+      >
         <Card
           v-for="plugin in filtered"
           :key="plugin.plugin_id"
+          bem="cogx-page-workshop-workspace-source__plugin-card"
           class="gap-0 border-border/70 bg-card/80 py-4"
         >
           <CardContent class="flex flex-col gap-2 px-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="truncate text-sm font-medium text-foreground">{{ plugin.title }}</span>
+            <div
+              class="cogx-page-workshop-workspace-source__plugin-header flex flex-wrap items-center gap-2"
+            >
+              <span
+                class="cogx-page-workshop-workspace-source__plugin-title truncate text-sm font-medium text-foreground"
+              >
+                {{ plugin.title }}
+              </span>
               <Badge v-if="plugin.running" variant="default">
                 {{ t("workspacePlugins.tagRunning") }}
               </Badge>
               <Badge v-if="plugin.is_weblet" variant="outline">Weblet</Badge>
             </div>
-            <p class="text-xs text-muted-foreground">
+            <p
+              class="cogx-page-workshop-workspace-source__plugin-meta text-xs text-muted-foreground"
+            >
               {{ plugin.plugin_id }} · v{{ plugin.version }}
             </p>
-            <p v-if="plugin.description" class="text-xs text-muted-foreground">
+            <p
+              v-if="plugin.description"
+              class="cogx-page-workshop-workspace-source__plugin-desc text-xs text-muted-foreground"
+            >
               {{ plugin.description }}
             </p>
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div
+              class="cogx-page-workshop-workspace-source__plugin-actions flex flex-wrap items-center gap-1.5"
+            >
               <Button
                 v-if="!plugin.running"
                 size="sm"
+                bem="cogx-page-workshop-workspace-source__launch-button"
                 :disabled="busyId !== null || !plugin.enabled"
                 :loading="busyId === plugin.plugin_id"
                 @click="launch(plugin)"
@@ -187,6 +227,7 @@ onMounted(() => {
                 v-else
                 variant="destructive"
                 size="sm"
+                bem="cogx-page-workshop-workspace-source__terminate-button"
                 :disabled="busyId !== null"
                 :loading="busyId === plugin.plugin_id"
                 @click="terminate(plugin)"

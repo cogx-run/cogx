@@ -42,34 +42,38 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col overflow-hidden bg-background">
-    <div v-if="loading" class="flex flex-1 items-center justify-center">
+  <div class="cogx-file-preview flex h-full w-full flex-col overflow-hidden bg-background">
+    <div v-if="loading" class="cogx-file-preview__loading flex flex-1 items-center justify-center">
       <Spinner class="size-5 text-muted-foreground" />
     </div>
     <div
       v-else-if="error !== null"
-      class="cogx-selectable flex flex-1 items-center justify-center p-6 text-sm text-destructive"
+      class="cogx-file-preview__error cogx-selectable flex flex-1 items-center justify-center p-6 text-sm text-destructive"
     >
       {{ error }}
     </div>
     <pre
       v-else-if="preview !== null && preview.kind === 'text'"
-      class="cogx-selectable m-0 h-full w-full overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed text-foreground"
+      class="cogx-file-preview__text cogx-selectable m-0 h-full w-full overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed text-foreground"
       >{{ preview.content }}</pre>
     <div
       v-else-if="preview !== null && preview.kind === 'image'"
-      class="flex h-full w-full items-center justify-center overflow-auto p-4"
+      class="cogx-file-preview__image flex h-full w-full items-center justify-center overflow-auto p-4"
     >
-      <img :src="preview.content" :alt="title" class="max-h-full max-w-full object-contain" />
+      <img
+        :src="preview.content"
+        :alt="title"
+        class="cogx-file-preview__image-content max-h-full max-w-full object-contain"
+      />
     </div>
     <div
       v-else-if="preview !== null"
-      class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
+      class="cogx-file-preview__unsupported flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
     >
-      <p class="text-sm font-medium text-foreground">
+      <p class="cogx-file-preview__unsupported-title text-sm font-medium text-foreground">
         {{ t("workspacePreview.unsupportedTitle") }}
       </p>
-      <p class="text-xs text-muted-foreground">
+      <p class="cogx-file-preview__unsupported-desc text-xs text-muted-foreground">
         {{ t("workspacePreview.unsupportedDesc", { size: formatBytes(preview.size) }) }}
       </p>
     </div>

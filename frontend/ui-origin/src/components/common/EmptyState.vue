@@ -10,7 +10,7 @@ defineProps<{
 </script>
 
 <template>
-  <Empty class="border border-dashed border-border py-10 md:py-10">
+  <Empty bem="cogx-empty-state" class="border border-dashed border-border py-10 md:py-10">
     <EmptyHeader>
       <EmptyTitle class="text-sm font-medium">{{ title }}</EmptyTitle>
       <EmptyDescription v-if="description !== undefined && description.length > 0" class="text-xs">

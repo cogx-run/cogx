@@ -337,33 +337,54 @@ onMounted(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--dialog relative flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    class="cogx-window-shell cogx-auth-prompt-window cogx-window-shell--dialog relative flex h-screen w-screen flex-col overflow-hidden text-foreground"
   >
     <WindowResizeHandles :client="client" @error="handleResizeError" />
     <WindowTitleBar :client="client" :title="windowTitle" mode="dialog" @close="cancel" />
     <div
       v-if="workspaceId.length > 0 && pluginId.length > 0"
-      class="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-background p-4"
+      class="cogx-auth-prompt-window__body flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-background p-4"
     >
-      <div class="flex shrink-0 flex-col gap-1">
-        <p class="break-all text-sm font-medium text-foreground">{{ pluginTitle }}</p>
-        <p class="cogx-selectable break-all text-xs text-muted-foreground">{{ pluginId }}</p>
+      <div class="cogx-auth-prompt-window__header flex shrink-0 flex-col gap-1">
+        <p
+          class="cogx-auth-prompt-window__plugin-title break-all text-sm font-medium text-foreground"
+        >
+          {{ pluginTitle }}
+        </p>
+        <p
+          class="cogx-auth-prompt-window__plugin-id cogx-selectable break-all text-xs text-muted-foreground"
+        >
+          {{ pluginId }}
+        </p>
         <p
           v-if="description.length > 0"
-          class="whitespace-pre-wrap break-words text-xs text-muted-foreground"
+          class="cogx-auth-prompt-window__description whitespace-pre-wrap break-words text-xs text-muted-foreground"
         >
           {{ description }}
         </p>
       </div>
 
-      <p v-if="loading" class="text-xs text-muted-foreground">{{ t("authDialog.loading") }}</p>
-      <div v-else class="cogx-scroll-area min-h-0 flex-1 overflow-y-auto pr-1">
-        <div class="flex flex-col gap-4">
+      <div
+        v-if="loading"
+        class="cogx-auth-prompt-window__loading flex min-h-0 flex-1 items-center justify-center"
+      >
+        <p class="cogx-auth-prompt-window__loading-text text-xs text-muted-foreground">
+          {{ t("authDialog.loading") }}
+        </p>
+      </div>
+      <div
+        v-else
+        class="cogx-auth-prompt-window__form cogx-scroll-area min-h-0 flex-1 overflow-y-auto pr-1"
+      >
+        <div class="cogx-auth-prompt-window__sections flex flex-col gap-4">
           <!-- 数据存储配额：调整配额无需申请 -->
           <section
-            class="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 p-3"
+            class="cogx-auth-prompt-window__quota-section flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 p-3"
           >
-            <label for="cogx-auth-quota" class="text-xs font-medium text-foreground">
+            <label
+              for="cogx-auth-quota"
+              class="cogx-auth-prompt-window__quota-label text-xs font-medium text-foreground"
+            >
               {{ t("authDialog.quotaLabel") }}：
             </label>
             <Input
@@ -379,15 +400,22 @@ onMounted(() => {
           </section>
 
           <!-- 网络出口权限 -->
-          <section class="flex flex-col gap-2 rounded-lg border border-border/70 p-3">
-            <p class="text-xs font-medium text-foreground">{{ t("authDialog.networkTitle") }}</p>
-            <p v-if="networkRows.length === 0" class="text-xs text-muted-foreground">
+          <section
+            class="cogx-auth-prompt-window__network-section flex flex-col gap-2 rounded-lg border border-border/70 p-3"
+          >
+            <p class="cogx-auth-prompt-window__network-title text-xs font-medium text-foreground">
+              {{ t("authDialog.networkTitle") }}
+            </p>
+            <p
+              v-if="networkRows.length === 0"
+              class="cogx-auth-prompt-window__network-empty text-xs text-muted-foreground"
+            >
               {{ t("authDialog.unrequested") }}
             </p>
             <label
               v-for="item in networkRows"
               :key="item.host"
-              class="flex items-start gap-2 rounded-md px-1 py-0.5"
+              class="cogx-auth-prompt-window__network-row flex items-start gap-2 rounded-md px-1 py-0.5"
             >
               <Checkbox
                 :model-value="draftNetwork.has(item.host)"
@@ -395,14 +423,22 @@ onMounted(() => {
                 class="mt-0.5"
                 @update:model-value="toggleNetwork(item.host, $event === true)"
               />
-              <span class="flex min-w-0 flex-1 flex-col">
-                <span class="flex flex-wrap items-center gap-1.5">
-                  <span class="break-all text-xs text-foreground">{{ item.host }}</span>
-                  <span v-if="!item.declared" class="text-xs text-muted-foreground">
+              <span class="cogx-auth-prompt-window__network-row-main flex min-w-0 flex-1 flex-col">
+                <span
+                  class="cogx-auth-prompt-window__network-host-row flex flex-wrap items-center gap-1.5"
+                >
+                  <span
+                    class="cogx-auth-prompt-window__network-host break-all text-xs text-foreground"
+                    >{{ item.host }}</span
+                  >
+                  <span
+                    v-if="!item.declared"
+                    class="cogx-auth-prompt-window__network-unrequested text-xs text-muted-foreground"
+                  >
                     {{ t("authDialog.unrequested") }}
                   </span>
                 </span>
-                <span class="text-xs text-muted-foreground">
+                <span class="cogx-auth-prompt-window__network-reason text-xs text-muted-foreground">
                   {{ t("authDialog.reasonLine", { reason: reasonLabel(item.reason) }) }}
                 </span>
               </span>
@@ -410,15 +446,24 @@ onMounted(() => {
           </section>
 
           <!-- 工作区文件读写权限 -->
-          <section class="flex flex-col gap-2 rounded-lg border border-border/70 p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-xs font-medium text-foreground">
+          <section
+            class="cogx-auth-prompt-window__workspace-section flex flex-col gap-2 rounded-lg border border-border/70 p-3"
+          >
+            <div
+              class="cogx-auth-prompt-window__workspace-header flex flex-wrap items-center justify-between gap-2"
+            >
+              <p
+                class="cogx-auth-prompt-window__workspace-title text-xs font-medium text-foreground"
+              >
                 {{ t("authDialog.workspaceTitle") }}
               </p>
-              <div class="flex shrink-0 items-center gap-1.5">
+              <div
+                class="cogx-auth-prompt-window__workspace-actions flex shrink-0 items-center gap-1.5"
+              >
                 <Button
                   variant="outline"
                   size="sm"
+                  bem="cogx-auth-prompt-window__grant-read-button"
                   :disabled="busy || loading"
                   @click="grant('read')"
                 >
@@ -427,6 +472,7 @@ onMounted(() => {
                 <Button
                   variant="outline"
                   size="sm"
+                  bem="cogx-auth-prompt-window__grant-write-button"
                   :disabled="busy || loading"
                   @click="grant('write')"
                 >
@@ -434,14 +480,17 @@ onMounted(() => {
                 </Button>
               </div>
             </div>
-            <p v-if="!hasDeclaredWorkspace" class="text-xs text-muted-foreground">
+            <p
+              v-if="!hasDeclaredWorkspace"
+              class="cogx-auth-prompt-window__workspace-empty text-xs text-muted-foreground"
+            >
               {{ t("authDialog.unrequested") }}
             </p>
-            <div v-else class="flex flex-col gap-0.5">
+            <div v-else class="cogx-auth-prompt-window__workspace-declared flex flex-col gap-0.5">
               <p
                 v-for="(item, index) in declaredWorkspace"
                 :key="`${item.access}-${index}`"
-                class="text-xs text-muted-foreground"
+                class="cogx-auth-prompt-window__workspace-declared-item text-xs text-muted-foreground"
               >
                 {{
                   t("authDialog.workspaceDeclared", {
@@ -453,24 +502,31 @@ onMounted(() => {
             </div>
 
             <!-- 已授权列表：每个文件或目录整行展示，右侧跟移除按钮 -->
-            <div class="flex flex-col gap-1">
-              <p class="text-xs font-medium text-foreground">{{ t("authDialog.grantsTitle") }}：</p>
-              <p v-if="grantPaths.length === 0" class="text-xs text-muted-foreground">
+            <div class="cogx-auth-prompt-window__grants flex flex-col gap-1">
+              <p class="cogx-auth-prompt-window__grants-title text-xs font-medium text-foreground">
+                {{ t("authDialog.grantsTitle") }}：
+              </p>
+              <p
+                v-if="grantPaths.length === 0"
+                class="cogx-auth-prompt-window__grants-empty text-xs text-muted-foreground"
+              >
                 {{ t("permissionEditor.none") }}
               </p>
               <div
                 v-for="path in grantPaths"
                 :key="path"
-                class="flex w-full items-center justify-between gap-2 text-xs"
+                class="cogx-auth-prompt-window__grant-row flex w-full items-center justify-between gap-2 text-xs"
               >
-                <span class="cogx-selectable min-w-0 flex-1 break-all text-foreground">
+                <span
+                  class="cogx-auth-prompt-window__grant-path cogx-selectable min-w-0 flex-1 break-all text-foreground"
+                >
                   {{ path.length === 0 ? t("authDialog.workspaceRoot") : path }}（{{
                     grantTags(path)
                   }}）
                 </span>
                 <button
                   type="button"
-                  class="shrink-0 text-destructive disabled:opacity-50"
+                  class="cogx-auth-prompt-window__grant-remove shrink-0 text-destructive disabled:opacity-50"
                   :disabled="busy"
                   @click="removeGrant(path)"
                 >
@@ -480,25 +536,31 @@ onMounted(() => {
             </div>
 
             <!-- 目录列表：全部选项在最上方，无边框无内滚动区，全部节点直接展开 -->
-            <div class="cogx-selectable flex flex-col gap-0.5">
-              <div class="flex items-center gap-2 px-1 py-0.5">
+            <div class="cogx-auth-prompt-window__tree cogx-selectable flex flex-col gap-0.5">
+              <div class="cogx-auth-prompt-window__tree-all flex items-center gap-2 px-1 py-0.5">
                 <Checkbox
                   id="cogx-auth-select-all"
                   :model-value="selectAll"
                   :disabled="busy"
                   @update:model-value="toggleAll($event === true)"
                 />
-                <label for="cogx-auth-select-all" class="cursor-pointer text-xs text-foreground">
+                <label
+                  for="cogx-auth-select-all"
+                  class="cogx-auth-prompt-window__tree-all-label cursor-pointer text-xs text-foreground"
+                >
                   {{ t("authDialog.selectAll") }}
                 </label>
               </div>
-              <p v-if="treeRows.length === 0" class="px-1 py-0.5 text-xs text-muted-foreground">
+              <p
+                v-if="treeRows.length === 0"
+                class="cogx-auth-prompt-window__tree-empty px-1 py-0.5 text-xs text-muted-foreground"
+              >
                 {{ t("permissionEditor.noSubdirs") }}
               </p>
               <div
                 v-for="row in treeRows"
                 :key="row.path"
-                class="flex items-center gap-1.5 px-1 py-0.5 text-xs hover:bg-muted/30"
+                class="cogx-auth-prompt-window__tree-row flex items-center gap-1.5 px-1 py-0.5 text-xs hover:bg-muted/30"
                 :style="{ paddingLeft: `${4 + row.depth * 16}px` }"
               >
                 <Checkbox
@@ -506,29 +568,46 @@ onMounted(() => {
                   :disabled="busy || selectAll"
                   @update:model-value="toggleSelected(row.path, $event === true)"
                 />
-                <span class="break-all text-foreground">
+                <span class="cogx-auth-prompt-window__tree-row-name break-all text-foreground">
                   {{ row.name }}{{ row.is_directory ? "/" : "" }}
                 </span>
               </div>
             </div>
           </section>
 
-          <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
+          <p
+            v-if="errorText !== null"
+            class="cogx-auth-prompt-window__error text-xs text-destructive"
+          >
+            {{ errorText }}
+          </p>
         </div>
       </div>
 
-      <div class="flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-3">
-        <Button variant="outline" :disabled="busy" @click="cancel">
+      <div
+        class="cogx-auth-prompt-window__footer flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-3"
+      >
+        <Button
+          variant="outline"
+          bem="cogx-auth-prompt-window__cancel-button"
+          :disabled="busy"
+          @click="cancel"
+        >
           {{ t("authDialog.cancel") }}
         </Button>
-        <Button :loading="busy" :disabled="loading || record === null" @click="save">
+        <Button
+          bem="cogx-auth-prompt-window__save-button"
+          :loading="busy"
+          :disabled="loading || record === null"
+          @click="save"
+        >
           {{ t("authDialog.save") }}
         </Button>
       </div>
     </div>
     <div
       v-else
-      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+      class="cogx-auth-prompt-window__missing flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
     >
       {{ t("authPrompt.missingParams") }}
     </div>

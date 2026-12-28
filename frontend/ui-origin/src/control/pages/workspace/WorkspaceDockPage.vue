@@ -112,6 +112,7 @@ function move(entry: DockEntry, delta: number): void {
 
 <template>
   <PageShell
+    block="cogx-page-workspace-dock"
     :title="t('workspaceDock.title')"
     :description="
       t('workspaceDock.desc', {
@@ -119,7 +120,10 @@ function move(entry: DockEntry, delta: number): void {
       })
     "
   >
-    <SectionCard :title="t('workspaceDock.appearanceTitle')">
+    <SectionCard
+      block="cogx-page-workspace-dock__appearance-card"
+      :title="t('workspaceDock.appearanceTitle')"
+    >
       <SettingRow
         :title="t('workspaceDock.formLabel')"
         :description="
@@ -130,6 +134,7 @@ function move(entry: DockEntry, delta: number): void {
       >
         <Button
           class="w-44 justify-center"
+          bem="cogx-page-workspace-dock__detach-button"
           :loading="detaching"
           :disabled="busy"
           @click="toggleDetached"
@@ -160,49 +165,62 @@ function move(entry: DockEntry, delta: number): void {
         />
       </SettingRow>
     </SectionCard>
-    <SectionCard :title="t('workspaceDock.entriesTitle')">
+    <SectionCard
+      block="cogx-page-workspace-dock__entries-card"
+      :title="t('workspaceDock.entriesTitle')"
+    >
       <template #actions>
         <Button
           variant="ghost"
           size="icon-sm"
+          bem="cogx-page-workspace-dock__refresh-button"
           :disabled="loading"
           :title="t('workspaceDock.refresh')"
           :aria-label="t('workspaceDock.refresh')"
           @click="refresh"
         >
           <PhArrowClockwise
-            class="size-4"
+            class="cogx-page-workspace-dock__refresh-icon size-4"
             :class="{ 'animate-spin': loading }"
             aria-hidden="true"
           />
         </Button>
       </template>
-      <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceDock.loading") }}</p>
-      <EmptyState v-else-if="entries.length === 0" :title="t('workspaceDock.empty')" />
-      <div v-else class="flex flex-col gap-2">
+      <EmptyState v-if="!loading && entries.length === 0" :title="t('workspaceDock.empty')" />
+      <div
+        v-else-if="entries.length > 0"
+        class="cogx-page-workspace-dock__entry-list flex flex-col gap-2"
+      >
         <Item
           v-for="(entry, index) in entries"
           :key="entry.key"
           variant="muted"
           size="sm"
+          bem="cogx-page-workspace-dock__entry"
           class="justify-between gap-2"
           :class="isHidden(entry) ? 'opacity-60' : ''"
         >
-          <div class="flex min-w-0 items-center gap-3">
+          <div class="cogx-page-workspace-dock__entry-main flex min-w-0 items-center gap-3">
             <PluginAvatar
               :icon-url="dockEntryIconUrl(entry)"
               :title="entry.title"
               :seed="entry.id"
               size="sm"
             />
-            <div class="min-w-0">
-              <p class="flex items-center gap-1.5 truncate text-sm font-medium text-foreground">
-                <span class="truncate">{{ entry.title }}</span>
+            <div class="cogx-page-workspace-dock__entry-body min-w-0">
+              <p
+                class="cogx-page-workspace-dock__entry-title-row flex items-center gap-1.5 truncate text-sm font-medium text-foreground"
+              >
+                <span class="cogx-page-workspace-dock__entry-title truncate">
+                  {{ entry.title }}
+                </span>
                 <Badge v-if="isHidden(entry)" variant="secondary">
                   {{ t("workspaceDock.hiddenTag") }}
                 </Badge>
               </p>
-              <p class="truncate text-xs text-muted-foreground">
+              <p
+                class="cogx-page-workspace-dock__entry-meta truncate text-xs text-muted-foreground"
+              >
                 {{
                   entry.kind === "plugin"
                     ? t("workspaceDock.kindPlugin", { id: entry.id })
@@ -211,19 +229,31 @@ function move(entry: DockEntry, delta: number): void {
               </p>
             </div>
           </div>
-          <div class="flex shrink-0 items-center gap-1.5">
-            <Button variant="outline" size="xs" :disabled="index === 0" @click="move(entry, -1)">
+          <div class="cogx-page-workspace-dock__entry-actions flex shrink-0 items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="xs"
+              bem="cogx-page-workspace-dock__move-up-button"
+              :disabled="index === 0"
+              @click="move(entry, -1)"
+            >
               {{ t("workspaceDock.moveUp") }}
             </Button>
             <Button
               variant="outline"
               size="xs"
+              bem="cogx-page-workspace-dock__move-down-button"
               :disabled="index === entries.length - 1"
               @click="move(entry, 1)"
             >
               {{ t("workspaceDock.moveDown") }}
             </Button>
-            <Button variant="outline" size="xs" @click="toggleHidden(entry)">
+            <Button
+              variant="outline"
+              size="xs"
+              bem="cogx-page-workspace-dock__visibility-button"
+              @click="toggleHidden(entry)"
+            >
               {{ isHidden(entry) ? t("workspaceDock.showAction") : t("workspaceDock.hideAction") }}
             </Button>
           </div>

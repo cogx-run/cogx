@@ -16,6 +16,7 @@ export type {
   FileUploadOptions,
   FileUploadProgress,
   FileUploadSingleParams,
+  HelperApi,
   HostApi,
   HostPushEvent,
   HostPushHandler,

@@ -133,40 +133,76 @@ watch(
 </script>
 
 <template>
-  <div class="rounded-lg border border-border/70 bg-background/60 p-3">
-    <div class="mb-2 flex items-center justify-between gap-2">
-      <span class="text-xs font-medium text-foreground">{{ t("permissionEditor.summary") }}</span>
-      <Button variant="outline" size="xs" :loading="busy" :disabled="loading" @click="openDialog">
+  <div class="cogx-permission-editor rounded-lg border border-border/70 bg-background/60 p-3">
+    <div class="cogx-permission-editor__header mb-2 flex items-center justify-between gap-2">
+      <span class="cogx-permission-editor__title text-xs font-medium text-foreground">{{
+        t("permissionEditor.summary")
+      }}</span>
+      <Button
+        variant="outline"
+        size="xs"
+        bem="cogx-permission-editor__modify-button"
+        :loading="busy"
+        :disabled="loading"
+        @click="openDialog"
+      >
         {{ t("permissionEditor.modify") }}
       </Button>
     </div>
-    <p v-if="loading && !loaded" class="text-xs text-muted-foreground">
-      {{ t("permissionEditor.loadingPerm") }}
-    </p>
-    <p v-else-if="message !== null" class="text-xs text-destructive">{{ message }}</p>
-    <div v-else class="flex flex-col gap-1 text-xs leading-5">
-      <p class="break-words">
-        <span class="text-muted-foreground">{{ t("permissionEditor.quotaLabel") }}：</span>
-        <span class="text-foreground">{{ quotaText }}</span>
+    <div class="cogx-permission-editor__body min-h-[5.5rem]">
+      <p
+        v-if="loading && !loaded"
+        class="cogx-permission-editor__loading text-xs text-muted-foreground"
+      >
+        {{ t("permissionEditor.loadingPerm") }}
       </p>
-      <p class="break-words">
-        <span class="text-muted-foreground">{{ t("permissionEditor.network") }}：</span>
-        <span :class="grantedNetwork.length === 0 ? 'text-muted-foreground' : 'text-foreground'">
-          {{ networkText }}
-        </span>
+      <p
+        v-else-if="message !== null"
+        class="cogx-permission-editor__error text-xs text-destructive"
+      >
+        {{ message }}
       </p>
-      <p class="break-words">
-        <span class="text-muted-foreground">{{ t("permissionEditor.workspaceFiles") }}：</span>
-        <span :class="workspaceRows.length === 0 ? 'text-muted-foreground' : 'text-foreground'">
-          {{ workspaceText }}
-        </span>
-      </p>
-      <p class="break-words">
-        <span class="text-muted-foreground">{{ t("permissionEditor.cspStatic") }}：</span>
-        <span :class="cspGranted ? 'text-foreground' : 'text-muted-foreground'">
-          {{ cspText }}
-        </span>
-      </p>
+      <div v-else class="cogx-permission-editor__summary flex flex-col gap-1 text-xs leading-5">
+        <p class="cogx-permission-editor__row cogx-permission-editor__row--quota break-words">
+          <span class="cogx-permission-editor__label text-muted-foreground"
+            >{{ t("permissionEditor.quotaLabel") }}：</span
+          >
+          <span class="cogx-permission-editor__value text-foreground">{{ quotaText }}</span>
+        </p>
+        <p class="cogx-permission-editor__row cogx-permission-editor__row--network break-words">
+          <span class="cogx-permission-editor__label text-muted-foreground"
+            >{{ t("permissionEditor.network") }}：</span
+          >
+          <span
+            class="cogx-permission-editor__value"
+            :class="grantedNetwork.length === 0 ? 'text-muted-foreground' : 'text-foreground'"
+          >
+            {{ networkText }}
+          </span>
+        </p>
+        <p class="cogx-permission-editor__row cogx-permission-editor__row--workspace break-words">
+          <span class="cogx-permission-editor__label text-muted-foreground"
+            >{{ t("permissionEditor.workspaceFiles") }}：</span
+          >
+          <span
+            class="cogx-permission-editor__value"
+            :class="workspaceRows.length === 0 ? 'text-muted-foreground' : 'text-foreground'"
+          >
+            {{ workspaceText }}
+          </span>
+        </p>
+        <p class="cogx-permission-editor__row cogx-permission-editor__row--csp break-words">
+          <span class="cogx-permission-editor__label text-muted-foreground"
+            >{{ t("permissionEditor.cspStatic") }}：</span
+          >
+          <span
+            class="cogx-permission-editor__value"
+            :class="cspGranted ? 'text-foreground' : 'text-muted-foreground'"
+          >
+            {{ cspText }}
+          </span>
+        </p>
+      </div>
     </div>
   </div>
 </template>

@@ -151,15 +151,22 @@ watch(selectedWorkspaceId, () => {
 </script>
 
 <template>
-  <PageShell :title="t('workspaceTheme.title')" :description="t('workspaceTheme.desc')">
-    <SectionCard v-if="selectedWorkspaceId !== null">
+  <PageShell
+    block="cogx-page-workspace-theme"
+    :title="t('workspaceTheme.title')"
+    :description="t('workspaceTheme.desc')"
+  >
+    <SectionCard
+      v-if="selectedWorkspaceId !== null"
+      block="cogx-page-workspace-theme__schedule-card"
+    >
       <ThemeScheduleEditor
         :schedule="schedule"
         :themes="themes.filter(isCompatible)"
         :submit="saveSchedule"
       />
     </SectionCard>
-    <SectionCard>
+    <SectionCard block="cogx-page-workspace-theme__list-card">
       <RadioGroup
         :model-value="activeTheme"
         class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -190,6 +197,7 @@ watch(selectedWorkspaceId, () => {
             <Button
               variant="outline"
               size="xs"
+              bem="cogx-page-workspace-theme__readme-button"
               :loading="readingId === theme.theme_id"
               @click.stop="showReadme(theme.theme_id)"
             >
@@ -199,6 +207,7 @@ watch(selectedWorkspaceId, () => {
               v-if="theme.source !== 'local'"
               variant="outline"
               size="xs"
+              bem="cogx-page-workspace-theme__clone-button"
               @click.stop="cloneTheme(theme)"
             >
               {{ t("appearance.clone") }}
@@ -207,6 +216,7 @@ watch(selectedWorkspaceId, () => {
               v-if="theme.source === 'local'"
               variant="destructive"
               size="xs"
+              bem="cogx-page-workspace-theme__delete-button"
               @click.stop="askDelete(theme)"
             >
               {{ t("appearance.delete") }}
@@ -215,7 +225,7 @@ watch(selectedWorkspaceId, () => {
         </ThemeCard>
       </RadioGroup>
     </SectionCard>
-    <SectionCard v-if="readme !== null">
+    <SectionCard v-if="readme !== null" block="cogx-page-workspace-theme__readme-card">
       <ThemeReadmePanel :readme="readme" />
     </SectionCard>
     <ConfirmDialog

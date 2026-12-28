@@ -244,15 +244,23 @@ function countHint(field: ConfigField): string {
 </script>
 
 <template>
-  <Card class="gap-0 bg-muted/30 py-4" data-plugin-section="config">
+  <Card bem="cogx-plugin-config-form" class="gap-0 bg-muted/30 py-4" data-plugin-section="config">
     <CardContent class="flex flex-col gap-3 px-4">
-      <p class="text-sm font-medium text-foreground">{{ t("workspacePlugins.configTitle") }}</p>
-      <p v-if="!configurable" class="text-sm text-muted-foreground">
+      <p class="cogx-plugin-config-form__title text-sm font-medium text-foreground">
+        {{ t("workspacePlugins.configTitle") }}
+      </p>
+      <p v-if="!configurable" class="cogx-plugin-config-form__empty text-sm text-muted-foreground">
         {{ t("workspacePlugins.noConfig") }}
       </p>
-      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
-      <div v-for="field in fields" :key="field.key" class="flex flex-col gap-1.5">
-        <div class="flex flex-wrap items-center gap-2">
+      <p v-if="errorText !== null" class="cogx-plugin-config-form__error text-xs text-destructive">
+        {{ errorText }}
+      </p>
+      <div
+        v-for="field in fields"
+        :key="field.key"
+        class="cogx-plugin-config-form__field flex flex-col gap-1.5"
+      >
+        <div class="cogx-plugin-config-form__field-header flex flex-wrap items-center gap-2">
           <Label class="text-sm text-foreground">{{ field.title }}</Label>
           <Switch
             v-if="field.type === 'boolean'"
@@ -260,23 +268,30 @@ function countHint(field: ConfigField): string {
             :disabled="busy"
             @update:model-value="onBooleanChange(field.key, $event === true)"
           />
-          <span v-if="countHint(field).length > 0" class="text-xs text-muted-foreground">
+          <span
+            v-if="countHint(field).length > 0"
+            class="cogx-plugin-config-form__count-hint text-xs text-muted-foreground"
+          >
             {{ countHint(field) }}
           </span>
         </div>
-        <p v-if="field.description.length > 0" class="text-xs text-muted-foreground">
+        <p
+          v-if="field.description.length > 0"
+          class="cogx-plugin-config-form__field-description text-xs text-muted-foreground"
+        >
           {{ field.description }}
         </p>
         <template v-if="field.type !== 'boolean'">
           <template v-if="field.type === 'array'">
             <Card
               v-if="itemEnumOptions(field).length > 0"
+              bem="cogx-plugin-config-form__enum-options"
               class="flex flex-wrap gap-3 bg-card p-3 shadow-none"
             >
               <div
                 v-for="option in itemEnumOptions(field)"
                 :key="String(option)"
-                class="flex items-center gap-2"
+                class="cogx-plugin-config-form__enum-option flex items-center gap-2"
               >
                 <Checkbox
                   :id="`cogx-config-${field.key}-${String(option)}`"

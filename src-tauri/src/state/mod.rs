@@ -87,6 +87,8 @@ pub struct ServerState {
     pub(crate) import_root: PathBuf,
     /// 全局缓存根目录。
     pub(crate) cache_root: PathBuf,
+    /// 内置 AI 助手文档目录（随包资源 `assets/doc`）。
+    pub(crate) docs_root: PathBuf,
     /// Tauri 应用句柄；测试或无窗口环境为空。
     pub(crate) app_handle: Option<AppHandle>,
     /// 启动阶段 UI 校验失败时的提示文本，由启动流程弹出系统提示。

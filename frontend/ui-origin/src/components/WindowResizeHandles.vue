@@ -11,14 +11,14 @@ const props = defineProps<{ client: HostClient }>();
 const emit = defineEmits<{ error: [message: string] }>();
 
 const handles: Array<{ direction: ResizeDirection; className: string }> = [
-  { direction: "north", className: "window-resize-n" },
-  { direction: "south", className: "window-resize-s" },
-  { direction: "east", className: "window-resize-e" },
-  { direction: "west", className: "window-resize-w" },
-  { direction: "north_east", className: "window-resize-ne" },
-  { direction: "north_west", className: "window-resize-nw" },
-  { direction: "south_east", className: "window-resize-se" },
-  { direction: "south_west", className: "window-resize-sw" },
+  { direction: "north", className: "cogx-window-resize-handles__handle--north" },
+  { direction: "south", className: "cogx-window-resize-handles__handle--south" },
+  { direction: "east", className: "cogx-window-resize-handles__handle--east" },
+  { direction: "west", className: "cogx-window-resize-handles__handle--west" },
+  { direction: "north_east", className: "cogx-window-resize-handles__handle--north-east" },
+  { direction: "north_west", className: "cogx-window-resize-handles__handle--north-west" },
+  { direction: "south_east", className: "cogx-window-resize-handles__handle--south-east" },
+  { direction: "south_west", className: "cogx-window-resize-handles__handle--south-west" },
 ];
 
 // 把方向交给宿主窗口层调用 start_resize_dragging。
@@ -30,11 +30,11 @@ function startResize(direction: ResizeDirection): void {
 </script>
 
 <template>
-  <div class="window-resize-layer">
+  <div class="cogx-window-resize-handles">
     <div
       v-for="handle in handles"
       :key="handle.direction"
-      class="window-resize-handle"
+      class="cogx-window-resize-handles__handle"
       :class="handle.className"
       @pointerdown.prevent.stop="startResize(handle.direction)"
     />
@@ -42,19 +42,19 @@ function startResize(direction: ResizeDirection): void {
 </template>
 
 <style scoped>
-.window-resize-layer {
+.cogx-window-resize-handles {
   position: absolute;
   inset: 0;
   z-index: 150;
   pointer-events: none;
 }
 
-.window-resize-handle {
+.cogx-window-resize-handles__handle {
   position: absolute;
   pointer-events: auto;
 }
 
-.window-resize-n {
+.cogx-window-resize-handles__handle--north {
   top: 0;
   left: 10px;
   right: 10px;
@@ -62,7 +62,7 @@ function startResize(direction: ResizeDirection): void {
   cursor: ns-resize;
 }
 
-.window-resize-s {
+.cogx-window-resize-handles__handle--south {
   bottom: 0;
   left: 10px;
   right: 10px;
@@ -70,7 +70,7 @@ function startResize(direction: ResizeDirection): void {
   cursor: ns-resize;
 }
 
-.window-resize-e {
+.cogx-window-resize-handles__handle--east {
   top: 10px;
   right: 0;
   bottom: 10px;
@@ -78,7 +78,7 @@ function startResize(direction: ResizeDirection): void {
   cursor: ew-resize;
 }
 
-.window-resize-w {
+.cogx-window-resize-handles__handle--west {
   top: 10px;
   left: 0;
   bottom: 10px;
@@ -86,7 +86,7 @@ function startResize(direction: ResizeDirection): void {
   cursor: ew-resize;
 }
 
-.window-resize-ne {
+.cogx-window-resize-handles__handle--north-east {
   top: 0;
   right: 0;
   width: 10px;
@@ -94,7 +94,7 @@ function startResize(direction: ResizeDirection): void {
   cursor: nesw-resize;
 }
 
-.window-resize-nw {
+.cogx-window-resize-handles__handle--north-west {
   top: 0;
   left: 0;
   width: 10px;
@@ -102,7 +102,7 @@ function startResize(direction: ResizeDirection): void {
   cursor: nwse-resize;
 }
 
-.window-resize-se {
+.cogx-window-resize-handles__handle--south-east {
   right: 0;
   bottom: 0;
   width: 10px;
@@ -110,7 +110,7 @@ function startResize(direction: ResizeDirection): void {
   cursor: nwse-resize;
 }
 
-.window-resize-sw {
+.cogx-window-resize-handles__handle--south-west {
   bottom: 0;
   left: 0;
   width: 10px;

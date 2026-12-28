@@ -473,6 +473,7 @@ watch(
 
 <template>
   <PageShell
+    block="cogx-page-workspace-plugins"
     :title="t('workspacePlugins.title')"
     :description="
       t('workspacePlugins.desc', {
@@ -481,7 +482,12 @@ watch(
     "
   >
     <template #actions>
-      <Button variant="outline" :loading="loading" @click="refresh(true)">
+      <Button
+        variant="outline"
+        bem="cogx-page-workspace-plugins__refresh-button"
+        :loading="loading"
+        @click="refresh(true)"
+      >
         {{ t("workspacePlugins.refresh") }}
       </Button>
     </template>
@@ -496,14 +502,19 @@ watch(
       @source="sourceFilter = $event"
       @enabled="enabledFilter = $event"
     />
-    <p v-if="loading" class="text-xs text-muted-foreground">{{ t("workspacePlugins.loading") }}</p>
-    <p v-else-if="plugins.length === 0 && !hasActiveFilter" class="text-xs text-muted-foreground">
+    <p
+      v-if="!loading && plugins.length === 0 && !hasActiveFilter"
+      class="cogx-page-workspace-plugins__empty text-xs text-muted-foreground"
+    >
       {{ t("workspacePlugins.emptyDir") }}
     </p>
-    <p v-else-if="plugins.length === 0" class="text-xs text-muted-foreground">
+    <p
+      v-else-if="!loading && plugins.length === 0"
+      class="cogx-page-workspace-plugins__empty-filter text-xs text-muted-foreground"
+    >
       {{ t("workspacePlugins.emptyFilter") }}
     </p>
-    <div class="flex flex-col gap-2">
+    <div class="cogx-page-workspace-plugins__list flex flex-col gap-2">
       <PluginCard
         v-for="plugin in plugins"
         :key="plugin.plugin_id"
@@ -533,8 +544,13 @@ watch(
         @dismiss-highlight="dismissHighlight"
       />
     </div>
-    <div v-if="hasMore" class="flex justify-center">
-      <Button variant="outline" :loading="loadingMore" @click="refresh(false)">
+    <div v-if="hasMore" class="cogx-page-workspace-plugins__pagination flex justify-center">
+      <Button
+        variant="outline"
+        bem="cogx-page-workspace-plugins__load-more-button"
+        :loading="loadingMore"
+        @click="refresh(false)"
+      >
         {{ t("workspacePlugins.loadMore") }}
       </Button>
     </div>
@@ -592,7 +608,7 @@ watch(
             }}
           </DialogDescription>
         </DialogHeader>
-        <div class="flex items-center gap-2">
+        <div class="cogx-page-workspace-plugins__clone-field flex items-center gap-2">
           <Checkbox
             id="cogx-clone-with-data-dialog"
             :model-value="cloneWithData"
@@ -603,8 +619,16 @@ watch(
           </Label>
         </div>
         <DialogFooter class="gap-2">
-          <Button variant="outline" @click="pendingClone = null">{{ t("common.cancel") }}</Button>
-          <Button @click="confirmClone">{{ t("workspacePlugins.clone") }}</Button>
+          <Button
+            variant="outline"
+            bem="cogx-page-workspace-plugins__clone-cancel-button"
+            @click="pendingClone = null"
+          >
+            {{ t("common.cancel") }}
+          </Button>
+          <Button bem="cogx-page-workspace-plugins__clone-confirm-button" @click="confirmClone">
+            {{ t("workspacePlugins.clone") }}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -639,7 +663,13 @@ watch(
           @save="onSaveConfigFromModal"
         />
         <DialogFooter>
-          <Button variant="outline" @click="closeConfig">{{ t("common.close") }}</Button>
+          <Button
+            variant="outline"
+            bem="cogx-page-workspace-plugins__config-close-button"
+            @click="closeConfig"
+          >
+            {{ t("common.close") }}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

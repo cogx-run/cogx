@@ -52,8 +52,8 @@ pub struct WebletMeta {
     /// 自定义 User-Agent，未声明时使用默认值。
     pub user_agent: Option<String>,
     #[serde(default)]
-    /// 允许在窗口内跳转的域名白名单。
-    pub stay_in_window: Vec<String>,
+    /// 应用外跳转名单：命中时交给系统默认浏览器打开，其余 http/https 导航一律留在 Weblet 窗口内。
+    pub open_external: Vec<String>,
 }
 
 /// 插件声明的网络访问权限项：允许访问的主机名与用途说明。
@@ -280,7 +280,7 @@ mod tests {
                 Some(WebletMeta {
                     url: "https://example.com".to_string(),
                     user_agent: None,
-                    stay_in_window: Vec::new(),
+                    open_external: Vec::new(),
                 })
             } else {
                 None

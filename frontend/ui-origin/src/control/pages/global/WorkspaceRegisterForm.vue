@@ -58,8 +58,8 @@ defineExpose({ focusChoose });
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <div class="flex flex-wrap items-center gap-2">
+  <div class="cogx-workspace-register-form flex flex-col gap-2">
+    <div class="cogx-workspace-register-form__field-row flex flex-wrap items-center gap-2">
       <Input
         ref="pathInput"
         class="h-9 min-w-64 flex-1"
@@ -68,14 +68,28 @@ defineExpose({ focusChoose });
         :disabled="busy"
         @update:model-value="emit('update-path', String($event))"
       />
-      <Button variant="outline" :loading="picking" :disabled="busy" @click="emit('choose-dir')">
+      <Button
+        bem="cogx-workspace-register-form__choose-button"
+        variant="outline"
+        :loading="picking"
+        :disabled="busy"
+        @click="emit('choose-dir')"
+      >
         {{ picking ? t("globalWorkspaces.choosing") : t("globalWorkspaces.chooseDir") }}
       </Button>
-      <Button :loading="busy" :disabled="!valid || checking" @click="emit('register')">
+      <Button
+        bem="cogx-workspace-register-form__register-button"
+        :loading="busy"
+        :disabled="!valid || checking"
+        @click="emit('register')"
+      >
         {{ t("globalWorkspaces.registerAction") }}
       </Button>
     </div>
-    <p class="text-xs" :class="valid && !checking ? 'text-muted-foreground' : 'text-destructive'">
+    <p
+      class="cogx-workspace-register-form__hint text-xs"
+      :class="valid && !checking ? 'text-muted-foreground' : 'text-destructive'"
+    >
       {{ hintText }}
     </p>
   </div>

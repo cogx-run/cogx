@@ -276,17 +276,31 @@ useActivePage({
 </script>
 
 <template>
-  <PageShell :title="t('workspaceData.title')" :description="t('workspaceData.desc')">
+  <PageShell
+    block="cogx-page-workspace-data"
+    :title="t('workspaceData.title')"
+    :description="t('workspaceData.desc')"
+  >
     <template #actions>
-      <Button variant="outline" :loading="loading" @click="refresh(true)">
-        {{ loading ? t("workspaceData.collecting") : t("workspaceData.refresh") }}
+      <Button
+        variant="outline"
+        bem="cogx-page-workspace-data__refresh-button"
+        :loading="loading"
+        @click="refresh(true)"
+      >
+        {{ t("workspaceData.refresh") }}
       </Button>
     </template>
 
-    <Card class="gap-0 py-4">
+    <Card bem="cogx-page-workspace-data__summary-card" class="gap-0 py-4">
       <CardContent class="flex flex-wrap items-center justify-between gap-2 px-4">
-        <div class="flex flex-col gap-0.5 text-xs text-foreground">
-          <span v-if="dataReport !== null" class="font-medium">
+        <div
+          class="cogx-page-workspace-data__summary flex flex-col gap-0.5 text-xs text-foreground"
+        >
+          <span
+            v-if="dataReport !== null"
+            class="cogx-page-workspace-data__summary-text font-medium"
+          >
             {{
               t("workspaceData.summary", {
                 code: formatBytes(totalCodeBytes),
@@ -295,15 +309,20 @@ useActivePage({
               })
             }}
           </span>
-          <span v-else class="text-muted-foreground">{{ t("workspaceData.noUsage") }}</span>
+          <span v-else class="cogx-page-workspace-data__summary-empty text-muted-foreground">
+            {{ t("workspaceData.noUsage") }}
+          </span>
         </div>
       </CardContent>
     </Card>
 
-    <p v-if="dataReport !== null && usageRows.length === 0" class="text-xs text-muted-foreground">
+    <p
+      v-if="dataReport !== null && usageRows.length === 0"
+      class="cogx-page-workspace-data__empty text-xs text-muted-foreground"
+    >
       {{ t("workspaceData.empty") }}
     </p>
-    <div class="flex flex-col gap-2">
+    <div class="cogx-page-workspace-data__usage-list flex flex-col gap-2">
       <DataUsageCard
         v-for="row in usageRows"
         :key="row.usage.plugin_id"
@@ -316,12 +335,17 @@ useActivePage({
       />
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-      <div>
-        <h3 class="text-xs font-semibold text-foreground">
+    <div
+      class="cogx-page-workspace-data__residual-header flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"
+    >
+      <div class="cogx-page-workspace-data__residual-heading">
+        <h3 class="cogx-page-workspace-data__residual-title text-xs font-semibold text-foreground">
           {{ t("workspaceData.residualTitle") }}
         </h3>
-        <p v-if="residualReport !== null" class="text-xs text-muted-foreground">
+        <p
+          v-if="residualReport !== null"
+          class="cogx-page-workspace-data__residual-summary text-xs text-muted-foreground"
+        >
           {{
             t("workspaceData.residualSummary", {
               size: formatBytes(residualTotalBytes),
@@ -332,13 +356,14 @@ useActivePage({
       </div>
       <Button
         variant="destructive"
+        bem="cogx-page-workspace-data__cleanup-all-button"
         :disabled="residualReport === null || residualCount === 0"
         @click="cleanupAll"
       >
         {{ t("workspaceData.cleanupAll") }}
       </Button>
     </div>
-    <div class="flex flex-col gap-2">
+    <div class="cogx-page-workspace-data__residual-list flex flex-col gap-2">
       <ResidualEntryCard
         v-for="entry in residualReport?.entries ?? []"
         :key="entry.plugin_id"
@@ -353,9 +378,10 @@ useActivePage({
         :key="`theme:${item.theme_id}`"
         variant="muted"
         size="sm"
+        bem="cogx-page-workspace-data__theme-backup"
         class="justify-between gap-2 text-xs text-muted-foreground"
       >
-        <span>
+        <span class="cogx-page-workspace-data__theme-backup-text">
           {{
             t("workspaceData.residualThemeBackup", {
               theme: item.theme_id,

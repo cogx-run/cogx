@@ -69,6 +69,8 @@ pub struct ServerConfig {
     pub default_language: cogx_core::contract::UiLanguage,
     /// 全局挂载源登记目录（`~/.cogx_global/sources`）。
     pub sources_root: PathBuf,
+    /// 内置 AI 助手文档目录（随包资源 `assets/doc`）。
+    pub docs_root: PathBuf,
     /// ready 握手超时秒数；为 0 时不启动超时看护。
     pub ready_timeout_secs: u64,
     /// 页面状态同步间隔毫秒；随 ready 响应下发给插件页面，为 0 表示不要求周期同步。
@@ -210,6 +212,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         ipc_inject_script,
         import_root: config.import_cache_root.clone(),
         cache_root: config.cache_root.clone(),
+        docs_root: config.docs_root.clone(),
         app_handle: config.app_handle,
         startup_notice: Mutex::new(ui_error),
         invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),
@@ -348,6 +351,7 @@ mod tests {
             settings_path: root.join("settings.json"),
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
+            docs_root: root.join("assets").join("doc"),
             ready_timeout_secs: 5,
             state_sync_interval_ms: 0,
             state_sync_timeout_ms: 0,
@@ -404,6 +408,7 @@ mod tests {
             settings_path: root.join("settings.json"),
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
+            docs_root: root.join("assets").join("doc"),
             ready_timeout_secs: 5,
             state_sync_interval_ms: 0,
             state_sync_timeout_ms: 0,

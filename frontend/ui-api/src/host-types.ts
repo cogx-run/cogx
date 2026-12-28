@@ -8,6 +8,7 @@ import type { DataApi } from "./api/data";
 import type { DialogApi } from "./api/dialog";
 import type { DockApi } from "./api/dock";
 import type { FileApi } from "./api/file";
+import type { HelperApi } from "./api/helper";
 import type { LogApi } from "./api/log";
 import type { PermissionApi } from "./api/permission";
 import type { PluginApi } from "./api/plugin";
@@ -55,6 +56,7 @@ export type { UiApi, UiDevtoolsApi, UiLanguageApi } from "./api/ui";
 export type { WindowApi } from "./api/window";
 export type { ThemeApi, ThemeScheduleApi } from "./api/theme";
 export type { DialogApi } from "./api/dialog";
+export type { HelperApi } from "./api/helper";
 
 /// 宿主推送事件名联合类型。
 export type HostPushEvent = (typeof HOST_PUSH_EVENTS)[number];
@@ -81,6 +83,7 @@ export interface HostApi {
   ui: UiApi;
   theme: ThemeApi;
   dialog: DialogApi;
+  helper: HelperApi;
   window: WindowApi;
   /// 注册宿主推送处理器，返回取消订阅函数。
   onPush(handler: HostPushHandler): () => void;

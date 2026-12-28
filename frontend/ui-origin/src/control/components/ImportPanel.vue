@@ -408,15 +408,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded border border-border bg-muted/50 p-3">
-    <div class="flex items-center justify-between gap-2">
-      <h2 class="text-xs font-medium text-muted-foreground">{{ t("importPanel.title") }}</h2>
-      <span class="text-xs text-muted-foreground">
+  <section
+    class="cogx-import-panel flex flex-col gap-3 rounded border border-border bg-muted/50 p-3"
+  >
+    <div class="cogx-import-panel__header flex items-center justify-between gap-2">
+      <h2 class="cogx-import-panel__title text-xs font-medium text-muted-foreground">
+        {{ t("importPanel.title") }}
+      </h2>
+      <span class="cogx-import-panel__hint text-xs text-muted-foreground">
         {{ workspaceAvailable ? "" : t("importPanel.pickWorkspaceHint") }}
       </span>
       <Button
         v-if="readyCount > 1"
         size="xs"
+        bem="cogx-import-panel__batch-import-button"
         :disabled="!workspaceAvailable || importing"
         @click="runBatchImport"
       >
@@ -426,20 +431,26 @@ onBeforeUnmount(() => {
 
     <div
       :class="dragging ? DROP_ZONE_ACTIVE : DROP_ZONE_BASE"
-      class="flex min-h-36 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center"
+      class="cogx-import-panel__drop-zone flex min-h-36 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center"
       @dragover.prevent="dragging = true"
       @dragleave="dragging = false"
       @drop.prevent="onDrop"
     >
-      <span class="text-sm font-medium text-foreground">{{ t("importPanel.dropLine") }}</span>
-      <span class="text-xs text-muted-foreground">{{ t("importPanel.dropFormats") }}</span>
-      <span class="text-xs text-muted-foreground">{{ t("importPanel.dropSub") }}</span>
+      <span class="cogx-import-panel__drop-title text-sm font-medium text-foreground">{{
+        t("importPanel.dropLine")
+      }}</span>
+      <span class="cogx-import-panel__drop-formats text-xs text-muted-foreground">{{
+        t("importPanel.dropFormats")
+      }}</span>
+      <span class="cogx-import-panel__drop-hint text-xs text-muted-foreground">{{
+        t("importPanel.dropSub")
+      }}</span>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="cogx-import-panel__toolbar flex flex-wrap items-center gap-2">
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button variant="outline" size="sm" class="bg-card">
+          <Button variant="outline" size="sm" bem="cogx-import-panel__pick-button" class="bg-card">
             {{ t("importPanel.pickImportAction") }}
           </Button>
         </DropdownMenuTrigger>
@@ -453,7 +464,13 @@ onBeforeUnmount(() => {
           }}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="outline" size="sm" class="bg-card" @click="runClipboardImport">
+      <Button
+        variant="outline"
+        size="sm"
+        bem="cogx-import-panel__clipboard-button"
+        class="bg-card"
+        @click="runClipboardImport"
+      >
         {{ t("importPanel.clipboardButton") }}
       </Button>
     </div>
@@ -462,56 +479,75 @@ onBeforeUnmount(() => {
       <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
     </Alert>
 
-    <div v-if="items.length > 0" class="flex flex-col gap-2">
+    <div v-if="items.length > 0" class="cogx-import-panel__list flex flex-col gap-2">
       <Card
         v-for="item in items"
         :key="item.key"
+        bem="cogx-import-panel__item-card"
         class="gap-0 rounded border border-border bg-muted/50 py-1.5 shadow-none"
       >
         <CardContent class="flex flex-col gap-0.5 px-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="truncate text-xs font-medium text-foreground">
+          <div class="cogx-import-panel__item-header flex items-center justify-between gap-2">
+            <span class="cogx-import-panel__item-name truncate text-xs font-medium text-foreground">
               {{ item.displayName }}
             </span>
-            <span class="shrink-0 text-xs" :class="stageTone(item)">{{ stageText(item) }}</span>
+            <span
+              class="cogx-import-panel__item-status shrink-0 text-xs"
+              :class="stageTone(item)"
+              >{{ stageText(item) }}</span
+            >
           </div>
 
-          <div v-if="isItemActive(item)" class="mt-1 h-1.5 w-full overflow-hidden rounded bg-muted">
+          <div
+            v-if="isItemActive(item)"
+            class="cogx-import-panel__progress mt-1 h-1.5 w-full overflow-hidden rounded bg-muted"
+          >
             <div
               v-if="item.progress !== null"
-              class="h-full bg-primary transition-all"
+              class="cogx-import-panel__progress-bar h-full bg-primary transition-all"
               :style="{ width: `${item.progress}%` }"
             ></div>
-            <div v-else class="h-full w-full animate-pulse bg-primary/60"></div>
+            <div
+              v-else
+              class="cogx-import-panel__progress-indeterminate h-full w-full animate-pulse bg-primary/60"
+            ></div>
           </div>
 
           <p
             v-if="item.stage === 'ready' && readySummary(item) === null"
-            class="text-xs text-destructive"
+            class="cogx-import-panel__item-error text-xs text-destructive"
           >
             {{ t("importPanel.noCandidates") }}
           </p>
-          <p v-else-if="item.stage === 'ready'" class="text-xs text-muted-foreground">
+          <p
+            v-else-if="item.stage === 'ready'"
+            class="cogx-import-panel__item-summary text-xs text-muted-foreground"
+          >
             {{ readySummary(item) }}
           </p>
           <div
             v-if="item.stage === 'ready' && item.candidates.length > 0"
-            class="mt-1 flex flex-col gap-1.5"
+            class="cogx-import-panel__candidates mt-1 flex flex-col gap-1.5"
           >
-            <div class="flex flex-wrap gap-2">
+            <div class="cogx-import-panel__candidate-list flex flex-wrap gap-2">
               <div
                 v-for="candidate in item.candidates"
                 :key="`${candidate.resource_name}-${candidate.kind}`"
-                class="flex items-center gap-2 rounded-md border border-border/60 bg-card px-2.5 py-1.5 text-xs"
+                class="cogx-import-panel__candidate flex items-center gap-2 rounded-md border border-border/60 bg-card px-2.5 py-1.5 text-xs"
               >
-                <span class="font-medium text-foreground">{{
+                <span class="cogx-import-panel__candidate-title font-medium text-foreground">{{
                   candidate.title ?? candidate.original_name
                 }}</span>
-                <span class="text-muted-foreground">{{ candidate.resource_name }}</span>
-                <span class="text-muted-foreground">{{ candidate.kind }}</span>
+                <span class="cogx-import-panel__candidate-name text-muted-foreground">{{
+                  candidate.resource_name
+                }}</span>
+                <span class="cogx-import-panel__candidate-kind text-muted-foreground">{{
+                  candidate.kind
+                }}</span>
                 <Button
                   variant="outline"
                   size="xs"
+                  bem="cogx-import-panel__clone-button"
                   :disabled="importing"
                   @click="cloneItemToWorkspace(item)"
                 >
@@ -519,7 +555,10 @@ onBeforeUnmount(() => {
                 </Button>
               </div>
             </div>
-            <div v-if="item.kind === 'html'" class="flex flex-wrap items-center gap-2">
+            <div
+              v-if="item.kind === 'html'"
+              class="cogx-import-panel__drafts flex flex-wrap items-center gap-2"
+            >
               <Input
                 v-model="item.titleDraft"
                 class="h-7 w-52 rounded px-2 py-1 text-xs"
@@ -532,10 +571,16 @@ onBeforeUnmount(() => {
               />
             </div>
           </div>
-          <p v-else-if="item.stage === 'done'" class="text-xs text-foreground">
+          <p
+            v-else-if="item.stage === 'done'"
+            class="cogx-import-panel__item-done text-xs text-foreground"
+          >
             {{ doneSummary(item) }}
           </p>
-          <p v-else-if="item.stage === 'failed'" class="text-xs text-destructive">
+          <p
+            v-else-if="item.stage === 'failed'"
+            class="cogx-import-panel__item-failed text-xs text-destructive"
+          >
             {{ item.error }}
           </p>
         </CardContent>

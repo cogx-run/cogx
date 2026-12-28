@@ -14,6 +14,7 @@ import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 import { Input } from "@src/components/ui/input";
+import { Spinner } from "@src/components/ui/spinner";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -30,6 +31,7 @@ const pathValue = useDraft("mount.pathValue", "");
 const notice = useToastNotice();
 const picking = ref(false);
 const registering = ref(false);
+const ready = ref(false);
 const expandedIds = ref<string[]>([]);
 
 async function pickDirectory(): Promise<void> {
@@ -91,15 +93,23 @@ function openDetail(source: MountSourceView): void {
   store.selectMenu(`mount:${source.source_id}`);
 }
 
-onMounted(() => {
-  void store.refreshMountSources();
+onMounted(async () => {
+  try {
+    await store.refreshMountSources();
+  } finally {
+    ready.value = true;
+  }
 });
 </script>
 
 <template>
-  <PageShell :title="t('workshopMount.title')" :description="t('workshopMount.desc')">
-    <SectionCard>
-      <div class="flex flex-wrap items-center gap-2">
+  <PageShell
+    block="cogx-page-workshop-mount"
+    :title="t('workshopMount.title')"
+    :description="t('workshopMount.desc')"
+  >
+    <SectionCard block="cogx-page-workshop-mount__register-card">
+      <div class="cogx-page-workshop-mount__register-row flex flex-wrap items-center gap-2">
         <Input
           class="min-w-64 flex-1"
           :placeholder="t('workshopMount.pathPlaceholder')"
@@ -107,23 +117,53 @@ onMounted(() => {
           :disabled="registering"
           @update:model-value="pathValue = String($event)"
         />
-        <Button variant="outline" :loading="picking" @click="pickDirectory">
-          {{ picking ? t("workshopMount.choosing") : t("workshopMount.chooseDir") }}
+        <Button
+          variant="outline"
+          bem="cogx-page-workshop-mount__choose-dir-button"
+          :loading="picking"
+          @click="pickDirectory"
+        >
+          {{ t("workshopMount.chooseDir") }}
         </Button>
-        <Button :loading="registering" :disabled="pathValue.trim().length === 0" @click="register">
+        <Button
+          bem="cogx-page-workshop-mount__register-button"
+          :loading="registering"
+          :disabled="pathValue.trim().length === 0"
+          @click="register"
+        >
           {{ t("workshopMount.registerAction") }}
         </Button>
       </div>
     </SectionCard>
-    <SectionCard :title="t('workshopMount.registeredTitle')">
-      <EmptyState v-if="sources.length === 0" :title="t('workshopMount.empty')" />
-      <div v-else class="flex flex-col gap-2">
-        <Card v-for="source in sources" :key="source.source_id" class="gap-0 bg-muted/30 py-4">
+    <SectionCard
+      block="cogx-page-workshop-mount__registered-card"
+      :title="t('workshopMount.registeredTitle')"
+    >
+      <div
+        v-if="!ready"
+        class="cogx-page-workshop-mount__loading flex min-h-24 items-center justify-center"
+      >
+        <Spinner class="size-5 text-muted-foreground" />
+      </div>
+      <EmptyState v-else-if="sources.length === 0" :title="t('workshopMount.empty')" />
+      <div v-else class="cogx-page-workshop-mount__list flex flex-col gap-2">
+        <Card
+          v-for="source in sources"
+          :key="source.source_id"
+          bem="cogx-page-workshop-mount__source-card"
+          class="gap-0 bg-muted/30 py-4"
+        >
           <CardContent class="flex flex-col gap-3 px-4">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="flex min-w-0 flex-col gap-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="truncate text-sm font-semibold text-foreground">
+            <div
+              class="cogx-page-workshop-mount__source-header flex flex-wrap items-start justify-between gap-2"
+            >
+              <div class="cogx-page-workshop-mount__source-info flex min-w-0 flex-col gap-1">
+                <div
+                  class="cogx-page-workshop-mount__source-title-row flex flex-wrap items-center gap-2"
+                >
+                  <span
+                    class="cogx-page-workshop-mount__source-title truncate text-sm font-semibold text-foreground"
+                  >
                     {{ source.title }}
                   </span>
                   <Badge :variant="source.available ? 'secondary' : 'destructive'">
@@ -134,19 +174,30 @@ onMounted(() => {
                     }}
                   </Badge>
                 </div>
-                <span class="cogx-selectable break-all text-xs text-muted-foreground">
+                <span
+                  class="cogx-page-workshop-mount__source-path cogx-selectable break-all text-xs text-muted-foreground"
+                >
                   {{ t("workshopMount.diskPathLabel") }}：{{ source.path }}
                 </span>
-                <span class="cogx-selectable break-all text-xs text-muted-foreground">
+                <span
+                  class="cogx-page-workshop-mount__source-id cogx-selectable break-all text-xs text-muted-foreground"
+                >
                   {{ t("workshopMount.sourceIdLabel") }}：{{ source.source_id }}
                 </span>
               </div>
-              <Button variant="outline" size="sm" @click="openDetail(source)">
+              <Button
+                variant="outline"
+                size="sm"
+                bem="cogx-page-workshop-mount__detail-button"
+                @click="openDetail(source)"
+              >
                 {{ t("workshopMount.viewDetail") }}
               </Button>
             </div>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span class="text-foreground/80">
+            <div
+              class="cogx-page-workshop-mount__source-meta flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"
+            >
+              <span class="cogx-page-workshop-mount__source-meta-counts text-foreground/80">
                 {{
                   t("workshopMount.counts", {
                     plugins: source.plugins.length,
@@ -155,17 +206,18 @@ onMounted(() => {
                   })
                 }}
               </span>
-              <span>{{
+              <span class="cogx-page-workshop-mount__source-meta-updated">{{
                 t("workshopMount.updatedAt", { time: formatTime(source.updated_at) })
               }}</span>
-              <span>{{
+              <span class="cogx-page-workshop-mount__source-meta-created">{{
                 t("workshopMount.createdAt", { time: formatTime(source.created_at) })
               }}</span>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="cogx-page-workshop-mount__source-actions flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
+                bem="cogx-page-workshop-mount__rescan-button"
                 :loading="actions.rescanningId.value === source.source_id"
                 @click="actions.rescan(source.source_id)"
               >
@@ -174,14 +226,20 @@ onMounted(() => {
               <Button
                 variant="outline"
                 size="sm"
+                bem="cogx-page-workshop-mount__open-dir-button"
                 :loading="actions.openingId.value === source.source_id"
                 @click="actions.openDir(source)"
               >
                 {{ t("workshopMount.openDir") }}
               </Button>
-              <Button variant="ghost" size="sm" @click="toggleExpanded(source.source_id)">
+              <Button
+                variant="ghost"
+                size="sm"
+                bem="cogx-page-workshop-mount__toggle-plugins-button"
+                @click="toggleExpanded(source.source_id)"
+              >
                 <PhCaretDown
-                  class="size-3.5 transition-transform"
+                  class="cogx-page-workshop-mount__toggle-icon size-3.5 transition-transform"
                   :class="{ 'rotate-180': isExpanded(source.source_id) }"
                   aria-hidden="true"
                 />
@@ -194,6 +252,7 @@ onMounted(() => {
               <Button
                 variant="destructive"
                 size="sm"
+                bem="cogx-page-workshop-mount__remove-button"
                 :disabled="actions.removing.value"
                 @click="actions.askRemove(source)"
               >
@@ -202,15 +261,18 @@ onMounted(() => {
             </div>
             <div
               v-if="isExpanded(source.source_id)"
-              class="flex flex-col gap-0.5 border-t border-border/60 pt-2"
+              class="cogx-page-workshop-mount__plugin-panel flex flex-col gap-0.5 border-t border-border/60 pt-2"
             >
-              <span v-if="source.plugins.length === 0" class="text-xs text-muted-foreground">
+              <span
+                v-if="source.plugins.length === 0"
+                class="cogx-page-workshop-mount__plugin-empty text-xs text-muted-foreground"
+              >
                 {{ t("workshopMount.noPlugins") }}
               </span>
               <span
                 v-for="plugin in source.plugins"
                 :key="plugin.plugin_name"
-                class="text-xs text-foreground"
+                class="cogx-page-workshop-mount__plugin-item text-xs text-foreground"
               >
                 {{ plugin.plugin_name }} · {{ plugin.title }} · v{{ plugin.version }}
               </span>

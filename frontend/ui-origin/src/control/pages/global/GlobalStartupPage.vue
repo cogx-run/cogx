@@ -41,31 +41,49 @@ async function save(next: StartupMode): Promise<void> {
 </script>
 
 <template>
-  <PageShell :title="t('globalStartup.title')" :description="t('globalStartup.desc')">
-    <RadioGroup
-      :model-value="startupMode"
-      class="flex flex-col gap-2"
-      :disabled="loading || pending"
-      @update:model-value="(value) => save(value as StartupMode)"
-    >
-      <Item variant="outline" class="items-start bg-card">
-        <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
-        <div class="flex flex-col gap-1">
-          <Label for="cogx-startup-restore" class="cursor-pointer text-sm font-medium">
-            {{ t("globalStartup.restoreTitle") }}
-          </Label>
-          <p class="text-xs text-muted-foreground">{{ t("globalStartup.restoreDesc") }}</p>
-        </div>
-      </Item>
-      <Item variant="outline" class="items-start bg-card">
-        <RadioGroupItem id="cogx-startup-control" value="open_control_center" class="mt-0.5" />
-        <div class="flex flex-col gap-1">
-          <Label for="cogx-startup-control" class="cursor-pointer text-sm font-medium">
-            {{ t("globalStartup.controlTitle") }}
-          </Label>
-          <p class="text-xs text-muted-foreground">{{ t("globalStartup.controlDesc") }}</p>
-        </div>
-      </Item>
-    </RadioGroup>
+  <PageShell
+    block="cogx-page-global-startup"
+    :title="t('globalStartup.title')"
+    :description="t('globalStartup.desc')"
+  >
+    <div class="cogx-page-global-startup__mode-list">
+      <RadioGroup
+        :model-value="startupMode"
+        class="flex flex-col gap-2"
+        :disabled="loading || pending"
+        @update:model-value="(value) => save(value as StartupMode)"
+      >
+        <Item
+          bem="cogx-page-global-startup__mode-item cogx-page-global-startup__mode-item--restore"
+          variant="outline"
+          class="items-start bg-card"
+        >
+          <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
+          <div class="cogx-page-global-startup__mode-content flex flex-col gap-1">
+            <Label for="cogx-startup-restore" class="cursor-pointer text-sm font-medium">
+              {{ t("globalStartup.restoreTitle") }}
+            </Label>
+            <p class="cogx-page-global-startup__mode-description text-xs text-muted-foreground">
+              {{ t("globalStartup.restoreDesc") }}
+            </p>
+          </div>
+        </Item>
+        <Item
+          bem="cogx-page-global-startup__mode-item cogx-page-global-startup__mode-item--control"
+          variant="outline"
+          class="items-start bg-card"
+        >
+          <RadioGroupItem id="cogx-startup-control" value="open_control_center" class="mt-0.5" />
+          <div class="cogx-page-global-startup__mode-content flex flex-col gap-1">
+            <Label for="cogx-startup-control" class="cursor-pointer text-sm font-medium">
+              {{ t("globalStartup.controlTitle") }}
+            </Label>
+            <p class="cogx-page-global-startup__mode-description text-xs text-muted-foreground">
+              {{ t("globalStartup.controlDesc") }}
+            </p>
+          </div>
+        </Item>
+      </RadioGroup>
+    </div>
   </PageShell>
 </template>

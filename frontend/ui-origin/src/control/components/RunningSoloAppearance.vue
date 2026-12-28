@@ -25,10 +25,12 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <Card class="gap-0 bg-muted/30 py-4">
+  <Card bem="cogx-running-solo-appearance" class="gap-0 bg-muted/30 py-4">
     <CardContent class="px-4">
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <div class="flex items-center gap-2">
+      <div
+        class="cogx-running-solo-appearance__options flex flex-wrap items-center gap-x-5 gap-y-2"
+      >
+        <div class="cogx-running-solo-appearance__option flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-top`"
             :model-value="soloWindow.always_on_top"
@@ -41,7 +43,7 @@ const emit = defineEmits<{
             {{ t("workspaceRunning.alwaysOnTop") }}
           </Label>
         </div>
-        <div v-if="!isWeblet" class="flex items-center gap-2">
+        <div v-if="!isWeblet" class="cogx-running-solo-appearance__option flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-click-through`"
             :model-value="soloWindow.click_through"
@@ -54,7 +56,7 @@ const emit = defineEmits<{
             {{ t("workspaceRunning.clickThrough") }}
           </Label>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="cogx-running-solo-appearance__option flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-titlebar`"
             :model-value="isWeblet ? true : soloWindow.titlebar"
@@ -68,7 +70,7 @@ const emit = defineEmits<{
             {{ t("workspaceRunning.titlebar") }}
           </Label>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="cogx-running-solo-appearance__option flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-transparent`"
             :model-value="isWeblet ? false : soloWindow.transparent"
@@ -82,7 +84,7 @@ const emit = defineEmits<{
             {{ t("workspaceRunning.transparent") }}
           </Label>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="cogx-running-solo-appearance__option flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-devtools`"
             :model-value="devtoolsOpen"

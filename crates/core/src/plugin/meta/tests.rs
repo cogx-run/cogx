@@ -64,7 +64,7 @@ fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
               "defaultMode": "solo",
               "navbar": false,
               "solo": { "width": 300, "height": 240, "minWidth": 420, "titlebar": false, "resizable": false, "transparent": true },
-              "weblet": { "url": "https://example.com", "userAgent": "UA", "stayInWindow": ["example.com", 3] },
+              "weblet": { "url": "https://example.com", "userAgent": "UA", "openExternal": ["example.com", 3] },
               "permissions": {
                 "network": [
                   { "host": "API.Example.com", "reason": "同步" },
@@ -94,7 +94,7 @@ fn cogx_meta_overrides_html_and_drops_invalid_items() -> anyhow::Result<()> {
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("weblet meta missing"))?;
     assert_eq!(weblet.url, "https://example.com");
-    assert_eq!(weblet.stay_in_window, vec!["example.com"]);
+    assert_eq!(weblet.open_external, vec!["example.com"]);
     assert_eq!(meta.permissions.network.len(), 1);
     assert_eq!(meta.permissions.network[0].host, "api.example.com");
     assert_eq!(meta.permissions.workspace.len(), 1);

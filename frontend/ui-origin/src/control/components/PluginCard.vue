@@ -56,19 +56,20 @@ function onMouseEnter(): void {
 <template>
   <Card
     :data-plugin-id="plugin.plugin_id"
+    bem="cogx-plugin-card"
     class="gap-0 border-border/70 bg-card/85 py-0 shadow-sm transition-colors hover:border-primary/30"
     :class="[highlighted ? 'cogx-highlight' : '', plugin.installed ? '' : 'opacity-70']"
     @mouseenter="onMouseEnter"
   >
     <div
-      class="h-1 w-full rounded-t-xl"
+      class="cogx-plugin-card__status-bar h-1 w-full rounded-t-xl"
       :class="plugin.running ? 'bg-primary' : 'bg-transparent'"
     ></div>
     <CardContent class="flex flex-col gap-3 px-4 pb-4 pt-3">
-      <div class="flex items-start gap-3">
+      <div class="cogx-plugin-card__header flex items-start gap-3">
         <button
           type="button"
-          class="cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-lg p-1 text-left"
+          class="cogx-plugin-card__summary cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-lg p-1 text-left"
           @click="emit('toggle')"
         >
           <PluginAvatar
@@ -77,9 +78,9 @@ function onMouseEnter(): void {
             :seed="plugin.plugin_id"
             size="lg"
           />
-          <span class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="flex flex-wrap items-center gap-1.5">
-              <span class="truncate text-sm font-semibold text-foreground">
+          <span class="cogx-plugin-card__meta flex min-w-0 flex-1 flex-col gap-1">
+            <span class="cogx-plugin-card__badges flex flex-wrap items-center gap-1.5">
+              <span class="cogx-plugin-card__title truncate text-sm font-semibold text-foreground">
                 {{ plugin.title }}
               </span>
               <Badge v-if="plugin.running" variant="default">
@@ -106,10 +107,10 @@ function onMouseEnter(): void {
                 {{ t("workspacePlugins.tagWorkspace") }}
               </Badge>
             </span>
-            <span class="truncate text-xs text-muted-foreground">
+            <span class="cogx-plugin-card__identity truncate text-xs text-muted-foreground">
               {{ plugin.plugin_id }} · v{{ plugin.version }} · {{ plugin.author || plugin.source }}
             </span>
-            <span class="truncate text-xs text-muted-foreground">
+            <span class="cogx-plugin-card__usage truncate text-xs text-muted-foreground">
               {{
                 t("workspacePlugins.diskUsage", {
                   code: formatBytes(plugin.code_bytes),
@@ -119,14 +120,22 @@ function onMouseEnter(): void {
             </span>
           </span>
         </button>
-        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          <Button v-if="plugin.installed && !plugin.running" size="sm" @click="emit('open')">
+        <div
+          class="cogx-plugin-card__actions flex shrink-0 flex-wrap items-center justify-end gap-1.5"
+        >
+          <Button
+            v-if="plugin.installed && !plugin.running"
+            size="sm"
+            bem="cogx-plugin-card__open-button"
+            @click="emit('open')"
+          >
             {{ plugin.enabled ? t("workspacePlugins.open") : t("workspacePlugins.enableAndOpen") }}
           </Button>
           <Button
             v-else-if="plugin.installed"
             variant="destructive"
             size="sm"
+            bem="cogx-plugin-card__close-button"
             @click="emit('close')"
           >
             {{ t("workspacePlugins.close") }}
@@ -135,26 +144,39 @@ function onMouseEnter(): void {
             v-if="plugin.installed && plugin.running"
             variant="outline"
             size="sm"
+            bem="cogx-plugin-card__restart-button"
             :disabled="busy"
             @click="emit('restart')"
           >
             {{ t("workspacePlugins.restart") }}
           </Button>
-          <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('readme')">
+          <Button
+            v-if="plugin.installed"
+            variant="outline"
+            size="sm"
+            bem="cogx-plugin-card__info-button"
+            @click="emit('readme')"
+          >
             {{ t("workspacePlugins.infoAction") }}
           </Button>
         </div>
       </div>
 
-      <p v-if="plugin.description" class="text-xs leading-relaxed text-muted-foreground">
+      <p
+        v-if="plugin.description"
+        class="cogx-plugin-card__description text-xs leading-relaxed text-muted-foreground"
+      >
         {{ plugin.description }}
       </p>
 
-      <div class="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-3">
+      <div
+        class="cogx-plugin-card__toolbar flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-3"
+      >
         <Button
           v-if="plugin.installed || plugin.favorited"
           variant="outline"
           size="sm"
+          bem="cogx-plugin-card__favorite-button"
           @click="emit('favorite')"
         >
           {{ plugin.favorited ? t("workspacePlugins.unfavorite") : t("workspacePlugins.favorite") }}
@@ -163,6 +185,7 @@ function onMouseEnter(): void {
           v-if="plugin.favorited || isBuiltIn(plugin)"
           variant="outline"
           size="sm"
+          bem="cogx-plugin-card__enable-button"
           @click="emit('set-enabled', !plugin.enabled)"
         >
           {{ plugin.enabled ? t("workspacePlugins.disable") : t("workspacePlugins.enable") }}
@@ -171,6 +194,7 @@ function onMouseEnter(): void {
           v-if="plugin.installed && plugin.configurable"
           variant="outline"
           size="sm"
+          bem="cogx-plugin-card__config-button"
           @click="emit('open-config')"
         >
           {{ t("workspacePlugins.configTitle") }}
@@ -179,11 +203,18 @@ function onMouseEnter(): void {
           v-if="plugin.installed && !isBuiltIn(plugin)"
           variant="outline"
           size="sm"
+          bem="cogx-plugin-card__clone-button"
           @click="emit('ask-clone')"
         >
           {{ t("workspacePlugins.clone") }}
         </Button>
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('toggle')">
+        <Button
+          v-if="plugin.installed"
+          variant="outline"
+          size="sm"
+          bem="cogx-plugin-card__expand-button"
+          @click="emit('toggle')"
+        >
           {{ expanded ? t("workspacePlugins.collapseAction") : t("workspacePlugins.expandAction") }}
         </Button>
       </div>

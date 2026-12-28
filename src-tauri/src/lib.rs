@@ -235,6 +235,7 @@ fn server_config(
         settings_path: global_root.join("settings.json"),
         default_language,
         sources_root: global_root.join("sources"),
+        docs_root: assets_root.join("doc"),
         ready_timeout_secs: server::READY_TIMEOUT_SECS,
         state_sync_interval_ms: 10_000,
         state_sync_timeout_ms: 30_000,

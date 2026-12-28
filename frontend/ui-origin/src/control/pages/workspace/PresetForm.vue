@@ -141,17 +141,17 @@ function save(): void {
 </script>
 
 <template>
-  <Card class="gap-0 py-5 text-sm text-foreground">
+  <Card bem="cogx-preset-form" class="gap-0 py-5 text-sm text-foreground">
     <CardContent class="flex flex-col gap-4 px-5">
-      <p class="text-sm font-medium text-foreground">
+      <p class="cogx-preset-form__title text-sm font-medium text-foreground">
         {{
           preset === null
             ? t("workspacePresets.formNew")
             : t("workspacePresets.formEdit", { id: preset.preset_id })
         }}
       </p>
-      <div class="flex flex-wrap items-end gap-4">
-        <div class="flex flex-col gap-1.5">
+      <div class="cogx-preset-form__fields flex flex-wrap items-end gap-4">
+        <div class="cogx-preset-form__field flex flex-col gap-1.5">
           <Label for="cogx-preset-name">{{ t("workspacePresets.name") }}</Label>
           <Input
             id="cogx-preset-name"
@@ -160,7 +160,7 @@ function save(): void {
             :placeholder="t('workspacePresets.namePlaceholder')"
           />
         </div>
-        <div class="flex flex-col gap-1.5">
+        <div class="cogx-preset-form__field flex flex-col gap-1.5">
           <Label>{{ t("workspacePresets.mode") }}</Label>
           <Select v-model="mode">
             <SelectTrigger class="w-44">
@@ -172,7 +172,7 @@ function save(): void {
             </SelectContent>
           </Select>
         </div>
-        <div class="flex flex-col gap-1.5">
+        <div class="cogx-preset-form__field flex flex-col gap-1.5">
           <Label>{{ t("workspacePresets.layout") }}</Label>
           <Select
             :model-value="layout"
@@ -189,16 +189,16 @@ function save(): void {
           </Select>
         </div>
       </div>
-      <div class="flex flex-col gap-2">
-        <span class="text-sm font-medium text-foreground">{{
+      <div class="cogx-preset-form__panel-slots flex flex-col gap-2">
+        <span class="cogx-preset-form__section-title text-sm font-medium text-foreground">{{
           t("workspacePresets.panelSlotsTitle")
         }}</span>
         <div
           v-for="(slot, index) in panelSlots"
           :key="`panel-${index}`"
-          class="flex items-center gap-3"
+          class="cogx-preset-form__slot-row flex items-center gap-3"
         >
-          <span class="w-16 shrink-0 text-xs text-muted-foreground">
+          <span class="cogx-preset-form__slot-label w-16 shrink-0 text-xs text-muted-foreground">
             {{ t("workspacePresets.slotIndex", { index: index + 1 }) }}
           </span>
           <Select
@@ -226,24 +226,34 @@ function save(): void {
           </Select>
         </div>
       </div>
-      <div class="flex flex-col gap-2">
-        <div class="flex items-center gap-3">
-          <span class="text-sm font-medium text-foreground">{{
+      <div class="cogx-preset-form__solo-slots flex flex-col gap-2">
+        <div class="cogx-preset-form__solo-header flex items-center gap-3">
+          <span class="cogx-preset-form__section-title text-sm font-medium text-foreground">{{
             t("workspacePresets.soloSlotsTitle")
           }}</span>
-          <Button variant="outline" size="sm" @click="addSoloSlot">
+          <Button
+            variant="outline"
+            size="sm"
+            bem="cogx-preset-form__add-solo-button"
+            @click="addSoloSlot"
+          >
             {{ t("workspacePresets.addSolo") }}
           </Button>
         </div>
-        <p v-if="soloSlots.length === 0" class="text-xs text-muted-foreground">
+        <p
+          v-if="soloSlots.length === 0"
+          class="cogx-preset-form__solo-empty text-xs text-muted-foreground"
+        >
           {{ t("workspacePresets.noSolo") }}
         </p>
         <div
           v-for="(solo, index) in soloSlots"
           :key="`solo-${index}`"
-          class="flex items-center gap-3"
+          class="cogx-preset-form__slot-row flex items-center gap-3"
         >
-          <span class="w-16 shrink-0 text-xs text-muted-foreground">Solo {{ index + 1 }}</span>
+          <span class="cogx-preset-form__slot-label w-16 shrink-0 text-xs text-muted-foreground">
+            Solo {{ index + 1 }}
+          </span>
           <Select
             :model-value="solo.length > 0 ? solo : EMPTY_SLOT_VALUE"
             @update:model-value="(value) => onSoloSelect(index, String(value))"
@@ -267,16 +277,28 @@ function save(): void {
               </SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="destructive" size="sm" @click="removeSoloSlot(index)">
+          <Button
+            variant="destructive"
+            size="sm"
+            bem="cogx-preset-form__remove-solo-button"
+            @click="removeSoloSlot(index)"
+          >
             {{ t("workspacePresets.remove") }}
           </Button>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button :loading="busy" @click="save">{{ t("workspacePresets.savePreset") }}</Button>
-        <Button variant="outline" :disabled="busy" @click="emit('cancel')">{{
-          t("workspacePresets.cancel")
-        }}</Button>
+      <div class="cogx-preset-form__actions flex flex-wrap items-center gap-2">
+        <Button bem="cogx-preset-form__save-button" :loading="busy" @click="save">
+          {{ t("workspacePresets.savePreset") }}
+        </Button>
+        <Button
+          variant="outline"
+          bem="cogx-preset-form__cancel-button"
+          :disabled="busy"
+          @click="emit('cancel')"
+        >
+          {{ t("workspacePresets.cancel") }}
+        </Button>
       </div>
     </CardContent>
   </Card>

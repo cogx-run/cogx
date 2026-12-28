@@ -1,10 +1,6 @@
 # plugin-api.md
 
-**受众**：插件开发者，以及用 AI 生成插件的人。
-
-**范围**：`frontend/plugin-api` 注入脚本提供的 `window.cogx` 对象、命名空间、事件、授权申请、错误与限量语义。
-
-**目的**：作为插件侧速查文档；完整参数、返回值、错误码与限额以《4.1.API详细设计》为准。
+> CogX 插件 API 速查：`window.cogx` 对象、命名空间、事件、授权申请、错误与限额。TypeScript 类型可从 `frontend/plugin-api/src/public-types.ts` 或生成的 `cogx.d.ts` 获取。
 
 ## 注入与形态
 
@@ -27,7 +23,7 @@
   - `workspaceId`、`pluginId`、`source`、`pluginName`、`mode`：身份信息。
   - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据（宿主启动时已按系统 locale 初始化并写入 `settings.json`，引导数据始终携带具体语言代码），不读取浏览器语言；引导数据结构非法时不会启用 `window.cogx`；控制中心切换后宿主推送 `instance-change`。
   - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, csp: { static: boolean }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时由 Rust 逐字段降级；插件侧按契约读取引导数据里的结果，不再重复维护默认值表。`solo` 含 `width`、`height`、`minWidth`、`minHeight`、`titlebar`、`resizable`、`transparent`：`titlebar` 控制系统原生标题栏与边框是否显示（默认 `true`），`resizable` 控制是否允许缩放（默认 `true`），`transparent` 控制 Webview 背景是否透明（默认 `false`；一般 Solo 插件可由用户手动开启透明，用户手动覆盖优先于这里的声明；Weblet 固定不透明，不能开启透明背景）；Weblet 的系统标题栏始终开启。`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，挂载在所有顶层插件页面（Solo 窗口、Weblet 窗口与 Dock iframe），多页面里内嵌的同源 iframe 不挂载；挂载按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定，主题导航栏 CSS 追加在基础样式之后，并把主题 `common` 中的自定义属性注入 Shadow DOM 的 `:host`，让导航栏跟随当前主题色；一般插件在页面 ready 后异步推送，Weblet 随初始化脚本同步注入，两者都会在主题切换时热更新导航栏样式（Weblet 仍不加载主题页面 CSS）。Weblet 初始化脚本还会写入 `<style data-cogx-base>`：完整注入 `cogx-base.css` 的基础 reset、公开工具类与滚动条/选区规则，变量统一加 `--cogx-` 前缀并改写 `var()` 引用避免覆盖站点变量；reset 放在 `@layer base` 内，站点未分层的样式仍可覆盖，`.cogx-*` 公开工具类放在层外；主题切换时同步热更新。导航栏不做任何存储，每次启动历史栈清空并默认收起；收起态是贴近左下角的圆角方形交叉工具图标按钮（不是圆圈），鼠标悬停自动展开胶囊并带展开动画，移出自动收起，不提供独立的收起按钮。展开后按钮依次为后退、前进、刷新、主页、设置（点击后经内部方法定位控制中心当前插件的设置页）；Weblet 额外显示地址栏，地址文本不可选中，点击地址栏直接复制完整地址并弹出“已复制 / Copied”小提示，不再提供独立复制按钮；导航栏按钮与地址栏统一使用玻璃 hover 效果。
+- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时由 Rust 逐字段降级；插件侧按契约读取引导数据里的结果，不再重复维护默认值表。`solo` 含 `width`、`height`、`minWidth`、`minHeight`、`titlebar`、`resizable`、`transparent`：`titlebar` 控制系统原生标题栏与边框是否显示（默认 `true`），`resizable` 控制是否允许缩放（默认 `true`），`transparent` 控制 Webview 背景是否透明（默认 `false`；一般 Solo 插件可由用户手动开启透明，用户手动覆盖优先于这里的声明；Weblet 固定不透明，不能开启透明背景）；Solo/Weblet 窗口实际最小宽度统一不低于 360；Weblet 的系统标题栏始终开启。`weblet` 含 `url`、`userAgent`、`openExternal`：`openExternal` 是应用外跳转名单，命中的 http/https 导航交系统默认浏览器打开，其余导航一律留在 Weblet 窗口内完成。`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，挂载在所有顶层插件页面（Solo 窗口、Weblet 窗口与 Dock iframe），多页面里内嵌的同源 iframe 不挂载；挂载按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定，主题导航栏 CSS 追加在基础样式之后，并把主题 `common` 中的自定义属性注入 Shadow DOM 的 `:host`，让导航栏跟随当前主题色；一般插件在页面 ready 后异步推送，Weblet 随初始化脚本同步注入，两者都会在主题切换时热更新导航栏样式（Weblet 仍不加载主题页面 CSS）。Weblet 初始化脚本还会写入 `<style data-cogx-base>`：完整注入 `cogx-base.css` 的基础 reset、公开工具类与滚动条/选区规则，变量统一加 `--cogx-` 前缀并改写 `var()` 引用避免覆盖站点变量；reset 放在 `@layer base` 内，站点未分层的样式仍可覆盖，`.cogx-*` 公开工具类放在层外；主题切换时同步热更新。导航栏不做任何存储，每次启动历史栈清空并默认收起；收起态是贴近左下角的圆角方形交叉工具图标按钮（不是圆圈），鼠标悬停自动展开胶囊并带展开动画，移出自动收起，不提供独立的收起按钮。展开后按钮依次为后退、前进、刷新、主页、设置（点击后经内部方法定位控制中心当前插件的设置页）；Weblet 额外显示地址栏，地址文本不可选中，点击地址栏直接复制完整地址并弹出“已复制 / Copied”小提示，不再提供独立复制按钮；导航栏按钮与地址栏统一使用玻璃 hover 效果。
 - `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
 - 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
 
@@ -38,10 +34,10 @@
 - `cogx.timer`：`every({ ms, handler })`、`after({ ms, handler })`、`at({ time, handler })`、`clear({ id })`。
 - `cogx.plugin`：`run({ target })`（精确插件标识或同源插件名，不支持通配；300 毫秒 1 次、一分钟最多 60 次）、`exit()`（结束自身实例，之后任何 API 抛 `NOT_FOUND`，message 为 `plugin instance has ended`）。
 - `cogx.window`：窗口控制，仅在一般插件 Solo 窗口可用；Dock 形态 iframe 与 Weblet 调用抛 `NOT_SUPPORTED`。方法：`minimize()`、`toggleMaximize()`、`toggleFullscreen()`、`close()`、`getState()`；`minimize` 与 `close` 返回 `{ ok: true }`，`toggleMaximize`、`toggleFullscreen` 与 `getState` 返回 `{ maximized: boolean, fullscreen: boolean }`。插件把 `meta.solo.titlebar` 设为 `false`（或用户关闭系统标题栏）时需要自己画标题栏，拖拽区给元素标 `data-cogx-drag-region`，注入脚本会把按下事件转成窗口拖动；拖拽区内的按钮、链接、输入控件等交互元素不触发窗口拖动，点击事件正常生效。
-- `cogx.requestAuth()`：请求宿主弹出当前插件的独立授权弹窗（无入参，宿主从令牌识别插件）；2 秒内只弹一次、一分钟最多 10 次，超限抛 `RATE_LIMITED`。弹窗内用户可自行修改配额、勾选网络域名与工作区文件并保存授权，也可取消；返回值保持 `{ ok: true }` 表示已受理弹窗请求，取消不会抛错也不修改授权；弹窗保存后的最终授权状态以 `cogx.instance.auth` 与 `instance-change`（`changes: ["auth"]`）为准，调用方可在需要时重新读取 `cogx.instance.auth`。独立授权弹窗顶部显示所在工作区与插件名称。
+- `cogx.requestAuth()`：请求宿主弹出当前插件的独立授权弹窗（无入参，宿主从令牌识别插件）；2 秒内只弹一次、一分钟最多 10 次，超限抛 `RATE_LIMITED`。弹窗内用户可自行修改配额、勾选网络域名与工作区文件并保存授权，也可取消；返回值保持 `{ ok: true }` 表示已受理弹窗请求，取消不会抛错也不修改授权；弹窗保存后的最终授权状态以 `cogx.instance.auth` 与 `instance-change`（`changes: ["auth"]`）为准，调用方可在需要时重新读取 `cogx.instance.auth`。独立授权弹窗标题显示“来自 xxx 工作区 xxx 插件的授权申请”。
 - `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
-- `cogx.openUrl({ url })`：只接受 `http://` 与 `https://`，1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `stayInWindow` 时留在当前窗口内跳转）。不再接受 `cogx://` 深链。
+- `cogx.openUrl({ url })`：只接受 `http://` 与 `https://`，1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `meta.weblet.openExternal` 时交系统浏览器，否则留在当前窗口内跳转）。不再接受 `cogx://` 深链。
 - `cogx.fetch({ url, method?, headers?, body?, timeout? })`：出网请求单实例并发 8、排队 32、全局并发 64，超限抛 `RATE_LIMITED`；拒绝日志按实例与 60 秒窗口聚合；响应体上限 32 MB。
 
 ## 宿主保留事件

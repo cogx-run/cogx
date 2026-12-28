@@ -140,15 +140,15 @@ function soloStatus(pluginId: string): "invalid" | "running" | "elsewhere" | "wa
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col bg-muted">
+  <div class="cogx-preset-viewport flex h-full w-full flex-col bg-muted">
     <div
-      class="cogx-preset-grid min-h-0 flex-1 gap-2 p-2"
+      class="cogx-preset-viewport__grid cogx-preset-grid min-h-0 flex-1 gap-2 p-2"
       :class="`cogx-preset-grid--${props.preset.layout}`"
     >
       <div
         v-for="(_, index) in props.preset.panel_slots"
         :key="index"
-        class="relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-border bg-card"
+        class="cogx-preset-viewport__cell relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-border bg-card"
         :class="{ 'cogx-preset-cell--lead': props.preset.layout === 'three' && index === 0 }"
       >
         <iframe
@@ -160,17 +160,20 @@ function soloStatus(pluginId: string): "invalid" | "running" | "elsewhere" | "wa
           :key="`frame-${panelPluginId(index)}`"
           :src="pluginFrameSrc(panelPlugin(index) as PluginViewModel)"
           :title="panelPlugin(index)?.title ?? ''"
-          class="h-full w-full border-0 bg-card"
+          class="cogx-preset-viewport__frame h-full w-full border-0 bg-card"
           :data-plugin-id="panelPluginId(index)"
         />
         <div
           v-else
-          class="flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center"
+          class="cogx-preset-viewport__placeholder flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center"
         >
-          <p class="text-sm text-muted-foreground">{{ placeholderMessage(index) }}</p>
+          <p class="cogx-preset-viewport__placeholder-message text-sm text-muted-foreground">
+            {{ placeholderMessage(index) }}
+          </p>
           <Button
             v-if="placeholderAction(index) !== null"
             size="sm"
+            bem="cogx-preset-viewport__placeholder-button"
             @click="onPlaceholderAction(index)"
           >
             {{
@@ -184,31 +187,54 @@ function soloStatus(pluginId: string): "invalid" | "running" | "elsewhere" | "wa
     </div>
     <div
       v-if="props.preset.solo_slots.length > 0"
-      class="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-2"
+      class="cogx-preset-viewport__solo-bar flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-2"
     >
-      <span class="text-xs font-medium text-muted-foreground">{{ t("presetView.soloSlots") }}</span>
+      <span class="cogx-preset-viewport__solo-title text-xs font-medium text-muted-foreground">{{
+        t("presetView.soloSlots")
+      }}</span>
       <div
         v-for="pluginId in props.preset.solo_slots"
         :key="pluginId"
-        class="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs"
+        class="cogx-preset-viewport__solo-slot flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2 py-1 text-xs"
       >
-        <span class="text-foreground">{{ soloPlugin(pluginId)?.title ?? pluginId }}</span>
+        <span class="cogx-preset-viewport__solo-name text-foreground">{{
+          soloPlugin(pluginId)?.title ?? pluginId
+        }}</span>
         <template v-if="soloStatus(pluginId) === 'invalid'">
-          <span class="text-destructive">{{ t("presetView.cannotStartShort") }}</span>
-          <Button variant="outline" size="xs" @click="emit('open-plugin', pluginId)">
+          <span class="cogx-preset-viewport__solo-status text-destructive">{{
+            t("presetView.cannotStartShort")
+          }}</span>
+          <Button
+            variant="outline"
+            size="xs"
+            bem="cogx-preset-viewport__view-reason-button"
+            @click="emit('open-plugin', pluginId)"
+          >
             {{ t("presetView.viewReason") }}
           </Button>
         </template>
-        <span v-else-if="soloStatus(pluginId) === 'running'" class="text-muted-foreground">
+        <span
+          v-else-if="soloStatus(pluginId) === 'running'"
+          class="cogx-preset-viewport__solo-status text-muted-foreground"
+        >
           {{ t("presetView.runningInWindow") }}
         </span>
         <template v-else-if="soloStatus(pluginId) === 'elsewhere'">
-          <span class="text-destructive">{{ t("presetView.runningElsewhereShort") }}</span>
-          <Button variant="outline" size="xs" @click="emit('reopen-slot', pluginId)">
+          <span class="cogx-preset-viewport__solo-status text-destructive">{{
+            t("presetView.runningElsewhereShort")
+          }}</span>
+          <Button
+            variant="outline"
+            size="xs"
+            bem="cogx-preset-viewport__reopen-button"
+            @click="emit('reopen-slot', pluginId)"
+          >
             {{ t("presetView.reopenHere") }}
           </Button>
         </template>
-        <span v-else class="text-muted-foreground">{{ t("presetView.waiting") }}</span>
+        <span v-else class="cogx-preset-viewport__solo-status text-muted-foreground">{{
+          t("presetView.waiting")
+        }}</span>
       </div>
     </div>
   </div>

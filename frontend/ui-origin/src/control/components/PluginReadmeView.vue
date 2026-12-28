@@ -80,30 +80,58 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-6">
-    <Card class="max-h-[85vh] w-full max-w-3xl gap-0 overflow-hidden rounded-lg py-0 shadow-xl">
-      <header class="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-        <div class="flex min-w-0 flex-col">
-          <h2 class="truncate text-sm font-semibold text-foreground">
+  <div
+    class="cogx-plugin-readme-view fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-6"
+  >
+    <Card
+      bem="cogx-plugin-readme-view__card"
+      class="max-h-[85vh] w-full max-w-3xl gap-0 overflow-hidden rounded-lg py-0 shadow-xl"
+    >
+      <header
+        class="cogx-plugin-readme-view__header flex shrink-0 items-center justify-between border-b border-border px-4 py-3"
+      >
+        <div class="cogx-plugin-readme-view__heading flex min-w-0 flex-col">
+          <h2 class="cogx-plugin-readme-view__title truncate text-sm font-semibold text-foreground">
             {{ t("pluginReadme.title", { title }) }}
           </h2>
-          <span class="cogx-selectable truncate text-xs text-muted-foreground">{{ pluginId }}</span>
+          <span
+            class="cogx-plugin-readme-view__plugin-id cogx-selectable truncate text-xs text-muted-foreground"
+            >{{ pluginId }}</span
+          >
         </div>
-        <Button variant="outline" size="sm" @click="emit('close')">
+        <Button
+          variant="outline"
+          size="sm"
+          bem="cogx-plugin-readme-view__close-button"
+          @click="emit('close')"
+        >
           {{ t("pluginReadme.close") }}
         </Button>
       </header>
-      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <p v-if="status === 'loading'" class="text-xs text-muted-foreground">
+      <div class="cogx-plugin-readme-view__body min-h-[18rem] flex-1 overflow-y-auto px-6 py-4">
+        <p
+          v-if="status === 'loading'"
+          class="cogx-plugin-readme-view__loading text-xs text-muted-foreground"
+        >
           {{ t("pluginReadme.loading") }}
         </p>
-        <p v-else-if="status === 'empty'" class="text-xs text-muted-foreground">
+        <p
+          v-else-if="status === 'empty'"
+          class="cogx-plugin-readme-view__empty text-xs text-muted-foreground"
+        >
           {{ t("pluginReadme.empty") }}
         </p>
-        <p v-else-if="status === 'error'" class="cogx-selectable text-xs text-destructive">
+        <p
+          v-else-if="status === 'error'"
+          class="cogx-plugin-readme-view__error cogx-selectable text-xs text-destructive"
+        >
           {{ message }}
         </p>
-        <div ref="host" :class="status === 'ready' ? '' : 'hidden'"></div>
+        <div
+          ref="host"
+          class="cogx-plugin-readme-view__content"
+          :class="status === 'ready' ? '' : 'hidden'"
+        ></div>
       </div>
     </Card>
   </div>

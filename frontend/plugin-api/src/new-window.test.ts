@@ -2,10 +2,10 @@
 
 import { describe, expect, test } from "bun:test";
 import {
-  hostMatchesStayInWindow,
+  hostMatchesOpenExternal,
   installNewWindowGuard,
   resolveOpenableUrl,
-  urlMatchesStayInWindow,
+  urlMatchesOpenExternal,
 } from "@src/new-window";
 import type { NewWindowGuardOptions } from "@src/new-window";
 
@@ -142,24 +142,25 @@ describe("new-window", () => {
     expect(guard.opened).toHaveLength(1);
   });
 
-  // 覆盖：命中 stayInWindow 白名单时在当前窗口跳转，不走外部打开。
-  test("命中白名单时留在当前窗口", () => {
-    const patterns = ["example.com", "*.assets.example.com"];
+  // 覆盖：命中 openExternal 名单时交系统浏览器，未命中时留在当前窗口跳转。
+  test("命中应用外跳转名单时交系统浏览器，其余留在当前窗口", () => {
+    const patterns = ["accounts.example.com", "*.auth.example.com"];
     const guard = createGuard({
-      stayInWindow: (url) => urlMatchesStayInWindow(url, patterns),
+      openExternal: (url) => urlMatchesOpenExternal(url, patterns),
     });
-    dispatchClick(guard.doc, createAnchor("https://example.com/login", "_blank"));
-    expect(guard.navigated).toEqual(["https://example.com/login"]);
-    expect(guard.opened).toHaveLength(0);
+    dispatchClick(guard.doc, createAnchor("https://accounts.example.com/login", "_blank"));
+    expect(guard.opened).toEqual(["https://accounts.example.com/login"]);
+    expect(guard.navigated).toHaveLength(0);
 
-    guard.win.open("https://cdn.assets.example.com/a.js");
-    expect(guard.navigated).toEqual([
-      "https://example.com/login",
-      "https://cdn.assets.example.com/a.js",
+    guard.win.open("https://cdn.auth.example.com/callback");
+    expect(guard.opened).toEqual([
+      "https://accounts.example.com/login",
+      "https://cdn.auth.example.com/callback",
     ]);
 
-    guard.win.open("https://evil.example.net/");
-    expect(guard.opened).toEqual(["https://evil.example.net/"]);
+    guard.win.open("https://example.com/dashboard");
+    expect(guard.navigated).toEqual(["https://example.com/dashboard"]);
+    expect(guard.opened).toHaveLength(2);
   });
 
   // 覆盖：卸载后恢复 window.open 并移除点击监听。
@@ -173,20 +174,20 @@ describe("new-window", () => {
     expect(guard.doc.listeners).toHaveLength(0);
   });
 
-  // 覆盖：地址解析与白名单匹配规则边界。
-  test("resolveOpenableUrl 与 hostMatchesStayInWindow 边界", () => {
+  // 覆盖：地址解析与应用外跳转名单匹配规则边界。
+  test("resolveOpenableUrl 与 hostMatchesOpenExternal 边界", () => {
     expect(resolveOpenableUrl("", "https://a.example/")).toBeNull();
     expect(resolveOpenableUrl("javascript:1", "https://a.example/")).toBeNull();
     expect(resolveOpenableUrl("http://example.com", "https://a.example/")).toBe(
       "http://example.com/",
     );
     const patterns = ["GitHub.com", "*.githubassets.com", "*", "a*b.com", ""];
-    expect(hostMatchesStayInWindow("github.com", patterns)).toBe(true);
-    expect(hostMatchesStayInWindow("GITHUB.COM", patterns)).toBe(true);
-    expect(hostMatchesStayInWindow("assets.githubassets.com", patterns)).toBe(true);
-    expect(hostMatchesStayInWindow("githubassets.com", patterns)).toBe(false);
-    expect(hostMatchesStayInWindow("evilgithub.com", patterns)).toBe(false);
-    expect(hostMatchesStayInWindow("", patterns)).toBe(false);
-    expect(urlMatchesStayInWindow("not a url", patterns)).toBe(false);
+    expect(hostMatchesOpenExternal("github.com", patterns)).toBe(true);
+    expect(hostMatchesOpenExternal("GITHUB.COM", patterns)).toBe(true);
+    expect(hostMatchesOpenExternal("assets.githubassets.com", patterns)).toBe(true);
+    expect(hostMatchesOpenExternal("githubassets.com", patterns)).toBe(false);
+    expect(hostMatchesOpenExternal("evilgithub.com", patterns)).toBe(false);
+    expect(hostMatchesOpenExternal("", patterns)).toBe(false);
+    expect(urlMatchesOpenExternal("not a url", patterns)).toBe(false);
   });
 });

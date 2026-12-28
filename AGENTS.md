@@ -38,6 +38,7 @@ cogx/
 ├── script                           # 工程辅助脚本，js 编写，bun 执行
 ├── doc/                             # 文档与说明
 ├── assets/                          # 随包资源：内置插件、内置主题、内置 UI、图标、构建产物
+│   └── doc/                         # AI 助手内置文档：helper.md、cogx.md、plugin-api.md、theme.md
 ├── crates/
 │   ├── fs/                          # 文件层：FileStore 抽象与标准实现
 │   └── core/                        # 核心层：规则、契约与运行时
@@ -67,8 +68,16 @@ cogx/
 
 本项目为前后端分离结构，前后端通信走 Api，每次代码修改需要核对并修订 Api 文档：
 
-- frontend/plugin-api/plugin-api.md
+- assets/doc/plugin-api.md
 - frontend/ui-api/src/ui-api.md
+
+AI 助手文档与产品文档同步要求（四份文档各司其职，不使用模板占位符，每份一级标题写自身文件名）：
+
+- 修改功能、按钮名称、按钮所在页面或操作路径时，同步修订 `assets/doc/cogx.md`（写到“xx 页面下的 xxx”）。
+- 修改插件公开 API、`#cogx-meta`、权限或限额时，同步修订 `assets/doc/plugin-api.md`。
+- 修改主题目录结构、`meta.json` 字段或 CSS 变量规范时，同步修订 `assets/doc/theme.md`。
+- 修改 AI 助手提示词规则、文档清单或写入路径约定时，同步修订 `assets/doc/helper.md`。
+- 文档保持精简、无废话，但该有的 API 说明与字段一个都不能少。
 
 ## Rust 规范
 
@@ -105,6 +114,9 @@ cogx/
 - 响应式状态统一使用 `ref()`，严禁使用 `reactive()`。
 - 计算属性与监听器逻辑一律平铺展开，禁用晦涩单行简写。
 - 能用 shadcn-vue 现成组件就不要自己写：优先复用 `frontend/ui-origin/src/components/ui` 下已有组件；缺失时按 shadcn-vue 风格补齐。
+- 页面根节点、功能区卡片与组件自定义类名统一使用 BEM 命名，并且全部以 `cogx-` 开头；类名必须放在 `class` 最前面（shadcn 组件优先用已提供的 `bem` / `block` 属性透传），不要把自定义类名混在 Tailwind 类名后面。
+- 页面刷新与加载状态不得引起布局抖动：刷新时保留现有列表或内容的原有占位，不用会闪现又消失的“正在加载…”文案替换列表，按钮用 `loading` 状态反馈，按钮文案不随加载态换字。
+- 修改已完成的功能、按钮文案或按钮位置时，按上文同步对应 `assets/doc/` 文档。
 
 ## 测试分级规范
 

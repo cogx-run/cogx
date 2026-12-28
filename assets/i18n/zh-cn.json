@@ -92,7 +92,8 @@
     "import": "导入插件",
     "data": "数据管理",
     "trash": "工作区回收站",
-    "workshopHome": "首页"
+    "workshopHome": "首页",
+    "aiHelper": "AI助手"
   },
   "switcher": {
     "global": "总设置",
@@ -1079,5 +1080,29 @@
     "terminate": "终止",
     "empty": "该工作区还没有私有插件。",
     "loading": "正在加载插件…"
+  },
+  "aiHelper": {
+    "title": "AI助手",
+    "desc": "不内置 AI，而是把四份权威文档合成一段提示词，粘贴给任意 AI 即可让它成为 CogX 助手。",
+    "lead": "AI 助手负责讲解 CogX 的概念与功能，并帮你创建、调整插件和主题。它由外置 AI 驱动：复制提示词后粘贴到对话里，即可开始提问。",
+    "capabilitiesTitle": "它能做什么",
+    "capabilityIntro": "介绍 CogX 的定位、愿景、组成与使用方式。",
+    "capabilityPlugin": "讲解插件规范，并生成或修改插件代码与清单。",
+    "capabilityTheme": "讲解主题规范，并生成或修改主题样式与配置。",
+    "capabilityLocate": "指出功能、按钮的名称与所在页面位置。",
+    "capabilityConcept": "解释工作区、挂载源、插件坞、Weblet 等概念。",
+    "capabilityFuture": "在当前对话内持续迭代主题和插件，无需重新开始。",
+    "usageTitle": "使用方法",
+    "usageDesc": "三步完成：复制、粘贴、提问。",
+    "stepCopy": "点击下方“复制提示词”，把四份文档与当前工作区路径合并写入系统剪贴板。",
+    "stepPaste": "打开任意 AI 对话窗口，直接粘贴到输入框并发送。",
+    "stepAsk": "告诉 AI 你想了解什么，或想创建、修改哪个插件与主题。",
+    "copyAction": "复制提示词",
+    "copyHint": "会一并带上当前操作系统、界面语言与已登记的工作区路径。",
+    "copied": "已复制 {count} 份文档（约 {chars} 字）到剪贴板。",
+    "previewTitle": "提示词预览",
+    "previewDesc": "以下为随包内置的 Markdown 原文，只读；点击条目展开查看。",
+    "loading": "正在加载文档…",
+    "docChars": "{chars} 字"
   }
 }

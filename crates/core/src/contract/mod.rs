@@ -7,6 +7,7 @@ pub mod error;
 pub mod events;
 pub mod fallback;
 pub mod frame;
+pub mod helper;
 pub mod host;
 pub mod host_api;
 pub mod identifiers;
@@ -53,6 +54,7 @@ pub use frame::{
     FRAME_HEADER_MAX_BYTES, FRAME_MESSAGE_MAX_BYTES, FRAME_PREFIX_LEN, FRAME_VERSION, FrameKind,
     FrameLayout, encode_frame, parse_frame_layout,
 };
+pub use helper::{HelperCopyResult, HelperDocView, HelperDocsResult};
 pub use host::{
     BackupCleanupResult, BackupKind, BackupView, PermissionRecordView, PluginDetailView,
     PluginView, WorkspaceView,

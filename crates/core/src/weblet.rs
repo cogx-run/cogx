@@ -33,11 +33,12 @@ fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
     hash
 }
 
-/// 判断目标主机是否命中 Weblet 应用内跳转白名单（大小写不敏感，不含端口）。
+/// 判断目标主机是否命中 Weblet 应用外跳转名单（大小写不敏感，不含端口）。
 ///
+/// 命中时交给系统默认浏览器打开；未命中的 http/https 导航留在 Weblet 窗口内。
 /// 支持 DNS 通配符 `*.example.com`（匹配子域但不匹配 `example.com` 本身），
 /// 裸 `*`、局部通配与空项一律忽略。
-pub fn host_matches_stay_in_window(host: &str, patterns: &[String]) -> bool {
+pub fn host_matches_open_external(host: &str, patterns: &[String]) -> bool {
     let normalized = host.trim().to_ascii_lowercase();
     if normalized.is_empty() {
         return false;
@@ -221,7 +222,7 @@ mod tests {
     use super::WebletInitContent;
     use super::build_weblet_initialization_script;
     use super::extract_body_html;
-    use super::host_matches_stay_in_window;
+    use super::host_matches_open_external;
     use super::profile_identifier;
     use crate::contract::PluginId;
     use crate::contract::WorkspaceId;
@@ -267,9 +268,9 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：跳转白名单支持精确主机与 DNS 子域通配，忽略端口/大小写与非法模式。
+    // 覆盖：应用外跳转名单支持精确主机与 DNS 子域通配，忽略端口/大小写与非法模式。
     #[test]
-    fn matches_stay_in_window_hosts() {
+    fn matches_open_external_hosts() {
         let patterns = vec![
             "GitHub.com".to_string(),
             "*.githubassets.com".to_string(),
@@ -277,16 +278,16 @@ mod tests {
             "a*b.com".to_string(),
             "".to_string(),
         ];
-        assert!(host_matches_stay_in_window("github.com", &patterns));
-        assert!(host_matches_stay_in_window("GITHUB.COM", &patterns));
-        assert!(host_matches_stay_in_window(
+        assert!(host_matches_open_external("github.com", &patterns));
+        assert!(host_matches_open_external("GITHUB.COM", &patterns));
+        assert!(host_matches_open_external(
             "assets.githubassets.com",
             &patterns
         ));
-        assert!(!host_matches_stay_in_window("githubassets.com", &patterns));
-        assert!(!host_matches_stay_in_window("evilgithub.com", &patterns));
-        assert!(!host_matches_stay_in_window("sub.evil.com", &patterns));
-        assert!(!host_matches_stay_in_window("", &patterns));
+        assert!(!host_matches_open_external("githubassets.com", &patterns));
+        assert!(!host_matches_open_external("evilgithub.com", &patterns));
+        assert!(!host_matches_open_external("sub.evil.com", &patterns));
+        assert!(!host_matches_open_external("", &patterns));
     }
 
     // 覆盖：只提取 body 内部内容，支持属性引号里的 `>` 与大小写标签。

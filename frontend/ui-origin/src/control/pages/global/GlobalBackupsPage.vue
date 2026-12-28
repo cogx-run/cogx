@@ -244,41 +244,66 @@ useActivePage({
 </script>
 
 <template>
-  <PageShell :title="t('globalBackups.title')" :description="t('globalBackups.desc')">
+  <PageShell
+    block="cogx-page-global-backups"
+    :title="t('globalBackups.title')"
+    :description="t('globalBackups.desc')"
+  >
     <template #actions>
-      <Button variant="outline" :loading="loading" @click="refresh">
-        {{ loading ? t("globalBackups.loading") : t("globalBackups.refresh") }}
+      <Button
+        bem="cogx-page-global-backups__refresh-button"
+        variant="outline"
+        :loading="loading"
+        @click="refresh"
+      >
+        {{ t("globalBackups.refresh") }}
       </Button>
     </template>
-    <EmptyState v-if="!loading && groups.length === 0" :title="t('globalBackups.empty')" />
-    <div class="flex flex-col gap-3">
-      <SectionCard v-for="group in groups" :key="group.key">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0">
-            <p class="truncate text-sm font-medium text-foreground">{{ group.targetId }}</p>
-            <p class="truncate text-xs text-muted-foreground">
+    <div v-if="!loading && groups.length === 0" class="cogx-page-global-backups__empty">
+      <EmptyState :title="t('globalBackups.empty')" />
+    </div>
+    <div class="cogx-page-global-backups__group-list flex flex-col gap-3">
+      <SectionCard
+        v-for="group in groups"
+        :key="group.key"
+        block="cogx-page-global-backups__group-card"
+      >
+        <div
+          class="cogx-page-global-backups__group-header flex flex-wrap items-start justify-between gap-2"
+        >
+          <div class="cogx-page-global-backups__group-info min-w-0">
+            <p
+              class="cogx-page-global-backups__group-title truncate text-sm font-medium text-foreground"
+            >
+              {{ group.targetId }}
+            </p>
+            <p class="cogx-page-global-backups__group-meta truncate text-xs text-muted-foreground">
               {{ kindLabel(group.kind) }} · {{ group.workspaceName }}
             </p>
           </div>
           <Badge v-if="group.inUse" variant="destructive">{{ t("globalBackups.tagInUse") }}</Badge>
         </div>
-        <div class="flex flex-col gap-2">
+        <div class="cogx-page-global-backups__backup-list flex flex-col gap-2">
           <Item
             v-for="backup in group.backups"
             :key="backup.name"
+            bem="cogx-page-global-backups__backup-item"
             variant="muted"
             size="sm"
             class="justify-between gap-2"
           >
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <span class="text-sm text-foreground">
+            <div class="cogx-page-global-backups__backup-meta flex min-w-0 flex-col gap-0.5">
+              <span class="cogx-page-global-backups__backup-version text-sm text-foreground">
                 v{{ backup.version }} · {{ formatTime(backup.timestamp_ms) }}
               </span>
-              <span class="truncate text-xs text-muted-foreground">
+              <span
+                class="cogx-page-global-backups__backup-detail truncate text-xs text-muted-foreground"
+              >
                 {{ backup.name }} · {{ formatBytes(backup.size_bytes) }}
               </span>
             </div>
             <Button
+              bem="cogx-page-global-backups__restore-button"
               variant="outline"
               size="sm"
               :disabled="backup.in_use"
@@ -289,9 +314,15 @@ useActivePage({
             </Button>
           </Item>
         </div>
-        <div class="flex flex-wrap items-center gap-3 border-t border-border pt-3">
-          <div class="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{{ t("globalBackups.keepLabel") }}</span>
+        <div
+          class="cogx-page-global-backups__cleanup flex flex-wrap items-center gap-3 border-t border-border pt-3"
+        >
+          <div
+            class="cogx-page-global-backups__cleanup-keep flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <span class="cogx-page-global-backups__keep-label">{{
+              t("globalBackups.keepLabel")
+            }}</span>
             <Input
               type="number"
               min="1"
@@ -299,12 +330,21 @@ useActivePage({
               :model-value="keepCounts[group.key] ?? '5'"
               @update:model-value="setKeepCount(group.key, String($event))"
             />
-            <Button variant="outline" size="sm" @click="cleanupByKeepCount(group)">
+            <Button
+              bem="cogx-page-global-backups__cleanup-keep-button"
+              variant="outline"
+              size="sm"
+              @click="cleanupByKeepCount(group)"
+            >
               {{ t("globalBackups.cleanupKeep") }}
             </Button>
           </div>
-          <div class="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{{ t("globalBackups.daysLabel") }}</span>
+          <div
+            class="cogx-page-global-backups__cleanup-days flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <span class="cogx-page-global-backups__days-label">{{
+              t("globalBackups.daysLabel")
+            }}</span>
             <Input
               type="number"
               min="1"
@@ -312,18 +352,30 @@ useActivePage({
               :model-value="olderDays[group.key] ?? '30'"
               @update:model-value="setOlderDays(group.key, String($event))"
             />
-            <Button variant="destructive" size="sm" @click="cleanupByDays(group)">
+            <Button
+              bem="cogx-page-global-backups__cleanup-days-button"
+              variant="destructive"
+              size="sm"
+              @click="cleanupByDays(group)"
+            >
               {{ t("globalBackups.cleanupDays") }}
             </Button>
           </div>
         </div>
       </SectionCard>
     </div>
-    <div class="flex items-center justify-between gap-2">
-      <span class="text-xs text-muted-foreground">
+    <div class="cogx-page-global-backups__footer flex items-center justify-between gap-2">
+      <span class="cogx-page-global-backups__shown text-xs text-muted-foreground">
         {{ t("globalBackups.shown", { count: backups.length, total }) }}
       </span>
-      <Button v-if="hasMore" variant="outline" size="sm" :loading="loading" @click="load(false)">
+      <Button
+        v-if="hasMore"
+        bem="cogx-page-global-backups__load-more-button"
+        variant="outline"
+        size="sm"
+        :loading="loading"
+        @click="load(false)"
+      >
         {{ t("globalBackups.loadMore") }}
       </Button>
     </div>

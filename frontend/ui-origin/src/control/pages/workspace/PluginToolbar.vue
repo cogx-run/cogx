@@ -31,7 +31,7 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2">
+  <div class="cogx-plugin-toolbar flex flex-wrap items-center gap-2">
     <Input
       class="w-64"
       :placeholder="t('workspacePlugins.searchPlaceholder')"
@@ -65,7 +65,7 @@ const { t } = useI18n();
         <SelectItem value="disabled">{{ t("workspacePlugins.disabled") }}</SelectItem>
       </SelectContent>
     </Select>
-    <span class="text-xs text-muted-foreground">
+    <span class="cogx-plugin-toolbar__count text-xs text-muted-foreground">
       {{ t("workspacePlugins.count", { shown, total }) }}
     </span>
   </div>

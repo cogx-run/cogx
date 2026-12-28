@@ -14,6 +14,7 @@ const { selectedWorkspace } = store;
 
 <template>
   <PageShell
+    block="cogx-page-workspace-import"
     :title="t('workspaceImport.title')"
     :description="
       t('workspaceImport.desc', {
@@ -21,7 +22,7 @@ const { selectedWorkspace } = store;
       })
     "
   >
-    <SectionCard>
+    <SectionCard block="cogx-page-workspace-import__panel-card">
       <ImportPanel />
     </SectionCard>
   </PageShell>

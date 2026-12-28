@@ -128,36 +128,50 @@ useActivePage({
 </script>
 
 <template>
-  <PageShell :title="t('workspaceTrash.title')" :description="t('workspaceTrash.desc')">
+  <PageShell
+    block="cogx-page-workspace-trash"
+    :title="t('workspaceTrash.title')"
+    :description="t('workspaceTrash.desc')"
+  >
     <template #actions>
       <span
-        class="text-xs"
+        class="cogx-page-workspace-trash__usage text-xs"
         :class="
           sizeBytes >= warnBytes && warnBytes > 0 ? 'text-destructive' : 'text-muted-foreground'
         "
       >
         {{ t("workspaceTrash.usage", { size: formatBytes(sizeBytes) }) }}
       </span>
-      <Button variant="destructive" :disabled="total === 0" @click="askEmpty">
+      <Button
+        variant="destructive"
+        bem="cogx-page-workspace-trash__empty-all-button"
+        :disabled="total === 0"
+        @click="askEmpty"
+      >
         {{ t("workspaceTrash.emptyAll") }}
       </Button>
     </template>
-    <SectionCard>
-      <p v-if="loading && entries.length === 0" class="text-sm text-muted-foreground">
-        {{ t("workspaceTrash.loading") }}
-      </p>
-      <EmptyState v-else-if="!loading && total === 0" :title="t('workspaceTrash.empty')" />
-      <div v-else class="flex flex-col gap-2">
+    <SectionCard block="cogx-page-workspace-trash__list-card">
+      <EmptyState
+        v-if="total === 0"
+        :title="loading ? t('workspaceTrash.loading') : t('workspaceTrash.empty')"
+      />
+      <div v-else class="cogx-page-workspace-trash__list flex flex-col gap-2">
         <Item
           v-for="entry in entries"
           :key="entry.trash_name"
           variant="muted"
           size="sm"
+          bem="cogx-page-workspace-trash__entry"
           class="justify-between gap-2"
         >
-          <div class="min-w-0">
-            <p class="truncate text-sm font-medium text-foreground">{{ entry.original_path }}</p>
-            <p class="truncate text-xs text-muted-foreground">
+          <div class="cogx-page-workspace-trash__entry-main min-w-0">
+            <p
+              class="cogx-page-workspace-trash__entry-path truncate text-sm font-medium text-foreground"
+            >
+              {{ entry.original_path }}
+            </p>
+            <p class="cogx-page-workspace-trash__entry-meta truncate text-xs text-muted-foreground">
               {{
                 t("workspaceTrash.entryMeta", {
                   kind: entry.is_directory
@@ -170,21 +184,41 @@ useActivePage({
               }}
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" @click="restore(entry)">
+          <div class="cogx-page-workspace-trash__entry-actions flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              bem="cogx-page-workspace-trash__restore-button"
+              @click="restore(entry)"
+            >
               {{ t("workspaceTrash.restore") }}
             </Button>
-            <Button variant="destructive" size="sm" @click="askPurge(entry)">
+            <Button
+              variant="destructive"
+              size="sm"
+              bem="cogx-page-workspace-trash__purge-button"
+              @click="askPurge(entry)"
+            >
               {{ t("workspaceTrash.purge") }}
             </Button>
           </div>
         </Item>
       </div>
-      <div v-if="total > 0" class="flex items-center justify-between gap-2">
-        <span class="text-xs text-muted-foreground">
+      <div
+        v-if="total > 0"
+        class="cogx-page-workspace-trash__footer flex items-center justify-between gap-2"
+      >
+        <span class="cogx-page-workspace-trash__shown text-xs text-muted-foreground">
           {{ t("workspaceTrash.shown", { count: entries.length, total }) }}
         </span>
-        <Button v-if="hasMore" variant="outline" size="sm" :loading="loading" @click="load(false)">
+        <Button
+          v-if="hasMore"
+          variant="outline"
+          size="sm"
+          bem="cogx-page-workspace-trash__load-more-button"
+          :loading="loading"
+          @click="load(false)"
+        >
           {{ t("workspaceTrash.loadMore") }}
         </Button>
       </div>

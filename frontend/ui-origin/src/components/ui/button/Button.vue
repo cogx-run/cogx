@@ -11,6 +11,7 @@ interface Props extends PrimitiveProps {
   variant?: ButtonVariants["variant"];
   size?: ButtonVariants["size"];
   class?: HTMLAttributes["class"];
+  bem?: HTMLAttributes["class"];
   disabled?: boolean;
   loading?: boolean;
 }
@@ -31,7 +32,7 @@ const props = withDefaults(defineProps<Props>(), {
     :as-child="asChild"
     :disabled="props.disabled || props.loading"
     :aria-busy="props.loading ? 'true' : undefined"
-    :class="cn('relative', buttonVariants({ variant, size }), props.class)"
+    :class="cn(props.bem, 'relative', buttonVariants({ variant, size }), props.class)"
   >
     <Spinner
       v-if="props.loading"

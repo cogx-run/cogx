@@ -50,7 +50,7 @@ async function respond(action: PluginFaultAction): Promise<void> {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    class="cogx-window-shell cogx-fault-dialog-window cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
   >
     <WindowTitleBar
       :client="client"
@@ -60,36 +60,67 @@ async function respond(action: PluginFaultAction): Promise<void> {
     />
     <div
       v-if="faultId.length > 0"
-      class="flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
+      class="cogx-fault-dialog-window__body flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
     >
-      <div class="flex min-h-0 flex-1 flex-col gap-2">
-        <h1 class="text-sm font-medium text-foreground">{{ faultTitle }}</h1>
-        <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+      <div class="cogx-fault-dialog-window__info flex min-h-0 flex-1 flex-col gap-2">
+        <h1 class="cogx-fault-dialog-window__title text-sm font-medium text-foreground">
+          {{ faultTitle }}
+        </h1>
+        <p
+          class="cogx-fault-dialog-window__message whitespace-pre-wrap break-words text-sm text-muted-foreground"
+        >
           {{ faultDescription }}
         </p>
       </div>
-      <div class="flex flex-col items-end gap-2">
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <Button :disabled="pending" @click="respond('restart')">{{ t("fault.restart") }}</Button>
-          <Button variant="destructive" :disabled="pending" @click="respond('terminate')">
+      <div class="cogx-fault-dialog-window__actions flex flex-col items-end gap-2">
+        <div
+          class="cogx-fault-dialog-window__buttons flex flex-wrap items-center justify-end gap-2"
+        >
+          <Button
+            bem="cogx-fault-dialog-window__restart-button"
+            :disabled="pending"
+            @click="respond('restart')"
+            >{{ t("fault.restart") }}</Button
+          >
+          <Button
+            variant="destructive"
+            bem="cogx-fault-dialog-window__terminate-button"
+            :disabled="pending"
+            @click="respond('terminate')"
+          >
             {{ t("fault.terminate") }}
           </Button>
-          <Button variant="outline" :disabled="pending" @click="respond('dismiss')">
+          <Button
+            variant="outline"
+            bem="cogx-fault-dialog-window__dismiss-button"
+            :disabled="pending"
+            @click="respond('dismiss')"
+          >
             {{ t("fault.dismiss") }}
           </Button>
-          <Button variant="outline" disabled :title="t('fault.feedbackTitle')">
+          <Button
+            variant="outline"
+            bem="cogx-fault-dialog-window__feedback-button"
+            disabled
+            :title="t('fault.feedbackTitle')"
+          >
             {{ t("fault.feedback") }}
           </Button>
         </div>
-        <p v-if="sourceText.length > 0" class="max-w-full truncate text-xs text-muted-foreground">
+        <p
+          v-if="sourceText.length > 0"
+          class="cogx-fault-dialog-window__source max-w-full truncate text-xs text-muted-foreground"
+        >
           {{ t("fault.from", { source: sourceText }) }}
         </p>
       </div>
-      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
+      <p v-if="errorText !== null" class="cogx-fault-dialog-window__error text-xs text-destructive">
+        {{ errorText }}
+      </p>
     </div>
     <div
       v-else
-      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+      class="cogx-fault-dialog-window__missing flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
     >
       {{ t("fault.missingParams") }}
     </div>

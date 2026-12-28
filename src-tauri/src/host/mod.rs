@@ -18,6 +18,7 @@ mod cache;
 mod data;
 mod dialog;
 mod dock;
+mod helper;
 mod logs;
 mod params;
 mod permission;
@@ -158,6 +159,8 @@ host_methods! {
     "source.mount.rename" => source::handle_source_mount_rename(state, params),
     "source.mount.open_dir" => source::handle_source_mount_open_dir(state, params),
     "source.mount.remove" => source::handle_source_mount_remove(state, params),
+    "helper.docs" => helper::handle_helper_docs(state),
+    "helper.copy" => helper::handle_helper_copy(state),
     "dialog.notify_ack" => dialog::handle_dialog_notify_ack(state, params),
     "dialog.confirm_respond" => dialog::handle_dialog_confirm_respond(state, params),
     "dialog.fault_resolve" => dialog::handle_dialog_fault_resolve(state, params),

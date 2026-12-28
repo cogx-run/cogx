@@ -1,5 +1,15 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 100,
-  "ignorePatterns": ["frontend/plugin-api/cogx.d.ts", "frontend/shared/types/**", "assets/**"]
+  "ignorePatterns": [
+    "frontend/plugin-api/cogx.d.ts",
+    "frontend/shared/types/**",
+    // "assets/**",
+    "assets/i18n/**",
+    "assets/plugin-api/**",
+    "assets/plugins/**",
+    "assets/system/**",
+    "assets/themes/**",
+    "assets/ui/**"
+  ]
 }

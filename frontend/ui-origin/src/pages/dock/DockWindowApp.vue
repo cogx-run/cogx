@@ -28,7 +28,7 @@ const props = defineProps<{
 }>();
 
 const store = createWorkspaceStore(props.client, props.workspaceId, true);
-const { plugins, presets, dock, notice } = store;
+const { plugins, presets, dock, notice, ready } = store;
 const opening = ref(false);
 const reordering = ref(false);
 const pinned = ref(false);
@@ -213,30 +213,34 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="dock-window-root">
+  <div class="cogx-dock-window-app">
     <WindowResizeHandles v-if="!systemTitlebar" :client="client" @error="handleResizeError" />
     <div
-      class="dock-window-shell"
+      class="cogx-dock-window-app__shell"
       :class="{
-        'dock-window-shell--opaque': !glass,
-        'dock-window-shell--native-titlebar': systemTitlebar,
+        'cogx-dock-window-app__shell--opaque': !glass,
+        'cogx-dock-window-app__shell--native-titlebar': systemTitlebar,
       }"
     >
       <div
         v-if="!systemTitlebar"
-        class="dock-titlebar"
+        class="cogx-dock-window-app__titlebar"
         data-dock-titlebar="true"
         @pointerdown="startDragging"
       >
-        <span class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
+        <span
+          class="cogx-dock-window-app__titlebar-title flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground"
+        >
           <PhSquaresFour class="size-3.5 shrink-0" aria-hidden="true" />
-          <span class="truncate">{{ t("dockUi.windowTitle", { name: workspaceName }) }}</span>
+          <span class="cogx-dock-window-app__titlebar-text truncate">{{
+            t("dockUi.windowTitle", { name: workspaceName })
+          }}</span>
         </span>
-        <span class="flex shrink-0 items-center gap-1">
+        <span class="cogx-dock-window-app__titlebar-actions flex shrink-0 items-center gap-1">
           <button
             type="button"
-            class="dock-titlebar-btn"
-            :class="{ 'dock-titlebar-btn--pinned': pinned }"
+            class="cogx-dock-window-app__titlebar-button cogx-dock-window-app__pin-button"
+            :class="{ 'cogx-dock-window-app__titlebar-button--pinned': pinned }"
             :title="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
             :aria-label="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
             @pointerdown.stop
@@ -246,7 +250,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="dock-titlebar-btn"
+            class="cogx-dock-window-app__titlebar-button cogx-dock-window-app__close-button"
             :title="t('dockUi.closeWindow')"
             :aria-label="t('dockUi.closeWindow')"
             @pointerdown.stop
@@ -256,11 +260,12 @@ onBeforeUnmount(() => {
           </button>
         </span>
       </div>
-      <div class="relative min-h-0 flex-1 overflow-hidden">
+      <div class="cogx-dock-window-app__content relative min-h-0 flex-1 overflow-hidden">
         <DockWindowGrid
           :plugins="plugins"
           :presets="presets"
           :dock="dock"
+          :ready="ready"
           @select-plugin="selectPlugin"
           @select-preset="selectPreset"
           @reorder="saveOrder"
@@ -282,7 +287,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.dock-window-root {
+.cogx-dock-window-app {
   position: relative;
   width: 100vw;
   height: 100vh;
@@ -290,7 +295,7 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-.dock-window-shell {
+.cogx-dock-window-app__shell {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -314,19 +319,19 @@ onBeforeUnmount(() => {
   color: var(--foreground);
 }
 
-.dock-window-shell--opaque {
+.cogx-dock-window-app__shell--opaque {
   background-color: var(--background);
   background-image: none;
   border-color: var(--border);
 }
 
-.dock-window-shell--native-titlebar {
+.cogx-dock-window-app__shell--native-titlebar {
   border-radius: 0;
   border: 0;
   box-shadow: none;
 }
 
-.dock-titlebar {
+.cogx-dock-window-app__titlebar {
   display: flex;
   flex: 0 0 auto;
   height: 2.25rem;
@@ -347,7 +352,7 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
-.dock-titlebar-btn {
+.cogx-dock-window-app__titlebar-button {
   display: flex;
   width: 1.5rem;
   height: 1.5rem;
@@ -363,12 +368,12 @@ onBeforeUnmount(() => {
     color 140ms ease;
 }
 
-.dock-titlebar-btn:hover {
+.cogx-dock-window-app__titlebar-button:hover {
   background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
   color: var(--foreground);
 }
 
-.dock-titlebar-btn--pinned {
+.cogx-dock-window-app__titlebar-button--pinned {
   background-color: color-mix(in srgb, var(--primary) 18%, transparent);
   color: var(--primary);
 }

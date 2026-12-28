@@ -36,18 +36,22 @@ const { t } = useI18n();
 
 <template>
   <Card
+    bem="cogx-workspace-list-item"
     class="gap-0 px-4 py-4"
     :class="workspace.missing ? 'border-destructive/40 bg-destructive/10' : 'bg-card'"
   >
-    <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="cogx-workspace-list-item__header flex flex-wrap items-start justify-between gap-3">
       <button
         type="button"
-        class="cogx-hover cogx-hover--subtle min-w-0 flex-1 rounded-md px-1 py-0.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
+        class="cogx-workspace-list-item__main cogx-hover cogx-hover--subtle min-w-0 flex-1 rounded-md px-1 py-0.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
         :disabled="workspace.missing"
         @click="emit('enter')"
       >
-        <span class="flex flex-wrap items-center gap-2">
-          <span class="truncate text-sm font-medium text-foreground">{{ workspace.name }}</span>
+        <span class="cogx-workspace-list-item__title-row flex flex-wrap items-center gap-2">
+          <span
+            class="cogx-workspace-list-item__name truncate text-sm font-medium text-foreground"
+            >{{ workspace.name }}</span
+          >
           <Badge :variant="workspace.open ? 'default' : 'secondary'">
             {{ workspace.open ? t("globalWorkspaces.open") : t("globalWorkspaces.closed") }}
           </Badge>
@@ -55,15 +59,20 @@ const { t } = useI18n();
             {{ t("globalWorkspaces.missingTag") }}
           </Badge>
         </span>
-        <span class="mt-1 block truncate text-xs text-muted-foreground">
+        <span
+          class="cogx-workspace-list-item__meta mt-1 block truncate text-xs text-muted-foreground"
+        >
           {{ workspace.workspace_id }} · {{ workspace.path }}
         </span>
-        <span class="mt-0.5 block truncate text-xs text-muted-foreground">
+        <span
+          class="cogx-workspace-list-item__time mt-0.5 block truncate text-xs text-muted-foreground"
+        >
           {{ formatTime(workspace.last_opened_at) }}
         </span>
       </button>
-      <div class="flex shrink-0 items-center gap-1.5">
+      <div class="cogx-workspace-list-item__sort-actions flex shrink-0 items-center gap-1.5">
         <Button
+          bem="cogx-workspace-list-item__sort-up-button"
           variant="outline"
           size="icon-sm"
           :disabled="isFirst"
@@ -74,6 +83,7 @@ const { t } = useI18n();
           <PhArrowUp class="size-4" aria-hidden="true" />
         </Button>
         <Button
+          bem="cogx-workspace-list-item__sort-down-button"
           variant="outline"
           size="icon-sm"
           :disabled="isLast"
@@ -84,6 +94,7 @@ const { t } = useI18n();
           <PhArrowDown class="size-4" aria-hidden="true" />
         </Button>
         <Button
+          bem="cogx-workspace-list-item__sort-top-button"
           variant="outline"
           size="icon-sm"
           :disabled="isFirst"
@@ -95,8 +106,11 @@ const { t } = useI18n();
         </Button>
       </div>
     </div>
-    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+    <div
+      class="cogx-workspace-list-item__actions mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3"
+    >
       <Button
+        bem="cogx-workspace-list-item__toggle-open-button"
         :variant="workspace.open ? 'outline' : 'default'"
         size="sm"
         :disabled="workspace.missing"
@@ -104,22 +118,51 @@ const { t } = useI18n();
       >
         {{ workspace.open ? t("globalWorkspaces.closeAction") : t("globalWorkspaces.openAction") }}
       </Button>
-      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('open-dir')">
+      <Button
+        bem="cogx-workspace-list-item__open-dir-button"
+        variant="outline"
+        size="sm"
+        :disabled="workspace.missing"
+        @click="emit('open-dir')"
+      >
         {{ t("globalWorkspaces.openDirAction") }}
       </Button>
-      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('rename')">
+      <Button
+        bem="cogx-workspace-list-item__rename-button"
+        variant="outline"
+        size="sm"
+        :disabled="workspace.missing"
+        @click="emit('rename')"
+      >
         {{ t("globalWorkspaces.renameAction") }}
       </Button>
-      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('move')">
+      <Button
+        bem="cogx-workspace-list-item__move-button"
+        variant="outline"
+        size="sm"
+        :disabled="workspace.missing"
+        @click="emit('move')"
+      >
         {{ t("globalWorkspaces.moveAction") }}
       </Button>
-      <Button v-if="workspace.missing" variant="outline" size="sm" @click="emit('relocate')">
+      <Button
+        v-if="workspace.missing"
+        bem="cogx-workspace-list-item__relocate-button"
+        variant="outline"
+        size="sm"
+        @click="emit('relocate')"
+      >
         {{ t("globalWorkspaces.relocateAction") }}
       </Button>
-      <Button variant="destructive" size="sm" @click="emit('unregister')">
+      <Button
+        bem="cogx-workspace-list-item__unregister-button"
+        variant="destructive"
+        size="sm"
+        @click="emit('unregister')"
+      >
         {{ t("globalWorkspaces.unregisterAction") }}
       </Button>
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="cogx-workspace-list-item__startup ml-auto flex items-center gap-1.5">
         <Checkbox
           :id="`cogx-startup-${workspace.workspace_id}`"
           :model-value="workspace.open_on_startup"

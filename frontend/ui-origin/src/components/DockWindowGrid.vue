@@ -21,6 +21,7 @@ const props = defineProps<{
   plugins: PluginViewModel[];
   presets: PresetView[];
   dock: DockConfig;
+  ready?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -83,7 +84,7 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
 </script>
 
 <template>
-  <div class="dock-window-grid h-full w-full overflow-x-hidden overflow-y-auto px-3 py-3">
+  <div class="cogx-dock-window-grid h-full w-full overflow-x-hidden overflow-y-auto px-3 py-3">
     <template v-for="entry in entries" :key="entry.key">
       <ContextMenu v-if="entry.kind === 'plugin'">
         <ContextMenuTrigger as-child>
@@ -116,8 +117,8 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
       />
     </template>
     <p
-      v-if="entries.length === 0"
-      class="col-span-full py-3 text-center text-xs text-muted-foreground"
+      v-if="props.ready !== false && entries.length === 0"
+      class="cogx-dock-window-grid__empty col-span-full py-3 text-center text-xs text-muted-foreground"
     >
       {{ t("dockUi.empty") }}
     </p>
@@ -125,7 +126,7 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
 </template>
 
 <style scoped>
-.dock-window-grid {
+.cogx-dock-window-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
   gap: 0.625rem;

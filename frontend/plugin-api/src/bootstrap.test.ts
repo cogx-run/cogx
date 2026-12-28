@@ -387,7 +387,7 @@ describe("toCogxMeta", () => {
         weblet: {
           url: "https://example.com",
           user_agent: "DemoAgent/1.0",
-          stay_in_window: ["example.com", "*.assets.example.com"],
+          open_external: ["example.com", "*.assets.example.com"],
         },
         permissions: {
           network: [{ host: "api.example.com", reason: "同步" }],
@@ -437,7 +437,7 @@ describe("toCogxMeta", () => {
     expect(meta.weblet).toEqual({
       url: "https://example.com",
       userAgent: "DemoAgent/1.0",
-      stayInWindow: ["example.com", "*.assets.example.com"],
+      openExternal: ["example.com", "*.assets.example.com"],
     });
     expect(Object.isFrozen(meta.keywords)).toBe(true);
     expect(Object.isFrozen(meta.solo)).toBe(true);

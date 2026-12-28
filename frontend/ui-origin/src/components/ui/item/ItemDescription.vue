@@ -4,6 +4,7 @@ import { cn } from "cn";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
+  bem?: HTMLAttributes["class"];
 }>();
 </script>
 
@@ -12,6 +13,7 @@ const props = defineProps<{
     data-slot="item-description"
     :class="
       cn(
+        props.bem,
         'text-muted-foreground line-clamp-2 text-sm leading-normal font-normal text-balance',
         '[&>a]:underline [&>a]:underline-offset-4',
         props.class,

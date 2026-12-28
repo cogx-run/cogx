@@ -92,7 +92,8 @@
     "import": "Import Plugins",
     "data": "Data",
     "trash": "Workspace Trash",
-    "workshopHome": "Home"
+    "workshopHome": "Home",
+    "aiHelper": "AI Assistant"
   },
   "switcher": {
     "global": "General Settings",
@@ -1079,5 +1080,29 @@
     "terminate": "Terminate",
     "empty": "This workspace has no private plugins yet.",
     "loading": "Loading plugins…"
+  },
+  "aiHelper": {
+    "title": "AI Assistant",
+    "desc": "No built-in AI. Copies four authoritative docs merged into one prompt that turns any AI into a CogX assistant.",
+    "lead": "The AI assistant explains CogX concepts and helps create or adjust plugins and themes. It runs on an external AI: copy the prompt, paste it into a chat, and start asking.",
+    "capabilitiesTitle": "What it can do",
+    "capabilityIntro": "Explain CogX's positioning, vision, structure, and usage.",
+    "capabilityPlugin": "Explain the plugin spec and generate or edit plugin code and manifests.",
+    "capabilityTheme": "Explain the theme spec and generate or edit theme styles and config.",
+    "capabilityLocate": "Point out feature and button names and which page they live on.",
+    "capabilityConcept": "Clarify concepts such as workspaces, mount sources, the dock, and Weblet.",
+    "capabilityFuture": "Keep iterating on themes and plugins within the same conversation.",
+    "usageTitle": "How to use",
+    "usageDesc": "Three steps: copy, paste, ask.",
+    "stepCopy": "Click “Copy Prompt” below to merge four docs and the current workspace paths into the system clipboard.",
+    "stepPaste": "Open any AI chat window, paste into the input, and send.",
+    "stepAsk": "Tell the AI what you want to know, or which plugin or theme to create or change.",
+    "copyAction": "Copy Prompt",
+    "copyHint": "Includes the current OS, UI language, and registered workspace paths.",
+    "copied": "Copied {count} docs (about {chars} characters) to the clipboard.",
+    "previewTitle": "Prompt Preview",
+    "previewDesc": "Read-only raw Markdown bundled with the app; click an entry to expand.",
+    "loading": "Loading docs…",
+    "docChars": "{chars} chars"
   }
 }

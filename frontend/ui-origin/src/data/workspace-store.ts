@@ -26,6 +26,8 @@ export interface WorkspaceStore {
   dock: Ref<DockConfig>;
   /// 最近一次拉取失败的提示文本。
   notice: Ref<string | null>;
+  /// 首次拉取是否已完成，用于避免窗口打开瞬间闪现空态。
+  ready: Ref<boolean>;
   /// 按需刷新插件、预设与插件坞；多次触发合并为同一轮请求。
   refresh(): Promise<void>;
   /// 只刷新插件模型分片。
@@ -57,6 +59,7 @@ export function createWorkspaceStore(
   const presets = ref<PresetView[]>([]);
   const dock = ref<DockConfig>(emptyDockConfig(detached));
   const notice = ref<string | null>(null);
+  const ready = ref(false);
   const pendingSlices = new Set<SliceKey>();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -99,6 +102,7 @@ export function createWorkspaceStore(
 
   async function refresh(): Promise<void> {
     await Promise.all([requestSlice("plugins"), requestSlice("presets"), requestSlice("dock")]);
+    ready.value = true;
   }
 
   // 合并短时间内的多次推送，按分片合并成一次刷新。
@@ -168,6 +172,7 @@ export function createWorkspaceStore(
     presets,
     dock,
     notice,
+    ready,
     refresh,
     refreshPlugins: () => requestSlice("plugins"),
     refreshPresets: () => requestSlice("presets"),

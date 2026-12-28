@@ -246,15 +246,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <PageShell :title="t('workspaceRunning.title')" :description="t('workspaceRunning.desc')">
+  <PageShell
+    block="cogx-page-workspace-running"
+    :title="t('workspaceRunning.title')"
+    :description="t('workspaceRunning.desc')"
+  >
     <template #actions>
-      <Button variant="outline" :loading="loading" @click="refresh">
+      <Button
+        variant="outline"
+        bem="cogx-page-workspace-running__refresh-button"
+        :loading="loading"
+        @click="refresh"
+      >
         {{ t("workspaceRunning.refresh") }}
       </Button>
     </template>
-    <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceRunning.loading") }}</p>
-    <EmptyState v-else-if="running.length === 0" :title="t('workspaceRunning.empty')" />
-    <div class="flex flex-col gap-2">
+    <EmptyState v-if="!loading && running.length === 0" :title="t('workspaceRunning.empty')" />
+    <div class="cogx-page-workspace-running__list flex flex-col gap-2">
       <RunningPluginCard
         v-for="plugin in running"
         :key="plugin.plugin_id"

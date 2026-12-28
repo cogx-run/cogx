@@ -82,25 +82,29 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    class="cogx-window-shell cogx-notify-card cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
   >
     <WindowTitleBar :client="client" :title="title" mode="dialog" @close="onDismiss" />
     <div
       v-if="notificationId.length > 0"
-      class="flex min-h-0 flex-1 cursor-pointer flex-col justify-between bg-card p-4"
+      class="cogx-notify-card__body flex min-h-0 flex-1 cursor-pointer flex-col justify-between bg-card p-4"
       @click="onClick"
     >
-      <div class="flex flex-col gap-1.5">
-        <p class="truncate text-sm font-medium text-foreground">{{ title }}</p>
-        <p class="line-clamp-2 text-xs text-muted-foreground">{{ body }}</p>
+      <div class="cogx-notify-card__content flex flex-col gap-1.5">
+        <p class="cogx-notify-card__title truncate text-sm font-medium text-foreground">
+          {{ title }}
+        </p>
+        <p class="cogx-notify-card__message line-clamp-2 text-xs text-muted-foreground">
+          {{ body }}
+        </p>
       </div>
-      <p class="truncate text-xs text-muted-foreground">
+      <p class="cogx-notify-card__source truncate text-xs text-muted-foreground">
         {{ t("notify.from", { source: sourceText }) }}
       </p>
     </div>
     <div
       v-else
-      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+      class="cogx-notify-card__missing flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
     >
       {{ t("notify.missingParams") }}
     </div>

@@ -100,6 +100,7 @@ function openPreset(preset: PresetView): void {
 
 <template>
   <PageShell
+    block="cogx-page-workspace-presets"
     :title="t('workspacePresets.title')"
     :description="
       t('workspacePresets.desc', {
@@ -108,10 +109,17 @@ function openPreset(preset: PresetView): void {
     "
   >
     <template #actions>
-      <Button variant="outline" :loading="loading" @click="refresh">
+      <Button
+        variant="outline"
+        bem="cogx-page-workspace-presets__refresh-button"
+        :loading="loading"
+        @click="refresh"
+      >
         {{ t("workspacePresets.refresh") }}
       </Button>
-      <Button @click="openCreate">{{ t("workspacePresets.newPreset") }}</Button>
+      <Button bem="cogx-page-workspace-presets__create-button" @click="openCreate">
+        {{ t("workspacePresets.newPreset") }}
+      </Button>
     </template>
     <PresetForm
       v-if="formOpen"
@@ -122,9 +130,11 @@ function openPreset(preset: PresetView): void {
       @save="savePreset"
       @cancel="cancelForm"
     />
-    <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspacePresets.loading") }}</p>
-    <EmptyState v-else-if="presets.length === 0" :title="t('workspacePresets.empty')" />
-    <div v-else class="flex flex-col gap-2">
+    <EmptyState v-if="!loading && presets.length === 0" :title="t('workspacePresets.empty')" />
+    <div
+      v-else-if="presets.length > 0"
+      class="cogx-page-workspace-presets__list flex flex-col gap-2"
+    >
       <PresetListItem
         v-for="preset in presets"
         :key="preset.preset_id"

@@ -324,6 +324,19 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 
 宿主托盘菜单、窗口标题与系统原生提示文案由 Rust 从 `@cogx/i18n` 共享字典读取，不再通过宿主 API 由前端推送。
 
+### helper
+
+AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并后的提示词写入系统剪贴板。
+
+- `helper.docs()`
+  - 入参：无。
+  - 返回：`{ docs: HelperDocView[] }`；每项为 `{ file_name, content }`，顺序固定为 `helper.md`、`cogx.md`、`plugin-api.md`、`theme.md`。
+  - 行为：读取 `assets/doc` 下四份文档原文，供 AI 助手页面做只读 Markdown 预览；任一文件缺失返回 `INTERNAL`。
+- `helper.copy()`
+  - 入参：无。
+  - 返回：`{ chars, doc_count }`；`chars` 为写入剪贴板的字符总数，`doc_count` 为合并文档份数（固定 4）。
+  - 行为：由 Rust 按固定顺序拼接四份文档；在 `helper.md` 正文后追加 `## 当前运行环境`（操作系统、界面语言）与 `## 当前工作区路径`（已登记工作区名称与磁盘路径，没有时写明“暂无已登记工作区”），再写入系统剪贴板（Windows 经 PowerShell `Set-Clipboard`，macOS 用 `pbcopy`，Linux 依次尝试 `wl-copy` / `xclip` / `xsel`）；失败返回对应错误并记系统日志。
+
 ### window
 
 宿主窗口自绘标题栏使用的窗口控制；作用于调用方当前窗口。
@@ -612,7 +625,7 @@ TS 客户端统一封装为：
 新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。Host API 请求参数集中在 `crates/core/src/contract/host_api/params/`（workspace/data/plugin 在 `params.rs`，权限/备份/日志/缓存/设置/系统/源/回收站/预设/插件坞在 `params/resources.rs`，主题与 UI 在 `params/theme.rs`，对话框与弹窗回调在 `params/dialog.rs`）；响应契约集中在 `host_api/results.rs`，已有视图与结果类型直接复用。`events.ts` 与 `limits.ts` 由 Rust 常量生成，ui-api 与 plugin-api 直接引用。ui-api 不再手写 wire 响应形状，也没有参数转换层；各域接口类型定义在对应的 `api/*.ts`，`host-types.ts` 只组合 `HostApi` 与推送类型。
 
 - 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`LanguageResult`、`SettingsResult`、`AutostartResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult` 等。
-- 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`。
+- 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`PluginImportPrepareResult`、`PluginImportCommitResult`、`PluginImportFromPathsResult`、`PluginRuntimeListResult`、`PluginRuntimeResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionDirsResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`、`HelperDocsResult`、`HelperCopyResult`、`HelperDocView`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
 - 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`。
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginOpenParams`、`PluginConfigSetParams`、`PluginCloneParams`、`PluginWindowUpdateParams`、`PluginRuntimeWindowModeParams`、`PluginRuntimeWindowDevtoolsParams`、`PluginImportPrepareParams`、`PluginImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`PluginImportFromPathsParams`、`ImportPathOutcomeView`。

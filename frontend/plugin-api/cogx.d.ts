@@ -56,7 +56,7 @@ export interface CogxMeta {
     weblet: {
         url: string;
         userAgent: string | null;
-        stayInWindow: readonly string[];
+        openExternal: readonly string[];
     } | null;
     permissions: {
         network: ReadonlyArray<{

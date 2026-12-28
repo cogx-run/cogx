@@ -161,7 +161,7 @@ export function toCogxMeta(bootstrap: PluginBootstrap): CogxMeta {
         : Object.freeze({
             url: meta.weblet.url,
             userAgent: meta.weblet.user_agent,
-            stayInWindow: Object.freeze([...meta.weblet.stay_in_window]),
+            openExternal: Object.freeze([...meta.weblet.open_external]),
           }),
     permissions: Object.freeze({
       network: Object.freeze(meta.permissions.network.map((item) => ({ ...item }))),

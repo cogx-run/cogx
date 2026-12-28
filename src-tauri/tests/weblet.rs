@@ -13,7 +13,7 @@ use common::wait_for_window_request as wait_for_request;
 use serde_json::json;
 
 const WEBLET_PLUGIN_HTML: &str = r#"<!DOCTYPE html><html><head><title>Site</title>
-<script id="cogx-meta" type="application/json">{"title":"Site","defaultMode":"dock","weblet":{"url":"https://example.com","stayInWindow":["example.com","*.assets.example.com"]}}</script>
+<script id="cogx-meta" type="application/json">{"title":"Site","defaultMode":"dock","weblet":{"url":"https://example.com","openExternal":["accounts.example.com","*.auth.example.com"]}}</script>
 </head><body><div id="app">injected</div></body></html>"#;
 
 // 覆盖：声明 weblet.url 的插件被强制按 Solo 打开并携带 Weblet 声明，内部文件代读可用且拒绝拖拽。
@@ -55,7 +55,7 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
             assert_eq!(plugin_id.as_str(), "local.site");
             let weblet = weblet.context("weblet meta missing")?;
             assert_eq!(weblet.url, "https://example.com");
-            assert_eq!(weblet.stay_in_window.len(), 2);
+            assert_eq!(weblet.open_external.len(), 2);
             assert!(solo.titlebar);
             assert!(!solo.transparent);
         }

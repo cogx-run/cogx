@@ -55,7 +55,7 @@ const sizeClass = computed((): string => {
 
 <template>
   <span
-    class="flex shrink-0 items-center justify-center overflow-hidden font-medium"
+    class="cogx-plugin-avatar flex shrink-0 items-center justify-center overflow-hidden font-medium"
     :class="[sizeClass, showImage ? 'bg-muted' : '']"
     :style="colorStyle"
   >
@@ -63,9 +63,9 @@ const sizeClass = computed((): string => {
       v-if="showImage"
       :src="iconUrl ?? undefined"
       :alt="title"
-      class="h-full w-full object-cover"
+      class="cogx-plugin-avatar__image h-full w-full object-cover"
       @error="failed = true"
     />
-    <span v-else aria-hidden="true">{{ initial }}</span>
+    <span v-else class="cogx-plugin-avatar__initial" aria-hidden="true">{{ initial }}</span>
   </span>
 </template>

@@ -19,7 +19,7 @@ const props = defineProps<{
 }>();
 
 const store = createWorkspaceStore(props.client, props.workspaceId);
-const { plugins, presets, notice } = store;
+const { plugins, presets, notice, ready } = store;
 const opening = ref(false);
 
 const currentPreset = computed(() => findPresetById(presets.value, props.presetId));
@@ -80,20 +80,22 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--host flex h-full w-full flex-col overflow-hidden"
+    class="cogx-window-shell cogx-presets-window-app cogx-window-shell--host flex h-full w-full flex-col overflow-hidden"
   >
     <WindowTitleBar :client="client" :title="currentPreset?.name ?? t('presetsPage.empty')" />
-    <div class="relative min-h-0 flex-1 overflow-hidden bg-muted text-foreground">
+    <div
+      class="cogx-presets-window-app__content relative min-h-0 flex-1 overflow-hidden bg-muted text-foreground"
+    >
       <PresetViewport
-        v-if="currentPreset !== null"
+        v-if="ready && currentPreset !== null"
         :preset="currentPreset"
         :plugins="plugins"
         @open-plugin="openPlugin"
         @reopen-slot="reopenSlot"
       />
       <div
-        v-else
-        class="flex h-full w-full items-center justify-center text-sm text-muted-foreground"
+        v-else-if="ready"
+        class="cogx-presets-window-app__empty flex h-full w-full items-center justify-center text-sm text-muted-foreground"
       >
         {{ t("presetsPage.empty") }}
       </div>

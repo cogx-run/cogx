@@ -4,11 +4,12 @@ import { cn } from "cn";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
+  bem?: HTMLAttributes["class"];
 }>();
 </script>
 
 <template>
-  <h3 data-slot="card-title" :class="cn('leading-none font-semibold', props.class)">
+  <h3 data-slot="card-title" :class="cn(props.bem, 'leading-none font-semibold', props.class)">
     <slot />
   </h3>
 </template>

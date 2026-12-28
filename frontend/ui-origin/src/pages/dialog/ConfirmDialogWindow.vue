@@ -61,33 +61,55 @@ async function respond(confirmed: boolean): Promise<void> {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    class="cogx-window-shell cogx-confirm-dialog-window cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
   >
     <WindowTitleBar :client="client" :title="title" mode="dialog" @close="respond(false)" />
     <div
       v-if="requestId.length > 0"
-      class="flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
+      class="cogx-confirm-dialog-window__body flex min-h-0 flex-1 flex-col justify-between gap-4 bg-background p-5"
     >
-      <div class="flex min-h-0 flex-1 flex-col gap-2">
-        <h1 class="text-sm font-medium text-foreground">{{ title }}</h1>
-        <p class="whitespace-pre-wrap break-words text-sm text-muted-foreground">{{ message }}</p>
+      <div class="cogx-confirm-dialog-window__info flex min-h-0 flex-1 flex-col gap-2">
+        <h1 class="cogx-confirm-dialog-window__title text-sm font-medium text-foreground">
+          {{ title }}
+        </h1>
+        <p
+          class="cogx-confirm-dialog-window__message whitespace-pre-wrap break-words text-sm text-muted-foreground"
+        >
+          {{ message }}
+        </p>
       </div>
-      <div class="flex flex-col items-end gap-2">
-        <div class="flex items-center gap-2">
-          <Button variant="outline" :disabled="resolved" @click="respond(false)">{{
-            cancelText
-          }}</Button>
-          <Button :disabled="resolved" @click="respond(true)">{{ confirmText }}</Button>
+      <div class="cogx-confirm-dialog-window__actions flex flex-col items-end gap-2">
+        <div class="cogx-confirm-dialog-window__buttons flex items-center gap-2">
+          <Button
+            variant="outline"
+            bem="cogx-confirm-dialog-window__cancel-button"
+            :disabled="resolved"
+            @click="respond(false)"
+            >{{ cancelText }}</Button
+          >
+          <Button
+            bem="cogx-confirm-dialog-window__confirm-button"
+            :disabled="resolved"
+            @click="respond(true)"
+            >{{ confirmText }}</Button
+          >
         </div>
-        <p class="max-w-full truncate text-xs text-muted-foreground">
+        <p
+          class="cogx-confirm-dialog-window__source max-w-full truncate text-xs text-muted-foreground"
+        >
           {{ t("confirm.from", { source: sourceText }) }}
         </p>
       </div>
-      <p v-if="errorText !== null" class="text-xs text-destructive">{{ errorText }}</p>
+      <p
+        v-if="errorText !== null"
+        class="cogx-confirm-dialog-window__error text-xs text-destructive"
+      >
+        {{ errorText }}
+      </p>
     </div>
     <div
       v-else
-      class="flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
+      class="cogx-confirm-dialog-window__missing flex min-h-0 flex-1 items-center justify-center bg-background p-6 text-sm text-muted-foreground"
     >
       {{ t("confirm.missingParams") }}
     </div>

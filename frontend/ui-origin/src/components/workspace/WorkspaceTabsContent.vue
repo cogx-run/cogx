@@ -19,6 +19,7 @@ const props = defineProps<{
   activeTabId: string | null;
   plugins: PluginViewModel[];
   presets: PresetView[];
+  ready?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -131,9 +132,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-    <div class="relative min-h-0 flex-1 overflow-hidden bg-background">
-      <div ref="frameHost" class="absolute inset-0"></div>
+  <div
+    class="cogx-workspace-tabs-content relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+  >
+    <div
+      class="cogx-workspace-tabs-content__viewport relative min-h-0 flex-1 overflow-hidden bg-background"
+    >
+      <div ref="frameHost" class="cogx-workspace-tabs-content__frame-host absolute inset-0"></div>
       <PresetViewport
         v-for="item in presetViews"
         :key="item.id"
@@ -154,13 +159,15 @@ onBeforeUnmount(() => {
         :title="tab.title"
       />
       <div
-        v-if="tabs.length === 0"
-        class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center"
+        v-if="props.ready !== false && tabs.length === 0"
+        class="cogx-workspace-tabs-content__empty absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center"
       >
-        <h2 class="text-base font-medium text-foreground">
+        <h2 class="cogx-workspace-tabs-content__empty-title text-base font-medium text-foreground">
           {{ t("workspacePage.emptyTitle") }}
         </h2>
-        <p class="max-w-md text-sm text-muted-foreground">{{ t("workspacePage.emptyDesc") }}</p>
+        <p class="cogx-workspace-tabs-content__empty-desc max-w-md text-sm text-muted-foreground">
+          {{ t("workspacePage.emptyDesc") }}
+        </p>
       </div>
     </div>
   </div>

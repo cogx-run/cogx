@@ -1,12 +1,13 @@
 // 新窗口拦截：把 target="_blank" 链接与 window.open 统一收口到宿主 openUrl，不产生无主窗口。
 
-/// 新窗口拦截选项：外部打开回调、Weblet 白名单与当前窗口跳转。
+/// 新窗口拦截选项：外部打开回调、Weblet 应用外跳转判断与当前窗口跳转。
 export interface NewWindowGuardOptions {
   /// 通过宿主打开地址（一般是 cogx.openUrl）。
   openUrl: (url: string) => Promise<unknown>;
-  /// 可选的应用内跳转判断；命中时留在当前窗口，不交给系统浏览器。
-  stayInWindow?: (url: string) => boolean;
-  /// 命中白名单后的当前窗口跳转实现。
+  /// 可选的应用外跳转判断；命中时交系统浏览器，未命中留在当前窗口。
+  /// 未提供时（一般插件）所有新窗口链接都交系统浏览器。
+  openExternal?: (url: string) => boolean;
+  /// 未命中应用外跳转名单时的当前窗口跳转实现。
   navigate?: (url: string) => void;
   /// 可注入文档对象，便于单元测试；默认使用全局 document。
   document?: Document;
@@ -32,8 +33,8 @@ export function resolveOpenableUrl(raw: string, baseHref: string): string | null
   return parsed.toString();
 }
 
-/// 判断主机是否命中 Weblet 应用内跳转白名单；规则与宿主 Rust 侧一致。
-export function hostMatchesStayInWindow(host: string, patterns: readonly string[]): boolean {
+/// 判断主机是否命中 Weblet 应用外跳转名单；规则与宿主 Rust 侧一致。
+export function hostMatchesOpenExternal(host: string, patterns: readonly string[]): boolean {
   const normalized = host.trim().toLowerCase();
   if (normalized.length === 0) {
     return false;
@@ -63,15 +64,15 @@ export function hostMatchesStayInWindow(host: string, patterns: readonly string[
   return false;
 }
 
-/// 判断 URL 主机是否命中白名单；解析失败返回 false。
-export function urlMatchesStayInWindow(url: string, patterns: readonly string[]): boolean {
+/// 判断 URL 主机是否命中应用外跳转名单；解析失败返回 false。
+export function urlMatchesOpenExternal(url: string, patterns: readonly string[]): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
     return false;
   }
-  return hostMatchesStayInWindow(parsed.hostname, patterns);
+  return hostMatchesOpenExternal(parsed.hostname, patterns);
 }
 
 // 从点击事件目标向上找 target="_blank" 的链接，返回绝对地址。
@@ -125,15 +126,17 @@ export function installNewWindowGuard(options: NewWindowGuardOptions): () => voi
     if (url.length === 0) {
       return;
     }
-    if (options.stayInWindow !== undefined && options.stayInWindow(url)) {
-      if (options.navigate !== undefined) {
-        options.navigate(url);
-      }
+    // 一般插件未提供 openExternal 判断，默认全部交系统浏览器。
+    const shouldOpenExternal = options.openExternal === undefined || options.openExternal(url);
+    if (shouldOpenExternal) {
+      options.openUrl(url).catch(() => {
+        // 打开失败由宿主反馈，页面侧静默忽略。
+      });
       return;
     }
-    options.openUrl(url).catch(() => {
-      // 打开失败由宿主反馈，页面侧静默忽略。
-    });
+    if (options.navigate !== undefined) {
+      options.navigate(url);
+    }
   }
 
   function onClick(event: Event): void {

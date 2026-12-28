@@ -19,33 +19,50 @@ const swatchFields: Array<{ key: keyof ThemePreviewView; labelKey: string }> = [
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5">
-    <div class="flex h-12 gap-1 overflow-hidden rounded-md border border-border">
-      <div class="w-1/3" :style="{ backgroundColor: preview.primary }" />
-      <div class="flex flex-1 flex-col">
-        <div class="flex flex-1">
-          <div class="flex-1" :style="{ backgroundColor: preview.background }" />
-          <div class="flex-1" :style="{ backgroundColor: preview.foreground }" />
+  <div class="cogx-theme-palette flex flex-col gap-1.5">
+    <div
+      class="cogx-theme-palette__preview flex h-12 gap-1 overflow-hidden rounded-md border border-border"
+    >
+      <div
+        class="cogx-theme-palette__primary w-1/3"
+        :style="{ backgroundColor: preview.primary }"
+      />
+      <div class="cogx-theme-palette__grid flex flex-1 flex-col">
+        <div class="cogx-theme-palette__row flex flex-1">
+          <div
+            class="cogx-theme-palette__background flex-1"
+            :style="{ backgroundColor: preview.background }"
+          />
+          <div
+            class="cogx-theme-palette__foreground flex-1"
+            :style="{ backgroundColor: preview.foreground }"
+          />
         </div>
-        <div class="flex flex-1">
-          <div class="flex-1" :style="{ backgroundColor: preview.secondary }" />
-          <div class="flex-1" :style="{ backgroundColor: preview.accent }" />
+        <div class="cogx-theme-palette__row flex flex-1">
+          <div
+            class="cogx-theme-palette__secondary flex-1"
+            :style="{ backgroundColor: preview.secondary }"
+          />
+          <div
+            class="cogx-theme-palette__accent flex-1"
+            :style="{ backgroundColor: preview.accent }"
+          />
         </div>
       </div>
     </div>
-    <div class="flex gap-1">
+    <div class="cogx-theme-palette__chart flex gap-1">
       <span
         v-for="(color, index) in preview.chart"
         :key="index"
-        class="h-1.5 flex-1 rounded-sm"
+        class="cogx-theme-palette__chart-color h-1.5 flex-1 rounded-sm"
         :style="{ backgroundColor: color }"
       />
     </div>
-    <div class="flex flex-wrap gap-1">
+    <div class="cogx-theme-palette__swatches flex flex-wrap gap-1">
       <span
         v-for="field in swatchFields"
         :key="field.key"
-        class="size-2.5 rounded-full border border-border"
+        class="cogx-theme-palette__swatch size-2.5 rounded-full border border-border"
         :title="t(field.labelKey)"
         :style="{ backgroundColor: String(preview[field.key]) }"
       />

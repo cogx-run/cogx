@@ -27,38 +27,38 @@ const canRestartDock = computed(
 </script>
 
 <template>
-  <ContextMenuContent>
+  <ContextMenuContent bem="cogx-dock-context-menu">
     <ContextMenuItem @select="emit('open-settings')">
-      <PhGear class="size-4" />
-      <span>{{ t("dockMenu.openSettings") }}</span>
+      <PhGear class="cogx-dock-context-menu__item-icon size-4" />
+      <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.openSettings") }}</span>
     </ContextMenuItem>
     <ContextMenuSeparator />
     <template v-if="plugin.running">
       <ContextMenuItem @select="emit('close-plugin')">
-        <PhPower class="size-4" />
-        <span>{{ t("dockMenu.close") }}</span>
+        <PhPower class="cogx-dock-context-menu__item-icon size-4" />
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.close") }}</span>
       </ContextMenuItem>
       <ContextMenuItem v-if="canRestartSolo" @select="emit('restart-plugin', 'solo')">
-        <PhArrowsClockwise class="size-4" />
-        <span>{{ t("dockMenu.restartSolo") }}</span>
+        <PhArrowsClockwise class="cogx-dock-context-menu__item-icon size-4" />
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.restartSolo") }}</span>
       </ContextMenuItem>
       <ContextMenuItem v-if="canRestartDock" @select="emit('restart-plugin', 'dock')">
-        <PhArrowsClockwise class="size-4" />
-        <span>{{ t("dockMenu.restartDock") }}</span>
+        <PhArrowsClockwise class="cogx-dock-context-menu__item-icon size-4" />
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.restartDock") }}</span>
       </ContextMenuItem>
     </template>
     <template v-else>
       <ContextMenuItem @select="emit('start-plugin', 'default')">
-        <PhPlay class="size-4" />
-        <span>{{ t("dockMenu.start") }}</span>
+        <PhPlay class="cogx-dock-context-menu__item-icon size-4" />
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.start") }}</span>
       </ContextMenuItem>
       <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('start-plugin', 'solo')">
-        <PhPlay class="size-4" />
-        <span>{{ t("dockMenu.startSolo") }}</span>
+        <PhPlay class="cogx-dock-context-menu__item-icon size-4" />
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.startSolo") }}</span>
       </ContextMenuItem>
       <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('start-plugin', 'dock')">
-        <PhPlay class="size-4" />
-        <span>{{ t("dockMenu.startDock") }}</span>
+        <PhPlay class="cogx-dock-context-menu__item-icon size-4" />
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.startDock") }}</span>
       </ContextMenuItem>
     </template>
   </ContextMenuContent>

@@ -346,10 +346,16 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageShell :title="t('globalLogs.title')" :description="t('globalLogs.desc')">
-    <SectionCard>
-      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div class="flex flex-col gap-1">
+  <PageShell
+    block="cogx-page-global-logs"
+    :title="t('globalLogs.title')"
+    :description="t('globalLogs.desc')"
+  >
+    <SectionCard block="cogx-page-global-logs__filter-card">
+      <div
+        class="cogx-page-global-logs__filter-grid grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <div class="cogx-page-global-logs__filter-field flex flex-col gap-1">
           <Label class="text-xs text-muted-foreground">{{ t("globalLogs.logTypeLabel") }}</Label>
           <Select v-model="logType">
             <SelectTrigger class="w-full">
@@ -363,7 +369,7 @@ onMounted(() => {
             </SelectContent>
           </Select>
         </div>
-        <div class="flex flex-col gap-1">
+        <div class="cogx-page-global-logs__filter-field flex flex-col gap-1">
           <Label class="text-xs text-muted-foreground">{{ t("globalLogs.levelLabel") }}</Label>
           <Select v-model="level">
             <SelectTrigger class="w-full">
@@ -377,7 +383,7 @@ onMounted(() => {
             </SelectContent>
           </Select>
         </div>
-        <div class="flex flex-col gap-1">
+        <div class="cogx-page-global-logs__filter-field flex flex-col gap-1">
           <Label class="text-xs text-muted-foreground">{{ t("globalLogs.workspaceLabel") }}</Label>
           <Select v-model="workspaceId">
             <SelectTrigger class="w-full">
@@ -391,7 +397,7 @@ onMounted(() => {
             </SelectContent>
           </Select>
         </div>
-        <div class="flex flex-col gap-1">
+        <div class="cogx-page-global-logs__filter-field flex flex-col gap-1">
           <Label class="text-xs text-muted-foreground">{{ t("globalLogs.sourceLabel") }}</Label>
           <Select v-model="source">
             <SelectTrigger class="w-full">
@@ -405,7 +411,7 @@ onMounted(() => {
             </SelectContent>
           </Select>
         </div>
-        <div class="flex flex-col gap-1">
+        <div class="cogx-page-global-logs__filter-field flex flex-col gap-1">
           <Label class="text-xs text-muted-foreground">{{ t("globalLogs.partitionLabel") }}</Label>
           <Select v-model="partition">
             <SelectTrigger class="w-full">
@@ -419,80 +425,142 @@ onMounted(() => {
             </SelectContent>
           </Select>
         </div>
-        <div class="flex flex-col gap-1">
+        <div class="cogx-page-global-logs__filter-field flex flex-col gap-1">
           <Label class="text-xs text-muted-foreground">{{ t("globalLogs.pluginLabel") }}</Label>
           <Input v-model="pluginSearch" :placeholder="t('globalLogs.pluginPlaceholder')" />
         </div>
-        <div class="flex flex-col gap-1">
+        <div class="cogx-page-global-logs__filter-field flex flex-col gap-1">
           <Label class="text-xs text-muted-foreground">{{ t("globalLogs.dateRangeLabel") }}</Label>
-          <div class="flex items-center gap-1.5">
+          <div class="cogx-page-global-logs__date-range flex items-center gap-1.5">
             <Input v-model="fromDate" type="date" class="flex-1" />
-            <span class="text-xs text-muted-foreground">{{ t("globalLogs.to") }}</span>
+            <span class="cogx-page-global-logs__date-separator text-xs text-muted-foreground">{{
+              t("globalLogs.to")
+            }}</span>
             <Input v-model="toDate" type="date" class="flex-1" />
           </div>
         </div>
-        <div class="flex items-end gap-2">
-          <Button :loading="loading" @click="queryFromFirstPage">{{
-            t("globalLogs.query")
-          }}</Button>
-          <Button variant="outline" @click="openLogDir">{{ t("globalLogs.openLogDir") }}</Button>
-          <Button v-if="exportedOnce" variant="outline" @click="openExportDir">
+        <div class="cogx-page-global-logs__filter-actions flex items-end gap-2">
+          <Button
+            bem="cogx-page-global-logs__query-button"
+            :loading="loading"
+            @click="queryFromFirstPage"
+            >{{ t("globalLogs.query") }}</Button
+          >
+          <Button
+            bem="cogx-page-global-logs__open-log-dir-button"
+            variant="outline"
+            @click="openLogDir"
+            >{{ t("globalLogs.openLogDir") }}</Button
+          >
+          <Button
+            v-if="exportedOnce"
+            bem="cogx-page-global-logs__open-export-dir-button"
+            variant="outline"
+            @click="openExportDir"
+          >
             {{ t("globalLogs.openExportDir") }}
           </Button>
         </div>
       </div>
     </SectionCard>
-    <SectionCard>
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[760px] border-collapse text-xs">
-          <thead>
-            <tr class="border-b border-border text-left text-muted-foreground">
-              <th class="px-2 py-2 font-medium">{{ t("globalLogs.colTime") }}</th>
-              <th class="px-2 py-2 font-medium">{{ t("globalLogs.colLevel") }}</th>
-              <th class="px-2 py-2 font-medium">{{ t("globalLogs.colPartition") }}</th>
-              <th class="px-2 py-2 font-medium">{{ t("globalLogs.colSource") }}</th>
-              <th class="px-2 py-2 font-medium">{{ t("globalLogs.colEvent") }}</th>
-              <th class="px-2 py-2 font-medium">{{ t("globalLogs.colMessage") }}</th>
+    <SectionCard block="cogx-page-global-logs__result-card">
+      <div class="cogx-page-global-logs__table-wrap overflow-x-auto">
+        <table class="cogx-page-global-logs__table w-full min-w-[760px] border-collapse text-xs">
+          <thead class="cogx-page-global-logs__table-head">
+            <tr
+              class="cogx-page-global-logs__table-head-row border-b border-border text-left text-muted-foreground"
+            >
+              <th
+                class="cogx-page-global-logs__column-header cogx-page-global-logs__column-header--time px-2 py-2 font-medium"
+              >
+                {{ t("globalLogs.colTime") }}
+              </th>
+              <th
+                class="cogx-page-global-logs__column-header cogx-page-global-logs__column-header--level px-2 py-2 font-medium"
+              >
+                {{ t("globalLogs.colLevel") }}
+              </th>
+              <th
+                class="cogx-page-global-logs__column-header cogx-page-global-logs__column-header--partition px-2 py-2 font-medium"
+              >
+                {{ t("globalLogs.colPartition") }}
+              </th>
+              <th
+                class="cogx-page-global-logs__column-header cogx-page-global-logs__column-header--source px-2 py-2 font-medium"
+              >
+                {{ t("globalLogs.colSource") }}
+              </th>
+              <th
+                class="cogx-page-global-logs__column-header cogx-page-global-logs__column-header--event px-2 py-2 font-medium"
+              >
+                {{ t("globalLogs.colEvent") }}
+              </th>
+              <th
+                class="cogx-page-global-logs__column-header cogx-page-global-logs__column-header--message px-2 py-2 font-medium"
+              >
+                {{ t("globalLogs.colMessage") }}
+              </th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-if="entries.length === 0">
-              <td colspan="6" class="px-2 py-6 text-center text-muted-foreground">
+          <tbody class="cogx-page-global-logs__table-body">
+            <tr v-if="entries.length === 0" class="cogx-page-global-logs__empty-row">
+              <td
+                colspan="6"
+                class="cogx-page-global-logs__empty-cell px-2 py-6 text-center text-muted-foreground"
+              >
                 {{ loading ? t("globalLogs.loading") : t("globalLogs.empty") }}
               </td>
             </tr>
             <tr
               v-for="(entry, index) in entries"
               :key="rawKey(entry, index)"
-              class="border-b border-border/40 align-top"
+              class="cogx-page-global-logs__log-row border-b border-border/40 align-top"
             >
-              <td class="whitespace-nowrap px-2 py-2 text-muted-foreground">{{ entry.time }}</td>
-              <td class="px-2 py-2">
+              <td
+                class="cogx-page-global-logs__cell cogx-page-global-logs__cell--time whitespace-nowrap px-2 py-2 text-muted-foreground"
+              >
+                {{ entry.time }}
+              </td>
+              <td class="cogx-page-global-logs__cell cogx-page-global-logs__cell--level px-2 py-2">
                 <Badge :variant="levelVariant(entry.level)">{{ entry.level.toUpperCase() }}</Badge>
               </td>
-              <td class="whitespace-nowrap px-2 py-2 text-muted-foreground">
+              <td
+                class="cogx-page-global-logs__cell cogx-page-global-logs__cell--partition whitespace-nowrap px-2 py-2 text-muted-foreground"
+              >
                 {{ partitionText(entry.partition) }}
               </td>
-              <td class="px-2 py-2 text-muted-foreground">
-                <span v-if="entry.workspace_id || entry.plugin_id" class="cogx-selectable">
+              <td
+                class="cogx-page-global-logs__cell cogx-page-global-logs__cell--source px-2 py-2 text-muted-foreground"
+              >
+                <span
+                  v-if="entry.workspace_id || entry.plugin_id"
+                  class="cogx-page-global-logs__source cogx-selectable"
+                >
                   {{
                     [entry.workspace_id ?? "", entry.plugin_id ?? ""].filter(Boolean).join(" · ")
                   }}
                 </span>
               </td>
-              <td class="px-2 py-2">
-                <div class="flex flex-col gap-1">
-                  <span class="font-medium text-foreground">
+              <td class="cogx-page-global-logs__cell cogx-page-global-logs__cell--event px-2 py-2">
+                <div class="cogx-page-global-logs__event flex flex-col gap-1">
+                  <span class="cogx-page-global-logs__event-name font-medium text-foreground">
                     {{
                       entry.log_type === "startup" && entry.event
                         ? phaseText(entry.event, t)
                         : entry.event
                     }}
                   </span>
-                  <span v-if="entry.result" class="text-muted-foreground">{{ entry.result }}</span>
-                  <div class="flex flex-wrap items-center gap-1.5">
+                  <span
+                    v-if="entry.result"
+                    class="cogx-page-global-logs__event-result text-muted-foreground"
+                    >{{ entry.result }}</span
+                  >
+                  <div
+                    class="cogx-page-global-logs__event-actions flex flex-wrap items-center gap-1.5"
+                  >
                     <Button
                       v-if="entry.result === 'PERMISSION_DENIED' && entry.workspace_id"
+                      bem="cogx-page-global-logs__goto-permissions-button"
                       variant="outline"
                       size="xs"
                       @click="openPermissionWorkspace(entry.workspace_id)"
@@ -503,6 +571,7 @@ onMounted(() => {
                       v-if="
                         entry.event === 'plugin.rate_limit' && entry.workspace_id && entry.plugin_id
                       "
+                      bem="cogx-page-global-logs__disable-plugin-button"
                       variant="destructive"
                       size="xs"
                       @click="askDisablePlugin(entry.workspace_id, entry.plugin_id)"
@@ -512,20 +581,25 @@ onMounted(() => {
                   </div>
                 </div>
               </td>
-              <td class="px-2 py-2">
-                <p v-if="entry.message" class="cogx-selectable break-all text-muted-foreground">
+              <td
+                class="cogx-page-global-logs__cell cogx-page-global-logs__cell--message px-2 py-2"
+              >
+                <p
+                  v-if="entry.message"
+                  class="cogx-page-global-logs__message cogx-selectable break-all text-muted-foreground"
+                >
                   {{ entry.message }}
                 </p>
                 <details
-                  class="text-muted-foreground"
+                  class="cogx-page-global-logs__raw text-muted-foreground"
                   @toggle="toggleRaw(rawKey(entry, index), $event)"
                 >
-                  <summary class="cursor-pointer select-none">
+                  <summary class="cogx-page-global-logs__raw-summary cursor-pointer select-none">
                     {{ t("globalLogs.details") }}
                   </summary>
                   <pre
                     v-if="expandedRaw[rawKey(entry, index)] === true"
-                    class="cogx-selectable mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs text-foreground"
+                    class="cogx-page-global-logs__raw-content cogx-selectable mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs text-foreground"
                     >{{ JSON.stringify(entry.raw, null, 2) }}</pre>
                 </details>
               </td>
@@ -533,8 +607,9 @@ onMounted(() => {
           </tbody>
         </table>
       </div>
-      <div class="flex items-center justify-end gap-1">
+      <div class="cogx-page-global-logs__pagination flex items-center justify-end gap-1">
         <Button
+          bem="cogx-page-global-logs__prev-page-button"
           variant="outline"
           size="sm"
           :disabled="loading || page <= 1"
@@ -545,6 +620,7 @@ onMounted(() => {
         <Button
           v-for="number in pageNumbers"
           :key="number"
+          bem="cogx-page-global-logs__page-button"
           :variant="number === page ? 'default' : 'outline'"
           size="sm"
           :disabled="loading"
@@ -553,6 +629,7 @@ onMounted(() => {
           {{ number }}
         </Button>
         <Button
+          bem="cogx-page-global-logs__next-page-button"
           variant="outline"
           size="sm"
           :disabled="loading || !hasMore"
@@ -560,18 +637,30 @@ onMounted(() => {
         >
           {{ t("globalLogs.nextPage") }}
         </Button>
-        <span class="ml-2 text-xs text-muted-foreground">
+        <span class="cogx-page-global-logs__page-summary ml-2 text-xs text-muted-foreground">
           {{ t("globalLogs.pageSummary", { page, pages: totalPages, total }) }}
         </span>
       </div>
-      <div class="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
-        <Button variant="outline" :loading="exporting" @click="exportLogs">
+      <div
+        class="cogx-page-global-logs__actions flex flex-wrap items-center gap-2 border-t border-border/50 pt-3"
+      >
+        <Button
+          bem="cogx-page-global-logs__export-button"
+          variant="outline"
+          :loading="exporting"
+          @click="exportLogs"
+        >
           {{ t("globalLogs.export") }}
         </Button>
-        <Button variant="destructive" :loading="cleaning" @click="askCleanup">
+        <Button
+          bem="cogx-page-global-logs__cleanup-button"
+          variant="destructive"
+          :loading="cleaning"
+          @click="askCleanup"
+        >
           {{ t("globalLogs.cleanupFiltered") }}
         </Button>
-        <div class="flex items-center gap-1.5">
+        <div class="cogx-page-global-logs__fullpath flex items-center gap-1.5">
           <Checkbox id="cogx-log-fullpath" v-model="showFullPath" />
           <Label
             for="cogx-log-fullpath"

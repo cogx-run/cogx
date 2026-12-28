@@ -41,7 +41,7 @@ const { t } = useI18n();
       }
     "
   >
-    <DialogContent class="sm:max-w-md">
+    <DialogContent bem="cogx-mount-source-remove-dialog" class="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{{ t("workshopMount.removeAction") }}</DialogTitle>
         <DialogDescription class="cogx-selectable break-all">
@@ -52,27 +52,43 @@ const { t } = useI18n();
           }}
         </DialogDescription>
       </DialogHeader>
-      <div class="flex flex-col gap-2">
-        <p class="text-xs font-medium text-foreground">{{ t("workshopMount.runningTitle") }}</p>
-        <p v-if="props.loadingRunning" class="text-xs text-muted-foreground">
-          {{ t("workshopMount.runningLoading") }}
+      <div class="cogx-mount-source-remove-dialog__body flex flex-col gap-2">
+        <p
+          class="cogx-mount-source-remove-dialog__running-title text-xs font-medium text-foreground"
+        >
+          {{ t("workshopMount.runningTitle") }}
         </p>
-        <p v-else-if="props.running.length === 0" class="text-xs text-muted-foreground">
-          {{ t("workshopMount.noRunning") }}
-        </p>
-        <div v-else class="flex max-h-40 flex-col gap-1 overflow-y-auto">
-          <span
-            v-for="item in props.running"
-            :key="`${item.workspace_id}-${item.plugin.plugin_id}`"
-            class="text-xs text-foreground"
+        <div class="cogx-mount-source-remove-dialog__running-area min-h-10">
+          <p
+            v-if="props.loadingRunning"
+            class="cogx-mount-source-remove-dialog__running-loading text-xs text-muted-foreground"
           >
-            {{ item.plugin.title }}（{{ item.plugin.plugin_id }}）
-          </span>
+            {{ t("workshopMount.runningLoading") }}
+          </p>
+          <p
+            v-else-if="props.running.length === 0"
+            class="cogx-mount-source-remove-dialog__running-empty text-xs text-muted-foreground"
+          >
+            {{ t("workshopMount.noRunning") }}
+          </p>
+          <div
+            v-else
+            class="cogx-mount-source-remove-dialog__running-list flex max-h-40 flex-col gap-1 overflow-y-auto"
+          >
+            <span
+              v-for="item in props.running"
+              :key="`${item.workspace_id}-${item.plugin.plugin_id}`"
+              class="cogx-mount-source-remove-dialog__running-item text-xs text-foreground"
+            >
+              {{ item.plugin.title }}（{{ item.plugin.plugin_id }}）
+            </span>
+          </div>
         </div>
         <Button
-          v-if="props.running.length > 0 || props.loadingRunning"
+          v-if="props.running.length > 0"
           variant="destructive"
           size="sm"
+          bem="cogx-mount-source-remove-dialog__terminate-button"
           :loading="props.terminatingAll"
           :disabled="props.loadingRunning"
           @click="emit('terminate')"
@@ -81,11 +97,17 @@ const { t } = useI18n();
         </Button>
       </div>
       <DialogFooter class="gap-2">
-        <Button variant="outline" :disabled="props.removing" @click="emit('close')">
+        <Button
+          variant="outline"
+          bem="cogx-mount-source-remove-dialog__cancel-button"
+          :disabled="props.removing"
+          @click="emit('close')"
+        >
           {{ t("common.cancel") }}
         </Button>
         <Button
           variant="destructive"
+          bem="cogx-mount-source-remove-dialog__confirm-button"
           :loading="props.removing"
           :disabled="props.running.length > 0 || props.loadingRunning"
           @click="emit('confirm')"

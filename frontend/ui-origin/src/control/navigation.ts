@@ -18,6 +18,7 @@ import {
   PhPalette,
   PhPower,
   PhPuzzlePiece,
+  PhRobot,
   PhScroll,
   PhSignOut,
   PhSlidersHorizontal,
@@ -78,7 +79,10 @@ export function buildWorkshopNav(
     {
       id: "home",
       labelKey: "workshopNav.homeGroup",
-      items: [{ id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour }],
+      items: [
+        { id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour },
+        { id: "helper", labelKey: "menu.aiHelper", icon: PhRobot },
+      ],
     },
     {
       id: "local",

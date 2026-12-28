@@ -330,8 +330,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageShell :title="t('globalWorkspaces.title')" :description="t('globalWorkspaces.desc')">
-    <SectionCard :title="t('globalWorkspaces.registerTitle')">
+  <PageShell
+    block="cogx-page-global-workspace"
+    :title="t('globalWorkspaces.title')"
+    :description="t('globalWorkspaces.desc')"
+  >
+    <SectionCard
+      block="cogx-page-global-workspace__register-card"
+      :title="t('globalWorkspaces.registerTitle')"
+    >
       <WorkspaceRegisterForm
         ref="registerForm"
         :path-value="pathValue"
@@ -345,13 +352,19 @@ onMounted(() => {
         @register="register"
       />
     </SectionCard>
-    <div class="flex flex-col gap-3">
-      <div class="flex items-baseline gap-2">
-        <h2 class="text-sm font-medium text-foreground">{{ t("globalWorkspaces.listTitle") }}</h2>
-        <span class="text-xs text-muted-foreground">{{ workspaces.length }}</span>
+    <div class="cogx-page-global-workspace__list-section flex flex-col gap-3">
+      <div class="cogx-page-global-workspace__list-header flex items-baseline gap-2">
+        <h2 class="cogx-page-global-workspace__list-title text-sm font-medium text-foreground">
+          {{ t("globalWorkspaces.listTitle") }}
+        </h2>
+        <span class="cogx-page-global-workspace__list-count text-xs text-muted-foreground">
+          {{ workspaces.length }}
+        </span>
       </div>
-      <EmptyState v-if="workspaces.length === 0" :title="t('globalWorkspaces.empty')" />
-      <div v-else class="flex flex-col gap-3">
+      <div v-if="workspaces.length === 0" class="cogx-page-global-workspace__empty">
+        <EmptyState :title="t('globalWorkspaces.empty')" />
+      </div>
+      <div v-else class="cogx-page-global-workspace__list flex flex-col gap-3">
         <WorkspaceListItem
           v-for="(workspace, index) in workspaces"
           :key="workspace.workspace_id"
@@ -371,7 +384,9 @@ onMounted(() => {
           @sort-top="sortWorkspace(index, 'top')"
         />
       </div>
-      <p class="text-xs text-muted-foreground">{{ t("globalWorkspaces.reorderHint") }}</p>
+      <p class="cogx-page-global-workspace__reorder-hint text-xs text-muted-foreground">
+        {{ t("globalWorkspaces.reorderHint") }}
+      </p>
     </div>
     <Dialog
       :open="renameTarget !== null"
@@ -390,8 +405,16 @@ onMounted(() => {
         </DialogHeader>
         <Input v-model="renameValue" @keyup.enter="confirmRename" />
         <DialogFooter class="gap-2">
-          <Button variant="outline" @click="renameTarget = null">{{ t("common.cancel") }}</Button>
-          <Button @click="confirmRename">{{ t("common.save") }}</Button>
+          <Button
+            bem="cogx-page-global-workspace__rename-cancel-button"
+            variant="outline"
+            @click="renameTarget = null"
+          >
+            {{ t("common.cancel") }}
+          </Button>
+          <Button bem="cogx-page-global-workspace__rename-save-button" @click="confirmRename">
+            {{ t("common.save") }}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

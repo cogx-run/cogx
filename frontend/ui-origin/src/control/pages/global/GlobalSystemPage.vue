@@ -134,19 +134,35 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageShell :title="t('globalSystem.title')" :description="t('globalSystem.desc')">
-    <SectionCard :title="t('globalSystem.proxyTitle')" :description="t('globalSystem.proxyDesc')">
-      <div class="flex flex-wrap items-center gap-2" :class="loading ? 'opacity-60' : ''">
+  <PageShell
+    block="cogx-page-global-system"
+    :title="t('globalSystem.title')"
+    :description="t('globalSystem.desc')"
+  >
+    <SectionCard
+      block="cogx-page-global-system__proxy-card"
+      :title="t('globalSystem.proxyTitle')"
+      :description="t('globalSystem.proxyDesc')"
+    >
+      <div
+        class="cogx-page-global-system__proxy-field flex flex-wrap items-center gap-2"
+        :class="loading ? 'opacity-60' : ''"
+      >
         <Input
           v-model="proxy"
           class="max-w-md flex-1"
           :placeholder="t('globalSystem.proxyPlaceholder')"
           @keyup.enter="saveProxy"
         />
-        <Button :loading="savingProxy" @click="saveProxy">
+        <Button
+          bem="cogx-page-global-system__save-proxy-button"
+          :loading="savingProxy"
+          @click="saveProxy"
+        >
           {{ t("globalSystem.saveProxy") }}
         </Button>
         <Button
+          bem="cogx-page-global-system__clear-proxy-button"
           variant="outline"
           :loading="savingProxy"
           :disabled="proxy.trim().length === 0"
@@ -156,25 +172,29 @@ onMounted(() => {
         </Button>
       </div>
     </SectionCard>
-    <SettingRow
-      :title="t('globalSystem.autostartLabel')"
-      :description="t('globalSystem.autostartDesc')"
-    >
-      <Switch
-        :model-value="autostart"
-        :disabled="loading || togglingAutostart"
-        @update:model-value="toggleAutostart($event)"
-      />
-    </SettingRow>
-    <SettingRow
-      :title="t('globalSystem.developerModeLabel')"
-      :description="t('globalSystem.developerModeDesc')"
-    >
-      <Switch
-        :model-value="developerMode"
-        :disabled="loading || togglingDeveloper"
-        @update:model-value="toggleDeveloperMode($event)"
-      />
-    </SettingRow>
+    <div class="cogx-page-global-system__autostart-row">
+      <SettingRow
+        :title="t('globalSystem.autostartLabel')"
+        :description="t('globalSystem.autostartDesc')"
+      >
+        <Switch
+          :model-value="autostart"
+          :disabled="loading || togglingAutostart"
+          @update:model-value="toggleAutostart($event)"
+        />
+      </SettingRow>
+    </div>
+    <div class="cogx-page-global-system__developer-row">
+      <SettingRow
+        :title="t('globalSystem.developerModeLabel')"
+        :description="t('globalSystem.developerModeDesc')"
+      >
+        <Switch
+          :model-value="developerMode"
+          :disabled="loading || togglingDeveloper"
+          @update:model-value="toggleDeveloperMode($event)"
+        />
+      </SettingRow>
+    </div>
   </PageShell>
 </template>

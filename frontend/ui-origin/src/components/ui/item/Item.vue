@@ -10,6 +10,7 @@ const props = withDefaults(
   defineProps<
     PrimitiveProps & {
       class?: HTMLAttributes["class"];
+      bem?: HTMLAttributes["class"];
       variant?: ItemVariants["variant"];
       size?: ItemVariants["size"];
     }
@@ -27,7 +28,7 @@ const props = withDefaults(
     :data-size="size"
     :as="as"
     :as-child="asChild"
-    :class="cn(itemVariants({ variant, size }), props.class)"
+    :class="cn(props.bem, itemVariants({ variant, size }), props.class)"
   >
     <slot />
   </Primitive>

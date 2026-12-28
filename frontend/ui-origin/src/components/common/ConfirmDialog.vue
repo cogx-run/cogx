@@ -42,7 +42,7 @@ function onConfirm(): void {
 
 <template>
   <AlertDialog :open="props.open" @update:open="onOpenChange">
-    <AlertDialogContent>
+    <AlertDialogContent bem="cogx-confirm-dialog">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ props.title }}</AlertDialogTitle>
         <AlertDialogDescription>{{ props.description }}</AlertDialogDescription>
@@ -53,7 +53,11 @@ function onConfirm(): void {
           不能直接用 AlertDialogAction：它内部是 DialogClose，会在点击时先触发 update:open(false)，
           父组件随即清空待确认对象，业务确认回调只能读到空值导致删除/移除无效。
         -->
-        <Button :variant="props.destructive ? 'destructive' : 'default'" @click="onConfirm">
+        <Button
+          :variant="props.destructive ? 'destructive' : 'default'"
+          bem="cogx-confirm-dialog__confirm-button"
+          @click="onConfirm"
+        >
           {{ props.confirmText }}
         </Button>
       </AlertDialogFooter>

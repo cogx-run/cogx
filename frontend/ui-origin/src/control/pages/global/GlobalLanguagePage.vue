@@ -39,40 +39,53 @@ async function choose(language: UiLanguage): Promise<void> {
 </script>
 
 <template>
-  <PageShell :title="t('language.title')" :description="t('language.desc')">
-    <SectionCard>
-      <p class="text-sm font-medium text-foreground">
+  <PageShell
+    block="cogx-page-global-language"
+    :title="t('language.title')"
+    :description="t('language.desc')"
+  >
+    <SectionCard block="cogx-page-global-language__language-card">
+      <p class="cogx-page-global-language__current text-sm font-medium text-foreground">
         {{ t("language.current", { language: LANGUAGE_NAMES[current] }) }}
       </p>
-      <RadioGroup
-        :model-value="current"
-        class="grid gap-2 sm:grid-cols-2"
-        :disabled="switching"
-        @update:model-value="(value) => choose(value as UiLanguage)"
-      >
-        <Card
-          v-for="language in SUPPORTED_LANGUAGES"
-          :key="language"
-          class="cursor-pointer py-4 transition-colors"
-          :class="
-            current === language
-              ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
-              : 'border-border/70 bg-card/80'
-          "
-          @click="choose(language)"
+      <div class="cogx-page-global-language__language-list">
+        <RadioGroup
+          :model-value="current"
+          class="grid gap-2 sm:grid-cols-2"
+          :disabled="switching"
+          @update:model-value="(value) => choose(value as UiLanguage)"
         >
-          <CardContent class="flex items-center gap-3 px-4">
-            <RadioGroupItem :id="`cogx-language-${language}`" :value="language" />
-            <span class="flex min-w-0 flex-col">
-              <span class="text-sm font-medium text-foreground">{{
-                LANGUAGE_NAMES[language]
-              }}</span>
-              <span class="text-xs text-muted-foreground">{{ language }}</span>
-            </span>
-          </CardContent>
-        </Card>
-      </RadioGroup>
-      <p class="text-xs text-muted-foreground">{{ t("language.note") }}</p>
+          <Card
+            v-for="language in SUPPORTED_LANGUAGES"
+            :key="language"
+            bem="cogx-page-global-language__language-option"
+            class="cursor-pointer py-4 transition-colors"
+            :class="
+              current === language
+                ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+                : 'border-border/70 bg-card/80'
+            "
+            @click="choose(language)"
+          >
+            <CardContent class="flex items-center gap-3 px-4">
+              <RadioGroupItem :id="`cogx-language-${language}`" :value="language" />
+              <span class="cogx-page-global-language__option-text flex min-w-0 flex-col">
+                <span
+                  class="cogx-page-global-language__option-name text-sm font-medium text-foreground"
+                  >{{ LANGUAGE_NAMES[language] }}</span
+                >
+                <span
+                  class="cogx-page-global-language__option-code text-xs text-muted-foreground"
+                  >{{ language }}</span
+                >
+              </span>
+            </CardContent>
+          </Card>
+        </RadioGroup>
+      </div>
+      <p class="cogx-page-global-language__note text-xs text-muted-foreground">
+        {{ t("language.note") }}
+      </p>
     </SectionCard>
   </PageShell>
 </template>

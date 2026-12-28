@@ -39,34 +39,52 @@ async function save(next: ExitMode): Promise<void> {
 </script>
 
 <template>
-  <PageShell :title="t('globalExit.title')" :description="t('globalExit.desc')">
-    <SectionCard>
-      <RadioGroup
-        :model-value="exitMode"
-        class="flex flex-col gap-2"
-        :class="loading ? 'opacity-60' : ''"
-        :disabled="loading || busy"
-        @update:model-value="(value) => save(value as ExitMode)"
-      >
-        <Item variant="outline" class="items-start">
-          <RadioGroupItem id="cogx-exit-tray" value="keep_in_tray" class="mt-0.5" />
-          <div class="flex flex-col gap-1">
-            <Label for="cogx-exit-tray" class="cursor-pointer text-sm font-medium">
-              {{ t("globalExit.trayTitle") }}
-            </Label>
-            <p class="text-xs text-muted-foreground">{{ t("globalExit.trayDesc") }}</p>
-          </div>
-        </Item>
-        <Item variant="outline" class="items-start">
-          <RadioGroupItem id="cogx-exit-quit" value="quit_on_last_window" class="mt-0.5" />
-          <div class="flex flex-col gap-1">
-            <Label for="cogx-exit-quit" class="cursor-pointer text-sm font-medium">
-              {{ t("globalExit.quitTitle") }}
-            </Label>
-            <p class="text-xs text-muted-foreground">{{ t("globalExit.quitDesc") }}</p>
-          </div>
-        </Item>
-      </RadioGroup>
+  <PageShell
+    block="cogx-page-global-exit"
+    :title="t('globalExit.title')"
+    :description="t('globalExit.desc')"
+  >
+    <SectionCard block="cogx-page-global-exit__mode-card">
+      <div class="cogx-page-global-exit__mode-list">
+        <RadioGroup
+          :model-value="exitMode"
+          class="flex flex-col gap-2"
+          :class="loading ? 'opacity-60' : ''"
+          :disabled="loading || busy"
+          @update:model-value="(value) => save(value as ExitMode)"
+        >
+          <Item
+            bem="cogx-page-global-exit__mode-item cogx-page-global-exit__mode-item--tray"
+            variant="outline"
+            class="items-start"
+          >
+            <RadioGroupItem id="cogx-exit-tray" value="keep_in_tray" class="mt-0.5" />
+            <div class="cogx-page-global-exit__mode-content flex flex-col gap-1">
+              <Label for="cogx-exit-tray" class="cursor-pointer text-sm font-medium">
+                {{ t("globalExit.trayTitle") }}
+              </Label>
+              <p class="cogx-page-global-exit__mode-description text-xs text-muted-foreground">
+                {{ t("globalExit.trayDesc") }}
+              </p>
+            </div>
+          </Item>
+          <Item
+            bem="cogx-page-global-exit__mode-item cogx-page-global-exit__mode-item--quit"
+            variant="outline"
+            class="items-start"
+          >
+            <RadioGroupItem id="cogx-exit-quit" value="quit_on_last_window" class="mt-0.5" />
+            <div class="cogx-page-global-exit__mode-content flex flex-col gap-1">
+              <Label for="cogx-exit-quit" class="cursor-pointer text-sm font-medium">
+                {{ t("globalExit.quitTitle") }}
+              </Label>
+              <p class="cogx-page-global-exit__mode-description text-xs text-muted-foreground">
+                {{ t("globalExit.quitDesc") }}
+              </p>
+            </div>
+          </Item>
+        </RadioGroup>
+      </div>
     </SectionCard>
   </PageShell>
 </template>

@@ -184,32 +184,44 @@ onBeforeUnmount(() => {
         <DialogTitle class="text-sm font-medium">{{ t("workspaceSearch.title") }}</DialogTitle>
         <DialogDescription class="sr-only">{{ t("workspaceSearch.hint") }}</DialogDescription>
       </DialogHeader>
-      <div class="relative">
+      <div class="cogx-workspace-search-dialog__search relative">
         <PhMagnifyingGlass
-          class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          class="cogx-workspace-search-dialog__search-icon pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
           ref="inputRef"
           v-model="query"
-          class="h-9 pl-8"
+          class="h-9 pl-8 pr-8"
           :placeholder="t('workspaceSearch.placeholder')"
           @keydown="onInputKeydown"
         />
+        <Spinner
+          v-if="searching"
+          class="cogx-workspace-search-dialog__search-spinner absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+        />
       </div>
-      <div class="flex max-h-96 min-h-20 flex-col gap-2 overflow-y-auto pr-1">
-        <p v-if="!hasQuery" class="px-1 text-xs text-muted-foreground">
+      <div
+        class="cogx-workspace-search-dialog cogx-workspace-search-dialog__results flex max-h-96 min-h-20 flex-col gap-2 overflow-y-auto pr-1"
+      >
+        <p
+          v-if="!hasQuery"
+          class="cogx-workspace-search-dialog__hint px-1 text-xs text-muted-foreground"
+        >
           {{ t("workspaceSearch.hint") }}
         </p>
 
         <template v-if="pluginHits.length > 0">
-          <p class="px-1 text-xs font-medium text-muted-foreground">
+          <p
+            class="cogx-workspace-search-dialog__group-title px-1 text-xs font-medium text-muted-foreground"
+          >
             {{ t("workspaceSearch.plugins") }}
           </p>
           <Button
             v-for="plugin in pluginHits"
             :key="plugin.plugin_id"
             variant="ghost"
+            bem="cogx-workspace-search-dialog__plugin-button"
             class="h-auto w-full justify-start gap-2 whitespace-normal px-2 py-1.5 text-left font-normal"
             @click="choosePlugin(plugin)"
           >
@@ -219,52 +231,61 @@ onBeforeUnmount(() => {
               :seed="plugin.plugin_id"
               size="xs"
             />
-            <span class="flex min-w-0 flex-col">
-              <span class="truncate text-xs font-medium text-foreground">{{ plugin.title }}</span>
-              <span class="truncate text-[11px] text-muted-foreground">
+            <span class="cogx-workspace-search-dialog__result-content flex min-w-0 flex-col">
+              <span
+                class="cogx-workspace-search-dialog__plugin-title truncate text-xs font-medium text-foreground"
+                >{{ plugin.title }}</span
+              >
+              <span
+                class="cogx-workspace-search-dialog__plugin-id truncate text-[11px] text-muted-foreground"
+              >
                 {{ plugin.plugin_id }}
               </span>
             </span>
           </Button>
         </template>
 
-        <template v-if="searching">
-          <p class="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-            <Spinner class="size-3" />
-            {{ t("workspaceSearch.searching") }}
-          </p>
-        </template>
-
         <template v-if="fileHits.length > 0">
-          <p class="px-1 text-xs font-medium text-muted-foreground">
+          <p
+            class="cogx-workspace-search-dialog__group-title px-1 text-xs font-medium text-muted-foreground"
+          >
             {{ t("workspaceSearch.files") }}
           </p>
           <Button
             v-for="hit in fileHits"
             :key="`${hit.kind}:${hit.path}:${hit.line ?? 0}`"
             variant="ghost"
+            bem="cogx-workspace-search-dialog__file-button"
             class="h-auto w-full justify-start gap-2 whitespace-normal px-2 py-1.5 text-left font-normal"
             @click="chooseFile(hit)"
           >
             <component
               :is="hit.kind === 'content' ? PhTextAa : PhFile"
-              class="size-4 shrink-0 text-muted-foreground"
+              class="cogx-workspace-search-dialog__file-icon size-4 shrink-0 text-muted-foreground"
               aria-hidden="true"
             />
-            <span class="flex min-w-0 flex-col">
-              <span class="flex min-w-0 items-center gap-1.5">
-                <span class="truncate text-xs font-medium text-foreground">{{ hit.name }}</span>
+            <span class="cogx-workspace-search-dialog__result-content flex min-w-0 flex-col">
+              <span
+                class="cogx-workspace-search-dialog__file-name-row flex min-w-0 items-center gap-1.5"
+              >
+                <span
+                  class="cogx-workspace-search-dialog__file-name truncate text-xs font-medium text-foreground"
+                  >{{ hit.name }}</span
+                >
                 <span
                   v-if="hit.kind === 'content' && hit.line !== null"
-                  class="shrink-0 text-[11px] text-muted-foreground"
+                  class="cogx-workspace-search-dialog__file-line shrink-0 text-[11px] text-muted-foreground"
                 >
                   {{ t("workspaceSearch.contentHit", { line: hit.line }) }}
                 </span>
               </span>
-              <span class="truncate text-[11px] text-muted-foreground">{{ hit.path }}</span>
+              <span
+                class="cogx-workspace-search-dialog__file-path truncate text-[11px] text-muted-foreground"
+                >{{ hit.path }}</span
+              >
               <span
                 v-if="hit.kind === 'content' && hit.snippet.length > 0"
-                class="truncate text-[11px] text-muted-foreground/80"
+                class="cogx-workspace-search-dialog__file-snippet truncate text-[11px] text-muted-foreground/80"
               >
                 {{ hit.snippet }}
               </span>
@@ -272,13 +293,22 @@ onBeforeUnmount(() => {
           </Button>
         </template>
 
-        <p v-if="truncated" class="px-1 text-[11px] text-muted-foreground">
+        <p
+          v-if="truncated"
+          class="cogx-workspace-search-dialog__truncated px-1 text-[11px] text-muted-foreground"
+        >
           {{ t("workspaceSearch.truncated") }}
         </p>
-        <p v-if="fileError !== null" class="cogx-selectable px-1 text-xs text-destructive">
+        <p
+          v-if="fileError !== null"
+          class="cogx-workspace-search-dialog__error cogx-selectable px-1 text-xs text-destructive"
+        >
           {{ fileError }}
         </p>
-        <p v-if="showEmpty" class="px-1 py-4 text-center text-xs text-muted-foreground">
+        <p
+          v-if="showEmpty"
+          class="cogx-workspace-search-dialog__empty px-1 py-4 text-center text-xs text-muted-foreground"
+        >
           {{ t("workspaceSearch.empty") }}
         </p>
       </div>

@@ -23,8 +23,9 @@ const props = withDefaults(
     collapsed: boolean;
     sidebarWidth?: number;
     title?: string;
+    block?: string;
   }>(),
-  { sidebarWidth: 220, title: "" },
+  { sidebarWidth: 220, title: "", block: "cogx-window-shell" },
 );
 
 const emit = defineEmits<{
@@ -196,7 +197,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--host flex h-full w-full flex-col overflow-hidden"
+    :class="[
+      props.block,
+      'cogx-window-shell cogx-window-shell--host flex h-full w-full flex-col overflow-hidden',
+    ]"
   >
     <header
       class="cogx-shell-header"

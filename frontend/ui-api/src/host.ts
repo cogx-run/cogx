@@ -9,6 +9,7 @@ import { createDataApi } from "./api/data";
 import { createDialogApi } from "./api/dialog";
 import { createDockApi } from "./api/dock";
 import { createFileApi } from "./api/file";
+import { createHelperApi } from "./api/helper";
 import { createLogApi } from "./api/log";
 import { createPermissionApi } from "./api/permission";
 import { createPluginApi } from "./api/plugin";
@@ -70,6 +71,7 @@ export function createHostApi(transport: HostTransport): HostApi {
     ui: createUiApi(transport),
     theme: createThemeApi(transport),
     dialog: createDialogApi(transport),
+    helper: createHelperApi(transport),
     window: createWindowApi(transport),
     onPush,
   };
