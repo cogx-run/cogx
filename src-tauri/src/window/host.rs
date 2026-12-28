@@ -415,9 +415,9 @@ fn handle_workspace_window_destroyed(
                         Some(error.to_string().as_str()),
                     );
                 }
-                // 主窗关闭联动关闭该工作区全部插件与附属窗口，并按偏好保存标签快照。
-                core.handle_workspace_main_window_closed(&workspace_owned);
+                // 先吊销主窗令牌，再按偏好保存标签快照并清理主窗内嵌实例；独立窗口保留。
                 core.revoke_host_window(&label_owned);
+                core.handle_workspace_main_window_closed(&workspace_owned);
                 core.settings().get().exit_mode
             })
             .await;

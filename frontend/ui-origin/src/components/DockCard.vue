@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 独立插件坞长方形卡片：大图标、名称与运行/形态/Weblet/预设等状态标签。
+// 独立插件坞玻璃卡片：大图标、名称与运行/形态/Weblet/预设等状态标签。
 
 import { computed } from "vue";
 import { t } from "@src/i18n";
@@ -69,11 +69,11 @@ function tagKey(tag: DockEntryTag): string {
   <button
     type="button"
     draggable="true"
-    class="cogx-hover cogx-hover--subtle flex w-full min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-left shadow-sm backdrop-blur-md transition-colors"
-    :class="[
-      active ? 'border-primary/50 bg-primary/10' : 'border-border/60 bg-card/60',
-      running ? 'border-primary/70' : '',
-    ]"
+    class="dock-glass-card"
+    :class="{
+      'dock-glass-card--active': active,
+      'dock-glass-card--running': running,
+    }"
     :title="entry.title"
     :data-dock-key="entry.key"
     @click="emit('select')"
@@ -88,9 +88,7 @@ function tagKey(tag: DockEntryTag): string {
       size="xl"
     />
     <span class="flex min-w-0 flex-1 flex-col gap-1.5">
-      <span class="whitespace-normal break-words text-sm font-medium leading-snug text-foreground">
-        {{ entry.title }}
-      </span>
+      <span class="dock-glass-card__title">{{ entry.title }}</span>
       <span class="flex flex-wrap items-center gap-1">
         <Badge
           v-for="tag in tags"
@@ -104,3 +102,71 @@ function tagKey(tag: DockEntryTag): string {
     </span>
   </button>
 </template>
+
+<style scoped>
+.dock-glass-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.9rem;
+  border: 1px solid color-mix(in srgb, #ffffff 26%, transparent);
+  background-color: color-mix(in srgb, var(--card) 18%, transparent);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, #ffffff 18%, transparent),
+    color-mix(in srgb, #ffffff 4%, transparent) 55%,
+    transparent
+  );
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.dock-glass-card:hover {
+  background-color: color-mix(in srgb, var(--card) 34%, transparent);
+  border-color: color-mix(in srgb, #ffffff 42%, transparent);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
+}
+
+.dock-glass-card--running {
+  border-color: color-mix(in srgb, var(--primary) 55%, #ffffff 25%);
+}
+
+.dock-glass-card--active {
+  background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 62%, #ffffff 20%);
+}
+
+.dock-glass-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--foreground);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+</style>

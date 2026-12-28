@@ -146,8 +146,8 @@ pub(super) fn build_weblet_window(
     let watchdog_domain = request.domain.clone();
     let watchdog_label = label.to_string();
     let profile = cogx_core::weblet::profile_identifier(&request.workspace_id, &request.plugin_id);
-    // Weblet 必须保留系统标题栏，同时与一般 Solo 窗口一样支持透明背景。
-    let chrome = crate::platform::window::plugin_window_chrome(true, true);
+    // Weblet 强制使用系统标题栏与不透明窗口，不提供透明背景能力。
+    let chrome = crate::platform::window::plugin_window_chrome(true, false);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(request.title.clone())
         .inner_size(state.width, state.height)
@@ -156,7 +156,7 @@ pub(super) fn build_weblet_window(
         .position(state.x, state.y)
         .decorations(chrome.decorations)
         .transparent(chrome.transparent)
-        .background_color(super::appearance::background_color(state.transparent))
+        .background_color(super::appearance::background_color(false))
         .browser_accelerator_keys(false)
         .zoom_hotkeys_enabled(false)
         .disable_drag_drop_handler()

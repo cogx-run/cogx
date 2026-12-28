@@ -22,6 +22,7 @@ import { t } from "@src/i18n";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
 import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
+  closeWorkspacePlugin,
   openPluginSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
@@ -243,7 +244,42 @@ function handleOpenPluginSettings(plugin: PluginViewModel): void {
   void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(reportError);
 }
 
-// 插件坞右键菜单：以指定形态启动或重启插件；Dock 形态标签由 Rust 同步。
+// 插件坞右键菜单：启动插件（默认形态或指定形态）。
+function handleStartPlugin(
+  plugin: PluginViewModel,
+  mode: "default" | "solo" | "dock",
+): Promise<void> {
+  return runExclusive(async () => {
+    notice.value = null;
+    try {
+      if (mode === "default") {
+        await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
+      } else {
+        await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
+      }
+    } catch (error) {
+      reportError(error);
+      return;
+    }
+    await store.refreshPlugins();
+  });
+}
+
+// 插件坞右键菜单：关闭正在运行的插件实例。
+function handleClosePlugin(plugin: PluginViewModel): Promise<void> {
+  return runExclusive(async () => {
+    notice.value = null;
+    try {
+      await closeWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
+    } catch (error) {
+      reportError(error);
+      return;
+    }
+    await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
+  });
+}
+
+// 插件坞右键菜单：以指定形态重启插件；Dock 形态标签由 Rust 同步。
 function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Promise<void> {
   return runExclusive(async () => {
     notice.value = null;
@@ -391,6 +427,8 @@ onBeforeUnmount(() => {
           @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
           @reorder="saveDockItems"
           @open-settings="handleOpenPluginSettings"
+          @start-plugin="handleStartPlugin"
+          @close-plugin="handleClosePlugin"
           @restart-plugin="handleRestartPlugin"
           @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
         />
@@ -425,6 +463,8 @@ onBeforeUnmount(() => {
               @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
               @reorder="saveDockItems"
               @open-settings="handleOpenPluginSettings"
+              @start-plugin="handleStartPlugin"
+              @close-plugin="handleClosePlugin"
               @restart-plugin="handleRestartPlugin"
             />
           </SidebarSection>

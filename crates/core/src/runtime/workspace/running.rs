@@ -372,7 +372,7 @@ impl CoreRuntime {
             started_at: entry.started_at(),
             preset_id: entry.preset_id().cloned(),
             solo_window,
-            transparent_allowed: true,
+            transparent_allowed: !meta.is_weblet,
             devtools_open,
             memory_bytes: self.plugin_memory_bytes(&domain),
             token_ready: true,
@@ -429,11 +429,12 @@ fn effective_solo_state(
     state
 }
 
-// 统一 Solo 外观策略：任意 Solo 插件（含 Weblet）都可透明；Weblet 必须保留系统标题栏且不穿透。
+// 统一 Solo 外观策略：一般 Solo 插件可透明；Weblet 强制不透明、系统标题栏且不穿透。
 fn apply_solo_policy(state: &mut SoloWindowState, is_weblet: bool) {
     if is_weblet {
         state.click_through = false;
         state.titlebar = true;
+        state.transparent = false;
     }
 }
 

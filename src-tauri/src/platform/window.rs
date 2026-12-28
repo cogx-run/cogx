@@ -1,7 +1,7 @@
 //! 窗口外观平台差异：宿主窗口 macOS 保留原生红绿灯/边框/阴影（Overlay），其他平台自绘标题栏与圆角边框；
 //! dialog 窗口全平台自绘标题栏且不透明；Solo/Weblet 与独立 Dock 窗口按生效的 titlebar 与 transparent 生成外观。
 //! 宿主窗口与弹窗不启用透明窗口；Windows 优先使用 DWM 圆角，不支持时回退窗口区域裁剪。
-//! 独立 Dock 窗口全平台透明绘制并在 Windows 叠加原生 Acrylic；任意 Solo 插件（含 Weblet）都可启用透明窗口与 `no_redirection_bitmap`。
+//! 独立 Dock 窗口全平台以透明窗口能力绘制 CSS 玻璃；一般 Solo 插件可启用透明窗口，Weblet 强制不透明与系统标题栏。
 
 use tauri::WebviewWindow;
 use tauri::window::Color;
@@ -64,14 +64,9 @@ pub fn dialog_window_chrome() -> WindowChrome {
     }
 }
 
-/// 独立 Dock 窗口外观：始终以透明窗口能力创建，便于运行中切换透明背景；
-/// titlebar 控制系统标题栏与边框；初始背景色由 transparent 决定。
-pub fn dock_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
-    let background = if transparent {
-        Color(0, 0, 0, 0)
-    } else {
-        Color(255, 255, 255, 255)
-    };
+/// 独立 Dock 窗口外观：始终以透明窗口能力创建，圆角、阴影与玻璃/不透明背景全部由页面 CSS 自绘；
+/// titlebar 控制系统标题栏与边框，transparent 仅控制页面玻璃样式。
+pub fn dock_window_chrome(titlebar: bool, _transparent: bool) -> WindowChrome {
     let shadow = if titlebar {
         None
     } else if cfg!(target_os = "windows") {
@@ -83,38 +78,14 @@ pub fn dock_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
         decorations: titlebar,
         shadow,
         transparent: true,
-        background,
+        background: Color(0, 0, 0, 0),
         overlay_titlebar: false,
-    }
-}
-
-/// 独立 Dock 窗口系统毛玻璃：Windows 使用原生 Acrylic；其它平台由页面 CSS 自绘。
-pub fn apply_dock_backdrop(window: &WebviewWindow, transparent: bool) -> anyhow::Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        use tauri::window::Effect;
-        use tauri::window::EffectsBuilder;
-        if transparent {
-            window
-                .set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build())
-                .map_err(|error| anyhow::anyhow!("failed to apply acrylic effect: {error}"))?;
-        } else {
-            window
-                .set_effects(None::<tauri::utils::config::WindowEffectsConfig>)
-                .map_err(|error| anyhow::anyhow!("failed to clear window effects: {error}"))?;
-        }
-        Ok(())
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = (window, transparent);
-        Ok(())
     }
 }
 
 /// Solo/Weblet 窗口外观：titlebar 控制原生标题栏与边框显示，transparent 控制窗口是否具备透明绘制能力。
 ///
-/// 任意 Solo 插件（含 Weblet）都传入 `transparent = true` 以保留运行中切换透明背景的能力；
+/// 一般 Solo 插件传入 `transparent = true` 以保留运行中切换透明背景的能力；Weblet 传入 `false` 固定不透明。
 /// 实际 Webview 背景色由窗口层按当前生效的 `transparent` 状态设置；Weblet 的 titlebar 固定为 `true`。
 pub fn plugin_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
     let background = if transparent {
@@ -271,7 +242,7 @@ mod tests {
     use super::plugin_window_chrome;
     use tauri::window::Color;
 
-    // 覆盖：独立 Dock 窗口始终具备透明窗口能力，标题栏与初始背景色跟随配置。
+    // 覆盖：独立 Dock 窗口始终透明并由 CSS 自绘圆角阴影，标题栏跟随配置。
     #[test]
     fn dock_chrome_tracks_titlebar_and_transparent() {
         let glass = dock_window_chrome(false, true);
@@ -281,7 +252,7 @@ mod tests {
         let opaque = dock_window_chrome(true, false);
         assert!(opaque.decorations);
         assert!(opaque.transparent);
-        assert_eq!(opaque.background, Color(255, 255, 255, 255));
+        assert_eq!(opaque.background, Color(0, 0, 0, 0));
     }
 
     // 覆盖：只有显式请求透明时才启用透明窗口，默认不透明且使用白色背景。

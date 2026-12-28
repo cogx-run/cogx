@@ -180,11 +180,6 @@ pub(super) fn build_host_window(
     if options.dock.is_none() {
         crate::platform::window::apply_host_window_corners(&window);
     }
-    if let Some(dock) = options.dock
-        && let Err(error) = crate::platform::window::apply_dock_backdrop(&window, dock.transparent)
-    {
-        eprintln!("[cogx] apply dock backdrop failed: {error}");
-    }
     if let Some(state) = options.placement
         && state.maximized
     {

@@ -9,6 +9,7 @@ import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { buildAllDockEntries, buildDockItemsAfterReorder, moveDockEntry } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
 import { dockEntryIconUrl } from "@src/ui/dock-model";
+import { PhArrowClockwise } from "@phosphor-icons/vue";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -118,22 +119,24 @@ function move(entry: DockEntry, delta: number): void {
       })
     "
   >
-    <template #actions>
-      <Button variant="outline" :loading="loading" @click="refresh">
-        {{ t("workspaceDock.refresh") }}
-      </Button>
-      <Button :loading="detaching" @click="toggleDetached">
-        {{ dock.detached ? t("workspaceDock.attachAction") : t("workspaceDock.detachAction") }}
-      </Button>
-    </template>
-    <p class="text-sm text-muted-foreground">
-      {{
-        t("workspaceDock.formLine", {
-          form: dock.detached ? t("workspaceDock.formDetached") : t("workspaceDock.formAttached"),
-        })
-      }}
-    </p>
     <SectionCard :title="t('workspaceDock.appearanceTitle')">
+      <SettingRow
+        :title="t('workspaceDock.formLabel')"
+        :description="
+          t('workspaceDock.formLine', {
+            form: dock.detached ? t('workspaceDock.formDetached') : t('workspaceDock.formAttached'),
+          })
+        "
+      >
+        <Button
+          class="w-44 justify-center"
+          :loading="detaching"
+          :disabled="busy"
+          @click="toggleDetached"
+        >
+          {{ dock.detached ? t("workspaceDock.attachAction") : t("workspaceDock.detachAction") }}
+        </Button>
+      </SettingRow>
       <SettingRow
         :title="t('workspaceDock.transparentLabel')"
         :description="t('workspaceDock.transparentDesc')"
@@ -157,7 +160,23 @@ function move(entry: DockEntry, delta: number): void {
         />
       </SettingRow>
     </SectionCard>
-    <SectionCard>
+    <SectionCard :title="t('workspaceDock.entriesTitle')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          :disabled="loading"
+          :title="t('workspaceDock.refresh')"
+          :aria-label="t('workspaceDock.refresh')"
+          @click="refresh"
+        >
+          <PhArrowClockwise
+            class="size-4"
+            :class="{ 'animate-spin': loading }"
+            aria-hidden="true"
+          />
+        </Button>
+      </template>
       <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceDock.loading") }}</p>
       <EmptyState v-else-if="entries.length === 0" :title="t('workspaceDock.empty')" />
       <div v-else class="flex flex-col gap-2">

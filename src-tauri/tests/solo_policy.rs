@@ -107,7 +107,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
     Ok(())
 }
 
-// 覆盖：任意 Solo 插件（含未声明透明背景的一般插件）都可以由用户开启透明背景。
+// 覆盖：一般 Solo 插件（含未声明透明背景的插件）都可以由用户开启透明背景。
 #[tokio::test]
 async fn undeclared_plugin_solo_window_can_enable_transparency() -> anyhow::Result<()> {
     let env = TempEnv::create("solo-opaque-policy")?;

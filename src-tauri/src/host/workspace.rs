@@ -156,7 +156,7 @@ pub(super) async fn handle_workspace_set(
     result_value(WorkspaceResult { workspace })
 }
 
-/// 关闭指定工作区并结束其运行实例。
+/// 关闭指定工作区主窗；不关闭 Solo、独立预设与独立 Dock 等独立窗口。
 pub(super) async fn handle_workspace_close(
     state: &Arc<ServerState>,
     params: Value,
@@ -165,7 +165,7 @@ pub(super) async fn handle_workspace_close(
     let workspace_id = parsed.workspace_id;
     let workspace = state
         .core
-        .call(move |core| core.close_workspace(&workspace_id))
+        .call(move |core| core.close_workspace_main_window(&workspace_id))
         .await??;
     result_value(WorkspaceResult { workspace })
 }

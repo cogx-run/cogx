@@ -20,11 +20,11 @@ use super::geometry::physical_to_logical;
 use super::geometry::restore_main_window_state;
 
 /// Dock 窗口默认宽度（逻辑像素）。
-const DOCK_WINDOW_DEFAULT_WIDTH: f64 = 400.0;
+const DOCK_WINDOW_DEFAULT_WIDTH: f64 = 420.0;
 /// Dock 窗口默认高度（逻辑像素）。
 const DOCK_WINDOW_DEFAULT_HEIGHT: f64 = 420.0;
-/// Dock 窗口最小宽度（逻辑像素）。
-const DOCK_WINDOW_MIN_WIDTH: f64 = 200.0;
+/// Dock 窗口最小宽度（逻辑像素）；必须大于卡片最小宽度与外圈留白之和，避免横向滚动。
+const DOCK_WINDOW_MIN_WIDTH: f64 = 260.0;
 /// Dock 窗口最小高度（逻辑像素）。
 const DOCK_WINDOW_MIN_HEIGHT: f64 = 160.0;
 /// 位置尺寸落盘防抖间隔（毫秒）。
@@ -83,12 +83,27 @@ pub(super) fn ensure_dock_window(
     } else {
         DockConfig::default()
     };
+    let workspace_name = if let Some(context) = app.try_state::<WindowContext>() {
+        let workspace_owned = workspace_id.clone();
+        context
+            .server
+            .core
+            .call_blocking(move |core| core.workspace_display_name(&workspace_owned))
+            .unwrap_or_else(|_| workspace_id.as_str().to_string())
+    } else {
+        workspace_id.as_str().to_string()
+    };
+    let window_title = format!(
+        "{} · {}",
+        super::label(app, "labels.dock_window_title"),
+        workspace_name
+    );
     let window = match super::build_host_window(
         app,
         super::HostWindowOptions {
             label: label.clone(),
             url: dock_window_url(port, workspace_id),
-            title: super::label(app, "labels.dock_window_title"),
+            title: window_title,
             width: DOCK_WINDOW_DEFAULT_WIDTH,
             height: DOCK_WINDOW_DEFAULT_HEIGHT,
             min_size: Some((DOCK_WINDOW_MIN_WIDTH, DOCK_WINDOW_MIN_HEIGHT)),
@@ -235,7 +250,7 @@ pub(super) fn apply_dock_window_appearance(
     app: &AppHandle,
     workspace_id: &WorkspaceId,
     titlebar: bool,
-    transparent: bool,
+    _transparent: bool,
 ) {
     let label = dock_window_label(workspace_id);
     let Some(window) = app.get_webview_window(&label) else {
@@ -244,12 +259,9 @@ pub(super) fn apply_dock_window_appearance(
     if let Err(error) = window.set_decorations(titlebar) {
         log_apply_failure(app, workspace_id, "titlebar", error.to_string().as_str());
     }
-    let background = super::appearance::background_color(transparent);
+    let background = super::appearance::background_color(true);
     if let Err(error) = window.set_background_color(Some(background)) {
         log_apply_failure(app, workspace_id, "transparent", error.to_string().as_str());
-    }
-    if let Err(error) = crate::platform::window::apply_dock_backdrop(&window, transparent) {
-        log_apply_failure(app, workspace_id, "backdrop", error.to_string().as_str());
     }
 }
 

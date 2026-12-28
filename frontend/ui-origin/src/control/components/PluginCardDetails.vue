@@ -65,7 +65,7 @@ async function loadAppearance(): Promise<void> {
   }
 }
 
-// 更新 Solo 窗口外观：Weblet 的系统标题栏固定开启且不可取消。
+// 更新 Solo 窗口外观：Weblet 强制系统标题栏且固定不透明。
 async function updateAppearance(
   field: "always_on_top" | "transparent" | "titlebar",
   value: boolean,
@@ -73,7 +73,7 @@ async function updateAppearance(
   if (appearanceBusy.value || props.workspaceId.length === 0) {
     return;
   }
-  if (field === "titlebar" && props.plugin.is_weblet) {
+  if ((field === "titlebar" || field === "transparent") && props.plugin.is_weblet) {
     return;
   }
   appearanceBusy.value = true;
@@ -192,8 +192,8 @@ watch(
         {{ t("workspaceRunning.transparent") }}
       </Label>
       <Switch
-        :model-value="appearance.transparent"
-        :disabled="appearanceBusy"
+        :model-value="plugin.is_weblet ? false : appearance.transparent"
+        :disabled="appearanceBusy || plugin.is_weblet"
         @update:model-value="updateAppearance('transparent', $event === true)"
       />
     </div>

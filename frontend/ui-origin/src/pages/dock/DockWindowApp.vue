@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 独立插件坞窗口：透明背景、CSS 自绘毛玻璃与可切换系统标题栏，内容为插件/预设状态卡片。
+// 独立插件坞窗口：CSS 自绘透明玻璃背景、外圈留白阴影与玻璃标题栏，内容为独立插件坞玻璃卡片网格。
 
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
@@ -10,15 +10,16 @@ import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import {
+  closeWorkspacePlugin,
   openPluginSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
   restartPluginInMode,
 } from "@src/pages/workspace/workspace-actions";
-import DockBar from "@src/components/DockBar.vue";
+import DockWindowGrid from "@src/components/DockWindowGrid.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
 import { Alert, AlertDescription } from "@src/components/ui/alert";
-import { PhArrowLeft, PhPushPin, PhSquaresFour, PhX } from "@phosphor-icons/vue";
+import { PhPushPin, PhSquaresFour, PhX } from "@phosphor-icons/vue";
 
 const props = defineProps<{
   client: HostClient;
@@ -30,17 +31,9 @@ const { plugins, presets, dock, notice } = store;
 const opening = ref(false);
 const reordering = ref(false);
 const pinned = ref(false);
+const workspaceName = ref(props.workspaceId);
 const glass = computed(() => dock.value.transparent);
 const systemTitlebar = computed(() => dock.value.titlebar);
-const shellStyle = computed(() =>
-  glass.value
-    ? {
-        backgroundColor: "color-mix(in srgb, var(--background) 58%, transparent)",
-        backgroundImage:
-          "linear-gradient(180deg, color-mix(in srgb, #ffffff 12%, transparent), transparent 32%)",
-      }
-    : { backgroundColor: "var(--background)", backgroundImage: "none" },
-);
 
 // 标题栏拖动：调用宿主开始拖动当前窗口。
 function startDragging(): void {
@@ -55,18 +48,6 @@ async function togglePinned(): Promise<void> {
   try {
     await props.client.api.window.set_always_on_top({ always_on_top: next });
     pinned.value = next;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
-}
-
-// 回到工作区主窗侧边栏：保存停靠形态；Rust 会关闭当前独立窗并唤醒或聚焦工作区主窗。
-async function backToSidebar(): Promise<void> {
-  try {
-    await props.client.api.dock.set({
-      workspace_id: props.workspaceId,
-      dock: { ...dock.value, detached: false },
-    });
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -120,6 +101,47 @@ function handleOpenPluginSettings(plugin: PluginViewModel): void {
   );
 }
 
+// Dock 右键菜单：启动插件（默认形态或指定形态）。
+async function handleStartPlugin(
+  plugin: PluginViewModel,
+  mode: "default" | "solo" | "dock",
+): Promise<void> {
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
+  try {
+    notice.value = null;
+    if (mode === "default") {
+      await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
+    } else {
+      await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
+    }
+    await store.refreshPlugins();
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    opening.value = false;
+  }
+}
+
+// Dock 右键菜单：关闭正在运行的插件实例。
+async function handleClosePlugin(plugin: PluginViewModel): Promise<void> {
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
+  try {
+    notice.value = null;
+    await closeWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
+    await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    opening.value = false;
+  }
+}
+
 // Dock 右键菜单：以指定形态启动或重启插件。
 async function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Promise<void> {
   if (opening.value) {
@@ -164,6 +186,18 @@ const eventDisposers = [
   }),
 ];
 
+onMounted(() => {
+  void props.client.api.workspace
+    .list({ page_size: 200 })
+    .then((result) => {
+      const found = result.workspaces.find((item) => item.workspace_id === props.workspaceId);
+      if (found !== undefined) {
+        workspaceName.value = found.name;
+      }
+    })
+    .catch(() => {});
+});
+
 onBeforeUnmount(() => {
   for (const dispose of eventDisposers) {
     dispose();
@@ -173,82 +207,167 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden text-foreground"
-    :class="[
-      systemTitlebar
-        ? 'rounded-none border-0 shadow-none'
-        : 'rounded-xl border border-border/50 shadow-2xl',
-      glass ? 'backdrop-blur-2xl' : '',
-    ]"
-    :style="shellStyle"
-  >
+  <div class="dock-window-root" :class="{ 'dock-window-root--framed': !systemTitlebar }">
     <div
-      v-if="!systemTitlebar"
-      class="flex h-9 shrink-0 cursor-move select-none items-center justify-between gap-2 border-b px-2.5"
-      :class="glass ? 'border-border/30 bg-background/15' : 'border-border/60 bg-background/70'"
-      data-dock-titlebar="true"
-      @pointerdown="startDragging"
+      class="dock-window-shell"
+      :class="{
+        'dock-window-shell--opaque': !glass,
+        'dock-window-shell--native-titlebar': systemTitlebar,
+      }"
     >
-      <span class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
-        <PhSquaresFour class="size-3.5 shrink-0" aria-hidden="true" />
-        <span class="truncate">{{ t("workspaceDock.title") }}</span>
-      </span>
-      <span class="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          class="cogx-hover cogx-hover--subtle flex size-6 items-center justify-center rounded-md text-muted-foreground"
-          :class="pinned ? 'bg-primary/15 text-primary' : ''"
-          :title="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
-          :aria-label="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
-          @pointerdown.stop
-          @click.stop="togglePinned"
-        >
-          <PhPushPin class="size-3.5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          class="cogx-hover cogx-hover--subtle flex size-6 items-center justify-center rounded-md text-muted-foreground"
-          :title="t('dockUi.backToSidebar')"
-          :aria-label="t('dockUi.backToSidebar')"
-          @pointerdown.stop
-          @click.stop="backToSidebar"
-        >
-          <PhArrowLeft class="size-3.5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          class="cogx-hover cogx-hover--subtle flex size-6 items-center justify-center rounded-md text-muted-foreground"
-          :title="t('dockUi.closeWindow')"
-          :aria-label="t('dockUi.closeWindow')"
-          @pointerdown.stop
-          @click.stop="closeWindow"
-        >
-          <PhX class="size-3.5" aria-hidden="true" />
-        </button>
-      </span>
-    </div>
-    <div class="relative min-h-0 flex-1 overflow-hidden">
-      <DockBar
-        :plugins="plugins"
-        :presets="presets"
-        :dock="dock"
-        :active-plugin-id="null"
-        :active-preset-id="null"
-        layout="cards"
-        @select-plugin="selectPlugin"
-        @select-preset="selectPreset"
-        @reorder="saveOrder"
-        @open-settings="handleOpenPluginSettings"
-        @restart-plugin="handleRestartPlugin"
-      />
-      <Alert
-        v-if="notice !== null"
-        variant="destructive"
-        class="fixed bottom-2 left-2 right-2 z-50 w-auto rounded-md px-2 py-1"
+      <div
+        v-if="!systemTitlebar"
+        class="dock-titlebar"
+        data-dock-titlebar="true"
+        @pointerdown="startDragging"
       >
-        <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
-      </Alert>
+        <span class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
+          <PhSquaresFour class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ t("dockUi.windowTitle", { name: workspaceName }) }}</span>
+        </span>
+        <span class="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            class="dock-titlebar-btn"
+            :class="{ 'dock-titlebar-btn--pinned': pinned }"
+            :title="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
+            :aria-label="pinned ? t('dockUi.unpin') : t('dockUi.pin')"
+            @pointerdown.stop
+            @click.stop="togglePinned"
+          >
+            <PhPushPin class="size-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="dock-titlebar-btn"
+            :title="t('dockUi.closeWindow')"
+            :aria-label="t('dockUi.closeWindow')"
+            @pointerdown.stop
+            @click.stop="closeWindow"
+          >
+            <PhX class="size-3.5" aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+      <div class="relative min-h-0 flex-1 overflow-hidden">
+        <DockWindowGrid
+          :plugins="plugins"
+          :presets="presets"
+          :dock="dock"
+          @select-plugin="selectPlugin"
+          @select-preset="selectPreset"
+          @reorder="saveOrder"
+          @open-settings="handleOpenPluginSettings"
+          @start-plugin="handleStartPlugin"
+          @close-plugin="handleClosePlugin"
+          @restart-plugin="handleRestartPlugin"
+        />
+        <Alert
+          v-if="notice !== null"
+          variant="destructive"
+          class="absolute bottom-2 left-2 right-2 z-50 w-auto rounded-md px-2 py-1"
+        >
+          <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
+        </Alert>
+      </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.dock-window-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;
+}
+
+.dock-window-root--framed {
+  padding: 18px;
+}
+
+.dock-window-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, #ffffff 24%, transparent);
+  background-color: color-mix(in srgb, var(--background) 30%, transparent);
+  background-image: linear-gradient(
+    145deg,
+    color-mix(in srgb, #ffffff 16%, transparent),
+    transparent 42%,
+    color-mix(in srgb, var(--foreground) 4%, transparent)
+  );
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.3),
+    0 1px 3px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(30px) saturate(165%);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  color: var(--foreground);
+}
+
+.dock-window-shell--opaque {
+  background-color: var(--background);
+  background-image: none;
+}
+
+.dock-window-shell--native-titlebar {
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.dock-titlebar {
+  display: flex;
+  flex: 0 0 auto;
+  height: 2.25rem;
+  cursor: move;
+  user-select: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.65rem;
+  border-bottom: 1px solid color-mix(in srgb, #ffffff 16%, transparent);
+  background-color: color-mix(in srgb, var(--background) 14%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, #ffffff 14%, transparent),
+    transparent
+  );
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.dock-titlebar-btn {
+  display: flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.dock-titlebar-btn:hover {
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+}
+
+.dock-titlebar-btn--pinned {
+  background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--primary);
+}
+</style>

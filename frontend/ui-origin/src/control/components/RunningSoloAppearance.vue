@@ -71,8 +71,8 @@ const emit = defineEmits<{
         <div class="flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-transparent`"
-            :model-value="soloWindow.transparent"
-            :disabled="!transparentAllowed"
+            :model-value="isWeblet ? false : soloWindow.transparent"
+            :disabled="!transparentAllowed || isWeblet"
             @update:model-value="emit('transparent', $event === true)"
           />
           <Label

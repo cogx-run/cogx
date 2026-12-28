@@ -10,6 +10,12 @@ use tauri::WebviewUrl;
 use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
 
+mod position;
+
+use position::DialogPlacement;
+use position::existing_notification_count;
+use position::place_dialog_window;
+
 use super::WindowContext;
 
 /// 自绘标题栏高度（逻辑像素），窗口高度在内容区基础上追加该值。
@@ -72,7 +78,7 @@ struct DialogWindowOptions {
     url: tauri::Url,
     width: f64,
     height: f64,
-    position: Option<(f64, f64)>,
+    placement: DialogPlacement,
     focus: bool,
     skip_taskbar: bool,
     cleanup: DialogCleanup,
@@ -140,12 +146,8 @@ fn open_dialog_window(app: &AppHandle, options: DialogWindowOptions) -> anyhow::
     .disable_drag_drop_handler()
     .always_on_top(true)
     .focused(options.focus)
-    .skip_taskbar(options.skip_taskbar);
-    if let Some((x, y)) = options.position {
-        builder = builder.position(x, y);
-    } else {
-        builder = builder.center();
-    }
+    .skip_taskbar(options.skip_taskbar)
+    .visible(false);
     if let Some(shadow) = chrome.shadow {
         builder = builder.shadow(shadow);
     }
@@ -158,6 +160,7 @@ fn open_dialog_window(app: &AppHandle, options: DialogWindowOptions) -> anyhow::
         }
     };
     crate::platform::window::apply_host_window_corners(&window);
+    place_dialog_window(app, &window, options.placement);
     let app_handle = app.clone();
     let label = options.label.clone();
     let cleanup = options.cleanup.clone();
@@ -179,10 +182,9 @@ fn open_dialog_window(app: &AppHandle, options: DialogWindowOptions) -> anyhow::
             core.revoke_host_window(&label_inner);
         });
     });
+    let _ = window.show();
     if options.focus {
         let _ = window.set_focus();
-    } else {
-        let _ = window.show();
     }
     Ok(())
 }
@@ -214,7 +216,7 @@ pub(super) fn ensure_notification_window(
     if let Some(kind) = host_kind {
         pairs.push(("host_kind", kind));
     }
-    let (x, y) = next_notification_position(app);
+    let stack_index = existing_notification_count(app);
     let url = build_page_url(port, &pairs)?;
     open_dialog_window(
         app,
@@ -227,7 +229,7 @@ pub(super) fn ensure_notification_window(
             url,
             width: 340.0,
             height: 96.0 + DIALOG_TITLEBAR_HEIGHT,
-            position: Some((x, y)),
+            placement: DialogPlacement::Notification { stack_index },
             focus: false,
             skip_taskbar: true,
             cleanup: DialogCleanup::Notify(notification_id.to_string()),
@@ -274,7 +276,7 @@ pub(super) fn ensure_confirm_window(
             url,
             width: 440.0,
             height: 240.0 + DIALOG_TITLEBAR_HEIGHT,
-            position: None,
+            placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,
             cleanup: DialogCleanup::Confirm(request_id.to_string()),
@@ -317,7 +319,7 @@ pub(super) fn ensure_fault_window(
             url,
             width: 480.0,
             height: 280.0 + DIALOG_TITLEBAR_HEIGHT,
-            position: None,
+            placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,
             cleanup: DialogCleanup::Fault(fault_id.to_string()),
@@ -358,7 +360,7 @@ pub(super) fn ensure_auth_window(
             url,
             width: 720.0,
             height: 640.0,
-            position: None,
+            placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,
             cleanup: DialogCleanup::Auth,
@@ -403,7 +405,7 @@ pub(super) fn ensure_quota_window(
             url,
             width: 420.0,
             height: 220.0 + DIALOG_TITLEBAR_HEIGHT,
-            position: None,
+            placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,
             cleanup: DialogCleanup::Quota,
@@ -414,38 +416,6 @@ pub(super) fn ensure_quota_window(
 /// 关闭指定授权提示窗。
 pub(super) fn close_auth_window(app: &AppHandle, window_label: &str) {
     crate::window::close_window_by_label(app, window_label);
-}
-
-// 计算下一张通知卡的位置：右下角向上堆叠，已有卡片越多越靠上。
-fn next_notification_position(app: &AppHandle) -> (f64, f64) {
-    let mut existing = 0usize;
-    for label in app.webview_windows().keys() {
-        if cogx_core::address::is_notify_label(label) {
-            existing += 1;
-        }
-    }
-    let fallback_x = 0.0;
-    let fallback_y = 0.0;
-    let monitor = match app.primary_monitor() {
-        Ok(Some(value)) => value,
-        _ => return (fallback_x, fallback_y),
-    };
-    let scale = monitor.scale_factor();
-    if !scale.is_finite() || scale <= 0.0 {
-        return (fallback_x, fallback_y);
-    }
-    let position = monitor.position();
-    let size = monitor.size();
-    let monitor_x = f64::from(position.x) / scale;
-    let monitor_y = f64::from(position.y) / scale;
-    let monitor_width = f64::from(size.width) / scale;
-    let monitor_height = f64::from(size.height) / scale;
-    let card_width = 340.0;
-    let card_height = 96.0 + DIALOG_TITLEBAR_HEIGHT;
-    let x = monitor_x + (monitor_width - card_width - 16.0).max(0.0);
-    let y = monitor_y
-        + (monitor_height - card_height - 16.0 - (existing as f64) * (card_height + 8.0)).max(0.0);
-    (x, y)
 }
 
 // ============================================================================

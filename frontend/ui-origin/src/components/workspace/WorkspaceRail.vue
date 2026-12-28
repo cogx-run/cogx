@@ -27,6 +27,8 @@ const emit = defineEmits<{
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
   "open-settings": [plugin: PluginViewModel];
+  "start-plugin": [plugin: PluginViewModel, mode: "default" | "solo" | "dock"];
+  "close-plugin": [plugin: PluginViewModel];
   "restart-plugin": [plugin: PluginViewModel, mode: "solo" | "dock"];
   "open-file": [path: string, name: string];
 }>();
@@ -150,6 +152,11 @@ onBeforeUnmount(() => {
           @select-preset="(preset: PresetView) => emit('select-preset', preset)"
           @reorder="(items: DockItem[]) => emit('reorder', items)"
           @open-settings="(plugin: PluginViewModel) => emit('open-settings', plugin)"
+          @start-plugin="
+            (plugin: PluginViewModel, mode: 'default' | 'solo' | 'dock') =>
+              emit('start-plugin', plugin, mode)
+          "
+          @close-plugin="(plugin: PluginViewModel) => emit('close-plugin', plugin)"
           @restart-plugin="
             (plugin: PluginViewModel, mode: 'solo' | 'dock') => emit('restart-plugin', plugin, mode)
           "

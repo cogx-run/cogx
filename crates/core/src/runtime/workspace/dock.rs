@@ -120,6 +120,7 @@ impl CoreRuntime {
             );
         }
         self.notify_dock_changed(workspace_id);
+        self.unload_workspace_if_idle(workspace_id);
     }
 
     /// 独立场景预设窗销毁后的收尾：终止窗内插件并清理归属，最后撤销预设能力令牌。

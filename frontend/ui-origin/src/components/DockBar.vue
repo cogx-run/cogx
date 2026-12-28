@@ -1,12 +1,11 @@
 <script setup lang="ts">
-// 插件坞图标区：独立插件坞窗口纵向栏与工作区主窗网格共用同一套图标、拖拽与右键菜单逻辑。
+// 工作区侧栏插件坞图标区：主窗侧栏网格与窄栏纵向栏共用同一套图标、拖拽与右键菜单逻辑。
 
 import { computed, nextTick, onMounted, onUpdated, ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { PluginViewModel } from "@src/ui/plugin-model";
-import { PhArrowsClockwise, PhGear, PhPlay } from "@phosphor-icons/vue";
 import {
   buildDockEntries,
   buildDockItemsAfterReorder,
@@ -17,17 +16,11 @@ import {
 } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
 import { t } from "@src/i18n";
-import DockCard from "@src/components/DockCard.vue";
+import DockContextMenu from "@src/components/DockContextMenu.vue";
 import DockEntryButton from "@src/components/DockEntryButton.vue";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Button } from "@src/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@src/components/ui/context-menu";
+import { ContextMenu, ContextMenuTrigger } from "@src/components/ui/context-menu";
 
 const props = withDefaults(
   defineProps<{
@@ -36,7 +29,7 @@ const props = withDefaults(
     dock: DockConfig;
     activePluginId: string | null;
     activePresetId: string | null;
-    layout?: "column" | "grid" | "cards";
+    layout?: "column" | "grid";
     overflowMore?: boolean;
   }>(),
   { layout: "column", overflowMore: false },
@@ -47,6 +40,8 @@ const emit = defineEmits<{
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
   "open-settings": [plugin: PluginViewModel];
+  "start-plugin": [plugin: PluginViewModel, mode: "default" | "solo" | "dock"];
+  "close-plugin": [plugin: PluginViewModel];
   "restart-plugin": [plugin: PluginViewModel, mode: "solo" | "dock"];
 }>();
 
@@ -56,14 +51,8 @@ const moreOpen = ref(false);
 const draggedKey = ref<string | null>(null);
 
 const isColumn = computed(() => props.layout === "column");
-const isCards = computed(() => props.layout === "cards");
 
 const containerClass = computed(() => {
-  if (isCards.value) {
-    return [
-      "grid h-full w-full content-start grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-2 overflow-y-auto bg-transparent px-2 py-2",
-    ];
-  }
   if (isColumn.value) {
     return [
       "flex h-full w-full flex-col items-center gap-2 overflow-y-auto bg-card px-2 py-2",
@@ -83,19 +72,6 @@ function isActive(entry: DockEntry): boolean {
 
 function entryIsRunning(entry: DockEntry): boolean {
   return dockEntryIsRunning(entry);
-}
-
-// 取插件当前承载的场景预设名称，用于卡片状态标签。
-function entryPresetName(entry: DockEntry): string | null {
-  if (entry.kind !== "plugin") {
-    return null;
-  }
-  const presetId = entry.plugin.running_preset_id;
-  if (presetId === null) {
-    return null;
-  }
-  const preset = props.presets.find((item) => item.preset_id === presetId);
-  return preset?.name ?? presetId;
 }
 
 function selectEntry(entry: DockEntry): void {
@@ -129,7 +105,7 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
   emit("reorder", buildDockItemsAfterReorder(next, props.dock.items));
 }
 
-// 独立插件坞窗口内容超出高度时显示“更多”入口。
+// 窄栏插件坞内容超出高度时显示“更多”入口。
 function updateOverflow(): void {
   if (!props.overflowMore || !isColumn.value || container.value === null) {
     overflowing.value = false;
@@ -150,76 +126,7 @@ onUpdated(() => {
 
 <template>
   <div ref="container" :class="containerClass">
-    <!-- 独立 Dock 窗口：大图标长方形卡片网格，保留拖拽与右键菜单。 -->
-    <template v-if="isCards">
-      <template v-for="entry in entries" :key="entry.key">
-        <ContextMenu v-if="entry.kind === 'plugin'">
-          <ContextMenuTrigger as-child>
-            <DockCard
-              :entry="entry"
-              :active="isActive(entry)"
-              :running="entryIsRunning(entry)"
-              :preset-name="entryPresetName(entry)"
-              @select="selectEntry(entry)"
-              @drag-start="onDragStart(entry, $event)"
-              @drop="onDrop(entry, $event)"
-            />
-          </ContextMenuTrigger>
-          <ContextMenuContent>
-            <ContextMenuItem @select="emit('open-settings', entry.plugin)">
-              <PhGear class="size-4" />
-              <span>{{ t("dockMenu.openSettings") }}</span>
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <template v-if="entry.plugin.running">
-              <ContextMenuItem
-                v-if="entry.plugin.running_mode !== 'solo'"
-                @select="emit('restart-plugin', entry.plugin, 'solo')"
-              >
-                <PhArrowsClockwise class="size-4" />
-                <span>{{ t("dockMenu.restartSolo") }}</span>
-              </ContextMenuItem>
-              <ContextMenuItem
-                v-if="!entry.plugin.is_weblet && entry.plugin.running_mode !== 'dock'"
-                @select="emit('restart-plugin', entry.plugin, 'dock')"
-              >
-                <PhArrowsClockwise class="size-4" />
-                <span>{{ t("dockMenu.restartDock") }}</span>
-              </ContextMenuItem>
-            </template>
-            <template v-else>
-              <ContextMenuItem @select="emit('restart-plugin', entry.plugin, 'solo')">
-                <PhPlay class="size-4" />
-                <span>{{ t("dockMenu.startSolo") }}</span>
-              </ContextMenuItem>
-              <ContextMenuItem
-                v-if="!entry.plugin.is_weblet"
-                @select="emit('restart-plugin', entry.plugin, 'dock')"
-              >
-                <PhPlay class="size-4" />
-                <span>{{ t("dockMenu.startDock") }}</span>
-              </ContextMenuItem>
-            </template>
-          </ContextMenuContent>
-        </ContextMenu>
-        <DockCard
-          v-else
-          :entry="entry"
-          :active="isActive(entry)"
-          :running="entryIsRunning(entry)"
-          @select="selectEntry(entry)"
-          @drag-start="onDragStart(entry, $event)"
-          @drop="onDrop(entry, $event)"
-        />
-      </template>
-      <p
-        v-if="entries.length === 0"
-        class="col-span-full px-2 py-2 text-center text-xs text-muted-foreground"
-      >
-        {{ t("dockUi.empty") }}
-      </p>
-    </template>
-    <div v-else :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'">
+    <div :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'">
       <template v-for="entry in entries" :key="entry.key">
         <ContextMenu v-if="entry.kind === 'plugin'">
           <ContextMenuTrigger as-child>
@@ -233,42 +140,13 @@ onUpdated(() => {
               @drop="onDrop(entry, $event)"
             />
           </ContextMenuTrigger>
-          <ContextMenuContent>
-            <ContextMenuItem @select="emit('open-settings', entry.plugin)">
-              <PhGear class="size-4" />
-              <span>{{ t("dockMenu.openSettings") }}</span>
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <template v-if="entry.plugin.running">
-              <ContextMenuItem
-                v-if="entry.plugin.running_mode !== 'solo'"
-                @select="emit('restart-plugin', entry.plugin, 'solo')"
-              >
-                <PhArrowsClockwise class="size-4" />
-                <span>{{ t("dockMenu.restartSolo") }}</span>
-              </ContextMenuItem>
-              <ContextMenuItem
-                v-if="!entry.plugin.is_weblet && entry.plugin.running_mode !== 'dock'"
-                @select="emit('restart-plugin', entry.plugin, 'dock')"
-              >
-                <PhArrowsClockwise class="size-4" />
-                <span>{{ t("dockMenu.restartDock") }}</span>
-              </ContextMenuItem>
-            </template>
-            <template v-else>
-              <ContextMenuItem @select="emit('restart-plugin', entry.plugin, 'solo')">
-                <PhPlay class="size-4" />
-                <span>{{ t("dockMenu.startSolo") }}</span>
-              </ContextMenuItem>
-              <ContextMenuItem
-                v-if="!entry.plugin.is_weblet"
-                @select="emit('restart-plugin', entry.plugin, 'dock')"
-              >
-                <PhPlay class="size-4" />
-                <span>{{ t("dockMenu.startDock") }}</span>
-              </ContextMenuItem>
-            </template>
-          </ContextMenuContent>
+          <DockContextMenu
+            :plugin="entry.plugin"
+            @open-settings="emit('open-settings', entry.plugin)"
+            @start-plugin="(mode) => emit('start-plugin', entry.plugin, mode)"
+            @close-plugin="emit('close-plugin', entry.plugin)"
+            @restart-plugin="(mode) => emit('restart-plugin', entry.plugin, mode)"
+          />
         </ContextMenu>
         <DockEntryButton
           v-else
