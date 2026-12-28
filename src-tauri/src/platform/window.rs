@@ -1,6 +1,6 @@
 //! 窗口外观平台差异：宿主窗口 macOS 保留原生红绿灯/边框/阴影（Overlay），其他平台自绘标题栏与圆角边框；
 //! dialog 窗口全平台自绘标题栏且不透明；Solo/Weblet 跟随 titlebar 与声明透明确认外观。
-//! 宿主窗口、弹窗与 Weblet 均不启用透明窗口，Windows 通过窗口区域裁剪实现圆角，避免透明 WebView2 重绘闪窗；
+//! 宿主窗口、弹窗与 Weblet 均不启用透明窗口；Windows 优先使用 DWM 圆角，不支持时回退窗口区域裁剪，避免透明 WebView2 重绘闪窗；
 //! 只有明确声明需要透明背景的一般插件 Solo 窗口才启用透明窗口与 `no_redirection_bitmap`。
 
 use tauri::WebviewWindow;
@@ -90,7 +90,7 @@ pub fn plugin_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
     }
 }
 
-/// 应用宿主窗口圆角：Windows 用窗口区域裁剪实现（不依赖透明窗口）；其他平台交给系统原生圆角。
+/// 应用宿主窗口圆角：Windows 优先用 DWM 圆角，不支持时回退窗口区域裁剪（不依赖透明窗口）；其他平台交给系统原生圆角。
 pub fn apply_host_window_corners(window: &WebviewWindow) {
     #[cfg(target_os = "windows")]
     {
@@ -116,14 +116,36 @@ pub fn apply_host_window_corners(window: &WebviewWindow) {
     }
 }
 
-// Windows 宿主窗口圆角：优先使用 Win11 的 DWM 系统圆角（不裁剪窗口区域，四角可斜向缩放）；
-// 系统不支持时回退到窗口区域裁剪（Win10）。
+// 读取 Windows 实际构建号：`GetVersionExW` 会受应用清单影响，改用 `RtlGetVersion` 拿真实版本。
+#[cfg(target_os = "windows")]
+fn windows_build_number() -> Option<u32> {
+    use windows::Wdk::System::SystemServices::RtlGetVersion;
+    use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
+
+    let mut info = OSVERSIONINFOW {
+        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    let status = unsafe { RtlGetVersion(&mut info) };
+    if status.0 < 0 {
+        return None;
+    }
+    Some(info.dwBuildNumber)
+}
+
+// Windows 宿主窗口圆角：Win11 使用 DWM 系统圆角（不裁剪窗口区域，四角可斜向缩放）；
+// Win10 明确走窗口区域裁剪，不依赖 DWM 对未知属性的返回值，避免圆角失效露出白角。
 #[cfg(target_os = "windows")]
 fn apply_windows_round_region(window: &WebviewWindow) -> anyhow::Result<()> {
     use windows::Win32::Graphics::Dwm::DWMWA_WINDOW_CORNER_PREFERENCE;
     use windows::Win32::Graphics::Dwm::DWMWCP_ROUND;
     use windows::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 
+    if let Some(build) = windows_build_number()
+        && build < 22000
+    {
+        return apply_windows_round_region_fallback(window);
+    }
     let hwnd = window.hwnd()?;
     let preference: windows::Win32::Graphics::Dwm::DWM_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND;
     let dwm_result = unsafe {
@@ -141,7 +163,7 @@ fn apply_windows_round_region(window: &WebviewWindow) -> anyhow::Result<()> {
     apply_windows_round_region_fallback(window)
 }
 
-// Windows 10 回退方案：按窗口尺寸与 DPI 创建圆角矩形区域并应用到窗口；失败时手动释放。
+// Windows 10 回退方案：按窗口尺寸与 DPI 创建圆角矩形区域并应用到窗口；最大化时取消区域保持满屏方角。
 #[cfg(target_os = "windows")]
 fn apply_windows_round_region_fallback(window: &WebviewWindow) -> anyhow::Result<()> {
     use windows::Win32::Graphics::Gdi::CreateRoundRectRgn;
@@ -149,6 +171,11 @@ fn apply_windows_round_region_fallback(window: &WebviewWindow) -> anyhow::Result
     use windows::Win32::Graphics::Gdi::HGDIOBJ;
     use windows::Win32::Graphics::Gdi::SetWindowRgn;
 
+    let hwnd = window.hwnd()?;
+    if window.is_maximized()? {
+        let _ = unsafe { SetWindowRgn(hwnd, None, true) };
+        return Ok(());
+    }
     let size = window.inner_size()?;
     if size.width == 0 || size.height == 0 {
         return Ok(());
@@ -157,7 +184,6 @@ fn apply_windows_round_region_fallback(window: &WebviewWindow) -> anyhow::Result
     let height = i32::try_from(size.height).unwrap_or(i32::MAX);
     let scale = window.scale_factor()?;
     let radius = ((HOST_WINDOW_RADIUS * scale).round() as i32).max(1);
-    let hwnd = window.hwnd()?;
     let region = unsafe { CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2) };
     if region.is_invalid() {
         anyhow::bail!("failed to create rounded window region");
@@ -191,6 +217,8 @@ pub fn current_platform() -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use super::dialog_window_chrome;
+    use super::host_window_chrome;
     use super::plugin_window_chrome;
     use tauri::window::Color;
 
@@ -203,5 +231,16 @@ mod tests {
         let clear = plugin_window_chrome(false, true);
         assert!(clear.transparent);
         assert_eq!(clear.background, Color(0, 0, 0, 0));
+    }
+
+    // 覆盖：宿主窗口与弹窗始终不透明，即使开启圆角也不会出现透明白角。
+    #[test]
+    fn host_and_dialog_chrome_are_always_opaque() {
+        let host = host_window_chrome();
+        assert!(!host.transparent);
+        assert_eq!(host.background, Color(255, 255, 255, 255));
+        let dialog = dialog_window_chrome();
+        assert!(!dialog.transparent);
+        assert_eq!(dialog.background, Color(255, 255, 255, 255));
     }
 }
