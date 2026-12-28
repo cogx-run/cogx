@@ -73,7 +73,8 @@ export default defineConfig({
   build: {
     // 构建产物统一输出到仓库根 assets/ui/built-in.origin，作为内置宿主界面。
     outDir: fileURLToPath(new URL("../../assets/ui/built-in.origin", import.meta.url)),
-    emptyOutDir: true,
+    // 开发监听模式不清空输出目录：避免删掉 Rust 构建脚本已内嵌的旧 hash 资源，或在编译期间制造文件缺失。
+    emptyOutDir: process.env.COGX_UI_WATCH !== "1",
 
     // MPA：5 个 HTML 物理入口统一编译。
     rollupOptions: {
