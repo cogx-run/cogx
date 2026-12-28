@@ -376,21 +376,44 @@ pub struct LogExportParams {
     pub to_date: Option<String>,
 }
 
-/// `log.cleanup` 请求：日志类型与日期范围。
+/// `log.cleanup` 请求：与查询/导出相同的完整筛选条件，按匹配结果逐条清理。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
-#[ts(export, optional_fields)]
+#[ts(export)]
 pub struct LogCleanupParams {
     /// 日志类型；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
     pub log_type: Option<String>,
-    /// 删除早于该日期（YYYY-MM-DD）的日志。
+    /// 日志级别过滤；空表示不过滤。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<String>,
+    /// 关联工作区短 ID；缺省表示全部。
     #[serde(default)]
-    pub before_date: Option<String>,
-    /// 删除起始日期（YYYY-MM-DD）。
+    #[ts(optional)]
+    pub workspace_id: Option<String>,
+    /// 关联插件标识；缺省表示全部。
     #[serde(default)]
+    #[ts(optional)]
+    pub plugin_id: Option<String>,
+    /// 日志分区；缺省表示全部。
+    #[serde(default)]
+    #[ts(optional)]
+    pub partition: Option<String>,
+    /// 插件来源标识；缺省表示全部。
+    #[serde(default)]
+    #[ts(optional)]
+    pub source: Option<String>,
+    /// 插件名字模糊搜索。
+    #[serde(default)]
+    #[ts(optional)]
+    pub plugin_search: Option<String>,
+    /// 起始日期（YYYY-MM-DD）；缺省不限制。
+    #[serde(default)]
+    #[ts(optional)]
     pub from_date: Option<String>,
-    /// 删除结束日期（YYYY-MM-DD）。
+    /// 结束日期（YYYY-MM-DD）；缺省不限制。
     #[serde(default)]
+    #[ts(optional)]
     pub to_date: Option<String>,
 }
 

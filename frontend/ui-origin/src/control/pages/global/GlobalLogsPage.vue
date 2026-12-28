@@ -4,9 +4,8 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LogEntryView } from "@cogx/shared/types/LogEntryView";
-import type { LogExportParams } from "@cogx/shared/types/LogExportParams";
+import type { LogCleanupParams } from "@cogx/shared/types/LogCleanupParams";
 import type { LogFilterOptionsResult } from "@cogx/shared/types/LogFilterOptionsResult";
-import type { LogListParams } from "@cogx/shared/types/LogListParams";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
@@ -123,9 +122,9 @@ function workspaceLabel(id: string): string {
   return id;
 }
 
-// 组装完整筛选条件；空值与非全部选项不传。
-function currentFilter(): LogListParams {
-  const filter: LogListParams = {};
+// 组装完整筛选条件：列表、导出与清理共用，空值与非全部选项不传。
+function buildFilter(): LogCleanupParams {
+  const filter: LogCleanupParams = {};
   if (logType.value !== ALL) {
     filter.log_type = logType.value;
   }
@@ -160,7 +159,7 @@ async function loadLogs(targetPage = page.value): Promise<void> {
   loading.value = true;
   try {
     const result = await api.log.list({
-      ...currentFilter(),
+      ...buildFilter(),
       page: targetPage,
       page_size: PAGE_SIZE,
     });
@@ -211,43 +210,13 @@ async function openExportDir(): Promise<void> {
   }
 }
 
-// 组装导出参数：与列表筛选保持一致。
-function currentExportFilter(): LogExportParams {
-  const filter: LogExportParams = {};
-  if (logType.value !== ALL) {
-    filter.log_type = logType.value;
-  }
-  if (level.value !== ALL) {
-    filter.levels = [level.value];
-  }
-  if (workspaceId.value !== ALL) {
-    filter.workspace_id = workspaceId.value;
-  }
-  if (source.value !== ALL) {
-    filter.source = source.value;
-  }
-  if (partition.value !== ALL) {
-    filter.partition = partition.value;
-  }
-  if (pluginSearch.value.trim().length > 0) {
-    filter.plugin_search = pluginSearch.value.trim();
-  }
-  if (fromDate.value.length > 0) {
-    filter.from_date = fromDate.value;
-  }
-  if (toDate.value.length > 0) {
-    filter.to_date = toDate.value;
-  }
-  return filter;
-}
-
 async function exportLogs(): Promise<void> {
   if (exporting.value) {
     return;
   }
   exporting.value = true;
   try {
-    const result = await api.log.export(currentExportFilter());
+    const result = await api.log.export(buildFilter());
     exportedOnce.value = true;
     const displayPath = showFullPath.value ? result.path : basename(result.path);
     showToast(
@@ -275,24 +244,23 @@ function askCleanup(): void {
   pendingConfirm.value = { kind: "cleanup" };
 }
 
+// 按当前完整筛选条件逐条清理全部匹配日志（作用全部结果而非当前页）。
 async function cleanupLogs(): Promise<void> {
   if (cleaning.value) {
     return;
   }
   cleaning.value = true;
+  notice.value = null;
   try {
-    const params: {
-      log_type?: string;
-      from_date?: string;
-      to_date?: string;
-    } = {
-      from_date: fromDate.value.length > 0 ? fromDate.value : "1970-01-01",
-      to_date: toDate.value.length > 0 ? toDate.value : "2999-12-31",
-    };
-    if (logType.value !== ALL) {
-      params.log_type = logType.value;
-    }
-    await api.log.cleanup(params);
+    const result = await api.log.cleanup(buildFilter());
+    showToast(
+      t("globalLogs.cleaned", {
+        entries: result.deleted_entries,
+        files: result.deleted_files,
+        size: formatBytes(result.freed_bytes),
+      }),
+      "success",
+    );
     await loadLogs(1);
     await refreshOptions();
   } catch (error) {

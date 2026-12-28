@@ -51,10 +51,22 @@ describe("log / cache / settings / system / source 域", () => {
       if (method === "log.export") {
         return { path: "/logs/exports/e.jsonl", count: 2, bytes: 20 };
       }
-      if (method === "log.cleanup") {
-        return { deleted_files: 1, freed_bytes: 10 };
+      if (method === "log.filters") {
+        return {
+          log_types: ["system"],
+          levels: ["info"],
+          workspace_ids: ["w-00"],
+          sources: ["local"],
+          partitions: ["core"],
+        };
       }
-      if (method === "log.open_export_dir") {
+      if (method === "log.cleanup") {
+        return { deleted_entries: 3, deleted_files: 1, freed_bytes: 10 };
+      }
+      if (method === "log.open_dir" || method === "log.open_export_dir") {
+        return { ok: true };
+      }
+      if (method === "source.mount.open_dir") {
         return { ok: true };
       }
       if (method === "cache.list") {
@@ -102,10 +114,26 @@ describe("log / cache / settings / system / source 域", () => {
       count: 2,
       bytes: 20,
     });
-    expect(await api.log.cleanup({ log_type: "usage", before_date: "2026-12-01" })).toEqual({
+    expect(
+      await api.log.cleanup({
+        log_type: "usage",
+        levels: ["warn"],
+        workspace_id: "w-00",
+        partition: "core",
+      }),
+    ).toEqual({
+      deleted_entries: 3,
       deleted_files: 1,
       freed_bytes: 10,
     });
+    expect(await api.log.filters()).toEqual({
+      log_types: ["system"],
+      levels: ["info"],
+      workspace_ids: ["w-00"],
+      sources: ["local"],
+      partitions: ["core"],
+    });
+    expect(await api.log.open_dir()).toEqual({ ok: true });
     expect(await api.log.open_export_dir()).toEqual({ ok: true });
     expect(await api.cache.list()).toEqual(cacheList);
     expect(await api.cache.list({ page: 2, page_size: 20 })).toEqual(cacheList);
@@ -138,6 +166,9 @@ describe("log / cache / settings / system / source 域", () => {
     expect(await api.source.mount.rescan({ source_id: mountSource.source_id })).toEqual({
       source: mountSource,
     });
+    expect(await api.source.mount.open_dir({ source_id: mountSource.source_id })).toEqual({
+      ok: true,
+    });
     expect(await api.source.mount.remove({ source_id: mountSource.source_id })).toEqual({
       removed: true,
     });
@@ -154,7 +185,17 @@ describe("log / cache / settings / system / source 域", () => {
         },
       },
       { method: "log.export", params: { log_type: "startup", levels: ["warn"] } },
-      { method: "log.cleanup", params: { log_type: "usage", before_date: "2026-12-01" } },
+      {
+        method: "log.cleanup",
+        params: {
+          log_type: "usage",
+          levels: ["warn"],
+          workspace_id: "w-00",
+          partition: "core",
+        },
+      },
+      { method: "log.filters", params: {} },
+      { method: "log.open_dir", params: {} },
       { method: "log.open_export_dir", params: {} },
       { method: "cache.list", params: {} },
       { method: "cache.list", params: { page: 2, page_size: 20 } },
@@ -172,6 +213,7 @@ describe("log / cache / settings / system / source 域", () => {
       { method: "source.mount.list", params: {} },
       { method: "source.mount.register", params: { path: "/tmp/dev" } },
       { method: "source.mount.rescan", params: { source_id: mountSource.source_id } },
+      { method: "source.mount.open_dir", params: { source_id: mountSource.source_id } },
       { method: "source.mount.remove", params: { source_id: mountSource.source_id } },
     ]);
   });

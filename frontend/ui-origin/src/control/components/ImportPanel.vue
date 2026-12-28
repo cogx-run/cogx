@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import { errorMessage } from "@cogx/ui-api";
 import { t } from "@src/i18n";
 import { uploadDirectory, uploadSingleFile } from "@src/upload";
+import { basename } from "@src/ui/format";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
 import { useControlStore } from "@src/control/context";
 import { createUploadScheduler } from "@src/control/import-panel/queue";
@@ -72,13 +73,6 @@ const importLabel = computed(() => {
   }
   return t("importPanel.importButton");
 });
-
-// 取路径最后一段作为导入项显示名；统一兼容 / 与 \。
-function pathBaseName(path: string): string {
-  const normalized = path.replace(/\\/g, "/");
-  const parts = normalized.split("/");
-  return parts[parts.length - 1] ?? path;
-}
 
 // 通过扩展名推断本地路径的导入类型：zip、单 HTML 或目录。
 function inferPathKind(path: string): "zip" | "html" | "directory" {
@@ -210,10 +204,10 @@ async function importPaths(paths: string[]): Promise<void> {
       if (!outcome.ok || outcome.staging_id === null || outcome.staging_id === undefined) {
         const reason =
           outcome.error_message ?? outcome.error_code ?? t("importPanel.missingOutcome");
-        notice.value = `${pathBaseName(path)}: ${reason}`;
+        notice.value = `${basename(path)}: ${reason}`;
         continue;
       }
-      const item = pushItem(createItem(pathBaseName(path), inferPathKind(path)));
+      const item = pushItem(createItem(basename(path), inferPathKind(path)));
       item.stagingId = outcome.staging_id;
       await prepareItem(item, outcome.staging_id);
     }
@@ -326,54 +320,25 @@ async function runClipboardImport(): Promise<void> {
   );
 }
 
-// 单张卡片一键复制到工作区 .cogx/plugins：无弹窗，直接提交该暂存会话。
-async function cloneItemToWorkspace(item: UploadItem): Promise<void> {
-  if (importing.value || item.stage !== "ready" || item.stagingId === null) {
-    return;
+// 把 HTML 候选的标题与插件名输入组装成提交覆盖项。
+function buildOverride(item: UploadItem): ImportStagingOverride | null {
+  if (item.kind !== "html" || item.stagingId === null) {
+    return null;
   }
-  const id = ensureWorkspaceId();
-  if (id === null) {
-    return;
+  const override: ImportStagingOverride = { staging_id: item.stagingId };
+  const title = item.titleDraft.trim();
+  const pluginName = item.pluginNameDraft.trim();
+  if (title.length > 0) {
+    override.title = title;
   }
-  importing.value = true;
-  item.stage = "importing";
-  item.progress = null;
-  item.error = "";
-  try {
-    const overrides: ImportStagingOverride[] = [];
-    if (item.kind === "html") {
-      const override: ImportStagingOverride = { staging_id: item.stagingId };
-      const title = item.titleDraft.trim();
-      const pluginName = item.pluginNameDraft.trim();
-      if (title.length > 0) {
-        override.title = title;
-      }
-      if (pluginName.length > 0) {
-        override.plugin_name = pluginName;
-      }
-      overrides.push(override);
-    }
-    const params: {
-      workspace_id: string;
-      staging_ids: string[];
-      overrides?: ImportStagingOverride[];
-    } = { workspace_id: id, staging_ids: [item.stagingId] };
-    if (overrides.length > 0) {
-      params.overrides = overrides;
-    }
-    const result = await store.client.api.plugin.import.commit(params);
-    applyImportOutcomes([item], result.outcomes);
-  } catch (error) {
-    item.stage = "failed";
-    item.progress = null;
-    item.error = errorMessage(error);
-  } finally {
-    importing.value = false;
-    await store.refreshWorkspaces(store.selectedWorkspaceId.value);
+  if (pluginName.length > 0) {
+    override.plugin_name = pluginName;
   }
+  return override;
 }
 
-async function runBatchImport(): Promise<void> {
+// 提交若干暂存项到工作区 .cogx/plugins；单卡片克隆与批量导入共用同一流程。
+async function commitItems(targets: UploadItem[]): Promise<void> {
   if (importing.value) {
     return;
   }
@@ -381,28 +346,7 @@ async function runBatchImport(): Promise<void> {
   if (id === null) {
     return;
   }
-  const readyItems: UploadItem[] = [];
-  const stagingIds: string[] = [];
-  const overrides: ImportStagingOverride[] = [];
-  for (const item of items.value) {
-    if (item.stage !== "ready" || item.stagingId === null) {
-      continue;
-    }
-    readyItems.push(item);
-    stagingIds.push(item.stagingId);
-    if (item.kind === "html") {
-      const override: ImportStagingOverride = { staging_id: item.stagingId };
-      const title = item.titleDraft.trim();
-      const pluginName = item.pluginNameDraft.trim();
-      if (title.length > 0) {
-        override.title = title;
-      }
-      if (pluginName.length > 0) {
-        override.plugin_name = pluginName;
-      }
-      overrides.push(override);
-    }
-  }
+  const readyItems = targets.filter((item) => item.stage === "ready" && item.stagingId !== null);
   if (readyItems.length === 0) {
     return;
   }
@@ -413,14 +357,19 @@ async function runBatchImport(): Promise<void> {
     item.error = "";
   }
   try {
+    const stagingIds = readyItems.map((item) => item.stagingId as string);
+    const overrides: ImportStagingOverride[] = [];
+    for (const item of readyItems) {
+      const override = buildOverride(item);
+      if (override !== null) {
+        overrides.push(override);
+      }
+    }
     const params: {
       workspace_id: string;
       staging_ids: string[];
       overrides?: ImportStagingOverride[];
-    } = {
-      workspace_id: id,
-      staging_ids: stagingIds,
-    };
+    } = { workspace_id: id, staging_ids: stagingIds };
     if (overrides.length > 0) {
       params.overrides = overrides;
     }
@@ -438,6 +387,15 @@ async function runBatchImport(): Promise<void> {
     importing.value = false;
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
   }
+}
+
+// 单张卡片一键复制到工作区 .cogx/plugins：无弹窗，直接提交该暂存会话。
+async function cloneItemToWorkspace(item: UploadItem): Promise<void> {
+  await commitItems([item]);
+}
+
+async function runBatchImport(): Promise<void> {
+  await commitItems(items.value);
 }
 
 const disposeProgress = store.events.subscribe("import-progress", (_event, data) => {

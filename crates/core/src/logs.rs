@@ -17,6 +17,9 @@ pub use redact::sanitize_log_text;
 pub use writer::JsonlLogger;
 pub use writer::flush_root;
 
+use crate::contract::LogCleanupParams;
+use crate::contract::LogExportParams;
+use crate::contract::LogListParams;
 use crate::error::CogxError;
 
 /// 启动耗时子目录名。
@@ -90,22 +93,11 @@ pub struct LogFilter {
 }
 
 impl LogFilter {
-    /// 由查询参数构造筛选条件：空串视为不过滤，级别统一转小写，类型支持空串与 `all`。
-    #[allow(clippy::too_many_arguments)]
-    pub fn from_parts(
-        log_type: Option<&str>,
-        levels: &[String],
-        workspace_id: Option<&str>,
-        plugin_id: Option<&str>,
-        partition: Option<&str>,
-        source: Option<&str>,
-        plugin_search: Option<&str>,
-        from_date: Option<&str>,
-        to_date: Option<&str>,
-    ) -> anyhow::Result<Self> {
-        let log_type = parse_log_kind(log_type)?;
+    /// 由原始筛选输入构造统一筛选条件；空串视为不过滤，级别统一转小写，类型支持空串与 `all`。
+    pub fn from_input(input: LogFilterInput) -> anyhow::Result<Self> {
+        let log_type = parse_log_kind(input.log_type.as_deref())?;
         let mut normalized_levels: Vec<String> = Vec::new();
-        for level in levels {
+        for level in &input.levels {
             let trimmed = level.trim();
             if trimmed.is_empty() {
                 continue;
@@ -115,14 +107,85 @@ impl LogFilter {
         Ok(Self {
             log_type,
             levels: normalized_levels,
-            workspace_id: normalize_filter_text(workspace_id),
-            plugin_id: normalize_filter_text(plugin_id),
-            partition: normalize_filter_text(partition),
-            source: normalize_filter_text(source),
-            plugin_search: normalize_filter_text(plugin_search),
-            from_date: normalize_filter_text(from_date),
-            to_date: normalize_filter_text(to_date),
+            workspace_id: normalize_filter_text(input.workspace_id.as_deref()),
+            plugin_id: normalize_filter_text(input.plugin_id.as_deref()),
+            partition: normalize_filter_text(input.partition.as_deref()),
+            source: normalize_filter_text(input.source.as_deref()),
+            plugin_search: normalize_filter_text(input.plugin_search.as_deref()),
+            from_date: normalize_filter_text(input.from_date.as_deref()),
+            to_date: normalize_filter_text(input.to_date.as_deref()),
         })
+    }
+}
+
+/// 日志筛选原始输入：查询、导出与清理共用同一套字段，再统一归一化为 `LogFilter`。
+#[derive(Debug, Clone, Default)]
+pub struct LogFilterInput {
+    /// 日志类型文本；空串与 `all` 视为全部。
+    pub log_type: Option<String>,
+    /// 级别集合（大小写不敏感）。
+    pub levels: Vec<String>,
+    /// 关联工作区短 ID。
+    pub workspace_id: Option<String>,
+    /// 关联插件标识。
+    pub plugin_id: Option<String>,
+    /// 日志分区。
+    pub partition: Option<String>,
+    /// 插件来源标识。
+    pub source: Option<String>,
+    /// 插件名字模糊搜索。
+    pub plugin_search: Option<String>,
+    /// 起始日期（YYYY-MM-DD）。
+    pub from_date: Option<String>,
+    /// 结束日期（YYYY-MM-DD）。
+    pub to_date: Option<String>,
+}
+
+impl From<&LogListParams> for LogFilterInput {
+    fn from(value: &LogListParams) -> Self {
+        Self {
+            log_type: value.log_type.clone(),
+            levels: value.levels.clone(),
+            workspace_id: value.workspace_id.clone(),
+            plugin_id: value.plugin_id.clone(),
+            partition: value.partition.clone(),
+            source: value.source.clone(),
+            plugin_search: value.plugin_search.clone(),
+            from_date: value.from_date.clone(),
+            to_date: value.to_date.clone(),
+        }
+    }
+}
+
+impl From<&LogExportParams> for LogFilterInput {
+    fn from(value: &LogExportParams) -> Self {
+        Self {
+            log_type: value.log_type.clone(),
+            levels: value.levels.clone(),
+            workspace_id: value.workspace_id.clone(),
+            plugin_id: value.plugin_id.clone(),
+            partition: value.partition.clone(),
+            source: value.source.clone(),
+            plugin_search: value.plugin_search.clone(),
+            from_date: value.from_date.clone(),
+            to_date: value.to_date.clone(),
+        }
+    }
+}
+
+impl From<&LogCleanupParams> for LogFilterInput {
+    fn from(value: &LogCleanupParams) -> Self {
+        Self {
+            log_type: value.log_type.clone(),
+            levels: value.levels.clone(),
+            workspace_id: value.workspace_id.clone(),
+            plugin_id: value.plugin_id.clone(),
+            partition: value.partition.clone(),
+            source: value.source.clone(),
+            plugin_search: value.plugin_search.clone(),
+            from_date: value.from_date.clone(),
+            to_date: value.to_date.clone(),
+        }
     }
 }
 
@@ -145,36 +208,6 @@ fn parse_log_kind(value: Option<&str>) -> anyhow::Result<Option<LogKind>> {
     }
     let kind = LogKind::parse(text)?;
     Ok(Some(kind))
-}
-
-/// 日志清理条件：按日期范围删除。
-#[derive(Debug, Clone, Default)]
-pub struct LogCleanupFilter {
-    /// 只清理指定类型；为空表示三路一起清理。
-    pub log_type: Option<LogKind>,
-    /// 删除该日期之前的日志（不含当日）。
-    pub before_date: Option<String>,
-    /// 起始日期（含当日）。
-    pub from_date: Option<String>,
-    /// 结束日期（含当日）。
-    pub to_date: Option<String>,
-}
-
-impl LogCleanupFilter {
-    /// 由清理参数构造条件：空串视为不限制，类型支持空串与 `all`。
-    pub fn from_parts(
-        log_type: Option<&str>,
-        before_date: Option<&str>,
-        from_date: Option<&str>,
-        to_date: Option<&str>,
-    ) -> anyhow::Result<Self> {
-        Ok(Self {
-            log_type: parse_log_kind(log_type)?,
-            before_date: normalize_filter_text(before_date),
-            from_date: normalize_filter_text(from_date),
-            to_date: normalize_filter_text(to_date),
-        })
-    }
 }
 
 // ============================================================================

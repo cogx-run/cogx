@@ -104,6 +104,12 @@ impl LogSink {
             }
         }
     }
+
+    /// 刷盘后释放全部日志文件句柄；清理日志前调用，避免 Windows 占用与后续写入错乱。
+    pub(super) fn flush_and_close(&mut self) {
+        self.flush_all();
+        self.files.clear();
+    }
 }
 
 // 把队列记录序列化为 JSON 行并追加到对应按日文件。

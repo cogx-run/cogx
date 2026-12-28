@@ -1,6 +1,5 @@
 // 全局日志读取、导出、清理与启动阶段提取的单元测试。
 
-use super::LogCleanupFilter;
 use super::LogFilter;
 use super::LogKind;
 use super::cleanup_logs;
@@ -192,56 +191,75 @@ fn exports_filtered_records_and_ignores_export_dir() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：按日期范围与类型清理日志，缺范围或非法日期被拒。
+// 覆盖：按完整筛选条件逐条清理日志，未匹配行与损坏行保留，整文件命中时删除文件。
 #[test]
-fn cleans_logs_by_date_range_and_type() -> anyhow::Result<()> {
+fn cleans_logs_by_filter_entries() -> anyhow::Result<()> {
     let root = create_temp_root("logs-clean")?;
-    for date in ["2026-12-17", "2026-12-18", "2026-12-19"] {
-        append_line(
-            &root,
-            "",
-            date,
-            serde_json::json!({ "time": date, "level": "info", "type": "system", "event": "x" }),
-        )?;
-        append_line(
-            &root,
-            "startup",
-            date,
-            serde_json::json!({ "time": date, "level": "info", "type": "startup", "phase": "page_ready" }),
-        )?;
-    }
+    append_line(
+        &root,
+        "",
+        "2026-12-17",
+        serde_json::json!({ "time": "2026-12-17T10:00:00.000Z", "level": "info", "type": "system", "event": "x" }),
+    )?;
+    append_line(
+        &root,
+        "",
+        "2026-12-17",
+        serde_json::json!({ "time": "2026-12-17T11:00:00.000Z", "level": "error", "type": "system", "event": "y", "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+    )?;
+    append_line(
+        &root,
+        "",
+        "2026-12-18",
+        serde_json::json!({ "time": "2026-12-18T10:00:00.000Z", "level": "error", "type": "system", "event": "z", "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+    )?;
+    append_line(
+        &root,
+        "startup",
+        "2026-12-17",
+        serde_json::json!({ "time": "2026-12-17T10:00:00.000Z", "level": "info", "type": "startup", "phase": "page_ready" }),
+    )?;
+    // 手动追加无法解析的损坏行，清理时必须原样保留。
+    let broken_path = root.join("2026-12-17.jsonl");
+    let mut broken = fs::read_to_string(&broken_path)?;
+    broken.push_str("not-json-line\n");
+    fs::write(&broken_path, broken)?;
 
-    let missing_range = LogCleanupFilter::default();
-    assert!(cleanup_logs(&root, &missing_range).is_err());
-    let bad_date = LogCleanupFilter {
-        log_type: None,
-        before_date: Some("2026-13-01".to_string()),
-        from_date: None,
-        to_date: None,
+    let bad_date = LogFilter {
+        from_date: Some("2026-13-01".to_string()),
+        ..LogFilter::default()
     };
     assert!(cleanup_logs(&root, &bad_date).is_err());
-    let reversed_range = LogCleanupFilter {
-        log_type: None,
-        before_date: None,
+    let reversed_range = LogFilter {
         from_date: Some("2026-12-19".to_string()),
         to_date: Some("2026-12-18".to_string()),
+        ..LogFilter::default()
     };
     assert!(cleanup_logs(&root, &reversed_range).is_err());
 
-    let filter = LogCleanupFilter {
+    let filter = LogFilter {
         log_type: Some(LogKind::System),
-        before_date: Some("2026-12-19".to_string()),
-        from_date: None,
-        to_date: None,
+        levels: vec!["error".to_string()],
+        ..LogFilter::default()
     };
     let result = cleanup_logs(&root, &filter)?;
-    assert_eq!(result.deleted_files, 2);
+    assert_eq!(result.deleted_entries, 2);
+    assert_eq!(result.deleted_files, 1);
     assert!(result.freed_bytes > 0);
-    assert!(!root.join("2026-12-17.jsonl").exists());
     assert!(!root.join("2026-12-18.jsonl").exists());
-    assert!(root.join("2026-12-19.jsonl").exists());
-    // startup 日志不受系统日志清理影响
+    let remaining = fs::read_to_string(&broken_path)?;
+    assert!(remaining.contains("\"event\":\"x\"") || remaining.contains("\"event\": \"x\""));
+    assert!(remaining.contains("not-json-line"));
+    assert!(!remaining.contains("local.alpha"));
     assert!(root.join("startup").join("2026-12-17.jsonl").exists());
+
+    // 空筛选等价于全部合法记录匹配：损坏行仍原样保留，startup 文件整份删除。
+    let all = cleanup_logs(&root, &LogFilter::default())?;
+    assert_eq!(all.deleted_entries, 2);
+    assert_eq!(all.deleted_files, 1);
+    assert!(root.join("2026-12-17.jsonl").exists());
+    assert_eq!(fs::read_to_string(&broken_path)?, "not-json-line\n");
+    assert!(!root.join("startup").join("2026-12-17.jsonl").exists());
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

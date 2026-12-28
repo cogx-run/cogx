@@ -2,27 +2,10 @@
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
+import { isRecord, isStringArray } from "@src/guards";
 import type { CogxAuth } from "@src/public-types";
 
 export type { CogxAuth };
-
-// 判断值是否为普通对象。
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// 判断值是否为字符串数组。
-function isStringArray(value: unknown): value is string[] {
-  if (!Array.isArray(value)) {
-    return false;
-  }
-  for (const item of value) {
-    if (typeof item !== "string") {
-      return false;
-    }
-  }
-  return true;
-}
 
 // 校验宿主推送或引导数据里的授权结构；格式不符时由调用方忽略本次更新。
 export function isAuthRecord(value: unknown): value is AuthRecord {
@@ -83,10 +66,10 @@ export function createAuthState(initial: AuthRecord): AuthState {
 
 // 解析推送载荷里的 changes 数组，返回变更字段名列表。
 export function parseInstanceChanges(data: JsonValue): string[] {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+  if (!isRecord(data)) {
     return [];
   }
-  const raw = (data as Record<string, unknown>)["changes"];
+  const raw = data["changes"];
   if (!Array.isArray(raw)) {
     return [];
   }

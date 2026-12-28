@@ -1,8 +1,8 @@
-// 授权申请 API：请求宿主弹出当前插件的授权提示窗。
+// 授权申请 API：请求宿主弹出当前插件的独立授权弹窗。
 
 import type { PluginTransport } from "@src/transport/types";
 
-/// 授权申请 API：只请求宿主展示提示窗，不能直接授予权限。
+/// 授权申请 API：只请求宿主展示可编辑的独立授权弹窗，不能直接授予权限。
 export interface PluginAuthApi {
   requestAuth(): Promise<{ ok: true }>;
 }

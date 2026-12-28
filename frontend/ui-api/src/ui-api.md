@@ -47,7 +47,7 @@
 
 - 方法名总表 `HOST_METHODS` 是唯一清单；未登记方法返回 `NOT_SUPPORTED`，插件令牌调用宿主方法返回 `PERMISSION_DENIED`。
 - `workspace_id` 等参数由方法自身校验工作区是否存在，不再按调用窗口限制可访问的工作区。
-- 弹窗回调方法按传入编号处理通知、确认或故障；`dialog.permission_open_center` 与 `dialog.auth_dismiss` 仅在调用方是授权提示窗时关闭该提示窗。
+- 弹窗回调方法按传入编号处理通知、确认、故障或配额提示；`dialog.auth_dismiss` 仅在调用方是独立授权弹窗自身时关闭该弹窗；`dialog.permission_open_center` 在调用方是独立授权弹窗时同时关闭该弹窗，并定位控制中心对应插件的权限与配额面板。
 - `ui.devtools.open` 的 `window_label` 可选；省略或为空时打开调用方当前窗口，传入标签可打开任意宿主窗口或插件窗口的开发工具。
 
 ## 资源与方法
@@ -208,7 +208,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.runtime.window.set({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent? })`
   - 入参：`workspace_id`、`plugin_id` 必填；`titlebar` 控制是否显示系统原生标题栏与边框；`transparent` 控制 Webview 背景是否透明；显式 `null` 与省略同义，表示不修改。
   - 返回：`{ instance: RunningPluginView }`。
-  - 行为：只适用于 Solo 形态（含 Weblet），Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，直接返回最新实例，不再广播 `plugins-changed`（调用方本地更新即可，避免高频勾选触发全窗口全量刷新）。`titlebar` 与 `transparent` 为用户覆盖值，初始值来自 `meta.solo`，写入后以当前生效值落盘并优先于 `meta.solo`；但 `transparent` 仅对显式声明 `meta.solo.transparent: true` 的一般插件 Solo 生效，未声明的一般插件请求 `transparent: true` 会被强制回落为 `false`；Weblet 的 `transparent` 与 `click_through` 均强制为 `false`。
+  - 行为：只适用于 Solo 形态（含 Weblet），Dock 返回 `NOT_SUPPORTED`；校验通过后写盘并实时应用到窗口，直接返回最新实例，不再广播 `plugins-changed`（调用方本地更新即可，避免高频勾选触发全窗口全量刷新）。`titlebar` 与 `transparent` 为用户覆盖值，初始值来自 `meta.solo`，写入后以当前生效值落盘并优先于 `meta.solo`；任意 Solo 插件（含 Weblet）都允许 `transparent: true`；Weblet 的 `titlebar` 恒为 `true`、`click_through` 恒为 `false`。
 - `plugin.runtime.window.switch_mode({ workspace_id, plugin_id, mode })`
   - 入参：`mode` 为 `dock` 或 `solo`。
   - 返回：`{ ok: true }`。
@@ -262,7 +262,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `permission.list_dirs({ workspace_id, path? })`
   - 入参：`workspace_id` 必填；`path` 为工作区内相对目录，省略表示根目录。
   - 返回：`{ dirs: string[] }`。
-  - 行为：返回指定目录的直接子目录列表，供授权面板按目录勾选；点文件护盾与越界规则由 Rust 拒绝。
+  - 行为：返回指定目录的直接子目录列表，供授权界面按目录勾选；点文件护盾与越界规则由 Rust 拒绝（独立授权弹窗的完整文件树使用 `permission.list_entries`）。
 
 ### theme
 
@@ -450,10 +450,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：无。
   - 返回：`{ ok: true }`。
   - 行为：确保 `~/.cogx_global/logs/exports/` 存在并在系统文件管理器中打开，供导出后的「打开日志导出目录」按钮使用。
-- `log.cleanup({ log_type?, before_date?, from_date?, to_date? })`
-  - 入参：按日志类型与日期范围筛选。
-  - 返回：`{ deleted_files, freed_bytes }`。
-  - 行为：删除匹配的日志文件并返回删除文件数与释放字节数；日期格式非法返回 `INVALID_ARGUMENT`。
+- `log.cleanup({ log_type?, levels?, workspace_id?, plugin_id?, partition?, source?, plugin_search?, from_date?, to_date? })`
+  - 入参：与 `log.list` / `log.export` 完全一致的筛选字段，不分页。
+  - 返回：`{ deleted_entries, deleted_files, freed_bytes }`；`deleted_entries` 为逐条清理掉的日志条数，`deleted_files` 为整文件清空删除数。
+  - 行为：严格按筛选条件逐条清理全部匹配日志（影响所有分页）：匹配行删除、未匹配行与损坏行原样保留并按原顺序写回，整文件均匹配时删除文件；由日志写线程先刷盘并释放文件句柄再执行清理，避免 Windows 占用与并发写入冲突；日期格式非法或起止倒置返回 `INVALID_ARGUMENT`；空筛选等价于清理全部日志。
 - `cache.list({ page?, page_size? })`
   - 入参：`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–200。
   - 返回：`{ cache_root, sessions: ImportSessionView[], total_bytes, page, page_size, total, has_more }`。
@@ -528,7 +528,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `dialog.permission_open_center({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ ok: true }`。
-  - 行为：向控制中心推送 `settings-open` 定位对应插件授权面板，并请求打开控制中心设置窗；调用方是授权提示窗时同时关闭提示窗。
+  - 行为：向控制中心推送 `settings-open` 定位对应插件的“权限与配额”面板，并请求打开控制中心设置窗；调用方是独立授权弹窗时同时关闭该弹窗。
 
 ## 文件传输
 

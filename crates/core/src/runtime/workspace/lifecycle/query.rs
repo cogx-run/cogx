@@ -12,6 +12,26 @@ use cogx_fs as fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+// 检查工作区 `.cogx/plugins` 是否存在非空插件目录，供插件工坊显示私有源。
+fn workspace_has_private_plugins(root: &std::path::Path) -> bool {
+    let plugins_root = root.join(".cogx").join("plugins");
+    let Ok(entries) = cogx_fs::read_dir(&plugins_root) else {
+        return false;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            return true;
+        }
+    }
+    false
+}
+
 impl CoreRuntime {
     /// 取已打开工作区的运行时；未打开返回 NOT_FOUND。
     pub fn workspace_runtime(
@@ -91,8 +111,16 @@ impl CoreRuntime {
             Ok(metadata) => !metadata.is_dir(),
             Err(_) => true,
         };
-        let meta = crate::read_workspace_meta(PathBuf::from(&record.path).as_path());
-        WorkspaceView::from_record_details(record, open, missing, &meta.preferences)
+        let root = PathBuf::from(&record.path);
+        let meta = crate::read_workspace_meta(root.as_path());
+        let has_private_plugins = workspace_has_private_plugins(root.as_path());
+        WorkspaceView::from_record_details(
+            record,
+            open,
+            missing,
+            &meta.preferences,
+            has_private_plugins,
+        )
     }
 
     /// 读取工作区显示名；未登记时退回短 ID，用于通知与确认窗口的来源标注。

@@ -19,7 +19,6 @@ use crate::contract::WorkspaceId;
 use crate::error::CogxError;
 
 use super::LOG_DIR_EXPORTS;
-use super::LogCleanupFilter;
 use super::LogFilter;
 use super::LogKind;
 use super::sanitize_json_strings;
@@ -204,46 +203,87 @@ fn collect_filtered_entries(root: &Path, filter: &LogFilter) -> anyhow::Result<V
     Ok(entries)
 }
 
-/// 按日期范围与类型删除日志文件，返回删除文件数与释放字节数。
-pub fn cleanup_logs(root: &Path, filter: &LogCleanupFilter) -> anyhow::Result<LogCleanupResult> {
-    validate_optional_date(filter.before_date.as_deref())?;
+/// 按筛选条件逐条清理日志：匹配行删除，未匹配行与损坏行原样保留。
+///
+/// 返回清理条数、整文件删除数与释放字节数；部分命中时原文件按原顺序写回。
+pub fn cleanup_logs(root: &Path, filter: &LogFilter) -> anyhow::Result<LogCleanupResult> {
     validate_optional_date(filter.from_date.as_deref())?;
     validate_optional_date(filter.to_date.as_deref())?;
-    if filter.before_date.is_none() && filter.from_date.is_none() && filter.to_date.is_none() {
-        return Err(CogxError::invalid_argument("log cleanup requires a date range").into());
-    }
     if let (Some(from), Some(to)) = (&filter.from_date, &filter.to_date)
         && from > to
     {
         return Err(CogxError::invalid_argument("log cleanup from_date is after to_date").into());
     }
     let files = collect_log_files(root, filter.log_type)?;
+    let mut deleted_entries: u64 = 0;
     let mut deleted_files: u64 = 0;
     let mut freed_bytes: u64 = 0;
     for file in &files {
-        if !date_in_cleanup_range(&file.date, filter) {
-            continue;
-        }
-        let size = match fs::metadata(&file.path) {
-            Ok(metadata) => metadata.len(),
-            Err(_) => 0,
-        };
-        match fs::remove_file(&file.path) {
-            Ok(()) => {
-                deleted_files = deleted_files.saturating_add(1);
-                freed_bytes = freed_bytes.saturating_add(size);
-            }
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
+        let text = match fs::read_to_string(&file.path) {
+            Ok(value) => value,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(error) => {
                 return Err(CogxError::internal(format!(
-                    "failed to remove log file {}: {error}",
+                    "failed to read log file {}: {error}",
                     file.path.display()
                 ))
                 .into());
             }
+        };
+        let original_bytes = text.len() as u64;
+        let mut kept: Vec<&str> = Vec::new();
+        let mut removed_here: u64 = 0;
+        for line in text.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let keep = match serde_json::from_str::<Value>(line) {
+                Ok(record) => match record_to_entry(&record, file.kind) {
+                    Some(entry) => !matches_filter(&entry, filter),
+                    None => true,
+                },
+                Err(_) => true,
+            };
+            if keep {
+                kept.push(line);
+            } else {
+                removed_here = removed_here.saturating_add(1);
+            }
         }
+        if removed_here == 0 {
+            continue;
+        }
+        deleted_entries = deleted_entries.saturating_add(removed_here);
+        if kept.is_empty() {
+            match fs::remove_file(&file.path) {
+                Ok(()) => {
+                    deleted_files = deleted_files.saturating_add(1);
+                    freed_bytes = freed_bytes.saturating_add(original_bytes);
+                }
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(CogxError::internal(format!(
+                        "failed to remove log file {}: {error}",
+                        file.path.display()
+                    ))
+                    .into());
+                }
+            }
+            continue;
+        }
+        let mut rewritten = kept.join("\n");
+        rewritten.push('\n');
+        let new_bytes = rewritten.len() as u64;
+        fs::write(&file.path, rewritten.as_bytes()).map_err(|error| {
+            CogxError::internal(format!(
+                "failed to rewrite log file {}: {error}",
+                file.path.display()
+            ))
+        })?;
+        freed_bytes = freed_bytes.saturating_add(original_bytes.saturating_sub(new_bytes));
     }
     Ok(LogCleanupResult {
+        deleted_entries,
         deleted_files,
         freed_bytes,
     })
@@ -555,26 +595,6 @@ fn validate_optional_date(value: Option<&str>) -> anyhow::Result<()> {
         .into());
     }
     Ok(())
-}
-
-// 判断日志日期是否落在清理条件范围内。
-fn date_in_cleanup_range(date: &str, filter: &LogCleanupFilter) -> bool {
-    if let Some(before) = &filter.before_date
-        && date >= before.as_str()
-    {
-        return false;
-    }
-    if let Some(from) = &filter.from_date
-        && date < from.as_str()
-    {
-        return false;
-    }
-    if let Some(to) = &filter.to_date
-        && date > to.as_str()
-    {
-        return false;
-    }
-    true
 }
 
 // 生成不冲突的导出文件路径：export-YYYYMMDD-HHMMSS-mmm.jsonl，冲突时追号。

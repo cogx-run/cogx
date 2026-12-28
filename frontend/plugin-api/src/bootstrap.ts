@@ -1,19 +1,15 @@
 // 插件引导数据解析与实例/元数据快照映射：纯逻辑，不依赖页面 DOM。
 // 引导数据由宿主按契约注入，只校验连接与身份关键字段；元数据、授权与配置默认值全部由 Rust 负责。
 
-import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
 import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
 import { parseUiLanguage } from "@cogx/shared/language";
+import { isAuthRecord } from "@src/auth";
 import type { CogxAuth } from "@src/auth";
+import { isRecord } from "@src/guards";
 import type { CogxInstance, CogxMeta, UiLanguage } from "@src/public-types";
 
 export type { CogxInstance, CogxMeta };
-
-// 判断值是否为普通对象。
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 // 判断值是否为非空字符串。
 function isNonEmptyString(value: unknown): value is string {
@@ -83,7 +79,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   const config = parsed["config"];
   const navbarEnabled = parsed["navbar_enabled"];
   const developerMode = parsed["developer_mode"];
-  if (!isRecord(meta) || !isRecord(auth) || !isRecord(config)) {
+  if (!isRecord(meta) || !isAuthRecord(auth) || !isRecord(config)) {
     return null;
   }
   if (typeof navbarEnabled !== "boolean") {
@@ -110,7 +106,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
     },
     meta: meta as unknown as PluginMeta,
     language,
-    auth: auth as unknown as AuthRecord,
+    auth,
     config: config as PluginBootstrap["config"],
     navbar_enabled: navbarEnabled,
     developer_mode: developerMode,

@@ -32,17 +32,18 @@ pub struct WorkspaceView {
 }
 
 impl WorkspaceView {
-    /// 由登记记录与运行时打开状态拼出视图（偏好按默认值）。
+    /// 由登记记录与运行时打开状态拼出视图（偏好按默认值，私有源标记由运行时补充）。
     pub fn from_record(record: &WorkspaceRecord, open: bool) -> Self {
-        Self::from_record_details(record, open, false, &WorkspacePreferences::default())
+        Self::from_record_details(record, open, false, &WorkspacePreferences::default(), false)
     }
 
-    /// 由登记记录、打开状态、失效状态与工作区偏好拼出视图。
+    /// 由登记记录、打开状态、失效状态、工作区偏好与私有源标记拼出视图。
     pub fn from_record_details(
         record: &WorkspaceRecord,
         open: bool,
         missing: bool,
         preferences: &WorkspacePreferences,
+        has_private_plugins: bool,
     ) -> Self {
         Self {
             workspace_id: record.workspace_id.clone(),
@@ -53,29 +54,9 @@ impl WorkspaceView {
             open,
             missing,
             preferences: preferences.clone(),
-            has_private_plugins: workspace_has_private_plugins(&record.path),
+            has_private_plugins,
         }
     }
-}
-
-// 检查工作区 `.cogx/plugins` 是否存在非空插件目录。
-fn workspace_has_private_plugins(root: &str) -> bool {
-    let plugins_root = std::path::Path::new(root).join(".cogx").join("plugins");
-    let Ok(entries) = cogx_fs::read_dir(&plugins_root) else {
-        return false;
-    };
-    for entry in entries {
-        let Ok(entry) = entry else {
-            continue;
-        };
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        if file_type.is_dir() {
-            return true;
-        }
-    }
-    false
 }
 
 /// 宿主前端看到的插件资源：原始扫描元数据与登记记录，不做有效状态与占用计算。
@@ -198,7 +179,7 @@ mod tests {
             theme: "local.dark".to_string(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
         };
-        let view = WorkspaceView::from_record_details(&record, true, false, &preferences);
+        let view = WorkspaceView::from_record_details(&record, true, false, &preferences, true);
         assert_eq!(view.workspace_id.as_str(), "w-00");
         assert_eq!(view.name, "demo");
         assert_eq!(view.path, "/tmp/demo");

@@ -174,27 +174,52 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         assert_eq!(record["plugin_id"], "local.alpha");
     }
 
-    // 按日期清理系统日志：2020-01-01 被删，startup 同日日志保留
+    // 按完整筛选逐条清理：只删 old_system 中的 error 行，未匹配的 info 行与 startup 日志保留
     let cleanup = request(
         &mut host,
         5,
         &host_token,
         "log.cleanup",
-        json!({ "log_type": "system", "before_date": "2020-01-02" }),
+        json!({
+            "log_type": "system",
+            "levels": ["error"],
+            "workspace_id": "w-00",
+            "plugin_id": "local.alpha"
+        }),
     )
     .await?;
     assert_eq!(cleanup["ok"], true);
-    assert_eq!(cleanup["result"]["deleted_files"], 1);
-    assert!(!old_system.exists());
+    assert_eq!(cleanup["result"]["deleted_entries"], 1);
+    assert_eq!(cleanup["result"]["deleted_files"], 0);
+    assert!(old_system.exists());
+    let remaining_old = fs::read_to_string(&old_system)?;
+    assert_eq!(remaining_old.lines().count(), 1);
+    assert!(remaining_old.contains("custom.ok"));
+    assert!(!remaining_old.contains("custom.fail"));
     assert!(old_startup.exists());
 
-    // 缺少日期范围被拒
-    let invalid_cleanup = request(
+    // 再清理剩余匹配行：整文件清空并删除文件
+    let cleanup_rest = request(
         &mut host,
         6,
         &host_token,
         "log.cleanup",
-        json!({ "log_type": "system" }),
+        json!({ "log_type": "system", "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+    )
+    .await?;
+    assert_eq!(cleanup_rest["ok"], true);
+    assert_eq!(cleanup_rest["result"]["deleted_entries"], 1);
+    assert_eq!(cleanup_rest["result"]["deleted_files"], 1);
+    assert!(!old_system.exists());
+    assert!(old_startup.exists());
+
+    // 非法日期被拒
+    let invalid_cleanup = request(
+        &mut host,
+        7,
+        &host_token,
+        "log.cleanup",
+        json!({ "from_date": "2026-13-01" }),
     )
     .await?;
     assert_eq!(invalid_cleanup["ok"], false);
@@ -203,7 +228,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
     // 非法日志类型被拒
     let invalid_query = request(
         &mut host,
-        7,
+        8,
         &host_token,
         "log.list",
         json!({ "log_type": "unknown" }),

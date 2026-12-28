@@ -1,6 +1,7 @@
 // 日志写入器单元测试：覆盖时间戳格式化、JSONL 落盘、并发写入、flush 与丢弃摘要。
 
 use super::JsonlLogger;
+use super::LogFilter;
 use super::flush_root;
 use super::record::LogSink;
 use super::write_dropped_summary;
@@ -237,6 +238,66 @@ fn flushes_registered_logger_by_root() -> anyhow::Result<()> {
     flush_root(&root);
     let lines = read_all_lines(&root)?;
     assert_eq!(lines.len(), 1);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：经写线程清理日志会先释放文件句柄，清理后可继续写入且被清理记录不再出现。
+#[test]
+fn cleanup_via_writer_releases_handles_and_keeps_writing() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("log-cleanup-writer")?;
+    let logger = JsonlLogger::new(root.clone());
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let plugin_id = PluginId::parse("local.alpha")?;
+    logger.log_system(
+        "info",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "keep.a",
+        "OK",
+        None,
+    );
+    logger.log_system(
+        "error",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "drop.b",
+        "ERR",
+        None,
+    );
+    let filter = LogFilter {
+        levels: vec!["error".to_string()],
+        ..LogFilter::default()
+    };
+    let result = logger.cleanup_logs(&filter)?;
+    assert_eq!(result.deleted_entries, 1);
+    logger.log_system(
+        "info",
+        Some(&workspace_id),
+        Some(&plugin_id),
+        "keep.c",
+        "OK",
+        None,
+    );
+    logger.flush();
+    let mut lines: Vec<String> = Vec::new();
+    for entry in fs::read_dir(&root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)?;
+        for line in text.lines() {
+            if !line.trim().is_empty() {
+                lines.push(line.to_string());
+            }
+        }
+    }
+    assert_eq!(lines.len(), 2);
+    assert!(lines.iter().any(|line| line.contains("keep.a")));
+    assert!(lines.iter().any(|line| line.contains("keep.c")));
+    assert!(!lines.iter().any(|line| line.contains("drop.b")));
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

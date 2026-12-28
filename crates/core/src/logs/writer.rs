@@ -26,8 +26,8 @@ use crate::contract::LogQueryResult;
 use crate::contract::PluginId;
 use crate::contract::StartupPhaseView;
 use crate::contract::WorkspaceId;
+use crate::error::CogxError;
 
-use super::LogCleanupFilter;
 use super::LogFilter;
 use super::cleanup_logs;
 use super::export_entries;
@@ -44,10 +44,14 @@ use record::write_queued_record;
 /// 有界日志队列容量；业务线程只做非阻塞 `try_send`。
 const LOG_QUEUE_CAPACITY: usize = 4096;
 
-/// 写线程命令：写记录或刷出队列屏障。
+/// 写线程命令：写记录、刷出队列屏障或按筛选条件清理日志。
 enum LogCommand {
     Record(QueuedRecord),
     Flush(Sender<()>),
+    Cleanup {
+        filter: LogFilter,
+        reply: Sender<anyhow::Result<LogCleanupResult>>,
+    },
 }
 
 /// 已注册的活跃写线程句柄，供 `flush_root` 按日志根目录定位。
@@ -271,10 +275,24 @@ impl JsonlLogger {
         export_entries(&self.root, filter, now)
     }
 
-    /// 刷出队列后按日期范围与类型清理日志文件。
-    pub fn cleanup_logs(&self, filter: &LogCleanupFilter) -> anyhow::Result<LogCleanupResult> {
-        self.flush();
-        cleanup_logs(&self.root, filter)
+    /// 按筛选条件逐条清理日志：交给写线程先刷盘并释放文件句柄，避免占用与并发写入冲突。
+    pub fn cleanup_logs(&self, filter: &LogFilter) -> anyhow::Result<LogCleanupResult> {
+        let Some(sender) = &self.sender else {
+            return cleanup_logs(&self.root, filter);
+        };
+        let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+        if sender
+            .send(LogCommand::Cleanup {
+                filter: filter.clone(),
+                reply: reply_tx,
+            })
+            .is_err()
+        {
+            return cleanup_logs(&self.root, filter);
+        }
+        reply_rx
+            .recv()
+            .map_err(|_| CogxError::internal("log cleanup worker stopped"))?
     }
 
     /// 刷出队列后读取插件最近一次启动的各阶段耗时。
@@ -328,6 +346,12 @@ fn writer_loop(root: PathBuf, receiver: Receiver<LogCommand>, dropped: Arc<Atomi
                 write_dropped_summary(&root, &dropped, &mut sink);
                 sink.flush_all();
                 let _ = done.send(());
+            }
+            Ok(LogCommand::Cleanup { filter, reply }) => {
+                write_dropped_summary(&root, &dropped, &mut sink);
+                sink.flush_and_close();
+                let outcome = cleanup_logs(&root, &filter);
+                let _ = reply.send(outcome);
             }
             Err(_) => {
                 write_dropped_summary(&root, &dropped, &mut sink);

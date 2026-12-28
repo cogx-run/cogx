@@ -1,5 +1,7 @@
 //! 运行中的插件：实例视图、Solo/Weblet 外观更新、形态切换、出界居中与开发者工具开关。
 
+use std::path::Path;
+
 use crate::CogxError;
 use crate::TokenIdentity;
 use crate::contract::ErrorCode;
@@ -65,7 +67,7 @@ impl CoreRuntime {
         self.build_running_view(&runtime, &entry)
     }
 
-    /// 局部更新 Solo/Weblet 窗口外观：校验后写盘并实时应用到窗口。
+    /// 局部更新运行中 Solo/Weblet 窗口外观：统一委托外观服务并返回最新实例视图。
     pub fn set_plugin_window_appearance(
         &self,
         workspace_id: &WorkspaceId,
@@ -81,52 +83,11 @@ impl CoreRuntime {
             .into());
         }
         let runtime = self.workspace_runtime(workspace_id)?;
-        let domain = entry
-            .domain()
-            .ok_or_else(|| CogxError::internal("plugin instance is missing domain"))?;
-        let meta = self.running_plugin_meta(&runtime, &domain, plugin_id)?;
-        let mut state = match load_solo_state(&runtime.root, plugin_id) {
-            Some(value) => value,
-            None => SoloWindowState::initial(&meta.solo, &[]),
-        };
-        state.sanitize();
-        state.apply_appearance(&patch)?;
-        // 任意 Solo 插件（含 Weblet）都可透明；Weblet 必须保留系统标题栏且不参与鼠标穿透。
-        if meta.is_weblet {
-            state.click_through = false;
-            state.titlebar = true;
-        }
-        save_solo_state(&runtime.root, plugin_id, &state)?;
-        // 先同步登记表里的外观标记，再把最新状态应用到窗口；两步都不回调 Core，避免同线程重入。
-        let applied = self.update_solo_window(&domain, |window| {
-            window.always_on_top = state.always_on_top;
-            window.click_through = state.click_through;
-            window.titlebar = state.titlebar;
-            window.transparent = state.transparent;
-            window.clone()
-        });
-        if let Some(window) = applied {
-            self.window_port.apply_solo_appearance(&window, &state);
-        }
-        self.logger.log_system(
-            "info",
-            Some(workspace_id),
-            Some(plugin_id),
-            "plugin.appearance",
-            "UPDATED",
-            Some(
-                format!(
-                    "always_on_top={} click_through={} titlebar={} transparent={}",
-                    state.always_on_top, state.click_through, state.titlebar, state.transparent
-                )
-                .as_str(),
-            ),
-        );
-        // 返回最新实例视图即可，调用方本地更新；避免每次勾选触发所有窗口全量刷新。
+        self.set_plugin_solo_appearance(workspace_id, plugin_id, patch)?;
         self.build_running_view(&runtime, &entry)
     }
 
-    /// 读取插件 Solo 窗口外观与几何状态；未运行或未保存时按 meta 预设兜底。
+    /// 读取插件 Solo 窗口外观与几何状态；未安装报错，未保存时按 meta 预设兜底。
     pub fn plugin_solo_appearance(
         &self,
         workspace_id: &WorkspaceId,
@@ -134,22 +95,19 @@ impl CoreRuntime {
     ) -> anyhow::Result<SoloWindowState> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
-        let scanned = match runtime.scanned_plugin(plugin_id) {
-            Some(value) => value,
-            None => return Err(CogxError::not_found("plugin is not installed").into()),
-        };
+        let scanned = runtime
+            .scanned_plugin(plugin_id)
+            .ok_or_else(|| CogxError::not_found("plugin is not installed"))?;
         let is_weblet = scanned.meta.weblet.is_some();
-        let mut state = load_solo_state(&runtime.root, plugin_id)
-            .unwrap_or_else(|| SoloWindowState::initial(&scanned.meta.solo, &[]));
-        state.sanitize();
-        if is_weblet {
-            state.titlebar = true;
-            state.click_through = false;
-        }
-        Ok(state)
+        Ok(effective_solo_state(
+            &runtime.root,
+            plugin_id,
+            &scanned.meta.solo,
+            is_weblet,
+        ))
     }
 
-    /// 更新插件 Solo 窗口外观（运行与否均可）：写盘并在运行中时实时应用。
+    /// 更新插件 Solo 窗口外观（运行与否均可）：写盘并在运行中 Solo 实例上实时应用。
     pub fn set_plugin_solo_appearance(
         &self,
         workspace_id: &WorkspaceId,
@@ -158,19 +116,14 @@ impl CoreRuntime {
     ) -> anyhow::Result<SoloWindowState> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
-        let scanned = match runtime.scanned_plugin(plugin_id) {
-            Some(value) => value,
-            None => return Err(CogxError::not_found("plugin is not installed").into()),
-        };
+        let scanned = runtime
+            .scanned_plugin(plugin_id)
+            .ok_or_else(|| CogxError::not_found("plugin is not installed"))?;
         let is_weblet = scanned.meta.weblet.is_some();
-        let mut state = load_solo_state(&runtime.root, plugin_id)
-            .unwrap_or_else(|| SoloWindowState::initial(&scanned.meta.solo, &[]));
-        state.sanitize();
+        let mut state =
+            effective_solo_state(&runtime.root, plugin_id, &scanned.meta.solo, is_weblet);
         state.apply_appearance(&patch)?;
-        if is_weblet {
-            state.click_through = false;
-            state.titlebar = true;
-        }
+        apply_solo_policy(&mut state, is_weblet);
         save_solo_state(&runtime.root, plugin_id, &state)?;
         let running = {
             let tokens = lock_recover(&self.tokens);
@@ -178,16 +131,8 @@ impl CoreRuntime {
                 .find_plugin(workspace_id, plugin_id)
                 .map(|(_, entry)| (entry.domain(), entry.plugin_mode()))
         };
-        if let Some((Some(domain), Some(PluginMode::Solo))) = running
-            && let Some(window) = self.update_solo_window(&domain, |window| {
-                window.always_on_top = state.always_on_top;
-                window.click_through = state.click_through;
-                window.titlebar = state.titlebar;
-                window.transparent = state.transparent;
-                window.clone()
-            })
-        {
-            self.window_port.apply_solo_appearance(&window, &state);
+        if let Some((Some(domain), Some(PluginMode::Solo))) = running {
+            self.apply_solo_state_to_running_window(&domain, &state);
         }
         self.logger.log_system(
             "info",
@@ -204,6 +149,20 @@ impl CoreRuntime {
             ),
         );
         Ok(state)
+    }
+
+    // 同步登记表外观字段并把状态实时应用到运行中的 Solo 窗口；不回调 Core 避免同线程重入。
+    fn apply_solo_state_to_running_window(&self, domain: &str, state: &SoloWindowState) {
+        let applied = self.update_solo_window(domain, |window| {
+            window.always_on_top = state.always_on_top;
+            window.click_through = state.click_through;
+            window.titlebar = state.titlebar;
+            window.transparent = state.transparent;
+            window.clone()
+        });
+        if let Some(window) = applied {
+            self.window_port.apply_solo_appearance(&window, state);
+        }
     }
 
     /// 按当前形态重启插件：保留令牌并重新加载页面。
@@ -396,13 +355,8 @@ impl CoreRuntime {
         let mut solo_window: Option<SoloWindowState> = None;
         let mut devtools_open = false;
         if mode == PluginMode::Solo {
-            let mut loaded = load_solo_state(&runtime.root, &plugin_id)
-                .unwrap_or_else(|| SoloWindowState::initial(&meta.solo, &[]));
-            loaded.sanitize();
-            if meta.is_weblet {
-                loaded.click_through = false;
-                loaded.titlebar = true;
-            }
+            let loaded =
+                effective_solo_state(&runtime.root, &plugin_id, &meta.solo, meta.is_weblet);
             solo_window = Some(loaded);
             devtools_open = self
                 .solo_window(&domain)
@@ -458,6 +412,28 @@ impl CoreRuntime {
             is_weblet: false,
             solo: SoloMeta::default(),
         })
+    }
+}
+
+// 读取并归一化 Solo 窗口生效状态：加载落盘状态或回退 meta 预设，并统一执行 Weblet 策略。
+fn effective_solo_state(
+    root: &Path,
+    plugin_id: &PluginId,
+    solo_meta: &SoloMeta,
+    is_weblet: bool,
+) -> SoloWindowState {
+    let mut state = load_solo_state(root, plugin_id)
+        .unwrap_or_else(|| SoloWindowState::initial(solo_meta, &[]));
+    state.sanitize();
+    apply_solo_policy(&mut state, is_weblet);
+    state
+}
+
+// 统一 Solo 外观策略：任意 Solo 插件（含 Weblet）都可透明；Weblet 必须保留系统标题栏且不穿透。
+fn apply_solo_policy(state: &mut SoloWindowState, is_weblet: bool) {
+    if is_weblet {
+        state.click_through = false;
+        state.titlebar = true;
     }
 }
 

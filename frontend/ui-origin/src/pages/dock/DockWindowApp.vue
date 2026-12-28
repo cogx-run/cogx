@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 独立插件坞窗口：毛玻璃半透明背景与自绘标题栏（回到侧边栏、置顶、关闭），内容为长方形快捷启动卡片。
 
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
@@ -30,6 +30,13 @@ const { plugins, presets, dock, notice } = store;
 const opening = ref(false);
 const reordering = ref(false);
 const pinned = ref(false);
+// Windows 下避免透明 WebView2 闪窗，使用不透明背景近似毛玻璃；其它平台使用真半透明。
+const opaqueShell = ref(false);
+const shellStyle = computed(() =>
+  opaqueShell.value
+    ? { backgroundColor: "var(--background)" }
+    : { backgroundColor: "color-mix(in srgb, var(--background) 74%, transparent)" },
+);
 
 // 标题栏拖动：调用宿主开始拖动当前窗口。
 function startDragging(): void {
@@ -154,6 +161,17 @@ const eventDisposers = [
   }),
 ];
 
+onMounted(() => {
+  void props.client.api.window
+    .state()
+    .then((state) => {
+      opaqueShell.value = state.platform === "windows";
+    })
+    .catch(() => {
+      opaqueShell.value = true;
+    });
+});
+
 onBeforeUnmount(() => {
   for (const dispose of eventDisposers) {
     dispose();
@@ -164,11 +182,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border/50 text-foreground shadow-2xl backdrop-blur-xl"
-    style="background-color: color-mix(in srgb, var(--background) 74%, transparent)"
+    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border/50 text-foreground shadow-2xl"
+    :class="opaqueShell ? '' : 'backdrop-blur-xl'"
+    :style="shellStyle"
   >
     <div
-      class="flex h-9 shrink-0 cursor-move select-none items-center justify-between gap-2 border-b border-border/40 bg-background/40 px-2.5 backdrop-blur-md"
+      class="flex h-9 shrink-0 cursor-move select-none items-center justify-between gap-2 border-b border-border/40 px-2.5"
+      :class="opaqueShell ? 'bg-background' : 'bg-background/40 backdrop-blur-md'"
       data-dock-titlebar="true"
       @pointerdown="startDragging"
     >

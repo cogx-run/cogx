@@ -372,7 +372,9 @@ pub struct LogExportResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LogCleanupResult {
-    /// 删除的日志文件数。
+    /// 按筛选条件逐条清理掉的日志条数。
+    pub deleted_entries: u64,
+    /// 删除的日志文件数（整文件清空时计入）。
     pub deleted_files: u64,
     /// 释放的磁盘字节数。
     pub freed_bytes: u64,

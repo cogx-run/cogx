@@ -82,8 +82,8 @@ pub use injection::{
 pub use liveness::PageStateTracker;
 pub use lock::{lock_recover, read_recover, write_recover};
 pub use logs::{
-    JsonlLogger, LOG_DIR_EXPORTS, LogCleanupFilter, LogFilter, LogKind, cleanup_logs,
-    export_entries, flush_root, latest_startup_phases, read_entries,
+    JsonlLogger, LOG_DIR_EXPORTS, LogFilter, LogFilterInput, LogKind, cleanup_logs, export_entries,
+    flush_root, latest_startup_phases, read_entries,
 };
 pub use open_url::{OpenUrlTarget, parse_open_url_target};
 pub use permission::{PermissionService, WorkspaceAccess, quota_mb_to_bytes};

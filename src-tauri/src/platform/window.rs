@@ -1,7 +1,7 @@
 //! 窗口外观平台差异：宿主窗口 macOS 保留原生红绿灯/边框/阴影（Overlay），其他平台自绘标题栏与圆角边框；
-//! dialog 窗口全平台自绘标题栏且不透明；Solo/Weblet 跟随 titlebar 与声明透明确认外观。
-//! 宿主窗口、弹窗与 Weblet 均不启用透明窗口；Windows 优先使用 DWM 圆角，不支持时回退窗口区域裁剪，避免透明 WebView2 重绘闪窗；
-//! 只有明确声明需要透明背景的一般插件 Solo 窗口才启用透明窗口与 `no_redirection_bitmap`。
+//! dialog 窗口全平台自绘标题栏且不透明；Solo/Weblet 按生效的 titlebar 与 transparent 生成外观。
+//! 宿主窗口与弹窗不启用透明窗口；Windows 优先使用 DWM 圆角，不支持时回退窗口区域裁剪，避免透明 WebView2 重绘闪窗。
+//! 独立 Dock 窗口在 macOS/Linux 使用半透明毛玻璃，Windows 使用不透明近似；任意 Solo 插件（含 Weblet）都可启用透明窗口与 `no_redirection_bitmap`。
 
 use tauri::WebviewWindow;
 use tauri::window::Color;
@@ -64,26 +64,34 @@ pub fn dialog_window_chrome() -> WindowChrome {
     }
 }
 
-/// 独立 Dock 窗口外观：无边框、半透明背景、自绘毛玻璃标题栏，由前端绘制圆角。
+/// 独立 Dock 窗口外观：macOS/Linux 使用半透明窗口；Windows 为避免透明 WebView2 重绘闪窗改用不透明近似毛玻璃。
 pub fn dock_window_chrome() -> WindowChrome {
-    let shadow = if cfg!(target_os = "windows") {
-        Some(false)
-    } else {
-        None
-    };
-    WindowChrome {
-        decorations: false,
-        shadow,
-        transparent: true,
-        background: Color(0, 0, 0, 0),
-        overlay_titlebar: false,
+    #[cfg(target_os = "windows")]
+    {
+        WindowChrome {
+            decorations: false,
+            shadow: Some(false),
+            transparent: false,
+            background: Color(255, 255, 255, 255),
+            overlay_titlebar: false,
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        WindowChrome {
+            decorations: false,
+            shadow: None,
+            transparent: true,
+            background: Color(0, 0, 0, 0),
+            overlay_titlebar: false,
+        }
     }
 }
 
-/// Solo/Weblet 窗口外观：titlebar 控制原生标题栏与边框显示，transparent 控制 Webview 背景是否透明。
+/// Solo/Weblet 窗口外观：titlebar 控制原生标题栏与边框显示，transparent 控制窗口是否具备透明绘制能力。
 ///
-/// 只有显式声明需要透明背景的一般插件 Solo 窗口才会传入 `transparent = true` 以保留透明窗口能力；
-/// 宿主窗口、Weblet 与未声明透明的一般插件始终使用不透明窗口；声明插件实际背景色由窗口层按当前状态设置。
+/// 任意 Solo 插件（含 Weblet）都传入 `transparent = true` 以保留运行中切换透明背景的能力；
+/// 实际 Webview 背景色由窗口层按当前生效的 `transparent` 状态设置；Weblet 的 titlebar 固定为 `true`。
 pub fn plugin_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
     let background = if transparent {
         Color(0, 0, 0, 0)

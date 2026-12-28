@@ -141,7 +141,7 @@ pub(super) fn build_host_window(
     .browser_accelerator_keys(false)
     .zoom_hotkeys_enabled(false)
     .disable_drag_drop_handler();
-    if options.translucent {
+    if chrome.transparent {
         builder = builder.no_redirection_bitmap(true);
     }
     if let Some((width, height)) = options.min_size {
@@ -169,7 +169,7 @@ pub(super) fn build_host_window(
         }
     }
     let window = builder.build()?;
-    if !options.translucent {
+    if !options.translucent || !chrome.transparent {
         crate::platform::window::apply_host_window_corners(&window);
     }
     if let Some(state) = options.placement

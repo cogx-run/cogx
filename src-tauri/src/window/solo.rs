@@ -99,7 +99,7 @@ pub(super) fn ensure_solo_window(
         state.click_through = false;
     }
     let fitted = state.fit_to_monitors(&constraints, &monitors);
-    // 声明透明的一般插件保持透明窗口能力，运行时切换透明背景时只需改 Webview 背景色；其余窗口固定不透明。
+    // 任意 Solo 窗口（含 Weblet）都保留透明窗口能力，运行时切换透明背景时只需改 Webview 背景色。
     let window = if is_weblet {
         super::weblet::build_weblet_window(app, &label, port, &request, &state, &constraints)?
     } else {

@@ -38,7 +38,7 @@
 - `cogx.timer`：`every({ ms, handler })`、`after({ ms, handler })`、`at({ time, handler })`、`clear({ id })`。
 - `cogx.plugin`：`run({ target })`（精确插件标识或同源插件名，不支持通配；300 毫秒 1 次、一分钟最多 60 次）、`exit()`（结束自身实例，之后任何 API 抛 `NOT_FOUND`，message 为 `plugin instance has ended`）。
 - `cogx.window`：窗口控制，仅在一般插件 Solo 窗口可用；Dock 形态 iframe 与 Weblet 调用抛 `NOT_SUPPORTED`。方法：`minimize()`、`toggleMaximize()`、`toggleFullscreen()`、`close()`、`getState()`；`minimize` 与 `close` 返回 `{ ok: true }`，`toggleMaximize`、`toggleFullscreen` 与 `getState` 返回 `{ maximized: boolean, fullscreen: boolean }`。插件把 `meta.solo.titlebar` 设为 `false`（或用户关闭系统标题栏）时需要自己画标题栏，拖拽区给元素标 `data-cogx-drag-region`，注入脚本会把按下事件转成窗口拖动；拖拽区内的按钮、链接、输入控件等交互元素不触发窗口拖动，点击事件正常生效。
-- `cogx.requestAuth()`：请求宿主弹出当前插件的独立授权弹窗（无入参，宿主从令牌识别插件）；2 秒内只弹一次、一分钟最多 10 次，超限抛 `RATE_LIMITED`。弹窗内用户可自行修改配额、勾选网络域名与工作区文件并保存授权，也可取消；返回值保持 `{ ok: true }` 表示已受理弹窗请求，弹窗保存或取消后的最终授权状态以 `cogx.instance.auth` 与 `instance-change`（`changes: ["auth"]`）为准，调用方可在需要时重新读取 `cogx.instance.auth`。独立授权弹窗顶部显示所在工作区与插件名称。
+- `cogx.requestAuth()`：请求宿主弹出当前插件的独立授权弹窗（无入参，宿主从令牌识别插件）；2 秒内只弹一次、一分钟最多 10 次，超限抛 `RATE_LIMITED`。弹窗内用户可自行修改配额、勾选网络域名与工作区文件并保存授权，也可取消；返回值保持 `{ ok: true }` 表示已受理弹窗请求，取消不会抛错也不修改授权；弹窗保存后的最终授权状态以 `cogx.instance.auth` 与 `instance-change`（`changes: ["auth"]`）为准，调用方可在需要时重新读取 `cogx.instance.auth`。独立授权弹窗顶部显示所在工作区与插件名称。
 - `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
 - `cogx.openUrl({ url })`：只接受 `http://` 与 `https://`，1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `stayInWindow` 时留在当前窗口内跳转）。不再接受 `cogx://` 深链。
