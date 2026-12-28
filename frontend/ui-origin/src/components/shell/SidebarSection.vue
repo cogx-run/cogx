@@ -1,17 +1,15 @@
 <script setup lang="ts">
-// 侧栏分区：横向标题栏 + 右侧折叠按钮，折叠状态只保存在当前窗口内，不落盘。
+// 侧栏分区：可点击的标题栏、可选标题图标与展开/收起过渡动画；内容高度自然展开，不单独滚动。
 
+import type { Component } from "vue";
 import { useI18n } from "vue-i18n";
 import { PhCaretDown } from "@phosphor-icons/vue";
 
-const props = withDefaults(
-  defineProps<{
-    title: string;
-    collapsed: boolean;
-    grow?: boolean;
-  }>(),
-  { grow: false },
-);
+const props = defineProps<{
+  title: string;
+  collapsed: boolean;
+  icon?: Component;
+}>();
 const emit = defineEmits<{ toggle: [] }>();
 const { t } = useI18n();
 
@@ -22,12 +20,25 @@ function toggle(): void {
 </script>
 
 <template>
-  <section class="flex min-h-0 flex-col" :class="props.grow ? 'flex-1' : 'shrink-0'">
+  <section class="flex flex-col">
     <div
-      class="flex h-7 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border px-2"
+      class="flex h-7 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border"
     >
-      <span class="truncate text-xs font-medium text-muted-foreground">{{ title }}</span>
-      <div class="flex shrink-0 items-center gap-0.5">
+      <button
+        type="button"
+        class="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left"
+        :aria-expanded="!props.collapsed"
+        @click="toggle"
+      >
+        <component
+          :is="props.icon"
+          v-if="props.icon !== undefined"
+          class="size-3.5 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <span class="truncate text-xs font-medium text-muted-foreground">{{ title }}</span>
+      </button>
+      <div class="flex shrink-0 items-center gap-0.5 pr-2" @click.stop>
         <slot name="actions" />
         <button
           type="button"
@@ -35,7 +46,7 @@ function toggle(): void {
           :aria-expanded="!collapsed"
           :aria-label="collapsed ? t('shell.expandSection') : t('shell.collapseSection')"
           :title="collapsed ? t('shell.expandSection') : t('shell.collapseSection')"
-          @click="toggle"
+          @click.stop="toggle"
         >
           <PhCaretDown
             class="size-3 transition-transform"
@@ -46,11 +57,12 @@ function toggle(): void {
       </div>
     </div>
     <div
-      v-show="!collapsed"
-      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
-      :class="props.grow ? '' : 'max-h-[42vh]'"
+      class="cogx-sidebar-section__content"
+      :class="{ 'cogx-sidebar-section__content--collapsed': props.collapsed }"
     >
-      <slot />
+      <div class="min-h-0 overflow-hidden">
+        <slot />
+      </div>
     </div>
   </section>
 </template>

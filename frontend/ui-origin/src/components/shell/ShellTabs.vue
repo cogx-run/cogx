@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// 外壳标签条：固定宽度标签横向排列，顶部常驻窄滚动条，滚轮横向滚动，支持关闭与键盘切换。
+// 外壳标签条：标签在最大与最小宽度间自适应，放不下时末尾显示溢出按钮并 hover 展开全部标签下拉框。
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { PhX } from "@phosphor-icons/vue";
+import { PhCheck, PhDotsThree, PhX } from "@phosphor-icons/vue";
+import { OVERFLOW_TAB_WIDTH, computeTabsLayout } from "@src/components/shell/tab-layout";
 import type { ShellTab } from "@src/components/shell/types";
 
 const props = defineProps<{
@@ -17,124 +18,58 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const scroller = ref<HTMLElement | null>(null);
-const track = ref<HTMLElement | null>(null);
-const scrollLeft = ref(0);
-const scrollWidth = ref(0);
-const clientWidth = ref(0);
-const trackWidth = ref(0);
+const root = ref<HTMLElement | null>(null);
+const availableWidth = ref(0);
+const overflowOpen = ref(false);
 let resizeObserver: ResizeObserver | null = null;
+let overflowCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
-const canScroll = computed(() => scrollWidth.value > clientWidth.value + 1);
+/// 鼠标离开溢出区域后延迟收起下拉框，避免从按钮移入面板时闪断。
+const OVERFLOW_CLOSE_DELAY_MS = 120;
 
-// 顶部滚动条滑块：宽度按可视比例，位置按滚动进度映射到预留左右安全区的轨道。
-const thumbStyle = computed((): Record<string, string> => {
-  if (!canScroll.value) {
-    return { display: "none" };
-  }
-  const width = Math.max(28, (clientWidth.value / scrollWidth.value) * trackWidth.value);
-  const usable = Math.max(1, trackWidth.value - width);
-  const maxScroll = scrollWidth.value - clientWidth.value;
-  const offset = maxScroll > 0 ? (scrollLeft.value / maxScroll) * usable : 0;
-  return { display: "block", width: `${width}px`, transform: `translateX(${offset}px)` };
-});
+// 按当前可用宽度计算可见标签、标签宽度与是否需要溢出按钮。
+const layout = computed(() => computeTabsLayout(props.tabs, props.activeId, availableWidth.value));
 
-// 同步滚动指标；标签增删、窗口缩放与滚动后都会调用。
-function updateMetrics(): void {
-  const element = scroller.value;
-  if (element === null) {
-    return;
-  }
-  scrollLeft.value = element.scrollLeft;
-  scrollWidth.value = element.scrollWidth;
-  clientWidth.value = element.clientWidth;
-  trackWidth.value = track.value?.clientWidth ?? element.clientWidth;
-}
-
-function onScroll(): void {
-  const element = scroller.value;
+function updateAvailableWidth(): void {
+  const element = root.value;
   if (element !== null) {
-    scrollLeft.value = element.scrollLeft;
+    availableWidth.value = element.clientWidth;
   }
 }
 
-// 滚轮纵向位移转成横向滚动；触控板横向滑动原样透传。
-function onWheel(event: WheelEvent): void {
-  const element = scroller.value;
-  if (element === null) {
-    return;
+function clearOverflowTimer(): void {
+  if (overflowCloseTimer !== null) {
+    clearTimeout(overflowCloseTimer);
+    overflowCloseTimer = null;
   }
-  const max = element.scrollWidth - element.clientWidth;
-  if (max <= 0) {
-    return;
-  }
-  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-  if (delta === 0) {
-    return;
-  }
-  event.preventDefault();
-  element.scrollLeft = Math.min(max, Math.max(0, element.scrollLeft + delta));
 }
 
-// 拖动或点击顶部滚动条：按轨道比例换算成横向滚动。
-function onScrollbarPointerDown(event: PointerEvent): void {
-  const element = scroller.value;
-  const trackElement = track.value;
-  if (element === null || trackElement === null) {
-    return;
-  }
-  const max = element.scrollWidth - element.clientWidth;
-  const rect = trackElement.getBoundingClientRect();
-  if (max <= 0 || rect.width <= 0) {
-    return;
-  }
-  event.preventDefault();
-  const thumbWidth = Math.max(28, (element.clientWidth / element.scrollWidth) * rect.width);
-  const usable = Math.max(1, rect.width - thumbWidth);
-  const clickX = event.clientX - rect.left;
-  const thumbLeft = (element.scrollLeft / element.scrollWidth) * rect.width;
-  let startX = event.clientX;
-  if (clickX < thumbLeft || clickX > thumbLeft + thumbWidth) {
-    const target = Math.min(usable, Math.max(0, clickX - thumbWidth / 2));
-    element.scrollLeft = (target / usable) * max;
-    startX = event.clientX;
-  }
-  const startScroll = element.scrollLeft;
-  const onMove = (moveEvent: PointerEvent): void => {
-    const ratio = (moveEvent.clientX - startX) / usable;
-    element.scrollLeft = Math.min(max, Math.max(0, startScroll + ratio * max));
-  };
-  const onUp = (): void => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
-  };
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onUp);
+// 鼠标进入溢出标签或下拉框时保持展开。
+function openOverflowMenu(): void {
+  clearOverflowTimer();
+  overflowOpen.value = true;
 }
 
-// 激活标签变化或标签列表变化后，把激活标签滚动到可视区域。
-function revealActiveTab(): void {
-  const element = scroller.value;
-  if (element === null || props.activeId === null) {
-    return;
-  }
-  const target = element.querySelector<HTMLElement>(
-    `[data-tab-id="${CSS.escape(props.activeId)}"]`,
-  );
-  if (target === null) {
-    return;
-  }
-  const targetRect = target.getBoundingClientRect();
-  const viewRect = element.getBoundingClientRect();
-  if (targetRect.left < viewRect.left) {
-    element.scrollLeft -= viewRect.left - targetRect.left;
-  } else if (targetRect.right > viewRect.right) {
-    element.scrollLeft += targetRect.right - viewRect.right;
-  }
-  updateMetrics();
+// 鼠标离开溢出区域并经过短暂延迟后收起下拉框。
+function scheduleOverflowClose(): void {
+  clearOverflowTimer();
+  overflowCloseTimer = setTimeout(() => {
+    overflowCloseTimer = null;
+    overflowOpen.value = false;
+  }, OVERFLOW_CLOSE_DELAY_MS);
 }
 
-// 键盘左右方向键在标签间切换，首尾循环。
+function closeOverflowMenu(): void {
+  clearOverflowTimer();
+  overflowOpen.value = false;
+}
+
+// 在下拉框内切换标签；按需求保持下拉框打开，直到鼠标移出。
+function selectFromOverflow(id: string): void {
+  emit("select", id);
+}
+
+// 键盘左右方向键在所有标签间循环切换。
 function selectByOffset(id: string, offset: number): void {
   const index = props.tabs.findIndex((tab) => tab.id === id);
   if (index < 0 || props.tabs.length === 0) {
@@ -148,59 +83,38 @@ function selectByOffset(id: string, offset: number): void {
 }
 
 watch(
-  () => [props.tabs.length, props.activeId],
-  () => {
-    void nextTick(() => {
-      revealActiveTab();
-      updateMetrics();
-    });
-  },
-  { immediate: true },
-);
-
-watch(
-  () => props.tabs.map((tab) => `${tab.id}:${tab.title}`).join("|"),
-  () => {
-    void nextTick(updateMetrics);
+  () => layout.value.overflow,
+  (overflow: boolean) => {
+    if (!overflow) {
+      closeOverflowMenu();
+    }
   },
 );
 
 onMounted(() => {
-  const element = scroller.value;
+  const element = root.value;
   if (element !== null) {
-    element.addEventListener("wheel", onWheel, { passive: false });
     resizeObserver = new ResizeObserver(() => {
-      updateMetrics();
+      updateAvailableWidth();
     });
     resizeObserver.observe(element);
-    if (track.value !== null) {
-      resizeObserver.observe(track.value);
-    }
   }
-  updateMetrics();
+  updateAvailableWidth();
 });
 
 onBeforeUnmount(() => {
-  scroller.value?.removeEventListener("wheel", onWheel);
+  clearOverflowTimer();
+  closeOverflowMenu();
   resizeObserver?.disconnect();
   resizeObserver = null;
 });
 </script>
 
 <template>
-  <div class="cogx-shell-tabs">
-    <div
-      ref="track"
-      class="cogx-shell-tabs__scrollbar"
-      :class="{ 'cogx-shell-tabs__scrollbar--hidden': !canScroll }"
-      aria-hidden="true"
-      @pointerdown="onScrollbarPointerDown"
-    >
-      <div class="cogx-shell-tabs__thumb" :style="thumbStyle"></div>
-    </div>
-    <div ref="scroller" class="cogx-shell-tabs__row" role="tablist" @scroll="onScroll">
+  <div ref="root" class="cogx-shell-tabs">
+    <div class="cogx-shell-tabs__row" role="tablist">
       <div
-        v-for="tab in tabs"
+        v-for="tab in layout.visibleTabs"
         :key="tab.id"
         role="tab"
         tabindex="0"
@@ -209,8 +123,9 @@ onBeforeUnmount(() => {
         class="cogx-shell-tab cogx-hover cogx-hover--subtle"
         :class="{
           'cogx-shell-tab--active': tab.id === activeId,
-          'cogx-shell-tab--icon': tab.iconOnly === true,
+          'cogx-shell-tab--no-close': tab.closable === false,
         }"
+        :style="{ width: `${layout.tabWidth}px` }"
         :aria-selected="tab.id === activeId"
         :aria-label="tab.title"
         :title="tab.title"
@@ -226,7 +141,7 @@ onBeforeUnmount(() => {
           class="size-3.5 shrink-0"
           aria-hidden="true"
         />
-        <span v-if="tab.iconOnly !== true" class="cogx-shell-tab__title">{{ tab.title }}</span>
+        <span class="cogx-shell-tab__title">{{ tab.title }}</span>
         <button
           v-if="tab.closable !== false"
           type="button"
@@ -236,6 +151,53 @@ onBeforeUnmount(() => {
         >
           <PhX class="size-3" aria-hidden="true" />
         </button>
+      </div>
+      <div
+        v-if="layout.overflow"
+        class="cogx-tab-overflow"
+        @pointerenter="openOverflowMenu"
+        @pointerleave="scheduleOverflowClose"
+      >
+        <button
+          type="button"
+          data-no-drag="true"
+          class="cogx-shell-tab cogx-shell-tab--overflow cogx-hover cogx-hover--subtle"
+          :class="{ 'cogx-shell-tab--active': overflowOpen }"
+          :style="{ width: `${OVERFLOW_TAB_WIDTH}px` }"
+          :aria-label="t('shell.allTabs')"
+          :aria-expanded="overflowOpen"
+          :title="t('shell.allTabs')"
+          @click="openOverflowMenu"
+        >
+          <PhDotsThree class="size-4 shrink-0" aria-hidden="true" />
+        </button>
+        <div
+          v-if="overflowOpen"
+          class="cogx-tab-overflow__menu"
+          :class="{ 'cogx-tab-overflow__menu--start': layout.visibleTabs.length === 0 }"
+          role="menu"
+          :aria-label="t('shell.allTabs')"
+        >
+          <button
+            v-for="tab in tabs"
+            :key="`overflow-${tab.id}`"
+            type="button"
+            role="menuitemradio"
+            :aria-checked="tab.id === activeId"
+            class="cogx-tab-overflow__item cogx-hover cogx-hover--subtle"
+            :class="{ 'cogx-tab-overflow__item--active': tab.id === activeId }"
+            @click="selectFromOverflow(tab.id)"
+          >
+            <component
+              :is="tab.icon"
+              v-if="tab.icon !== undefined"
+              class="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span class="cogx-tab-overflow__title">{{ tab.title }}</span>
+            <PhCheck v-if="tab.id === activeId" class="size-3.5 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   </div>

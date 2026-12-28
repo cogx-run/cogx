@@ -269,7 +269,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `theme.context.set({ domain, workspace_id? })`
   - 入参：`domain` 取 `global` / `workshop` / `workspace`；`workspace_id` 为当前选中的工作区短 ID，非工作区域或未选中时省略。
   - 返回：`{ ok: true }`。
-  - 行为：仅控制中心窗口令牌可调用，其它宿主窗口调用返回 `PERMISSION_DENIED`；控制中心上报全域切换器当前所在域与工作区；Rust 记录控制中心主题上下文，上下文变化时立即向控制中心窗口推送 `theme-links`，未变化时不重复推送。`domain=workspace` 且提供 `workspace_id` 时控制中心使用该工作区主题，否则使用控制中心主题；主题注入始终由 Rust 主动推送，前端不再主动请求主题链接。
+  - 行为：仅控制中心窗口令牌可调用，其它宿主窗口调用返回 `PERMISSION_DENIED`；控制中心上报全域标签（CogX 设置、插件工坊与各工作区设置）当前所在域与工作区；Rust 记录控制中心主题上下文，上下文变化时立即向控制中心窗口推送 `theme-links`，未变化时不重复推送。`domain=workspace` 且提供 `workspace_id` 时控制中心使用该工作区主题，否则使用控制中心主题；主题注入始终由 Rust 主动推送，前端不再主动请求主题链接。
 
 ### ui
 
@@ -583,5 +583,5 @@ TS 客户端统一封装为：
 - **源码导入**：把 zip、文件夹或单个 HTML 读入全局暂存会话，再由 prepare/commit 导入当前工作区的插件与主题；仅支持插件与主题，不支持 UI、CogX 合集与工作区模板。
 - **剪贴板导入**：前端读取剪贴板原始 HTML 上传到缓存，由 Rust prepare 解析标题与候选；用户在 UI 敲定标题与目录名后，通过 commit 的 overrides 交给 Rust 完成校验、标题写回与落盘。
 - **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
-- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（两栏外壳 `HostShell`/`ShellTabs`、自绘标题栏 `WindowTitleBar`、共用窗口按钮 `WindowControlButtons`）；控制中心标题栏右侧以标签形态展示全域切换器（设置图标「全局管理」、CogX 工坊与各工作区名称），Windows 画圆角主题色边框并把窗口按钮靠右对齐，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮且全平台不透明。
+- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（两栏外壳 `HostShell`/`ShellTabs`、自绘标题栏 `WindowTitleBar`、共用窗口按钮 `WindowControlButtons`）；控制中心标题栏右侧以标签形态展示全域入口（设置图标 + CogX 设置、镰刀锤子图标 + 插件工坊、各工作区名称），标签宽度在 152px 至 108px 间自适应、放不下时末尾显示溢出图标按钮并 hover 展开全部标签下拉框；工作区主窗标签保留关闭按钮，控制中心标签无关闭按钮；控制中心与工作区主窗最小尺寸为 360×280；Windows 画圆角主题色边框并把窗口按钮靠右对齐，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮且全平台不透明。
 - **契约类型**：`contract/` 里带 `#[derive(TS)]` 的请求参数与资源结构，以及生成的 `events.ts` / `limits.ts` 常量，由 typegen 生成到 `frontend/shared/types`。

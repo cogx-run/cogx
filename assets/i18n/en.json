@@ -60,9 +60,10 @@
     "toggleSidebar": "Collapse or expand sidebar",
     "resizeSidebar": "Drag to resize sidebar",
     "closeTab": "Close tab",
+    "allTabs": "All tabs",
     "expandSection": "Expand section",
     "collapseSection": "Collapse section",
-    "noWorkspace": "No workspaces registered yet. Use the domain switcher on the left → “Add Workspace” to register one in Global.",
+    "noWorkspace": "No workspaces registered yet. Register one in “CogX Settings → Workspaces”.",
     "noOpenTab": "Choose a page from the sidebar menu.",
     "placeholderTitle": "Coming soon",
     "bootMissingBootstrap": "CogX Control Center failed to initialize: host bootstrap data is missing.",
@@ -93,9 +94,9 @@
     "trash": "Workspace Trash"
   },
   "switcher": {
-    "global": "Global",
-    "workshop": "CogX Workshop",
-    "workspaceFallback": "Workspace",
+    "global": "CogX Settings",
+    "workshop": "Plugin Workshop",
+    "workspaceFallback": "Workspace Settings",
     "workspaceItem": "{name} ({id})",
     "workspacesTitle": "Workspaces",
     "noWorkspaces": "No workspaces added yet",
@@ -150,7 +151,7 @@
   },
   "globalWorkspaces": {
     "title": "Workspaces",
-    "desc": "Register and toggle all workspaces here; only registered workspaces appear in the switcher and the Workspace pages.",
+    "desc": "Register and toggle all workspaces here; only registered workspaces appear in the title bar tabs and Workspace Settings pages.",
     "empty": "No workspaces registered yet.",
     "open": "Open",
     "closed": "Closed",
@@ -344,7 +345,7 @@
   },
   "workshopPlaceholder": {
     "badge": "Coming soon",
-    "desc": "This workshop feature is not implemented yet; only “Mount Sources” is available.",
+    "desc": "This Plugin Workshop feature is not implemented yet; only “Mount Sources” is available.",
     "onlineTitle": "Online Sources",
     "collectionsTitle": "CogX Collections",
     "templatesTitle": "Workspace Templates"
@@ -373,7 +374,7 @@
     "prefsSaved": "Workspace settings saved",
     "missingTag": "Location lost",
     "hint": "Closing the main window does not close the workspace; manage state and running instances on the Running Plugins page.",
-    "pickWorkspace": "Select a workspace from the switcher first."
+    "pickWorkspace": "Select a workspace from the title bar tabs first."
   },
   "workspaceRunning": {
     "title": "Running Plugins",

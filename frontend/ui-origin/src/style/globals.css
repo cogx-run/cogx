@@ -310,52 +310,9 @@
   .cogx-shell-tabs {
     display: flex;
     flex: 1 1 auto;
-    flex-direction: column;
     min-width: 0;
     height: 100%;
     overflow: visible;
-  }
-
-  /* 顶部常驻窄滚动条：轨道不可见，滑块与系统滚动条一致为半透明小玻璃；hover 只轻微变宽。
-     左右预留安全区：左侧避开侧栏遮挡，右侧避开窗口圆角裁切。 */
-  .cogx-shell-tabs__scrollbar {
-    position: relative;
-    flex: 0 0 auto;
-    height: 4px;
-    margin: 2px 24px 0 12px;
-    background-color: transparent;
-    cursor: pointer;
-    touch-action: none;
-  }
-
-  /* Windows 右侧紧邻三个窗口按钮，不再需要 macOS 圆角裁切所需的 24px 安全区。 */
-  html[data-platform="windows"] .cogx-shell-tabs__scrollbar {
-    margin-right: 6px;
-  }
-
-  .cogx-shell-tabs__scrollbar--hidden {
-    cursor: default;
-  }
-
-  .cogx-shell-tabs__thumb {
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 100%;
-    border-radius: 999px;
-    background-color: color-mix(in srgb, var(--cogx-titlebar-foreground) 28%, transparent);
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 58%);
-    transform-origin: center;
-    transition:
-      transform 140ms ease,
-      opacity 140ms ease,
-      filter 140ms ease;
-  }
-
-  .cogx-shell-tabs__scrollbar:hover .cogx-shell-tabs__thumb {
-    transform: scaleY(1.45);
-    opacity: 0.95;
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22));
   }
 
   .cogx-shell-tabs__row {
@@ -364,15 +321,9 @@
     align-items: stretch;
     gap: 2px;
     min-width: 0;
-    min-height: 0;
+    height: 100%;
     padding: 3px 6px 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-
-  .cogx-shell-tabs__row::-webkit-scrollbar {
-    display: none;
+    overflow: visible;
   }
 
   .cogx-shell-tab {
@@ -380,7 +331,7 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 4px;
-    width: 152px;
+    min-width: 0;
     margin-bottom: 3px;
     padding: 0 6px 0 10px;
     border-radius: 6px;
@@ -390,12 +341,9 @@
     cursor: pointer;
   }
 
-  /* 仅图标标签（例如控制中心全域切换器的设置入口）保持紧凑宽度并居中。 */
-  .cogx-shell-tab--icon {
-    width: 44px;
-    flex-basis: 44px;
-    justify-content: center;
-    padding: 0;
+  /* 无关闭按钮的标签左右内边距对称，例如控制中心的全域标签。 */
+  .cogx-shell-tab--no-close {
+    padding: 0 10px;
   }
 
   /* 激活标签贴到底部并与内容区同底色，视觉上连成一体。 */
@@ -445,21 +393,133 @@
     cursor: pointer;
   }
 
-  /* 工作区主窗左栏 Dock：图标固定 44px，展开时按可用宽度排布，折叠后单列窄栏。 */
+  /* 标签栏溢出入口：末尾图标按钮与 hover 展开的全部标签下拉框。 */
+  .cogx-tab-overflow {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    margin-bottom: 3px;
+  }
+
+  .cogx-tab-overflow > .cogx-shell-tab--overflow {
+    justify-content: center;
+    margin-bottom: 0;
+    padding: 0;
+  }
+
+  .cogx-tab-overflow__menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 220px;
+    max-height: min(70vh, 360px);
+    padding: 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+  }
+
+  .cogx-tab-overflow__menu--start {
+    right: auto;
+    left: 0;
+  }
+
+  .cogx-tab-overflow__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+  }
+
+  .cogx-tab-overflow__item--active {
+    background: color-mix(in srgb, var(--foreground) 10%, var(--background));
+    font-weight: var(--font-weight-medium);
+  }
+
+  .cogx-tab-overflow__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* 侧栏分区展开/收起过渡：内容按自然高度排布，由 grid 行高动画折叠，不单独滚动。 */
+  .cogx-sidebar-section__content {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 200ms ease-out,
+      opacity 180ms ease-out;
+  }
+
+  .cogx-sidebar-section__content--collapsed {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  /* 工作区主窗窄侧栏 hover 浮层：竖向长条，最大高度受窗口高度约束，内容独立滚动。 */
+  .cogx-rail-popover {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    width: 240px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+  }
+
+  .cogx-rail-popover__header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--muted-foreground);
+  }
+
+  .cogx-rail-popover__body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* 工作区主窗左栏 Dock：图标固定 44px，按可用宽度网格排布。 */
   .cogx-workspace-dock {
     display: grid;
     grid-template-columns: repeat(auto-fill, 44px);
     justify-content: space-between;
     gap: 8px;
     padding: 10px 8px;
-  }
-
-  .cogx-workspace-dock--rail {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 0;
   }
 
   .cogx-workspace-dock__item {

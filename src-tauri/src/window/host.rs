@@ -26,6 +26,10 @@ use cogx_core::lock_recover;
 /// 工作区主窗移动/缩放后的落盘防抖间隔。
 const WINDOW_STATE_SAVE_DEBOUNCE_MS: u64 = 300;
 
+/// 控制中心与工作区主窗的最小逻辑尺寸（宽 × 高）。
+const HOST_WINDOW_MIN_WIDTH: f64 = 360.0;
+const HOST_WINDOW_MIN_HEIGHT: f64 = 280.0;
+
 /// 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
 pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
     if let Some(context) = app.try_state::<WindowContext>() {
@@ -46,7 +50,7 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
             title: control_title,
             width: 1000.0,
             height: 700.0,
-            min_size: None,
+            min_size: Some((HOST_WINDOW_MIN_WIDTH, HOST_WINDOW_MIN_HEIGHT)),
             placement: None,
         },
     ) {
@@ -137,7 +141,13 @@ pub fn ensure_workspace_window(
                 .call_blocking(move |core| core.workspace_main_window_state(&workspace_owned))
                 .unwrap_or(None)
         })
-        .and_then(|state| restore_main_window_state(&state, &monitors));
+        .and_then(|state| restore_main_window_state(&state, &monitors))
+        .map(|mut state| {
+            // 旧版保存的主窗状态可能小于当前最小尺寸，恢复时抬升到最小值。
+            state.w = state.w.max(HOST_WINDOW_MIN_WIDTH);
+            state.h = state.h.max(HOST_WINDOW_MIN_HEIGHT);
+            state
+        });
     let placement_for_track = restored;
     let window = match super::build_host_window(
         app,
@@ -147,7 +157,7 @@ pub fn ensure_workspace_window(
             title,
             width: 1120.0,
             height: 760.0,
-            min_size: None,
+            min_size: Some((HOST_WINDOW_MIN_WIDTH, HOST_WINDOW_MIN_HEIGHT)),
             placement: restored,
         },
     ) {

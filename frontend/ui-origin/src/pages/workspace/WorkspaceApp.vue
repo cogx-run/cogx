@@ -13,6 +13,7 @@ import {
   PhFolderOpen,
   PhGear,
   PhMagnifyingGlass,
+  PhSquaresFour,
   PhXCircle,
 } from "@phosphor-icons/vue";
 import { createWorkspaceStore } from "@src/data/workspace-store";
@@ -38,6 +39,7 @@ import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
 import { Alert, AlertDescription } from "@src/components/ui/alert";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
+import WorkspaceRail from "@src/components/workspace/WorkspaceRail.vue";
 import WorkspaceSearchDialog from "@src/components/workspace/WorkspaceSearchDialog.vue";
 import WorkspaceTabsContent from "@src/components/workspace/WorkspaceTabsContent.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
@@ -364,31 +366,28 @@ onBeforeUnmount(() => {
     </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div class="flex h-full min-h-0 flex-col overflow-hidden">
-        <template v-if="rail">
-          <!-- 窄栏只有 60px，滚动条只预留单侧槽位，避免两侧槽位把 44px 图标挤裁切。 -->
-          <div
-            class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-0.5 py-1 [scrollbar-gutter:stable]"
-          >
-            <DockBar
-              v-if="!dockConfig.detached"
-              :plugins="plugins"
-              :presets="presets"
-              :dock="dockConfig"
-              :active-plugin-id="activePluginId"
-              :active-preset-id="activePresetId"
-              layout="rail"
-              @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
-              @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
-              @reorder="saveDockItems"
-              @open-settings="handleOpenPluginSettings"
-              @restart-plugin="handleRestartPlugin"
-            />
-          </div>
-        </template>
-        <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <WorkspaceRail
+          v-if="rail"
+          :client="client"
+          :plugins="plugins"
+          :presets="presets"
+          :dock="dockConfig"
+          :active-plugin-id="activePluginId"
+          :active-preset-id="activePresetId"
+          :dock-detached="dockConfig.detached"
+          @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
+          @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
+          @reorder="saveDockItems"
+          @open-settings="handleOpenPluginSettings"
+          @restart-plugin="handleRestartPlugin"
+          @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
+        />
+        <!-- 展开态：插件坞与文件列表按自身高度纵向展开，整个侧栏共用一个滚动条。 -->
+        <div v-else class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
           <SidebarSection
             v-if="!dockConfig.detached"
             :title="t('workspaceDock.title')"
+            :icon="PhSquaresFour"
             :collapsed="dockCollapsed"
             @toggle="dockCollapsed = !dockCollapsed"
           >
@@ -408,8 +407,8 @@ onBeforeUnmount(() => {
           </SidebarSection>
           <SidebarSection
             :title="t('workspaceExplorer.title')"
+            :icon="PhFolderOpen"
             :collapsed="filesCollapsed"
-            grow
             @toggle="filesCollapsed = !filesCollapsed"
           >
             <template #actions>
@@ -418,7 +417,7 @@ onBeforeUnmount(() => {
                 class="cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
                 :title="t('workspaceExplorer.refresh')"
                 :aria-label="t('workspaceExplorer.refresh')"
-                @click="refreshExplorer"
+                @click.stop="refreshExplorer"
               >
                 <PhArrowClockwise
                   class="size-3.5"

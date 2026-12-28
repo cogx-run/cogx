@@ -15,7 +15,8 @@ import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
-import { PhFolders, PhGear, PhGlobe, PhPackage } from "@phosphor-icons/vue";
+import { PhFolders, PhGear } from "@phosphor-icons/vue";
+import HammerSickleIcon from "@src/components/icons/HammerSickleIcon.vue";
 import HostShell from "@src/components/shell/HostShell.vue";
 import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import type { ShellTab } from "@src/components/shell/types";
@@ -142,11 +143,11 @@ function disableRateLimitedPlugin(): void {
 const navGroups = computed(() => CONTROL_NAV[domain.value]);
 const contextKey = computed(() => `${domain.value}:${selectedWorkspaceId.value ?? ""}`);
 
-// 标题栏全域切换器：设置图标（全局管理）、CogX 工坊、以及每个工作区名称。
+// 标题栏全域标签：CogX 设置、插件工坊与每个工作区设置。
 const domainTabs = computed<ShellTab[]>(() => {
   const tabs: ShellTab[] = [
-    { id: "global", title: t("switcher.global"), icon: PhGear, iconOnly: true, closable: false },
-    { id: "workshop", title: t("switcher.workshop"), closable: false },
+    { id: "global", title: t("switcher.global"), icon: PhGear, closable: false },
+    { id: "workshop", title: t("switcher.workshop"), icon: HammerSickleIcon, closable: false },
   ];
   for (const workspace of workspaces.value) {
     tabs.push({
@@ -171,7 +172,7 @@ const activeDomainTabId = computed<string | null>(() => {
   return `workspace:${selectedWorkspaceId.value}`;
 });
 
-// 点击标题栏标签切换全域：设置图标回到全局管理，工作区标签进入对应工作区设置页。
+// 点击标题栏标签切换全域：CogX 设置、插件工坊或对应工作区设置页。
 function selectDomainTab(id: string): void {
   if (id === "global") {
     store.switchDomain("global", null, "workspaces");
@@ -188,10 +189,10 @@ function selectDomainTab(id: string): void {
 
 const breadcrumbIcon = computed(() => {
   if (domain.value === "global") {
-    return PhGlobe;
+    return PhGear;
   }
   if (domain.value === "workshop") {
-    return PhPackage;
+    return HammerSickleIcon;
   }
   return PhFolders;
 });
@@ -328,11 +329,19 @@ onBeforeUnmount(() => {
     </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div
-        class="flex h-full flex-col gap-3 overflow-hidden p-3"
-        :class="rail ? 'items-center px-2' : ''"
+        class="flex h-full flex-col gap-3 overflow-hidden"
+        :class="rail ? 'items-center px-2 py-3' : 'p-3'"
       >
-        <div class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-1.5 py-1">
-          <nav v-for="group in navGroups" :key="group.id" class="flex flex-col gap-1">
+        <div
+          class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto py-1"
+          :class="rail ? 'px-0' : 'px-1.5'"
+        >
+          <nav
+            v-for="group in navGroups"
+            :key="group.id"
+            class="flex flex-col gap-1"
+            :class="rail ? 'items-center' : ''"
+          >
             <p v-if="!rail" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
               {{ t(group.labelKey) }}
             </p>
@@ -340,12 +349,13 @@ onBeforeUnmount(() => {
               v-for="item in group.items"
               :key="item.id"
               variant="ghost"
-              class="cogx-hover cogx-hover--subtle w-full rounded-lg px-2.5 text-sidebar-foreground"
+              :size="rail ? 'icon-lg' : 'default'"
+              class="cogx-hover cogx-hover--subtle text-sidebar-foreground"
               :class="[
                 activeMenu === item.id
                   ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
                   : '',
-                rail ? 'justify-center px-0' : 'justify-start gap-2',
+                rail ? 'justify-center rounded-lg' : 'w-full justify-start gap-2 rounded-lg px-2.5',
               ]"
               :title="rail ? t(item.labelKey) : undefined"
               :aria-label="t(item.labelKey)"

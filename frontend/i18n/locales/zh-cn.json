@@ -60,9 +60,10 @@
     "toggleSidebar": "收起或展开侧边菜单",
     "resizeSidebar": "拖动调整侧边栏宽度",
     "closeTab": "关闭标签页",
+    "allTabs": "全部标签页",
     "expandSection": "展开分区",
     "collapseSection": "收起分区",
-    "noWorkspace": "还没有登记工作区。请通过左侧“全域切换器 → 添加新的工作区”前往全局管理登记。",
+    "noWorkspace": "还没有登记工作区。请到「CogX 设置 → 工作区管理」登记。",
     "noOpenTab": "从左侧菜单选择要查看的设置页面。",
     "placeholderTitle": "实现中",
     "bootMissingBootstrap": "CogX 控制中心初始化失败：缺少宿主引导数据。",
@@ -93,9 +94,9 @@
     "trash": "工作区回收站"
   },
   "switcher": {
-    "global": "全局管理",
-    "workshop": "CogX 工坊",
-    "workspaceFallback": "工作区",
+    "global": "CogX 设置",
+    "workshop": "插件工坊",
+    "workspaceFallback": "工作区设置",
     "workspaceItem": "{name}（{id}）",
     "workspacesTitle": "工作区",
     "noWorkspaces": "还没有已添加的工作区",
@@ -150,7 +151,7 @@
   },
   "globalWorkspaces": {
     "title": "工作区管理",
-    "desc": "所有工作区都在这里登记与开关；登记后才会出现在全域切换器与“工作区”页中。",
+    "desc": "所有工作区都在这里登记与开关；登记后才会出现在标题栏标签与“工作区设置”页中。",
     "empty": "还没有登记的工作区。",
     "open": "已打开",
     "closed": "未打开",
@@ -344,7 +345,7 @@
   },
   "workshopPlaceholder": {
     "badge": "实现中",
-    "desc": "该工坊功能尚未实现，当前只开放“挂载源”。",
+    "desc": "该插件工坊功能尚未实现，当前只开放“挂载源”。",
     "onlineTitle": "在线源",
     "collectionsTitle": "CogX 合集",
     "templatesTitle": "工作区模板"
@@ -373,7 +374,7 @@
     "prefsSaved": "工作区设置已保存",
     "missingTag": "位置已丢失",
     "hint": "关闭主窗不等于关闭工作区；状态与运行实例在“运行中的插件”页管理。",
-    "pickWorkspace": "请先通过全域切换器选择工作区。"
+    "pickWorkspace": "请先通过标题栏标签选择工作区。"
   },
   "workspaceRunning": {
     "title": "运行中的插件",

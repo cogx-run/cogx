@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 插件坞图标区：独立插件坞窗口纵向栏、工作区主窗网格与折叠窄栏共用同一套图标、拖拽与右键菜单逻辑。
+// 插件坞图标区：独立插件坞窗口纵向栏与工作区主窗网格共用同一套图标、拖拽与右键菜单逻辑。
 
 import { computed, nextTick, onMounted, onUpdated, ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
@@ -35,7 +35,7 @@ const props = withDefaults(
     dock: DockConfig;
     activePluginId: string | null;
     activePresetId: string | null;
-    layout?: "column" | "grid" | "rail";
+    layout?: "column" | "grid";
     overflowMore?: boolean;
   }>(),
   { layout: "column", overflowMore: false },
@@ -63,7 +63,7 @@ const containerClass = computed(() => {
       props.overflowMore ? "" : "border-r border-border",
     ];
   }
-  return ["cogx-workspace-dock", props.layout === "rail" ? "cogx-workspace-dock--rail" : ""];
+  return ["cogx-workspace-dock"];
 });
 
 const entries = computed(() =>
