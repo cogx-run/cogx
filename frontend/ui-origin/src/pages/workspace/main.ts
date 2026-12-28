@@ -2,6 +2,7 @@
 // 蓝图位置：frontend/ui-origin/workspace.html → /src/pages/workspace/main.ts
 
 import "../../style/globals.css";
+import "../../style/components.css";
 import { createApp } from "vue";
 import { createHostClient, errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";

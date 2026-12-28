@@ -1,6 +1,7 @@
 // 轻量对话框入口：按查询参数 type 挂载确认、通知、故障与授权提示 Vue 组件。
 
 import "../../style/globals.css";
+import "../../style/components.css";
 import { createApp } from "vue";
 import type { Component } from "vue";
 import { createHostClient, errorMessage } from "@cogx/ui-api";

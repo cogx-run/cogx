@@ -1,9 +1,8 @@
 <script setup lang="ts">
 // 工作区 → 壁纸镜像：列出全部显示器，选择显示器后配置镜像插件、缩放比例与独立启停。
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PluginView } from "@cogx/shared/types/PluginView";
 import type { WallpaperDisplayView } from "@cogx/shared/types/WallpaperDisplayView";
 import type { WallpaperListResult } from "@cogx/shared/types/WallpaperListResult";
 import { errorMessage } from "@cogx/ui-api";
@@ -35,11 +34,9 @@ const { selectedWorkspaceId } = store;
 const notice = useToastNotice();
 
 const displays = ref<WallpaperDisplayView[]>([]);
-const pluginList = ref<PluginView[]>([]);
 const selectedDisplayId = ref<string | null>(null);
 const loading = ref(false);
 const busyKey = ref<string | null>(null);
-let unsubscribeWorkspaces: (() => void) | null = null;
 
 const selectedDisplay = computed<WallpaperDisplayView | null>(() => {
   const id = selectedDisplayId.value;
@@ -49,22 +46,14 @@ const selectedDisplay = computed<WallpaperDisplayView | null>(() => {
   return displays.value.find((item) => item.display_id === id) ?? null;
 });
 
-// 可选插件：当前工作区已安装、已启用且非 Weblet 的一般插件。
+// 可选插件直接复用工作区插件模型：已安装、已启用且非 Weblet 的一般插件。
 const pluginOptions = computed<Array<{ id: string; label: string }>>(() => {
   const result: Array<{ id: string; label: string }> = [];
-  for (const plugin of pluginList.value) {
-    if (!plugin.installed || plugin.meta === null || plugin.meta.weblet !== null) {
+  for (const plugin of store.plugins.value) {
+    if (!plugin.installed || plugin.is_weblet || !plugin.enabled) {
       continue;
     }
-    const isBuiltIn = plugin.source === "built-in";
-    const enabled = plugin.record !== null ? plugin.record.enabled : isBuiltIn;
-    if (!enabled) {
-      continue;
-    }
-    if (!isBuiltIn && !(plugin.record?.favorited ?? false)) {
-      continue;
-    }
-    result.push({ id: plugin.plugin_id, label: plugin.meta.title || plugin.plugin_name });
+    result.push({ id: plugin.plugin_id, label: plugin.title });
   }
   return result;
 });
@@ -138,20 +127,10 @@ function applyResult(result: WallpaperListResult): void {
   selectedDisplayId.value = primary?.display_id ?? result.displays[0]?.display_id ?? null;
 }
 
-async function loadPlugins(workspaceId: string): Promise<void> {
-  try {
-    const result = await api.plugin.list({ workspace_id: workspaceId, page_size: 200 });
-    pluginList.value = result.plugins;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
-}
-
 async function loadDisplays(): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     displays.value = [];
-    pluginList.value = [];
     selectedDisplayId.value = null;
     return;
   }
@@ -170,11 +149,10 @@ async function loadDisplays(): Promise<void> {
 }
 
 async function loadAll(): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
+  if (selectedWorkspaceId.value === null) {
     return;
   }
-  await Promise.all([loadPlugins(workspaceId), loadDisplays()]);
+  await loadDisplays();
 }
 
 // 统一执行壁纸操作：同一时间只允许一个请求，保留列表直到返回新结果。
@@ -191,7 +169,6 @@ async function runWallpaperAction(
   try {
     const result = await operation();
     applyResult(result);
-    await store.refreshWorkspaces(workspaceId);
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -267,16 +244,6 @@ watch(selectedWorkspaceId, () => {
 
 onMounted(() => {
   void loadAll();
-  unsubscribeWorkspaces = store.events.subscribe("workspaces-changed", () => {
-    void loadDisplays();
-  });
-});
-
-onBeforeUnmount(() => {
-  if (unsubscribeWorkspaces !== null) {
-    unsubscribeWorkspaces();
-    unsubscribeWorkspaces = null;
-  }
 });
 </script>
 

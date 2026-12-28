@@ -208,8 +208,6 @@ pub enum WindowRequest {
         plugin_id: PluginId,
         /// 镜像独立域，同时作为窗口 URL 主机名。
         domain: String,
-        /// 壁纸窗口标签（按显示器固定）。
-        window_label: String,
         /// 显示器短 ID。
         display_id: String,
         /// 窗口标题（无边框窗口不可见，仅作系统标识）。
@@ -219,9 +217,7 @@ pub enum WindowRequest {
     },
     /// 关闭指定显示器上的壁纸镜像窗口。
     CloseWallpaper {
-        /// 当前镜像域，窗口销毁时用于校验是否仍为同一实例。
-        domain: String,
-        /// 壁纸窗口标签。
+        /// 壁纸窗口标签（按显示器固定）。
         window_label: String,
     },
     /// 实时更新壁纸镜像页面的整体缩放比例。

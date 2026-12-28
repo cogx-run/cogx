@@ -55,14 +55,20 @@ pub(super) async fn handle_wallpaper_start(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: WallpaperTargetParams = parse_params(params, "wallpaper.start")?;
-    ensure_display_exists(state, &parsed.display_id)?;
+    let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
+    if !monitors
+        .iter()
+        .any(|item| item.display_id == parsed.display_id)
+    {
+        return Err(CogxError::not_found("display is unavailable").into());
+    }
     let workspace_id = parsed.workspace_id.clone();
     let display_id = parsed.display_id;
     state
         .core
         .call(move |core| core.start_wallpaper(&workspace_id, &display_id))
         .await??;
-    let result = list_result(state, &parsed.workspace_id).await?;
+    let result = list_result_with(state, &parsed.workspace_id, monitors).await?;
     result_value(result)
 }
 
@@ -81,21 +87,21 @@ pub(super) async fn handle_wallpaper_stop(
     result_value(result)
 }
 
-// 校验显示器短 ID 仍对应当前连接的显示器，避免对已断开显示器启停。
-fn ensure_display_exists(state: &ServerState, display_id: &str) -> anyhow::Result<()> {
-    let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
-    if monitors.iter().any(|item| item.display_id == display_id) {
-        return Ok(());
-    }
-    Err(CogxError::not_found("display is unavailable").into())
-}
-
 // 读取当前显示器并交给 Core 合并配置与运行状态。
 async fn list_result(
     state: &Arc<ServerState>,
     workspace_id: &WorkspaceId,
 ) -> anyhow::Result<WallpaperListResult> {
     let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
+    list_result_with(state, workspace_id, monitors).await
+}
+
+// 使用已枚举的显示器列表合并配置与运行状态，避免同一次请求重复枚举显示器。
+async fn list_result_with(
+    state: &Arc<ServerState>,
+    workspace_id: &WorkspaceId,
+    monitors: Vec<cogx_core::contract::WallpaperMonitor>,
+) -> anyhow::Result<WallpaperListResult> {
     let workspace_id = workspace_id.clone();
     let displays = state
         .core

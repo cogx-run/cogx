@@ -105,39 +105,16 @@ impl CoreRuntime {
                 .map(|(token, _)| token.as_str().to_string())
         });
         // 仅壁纸镜像运行时的 plugin.exit：按镜像域结束自身并关闭壁纸窗口、同步运行标记。
-        let wallpaper = self.with_tokens(|tokens| {
-            tokens
-                .lookup_by_domain(domain)
-                .map(|entry| entry.is_wallpaper())
-                .unwrap_or(false)
-        });
-        if wallpaper {
-            let removed = self.terminate_instance(domain, None, false, |_| {});
-            let Some(removed) = removed else {
+        let wallpaper_entry = self.with_tokens(|tokens| tokens.lookup_by_domain(domain));
+        if let Some(entry) = wallpaper_entry
+            && entry.is_wallpaper()
+        {
+            if !self.end_wallpaper_entry(&entry, true, "EXITED") {
                 return Err(CogxError::not_found("plugin instance has ended").into());
-            };
+            }
             if let Some(token) = token_text {
                 self.mark_token_ended(&token);
             }
-            let display_id = removed.wallpaper_display_id().map(str::to_string);
-            let window_label = removed.window_label().unwrap_or_default().to_string();
-            if let Some(display_id) = display_id {
-                self.set_workspace_wallpaper_running(workspace_id, &display_id, false);
-            }
-            self.request_window(
-                crate::runtime::window_request::WindowRequest::CloseWallpaper {
-                    domain: domain.to_string(),
-                    window_label,
-                },
-            );
-            self.logger.log_system(
-                "info",
-                Some(workspace_id),
-                Some(plugin_id),
-                "wallpaper.lifecycle",
-                "EXITED",
-                None,
-            );
             self.broadcast_host_event(
                 crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
                 serde_json::json!({ "workspace_id": workspace_id.as_str() }),

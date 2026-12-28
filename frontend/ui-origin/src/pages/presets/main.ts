@@ -1,6 +1,7 @@
 // CogX 独立场景预设窗口入口：校验参数并挂载 Vue 预设视口组件。
 
 import "../../style/globals.css";
+import "../../style/components.css";
 import { createApp } from "vue";
 import { createHostClient, errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";

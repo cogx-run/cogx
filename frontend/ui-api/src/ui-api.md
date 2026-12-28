@@ -374,7 +374,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 返回：`{ ok: true }`。
   - 行为：Rust 先把控制中心主题上下文切到目标工作区（首次 HTML 直接注入该工作区主题；控制中心已打开时同步推送 `theme-links`），再向控制中心推送 `settings-open` 定位数据并请求打开控制中心窗口；控制中心未打开时先暂存，待控制中心连接后补发。前端跳转表按 `panel` 切到对应工作区页面，带 `plugin_id` 时进一步打开插件管理、展开插件卡片、滚动到目标区块并挂 `.cogx-highlight` 高亮圈，鼠标移入卡片后高亮消失。
 
-### preset / dock / backup
+### preset
 
 - `preset.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页。
@@ -404,6 +404,9 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 入参：三个字段均必填。
   - 返回：`{ ok: true }`。
   - 行为：槽位占位页请求重新打开插件；插件已运行时先弹确认窗，用户确认后保留令牌重启到该槽位，取消则不做变更。
+
+### dock
+
 - `dock.get({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ dock: DockConfig }`（含 `detached`、`edge`、`items`、`hidden`、`transparent`、`titlebar`）。
@@ -412,6 +415,9 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 入参：`dock` 为 `DockConfig`。
   - 返回：`{ dock: DockConfig }`。
   - 行为：校验并落盘插件坞配置并推送 `dock-changed`；`detached` 由 `false` 变 `true`（拆成独立窗口）时只按需加载工作区运行时（延迟主窗，不唤醒主窗）、签发独立窗令牌并打开 `dock.html`；由 `true` 变 `false`（停靠到工作区侧边栏）时关闭独立窗并唤醒或聚焦工作区主窗；已拆出时修改 `transparent` / `titlebar` 会实时应用到现有独立窗（系统标题栏与边框、透明背景与 CSS 自绘毛玻璃/不透明背景），`transparent` 默认 `true`、`titlebar` 默认 `false`；独立窗口可在主窗关闭后继续运行。
+
+### backup
+
 - `backup.list({ workspace_id?, kind?, target_id?, page?, page_size? })`
   - 入参：可选按工作区、类别（`plugin` / `theme`）与目标标识过滤；不带 `workspace_id` 时同时返回全局主题备份；`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–200。
   - 返回：`{ backups: BackupView[], page, page_size, total, has_more }`。
@@ -427,7 +433,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 
 ### wallpaper
 
-显示器壁纸镜像：每个显示器全局只允许一条配置与一个运行窗口，配置持久化在工作区 `workspace.json` 的 `preferences.wallpapers`（`WallpaperDisplayConfig`：`display_id`、`plugin_id`、`scale_percent`、`running`）。所有方法返回最新 `{ displays: WallpaperDisplayView[] }`，字段含显示器信息、当前工作区选中的 `plugin_id`、`scale_percent`、是否 `running` 与占用工作区 `owner_workspace_id` / `owner_workspace_name`。
+显示器壁纸镜像：每个显示器全局只允许一条配置与一个运行窗口，配置持久化在工作区 `workspace.json` 的 `preferences.wallpapers`（`WallpaperDisplayConfig`：`display_id`、`plugin_id`、`scale_percent`、`running`）。所有方法返回最新 `{ displays: WallpaperDisplayView[] }`，字段含显示器信息、当前工作区选中的 `plugin_id`、`scale_percent`、是否 `running`、实际运行的 `running_plugin_id` 与占用工作区 `owner_workspace_id` / `owner_workspace_name`。
 
 - `wallpaper.list({ workspace_id })`
   - 入参：`workspace_id` 必填。

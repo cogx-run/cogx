@@ -1,5 +1,3 @@
-use std::fmt;
-
 use crate::contract::AuthRecord;
 use crate::contract::InstanceState;
 use crate::contract::PageConnectionId;
@@ -14,60 +12,8 @@ use crate::error::CogxError;
 
 /// 控制中心固定使用的域名。
 pub const HOST_DOMAIN: &str = "cogx.localhost";
-/// 令牌随机字节数：16 字节生成 32 位十六进制字符串。
-const TOKEN_BYTES: usize = 16;
-const TOKEN_HEX_LEN: usize = 32;
 /// 生成令牌遇到冲突时的最大重试次数。
 const TOKEN_ISSUE_ATTEMPTS: usize = 8;
-const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
-
-/// 令牌。
-///
-/// 只在内存中流转，不实现序列化；`Debug` 固定脱敏，避免误进日志。
-#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Token(String);
-
-impl Token {
-    /// 用系统安全随机源生成 32 位小写十六进制令牌。
-    pub fn generate() -> anyhow::Result<Self> {
-        let mut bytes = [0u8; TOKEN_BYTES];
-        // 使用系统安全随机源；失败直接当内部错误上抛，不降级。
-        getrandom::fill(&mut bytes).map_err(|error| {
-            CogxError::internal(format!("failed to read system random source: {error}"))
-        })?;
-        Ok(Self::from_bytes(&bytes))
-    }
-
-    /// 解析 32 位小写十六进制令牌文本；长度或字符不合规一律参数错误。
-    pub fn parse(value: &str) -> anyhow::Result<Self> {
-        if !crate::validation::is_lower_hex_32(value) {
-            return Err(
-                CogxError::invalid_argument("token must be 32 lowercase hex characters").into(),
-            );
-        }
-        Ok(Self(value.to_string()))
-    }
-
-    fn from_bytes(bytes: &[u8]) -> Self {
-        let mut output = String::with_capacity(TOKEN_HEX_LEN);
-        for byte in bytes {
-            output.push(HEX_DIGITS[(byte >> 4) as usize] as char);
-            output.push(HEX_DIGITS[(byte & 0x0f) as usize] as char);
-        }
-        Self(output)
-    }
-
-    /// 令牌文本，用于引导数据注入与日志脱敏前的内部拼接。
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for Token {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("Token(***)")
-    }
-}
 
 /// 窗口类型：宿主窗口与插件承载窗口共用，令牌按它确定所在位置与窗口类别。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -507,12 +453,14 @@ pub struct MarkReadyOutcome {
 
 mod entries;
 mod table;
+mod token;
 pub use entries::HostCapability;
 pub use entries::HostCapabilityEntry;
 pub use entries::HostWindowEntry;
 pub use entries::PluginInstanceEntry;
 pub use entries::SoloWindowRuntime;
 pub use table::TokenTable;
+pub use token::Token;
 
 // ============================================================================
 // 单元测试

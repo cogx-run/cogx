@@ -11,7 +11,7 @@
 - 除同源静态资源加载与 Weblet 按 WebView 标签绑定的 IPC 外，所有通信帧都校验令牌。
 - 壁纸镜像：一般插件（非 Weblet）可由用户在控制中心「工作区设置 → 壁纸镜像」选为显示器动态壁纸。壁纸页是插件的只读镜像，使用独立令牌与独立镜像域运行，不要求插件启动或工作区主窗打开；壁纸页不注入导航栏与开发者工具栏。
 - 鼠标镜像同步：宿主在一般插件页与壁纸镜像页注入同步脚本，通过低延迟 WS 中继连接 `/__plugin_api/wallpaper-sync`。插件页作为事件源上报指针移动（按帧合并）与按下/松开，壁纸页显示彩色光圈（按下变小变深、松开恢复）并尽力在对应坐标合成 pointer / mouse / click 事件，用于按钮、下拉等简单交互保持同步；无法同步复杂交互（如原生文件选择、输入法、拖拽），也不保证与真实鼠标完全等价。同一插件的全部源页面关闭后壁纸光圈自动隐藏。
-- 壁纸镜像写保护：当同一工作区同一插件的正常交互实例与壁纸镜像同时运行时，壁纸镜像的写入与副作用方法——`storage.write`、`storage.delete`、`workspace.write`、`workspace.delete`、`events.emit`、`notify`、`openUrl`、`requestAuth`、`plugin.run`、`plugin.exit`、`window.minimize`、`window.toggleMaximize`、`window.toggleFullscreen`、`window.close` 以及内部 `open_plugin_settings` / `open_devtools` / `start_dragging`——会被宿主拦截：除 `confirm` 返回 `{ confirmed: false }` 外统一返回伪造成功 `{ ok: true }`，不落盘、不发送任何请求；`storage.read/list/usage`、`workspace.read/list`、`events.on/off`、`timer.*`、`fetch` 与内部握手仍按原样工作。仅壁纸镜像单独运行时所有 API 正常可用；正常插件启动或关闭时写保护状态自动切换。
+- 壁纸镜像写保护：当同一工作区同一插件的正常交互实例与壁纸镜像同时运行时，壁纸镜像的写入与副作用方法——`storage.write`、`storage.delete`、`workspace.write`、`workspace.delete`、`events.emit`、`notify`、`confirm`、`openUrl`、`requestAuth`、`plugin.run`、`plugin.exit`、`window.minimize`、`window.toggle_maximize`、`window.toggle_fullscreen`、`window.close` 以及内部 `open_plugin_settings` / `open_devtools` / `start_dragging`——会被宿主拦截：除 `confirm` 返回 `{ confirmed: false }` 外统一返回伪造成功 `{ ok: true }`，不落盘、不发送任何请求；`storage.read/list/usage`、`workspace.read/list`、`events.on/off`、`timer.*`、`fetch` 与内部握手仍按原样工作。仅壁纸镜像单独运行时所有 API 正常可用；正常插件启动或关闭时写保护状态自动切换。
 
 ## 类型声明
 

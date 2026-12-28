@@ -12,6 +12,7 @@ use tauri::WebviewWindowBuilder;
 use tauri::WindowEvent;
 
 use super::WindowContext;
+use super::log_failure;
 
 /// 打开或复用指定显示器的壁纸镜像窗口：窗口已存在时直接导航到新镜像地址，避免重建闪烁。
 pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenRequest) {
@@ -193,9 +194,4 @@ fn rollback_wallpaper(app: &AppHandle, display_id: &str, window_label: &str) {
     super::spawn_core_task(app, "wallpaper.window.rollback", move |core| {
         core.handle_wallpaper_window_closed(&display_owned, &label_owned);
     });
-}
-
-// 窗口层与托盘操作失败写系统日志。
-fn log_failure(app: &AppHandle, event: &str, detail: &str) {
-    super::log_failure(app, event, detail);
 }

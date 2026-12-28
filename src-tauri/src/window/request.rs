@@ -299,7 +299,6 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             workspace_id,
             plugin_id,
             domain,
-            window_label: _,
             display_id,
             title,
             scale_percent,
@@ -314,10 +313,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             };
             super::wallpaper::ensure_wallpaper_window(app, request);
         }
-        WindowRequest::CloseWallpaper {
-            domain: _domain,
-            window_label,
-        } => {
+        WindowRequest::CloseWallpaper { window_label } => {
             super::wallpaper::close_wallpaper_window(app, &window_label);
         }
         WindowRequest::ApplyWallpaperScale {
