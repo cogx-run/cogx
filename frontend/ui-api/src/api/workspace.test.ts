@@ -22,7 +22,6 @@ describe("workspace 与 data 域", () => {
         keep_tabs_on_close: false,
         theme: "",
         theme_schedule: { enabled: false, rules: [] },
-        wallpapers: [],
       },
       has_private_plugins: false,
     };

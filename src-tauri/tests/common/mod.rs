@@ -52,22 +52,22 @@ pub const OPAQUE_SOLO_PLUGIN_HTML: &str = r#"<!DOCTYPE html><html><head><title>P
 <script id="cogx-meta" type="application/json">{"title":"Plain Panel","defaultMode":"solo","solo":{"width":320,"height":420,"minWidth":200,"minHeight":200,"titlebar":false,"resizable":false,"transparent":false}}</script>
 </head><body><p>plain</p></body></html>"#;
 
-/// 收藏并启用测试插件，满足 plugin.open 的前置条件；请求编号成对递增。
+/// 添加到工作区并启用测试插件，满足 plugin.open 的前置条件；请求编号成对递增。
 pub async fn enable_plugin(
     host: &mut WsStream,
     token: &str,
     plugin_id: &str,
     request_id: u64,
 ) -> anyhow::Result<()> {
-    let favorited = request(
+    let added = request(
         host,
         request_id,
         token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
-    assert_eq!(favorited["ok"], true);
+    assert_eq!(added["ok"], true);
     let enabled = request(
         host,
         request_id + 1,

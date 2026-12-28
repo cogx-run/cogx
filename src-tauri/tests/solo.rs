@@ -38,6 +38,15 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
     )
     .await?;
     assert_eq!(opened["ok"], true);
+    let plugin_opened = request(
+        &mut host,
+        99,
+        &host_token,
+        "plugin.open",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
+    )
+    .await?;
+    assert_eq!(plugin_opened["ok"], true);
 
     let solo_request = wait_for_request(&mut windows, |request| {
         matches!(request, WindowRequest::OpenSolo { .. })
@@ -157,6 +166,15 @@ async fn dock_plugin_ignores_solo_window_and_drag_request() -> anyhow::Result<()
     )
     .await?;
     assert_eq!(opened["ok"], true);
+    let plugin_opened = request(
+        &mut host,
+        99,
+        &host_token,
+        "plugin.open",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+    )
+    .await?;
+    assert_eq!(plugin_opened["ok"], true);
 
     // 清掉工作区窗口请求，确认 Dock 插件没有排入任何 Solo 相关窗口操作
     let mut saw_solo = false;
@@ -214,6 +232,15 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(opened["ok"], true);
+    let plugin_opened = request(
+        &mut host,
+        99,
+        &host_token,
+        "plugin.open",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
+    )
+    .await?;
+    assert_eq!(plugin_opened["ok"], true);
     let _ = wait_for_request(&mut windows, |request| {
         matches!(request, WindowRequest::OpenSolo { .. })
     })

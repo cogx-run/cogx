@@ -17,7 +17,7 @@ use crate::runtime::state::WakePlacement;
 use crate::runtime::window_request::WindowRequest;
 
 impl CoreRuntime {
-    /// 打开插件：要求已收藏且已启用；已在运行则按当前所在位置聚焦。
+    /// 打开插件：要求已添加到工作区且已启用；已在运行则按当前所在位置聚焦。
     pub fn open_plugin(
         &self,
         workspace_id: &WorkspaceId,
@@ -93,9 +93,9 @@ impl CoreRuntime {
         let is_built_in = source.is_built_in();
         let (default_mode_override, enabled) = match &entry {
             Some(item) => {
-                if !is_built_in && !item.favorited {
+                if !is_built_in && !item.added {
                     return Err(
-                        CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into(),
+                        CogxError::new(ErrorCode::NotSupported, "plugin is not added").into(),
                     );
                 }
                 (item.default_mode, item.enabled)
@@ -105,7 +105,7 @@ impl CoreRuntime {
                     (None, true)
                 } else {
                     return Err(
-                        CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into(),
+                        CogxError::new(ErrorCode::NotSupported, "plugin is not added").into(),
                     );
                 }
             }
@@ -121,6 +121,12 @@ impl CoreRuntime {
                 return Err(
                     CogxError::invalid_argument("weblet plugin can only run as solo").into(),
                 );
+            }
+            Some(PluginMode::Wallpaper) if is_weblet => {
+                return Err(CogxError::invalid_argument(
+                    "weblet plugin cannot run in wallpaper mode",
+                )
+                .into());
             }
             Some(force) => force,
             None if is_weblet => PluginMode::Solo,
@@ -138,9 +144,18 @@ impl CoreRuntime {
                 Some(label) => label.clone(),
                 None => crate::address::workspace_label(workspace_id),
             },
+            PluginMode::Wallpaper => {
+                let Some(display_id) = options.wallpaper_display_id.as_deref() else {
+                    return Err(CogxError::invalid_argument(
+                        "wallpaper display is required for wallpaper mode",
+                    )
+                    .into());
+                };
+                crate::address::wallpaper_window_label(display_id)
+            }
         };
         // 运行时加载策略：Dock 插件在主窗未打开时必须唤醒主窗（含运行时已由 Solo 预加载的情况）；
-        // 主窗已打开时直接复用；Solo 独立窗口只加载运行时、不唤醒主窗。
+        // 主窗已打开时直接复用；Solo 与 Wallpaper 只加载运行时、不唤醒主窗。
         let needs_workspace_window =
             mode == PluginMode::Dock && (!runtime_loaded || !self.is_workspace_open(workspace_id));
         let runtime = if needs_workspace_window {
@@ -191,11 +206,16 @@ impl CoreRuntime {
                 auth,
             )?;
             self.update_plugin_config(workspace_id, plugin_id, config);
-            if let Some(preset_id) = &options.preset_id {
+            if options.preset_id.is_some() || options.wallpaper_display_id.is_some() {
                 let mut tokens = lock_recover(&self.tokens);
                 tokens.update_entry(&registered.token, |entry| {
                     if let Some(plugin) = entry.as_plugin_mut() {
-                        plugin.preset_id = Some(preset_id.clone());
+                        if let Some(preset_id) = &options.preset_id {
+                            plugin.preset_id = Some(preset_id.clone());
+                        }
+                        if let Some(display_id) = &options.wallpaper_display_id {
+                            plugin.display_id = Some(display_id.clone());
+                        }
                     }
                 });
             }
@@ -223,6 +243,7 @@ impl CoreRuntime {
                     self,
                     domain.clone(),
                     registered.token.clone(),
+                    registered.launch_id,
                     self.ready_timeout_secs,
                 );
             }
@@ -232,6 +253,13 @@ impl CoreRuntime {
         }
         // Solo 形态交给窗口层创建独立窗口；Dock 形态由前端 iframe 懒创建。
         if mode == PluginMode::Solo && !focus_preset {
+            let launch_id = self
+                .with_tokens(|tokens| {
+                    tokens
+                        .find_by_domain(&domain)
+                        .and_then(|(_, entry)| entry.launch_id())
+                })
+                .unwrap_or(0);
             self.request_window(WindowRequest::OpenSolo {
                 workspace_id: workspace_id.clone(),
                 plugin_id: plugin_id.clone(),
@@ -241,6 +269,28 @@ impl CoreRuntime {
                 workspace_root: runtime.root.clone(),
                 solo: scanned.meta.solo.clone(),
                 weblet: scanned.meta.weblet.clone(),
+                launch_id,
+            });
+        }
+        // 壁纸形态交给窗口层创建/复用桌面层窗口。
+        if mode == PluginMode::Wallpaper {
+            let launch_id = self
+                .with_tokens(|tokens| {
+                    tokens
+                        .find_by_domain(&domain)
+                        .and_then(|(_, entry)| entry.launch_id())
+                })
+                .unwrap_or(0);
+            let display_id = options.wallpaper_display_id.clone().unwrap_or_default();
+            self.request_window(WindowRequest::OpenWallpaper {
+                workspace_id: workspace_id.clone(),
+                display_id,
+                title: scanned.meta.title.clone(),
+                target: crate::runtime::window_request::WallpaperWindowTarget::Plugin {
+                    plugin_id: plugin_id.clone(),
+                    domain: domain.clone(),
+                    launch_id,
+                },
             });
         }
         let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
@@ -278,6 +328,8 @@ impl CoreRuntime {
                 };
                 let window_label = if entry.embedded() {
                     crate::address::workspace_label(workspace_id)
+                } else if let Some(display_id) = entry.display_id() {
+                    crate::address::wallpaper_window_label(display_id)
                 } else {
                     crate::address::preset_window_label(workspace_id, preset_id)
                 };
@@ -287,6 +339,7 @@ impl CoreRuntime {
                     preset_id: Some(preset_id.clone()),
                     notify_failure: false,
                     focus_when_running: false,
+                    wallpaper_display_id: None,
                 })
             }
             WakePlacement::PresetSolo { preset_id } => Ok(WakeOptions {
@@ -295,6 +348,7 @@ impl CoreRuntime {
                 preset_id: Some(preset_id.clone()),
                 notify_failure: false,
                 focus_when_running: false,
+                wallpaper_display_id: None,
             }),
         }
     }

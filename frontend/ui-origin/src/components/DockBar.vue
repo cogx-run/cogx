@@ -17,6 +17,7 @@ import {
 import type { DockEntry } from "@src/ui/dock-model";
 import { t } from "@src/i18n";
 import DockContextMenu from "@src/components/DockContextMenu.vue";
+import DockPresetContextMenu from "@src/components/DockPresetContextMenu.vue";
 import DockEntryButton from "@src/components/DockEntryButton.vue";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Button } from "@src/components/ui/button";
@@ -41,9 +42,11 @@ const emit = defineEmits<{
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
   "open-settings": [plugin: PluginViewModel];
-  "start-plugin": [plugin: PluginViewModel, mode: "default" | "solo" | "dock"];
-  "close-plugin": [plugin: PluginViewModel];
-  "restart-plugin": [plugin: PluginViewModel, mode: "solo" | "dock"];
+  "run-plugin-mode": [plugin: PluginViewModel, mode: "dock" | "solo" | "wallpaper"];
+  "stop-plugin": [plugin: PluginViewModel];
+  "open-preset-settings": [preset: PresetView];
+  "run-preset-mode": [preset: PresetView, mode: "dock" | "solo" | "wallpaper"];
+  "stop-preset": [preset: PresetView];
 }>();
 
 const container = ref<HTMLElement | null>(null);
@@ -78,7 +81,13 @@ function entryIsRunning(entry: DockEntry): boolean {
 function selectEntry(entry: DockEntry): void {
   moreOpen.value = false;
   if (entry.kind === "plugin") {
+    if (entry.plugin.running_mode === "wallpaper") {
+      return;
+    }
     emit("select-plugin", entry.plugin);
+    return;
+  }
+  if (entry.preset.running_place === "wallpaper") {
     return;
   }
   emit("select-preset", entry.preset);
@@ -147,21 +156,29 @@ onUpdated(() => {
           <DockContextMenu
             :plugin="entry.plugin"
             @open-settings="emit('open-settings', entry.plugin)"
-            @start-plugin="(mode) => emit('start-plugin', entry.plugin, mode)"
-            @close-plugin="emit('close-plugin', entry.plugin)"
-            @restart-plugin="(mode) => emit('restart-plugin', entry.plugin, mode)"
+            @run-mode="(mode) => emit('run-plugin-mode', entry.plugin, mode)"
+            @stop-plugin="emit('stop-plugin', entry.plugin)"
           />
         </ContextMenu>
-        <DockEntryButton
-          v-else
-          :entry="entry"
-          :column="isColumn"
-          :active="isActive(entry)"
-          :running="entryIsRunning(entry)"
-          @select="selectEntry(entry)"
-          @drag-start="onDragStart(entry, $event)"
-          @drop="onDrop(entry, $event)"
-        />
+        <ContextMenu v-else>
+          <ContextMenuTrigger as-child>
+            <DockEntryButton
+              :entry="entry"
+              :column="isColumn"
+              :active="isActive(entry)"
+              :running="entryIsRunning(entry)"
+              @select="selectEntry(entry)"
+              @drag-start="onDragStart(entry, $event)"
+              @drop="onDrop(entry, $event)"
+            />
+          </ContextMenuTrigger>
+          <DockPresetContextMenu
+            :preset="entry.preset"
+            @open-settings="emit('open-preset-settings', entry.preset)"
+            @run-mode="(mode) => emit('run-preset-mode', entry.preset, mode)"
+            @stop-preset="emit('stop-preset', entry.preset)"
+          />
+        </ContextMenu>
       </template>
       <p
         v-if="props.ready && entries.length === 0"

@@ -43,7 +43,7 @@ fn write_original_plugin_data(env: &TempEnv) -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：默认克隆不复制数据、不继承授权与配置，新插件收藏但禁用；勾选时复制数据，副本可启用打开。
+// 覆盖：默认克隆不复制数据、不继承授权与配置，新插件默认添加到工作区但禁用；勾选时复制数据，副本可启用打开。
 #[tokio::test]
 async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     let env = TempEnv::create("clone")?;
@@ -67,7 +67,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     .await?;
     assert_eq!(opened["ok"], true);
 
-    // 缺省不传 copy_data 时按不复制数据克隆，默认收藏且禁用
+    // 缺省不传 copy_data 时按不复制数据克隆，默认添加到工作区且禁用
     let first = request(
         &mut host,
         2,
@@ -82,7 +82,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     assert_eq!(first_plugin["plugin_name"], "demo-1");
     assert_eq!(first_plugin["source"], "local");
     assert_eq!(first_plugin["installed"], true);
-    assert_eq!(first_plugin["record"]["favorited"], true);
+    assert_eq!(first_plugin["record"]["added"], true);
     assert_eq!(first_plugin["record"]["enabled"], false);
     assert_eq!(
         std::fs::read_to_string(env.plugins.join("demo-1").join("index.html"))?,
@@ -101,7 +101,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         .find(|item| item["plugin_name"] == "demo-1")
         .context("cloned plugin missing from plugins.json")?;
     assert_eq!(record["source"], "local");
-    assert_eq!(record["favorited"], true);
+    assert_eq!(record["added"], true);
     assert_eq!(record["enabled"], false);
 
     // 授权与配置不继承
@@ -147,7 +147,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     assert_eq!(second["ok"], true);
     let second_plugin = &second["result"]["plugin"];
     assert_eq!(second_plugin["plugin_id"], "local.demo-2");
-    assert_eq!(second_plugin["record"]["favorited"], true);
+    assert_eq!(second_plugin["record"]["added"], true);
     assert_eq!(second_plugin["record"]["enabled"], false);
     assert_eq!(
         std::fs::read_to_string(

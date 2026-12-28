@@ -45,7 +45,7 @@ pub fn is_valid_label(value: &str) -> bool {
     true
 }
 
-/// 插件运行形态：停靠 Dock 或独立 Solo 窗口。
+/// 插件运行形态：停靠 Dock、独立 Solo 窗口或显示器壁纸模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -53,6 +53,7 @@ pub enum PluginMode {
     #[default]
     Dock,
     Solo,
+    Wallpaper,
 }
 
 // ============================================================================

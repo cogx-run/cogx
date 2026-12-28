@@ -75,14 +75,12 @@ const GLOBAL_PAGES: Record<string, Component> = {
   logs: defineAsyncComponent(() => import("@src/control/pages/global/GlobalLogsPage.vue")),
   backups: defineAsyncComponent(() => import("@src/control/pages/global/GlobalBackupsPage.vue")),
   cache: defineAsyncComponent(() => import("@src/control/pages/global/GlobalCachePage.vue")),
+  wallpaper: defineAsyncComponent(() => import("@src/control/pages/global/WallpaperModePage.vue")),
 };
 
 const WORKSPACE_PAGES: Record<string, Component> = {
   prefs: WorkspacePrefsPage,
   theme: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceThemePage.vue")),
-  wallpaper: defineAsyncComponent(
-    () => import("@src/control/pages/workspace/WallpaperMirrorPage.vue"),
-  ),
   running: defineAsyncComponent(
     () => import("@src/control/pages/workspace/WorkspaceRunningPage.vue"),
   ),

@@ -1,4 +1,4 @@
-//! 工作区插件收藏清单：读写 `.cogx/plugins.json`，数组顺序即批量启动顺序。
+//! 工作区插件添加到工作区清单：读写 `.cogx/plugins.json`，数组顺序即批量启动顺序。
 //!
 //! 写入遵循先落盘再更新内存；缺失或损坏按空清单处理，单条无效只丢该条。
 
@@ -17,16 +17,14 @@ use crate::file::write_json_atomic;
 /// 插件清单补丁：未提供的字段保持不变，一次写入完成多字段更新。
 #[derive(Debug, Clone, Default)]
 pub struct PluginPatch {
-    /// 是否收藏；不传表示不改。
-    pub favorited: Option<bool>,
+    /// 是否已添加到工作区；不传表示不改。
+    pub added: Option<bool>,
     /// 是否启用；不传表示不改。
     pub enabled: Option<bool>,
     /// 是否开启源码变化自动重载；不传表示不改。
     pub auto_reload: Option<bool>,
     /// 导航栏用户覆盖值；不传表示不改。
     pub navbar: Option<bool>,
-    /// 是否随工作区启动自动打开；不传表示不改。
-    pub open_with_workspace: Option<bool>,
     /// 默认运行形态；外层 `Some(None)` 表示清空覆盖。
     pub default_mode: Option<Option<PluginMode>>,
 }
@@ -36,13 +34,13 @@ pub struct PluginPatch {
 pub struct PluginPatchOutcome {
     /// 是否有字段实际发生变化并写盘。
     pub changed: bool,
-    /// 是否取消了原有收藏（需要结束运行实例）。
-    pub favorited_cleared: bool,
+    /// 是否取消了原有工作区添加（需要结束运行实例）。
+    pub added_cleared: bool,
     /// 补丁是否要求禁用（需要结束运行实例）。
     pub disabled: bool,
 }
 
-/// 收藏清单内存镜像；条目的 `favorited` 字段决定是否收藏，另承载内置插件的禁用覆盖记录。
+/// 添加到工作区清单内存镜像；条目的 `added` 字段决定是否添加到工作区，另承载内置插件的禁用覆盖记录。
 #[derive(Debug, Clone)]
 pub struct PluginStore {
     /// `plugins.json` 的落盘路径。
@@ -90,25 +88,25 @@ impl PluginStore {
         self.load_warning.as_deref()
     }
 
-    /// 按插件标识查收藏条目。
+    /// 按插件标识查添加到工作区条目。
     pub fn entry(&self, plugin_id: &PluginId) -> Option<&PluginEntry> {
         self.entries
             .iter()
             .find(|item| item.plugin_id() == *plugin_id)
     }
 
-    /// 收藏插件；已存在时只把 `favorited` 置真并保持顺序与其它状态。
+    /// 添加到工作区插件；已存在时只把 `added` 置真并保持顺序与其它状态。
     ///
-    /// 新条目默认禁用；内置插件默认启用，收藏不会把它关掉。统一走 `apply_patch`，
+    /// 新条目默认禁用；内置插件默认启用，添加到工作区不会把它关掉。统一走 `apply_patch`，
     /// 避免与多字段补丁各自维护一套默认值与落盘逻辑。
-    pub fn add_favorite(
+    pub fn add_to_workspace(
         &mut self,
         source: SourceId,
         plugin_name: PluginName,
     ) -> anyhow::Result<()> {
         let plugin_id = PluginId::from_parts(&source, &plugin_name);
         let patch = PluginPatch {
-            favorited: Some(true),
+            added: Some(true),
             ..PluginPatch::default()
         };
         self.apply_patch(&plugin_id, &patch)?;
@@ -131,7 +129,7 @@ impl PluginStore {
         Ok(true)
     }
 
-    /// 一次应用多字段补丁：按收藏、启用、自动重载、导航栏、随启动、默认形态顺序计算，
+    /// 一次应用多字段补丁：按添加到工作区、启用、自动重载、导航栏、默认形态顺序计算，
     /// 有变化时只写盘一次；任一字段校验失败时不写盘。
     pub fn apply_patch(
         &mut self,
@@ -142,32 +140,32 @@ impl PluginStore {
         let plugin_name = plugin_id.plugin_name()?;
         let mut next = self.entries.clone();
         let mut changed = false;
-        let mut favorited_cleared = false;
+        let mut added_cleared = false;
 
-        if let Some(favorited) = patch.favorited {
-            if favorited {
+        if let Some(added) = patch.added {
+            if added {
                 match entry_index(&next, plugin_id) {
                     Some(index) => {
-                        if !next[index].favorited {
-                            next[index].favorited = true;
+                        if !next[index].added {
+                            next[index].added = true;
                             changed = true;
                         }
                     }
                     None => {
                         let mut entry = default_entry(source.clone(), plugin_name.clone());
-                        entry.favorited = true;
+                        entry.added = true;
                         next.push(entry);
                         changed = true;
                     }
                 }
             } else if let Some(index) = entry_index(&next, plugin_id)
-                && next[index].favorited
+                && next[index].added
             {
-                favorited_cleared = true;
+                added_cleared = true;
                 changed = true;
                 let keep_disabled_record = next[index].source.is_built_in() && !next[index].enabled;
                 if keep_disabled_record {
-                    next[index].favorited = false;
+                    next[index].added = false;
                 } else {
                     next.remove(index);
                 }
@@ -181,7 +179,7 @@ impl PluginStore {
                     changed = true;
                 }
             } else if !source.is_built_in() {
-                return Err(CogxError::not_found("plugin is not favorited").into());
+                return Err(CogxError::not_found("plugin is not added").into());
             } else if !enabled {
                 let mut entry = default_entry(source.clone(), plugin_name.clone());
                 entry.enabled = false;
@@ -192,7 +190,7 @@ impl PluginStore {
 
         if let Some(auto_reload) = patch.auto_reload {
             let Some(index) = entry_index(&next, plugin_id) else {
-                return Err(CogxError::not_found("plugin is not favorited").into());
+                return Err(CogxError::not_found("plugin is not added").into());
             };
             if next[index].auto_reload != auto_reload {
                 next[index].auto_reload = auto_reload;
@@ -217,26 +215,6 @@ impl PluginStore {
             }
         }
 
-        if let Some(open_with_workspace) = patch.open_with_workspace {
-            match entry_index(&next, plugin_id) {
-                Some(index) => {
-                    if next[index].open_with_workspace != open_with_workspace {
-                        next[index].open_with_workspace = open_with_workspace;
-                        changed = true;
-                    }
-                }
-                None if source.is_built_in() => {
-                    let mut entry = default_entry(source.clone(), plugin_name.clone());
-                    entry.open_with_workspace = open_with_workspace;
-                    next.push(entry);
-                    changed = true;
-                }
-                None => {
-                    return Err(CogxError::not_found("plugin is not favorited").into());
-                }
-            }
-        }
-
         if let Some(mode) = patch.default_mode {
             match entry_index(&next, plugin_id) {
                 Some(index) => {
@@ -252,7 +230,7 @@ impl PluginStore {
                     changed = true;
                 }
                 None => {
-                    return Err(CogxError::not_found("plugin is not favorited").into());
+                    return Err(CogxError::not_found("plugin is not added").into());
                 }
             }
         }
@@ -263,7 +241,7 @@ impl PluginStore {
         }
         Ok(PluginPatchOutcome {
             changed,
-            favorited_cleared,
+            added_cleared,
             disabled: patch.enabled == Some(false),
         })
     }
@@ -274,17 +252,16 @@ impl PluginStore {
     }
 }
 
-// 新建条目的默认值：未收藏、内置默认启用，其余开关关闭。
+// 新建条目的默认值：未添加到工作区、内置默认启用，其余开关关闭。
 fn default_entry(source: SourceId, plugin_name: PluginName) -> PluginEntry {
     let enabled = source.is_built_in();
     PluginEntry {
         source,
         plugin_name,
         source_url: None,
-        favorited: false,
+        added: false,
         enabled,
         default_mode: None,
-        open_with_workspace: false,
         navbar: None,
         auto_reload: false,
     }

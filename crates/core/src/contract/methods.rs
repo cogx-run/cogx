@@ -169,15 +169,20 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("preset.set", "保存场景预设"),
     MethodSpec::host("preset.delete", "删除场景预设"),
     MethodSpec::host("preset.open", "唤起场景预设"),
+    MethodSpec::host("preset.run_mode", "以指定模式运行场景预设"),
     MethodSpec::host("preset.close", "关闭场景预设"),
     MethodSpec::host("preset.reopen_slot", "重新打开场景预设槽位中的插件"),
     MethodSpec::host("dock.get", "读取程序坞配置"),
     MethodSpec::host("dock.set", "保存程序坞配置"),
-    // wallpaper：显示器壁纸镜像配置与启停
-    MethodSpec::host("wallpaper.list", "列出显示器与壁纸镜像状态"),
-    MethodSpec::host("wallpaper.set", "保存显示器的壁纸镜像插件与缩放比例"),
-    MethodSpec::host("wallpaper.start", "在指定显示器启动壁纸镜像"),
-    MethodSpec::host("wallpaper.stop", "停止指定显示器的壁纸镜像"),
+    // wallpaper：全局显示器壁纸槽位配置、启停与按序号轮转启动
+    MethodSpec::host("wallpaper.list", "列出全局显示器壁纸槽位"),
+    MethodSpec::host("wallpaper.set", "保存显示器槽位选中的目标"),
+    MethodSpec::host("wallpaper.start", "在指定显示器启动壁纸"),
+    MethodSpec::host("wallpaper.stop", "停止指定显示器的壁纸"),
+    MethodSpec::host(
+        "wallpaper.start_target",
+        "按槽位序号轮转并以壁纸模式启动目标",
+    ),
     // permission / trash
     MethodSpec::host("permission.list", "列出工作区全部授权记录"),
     MethodSpec::host("permission.detail", "读取单个插件授权记录"),

@@ -7,6 +7,7 @@ use cogx_core::contract::OkResult;
 use cogx_core::contract::PresetListParams;
 use cogx_core::contract::PresetListResult;
 use cogx_core::contract::PresetResult;
+use cogx_core::contract::PresetRunModeParams;
 use cogx_core::contract::PresetSetParams;
 use cogx_core::contract::PresetSlotParams;
 use cogx_core::contract::PresetTargetParams;
@@ -131,6 +132,40 @@ pub(super) async fn handle_preset_open(
         .call(move |core| core.open_preset(&parsed.workspace_id, &parsed.preset_id))
         .await??;
     result_value(PresetResult { preset })
+}
+
+/// 以指定临时模式运行场景预设：wallpaper 走全局槽位轮转，dock/solo 走临时承载模式。
+pub(super) async fn handle_preset_run_mode(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PresetRunModeParams = parse_params(params, "preset.run_mode")?;
+    let mode = parsed.mode;
+    let workspace_id = parsed.workspace_id;
+    let preset_id = parsed.preset_id;
+    if mode == cogx_core::contract::PluginMode::Wallpaper {
+        let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
+        let monitors_for_core = monitors.clone();
+        let workspace_for_core = workspace_id.clone();
+        let preset_for_core = preset_id.clone();
+        state
+            .core
+            .call(move |core| {
+                core.start_wallpaper_target(
+                    &workspace_for_core,
+                    cogx_core::contract::WallpaperTargetKind::Preset,
+                    preset_for_core.as_str(),
+                    &monitors_for_core,
+                )
+            })
+            .await??;
+        return result_value(OkResult { ok: true });
+    }
+    state
+        .core
+        .call(move |core| core.open_preset_with_mode(&workspace_id, &preset_id, Some(mode)))
+        .await??;
+    result_value(OkResult { ok: true })
 }
 
 /// 关闭场景预设：撤销预设能力、终止槽位插件并返回最新预设视图。

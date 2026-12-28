@@ -10,7 +10,7 @@ use serde_json::Value;
 use serde_json::json;
 use std::fs;
 
-// 覆盖：zip 经 HTTP 流式上传到缓存，prepare 解压并交付候选，批量导入落盘、收藏、记历史与日志。
+// 覆盖：zip 经 HTTP 流式上传到缓存，prepare 解压并交付候选，批量导入落盘、添加到工作区、记历史与日志。
 #[tokio::test]
 async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result<()> {
     let env = TempEnv::create("import-zip")?;
@@ -139,7 +139,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
             .exists()
     );
 
-    // 自动收藏且默认禁用
+    // 自动添加到工作区且默认禁用
     let raw_entries = fs::read_to_string(env.workspace.join(".cogx").join("plugins.json"))?;
     let entries: Vec<Value> = serde_json::from_str(&raw_entries)?;
     assert_eq!(entries.len(), 2);
@@ -176,7 +176,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         .context("plugins missing")?;
     assert_eq!(plugins.len(), 2);
     assert_eq!(plugins[0]["plugin_id"], "local.alpha");
-    assert_eq!(plugins[0]["record"]["favorited"], true);
+    assert_eq!(plugins[0]["record"]["added"], true);
     assert_eq!(plugins[0]["record"]["enabled"], false);
 
     // 日志：上传开始/完成、解压完成、导入成功

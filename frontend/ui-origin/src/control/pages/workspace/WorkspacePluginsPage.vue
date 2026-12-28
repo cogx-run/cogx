@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 工作区 → 插件管理：卡片图标/占用/权限标签、原地展开配置表单与授权、说明书单屏、
-// 收藏/启停/打开/克隆/删除/查看源码/随工作区启用/默认形态与自动重载。
+// 添加到工作区/启停/打开/克隆/删除/查看源码/默认形态与自动重载。
 
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCounts";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -42,6 +43,9 @@ const { selectedWorkspace, selectedWorkspaceId, settingsFocus } = store;
 const searchText = useDraft("plugins.searchText", "");
 const sourceFilter = useDraft("plugins.sourceFilter", "all");
 const enabledFilter = ref<EnabledFilter>("all");
+type PluginCategory = "private" | "added" | "not_added";
+const category = ref<PluginCategory>("private");
+const categoryCounts = ref<PluginCategoryCounts>({ private: 0, added: 0, not_added: 0 });
 const loading = ref(false);
 const loadingMore = ref(false);
 const savingConfig = ref(false);
@@ -102,6 +106,7 @@ async function refresh(reset = true): Promise<void> {
         search: searchText.value.trim().length > 0 ? searchText.value.trim() : undefined,
         source: sourceFilter.value === "all" ? undefined : sourceFilter.value,
         enabled: enabledFilter.value === "all" ? undefined : enabledFilter.value === "enabled",
+        category: category.value,
         page: targetPage,
         page_size: DEFAULT_PAGE_SIZE,
       },
@@ -111,6 +116,7 @@ async function refresh(reset = true): Promise<void> {
     }
     plugins.value = reset ? bundle.models : [...plugins.value, ...bundle.models];
     sources.value = bundle.sources;
+    categoryCounts.value = bundle.category_counts;
     page.value = bundle.page;
     total.value = bundle.total;
     hasMore.value = bundle.has_more;
@@ -135,7 +141,7 @@ useActivePage({
 });
 
 // 筛选条件变化后延迟刷新，避免每次输入都立即请求。
-watch([searchText, sourceFilter, enabledFilter], () => {
+watch([searchText, sourceFilter, enabledFilter, category], () => {
   if (searchTimer !== null) {
     clearTimeout(searchTimer);
   }
@@ -157,7 +163,7 @@ onBeforeUnmount(() => {
   }
 });
 
-function setFavorite(plugin: PluginViewModel): void {
+function setAdded(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
@@ -166,7 +172,7 @@ function setFavorite(plugin: PluginViewModel): void {
     api.plugin.set({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
-      favorited: !plugin.favorited,
+      added: !plugin.added,
     }),
   );
 }
@@ -205,18 +211,19 @@ function setNavbar(plugin: PluginViewModel, navbar: boolean): void {
   );
 }
 
-function setOpenWithWorkspace(plugin: PluginViewModel, next: boolean): void {
+function runInWallpaper(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
-    api.plugin.set({
+  void run(async () => {
+    await api.wallpaper.start_target({
       workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      open_with_workspace: next,
-    }),
-  );
+      kind: "plugin",
+      target_id: plugin.plugin_id,
+    });
+    await store.refreshPlugins();
+  });
 }
 
 function setDefaultMode(plugin: PluginViewModel, next: string): void {
@@ -310,11 +317,11 @@ function open(plugin: PluginViewModel): void {
     return;
   }
   void run(async () => {
-    if (!plugin.favorited) {
+    if (!plugin.added) {
       await api.plugin.set({
         workspace_id: workspaceId,
         plugin_id: plugin.plugin_id,
-        favorited: true,
+        added: true,
       });
     }
     if (!plugin.enabled) {
@@ -491,6 +498,34 @@ watch(
         {{ t("workspacePlugins.refresh") }}
       </Button>
     </template>
+    <div class="cogx-page-workspace-plugins__categories flex flex-wrap items-center gap-2">
+      <Button
+        v-for="item in [
+          {
+            id: 'private' as const,
+            label: t('workspacePlugins.categoryPrivate'),
+            count: categoryCounts.private,
+          },
+          {
+            id: 'added' as const,
+            label: t('workspacePlugins.categoryAdded'),
+            count: categoryCounts.added,
+          },
+          {
+            id: 'not_added' as const,
+            label: t('workspacePlugins.categoryNotAdded'),
+            count: categoryCounts.not_added,
+          },
+        ]"
+        :key="item.id"
+        :variant="category === item.id ? 'default' : 'outline'"
+        size="sm"
+        bem="cogx-page-workspace-plugins__category-button"
+        @click="category = item.id"
+      >
+        {{ item.label }}（{{ item.count }}）
+      </Button>
+    </div>
     <PluginToolbar
       :search-text="searchText"
       :source-filter="sourceFilter"
@@ -527,7 +562,7 @@ watch(
           (expandedPluginId === plugin.plugin_id || configPlugin?.plugin_id === plugin.plugin_id)
         "
         @toggle="toggleExpand(plugin)"
-        @favorite="setFavorite(plugin)"
+        @toggle-added="setAdded(plugin)"
         @set-enabled="setEnabled(plugin, $event)"
         @open="open(plugin)"
         @close="close(plugin)"
@@ -536,8 +571,8 @@ watch(
         @open-config="openConfig(plugin)"
         @auto-reload="setAutoReload(plugin, $event)"
         @navbar="setNavbar(plugin, $event)"
-        @open-with-workspace="setOpenWithWorkspace(plugin, $event)"
         @default-mode="setDefaultMode(plugin, $event)"
+        @run-wallpaper="runInWallpaper(plugin)"
         @ask-clone="askClone(plugin)"
         @source-dir="openSourceDir(plugin)"
         @delete="askDeletePlugin(plugin)"

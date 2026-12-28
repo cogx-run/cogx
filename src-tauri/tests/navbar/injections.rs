@@ -213,7 +213,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         .context("clock entry missing")?;
     assert_eq!(clock_entry["navbar"], true);
     assert_eq!(clock_entry["enabled"], true);
-    assert_eq!(clock_entry["favorited"], false);
+    assert_eq!(clock_entry["added"], false);
     Ok(())
 }
 

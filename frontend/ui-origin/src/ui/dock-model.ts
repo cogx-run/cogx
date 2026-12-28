@@ -27,7 +27,7 @@ export function dockKey(kind: "plugin" | "preset", id: string): string {
   return `${kind}:${id}`;
 }
 
-/// 全部可停留入口：已安装、已收藏且启用的插件（无论形态）与全部预设；顺序按 dock.items 优先，余下按清单顺序追加。
+/// 全部可停留入口：已安装、已添加到工作区且启用的插件（无论形态）与全部预设；顺序按 dock.items 优先，余下按清单顺序追加。
 export function buildAllDockEntries(
   plugins: PluginViewModel[],
   presets: PresetView[],
@@ -36,7 +36,7 @@ export function buildAllDockEntries(
   const available: DockEntry[] = [];
   const byKey = new Map<string, DockEntry>();
   for (const plugin of plugins) {
-    if (!plugin.installed || !plugin.favorited || !plugin.enabled) {
+    if (!plugin.installed || !plugin.added || !plugin.enabled) {
       continue;
     }
     const entry: DockEntry = {
@@ -189,7 +189,7 @@ export function moveDockEntry(entries: DockEntry[], key: string, delta: number):
 /// 插件坞卡片状态标签：不含文案，由视图层按当前语言映射。
 export interface DockEntryTag {
   kind: "running" | "starting" | "idle" | "mode" | "weblet" | "preset" | "auto_reload";
-  mode?: "dock" | "solo";
+  mode?: "dock" | "solo" | "wallpaper";
   presetName?: string;
 }
 
@@ -223,7 +223,10 @@ export function dockEntryTags(entry: DockEntry, presetName?: string | null): Doc
   const tags: DockEntryTag[] = [{ kind: "preset" }];
   if (entry.preset.running) {
     tags.push({ kind: "running" });
-    tags.push({ kind: "mode", mode: entry.preset.mode });
+    tags.push({
+      kind: "mode",
+      mode: entry.preset.running_place === "wallpaper" ? "wallpaper" : entry.preset.mode,
+    });
   } else {
     tags.push({ kind: "idle" });
   }

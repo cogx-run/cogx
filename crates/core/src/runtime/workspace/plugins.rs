@@ -21,4 +21,6 @@ pub struct WakeOptions {
     pub notify_failure: bool,
     /// 已运行时是否聚焦当前所在位置。
     pub focus_when_running: bool,
+    /// 壁纸模式目标显示器标识；仅 force_mode 为 Wallpaper 时填写。
+    pub wallpaper_display_id: Option<String>,
 }

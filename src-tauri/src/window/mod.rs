@@ -69,6 +69,13 @@ pub struct WindowContext {
     pub server: Arc<ServerState>,
     /// 窗口层独占的 Solo/Weblet 运行态与几何缓存，不依赖令牌即可读写。
     solo_windows: SoloWindowCache,
+    /// 壁纸窗口标签对应的当前代际，用于忽略旧窗口销毁事件。
+    wallpaper_generations: std::sync::Mutex<std::collections::HashMap<String, u64>>,
+    /// 壁纸窗口代际自增计数器。
+    wallpaper_generation_counter: AtomicU64,
+    /// 关闭中旧 Solo 窗口销毁后需要补建的窗口请求：标签 -> (端口, 请求)。
+    pending_solo_opens:
+        std::sync::Mutex<std::collections::HashMap<String, (u16, solo::SoloOpenRequest)>>,
 }
 
 impl WindowContext {
@@ -78,12 +85,58 @@ impl WindowContext {
             port,
             server,
             solo_windows: SoloWindowCache::default(),
+            wallpaper_generations: std::sync::Mutex::new(std::collections::HashMap::new()),
+            wallpaper_generation_counter: AtomicU64::new(0),
+            pending_solo_opens: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
     }
 
     /// 读取 Solo/Weblet 窗口运行态缓存。
     pub(crate) fn solo_windows(&self) -> &SoloWindowCache {
         &self.solo_windows
+    }
+
+    /// 为壁纸窗口标签分配新代际并记录。
+    pub(crate) fn next_wallpaper_generation(&self, label: &str) -> u64 {
+        let generation = self
+            .wallpaper_generation_counter
+            .fetch_add(1, Ordering::SeqCst)
+            + 1;
+        {
+            let mut guard = cogx_core::lock_recover(&self.wallpaper_generations);
+            guard.insert(label.to_string(), generation);
+        }
+        generation
+    }
+
+    /// 判断壁纸窗口标签的销毁事件是否仍属于当前代际；匹配时清理记录。
+    pub(crate) fn consume_wallpaper_generation(&self, label: &str, generation: u64) -> bool {
+        let mut guard = cogx_core::lock_recover(&self.wallpaper_generations);
+        if guard.get(label).copied() == Some(generation) {
+            guard.remove(label);
+            return true;
+        }
+        false
+    }
+
+    /// 记录关闭中的旧 Solo 窗口销毁后需要补建的请求。
+    pub(crate) fn set_pending_solo_open(
+        &self,
+        label: &str,
+        port: u16,
+        request: solo::SoloOpenRequest,
+    ) {
+        let mut guard = cogx_core::lock_recover(&self.pending_solo_opens);
+        guard.insert(label.to_string(), (port, request));
+    }
+
+    /// 取出并移除指定标签的待补建 Solo 请求。
+    pub(crate) fn take_pending_solo_open(
+        &self,
+        label: &str,
+    ) -> Option<(u16, solo::SoloOpenRequest)> {
+        let mut guard = cogx_core::lock_recover(&self.pending_solo_opens);
+        guard.remove(label)
     }
 }
 
@@ -252,6 +305,7 @@ pub(crate) fn handle_page_load_event(
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
     domain: &str,
+    launch_id: u64,
     timeout_secs: u64,
 ) {
     let generation = token.fetch_add(1, Ordering::SeqCst) + 1;
@@ -278,7 +332,7 @@ pub(crate) fn handle_page_load_event(
             "fault.pageLoadTimeout",
             &[("seconds", seconds_text.as_str())],
         );
-        report_page_load_fault(&app, workspace_id, plugin_id, domain, detail).await;
+        report_page_load_fault(&app, workspace_id, plugin_id, domain, launch_id, detail).await;
     });
 }
 
@@ -291,6 +345,7 @@ pub(super) async fn report_page_load_fault(
     workspace_id: cogx_core::contract::WorkspaceId,
     plugin_id: cogx_core::contract::PluginId,
     domain: String,
+    launch_id: u64,
     detail: String,
 ) {
     let server = match app.try_state::<WindowContext>() {
@@ -303,10 +358,10 @@ pub(super) async fn report_page_load_fault(
         .core
         .call(move |core| {
             let still_loading = core.with_tokens(|tokens| {
-                tokens
-                    .lookup_by_domain(&check_domain)
-                    .and_then(|entry| entry.state())
-                    == Some(InstanceState::Loading)
+                tokens.lookup_by_domain(&check_domain).is_some_and(|entry| {
+                    entry.launch_id() == Some(launch_id)
+                        && entry.state() == Some(InstanceState::Loading)
+                })
             });
             if !still_loading {
                 return;

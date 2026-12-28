@@ -108,7 +108,7 @@ pub(super) async fn handle_data_report(
     result_value(DataReportResult { report })
 }
 
-/// 扫描工作区残留数据（未收藏插件的存储、授权、配置与备份）。
+/// 扫描工作区残留数据（未添加到工作区插件的存储、授权、配置与备份）。
 pub(super) async fn handle_data_residuals(
     state: &Arc<ServerState>,
     params: Value,
@@ -122,7 +122,7 @@ pub(super) async fn handle_data_residuals(
         .await??;
     let mut report = build_residual_report(
         &snapshot.root,
-        &snapshot.favorited,
+        &snapshot.added,
         &snapshot.installed,
         &workspace_id,
     )?;

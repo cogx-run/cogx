@@ -243,6 +243,18 @@ pub struct PresetTargetParams {
     pub preset_id: PresetId,
 }
 
+/// `preset.run_mode` 请求：按临时 dock / solo 模式运行场景预设。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct PresetRunModeParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 目标预设短 ID。
+    pub preset_id: PresetId,
+    /// 目标运行模式；wallpaper 走全局槽位轮转。
+    pub mode: crate::contract::identifiers::PluginMode,
+}
+
 /// `preset.reopen_slot` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]

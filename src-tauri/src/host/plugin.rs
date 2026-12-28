@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::PluginCategoryCounts;
 use cogx_core::contract::PluginCloneParams;
 use cogx_core::contract::PluginConfigResult;
 use cogx_core::contract::PluginConfigSetParams;
@@ -29,7 +30,7 @@ use crate::state::ServerState;
 pub(crate) mod import;
 pub(crate) mod runtime;
 
-// 计算插件在当前工作区的有效启用状态：内置插件默认启用，其余需已收藏且启用。
+// 计算插件在当前工作区的有效启用状态：内置插件默认启用，其余需已添加到工作区且启用。
 fn effective_enabled(plugin: &cogx_core::contract::PluginView) -> bool {
     if plugin.source.as_str() == "built-in" {
         return plugin
@@ -39,9 +40,22 @@ fn effective_enabled(plugin: &cogx_core::contract::PluginView) -> bool {
             .unwrap_or(true);
     }
     match &plugin.record {
-        Some(entry) => entry.favorited && entry.enabled,
+        Some(entry) => entry.added && entry.enabled,
         None => false,
     }
+}
+
+// 插件分类：工作区私有 / 已添加到工作区 / 未添加到工作区。
+fn plugin_category(plugin: &cogx_core::contract::PluginView) -> &'static str {
+    if plugin.source.is_local() {
+        return "private";
+    }
+    let added = plugin
+        .record
+        .as_ref()
+        .map(|entry| entry.added)
+        .unwrap_or(false);
+    if added { "added" } else { "not_added" }
 }
 
 /// 列出工作区插件资源：筛选、排序与分页在 Rust 端完成，同时返回全部插件来源供筛选使用。
@@ -94,6 +108,20 @@ pub(super) async fn handle_plugin_list(
             contains_search(&haystack, &needle)
         });
     }
+    let mut category_counts = PluginCategoryCounts::default();
+    for plugin in &plugins {
+        match plugin_category(plugin) {
+            "private" => category_counts.private += 1,
+            "added" => category_counts.added += 1,
+            _ => category_counts.not_added += 1,
+        }
+    }
+    if let Some(category) = parsed.category.as_deref() {
+        let trimmed = category.trim();
+        if !trimmed.is_empty() && trimmed != "all" {
+            plugins.retain(|plugin| plugin_category(plugin) == trimmed);
+        }
+    }
     let order = parsed.order.unwrap_or(SortOrder::Asc);
     let sort_key = parsed.sort.as_deref().unwrap_or("default");
     let title_of = |plugin: &cogx_core::contract::PluginView| {
@@ -136,6 +164,7 @@ pub(super) async fn handle_plugin_list(
     result_value(PluginListResult {
         plugins: page_plugins,
         sources,
+        category_counts,
         page: window.page,
         page_size: window.page_size,
         total,
@@ -169,7 +198,7 @@ pub(super) async fn handle_plugin_set(
     result_value(PluginResult { plugin })
 }
 
-/// 打开插件实例；要求已收藏且启用，可按需指定运行形态。
+/// 打开插件实例；要求已添加到工作区且启用，可按需指定运行形态。
 pub(super) async fn handle_plugin_open(
     state: &Arc<ServerState>,
     params: Value,
@@ -197,7 +226,7 @@ pub(super) async fn handle_plugin_restart(
     result_value(PluginResult { plugin })
 }
 
-/// 关闭插件实例，收藏与启用状态保持不变。
+/// 关闭插件实例，添加到工作区与启用状态保持不变。
 pub(super) async fn handle_plugin_close(
     state: &Arc<ServerState>,
     params: Value,

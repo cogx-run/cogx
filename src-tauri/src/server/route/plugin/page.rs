@@ -11,6 +11,7 @@ use cogx_core::contract::PluginConfig;
 use cogx_core::contract::PluginFaultKind;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginMeta;
+use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginTransportKind;
 use cogx_core::contract::UiLanguage;
 use cogx_core::contract::WorkspaceId;
@@ -80,9 +81,6 @@ pub(super) async fn serve_plugin_page(
     default_policy: String,
     relative: String,
 ) -> Response {
-    let scale_percent = super::super::query_param(request.uri().query(), "__cogx_scale")
-        .and_then(|value| value.parse::<u32>().ok())
-        .unwrap_or(100);
     let lookup_domain = domain.clone();
     let link_domain = domain.clone();
     let lookup = state
@@ -109,7 +107,7 @@ pub(super) async fn serve_plugin_page(
                 .auth()
                 .map(|auth| auth.csp.static_assets)
                 .unwrap_or(false);
-            let is_wallpaper = instance.is_wallpaper();
+            let is_wallpaper = instance.plugin_mode() == Some(PluginMode::Wallpaper);
             let navbar_enabled = if is_wallpaper {
                 false
             } else {
@@ -231,32 +229,8 @@ pub(super) async fn serve_plugin_page(
     };
     let base_link =
         cogx_core::html_inject::build_base_link_tag(&theme::plugin_base_style_link(&domain));
-    // 一般插件页注入壁纸同步脚本与完整配置：普通插件页作为事件源，壁纸镜像页作为接收端。
-    let mirror_injection = if context.meta.weblet.is_none() {
-        let role = if context.instance.is_wallpaper() {
-            "wallpaper"
-        } else {
-            "source"
-        };
-        let scale = if context.instance.is_wallpaper() {
-            scale_percent
-        } else {
-            100
-        };
-        let config = serde_json::json!({
-            "role": role,
-            "scale": scale,
-            "sync_url": format!("ws://cogx.localhost:{}/__plugin_api/wallpaper-sync", state.port),
-        });
-        format!(
-            "<script id=\"cogx-wallpaper-config\" type=\"application/json\">{}</script><script src=\"/__plugin_api/wallpaper.js\"></script>",
-            cogx_core::html_inject::escape_json_for_html(config.to_string().as_str())
-        )
-    } else {
-        String::new()
-    };
     let injection = format!(
-        "{base_link}{}{mirror_injection}",
+        "{base_link}{}",
         cogx_core::html_inject::build_plugin_injection(&bootstrap)
     );
     let head_injection = cogx_core::html_inject::build_theme_link_tags(&context.theme_links);

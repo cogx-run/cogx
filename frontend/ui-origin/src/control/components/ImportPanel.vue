@@ -29,12 +29,6 @@ import {
 import { Alert, AlertDescription } from "@src/components/ui/alert";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@src/components/ui/dropdown-menu";
 import { Input } from "@src/components/ui/input";
 
 const store = useControlStore();
@@ -448,22 +442,33 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="cogx-import-panel__toolbar flex flex-wrap items-center gap-2">
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button variant="outline" size="sm" bem="cogx-import-panel__pick-button" class="bg-card">
-            {{ t("importPanel.pickImportAction") }}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuItem @select="pickZipPaths">{{ t("importPanel.pickZip") }}</DropdownMenuItem>
-          <DropdownMenuItem @select="pickHtmlPaths">{{
-            t("importPanel.pickHtml")
-          }}</DropdownMenuItem>
-          <DropdownMenuItem @select="pickFolderPath">{{
-            t("importPanel.pickFolder")
-          }}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Button
+        variant="outline"
+        size="sm"
+        bem="cogx-import-panel__zip-button"
+        class="bg-card"
+        @click="pickZipPaths"
+      >
+        {{ t("importPanel.pickZip") }}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        bem="cogx-import-panel__folder-button"
+        class="bg-card"
+        @click="pickFolderPath"
+      >
+        {{ t("importPanel.pickFolder") }}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        bem="cogx-import-panel__html-button"
+        class="bg-card"
+        @click="pickHtmlPaths"
+      >
+        {{ t("importPanel.pickHtml") }}
+      </Button>
       <Button
         variant="outline"
         size="sm"

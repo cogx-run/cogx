@@ -111,7 +111,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
     assert!(env.plugins.join("alpha").join("index.html").is_file());
     assert!(!env.plugins.join("warm-theme").exists());
 
-    // 主题不进入插件收藏清单
+    // 主题不进入插件添加到工作区清单
     let raw_entries = fs::read_to_string(env.workspace.join(".cogx").join("plugins.json"))?;
     let entries: Vec<Value> = serde_json::from_str(&raw_entries)?;
     assert_eq!(entries.len(), 1);

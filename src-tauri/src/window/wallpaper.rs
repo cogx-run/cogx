@@ -1,9 +1,10 @@
-//! 壁纸镜像窗口：按显示器创建/复用无边框全屏窗口，贴到桌面层并监听销毁收尾。
+//! 壁纸窗口：按显示器创建/复用无边框全屏桌面层窗口，承载插件页或场景预设壁纸页并监听销毁收尾。
 
-use cogx_core::address::wallpaper_url;
+use cogx_core::address::preset_wallpaper_url;
+use cogx_core::address::solo_url;
 use cogx_core::address::wallpaper_window_label;
-use cogx_core::contract::PluginId;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::runtime::window_request::WallpaperWindowTarget;
 use tauri::AppHandle;
 use tauri::Manager;
 use tauri::WebviewUrl;
@@ -14,11 +15,23 @@ use tauri::WindowEvent;
 use super::WindowContext;
 use super::log_failure;
 
-/// 打开或复用指定显示器的壁纸镜像窗口：窗口已存在时直接导航到新镜像地址，避免重建闪烁。
+/// 解析壁纸窗口要加载的 URL 文本。
+fn wallpaper_url(port: u16, request: &WallpaperOpenRequest) -> String {
+    match &request.target {
+        WallpaperWindowTarget::Plugin { domain, .. } => solo_url(port, domain),
+        WallpaperWindowTarget::Preset { preset_id } => {
+            preset_wallpaper_url(port, &request.workspace_id, preset_id, &request.display_id)
+        }
+    }
+}
+
+/// 打开或复用指定显示器的壁纸窗口：窗口已存在时直接导航到新目标页，避免重建闪烁。
+///
+/// 每次打开递增窗口代际并挂接新的事件处理器；旧处理器捕获旧代际，销毁时会被忽略。
 pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenRequest) {
     let label = wallpaper_window_label(&request.display_id);
     let port = super::current_port(app);
-    let url_text = wallpaper_url(port, &request.domain, request.scale_percent);
+    let url_text = wallpaper_url(port, &request);
     let url = match url_text.parse::<tauri::Url>() {
         Ok(value) => value,
         Err(error) => {
@@ -31,6 +44,10 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
             return;
         }
     };
+    let generation = app
+        .try_state::<WindowContext>()
+        .map(|context| context.next_wallpaper_generation(&label))
+        .unwrap_or(0);
     if let Some(window) = app.get_webview_window(&label) {
         if let Err(error) = window.navigate(url) {
             log_failure(
@@ -39,6 +56,7 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
                 format!("failed to navigate wallpaper window: {error}").as_str(),
             );
         }
+        attach_wallpaper_events(app, &window, &request.display_id, &label, generation);
         return;
     }
     let monitors = crate::platform::display::list_monitors(Some(app));
@@ -112,12 +130,15 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
     };
     // 完成嵌入与定位后再显示，避免顶层窗口闪现或盖住桌面。
     let _ = window.show();
-    attach_wallpaper_events(app, &window, &request.display_id, &label);
+    attach_wallpaper_events(app, &window, &request.display_id, &label, generation);
     if let Some(context) = app.try_state::<WindowContext>() {
         context.server.logger().log_system(
             "info",
             Some(&request.workspace_id),
-            Some(&request.plugin_id),
+            match &request.target {
+                WallpaperWindowTarget::Plugin { plugin_id, .. } => Some(plugin_id),
+                WallpaperWindowTarget::Preset { .. } => None,
+            },
             "window.wallpaper",
             "OPENED",
             Some(
@@ -135,16 +156,12 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
 pub(super) struct WallpaperOpenRequest {
     /// 所属工作区短 ID。
     pub(super) workspace_id: WorkspaceId,
-    /// 承载插件标识。
-    pub(super) plugin_id: PluginId,
-    /// 镜像独立域。
-    pub(super) domain: String,
-    /// 显示器短 ID。
+    /// 显示器稳定标识。
     pub(super) display_id: String,
     /// 窗口标题。
     pub(super) title: String,
-    /// 整体缩放比例（百分比）。
-    pub(super) scale_percent: u32,
+    /// 窗口目标：插件页或场景预设页。
+    pub(super) target: WallpaperWindowTarget,
 }
 
 /// 关闭指定显示器的壁纸窗口；窗口不存在时直接回滚 Core 运行状态。
@@ -159,24 +176,26 @@ pub(super) fn close_wallpaper_window(app: &AppHandle, window_label: &str) {
     }
 }
 
-/// 实时应用壁纸整体缩放比例：调用页面内注入脚本暴露的缩放函数。
-pub(super) fn apply_wallpaper_scale(app: &AppHandle, window_label: &str, scale_percent: u32) {
-    let Some(window) = app.get_webview_window(window_label) else {
-        return;
-    };
-    let script = format!(
-        "window.__cogxWallpaperSetScale && window.__cogxWallpaperSetScale({scale_percent});"
-    );
-    let _ = window.eval(script);
-}
-
-// 监听壁纸窗口销毁：通知 Core 清理镜像实例并同步运行标记。
-fn attach_wallpaper_events(app: &AppHandle, window: &WebviewWindow, display_id: &str, label: &str) {
+// 监听壁纸窗口销毁：仅当前代际的事件才通知 Core 清理实例并复位运行标记。
+fn attach_wallpaper_events(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    display_id: &str,
+    label: &str,
+    generation: u64,
+) {
     let app_handle = app.clone();
     let display_owned = display_id.to_string();
     let label_owned = label.to_string();
     window.on_window_event(move |event| {
         if !matches!(event, WindowEvent::Destroyed) {
+            return;
+        }
+        let current = app_handle
+            .try_state::<WindowContext>()
+            .map(|context| context.consume_wallpaper_generation(&label_owned, generation))
+            .unwrap_or(true);
+        if !current {
             return;
         }
         let display_for_task = display_owned.clone();
@@ -187,7 +206,7 @@ fn attach_wallpaper_events(app: &AppHandle, window: &WebviewWindow, display_id: 
     });
 }
 
-// 窗口创建失败或窗口丢失时回滚 Core 里的镜像实例与运行标记。
+// 窗口创建失败或窗口丢失时回滚 Core 里的实例与运行标记。
 fn rollback_wallpaper(app: &AppHandle, display_id: &str, window_label: &str) {
     let display_owned = display_id.to_string();
     let label_owned = window_label.to_string();

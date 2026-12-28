@@ -29,7 +29,6 @@ export type DomainKey = "global" | "workshop" | "workspace";
 const WORKSPACE_MENUS = new Set([
   "prefs",
   "theme",
-  "wallpaper",
   "running",
   "plugins",
   "presets",
@@ -51,10 +50,11 @@ export function workshopTitleKey(menuId: string): string {
   return WORKSHOP_TITLE_KEYS[menuId] ?? "shell.placeholderTitle";
 }
 
-/// 控制中心插件面板定位请求：来自 settings-open 推送。
+/// 控制中心插件/预设面板定位请求：来自 settings-open 推送。
 export interface PluginSettingsFocus {
   workspace_id: string;
   plugin_id: string;
+  preset_id: string;
   panel: string;
   nonce: number;
 }
@@ -432,27 +432,36 @@ export function createControlStore(client: HostClient): ControlStore {
     }
     const workspaceId = data["workspace_id"];
     const pluginId = data["plugin_id"];
+    const presetId = data["preset_id"];
     const panel = data["panel"];
     if (typeof workspaceId !== "string" || workspaceId.length === 0) {
       return;
     }
     const hasPlugin = typeof pluginId === "string" && pluginId.length > 0;
+    const hasPreset = typeof presetId === "string" && presetId.length > 0;
     const requested = typeof panel === "string" ? panel : "";
     let menu = "prefs";
     if (WORKSPACE_MENUS.has(requested)) {
       menu = requested;
     } else if (hasPlugin) {
       menu = "plugins";
+    } else if (hasPreset) {
+      menu = "presets";
     }
     // 正在刷新工作区列表时，以本次定位目标为准，避免随后返回的列表把选中项改回默认工作区。
     workspacePreferredId = workspaceId;
     openWorkspaceDomain(workspaceId, menu);
-    if (hasPlugin) {
+    if (hasPlugin || hasPreset) {
       const previousNonce = settingsFocus.value?.nonce ?? 0;
+      let focusPanel = requested;
+      if (focusPanel.length === 0) {
+        focusPanel = hasPlugin ? "permissions" : "presets";
+      }
       settingsFocus.value = {
         workspace_id: workspaceId,
-        plugin_id: pluginId,
-        panel: requested.length > 0 ? requested : "permissions",
+        plugin_id: hasPlugin ? pluginId : "",
+        preset_id: hasPreset ? presetId : "",
+        panel: focusPanel,
         nonce: previousNonce + 1,
       };
     }

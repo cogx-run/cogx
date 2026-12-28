@@ -11,7 +11,7 @@ import {
 } from "@src/ui/dock-model";
 
 describe("dock-model", () => {
-  // 覆盖：仅收藏且启用的已安装插件可见（无论形态）；预设全部可见；dock.items 优先，其余按清单追加。
+  // 覆盖：仅添加到工作区且启用的已安装插件可见（无论形态）；预设全部可见；dock.items 优先，其余按清单追加。
   test("buildDockEntries orders by items and appends remaining", () => {
     const plugins = [
       makePlugin("local.dock", { title: "Dock" }),
@@ -23,7 +23,7 @@ describe("dock-model", () => {
       }),
       makePlugin("local.off", { title: "Off", enabled: false }),
       makePlugin("local.missing", { title: "Missing", installed: false }),
-      makePlugin("local.unfav", { title: "Unfav", favorited: false }),
+      makePlugin("local.unfav", { title: "Unfav", added: false }),
     ];
     const presets = [makePreset("p-00", { name: "办公" }), makePreset("p-01", { name: "三分" })];
     const entries = buildDockEntries(plugins, presets, [

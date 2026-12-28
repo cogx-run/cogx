@@ -53,6 +53,8 @@ impl CoreRuntime {
                     running = true;
                     running_place = Some(if entry.embedded() {
                         PresetPlace::Embedded
+                    } else if entry.display_id().is_some() {
+                        PresetPlace::Wallpaper
                     } else {
                         PresetPlace::Window
                     });
@@ -70,6 +72,12 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         input: PresetInput,
     ) -> anyhow::Result<PresetView> {
+        if input.mode == PluginMode::Wallpaper {
+            return Err(CogxError::invalid_argument(
+                "wallpaper is a temporary preset run mode and cannot be saved as default",
+            )
+            .into());
+        }
         let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
         let scanned = runtime.scanned_snapshot();
@@ -110,8 +118,9 @@ impl CoreRuntime {
         if !removed {
             return Ok(false);
         }
-        self.request_close_preset_window(workspace_id, preset_id);
+        self.close_preset_views(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
+        self.clear_wallpaper_slots_for_preset(workspace_id, preset_id);
         self.remove_preset_tab(workspace_id, preset_id);
         let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
@@ -150,9 +159,8 @@ impl CoreRuntime {
         preset_id: &PresetId,
     ) -> anyhow::Result<PresetView> {
         self.workspace_runtime(workspace_id)?;
-        self.request_close_preset_window(workspace_id, preset_id);
+        self.close_preset_views(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
-        self.remove_preset_tab(workspace_id, preset_id);
         let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
             self.terminate_plugin_instance(workspace_id, &plugin_id);
@@ -170,20 +178,30 @@ impl CoreRuntime {
         self.preset_view_from_list(workspace_id, preset_id)
     }
 
-    // 若预设独立窗口正在运行，请求关闭该窗口；寄生形态不产生窗口请求。
-    fn request_close_preset_window(&self, workspace_id: &WorkspaceId, preset_id: &PresetId) {
+    // 关闭预设当前承载窗口：壁纸窗口发 CloseWallpaper 并复位槽位运行标记，独立窗发 ClosePresets。
+    fn close_preset_views(&self, workspace_id: &WorkspaceId, preset_id: &PresetId) {
         let capability = {
             let tokens = lock_recover(&self.tokens);
             tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
         };
-        if let Some((_, entry)) = capability
-            && !entry.embedded()
-        {
-            self.request_window(WindowRequest::ClosePresets {
-                workspace_id: workspace_id.clone(),
-                preset_id: preset_id.clone(),
-            });
+        let Some((_, entry)) = capability else {
+            return;
+        };
+        if entry.embedded() {
+            return;
         }
+        if let Some(display_id) = entry.display_id() {
+            let window_label = entry.window_label().unwrap_or_default().to_string();
+            if !window_label.is_empty() {
+                self.request_window(WindowRequest::CloseWallpaper { window_label });
+            }
+            let _ = self.with_wallpaper_slots(|store| store.set_running(display_id, false));
+            return;
+        }
+        self.request_window(WindowRequest::ClosePresets {
+            workspace_id: workspace_id.clone(),
+            preset_id: preset_id.clone(),
+        });
     }
 
     // 收集当前归属指定预设的运行实例插件标识。
@@ -211,6 +229,22 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         preset_id: &PresetId,
     ) -> anyhow::Result<PresetView> {
+        self.open_preset_with_mode(workspace_id, preset_id, None)
+    }
+
+    /// 以指定临时的 dock / solo 模式打开场景预设（不修改预设保存的默认打开方式）。
+    pub fn open_preset_with_mode(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+        mode_override: Option<PluginMode>,
+    ) -> anyhow::Result<PresetView> {
+        if mode_override == Some(PluginMode::Wallpaper) {
+            return Err(CogxError::invalid_argument(
+                "wallpaper preset must be started through a wallpaper display slot",
+            )
+            .into());
+        }
         let runtime = self.workspace_runtime(workspace_id)?;
         let preset = {
             let store = lock_recover(&runtime.preset_store);
@@ -226,31 +260,56 @@ impl CoreRuntime {
                 .map(|(_, entry)| {
                     if entry.embedded() {
                         PresetPlace::Embedded
+                    } else if entry.display_id().is_some() {
+                        PresetPlace::Wallpaper
                     } else {
                         PresetPlace::Window
                     }
                 })
         };
         if let Some(place) = existing_place {
-            match place {
-                PresetPlace::Embedded => {
-                    self.request_window(WindowRequest::OpenWorkspace {
-                        workspace_id: workspace_id.clone(),
-                        name: self.workspace_display_name(workspace_id),
-                    });
-                    self.ensure_preset_tab(workspace_id, preset_id, &preset.name, true);
-                    self.notify_preset_focus(workspace_id, preset_id);
+            let target_place = match mode_override {
+                Some(PluginMode::Dock) => PresetPlace::Embedded,
+                Some(PluginMode::Solo) => PresetPlace::Window,
+                _ => place,
+            };
+            if place == target_place || (mode_override.is_none() && place != PresetPlace::Wallpaper)
+            {
+                match place {
+                    PresetPlace::Wallpaper => {
+                        return self.preset_view_from_list(workspace_id, preset_id);
+                    }
+                    PresetPlace::Embedded => {
+                        self.request_window(WindowRequest::OpenWorkspace {
+                            workspace_id: workspace_id.clone(),
+                            name: self.workspace_display_name(workspace_id),
+                        });
+                        self.ensure_preset_tab(workspace_id, preset_id, &preset.name, true);
+                        self.notify_preset_focus(workspace_id, preset_id);
+                    }
+                    PresetPlace::Window => {
+                        self.request_window(WindowRequest::FocusPreset {
+                            workspace_id: workspace_id.clone(),
+                            preset_id: preset_id.clone(),
+                        });
+                    }
                 }
-                PresetPlace::Window => {
-                    self.request_window(WindowRequest::FocusPreset {
-                        workspace_id: workspace_id.clone(),
-                        preset_id: preset_id.clone(),
-                    });
-                }
+                return self.preset_view_from_list(workspace_id, preset_id);
             }
-            return self.preset_view_from_list(workspace_id, preset_id);
+            // 切换到另一承载形态：先关闭旧视口与槽位实例；从壁纸模式切走时清空原显示器槽位选择。
+            let _ = self.close_preset(workspace_id, preset_id);
+            if place == PresetPlace::Wallpaper {
+                self.clear_wallpaper_slots_for_preset(workspace_id, preset_id);
+            }
         }
-        match preset.mode {
+        let target_mode = match mode_override {
+            Some(mode) => mode,
+            None => match preset.mode {
+                PluginMode::Wallpaper => PluginMode::Solo,
+                other => other,
+            },
+        };
+        match target_mode {
             PluginMode::Dock => {
                 self.ensure_preset_embedded_capability(workspace_id, preset_id)?;
                 self.request_window(WindowRequest::OpenWorkspace {
@@ -260,7 +319,7 @@ impl CoreRuntime {
                 self.ensure_preset_tab(workspace_id, preset_id, &preset.name, true);
                 self.notify_preset_focus(workspace_id, preset_id);
             }
-            PluginMode::Solo => {
+            PluginMode::Solo | PluginMode::Wallpaper => {
                 self.ensure_preset_window_token(workspace_id, preset_id)?;
                 self.request_window(WindowRequest::OpenPresets {
                     workspace_id: workspace_id.clone(),
@@ -421,6 +480,8 @@ impl CoreRuntime {
             WakePlacement::PresetPanel { .. } => {
                 let label = if cap_entry.embedded() {
                     crate::address::workspace_label(workspace_id)
+                } else if let Some(display_id) = cap_entry.display_id() {
+                    crate::address::wallpaper_window_label(display_id)
                 } else {
                     crate::address::preset_window_label(workspace_id, preset_id)
                 };
@@ -430,6 +491,7 @@ impl CoreRuntime {
                     preset_id: Some(preset_id.clone()),
                     notify_failure: true,
                     focus_when_running: false,
+                    wallpaper_display_id: None,
                 })
             }
             WakePlacement::PresetSolo { .. } => Ok(WakeOptions {
@@ -438,6 +500,7 @@ impl CoreRuntime {
                 preset_id: Some(preset_id.clone()),
                 notify_failure: true,
                 focus_when_running: false,
+                wallpaper_display_id: None,
             }),
             WakePlacement::Default => Ok(WakeOptions::default()),
         }

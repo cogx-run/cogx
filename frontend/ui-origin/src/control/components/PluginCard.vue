@@ -21,7 +21,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   toggle: [];
-  favorite: [];
+  "toggle-added": [];
   "set-enabled": [enabled: boolean];
   open: [];
   close: [];
@@ -30,8 +30,8 @@ const emit = defineEmits<{
   "open-config": [];
   "auto-reload": [enabled: boolean];
   navbar: [value: boolean];
-  "open-with-workspace": [value: boolean];
   "default-mode": [mode: string];
+  "run-wallpaper": [];
   "ask-clone": [];
   "source-dir": [];
   delete: [];
@@ -92,8 +92,8 @@ function onMouseEnter(): void {
               <Badge v-if="isBuiltIn(plugin)" variant="outline">
                 {{ t("workspacePlugins.tagBuiltIn") }}
               </Badge>
-              <Badge v-else-if="!plugin.favorited" variant="secondary">
-                {{ t("workspacePlugins.tagUnfavorited") }}
+              <Badge v-else-if="!plugin.added" variant="secondary">
+                {{ t("workspacePlugins.tagNotAdded") }}
               </Badge>
               <Badge :variant="plugin.enabled ? 'outline' : 'secondary'">
                 {{
@@ -173,16 +173,20 @@ function onMouseEnter(): void {
         class="cogx-plugin-card__toolbar flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-3"
       >
         <Button
-          v-if="plugin.installed || plugin.favorited"
+          v-if="plugin.installed || plugin.added"
           variant="outline"
           size="sm"
-          bem="cogx-plugin-card__favorite-button"
-          @click="emit('favorite')"
+          bem="cogx-plugin-card__add-button"
+          @click="emit('toggle-added')"
         >
-          {{ plugin.favorited ? t("workspacePlugins.unfavorite") : t("workspacePlugins.favorite") }}
+          {{
+            plugin.added
+              ? t("workspacePlugins.removeFromWorkspace")
+              : t("workspacePlugins.addToWorkspace")
+          }}
         </Button>
         <Button
-          v-if="plugin.favorited || isBuiltIn(plugin)"
+          v-if="plugin.added || isBuiltIn(plugin)"
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__enable-button"
@@ -226,8 +230,8 @@ function onMouseEnter(): void {
           :busy="busy"
           @auto-reload="emit('auto-reload', $event)"
           @navbar="emit('navbar', $event)"
-          @open-with-workspace="emit('open-with-workspace', $event)"
           @default-mode="emit('default-mode', $event)"
+          @run-wallpaper="emit('run-wallpaper')"
           @source-dir="emit('source-dir')"
           @delete="emit('delete')"
         />

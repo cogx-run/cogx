@@ -179,6 +179,8 @@ pub enum PresetPlace {
     Embedded,
     /// 独立场景预设窗。
     Window,
+    /// 铺在显示器桌面层的壁纸窗口。
+    Wallpaper,
 }
 
 /// 宿主前端看到的场景预设视图：配置加运行状态。

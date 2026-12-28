@@ -15,6 +15,9 @@ export function modeText(plugin: RunningPluginView, t: RunningTranslate): string
   if (plugin.mode === "solo") {
     return plugin.is_weblet ? t("workspaceRunning.modeWeblet") : t("workspaceRunning.modeSolo");
   }
+  if (plugin.mode === "wallpaper") {
+    return t("workspaceRunning.modeWallpaper");
+  }
   return t("workspaceRunning.modeDock");
 }
 

@@ -12,7 +12,7 @@ use crate::runtime::state::CoreRuntime;
 use crate::runtime::workspace::WakeOptions;
 
 impl CoreRuntime {
-    /// 插件主动唤醒同工作区另一个插件：要求目标已安装、已收藏且启用。
+    /// 插件主动唤醒同工作区另一个插件：要求目标已安装、已添加到工作区且启用。
     ///
     /// 目标不带点时按发送方来源解析为同源插件；已运行时聚焦当前位置，
     /// Dock 目标在启动前要求工作区主窗已打开。
@@ -43,11 +43,11 @@ impl CoreRuntime {
         let entry = runtime.entry(&target_id);
         let source = target_id.source()?;
         let is_built_in = source.is_built_in();
-        let (favorited, enabled) = match &entry {
-            Some(item) => (item.favorited, item.enabled),
+        let (added, enabled) = match &entry {
+            Some(item) => (item.added, item.enabled),
             None => (is_built_in, is_built_in),
         };
-        if !is_built_in && !favorited {
+        if !is_built_in && !added {
             return Err(
                 CogxError::new(ErrorCode::NotFound, "plugin is not in this workspace").into(),
             );
@@ -104,23 +104,6 @@ impl CoreRuntime {
                 .find_by_domain(domain)
                 .map(|(token, _)| token.as_str().to_string())
         });
-        // 仅壁纸镜像运行时的 plugin.exit：按镜像域结束自身并关闭壁纸窗口、同步运行标记。
-        let wallpaper_entry = self.with_tokens(|tokens| tokens.lookup_by_domain(domain));
-        if let Some(entry) = wallpaper_entry
-            && entry.is_wallpaper()
-        {
-            if !self.end_wallpaper_entry(&entry, true, "EXITED") {
-                return Err(CogxError::not_found("plugin instance has ended").into());
-            }
-            if let Some(token) = token_text {
-                self.mark_token_ended(&token);
-            }
-            self.broadcast_host_event(
-                crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
-                serde_json::json!({ "workspace_id": workspace_id.as_str() }),
-            );
-            return Ok(());
-        }
         let terminated = self.terminate_plugin_instance(workspace_id, plugin_id);
         if terminated.is_none() {
             return Err(CogxError::not_found("plugin instance has ended").into());

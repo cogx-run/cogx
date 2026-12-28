@@ -19,35 +19,13 @@ fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
             source,
             workspace_id,
             domain,
-            mirror,
         }) => {
             assert_eq!(plugin_name.as_str(), "pet");
             assert_eq!(source.as_str(), "local");
             assert_eq!(workspace_id.as_str(), "w-00");
             assert_eq!(domain, "pet.local.w-00.localhost");
-            assert!(!mirror);
         }
         other => return Err(anyhow::anyhow!("unexpected route: {other:?}")),
-    }
-    // 壁纸镜像域：带显示器短 ID 与 mirror 段，解析后标记为镜像。
-    match parse_host(
-        "pet.local.w-00.display1-1920x1080.mirror.localhost:51234",
-        51234,
-    ) {
-        Some(HostRoute::Plugin {
-            plugin_name,
-            source,
-            workspace_id,
-            domain,
-            mirror,
-        }) => {
-            assert_eq!(plugin_name.as_str(), "pet");
-            assert_eq!(source.as_str(), "local");
-            assert_eq!(workspace_id.as_str(), "w-00");
-            assert_eq!(domain, "pet.local.w-00.display1-1920x1080.mirror.localhost");
-            assert!(mirror);
-        }
-        other => return Err(anyhow::anyhow!("unexpected wallpaper route: {other:?}")),
     }
     // 保留来源同样按标签规则解析，是否真正有实例由后续查表决定。
     match parse_host("pet.official.w-00.localhost:51234", 51234) {
@@ -78,9 +56,8 @@ fn rejects_retired_host_and_invalid_domains() {
         "p-00.w-00.localhost:51234",
         "weblet.cogx.localhost:51234",
         "pet.local.w-00.extra.localhost:51234",
-        "pet.local.w-00.display_1.mirror.localhost:51234",
+        "pet.local.w-00.display1.mirror.localhost:51234",
         "pet.local.w-00.mirror.localhost:51234",
-        "pet.local.w-00.-bad.mirror.localhost:51234",
         "x.pet.local.w-00.localhost:51234",
         "pet.local.w-00.localhost.evil.com:51234",
         "pet.local.w-00.localhost:51235",

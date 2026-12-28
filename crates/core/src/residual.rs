@@ -1,7 +1,7 @@
 //! 残留数据扫描与清理：只看文件名反推工作区内的孤儿数据，并支持单类清理与一键清理。
 //!
 //! 扫描来源：`storage/<插件标识>/`、`auth/<插件标识>.json`、`config/<插件标识>.json`、
-//! `backups/<插件标识>/`；减去收藏清单后得到待清理条目。所有删除都不跟随符号链接。
+//! `backups/<插件标识>/`；减去添加到工作区清单后得到待清理条目。所有删除都不跟随符号链接。
 
 use cogx_fs as fs;
 use std::collections::BTreeMap;
@@ -51,10 +51,10 @@ struct ScanBuilder {
 
 /// 扫描工作区残留数据：只读目录与文件名，不读取内容。
 ///
-/// `favorited` 是当前收藏清单的插件标识集合；`installed` 是本机有源码的插件标识集合。
+/// `added` 是当前添加到工作区清单的插件标识集合；`installed` 是本机有源码的插件标识集合。
 pub fn scan_residuals(
     workspace_root: &Path,
-    favorited: &BTreeSet<PluginId>,
+    added: &BTreeSet<PluginId>,
     installed: &BTreeSet<PluginId>,
 ) -> anyhow::Result<ResidualScan> {
     let cogx_dir = workspace_root.join(COGX_DIR_NAME);
@@ -92,7 +92,7 @@ pub fn scan_residuals(
 
     let mut entries: Vec<ResidualEntryView> = Vec::new();
     for (plugin_id, builder) in builders {
-        if favorited.contains(&plugin_id) {
+        if added.contains(&plugin_id) {
             continue;
         }
         let source = plugin_id.source()?;

@@ -1,4 +1,4 @@
-// 内置插件集成测试：覆盖默认可见/默认启用、直接打开、禁用持久化、收藏状态与只读产品层行为。
+// 内置插件集成测试：覆盖默认可见/默认启用、直接打开、禁用持久化、添加到工作区状态与只读产品层行为。
 
 mod common;
 
@@ -20,7 +20,7 @@ fn read_store_entries(env: &TempEnv) -> anyhow::Result<Vec<serde_json::Value>> {
     Ok(serde_json::from_str(&raw)?)
 }
 
-// 覆盖：内置插件在每个工作区默认出现且启用，可直接打开；禁用/收藏按工作区写 plugins.json。
+// 覆盖：内置插件在每个工作区默认出现且启用，可直接打开；禁用/添加到工作区按工作区写 plugins.json。
 #[tokio::test]
 async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<()> {
     let env = TempEnv::create("built-in")?;
@@ -73,7 +73,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
             .all(|item| item["plugin_id"] != "built-in.docs")
     );
 
-    // 未收藏也可直接打开内置插件，插件页面与引导数据经内置来源域名提供
+    // 未添加到工作区也可直接打开内置插件，插件页面与引导数据经内置来源域名提供
     let opened_plugin = request(
         &mut host,
         3,
@@ -104,7 +104,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     .await?;
     assert_eq!(closed["ok"], true);
 
-    // 禁用写入 favorited=false/enabled=false 的覆盖记录，并拒绝打开
+    // 禁用写入 added=false/enabled=false 的覆盖记录，并拒绝打开
     let disabled = request(
         &mut host,
         5,
@@ -115,12 +115,12 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     .await?;
     assert_eq!(disabled["ok"], true);
     assert_eq!(disabled["result"]["plugin"]["record"]["enabled"], false);
-    assert_eq!(disabled["result"]["plugin"]["record"]["favorited"], false);
+    assert_eq!(disabled["result"]["plugin"]["record"]["added"], false);
     let entries = read_store_entries(&env)?;
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["source"], "built-in");
     assert_eq!(entries[0]["plugin_name"], "clock");
-    assert_eq!(entries[0]["favorited"], false);
+    assert_eq!(entries[0]["added"], false);
     assert_eq!(entries[0]["enabled"], false);
     let rejected = request(
         &mut host,
@@ -133,18 +133,18 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     assert_eq!(rejected["ok"], false);
     assert_eq!(rejected["error"]["code"], "NOT_SUPPORTED");
 
-    // 收藏保留禁用状态，启用后继续保留收藏，再取消收藏时清理条目
-    let favorited = request(
+    // 添加到工作区保留禁用状态，启用后继续保留，再取消工作区添加时清理条目
+    let added = request(
         &mut host,
         7,
         &host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "added": true }),
     )
     .await?;
-    assert_eq!(favorited["ok"], true);
-    assert_eq!(favorited["result"]["plugin"]["record"]["favorited"], true);
-    assert_eq!(favorited["result"]["plugin"]["record"]["enabled"], false);
+    assert_eq!(added["ok"], true);
+    assert_eq!(added["result"]["plugin"]["record"]["added"], true);
+    assert_eq!(added["result"]["plugin"]["record"]["enabled"], false);
     let enabled = request(
         &mut host,
         8,
@@ -155,16 +155,16 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     .await?;
     assert_eq!(enabled["ok"], true);
     assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
-    let unfavorited = request(
+    let unadded = request(
         &mut host,
         9,
         &host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "favorited": false }),
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "added": false }),
     )
     .await?;
-    assert_eq!(unfavorited["ok"], true);
-    assert!(unfavorited["result"]["plugin"]["record"].is_null());
+    assert_eq!(unadded["ok"], true);
+    assert!(unadded["result"]["plugin"]["record"].is_null());
     assert!(read_store_entries(&env)?.is_empty());
     Ok(())
 }

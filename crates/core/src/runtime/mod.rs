@@ -8,6 +8,7 @@ mod backup;
 pub mod ports;
 pub mod state;
 pub mod timer;
+mod wallpaper;
 pub mod window_request;
 pub mod workspace;
 

@@ -43,7 +43,7 @@ impl CoreRuntime {
             let tokens = lock_recover(&self.tokens);
             let mut items: Vec<TokenIdentity> = Vec::new();
             for entry in tokens.plugin_instances() {
-                if entry.workspace_id() == Some(workspace_id) && !entry.is_wallpaper() {
+                if entry.workspace_id() == Some(workspace_id) {
                     items.push(entry);
                 }
             }
@@ -209,22 +209,37 @@ impl CoreRuntime {
         plugin_id: &PluginId,
         mode: PluginMode,
     ) -> anyhow::Result<PluginView> {
+        if mode == PluginMode::Wallpaper {
+            return Err(CogxError::invalid_argument(
+                "wallpaper mode must be started through a wallpaper display slot",
+            )
+            .into());
+        }
         let entry = self.running_identity(workspace_id, plugin_id)?;
         let current_mode = entry.plugin_mode().unwrap_or(PluginMode::Dock);
         if current_mode == mode {
             let runtime = self.workspace_runtime(workspace_id)?;
             return self.build_plugin_view_for(&runtime, workspace_id, plugin_id);
         }
+        let old_wallpaper_display = if current_mode == PluginMode::Wallpaper {
+            entry.display_id().map(str::to_string)
+        } else {
+            None
+        };
         let options = WakeOptions {
             force_mode: Some(mode),
             window_label_override: None,
             preset_id: None,
             notify_failure: true,
             focus_when_running: false,
+            wallpaper_display_id: None,
         };
         let result = self.restart_plugin_with_options(workspace_id, plugin_id, options);
         match result {
             Ok(view) => {
+                if let Some(display_id) = old_wallpaper_display {
+                    let _ = self.with_wallpaper_slots(|store| store.clear_slot(&display_id));
+                }
                 if mode == PluginMode::Dock {
                     self.request_window(WindowRequest::OpenWorkspace {
                         workspace_id: workspace_id.clone(),
@@ -443,5 +458,6 @@ fn mode_label(mode: PluginMode) -> &'static str {
     match mode {
         PluginMode::Dock => "DOCK",
         PluginMode::Solo => "SOLO",
+        PluginMode::Wallpaper => "WALLPAPER",
     }
 }

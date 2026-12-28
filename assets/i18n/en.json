@@ -77,12 +77,12 @@
     "plugins": "Plugins",
     "presets": "Scene Presets",
     "dock": "Plugin Dock",
-    "wallpaper": "Wallpaper Mirror",
     "import": "Import Plugins",
     "data": "Data",
     "trash": "Workspace Trash",
     "workshopHome": "Home",
-    "aiHelper": "AI Assistant"
+    "aiHelper": "AI Assistant",
+    "wallpaperMode": "Wallpaper Mode"
   },
   "switcher": {
     "global": "General Settings",
@@ -469,7 +469,8 @@
     "readyApi": "API ready",
     "readyPage": "Page ready",
     "readyYes": "Ready",
-    "readyNo": "Not ready"
+    "readyNo": "Not ready",
+    "modeWallpaper": "Wallpaper mode"
   },
   "workspacePlugins": {
     "title": "Plugins",
@@ -487,14 +488,10 @@
     "emptyFilter": "No plugins match the current filters.",
     "tagNoCode": "No local code",
     "tagBuiltIn": "Built-in",
-    "tagFavorited": "Favorited",
-    "tagUnfavorited": "Not favorited",
     "tagRunning": "Running",
     "autoReload": "Auto-reload on code change",
     "navbar": "Show navbar",
     "cloneWithData": "Clone data as well",
-    "favorite": "Favorite",
-    "unfavorite": "Unfavorite",
     "disable": "Disable",
     "enable": "Enable",
     "open": "Open",
@@ -516,9 +513,6 @@
     "configTitle": "Plugin Settings",
     "noConfig": "This plugin has no configurable options",
     "configSaved": "Saved configuration for {title}",
-    "openWithWorkspace": "Start with workspace",
-    "openWithWorkspaceOn": "Enabled open-with-workspace for {title}",
-    "openWithWorkspaceOff": "Disabled open-with-workspace for {title}",
     "defaultMode": "Default mode",
     "modeDock": "dock (tab inside workspace main window)",
     "modeSolo": "solo (standalone window)",
@@ -536,7 +530,16 @@
     "configModalTitle": "{title} · Plugin Settings",
     "configModalDesc": "Edit fields from the plugin meta.config; changes are pushed to running instances.",
     "confirmCloneTitle": "Clone Plugin",
-    "confirmCloneMessage": "Clone plugin “{title}” from {source} to the {target} directory?"
+    "confirmCloneMessage": "Clone plugin “{title}” from {source} to the {target} directory?",
+    "tagAdded": "Added",
+    "tagNotAdded": "Not added",
+    "addToWorkspace": "Add to workspace",
+    "removeFromWorkspace": "Remove from workspace",
+    "categoryPrivate": "Workspace plugins",
+    "categoryAdded": "Added to workspace",
+    "categoryNotAdded": "Not added to workspace",
+    "runWallpaper": "Run in wallpaper mode",
+    "runningWallpaper": "Running in wallpaper mode"
   },
   "pluginReadme": {
     "title": "Plugin Readme · {title}",
@@ -587,11 +590,12 @@
     "savedNotice": "Scene Preset saved",
     "deletedNotice": "Deleted scene preset {name}",
     "openedNotice": "Launched scene preset {name}",
-    "confirmDelete": "Delete scene preset \"{name}\"?"
+    "confirmDelete": "Delete scene preset \"{name}\"?",
+    "runningWallpaper": "In wallpaper mode"
   },
   "workspaceDock": {
     "title": "Plugin Dock",
-    "desc": "{name} · shows favorited and enabled plugins (any mode) plus all scene presets; order is independent of the plugin list",
+    "desc": "{name} · shows plugins added to the workspace and enabled (any mode) plus all scene presets; order is independent of the plugin list",
     "refresh": "Refresh",
     "detachAction": "Detach into Standalone Window",
     "attachAction": "Dock into Workspace Sidebar",
@@ -617,26 +621,6 @@
     "detachedNotice": "Detached into a standalone plugin dock window",
     "attachedNotice": "Docked back into the workspace main window",
     "detach": "Open as Standalone Window"
-  },
-  "wallpaperMirror": {
-    "title": "Wallpaper Mirror",
-    "desc": "Run a general plugin as a live desktop wallpaper on a display; the wallpaper is a read-only mirror that syncs the pointer ring and clicks once the plugin is running.",
-    "displaysTitle": "Displays",
-    "displaysDesc": "Select a display, then configure its wallpaper plugin and scale and start or stop it independently.",
-    "empty": "No displays detected.",
-    "primary": "Primary",
-    "running": "Running",
-    "stopped": "Stopped",
-    "ownerHint": "This display is currently used by workspace \"{name}\"; choosing a plugin here switches the display to the current workspace.",
-    "pluginLabel": "Wallpaper Plugin",
-    "pluginDesc": "Only installed and enabled general plugins (non-Weblet) in the current workspace can be chosen.",
-    "pluginPlaceholder": "Choose a plugin",
-    "noPlugin": "No plugin selected",
-    "scaleLabel": "Scale",
-    "scaleDesc": "Scales the whole page uniformly; the page itself reflows responsively across the display without stretching.",
-    "startAction": "Start Wallpaper",
-    "stopAction": "Stop Wallpaper",
-    "hint": "Changes save automatically; once started the wallpaper keeps running even if the plugin is not started or the workspace main window is closed. When the plugin and wallpaper run together, only the plugin can write data or trigger side effects."
   },
   "workspaceImport": {
     "title": "Import Plugins",
@@ -715,12 +699,12 @@
     "importButtonCount": "Import ({count})",
     "dropLine": "Drop .zip, .html, or folders",
     "dropSub": "Files are staged locally first, then imported into the workspace",
-    "pickZip": "Choose Archive",
-    "pickHtml": "Choose HTML",
-    "pickFolder": "Choose Folder",
+    "pickZip": "Zip",
+    "pickHtml": "HTML",
+    "pickFolder": "Folder",
     "titlePlaceholder": "Plugin title (auto)",
     "namePlaceholder": "Plugin directory name (optional)",
-    "clipboardButton": "Read Clipboard",
+    "clipboardButton": "Read clipboard",
     "clipboardUnsupported": "Clipboard access is unavailable; choose or drop an HTML file instead",
     "clipboardReadFailed": "Failed to read clipboard: {message}",
     "needWorkspace": "Select and open a workspace before uploading or importing plugins or themes",
@@ -817,7 +801,7 @@
     "closePlugin": "Close Plugin",
     "presetFallback": "Scene Preset",
     "emptyTitle": "No plugins open yet",
-    "emptyDesc": "Click a plugin or scene preset icon in the plugin dock on the left to open it; manage favorites, toggles, and scene presets in the CogX Control Center.",
+    "emptyDesc": "Click a plugin or scene preset icon in the left dock to open it; adding to workspace, start/stop and scene preset settings are managed in CogX Control Center.",
     "missingWorkspace": "Missing workspace parameter; unable to open the main window.",
     "bootMissingBootstrap": "CogX workspace failed to initialize: host bootstrap data is missing.",
     "bootFailed": "CogX workspace failed to start: {message}",
@@ -872,7 +856,8 @@
     "tagWeblet": "Weblet",
     "tagPreset": "Scene Preset",
     "tagInPreset": "Preset: {name}",
-    "tagAutoReload": "Auto Reload"
+    "tagAutoReload": "Auto Reload",
+    "tagModeWallpaper": "Wallpaper"
   },
   "dockMenu": {
     "openSettings": "Open Settings",
@@ -881,7 +866,12 @@
     "restartSolo": "Restart in Solo mode",
     "restartDock": "Restart in Dock mode",
     "startSolo": "Start in Solo mode",
-    "startDock": "Start in Dock mode"
+    "startDock": "Start in Dock mode",
+    "runDock": "Run in dock mode",
+    "runSolo": "Run in solo mode",
+    "runWallpaper": "Run in wallpaper mode",
+    "stop": "Stop",
+    "notRunning": "Not running"
   },
   "presetView": {
     "emptySlot": "Empty slot",
@@ -895,8 +885,8 @@
     "runningInWindow": "Running in a separate window",
     "runningElsewhereShort": "Running elsewhere",
     "reasonNotInstalled": "Not installed",
-    "reasonNotFavorited": "Not favorited",
-    "reasonDisabled": "Disabled"
+    "reasonDisabled": "Disabled",
+    "reasonNotAdded": "Not added to workspace"
   },
   "dialog": {
     "unsupported": "Unsupported dialog type: {type}",
@@ -1111,5 +1101,24 @@
     "previewDesc": "Read-only raw Markdown bundled with the app; click an entry to expand.",
     "loading": "Loading docs…",
     "docChars": "{chars} chars"
+  },
+  "wallpaperMode": {
+    "title": "Wallpaper Mode",
+    "desc": "Global display wallpaper slots: configure a workspace and plugin or scene preset per display slot and start or stop independently; running wallpapers restore on startup.",
+    "empty": "No displays detected.",
+    "primary": "Primary",
+    "running": "Running",
+    "stopped": "Stopped",
+    "slotIndex": "Display {index}",
+    "pickWorkspace": "Workspace",
+    "pickTarget": "Choose a plugin or scene preset",
+    "clearTarget": "None",
+    "kindPlugin": "Plugin",
+    "kindPreset": "Scene preset",
+    "groupPlugins": "Plugins",
+    "groupPresets": "Scene presets",
+    "noTarget": "No available plugin or scene preset in this workspace",
+    "start": "Start Wallpaper",
+    "stop": "Stop Wallpaper"
   }
 }

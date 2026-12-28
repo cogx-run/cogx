@@ -35,7 +35,8 @@ use tauri::WindowEvent;
 use super::WindowContext;
 
 /// Solo 窗口打开所需参数集合。
-pub(super) struct SoloOpenRequest {
+#[derive(Clone)]
+pub(crate) struct SoloOpenRequest {
     /// 工作区短 ID。
     pub(super) workspace_id: WorkspaceId,
     /// 插件标识，决定状态文件名并生成窗口标签。
@@ -50,6 +51,8 @@ pub(super) struct SoloOpenRequest {
     pub(super) solo: SoloMeta,
     /// Weblet 声明；为空表示普通 Solo 窗口。
     pub(super) weblet: Option<WebletMeta>,
+    /// 实例启动代际，用于窗口复用判断、销毁清理与页面加载故障看护。
+    pub(super) launch_id: u64,
 }
 
 /// 创建或聚焦 Solo 独立窗口：恢复状态、出屏收回、置顶/穿透、外观样式与事件持久化。
@@ -65,8 +68,19 @@ pub(super) fn ensure_solo_window(
         solo_window_label(&request.workspace_id, &request.plugin_id)
     };
     if let Some(window) = app.get_webview_window(&label) {
-        crate::window::focus_window(&window);
         let context = app.state::<WindowContext>();
+        let same_launch = context
+            .solo_windows()
+            .get(&request.domain)
+            .map(|cached| cached.runtime.launch_id == request.launch_id)
+            .unwrap_or(false);
+        if !same_launch {
+            // 旧窗口仍处于销毁流程：登记待补建请求，等 Destroyed 收尾后重建。
+            context.set_pending_solo_open(&label, port, request);
+            let _ = window.close();
+            return Ok(());
+        }
+        crate::window::focus_window(&window);
         if let Some(cached) = context.solo_windows().get(&request.domain) {
             let mut runtime = cached.runtime.clone();
             runtime.visible = true;
@@ -114,6 +128,7 @@ pub(super) fn ensure_solo_window(
         let watchdog_plugin = request.plugin_id.clone();
         let watchdog_domain = request.domain.clone();
         let watchdog_label = label.clone();
+        let watchdog_launch_id = request.launch_id;
         let chrome =
             crate::platform::window::plugin_window_chrome(state.titlebar, transparent_capable);
         let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
@@ -138,6 +153,7 @@ pub(super) fn ensure_solo_window(
                     &watchdog_workspace,
                     &watchdog_plugin,
                     &watchdog_domain,
+                    watchdog_launch_id,
                     cogx_core::contract::PAGE_LOAD_TIMEOUT_SOLO_SECS,
                 );
             });
@@ -172,6 +188,7 @@ pub(super) fn ensure_solo_window(
         always_on_top: state.always_on_top,
         click_through,
         visible: true,
+        launch_id: request.launch_id,
     };
     {
         let context = app.state::<WindowContext>();
@@ -189,13 +206,13 @@ pub(super) fn ensure_solo_window(
     if !had_saved_state || fitted {
         save_entry_state(app, &request.domain);
     }
-    attach_solo_events(app, &window, &request.domain);
+    attach_solo_events(app, &window, &request.domain, request.launch_id);
     let _ = window.set_focus();
     Ok(())
 }
 
 // 监听 Solo 窗口移动/缩放并防抖落盘，关闭时最终保存并终止实例。
-fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
+fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str, launch_id: u64) {
     let app_handle = app.clone();
     let domain_owned = domain.to_string();
     let window_label = window.label().to_string();
@@ -213,7 +230,7 @@ fn attach_solo_events(app: &AppHandle, window: &WebviewWindow, domain: &str) {
         WindowEvent::Destroyed => {
             save_entry_state(&app_handle, &domain_owned);
             crate::ipc::cleanup_weblet(&app_handle, &window_label);
-            cleanup_solo_window(&app_handle, &domain_owned, &window_label);
+            cleanup_solo_window(&app_handle, &domain_owned, &window_label, Some(launch_id));
         }
         _ => {}
     });
@@ -258,12 +275,12 @@ pub(crate) fn close_solo_window(app: &AppHandle, domain: &str, window_label: &st
     if let Some(window) = app.get_webview_window(window_label) {
         let _ = window.close();
     } else {
-        cleanup_solo_window(app, domain, window_label);
+        cleanup_solo_window(app, domain, window_label, None);
     }
 }
 
 // 窗口销毁后的收尾：先落盘缓存状态，再异步终止运行实例并通知宿主前端刷新。
-fn cleanup_solo_window(app: &AppHandle, domain: &str, window_label: &str) {
+fn cleanup_solo_window(app: &AppHandle, domain: &str, window_label: &str, launch_id: Option<u64>) {
     let Some(context) = app.try_state::<WindowContext>() else {
         return;
     };
@@ -284,23 +301,35 @@ fn cleanup_solo_window(app: &AppHandle, domain: &str, window_label: &str) {
         );
     }
     let domain_owned = domain.to_string();
-    let label_owned = window_label.to_string();
     let cached_workspace = removed
         .as_ref()
         .map(|entry| entry.runtime.workspace_id.clone());
-    crate::window::spawn_core_task(app, "solo.window.close", move |core| {
-        let workspace_id = cached_workspace.or_else(|| {
-            core.solo_window(&domain_owned)
-                .map(|entry| entry.workspace_id)
-        });
-        let terminated = core.terminate_instance_if_in_window(&domain_owned, &label_owned);
-        if let Some(workspace_id) = workspace_id {
-            if terminated {
-                core.notify_plugins_changed(&workspace_id);
+    if let Some(launch_id) = launch_id {
+        crate::window::spawn_core_task(app, "solo.window.close", move |core| {
+            let workspace_id = cached_workspace.or_else(|| {
+                core.solo_window(&domain_owned)
+                    .map(|entry| entry.workspace_id)
+            });
+            let terminated = core.terminate_instance_if_launch(&domain_owned, launch_id);
+            if let Some(workspace_id) = workspace_id {
+                if terminated {
+                    core.notify_plugins_changed(&workspace_id);
+                }
+                core.unload_workspace_if_idle(&workspace_id);
             }
-            core.unload_workspace_if_idle(&workspace_id);
-        }
-    });
+        });
+    }
+    // 若有等待旧窗口销毁后补建的 Solo 请求，现在窗口已销毁，立即重建。
+    let pending = context.take_pending_solo_open(window_label);
+    if let Some((port, request)) = pending
+        && let Err(error) = ensure_solo_window(app, port, request)
+    {
+        super::log_failure(
+            app,
+            "window.solo.reopen",
+            format!("failed to reopen solo window: {error}").as_str(),
+        );
+    }
 }
 
 mod cache;

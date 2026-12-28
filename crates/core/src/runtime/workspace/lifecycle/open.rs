@@ -7,9 +7,7 @@ use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceView;
 use crate::identity::HostCapability;
 use crate::lock_recover;
-use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
-use crate::runtime::state::WakePlacement;
 use crate::runtime::window_request::WindowRequest;
 use crate::runtime::workspace::WorkspaceRuntime;
 use serde_json::json;
@@ -199,20 +197,6 @@ impl CoreRuntime {
                 Some(error.to_string().as_str()),
             );
         }
-
-        // 随工作区启用的插件进入批量启动队列：等上一个 window.cogx ready 后再启动下一个。
-        let entries = runtime.entries_snapshot();
-        let mut items: Vec<BatchItem> = Vec::new();
-        for entry in entries {
-            if !entry.enabled || !entry.open_with_workspace {
-                continue;
-            }
-            items.push(BatchItem {
-                plugin_id: entry.plugin_id(),
-                placement: WakePlacement::Default,
-            });
-        }
-        self.enqueue_batch(workspace_id, items);
     }
 
     /// 加载工作区运行时但不打开工作区主窗，供 Solo 独立窗口在未打开工作区时使用。
@@ -299,8 +283,8 @@ impl CoreRuntime {
 
     // 卸下运行时：结束全部插件实例并关闭 Solo、预设与独立 Dock 窗口，清理能力令牌与批量队列。
     fn shutdown_workspace_instances_and_windows(&self, workspace_id: &WorkspaceId) {
-        // 壁纸镜像随工作区管理性关闭一并停止，并清理窗口与运行标记。
-        self.stop_workspace_wallpapers(workspace_id);
+        // 工作区关闭/注销时停止并清空属于该工作区的全部壁纸槽位。
+        self.clear_wallpaper_slots_for_workspace(workspace_id);
         {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.remove(workspace_id);

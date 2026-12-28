@@ -1,4 +1,4 @@
-//! 源码导入批量管线：串行导入、进度推送、自动收藏、结果视图与导入日志统一在 Core 完成。
+//! 源码导入批量管线：串行导入、进度推送、自动添加到工作区、结果视图与导入日志统一在 Core 完成。
 //!
 //! 宿主适配层只负责参数解析与调用；上传字节写入暂存区由 Web 服务层处理，这里消费暂存会话。
 
@@ -75,7 +75,7 @@ impl CoreRuntime {
         Ok(outcomes)
     }
 
-    // 导入单个会话；成功时登记收藏、推送日志并组装视图，失败时按错误码级别写日志。
+    // 导入单个会话；成功时登记添加到工作区、推送日志并组装视图，失败时按错误码级别写日志。
     #[allow(clippy::too_many_arguments)]
     fn import_one_staging(
         &self,
@@ -235,7 +235,7 @@ impl CoreRuntime {
         }
     }
 
-    // 导入成功后的自动收藏：默认禁用，失败只记日志，不回滚已落盘的插件源码。
+    // 导入成功后的自动添加到工作区：默认禁用，失败只记日志，不回滚已落盘的插件源码。
     fn register_favorites(
         &self,
         runtime: &WorkspaceRuntime,
@@ -246,7 +246,7 @@ impl CoreRuntime {
         for plugin in imported {
             items.push((plugin.source.clone(), plugin.plugin_name.clone()));
         }
-        if let Err(error) = runtime.add_favorites(&items) {
+        if let Err(error) = runtime.add_to_workspaces(&items) {
             self.logger().log_system(
                 "error",
                 Some(workspace_id),
@@ -274,7 +274,7 @@ impl CoreRuntime {
     }
 }
 
-// 收集工作区内已占用的插件名：收藏清单、扫描结果与插件目录下所有已有条目合并去重。
+// 收集工作区内已占用的插件名：添加到工作区清单、扫描结果与插件目录下所有已有条目合并去重。
 fn build_taken_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
     let mut taken: BTreeSet<String> = BTreeSet::new();
     for entry in runtime.entries_snapshot() {

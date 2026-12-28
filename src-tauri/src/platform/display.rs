@@ -59,7 +59,7 @@ fn monitor_to_view(
         size.height,
     );
     let primary = primary_signature.as_ref() == Some(&signature);
-    let base = display_id_base(Some(name.as_str()), size.width, size.height);
+    let base = display_id_base(Some(name.as_str()));
     let display_id = unique_display_id(&base, used_ids);
     WallpaperMonitor {
         display_id,
@@ -77,19 +77,13 @@ fn monitor_to_view(
     }
 }
 
-// 显示器短 ID 基础部分：名称清洗为小写字母数字与连字符，并附加分辨率避免同名冲突。
-fn display_id_base(name: Option<&str>, width: u32, height: u32) -> String {
+// 显示器稳定标识基础部分：名称清洗为小写字母数字与连字符，不带分辨率避免改分辨率后槽位失配。
+fn display_id_base(name: Option<&str>) -> String {
     let sanitized = sanitize_display_name(name.unwrap_or_default());
     if sanitized.is_empty() {
-        return format!("display-{width}x{height}");
+        return "display".to_string();
     }
-    let combined = format!("{sanitized}-{width}x{height}");
-    if combined.len() <= 40 {
-        combined
-    } else {
-        let truncated: String = combined.chars().take(40).collect();
-        truncated.trim_end_matches('-').to_string()
-    }
+    sanitized
 }
 
 // 清洗显示器名称：小写字母、数字保留，其余折叠为单个连字符并去掉首尾连字符。
@@ -142,27 +136,18 @@ mod tests {
     use super::sanitize_display_name;
     use super::unique_display_id;
 
-    // 覆盖：显示器名称被清洗成可用作域名与窗口标签的小写短串，并带分辨率。
+    // 覆盖：显示器名称被清洗成稳定的小写短串（不含分辨率），重名时追加序号。
     #[test]
     fn builds_sanitized_display_ids() {
+        assert_eq!(display_id_base(Some("\\\\.\\DISPLAY1")), "display1");
         assert_eq!(
-            display_id_base(Some("\\\\.\\DISPLAY1"), 1920, 1080),
-            "display1-1920x1080"
+            display_id_base(Some("Built-in Retina Display")),
+            "built-in-retina-display"
         );
-        assert_eq!(
-            display_id_base(Some("Built-in Retina Display"), 2560, 1600),
-            "built-in-retina-display-2560x1600"
-        );
-        assert_eq!(display_id_base(None, 1280, 720), "display-1280x720");
+        assert_eq!(display_id_base(None), "display");
         assert_eq!(sanitize_display_name("  A__B  "), "a-b");
-        let mut used = vec!["display1-1920x1080".to_string()];
-        assert_eq!(
-            unique_display_id("display1-1920x1080", &mut used),
-            "display1-1920x1080-2"
-        );
-        assert_eq!(
-            unique_display_id("display1-1920x1080", &mut used),
-            "display1-1920x1080-3"
-        );
+        let mut used = vec!["display1".to_string()];
+        assert_eq!(unique_display_id("display1", &mut used), "display1-2");
+        assert_eq!(unique_display_id("display1", &mut used), "display1-3");
     }
 }

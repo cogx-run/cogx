@@ -4,6 +4,7 @@ import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { PresetListParams } from "@cogx/shared/types/PresetListParams";
 import type { PresetListResult } from "@cogx/shared/types/PresetListResult";
 import type { PresetResult } from "@cogx/shared/types/PresetResult";
+import type { PresetRunModeParams } from "@cogx/shared/types/PresetRunModeParams";
 import type { PresetSetParams } from "@cogx/shared/types/PresetSetParams";
 import type { PresetSlotParams } from "@cogx/shared/types/PresetSlotParams";
 import type { PresetTargetParams } from "@cogx/shared/types/PresetTargetParams";
@@ -17,6 +18,7 @@ export interface PresetApi {
   set(params: PresetSetParams): Promise<PresetResult>;
   delete(params: PresetTargetParams): Promise<RemovedResult>;
   open(params: PresetTargetParams): Promise<PresetResult>;
+  run_mode(params: PresetRunModeParams): Promise<OkResult>;
   close(params: PresetTargetParams): Promise<PresetResult>;
   reopen_slot(params: PresetSlotParams): Promise<OkResult>;
 }
@@ -31,6 +33,8 @@ export function createPresetApi(transport: HostTransport): PresetApi {
     delete: (params: PresetTargetParams) =>
       transport.request<RemovedResult>("preset.delete", params),
     open: (params: PresetTargetParams) => transport.request<PresetResult>("preset.open", params),
+    run_mode: (params: PresetRunModeParams) =>
+      transport.request<OkResult>("preset.run_mode", params),
     close: (params: PresetTargetParams) => transport.request<PresetResult>("preset.close", params),
     reopen_slot: (params: PresetSlotParams) =>
       transport.request<OkResult>("preset.reopen_slot", params),

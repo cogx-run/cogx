@@ -97,10 +97,6 @@ pub struct ServerState {
     pub(crate) invalid_frame_logs: Mutex<InvalidFrameLimiter>,
     /// 控制中心主题上下文：控制中心切域时由前端上报，主题推送按它选择主题来源。
     pub(crate) control_theme_context: Arc<Mutex<ControlThemeContext>>,
-    /// 壁纸镜像鼠标同步注入脚本内容。
-    pub(crate) wallpaper_script: String,
-    /// 壁纸镜像鼠标同步中继中心。
-    pub(crate) wallpaper_sync: crate::server::wallpaper_sync::WallpaperSyncHub,
 }
 
 impl ServerState {

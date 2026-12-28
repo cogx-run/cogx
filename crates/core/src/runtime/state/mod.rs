@@ -45,6 +45,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -54,6 +55,7 @@ use crate::runtime::actor::WeakCoreHandle;
 use crate::GlobalSettingsStore;
 use crate::MountSourceRegistry;
 use crate::TokenTable;
+use crate::WallpaperSlotsStore;
 use crate::contract::PageConnectionId;
 use crate::contract::PluginFault;
 use crate::contract::PluginFaultKind;
@@ -156,6 +158,10 @@ pub struct CoreRuntime {
     pub(crate) event_sink: Arc<dyn EventSink>,
     /// 主题预览色阶缓存：按主题目录与 common.css 指纹复用解析结果。
     pub(crate) theme_preview_cache: crate::theme::ThemePreviewCache,
+    /// 全局壁纸槽位存储（`~/.cogx_global/wallpaper.json`）。
+    pub(crate) wallpaper_slots: Mutex<WallpaperSlotsStore>,
+    /// 插件实例启动代际计数器：每次启动/原地重启取新值。
+    pub(crate) launch_counter: AtomicU64,
     /// Core 句柄弱引用：由 Core 线程装配，供运行时内部安排延迟任务。
     pub(crate) self_handle: Mutex<Option<WeakCoreHandle>>,
 }
@@ -163,6 +169,12 @@ pub struct CoreRuntime {
 impl CoreRuntime {
     /// 用配置构造 Core 运行时。
     pub fn new(config: CoreRuntimeConfig) -> Self {
+        let wallpaper_path = config
+            .settings
+            .path()
+            .parent()
+            .map(|parent| parent.join("wallpaper.json"))
+            .unwrap_or_else(|| PathBuf::from("wallpaper.json"));
         Self {
             tokens: Mutex::new(config.tokens),
             connections: config.connections,
@@ -185,8 +197,15 @@ impl CoreRuntime {
             metrics_port: config.metrics_port,
             event_sink: config.event_sink,
             theme_preview_cache: crate::theme::ThemePreviewCache::default(),
+            wallpaper_slots: Mutex::new(WallpaperSlotsStore::load(wallpaper_path)),
+            launch_counter: AtomicU64::new(0),
             self_handle: Mutex::new(None),
         }
+    }
+
+    /// 取下一个实例启动代际编号。
+    pub fn next_launch_id(&self) -> u64 {
+        self.launch_counter.fetch_add(1, Ordering::SeqCst) + 1
     }
 
     /// 装配 Core 句柄弱引用；只在 `CoreHandle::spawn` 的 Core 线程启动时调用一次。

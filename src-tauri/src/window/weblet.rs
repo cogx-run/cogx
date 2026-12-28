@@ -145,6 +145,7 @@ pub(super) fn build_weblet_window(
     let watchdog_plugin = request.plugin_id.clone();
     let watchdog_domain = request.domain.clone();
     let watchdog_label = label.to_string();
+    let watchdog_launch_id = request.launch_id;
     let profile = cogx_core::weblet::profile_identifier(&request.workspace_id, &request.plugin_id);
     // Weblet 强制使用系统标题栏与不透明窗口，不提供透明背景能力。
     let chrome = crate::platform::window::plugin_window_chrome(true, false);
@@ -193,6 +194,7 @@ pub(super) fn build_weblet_window(
                 &watchdog_workspace,
                 &watchdog_plugin,
                 &watchdog_domain,
+                watchdog_launch_id,
                 cogx_core::contract::PAGE_LOAD_TIMEOUT_WEBLET_SECS,
             );
         });

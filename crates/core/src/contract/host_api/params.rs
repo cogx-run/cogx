@@ -29,16 +29,19 @@ pub use resources::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, CacheListParams,
     DockSetParams, LogCleanupParams, LogExportParams, LogListParams, PermissionCspPatch,
     PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
-    PermissionWorkspacePatch, PresetSetParams, PresetSlotParams, PresetTargetParams,
-    SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams, SourceMountRenameParams,
-    SystemAutostartSetParams, TrashEntryParams, TrashListParams, TrashSoftDeleteParams,
+    PermissionWorkspacePatch, PresetRunModeParams, PresetSetParams, PresetSlotParams,
+    PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
+    SourceMountRenameParams, SystemAutostartSetParams, TrashEntryParams, TrashListParams,
+    TrashSoftDeleteParams,
 };
 pub use theme::{
     ThemeCloneParams, ThemeContextSetParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
     ThemeScheduleSetParams, ThemeSetParams, UiDetailParams, UiDevtoolsOpenParams,
     UiLanguageSetParams, UiSetParams,
 };
-pub use wallpaper::{WallpaperListParams, WallpaperSetParams, WallpaperTargetParams};
+pub use wallpaper::{
+    WallpaperDisplayParams, WallpaperListParams, WallpaperSetParams, WallpaperStartTargetParams,
+};
 
 // serde 跳过默认 false 字段的判定函数，供各参数模块复用。
 pub(super) fn is_false(value: &bool) -> bool {
@@ -266,9 +269,9 @@ pub struct PluginUpdateParams {
     pub workspace_id: WorkspaceId,
     /// 目标插件标识。
     pub plugin_id: PluginId,
-    /// 是否收藏；不传表示不改。
-    #[serde(default)]
-    pub favorited: Option<bool>,
+    /// 是否已添加到工作区；不传表示不改。
+    #[serde(default, alias = "favorited")]
+    pub added: Option<bool>,
     /// 是否启用；不传表示不改。
     #[serde(default)]
     pub enabled: Option<bool>,
@@ -278,9 +281,6 @@ pub struct PluginUpdateParams {
     /// 导航栏用户覆盖值；不传表示不改。
     #[serde(default)]
     pub navbar: Option<bool>,
-    /// 是否随工作区启动自动打开；不传表示不改。
-    #[serde(default)]
-    pub open_with_workspace: Option<bool>,
     /// 默认运行形态；不传表示不改。
     #[serde(default)]
     pub default_mode: Option<PluginMode>,
@@ -321,6 +321,9 @@ pub struct ControlSettingsOpenParams {
     /// 目标插件标识；缺省只定位页面，不聚焦插件。
     #[serde(default)]
     pub plugin_id: Option<PluginId>,
+    /// 目标场景预设短 ID；缺省只定位页面，不聚焦预设。
+    #[serde(default)]
+    pub preset_id: Option<crate::contract::PresetId>,
     /// 目标页面标识；缺省定位工作区偏好页。
     #[serde(default)]
     pub panel: Option<String>,

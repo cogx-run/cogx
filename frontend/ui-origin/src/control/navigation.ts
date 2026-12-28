@@ -142,6 +142,7 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
       items: [
         { id: "appearance", labelKey: "menu.appearance", icon: PhPalette },
         { id: "language", labelKey: "menu.language", icon: PhTranslate },
+        { id: "wallpaper", labelKey: "menu.wallpaperMode", icon: PhMonitor },
       ],
     },
     {
@@ -188,7 +189,6 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
       items: [
         { id: "prefs", labelKey: "menu.prefs", icon: PhSlidersHorizontal },
         { id: "theme", labelKey: "menu.theme", icon: PhPaintBrush },
-        { id: "wallpaper", labelKey: "menu.wallpaper", icon: PhMonitor },
       ],
     },
     {

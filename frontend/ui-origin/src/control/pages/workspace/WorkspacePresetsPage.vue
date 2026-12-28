@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 工作区 → 场景预设：预设列表、新建/编辑、删除与打开。
 
-import { ref } from "vue";
+import { nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetView } from "@cogx/shared/types/PresetView";
@@ -17,13 +17,14 @@ import PresetListItem from "@src/control/pages/workspace/PresetListItem.vue";
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const { selectedWorkspaceId, selectedWorkspace, plugins, presets } = store;
+const { selectedWorkspaceId, selectedWorkspace, plugins, presets, settingsFocus } = store;
 
 const loading = ref(false);
 const savingPreset = ref(false);
 const formOpen = ref(false);
 const editingPreset = ref<PresetView | null>(null);
 const pendingDelete = ref<PresetView | null>(null);
+const highlightedPresetId = ref<string | null>(null);
 
 async function refresh(): Promise<void> {
   loading.value = true;
@@ -96,6 +97,29 @@ function openPreset(preset: PresetView): void {
     }
   });
 }
+
+// 处理 settings-open 定位：高亮并滚动到目标场景预设。
+watch(
+  settingsFocus,
+  (focus) => {
+    if (
+      focus === null ||
+      focus.preset_id.length === 0 ||
+      focus.workspace_id !== selectedWorkspaceId.value
+    ) {
+      return;
+    }
+    highlightedPresetId.value = focus.preset_id;
+    void refresh().then(async () => {
+      await nextTick();
+      const node = document.querySelector(`[data-preset-id="${CSS.escape(focus.preset_id)}"]`);
+      if (node instanceof HTMLElement) {
+        node.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -140,9 +164,11 @@ function openPreset(preset: PresetView): void {
         :key="preset.preset_id"
         :preset="preset"
         :plugins="plugins"
+        :highlighted="highlightedPresetId === preset.preset_id"
         @edit="openEdit(preset)"
         @open="openPreset(preset)"
         @delete="askDelete(preset)"
+        @dismiss-highlight="highlightedPresetId = null"
       />
     </div>
     <ConfirmDialog

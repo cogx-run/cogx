@@ -40,6 +40,7 @@ pub(crate) async fn handle_plugin_runtime_list(
             let mode_text = match instance.mode {
                 PluginMode::Dock => "dock",
                 PluginMode::Solo => "solo",
+                PluginMode::Wallpaper => "wallpaper",
             };
             let haystack = format!(
                 "{} {} {}",

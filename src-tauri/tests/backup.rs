@@ -39,13 +39,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
     let env = TempEnv::create("backup")?;
     env.set_open_on_startup(false)?;
     let plugin_dir = env.add_plugin("demo", DEMO_HTML_V1)?;
-    // 关闭随工作区启动，避免打开工作区时自动拉起实例导致无法删除。
-    let store_path = env.workspace.join(".cogx").join("plugins.json");
-    let mut entries: Vec<Value> = serde_json::from_str(&fs::read_to_string(&store_path)?)?;
-    for entry in &mut entries {
-        entry["open_with_workspace"] = json!(false);
-    }
-    fs::write(&store_path, serde_json::to_vec_pretty(&entries)?)?;
+    // 关闭启动时自动打开已登记插件，避免打开工作区时拉起实例导致无法删除。
     let server = env.start().await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -124,10 +118,10 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
     let entries = read_store_entries(&env)?;
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["plugin_name"], "demo");
-    assert_eq!(entries[0]["favorited"], true);
+    assert_eq!(entries[0]["added"], true);
     assert_eq!(entries[0]["enabled"], false);
 
-    // 重新打开工作区：插件恢复为已安装、已收藏、默认禁用
+    // 重新打开工作区：插件恢复为已安装、已添加到工作区、默认禁用
     let reopened = request(
         &mut host,
         6,
@@ -150,7 +144,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         .context("plugin list")?;
     let demo = find_plugin(plugins, "local.demo").context("demo plugin view")?;
     assert_eq!(demo["installed"], true);
-    assert_eq!(demo["record"]["favorited"], true);
+    assert_eq!(demo["record"]["added"], true);
     assert_eq!(demo["record"]["enabled"], false);
     assert_eq!(demo["meta"]["version"], "1.0.0");
 

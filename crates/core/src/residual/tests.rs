@@ -27,14 +27,14 @@ fn write_residual(
     Ok(())
 }
 
-// 覆盖：扫描 union 减去收藏，标出来源与体积；单类清理与一键清理都只动残留。
+// 覆盖：扫描 union 减去添加到工作区，标出来源与体积；单类清理与一键清理都只动残留。
 #[test]
 fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     let root = create_temp_root("residual-scan")?;
-    // 收藏插件 local.keep 的数据不应出现在残留里
+    // 添加到工作区插件 local.keep 的数据不应出现在残留里
     write_residual(&root, "storage", "local.keep/data.bin", b"keep")?;
     write_residual(&root, "config", "local.keep.json", b"{}")?;
-    // 未收藏的 local.ghost 有数据/授权/配置/备份
+    // 未添加到工作区的 local.ghost 有数据/授权/配置/备份
     write_residual(&root, "storage", "local.ghost/data.bin", b"123456")?;
     write_residual(&root, "auth", "local.ghost.json", b"{\"quota_mb\":1024}")?;
     write_residual(&root, "config", "local.ghost.json", b"{\"a\":1}")?;
@@ -44,19 +44,19 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
         "local.ghost/v1/index.html",
         b"backup",
     )?;
-    // 已收藏但本机有代码的 local.installed 有残留也不该被扫出来
+    // 已添加到工作区但本机有代码的 local.installed 有残留也不该被扫出来
     write_residual(&root, "storage", "local.installed/data", b"x")?;
     // 非法目录名直接忽略
     write_residual(&root, "storage", "Bad_Name/data", b"x")?;
 
-    let mut favorited: BTreeSet<PluginId> = BTreeSet::new();
-    favorited.insert(PluginId::parse("local.keep")?);
-    favorited.insert(PluginId::parse("local.installed")?);
+    let mut added: BTreeSet<PluginId> = BTreeSet::new();
+    added.insert(PluginId::parse("local.keep")?);
+    added.insert(PluginId::parse("local.installed")?);
     let mut installed: BTreeSet<PluginId> = BTreeSet::new();
     installed.insert(PluginId::parse("local.keep")?);
     installed.insert(PluginId::parse("local.installed")?);
 
-    let scan = scan_residuals(&root, &favorited, &installed)?;
+    let scan = scan_residuals(&root, &added, &installed)?;
     let entries = &scan.entries;
     assert_eq!(entries.len(), 1);
     let ghost = &entries[0];
@@ -121,10 +121,10 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     // 重复清理不存在目标返回 0
     assert_eq!(clear_storage(&root, &PluginId::parse("local.ghost")?)?, 0);
 
-    // 一键清理：再放两份残留，一键删掉且保留收藏插件数据
+    // 一键清理：再放两份残留，一键删掉且保留添加到工作区插件数据
     write_residual(&root, "storage", "local.orphan/data.bin", b"abc")?;
     write_residual(&root, "config", "local.orphan.json", b"{}")?;
-    let scan = scan_residuals(&root, &favorited, &installed)?;
+    let scan = scan_residuals(&root, &added, &installed)?;
     let outcome = cleanup_all_residuals(&root, &scan.entries, &scan.theme_backups)?;
     assert_eq!(outcome.plugin_count, 1);
     assert!(outcome.freed_bytes >= 5);
@@ -148,7 +148,7 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
             .join("local.keep")
             .exists()
     );
-    let scan = scan_residuals(&root, &favorited, &installed)?;
+    let scan = scan_residuals(&root, &added, &installed)?;
     assert!(scan.entries.is_empty());
     assert!(scan.theme_backups.is_empty());
 
@@ -163,15 +163,15 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：有源码但未收藏的插件仍作为残留列出，并标记 has_code。
+// 覆盖：有源码但未添加到工作区的插件仍作为残留列出，并标记 has_code。
 #[test]
 fn marks_residual_plugin_with_installed_code() -> anyhow::Result<()> {
     let root = create_temp_root("residual-installed")?;
     write_residual(&root, "storage", "local.alpha/count", b"1")?;
-    let favorited: BTreeSet<PluginId> = BTreeSet::new();
+    let added: BTreeSet<PluginId> = BTreeSet::new();
     let mut installed: BTreeSet<PluginId> = BTreeSet::new();
     installed.insert(PluginId::parse("local.alpha")?);
-    let scan = scan_residuals(&root, &favorited, &installed)?;
+    let scan = scan_residuals(&root, &added, &installed)?;
     assert_eq!(scan.entries.len(), 1);
     assert!(scan.entries[0].has_code);
     let _ = fs::remove_dir_all(&root);
@@ -195,9 +195,9 @@ fn scans_and_cleans_residual_theme_backups() -> anyhow::Result<()> {
         "meta.json",
         b"{\"title\":\"kept\"}",
     )?;
-    let favorited: BTreeSet<PluginId> = BTreeSet::new();
+    let added: BTreeSet<PluginId> = BTreeSet::new();
     let installed: BTreeSet<PluginId> = BTreeSet::new();
-    let scan = scan_residuals(&root, &favorited, &installed)?;
+    let scan = scan_residuals(&root, &added, &installed)?;
     assert_eq!(scan.theme_backups.len(), 1);
     let old = &scan.theme_backups[0];
     assert_eq!(old.theme_id, "local.old");

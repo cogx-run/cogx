@@ -14,23 +14,52 @@ import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 
-defineProps<{
+const props = defineProps<{
   preset: PresetView;
   plugins: PluginViewModel[];
+  highlighted?: boolean;
 }>();
 
 const emit = defineEmits<{
   edit: [];
   open: [];
   delete: [];
+  "dismiss-highlight": [];
 }>();
+
+// 定位高亮在鼠标移入卡片后消失。
+function onMouseEnter(): void {
+  if (props.highlighted === true) {
+    emit("dismiss-highlight");
+  }
+}
+
+// 运行状态文案：按承载位置区分主窗嵌入、独立窗与壁纸模式。
+function runningText(preset: PresetView): string {
+  if (!preset.running) {
+    return t("workspacePresets.notOpen");
+  }
+  if (preset.running_place === "window") {
+    return t("workspacePresets.runningWindow");
+  }
+  if (preset.running_place === "wallpaper") {
+    return t("workspacePresets.runningWallpaper");
+  }
+  return t("workspacePresets.runningMain");
+}
 
 const { t } = useI18n();
 const layoutOptions = computed(() => presetLayoutOptions(t));
 </script>
 
 <template>
-  <Card bem="cogx-preset-list-item" class="gap-0 py-4">
+  <Card
+    :data-preset-id="preset.preset_id"
+    bem="cogx-preset-list-item"
+    class="gap-0 py-4"
+    :class="highlighted === true ? 'cogx-highlight' : ''"
+    @mouseenter="onMouseEnter"
+  >
     <CardContent class="flex flex-col gap-2 px-4">
       <div class="cogx-preset-list-item__header flex flex-wrap items-start justify-between gap-2">
         <div class="cogx-preset-list-item__main min-w-0">
@@ -49,13 +78,7 @@ const layoutOptions = computed(() => presetLayoutOptions(t));
         </div>
         <div class="cogx-preset-list-item__actions flex shrink-0 items-center gap-1.5">
           <Badge :variant="preset.running ? 'default' : 'secondary'">
-            {{
-              preset.running
-                ? preset.running_place === "window"
-                  ? t("workspacePresets.runningWindow")
-                  : t("workspacePresets.runningMain")
-                : t("workspacePresets.notOpen")
-            }}
+            {{ runningText(preset) }}
           </Badge>
           <Button
             variant="outline"

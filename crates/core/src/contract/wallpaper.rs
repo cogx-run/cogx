@@ -1,45 +1,38 @@
-//! 壁纸镜像契约：工作区显示器配置、显示器视图与列表结果。
+//! 壁纸模式契约：全局显示器槽位、槽位目标与显示器视图。
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// 壁纸镜像默认整体缩放比例（百分比）。
-pub const DEFAULT_WALLPAPER_SCALE_PERCENT: u32 = 100;
-/// 壁纸镜像允许的最小缩放比例（百分比）。
-pub const MIN_WALLPAPER_SCALE_PERCENT: u32 = 25;
-/// 壁纸镜像允许的最大缩放比例（百分比）。
-pub const MAX_WALLPAPER_SCALE_PERCENT: u32 = 400;
+use super::identifiers::WorkspaceId;
 
-/// 单个显示器的壁纸镜像配置：保存在工作区偏好里，同一显示器全局只属于一个工作区。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// 壁纸槽位目标类型：普通插件或场景预设。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
 #[ts(export)]
-pub struct WallpaperDisplayConfig {
-    /// 显示器短 ID。
-    pub display_id: String,
-    /// 选中的插件标识 `<来源>.<插件名>`；为空表示未选择。
-    pub plugin_id: String,
-    /// 整体缩放比例（百分比，100 为原始尺寸）。
-    pub scale_percent: u32,
-    /// 是否应在 CogX 启动时恢复为运行状态。
-    pub running: bool,
+pub enum WallpaperTargetKind {
+    /// 普通插件（非 Weblet）。
+    Plugin,
+    /// 场景预设。
+    Preset,
 }
 
-impl Default for WallpaperDisplayConfig {
-    fn default() -> Self {
-        Self {
-            display_id: String::new(),
-            plugin_id: String::new(),
-            scale_percent: DEFAULT_WALLPAPER_SCALE_PERCENT,
-            running: false,
-        }
-    }
+/// 显示器槽位选中的目标：所属工作区、类型与标识。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WallpaperSlotTarget {
+    /// 目标所属工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 目标类型：插件或场景预设。
+    pub kind: WallpaperTargetKind,
+    /// 插件标识或多场景预设短 ID。
+    pub target_id: String,
 }
 
 /// 平台无关的显示器信息：由平台层枚举后交给 Core 合并配置。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WallpaperMonitor {
-    /// 显示器短 ID。
+    /// 稳定显示器标识（不含分辨率）。
     pub display_id: String,
     /// 显示器名称。
     pub name: String,
@@ -57,11 +50,13 @@ pub struct WallpaperMonitor {
     pub scale_factor: f64,
 }
 
-/// 壁纸镜像页面里单个显示器的完整视图：显示器信息、当前工作区配置与运行归属。
+/// 壁纸模式页面里单个显示器槽位的完整视图：序号、显示器信息、当前配置与运行状态。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct WallpaperDisplayView {
-    /// 显示器短 ID。
+pub struct WallpaperSlotView {
+    /// 全局显示器序号，从 1 开始（主显示器优先，其余按坐标排序）。
+    pub index: u32,
+    /// 稳定显示器标识。
     pub display_id: String,
     /// 显示器名称。
     pub name: String,
@@ -77,24 +72,20 @@ pub struct WallpaperDisplayView {
     pub height: u32,
     /// 缩放因子。
     pub scale_factor: f64,
-    /// 当前工作区在该显示器选择的插件；未选择为空。
-    pub plugin_id: Option<String>,
-    /// 当前工作区在该显示器设置的缩放比例（默认 100）。
-    pub scale_percent: u32,
-    /// 该显示器当前是否有壁纸镜像正在运行。
+    /// 当前槽位选中的目标；未选择为空。
+    pub target: Option<WallpaperSlotTarget>,
+    /// 选中目标所属工作区的显示名称。
+    pub workspace_name: Option<String>,
+    /// 选中目标的显示名称（插件标题或场景预设名）。
+    pub target_title: Option<String>,
+    /// 该显示器当前是否有壁纸正在运行。
     pub running: bool,
-    /// 当前实际以壁纸镜像运行在该显示器的插件标识；未运行时为空。
-    pub running_plugin_id: Option<String>,
-    /// 当前占用该显示器的工作区短 ID；当前工作区无配置且其他工作区占用时填写。
-    pub owner_workspace_id: Option<String>,
-    /// 当前占用该显示器的工作区名称。
-    pub owner_workspace_name: Option<String>,
 }
 
-/// `wallpaper.list` / `wallpaper.set` / `wallpaper.start` / `wallpaper.stop` 响应。
+/// `wallpaper.list` / `wallpaper.set` / `wallpaper.start` / `wallpaper.stop` / `wallpaper.start_target` 响应。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WallpaperListResult {
-    /// 按主显示器优先与位置排序的显示器列表。
-    pub displays: Vec<WallpaperDisplayView>,
+    /// 按序号排列的显示器槽位列表。
+    pub slots: Vec<WallpaperSlotView>,
 }

@@ -216,18 +216,15 @@ pub struct PluginEntry {
     /// 插件来自的源地址，用于换机恢复；本地、内置与挂载来源为空。
     #[serde(default)]
     pub source_url: Option<String>,
-    /// 是否收藏进当前工作区；旧文件缺失该字段时按已收藏处理（数组原本只存收藏项）。
-    #[serde(default = "default_favorited")]
-    pub favorited: bool,
+    /// 是否已添加到当前工作区；旧文件缺失该字段时按已添加处理，旧字段 `favorited` 读入时自动迁移。
+    #[serde(default = "default_added", alias = "favorited")]
+    pub added: bool,
     /// 是否在插件列表中启用。
     #[serde(default)]
     pub enabled: bool,
     /// 用户覆盖的默认模式；为空时使用元数据默认值。
     #[serde(default)]
     pub default_mode: Option<PluginMode>,
-    /// 打开工作区时是否自动启动。
-    #[serde(default)]
-    pub open_with_workspace: bool,
     /// 用户覆盖的导航栏显示开关。
     #[serde(default)]
     pub navbar: Option<bool>,
@@ -236,8 +233,8 @@ pub struct PluginEntry {
     pub auto_reload: bool,
 }
 
-// 兼容旧插件清单：存在数组中的旧条目没有 favorited 字段，统一按已收藏解释。
-fn default_favorited() -> bool {
+// 兼容旧插件清单：存在数组中的旧条目没有 added 字段，统一按已添加处理。
+fn default_added() -> bool {
     true
 }
 
@@ -308,17 +305,16 @@ mod tests {
         assert!(weblet_off.resolve_navbar_enabled(Some(true)));
     }
 
-    // 覆盖：缺省开关字段落默认值，旧文件缺 favorited 按已收藏处理，plugin_id 由来源与插件名拼出。
+    // 覆盖：缺省开关字段落默认值，旧文件缺 added 按已添加处理，plugin_id 由来源与插件名拼出。
     #[test]
     fn plugin_entry_defaults_missing_optional_fields() -> anyhow::Result<()> {
         let entry: PluginEntry =
             serde_json::from_str("{\"source\":\"local\",\"plugin_name\":\"my-tool\"}")?;
         assert_eq!(entry.source, SourceId::local());
         assert_eq!(entry.plugin_name, PluginName::parse("my-tool")?);
-        assert!(entry.favorited);
+        assert!(entry.added);
         assert!(!entry.enabled);
         assert_eq!(entry.default_mode, None);
-        assert!(!entry.open_with_workspace);
         assert_eq!(entry.navbar, None);
         assert!(!entry.auto_reload);
         assert_eq!(entry.plugin_id(), PluginId::parse("local.my-tool")?);
@@ -330,10 +326,9 @@ mod tests {
                 "source": "local",
                 "plugin_name": "my-tool",
                 "source_url": null,
-                "favorited": true,
+                "added": true,
                 "enabled": false,
                 "default_mode": null,
-                "open_with_workspace": false,
                 "navbar": null,
                 "auto_reload": false
             })
@@ -341,14 +336,14 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：内置来源的条目可被解析，显式 favorited=false 的禁用记录保持原样。
+    // 覆盖：内置来源的条目可被解析，旧字段 favorited=false 迁移为 added=false。
     #[test]
     fn plugin_entry_supports_built_in_disable_record() -> anyhow::Result<()> {
         let entry: PluginEntry = serde_json::from_str(
             "{\"source\":\"built-in\",\"plugin_name\":\"clock\",\"favorited\":false,\"enabled\":false}",
         )?;
         assert!(entry.source.is_built_in());
-        assert!(!entry.favorited);
+        assert!(!entry.added);
         assert!(!entry.enabled);
         assert_eq!(entry.plugin_id(), PluginId::parse("built-in.clock")?);
         Ok(())
@@ -361,10 +356,9 @@ mod tests {
             source: SourceId::local(),
             plugin_name: PluginName::parse("my-tool")?,
             source_url: None,
-            favorited: true,
+            added: true,
             enabled: true,
             default_mode: Some(PluginMode::Solo),
-            open_with_workspace: true,
             navbar: Some(false),
             auto_reload: true,
         };

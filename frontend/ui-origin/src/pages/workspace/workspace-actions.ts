@@ -68,24 +68,64 @@ export async function openPluginSettings(
   });
 }
 
+// 打开控制中心并定位到该工作区的场景预设页。
+export async function openPresetSettings(
+  api: HostApi,
+  workspaceId: string,
+  presetId: string,
+): Promise<void> {
+  await api.window.open_control_settings({
+    workspace_id: workspaceId,
+    preset_id: presetId,
+    panel: "presets",
+  });
+}
+
 // 打开控制中心并定位到该工作区设置页。
 export async function openWorkspaceSettings(api: HostApi, workspaceId: string): Promise<void> {
   await api.window.open_control_settings({ workspace_id: workspaceId, panel: "prefs" });
 }
 
-// 以指定形态启动或重启插件：运行中先关闭旧实例与窗口，再按目标形态重新启动。
-export async function restartPluginInMode(
+// 以指定形态运行插件：dock/solo 走原子切换接口，wallpaper 走全局槽位轮转启动。
+export async function runWorkspacePluginMode(
   api: HostApi,
   workspaceId: string,
   plugin: PluginViewModel,
-  mode: "solo" | "dock",
+  mode: "dock" | "solo" | "wallpaper",
 ): Promise<void> {
+  if (mode === "wallpaper") {
+    await api.wallpaper.start_target({
+      workspace_id: workspaceId,
+      kind: "plugin",
+      target_id: plugin.plugin_id,
+    });
+    return;
+  }
   if (plugin.running) {
-    await api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
+    await api.plugin.runtime.window.switch_mode({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+      mode,
+    });
+    return;
   }
   await api.plugin.open({
     workspace_id: workspaceId,
     plugin_id: plugin.plugin_id,
+    mode,
+  });
+}
+
+// 以指定临时模式运行场景预设：dock/solo 走预设承载模式，wallpaper 走全局槽位轮转。
+export async function runWorkspacePresetMode(
+  api: HostApi,
+  workspaceId: string,
+  preset: PresetView,
+  mode: "dock" | "solo" | "wallpaper",
+): Promise<void> {
+  await api.preset.run_mode({
+    workspace_id: workspaceId,
+    preset_id: preset.preset_id,
     mode,
   });
 }

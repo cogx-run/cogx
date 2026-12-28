@@ -124,7 +124,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         6,
         token.as_str(),
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "added": true }),
     )
     .await?;
     assert_eq!(favorite["ok"], true);

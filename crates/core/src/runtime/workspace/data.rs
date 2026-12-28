@@ -73,14 +73,14 @@ pub fn build_data_report(
     })
 }
 
-/// 组装残留数据报告：根目录与收藏/已安装集合由 Core 线程快照提供。
+/// 组装残留数据报告：根目录与添加到工作区/已安装集合由 Core 线程快照提供。
 pub fn build_residual_report(
     root: &Path,
-    favorited: &BTreeSet<PluginId>,
+    added: &BTreeSet<PluginId>,
     installed: &BTreeSet<PluginId>,
     workspace_id: &WorkspaceId,
 ) -> anyhow::Result<ResidualReportView> {
-    let scan = scan_residuals(root, favorited, installed)?;
+    let scan = scan_residuals(root, added, installed)?;
     Ok(ResidualReportView {
         workspace_id: workspace_id.clone(),
         entries: scan.entries,
@@ -93,16 +93,16 @@ pub fn build_residual_report(
 pub struct DataReportSnapshot {
     /// 工作区根目录。
     pub root: PathBuf,
-    /// 收藏在前、已安装在后的插件目标列表。
+    /// 添加到工作区在前、已安装在后的插件目标列表。
     pub targets: Vec<PluginTarget>,
 }
 
-/// 残留报告快照：重扫工作区并取出根目录、收藏集合与已安装集合。
+/// 残留报告快照：重扫工作区并取出根目录、添加到工作区集合与已安装集合。
 pub struct ResidualReportSnapshot {
     /// 工作区根目录。
     pub root: PathBuf,
-    /// 已收藏插件标识集合。
-    pub favorited: BTreeSet<PluginId>,
+    /// 已添加到工作区插件标识集合。
+    pub added: BTreeSet<PluginId>,
     /// 已安装插件标识集合。
     pub installed: BTreeSet<PluginId>,
 }
@@ -121,14 +121,14 @@ impl CoreRuntime {
         })
     }
 
-    /// 取残留报告输入快照：在 Core 线程重扫工作区并复制收藏/已安装集合。
+    /// 取残留报告输入快照：在 Core 线程重扫工作区并复制添加到工作区/已安装集合。
     pub fn residual_report_snapshot(
         &self,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<ResidualReportSnapshot> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
-        let favorited: BTreeSet<PluginId> = runtime
+        let added: BTreeSet<PluginId> = runtime
             .entries_snapshot()
             .into_iter()
             .map(|entry| entry.plugin_id())
@@ -136,7 +136,7 @@ impl CoreRuntime {
         let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();
         Ok(ResidualReportSnapshot {
             root: runtime.root().to_path_buf(),
-            favorited,
+            added,
             installed,
         })
     }
@@ -235,7 +235,7 @@ impl CoreRuntime {
     ) -> anyhow::Result<(Vec<ResidualEntryView>, ResidualCleanupOutcome)> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         let snapshot = self.residual_report_snapshot(workspace_id)?;
-        let scan = scan_residuals(&snapshot.root, &snapshot.favorited, &snapshot.installed)?;
+        let scan = scan_residuals(&snapshot.root, &snapshot.added, &snapshot.installed)?;
         let entries = scan.entries;
         let theme_backups = scan.theme_backups;
         let outcome = crate::cleanup_all_residuals(&snapshot.root, &entries, &theme_backups)?;

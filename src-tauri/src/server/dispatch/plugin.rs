@@ -1,6 +1,6 @@
 // 插件 API：`cogx.plugin.run` 唤醒同工作区另一个插件，`cogx.plugin.exit` 结束自身实例。
 //
-// 本模块只解析入参并调用 Core；收藏/启用校验、形态判断与生命周期操作都在 Core 实现。
+// 本模块只解析入参并调用 Core；添加到工作区/启用校验、形态判断与生命周期操作都在 Core 实现。
 
 use std::sync::Arc;
 

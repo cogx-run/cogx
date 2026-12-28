@@ -42,6 +42,7 @@ impl CoreRuntime {
                     preset_id,
                     notify_failure: true,
                     focus_when_running: false,
+                    wallpaper_display_id: None,
                 };
                 match self.restart_plugin_with_options(
                     &fault.workspace_id,

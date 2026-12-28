@@ -9,9 +9,7 @@
 - 一般插件页面通过 WS 二进制帧通信；Weblet 由引擎级初始化脚本注入，通过 Tauri IPC 二进制帧与私有推送通道通信，不携带令牌，宿主按 WebView 标签查内存令牌表识别身份。传输层统一封装，插件侧调用方式没有差别。
 - 普通网页里不存在 `window.cogx`，外部访问前先判断 `window.cogx` 是否存在。
 - 除同源静态资源加载与 Weblet 按 WebView 标签绑定的 IPC 外，所有通信帧都校验令牌。
-- 壁纸镜像：一般插件（非 Weblet）可由用户在控制中心「工作区设置 → 壁纸镜像」选为显示器动态壁纸。壁纸页是插件的只读镜像，使用独立令牌与独立镜像域运行，不要求插件启动或工作区主窗打开；壁纸页不注入导航栏与开发者工具栏。
-- 鼠标镜像同步：宿主在一般插件页与壁纸镜像页注入同步脚本，通过低延迟 WS 中继连接 `/__plugin_api/wallpaper-sync`。插件页作为事件源上报指针移动（按帧合并）与按下/松开，壁纸页显示彩色光圈（按下变小变深、松开恢复）并尽力在对应坐标合成 pointer / mouse / click 事件，用于按钮、下拉等简单交互保持同步；无法同步复杂交互（如原生文件选择、输入法、拖拽），也不保证与真实鼠标完全等价。同一插件的全部源页面关闭后壁纸光圈自动隐藏。
-- 壁纸镜像写保护：当同一工作区同一插件的正常交互实例与壁纸镜像同时运行时，壁纸镜像的写入与副作用方法——`storage.write`、`storage.delete`、`workspace.write`、`workspace.delete`、`events.emit`、`notify`、`confirm`、`openUrl`、`requestAuth`、`plugin.run`、`plugin.exit`、`window.minimize`、`window.toggle_maximize`、`window.toggle_fullscreen`、`window.close` 以及内部 `open_plugin_settings` / `open_devtools` / `start_dragging`——会被宿主拦截：除 `confirm` 返回 `{ confirmed: false }` 外统一返回伪造成功 `{ ok: true }`，不落盘、不发送任何请求；`storage.read/list/usage`、`workspace.read/list`、`events.on/off`、`timer.*`、`fetch` 与内部握手仍按原样工作。仅壁纸镜像单独运行时所有 API 正常可用；正常插件启动或关闭时写保护状态自动切换。
+- 壁纸模式：一般插件（非 Weblet）可由用户在控制中心总设置「壁纸模式」中配置到显示器槽位，以壁纸窗口铺满显示器桌面层运行（无边框、不注入导航栏与开发者工具栏、不响应真实鼠标）。同一插件任意时刻只有一个运行实例，壁纸模式与 Dock / Solo 模式互斥；壁纸模式下所有 API 正常可用，没有只读或写保护限制。页面需要自行按 `100vw` / `100vh` 做响应式适配并禁止滚动（建议 `html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }`），宿主不再提供缩放比例配置。
 
 ## 类型声明
 

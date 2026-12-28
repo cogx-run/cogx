@@ -332,6 +332,7 @@ fn terminate_instance_persists_solo_window_before_revoking_token() -> anyhow::Re
         always_on_top: false,
         click_through: false,
         visible: true,
+        launch_id: registered.launch_id,
     };
     assert!(state.set_solo_window(&registered.domain, runtime));
     let removed =

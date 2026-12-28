@@ -54,12 +54,11 @@ function createClient() {
                 },
                 record: {
                   plugin_id: "local.demo",
-                  favorited: true,
+                  added: true,
                   enabled: true,
                   auto_reload: false,
                   default_mode: null,
                   navbar: null,
-                  open_with_workspace: false,
                 },
               },
             ],

@@ -68,6 +68,48 @@ impl CoreRuntime {
         )
     }
 
+    /// 确保场景预设能力令牌进入壁纸窗口形态并返回注入令牌。
+    pub fn ensure_preset_wallpaper_capability(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+        display_id: &str,
+    ) -> anyhow::Result<Token> {
+        let label = crate::address::wallpaper_window_label(display_id);
+        let identity = TokenIdentity::host_capability(
+            HostCapability::Preset(preset_id.clone()),
+            WindowKind::Presets,
+            Some(label),
+            workspace_id.clone(),
+            false,
+        )
+        .with_capability_display_id(display_id.to_string());
+        let existing = {
+            let tokens = lock_recover(&self.tokens);
+            tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
+        };
+        if let Some((token, old_entry)) = existing {
+            if old_entry.window_label().map(str::to_string)
+                != Some(crate::address::wallpaper_window_label(display_id))
+                && let Some(old_label) = old_entry.window_label()
+            {
+                self.cleanup_host_window_connections(old_label);
+            }
+            {
+                let mut tokens = lock_recover(&self.tokens);
+                tokens.update_entry(&token, |entry| {
+                    *entry = identity;
+                });
+            }
+            return Ok(token);
+        }
+        let token = {
+            let mut tokens = lock_recover(&self.tokens);
+            tokens.issue(identity)?
+        };
+        Ok(token)
+    }
+
     // 按宿主能力写入或更新令牌条目；形态从独立窗口切回寄生时清理旧窗口连接。
     fn ensure_capability(
         &self,

@@ -143,7 +143,7 @@ impl CoreRuntime {
         {
             let mut store = lock_recover(&runtime.store);
             if store.entry(plugin_id).is_none() {
-                store.add_favorite(SourceId::local(), plugin_name)?;
+                store.add_to_workspace(SourceId::local(), plugin_name)?;
             }
         }
         runtime.rescan()?;

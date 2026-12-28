@@ -24,22 +24,22 @@ const WEBLET_HTML: &str = r#"<!DOCTYPE html><html><head><title>Site</title>
 <script id="cogx-meta" type="application/json">{"title":"Site","weblet":{"url":"https://example.com/"}}</script>
 </head><body>site</body></html>"#;
 
-// 收藏并启用测试插件，使其可以被预设启动。
+// 添加到工作区并启用测试插件，使其可以被预设启动。
 async fn favorite_and_enable(
     host: &mut common::WsStream,
     host_token: &str,
     base_id: u64,
     plugin_id: &str,
 ) -> anyhow::Result<()> {
-    let favorited = request(
+    let added = request(
         host,
         base_id,
         host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
-    assert_eq!(favorited["ok"], true);
+    assert_eq!(added["ok"], true);
     let enabled = request(
         host,
         base_id + 1,

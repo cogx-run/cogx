@@ -1,4 +1,4 @@
-// 插件收藏清理集成测试：覆盖本机已无源码的收藏插件仍可取消收藏。
+// 插件添加记录清理集成测试：覆盖本机已无源码的已添加插件仍可取消工作区添加。
 
 mod common;
 
@@ -9,7 +9,7 @@ use common::request;
 use serde_json::json;
 use std::fs;
 
-// 覆盖：收藏清单残留但本机源码缺失的插件可以取消收藏，响应正常且列表与清单同步清理。
+// 覆盖：添加记录残留但本机源码缺失的插件可以取消工作区添加，响应正常且列表与清单同步清理。
 #[tokio::test]
 async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result<()> {
     let env = TempEnv::create("plugin-ghost")?;
@@ -18,7 +18,7 @@ async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result
     fs::create_dir_all(&cogx_dir)?;
     fs::write(
         cogx_dir.join("plugins.json"),
-        r#"[{"source":"local","plugin_name":"ghost","favorited":true,"enabled":true}]"#,
+        r#"[{"source":"local","plugin_name":"ghost","added":true,"enabled":true}]"#,
     )?;
     let (server, _windows) = env.start_with_windows(5).await?;
     let port = server.port;
@@ -45,7 +45,7 @@ async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result
         2,
         &host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "favorited": false }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "added": false }),
     )
     .await?;
     assert_eq!(cleared["ok"], true);

@@ -28,6 +28,7 @@ pub(super) fn spawn_ready_timeout(
     state: &CoreRuntime,
     domain: String,
     expected_token: Token,
+    expected_launch_id: u64,
     timeout_secs: u64,
 ) {
     let delay = Duration::from_secs(timeout_secs);
@@ -36,7 +37,9 @@ pub(super) fn spawn_ready_timeout(
             let tokens = lock_recover(&core.tokens);
             match tokens.find_by_domain(&domain) {
                 Some((token, entry))
-                    if token == expected_token && entry.state() == Some(InstanceState::Loading) =>
+                    if token == expected_token
+                        && entry.launch_id() == Some(expected_launch_id)
+                        && entry.state() == Some(InstanceState::Loading) =>
                 {
                     match (
                         entry.workspace_id().cloned(),

@@ -2,6 +2,7 @@
 
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { InstanceState } from "@cogx/shared/types/InstanceState";
+import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCounts";
 import type { PluginEntry } from "@cogx/shared/types/PluginEntry";
 import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
@@ -31,11 +32,10 @@ export interface PluginViewModel {
   is_weblet: boolean;
   configurable: boolean;
   default_mode: PluginMode;
-  favorited: boolean;
+  added: boolean;
   enabled: boolean;
   auto_reload: boolean;
   navbar: boolean;
-  open_with_workspace: boolean;
   authorized_network: boolean;
   authorized_workspace: boolean;
   quota_mb: number;
@@ -78,13 +78,10 @@ export function buildPluginModel(
     config !== null &&
     !Array.isArray(config) &&
     Object.keys(config).length > 0;
-  const favorited = record?.favorited ?? false;
+  const added = record?.added ?? false;
   const enabled =
-    plugin.source === "built-in"
-      ? (record?.enabled ?? true)
-      : favorited && (record?.enabled ?? false);
+    plugin.source === "built-in" ? (record?.enabled ?? true) : added && (record?.enabled ?? false);
   const autoReload = record?.auto_reload ?? false;
-  const openWithWorkspace = record?.open_with_workspace ?? false;
   const navbar = record?.navbar ?? (isWeblet ? true : (meta?.navbar ?? false));
   const defaultMode: PluginMode = isWeblet
     ? "solo"
@@ -110,11 +107,10 @@ export function buildPluginModel(
     is_weblet: isWeblet,
     configurable,
     default_mode: defaultMode,
-    favorited,
+    added,
     enabled,
     auto_reload: autoReload,
     navbar,
-    open_with_workspace: openWithWorkspace,
     authorized_network: permission !== null && permission.network.length > 0,
     authorized_workspace:
       permission !== null &&
@@ -143,6 +139,7 @@ export interface PluginModelBundle {
   models: PluginViewModel[];
   instances: RunningPluginView[];
   sources: string[];
+  category_counts: PluginCategoryCounts;
   page: number;
   page_size: number;
   total: number;
@@ -199,6 +196,7 @@ export async function loadPluginModelsBundle(
     models,
     instances: instances.instances,
     sources: plugins.sources,
+    category_counts: plugins.category_counts,
     page: plugins.page,
     page_size: plugins.page_size,
     total: plugins.total,

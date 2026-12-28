@@ -9,7 +9,13 @@ import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { Button } from "@src/components/ui/button";
 import { Label } from "@src/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@src/components/ui/select";
 import { Switch } from "@src/components/ui/switch";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
@@ -22,8 +28,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   "auto-reload": [enabled: boolean];
   navbar: [value: boolean];
-  "open-with-workspace": [value: boolean];
   "default-mode": [mode: string];
+  "run-wallpaper": [];
   "source-dir": [];
   delete: [];
 }>();
@@ -115,18 +121,8 @@ watch(
       </Label>
       <Switch
         :model-value="plugin.auto_reload"
-        :disabled="busy || !plugin.favorited || isBuiltIn(plugin)"
+        :disabled="busy || !plugin.added || isBuiltIn(plugin)"
         @update:model-value="emit('auto-reload', $event === true)"
-      />
-    </div>
-    <div class="cogx-plugin-card-details__switch-row flex items-center gap-2">
-      <Label class="text-xs font-normal text-muted-foreground">
-        {{ t("workspacePlugins.openWithWorkspace") }}
-      </Label>
-      <Switch
-        :model-value="plugin.open_with_workspace"
-        :disabled="busy"
-        @update:model-value="emit('open-with-workspace', $event === true)"
       />
     </div>
     <div class="cogx-plugin-card-details__switch-row flex items-center gap-2">
@@ -143,29 +139,35 @@ watch(
       <span class="cogx-plugin-card-details__mode-label text-xs font-normal text-muted-foreground">
         {{ t("workspacePlugins.defaultMode") }}
       </span>
-      <RadioGroup
-        :model-value="plugin.default_mode"
-        class="flex flex-wrap items-center gap-3"
+      <Select
+        :model-value="plugin.default_mode === 'solo' ? 'solo' : 'dock'"
         :disabled="busy || plugin.is_weblet"
         @update:model-value="(value) => emit('default-mode', String(value))"
       >
-        <div class="cogx-plugin-card-details__mode-option flex items-center gap-1.5">
-          <RadioGroupItem
-            :id="`cogx-mode-dock-${plugin.plugin_id}`"
-            value="dock"
-            :disabled="plugin.is_weblet"
-          />
-          <Label :for="`cogx-mode-dock-${plugin.plugin_id}`" class="text-xs font-normal">
-            {{ t("workspacePlugins.modeDock") }}
-          </Label>
-        </div>
-        <div class="cogx-plugin-card-details__mode-option flex items-center gap-1.5">
-          <RadioGroupItem :id="`cogx-mode-solo-${plugin.plugin_id}`" value="solo" />
-          <Label :for="`cogx-mode-solo-${plugin.plugin_id}`" class="text-xs font-normal">
-            {{ t("workspacePlugins.modeSolo") }}
-          </Label>
-        </div>
-      </RadioGroup>
+        <SelectTrigger bem="cogx-plugin-card-details__mode-select" class="w-32">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="dock">{{ t("workspacePlugins.modeDock") }}</SelectItem>
+          <SelectItem value="solo">{{ t("workspacePlugins.modeSolo") }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <Button
+        v-if="!plugin.is_weblet"
+        variant="outline"
+        size="sm"
+        bem="cogx-plugin-card-details__wallpaper-button"
+        :disabled="busy || plugin.running_mode === 'wallpaper'"
+        @click="emit('run-wallpaper')"
+      >
+        {{ t("workspacePlugins.runWallpaper") }}
+      </Button>
+      <span
+        v-if="plugin.running_mode === 'wallpaper'"
+        class="cogx-plugin-card-details__wallpaper-hint text-xs text-muted-foreground"
+      >
+        {{ t("workspacePlugins.runningWallpaper") }}
+      </span>
     </div>
   </div>
 

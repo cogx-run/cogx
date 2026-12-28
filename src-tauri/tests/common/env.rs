@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -32,6 +33,7 @@ pub struct TempEnv {
     pub registry: PathBuf,
     pub state_sync_interval_ms: u64,
     pub state_sync_timeout_ms: u64,
+    startup_open: AtomicBool,
 }
 
 impl TempEnv {
@@ -113,6 +115,7 @@ impl TempEnv {
             registry,
             state_sync_interval_ms: 0,
             state_sync_timeout_ms: 0,
+            startup_open: AtomicBool::new(true),
         })
     }
 
@@ -141,6 +144,7 @@ impl TempEnv {
             last_opened_at,
             open_on_startup,
         }];
+        self.startup_open.store(open_on_startup, Ordering::SeqCst);
         write_atomic(&self.registry, &serde_json::to_vec_pretty(&records)?)?;
         Ok(())
     }
@@ -160,11 +164,11 @@ impl TempEnv {
         let directory = self.plugins.join(name);
         fs::create_dir_all(&directory)?;
         fs::write(directory.join("index.html"), index_html)?;
-        self.append_plugin_entry(name, true, true)?;
+        self.append_plugin_entry(name, true)?;
         Ok(directory)
     }
 
-    /// 只写插件源码目录与 index.html，不写入 plugins.json 收藏项。
+    /// 只写插件源码目录与 index.html，不写入 plugins.json 添加到工作区条目。
     pub fn write_plugin_source(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
         let directory = self.plugins.join(name);
         fs::create_dir_all(&directory)?;
@@ -181,12 +185,7 @@ impl TempEnv {
     }
 
     // 向 .cogx/plugins.json 追加或更新测试插件条目。
-    fn append_plugin_entry(
-        &self,
-        name: &str,
-        enabled: bool,
-        open_with_workspace: bool,
-    ) -> anyhow::Result<()> {
+    fn append_plugin_entry(&self, name: &str, enabled: bool) -> anyhow::Result<()> {
         let path = self.workspace.join(".cogx").join("plugins.json");
         let mut entries: Vec<Value> = match fs::read_to_string(&path) {
             Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
@@ -196,7 +195,6 @@ impl TempEnv {
         for entry in &mut entries {
             if entry.get("plugin_name").and_then(Value::as_str) == Some(name) {
                 entry["enabled"] = json!(enabled);
-                entry["open_with_workspace"] = json!(open_with_workspace);
                 replaced = true;
             }
         }
@@ -205,7 +203,6 @@ impl TempEnv {
                 "source": "local",
                 "plugin_name": name,
                 "enabled": enabled,
-                "open_with_workspace": open_with_workspace,
             }));
         }
         let mut bytes = serde_json::to_vec_pretty(&entries)?;
@@ -253,7 +250,56 @@ impl TempEnv {
 
     pub async fn start_with_timeout(&self, timeout_secs: u64) -> anyhow::Result<ServerHandle> {
         let config = self.build_config(timeout_secs);
-        server::start(config).await
+        let handle = server::start(config).await?;
+        // 测试环境替代已删除的“随工作区自启”：工作区随启动打开时自动打开全部已登记插件。
+        if self.startup_open.load(Ordering::SeqCst) {
+            self.open_registered_plugins(&handle).await?;
+        }
+        Ok(handle)
+    }
+
+    // 读取测试工作区 plugins.json 并逐个打开已启用插件，保持旧测试依赖的启动后实例存在。
+    async fn open_registered_plugins(&self, handle: &ServerHandle) -> anyhow::Result<()> {
+        let path = self.workspace.join(".cogx").join("plugins.json");
+        let raw = match fs::read_to_string(&path) {
+            Ok(value) => value,
+            Err(_) => return Ok(()),
+        };
+        let entries: Vec<Value> = serde_json::from_str(&raw).unwrap_or_default();
+        for entry in entries {
+            let enabled = entry
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let source = entry
+                .get("source")
+                .and_then(Value::as_str)
+                .unwrap_or("local");
+            let name = match entry.get("plugin_name").and_then(Value::as_str) {
+                Some(value) if !value.is_empty() => value,
+                _ => continue,
+            };
+            if !enabled || source != "local" {
+                continue;
+            }
+            let plugin_id = cogx_core::contract::PluginId::parse(&format!("local.{name}"))?;
+            let workspace_id = WorkspaceId::parse("w-00")?;
+            let result = handle
+                .state
+                .core
+                .call(move |core| {
+                    let options = cogx_core::runtime::workspace::WakeOptions {
+                        notify_failure: false,
+                        ..Default::default()
+                    };
+                    core.open_plugin_internal(&workspace_id, &plugin_id, options)
+                })
+                .await?;
+            if let Err(_error) = result {
+                // 保留项目录等非法测试插件打开失败时忽略，由用例自行验证拒绝逻辑。
+            }
+        }
+        Ok(())
     }
 
     /// 带窗口请求通道启动，返回服务句柄与窗口请求接收端。
@@ -265,6 +311,9 @@ impl TempEnv {
         let mut config = self.build_config(timeout_secs);
         config.window_requests = Some(sender);
         let handle = server::start(config).await?;
+        if self.startup_open.load(Ordering::SeqCst) {
+            self.open_registered_plugins(&handle).await?;
+        }
         Ok((handle, receiver))
     }
 

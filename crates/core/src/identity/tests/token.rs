@@ -96,28 +96,28 @@ fn window_kind_labels_and_host_classification() {
     assert!(!WindowKind::Wallpaper.is_host_window());
 }
 
-// 覆盖：壁纸镜像身份使用独立镜像域并按 Solo 形态运行，携带显示器短 ID。
+// 覆盖：插件壁纸模式沿用普通插件域并携带显示器标识。
 #[test]
-fn wallpaper_identity_uses_mirror_domain_and_display_id() -> anyhow::Result<()> {
+fn wallpaper_mode_identity_uses_plugin_domain_and_display_id() -> anyhow::Result<()> {
     let workspace_id = WorkspaceId::parse("w-00")?;
-    let identity = TokenIdentity::wallpaper(
+    let identity = TokenIdentity::plugin(
         workspace_id.clone(),
         SourceId::local(),
         PluginName::parse("clock")?,
-        "display1-1920x1080".to_string(),
-        "wallpaper-display1-1920x1080".to_string(),
+        PluginMode::Wallpaper,
+        "wallpaper-display1".to_string(),
         1765584000123,
         crate::contract::AuthRecord::default(),
-    );
+    )
+    .with_display_id("display1".to_string());
     assert!(identity.is_plugin());
-    assert!(identity.is_wallpaper());
     assert!(!identity.is_host_window());
     assert_eq!(identity.window_kind(), WindowKind::Wallpaper);
-    assert_eq!(identity.plugin_mode(), Some(PluginMode::Solo));
-    assert_eq!(identity.wallpaper_display_id(), Some("display1-1920x1080"));
+    assert_eq!(identity.plugin_mode(), Some(PluginMode::Wallpaper));
+    assert_eq!(identity.display_id(), Some("display1"));
     assert_eq!(
         identity.domain().as_deref(),
-        Some("clock.local.w-00.display1-1920x1080.mirror.localhost")
+        Some("clock.local.w-00.localhost")
     );
     let normal = plugin_identity(
         workspace_id,
@@ -125,7 +125,7 @@ fn wallpaper_identity_uses_mirror_domain_and_display_id() -> anyhow::Result<()> 
         PluginMode::Solo,
         "solo-w-00-local-clock",
     )?;
-    assert!(!normal.is_wallpaper());
+    assert_eq!(normal.display_id(), None);
     assert_eq!(
         normal.domain().as_deref(),
         Some("clock.local.w-00.localhost")

@@ -35,6 +35,9 @@ function tagLabel(tag: DockEntryTag): string {
     return t("dockUi.tagIdle");
   }
   if (tag.kind === "mode") {
+    if (tag.mode === "wallpaper") {
+      return t("dockUi.tagModeWallpaper");
+    }
     return tag.mode === "solo" ? t("dockUi.tagModeSolo") : t("dockUi.tagModeDock");
   }
   if (tag.kind === "weblet") {

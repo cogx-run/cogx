@@ -35,7 +35,7 @@ fn normalize_open_with(values: &[String]) -> anyhow::Result<Vec<String>> {
     Ok(result)
 }
 
-// 把运行时里扫描到的插件与收藏条目收集进去重列表。
+// 把运行时里扫描到的插件与添加到工作区条目收集进去重列表。
 fn collect_runtime_plugin_ids(runtime: &WorkspaceRuntime, plugin_ids: &mut Vec<PluginId>) {
     for plugin_id in runtime.scanned_plugin_ids() {
         if !plugin_ids.contains(&plugin_id) {

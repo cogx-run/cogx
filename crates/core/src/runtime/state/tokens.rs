@@ -30,6 +30,8 @@ pub struct RegisteredInstance {
     pub started_at: i64,
     /// 本次代际的插件令牌。
     pub token: Token,
+    /// 本次启动代际编号。
+    pub launch_id: u64,
 }
 
 impl CoreRuntime {
@@ -64,6 +66,7 @@ impl CoreRuntime {
     ) -> anyhow::Result<RegisteredInstance> {
         let domain = plugin_domain(plugin_name, source, workspace_id);
         let started_at = now_unix_ms();
+        let launch_id = self.next_launch_id();
         let identity = TokenIdentity::plugin(
             workspace_id.clone(),
             source.clone(),
@@ -77,10 +80,19 @@ impl CoreRuntime {
             let mut tokens = lock_recover(&self.tokens);
             tokens.issue(identity)?
         };
+        {
+            let mut tokens = lock_recover(&self.tokens);
+            tokens.update_entry(&token, |entry| {
+                if let Some(plugin) = entry.as_plugin_mut() {
+                    plugin.launch_id = launch_id;
+                }
+            });
+        }
         Ok(RegisteredInstance {
             domain,
             started_at,
             token,
+            launch_id,
         })
     }
 
@@ -336,14 +348,14 @@ impl CoreRuntime {
         tokens.update_config(workspace_id, plugin_id, config)
     }
 
-    /// 按承载窗口标签判断插件是否仍在该窗口，只有匹配时才终止实例（重启迁移时不误杀）。
+    /// 窗口关闭时仅在当前实例代际与窗口一致时终止；过期窗口事件直接忽略。
     ///
     /// 返回是否实际终止了实例，供窗口销毁后决定是否广播刷新。
-    pub fn terminate_instance_if_in_window(&self, domain: &str, window_label: &str) -> bool {
+    pub fn terminate_instance_if_launch(&self, domain: &str, launch_id: u64) -> bool {
         let matched = {
             let tokens = lock_recover(&self.tokens);
             match tokens.find_by_domain(domain) {
-                Some((_, entry)) => entry.window_label() == Some(window_label),
+                Some((_, entry)) => entry.launch_id() == Some(launch_id),
                 None => false,
             }
         };

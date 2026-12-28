@@ -10,7 +10,7 @@ const plugins: PluginViewModel[] = [
   makePlugin("local.beta", {
     title: "Beta 笔记",
     enabled: false,
-    favorited: false,
+    added: false,
     source: "local",
   }),
 ];

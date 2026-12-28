@@ -130,44 +130,6 @@ pub(super) async fn handle_plugin(
         );
         return with_policy(response, &policy);
     }
-    if path == "/__plugin_api/wallpaper.js" {
-        if method != axum::http::Method::GET && method != axum::http::Method::HEAD {
-            return with_policy(
-                assets::status_response(StatusCode::METHOD_NOT_ALLOWED),
-                &policy,
-            );
-        }
-        let lookup_domain = domain.clone();
-        let exists = match state
-            .core
-            .call(move |core| core.plugin_asset(&lookup_domain).is_some())
-            .await
-        {
-            Ok(value) => value,
-            Err(error) => {
-                crate::state::log_core_call_failure(state, "http.plugin.wallpaper_script", &error);
-                false
-            }
-        };
-        if !exists {
-            return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
-        }
-        let body = if method == axum::http::Method::HEAD {
-            Body::empty()
-        } else {
-            Body::from(state.wallpaper_script.clone())
-        };
-        let mut response = Response::new(body);
-        response.headers_mut().insert(
-            CONTENT_TYPE,
-            axum::http::HeaderValue::from_static("text/javascript; charset=utf-8"),
-        );
-        response.headers_mut().insert(
-            CACHE_CONTROL,
-            axum::http::HeaderValue::from_static("no-store"),
-        );
-        return with_policy(response, &policy);
-    }
     if path == "/__plugin_api" || path.starts_with("/__plugin_api/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }

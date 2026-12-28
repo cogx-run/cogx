@@ -15,10 +15,6 @@ const outputDirectory = join(ROOT, "assets", "plugin-api");
 const targets = [
   { entry: "src/entries/http.ts", outfile: join(outputDirectory, "plugin-api-http.min.js") },
   { entry: "src/entries/ipc.ts", outfile: join(outputDirectory, "plugin-api-ipc.min.js") },
-  {
-    entry: "src/entries/wallpaper.ts",
-    outfile: join(outputDirectory, "plugin-api-wallpaper.min.js"),
-  },
 ];
 
 // 从自包含公共类型入口生成 cogx.d.ts，供插件开发者与 IDE 引用。

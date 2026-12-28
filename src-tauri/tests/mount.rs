@@ -81,7 +81,7 @@ fn write_mount_plugin(
     Ok(())
 }
 
-// 覆盖：挂载源登记扫描、原路径加载、收藏启用、重扫与移除，全程不写入挂载目录。
+// 覆盖：挂载源登记扫描、原路径加载、添加到工作区并启用、重扫与移除，全程不写入挂载目录。
 #[tokio::test]
 async fn mount_source_register_loads_original_path_and_keeps_directory_untouched()
 -> anyhow::Result<()> {
@@ -135,7 +135,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     assert_eq!(source["plugins"][0]["title"], "Mounted Alpha");
     assert_eq!(snapshot_directory(&mount_dir)?, initial_snapshot);
 
-    // 工作区插件列表出现未收藏的挂载插件，不合规目录不出现
+    // 工作区插件列表出现未添加到工作区的挂载插件，不合规目录不出现
     let plugin_id = format!("{source_id}.alpha");
     let list = request(
         &mut host,
@@ -161,17 +161,17 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
             .any(|item| item["plugin_id"] == format!("{source_id}.bad-name"))
     );
 
-    // 收藏并启用后打开，实例按挂载来源登记
-    let favorited = request(
+    // 添加到工作区并启用后打开，实例按挂载来源登记
+    let added = request(
         &mut host,
         4,
         &host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
-    assert_eq!(favorited["ok"], true);
-    assert_eq!(favorited["result"]["plugin"]["record"]["favorited"], true);
+    assert_eq!(added["ok"], true);
+    assert_eq!(added["result"]["plugin"]["record"]["added"], true);
     let enabled = request(
         &mut host,
         5,
@@ -280,7 +280,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         Some(1)
     );
 
-    // 移除挂载源：只删登记，工作区收藏降级为本机没有代码，挂载目录文件不动
+    // 移除挂载源：只删登记，工作区添加记录降级为本机没有代码，挂载目录文件不动
     let removed = request(
         &mut host,
         10,
@@ -306,10 +306,10 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         .context("plugin list after remove")?
         .iter()
         .find(|item| item["plugin_id"] == plugin_id)
-        .context("favorited mount plugin should remain as pending")
+        .context("added mount plugin should remain as pending")
         .cloned()?;
     assert_eq!(alpha_after["installed"], false);
-    assert_eq!(alpha_after["record"]["favorited"], true);
+    assert_eq!(alpha_after["record"]["added"], true);
     assert_eq!(snapshot_directory(&mount_dir)?, with_beta_snapshot);
     Ok(())
 }
@@ -345,7 +345,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         2,
         &host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
     request(

@@ -56,6 +56,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             workspace_root,
             solo,
             weblet,
+            launch_id,
         } => {
             let port = current_port(app);
             let open = SoloOpenRequest {
@@ -66,6 +67,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 workspace_root,
                 solo,
                 weblet,
+                launch_id,
             };
             if let Err(error) = ensure_solo_window(app, port, open) {
                 log_failure(
@@ -297,30 +299,20 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::OpenWallpaper {
             workspace_id,
-            plugin_id,
-            domain,
             display_id,
             title,
-            scale_percent,
+            target,
         } => {
             let request = super::wallpaper::WallpaperOpenRequest {
                 workspace_id,
-                plugin_id,
-                domain,
                 display_id,
                 title,
-                scale_percent,
+                target,
             };
             super::wallpaper::ensure_wallpaper_window(app, request);
         }
         WindowRequest::CloseWallpaper { window_label } => {
             super::wallpaper::close_wallpaper_window(app, &window_label);
-        }
-        WindowRequest::ApplyWallpaperScale {
-            window_label,
-            scale_percent,
-        } => {
-            super::wallpaper::apply_wallpaper_scale(app, &window_label, scale_percent);
         }
     }
 }

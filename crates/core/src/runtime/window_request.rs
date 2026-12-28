@@ -43,6 +43,8 @@ pub enum WindowRequest {
         solo: SoloMeta,
         /// Weblet 声明；为空表示普通 Solo 窗口。
         weblet: Option<WebletMeta>,
+        /// 本次实例启动代际，供窗口销毁清理与故障看护识别过期事件。
+        launch_id: u64,
     },
     /// 关闭指定插件域的 Solo/Weblet 窗口。
     CloseSolo {
@@ -200,31 +202,39 @@ pub enum WindowRequest {
         /// 目标窗口标签。
         window_label: String,
     },
-    /// 打开（或复用并导航）指定显示器的壁纸镜像窗口。
+    /// 打开（或复用并导航）指定显示器的壁纸窗口。
     OpenWallpaper {
         /// 所属工作区短 ID。
         workspace_id: WorkspaceId,
-        /// 壁纸镜像承载的插件标识。
-        plugin_id: PluginId,
-        /// 镜像独立域，同时作为窗口 URL 主机名。
-        domain: String,
-        /// 显示器短 ID。
+        /// 显示器稳定标识。
         display_id: String,
         /// 窗口标题（无边框窗口不可见，仅作系统标识）。
         title: String,
-        /// 整体缩放比例（百分比）。
-        scale_percent: u32,
+        /// 壁纸窗口目标：插件页面或场景预设页面。
+        target: WallpaperWindowTarget,
     },
-    /// 关闭指定显示器上的壁纸镜像窗口。
+    /// 关闭指定显示器上的壁纸窗口。
     CloseWallpaper {
         /// 壁纸窗口标签（按显示器固定）。
         window_label: String,
     },
-    /// 实时更新壁纸镜像页面的整体缩放比例。
-    ApplyWallpaperScale {
-        /// 壁纸窗口标签。
-        window_label: String,
-        /// 整体缩放比例（百分比）。
-        scale_percent: u32,
+}
+
+/// 壁纸窗口目标：普通插件页或场景预设宿主页。
+#[derive(Debug, Clone, PartialEq)]
+pub enum WallpaperWindowTarget {
+    /// 插件壁纸：直接加载插件域页面。
+    Plugin {
+        /// 插件标识。
+        plugin_id: PluginId,
+        /// 插件域（窗口 URL 主机名）。
+        domain: String,
+        /// 实例启动代际，供页面加载故障看护校验。
+        launch_id: u64,
+    },
+    /// 场景预设壁纸：加载宿主 presets.html 的壁纸模式页面。
+    Preset {
+        /// 预设短 ID。
+        preset_id: PresetId,
     },
 }

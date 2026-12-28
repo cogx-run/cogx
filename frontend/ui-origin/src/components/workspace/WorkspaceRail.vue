@@ -28,9 +28,11 @@ const emit = defineEmits<{
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
   "open-settings": [plugin: PluginViewModel];
-  "start-plugin": [plugin: PluginViewModel, mode: "default" | "solo" | "dock"];
-  "close-plugin": [plugin: PluginViewModel];
-  "restart-plugin": [plugin: PluginViewModel, mode: "solo" | "dock"];
+  "run-plugin-mode": [plugin: PluginViewModel, mode: "dock" | "solo" | "wallpaper"];
+  "stop-plugin": [plugin: PluginViewModel];
+  "open-preset-settings": [preset: PresetView];
+  "run-preset-mode": [preset: PresetView, mode: "dock" | "solo" | "wallpaper"];
+  "stop-preset": [preset: PresetView];
   "open-file": [path: string, name: string];
 }>();
 
@@ -154,14 +156,17 @@ onBeforeUnmount(() => {
           @select-preset="(preset: PresetView) => emit('select-preset', preset)"
           @reorder="(items: DockItem[]) => emit('reorder', items)"
           @open-settings="(plugin: PluginViewModel) => emit('open-settings', plugin)"
-          @start-plugin="
-            (plugin: PluginViewModel, mode: 'default' | 'solo' | 'dock') =>
-              emit('start-plugin', plugin, mode)
+          @run-plugin-mode="
+            (plugin: PluginViewModel, mode: 'dock' | 'solo' | 'wallpaper') =>
+              emit('run-plugin-mode', plugin, mode)
           "
-          @close-plugin="(plugin: PluginViewModel) => emit('close-plugin', plugin)"
-          @restart-plugin="
-            (plugin: PluginViewModel, mode: 'solo' | 'dock') => emit('restart-plugin', plugin, mode)
+          @stop-plugin="(plugin: PluginViewModel) => emit('stop-plugin', plugin)"
+          @open-preset-settings="(preset: PresetView) => emit('open-preset-settings', preset)"
+          @run-preset-mode="
+            (preset: PresetView, mode: 'dock' | 'solo' | 'wallpaper') =>
+              emit('run-preset-mode', preset, mode)
           "
+          @stop-preset="(preset: PresetView) => emit('stop-preset', preset)"
         />
       </div>
     </div>

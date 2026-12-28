@@ -178,7 +178,6 @@ mod tests {
             keep_tabs_on_close: true,
             theme: "local.dark".to_string(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
-            wallpapers: Vec::new(),
         };
         let view = WorkspaceView::from_record_details(&record, true, false, &preferences, true);
         assert_eq!(view.workspace_id.as_str(), "w-00");
@@ -204,10 +203,9 @@ mod tests {
             source: SourceId::local(),
             plugin_name: PluginName::parse("demo")?,
             source_url: None,
-            favorited: true,
+            added: true,
             enabled: true,
             default_mode: None,
-            open_with_workspace: false,
             navbar: None,
             auto_reload: false,
         };
@@ -226,7 +224,7 @@ mod tests {
         assert_eq!(value["installed"], false);
         assert_eq!(value["domain"], "demo.local.w-00.localhost");
         assert!(value.get("meta").is_some());
-        assert_eq!(value["record"]["favorited"], true);
+        assert_eq!(value["record"]["added"], true);
         assert!(value.get("title").is_none());
         assert!(value.get("running").is_none());
         let parsed: PluginView = serde_json::from_value(value)?;

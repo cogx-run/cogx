@@ -11,10 +11,13 @@ import { t } from "@src/i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import {
   closeWorkspacePlugin,
+  closeWorkspacePreset,
   openPluginSettings,
+  openPresetSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
-  restartPluginInMode,
+  runWorkspacePluginMode,
+  runWorkspacePresetMode,
 } from "@src/pages/workspace/workspace-actions";
 import DockWindowGrid from "@src/components/DockWindowGrid.vue";
 import WindowResizeHandles from "@src/components/WindowResizeHandles.vue";
@@ -69,6 +72,9 @@ async function closeWindow(): Promise<void> {
 }
 
 async function selectPlugin(plugin: PluginViewModel): Promise<void> {
+  if (plugin.running_mode === "wallpaper") {
+    return;
+  }
   if (opening.value) {
     return;
   }
@@ -84,6 +90,9 @@ async function selectPlugin(plugin: PluginViewModel): Promise<void> {
 }
 
 async function selectPreset(preset: PresetView): Promise<void> {
+  if (preset.running_place === "wallpaper") {
+    return;
+  }
   if (opening.value) {
     return;
   }
@@ -107,10 +116,10 @@ function handleOpenPluginSettings(plugin: PluginViewModel): void {
   );
 }
 
-// Dock 右键菜单：启动插件（默认形态或指定形态）。
-async function handleStartPlugin(
+// Dock 右键菜单：以指定模式运行插件；wallpaper 走全局槽位轮转。
+async function handleRunPluginMode(
   plugin: PluginViewModel,
-  mode: "default" | "solo" | "dock",
+  mode: "dock" | "solo" | "wallpaper",
 ): Promise<void> {
   if (opening.value) {
     return;
@@ -118,12 +127,8 @@ async function handleStartPlugin(
   opening.value = true;
   try {
     notice.value = null;
-    if (mode === "default") {
-      await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
-    } else {
-      await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
-    }
-    await store.refreshPlugins();
+    await runWorkspacePluginMode(props.client.api, props.workspaceId, plugin, mode);
+    await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -131,8 +136,8 @@ async function handleStartPlugin(
   }
 }
 
-// Dock 右键菜单：关闭正在运行的插件实例。
-async function handleClosePlugin(plugin: PluginViewModel): Promise<void> {
+// Dock 右键菜单：停止正在运行的插件实例。
+async function handleStopPlugin(plugin: PluginViewModel): Promise<void> {
   if (opening.value) {
     return;
   }
@@ -148,16 +153,45 @@ async function handleClosePlugin(plugin: PluginViewModel): Promise<void> {
   }
 }
 
-// Dock 右键菜单：以指定形态启动或重启插件。
-async function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Promise<void> {
+// Dock 右键菜单：打开控制中心该工作区场景预设页并定位预设。
+function handleOpenPresetSettings(preset: PresetView): void {
+  void openPresetSettings(props.client.api, props.workspaceId, preset.preset_id).catch(
+    (error: unknown) => {
+      notice.value = errorMessage(error);
+    },
+  );
+}
+
+// Dock 右键菜单：以指定模式运行场景预设。
+async function handleRunPresetMode(
+  preset: PresetView,
+  mode: "dock" | "solo" | "wallpaper",
+): Promise<void> {
   if (opening.value) {
     return;
   }
   opening.value = true;
   try {
     notice.value = null;
-    await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
-    await store.refreshPlugins();
+    await runWorkspacePresetMode(props.client.api, props.workspaceId, preset, mode);
+    await Promise.all([store.refreshPresets(), store.refreshPlugins()]);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    opening.value = false;
+  }
+}
+
+// Dock 右键菜单：停止场景预设及其槽位实例。
+async function handleStopPreset(preset: PresetView): Promise<void> {
+  if (opening.value) {
+    return;
+  }
+  opening.value = true;
+  try {
+    notice.value = null;
+    await closeWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
+    await Promise.all([store.refreshPresets(), store.refreshPlugins()]);
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -278,9 +312,11 @@ onBeforeUnmount(() => {
           @select-preset="selectPreset"
           @reorder="saveOrder"
           @open-settings="handleOpenPluginSettings"
-          @start-plugin="handleStartPlugin"
-          @close-plugin="handleClosePlugin"
-          @restart-plugin="handleRestartPlugin"
+          @run-plugin-mode="handleRunPluginMode"
+          @stop-plugin="handleStopPlugin"
+          @open-preset-settings="handleOpenPresetSettings"
+          @run-preset-mode="handleRunPresetMode"
+          @stop-preset="handleStopPreset"
         />
         <Alert
           v-if="notice !== null"

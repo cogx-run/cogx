@@ -34,6 +34,7 @@ pub mod timer;
 pub mod trash;
 pub mod ui;
 pub mod validation;
+pub mod wallpaper_slots;
 pub mod weblet;
 pub mod window_state;
 pub mod workspace;
@@ -42,8 +43,8 @@ pub mod workspace_files;
 
 pub use address::{
     CONTROL_WINDOW_LABEL, confirm_window_label, control_url, fault_window_label,
-    notification_window_label, solo_url, solo_window_label, wallpaper_url, wallpaper_window_label,
-    weblet_window_label, workspace_label, workspace_url,
+    notification_window_label, preset_wallpaper_url, solo_url, solo_window_label,
+    wallpaper_window_label, weblet_window_label, workspace_label, workspace_url,
 };
 pub use bus::EventBus;
 pub use cache::{
@@ -57,8 +58,8 @@ pub use contract::{
     PluginMode, PluginName, PluginState, PluginUsageView, PluginView, ResidualEntryView,
     ResidualReportView, RunningPluginView, SoloWindowState, SourceId, StartupMode,
     StartupPhaseView, ThemeBackupResidualView, ThemeDetailView, ThemeView, UiDetailView,
-    UiLanguage, UiView, WallpaperDisplayConfig, WallpaperDisplayView, WallpaperListResult,
-    WallpaperMonitor, WorkspaceDataView, WorkspaceId, WorkspaceView,
+    UiLanguage, UiView, WallpaperListResult, WallpaperMonitor, WallpaperSlotTarget,
+    WallpaperSlotView, WallpaperTargetKind, WorkspaceDataView, WorkspaceId, WorkspaceView,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
@@ -70,7 +71,6 @@ pub use file::{
 pub use host_route::{HostRoute, parse_host};
 pub use identity::{
     HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind, plugin_domain,
-    wallpaper_domain,
 };
 pub use import::{
     ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,
@@ -126,6 +126,8 @@ pub use ui::{
     ScannedUi, find_ui, read_ui_readme, scan_mount_uis, scan_uis, validate_required_files,
     validate_ui_directory,
 };
+pub use wallpaper_slots::WallpaperSlotConfig;
+pub use wallpaper_slots::WallpaperSlotsStore;
 pub use window_state::{
     MAIN_WINDOW_MAX_SIZE, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, MonitorRect,
     SOLO_MIN_WIDTH, SoloAppearancePatch, SoloSizeConstraints, load_solo_state, save_solo_state,

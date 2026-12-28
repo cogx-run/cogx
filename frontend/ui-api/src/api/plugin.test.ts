@@ -60,6 +60,7 @@ describe("plugin 域", () => {
         return {
           plugins: [plugin],
           sources: ["local"],
+          category_counts: { private: 1, added: 0, not_added: 0 },
           page: 1,
           page_size: 30,
           total: 1,
@@ -91,6 +92,7 @@ describe("plugin 域", () => {
     expect(await api.plugin.list({ workspace_id: "w-00" })).toEqual({
       plugins: [plugin],
       sources: ["local"],
+      category_counts: { private: 1, added: 0, not_added: 0 },
       page: 1,
       page_size: 30,
       total: 1,
@@ -101,7 +103,7 @@ describe("plugin 域", () => {
       readme: null,
     });
     expect(
-      await api.plugin.set({ workspace_id: "w-00", plugin_id: "local.demo", favorited: true }),
+      await api.plugin.set({ workspace_id: "w-00", plugin_id: "local.demo", added: true }),
     ).toEqual({ plugin });
     expect(
       await api.plugin.set({ workspace_id: "w-00", plugin_id: "local.demo", enabled: false }),
@@ -111,13 +113,6 @@ describe("plugin 域", () => {
     ).toEqual({ plugin });
     expect(
       await api.plugin.set({ workspace_id: "w-00", plugin_id: "local.demo", navbar: true }),
-    ).toEqual({ plugin });
-    expect(
-      await api.plugin.set({
-        workspace_id: "w-00",
-        plugin_id: "local.demo",
-        open_with_workspace: true,
-      }),
     ).toEqual({ plugin });
     expect(
       await api.plugin.set({ workspace_id: "w-00", plugin_id: "local.demo", default_mode: "solo" }),
@@ -164,37 +159,37 @@ describe("plugin 域", () => {
     });
     expect(calls[2]).toEqual({
       method: "plugin.set",
-      params: { workspace_id: "w-00", plugin_id: "local.demo", favorited: true },
+      params: { workspace_id: "w-00", plugin_id: "local.demo", added: true },
     });
-    expect(calls[9]).toEqual({
+    expect(calls[8]).toEqual({
       method: "plugin.config.get",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
-    expect(calls[10]).toEqual({
+    expect(calls[9]).toEqual({
       method: "plugin.config.set",
       params: { workspace_id: "w-00", plugin_id: "local.demo", config: { value: 2 } },
     });
-    expect(calls[11]).toEqual({
+    expect(calls[10]).toEqual({
       method: "plugin.open",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
-    expect(calls[12]).toEqual({
+    expect(calls[11]).toEqual({
       method: "plugin.close",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
-    expect(calls[13]).toEqual({
+    expect(calls[12]).toEqual({
       method: "plugin.delete",
+      params: { workspace_id: "w-00", plugin_id: "local.demo" },
+    });
+    expect(calls[13]).toEqual({
+      method: "plugin.clone",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });
     expect(calls[14]).toEqual({
       method: "plugin.clone",
-      params: { workspace_id: "w-00", plugin_id: "local.demo" },
-    });
-    expect(calls[15]).toEqual({
-      method: "plugin.clone",
       params: { workspace_id: "w-00", plugin_id: "local.demo", copy_data: true },
     });
-    expect(calls[16]).toEqual({
+    expect(calls[15]).toEqual({
       method: "plugin.open_source_dir",
       params: { workspace_id: "w-00", plugin_id: "local.demo" },
     });

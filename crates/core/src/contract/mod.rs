@@ -60,6 +60,7 @@ pub use host::{
     BackupCleanupResult, BackupKind, BackupView, PermissionRecordView, PluginDetailView,
     PluginView, WorkspaceView,
 };
+pub use host_api::results::PluginCategoryCounts;
 pub use host_api::{
     AutostartResult, BackupCleanupParams, BackupListParams, BackupListResult, BackupRestoreParams,
     BackupRestoreResult, CacheCleanParams, CacheCleanResult, CacheListParams,
@@ -79,21 +80,22 @@ pub use host_api::{
     PluginOpenParams, PluginResult, PluginRuntimeListParams, PluginRuntimeListResult,
     PluginRuntimeResult, PluginRuntimeWindowDevtoolsParams, PluginRuntimeWindowModeParams,
     PluginScopedParams, PluginSoloAppearanceResult, PluginUpdateParams, PluginWindowUpdateParams,
-    PresetListParams, PresetListResult, PresetResult, PresetSetParams, PresetSlotParams,
-    PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult, SettingsSetParams,
-    SourceMountIdParams, SourceMountListParams, SourceMountRegisterParams, SourceMountRenameParams,
-    SystemAutostartSetParams, ThemeCloneParams, ThemeContextSetParams, ThemeDeleteParams,
-    ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult, ThemeScheduleResult,
-    ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult, TrashEntryParams, TrashEntryResult,
-    TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiDevtoolsOpenParams,
-    UiLanguageSetParams, UiListParams, UiListResult, UiSetParams, WallpaperListParams,
-    WallpaperSetParams, WallpaperTargetParams, WindowAlwaysOnTopParams, WindowResizeDirection,
-    WindowStartResizeDraggingParams, WindowStateResult, WorkspaceCleanupParams,
-    WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceFileListParams,
-    WorkspaceFileOpenParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
-    WorkspaceListParams, WorkspaceListResult, WorkspacePathCheckParams, WorkspacePathCheckResult,
-    WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams,
-    WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams, WorkspaceUpdateParams,
+    PresetListParams, PresetListResult, PresetResult, PresetRunModeParams, PresetSetParams,
+    PresetSlotParams, PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult,
+    SettingsSetParams, SourceMountIdParams, SourceMountListParams, SourceMountRegisterParams,
+    SourceMountRenameParams, SystemAutostartSetParams, ThemeCloneParams, ThemeContextSetParams,
+    ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult,
+    ThemeScheduleResult, ThemeScheduleSetParams, ThemeSetParams, TrashEmptyResult,
+    TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams, UiDetailParams,
+    UiDevtoolsOpenParams, UiLanguageSetParams, UiListParams, UiListResult, UiSetParams,
+    WallpaperDisplayParams, WallpaperListParams, WallpaperSetParams, WallpaperStartTargetParams,
+    WindowAlwaysOnTopParams, WindowResizeDirection, WindowStartResizeDraggingParams,
+    WindowStateResult, WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCreateParams,
+    WorkspaceFileListParams, WorkspaceFileOpenParams, WorkspaceFileReadParams,
+    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams, WorkspaceListResult,
+    WorkspacePathCheckParams, WorkspacePathCheckResult, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams,
+    WorkspaceTabsReorderParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -133,8 +135,8 @@ pub use theme::{
 };
 pub use trash::{TrashEntryView, TrashListView};
 pub use wallpaper::{
-    DEFAULT_WALLPAPER_SCALE_PERCENT, MAX_WALLPAPER_SCALE_PERCENT, MIN_WALLPAPER_SCALE_PERCENT,
-    WallpaperDisplayConfig, WallpaperDisplayView, WallpaperListResult, WallpaperMonitor,
+    WallpaperListResult, WallpaperMonitor, WallpaperSlotTarget, WallpaperSlotView,
+    WallpaperTargetKind,
 };
 pub use workspace::{
     MainWindowState, WorkspaceFileEntry, WorkspaceFileListResult, WorkspaceFilePreviewKind,

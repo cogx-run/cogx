@@ -37,11 +37,10 @@ impl CoreRuntime {
         } else {
             patch.default_mode.map(Some)
         };
-        let has_patch = patch.favorited.is_some()
+        let has_patch = patch.added.is_some()
             || patch.enabled.is_some()
             || patch.auto_reload.is_some()
             || patch.navbar.is_some()
-            || patch.open_with_workspace.is_some()
             || default_mode_update.is_some();
         if !has_patch {
             return self.plugin_view(workspace_id, plugin_id);
@@ -53,6 +52,12 @@ impl CoreRuntime {
                 Some(value) => value,
                 None => return Err(CogxError::not_found("plugin is not installed").into()),
             };
+            if default_mode_update == Some(Some(PluginMode::Wallpaper)) {
+                return Err(CogxError::invalid_argument(
+                    "wallpaper is a temporary run mode and cannot be set as default",
+                )
+                .into());
+            }
             if scanned.meta.weblet.is_some() && default_mode_update == Some(Some(PluginMode::Dock))
             {
                 return Err(
@@ -67,40 +72,38 @@ impl CoreRuntime {
                     return Err(CogxError::not_found("plugin is not installed").into());
                 }
             } else {
-                let current_favorited = {
+                let current_added = {
                     let store = lock_recover(&runtime.store);
                     store
                         .entry(plugin_id)
-                        .map(|item| item.favorited)
+                        .map(|item| item.added)
                         .unwrap_or(false)
                 };
-                let favorited_after_patch = match patch.favorited {
+                let added_after_patch = match patch.added {
                     Some(value) => value,
-                    None => current_favorited,
+                    None => current_added,
                 };
-                if !favorited_after_patch {
+                if !added_after_patch {
                     return Err(
-                        CogxError::new(ErrorCode::NotSupported, "plugin is not favorited").into(),
+                        CogxError::new(ErrorCode::NotSupported, "plugin is not added").into(),
                     );
                 }
             }
         }
         let store_patch = PluginPatch {
-            favorited: patch.favorited,
+            added: patch.added,
             enabled: patch.enabled,
             auto_reload: patch.auto_reload,
             navbar: patch.navbar,
-            open_with_workspace: patch.open_with_workspace,
             default_mode: default_mode_update,
         };
         let outcome = {
             let mut store = lock_recover(&runtime.store);
             store.apply_patch(plugin_id, &store_patch)?
         };
-        if outcome.favorited_cleared || outcome.disabled {
+        if outcome.added_cleared || outcome.disabled {
             self.terminate_plugin_instance(workspace_id, plugin_id);
-            // 插件被禁用或取消收藏后壁纸镜像不可继续运行；取消收藏时同时清空壁纸插件选择。
-            self.stop_wallpapers_for_plugin(workspace_id, plugin_id, outcome.favorited_cleared);
+            self.clear_wallpaper_slots_for_plugin(workspace_id, plugin_id);
         }
         if let Some(navbar) = patch.navbar {
             self.event_sink
@@ -108,21 +111,21 @@ impl CoreRuntime {
         }
         let view = match self.build_plugin_view_for(&runtime, workspace_id, plugin_id) {
             Ok(view) => view,
-            // 取消收藏不依赖本机源码：源码已缺失的收藏条目清理后按未安装资源返回。
-            Err(_) if outcome.favorited_cleared => {
+            // 取消工作区添加不依赖本机源码：源码已缺失的已添加条目清理后按未安装资源返回。
+            Err(_) if outcome.added_cleared => {
                 build_plugin_view(workspace_id, plugin_id, None, None)?
             }
             Err(error) => return Err(error),
         };
         self.notify_plugins_changed(workspace_id);
-        if let Some(favorited) = patch.favorited {
+        if let Some(added) = patch.added {
             self.logger.log_system(
                 "info",
                 Some(workspace_id),
                 Some(plugin_id),
                 "plugin.manage",
                 "FAVORITE_UPDATED",
-                Some(format!("favorited={favorited}").as_str()),
+                Some(format!("added={added}").as_str()),
             );
         }
         if let Some(enabled) = patch.enabled {
@@ -155,20 +158,11 @@ impl CoreRuntime {
                 Some(format!("navbar={navbar}").as_str()),
             );
         }
-        if let Some(open_with_workspace) = patch.open_with_workspace {
-            self.logger.log_system(
-                "info",
-                Some(workspace_id),
-                Some(plugin_id),
-                "plugin.manage",
-                "OPEN_WITH_WORKSPACE_UPDATED",
-                Some(format!("open_with_workspace={open_with_workspace}").as_str()),
-            );
-        }
         if let Some(mode) = default_mode_update {
             let mode_text = match mode {
                 Some(PluginMode::Dock) => "dock",
                 Some(PluginMode::Solo) => "solo",
+                Some(PluginMode::Wallpaper) => "wallpaper",
                 None => "auto",
             };
             self.logger.log_system(
@@ -183,7 +177,7 @@ impl CoreRuntime {
         Ok(view)
     }
 
-    /// 克隆插件：复制源码并追号登记为新的本地插件，默认收藏且禁用。
+    /// 克隆插件：复制源码并追号登记为新的本地插件，默认添加到工作区且禁用。
     ///
     /// `copy_data` 为真时附加复制存储数据；授权、配置、窗口状态始终不继承。
     pub fn clone_plugin(
@@ -221,7 +215,7 @@ impl CoreRuntime {
         let new_plugin_id = PluginId::from_parts(&new_source, &cloned.plugin_name);
         let record_result = {
             let mut store = lock_recover(&runtime.store);
-            store.add_favorite(new_source, cloned.plugin_name.clone())
+            store.add_to_workspace(new_source, cloned.plugin_name.clone())
         };
         if let Err(error) = record_result {
             let _ = cogx_fs::remove_dir_all(&cloned.directory);
@@ -338,8 +332,8 @@ impl CoreRuntime {
             )
             .into());
         }
-        // 删除插件前先停掉它的壁纸镜像并清空选择，避免镜像继续引用已删源码。
-        self.stop_wallpapers_for_plugin(workspace_id, plugin_id, true);
+        // 删除插件前先停掉它的壁纸并清空槽位选择，避免壁纸继续引用已删源码。
+        self.clear_wallpaper_slots_for_plugin(workspace_id, plugin_id);
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {
             Some(value) => value,

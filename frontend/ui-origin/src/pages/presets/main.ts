@@ -17,6 +17,7 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const workspaceId = params.get("workspace") ?? "";
   const presetId = params.get("preset") ?? "";
+  const wallpaper = params.get("wallpaper") === "1";
   if (workspaceId.length === 0 || presetId.length === 0) {
     root.className =
       "flex h-screen w-screen items-center justify-center bg-muted p-4 text-sm text-muted-foreground";
@@ -31,8 +32,10 @@ async function boot(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
-  void setupDeveloperToolbar(client);
-  createApp(PresetsWindowApp, { client, workspaceId, presetId }).mount(root);
+  if (!wallpaper) {
+    void setupDeveloperToolbar(client);
+  }
+  createApp(PresetsWindowApp, { client, workspaceId, presetId, wallpaper }).mount(root);
 }
 
 void boot().catch((error: unknown) => {

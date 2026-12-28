@@ -1,4 +1,4 @@
-// 工作区插件收藏清单的单元测试：覆盖加载降级、补丁写入、收藏开关与落盘顺序。
+// 工作区插件添加清单的单元测试：覆盖加载降级、补丁写入、添加开关与落盘顺序。
 
 use cogx_fs as fs;
 
@@ -23,10 +23,10 @@ fn store_path(root: &std::path::Path) -> std::path::PathBuf {
     root.join(".cogx").join("plugins.json")
 }
 
-// 构造只带收藏字段的补丁，供各测试复用。
-fn favorited_patch(favorited: bool) -> PluginPatch {
+// 构造只带添加字段的补丁，供各测试复用。
+fn added_patch(added: bool) -> PluginPatch {
     PluginPatch {
-        favorited: Some(favorited),
+        added: Some(added),
         ..PluginPatch::default()
     }
 }
@@ -59,7 +59,7 @@ fn load_handles_missing_corrupt_and_partial_files() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：收藏默认禁用、重复收藏幂等，启用状态写盘后重新加载可恢复。
+// 覆盖：添加默认禁用、重复添加幂等，启用状态写盘后重新加载可恢复。
 #[test]
 fn favorite_and_enabled_state_persist_in_order() -> anyhow::Result<()> {
     let root = create_temp_root("plugin-store-persist")?;
@@ -68,9 +68,9 @@ fn favorite_and_enabled_state_persist_in_order() -> anyhow::Result<()> {
     let first = PluginId::parse("local.first")?;
     let second = PluginId::parse("local.second")?;
 
-    store.apply_patch(&first, &favorited_patch(true))?;
-    store.apply_patch(&second, &favorited_patch(true))?;
-    store.apply_patch(&first, &favorited_patch(true))?;
+    store.apply_patch(&first, &added_patch(true))?;
+    store.apply_patch(&second, &added_patch(true))?;
+    store.apply_patch(&first, &added_patch(true))?;
     assert_eq!(store.entries().len(), 2);
     assert!(!store.entries()[0].enabled);
     assert_eq!(store.entries()[0].plugin_name.as_str(), "first");
@@ -90,7 +90,7 @@ fn favorite_and_enabled_state_persist_in_order() -> anyhow::Result<()> {
     assert!(
         reloaded
             .entry(&first)
-            .map(|item| item.favorited)
+            .map(|item| item.added)
             .unwrap_or(false)
     );
     assert!(
@@ -103,20 +103,20 @@ fn favorite_and_enabled_state_persist_in_order() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：取消收藏移除条目并持久化；未收藏插件设置启用返回 NOT_FOUND。
+// 覆盖：取消添加移除条目并持久化；未添加插件设置启用返回 NOT_FOUND。
 #[test]
 fn remove_favorite_and_enable_unknown_plugin() -> anyhow::Result<()> {
     let root = create_temp_root("plugin-store-remove")?;
     let path = store_path(&root);
     let mut store = PluginStore::load(path.clone());
     let ghost = PluginId::parse("local.ghost")?;
-    let ghost_cleared = store.apply_patch(&ghost, &favorited_patch(false))?;
+    let ghost_cleared = store.apply_patch(&ghost, &added_patch(false))?;
     assert!(!ghost_cleared.changed);
 
     let plugin_id = PluginId::parse("local.demo")?;
-    store.apply_patch(&plugin_id, &favorited_patch(true))?;
-    let cleared = store.apply_patch(&plugin_id, &favorited_patch(false))?;
-    assert!(cleared.favorited_cleared);
+    store.apply_patch(&plugin_id, &added_patch(true))?;
+    let cleared = store.apply_patch(&plugin_id, &added_patch(false))?;
+    assert!(cleared.added_cleared);
     assert!(store.entries().is_empty());
     assert!(PluginStore::load(path).entries().is_empty());
 
@@ -133,7 +133,7 @@ fn remove_favorite_and_enable_unknown_plugin() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：内置插件默认启用，可直接禁用并落保留记录，收藏与取消收藏保留禁用状态。
+// 覆盖：内置插件默认启用，可直接禁用并落保留记录，添加与取消添加保留禁用状态。
 #[test]
 fn built_in_plugin_defaults_enabled_and_persists_overrides() -> anyhow::Result<()> {
     let root = create_temp_root("plugin-store-built-in")?;
@@ -154,48 +154,48 @@ fn built_in_plugin_defaults_enabled_and_persists_overrides() -> anyhow::Result<(
     assert!(!noop.changed);
     assert!(store.entries().is_empty());
 
-    // 禁用写入 favorited=false、enabled=false 的覆盖记录
+    // 禁用写入 added=false、enabled=false 的覆盖记录
     store.apply_patch(&plugin_id, &disable)?;
     assert_eq!(store.entries().len(), 1);
     let disabled = store
         .entry(&plugin_id)
         .ok_or_else(|| anyhow::anyhow!("built-in disable entry missing"))?;
-    assert!(!disabled.favorited);
+    assert!(!disabled.added);
     assert!(!disabled.enabled);
 
-    // 收藏内置插件保留禁用状态并置 favorited=true
-    store.apply_patch(&plugin_id, &favorited_patch(true))?;
-    let favorited = store
+    // 添加内置插件保留禁用状态并置 added=true
+    store.apply_patch(&plugin_id, &added_patch(true))?;
+    let added = store
         .entry(&plugin_id)
         .ok_or_else(|| anyhow::anyhow!("built-in entry missing"))?;
-    assert!(favorited.favorited);
-    assert!(!favorited.enabled);
+    assert!(added.added);
+    assert!(!added.enabled);
 
-    // 取消收藏但保持禁用时保留记录
-    store.apply_patch(&plugin_id, &favorited_patch(false))?;
+    // 取消添加但保持禁用时保留记录
+    store.apply_patch(&plugin_id, &added_patch(false))?;
     let still_disabled = store
         .entry(&plugin_id)
         .ok_or_else(|| anyhow::anyhow!("disabled built-in record should remain"))?;
-    assert!(!still_disabled.favorited);
+    assert!(!still_disabled.added);
     assert!(!still_disabled.enabled);
 
-    // 重新启用后再次取消收藏会清理记录，回到默认启用状态
+    // 重新启用后再次取消添加会清理记录，回到默认启用状态
     store.apply_patch(&plugin_id, &enable)?;
-    store.apply_patch(&plugin_id, &favorited_patch(true))?;
-    store.apply_patch(&plugin_id, &favorited_patch(false))?;
+    store.apply_patch(&plugin_id, &added_patch(true))?;
+    store.apply_patch(&plugin_id, &added_patch(false))?;
     assert!(PluginStore::load(path).entries().is_empty());
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
 
-// 覆盖：自动重载开关按插件持久化，未收藏插件被拒。
+// 覆盖：自动重载开关按插件持久化，未添加插件被拒。
 #[test]
 fn sets_auto_reload_flag_and_persists() -> anyhow::Result<()> {
     let root = create_temp_root("plugin-store-auto-reload")?;
     let path = store_path(&root);
     let mut store = PluginStore::load(path.clone());
     let plugin_id = PluginId::parse("local.demo")?;
-    store.apply_patch(&plugin_id, &favorited_patch(true))?;
+    store.apply_patch(&plugin_id, &added_patch(true))?;
     let auto_reload = PluginPatch {
         auto_reload: Some(true),
         ..PluginPatch::default()
@@ -222,7 +222,7 @@ fn sets_navbar_override_and_persists() -> anyhow::Result<()> {
     let path = store_path(&root);
     let mut store = PluginStore::load(path.clone());
     let demo = PluginId::parse("local.demo")?;
-    store.apply_patch(&demo, &favorited_patch(true))?;
+    store.apply_patch(&demo, &added_patch(true))?;
     let demo_navbar = PluginPatch {
         navbar: Some(false),
         ..PluginPatch::default()
@@ -233,10 +233,10 @@ fn sets_navbar_override_and_persists() -> anyhow::Result<()> {
         .entry(&demo)
         .ok_or_else(|| anyhow::anyhow!("demo entry missing"))?;
     assert_eq!(demo_entry.navbar, Some(false));
-    assert!(demo_entry.favorited);
+    assert!(demo_entry.added);
     assert!(!demo_entry.enabled);
 
-    // 未收藏普通插件：写入覆盖条目但保持未收藏与未启用
+    // 未添加普通插件：写入覆盖条目但保持未添加与未启用
     let plain = PluginId::parse("local.plain")?;
     let plain_navbar = PluginPatch {
         navbar: Some(true),
@@ -247,7 +247,7 @@ fn sets_navbar_override_and_persists() -> anyhow::Result<()> {
         .entry(&plain)
         .ok_or_else(|| anyhow::anyhow!("plain entry missing"))?;
     assert_eq!(plain_entry.navbar, Some(true));
-    assert!(!plain_entry.favorited);
+    assert!(!plain_entry.added);
     assert!(!plain_entry.enabled);
 
     // 内置插件：新建覆盖条目保持默认启用，不因只切导航栏被禁用
@@ -262,7 +262,7 @@ fn sets_navbar_override_and_persists() -> anyhow::Result<()> {
         .entry(&built_in)
         .ok_or_else(|| anyhow::anyhow!("built-in entry missing"))?;
     assert_eq!(built_in_entry.navbar, Some(false));
-    assert!(!built_in_entry.favorited);
+    assert!(!built_in_entry.added);
     assert!(built_in_entry.enabled);
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -275,12 +275,12 @@ fn failed_persist_keeps_memory_unchanged() -> anyhow::Result<()> {
     let path = store_path(&root);
     fs::create_dir_all(&path)?;
     let mut store = PluginStore::load(path.clone());
-    let result = store.add_favorite(SourceId::local(), plugin_name("demo")?);
+    let result = store.add_to_workspace(SourceId::local(), plugin_name("demo")?);
     assert!(result.is_err());
     assert!(store.entries().is_empty());
 
     fs::remove_dir_all(&path)?;
-    store.add_favorite(SourceId::local(), plugin_name("demo")?)?;
+    store.add_to_workspace(SourceId::local(), plugin_name("demo")?)?;
     assert_eq!(store.entries().len(), 1);
     let raw = fs::read_to_string(&path)?;
     let parsed: Vec<PluginEntry> = serde_json::from_str(&raw)?;
@@ -290,7 +290,7 @@ fn failed_persist_keeps_memory_unchanged() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：多字段补丁一次写盘生效，取消收藏会标记 cleared；未收藏的普通插件启用校验失败且不写盘。
+// 覆盖：多字段补丁一次写盘生效，取消添加会标记 cleared；未添加的普通插件启用校验失败且不写盘。
 #[test]
 fn apply_patch_updates_multiple_fields_in_one_write() -> anyhow::Result<()> {
     let root = create_temp_root("plugin-store-patch")?;
@@ -298,35 +298,33 @@ fn apply_patch_updates_multiple_fields_in_one_write() -> anyhow::Result<()> {
     let mut store = PluginStore::load(path.clone());
     let plugin_id = PluginId::parse("local.demo")?;
     let patch = PluginPatch {
-        favorited: Some(true),
+        added: Some(true),
         enabled: Some(true),
         auto_reload: Some(true),
         navbar: Some(true),
-        open_with_workspace: Some(true),
         default_mode: Some(Some(PluginMode::Solo)),
     };
     let outcome = store.apply_patch(&plugin_id, &patch)?;
     assert!(outcome.changed);
-    assert!(!outcome.favorited_cleared);
+    assert!(!outcome.added_cleared);
     assert!(!outcome.disabled);
 
     let reloaded = PluginStore::load(path);
     let entry = reloaded
         .entry(&plugin_id)
         .ok_or_else(|| anyhow::anyhow!("patched entry missing"))?;
-    assert!(entry.favorited);
+    assert!(entry.added);
     assert!(entry.enabled);
     assert!(entry.auto_reload);
     assert_eq!(entry.navbar, Some(true));
-    assert!(entry.open_with_workspace);
     assert_eq!(entry.default_mode, Some(PluginMode::Solo));
 
     let clear = PluginPatch {
-        favorited: Some(false),
+        added: Some(false),
         ..PluginPatch::default()
     };
     let cleared = store.apply_patch(&plugin_id, &clear)?;
-    assert!(cleared.favorited_cleared);
+    assert!(cleared.added_cleared);
     assert!(store.entries().is_empty());
 
     let invalid_id = PluginId::parse("local.ghost")?;
@@ -335,10 +333,10 @@ fn apply_patch_updates_multiple_fields_in_one_write() -> anyhow::Result<()> {
         ..PluginPatch::default()
     };
     let error = match store.apply_patch(&invalid_id, &invalid) {
-        Ok(_) => return Err(anyhow::anyhow!("expected favorited check to fail")),
+        Ok(_) => return Err(anyhow::anyhow!("expected added check to fail")),
         Err(error) => error,
     };
-    assert!(error.to_string().contains("plugin is not favorited"));
+    assert!(error.to_string().contains("plugin is not added"));
     assert!(store.entries().is_empty());
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -351,9 +349,9 @@ fn failed_patch_does_not_persist_earlier_changes() -> anyhow::Result<()> {
     let path = store_path(&root);
     let mut store = PluginStore::load(path.clone());
     let plugin_id = PluginId::parse("local.demo")?;
-    store.apply_patch(&plugin_id, &favorited_patch(true))?;
+    store.apply_patch(&plugin_id, &added_patch(true))?;
     let patch = PluginPatch {
-        favorited: Some(false),
+        added: Some(false),
         auto_reload: Some(true),
         ..PluginPatch::default()
     };
@@ -362,13 +360,13 @@ fn failed_patch_does_not_persist_earlier_changes() -> anyhow::Result<()> {
     let entry = store
         .entry(&plugin_id)
         .ok_or_else(|| anyhow::anyhow!("entry missing after failed patch"))?;
-    assert!(entry.favorited);
+    assert!(entry.added);
     assert!(!entry.auto_reload);
     let reloaded = PluginStore::load(path);
     let persisted = reloaded
         .entry(&plugin_id)
         .ok_or_else(|| anyhow::anyhow!("persisted entry missing"))?;
-    assert!(persisted.favorited);
+    assert!(persisted.added);
     assert!(!persisted.auto_reload);
     let _ = fs::remove_dir_all(&root);
     Ok(())

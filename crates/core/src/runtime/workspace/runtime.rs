@@ -1,4 +1,4 @@
-//! 工作区运行时：持有收藏清单、扫描结果、存储服务、回收站服务与导入互斥锁。
+//! 工作区运行时：持有添加到工作区清单、扫描结果、存储服务、回收站服务与导入互斥锁。
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -30,17 +30,17 @@ use crate::write_recover;
 
 use super::tabs::WorkspaceTabsState;
 
-/// 工作区插件目标：收藏条目在前、未收藏的已安装插件在后。
+/// 工作区插件目标：添加到工作区条目在前、未添加到工作区的已安装插件在后。
 pub struct PluginTarget {
     /// 插件标识（含来源前缀）。
     pub plugin_id: PluginId,
-    /// 收藏清单里的条目；未收藏的挂载/本地插件为空。
+    /// 添加到工作区清单里的条目；未添加到工作区的挂载/本地插件为空。
     pub entry: Option<PluginEntry>,
     /// 扫描到的插件源码信息；本机没有代码时为空。
     pub scanned: Option<ScannedPlugin>,
 }
 
-/// 一个已打开工作区的运行时状态：收藏清单、扫描目录与各项服务。
+/// 一个已打开工作区的运行时状态：添加到工作区清单、扫描目录与各项服务。
 ///
 /// 字段只在 Core 内部可见，外部（宿主适配层）统一通过访问器读取。
 pub struct WorkspaceRuntime {
@@ -105,7 +105,7 @@ impl WorkspaceRuntime {
         &self.files
     }
 
-    /// 按插件标识查收藏清单条目。
+    /// 按插件标识查添加到工作区清单条目。
     pub fn entry(&self, plugin_id: &PluginId) -> Option<PluginEntry> {
         let store = lock_recover(&self.store);
         store.entry(plugin_id).cloned()
@@ -113,7 +113,7 @@ impl WorkspaceRuntime {
 }
 
 impl WorkspaceRuntime {
-    /// 加载工作区运行时：读取收藏清单、扫描插件并初始化存储占用；授权按插件启动时按需读取。
+    /// 加载工作区运行时：读取添加到工作区清单、扫描插件并初始化存储占用；授权按插件启动时按需读取。
     pub fn load(
         record: WorkspaceRecord,
         mount_sources: Arc<MountSourceRegistry>,
@@ -185,7 +185,7 @@ impl WorkspaceRuntime {
         Ok(())
     }
 
-    /// 按固定顺序收集插件目标：收藏条目保持清单顺序，其余已安装插件按插件名排序。
+    /// 按固定顺序收集插件目标：添加到工作区条目保持清单顺序，其余已安装插件按插件名排序。
     ///
     /// 插件列表与数据管理共用同一份排序/去重规则，避免两处结果漂移。
     pub fn ordered_targets(&self) -> Vec<PluginTarget> {
@@ -198,7 +198,7 @@ impl WorkspaceRuntime {
         let mut targets: Vec<PluginTarget> = Vec::new();
         let mut seen: HashSet<PluginId> = HashSet::new();
         for entry in &entries {
-            if !entry.favorited {
+            if !entry.added {
                 continue;
             }
             let plugin_id = entry.plugin_id();
@@ -241,7 +241,7 @@ impl WorkspaceRuntime {
         store.entry(plugin_id).and_then(|entry| entry.navbar)
     }
 
-    /// 判断已收藏插件是否开启了源码变化自动重载。
+    /// 判断已添加到工作区插件是否开启了源码变化自动重载。
     pub fn entry_auto_reload(&self, plugin_id: &PluginId) -> bool {
         let store = lock_recover(&self.store);
         match store.entry(plugin_id) {
@@ -268,7 +268,7 @@ impl WorkspaceRuntime {
         scanned.clone()
     }
 
-    /// 复制一份收藏条目，避免在令牌表加锁期间持有清单锁。
+    /// 复制一份添加到工作区条目，避免在令牌表加锁期间持有清单锁。
     pub fn entries_snapshot(&self) -> Vec<PluginEntry> {
         let store = lock_recover(&self.store);
         store.entries().to_vec()
@@ -286,11 +286,11 @@ impl WorkspaceRuntime {
         store.load_warning().map(|value| value.to_string())
     }
 
-    /// 批量登记收藏条目；遇到第一个错误立即返回，已成功的条目保留。
-    pub fn add_favorites(&self, items: &[(SourceId, PluginName)]) -> anyhow::Result<()> {
+    /// 批量登记添加到工作区条目；遇到第一个错误立即返回，已成功的条目保留。
+    pub fn add_to_workspaces(&self, items: &[(SourceId, PluginName)]) -> anyhow::Result<()> {
         let mut store = lock_recover(&self.store);
         for (source, plugin_name) in items {
-            store.add_favorite(source.clone(), plugin_name.clone())?;
+            store.add_to_workspace(source.clone(), plugin_name.clone())?;
         }
         Ok(())
     }

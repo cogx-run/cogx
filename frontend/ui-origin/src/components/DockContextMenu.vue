@@ -1,8 +1,14 @@
 <script setup lang="ts">
-// 插件坞插件右键菜单：跳转设置、启动/关闭与按 Solo/Dock 模式启动或重启。
+// 插件坞插件右键菜单：跳转设置、以 dock / solo / wallpaper 模式运行与停止运行。
 
-import { computed } from "vue";
-import { PhArrowsClockwise, PhGear, PhPlay, PhPower } from "@phosphor-icons/vue";
+import {
+  PhGear,
+  PhMonitor,
+  PhPlay,
+  PhPower,
+  PhSquaresFour,
+  PhAppWindow,
+} from "@phosphor-icons/vue";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { t } from "@src/i18n";
 import {
@@ -11,19 +17,13 @@ import {
   ContextMenuSeparator,
 } from "@src/components/ui/context-menu";
 
-const props = defineProps<{ plugin: PluginViewModel }>();
+defineProps<{ plugin: PluginViewModel }>();
 
 const emit = defineEmits<{
   "open-settings": [];
-  "start-plugin": [mode: "default" | "solo" | "dock"];
-  "close-plugin": [];
-  "restart-plugin": [mode: "solo" | "dock"];
+  "run-mode": [mode: "dock" | "solo" | "wallpaper"];
+  "stop-plugin": [];
 }>();
-
-const canRestartSolo = computed(() => props.plugin.running && props.plugin.running_mode !== "solo");
-const canRestartDock = computed(
-  () => props.plugin.running && !props.plugin.is_weblet && props.plugin.running_mode !== "dock",
-);
 </script>
 
 <template>
@@ -33,32 +33,30 @@ const canRestartDock = computed(
       <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.openSettings") }}</span>
     </ContextMenuItem>
     <ContextMenuSeparator />
+    <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('run-mode', 'dock')">
+      <PhSquaresFour class="cogx-dock-context-menu__item-icon size-4" />
+      <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.runDock") }}</span>
+    </ContextMenuItem>
+    <ContextMenuItem @select="emit('run-mode', 'solo')">
+      <PhAppWindow class="cogx-dock-context-menu__item-icon size-4" />
+      <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.runSolo") }}</span>
+    </ContextMenuItem>
+    <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('run-mode', 'wallpaper')">
+      <PhMonitor class="cogx-dock-context-menu__item-icon size-4" />
+      <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.runWallpaper") }}</span>
+    </ContextMenuItem>
     <template v-if="plugin.running">
-      <ContextMenuItem @select="emit('close-plugin')">
+      <ContextMenuSeparator />
+      <ContextMenuItem @select="emit('stop-plugin')">
         <PhPower class="cogx-dock-context-menu__item-icon size-4" />
-        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.close") }}</span>
-      </ContextMenuItem>
-      <ContextMenuItem v-if="canRestartSolo" @select="emit('restart-plugin', 'solo')">
-        <PhArrowsClockwise class="cogx-dock-context-menu__item-icon size-4" />
-        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.restartSolo") }}</span>
-      </ContextMenuItem>
-      <ContextMenuItem v-if="canRestartDock" @select="emit('restart-plugin', 'dock')">
-        <PhArrowsClockwise class="cogx-dock-context-menu__item-icon size-4" />
-        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.restartDock") }}</span>
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.stop") }}</span>
       </ContextMenuItem>
     </template>
     <template v-else>
-      <ContextMenuItem @select="emit('start-plugin', 'default')">
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled>
         <PhPlay class="cogx-dock-context-menu__item-icon size-4" />
-        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.start") }}</span>
-      </ContextMenuItem>
-      <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('start-plugin', 'solo')">
-        <PhPlay class="cogx-dock-context-menu__item-icon size-4" />
-        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.startSolo") }}</span>
-      </ContextMenuItem>
-      <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('start-plugin', 'dock')">
-        <PhPlay class="cogx-dock-context-menu__item-icon size-4" />
-        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.startDock") }}</span>
+        <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.notRunning") }}</span>
       </ContextMenuItem>
     </template>
   </ContextMenuContent>

@@ -1,4 +1,4 @@
-//! 插件列表与状态操作：列表视图、收藏启停、导航栏/自动重载、源变更刷新与实例结束。
+//! 插件列表与状态操作：列表视图、添加到工作区启停、导航栏/自动重载、源变更刷新与实例结束。
 
 use super::super::view::build_plugin_view;
 use crate::CogxError;
@@ -17,7 +17,7 @@ use crate::runtime::workspace::WorkspaceRuntime;
 use std::sync::Arc;
 
 impl CoreRuntime {
-    /// 列出工作区插件资源：收藏条目按清单顺序在前，未收藏的已安装插件按名称在后。
+    /// 列出工作区插件资源：添加到工作区条目按清单顺序在前，未添加到工作区的已安装插件按名称在后。
     pub fn list_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PluginView>> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
@@ -61,15 +61,11 @@ impl CoreRuntime {
 
     /// 结束指定挂载来源在全部工作区里的运行实例（移除挂载源时使用）。
     pub fn terminate_instances_for_source(&self, source_id: &SourceId) {
-        // 壁纸镜像按显示器维度单独清理，不按普通插件实例处理。
-        self.stop_wallpapers_for_source(source_id);
+        self.clear_wallpaper_slots_for_source(source_id);
         let mut targets: Vec<(WorkspaceId, PluginId)> = Vec::new();
         {
             let tokens = lock_recover(&self.tokens);
             for entry in tokens.plugin_instances() {
-                if entry.is_wallpaper() {
-                    continue;
-                }
                 let matched = entry.source() == Some(source_id);
                 if !matched {
                     continue;
@@ -91,7 +87,7 @@ impl CoreRuntime {
         }
     }
 
-    /// 关闭插件实例；插件保持启用与收藏状态，下次打开会重新登记实例。
+    /// 关闭插件实例；插件保持启用与添加到工作区状态，下次打开会重新登记实例。
     pub fn close_plugin(
         &self,
         workspace_id: &WorkspaceId,
@@ -132,8 +128,8 @@ impl CoreRuntime {
     ) -> anyhow::Result<PluginView> {
         let entry = runtime.entry(plugin_id);
         let scanned = runtime.scanned_plugin(plugin_id);
-        let favorited = entry.as_ref().map(|item| item.favorited).unwrap_or(false);
-        if scanned.is_none() && !favorited {
+        let added = entry.as_ref().map(|item| item.added).unwrap_or(false);
+        if scanned.is_none() && !added {
             return Err(CogxError::not_found("plugin not found in workspace").into());
         }
         build_plugin_view(workspace_id, plugin_id, entry.as_ref(), scanned.as_ref())
@@ -164,19 +160,32 @@ impl CoreRuntime {
         let plugin_name = plugin_id.plugin_name().ok()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);
         let terminated = self.terminate_instance(&domain, None, false, |_| {});
-        if let Some(instance) = &terminated
-            && instance.plugin_mode() == Some(PluginMode::Solo)
-        {
-            // 令牌条目已随实例结束移除，窗口标签必须在移除前从返回的旧条目里取出。
-            let window_label = instance
-                .solo_window()
-                .map(|window| window.label.clone())
-                .or_else(|| instance.window_label().map(str::to_string));
-            if let Some(window_label) = window_label {
-                self.request_window(WindowRequest::CloseSolo {
-                    domain: domain.clone(),
-                    window_label,
-                });
+        if let Some(instance) = &terminated {
+            match instance.plugin_mode() {
+                Some(PluginMode::Solo) => {
+                    // 令牌条目已随实例结束移除，窗口标签必须在移除前从返回的旧条目里取出。
+                    let window_label = instance
+                        .solo_window()
+                        .map(|window| window.label.clone())
+                        .or_else(|| instance.window_label().map(str::to_string));
+                    if let Some(window_label) = window_label {
+                        self.request_window(WindowRequest::CloseSolo {
+                            domain: domain.clone(),
+                            window_label,
+                        });
+                    }
+                }
+                Some(PluginMode::Wallpaper) => {
+                    if let Some(display_id) = instance.display_id() {
+                        let window_label = instance.window_label().unwrap_or_default().to_string();
+                        if !window_label.is_empty() {
+                            self.request_window(WindowRequest::CloseWallpaper { window_label });
+                        }
+                        let _ =
+                            self.with_wallpaper_slots(|store| store.set_running(display_id, false));
+                    }
+                }
+                _ => {}
             }
         }
         // 插件实例结束时同步移除它的工作区标签页。

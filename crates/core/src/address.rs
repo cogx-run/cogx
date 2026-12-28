@@ -34,12 +34,7 @@ pub fn is_weblet_label(label: &str) -> bool {
     label.starts_with(WEBLET_LABEL_PREFIX)
 }
 
-/// 判断窗口标签是否为壁纸镜像窗口。
-pub fn is_wallpaper_label(label: &str) -> bool {
-    label.starts_with(WALLPAPER_LABEL_PREFIX)
-}
-
-/// 壁纸镜像窗口标签：`wallpaper-<显示器短ID>`，同一显示器全局仅一个壁纸窗口。
+/// 壁纸窗口标签：`wallpaper-<显示器短ID>`，同一显示器全局仅一个壁纸窗口。
 pub fn wallpaper_window_label(display_id: &str) -> String {
     format!("{WALLPAPER_LABEL_PREFIX}{display_id}")
 }
@@ -147,9 +142,19 @@ pub fn solo_url(port: u16, domain: &str) -> String {
     format!("http://{domain}:{port}/")
 }
 
-/// 壁纸镜像窗口加载地址：镜像域根路径，查询参数携带壁纸标记与整体缩放比例。
-pub fn wallpaper_url(port: u16, domain: &str, scale_percent: u32) -> String {
-    format!("http://{domain}:{port}/?__cogx_wallpaper=1&__cogx_scale={scale_percent}")
+/// 场景预设壁纸窗口加载地址：宿主域 presets.html 的壁纸模式页面。
+pub fn preset_wallpaper_url(
+    port: u16,
+    workspace_id: &WorkspaceId,
+    preset_id: &PresetId,
+    display_id: &str,
+) -> String {
+    format!(
+        "http://{HOST_DOMAIN}:{port}/presets.html?workspace={id}&preset={preset}&window_label={label}&wallpaper=1",
+        id = workspace_id.as_str(),
+        preset = preset_id.as_str(),
+        label = wallpaper_window_label(display_id),
+    )
 }
 
 /// 判断显示器短 ID 是否可用作域名标签与窗口标签：非空、短小、只含小写字母数字与连字符。

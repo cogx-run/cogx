@@ -100,7 +100,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     }
     assert!(usage_found, "usage log snapshot missing");
 
-    // 残留扫描：只列出未收藏的 ghost，alpha 不在其中
+    // 残留扫描：只列出未添加到工作区的 ghost，alpha 不在其中
     let residual = request(
         &mut host,
         2,
@@ -157,7 +157,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     assert_eq!(clear_auth["ok"], true);
     assert!(!cogx_dir.join("auth").join("local.ghost.json").exists());
 
-    // 一键清理：剩余备份也被清掉，收藏插件的存储不受影响
+    // 一键清理：剩余备份也被清掉，添加到工作区插件的存储不受影响
     let cleanup_all = request(
         &mut host,
         6,
@@ -187,7 +187,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     .await?;
     assert_eq!(residual_after["result"]["report"]["entries"], json!([]));
 
-    // 收藏插件的“重置数据”：清空存储目录并同步内存占用
+    // 添加到工作区插件的“重置数据”：清空存储目录并同步内存占用
     let reset_alpha = request(
         &mut host,
         8,

@@ -12,7 +12,6 @@ mod running;
 mod runtime;
 mod tabs;
 mod view;
-mod wallpaper;
 mod window_state;
 
 pub use data::DataReportSnapshot;

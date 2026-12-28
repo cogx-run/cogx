@@ -186,6 +186,7 @@ pub(super) async fn handle_window_open_control_settings(
     let data = json!({
         "workspace_id": parsed.workspace_id.as_str(),
         "plugin_id": parsed.plugin_id.as_ref().map(|id| id.as_str()),
+        "preset_id": parsed.preset_id.as_ref().map(|id| id.as_str()),
         "panel": panel,
     });
     state.logger().log_system(

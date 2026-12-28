@@ -23,12 +23,15 @@ import { findPluginById, findPresetById } from "@src/ui/lookup";
 import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
   closeWorkspacePlugin,
+  closeWorkspacePreset,
   openPluginSettings,
+  openPresetSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
   openWorkspaceSettings,
   reopenWorkspacePresetSlot,
-  restartPluginInMode,
+  runWorkspacePluginMode,
+  runWorkspacePresetMode,
 } from "@src/pages/workspace/workspace-actions";
 import { createWorkspaceTabs } from "@src/pages/workspace/workspace-tabs";
 import DockBar from "@src/components/DockBar.vue";
@@ -150,8 +153,11 @@ async function wakePlugin(pluginId: string): Promise<boolean> {
   }
 }
 
-// 点击插件坞插件：统一交给 Rust 唤醒；Dock 形态由 Rust 打开或激活对应标签。
+// 点击插件坞插件：以壁纸模式运行时不做任何事，其余交给 Rust 唤醒。
 function selectPlugin(plugin: PluginViewModel): Promise<void> {
+  if (plugin.running_mode === "wallpaper") {
+    return Promise.resolve();
+  }
   return runExclusive(async () => {
     if (!(await wakePlugin(plugin.plugin_id))) {
       return;
@@ -160,8 +166,11 @@ function selectPlugin(plugin: PluginViewModel): Promise<void> {
   });
 }
 
-// 点击插件坞预设：统一交给 Rust 打开或聚焦；嵌入式预设由 Rust 打开或激活标签。
+// 点击插件坞预设：以壁纸模式运行时不做任何事，其余交给 Rust 打开或聚焦。
 function selectPreset(preset: PresetView): Promise<void> {
+  if (preset.running_place === "wallpaper") {
+    return Promise.resolve();
+  }
   return runExclusive(async () => {
     try {
       await openWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
@@ -244,29 +253,25 @@ function handleOpenPluginSettings(plugin: PluginViewModel): void {
   void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(reportError);
 }
 
-// 插件坞右键菜单：启动插件（默认形态或指定形态）。
-function handleStartPlugin(
+// 插件坞右键菜单：以指定模式运行插件；wallpaper 走全局槽位轮转。
+function handleRunPluginMode(
   plugin: PluginViewModel,
-  mode: "default" | "solo" | "dock",
+  mode: "dock" | "solo" | "wallpaper",
 ): Promise<void> {
   return runExclusive(async () => {
     notice.value = null;
     try {
-      if (mode === "default") {
-        await openWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
-      } else {
-        await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
-      }
+      await runWorkspacePluginMode(props.client.api, props.workspaceId, plugin, mode);
     } catch (error) {
       reportError(error);
       return;
     }
-    await store.refreshPlugins();
+    await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
   });
 }
 
-// 插件坞右键菜单：关闭正在运行的插件实例。
-function handleClosePlugin(plugin: PluginViewModel): Promise<void> {
+// 插件坞右键菜单：停止正在运行的插件实例。
+function handleStopPlugin(plugin: PluginViewModel): Promise<void> {
   return runExclusive(async () => {
     notice.value = null;
     try {
@@ -279,17 +284,39 @@ function handleClosePlugin(plugin: PluginViewModel): Promise<void> {
   });
 }
 
-// 插件坞右键菜单：以指定形态重启插件；Dock 形态标签由 Rust 同步。
-function handleRestartPlugin(plugin: PluginViewModel, mode: "solo" | "dock"): Promise<void> {
+// 场景预设右键菜单：打开控制中心该工作区场景预设页并定位预设。
+function handleOpenPresetSettings(preset: PresetView): void {
+  void openPresetSettings(props.client.api, props.workspaceId, preset.preset_id).catch(reportError);
+}
+
+// 场景预设右键菜单：以指定模式运行场景预设。
+function handleRunPresetMode(
+  preset: PresetView,
+  mode: "dock" | "solo" | "wallpaper",
+): Promise<void> {
   return runExclusive(async () => {
     notice.value = null;
     try {
-      await restartPluginInMode(props.client.api, props.workspaceId, plugin, mode);
+      await runWorkspacePresetMode(props.client.api, props.workspaceId, preset, mode);
     } catch (error) {
       reportError(error);
       return;
     }
-    await store.refreshPlugins();
+    await Promise.all([store.refreshPresets(), store.refreshPlugins()]);
+  });
+}
+
+// 场景预设右键菜单：停止场景预设及其槽位实例。
+function handleStopPreset(preset: PresetView): Promise<void> {
+  return runExclusive(async () => {
+    notice.value = null;
+    try {
+      await closeWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
+    } catch (error) {
+      reportError(error);
+      return;
+    }
+    await Promise.all([store.refreshPresets(), store.refreshPlugins()]);
   });
 }
 
@@ -433,9 +460,11 @@ onBeforeUnmount(() => {
           @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
           @reorder="saveDockItems"
           @open-settings="handleOpenPluginSettings"
-          @start-plugin="handleStartPlugin"
-          @close-plugin="handleClosePlugin"
-          @restart-plugin="handleRestartPlugin"
+          @run-plugin-mode="handleRunPluginMode"
+          @stop-plugin="handleStopPlugin"
+          @open-preset-settings="handleOpenPresetSettings"
+          @run-preset-mode="handleRunPresetMode"
+          @stop-preset="handleStopPreset"
           @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
         />
         <!-- 展开态：插件坞与文件列表按自身高度纵向展开，整个侧栏共用一个滚动条。 -->
@@ -473,9 +502,11 @@ onBeforeUnmount(() => {
               @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
               @reorder="saveDockItems"
               @open-settings="handleOpenPluginSettings"
-              @start-plugin="handleStartPlugin"
-              @close-plugin="handleClosePlugin"
-              @restart-plugin="handleRestartPlugin"
+              @run-plugin-mode="handleRunPluginMode"
+              @stop-plugin="handleStopPlugin"
+              @open-preset-settings="handleOpenPresetSettings"
+              @run-preset-mode="handleRunPresetMode"
+              @stop-preset="handleStopPreset"
             />
           </SidebarSection>
           <SidebarSection

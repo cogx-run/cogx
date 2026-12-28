@@ -77,12 +77,12 @@
     "plugins": "插件管理",
     "presets": "场景预设",
     "dock": "插件坞",
-    "wallpaper": "壁纸镜像",
     "import": "导入插件",
     "data": "数据管理",
     "trash": "工作区回收站",
     "workshopHome": "首页",
-    "aiHelper": "AI助手"
+    "aiHelper": "AI助手",
+    "wallpaperMode": "壁纸模式"
   },
   "switcher": {
     "global": "总设置",
@@ -469,7 +469,8 @@
     "readyApi": "API 就绪",
     "readyPage": "页面就绪",
     "readyYes": "就绪",
-    "readyNo": "未就绪"
+    "readyNo": "未就绪",
+    "modeWallpaper": "壁纸模式"
   },
   "workspacePlugins": {
     "title": "插件管理",
@@ -487,14 +488,10 @@
     "emptyFilter": "没有匹配搜索条件的插件。",
     "tagNoCode": "本机没有代码",
     "tagBuiltIn": "内置",
-    "tagFavorited": "已收藏",
-    "tagUnfavorited": "未收藏",
     "tagRunning": "运行中",
     "autoReload": "代码变动后自动重载",
     "navbar": "显示导航栏（navbar）",
     "cloneWithData": "连同数据一起克隆",
-    "favorite": "收藏",
-    "unfavorite": "取消收藏",
     "disable": "禁用",
     "enable": "启用",
     "open": "打开",
@@ -516,9 +513,6 @@
     "configTitle": "插件设置项",
     "noConfig": "此插件没有可配置项",
     "configSaved": "{title} 配置已保存",
-    "openWithWorkspace": "随工作区自启",
-    "openWithWorkspaceOn": "已开启 {title} 随工作区启用",
-    "openWithWorkspaceOff": "已关闭 {title} 随工作区启用",
     "defaultMode": "默认运行模式",
     "modeDock": "dock（工作区主窗标签页运行）",
     "modeSolo": "solo（独立窗口模式运行）",
@@ -536,7 +530,16 @@
     "configModalTitle": "{title} · 插件设置项",
     "configModalDesc": "修改插件 meta.config 中的配置项，保存后实时推送给运行中的插件。",
     "confirmCloneTitle": "克隆插件",
-    "confirmCloneMessage": "是否将插件“{title}”从 {source} 克隆到 {target} 目录？"
+    "confirmCloneMessage": "是否将插件“{title}”从 {source} 克隆到 {target} 目录？",
+    "tagAdded": "已添加",
+    "tagNotAdded": "未添加",
+    "addToWorkspace": "添加到工作区",
+    "removeFromWorkspace": "取消工作区添加",
+    "categoryPrivate": "工作区私有插件",
+    "categoryAdded": "已添加到工作区",
+    "categoryNotAdded": "未添加到工作区",
+    "runWallpaper": "以wallpaper模式运行",
+    "runningWallpaper": "正在壁纸模式运行"
   },
   "pluginReadme": {
     "title": "插件说明书 · {title}",
@@ -587,11 +590,12 @@
     "savedNotice": "场景预设已保存",
     "deletedNotice": "已删除场景预设 {name}",
     "openedNotice": "已启动场景预设 {name}",
-    "confirmDelete": "确定删除场景预设「{name}」吗？"
+    "confirmDelete": "确定删除场景预设「{name}」吗？",
+    "runningWallpaper": "壁纸模式中"
   },
   "workspaceDock": {
     "title": "插件坞",
-    "desc": "{name} · 显示已收藏且启用的插件（无论形态）与全部场景预设，排序独立于插件清单",
+    "desc": "{name} · 显示已添加到工作区且启用的插件（无论形态）与全部场景预设，排序独立于插件清单",
     "refresh": "刷新",
     "detachAction": "拆成独立窗口",
     "attachAction": "停靠到工作区侧边栏",
@@ -617,26 +621,6 @@
     "detachedNotice": "已拆成独立插件坞窗口",
     "attachedNotice": "已停靠回工作区主窗",
     "detach": "独立窗口打开"
-  },
-  "wallpaperMirror": {
-    "title": "壁纸镜像",
-    "desc": "把一般插件作为动态壁纸运行在显示器桌面层；壁纸是插件的只读镜像，插件启动后会自动同步鼠标光圈与点击。",
-    "displaysTitle": "显示器",
-    "displaysDesc": "选择一个显示器，在下方配置壁纸插件、缩放比例并独立启停。",
-    "empty": "未检测到可用显示器。",
-    "primary": "主显示器",
-    "running": "运行中",
-    "stopped": "已停止",
-    "ownerHint": "该显示器当前由工作区「{name}」占用；在这里选择插件会改为当前工作区使用。",
-    "pluginLabel": "壁纸插件",
-    "pluginDesc": "仅可选择当前工作区已安装且启用的一般插件（非 Weblet）。",
-    "pluginPlaceholder": "选择插件",
-    "noPlugin": "不选择插件",
-    "scaleLabel": "缩放比例",
-    "scaleDesc": "整体缩放页面内容；页面本身响应式铺满显示器，不拉伸画面。",
-    "startAction": "启动壁纸",
-    "stopAction": "停止壁纸",
-    "hint": "选择会自动保存；启动后即使插件未启动或工作区主窗关闭，壁纸镜像仍会正常运行。插件与壁纸同时运行时，只有插件能写入数据与产生副作用。"
   },
   "workspaceImport": {
     "title": "导入插件",
@@ -715,12 +699,12 @@
     "importButtonCount": "导入（{count}）",
     "dropLine": "拖入 .zip、.html 或文件夹",
     "dropSub": "文件先读取到本机缓存区，再导入工作区",
-    "pickZip": "选择压缩包",
-    "pickHtml": "选择 HTML",
-    "pickFolder": "选择文件夹",
+    "pickZip": "压缩包",
+    "pickHtml": "HTML",
+    "pickFolder": "文件夹",
     "titlePlaceholder": "插件标题（自动读取）",
     "namePlaceholder": "插件目录名（可选）",
-    "clipboardButton": "读取剪切板",
+    "clipboardButton": "读取剪贴板",
     "clipboardUnsupported": "当前环境无法读取剪贴板，请改用选择 HTML 文件或拖入文件",
     "clipboardReadFailed": "读取剪贴板失败：{message}",
     "needWorkspace": "请先选择并打开工作区，再上传或导入插件与主题",
@@ -817,7 +801,7 @@
     "closePlugin": "关闭插件",
     "presetFallback": "场景预设",
     "emptyTitle": "还没有打开的插件",
-    "emptyDesc": "在左侧插件坞点击插件或场景预设图标即可打开；收藏、启停与场景预设配置在 CogX 控制中心管理。",
+    "emptyDesc": "在左侧插件坞点击插件或场景预设图标即可打开；添加到工作区、启停与场景预设配置在 CogX 控制中心管理。",
     "missingWorkspace": "缺少工作区参数，无法打开主窗。",
     "bootMissingBootstrap": "CogX 工作区初始化失败：缺少宿主引导数据。",
     "bootFailed": "CogX 工作区启动失败：{message}",
@@ -872,7 +856,8 @@
     "tagWeblet": "网页小窗",
     "tagPreset": "场景预设",
     "tagInPreset": "预设：{name}",
-    "tagAutoReload": "自动重载"
+    "tagAutoReload": "自动重载",
+    "tagModeWallpaper": "壁纸模式"
   },
   "dockMenu": {
     "openSettings": "跳转到设置",
@@ -881,7 +866,12 @@
     "restartSolo": "以 Solo 模式重启",
     "restartDock": "以 Dock 模式重启",
     "startSolo": "以 Solo 模式启动",
-    "startDock": "以 Dock 模式启动"
+    "startDock": "以 Dock 模式启动",
+    "runDock": "以dock模式运行",
+    "runSolo": "以solo模式运行",
+    "runWallpaper": "以wallpaper模式运行",
+    "stop": "停止运行",
+    "notRunning": "未运行"
   },
   "presetView": {
     "emptySlot": "空槽位",
@@ -895,8 +885,8 @@
     "runningInWindow": "已在独立窗口运行",
     "runningElsewhereShort": "已在其它位置运行",
     "reasonNotInstalled": "未安装",
-    "reasonNotFavorited": "未收藏",
-    "reasonDisabled": "已禁用"
+    "reasonDisabled": "已禁用",
+    "reasonNotAdded": "未添加到工作区"
   },
   "dialog": {
     "unsupported": "不支持的对话框类型：{type}",
@@ -1111,5 +1101,24 @@
     "previewDesc": "以下为随包内置的 Markdown 原文，只读；点击条目展开查看。",
     "loading": "正在加载文档…",
     "docChars": "{chars} 字"
+  },
+  "wallpaperMode": {
+    "title": "壁纸模式",
+    "desc": "全局显示器壁纸槽位：按显示器序号配置工作区、插件或场景预设，并独立启停；应用启动时按状态自动恢复。",
+    "empty": "未检测到可用显示器。",
+    "primary": "主显示器",
+    "running": "运行中",
+    "stopped": "已停止",
+    "slotIndex": "显示器 {index}",
+    "pickWorkspace": "工作区",
+    "pickTarget": "选择插件或场景预设",
+    "clearTarget": "不选择",
+    "kindPlugin": "插件",
+    "kindPreset": "场景预设",
+    "groupPlugins": "插件",
+    "groupPresets": "场景预设",
+    "noTarget": "该工作区没有可用的插件或场景预设",
+    "start": "启动壁纸",
+    "stop": "停止壁纸"
   }
 }

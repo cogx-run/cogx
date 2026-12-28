@@ -61,7 +61,7 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
     Ok(())
 }
 
-// 覆盖：工作区未打开时注销也能收集已安装与已收藏插件标识，供清理 Weblet 站点数据。
+// 覆盖：工作区未打开时注销也能收集已安装与已添加到工作区插件标识，供清理 Weblet 站点数据。
 #[test]
 fn collects_site_profile_plugin_ids_without_open_runtime() -> anyhow::Result<()> {
     let root = crate::test_support::create_temp_root("state-site-profile-ids")?;
@@ -78,7 +78,7 @@ fn collects_site_profile_plugin_ids_without_open_runtime() -> anyhow::Result<()>
     )?;
     fs::write(
         workspace_dir.join(".cogx").join("plugins.json"),
-        r#"[{"source":"local","plugin_name":"alpha","favorited":true,"enabled":true},{"source":"local","plugin_name":"beta","favorited":true,"enabled":true}]"#,
+        r#"[{"source":"local","plugin_name":"alpha","added":true,"enabled":true},{"source":"local","plugin_name":"beta","added":true,"enabled":true}]"#,
     )?;
     let workspace_id = WorkspaceId::parse("w-00")?;
     let record = WorkspaceRecord {
@@ -97,7 +97,7 @@ fn collects_site_profile_plugin_ids_without_open_runtime() -> anyhow::Result<()>
     );
     assert!(
         plugin_ids.contains(&crate::contract::PluginId::parse("local.beta")?),
-        "favorited plugin should be collected"
+        "added plugin should be collected"
     );
     let _ = fs::remove_dir_all(&root);
     Ok(())

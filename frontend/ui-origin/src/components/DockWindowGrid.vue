@@ -15,6 +15,7 @@ import {
 import type { DockEntry } from "@src/ui/dock-model";
 import DockCard from "@src/components/DockCard.vue";
 import DockContextMenu from "@src/components/DockContextMenu.vue";
+import DockPresetContextMenu from "@src/components/DockPresetContextMenu.vue";
 import { ContextMenu, ContextMenuTrigger } from "@src/components/ui/context-menu";
 
 const props = defineProps<{
@@ -29,9 +30,11 @@ const emit = defineEmits<{
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
   "open-settings": [plugin: PluginViewModel];
-  "start-plugin": [plugin: PluginViewModel, mode: "default" | "solo" | "dock"];
-  "close-plugin": [plugin: PluginViewModel];
-  "restart-plugin": [plugin: PluginViewModel, mode: "solo" | "dock"];
+  "run-plugin-mode": [plugin: PluginViewModel, mode: "dock" | "solo" | "wallpaper"];
+  "stop-plugin": [plugin: PluginViewModel];
+  "open-preset-settings": [preset: PresetView];
+  "run-preset-mode": [preset: PresetView, mode: "dock" | "solo" | "wallpaper"];
+  "stop-preset": [preset: PresetView];
 }>();
 
 const draggedKey = ref<string | null>(null);
@@ -54,7 +57,13 @@ function presetNameFor(entry: DockEntry): string | null {
 
 function selectEntry(entry: DockEntry): void {
   if (entry.kind === "plugin") {
+    if (entry.plugin.running_mode === "wallpaper") {
+      return;
+    }
     emit("select-plugin", entry.plugin);
+    return;
+  }
+  if (entry.preset.running_place === "wallpaper") {
     return;
   }
   emit("select-preset", entry.preset);
@@ -104,20 +113,28 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
         <DockContextMenu
           :plugin="entry.plugin"
           @open-settings="emit('open-settings', entry.plugin)"
-          @start-plugin="(mode) => emit('start-plugin', entry.plugin, mode)"
-          @close-plugin="emit('close-plugin', entry.plugin)"
-          @restart-plugin="(mode) => emit('restart-plugin', entry.plugin, mode)"
+          @run-mode="(mode) => emit('run-plugin-mode', entry.plugin, mode)"
+          @stop-plugin="emit('stop-plugin', entry.plugin)"
         />
       </ContextMenu>
-      <DockCard
-        v-else
-        :entry="entry"
-        :active="false"
-        :running="entry.preset.running"
-        @select="selectEntry(entry)"
-        @drag-start="onDragStart(entry, $event)"
-        @drop="onDrop(entry, $event)"
-      />
+      <ContextMenu v-else>
+        <ContextMenuTrigger as-child>
+          <DockCard
+            :entry="entry"
+            :active="false"
+            :running="entry.preset.running"
+            @select="selectEntry(entry)"
+            @drag-start="onDragStart(entry, $event)"
+            @drop="onDrop(entry, $event)"
+          />
+        </ContextMenuTrigger>
+        <DockPresetContextMenu
+          :preset="entry.preset"
+          @open-settings="emit('open-preset-settings', entry.preset)"
+          @run-mode="(mode) => emit('run-preset-mode', entry.preset, mode)"
+          @stop-preset="emit('stop-preset', entry.preset)"
+        />
+      </ContextMenu>
     </template>
     <p
       v-if="props.ready !== false && entries.length === 0"

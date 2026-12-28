@@ -311,7 +311,11 @@ fn resolve_host_page_target(relative: &str, query: Option<&str>) -> Option<HostP
             let preset_text = query_param(query, "preset")?;
             let workspace_id = WorkspaceId::parse(&workspace_text).ok()?;
             let preset_id = PresetId::parse(&preset_text).ok()?;
-            let window_label = cogx_core::address::preset_window_label(&workspace_id, &preset_id);
+            let window_label = query_param(query, "window_label")
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| {
+                    cogx_core::address::preset_window_label(&workspace_id, &preset_id)
+                });
             Some(HostPageTarget {
                 page,
                 window_label,

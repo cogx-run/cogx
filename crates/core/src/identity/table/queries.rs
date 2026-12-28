@@ -21,12 +21,11 @@ impl TokenTable {
         None
     }
 
-    /// 返回某工作区运行中的插件标识（按字典序）；壁纸镜像不计入交互插件集合。
+    /// 返回某工作区运行中的插件标识（按字典序）。
     pub fn running_plugin_ids(&self, workspace_id: &WorkspaceId) -> Vec<PluginId> {
         let mut ids: Vec<PluginId> = Vec::new();
         for entry in self.entries.values() {
             if entry.is_plugin()
-                && !entry.is_wallpaper()
                 && entry.workspace_id() == Some(workspace_id)
                 && let Some(plugin_id) = entry.plugin_id()
             {
@@ -37,11 +36,13 @@ impl TokenTable {
         ids
     }
 
-    /// 返回全部壁纸镜像条目快照（按域名排序），供生命周期管理与配置列表查询。
+    /// 返回全部以壁纸模式运行的插件条目快照（按域名排序）。
     pub fn wallpaper_instances(&self) -> Vec<TokenIdentity> {
         let mut items: Vec<TokenIdentity> = Vec::new();
         for entry in self.entries.values() {
-            if entry.is_wallpaper() {
+            if entry.is_plugin()
+                && entry.plugin_mode() == Some(crate::contract::PluginMode::Wallpaper)
+            {
                 items.push(entry.clone());
             }
         }
@@ -49,32 +50,51 @@ impl TokenTable {
         items
     }
 
-    /// 按显示器短 ID 查找正在运行的壁纸镜像令牌与条目快照。
+    /// 按显示器标识查找正在运行的插件壁纸令牌与条目快照。
     pub fn find_wallpaper_by_display(&self, display_id: &str) -> Option<(Token, TokenIdentity)> {
         for (token, entry) in &self.entries {
-            if entry.is_wallpaper() && entry.wallpaper_display_id() == Some(display_id) {
+            if entry.is_plugin()
+                && entry.plugin_mode() == Some(crate::contract::PluginMode::Wallpaper)
+                && entry.display_id() == Some(display_id)
+            {
                 return Some((token.clone(), entry.clone()));
             }
         }
         None
     }
 
-    /// 按工作区与插件标识查找对应显示器的壁纸镜像令牌与条目快照。
-    pub fn find_wallpaper(
+    /// 查找占用指定显示器的场景预设壁纸能力条目。
+    pub fn find_preset_wallpaper_by_display(
         &self,
-        workspace_id: &WorkspaceId,
-        plugin_id: &PluginId,
         display_id: &str,
     ) -> Option<(Token, TokenIdentity)> {
-        let source = plugin_id.source().ok()?;
-        let plugin_name = plugin_id.plugin_name().ok()?;
-        let domain =
-            super::super::wallpaper_domain(&plugin_name, &source, workspace_id, display_id);
-        let (token, entry) = self.find_by_domain(&domain)?;
-        if !entry.is_wallpaper() {
-            return None;
+        for (token, entry) in &self.entries {
+            if entry.is_capability()
+                && entry.window_kind() == super::super::WindowKind::Presets
+                && entry.display_id() == Some(display_id)
+            {
+                return Some((token.clone(), entry.clone()));
+            }
         }
-        Some((token, entry))
+        None
+    }
+
+    /// 查找指定预设当前持有的壁纸能力条目。
+    pub fn find_preset_wallpaper(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &crate::contract::PresetId,
+    ) -> Option<(Token, TokenIdentity)> {
+        let capability = HostCapability::Preset(preset_id.clone());
+        for (token, entry) in &self.entries {
+            if entry.workspace_id() == Some(workspace_id)
+                && entry.capability() == Some(&capability)
+                && entry.display_id().is_some()
+            {
+                return Some((token.clone(), entry.clone()));
+            }
+        }
+        None
     }
 
     /// 返回全部插件条目快照（按域名排序，便于稳定输出）。

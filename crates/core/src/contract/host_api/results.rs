@@ -174,6 +174,8 @@ pub struct PluginListResult {
     pub plugins: Vec<PluginView>,
     /// 当前工作区全部插件的来源清单，供前端来源筛选使用。
     pub sources: Vec<String>,
+    /// 按分类统计的插件数量（搜索、来源与启用筛选之后，分类筛选之前）。
+    pub category_counts: PluginCategoryCounts,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -182,6 +184,18 @@ pub struct PluginListResult {
     pub total: u64,
     /// 是否还有下一页。
     pub has_more: bool,
+}
+
+/// 插件分类统计：工作区私有、已添加到工作区与未添加。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginCategoryCounts {
+    /// 工作区私有插件数量。
+    pub private: u64,
+    /// 已添加到工作区的插件数量。
+    pub added: u64,
+    /// 未添加到工作区的插件数量。
+    pub not_added: u64,
 }
 
 /// `plugin.set` / `plugin.clone` 响应。

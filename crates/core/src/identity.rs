@@ -30,7 +30,7 @@ pub enum WindowKind {
     Solo,
     /// 嵌在工作区窗口里的 Dock iframe。
     DockPlugin,
-    /// 全屏铺在显示器桌面层的壁纸镜像窗口。
+    /// 全屏铺在显示器桌面层的壁纸窗口。
     Wallpaper,
     /// 通知卡窗。
     DialogNotify,
@@ -127,6 +127,7 @@ impl TokenIdentity {
             window_label,
             workspace_id,
             embedded,
+            display_id: None,
         })
     }
 
@@ -143,6 +144,7 @@ impl TokenIdentity {
         let window_kind = match mode {
             PluginMode::Dock => WindowKind::DockPlugin,
             PluginMode::Solo => WindowKind::Solo,
+            PluginMode::Wallpaper => WindowKind::Wallpaper,
         };
         Self::Plugin(Box::new(PluginInstanceEntry {
             window_label,
@@ -159,37 +161,25 @@ impl TokenIdentity {
             auth,
             config: None,
             solo_window: None,
-            wallpaper_display_id: None,
+            display_id: None,
+            launch_id: 0,
         }))
     }
 
-    /// 壁纸镜像实例条目：独立令牌与独立镜像域，形态固定按 Solo 运行且挂接显示器短 ID。
-    pub fn wallpaper(
-        workspace_id: WorkspaceId,
-        source: SourceId,
-        plugin_name: PluginName,
-        display_id: String,
-        window_label: String,
-        started_at: i64,
-        auth: AuthRecord,
-    ) -> Self {
-        Self::Plugin(Box::new(PluginInstanceEntry {
-            window_label,
-            window_kind: WindowKind::Wallpaper,
-            workspace_id,
-            source,
-            plugin_name,
-            plugin_mode: PluginMode::Solo,
-            preset_id: None,
-            state: InstanceState::Loading,
-            started_at,
-            page_connections: Vec::new(),
-            page_ready_recorded: false,
-            auth,
-            config: None,
-            solo_window: None,
-            wallpaper_display_id: Some(display_id),
-        }))
+    /// 设置插件实例所在显示器标识（壁纸模式使用）。
+    pub fn with_display_id(mut self, display_id: String) -> Self {
+        if let Self::Plugin(entry) = &mut self {
+            entry.display_id = Some(display_id);
+        }
+        self
+    }
+
+    /// 设置宿主能力所在显示器标识（预设壁纸窗口使用）。
+    pub fn with_capability_display_id(mut self, display_id: String) -> Self {
+        if let Self::HostCapability(entry) = &mut self {
+            entry.display_id = Some(display_id);
+        }
+        self
     }
 
     /// 是否为可注入的宿主窗口令牌；寄生形态的能力令牌不算宿主窗口令牌。
@@ -211,15 +201,19 @@ impl TokenIdentity {
         matches!(self, Self::Plugin(_))
     }
 
-    /// 是否为壁纸镜像令牌。
-    pub fn is_wallpaper(&self) -> bool {
-        matches!(self, Self::Plugin(_)) && self.window_kind() == WindowKind::Wallpaper
+    /// 壁纸模式所在显示器标识；普通实例与非壁纸能力为空。
+    pub fn display_id(&self) -> Option<&str> {
+        match self {
+            Self::Plugin(entry) => entry.display_id.as_deref(),
+            Self::HostCapability(entry) => entry.display_id.as_deref(),
+            _ => None,
+        }
     }
 
-    /// 壁纸镜像所在显示器短 ID；非壁纸镜像为空。
-    pub fn wallpaper_display_id(&self) -> Option<&str> {
+    /// 插件实例启动代际；非插件为空。
+    pub fn launch_id(&self) -> Option<u64> {
         match self {
-            Self::Plugin(entry) => entry.wallpaper_display_id.as_deref(),
+            Self::Plugin(entry) => Some(entry.launch_id),
             _ => None,
         }
     }
@@ -371,18 +365,9 @@ impl TokenIdentity {
         }
     }
 
-    /// 拼出插件域；非插件返回 None，壁纸镜像返回独立镜像域。
+    /// 拼出插件域；非插件返回 None。
     pub fn domain(&self) -> Option<String> {
         match self {
-            Self::Plugin(entry) if entry.window_kind == WindowKind::Wallpaper => {
-                let display_id = entry.wallpaper_display_id.as_deref()?;
-                Some(wallpaper_domain(
-                    &entry.plugin_name,
-                    &entry.source,
-                    &entry.workspace_id,
-                    display_id,
-                ))
-            }
             Self::Plugin(entry) => Some(plugin_domain(
                 &entry.plugin_name,
                 &entry.source,
@@ -423,22 +408,6 @@ pub fn plugin_domain(
         plugin_name.as_str(),
         source.as_str(),
         workspace_id.as_str()
-    )
-}
-
-/// 拼出壁纸镜像域：`<插件名>.<来源>.<短ID>.<显示器短ID>.mirror.localhost`（不带端口）。
-pub fn wallpaper_domain(
-    plugin_name: &PluginName,
-    source: &SourceId,
-    workspace_id: &WorkspaceId,
-    display_id: &str,
-) -> String {
-    format!(
-        "{}.{}.{}.{}.mirror.localhost",
-        plugin_name.as_str(),
-        source.as_str(),
-        workspace_id.as_str(),
-        display_id
     )
 }
 

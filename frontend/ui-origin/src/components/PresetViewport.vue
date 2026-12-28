@@ -10,6 +10,7 @@ import { Button } from "@src/components/ui/button";
 const props = defineProps<{
   preset: PresetView;
   plugins: PluginViewModel[];
+  wallpaper?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -30,8 +31,8 @@ function describeInvalid(plugin: PluginViewModel | undefined): string | null {
   if (plugin === undefined || !plugin.installed) {
     return t("presetView.reasonNotInstalled");
   }
-  if (!plugin.favorited) {
-    return t("presetView.reasonNotFavorited");
+  if (!plugin.added) {
+    return t("presetView.reasonNotAdded");
   }
   if (!plugin.enabled) {
     return t("presetView.reasonDisabled");
@@ -140,16 +141,22 @@ function soloStatus(pluginId: string): "invalid" | "running" | "elsewhere" | "wa
 </script>
 
 <template>
-  <div class="cogx-preset-viewport flex h-full w-full flex-col bg-muted">
+  <div
+    class="cogx-preset-viewport flex h-full w-full flex-col"
+    :class="props.wallpaper === true ? 'cogx-preset-viewport--wallpaper bg-black' : 'bg-muted'"
+  >
     <div
-      class="cogx-preset-viewport__grid cogx-preset-grid min-h-0 flex-1 gap-2 p-2"
-      :class="`cogx-preset-grid--${props.preset.layout}`"
+      class="cogx-preset-viewport__grid cogx-preset-grid min-h-0 flex-1"
+      :class="[
+        `cogx-preset-grid--${props.preset.layout}`,
+        props.wallpaper === true ? 'gap-0 p-0' : 'gap-2 p-2',
+      ]"
     >
       <div
         v-for="(_, index) in props.preset.panel_slots"
         :key="index"
-        class="cogx-preset-viewport__cell relative min-h-0 min-w-0 overflow-hidden rounded-lg border border-border bg-card"
-        :class="{ 'cogx-preset-cell--lead': props.preset.layout === 'three' && index === 0 }"
+        class="cogx-preset-viewport__cell relative min-h-0 min-w-0 overflow-hidden"
+        :class="props.wallpaper === true ? 'bg-black' : 'rounded-lg border border-border bg-card'"
       >
         <iframe
           v-if="
@@ -186,7 +193,7 @@ function soloStatus(pluginId: string): "invalid" | "running" | "elsewhere" | "wa
       </div>
     </div>
     <div
-      v-if="props.preset.solo_slots.length > 0"
+      v-if="props.wallpaper !== true && props.preset.solo_slots.length > 0"
       class="cogx-preset-viewport__solo-bar flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-2"
     >
       <span class="cogx-preset-viewport__solo-title text-xs font-medium text-muted-foreground">{{

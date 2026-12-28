@@ -53,6 +53,8 @@ pub struct SoloWindowRuntime {
     pub click_through: bool,
     /// 当前窗口是否可见。
     pub visible: bool,
+    /// 实例启动代际：窗口销毁清理时只终止同代际实例。
+    pub launch_id: u64,
 }
 
 /// 宿主窗口条目：控制中心、工作区主窗、独立程序坞/场景预设窗与各类弹窗。
@@ -81,6 +83,8 @@ pub struct HostCapabilityEntry {
     pub workspace_id: WorkspaceId,
     /// 是否寄生于主窗（寄生形态不注入令牌）。
     pub embedded: bool,
+    /// 壁纸模式所在显示器标识；仅预设壁纸窗口填写。
+    pub display_id: Option<String>,
 }
 
 /// 插件实例条目：Dock iframe、Solo 与 Weblet 共用，生命周期与授权快照必填。
@@ -114,6 +118,8 @@ pub struct PluginInstanceEntry {
     pub config: Option<PluginConfig>,
     /// Solo/Weblet 独立窗口运行态；非 Solo 插件为空。
     pub solo_window: Option<SoloWindowRuntime>,
-    /// 壁纸镜像所在显示器短 ID；非壁纸镜像为空。
-    pub wallpaper_display_id: Option<String>,
+    /// 壁纸模式所在显示器标识；非壁纸模式为空。
+    pub display_id: Option<String>,
+    /// 实例启动代际：每次启动/原地重启递增，供窗口清理与故障看护识别过期事件。
+    pub launch_id: u64,
 }

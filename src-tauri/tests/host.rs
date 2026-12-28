@@ -1,4 +1,4 @@
-// 宿主 API 集成测试：覆盖工作区登记/打开、插件发现、收藏启用与实例生命周期。
+// 宿主 API 集成测试：覆盖工作区登记/打开、插件发现、添加到工作区启用与实例生命周期。
 
 mod common;
 use anyhow::Context;
@@ -12,7 +12,7 @@ use common::request;
 use serde_json::json;
 use std::fs;
 
-// 覆盖：未收藏插件不可打开；收藏、启用后可打开并读写存储，关闭重开数据仍在。
+// 覆盖：未添加到工作区插件不可打开；添加到工作区、启用后可打开并读写存储，关闭重开数据仍在。
 #[tokio::test]
 async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Result<()> {
     let env = TempEnv::create("host-flow")?;
@@ -73,7 +73,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     assert!(plugin["record"].is_null());
     assert_eq!(plugin["domain"], "demo.local.w-00.localhost");
 
-    // 未收藏不可打开，错误载荷不带跳转地址
+    // 未添加到工作区不可打开，错误载荷不带跳转地址
     let rejected = request(
         &mut host,
         4,
@@ -96,24 +96,24 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         } => {
             assert!(title.is_empty());
             assert_eq!(host_kind.as_deref(), Some("plugin_wake_failed"));
-            assert!(body.contains("not favorited"));
+            assert!(body.contains("not added"));
         }
         other => anyhow::bail!("unexpected window request: {other:?}"),
     }
 
-    // 收藏触发宿主推送
-    let favorited = request(
+    // 添加到工作区触发宿主推送
+    let added = request(
         &mut host,
         5,
         &host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "added": true }),
     )
     .await?;
-    assert_eq!(favorited["ok"], true);
-    assert_eq!(favorited["result"]["plugin"]["record"]["favorited"], true);
-    assert_eq!(favorited["result"]["plugin"]["record"]["enabled"], false);
-    // 打开工作区已产生过推送，跳过它们直到本次收藏触发的插件变化推送
+    assert_eq!(added["ok"], true);
+    assert_eq!(added["result"]["plugin"]["record"]["added"], true);
+    assert_eq!(added["result"]["plugin"]["record"]["enabled"], false);
+    // 打开工作区已产生过推送，跳过它们直到本次添加到工作区触发的插件变化推送
     let mut found_plugin_push = false;
     for _ in 0..4 {
         let push = recv_json(&mut observer).await?;
@@ -327,7 +327,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：服务重启后收藏/启用状态与插件存储数据仍在。
+// 覆盖：服务重启后添加到工作区/启用状态与插件存储数据仍在。
 #[tokio::test]
 async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::Result<()> {
     let env = TempEnv::create("host-restart")?;
@@ -349,15 +349,15 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
     )
     .await?;
     assert_eq!(opened["ok"], true);
-    let favorited = request(
+    let added = request(
         &mut first_host,
         2,
         &first_host_token,
         "plugin.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "favorited": true }),
+        json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "added": true }),
     )
     .await?;
-    assert_eq!(favorited["ok"], true);
+    assert_eq!(added["ok"], true);
     let enabled = request(
         &mut first_host,
         3,
@@ -425,7 +425,7 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
     .await?;
     let plugin = &listed["result"]["plugins"][0];
     assert_eq!(plugin["plugin_id"], "local.persist");
-    assert_eq!(plugin["record"]["favorited"], true);
+    assert_eq!(plugin["record"]["added"], true);
     assert_eq!(plugin["record"]["enabled"], true);
     let plugin_opened = request(
         &mut second_host,

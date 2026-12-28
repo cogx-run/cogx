@@ -39,6 +39,15 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
     )
     .await?;
     assert_eq!(opened["ok"], true);
+    let plugin_opened = request(
+        &mut host,
+        99,
+        &host_token,
+        "plugin.open",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.site" }),
+    )
+    .await?;
+    assert_eq!(plugin_opened["ok"], true);
 
     let open_request = wait_for_request(&mut windows, |request| {
         matches!(request, WindowRequest::OpenSolo { .. })
