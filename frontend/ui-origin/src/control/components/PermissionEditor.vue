@@ -54,12 +54,31 @@ const workspaceRows = computed(() => {
     if (write) {
       tags.push(t("permissionEditor.writeTag"));
     }
-    rows.push({ path, access: tags.join(", ") });
+    rows.push({ path, access: tags.join(t("common.listSeparator")) });
   }
   rows.sort((left, right) => left.path.localeCompare(right.path));
   return rows;
 });
 const cspGranted = computed(() => record.value?.csp.static === true);
+const cspText = computed(() =>
+  cspGranted.value ? t("permissionEditor.granted") : t("permissionEditor.none"),
+);
+// 网络出口值用分号分隔的纯文本展示。
+const networkText = computed(() => {
+  if (grantedNetwork.value.length === 0) {
+    return t("permissionEditor.none");
+  }
+  return grantedNetwork.value.join(t("permissionEditor.valueSeparator"));
+});
+// 工作区文件读写值按“路径（读写状态）；路径（读写状态）”纯文本展示。
+const workspaceText = computed(() => {
+  if (workspaceRows.value.length === 0) {
+    return t("permissionEditor.none");
+  }
+  return workspaceRows.value
+    .map((row) => `${row.path}（${row.access}）`)
+    .join(t("permissionEditor.valueSeparator"));
+});
 
 // 加载授权记录；失败时保留空展示并提示。
 async function load(): Promise<void> {
@@ -125,49 +144,29 @@ watch(
       {{ t("permissionEditor.loadingPerm") }}
     </p>
     <p v-else-if="message !== null" class="text-xs text-destructive">{{ message }}</p>
-    <div v-else class="flex flex-col gap-2 text-xs">
-      <div class="flex items-start gap-2">
-        <span class="w-24 shrink-0 text-muted-foreground">{{
-          t("permissionEditor.quotaLabel")
-        }}</span>
+    <div v-else class="flex flex-col gap-1 text-xs leading-5">
+      <p class="break-words">
+        <span class="text-muted-foreground">{{ t("permissionEditor.quotaLabel") }}：</span>
         <span class="text-foreground">{{ quotaText }}</span>
-      </div>
-      <div class="flex items-start gap-2">
-        <span class="w-24 shrink-0 text-muted-foreground">{{ t("permissionEditor.network") }}</span>
-        <span v-if="grantedNetwork.length === 0" class="text-muted-foreground">
-          {{ t("permissionEditor.none") }}
+      </p>
+      <p class="break-words">
+        <span class="text-muted-foreground">{{ t("permissionEditor.network") }}：</span>
+        <span :class="grantedNetwork.length === 0 ? 'text-muted-foreground' : 'text-foreground'">
+          {{ networkText }}
         </span>
-        <div v-else class="flex min-w-0 flex-1 flex-wrap gap-1">
-          <span
-            v-for="host in grantedNetwork"
-            :key="host"
-            class="rounded bg-muted px-1.5 py-0.5 text-foreground"
-          >
-            {{ host }}
-          </span>
-        </div>
-      </div>
-      <div class="flex items-start gap-2">
-        <span class="w-24 shrink-0 text-muted-foreground">
-          {{ t("permissionEditor.workspaceFiles") }}
+      </p>
+      <p class="break-words">
+        <span class="text-muted-foreground">{{ t("permissionEditor.workspaceFiles") }}：</span>
+        <span :class="workspaceRows.length === 0 ? 'text-muted-foreground' : 'text-foreground'">
+          {{ workspaceText }}
         </span>
-        <span v-if="workspaceRows.length === 0" class="text-muted-foreground">
-          {{ t("permissionEditor.none") }}
-        </span>
-        <div v-else class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span v-for="row in workspaceRows" :key="row.path" class="break-all text-foreground">
-            {{ row.path }}（{{ row.access }}）
-          </span>
-        </div>
-      </div>
-      <div class="flex items-start gap-2">
-        <span class="w-24 shrink-0 text-muted-foreground">
-          {{ t("permissionEditor.cspStatic") }}
-        </span>
+      </p>
+      <p class="break-words">
+        <span class="text-muted-foreground">{{ t("permissionEditor.cspStatic") }}：</span>
         <span :class="cspGranted ? 'text-foreground' : 'text-muted-foreground'">
-          {{ cspGranted ? t("permissionEditor.granted") : t("permissionEditor.none") }}
+          {{ cspText }}
         </span>
-      </div>
+      </p>
     </div>
   </div>
 </template>

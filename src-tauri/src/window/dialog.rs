@@ -78,6 +78,8 @@ struct DialogWindowOptions {
     url: tauri::Url,
     width: f64,
     height: f64,
+    min_size: Option<(f64, f64)>,
+    resizable: bool,
     placement: DialogPlacement,
     focus: bool,
     skip_taskbar: bool,
@@ -137,7 +139,7 @@ fn open_dialog_window(app: &AppHandle, options: DialogWindowOptions) -> anyhow::
     )
     .title(options.title.clone())
     .inner_size(options.width, options.height)
-    .resizable(false)
+    .resizable(options.resizable)
     .decorations(chrome.decorations)
     .transparent(chrome.transparent)
     .background_color(chrome.background)
@@ -148,6 +150,9 @@ fn open_dialog_window(app: &AppHandle, options: DialogWindowOptions) -> anyhow::
     .focused(options.focus)
     .skip_taskbar(options.skip_taskbar)
     .visible(false);
+    if let Some((width, height)) = options.min_size {
+        builder = builder.min_inner_size(width, height);
+    }
     if let Some(shadow) = chrome.shadow {
         builder = builder.shadow(shadow);
     }
@@ -229,6 +234,8 @@ pub(super) fn ensure_notification_window(
             url,
             width: 340.0,
             height: 96.0 + DIALOG_TITLEBAR_HEIGHT,
+            min_size: None,
+            resizable: false,
             placement: DialogPlacement::Notification { stack_index },
             focus: false,
             skip_taskbar: true,
@@ -276,6 +283,8 @@ pub(super) fn ensure_confirm_window(
             url,
             width: 440.0,
             height: 240.0 + DIALOG_TITLEBAR_HEIGHT,
+            min_size: None,
+            resizable: false,
             placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,
@@ -319,6 +328,8 @@ pub(super) fn ensure_fault_window(
             url,
             width: 480.0,
             height: 280.0 + DIALOG_TITLEBAR_HEIGHT,
+            min_size: None,
+            resizable: false,
             placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,
@@ -338,6 +349,14 @@ pub(super) fn ensure_auth_window(
     let plugin_name = plugin_id.plugin_name()?;
     let label = cogx_core::address::auth_window_label(workspace_id, &source, &plugin_name);
     let (workspace_name, plugin_title) = dialog_subject_labels(app, workspace_id, plugin_id);
+    let title = crate::i18n::text_with(
+        super::current_language(app),
+        "authDialog.windowTitle",
+        &[
+            ("workspace", workspace_name.as_str()),
+            ("plugin", plugin_title.as_str()),
+        ],
+    );
     let url = build_page_url(
         port,
         &[
@@ -356,10 +375,12 @@ pub(super) fn ensure_auth_window(
             kind: WindowKind::DialogAuth,
             workspace_id: Some(workspace_id.clone()),
             subject: plugin_id.as_str().to_string(),
-            title: super::label(app, "labels.auth_window_title"),
+            title,
             url,
             width: 720.0,
             height: 640.0,
+            min_size: Some((super::STANDALONE_WINDOW_MIN_WIDTH, 280.0)),
+            resizable: true,
             placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,
@@ -405,6 +426,8 @@ pub(super) fn ensure_quota_window(
             url,
             width: 420.0,
             height: 220.0 + DIALOG_TITLEBAR_HEIGHT,
+            min_size: None,
+            resizable: false,
             placement: DialogPlacement::Center,
             focus: true,
             skip_taskbar: false,

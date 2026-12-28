@@ -112,20 +112,20 @@ function tagKey(tag: DockEntryTag): string {
   min-width: 0;
   padding: 0.65rem 0.75rem;
   border-radius: 0.9rem;
-  border: 1px solid color-mix(in srgb, #ffffff 26%, transparent);
-  background-color: color-mix(in srgb, var(--card) 18%, transparent);
+  border: 1px solid color-mix(in srgb, #ffffff 36%, transparent);
+  background-color: color-mix(in srgb, var(--card) 62%, transparent);
   background-image: linear-gradient(
     135deg,
     color-mix(in srgb, #ffffff 18%, transparent),
-    color-mix(in srgb, #ffffff 4%, transparent) 55%,
+    color-mix(in srgb, #ffffff 6%, transparent) 55%,
     transparent
   );
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
     inset 0 -1px 0 rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(18px) saturate(155%);
-  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
   color: var(--foreground);
   text-align: left;
   cursor: pointer;
@@ -138,8 +138,8 @@ function tagKey(tag: DockEntryTag): string {
 }
 
 .dock-glass-card:hover {
-  background-color: color-mix(in srgb, var(--card) 34%, transparent);
-  border-color: color-mix(in srgb, #ffffff 42%, transparent);
+  background-color: color-mix(in srgb, var(--card) 78%, transparent);
+  border-color: color-mix(in srgb, #ffffff 50%, transparent);
   box-shadow:
     0 4px 12px rgba(0, 0, 0, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.42),
@@ -152,7 +152,11 @@ function tagKey(tag: DockEntryTag): string {
 }
 
 .dock-glass-card--active {
-  background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--primary) 24%,
+    color-mix(in srgb, var(--card) 68%, transparent)
+  );
   border-color: color-mix(in srgb, var(--primary) 62%, #ffffff 20%);
 }
 

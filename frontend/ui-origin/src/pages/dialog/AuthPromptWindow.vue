@@ -8,6 +8,7 @@ import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { t } from "@src/i18n";
 import WindowTitleBar from "@src/components/WindowTitleBar.vue";
+import WindowResizeHandles from "@src/components/WindowResizeHandles.vue";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
 import { Input } from "@src/components/ui/input";
@@ -34,7 +35,6 @@ interface TreeRow {
   name: string;
   is_directory: boolean;
   depth: number;
-  expanded: boolean;
 }
 
 const loading = ref(true);
@@ -48,14 +48,13 @@ const draftNetwork = ref<Set<string>>(new Set());
 const draftRead = ref<Set<string>>(new Set());
 const draftWrite = ref<Set<string>>(new Set());
 const draftQuota = ref("1024");
-// 文件树：按目录懒加载子项，展开状态与勾选项分别记录。
+// 文件树：启动时递归加载并全部展开，勾选项与“全部”分别记录。
 const levels = ref<Record<string, WorkspaceFileEntry[]>>({});
-const expandedDirs = ref<Set<string>>(new Set());
 const selectedPaths = ref<Set<string>>(new Set());
 const selectAll = ref(false);
 
-const sourceLine = computed(() =>
-  t("authDialog.source", { workspace: workspaceName, plugin: pluginTitle }),
+const windowTitle = computed(() =>
+  t("authDialog.windowTitle", { workspace: workspaceName, plugin: pluginTitle }),
 );
 
 const networkHosts = computed(() => {
@@ -87,21 +86,19 @@ const networkRows = computed(() =>
 
 const hasDeclaredWorkspace = computed(() => declaredWorkspace.value.length > 0);
 
-// 根据目录展开状态把懒加载层级压平成可渲染行。
+// 把已全部加载的目录层级压平成完整展开的可渲染行。
 const treeRows = computed<TreeRow[]>(() => {
   const rows: TreeRow[] = [];
   const walk = (parentPath: string, depth: number): void => {
     const entries = levels.value[parentPath] ?? [];
     for (const entry of entries) {
-      const expanded = expandedDirs.value.has(entry.path);
       rows.push({
         path: entry.path,
         name: entry.name,
         is_directory: entry.is_directory,
         depth,
-        expanded,
       });
-      if (entry.is_directory && expanded) {
+      if (entry.is_directory) {
         walk(entry.path, depth + 1);
       }
     }
@@ -128,36 +125,18 @@ function reasonLabel(reason: string | null): string {
   return t("authDialog.noReason");
 }
 
-// 加载目录的直接子项并缓存；父路径为空表示工作区根。
-async function loadLevel(path: string): Promise<void> {
+// 递归加载目录树并缓存全部层级；父路径为空表示工作区根。
+async function loadTree(path: string): Promise<void> {
   const result = await props.client.api.permission.list_entries({
     workspace_id: workspaceId,
     path,
   });
   levels.value = { ...levels.value, [path]: result.entries };
-}
-
-// 展开或收起目录，首次展开时懒加载子项。
-async function toggleDir(row: TreeRow): Promise<void> {
-  if (!row.is_directory) {
-    return;
-  }
-  const next = new Set(expandedDirs.value);
-  if (next.has(row.path)) {
-    next.delete(row.path);
-    expandedDirs.value = next;
-    return;
-  }
-  if (levels.value[row.path] === undefined) {
-    try {
-      await loadLevel(row.path);
-    } catch (error) {
-      errorText.value = errorMessage(error);
-      return;
+  for (const entry of result.entries) {
+    if (entry.is_directory) {
+      await loadTree(entry.path);
     }
   }
-  next.add(row.path);
-  expandedDirs.value = next;
 }
 
 // 勾选单个目录或文件；若此前勾选了“全部”则清空“全部”。
@@ -228,7 +207,7 @@ function grantTags(path: string): string {
   if (draftWrite.value.has(path)) {
     tags.push(t("permissionEditor.writeTag"));
   }
-  return tags.join(", ");
+  return tags.join(t("common.listSeparator"));
 }
 
 // 读取授权记录、插件声明和首层文件树。
@@ -259,7 +238,7 @@ async function load(): Promise<void> {
       access: item.access,
       reason: item.reason ?? null,
     }));
-    await loadLevel("");
+    await loadTree("");
   } catch (error) {
     errorText.value = errorMessage(error);
   } finally {
@@ -346,6 +325,11 @@ async function cancel(): Promise<void> {
   }
 }
 
+// 缩放请求失败时显示提示。
+function handleResizeError(message: string): void {
+  errorText.value = message;
+}
+
 onMounted(() => {
   void load();
 });
@@ -353,50 +337,45 @@ onMounted(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--dialog flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    class="cogx-window-shell cogx-window-shell--dialog relative flex h-screen w-screen flex-col overflow-hidden text-foreground"
   >
-    <WindowTitleBar :client="client" :title="t('authDialog.title')" mode="dialog" @close="cancel" />
+    <WindowResizeHandles :client="client" @error="handleResizeError" />
+    <WindowTitleBar :client="client" :title="windowTitle" mode="dialog" @close="cancel" />
     <div
       v-if="workspaceId.length > 0 && pluginId.length > 0"
       class="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-background p-4"
     >
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <p class="truncate text-sm font-medium text-foreground">
-            {{ pluginTitle }}
-            <span class="text-xs font-normal text-muted-foreground">（{{ pluginId }}）</span>
-          </p>
-          <p class="truncate text-xs text-muted-foreground">{{ sourceLine }}</p>
-          <p v-if="description.length > 0" class="line-clamp-2 text-xs text-muted-foreground">
-            {{ description }}
-          </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-          <Button variant="outline" size="sm" :disabled="busy || loading" @click="grant('read')">
-            {{ t("authDialog.grantRead") }}
-          </Button>
-          <Button variant="outline" size="sm" :disabled="busy || loading" @click="grant('write')">
-            {{ t("authDialog.grantWrite") }}
-          </Button>
-        </div>
+      <div class="flex shrink-0 flex-col gap-1">
+        <p class="break-all text-sm font-medium text-foreground">{{ pluginTitle }}</p>
+        <p class="cogx-selectable break-all text-xs text-muted-foreground">{{ pluginId }}</p>
+        <p
+          v-if="description.length > 0"
+          class="whitespace-pre-wrap break-words text-xs text-muted-foreground"
+        >
+          {{ description }}
+        </p>
       </div>
 
       <p v-if="loading" class="text-xs text-muted-foreground">{{ t("authDialog.loading") }}</p>
       <div v-else class="cogx-scroll-area min-h-0 flex-1 overflow-y-auto pr-1">
         <div class="flex flex-col gap-4">
           <!-- 数据存储配额：调整配额无需申请 -->
-          <section class="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 p-3">
-            <span class="text-xs font-medium text-foreground">
-              {{ t("authDialog.quotaLabel") }}
-            </span>
+          <section
+            class="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 p-3"
+          >
+            <label for="cogx-auth-quota" class="text-xs font-medium text-foreground">
+              {{ t("authDialog.quotaLabel") }}：
+            </label>
             <Input
+              id="cogx-auth-quota"
               v-model="draftQuota"
               type="number"
               min="1"
               class="h-8 w-28 px-2 text-xs"
               :disabled="busy"
             />
-            <span class="text-xs text-muted-foreground">{{ t("authDialog.quotaHint") }}</span>
+            <span class="text-xs text-muted-foreground">MB</span>
+            <span class="ml-2 text-xs text-muted-foreground">{{ t("authDialog.quotaHint") }}</span>
           </section>
 
           <!-- 网络出口权限 -->
@@ -432,7 +411,29 @@ onMounted(() => {
 
           <!-- 工作区文件读写权限 -->
           <section class="flex flex-col gap-2 rounded-lg border border-border/70 p-3">
-            <p class="text-xs font-medium text-foreground">{{ t("authDialog.workspaceTitle") }}</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-medium text-foreground">
+                {{ t("authDialog.workspaceTitle") }}
+              </p>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="busy || loading"
+                  @click="grant('read')"
+                >
+                  {{ t("authDialog.grantRead") }}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="busy || loading"
+                  @click="grant('write')"
+                >
+                  {{ t("authDialog.grantWrite") }}
+                </Button>
+              </div>
+            </div>
             <p v-if="!hasDeclaredWorkspace" class="text-xs text-muted-foreground">
               {{ t("authDialog.unrequested") }}
             </p>
@@ -451,20 +452,18 @@ onMounted(() => {
               </p>
             </div>
 
-            <!-- 授权结果列表：与插件列表权限与配额共用样式结构 -->
-            <div class="rounded-md border border-border/60 bg-muted/20 p-2">
-              <p class="mb-1 text-xs font-medium text-foreground">
-                {{ t("authDialog.grantsTitle") }}
-              </p>
+            <!-- 已授权列表：每个文件或目录整行展示，右侧跟移除按钮 -->
+            <div class="flex flex-col gap-1">
+              <p class="text-xs font-medium text-foreground">{{ t("authDialog.grantsTitle") }}：</p>
               <p v-if="grantPaths.length === 0" class="text-xs text-muted-foreground">
                 {{ t("permissionEditor.none") }}
               </p>
               <div
                 v-for="path in grantPaths"
                 :key="path"
-                class="flex items-center justify-between gap-2 text-xs"
+                class="flex w-full items-center justify-between gap-2 text-xs"
               >
-                <span class="min-w-0 flex-1 break-all text-foreground">
+                <span class="cogx-selectable min-w-0 flex-1 break-all text-foreground">
                   {{ path.length === 0 ? t("authDialog.workspaceRoot") : path }}（{{
                     grantTags(path)
                   }}）
@@ -480,48 +479,34 @@ onMounted(() => {
               </div>
             </div>
 
-            <div class="flex items-center gap-2 rounded-md bg-muted/20 px-2 py-1.5">
-              <Checkbox
-                id="cogx-auth-select-all"
-                :model-value="selectAll"
-                :disabled="busy"
-                @update:model-value="toggleAll($event === true)"
-              />
-              <label for="cogx-auth-select-all" class="cursor-pointer text-xs text-foreground">
-                {{ t("authDialog.selectAll") }}
-              </label>
-            </div>
-
-            <div
-              class="cogx-selectable max-h-56 overflow-y-auto rounded-md border border-border/60"
-            >
-              <p v-if="treeRows.length === 0" class="p-2 text-xs text-muted-foreground">
+            <!-- 目录列表：全部选项在最上方，无边框无内滚动区，全部节点直接展开 -->
+            <div class="cogx-selectable flex flex-col gap-0.5">
+              <div class="flex items-center gap-2 px-1 py-0.5">
+                <Checkbox
+                  id="cogx-auth-select-all"
+                  :model-value="selectAll"
+                  :disabled="busy"
+                  @update:model-value="toggleAll($event === true)"
+                />
+                <label for="cogx-auth-select-all" class="cursor-pointer text-xs text-foreground">
+                  {{ t("authDialog.selectAll") }}
+                </label>
+              </div>
+              <p v-if="treeRows.length === 0" class="px-1 py-0.5 text-xs text-muted-foreground">
                 {{ t("permissionEditor.noSubdirs") }}
               </p>
               <div
                 v-for="row in treeRows"
                 :key="row.path"
-                class="flex items-center gap-1.5 px-2 py-1 text-xs hover:bg-muted/30"
-                :style="{ paddingLeft: `${8 + row.depth * 16}px` }"
+                class="flex items-center gap-1.5 px-1 py-0.5 text-xs hover:bg-muted/30"
+                :style="{ paddingLeft: `${4 + row.depth * 16}px` }"
               >
-                <button
-                  v-if="row.is_directory"
-                  type="button"
-                  class="flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground"
-                  :aria-label="
-                    row.expanded ? t('permissionEditor.collapse') : t('permissionEditor.expand')
-                  "
-                  @click="toggleDir(row)"
-                >
-                  {{ row.expanded ? "▾" : "▸" }}
-                </button>
-                <span v-else class="size-4 shrink-0"></span>
                 <Checkbox
                   :model-value="selectedPaths.has(row.path)"
                   :disabled="busy || selectAll"
                   @update:model-value="toggleSelected(row.path, $event === true)"
                 />
-                <span class="truncate text-foreground">
+                <span class="break-all text-foreground">
                   {{ row.name }}{{ row.is_directory ? "/" : "" }}
                 </span>
               </div>

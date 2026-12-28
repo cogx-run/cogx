@@ -207,23 +207,36 @@ impl CoreRuntime {
         workspace_id: Option<WorkspaceId>,
         subject_id: Option<String>,
     ) -> anyhow::Result<Token> {
+        let opening_workspace = if kind == WindowKind::Workspace {
+            workspace_id.clone()
+        } else {
+            None
+        };
         let identity =
             TokenIdentity::host_window(window_label.to_string(), kind, workspace_id, subject_id);
         let mut stale_token: Option<Token> = None;
         let token = {
             let mut tokens = lock_recover(&self.tokens);
-            if let Some((existing_token, current)) = tokens.lookup_by_label(window_label) {
-                let same_identity = current.window_kind() == identity.window_kind()
-                    && current.workspace_id() == identity.workspace_id()
-                    && current.subject_id() == identity.subject_id();
-                if same_identity {
-                    return Ok(existing_token);
+            let existing = tokens.lookup_by_label(window_label);
+            match existing {
+                Some((existing_token, current))
+                    if current.window_kind() == identity.window_kind()
+                        && current.workspace_id() == identity.workspace_id()
+                        && current.subject_id() == identity.subject_id() =>
+                {
+                    existing_token
                 }
-                tokens.revoke(&existing_token);
-                stale_token = Some(existing_token);
+                Some((existing_token, _)) => {
+                    tokens.revoke(&existing_token);
+                    stale_token = Some(existing_token);
+                    tokens.issue(identity)?
+                }
+                None => tokens.issue(identity)?,
             }
-            tokens.issue(identity)?
         };
+        if let Some(workspace_id) = &opening_workspace {
+            self.workspace.clear_window_phase(workspace_id);
+        }
         if stale_token.is_some() {
             self.cleanup_host_window_connections(window_label);
         }
@@ -344,12 +357,19 @@ impl CoreRuntime {
 
     /// 吊销宿主窗口令牌并清理该窗口名下的宿主连接记录；窗口销毁时调用。
     pub fn revoke_host_window(&self, window_label: &str) -> Option<Token> {
-        let token = {
+        let (token, opening_workspace) = {
             let mut tokens = lock_recover(&self.tokens);
             let token = tokens.token_for_label(window_label)?;
+            let opening_workspace = tokens
+                .lookup(&token)
+                .filter(|entry| entry.window_kind() == WindowKind::Workspace)
+                .and_then(|entry| entry.workspace_id().cloned());
             tokens.revoke(&token);
-            token
+            (token, opening_workspace)
         };
+        if let Some(workspace_id) = opening_workspace {
+            self.workspace.clear_window_phase(&workspace_id);
+        }
         self.cleanup_host_window_connections(window_label);
         Some(token)
     }

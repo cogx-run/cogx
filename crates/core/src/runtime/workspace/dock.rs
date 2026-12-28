@@ -54,13 +54,13 @@ impl CoreRuntime {
                 });
             }
         } else if previous.detached {
-            // 停靠到侧边栏：先请求打开或聚焦主窗并把主窗令牌签好，再关闭独立窗；
-            // 否则独立坞销毁回调可能早于主窗创建完成而把工作区运行时卸载，主窗会落入 NOT_FOUND。
+            // 停靠到侧边栏：切回内嵌能力令牌、关闭独立窗并唤醒或聚焦工作区主窗。
+            // 主窗打开阶段由 Core 标记 Opening，独立坞销毁回调不会在中途卸载工作区运行时。
             self.ensure_dock_embedded_capability(workspace_id)?;
-            self.open_workspace(workspace_id)?;
             self.request_window(WindowRequest::CloseDock {
                 workspace_id: workspace_id.clone(),
             });
+            self.open_workspace(workspace_id)?;
         } else if self.is_workspace_open(workspace_id) {
             // 已停靠且主窗已打开：只保存配置，不改窗口与能力令牌。
             self.ensure_dock_embedded_capability(workspace_id)?;

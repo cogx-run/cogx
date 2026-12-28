@@ -24,7 +24,6 @@ const emit = defineEmits<{
   navbar: [value: boolean];
   "open-with-workspace": [value: boolean];
   "default-mode": [mode: string];
-  "ask-clone": [];
   "source-dir": [];
   delete: [];
 }>();
@@ -102,8 +101,10 @@ watch(
 </script>
 
 <template>
-  <div class="grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-2">
-    <div class="flex items-center justify-between gap-2">
+  <div
+    class="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-border/70 bg-muted/20 p-3"
+  >
+    <div class="flex items-center gap-2">
       <Label class="text-xs font-normal text-muted-foreground">
         {{ t("workspacePlugins.autoReload") }}
       </Label>
@@ -113,7 +114,7 @@ watch(
         @update:model-value="emit('auto-reload', $event === true)"
       />
     </div>
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
       <Label class="text-xs font-normal text-muted-foreground">
         {{ t("workspacePlugins.openWithWorkspace") }}
       </Label>
@@ -123,7 +124,7 @@ watch(
         @update:model-value="emit('open-with-workspace', $event === true)"
       />
     </div>
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
       <Label class="text-xs font-normal text-muted-foreground">
         {{ t("workspacePlugins.navbar") }}
       </Label>
@@ -133,7 +134,7 @@ watch(
         @update:model-value="emit('navbar', $event === true)"
       />
     </div>
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-wrap items-center gap-2">
       <span class="text-xs font-normal text-muted-foreground">
         {{ t("workspacePlugins.defaultMode") }}
       </span>
@@ -165,9 +166,9 @@ watch(
 
   <div
     v-if="plugin.default_mode === 'solo' && appearance !== null"
-    class="grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-3"
+    class="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-border/70 bg-muted/20 p-3"
   >
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
       <Label class="text-xs font-normal text-muted-foreground">
         {{ t("workspaceRunning.alwaysOnTop") }}
       </Label>
@@ -177,7 +178,7 @@ watch(
         @update:model-value="updateAppearance('always_on_top', $event === true)"
       />
     </div>
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
       <Label class="text-xs font-normal text-muted-foreground">
         {{ t("workspaceRunning.titlebar") }}
       </Label>
@@ -187,7 +188,7 @@ watch(
         @update:model-value="updateAppearance('titlebar', $event === true)"
       />
     </div>
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
       <Label class="text-xs font-normal text-muted-foreground">
         {{ t("workspaceRunning.transparent") }}
       </Label>
@@ -197,24 +198,16 @@ watch(
         @update:model-value="updateAppearance('transparent', $event === true)"
       />
     </div>
-    <p v-if="appearanceError !== null" class="text-xs text-destructive sm:col-span-3">
+    <p v-if="appearanceError !== null" class="w-full text-xs text-destructive">
       {{ appearanceError }}
     </p>
   </div>
 
-  <div class="flex flex-wrap items-center gap-2">
-    <Button v-if="!isBuiltIn(plugin)" variant="outline" size="sm" @click="emit('ask-clone')">
-      {{ t("workspacePlugins.clone") }}
-    </Button>
-    <Button v-if="isPrivate(plugin)" variant="outline" size="sm" @click="emit('source-dir')">
+  <div v-if="isPrivate(plugin)" class="flex flex-wrap items-center gap-2">
+    <Button variant="outline" size="sm" @click="emit('source-dir')">
       {{ t("workspacePlugins.viewSource") }}
     </Button>
-    <Button
-      v-if="isPrivate(plugin) && !plugin.running"
-      variant="destructive"
-      size="sm"
-      @click="emit('delete')"
-    >
+    <Button v-if="!plugin.running" variant="destructive" size="sm" @click="emit('delete')">
       {{ t("workspacePlugins.delete") }}
     </Button>
   </div>

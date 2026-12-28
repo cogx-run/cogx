@@ -27,7 +27,6 @@ impl CoreRuntime {
         if let Some(runtime) = existing {
             // 运行时可能只是被 Solo 独立窗口按需加载或主窗已关闭后残留，此时仍需补齐主窗依赖的服务。
             let main_window_open = self.is_workspace_open(workspace_id);
-            self.workspace.clear_window_deferred(workspace_id);
             // 已打开的工作区再次请求打开时刷新最后使用时间，供“恢复上次工作区”使用。
             let touch_result = {
                 let mut registry = self.workspace.registry();
@@ -43,10 +42,10 @@ impl CoreRuntime {
                     Some(error.to_string().as_str()),
                 );
             }
-            self.request_window(WindowRequest::OpenWorkspace {
-                workspace_id: workspace_id.clone(),
-                name: self.workspace_display_name(workspace_id),
-            });
+            self.request_workspace_window_open(
+                workspace_id,
+                self.workspace_display_name(workspace_id),
+            );
             if !main_window_open {
                 self.ensure_workspace_window_services(workspace_id, &runtime);
                 self.broadcast_host_event(
@@ -129,12 +128,8 @@ impl CoreRuntime {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.insert(workspace_id.clone(), Arc::clone(&runtime));
         }
-        self.workspace.clear_window_deferred(workspace_id);
         self.restore_workspace_tabs(workspace_id, &runtime);
-        self.request_window(WindowRequest::OpenWorkspace {
-            workspace_id: workspace_id.clone(),
-            name: record.name.clone(),
-        });
+        self.request_workspace_window_open(workspace_id, record.name.clone());
         self.broadcast_host_event(
             crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -154,6 +149,19 @@ impl CoreRuntime {
 
         self.ensure_workspace_window_services(workspace_id, &runtime);
         Ok(self.workspace_view(&record, true))
+    }
+
+    // 请求窗口层打开或聚焦主窗：先标记 Opening 阶段，异步窗口层完成令牌签发前不会触发空闲卸载。
+    fn request_workspace_window_open(&self, workspace_id: &WorkspaceId, name: String) {
+        if self.can_request_window() {
+            self.workspace.mark_window_opening(workspace_id);
+        } else {
+            self.workspace.clear_window_phase(workspace_id);
+        }
+        self.request_window(WindowRequest::OpenWorkspace {
+            workspace_id: workspace_id.clone(),
+            name,
+        });
     }
 
     // 工作区主窗打开所需服务：程序坞能力令牌与随工作区启用的插件批量启动队列。
@@ -295,7 +303,7 @@ impl CoreRuntime {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.remove(workspace_id);
         }
-        self.workspace.clear_window_deferred(workspace_id);
+        self.workspace.clear_window_phase(workspace_id);
         let targets = {
             let tokens = lock_recover(&self.tokens);
             let mut targets: Vec<(String, PluginMode, Option<String>)> = Vec::new();
@@ -415,7 +423,7 @@ impl CoreRuntime {
         if removed.is_none() {
             return;
         }
-        self.workspace.clear_window_deferred(workspace_id);
+        self.workspace.clear_window_phase(workspace_id);
         self.logger.log_system(
             "info",
             Some(workspace_id),

@@ -38,6 +38,7 @@ pub use fetch_limits::FetchPermit;
 pub use limits::LimitService;
 pub use plugin_resources::PluginResourceService;
 pub use workspace_service::WorkspaceService;
+pub use workspace_service::WorkspaceWindowPhase;
 
 use std::path::Path;
 use std::path::PathBuf;

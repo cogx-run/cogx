@@ -96,6 +96,9 @@ impl CoreRuntime {
         if !self.has_workspace_runtime(workspace_id) {
             return false;
         }
+        if self.workspace.is_window_opening(workspace_id) {
+            return true;
+        }
         if self.workspace.is_window_deferred(workspace_id) {
             return false;
         }
@@ -225,6 +228,9 @@ impl CoreRuntime {
             workspaces.contains_key(workspace_id)
         };
         if !has_runtime {
+            return false;
+        }
+        if self.workspace.is_window_opening(workspace_id) {
             return false;
         }
         !self.has_running_instances(workspace_id) && !self.has_live_workspace_windows(workspace_id)

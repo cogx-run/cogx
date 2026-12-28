@@ -21,7 +21,8 @@ fn initial_state_uses_meta_defaults() {
         transparent: true,
     };
     let state = SoloWindowState::initial(&meta, &[]);
-    assert_eq!(state.width, 320.0);
+    // 独立窗口统一最小宽度 360，低于该值的 meta 声明会被抬到 360。
+    assert_eq!(state.width, 360.0);
     assert_eq!(state.height, 240.0);
     assert!(!state.titlebar);
     assert!(state.transparent);

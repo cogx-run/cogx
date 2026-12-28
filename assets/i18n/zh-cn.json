@@ -33,7 +33,6 @@
     "notify_window_title": "CogX 通知",
     "confirm_window_title": "CogX 确认",
     "fault_window_title": "CogX 插件故障",
-    "auth_window_title": "CogX 授权",
     "dock_window_title": "CogX 插件坞",
     "tray_show_control": "显示控制中心",
     "tray_workspace_menu": "工作区",
@@ -233,12 +232,10 @@
     "clearProxy": "清除代理",
     "proxySaved": "网络代理已保存",
     "proxyCleared": "已清除网络代理，恢复直连",
-    "autostartTitle": "开机自启",
     "autostartLabel": "随系统登录自动启动 CogX",
     "autostartDesc": "应用级随系统登录启动，与工作区级的“随 CogX 启动”互不替代。",
     "autostartOnNotice": "已开启开机自启",
     "autostartOffNotice": "已关闭开机自启",
-    "developerModeTitle": "开发者模式",
     "developerModeLabel": "显示开发者工具栏",
     "developerModeDesc": "开启后，宿主窗口与一般插件 Solo 窗口右下角显示开发者工具栏（默认收起），可刷新页面或打开开发者工具；Weblet、插件 iframe、独立插件坞窗口与弹窗不显示。",
     "developerModeOnNotice": "已开启开发者模式",
@@ -788,7 +785,8 @@
     "granted": "已授权",
     "modify": "修改权限",
     "readTag": "读",
-    "writeTag": "写"
+    "writeTag": "写",
+    "valueSeparator": "；"
   },
   "upload": {
     "failureNoCandidate": "导入失败：没有检测到可导入的插件或主题",
@@ -995,10 +993,9 @@
     "content": "内容"
   },
   "authDialog": {
-    "title": "申请授权",
-    "source": "来自 {workspace} 工作区的插件 {plugin} 的申请",
+    "windowTitle": "来自 {workspace} 工作区 {plugin} 插件的授权申请",
     "loading": "正在加载授权信息…",
-    "quotaLabel": "数据存储配额（MB）",
+    "quotaLabel": "存储配额",
     "quotaHint": "调整配额无需插件申请。",
     "networkTitle": "网络出口权限",
     "workspaceTitle": "工作区文件读写权限",

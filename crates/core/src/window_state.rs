@@ -16,12 +16,14 @@ use crate::error::CogxError;
 use crate::file::write_json_atomic;
 use crate::workspace::COGX_DIR_NAME;
 
-/// Solo 窗口全局最小边长（逻辑像素）。
+/// Solo 窗口全局最小高度（逻辑像素）。
 pub const SOLO_MIN_SIZE: f64 = 160.0;
+/// Solo/Weblet 窗口统一最小宽度（逻辑像素），与所有独立窗口保持一致。
+pub const SOLO_MIN_WIDTH: f64 = 360.0;
 /// Solo 窗口全局最大边长（逻辑像素）。
 pub const SOLO_MAX_SIZE: f64 = 4096.0;
-/// 工作区主窗最小宽度（逻辑像素）。
-pub const MAIN_WINDOW_MIN_WIDTH: f64 = 640.0;
+/// 工作区主窗最小宽度（逻辑像素），与其它独立窗口统一为 360。
+pub const MAIN_WINDOW_MIN_WIDTH: f64 = 360.0;
 /// 工作区主窗最小高度（逻辑像素）。
 pub const MAIN_WINDOW_MIN_HEIGHT: f64 = 480.0;
 /// 工作区主窗最大边长（逻辑像素）。
@@ -53,7 +55,7 @@ pub struct SoloAppearancePatch {
     pub transparent: Option<bool>,
 }
 
-/// Solo 窗口尺寸约束：meta 的最小尺寸与全局 160–4096 的上下限。
+/// Solo 窗口尺寸约束：meta 的最小尺寸与全局最小宽度 360、最小高度 160、最大 4096 的上下限。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SoloSizeConstraints {
     /// 最小宽度。
@@ -67,10 +69,10 @@ pub struct SoloSizeConstraints {
 }
 
 impl SoloSizeConstraints {
-    /// 由插件 `meta.solo` 推导约束；min 被限制在全局允许范围内。
+    /// 由插件 `meta.solo` 推导约束；最小宽度不低于 360，最小高度不低于 160。
     pub fn from_meta(meta: &SoloMeta) -> Self {
         Self {
-            min_width: (f64::from(meta.min_width)).clamp(SOLO_MIN_SIZE, SOLO_MAX_SIZE),
+            min_width: (f64::from(meta.min_width)).clamp(SOLO_MIN_WIDTH, SOLO_MAX_SIZE),
             min_height: (f64::from(meta.min_height)).clamp(SOLO_MIN_SIZE, SOLO_MAX_SIZE),
             max_width: SOLO_MAX_SIZE,
             max_height: SOLO_MAX_SIZE,

@@ -23,8 +23,8 @@ use super::geometry::restore_main_window_state;
 const DOCK_WINDOW_DEFAULT_WIDTH: f64 = 420.0;
 /// Dock 窗口默认高度（逻辑像素）。
 const DOCK_WINDOW_DEFAULT_HEIGHT: f64 = 420.0;
-/// Dock 窗口最小宽度（逻辑像素）；必须大于卡片最小宽度与外圈留白之和，避免横向滚动。
-const DOCK_WINDOW_MIN_WIDTH: f64 = 260.0;
+/// Dock 窗口最小宽度（逻辑像素）；与其它独立窗口保持一致，且大于卡片最小宽度避免横向滚动。
+const DOCK_WINDOW_MIN_WIDTH: f64 = super::STANDALONE_WINDOW_MIN_WIDTH;
 /// Dock 窗口最小高度（逻辑像素）。
 const DOCK_WINDOW_MIN_HEIGHT: f64 = 160.0;
 /// 位置尺寸落盘防抖间隔（毫秒）。

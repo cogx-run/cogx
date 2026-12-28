@@ -157,10 +157,9 @@ onMounted(() => {
       </div>
     </SectionCard>
     <SettingRow
-      :title="t('globalSystem.autostartTitle')"
+      :title="t('globalSystem.autostartLabel')"
       :description="t('globalSystem.autostartDesc')"
     >
-      <span class="text-xs text-muted-foreground">{{ t("globalSystem.autostartLabel") }}</span>
       <Switch
         :model-value="autostart"
         :disabled="loading || togglingAutostart"
@@ -168,10 +167,9 @@ onMounted(() => {
       />
     </SettingRow>
     <SettingRow
-      :title="t('globalSystem.developerModeTitle')"
+      :title="t('globalSystem.developerModeLabel')"
       :description="t('globalSystem.developerModeDesc')"
     >
-      <span class="text-xs text-muted-foreground">{{ t("globalSystem.developerModeLabel") }}</span>
       <Switch
         :model-value="developerMode"
         :disabled="loading || togglingDeveloper"

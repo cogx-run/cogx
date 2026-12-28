@@ -33,7 +33,6 @@
     "notify_window_title": "CogX Notification",
     "confirm_window_title": "CogX Confirm",
     "fault_window_title": "CogX Plugin Fault",
-    "auth_window_title": "CogX Authorization",
     "dock_window_title": "CogX Plugin Dock",
     "tray_show_control": "Show Control Center",
     "tray_workspace_menu": "Workspaces",
@@ -233,12 +232,10 @@
     "clearProxy": "Clear Proxy",
     "proxySaved": "Network proxy saved",
     "proxyCleared": "Network proxy cleared; connecting directly",
-    "autostartTitle": "Launch at Login",
     "autostartLabel": "Start CogX automatically on system login",
     "autostartDesc": "App-level autostart on login; independent from the per-workspace “Open on CogX startup” option.",
     "autostartOnNotice": "Launch at login enabled",
     "autostartOffNotice": "Launch at login disabled",
-    "developerModeTitle": "Developer Mode",
     "developerModeLabel": "Show developer toolbar",
     "developerModeDesc": "When enabled, a developer toolbar appears at the bottom-right of host windows and general plugin Solo windows (collapsed by default) to refresh the page or open DevTools. Hidden in Weblets, plugin iframes, the standalone plugin dock window and dialogs.",
     "developerModeOnNotice": "Developer mode enabled",
@@ -788,7 +785,8 @@
     "granted": "Granted",
     "modify": "Modify Permissions",
     "readTag": "read",
-    "writeTag": "write"
+    "writeTag": "write",
+    "valueSeparator": "; "
   },
   "upload": {
     "failureNoCandidate": "Import failed: no importable plugin or theme detected",
@@ -995,10 +993,9 @@
     "content": "Content"
   },
   "authDialog": {
-    "title": "Authorization Request",
-    "source": "Request from plugin {plugin} in workspace {workspace}",
+    "windowTitle": "Authorization request from plugin {plugin} in {workspace} workspace",
     "loading": "Loading authorization…",
-    "quotaLabel": "Storage quota (MB)",
+    "quotaLabel": "Storage quota",
     "quotaHint": "Adjusting quota does not require a plugin request.",
     "networkTitle": "Network egress permission",
     "workspaceTitle": "Workspace file access",

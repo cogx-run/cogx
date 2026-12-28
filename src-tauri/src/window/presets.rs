@@ -38,7 +38,7 @@ pub(super) fn ensure_presets_window(
             title: format!("CogX · {title}"),
             width: 1080.0,
             height: 720.0,
-            min_size: None,
+            min_size: Some((super::STANDALONE_WINDOW_MIN_WIDTH, 280.0)),
             placement: None,
             dock: None,
         },

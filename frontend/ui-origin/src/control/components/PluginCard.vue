@@ -175,6 +175,14 @@ function onMouseEnter(): void {
         >
           {{ t("workspacePlugins.configTitle") }}
         </Button>
+        <Button
+          v-if="plugin.installed && !isBuiltIn(plugin)"
+          variant="outline"
+          size="sm"
+          @click="emit('ask-clone')"
+        >
+          {{ t("workspacePlugins.clone") }}
+        </Button>
         <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('toggle')">
           {{ expanded ? t("workspacePlugins.collapseAction") : t("workspacePlugins.expandAction") }}
         </Button>
@@ -189,7 +197,6 @@ function onMouseEnter(): void {
           @navbar="emit('navbar', $event)"
           @open-with-workspace="emit('open-with-workspace', $event)"
           @default-mode="emit('default-mode', $event)"
-          @ask-clone="emit('ask-clone')"
           @source-dir="emit('source-dir')"
           @delete="emit('delete')"
         />

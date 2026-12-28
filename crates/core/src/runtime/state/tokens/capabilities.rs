@@ -201,8 +201,13 @@ impl CoreRuntime {
         false
     }
 
-    /// 是否接入了真实窗口层；自动卸载工作区只在有窗口层时启用。
+    /// 是否接入真实窗口层；自动卸载工作区只在有窗口层时启用。
     pub fn has_tauri_window_layer(&self) -> bool {
         self.window_port.has_window_layer()
+    }
+
+    /// 是否已接入真实窗口层或窗口请求通道；用于决定打开主窗前是否登记 Opening 阶段。
+    pub fn can_request_window(&self) -> bool {
+        self.window_port.can_request_window()
     }
 }

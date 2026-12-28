@@ -3,7 +3,6 @@
 //! 锁的创建、获取与中毒恢复都收口在这里；业务层通过方法或访问器取得的守卫读写，不直接接触 Mutex / RwLock。
 
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -21,6 +20,15 @@ use crate::read_recover;
 use crate::runtime::workspace::WorkspaceRuntime;
 use crate::write_recover;
 
+/// 工作区主窗生命周期阶段：记录运行时已加载但主窗尚未完成打开的状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceWindowPhase {
+    /// 只加载了运行时，主窗未打开（Solo 或独立坞按需加载）。
+    Deferred,
+    /// 已请求打开或聚焦主窗，等待窗口层签发主窗令牌。
+    Opening,
+}
+
 /// 工作区状态服务：登记信息、运行时实例与缓存按工作区短 ID 索引。
 pub struct WorkspaceService {
     /// 全局工作区登记表的内存镜像。
@@ -31,8 +39,8 @@ pub struct WorkspaceService {
     data_cache: RwLock<HashMap<WorkspaceId, WorkspaceDataView>>,
     /// 工作区级批量启动队列。
     batch_queues: Mutex<HashMap<WorkspaceId, BatchQueue>>,
-    /// 仅加载了运行时、主窗尚未打开的工作区集合。
-    deferred_windows: Mutex<HashSet<WorkspaceId>>,
+    /// 主窗未就绪阶段：Deferred 仅加载运行时，Opening 正在等待窗口层创建或聚焦主窗。
+    window_phases: Mutex<HashMap<WorkspaceId, WorkspaceWindowPhase>>,
 }
 
 impl WorkspaceService {
@@ -43,7 +51,7 @@ impl WorkspaceService {
             runtimes: RwLock::new(HashMap::new()),
             data_cache: RwLock::new(HashMap::new()),
             batch_queues: Mutex::new(HashMap::new()),
-            deferred_windows: Mutex::new(HashSet::new()),
+            window_phases: Mutex::new(HashMap::new()),
         }
     }
 
@@ -75,21 +83,39 @@ impl WorkspaceService {
         lock_recover(&self.batch_queues)
     }
 
-    /// 标记工作区仅加载了运行时、主窗尚未打开。
+    /// 标记工作区仅加载了运行时、主窗尚未打开；已处于 Opening 时不降级。
     pub fn mark_window_deferred(&self, workspace_id: &WorkspaceId) {
-        let mut deferred = lock_recover(&self.deferred_windows);
-        deferred.insert(workspace_id.clone());
+        let mut phases = lock_recover(&self.window_phases);
+        phases
+            .entry(workspace_id.clone())
+            .or_insert(WorkspaceWindowPhase::Deferred);
     }
 
-    /// 清除工作区主窗延迟标记。
-    pub fn clear_window_deferred(&self, workspace_id: &WorkspaceId) {
-        let mut deferred = lock_recover(&self.deferred_windows);
-        deferred.remove(workspace_id);
+    /// 标记已向窗口层请求打开或聚焦主窗，等待签发主窗令牌。
+    pub fn mark_window_opening(&self, workspace_id: &WorkspaceId) {
+        let mut phases = lock_recover(&self.window_phases);
+        phases.insert(workspace_id.clone(), WorkspaceWindowPhase::Opening);
+    }
+
+    /// 清除主窗阶段标记：主窗令牌签发、吊销或运行时卸载时调用。
+    pub fn clear_window_phase(&self, workspace_id: &WorkspaceId) {
+        let mut phases = lock_recover(&self.window_phases);
+        phases.remove(workspace_id);
+    }
+
+    /// 读取指定工作区当前的主窗阶段。
+    pub fn window_phase(&self, workspace_id: &WorkspaceId) -> Option<WorkspaceWindowPhase> {
+        let phases = lock_recover(&self.window_phases);
+        phases.get(workspace_id).copied()
     }
 
     /// 工作区是否处于“运行时已加载但主窗尚未打开”的延迟状态。
     pub fn is_window_deferred(&self, workspace_id: &WorkspaceId) -> bool {
-        let deferred = lock_recover(&self.deferred_windows);
-        deferred.contains(workspace_id)
+        self.window_phase(workspace_id) == Some(WorkspaceWindowPhase::Deferred)
+    }
+
+    /// 工作区是否正在等待窗口层完成主窗打开。
+    pub fn is_window_opening(&self, workspace_id: &WorkspaceId) -> bool {
+        self.window_phase(workspace_id) == Some(WorkspaceWindowPhase::Opening)
     }
 }

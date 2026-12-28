@@ -4,7 +4,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { WindowStartResizeDraggingParams } from "@cogx/shared/types/WindowStartResizeDraggingParams";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createWorkspaceStore } from "@src/data/workspace-store";
@@ -18,6 +17,7 @@ import {
   restartPluginInMode,
 } from "@src/pages/workspace/workspace-actions";
 import DockWindowGrid from "@src/components/DockWindowGrid.vue";
+import WindowResizeHandles from "@src/components/WindowResizeHandles.vue";
 import { applyThemeLinksEvent } from "@src/theme-links";
 import { Alert, AlertDescription } from "@src/components/ui/alert";
 import { PhPushPin, PhSquaresFour, PhX } from "@phosphor-icons/vue";
@@ -36,20 +36,6 @@ const workspaceName = ref(props.workspaceId);
 const glass = computed(() => dock.value.transparent);
 const systemTitlebar = computed(() => dock.value.titlebar);
 
-type ResizeDirection = WindowStartResizeDraggingParams["direction"];
-
-// 自绘窗口的八方向缩放热区：无边框透明窗口没有系统可拖拽边缘，统一由页面发起缩放。
-const resizeHandles: Array<{ direction: ResizeDirection; className: string }> = [
-  { direction: "north", className: "dock-resize-n" },
-  { direction: "south", className: "dock-resize-s" },
-  { direction: "east", className: "dock-resize-e" },
-  { direction: "west", className: "dock-resize-w" },
-  { direction: "north_east", className: "dock-resize-ne" },
-  { direction: "north_west", className: "dock-resize-nw" },
-  { direction: "south_east", className: "dock-resize-se" },
-  { direction: "south_west", className: "dock-resize-sw" },
-];
-
 // 标题栏拖动：调用宿主开始拖动当前窗口。
 function startDragging(): void {
   void props.client.api.window.start_dragging().catch((error: unknown) => {
@@ -57,11 +43,9 @@ function startDragging(): void {
   });
 }
 
-// 边缘缩放：把方向交给宿主调用窗口层 start_resize_dragging。
-function startResize(direction: ResizeDirection): void {
-  void props.client.api.window.start_resize_dragging({ direction }).catch((error: unknown) => {
-    notice.value = errorMessage(error);
-  });
+// 缩放请求失败时显示提示。
+function handleResizeError(message: string): void {
+  notice.value = message;
 }
 
 // 置顶按钮：切换当前 Dock 窗口的置顶状态。
@@ -229,16 +213,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="dock-window-root" :class="{ 'dock-window-root--framed': !systemTitlebar }">
-    <template v-if="!systemTitlebar">
-      <div
-        v-for="handle in resizeHandles"
-        :key="handle.direction"
-        class="dock-resize-handle"
-        :class="handle.className"
-        @pointerdown.prevent.stop="startResize(handle.direction)"
-      />
-    </template>
+  <div class="dock-window-root">
+    <WindowResizeHandles v-if="!systemTitlebar" :client="client" @error="handleResizeError" />
     <div
       class="dock-window-shell"
       :class="{
@@ -314,79 +290,6 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-.dock-window-root--framed {
-  padding: 18px;
-}
-
-.dock-resize-handle {
-  position: absolute;
-  z-index: 30;
-}
-
-.dock-resize-n {
-  top: 0;
-  left: 12px;
-  right: 12px;
-  height: 6px;
-  cursor: ns-resize;
-}
-
-.dock-resize-s {
-  bottom: 0;
-  left: 12px;
-  right: 12px;
-  height: 6px;
-  cursor: ns-resize;
-}
-
-.dock-resize-e {
-  top: 12px;
-  right: 0;
-  bottom: 12px;
-  width: 6px;
-  cursor: ew-resize;
-}
-
-.dock-resize-w {
-  top: 12px;
-  left: 0;
-  bottom: 12px;
-  width: 6px;
-  cursor: ew-resize;
-}
-
-.dock-resize-ne {
-  top: 0;
-  right: 0;
-  width: 12px;
-  height: 12px;
-  cursor: nesw-resize;
-}
-
-.dock-resize-nw {
-  top: 0;
-  left: 0;
-  width: 12px;
-  height: 12px;
-  cursor: nwse-resize;
-}
-
-.dock-resize-se {
-  right: 0;
-  bottom: 0;
-  width: 12px;
-  height: 12px;
-  cursor: nwse-resize;
-}
-
-.dock-resize-sw {
-  bottom: 0;
-  left: 0;
-  width: 12px;
-  height: 12px;
-  cursor: nesw-resize;
-}
-
 .dock-window-shell {
   position: relative;
   display: flex;
@@ -394,9 +297,9 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: 18px;
-  border: 1px solid color-mix(in srgb, #ffffff 24%, transparent);
-  background-color: color-mix(in srgb, var(--background) 30%, transparent);
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, #ffffff 38%);
+  background-color: color-mix(in srgb, var(--background) 38%, transparent);
   background-image: linear-gradient(
     145deg,
     color-mix(in srgb, #ffffff 16%, transparent),
@@ -404,8 +307,6 @@ onBeforeUnmount(() => {
     color-mix(in srgb, var(--foreground) 4%, transparent)
   );
   box-shadow:
-    0 5px 14px rgba(0, 0, 0, 0.3),
-    0 1px 3px rgba(0, 0, 0, 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.42),
     inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(30px) saturate(165%);
@@ -416,6 +317,7 @@ onBeforeUnmount(() => {
 .dock-window-shell--opaque {
   background-color: var(--background);
   background-image: none;
+  border-color: var(--border);
 }
 
 .dock-window-shell--native-titlebar {
@@ -434,8 +336,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0 0.65rem;
-  border-bottom: 1px solid color-mix(in srgb, #ffffff 16%, transparent);
-  background-color: color-mix(in srgb, var(--background) 14%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, #ffffff 22%, transparent);
+  background-color: color-mix(in srgb, var(--background) 28%, transparent);
   background-image: linear-gradient(
     180deg,
     color-mix(in srgb, #ffffff 14%, transparent),

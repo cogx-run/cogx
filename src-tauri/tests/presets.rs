@@ -432,9 +432,9 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：主窗未打开时先拆出独立坞再停靠回侧栏，必须先请求打开工作区主窗再关闭独立坞，避免主窗竞态。
+// 覆盖：主窗未打开时先拆出独立坞再停靠回侧栏，依次关闭独立坞并请求打开工作区主窗。
 #[tokio::test]
-async fn dock_attach_requests_workspace_before_closing_dock_window() -> anyhow::Result<()> {
+async fn dock_attach_closes_dock_window_and_opens_workspace() -> anyhow::Result<()> {
     let env = TempEnv::create("dock-attach-order")?;
     env.set_open_on_startup(false)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
@@ -474,11 +474,11 @@ async fn dock_attach_requests_workspace_before_closing_dock_window() -> anyhow::
         )
     })
     .await?;
-    assert!(matches!(first, Some(WindowRequest::OpenWorkspace { .. })));
+    assert!(matches!(first, Some(WindowRequest::CloseDock { .. })));
     let second = wait_for_window_request(&mut windows, |request| {
-        matches!(request, WindowRequest::CloseDock { .. })
+        matches!(request, WindowRequest::OpenWorkspace { .. })
     })
     .await?;
-    assert!(matches!(second, Some(WindowRequest::CloseDock { .. })));
+    assert!(matches!(second, Some(WindowRequest::OpenWorkspace { .. })));
     Ok(())
 }

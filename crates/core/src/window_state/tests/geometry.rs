@@ -18,7 +18,7 @@ fn initial_state_centers_and_clamps_size() {
     assert!(!state.click_through);
 
     let tiny = SoloWindowState::initial(&sample_meta(50, 50, 200, 220), &[primary_monitor()]);
-    assert_eq!(tiny.width, 200.0);
+    assert_eq!(tiny.width, 360.0);
     assert_eq!(tiny.height, 220.0);
 
     let huge = SoloWindowState::initial(&sample_meta(5000, 5000, 200, 200), &[]);
@@ -146,7 +146,7 @@ fn shrinks_oversized_window_and_handles_empty_monitors() {
     assert!(no_monitor.fit_to_monitors(&constraints, &[]));
     assert_eq!(no_monitor.x, 123.0);
     assert_eq!(no_monitor.y, 456.0);
-    assert_eq!(no_monitor.width, 200.0);
+    assert_eq!(no_monitor.width, 360.0);
     assert_eq!(no_monitor.height, 4096.0);
 }
 

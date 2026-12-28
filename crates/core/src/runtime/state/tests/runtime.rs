@@ -34,12 +34,17 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
         workspaces.insert(workspace_id.clone(), runtime);
     }
     assert!(state.workspace_is_idle(&workspace_id));
+    // 主窗处于 Opening 阶段时不算空闲，等待窗口层创建主窗期间禁止自动卸载。
+    state.workspace.mark_window_opening(&workspace_id);
+    assert!(!state.workspace_is_idle(&workspace_id));
     let _window_token = state.ensure_host_window_token(
         "workspace-w-00",
         WindowKind::Workspace,
         Some(workspace_id.clone()),
         None,
     )?;
+    // 主窗令牌签发后 Opening 阶段清除，由存活主窗令牌决定非空闲。
+    assert!(state.workspace.window_phase(&workspace_id).is_none());
     assert!(!state.workspace_is_idle(&workspace_id));
     assert!(state.revoke_host_window("workspace-w-00").is_some());
     assert!(state.workspace_is_idle(&workspace_id));

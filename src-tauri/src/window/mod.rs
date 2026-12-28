@@ -13,6 +13,9 @@ mod request;
 mod solo;
 mod weblet;
 
+/// 所有可调整大小的独立窗口统一最小宽度（逻辑像素）。
+pub(crate) const STANDALONE_WINDOW_MIN_WIDTH: f64 = 360.0;
+
 use std::sync::Arc;
 use std::sync::atomic::AtomicI64;
 use std::sync::atomic::AtomicU64;

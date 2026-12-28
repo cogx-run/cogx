@@ -27,7 +27,7 @@ use cogx_core::lock_recover;
 const WINDOW_STATE_SAVE_DEBOUNCE_MS: u64 = 300;
 
 /// 控制中心与工作区主窗的最小逻辑尺寸（宽 × 高）。
-const HOST_WINDOW_MIN_WIDTH: f64 = 360.0;
+const HOST_WINDOW_MIN_WIDTH: f64 = super::STANDALONE_WINDOW_MIN_WIDTH;
 const HOST_WINDOW_MIN_HEIGHT: f64 = 280.0;
 
 /// 创建或聚焦控制中心窗口；被托盘隐藏时重新显示并聚焦。
