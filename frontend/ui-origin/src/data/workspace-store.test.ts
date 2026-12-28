@@ -84,7 +84,16 @@ function createClient() {
       dock: {
         get: async () => {
           counts.dock += 1;
-          return { dock: { detached: false, edge: "left", items: [], hidden: [] } };
+          return {
+            dock: {
+              detached: false,
+              edge: "left",
+              items: [],
+              hidden: [],
+              transparent: true,
+              titlebar: false,
+            },
+          };
         },
       },
     },

@@ -48,6 +48,8 @@ fn loads_default_and_sanitizes_items() -> anyhow::Result<()> {
     let store = DockStore::load(partial);
     assert!(store.config().detached);
     assert_eq!(store.config().edge, DockEdge::Left);
+    assert!(store.config().transparent);
+    assert!(!store.config().titlebar);
     assert_eq!(store.config().items.len(), 2);
     assert_eq!(store.config().items[0].id, "local.demo");
     assert_eq!(store.config().items[1].id, "p-00");
@@ -76,11 +78,15 @@ fn saves_sanitized_config_and_round_trips() -> anyhow::Result<()> {
             item(DockItemKind::Plugin, "bad"),
             item(DockItemKind::Plugin, "local.demo"),
         ],
+        transparent: true,
+        titlebar: false,
     })?;
     assert_eq!(saved.items.len(), 2);
     assert_eq!(saved.hidden.len(), 1);
     assert_eq!(saved.hidden[0].id, "local.demo");
     assert!(saved.detached);
+    assert!(saved.transparent);
+    assert!(!saved.titlebar);
     let reloaded = DockStore::load(path);
     assert_eq!(reloaded.config(), &saved);
     assert_eq!(serde_json::to_string(&DockEdge::Bottom)?, "\"bottom\"");

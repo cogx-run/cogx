@@ -134,6 +134,13 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             let label = dock_window_label(&workspace_id);
             close_window_by_label(app, &label);
         }
+        WindowRequest::ApplyDockAppearance {
+            workspace_id,
+            titlebar,
+            transparent,
+        } => {
+            super::dock::apply_dock_window_appearance(app, &workspace_id, titlebar, transparent);
+        }
         WindowRequest::FocusPreset {
             workspace_id,
             preset_id,

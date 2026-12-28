@@ -345,9 +345,13 @@ onMounted(() => {
         @register="register"
       />
     </SectionCard>
-    <SectionCard :title="t('globalWorkspaces.listTitle')">
+    <div class="flex flex-col gap-3">
+      <div class="flex items-baseline gap-2">
+        <h2 class="text-sm font-medium text-foreground">{{ t("globalWorkspaces.listTitle") }}</h2>
+        <span class="text-xs text-muted-foreground">{{ workspaces.length }}</span>
+      </div>
       <EmptyState v-if="workspaces.length === 0" :title="t('globalWorkspaces.empty')" />
-      <div v-else class="flex flex-col gap-2">
+      <div v-else class="flex flex-col gap-3">
         <WorkspaceListItem
           v-for="(workspace, index) in workspaces"
           :key="workspace.workspace_id"
@@ -368,7 +372,7 @@ onMounted(() => {
         />
       </div>
       <p class="text-xs text-muted-foreground">{{ t("globalWorkspaces.reorderHint") }}</p>
-    </SectionCard>
+    </div>
     <Dialog
       :open="renameTarget !== null"
       @update:open="

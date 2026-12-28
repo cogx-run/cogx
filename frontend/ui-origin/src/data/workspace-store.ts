@@ -40,7 +40,7 @@ export interface WorkspaceStore {
 
 /// 默认插件坞配置：未从宿主拿到前用于占位。
 export function emptyDockConfig(detached = false): DockConfig {
-  return { detached, edge: "left", items: [], hidden: [] };
+  return { detached, edge: "left", items: [], hidden: [], transparent: true, titlebar: false };
 }
 
 type SliceKey = "plugins" | "presets" | "dock";

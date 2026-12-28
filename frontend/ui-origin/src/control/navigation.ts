@@ -36,20 +36,21 @@ export interface NavItem {
   icon: Component;
 }
 
-/// 侧栏分组：分组标识、分组标题键、可点击设置页菜单与组内菜单。
+/// 侧栏分组：分组标识、分组标题键与组内菜单。
 export interface NavGroup {
   id: string;
   labelKey: string;
-  settingsMenu?: string;
   items: NavItem[];
 }
 
-/// 插件工坊动态侧栏：首页 + 本地源 / Github 源 / Steam 源 / 自定义源。
+/// CogX工坊动态侧栏：首页 + 本地源 / Github 源 / Steam 源 / 自定义源；分类标题只作分隔不可点击。
 export function buildWorkshopNav(
   mountSources: MountSourceView[],
   workspaces: WorkspaceView[],
 ): NavGroup[] {
-  const localItems: NavItem[] = [{ id: "mount", labelKey: "menu.mount", icon: PhHardDrives }];
+  const localItems: NavItem[] = [
+    { id: "mount", labelKey: "workshopNav.registerMount", icon: PhHardDrives },
+  ];
   for (const source of mountSources) {
     const segments = source.path.split(/[\\/]/).filter((part) => part.length > 0);
     const name = segments[segments.length - 1] ?? source.source_id;
@@ -80,21 +81,19 @@ export function buildWorkshopNav(
     {
       id: "local",
       labelKey: "workshopNav.local",
-      settingsMenu: "local-settings",
       items: localItems,
     },
     {
       id: "github",
       labelKey: "workshopNav.github",
-      settingsMenu: "github-settings",
       items: [
+        { id: "github:register", labelKey: "workshopNav.registerGithub", icon: PhGlobe },
         { id: "github:cogx-run", labelKey: "workshopNav.github", label: "cogx-run", icon: PhGlobe },
       ],
     },
     {
       id: "steam",
       labelKey: "workshopNav.steam",
-      settingsMenu: "steam-settings",
       items: [
         { id: "steam:dlc", labelKey: "workshopNav.steamDlc", icon: PhPackage },
         { id: "steam:workshop", labelKey: "workshopNav.steamWorkshop", icon: PhPackage },
@@ -103,8 +102,9 @@ export function buildWorkshopNav(
     {
       id: "custom",
       labelKey: "workshopNav.custom",
-      settingsMenu: "custom-settings",
-      items: [],
+      items: [
+        { id: "custom:register", labelKey: "workshopNav.registerCustom", icon: PhSquaresFour },
+      ],
     },
   ];
 }

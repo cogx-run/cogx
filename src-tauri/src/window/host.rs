@@ -52,7 +52,7 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
             height: 700.0,
             min_size: Some((HOST_WINDOW_MIN_WIDTH, HOST_WINDOW_MIN_HEIGHT)),
             placement: None,
-            translucent: false,
+            dock: None,
         },
     ) {
         Ok(value) => value,
@@ -160,7 +160,7 @@ pub fn ensure_workspace_window(
             height: 760.0,
             min_size: Some((HOST_WINDOW_MIN_WIDTH, HOST_WINDOW_MIN_HEIGHT)),
             placement: restored,
-            translucent: false,
+            dock: None,
         },
     ) {
         Ok(value) => value,

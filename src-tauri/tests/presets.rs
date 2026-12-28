@@ -339,6 +339,8 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
     .await?;
     assert_eq!(default_dock["result"]["dock"]["detached"], false);
     assert_eq!(default_dock["result"]["dock"]["edge"], "left");
+    assert_eq!(default_dock["result"]["dock"]["transparent"], true);
+    assert_eq!(default_dock["result"]["dock"]["titlebar"], false);
     assert_eq!(
         default_dock["result"]["dock"]["items"]
             .as_array()
@@ -400,5 +402,30 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
     let raw = std::fs::read_to_string(env.workspace.join(".cogx").join("dock.json"))?;
     let persisted: Value = serde_json::from_str(&raw)?;
     assert_eq!(persisted["detached"], true);
+
+    let appearance = request(
+        &mut host,
+        5,
+        &host_token,
+        "dock.set",
+        json!({
+            "workspace_id": "w-00",
+            "dock": {
+                "detached": true,
+                "edge": "left",
+                "items": persisted["items"],
+                "transparent": false,
+                "titlebar": true
+            }
+        }),
+    )
+    .await?;
+    assert_eq!(appearance["ok"], true);
+    assert_eq!(appearance["result"]["dock"]["transparent"], false);
+    assert_eq!(appearance["result"]["dock"]["titlebar"], true);
+    let raw = std::fs::read_to_string(env.workspace.join(".cogx").join("dock.json"))?;
+    let persisted: Value = serde_json::from_str(&raw)?;
+    assert_eq!(persisted["transparent"], false);
+    assert_eq!(persisted["titlebar"], true);
     Ok(())
 }

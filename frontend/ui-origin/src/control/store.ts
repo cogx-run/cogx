@@ -114,7 +114,14 @@ export interface ControlStore {
   dispose(): void;
 }
 
-const EMPTY_DOCK: DockConfig = { detached: false, edge: "left", items: [], hidden: [] };
+const EMPTY_DOCK: DockConfig = {
+  detached: false,
+  edge: "left",
+  items: [],
+  hidden: [],
+  transparent: true,
+  titlebar: false,
+};
 
 // 创建控制中心共享状态。
 export function createControlStore(client: HostClient): ControlStore {

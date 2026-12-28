@@ -32,7 +32,14 @@ function createClient(workspaces: WorkspaceView[] = []): HostClient {
       },
       dock: {
         get: async () => ({
-          dock: { detached: false, edge: "left", items: [], hidden: [] },
+          dock: {
+            detached: false,
+            edge: "left",
+            items: [],
+            hidden: [],
+            transparent: true,
+            titlebar: false,
+          },
         }),
       },
       theme: {

@@ -17,38 +17,52 @@ impl CoreRuntime {
     }
 
     /// 保存程序坞配置：落盘后按 `detached` 切换独立 Dock 窗口并更新能力令牌形态。
+    ///
+    /// 拆成独立窗口不会唤醒工作区主窗，只按需加载工作区运行时；
+    /// 停靠到工作区侧边栏会关闭独立窗并唤醒或聚焦工作区主窗。
     pub fn save_dock(
         &self,
         workspace_id: &WorkspaceId,
         next: DockConfig,
     ) -> anyhow::Result<DockConfig> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
-        let is_open = self.is_workspace_open(workspace_id);
-        let previous_detached = {
+        let previous = {
             let store = lock_recover(&runtime.dock_store);
-            store.config().detached
+            store.config().clone()
         };
         let saved = {
             let mut store = lock_recover(&runtime.dock_store);
             store.save(next)?
         };
-        // 工作区未打开时只落盘配置，不创建窗口或能力令牌；下次打开工作区时按配置生效。
-        if is_open {
-            if saved.detached {
-                self.ensure_dock_window_token(workspace_id)?;
-                if !previous_detached {
-                    self.request_window(WindowRequest::OpenDock {
-                        workspace_id: workspace_id.clone(),
-                    });
-                }
-            } else {
-                if previous_detached {
-                    self.request_window(WindowRequest::CloseDock {
-                        workspace_id: workspace_id.clone(),
-                    });
-                }
-                self.ensure_dock_embedded_capability(workspace_id)?;
+        let appearance_changed =
+            previous.titlebar != saved.titlebar || previous.transparent != saved.transparent;
+        if saved.detached {
+            // 独立窗口需要工作区运行时提供插件与预设数据；只加载运行时并延迟主窗，不唤醒主窗。
+            if !self.has_workspace_runtime(workspace_id) {
+                self.ensure_workspace_runtime_loaded(workspace_id)?;
             }
+            self.ensure_dock_window_token(workspace_id)?;
+            if !previous.detached {
+                self.request_window(WindowRequest::OpenDock {
+                    workspace_id: workspace_id.clone(),
+                });
+            } else if appearance_changed {
+                self.request_window(WindowRequest::ApplyDockAppearance {
+                    workspace_id: workspace_id.clone(),
+                    titlebar: saved.titlebar,
+                    transparent: saved.transparent,
+                });
+            }
+        } else if previous.detached {
+            // 停靠到侧边栏：确保内嵌能力令牌、关闭独立窗，并唤醒或聚焦工作区主窗。
+            self.ensure_dock_embedded_capability(workspace_id)?;
+            self.request_window(WindowRequest::CloseDock {
+                workspace_id: workspace_id.clone(),
+            });
+            self.open_workspace(workspace_id)?;
+        } else if self.is_workspace_open(workspace_id) {
+            // 已停靠且主窗已打开：只保存配置，不改窗口与能力令牌。
+            self.ensure_dock_embedded_capability(workspace_id)?;
         }
         self.notify_dock_changed(workspace_id);
         self.logger.log_system(
@@ -57,7 +71,13 @@ impl CoreRuntime {
             None,
             "dock.manage",
             "SAVED",
-            Some(format!("detached={}", saved.detached).as_str()),
+            Some(
+                format!(
+                    "detached={} titlebar={} transparent={}",
+                    saved.detached, saved.titlebar, saved.transparent
+                )
+                .as_str(),
+            ),
         );
         Ok(saved)
     }

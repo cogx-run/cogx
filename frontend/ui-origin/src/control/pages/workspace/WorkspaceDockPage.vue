@@ -13,9 +13,11 @@ import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Item } from "@src/components/ui/item";
+import { Switch } from "@src/components/ui/switch";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
+import SettingRow from "@src/components/common/SettingRow.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -77,18 +79,21 @@ async function toggleDetached(): Promise<void> {
   if (busy.value || detaching.value) {
     return;
   }
-  const next: DockConfig = {
-    detached: !dock.value.detached,
-    edge: dock.value.edge,
-    items: dock.value.items,
-    hidden: dock.value.hidden,
-  };
+  const next: DockConfig = { ...dock.value, detached: !dock.value.detached };
   detaching.value = true;
   try {
     await saveDock(next);
   } finally {
     detaching.value = false;
   }
+}
+
+// 保存独立插件坞窗口外观：透明背景与系统标题栏与插件 Solo 窗口使用同一套语义。
+function updateAppearance(patch: Partial<Pick<DockConfig, "transparent" | "titlebar">>): void {
+  if (busy.value) {
+    return;
+  }
+  void saveDock({ ...dock.value, ...patch });
 }
 
 function move(entry: DockEntry, delta: number): void {
@@ -128,6 +133,30 @@ function move(entry: DockEntry, delta: number): void {
         })
       }}
     </p>
+    <SectionCard :title="t('workspaceDock.appearanceTitle')">
+      <SettingRow
+        :title="t('workspaceDock.transparentLabel')"
+        :description="t('workspaceDock.transparentDesc')"
+      >
+        <Switch
+          :model-value="dock.transparent"
+          :disabled="busy"
+          @update:model-value="
+            (value: boolean) => updateAppearance({ transparent: value === true })
+          "
+        />
+      </SettingRow>
+      <SettingRow
+        :title="t('workspaceDock.titlebarLabel')"
+        :description="t('workspaceDock.titlebarDesc')"
+      >
+        <Switch
+          :model-value="dock.titlebar"
+          :disabled="busy"
+          @update:model-value="(value: boolean) => updateAppearance({ titlebar: value === true })"
+        />
+      </SettingRow>
+    </SectionCard>
     <SectionCard>
       <p v-if="loading" class="text-sm text-muted-foreground">{{ t("workspaceDock.loading") }}</p>
       <EmptyState v-else-if="entries.length === 0" :title="t('workspaceDock.empty')" />

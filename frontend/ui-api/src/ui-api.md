@@ -389,12 +389,12 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 行为：槽位占位页请求重新打开插件；插件已运行时先弹确认窗，用户确认后保留令牌重启到该槽位，取消则不做变更。
 - `dock.get({ workspace_id })`
   - 入参：`workspace_id` 必填。
-  - 返回：`{ dock: DockConfig }`。
-  - 行为：读取工作区 `dock.json`；缺失时返回 Rust 默认插件坞配置。
+  - 返回：`{ dock: DockConfig }`（含 `detached`、`edge`、`items`、`hidden`、`transparent`、`titlebar`）。
+  - 行为：读取工作区 `dock.json`；缺失时返回默认配置（`transparent` 为 `true`、`titlebar` 为 `false`）。
 - `dock.set({ workspace_id, dock })`
   - 入参：`dock` 为 `DockConfig`。
   - 返回：`{ dock: DockConfig }`。
-  - 行为：校验并落盘插件坞配置，按形态切换独立插件坞窗口并推送 `dock-changed`。
+  - 行为：校验并落盘插件坞配置并推送 `dock-changed`；`detached` 由 `false` 变 `true`（拆成独立窗口）时只按需加载工作区运行时（延迟主窗，不唤醒主窗）、签发独立窗令牌并打开 `dock.html`；由 `true` 变 `false`（停靠到工作区侧边栏）时关闭独立窗并唤醒或聚焦工作区主窗；已拆出时修改 `transparent` / `titlebar` 会实时应用到现有独立窗（系统标题栏与边框、透明背景与毛玻璃，Windows 使用原生 Acrylic），`transparent` 默认 `true`、`titlebar` 默认 `false`。
 - `backup.list({ workspace_id?, kind?, target_id?, page?, page_size? })`
   - 入参：可选按工作区、类别（`plugin` / `theme`）与目标标识过滤；不带 `workspace_id` 时同时返回全局主题备份；`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–200。
   - 返回：`{ backups: BackupView[], page, page_size, total, has_more }`。

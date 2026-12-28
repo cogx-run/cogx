@@ -17,6 +17,7 @@ import {
 } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
 import { t } from "@src/i18n";
+import DockCard from "@src/components/DockCard.vue";
 import DockEntryButton from "@src/components/DockEntryButton.vue";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Button } from "@src/components/ui/button";
@@ -59,7 +60,9 @@ const isCards = computed(() => props.layout === "cards");
 
 const containerClass = computed(() => {
   if (isCards.value) {
-    return ["flex h-full w-full flex-col gap-1.5 overflow-y-auto bg-transparent px-2 py-2"];
+    return [
+      "grid h-full w-full content-start grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-2 overflow-y-auto bg-transparent px-2 py-2",
+    ];
   }
   if (isColumn.value) {
     return [
@@ -80,6 +83,19 @@ function isActive(entry: DockEntry): boolean {
 
 function entryIsRunning(entry: DockEntry): boolean {
   return dockEntryIsRunning(entry);
+}
+
+// 取插件当前承载的场景预设名称，用于卡片状态标签。
+function entryPresetName(entry: DockEntry): string | null {
+  if (entry.kind !== "plugin") {
+    return null;
+  }
+  const presetId = entry.plugin.running_preset_id;
+  if (presetId === null) {
+    return null;
+  }
+  const preset = props.presets.find((item) => item.preset_id === presetId);
+  return preset?.name ?? presetId;
 }
 
 function selectEntry(entry: DockEntry): void {
@@ -134,42 +150,20 @@ onUpdated(() => {
 
 <template>
   <div ref="container" :class="containerClass">
-    <!-- 独立 Dock 窗口：长方形卡片展示完整名称，保留拖拽与右键菜单。 -->
+    <!-- 独立 Dock 窗口：大图标长方形卡片网格，保留拖拽与右键菜单。 -->
     <template v-if="isCards">
       <template v-for="entry in entries" :key="entry.key">
         <ContextMenu v-if="entry.kind === 'plugin'">
           <ContextMenuTrigger as-child>
-            <button
-              type="button"
-              draggable="true"
-              class="cogx-hover cogx-hover--subtle flex w-full shrink-0 items-center gap-2 rounded-lg border px-2 py-2 text-left transition-colors"
-              :class="[
-                isActive(entry) ? 'border-primary/50 bg-primary/10' : 'border-border/60 bg-card/70',
-                entryIsRunning(entry) ? 'border-primary/70' : '',
-              ]"
-              :title="entry.title"
-              :data-dock-key="entry.key"
-              @click="selectEntry(entry)"
-              @dragstart="onDragStart(entry, $event)"
-              @dragover.prevent
+            <DockCard
+              :entry="entry"
+              :active="isActive(entry)"
+              :running="entryIsRunning(entry)"
+              :preset-name="entryPresetName(entry)"
+              @select="selectEntry(entry)"
+              @drag-start="onDragStart(entry, $event)"
               @drop="onDrop(entry, $event)"
-            >
-              <PluginAvatar
-                :icon-url="dockEntryIconUrl(entry)"
-                :title="entry.title"
-                :seed="entry.id"
-                size="sm"
-              />
-              <span
-                class="min-w-0 flex-1 whitespace-normal break-words text-xs font-medium leading-snug text-foreground"
-              >
-                {{ entry.title }}
-              </span>
-              <span
-                v-if="entryIsRunning(entry)"
-                class="size-1.5 shrink-0 rounded-full bg-primary"
-              ></span>
-            </button>
+            />
           </ContextMenuTrigger>
           <ContextMenuContent>
             <ContextMenuItem @select="emit('open-settings', entry.plugin)">
@@ -208,37 +202,20 @@ onUpdated(() => {
             </template>
           </ContextMenuContent>
         </ContextMenu>
-        <button
+        <DockCard
           v-else
-          type="button"
-          draggable="true"
-          class="cogx-hover cogx-hover--subtle flex w-full shrink-0 items-center gap-2 rounded-lg border border-border/60 bg-card/70 px-2 py-2 text-left"
-          :class="isActive(entry) ? 'border-primary/50 bg-primary/10' : ''"
-          :title="entry.title"
-          :data-dock-key="entry.key"
-          @click="selectEntry(entry)"
-          @dragstart="onDragStart(entry, $event)"
-          @dragover.prevent
+          :entry="entry"
+          :active="isActive(entry)"
+          :running="entryIsRunning(entry)"
+          @select="selectEntry(entry)"
+          @drag-start="onDragStart(entry, $event)"
           @drop="onDrop(entry, $event)"
-        >
-          <PluginAvatar
-            :icon-url="dockEntryIconUrl(entry)"
-            :title="entry.title"
-            :seed="entry.id"
-            size="sm"
-          />
-          <span
-            class="min-w-0 flex-1 whitespace-normal break-words text-xs font-medium leading-snug text-foreground"
-          >
-            {{ entry.title }}
-          </span>
-          <span
-            v-if="entryIsRunning(entry)"
-            class="size-1.5 shrink-0 rounded-full bg-primary"
-          ></span>
-        </button>
+        />
       </template>
-      <p v-if="entries.length === 0" class="px-2 py-2 text-center text-xs text-muted-foreground">
+      <p
+        v-if="entries.length === 0"
+        class="col-span-full px-2 py-2 text-center text-xs text-muted-foreground"
+      >
         {{ t("dockUi.empty") }}
       </p>
     </template>

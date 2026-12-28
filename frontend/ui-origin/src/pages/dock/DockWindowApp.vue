@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 独立插件坞窗口：毛玻璃半透明背景与自绘标题栏（回到侧边栏、置顶、关闭），内容为长方形快捷启动卡片。
+// 独立插件坞窗口：透明背景、CSS 自绘毛玻璃与可切换系统标题栏，内容为插件/预设状态卡片。
 
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
@@ -30,12 +30,16 @@ const { plugins, presets, dock, notice } = store;
 const opening = ref(false);
 const reordering = ref(false);
 const pinned = ref(false);
-// Windows 下避免透明 WebView2 闪窗，使用不透明背景近似毛玻璃；其它平台使用真半透明。
-const opaqueShell = ref(false);
+const glass = computed(() => dock.value.transparent);
+const systemTitlebar = computed(() => dock.value.titlebar);
 const shellStyle = computed(() =>
-  opaqueShell.value
-    ? { backgroundColor: "var(--background)" }
-    : { backgroundColor: "color-mix(in srgb, var(--background) 74%, transparent)" },
+  glass.value
+    ? {
+        backgroundColor: "color-mix(in srgb, var(--background) 58%, transparent)",
+        backgroundImage:
+          "linear-gradient(180deg, color-mix(in srgb, #ffffff 12%, transparent), transparent 32%)",
+      }
+    : { backgroundColor: "var(--background)", backgroundImage: "none" },
 );
 
 // 标题栏拖动：调用宿主开始拖动当前窗口。
@@ -56,10 +60,9 @@ async function togglePinned(): Promise<void> {
   }
 }
 
-// 回到工作区主窗侧边栏：先聚焦/打开主窗，再取消拆出形态关闭当前 Dock 窗口。
+// 回到工作区主窗侧边栏：保存停靠形态；Rust 会关闭当前独立窗并唤醒或聚焦工作区主窗。
 async function backToSidebar(): Promise<void> {
   try {
-    await props.client.api.workspace.open({ workspace_id: props.workspaceId });
     await props.client.api.dock.set({
       workspace_id: props.workspaceId,
       dock: { ...dock.value, detached: false },
@@ -161,17 +164,6 @@ const eventDisposers = [
   }),
 ];
 
-onMounted(() => {
-  void props.client.api.window
-    .state()
-    .then((state) => {
-      opaqueShell.value = state.platform === "windows";
-    })
-    .catch(() => {
-      opaqueShell.value = true;
-    });
-});
-
 onBeforeUnmount(() => {
   for (const dispose of eventDisposers) {
     dispose();
@@ -182,13 +174,19 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border/50 text-foreground shadow-2xl"
-    :class="opaqueShell ? '' : 'backdrop-blur-xl'"
+    class="cogx-window-shell cogx-window-shell--host flex h-screen w-screen flex-col overflow-hidden text-foreground"
+    :class="[
+      systemTitlebar
+        ? 'rounded-none border-0 shadow-none'
+        : 'rounded-xl border border-border/50 shadow-2xl',
+      glass ? 'backdrop-blur-2xl' : '',
+    ]"
     :style="shellStyle"
   >
     <div
-      class="flex h-9 shrink-0 cursor-move select-none items-center justify-between gap-2 border-b border-border/40 px-2.5"
-      :class="opaqueShell ? 'bg-background' : 'bg-background/40 backdrop-blur-md'"
+      v-if="!systemTitlebar"
+      class="flex h-9 shrink-0 cursor-move select-none items-center justify-between gap-2 border-b px-2.5"
+      :class="glass ? 'border-border/30 bg-background/15' : 'border-border/60 bg-background/70'"
       data-dock-titlebar="true"
       @pointerdown="startDragging"
     >

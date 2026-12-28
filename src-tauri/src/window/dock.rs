@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use cogx_core::address::dock_window_label;
 use cogx_core::address::dock_window_url;
+use cogx_core::contract::DockConfig;
 use cogx_core::contract::MainWindowState;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::lock_recover;
@@ -19,7 +20,7 @@ use super::geometry::physical_to_logical;
 use super::geometry::restore_main_window_state;
 
 /// Dock 窗口默认宽度（逻辑像素）。
-const DOCK_WINDOW_DEFAULT_WIDTH: f64 = 280.0;
+const DOCK_WINDOW_DEFAULT_WIDTH: f64 = 400.0;
 /// Dock 窗口默认高度（逻辑像素）。
 const DOCK_WINDOW_DEFAULT_HEIGHT: f64 = 420.0;
 /// Dock 窗口最小宽度（逻辑像素）。
@@ -70,6 +71,18 @@ pub(super) fn ensure_dock_window(
             state.h = state.h.max(DOCK_WINDOW_MIN_HEIGHT);
             state
         });
+    let dock_config = if let Some(context) = app.try_state::<WindowContext>() {
+        let workspace_owned = workspace_id.clone();
+        context
+            .server
+            .core
+            .call_blocking(move |core| core.get_dock(&workspace_owned))
+            .ok()
+            .and_then(|result| result.ok())
+            .unwrap_or_default()
+    } else {
+        DockConfig::default()
+    };
     let window = match super::build_host_window(
         app,
         super::HostWindowOptions {
@@ -80,7 +93,10 @@ pub(super) fn ensure_dock_window(
             height: DOCK_WINDOW_DEFAULT_HEIGHT,
             min_size: Some((DOCK_WINDOW_MIN_WIDTH, DOCK_WINDOW_MIN_HEIGHT)),
             placement,
-            translucent: true,
+            dock: Some(super::DockWindowOptions {
+                titlebar: dock_config.titlebar,
+                transparent: dock_config.transparent,
+            }),
         },
     ) {
         Ok(value) => value,
@@ -212,6 +228,43 @@ fn flush_dock_state(
         h: rect.3,
         maximized: false,
     })
+}
+
+/// 实时应用独立 Dock 窗口外观：系统标题栏、Webview 背景与 Windows 原生毛玻璃。
+pub(super) fn apply_dock_window_appearance(
+    app: &AppHandle,
+    workspace_id: &WorkspaceId,
+    titlebar: bool,
+    transparent: bool,
+) {
+    let label = dock_window_label(workspace_id);
+    let Some(window) = app.get_webview_window(&label) else {
+        return;
+    };
+    if let Err(error) = window.set_decorations(titlebar) {
+        log_apply_failure(app, workspace_id, "titlebar", error.to_string().as_str());
+    }
+    let background = super::appearance::background_color(transparent);
+    if let Err(error) = window.set_background_color(Some(background)) {
+        log_apply_failure(app, workspace_id, "transparent", error.to_string().as_str());
+    }
+    if let Err(error) = crate::platform::window::apply_dock_backdrop(&window, transparent) {
+        log_apply_failure(app, workspace_id, "backdrop", error.to_string().as_str());
+    }
+}
+
+// 外观实时应用失败只记系统日志，不阻断配置保存与窗口运行。
+fn log_apply_failure(app: &AppHandle, workspace_id: &WorkspaceId, field: &str, message: &str) {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        context.server.logger().log_system(
+            "warn",
+            Some(workspace_id),
+            None,
+            "window.dock",
+            "APPLY_FAILED",
+            Some(format!("{field}: {message}").as_str()),
+        );
+    }
 }
 
 // 写入 workspace.json 的 dock_window；失败只记系统日志，不阻断窗口关闭。

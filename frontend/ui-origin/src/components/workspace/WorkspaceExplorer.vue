@@ -54,19 +54,107 @@ async function fetchDir(path: string): Promise<boolean> {
   }
 }
 
+// 刷新目录树：保留当前展开项与旧列表，重新向 Rust 读取根目录与全部展开目录，返回后原子替换。
 async function refresh(): Promise<void> {
   if (rootLoading.value) {
     return;
   }
   rootLoading.value = true;
-  generation += 1;
-  entriesByDir.value = {};
-  expanded.value = {};
-  loadingDirs.value = {};
-  truncatedDirs.value = {};
   error.value = null;
-  await fetchDir("");
-  rootLoading.value = false;
+  generation += 1;
+  const requestGeneration = generation;
+  const previousExpanded = Object.keys(expanded.value)
+    .filter((path) => expanded.value[path] === true)
+    .sort((left, right) => left.length - right.length);
+  const paths = ["", ...previousExpanded];
+  loadingDirs.value = {};
+  try {
+    const results = await Promise.all(
+      paths.map(async (path) => {
+        try {
+          const result = await props.client.api.workspace.files.list({ path });
+          return { path, result, error: null as unknown };
+        } catch (cause) {
+          return { path, result: null, error: cause };
+        }
+      }),
+    );
+    if (requestGeneration !== generation) {
+      return;
+    }
+    const rootResult = results.find((item) => item.path === "");
+    if (rootResult === undefined) {
+      return;
+    }
+    if (rootResult.error !== null) {
+      error.value = errorMessage(rootResult.error);
+      return;
+    }
+    if (rootResult.result === null) {
+      return;
+    }
+    const fetched = new Map<string, { entries: WorkspaceFileEntry[]; truncated: boolean }>();
+    const failed = new Map<string, unknown>();
+    for (const item of results) {
+      if (item.path === "") {
+        continue;
+      }
+      if (item.error !== null) {
+        failed.set(item.path, item.error);
+        continue;
+      }
+      if (item.result !== null) {
+        fetched.set(item.path, {
+          entries: item.result.entries,
+          truncated: item.result.truncated,
+        });
+      }
+    }
+    const nextEntries: { [path: string]: WorkspaceFileEntry[] } = {
+      "": rootResult.result.entries,
+    };
+    const nextTruncated: { [path: string]: boolean } = {
+      "": rootResult.result.truncated,
+    };
+    const nextExpanded: { [path: string]: boolean } = {};
+    for (const path of previousExpanded) {
+      const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+      const parentEntries = nextEntries[parent];
+      if (parentEntries === undefined) {
+        continue;
+      }
+      const exists = parentEntries.some((entry) => entry.path === path && entry.is_directory);
+      if (!exists) {
+        continue;
+      }
+      const fresh = fetched.get(path);
+      if (fresh !== undefined) {
+        nextExpanded[path] = true;
+        nextEntries[path] = fresh.entries;
+        nextTruncated[path] = fresh.truncated;
+        continue;
+      }
+      const cached = entriesByDir.value[path];
+      if (cached !== undefined) {
+        nextExpanded[path] = true;
+        nextEntries[path] = cached;
+        const truncated = truncatedDirs.value[path];
+        if (truncated !== undefined) {
+          nextTruncated[path] = truncated;
+        }
+        if (failed.has(path)) {
+          error.value = errorMessage(failed.get(path));
+        }
+      }
+    }
+    entriesByDir.value = nextEntries;
+    truncatedDirs.value = nextTruncated;
+    expanded.value = nextExpanded;
+  } finally {
+    if (requestGeneration === generation) {
+      rootLoading.value = false;
+    }
+  }
 }
 
 async function toggleDir(entry: WorkspaceFileEntry): Promise<void> {

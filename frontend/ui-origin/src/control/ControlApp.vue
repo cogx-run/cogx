@@ -60,14 +60,6 @@ const WorkshopWorkspaceSourcePage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopWorkspaceSourcePage.vue"),
 );
 
-// 工坊分类设置页标题键：分类名称可点击进入添加与设置页面。
-const WORKSHOP_SETTINGS_TITLES: Record<string, string> = {
-  "local-settings": "workshopNav.localSettingsTitle",
-  "github-settings": "workshopNav.githubSettingsTitle",
-  "steam-settings": "workshopNav.steamSettingsTitle",
-  "custom-settings": "workshopNav.customSettingsTitle",
-};
-
 const GLOBAL_PAGES: Record<string, Component> = {
   workspaces: GlobalWorkspacePage,
   appearance: defineAsyncComponent(
@@ -164,7 +156,7 @@ const navGroups = computed(() => {
 });
 const contextKey = computed(() => `${domain.value}:${selectedWorkspaceId.value ?? ""}`);
 
-// 解析菜单展示文案：优先动态 label，其次翻译键与分类设置标题。
+// 解析菜单展示文案：优先动态 label，其次翻译键。
 function menuLabel(menu: string): string {
   for (const group of navGroups.value) {
     for (const item of group.items) {
@@ -173,13 +165,10 @@ function menuLabel(menu: string): string {
       }
     }
   }
-  if (WORKSHOP_SETTINGS_TITLES[menu] !== undefined) {
-    return t(WORKSHOP_SETTINGS_TITLES[menu]);
-  }
   return t("shell.placeholderTitle");
 }
 
-// 标题栏全域标签：CogX 设置、插件工坊与每个工作区设置。
+// 标题栏全域标签：总设置、CogX工坊与每个工作区。
 const domainTabs = computed<ShellTab[]>(() => {
   const tabs: ShellTab[] = [
     { id: "global", title: t("switcher.global"), icon: PhGear, closable: false },
@@ -208,7 +197,7 @@ const activeDomainTabId = computed<string | null>(() => {
   return `workspace:${selectedWorkspaceId.value}`;
 });
 
-// 点击标题栏标签切换全域：CogX 设置、插件工坊或对应工作区设置页；已是当前标签时不跳转不刷新。
+// 点击标题栏标签切换全域：总设置、CogX工坊或对应工作区设置页；已是当前标签时不跳转不刷新。
 function selectDomainTab(id: string): void {
   if (activeDomainTabId.value === id) {
     return;
@@ -269,7 +258,7 @@ function resolvePage(
     if (menu === "home") {
       return { component: WorkshopHomePage, props: {} };
     }
-    if (menu === "mount" || menu === "local-settings") {
+    if (menu === "mount") {
       return { component: WorkshopMountPage, props: {} };
     }
     if (menu.startsWith("mount:")) {
@@ -387,51 +376,48 @@ onBeforeUnmount(() => {
         :class="rail ? 'items-center px-2 py-3' : 'p-3'"
       >
         <div
-          class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto py-1"
+          class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto py-2"
           :class="rail ? 'px-0' : 'px-1.5'"
         >
           <template v-for="(group, groupIndex) in navGroups" :key="group.id">
             <div
-              v-if="rail && groupIndex > 0"
-              class="my-1 h-px w-6 shrink-0 bg-sidebar-border"
-              aria-hidden="true"
-            ></div>
-            <nav class="flex flex-col gap-1" :class="rail ? 'items-center' : ''">
-              <button
-                v-if="!rail && group.settingsMenu !== undefined"
-                type="button"
-                class="cogx-hover cogx-hover--subtle flex items-center justify-between rounded-md px-2 pb-1 pt-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-                :title="t('workshopNav.openSettings')"
-                @click="chooseMenu(group.settingsMenu, closeOverlay)"
-              >
-                <span class="truncate">{{ t(group.labelKey) }}</span>
-                <PhGear class="size-3.5 shrink-0" aria-hidden="true" />
-              </button>
-              <p v-else-if="!rail" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
+              :class="[
+                rail ? 'flex flex-col items-center' : 'flex flex-col',
+                !rail && groupIndex > 0 ? 'mt-5' : '',
+              ]"
+            >
+              <div
+                v-if="rail && groupIndex > 0"
+                class="my-1.5 h-px w-6 shrink-0 bg-sidebar-border"
+                aria-hidden="true"
+              ></div>
+              <p v-if="!rail" class="mb-1.5 px-2 text-xs font-medium text-muted-foreground">
                 {{ t(group.labelKey) }}
               </p>
-              <Button
-                v-for="item in group.items"
-                :key="item.id"
-                variant="ghost"
-                :size="rail ? 'icon-lg' : 'default'"
-                class="cogx-hover cogx-hover--subtle text-sidebar-foreground"
-                :class="[
-                  activeMenu === item.id
-                    ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-                    : '',
-                  rail
-                    ? 'justify-center rounded-lg'
-                    : 'w-full justify-start gap-2 rounded-lg px-2.5',
-                ]"
-                :title="rail ? menuLabel(item.id) : undefined"
-                :aria-label="menuLabel(item.id)"
-                @click="chooseMenu(item.id, closeOverlay)"
-              >
-                <component :is="item.icon" class="size-4 shrink-0" />
-                <span v-if="!rail" class="truncate">{{ menuLabel(item.id) }}</span>
-              </Button>
-            </nav>
+              <nav class="flex flex-col gap-1.5" :class="rail ? 'items-center' : ''">
+                <Button
+                  v-for="item in group.items"
+                  :key="item.id"
+                  variant="ghost"
+                  :size="rail ? 'icon-lg' : 'default'"
+                  class="cogx-hover cogx-hover--subtle text-sidebar-foreground"
+                  :class="[
+                    activeMenu === item.id
+                      ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                      : '',
+                    rail
+                      ? 'justify-center rounded-lg'
+                      : 'w-full justify-start gap-2 rounded-lg px-2.5',
+                  ]"
+                  :title="rail ? menuLabel(item.id) : undefined"
+                  :aria-label="menuLabel(item.id)"
+                  @click="chooseMenu(item.id, closeOverlay)"
+                >
+                  <component :is="item.icon" class="size-4 shrink-0" />
+                  <span v-if="!rail" class="truncate">{{ menuLabel(item.id) }}</span>
+                </Button>
+              </nav>
+            </div>
           </template>
         </div>
       </div>

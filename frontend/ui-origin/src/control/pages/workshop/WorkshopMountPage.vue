@@ -207,7 +207,7 @@ onMounted(() => {
 
 <template>
   <PageShell :title="t('workshopMount.title')" :description="t('workshopMount.desc')">
-    <SectionCard :title="t('workshopMount.registerTitle')">
+    <SectionCard>
       <div class="flex flex-wrap items-center gap-2">
         <Input
           class="min-w-64 flex-1"
@@ -224,7 +224,7 @@ onMounted(() => {
         </Button>
       </div>
     </SectionCard>
-    <SectionCard>
+    <SectionCard :title="t('workshopMount.registeredTitle')">
       <EmptyState v-if="sources.length === 0" :title="t('workshopMount.empty')" />
       <div v-else class="flex flex-col gap-2">
         <Card v-for="source in sources" :key="source.source_id" class="gap-0 bg-muted/30 py-4">

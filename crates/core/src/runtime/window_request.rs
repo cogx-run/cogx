@@ -82,6 +82,15 @@ pub enum WindowRequest {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
     },
+    /// 实时应用独立 Dock 窗口外观（系统标题栏与透明背景）。
+    ApplyDockAppearance {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 是否显示系统标题栏与边框。
+        titlebar: bool,
+        /// 是否启用透明背景。
+        transparent: bool,
+    },
     /// 聚焦场景预设：独立窗聚焦窗口，寄生窗聚焦主窗并推送切视图事件。
     FocusPreset {
         /// 工作区短 ID。

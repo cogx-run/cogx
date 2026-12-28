@@ -9,7 +9,7 @@ const props = withDefaults(
     iconUrl?: string | null;
     title: string;
     seed: string;
-    size?: "xs" | "sm" | "md" | "lg";
+    size?: "xs" | "sm" | "md" | "lg" | "xl";
   }>(),
   { iconUrl: null, size: "md" },
 );
@@ -45,6 +45,9 @@ const sizeClass = computed((): string => {
   }
   if (props.size === "lg") {
     return "size-10 rounded-lg text-sm";
+  }
+  if (props.size === "xl") {
+    return "size-12 rounded-xl text-base";
   }
   return "size-9 rounded-md text-sm";
 });

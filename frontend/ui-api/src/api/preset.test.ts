@@ -33,6 +33,8 @@ describe("preset 与 dock 域", () => {
       edge: "left",
       items: [{ kind: "plugin", id: "local.demo" }],
       hidden: [],
+      transparent: true,
+      titlebar: false,
     };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "preset.list") {

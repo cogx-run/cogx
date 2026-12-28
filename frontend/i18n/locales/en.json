@@ -64,7 +64,7 @@
     "allTabs": "All tabs",
     "expandSection": "Expand section",
     "collapseSection": "Collapse section",
-    "noWorkspace": "No workspaces registered yet. Register one in “CogX Settings → Workspaces”.",
+    "noWorkspace": "No workspaces registered yet. Register one in “General Settings → Workspaces”.",
     "noOpenTab": "Choose a page from the sidebar menu.",
     "placeholderTitle": "Coming soon",
     "bootMissingBootstrap": "CogX Control Center failed to initialize: host bootstrap data is missing.",
@@ -90,14 +90,14 @@
     "plugins": "Plugins",
     "presets": "Scene Presets",
     "dock": "Plugin Dock",
-    "import": "Source Import",
+    "import": "Import Plugins",
     "data": "Data",
     "trash": "Workspace Trash",
     "workshopHome": "Home"
   },
   "switcher": {
-    "global": "CogX Settings",
-    "workshop": "Plugin Workshop",
+    "global": "General Settings",
+    "workshop": "CogX Workshop",
     "workspaceFallback": "Workspace Settings",
     "workspaceItem": "{name} ({id})",
     "workspacesTitle": "Workspaces",
@@ -190,7 +190,7 @@
     "relocateAction": "Relocate",
     "relocatePickTitle": "Choose the new location of the workspace",
     "noticeRelocated": "Workspace location updated",
-    "reorderHint": "Use the sort button on the right of each card: earlier workspaces start first and the first one is the default.",
+    "reorderHint": "Use Move Up, Move Down, and Pin to Top to reorder: earlier workspaces start first, and restoring last workspace opens the most recently used one.",
     "noticeReordered": "Workspace order updated",
     "registerTitle": "Register New Workspace",
     "listTitle": "Registered Workspaces",
@@ -360,11 +360,12 @@
     "cleanSession": "Clean this session",
     "shown": "Showing {count} / {total} import sessions",
     "loadMore": "Load more sessions",
-    "desc": "View and clean import staging cache; cleaning cache does not affect imported plugins or themes."
+    "desc": "View and clean plugin import staging cache; cleaning cache does not affect imported plugins or themes."
   },
   "workshopMount": {
-    "title": "Mount Sources",
+    "title": "Register Mount Source",
     "desc": "Register local folders as mount sources: code stays in place, invalid folders are ignored, and CogX never writes into mounted folders.",
+    "registeredTitle": "Registered Mount Sources",
     "pickDirTitle": "Choose mount source directory",
     "pathPlaceholder": "Choose or paste a mount source directory path",
     "choosing": "Waiting…",
@@ -598,11 +599,16 @@
     "title": "Plugin Dock",
     "desc": "{name} · shows favorited and enabled plugins (any mode) plus all scene presets; order is independent of the plugin list",
     "refresh": "Refresh",
-    "detachAction": "Detach into Plugin Dock Window",
-    "attachAction": "Dock into Main Window",
+    "detachAction": "Detach into Standalone Window",
+    "attachAction": "Dock into Workspace Sidebar",
+    "appearanceTitle": "Window Appearance",
+    "transparentLabel": "Transparent Background",
+    "transparentDesc": "When enabled, the standalone plugin dock window uses a transparent background with frosted glass; otherwise it uses an opaque background.",
+    "titlebarLabel": "System Title Bar",
+    "titlebarDesc": "When enabled, uses the system title bar and border; otherwise the dock draws its own title bar.",
     "formLine": "Current form: {form} (you can also drag icons in the main window or detached plugin dock to reorder)",
     "formDetached": "standalone dock.html window",
-    "formAttached": "floating inside the workspace main window",
+    "formAttached": "docked in the workspace sidebar",
     "loading": "Loading…",
     "empty": "No plugins or scene presets available for the plugin dock.",
     "kindPlugin": "Plugin · {id}",
@@ -617,7 +623,7 @@
     "detach": "Open as Standalone Window"
   },
   "workspaceImport": {
-    "title": "Source Import",
+    "title": "Import Plugins",
     "desc": "{name} · Drop or select zip, html, and folders for batch import, or read from system clipboard"
   },
   "workspaceData": {
@@ -688,7 +694,7 @@
     "loadMore": "Load more"
   },
   "importPanel": {
-    "title": "Source Import",
+    "title": "Import Plugins",
     "importButton": "Import",
     "importButtonCount": "Import ({count})",
     "dropLine": "Drop .zip, .html, or folders",
@@ -840,7 +846,16 @@
     "backToSidebar": "Return to Workspace Sidebar",
     "pin": "Pin on Top",
     "unpin": "Unpin",
-    "closeWindow": "Close Window"
+    "closeWindow": "Close Window",
+    "tagRunning": "Running",
+    "tagStarting": "Starting",
+    "tagIdle": "Not Running",
+    "tagModeDock": "Dock",
+    "tagModeSolo": "Solo",
+    "tagWeblet": "Weblet",
+    "tagPreset": "Scene Preset",
+    "tagInPreset": "Preset: {name}",
+    "tagAutoReload": "Auto Reload"
   },
   "dockMenu": {
     "openSettings": "Open Settings",
@@ -999,16 +1014,14 @@
     "github": "GitHub Sources",
     "steam": "Steam Sources",
     "custom": "Custom Sources",
-    "openSettings": "Open Category Settings",
-    "localSettingsTitle": "Local Source Settings",
-    "githubSettingsTitle": "GitHub Source Settings",
-    "steamSettingsTitle": "Steam Source Settings",
-    "customSettingsTitle": "Custom Source Settings",
+    "registerMount": "Register Mount Source",
+    "registerGithub": "Register GitHub Source",
+    "registerCustom": "Register Custom Source",
     "steamDlc": "DLC",
-    "steamWorkshop": "Steam Workshop"
+    "steamWorkshop": "Workshop"
   },
   "workshopHome": {
-    "title": "Plugin Workshop",
+    "title": "CogX Workshop",
     "desc": "Unified search and category entry; currently a placeholder in development.",
     "heroTitle": "Discover plugins for you",
     "heroDesc": "Search, browse, and one-click install plugins from local, GitHub, Steam, and custom sources here in the future.",

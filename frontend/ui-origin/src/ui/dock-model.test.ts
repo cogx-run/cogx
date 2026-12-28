@@ -6,6 +6,7 @@ import {
   buildAllDockEntries,
   buildDockEntries,
   buildDockItemsAfterReorder,
+  dockEntryTags,
   moveDockEntry,
 } from "@src/ui/dock-model";
 
@@ -74,5 +75,46 @@ describe("dock-model", () => {
     expect(visible.map((entry) => entry.key)).toEqual(["plugin:local.b"]);
     const all = buildAllDockEntries(plugins, [], []);
     expect(all.map((entry) => entry.key)).toEqual(["plugin:local.a", "plugin:local.b"]);
+  });
+
+  // 覆盖：卡片状态标签覆盖运行中、启动中、未运行、模式、Weblet、预设与自动重载。
+  test("dockEntryTags summarizes plugin and preset state", () => {
+    const running = makePlugin("local.run", {
+      running: true,
+      state: "ready",
+      running_mode: "dock",
+      running_preset_id: "p-00",
+      is_weblet: true,
+      auto_reload: true,
+    });
+    const loading = makePlugin("local.loading", {
+      running: true,
+      state: "loading",
+      running_mode: "solo",
+    });
+    const idle = makePlugin("local.idle");
+    const entries = buildDockEntries([running, loading, idle], [], []);
+    expect(dockEntryTags(entries[0]!, "办公")).toEqual([
+      { kind: "running" },
+      { kind: "mode", mode: "dock" },
+      { kind: "preset", presetName: "办公" },
+      { kind: "weblet" },
+      { kind: "auto_reload" },
+    ]);
+    expect(dockEntryTags(entries[1]!)).toEqual([
+      { kind: "starting" },
+      { kind: "mode", mode: "solo" },
+    ]);
+    expect(dockEntryTags(entries[2]!)).toEqual([{ kind: "idle" }]);
+    const presetEntries = buildDockEntries(
+      [],
+      [makePreset("p-00", { running: true, mode: "solo" })],
+      [],
+    );
+    expect(dockEntryTags(presetEntries[0]!)).toEqual([
+      { kind: "preset" },
+      { kind: "running" },
+      { kind: "mode", mode: "solo" },
+    ]);
   });
 });

@@ -1,20 +1,14 @@
 <script setup lang="ts">
-// 全局管理 → 工作区列表项：左侧展示信息，右侧排序菜单；失效工作区仅保留重新定位与注销。
+// 全局管理 → 工作区列表项：上方展示信息与展开的上移/下移/置顶按钮，下方操作区提供开关、目录、重命名、移动、重定位与注销。
 
 import { useI18n } from "vue-i18n";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
-import { PhArrowsDownUp } from "@phosphor-icons/vue";
+import { PhArrowDown, PhArrowLineUp, PhArrowUp } from "@phosphor-icons/vue";
 import { formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card } from "@src/components/ui/card";
 import { Checkbox } from "@src/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@src/components/ui/dropdown-menu";
 import { Label } from "@src/components/ui/label";
 
 defineProps<{
@@ -42,96 +36,102 @@ const { t } = useI18n();
 
 <template>
   <Card
-    class="flex items-start gap-3 py-4"
+    class="gap-0 px-4 py-4"
     :class="workspace.missing ? 'border-destructive/40 bg-destructive/10' : 'bg-card'"
   >
-    <button
-      type="button"
-      class="cogx-hover cogx-hover--subtle min-w-0 flex-1 rounded-md p-2 text-left disabled:cursor-not-allowed disabled:opacity-60"
-      :disabled="workspace.missing"
-      @click="emit('enter')"
-    >
-      <span class="flex flex-wrap items-center gap-2">
-        <span class="truncate text-sm font-medium text-foreground">{{ workspace.name }}</span>
-        <Badge :variant="workspace.open ? 'default' : 'secondary'">
-          {{ workspace.open ? t("globalWorkspaces.open") : t("globalWorkspaces.closed") }}
-        </Badge>
-        <Badge v-if="workspace.missing" variant="destructive">
-          {{ t("globalWorkspaces.missingTag") }}
-        </Badge>
-      </span>
-      <span class="block truncate text-xs text-muted-foreground">
-        {{ workspace.workspace_id }} · {{ workspace.path }}
-      </span>
-      <span class="block truncate text-xs text-muted-foreground">
-        {{ formatTime(workspace.last_opened_at) }}
-      </span>
-    </button>
-    <div class="flex shrink-0 flex-col items-end gap-2">
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            class="cogx-hover cogx-hover--subtle"
-            :aria-label="t('globalWorkspaces.sortAction')"
-            :title="t('globalWorkspaces.sortAction')"
-          >
-            <PhArrowsDownUp class="size-4" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="min-w-32">
-          <DropdownMenuItem :disabled="isFirst" @select="emit('sort-up')">
-            {{ t("globalWorkspaces.moveUpAction") }}
-          </DropdownMenuItem>
-          <DropdownMenuItem :disabled="isLast" @select="emit('sort-down')">
-            {{ t("globalWorkspaces.moveDownAction") }}
-          </DropdownMenuItem>
-          <DropdownMenuItem :disabled="isFirst" @select="emit('sort-top')">
-            {{ t("globalWorkspaces.pinTopAction") }}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <div class="flex flex-wrap items-center justify-end gap-2">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <button
+        type="button"
+        class="cogx-hover cogx-hover--subtle min-w-0 flex-1 rounded-md px-1 py-0.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
+        :disabled="workspace.missing"
+        @click="emit('enter')"
+      >
+        <span class="flex flex-wrap items-center gap-2">
+          <span class="truncate text-sm font-medium text-foreground">{{ workspace.name }}</span>
+          <Badge :variant="workspace.open ? 'default' : 'secondary'">
+            {{ workspace.open ? t("globalWorkspaces.open") : t("globalWorkspaces.closed") }}
+          </Badge>
+          <Badge v-if="workspace.missing" variant="destructive">
+            {{ t("globalWorkspaces.missingTag") }}
+          </Badge>
+        </span>
+        <span class="mt-1 block truncate text-xs text-muted-foreground">
+          {{ workspace.workspace_id }} · {{ workspace.path }}
+        </span>
+        <span class="mt-0.5 block truncate text-xs text-muted-foreground">
+          {{ formatTime(workspace.last_opened_at) }}
+        </span>
+      </button>
+      <div class="flex shrink-0 items-center gap-1.5">
         <Button
           variant="outline"
-          size="sm"
-          :disabled="workspace.missing"
-          @click="emit('toggle-open')"
+          size="icon-sm"
+          :disabled="isFirst"
+          :title="t('globalWorkspaces.moveUpAction')"
+          :aria-label="t('globalWorkspaces.moveUpAction')"
+          @click="emit('sort-up')"
         >
-          {{
-            workspace.open ? t("globalWorkspaces.closeAction") : t("globalWorkspaces.openAction")
-          }}
+          <PhArrowUp class="size-4" aria-hidden="true" />
         </Button>
-        <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('open-dir')">
-          {{ t("globalWorkspaces.openDirAction") }}
+        <Button
+          variant="outline"
+          size="icon-sm"
+          :disabled="isLast"
+          :title="t('globalWorkspaces.moveDownAction')"
+          :aria-label="t('globalWorkspaces.moveDownAction')"
+          @click="emit('sort-down')"
+        >
+          <PhArrowDown class="size-4" aria-hidden="true" />
         </Button>
-        <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('rename')">
-          {{ t("globalWorkspaces.renameAction") }}
+        <Button
+          variant="outline"
+          size="icon-sm"
+          :disabled="isFirst"
+          :title="t('globalWorkspaces.pinTopAction')"
+          :aria-label="t('globalWorkspaces.pinTopAction')"
+          @click="emit('sort-top')"
+        >
+          <PhArrowLineUp class="size-4" aria-hidden="true" />
         </Button>
-        <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('move')">
-          {{ t("globalWorkspaces.moveAction") }}
-        </Button>
-        <Button v-if="workspace.missing" variant="outline" size="sm" @click="emit('relocate')">
-          {{ t("globalWorkspaces.relocateAction") }}
-        </Button>
-        <Button variant="destructive" size="sm" @click="emit('unregister')">
-          {{ t("globalWorkspaces.unregisterAction") }}
-        </Button>
-        <div class="flex items-center gap-1.5">
-          <Checkbox
-            :id="`cogx-startup-${workspace.workspace_id}`"
-            :model-value="workspace.open_on_startup"
-            :disabled="workspace.missing"
-            @update:model-value="emit('toggle-startup', $event === true)"
-          />
-          <Label
-            :for="`cogx-startup-${workspace.workspace_id}`"
-            class="cursor-pointer text-xs font-normal text-muted-foreground"
-          >
-            {{ t("globalWorkspaces.startupLabel") }}
-          </Label>
-        </div>
+      </div>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+      <Button
+        :variant="workspace.open ? 'outline' : 'default'"
+        size="sm"
+        :disabled="workspace.missing"
+        @click="emit('toggle-open')"
+      >
+        {{ workspace.open ? t("globalWorkspaces.closeAction") : t("globalWorkspaces.openAction") }}
+      </Button>
+      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('open-dir')">
+        {{ t("globalWorkspaces.openDirAction") }}
+      </Button>
+      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('rename')">
+        {{ t("globalWorkspaces.renameAction") }}
+      </Button>
+      <Button variant="outline" size="sm" :disabled="workspace.missing" @click="emit('move')">
+        {{ t("globalWorkspaces.moveAction") }}
+      </Button>
+      <Button v-if="workspace.missing" variant="outline" size="sm" @click="emit('relocate')">
+        {{ t("globalWorkspaces.relocateAction") }}
+      </Button>
+      <Button variant="destructive" size="sm" @click="emit('unregister')">
+        {{ t("globalWorkspaces.unregisterAction") }}
+      </Button>
+      <div class="ml-auto flex items-center gap-1.5">
+        <Checkbox
+          :id="`cogx-startup-${workspace.workspace_id}`"
+          :model-value="workspace.open_on_startup"
+          :disabled="workspace.missing"
+          @update:model-value="emit('toggle-startup', $event === true)"
+        />
+        <Label
+          :for="`cogx-startup-${workspace.workspace_id}`"
+          class="cursor-pointer text-xs font-normal text-muted-foreground"
+        >
+          {{ t("globalWorkspaces.startupLabel") }}
+        </Label>
       </div>
     </div>
   </Card>

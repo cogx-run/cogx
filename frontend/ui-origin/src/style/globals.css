@@ -165,6 +165,19 @@
     scrollbar-gutter: auto;
   }
 
+  /* 独立 Dock 页面保持透明文档底色，由窗口外壳自绘半透明毛玻璃，让桌面能透出。 */
+  html.cogx-dock-document,
+  html.cogx-dock-document body,
+  html.cogx-dock-document #app {
+    background-color: transparent;
+  }
+
+  html.cogx-dock-document,
+  html.cogx-dock-document body {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+
   /* 宿主窗口外壳：透明窗口内由主题令牌画背景与圆角边框；macOS 宿主窗口保留原生圆角与红绿灯，弹窗全平台保留自绘圆角边框。 */
   .cogx-window-shell {
     background-color: var(--cogx-window-background);

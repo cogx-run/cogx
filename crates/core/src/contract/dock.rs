@@ -38,7 +38,7 @@ pub struct DockItem {
     pub id: String,
 }
 
-/// 工作区 `.cogx/dock.json` 配置：形态、独立排序与隐藏集合。
+/// 工作区 `.cogx/dock.json` 配置：形态、独立排序、隐藏集合与独立窗口外观。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
@@ -51,6 +51,10 @@ pub struct DockConfig {
     pub items: Vec<DockItem>,
     /// 被用户隐藏的图标集合；隐藏项不出现在程序坞上。
     pub hidden: Vec<DockItem>,
+    /// 独立 Dock 窗口是否启用透明背景与毛玻璃；默认开启。
+    pub transparent: bool,
+    /// 独立 Dock 窗口是否显示系统标题栏与边框；默认关闭，由页面自绘标题栏。
+    pub titlebar: bool,
 }
 
 impl Default for DockConfig {
@@ -60,6 +64,8 @@ impl Default for DockConfig {
             edge: DockEdge::Left,
             items: Vec::new(),
             hidden: Vec::new(),
+            transparent: true,
+            titlebar: false,
         }
     }
 }

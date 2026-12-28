@@ -64,7 +64,7 @@
     "allTabs": "全部标签页",
     "expandSection": "展开分区",
     "collapseSection": "收起分区",
-    "noWorkspace": "还没有登记工作区。请到「CogX 设置 → 工作区管理」登记。",
+    "noWorkspace": "还没有登记工作区。请到「总设置 → 工作区管理」登记。",
     "noOpenTab": "从左侧菜单选择要查看的设置页面。",
     "placeholderTitle": "实现中",
     "bootMissingBootstrap": "CogX 控制中心初始化失败：缺少宿主引导数据。",
@@ -90,14 +90,14 @@
     "plugins": "插件管理",
     "presets": "场景预设",
     "dock": "插件坞",
-    "import": "源码导入",
+    "import": "导入插件",
     "data": "数据管理",
     "trash": "工作区回收站",
     "workshopHome": "首页"
   },
   "switcher": {
-    "global": "CogX 设置",
-    "workshop": "插件工坊",
+    "global": "总设置",
+    "workshop": "CogX工坊",
     "workspaceFallback": "工作区设置",
     "workspaceItem": "{name}（{id}）",
     "workspacesTitle": "工作区",
@@ -190,7 +190,7 @@
     "relocateAction": "重新定位",
     "relocatePickTitle": "选择工作区的新位置",
     "noticeRelocated": "工作区位置已更新",
-    "reorderHint": "使用卡片右侧排序按钮调整顺序：排在前面的先启动，第一项即默认工作区。",
+    "reorderHint": "使用上移、下移、置顶调整顺序：排在前面的先启动，恢复上次工作区时优先打开最后使用的工作区。",
     "noticeReordered": "工作区顺序已更新",
     "registerTitle": "登记新工作区",
     "listTitle": "已登记工作区",
@@ -360,11 +360,12 @@
     "cleanSession": "清理此会话",
     "shown": "已显示 {count} / {total} 个导入会话",
     "loadMore": "加载更多会话",
-    "desc": "查看与清理源码导入暂存缓存；清理缓存不影响已导入的插件与主题。"
+    "desc": "查看与清理导入插件暂存缓存；清理缓存不影响已导入的插件与主题。"
   },
   "workshopMount": {
-    "title": "挂载源",
+    "title": "登记挂载源",
     "desc": "登记本地目录为挂载源：代码留在原地不复制，不合规目录直接忽略，CogX 不会写入挂载目录。",
+    "registeredTitle": "已登记挂载源",
     "pickDirTitle": "选择挂载源目录",
     "pathPlaceholder": "选择或粘贴挂载源目录路径",
     "choosing": "等待选择…",
@@ -598,11 +599,16 @@
     "title": "插件坞",
     "desc": "{name} · 显示已收藏且启用的插件（无论形态）与全部场景预设，排序独立于插件清单",
     "refresh": "刷新",
-    "detachAction": "拆成独立 Dock 窗口",
-    "attachAction": "停靠回工作区主窗",
+    "detachAction": "拆成独立窗口",
+    "attachAction": "停靠到工作区侧边栏",
+    "appearanceTitle": "窗口外观",
+    "transparentLabel": "透明背景",
+    "transparentDesc": "开启后独立插件坞窗口使用透明背景与毛玻璃效果；关闭后使用不透明背景。",
+    "titlebarLabel": "系统标题栏",
+    "titlebarDesc": "开启后使用系统标题栏与边框；关闭后由插件坞自绘标题栏。",
     "formLine": "当前形态：{form}（也可直接在主窗或独立插件坞上拖拽图标排序）",
     "formDetached": "独立 dock.html 窗口",
-    "formAttached": "浮在工作区主窗内",
+    "formAttached": "停靠在工作区侧边栏",
     "loading": "正在加载…",
     "empty": "当前没有可显示在插件坞上的插件或场景预设。",
     "kindPlugin": "插件 · {id}",
@@ -617,7 +623,7 @@
     "detach": "独立窗口打开"
   },
   "workspaceImport": {
-    "title": "源码导入",
+    "title": "导入插件",
     "desc": "{name} · 拖入或选择 zip、html 与文件夹批量导入，支持读取系统剪贴板"
   },
   "workspaceData": {
@@ -688,7 +694,7 @@
     "loadMore": "加载更多"
   },
   "importPanel": {
-    "title": "源码导入",
+    "title": "导入插件",
     "importButton": "导入",
     "importButtonCount": "导入（{count}）",
     "dropLine": "拖入 .zip、.html 或文件夹",
@@ -840,7 +846,16 @@
     "backToSidebar": "回到工作区主窗侧边栏",
     "pin": "置顶",
     "unpin": "取消置顶",
-    "closeWindow": "关闭窗口"
+    "closeWindow": "关闭窗口",
+    "tagRunning": "运行中",
+    "tagStarting": "启动中",
+    "tagIdle": "未运行",
+    "tagModeDock": "Dock",
+    "tagModeSolo": "Solo",
+    "tagWeblet": "网页小窗",
+    "tagPreset": "场景预设",
+    "tagInPreset": "预设：{name}",
+    "tagAutoReload": "自动重载"
   },
   "dockMenu": {
     "openSettings": "跳转到设置",
@@ -999,16 +1014,14 @@
     "github": "Github 源",
     "steam": "Steam 源",
     "custom": "自定义源",
-    "openSettings": "打开分类设置",
-    "localSettingsTitle": "本地源设置",
-    "githubSettingsTitle": "Github 源设置",
-    "steamSettingsTitle": "Steam 源设置",
-    "customSettingsTitle": "自定义源设置",
+    "registerMount": "登记挂载源",
+    "registerGithub": "登记 Github 源",
+    "registerCustom": "登记自定义源",
     "steamDlc": "DLC",
-    "steamWorkshop": "Steam 创意工坊"
+    "steamWorkshop": "创意工坊"
   },
   "workshopHome": {
-    "title": "插件工坊",
+    "title": "CogX工坊",
     "desc": "综合搜索与插件分类入口；当前为开发中占位页面。",
     "heroTitle": "发现适合你的插件",
     "heroDesc": "未来可在这里搜索、浏览与一键安装来自本地、Github、Steam 与自定义源的插件。",

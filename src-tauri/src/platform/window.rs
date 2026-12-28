@@ -1,7 +1,7 @@
 //! 窗口外观平台差异：宿主窗口 macOS 保留原生红绿灯/边框/阴影（Overlay），其他平台自绘标题栏与圆角边框；
-//! dialog 窗口全平台自绘标题栏且不透明；Solo/Weblet 按生效的 titlebar 与 transparent 生成外观。
-//! 宿主窗口与弹窗不启用透明窗口；Windows 优先使用 DWM 圆角，不支持时回退窗口区域裁剪，避免透明 WebView2 重绘闪窗。
-//! 独立 Dock 窗口在 macOS/Linux 使用半透明毛玻璃，Windows 使用不透明近似；任意 Solo 插件（含 Weblet）都可启用透明窗口与 `no_redirection_bitmap`。
+//! dialog 窗口全平台自绘标题栏且不透明；Solo/Weblet 与独立 Dock 窗口按生效的 titlebar 与 transparent 生成外观。
+//! 宿主窗口与弹窗不启用透明窗口；Windows 优先使用 DWM 圆角，不支持时回退窗口区域裁剪。
+//! 独立 Dock 窗口全平台透明绘制并在 Windows 叠加原生 Acrylic；任意 Solo 插件（含 Weblet）都可启用透明窗口与 `no_redirection_bitmap`。
 
 use tauri::WebviewWindow;
 use tauri::window::Color;
@@ -64,27 +64,51 @@ pub fn dialog_window_chrome() -> WindowChrome {
     }
 }
 
-/// 独立 Dock 窗口外观：macOS/Linux 使用半透明窗口；Windows 为避免透明 WebView2 重绘闪窗改用不透明近似毛玻璃。
-pub fn dock_window_chrome() -> WindowChrome {
+/// 独立 Dock 窗口外观：始终以透明窗口能力创建，便于运行中切换透明背景；
+/// titlebar 控制系统标题栏与边框；初始背景色由 transparent 决定。
+pub fn dock_window_chrome(titlebar: bool, transparent: bool) -> WindowChrome {
+    let background = if transparent {
+        Color(0, 0, 0, 0)
+    } else {
+        Color(255, 255, 255, 255)
+    };
+    let shadow = if titlebar {
+        None
+    } else if cfg!(target_os = "windows") {
+        Some(false)
+    } else {
+        None
+    };
+    WindowChrome {
+        decorations: titlebar,
+        shadow,
+        transparent: true,
+        background,
+        overlay_titlebar: false,
+    }
+}
+
+/// 独立 Dock 窗口系统毛玻璃：Windows 使用原生 Acrylic；其它平台由页面 CSS 自绘。
+pub fn apply_dock_backdrop(window: &WebviewWindow, transparent: bool) -> anyhow::Result<()> {
     #[cfg(target_os = "windows")]
     {
-        WindowChrome {
-            decorations: false,
-            shadow: Some(false),
-            transparent: false,
-            background: Color(255, 255, 255, 255),
-            overlay_titlebar: false,
+        use tauri::window::Effect;
+        use tauri::window::EffectsBuilder;
+        if transparent {
+            window
+                .set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build())
+                .map_err(|error| anyhow::anyhow!("failed to apply acrylic effect: {error}"))?;
+        } else {
+            window
+                .set_effects(None::<tauri::utils::config::WindowEffectsConfig>)
+                .map_err(|error| anyhow::anyhow!("failed to clear window effects: {error}"))?;
         }
+        Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        WindowChrome {
-            decorations: false,
-            shadow: None,
-            transparent: true,
-            background: Color(0, 0, 0, 0),
-            overlay_titlebar: false,
-        }
+        let _ = (window, transparent);
+        Ok(())
     }
 }
 
@@ -242,9 +266,23 @@ pub fn current_platform() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::dialog_window_chrome;
+    use super::dock_window_chrome;
     use super::host_window_chrome;
     use super::plugin_window_chrome;
     use tauri::window::Color;
+
+    // 覆盖：独立 Dock 窗口始终具备透明窗口能力，标题栏与初始背景色跟随配置。
+    #[test]
+    fn dock_chrome_tracks_titlebar_and_transparent() {
+        let glass = dock_window_chrome(false, true);
+        assert!(!glass.decorations);
+        assert!(glass.transparent);
+        assert_eq!(glass.background, Color(0, 0, 0, 0));
+        let opaque = dock_window_chrome(true, false);
+        assert!(opaque.decorations);
+        assert!(opaque.transparent);
+        assert_eq!(opaque.background, Color(255, 255, 255, 255));
+    }
 
     // 覆盖：只有显式请求透明时才启用透明窗口，默认不透明且使用白色背景。
     #[test]

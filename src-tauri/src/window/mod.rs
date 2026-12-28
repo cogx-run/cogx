@@ -102,6 +102,15 @@ where
     });
 }
 
+/// 独立 Dock 窗口外观参数：系统标题栏与透明背景。
+#[derive(Debug, Clone, Copy)]
+pub(super) struct DockWindowOptions {
+    /// 是否显示系统标题栏与边框。
+    pub titlebar: bool,
+    /// 是否启用透明背景与毛玻璃。
+    pub transparent: bool,
+}
+
 /// 宿主窗口构建参数：统一外链本地服务、禁用浏览器快捷键与系统拖放，并按平台应用外壳。
 pub(super) struct HostWindowOptions {
     pub label: String,
@@ -111,8 +120,8 @@ pub(super) struct HostWindowOptions {
     pub height: f64,
     pub min_size: Option<(f64, f64)>,
     pub placement: Option<MainWindowState>,
-    /// 是否使用独立 Dock 窗口的半透明毛玻璃外观。
-    pub translucent: bool,
+    /// 独立 Dock 窗口外观；为空表示普通宿主窗口。
+    pub dock: Option<DockWindowOptions>,
 }
 
 // 统一创建宿主窗口：有恢复状态时按逻辑坐标还原尺寸位置并最大化，最后应用圆角与焦点。
@@ -124,10 +133,9 @@ pub(super) fn build_host_window(
         .url
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid window url {}: {error}", options.url))?;
-    let chrome = if options.translucent {
-        crate::platform::window::dock_window_chrome()
-    } else {
-        crate::platform::window::host_window_chrome()
+    let chrome = match options.dock {
+        Some(dock) => crate::platform::window::dock_window_chrome(dock.titlebar, dock.transparent),
+        None => crate::platform::window::host_window_chrome(),
     };
     let mut builder = tauri::WebviewWindowBuilder::new(
         app,
@@ -169,8 +177,13 @@ pub(super) fn build_host_window(
         }
     }
     let window = builder.build()?;
-    if !options.translucent || !chrome.transparent {
+    if options.dock.is_none() {
         crate::platform::window::apply_host_window_corners(&window);
+    }
+    if let Some(dock) = options.dock
+        && let Err(error) = crate::platform::window::apply_dock_backdrop(&window, dock.transparent)
+    {
+        eprintln!("[cogx] apply dock backdrop failed: {error}");
     }
     if let Some(state) = options.placement
         && state.maximized
