@@ -157,7 +157,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.set({ workspace_id, plugin_id, favorited?, enabled?, auto_reload?, navbar?, open_with_workspace?, default_mode?, clear_default_mode? })`
   - 入参：`workspace_id`、`plugin_id` 必填，其余为可选补丁；`clear_default_mode: true` 清空默认形态覆盖。
   - 返回：`{ plugin: PluginView }`。
-  - 行为：只修改传入字段并落盘 `plugins.json`，返回最新资源并推送 `plugins-changed`；未传任何字段时返回当前资源；插件不存在时返回 `NOT_FOUND`。
+  - 行为：只修改传入字段并落盘 `plugins.json`，返回最新资源并推送 `plugins-changed`；未传任何字段时返回当前资源；取消收藏只清理收藏记录，不依赖本机是否存在插件源码，源码缺失的收藏插件清理后返回 `installed: false`、`record: null` 的资源；其余情况下插件不存在返回 `NOT_FOUND`。
 - `plugin.config.get({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ config: PluginConfig }`。

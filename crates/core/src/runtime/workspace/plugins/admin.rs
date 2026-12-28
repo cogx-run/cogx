@@ -3,6 +3,8 @@
 use cogx_fs as fs;
 use std::collections::BTreeSet;
 
+use super::super::view::build_plugin_view;
+
 use crate::CogxError;
 use crate::contract::ErrorCode;
 use crate::contract::PluginConfig;
@@ -102,7 +104,14 @@ impl CoreRuntime {
             self.event_sink
                 .push_injection_change(self, workspace_id, plugin_id, navbar);
         }
-        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
+        let view = match self.build_plugin_view_for(&runtime, workspace_id, plugin_id) {
+            Ok(view) => view,
+            // 取消收藏不依赖本机源码：源码已缺失的收藏条目清理后按未安装资源返回。
+            Err(_) if outcome.favorited_cleared => {
+                build_plugin_view(workspace_id, plugin_id, None, None)?
+            }
+            Err(error) => return Err(error),
+        };
         self.notify_plugins_changed(workspace_id);
         if let Some(favorited) = patch.favorited {
             self.logger.log_system(
