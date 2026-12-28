@@ -31,18 +31,17 @@ pub fn detach_desktop_window(window: &WebviewWindow) {
     let _ = window.set_always_on_bottom(false);
 }
 
-// Windows：给 Progman 发送 0x052C 生成 WorkerW，把窗口挂到桌面壁纸 WorkerW 下并按显示器坐标铺满。
+// Windows：给 Progman 发送 0x052C 生成 WorkerW，把窗口挂到桌面壁纸层下并按物理像素铺满目标显示器。
 #[cfg(target_os = "windows")]
 fn attach_windows_desktop_window(
     window: &WebviewWindow,
     monitor: (i32, i32, u32, u32),
 ) -> anyhow::Result<()> {
     use windows::Win32::Foundation::LPARAM;
+    use windows::Win32::Foundation::POINT;
     use windows::Win32::Foundation::WPARAM;
+    use windows::Win32::Graphics::Gdi::MapWindowPoints;
     use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
-    use windows::Win32::UI::WindowsAndMessaging::GWL_EXSTYLE;
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW;
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
     use windows::Win32::UI::WindowsAndMessaging::HWND_BOTTOM;
     use windows::Win32::UI::WindowsAndMessaging::HWND_TOP;
     use windows::Win32::UI::WindowsAndMessaging::SMTO_NORMAL;
@@ -51,18 +50,18 @@ fn attach_windows_desktop_window(
     use windows::Win32::UI::WindowsAndMessaging::SWP_SHOWWINDOW;
     use windows::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW;
     use windows::Win32::UI::WindowsAndMessaging::SetParent;
-    use windows::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW;
     use windows::Win32::UI::WindowsAndMessaging::SetWindowPos;
-    use windows::Win32::UI::WindowsAndMessaging::WS_EX_NOACTIVATE;
-    use windows::Win32::UI::WindowsAndMessaging::WS_EX_TOOLWINDOW;
     use windows::core::PCWSTR;
     use windows::core::w;
 
     let hwnd = window.hwnd()?;
     let (x, y, width, height) = monitor;
-    let _ = window.set_always_on_bottom(true);
-    let progman = unsafe { FindWindowW(w!("Progman"), PCWSTR::null()) };
-    if let Ok(progman) = progman {
+    let progman = unsafe {
+        FindWindowW(w!("Progman"), PCWSTR::null())
+            .ok()
+            .filter(|handle| !handle.0.is_null())
+    };
+    if let Some(progman) = progman {
         unsafe {
             let _ = SendMessageTimeoutW(
                 progman,
@@ -75,31 +74,31 @@ fn attach_windows_desktop_window(
             );
         }
     }
-    let worker = unsafe { find_wallpaper_worker() };
-    if let Some(worker) = worker {
+    let target_center_x = x + (width as i32 / 2);
+    let target_center_y = y + (height as i32 / 2);
+    let desktop_host = unsafe { find_desktop_host(progman, target_center_x, target_center_y) };
+    if let Some(host_info) = desktop_host {
         unsafe {
-            let _ = SetParent(hwnd, Some(worker));
-            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let next_style = style | (WS_EX_NOACTIVATE.0 as isize) | (WS_EX_TOOLWINDOW.0 as isize);
-            let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_style);
-            let mut parent_rect = std::mem::zeroed();
-            if GetWindowRect(worker, &mut parent_rect).is_ok() {
-                let offset_x = x - parent_rect.left;
-                let offset_y = y - parent_rect.top;
-                let _ = SetWindowPos(
-                    hwnd,
-                    Some(HWND_TOP),
-                    offset_x,
-                    offset_y,
-                    width as i32,
-                    height as i32,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
-                );
-                return Ok(());
-            }
+            let _ = SetParent(hwnd, Some(host_info.host));
+            apply_child_styles(hwnd);
+            // 把目标显示器的物理屏幕坐标换算成宿主客户区坐标，避免多屏与 DPI 缩放时偏移或跨屏。
+            let mut point = POINT { x, y };
+            let _ = MapWindowPoints(None, Some(host_info.host), std::slice::from_mut(&mut point));
+            // below 为图标层 DefView 时插入到它下方，保证桌面图标始终可见；否则放到宿主顶层。
+            let insert_after = host_info.below.or(Some(HWND_TOP));
+            let _ = SetWindowPos(
+                hwnd,
+                insert_after,
+                point.x,
+                point.y,
+                width as i32,
+                height as i32,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+            );
         }
+        return Ok(());
     }
-    // 找不到 WorkerW 时退回普通置底窗口，至少不遮挡其他应用且铺满目标显示器。
+    // 找不到桌面宿主时退回普通置底顶层窗口，至少不遮挡其他应用且铺满目标显示器。
     unsafe {
         let _ = SetWindowPos(
             hwnd,
@@ -114,56 +113,232 @@ fn attach_windows_desktop_window(
     Ok(())
 }
 
-// 查找桌面壁纸层的 WorkerW：优先取 SHELLDLL_DefView 所在窗口之后的同级 WorkerW，其次取无 DefView 的 WorkerW。
+// 桌面宿主定位结果：宿主窗口与需要插入其下方的图标层窗口。
 #[cfg(target_os = "windows")]
-unsafe fn find_wallpaper_worker() -> Option<windows::Win32::Foundation::HWND> {
-    use windows::Win32::Foundation::HWND;
+#[derive(Clone, Copy)]
+struct DesktopHost {
+    host: windows::Win32::Foundation::HWND,
+    below: Option<windows::Win32::Foundation::HWND>,
+}
+
+// 枚举过程中的中间状态。
+#[cfg(target_os = "windows")]
+struct HostSearch {
+    defview_host: Option<windows::Win32::Foundation::HWND>,
+    defview: Option<windows::Win32::Foundation::HWND>,
+    sibling_worker: Option<windows::Win32::Foundation::HWND>,
+}
+
+// 查找桌面宿主：只选用覆盖目标显示器中心点的候选宿主，优先经典壁纸 WorkerW，其次图标宿主 DefView 下方。
+#[cfg(target_os = "windows")]
+unsafe fn find_desktop_host(
+    progman: Option<windows::Win32::Foundation::HWND>,
+    target_x: i32,
+    target_y: i32,
+) -> Option<DesktopHost> {
     use windows::Win32::Foundation::LPARAM;
     use windows::Win32::UI::WindowsAndMessaging::EnumWindows;
+
+    let mut search = HostSearch {
+        defview_host: None,
+        defview: None,
+        sibling_worker: None,
+    };
+    let search_pointer: *mut HostSearch = &mut search;
+    unsafe {
+        let _ = EnumWindows(Some(enum_host_window), LPARAM(search_pointer as isize));
+    }
+    let mut candidates: Vec<DesktopHost> = Vec::new();
+    if let Some(worker) = search.sibling_worker {
+        candidates.push(DesktopHost {
+            host: worker,
+            below: None,
+        });
+    }
+    if let Some(worker) = unsafe { find_worker_without_defview(target_x, target_y) } {
+        candidates.push(DesktopHost {
+            host: worker,
+            below: None,
+        });
+    }
+    if let Some(host) = search.defview_host {
+        candidates.push(DesktopHost {
+            host,
+            below: search.defview,
+        });
+    }
+    if let Some(progman) = progman {
+        let defview = unsafe { find_defview_descendant(progman) };
+        candidates.push(DesktopHost {
+            host: progman,
+            below: defview,
+        });
+    }
+    let fallback = candidates.first().copied();
+    for candidate in candidates {
+        if unsafe { host_covers_point(candidate.host, target_x, target_y) } {
+            return Some(candidate);
+        }
+    }
+    fallback
+}
+
+// 判断窗口矩形是否覆盖指定屏幕坐标点，防止把窗口嵌进不覆盖目标显示器的隐藏 WorkerW。
+#[cfg(target_os = "windows")]
+unsafe fn host_covers_point(hwnd: windows::Win32::Foundation::HWND, x: i32, y: i32) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+    let mut rect = RECT::default();
+    let ok = unsafe { GetWindowRect(hwnd, &mut rect).is_ok() };
+    ok && x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
+}
+
+// EnumWindows 回调：只检查 Progman / WorkerW 顶层窗口，找到含 SHELLDLL_DefView 的宿主并尝试取其后继 WorkerW。
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn enum_host_window(
+    top: windows::Win32::Foundation::HWND,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::core::BOOL {
     use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
-    use windows::core::BOOL;
     use windows::core::PCWSTR;
     use windows::core::w;
 
-    struct Search {
-        worker: Option<HWND>,
+    unsafe {
+        let state = &mut *(lparam.0 as *mut HostSearch);
+        let class_name = window_class_name(top);
+        if !class_name.eq_ignore_ascii_case("Progman")
+            && !class_name.eq_ignore_ascii_case("WorkerW")
+        {
+            return windows::core::BOOL(1);
+        }
+        let Some(defview) = find_defview_descendant(top) else {
+            return windows::core::BOOL(1);
+        };
+        state.defview_host = Some(top);
+        state.defview = Some(defview);
+        state.sibling_worker = FindWindowExW(None, Some(top), w!("WorkerW"), PCWSTR::null()).ok();
+        windows::core::BOOL(0)
+    }
+}
+
+// 读取窗口类名；失败返回空串。
+#[cfg(target_os = "windows")]
+unsafe fn window_class_name(hwnd: windows::Win32::Foundation::HWND) -> String {
+    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
+
+    let mut buffer = [0u16; 64];
+    let length = unsafe { GetClassNameW(hwnd, &mut buffer) };
+    if length <= 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buffer[..length as usize])
+}
+
+// 查找指定宿主下的 SHELLDLL_DefView（桌面图标层）：先查直接子窗口，再用 EnumChildWindows 递归兜底。
+#[cfg(target_os = "windows")]
+unsafe fn find_defview_descendant(
+    parent: windows::Win32::Foundation::HWND,
+) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::LPARAM;
+    use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    use windows::core::PCWSTR;
+    use windows::core::w;
+
+    struct ChildSearch {
+        found: Option<HWND>,
     }
 
-    unsafe extern "system" fn callback(top: HWND, lparam: LPARAM) -> BOOL {
+    unsafe extern "system" fn child_callback(child: HWND, lparam: LPARAM) -> windows::core::BOOL {
         unsafe {
-            let state = &mut *(lparam.0 as *mut Search);
-            let has_defview =
-                FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), PCWSTR::null()).is_ok();
-            if has_defview
-                && let Ok(worker) = FindWindowExW(None, Some(top), w!("WorkerW"), PCWSTR::null())
-            {
-                state.worker = Some(worker);
-                return BOOL(0);
+            let state = &mut *(lparam.0 as *mut ChildSearch);
+            if window_class_name(child).eq_ignore_ascii_case("SHELLDLL_DefView") {
+                state.found = Some(child);
+                return windows::core::BOOL(0);
             }
-            BOOL(1)
+            windows::core::BOOL(1)
         }
     }
 
-    let mut search = Search { worker: None };
-    let search_pointer: *mut Search = &mut search;
+    let direct =
+        unsafe { FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), PCWSTR::null()).ok() };
+    if direct.is_some() {
+        return direct;
+    }
+    let mut search = ChildSearch { found: None };
+    let pointer: *mut ChildSearch = &mut search;
     unsafe {
-        let _ = EnumWindows(Some(callback), LPARAM(search_pointer as isize));
+        let _ = EnumChildWindows(Some(parent), Some(child_callback), LPARAM(pointer as isize));
     }
-    if search.worker.is_some() {
-        return search.worker;
-    }
+    search.found
+}
+
+// 查找不含 DefView 的顶层 WorkerW（桌面壁纸层）：优先覆盖目标显示器中心点的那个。
+#[cfg(target_os = "windows")]
+unsafe fn find_worker_without_defview(
+    target_x: i32,
+    target_y: i32,
+) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    use windows::core::PCWSTR;
+    use windows::core::w;
+
+    let mut fallback = None;
     unsafe {
         let mut current = FindWindowExW(None, None, w!("WorkerW"), PCWSTR::null()).ok();
         while let Some(worker) = current {
-            let has_defview =
-                FindWindowExW(Some(worker), None, w!("SHELLDLL_DefView"), PCWSTR::null()).is_ok();
-            if !has_defview {
-                return Some(worker);
+            if find_defview_descendant(worker).is_none() {
+                if host_covers_point(worker, target_x, target_y) {
+                    return Some(worker);
+                }
+                if fallback.is_none() {
+                    fallback = Some(worker);
+                }
             }
             current = FindWindowExW(None, Some(worker), w!("WorkerW"), PCWSTR::null()).ok();
         }
     }
-    None
+    fallback
+}
+
+// 把窗口样式改成无边框子窗口并置为不抢焦点、不占任务栏、鼠标穿透。
+#[cfg(target_os = "windows")]
+unsafe fn apply_child_styles(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::GWL_EXSTYLE;
+    use windows::Win32::UI::WindowsAndMessaging::GWL_STYLE;
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW;
+    use windows::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW;
+    use windows::Win32::UI::WindowsAndMessaging::WS_CAPTION;
+    use windows::Win32::UI::WindowsAndMessaging::WS_CHILD;
+    use windows::Win32::UI::WindowsAndMessaging::WS_EX_NOACTIVATE;
+    use windows::Win32::UI::WindowsAndMessaging::WS_EX_TOOLWINDOW;
+    use windows::Win32::UI::WindowsAndMessaging::WS_EX_TRANSPARENT;
+    use windows::Win32::UI::WindowsAndMessaging::WS_MAXIMIZEBOX;
+    use windows::Win32::UI::WindowsAndMessaging::WS_MINIMIZEBOX;
+    use windows::Win32::UI::WindowsAndMessaging::WS_POPUP;
+    use windows::Win32::UI::WindowsAndMessaging::WS_SYSMENU;
+    use windows::Win32::UI::WindowsAndMessaging::WS_THICKFRAME;
+    use windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE;
+
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let drop_mask = (WS_POPUP.0
+            | WS_CAPTION.0
+            | WS_THICKFRAME.0
+            | WS_MINIMIZEBOX.0
+            | WS_MAXIMIZEBOX.0
+            | WS_SYSMENU.0) as isize;
+        let next_style = (style & !drop_mask) | (WS_CHILD.0 as isize) | (WS_VISIBLE.0 as isize);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next_ex_style = ex_style
+            | (WS_EX_NOACTIVATE.0 as isize)
+            | (WS_EX_TOOLWINDOW.0 as isize)
+            | (WS_EX_TRANSPARENT.0 as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_ex_style);
+    }
 }
 
 // macOS：把窗口降到桌面图标之下、系统壁纸之上的层级，并忽略鼠标事件。

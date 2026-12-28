@@ -75,13 +75,12 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
         .skip_taskbar(true)
         .focused(false)
         .focusable(false)
-        .visible(true)
+        .visible(false)
         .transparent(false)
         .background_color(super::appearance::background_color(false))
         .browser_accelerator_keys(false)
         .zoom_hotkeys_enabled(false)
         .disable_drag_drop_handler()
-        .always_on_bottom(true)
         .build();
     let window = match built {
         Ok(value) => value,
@@ -106,6 +105,8 @@ pub(super) fn ensure_wallpaper_window(app: &AppHandle, request: WallpaperOpenReq
             format!("failed to attach wallpaper desktop layer: {error}").as_str(),
         );
     }
+    // 完成嵌入与定位后再显示，避免顶层窗口闪现或盖住桌面。
+    let _ = window.show();
     attach_wallpaper_events(app, &window, &request.display_id, &label);
     if let Some(context) = app.try_state::<WindowContext>() {
         context.server.logger().log_system(
