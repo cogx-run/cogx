@@ -22,7 +22,7 @@ function toggle(): void {
 <template>
   <section class="flex flex-col">
     <div
-      class="flex h-7 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border"
+      class="sticky top-0 z-10 flex h-7 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border bg-sidebar"
     >
       <button
         type="button"

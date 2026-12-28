@@ -64,11 +64,7 @@ pub(super) async fn handle_notify(
                     data,
                 },
             );
-            let source_label = format!(
-                "{} · {}",
-                core.workspace_display_name(&workspace_id),
-                plugin_id.as_str()
-            );
+            let source_label = core.plugin_source_label(&workspace_id, &plugin_id);
             core.request_window(WindowRequest::OpenNotification {
                 notification_id,
                 workspace_id,
@@ -121,11 +117,7 @@ pub(super) async fn handle_confirm(
                     sender,
                 },
             );
-            let source_label = format!(
-                "{} · {}",
-                core.workspace_display_name(&workspace_id),
-                plugin_id.as_str()
-            );
+            let source_label = core.plugin_source_label(&workspace_id, &plugin_id);
             core.request_window(WindowRequest::OpenConfirm {
                 request_id,
                 workspace_id,

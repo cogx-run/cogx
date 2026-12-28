@@ -17,7 +17,6 @@ describe("log / cache / settings / system / source 域", () => {
     };
     const settings: GlobalSettings = {
       startup_mode: "open_control_center",
-      batch_startup_enabled: false,
       language: "zh-cn",
       exit_mode: "keep_in_tray",
       network_proxy: null,
@@ -119,9 +118,7 @@ describe("log / cache / settings / system / source 域", () => {
       freed_bytes: 8,
     });
     expect(await api.settings.get()).toEqual({ settings });
-    expect(
-      await api.settings.set({ startup_mode: "open_control_center", batch_startup_enabled: false }),
-    ).toEqual({ settings });
+    expect(await api.settings.set({ startup_mode: "open_control_center" })).toEqual({ settings });
     expect(await api.settings.set({ network_proxy: "http://127.0.0.1:7890" })).toEqual({
       settings,
     });
@@ -166,7 +163,7 @@ describe("log / cache / settings / system / source 域", () => {
       { method: "settings.get", params: {} },
       {
         method: "settings.set",
-        params: { startup_mode: "open_control_center", batch_startup_enabled: false },
+        params: { startup_mode: "open_control_center" },
       },
       { method: "settings.set", params: { network_proxy: "http://127.0.0.1:7890" } },
       { method: "settings.set", params: { network_proxy: null } },

@@ -23,28 +23,6 @@ pub struct WorkspaceRecord {
     pub open_on_startup: bool,
 }
 
-/// 外部编辑器：用于“用外部编辑器打开”工作区目录。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export)]
-pub enum ExternalEditor {
-    /// Visual Studio Code。
-    #[default]
-    Vscode,
-    /// Cursor。
-    Cursor,
-}
-
-impl ExternalEditor {
-    /// 对应的命令行可执行文件名。
-    pub fn command(&self) -> &'static str {
-        match self {
-            Self::Vscode => "code",
-            Self::Cursor => "cursor",
-        }
-    }
-}
-
 /// 工作区偏好设置。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
@@ -52,8 +30,10 @@ impl ExternalEditor {
 pub struct WorkspacePreferences {
     /// 应用更新后是否清空工作区内的插件授权记录。
     pub clear_auth_on_update: bool,
-    /// 外部编辑器选择，默认 VS Code。
-    pub external_editor: ExternalEditor,
+    /// “打开工作区”时同时使用的程序标识：explorer / vscode / cursor / obsidian / terminal。
+    pub open_with: Vec<String>,
+    /// 关闭工作区主窗时保留当前标签栏，下次启动工作区主窗时一并恢复。
+    pub keep_tabs_on_close: bool,
     /// 工作区选用的主题标识；为空表示无主题，使用 UI 默认外观。
     pub theme: String,
     /// 工作区主题时间表，由 Rust 统一调度。
@@ -64,7 +44,8 @@ impl Default for WorkspacePreferences {
     fn default() -> Self {
         Self {
             clear_auth_on_update: true,
-            external_editor: ExternalEditor::Vscode,
+            open_with: vec!["explorer".to_string()],
+            keep_tabs_on_close: false,
             theme: String::new(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
         }
@@ -99,6 +80,10 @@ pub struct WorkspaceMeta {
     pub preferences: WorkspacePreferences,
     /// 主窗上次关闭时的状态；从未记录时为空。
     pub main_window: Option<MainWindowState>,
+    /// 上次关闭工作区主窗时保存的标签栏快照；未开启保留标签时为空。
+    pub tabs: Vec<WorkspaceTabView>,
+    /// 独立 Dock 窗口上次关闭时的位置尺寸；从未记录时为空。
+    pub dock_window: Option<MainWindowState>,
 }
 
 /// 工作区资源管理器单条目录项。
@@ -316,16 +301,16 @@ mod tests {
         let json = r##"{
             "theme_color": "#4f8cff",
             "created_at": 1765584000123,
-            "preferences": { "clear_auth_on_update": false, "external_editor": "cursor" },
+            "preferences": { "clear_auth_on_update": false, "open_with": ["cursor"], "keep_tabs_on_close": true },
             "main_window": { "w": 1024, "h": 720, "maximized": true }
         }"##;
         let meta: WorkspaceMeta = serde_json::from_str(json)?;
         assert_eq!(meta.created_at, 1765584000123);
         assert!(!meta.preferences.clear_auth_on_update);
-        assert_eq!(
-            meta.preferences.external_editor,
-            super::ExternalEditor::Cursor
-        );
+        assert_eq!(meta.preferences.open_with, vec!["cursor".to_string()]);
+        assert!(meta.preferences.keep_tabs_on_close);
+        assert!(meta.tabs.is_empty());
+        assert!(meta.dock_window.is_none());
         let main_window = meta.main_window;
         assert!(main_window.is_some());
         if let Some(window) = main_window {
@@ -345,7 +330,8 @@ mod tests {
             created_at: 1765584000123,
             preferences: WorkspacePreferences {
                 clear_auth_on_update: false,
-                external_editor: super::ExternalEditor::Cursor,
+                open_with: vec!["explorer".to_string(), "vscode".to_string()],
+                keep_tabs_on_close: true,
                 theme: "local.dark".to_string(),
                 theme_schedule: crate::contract::ThemeScheduleConfig {
                     enabled: true,
@@ -363,28 +349,11 @@ mod tests {
                 h: 720.0,
                 maximized: false,
             }),
+            tabs: Vec::new(),
+            dock_window: None,
         };
         let reparsed: WorkspaceMeta = serde_json::from_str(&serde_json::to_string(&meta)?)?;
         assert_eq!(reparsed, meta);
-        Ok(())
-    }
-
-    // 覆盖：外部编辑器枚举使用小写文本并返回对应命令。
-    #[test]
-    fn external_editor_serializes_and_maps_command() -> anyhow::Result<()> {
-        use super::ExternalEditor;
-        assert_eq!(
-            serde_json::to_string(&ExternalEditor::Vscode)?,
-            "\"vscode\""
-        );
-        assert_eq!(
-            serde_json::to_string(&ExternalEditor::Cursor)?,
-            "\"cursor\""
-        );
-        let parsed: ExternalEditor = serde_json::from_str("\"cursor\"")?;
-        assert_eq!(parsed, ExternalEditor::Cursor);
-        assert_eq!(ExternalEditor::Vscode.command(), "code");
-        assert_eq!(ExternalEditor::Cursor.command(), "cursor");
         Ok(())
     }
 }

@@ -114,6 +114,60 @@ impl WorkspaceTabsState {
         })
     }
 
+    /// 用保存的快照恢复标签页并标记已初始化；激活项无效时退回第一项。
+    pub fn restore(&mut self, tabs: Vec<WorkspaceTabView>, active_tab_id: Option<String>) {
+        let active_exists = active_tab_id
+            .as_ref()
+            .is_some_and(|id| tabs.iter().any(|tab| &tab.tab_id == id));
+        self.active_tab_id = if active_exists {
+            active_tab_id
+        } else {
+            tabs.first().map(|tab| tab.tab_id.clone())
+        };
+        self.tabs = tabs;
+        self.initialized = true;
+    }
+
+    /// 按给定标识顺序重排标签；未列出的标签保持原顺序追加在末尾。
+    pub fn reorder(&mut self, order: &[String]) -> bool {
+        let mut next: Vec<WorkspaceTabView> = Vec::with_capacity(self.tabs.len());
+        for id in order {
+            if let Some(index) = self.tabs.iter().position(|tab| &tab.tab_id == id)
+                && !next.iter().any(|tab| &tab.tab_id == id)
+            {
+                next.push(self.tabs[index].clone());
+            }
+        }
+        for tab in &self.tabs {
+            if !next.iter().any(|item| item.tab_id == tab.tab_id) {
+                next.push(tab.clone());
+            }
+        }
+        let same = next.len() == self.tabs.len()
+            && next
+                .iter()
+                .zip(self.tabs.iter())
+                .all(|(left, right)| left.tab_id == right.tab_id);
+        if same {
+            return false;
+        }
+        self.tabs = next;
+        true
+    }
+
+    /// 直接设置激活项；标签不存在时忽略。
+    pub fn set_active(&mut self, tab_id: &str) {
+        if self.tabs.iter().any(|tab| tab.tab_id == tab_id) {
+            self.active_tab_id = Some(tab_id.to_string());
+        }
+    }
+
+    /// 关闭全部标签并返回被移除的标签列表。
+    pub fn close_all(&mut self) -> Vec<WorkspaceTabView> {
+        self.active_tab_id = None;
+        std::mem::take(&mut self.tabs)
+    }
+
     // 按条件移除标签并修正激活项；存在多项时只移除第一项。
     fn remove_matching(&mut self, predicate: impl Fn(&WorkspaceTabView) -> bool) -> bool {
         let Some(index) = self.tabs.iter().position(predicate) else {
@@ -203,5 +257,67 @@ mod tests {
         state.open_initial(vec![tab("preset:p-00", WorkspaceTabKind::Preset)]);
         assert_eq!(state.view().tabs.len(), 2);
         Ok(())
+    }
+
+    // 覆盖：快照恢复标记初始化并按保存顺序与激活项还原；无效激活项退回第一项。
+    #[test]
+    fn restore_normalizes_active_tab_and_marks_initialized() {
+        let mut state = WorkspaceTabsState::default();
+        let saved = vec![
+            tab("plugin:local.b", WorkspaceTabKind::Plugin),
+            tab("file:a.txt", WorkspaceTabKind::File),
+        ];
+        state.restore(saved.clone(), Some("missing".to_string()));
+        assert!(state.initialized());
+        assert_eq!(state.view().tabs, saved);
+        assert_eq!(
+            state.view().active_tab_id.as_deref(),
+            Some("plugin:local.b")
+        );
+        state.restore(saved.clone(), Some("file:a.txt".to_string()));
+        assert_eq!(state.view().active_tab_id.as_deref(), Some("file:a.txt"));
+    }
+
+    // 覆盖：重排按给定顺序前置、未列出的标签保持原顺序追加，重复与未知标识被忽略。
+    #[test]
+    fn reorder_moves_listed_tabs_and_keeps_rest() {
+        let mut state = WorkspaceTabsState::default();
+        state.open_initial(vec![
+            tab("file:a.txt", WorkspaceTabKind::File),
+            tab("file:b.txt", WorkspaceTabKind::File),
+            tab("file:c.txt", WorkspaceTabKind::File),
+        ]);
+        assert!(!state.reorder(&[
+            "file:a.txt".to_string(),
+            "file:b.txt".to_string(),
+            "file:c.txt".to_string(),
+        ]));
+        assert!(state.reorder(&[
+            "file:c.txt".to_string(),
+            "file:missing".to_string(),
+            "file:c.txt".to_string(),
+        ]));
+        let ids: Vec<String> = state
+            .view()
+            .tabs
+            .into_iter()
+            .map(|item| item.tab_id)
+            .collect();
+        assert_eq!(ids, vec!["file:c.txt", "file:a.txt", "file:b.txt"]);
+    }
+
+    // 覆盖：关闭全部标签返回被移除项并清空激活项。
+    #[test]
+    fn close_all_returns_removed_tabs() {
+        let mut state = WorkspaceTabsState::default();
+        state.open_initial(vec![
+            tab("file:a.txt", WorkspaceTabKind::File),
+            tab("file:b.txt", WorkspaceTabKind::File),
+        ]);
+        let removed = state.close_all();
+        assert_eq!(removed.len(), 2);
+        assert_eq!(state.view().tabs.len(), 0);
+        assert_eq!(state.view().active_tab_id, None);
+        assert!(state.close_all().is_empty());
     }
 }

@@ -91,12 +91,10 @@ impl CoreRuntime {
         };
         state.sanitize();
         state.apply_appearance(&patch)?;
-        // Weblet 不参与鼠标穿透且固定不透明；未声明透明背景的一般插件也不允许开启透明窗口。
+        // 任意 Solo 插件（含 Weblet）都可透明；Weblet 必须保留系统标题栏且不参与鼠标穿透。
         if meta.is_weblet {
             state.click_through = false;
-            state.transparent = false;
-        } else if !meta.solo.transparent {
-            state.transparent = false;
+            state.titlebar = true;
         }
         save_solo_state(&runtime.root, plugin_id, &state)?;
         // 先同步登记表里的外观标记，再把最新状态应用到窗口；两步都不回调 Core，避免同线程重入。
@@ -126,6 +124,123 @@ impl CoreRuntime {
         );
         // 返回最新实例视图即可，调用方本地更新；避免每次勾选触发所有窗口全量刷新。
         self.build_running_view(&runtime, &entry)
+    }
+
+    /// 读取插件 Solo 窗口外观与几何状态；未运行或未保存时按 meta 预设兜底。
+    pub fn plugin_solo_appearance(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<SoloWindowState> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let scanned = match runtime.scanned_plugin(plugin_id) {
+            Some(value) => value,
+            None => return Err(CogxError::not_found("plugin is not installed").into()),
+        };
+        let is_weblet = scanned.meta.weblet.is_some();
+        let mut state = load_solo_state(&runtime.root, plugin_id)
+            .unwrap_or_else(|| SoloWindowState::initial(&scanned.meta.solo, &[]));
+        state.sanitize();
+        if is_weblet {
+            state.titlebar = true;
+            state.click_through = false;
+        }
+        Ok(state)
+    }
+
+    /// 更新插件 Solo 窗口外观（运行与否均可）：写盘并在运行中时实时应用。
+    pub fn set_plugin_solo_appearance(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        patch: SoloAppearancePatch,
+    ) -> anyhow::Result<SoloWindowState> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let scanned = match runtime.scanned_plugin(plugin_id) {
+            Some(value) => value,
+            None => return Err(CogxError::not_found("plugin is not installed").into()),
+        };
+        let is_weblet = scanned.meta.weblet.is_some();
+        let mut state = load_solo_state(&runtime.root, plugin_id)
+            .unwrap_or_else(|| SoloWindowState::initial(&scanned.meta.solo, &[]));
+        state.sanitize();
+        state.apply_appearance(&patch)?;
+        if is_weblet {
+            state.click_through = false;
+            state.titlebar = true;
+        }
+        save_solo_state(&runtime.root, plugin_id, &state)?;
+        let running = {
+            let tokens = lock_recover(&self.tokens);
+            tokens
+                .find_plugin(workspace_id, plugin_id)
+                .map(|(_, entry)| (entry.domain(), entry.plugin_mode()))
+        };
+        if let Some((Some(domain), Some(PluginMode::Solo))) = running
+            && let Some(window) = self.update_solo_window(&domain, |window| {
+                window.always_on_top = state.always_on_top;
+                window.click_through = state.click_through;
+                window.titlebar = state.titlebar;
+                window.transparent = state.transparent;
+                window.clone()
+            })
+        {
+            self.window_port.apply_solo_appearance(&window, &state);
+        }
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.appearance",
+            "UPDATED",
+            Some(
+                format!(
+                    "always_on_top={} click_through={} titlebar={} transparent={}",
+                    state.always_on_top, state.click_through, state.titlebar, state.transparent
+                )
+                .as_str(),
+            ),
+        );
+        Ok(state)
+    }
+
+    /// 按当前形态重启插件：保留令牌并重新加载页面。
+    pub fn restart_plugin(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<PluginView> {
+        let options = WakeOptions {
+            notify_failure: true,
+            focus_when_running: true,
+            ..WakeOptions::default()
+        };
+        self.restart_plugin_with_options(workspace_id, plugin_id, options)
+    }
+
+    /// 存储用量达到配额 85% 时请求弹出提示窗；同一插件同一配额只提示一次。
+    pub fn maybe_warn_storage_quota(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        used: u64,
+        quota: u64,
+    ) {
+        if quota == 0 || used == 0 || used.saturating_mul(100) < quota.saturating_mul(85) {
+            return;
+        }
+        let key = format!("{}:{}:{quota}", workspace_id.as_str(), plugin_id.as_str());
+        if !self.dialogs.should_warn_quota(key.as_str()) {
+            return;
+        }
+        self.request_window(WindowRequest::OpenQuotaWarning {
+            workspace_id: workspace_id.clone(),
+            plugin_id: plugin_id.clone(),
+            used_bytes: used,
+            quota_bytes: quota,
+        });
     }
 
     /// 在 Solo/Weblet 与 Dock 之间切换形态：保留令牌重启，失败不回滚并弹一次提示。
@@ -284,11 +399,9 @@ impl CoreRuntime {
             let mut loaded = load_solo_state(&runtime.root, &plugin_id)
                 .unwrap_or_else(|| SoloWindowState::initial(&meta.solo, &[]));
             loaded.sanitize();
-            if meta.is_weblet || !meta.solo.transparent {
-                loaded.transparent = false;
-            }
             if meta.is_weblet {
                 loaded.click_through = false;
+                loaded.titlebar = true;
             }
             solo_window = Some(loaded);
             devtools_open = self
@@ -305,9 +418,12 @@ impl CoreRuntime {
             started_at: entry.started_at(),
             preset_id: entry.preset_id().cloned(),
             solo_window,
-            transparent_allowed: !meta.is_weblet && meta.solo.transparent,
+            transparent_allowed: true,
             devtools_open,
             memory_bytes: self.plugin_memory_bytes(&domain),
+            token_ready: true,
+            api_ready: state == InstanceState::Ready,
+            page_ready: entry.page_ready_recorded(),
         })
     }
 

@@ -28,6 +28,12 @@ import {
 import { Alert, AlertDescription } from "@src/components/ui/alert";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@src/components/ui/dropdown-menu";
 import { Input } from "@src/components/ui/input";
 
 const store = useControlStore();
@@ -291,37 +297,80 @@ function onDrop(event: DragEvent): void {
   });
 }
 
-// 剪贴板导入：UI 只把原始 HTML 交给 Rust 缓存，标题与目录名在 prepare 后由用户确认。
+// 剪贴板导入：由 Rust 读取系统剪贴板，文件/目录批量走本地路径导入，文本按 HTML 上传。
 async function runClipboardImport(): Promise<void> {
   if (picking.value || ensureWorkspaceId() === null) {
     return;
   }
-  if (
-    typeof navigator === "undefined" ||
-    navigator.clipboard === undefined ||
-    typeof navigator.clipboard.readText !== "function"
-  ) {
-    notice.value = t("importPanel.clipboardUnsupported");
-    return;
-  }
   picking.value = true;
-  let html = "";
+  let content: { paths: string[]; text: string };
   try {
-    html = await navigator.clipboard.readText();
+    content = await store.client.api.plugin.import.clipboard();
   } catch (error) {
     notice.value = t("importPanel.clipboardReadFailed", { message: errorMessage(error) });
     return;
   } finally {
     picking.value = false;
   }
-  if (html.trim().length === 0) {
+  if (content.paths.length > 0) {
+    await importPaths(content.paths);
+    return;
+  }
+  if (content.text.trim().length === 0) {
     notice.value = t("importPanel.pasteHtml");
     return;
   }
-  const file = new File([html], "clipboard.html", { type: "text/html" });
+  const file = new File([content.text], "clipboard.html", { type: "text/html" });
   enqueueUpload(t("importPanel.clipboardName"), "html", (onProgress) =>
     uploadSingleFile(store.client.api.file, file, "html", { onProgress }),
   );
+}
+
+// 单张卡片一键复制到工作区 .cogx/plugins：无弹窗，直接提交该暂存会话。
+async function cloneItemToWorkspace(item: UploadItem): Promise<void> {
+  if (importing.value || item.stage !== "ready" || item.stagingId === null) {
+    return;
+  }
+  const id = ensureWorkspaceId();
+  if (id === null) {
+    return;
+  }
+  importing.value = true;
+  item.stage = "importing";
+  item.progress = null;
+  item.error = "";
+  try {
+    const overrides: ImportStagingOverride[] = [];
+    if (item.kind === "html") {
+      const override: ImportStagingOverride = { staging_id: item.stagingId };
+      const title = item.titleDraft.trim();
+      const pluginName = item.pluginNameDraft.trim();
+      if (title.length > 0) {
+        override.title = title;
+      }
+      if (pluginName.length > 0) {
+        override.plugin_name = pluginName;
+      }
+      overrides.push(override);
+    }
+    const params: {
+      workspace_id: string;
+      staging_ids: string[];
+      overrides?: ImportStagingOverride[];
+    } = { workspace_id: id, staging_ids: [item.stagingId] };
+    if (overrides.length > 0) {
+      params.overrides = overrides;
+    }
+    const result = await store.client.api.plugin.import.commit(params);
+    applyImportOutcomes([item], result.outcomes);
+  } catch (error) {
+    item.stage = "failed";
+    item.progress = null;
+    item.error = errorMessage(error);
+  } finally {
+    importing.value = false;
+    await store.refreshWorkspaces(store.selectedWorkspaceId.value);
+  }
 }
 
 async function runBatchImport(): Promise<void> {
@@ -408,8 +457,9 @@ onBeforeUnmount(() => {
         {{ workspaceAvailable ? "" : t("importPanel.pickWorkspaceHint") }}
       </span>
       <Button
+        v-if="readyCount > 1"
         size="xs"
-        :disabled="!workspaceAvailable || importing || readyCount === 0"
+        :disabled="!workspaceAvailable || importing"
         @click="runBatchImport"
       >
         {{ importLabel }}
@@ -418,25 +468,34 @@ onBeforeUnmount(() => {
 
     <div
       :class="dragging ? DROP_ZONE_ACTIVE : DROP_ZONE_BASE"
+      class="flex min-h-36 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card/50 px-4 py-6 text-center"
       @dragover.prevent="dragging = true"
       @dragleave="dragging = false"
       @drop.prevent="onDrop"
     >
-      <span>{{ t("importPanel.dropLine") }}</span>
+      <span class="text-sm font-medium text-foreground">{{ t("importPanel.dropLine") }}</span>
+      <span class="text-xs text-muted-foreground">{{ t("importPanel.dropFormats") }}</span>
       <span class="text-xs text-muted-foreground">{{ t("importPanel.dropSub") }}</span>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="xs" class="bg-card" @click="pickZipPaths">
-        {{ t("importPanel.pickZip") }}
-      </Button>
-      <Button variant="outline" size="xs" class="bg-card" @click="pickHtmlPaths">
-        {{ t("importPanel.pickHtml") }}
-      </Button>
-      <Button variant="outline" size="xs" class="bg-card" @click="pickFolderPath">
-        {{ t("importPanel.pickFolder") }}
-      </Button>
-      <Button variant="outline" size="xs" class="bg-card" @click="runClipboardImport">
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <Button variant="outline" size="sm" class="bg-card">
+            {{ t("importPanel.pickImportAction") }}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuItem @select="pickZipPaths">{{ t("importPanel.pickZip") }}</DropdownMenuItem>
+          <DropdownMenuItem @select="pickHtmlPaths">{{
+            t("importPanel.pickHtml")
+          }}</DropdownMenuItem>
+          <DropdownMenuItem @select="pickFolderPath">{{
+            t("importPanel.pickFolder")
+          }}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button variant="outline" size="sm" class="bg-card" @click="runClipboardImport">
         {{ t("importPanel.clipboardButton") }}
       </Button>
     </div>
@@ -478,19 +537,42 @@ onBeforeUnmount(() => {
             {{ readySummary(item) }}
           </p>
           <div
-            v-if="item.stage === 'ready' && item.kind === 'html' && item.candidates.length > 0"
-            class="mt-1 flex flex-wrap items-center gap-2"
+            v-if="item.stage === 'ready' && item.candidates.length > 0"
+            class="mt-1 flex flex-col gap-1.5"
           >
-            <Input
-              v-model="item.titleDraft"
-              class="h-7 w-52 rounded px-2 py-1 text-xs"
-              :placeholder="t('importPanel.titlePlaceholder')"
-            />
-            <Input
-              v-model="item.pluginNameDraft"
-              class="h-7 w-52 rounded px-2 py-1 text-xs"
-              :placeholder="t('importPanel.namePlaceholder')"
-            />
+            <div class="flex flex-wrap gap-2">
+              <div
+                v-for="candidate in item.candidates"
+                :key="`${candidate.resource_name}-${candidate.kind}`"
+                class="flex items-center gap-2 rounded-md border border-border/60 bg-card px-2.5 py-1.5 text-xs"
+              >
+                <span class="font-medium text-foreground">{{
+                  candidate.title ?? candidate.original_name
+                }}</span>
+                <span class="text-muted-foreground">{{ candidate.resource_name }}</span>
+                <span class="text-muted-foreground">{{ candidate.kind }}</span>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  :disabled="importing"
+                  @click="cloneItemToWorkspace(item)"
+                >
+                  {{ t("importPanel.cloneToWorkspace") }}
+                </Button>
+              </div>
+            </div>
+            <div v-if="item.kind === 'html'" class="flex flex-wrap items-center gap-2">
+              <Input
+                v-model="item.titleDraft"
+                class="h-7 w-52 rounded px-2 py-1 text-xs"
+                :placeholder="t('importPanel.titlePlaceholder')"
+              />
+              <Input
+                v-model="item.pluginNameDraft"
+                class="h-7 w-52 rounded px-2 py-1 text-xs"
+                :placeholder="t('importPanel.namePlaceholder')"
+              />
+            </div>
           </div>
           <p v-else-if="item.stage === 'done'" class="text-xs text-foreground">
             {{ doneSummary(item) }}

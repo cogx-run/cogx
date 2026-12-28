@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 界面语言：只提供具体语言选项，切换后立即同步窗口、托盘与插件。
+// 全局管理 → 界面语言：以卡片展示具体语言选项，切换后立即同步窗口、托盘与插件。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -9,8 +9,7 @@ import { switchLanguage } from "@src/i18n/host-language";
 import { useControlStore } from "@src/control/context";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, currentLanguage } from "@src/i18n";
-import { Item } from "@src/components/ui/item";
-import { Label } from "@src/components/ui/label";
+import { Card, CardContent } from "@src/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -47,22 +46,31 @@ async function choose(language: UiLanguage): Promise<void> {
       </p>
       <RadioGroup
         :model-value="current"
-        class="flex flex-col gap-2"
+        class="grid gap-2 sm:grid-cols-2"
         :disabled="switching"
         @update:model-value="(value) => choose(value as UiLanguage)"
       >
-        <Item
+        <Card
           v-for="language in SUPPORTED_LANGUAGES"
           :key="language"
-          variant="outline"
-          size="sm"
-          class="gap-2"
+          class="cursor-pointer py-4 transition-colors"
+          :class="
+            current === language
+              ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+              : 'border-border/70 bg-card/80'
+          "
+          @click="choose(language)"
         >
-          <RadioGroupItem :id="`cogx-language-${language}`" :value="language" />
-          <Label :for="`cogx-language-${language}`" class="cursor-pointer text-sm font-medium">
-            {{ LANGUAGE_NAMES[language] }}
-          </Label>
-        </Item>
+          <CardContent class="flex items-center gap-3 px-4">
+            <RadioGroupItem :id="`cogx-language-${language}`" :value="language" />
+            <span class="flex min-w-0 flex-col">
+              <span class="text-sm font-medium text-foreground">{{
+                LANGUAGE_NAMES[language]
+              }}</span>
+              <span class="text-xs text-muted-foreground">{{ language }}</span>
+            </span>
+          </CardContent>
+        </Card>
       </RadioGroup>
       <p class="text-xs text-muted-foreground">{{ t("language.note") }}</p>
     </SectionCard>

@@ -25,8 +25,10 @@ pub struct WorkspaceView {
     pub open: bool,
     /// 磁盘路径当前是否不可用（失效提醒）。
     pub missing: bool,
-    /// 工作区级偏好：主题、主题时间表、更新清授权与外部编辑器。
+    /// 工作区级偏好：主题、主题时间表、打开方式与保留标签等。
     pub preferences: WorkspacePreferences,
+    /// `.cogx/plugins` 是否非空（至少有一个插件目录），用于插件工坊显示私有源。
+    pub has_private_plugins: bool,
 }
 
 impl WorkspaceView {
@@ -51,8 +53,29 @@ impl WorkspaceView {
             open,
             missing,
             preferences: preferences.clone(),
+            has_private_plugins: workspace_has_private_plugins(&record.path),
         }
     }
+}
+
+// 检查工作区 `.cogx/plugins` 是否存在非空插件目录。
+fn workspace_has_private_plugins(root: &str) -> bool {
+    let plugins_root = std::path::Path::new(root).join(".cogx").join("plugins");
+    let Ok(entries) = cogx_fs::read_dir(&plugins_root) else {
+        return false;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            return true;
+        }
+    }
+    false
 }
 
 /// 宿主前端看到的插件资源：原始扫描元数据与登记记录，不做有效状态与占用计算。
@@ -170,7 +193,8 @@ mod tests {
         };
         let preferences = WorkspacePreferences {
             clear_auth_on_update: false,
-            external_editor: crate::contract::ExternalEditor::Cursor,
+            open_with: vec!["explorer".to_string(), "cursor".to_string()],
+            keep_tabs_on_close: true,
             theme: "local.dark".to_string(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
         };

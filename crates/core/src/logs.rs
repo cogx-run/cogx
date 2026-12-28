@@ -6,7 +6,9 @@ mod reader;
 mod redact;
 mod writer;
 
+pub use reader::LogFilterOptions;
 pub use reader::cleanup_logs;
+pub use reader::collect_filter_options;
 pub use reader::export_entries;
 pub use reader::latest_startup_phases;
 pub use reader::read_entries;
@@ -75,15 +77,31 @@ pub struct LogFilter {
     pub workspace_id: Option<String>,
     /// 只保留指定插件；为空表示不过滤。
     pub plugin_id: Option<String>,
+    /// 只保留指定日志分区（core / window / web / plugin）。
+    pub partition: Option<String>,
+    /// 只保留指定插件来源标识。
+    pub source: Option<String>,
+    /// 插件名字模糊搜索（匹配插件标识与消息文本）。
+    pub plugin_search: Option<String>,
+    /// 起始日期（YYYY-MM-DD）。
+    pub from_date: Option<String>,
+    /// 结束日期（YYYY-MM-DD）。
+    pub to_date: Option<String>,
 }
 
 impl LogFilter {
     /// 由查询参数构造筛选条件：空串视为不过滤，级别统一转小写，类型支持空串与 `all`。
+    #[allow(clippy::too_many_arguments)]
     pub fn from_parts(
         log_type: Option<&str>,
         levels: &[String],
         workspace_id: Option<&str>,
         plugin_id: Option<&str>,
+        partition: Option<&str>,
+        source: Option<&str>,
+        plugin_search: Option<&str>,
+        from_date: Option<&str>,
+        to_date: Option<&str>,
     ) -> anyhow::Result<Self> {
         let log_type = parse_log_kind(log_type)?;
         let mut normalized_levels: Vec<String> = Vec::new();
@@ -99,6 +117,11 @@ impl LogFilter {
             levels: normalized_levels,
             workspace_id: normalize_filter_text(workspace_id),
             plugin_id: normalize_filter_text(plugin_id),
+            partition: normalize_filter_text(partition),
+            source: normalize_filter_text(source),
+            plugin_search: normalize_filter_text(plugin_search),
+            from_date: normalize_filter_text(from_date),
+            to_date: normalize_filter_text(to_date),
         })
     }
 }

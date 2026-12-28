@@ -151,12 +151,17 @@ pub(crate) fn apply_solo_appearance(
     if let Err(error) = window.set_ignore_cursor_events(click_through) {
         log_apply_failure(app, runtime, "click_through", &error);
     }
-    if let Err(error) = window.set_decorations(state.titlebar) {
+    // Weblet 必须保留系统标题栏，其余 Solo 窗口按保存的外观切换。
+    let titlebar = if runtime.is_weblet {
+        true
+    } else {
+        state.titlebar
+    };
+    if let Err(error) = window.set_decorations(titlebar) {
         log_apply_failure(app, runtime, "titlebar", &error);
     }
-    // Weblet 固定不透明，主题切换或外观更新都只写白色背景。
-    let transparent = state.transparent && !runtime.is_weblet;
-    if let Err(error) = window.set_background_color(Some(appearance::background_color(transparent)))
+    if let Err(error) =
+        window.set_background_color(Some(appearance::background_color(state.transparent)))
     {
         log_apply_failure(app, runtime, "transparent", &error);
     }

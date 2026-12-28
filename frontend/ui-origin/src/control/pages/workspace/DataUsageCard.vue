@@ -4,7 +4,6 @@
 import { useI18n } from "vue-i18n";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import { formatBytes, formatTime } from "@src/ui/format";
-import { phaseText } from "@src/ui/phase";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
@@ -40,24 +39,7 @@ const { t } = useI18n();
         <span>{{ t("workspaceData.codeBytes", { size: formatBytes(usage.code_bytes) }) }}</span>
         <span>{{ t("workspaceData.dataBytes", { size: formatBytes(usage.data_bytes) }) }}</span>
         <span>{{ t("workspaceData.lastWrite", { time: formatTime(usage.last_write_at) }) }}</span>
-        <span>
-          {{
-            t("workspaceData.memoryLabel", {
-              value:
-                usage.memory_bytes === null
-                  ? t("workspaceData.memoryUnavailable")
-                  : formatBytes(usage.memory_bytes),
-            })
-          }}
-        </span>
       </div>
-      <div v-if="usage.startup_phases.length > 0" class="flex flex-wrap items-center gap-1.5">
-        <span class="text-xs text-muted-foreground">{{ t("workspaceData.recentStartup") }}</span>
-        <Badge v-for="phase in usage.startup_phases" :key="phase.phase" variant="outline">
-          {{ phaseText(phase.phase, t) }} {{ phase.elapsed_ms }} ms
-        </Badge>
-      </div>
-      <p v-else class="text-xs text-muted-foreground">{{ t("workspaceData.noStartup") }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <Button variant="destructive" size="sm" @click="emit('reset-data')">
           {{ t("workspaceData.resetData") }}

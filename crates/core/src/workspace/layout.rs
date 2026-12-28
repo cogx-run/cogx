@@ -151,6 +151,8 @@ pub fn ensure_workspace_layout(
         created_at: now_ms,
         preferences: WorkspacePreferences::default(),
         main_window: None,
+        tabs: Vec::new(),
+        dock_window: None,
     };
     let meta_payload = json_pretty_bytes(&meta)?;
     write_if_missing(&cogx_dir.join(WORKSPACE_META_FILE), &meta_payload)?;

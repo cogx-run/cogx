@@ -165,6 +165,34 @@ pub(crate) async fn handle_plugin_import_staging(
     result_value(PluginImportCommitResult { outcomes })
 }
 
+/// `plugin.import.clipboard`：由 Rust 读取系统剪贴板的文件列表与文本。
+pub(crate) async fn handle_plugin_import_clipboard(
+    state: &Arc<ServerState>,
+) -> anyhow::Result<Value> {
+    let content = tokio::task::spawn_blocking(crate::platform::clipboard::read_clipboard)
+        .await
+        .map_err(|error| CogxError::internal(format!("clipboard task failed: {error}")))??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "import.clipboard",
+        "READ",
+        Some(
+            format!(
+                "paths={} text_bytes={}",
+                content.paths.len(),
+                content.text.len()
+            )
+            .as_str(),
+        ),
+    );
+    result_value(cogx_core::contract::PluginImportClipboardResult {
+        paths: content.paths,
+        text: content.text,
+    })
+}
+
 /// `plugin.import.from_paths`：从原生选择器返回的本地路径直接创建导入暂存会话。
 ///
 /// 点击选择文件/文件夹走这里，Rust 直接读盘，不走 HTTP 上传；拖入场景仍走上传。

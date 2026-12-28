@@ -32,6 +32,9 @@ function buildRunning(): RunningPluginView {
     transparent_allowed: true,
     devtools_open: false,
     memory_bytes: null,
+    token_ready: true,
+    api_ready: true,
+    page_ready: true,
   };
 }
 

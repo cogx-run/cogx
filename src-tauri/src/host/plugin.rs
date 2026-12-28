@@ -184,6 +184,19 @@ pub(super) async fn handle_plugin_open(
     result_value(OkResult { ok: true })
 }
 
+/// 按当前形态重启插件实例。
+pub(super) async fn handle_plugin_restart(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginScopedParams = parse_params(params, "plugin.restart")?;
+    let plugin = state
+        .core
+        .call(move |core| core.restart_plugin(&parsed.workspace_id, &parsed.plugin_id))
+        .await??;
+    result_value(PluginResult { plugin })
+}
+
 /// 关闭插件实例，收藏与启用状态保持不变。
 pub(super) async fn handle_plugin_close(
     state: &Arc<ServerState>,

@@ -218,7 +218,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
 </script>
 
 <template>
-  <PageShell :title="t('globalCache.title')">
+  <PageShell :title="t('globalCache.title')" :description="t('globalCache.desc')">
     <SectionCard>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex min-w-0 flex-col gap-0.5">

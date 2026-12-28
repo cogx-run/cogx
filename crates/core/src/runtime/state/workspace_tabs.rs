@@ -310,7 +310,11 @@ impl CoreRuntime {
     }
 
     // 首次读取标签列表时补出运行中的嵌入预设与 Dock 插件标签；只执行一次。
-    fn ensure_initial_tabs(&self, workspace_id: &WorkspaceId, runtime: &WorkspaceRuntime) {
+    pub(crate) fn ensure_initial_tabs(
+        &self,
+        workspace_id: &WorkspaceId,
+        runtime: &WorkspaceRuntime,
+    ) {
         let already = {
             let guard = lock_recover(&runtime.tabs);
             guard.initialized()
@@ -375,7 +379,11 @@ impl CoreRuntime {
     }
 
     // 向所有宿主窗口推送当前工作区的标签页快照；前端按 workspace_id 过滤。
-    fn broadcast_workspace_tabs(&self, workspace_id: &WorkspaceId, result: &WorkspaceTabsResult) {
+    pub(crate) fn broadcast_workspace_tabs(
+        &self,
+        workspace_id: &WorkspaceId,
+        result: &WorkspaceTabsResult,
+    ) {
         self.broadcast_host_event(
             HOST_EVENT_WORKSPACE_TABS,
             json!({

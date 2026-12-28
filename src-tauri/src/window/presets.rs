@@ -40,6 +40,7 @@ pub(super) fn ensure_presets_window(
             height: 720.0,
             min_size: None,
             placement: None,
+            translucent: false,
         },
     ) {
         Ok(value) => value,

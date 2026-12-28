@@ -128,6 +128,7 @@ impl CoreRuntime {
             workspaces.insert(workspace_id.clone(), Arc::clone(&runtime));
         }
         self.workspace.clear_window_deferred(workspace_id);
+        self.restore_workspace_tabs(workspace_id, &runtime);
         self.request_window(WindowRequest::OpenWorkspace {
             workspace_id: workspace_id.clone(),
             name: record.name.clone(),
@@ -255,11 +256,66 @@ impl CoreRuntime {
     }
 
     /// 关闭工作区：结束该工作区全部运行实例并卸载运行时，磁盘文件保持不动。
+    ///
+    /// 关闭前按工作区偏好保存或清空标签栏快照，下次打开时据此恢复。
     pub fn close_workspace(&self, workspace_id: &WorkspaceId) -> anyhow::Result<WorkspaceView> {
         let record = {
             let registry = self.workspace.registry();
             registry.record_or_not_found(workspace_id)?
         };
+        self.save_or_clear_tab_snapshot(workspace_id);
+        self.shutdown_workspace_instances_and_windows(workspace_id);
+        self.request_window(WindowRequest::CloseWorkspace {
+            workspace_id: workspace_id.clone(),
+        });
+        self.broadcast_host_event(
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        self.broadcast_host_event(
+            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.lifecycle",
+            "CLOSED",
+            Some(format!("name={}", record.name).as_str()),
+        );
+        Ok(self.workspace_view(&record, false))
+    }
+
+    /// 工作区主窗被用户关闭后的收尾：保存标签快照、结束全部插件实例并卸载运行时。
+    ///
+    /// 主窗关闭即视为关闭工作区；Solo、预设与独立 Dock 窗口一并关闭，避免残留孤儿实例。
+    pub fn handle_workspace_main_window_closed(&self, workspace_id: &WorkspaceId) {
+        self.save_or_clear_tab_snapshot(workspace_id);
+        if !self.has_workspace_runtime(workspace_id) {
+            return;
+        }
+        self.shutdown_workspace_instances_and_windows(workspace_id);
+        self.broadcast_host_event(
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        self.broadcast_host_event(
+            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
+            json!({ "workspace_id": workspace_id.as_str() }),
+        );
+        self.logger.log_system(
+            "info",
+            Some(workspace_id),
+            None,
+            "workspace.lifecycle",
+            "CLOSED_WITH_WINDOW",
+            None,
+        );
+    }
+
+    // 卸下运行时：结束全部插件实例并关闭 Solo、预设与独立 Dock 窗口，清理能力令牌与批量队列。
+    fn shutdown_workspace_instances_and_windows(&self, workspace_id: &WorkspaceId) {
         {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.remove(workspace_id);
@@ -334,26 +390,6 @@ impl CoreRuntime {
             let mut queues = self.workspace.batch_queues();
             queues.remove(workspace_id);
         }
-        self.request_window(WindowRequest::CloseWorkspace {
-            workspace_id: workspace_id.clone(),
-        });
-        self.broadcast_host_event(
-            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        self.broadcast_host_event(
-            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        self.logger.log_system(
-            "info",
-            Some(workspace_id),
-            None,
-            "workspace.lifecycle",
-            "CLOSED",
-            Some(format!("name={}", record.name).as_str()),
-        );
-        Ok(self.workspace_view(&record, false))
     }
 
     /// 设置工作区是否随 CogX 启动自动打开，并广播工作区列表变化。

@@ -107,6 +107,11 @@ pub(super) async fn handle_file_write(
                 WriteContent::Binary => write(payload_owned.as_slice())?,
                 WriteContent::Text(content) => write(content.as_bytes())?,
             }
+            if namespace == FileNamespace::Storage
+                && let Ok(usage) = runtime.storage().usage(&plugin_id)
+            {
+                core.maybe_warn_storage_quota(&workspace_id, &plugin_id, usage.used, usage.quota);
+            }
             Ok(())
         })
         .await??;

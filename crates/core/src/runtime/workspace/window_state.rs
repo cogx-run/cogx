@@ -42,4 +42,27 @@ impl CoreRuntime {
         };
         update_main_window_state(&root, state)
     }
+
+    /// 读取独立 Dock 窗口上次保存的位置尺寸。
+    pub fn workspace_dock_window_state(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> Option<MainWindowState> {
+        let root = self.workspace_root_path(workspace_id)?;
+        read_workspace_meta(&root).dock_window
+    }
+
+    /// 写回独立 Dock 窗口位置尺寸到 `workspace.json`；不依赖运行时是否卸载。
+    pub fn save_workspace_dock_window_state(
+        &self,
+        workspace_id: &WorkspaceId,
+        state: MainWindowState,
+    ) -> anyhow::Result<()> {
+        let Some(root) = self.workspace_root_path(workspace_id) else {
+            return Err(CogxError::not_found("workspace is not registered").into());
+        };
+        let mut meta = read_workspace_meta(&root);
+        meta.dock_window = Some(state);
+        crate::write_workspace_meta(&root, &meta)
+    }
 }

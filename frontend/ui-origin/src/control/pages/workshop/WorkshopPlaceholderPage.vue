@@ -19,7 +19,7 @@ defineProps<{ title: string }>();
 </script>
 
 <template>
-  <PageShell :title="title">
+  <PageShell :title="title" :description="t('workshopPlaceholder.desc')">
     <SectionCard>
       <Empty class="border border-dashed border-border py-10 md:py-10">
         <EmptyHeader>

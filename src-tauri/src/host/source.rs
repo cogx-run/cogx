@@ -147,6 +147,22 @@ pub(super) async fn handle_source_mount_rescan(
     result_value(MountSourceResult { source })
 }
 
+/// 在系统文件管理器中打开挂载源目录。
+pub(super) async fn handle_source_mount_open_dir(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: SourceMountIdParams = parse_params(params, "source.mount.open_dir")?;
+    let source_id = parsed.source_id;
+    let sources = state.mount_sources().list();
+    let source = sources
+        .iter()
+        .find(|item| item.source_id == source_id)
+        .ok_or_else(|| CogxError::not_found("mount source not found"))?;
+    crate::platform::opener::open_directory(state.app_handle.as_ref(), Path::new(&source.path))?;
+    result_value(cogx_core::contract::OkResult { ok: true })
+}
+
 /// 移除挂载源登记：只删登记并结束该来源的运行实例，不动挂载目录与工作区数据。
 pub(super) async fn handle_source_mount_remove(
     state: &Arc<ServerState>,

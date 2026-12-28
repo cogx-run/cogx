@@ -37,12 +37,11 @@ async fn startup_preferences_decide_startup_windows() -> anyhow::Result<()> {
     assert_eq!(workspaces.len(), 1);
     assert!(workspaces[0].open);
 
-    // 场景二：直接打开控制中心且关闭批量拉起，不打开任何工作区
+    // 场景二：直接打开控制中心且未勾选“随 CogX 启动”，不打开任何工作区
     let control_env = TempEnv::create("startup-control")?;
-    control_env.set_startup_record(true, Some(1_000))?;
+    control_env.set_startup_record(false, Some(1_000))?;
     control_env.write_settings(&json!({
-        "startup_mode": "open_control_center",
-        "batch_startup_enabled": false
+        "startup_mode": "open_control_center"
     }))?;
     let (control_server, mut control_rx) = control_env.start_with_windows(5).await?;
     assert!(
@@ -60,12 +59,11 @@ async fn startup_preferences_decide_startup_windows() -> anyhow::Result<()> {
     assert_eq!(control_workspaces.len(), 1);
     assert!(!control_workspaces[0].open);
 
-    // 场景三：直接打开控制中心但开启批量拉起，仍按登记顺序打开“随 CogX 启动”的工作区
+    // 场景三：直接打开控制中心并勾选“随 CogX 启动”，仍按登记顺序打开对应工作区
     let batch_env = TempEnv::create("startup-batch")?;
     batch_env.set_startup_record(true, None)?;
     batch_env.write_settings(&json!({
-        "startup_mode": "open_control_center",
-        "batch_startup_enabled": true
+        "startup_mode": "open_control_center"
     }))?;
     let (batch_server, mut batch_rx) = batch_env.start_with_windows(5).await?;
     assert!(
@@ -96,14 +94,13 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
         initial["result"]["settings"]["startup_mode"],
         "restore_last_workspace"
     );
-    assert_eq!(initial["result"]["settings"]["batch_startup_enabled"], true);
 
     let updated = request(
         &mut host,
         2,
         &host_token,
         "settings.set",
-        json!({ "startup_mode": "open_control_center", "batch_startup_enabled": false }),
+        json!({ "startup_mode": "open_control_center" }),
     )
     .await?;
     assert_eq!(updated["ok"], true);
@@ -111,13 +108,8 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
         updated["result"]["settings"]["startup_mode"],
         "open_control_center"
     );
-    assert_eq!(
-        updated["result"]["settings"]["batch_startup_enabled"],
-        false
-    );
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
     assert_eq!(saved["startup_mode"], "open_control_center");
-    assert_eq!(saved["batch_startup_enabled"], false);
     assert_eq!(saved["developer_mode"], false);
 
     // 开发者模式落盘并广播给宿主窗口；推送可能先于响应到达，用 recv_response 一并收集

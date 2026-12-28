@@ -14,12 +14,14 @@ import AuthPromptWindow from "@src/pages/dialog/AuthPromptWindow.vue";
 import ConfirmDialogWindow from "@src/pages/dialog/ConfirmDialogWindow.vue";
 import FaultDialogWindow from "@src/pages/dialog/FaultDialogWindow.vue";
 import NotifyCard from "@src/pages/dialog/NotifyCard.vue";
+import QuotaWarningWindow from "@src/pages/dialog/QuotaWarningWindow.vue";
 
 const DIALOG_COMPONENTS: Record<string, Component> = {
   notify: NotifyCard,
   confirm: ConfirmDialogWindow,
   fault: FaultDialogWindow,
   auth: AuthPromptWindow,
+  quota: QuotaWarningWindow,
 };
 
 // 读取 type 参数并挂载对应对话框界面。

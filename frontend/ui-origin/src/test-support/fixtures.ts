@@ -69,9 +69,11 @@ export function makeWorkspace(id: string): WorkspaceView {
     missing: false,
     preferences: {
       clear_auth_on_update: true,
-      external_editor: "vscode",
+      open_with: ["explorer"],
+      keep_tabs_on_close: false,
       theme: "",
       theme_schedule: { enabled: false, rules: [] },
     },
+    has_private_plugins: false,
   };
 }

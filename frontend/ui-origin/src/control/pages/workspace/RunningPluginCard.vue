@@ -59,6 +59,23 @@ const { t } = useI18n();
               {{ t("workspaceRunning.memoryEstimate", { size: formatBytes(plugin.memory_bytes) }) }}
             </template>
           </p>
+          <div class="mt-1 flex flex-wrap items-center gap-1.5">
+            <Badge :variant="plugin.token_ready ? 'outline' : 'secondary'">
+              {{ t("workspaceRunning.readyToken") }}：{{
+                plugin.token_ready ? t("workspaceRunning.readyYes") : t("workspaceRunning.readyNo")
+              }}
+            </Badge>
+            <Badge :variant="plugin.api_ready ? 'outline' : 'secondary'">
+              {{ t("workspaceRunning.readyApi") }}：{{
+                plugin.api_ready ? t("workspaceRunning.readyYes") : t("workspaceRunning.readyNo")
+              }}
+            </Badge>
+            <Badge :variant="plugin.page_ready ? 'outline' : 'secondary'">
+              {{ t("workspaceRunning.readyPage") }}：{{
+                plugin.page_ready ? t("workspaceRunning.readyYes") : t("workspaceRunning.readyNo")
+              }}
+            </Badge>
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <Button

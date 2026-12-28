@@ -11,7 +11,7 @@ import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useControlStore } from "@src/control/context";
 import { isThemeCompatible } from "@src/ui/theme-model";
 import { Button } from "@src/components/ui/button";
-import { Item } from "@src/components/ui/item";
+import { Card, CardContent } from "@src/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
@@ -141,16 +141,28 @@ async function confirmDelete(): Promise<void> {
     <SectionCard :title="t('appearance.uiSection')">
       <RadioGroup
         :model-value="activeUi"
-        class="flex flex-col gap-2"
+        class="grid gap-2 sm:grid-cols-2"
         @update:model-value="(value) => chooseUi(String(value))"
       >
-        <Item v-for="ui in uis" :key="ui.ui_id" variant="outline" size="sm" class="gap-3">
-          <RadioGroupItem :id="`cogx-ui-${ui.ui_id}`" :value="ui.ui_id" />
-          <label :for="`cogx-ui-${ui.ui_id}`" class="flex min-w-0 flex-1 cursor-pointer flex-col">
-            <span class="text-sm font-medium text-foreground">{{ ui.title }}</span>
-            <span class="text-xs text-muted-foreground">{{ ui.ui_id }} · v{{ ui.version }}</span>
-          </label>
-        </Item>
+        <Card
+          v-for="ui in uis"
+          :key="ui.ui_id"
+          class="cursor-pointer py-4 transition-colors"
+          :class="
+            activeUi === ui.ui_id
+              ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
+              : 'border-border/70 bg-card/80'
+          "
+          @click="chooseUi(ui.ui_id)"
+        >
+          <CardContent class="flex items-center gap-3 px-4">
+            <RadioGroupItem :id="`cogx-ui-${ui.ui_id}`" :value="ui.ui_id" />
+            <span class="flex min-w-0 flex-col">
+              <span class="text-sm font-medium text-foreground">{{ ui.title }}</span>
+              <span class="text-xs text-muted-foreground">{{ ui.ui_id }} · v{{ ui.version }}</span>
+            </span>
+          </CardContent>
+        </Card>
       </RadioGroup>
     </SectionCard>
     <SectionCard>

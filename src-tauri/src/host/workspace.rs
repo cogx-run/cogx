@@ -10,6 +10,8 @@ use cogx_core::contract::WorkspaceCreateParams;
 use cogx_core::contract::WorkspaceIdParams;
 use cogx_core::contract::WorkspaceListParams;
 use cogx_core::contract::WorkspaceListResult;
+use cogx_core::contract::WorkspacePathCheckParams;
+use cogx_core::contract::WorkspacePathCheckResult;
 use cogx_core::contract::WorkspacePathParams;
 use cogx_core::contract::WorkspaceReorderParams;
 use cogx_core::contract::WorkspaceResult;
@@ -96,6 +98,20 @@ pub(super) async fn handle_workspace_detail(
         })
         .await??;
     result_value(WorkspaceResult { workspace })
+}
+
+/// 检查工作区目录是否可用于登记。
+pub(super) async fn handle_workspace_check_path(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspacePathCheckParams = parse_params(params, "workspace.check_path")?;
+    let path = parsed.path;
+    let result: WorkspacePathCheckResult = state
+        .core
+        .call(move |core| core.check_workspace_directory(&path))
+        .await?;
+    result_value(result)
 }
 
 /// 登记工作区目录并初始化 `.cogx/`。
@@ -214,12 +230,12 @@ pub(super) async fn handle_workspace_reorder(
     })
 }
 
-/// 用工作区选择的外部编辑器（VS Code / Cursor）打开工作区目录。
-pub(super) async fn handle_workspace_open_editor(
+/// 用工作区设置的程序（可多选）打开工作区目录。
+pub(super) async fn handle_workspace_open_dir(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.open_editor")?;
+    let parsed: WorkspaceIdParams = parse_params(params, "workspace.open_dir")?;
     let workspace_id = parsed.workspace_id;
     let record = state
         .core
@@ -235,25 +251,25 @@ pub(super) async fn handle_workspace_open_editor(
         );
     }
     let meta = cogx_core::read_workspace_meta(path);
-    let editor = meta.preferences.external_editor;
-    crate::platform::editor::launch_external_editor(editor, path)?;
-    result_value(OkResult { ok: true })
-}
-
-/// 在系统文件管理器中打开工作区目录。
-pub(super) async fn handle_workspace_open_dir(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.open_dir")?;
-    let workspace_id = parsed.workspace_id;
-    let record = state
-        .core
-        .call(move |core| {
-            let registry = core.workspace().registry();
-            registry.record_or_not_found(&workspace_id)
-        })
-        .await??;
-    crate::platform::opener::open_directory(state.app_handle.as_ref(), Path::new(&record.path))?;
+    let apps = if meta.preferences.open_with.is_empty() {
+        vec!["explorer".to_string()]
+    } else {
+        meta.preferences.open_with
+    };
+    let mut failures: Vec<String> = Vec::new();
+    for app_id in &apps {
+        if let Err(error) =
+            crate::platform::editor::launch_workspace_app(state.app_handle.as_ref(), app_id, path)
+        {
+            failures.push(format!("{app_id}: {error}"));
+        }
+    }
+    if !failures.is_empty() {
+        return Err(CogxError::internal(format!(
+            "failed to open workspace: {}",
+            failures.join("; ")
+        ))
+        .into());
+    }
     result_value(OkResult { ok: true })
 }

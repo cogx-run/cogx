@@ -1,11 +1,13 @@
-// 宿主权限与配额 API：列出授权记录、读取单条、按目录浏览、合并更新网络、静态资源、目录与配额授权。
+// 宿主权限与配额 API：列出授权记录、读取单条、按目录与文件树浏览、打开授权弹窗与合并更新授权。
 //
 // 业务编排（落盘、快照同步、广播、审计）统一在 CoreRuntime 完成，这里只做参数解析与结果包装。
 
 use std::sync::Arc;
 
 use cogx_core::contract::AuthRecord;
+use cogx_core::contract::OkResult;
 use cogx_core::contract::PermissionDirsResult;
+use cogx_core::contract::PermissionEntriesResult;
 use cogx_core::contract::PermissionListDirsParams;
 use cogx_core::contract::PermissionListParams;
 use cogx_core::contract::PermissionListResult;
@@ -17,6 +19,7 @@ use cogx_core::contract::contains_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
+use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
 use super::parse_params;
@@ -79,6 +82,43 @@ pub(super) async fn handle_permission_list_dirs(
         })
         .await??;
     result_value(PermissionDirsResult { dirs })
+}
+
+/// 列出授权文件树的直接子项（不含点开头项）。
+pub(super) async fn handle_permission_list_entries(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PermissionListDirsParams = parse_params(params, "permission.list_entries")?;
+    let entries = state
+        .core
+        .call(move |core| {
+            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
+            runtime.files().list_grant_entries(&parsed.path)
+        })
+        .await??;
+    result_value(PermissionEntriesResult { entries })
+}
+
+/// 打开指定插件的独立授权弹窗。
+pub(super) async fn handle_permission_open_dialog(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginScopedParams = parse_params(params, "permission.open_dialog")?;
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    state
+        .core
+        .call(move |core| -> anyhow::Result<()> {
+            core.request_window(WindowRequest::OpenAuthPrompt {
+                workspace_id,
+                plugin_id,
+            });
+            Ok(())
+        })
+        .await??;
+    result_value(OkResult { ok: true })
 }
 
 /// 合并更新授权：按补丁依次处理网络、目录与配额，返回最新授权记录。

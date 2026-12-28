@@ -191,6 +191,74 @@ impl WorkspaceFiles {
         Ok(())
     }
 
+    /// 列出授权文件树的直接子项：跳过点开头项与符号链接，目录在前按名称升序。
+    pub fn list_grant_entries(
+        &self,
+        path: &str,
+    ) -> anyhow::Result<Vec<crate::contract::WorkspaceFileEntry>> {
+        let base_path = if path.is_empty() {
+            String::new()
+        } else {
+            validate_relative_path(path)?
+        };
+        let target = if base_path.is_empty() {
+            self.root.clone()
+        } else {
+            resolve_within_root(&self.root, &base_path)?
+        };
+        let entries = match fs::read_dir(&target) {
+            Ok(value) => value,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => {
+                return Err(CogxError::internal(format!(
+                    "failed to list workspace entries: {error}"
+                ))
+                .into());
+            }
+        };
+        let mut items: Vec<crate::contract::WorkspaceFileEntry> = Vec::new();
+        for entry in entries {
+            let entry = match entry {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            let file_name = match entry.file_name().into_string() {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if is_hidden_name(&file_name) {
+                continue;
+            }
+            let file_type = match entry.file_type() {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if file_type.is_symlink() {
+                continue;
+            }
+            let relative = if base_path.is_empty() {
+                file_name.clone()
+            } else {
+                format!("{base_path}/{file_name}")
+            };
+            items.push(crate::contract::WorkspaceFileEntry {
+                path: relative,
+                name: file_name,
+                is_directory: file_type.is_dir(),
+                size: None,
+                modified: None,
+            });
+        }
+        items.sort_by(|left, right| {
+            right
+                .is_directory
+                .cmp(&left.is_directory)
+                .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+                .then_with(|| left.name.cmp(&right.name))
+        });
+        Ok(items)
+    }
+
     /// 列出指定目录的直接子目录（相对工作区根的路径），跳过隐藏项与符号链接，按路径排序。
     pub fn list_directories(&self, path: &str) -> anyhow::Result<Vec<String>> {
         let base_path = if path.is_empty() {

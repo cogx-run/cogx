@@ -64,6 +64,22 @@ pub fn dialog_window_chrome() -> WindowChrome {
     }
 }
 
+/// 独立 Dock 窗口外观：无边框、半透明背景、自绘毛玻璃标题栏，由前端绘制圆角。
+pub fn dock_window_chrome() -> WindowChrome {
+    let shadow = if cfg!(target_os = "windows") {
+        Some(false)
+    } else {
+        None
+    };
+    WindowChrome {
+        decorations: false,
+        shadow,
+        transparent: true,
+        background: Color(0, 0, 0, 0),
+        overlay_titlebar: false,
+    }
+}
+
 /// Solo/Weblet 窗口外观：titlebar 控制原生标题栏与边框显示，transparent 控制 Webview 背景是否透明。
 ///
 /// 只有显式声明需要透明背景的一般插件 Solo 窗口才会传入 `transparent = true` 以保留透明窗口能力；

@@ -1,9 +1,8 @@
 <script setup lang="ts">
-// 工作区 → 工作区设置：展示名称/短 ID、打开关闭、目录入口、外部编辑器与设置开关。
+// 工作区 → 工作区设置：展示名称/短 ID、启动与关闭主窗、定位主窗、打开方式、保留标签与偏好开关。
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ExternalEditor } from "@cogx/shared/types/ExternalEditor";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
@@ -11,14 +10,13 @@ import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
-import { Label } from "@src/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@src/components/ui/select";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@src/components/ui/dropdown-menu";
+import { Label } from "@src/components/ui/label";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
@@ -27,6 +25,15 @@ import SettingRow from "@src/components/common/SettingRow.vue";
 
 type WorkspaceUpdatePatch = Omit<WorkspaceUpdateParams, "workspace_id">;
 
+/// “打开工作区”可选程序：值、翻译键与图标字符。
+const OPEN_WITH_OPTIONS: Array<{ value: string; labelKey: string }> = [
+  { value: "explorer", labelKey: "workspacePrefs.openWithExplorer" },
+  { value: "vscode", labelKey: "workspacePrefs.openWithVscode" },
+  { value: "cursor", labelKey: "workspacePrefs.openWithCursor" },
+  { value: "obsidian", labelKey: "workspacePrefs.openWithObsidian" },
+  { value: "terminal", labelKey: "workspacePrefs.openWithTerminal" },
+];
+
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
@@ -34,6 +41,22 @@ const { selectedWorkspace, selectedWorkspaceId } = store;
 const notice = useToastNotice();
 const pendingClose = ref(false);
 const pendingAction = ref<string | null>(null);
+
+const selectedOpenWith = computed<string[]>(
+  () => selectedWorkspace.value?.preferences.open_with ?? [],
+);
+const openWithSummary = computed(() => {
+  const values = selectedOpenWith.value;
+  if (values.length === 0) {
+    return t("workspacePrefs.openWithNone");
+  }
+  return values
+    .map((value) => {
+      const option = OPEN_WITH_OPTIONS.find((item) => item.value === value);
+      return option !== undefined ? t(option.labelKey) : value;
+    })
+    .join(" · ");
+});
 
 // 统一执行偏好操作：同一时间只允许一个请求，避免重复点击产生竞态。
 async function runAction(key: string, operation: () => Promise<void>): Promise<void> {
@@ -76,6 +99,17 @@ function toggleOpen(): void {
   });
 }
 
+// 定位工作区：请求 Rust 打开/聚焦该工作区主窗。
+function locateWorkspace(): void {
+  const workspace = selectedWorkspace.value;
+  if (workspace === null) {
+    return;
+  }
+  void runAction("locate", async () => {
+    await api.workspace.open({ workspace_id: workspace.workspace_id });
+  });
+}
+
 function toggleStartup(next: boolean): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
@@ -109,16 +143,6 @@ function openDirectory(): void {
   });
 }
 
-function openEditor(): void {
-  const workspace = selectedWorkspace.value;
-  if (workspace === null) {
-    return;
-  }
-  void runAction("editor", async () => {
-    await api.workspace.open_editor({ workspace_id: workspace.workspace_id });
-  });
-}
-
 function updatePreferences(patch: WorkspaceUpdatePatch): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
@@ -134,8 +158,22 @@ function setClearAuth(next: boolean): void {
   updatePreferences({ clear_auth_on_update: next });
 }
 
-function setEditor(next: string): void {
-  updatePreferences({ external_editor: next as ExternalEditor });
+function setKeepTabs(next: boolean): void {
+  updatePreferences({ keep_tabs_on_close: next });
+}
+
+// 勾选或取消一种打开方式；至少保留一项，避免“打开工作区”无动作。
+function toggleOpenWith(value: string): void {
+  const current = selectedOpenWith.value;
+  if (current.includes(value)) {
+    if (current.length <= 1) {
+      notice.value = t("workspacePrefs.openWithAtLeastOne");
+      return;
+    }
+    updatePreferences({ open_with: current.filter((item) => item !== value) });
+    return;
+  }
+  updatePreferences({ open_with: [...current, value] });
 }
 
 function confirmClose(): void {
@@ -145,7 +183,7 @@ function confirmClose(): void {
 </script>
 
 <template>
-  <PageShell :title="t('workspacePrefs.title')">
+  <PageShell :title="t('workspacePrefs.title')" :description="t('workspacePrefs.desc')">
     <template v-if="selectedWorkspace !== null">
       <SectionCard>
         <div class="flex flex-wrap items-center gap-2">
@@ -162,12 +200,40 @@ function confirmClose(): void {
           {{ selectedWorkspace.path }}
         </p>
         <div class="flex flex-wrap items-center gap-2">
-          <Button variant="outline" :loading="pendingAction === 'toggle'" @click="toggleOpen">
+          <Button
+            variant="outline"
+            :loading="pendingAction === 'toggle'"
+            :disabled="selectedWorkspace.missing"
+            @click="toggleOpen"
+          >
             {{
               selectedWorkspace.open
                 ? t("workspacePrefs.closeAction")
-                : t("workspacePrefs.openAction")
+                : t("workspacePrefs.launchAction")
             }}
+          </Button>
+          <div class="flex items-center gap-1.5">
+            <Checkbox
+              id="cogx-workspace-keep-tabs"
+              :model-value="selectedWorkspace.preferences.keep_tabs_on_close"
+              :disabled="pendingAction === 'prefs'"
+              @update:model-value="setKeepTabs($event === true)"
+            />
+            <Label
+              for="cogx-workspace-keep-tabs"
+              class="cursor-pointer text-xs font-normal text-muted-foreground"
+            >
+              {{ t("workspacePrefs.keepTabsLabel") }}
+            </Label>
+          </div>
+          <Button
+            v-if="selectedWorkspace.open"
+            variant="outline"
+            :loading="pendingAction === 'locate'"
+            :disabled="selectedWorkspace.missing"
+            @click="locateWorkspace"
+          >
+            {{ t("workspacePrefs.locateAction") }}
           </Button>
           <Button
             variant="outline"
@@ -175,30 +241,34 @@ function confirmClose(): void {
             :disabled="selectedWorkspace.missing"
             @click="openDirectory"
           >
-            {{ t("workspacePrefs.openDirAction") }}
+            {{ t("workspacePrefs.openWorkspaceAction") }}
           </Button>
-          <Button
-            variant="outline"
-            :loading="pendingAction === 'editor'"
-            :disabled="selectedWorkspace.missing"
-            @click="openEditor"
-          >
-            {{ t("workspacePrefs.openEditorAction") }}
-          </Button>
-          <Select
-            :model-value="selectedWorkspace.preferences.external_editor"
-            @update:model-value="(value) => setEditor(String(value))"
-          >
-            <SelectTrigger class="h-9 w-40" :aria-label="t('workspacePrefs.externalEditorLabel')">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="vscode">{{ t("workspacePrefs.editorVscode") }}</SelectItem>
-              <SelectItem value="cursor">{{ t("workspacePrefs.editorCursor") }}</SelectItem>
-            </SelectContent>
-          </Select>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button
+                variant="outline"
+                :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
+                :title="t('workspacePrefs.openWithLabel')"
+              >
+                {{ openWithSummary }}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" class="min-w-44">
+              <DropdownMenuItem
+                v-for="option in OPEN_WITH_OPTIONS"
+                :key="option.value"
+                @select.prevent="toggleOpenWith(option.value)"
+              >
+                <span class="w-4 text-center text-xs">
+                  {{ selectedOpenWith.includes(option.value) ? "✓" : "" }}
+                </span>
+                <span>{{ t(option.labelKey) }}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" @click="copyId">{{ t("workspacePrefs.copyId") }}</Button>
         </div>
+        <p class="text-xs text-muted-foreground">{{ t("workspacePrefs.keepTabsHint") }}</p>
       </SectionCard>
       <SettingRow :title="t('workspacePrefs.startupLabel')">
         <Checkbox

@@ -23,10 +23,12 @@ use crate::contract::import::ImportOutcomeView;
 use crate::contract::import::ImportPathOutcomeView;
 use crate::contract::preset::PresetView;
 use crate::contract::source::MountSourceView;
+use crate::contract::state::SoloWindowState;
 use crate::contract::theme::ThemeScheduleConfig;
 use crate::contract::theme::ThemeView;
 use crate::contract::theme::UiView;
 use crate::contract::trash::TrashEntryView;
+use crate::contract::workspace::WorkspaceFileEntry;
 
 /// 通用成功响应：`{ ok: true }`。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -100,6 +102,16 @@ pub struct WorkspaceListResult {
     pub total: u64,
     /// 是否还有下一页。
     pub has_more: bool,
+}
+
+/// `workspace.check_path` 响应：目录是否可用于登记。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspacePathCheckResult {
+    /// 是否合法且未被登记。
+    pub valid: bool,
+    /// 不合法原因代码：empty / not_found / not_directory / duplicate / dot_directory。
+    pub reason: Option<String>,
 }
 
 /// `workspace.detail` / `create` / `set` / `open` / `close` / `move` / `relocate` 响应。
@@ -208,6 +220,16 @@ pub struct PluginImportCommitResult {
     pub outcomes: Vec<ImportOutcomeView>,
 }
 
+/// `plugin.import.clipboard` 响应：剪贴板文件路径与文本内容。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginImportClipboardResult {
+    /// 剪贴板中复制的文件或目录路径列表。
+    pub paths: Vec<String>,
+    /// 剪贴板文本（HTML 或源码片段）。
+    pub text: String,
+}
+
 /// `plugin.import.from_paths` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -238,6 +260,22 @@ pub struct PluginRuntimeListResult {
 pub struct PluginRuntimeResult {
     /// 更新后的运行中插件快照。
     pub instance: RunningPluginView,
+}
+
+/// `plugin.appearance.get` / `plugin.appearance.set` 响应。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginSoloAppearanceResult {
+    /// 插件 Solo 窗口外观与几何状态。
+    pub state: SoloWindowState,
+}
+
+/// `permission.list_entries` 响应：授权文件树中的目录与文件（不含点开头项）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PermissionEntriesResult {
+    /// 当前目录的直接子项，目录在前按名称升序。
+    pub entries: Vec<WorkspaceFileEntry>,
 }
 
 /// `backup.list` 响应：按页返回备份快照。
@@ -318,6 +356,22 @@ pub struct PermissionListResult {
 pub struct PermissionRecordResult {
     /// 用户授权记录。
     pub record: AuthRecord,
+}
+
+/// `log.filters` 响应：日志筛选下拉选项，全部由 Rust 从日志中收集。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogFilterOptionsResult {
+    /// 可用的日志类型。
+    pub log_types: Vec<String>,
+    /// 可用的日志级别。
+    pub levels: Vec<String>,
+    /// 出现过日志的工作区短 ID。
+    pub workspace_ids: Vec<String>,
+    /// 出现过日志的插件来源标识。
+    pub sources: Vec<String>,
+    /// 可用的日志分区。
+    pub partitions: Vec<String>,
 }
 
 /// `permission.list_dirs` 响应。

@@ -18,10 +18,12 @@ describe("workspace 与 data 域", () => {
       missing: false,
       preferences: {
         clear_auth_on_update: true,
-        external_editor: "vscode",
+        open_with: ["explorer", "vscode"],
+        keep_tabs_on_close: false,
         theme: "",
         theme_schedule: { enabled: false, rules: [] },
       },
+      has_private_plugins: false,
     };
     const { transport, calls } = createFakeTransport((method) => {
       if (method === "workspace.list") {
@@ -42,11 +44,7 @@ describe("workspace 与 data 域", () => {
           has_more: false,
         };
       }
-      if (
-        method === "workspace.delete" ||
-        method === "workspace.open_dir" ||
-        method === "workspace.open_editor"
-      ) {
+      if (method === "workspace.delete" || method === "workspace.open_dir") {
         return { ok: true };
       }
       return { workspace: { ...workspace, open: method === "workspace.open" } };
@@ -92,7 +90,6 @@ describe("workspace 与 data 域", () => {
       has_more: false,
     });
     expect(await api.workspace.open_dir({ workspace_id: "w-00" })).toEqual({ ok: true });
-    expect(await api.workspace.open_editor({ workspace_id: "w-00" })).toEqual({ ok: true });
     expect(calls).toEqual([
       { method: "workspace.list", params: {} },
       { method: "workspace.detail", params: { workspace_id: "w-00" } },
@@ -109,7 +106,6 @@ describe("workspace 与 data 域", () => {
       { method: "workspace.relocate", params: { workspace_id: "w-00", path: "/tmp/relocated" } },
       { method: "workspace.reorder", params: { workspace_ids: ["w-00"] } },
       { method: "workspace.open_dir", params: { workspace_id: "w-00" } },
-      { method: "workspace.open_editor", params: { workspace_id: "w-00" } },
     ]);
   });
 
@@ -173,6 +169,10 @@ describe("workspace 与 data 域", () => {
     expect(
       await api.workspace.tabs.close({ workspace_id: "w-00", tab_id: "file:readme.md" }),
     ).toEqual(tabsResult);
+    expect(
+      await api.workspace.tabs.reorder({ workspace_id: "w-00", tab_ids: ["file:readme.md"] }),
+    ).toEqual(tabsResult);
+    expect(await api.workspace.tabs.close_all({ workspace_id: "w-00" })).toEqual(tabsResult);
     expect(calls).toEqual([
       { method: "workspace.files.list", params: { path: "" } },
       { method: "workspace.files.list", params: { path: ".hidden" } },
@@ -188,6 +188,11 @@ describe("workspace 与 data 域", () => {
         method: "workspace.tabs.close",
         params: { workspace_id: "w-00", tab_id: "file:readme.md" },
       },
+      {
+        method: "workspace.tabs.reorder",
+        params: { workspace_id: "w-00", tab_ids: ["file:readme.md"] },
+      },
+      { method: "workspace.tabs.close_all", params: { workspace_id: "w-00" } },
     ]);
   });
 

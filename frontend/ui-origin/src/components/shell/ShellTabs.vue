@@ -10,17 +10,21 @@ import type { ShellTab } from "@src/components/shell/types";
 const props = defineProps<{
   tabs: ShellTab[];
   activeId: string | null;
+  reorderable?: boolean;
 }>();
 
 const emit = defineEmits<{
   select: [id: string];
   close: [id: string];
+  reorder: [fromId: string, toId: string];
 }>();
 
 const { t } = useI18n();
 const root = ref<HTMLElement | null>(null);
 const availableWidth = ref(0);
 const overflowOpen = ref(false);
+const draggingId = ref<string | null>(null);
+const dragOverId = ref<string | null>(null);
 let resizeObserver: ResizeObserver | null = null;
 let overflowCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -67,6 +71,50 @@ function closeOverflowMenu(): void {
 // 在下拉框内切换标签；按需求保持下拉框打开，直到鼠标移出。
 function selectFromOverflow(id: string): void {
   emit("select", id);
+}
+
+// 标签拖动开始：记录被拖动标签标识。
+function onDragStart(id: string, event: DragEvent): void {
+  if (props.reorderable !== true) {
+    return;
+  }
+  draggingId.value = id;
+  if (event.dataTransfer !== null) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", id);
+  }
+}
+
+// 拖动经过其他标签：标记落点并允许放置。
+function onDragOver(id: string, event: DragEvent): void {
+  if (props.reorderable !== true || draggingId.value === null) {
+    return;
+  }
+  event.preventDefault();
+  if (event.dataTransfer !== null) {
+    event.dataTransfer.dropEffect = "move";
+  }
+  dragOverId.value = id;
+}
+
+// 放下标签：仅当落点与拖动源不同时发出重排事件。
+function onDrop(id: string, event: DragEvent): void {
+  if (props.reorderable !== true) {
+    return;
+  }
+  event.preventDefault();
+  const fromId = draggingId.value;
+  draggingId.value = null;
+  dragOverId.value = null;
+  if (fromId !== null && fromId !== id) {
+    emit("reorder", fromId, id);
+  }
+}
+
+// 拖动结束或取消时清理状态。
+function onDragEnd(): void {
+  draggingId.value = null;
+  dragOverId.value = null;
 }
 
 // 键盘左右方向键在所有标签间循环切换。
@@ -124,11 +172,17 @@ onBeforeUnmount(() => {
         :class="{
           'cogx-shell-tab--active': tab.id === activeId,
           'cogx-shell-tab--no-close': tab.closable === false,
+          'cogx-shell-tab--drag-over': dragOverId === tab.id && draggingId !== tab.id,
         }"
+        :draggable="props.reorderable === true"
         :style="{ width: `${layout.tabWidth}px` }"
         :aria-selected="tab.id === activeId"
         :aria-label="tab.title"
         :title="tab.title"
+        @dragstart="onDragStart(tab.id, $event)"
+        @dragover="onDragOver(tab.id, $event)"
+        @drop="onDrop(tab.id, $event)"
+        @dragend="onDragEnd"
         @click="emit('select', tab.id)"
         @keydown.enter.prevent="emit('select', tab.id)"
         @keydown.space.prevent="emit('select', tab.id)"

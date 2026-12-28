@@ -8,7 +8,6 @@ use crate::contract::config::PluginConfig;
 use crate::contract::identifiers::PluginId;
 use crate::contract::identifiers::PluginMode;
 use crate::contract::identifiers::WorkspaceId;
-use crate::contract::workspace::ExternalEditor;
 
 mod dialog;
 mod lists;
@@ -57,6 +56,14 @@ pub struct WorkspaceCreateParams {
     /// 是否随 CogX 启动自动打开。
     #[serde(default, skip_serializing_if = "is_false")]
     pub open_on_startup: bool,
+}
+
+/// `workspace.check_path` 请求：检查目录是否可用于登记。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WorkspacePathCheckParams {
+    /// 待检查的目录路径。
+    pub path: String,
 }
 
 /// 只携带工作区短 ID 的请求。
@@ -111,6 +118,24 @@ pub struct WorkspaceTabTargetParams {
     pub tab_id: String,
 }
 
+/// `workspace.tabs.reorder` 请求：仅调整内存中的标签顺序，不落盘。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WorkspaceTabsReorderParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 新的标签页标识顺序。
+    pub tab_ids: Vec<String>,
+}
+
+/// `workspace.tabs.close_all` 请求：关闭全部标签（含文件预览）。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WorkspaceTabsCloseAllParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+}
+
 /// `workspace.files.search` 请求：按关键字搜索工作区文件名与文本内容。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
@@ -145,9 +170,12 @@ pub struct WorkspaceUpdateParams {
     /// 升级或重新导入时是否清空授权；不传表示不改。
     #[serde(default)]
     pub clear_auth_on_update: Option<bool>,
-    /// 外部编辑器；不传表示不改。
+    /// 打开工作区时同时使用的程序标识列表；不传表示不改。
     #[serde(default)]
-    pub external_editor: Option<ExternalEditor>,
+    pub open_with: Option<Vec<String>>,
+    /// 关闭工作区主窗时是否保留标签栏；不传表示不改。
+    #[serde(default)]
+    pub keep_tabs_on_close: Option<bool>,
 }
 
 /// `data.cleanup` 的清理目标。
@@ -187,6 +215,14 @@ pub struct WorkspaceCleanupParams {
     pub plugin_id: Option<PluginId>,
     /// 清理目标。
     pub target: WorkspaceCleanupTarget,
+}
+
+/// `window.set_always_on_top` 请求：设置当前宿主窗口是否置顶。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WindowAlwaysOnTopParams {
+    /// 是否置顶。
+    pub always_on_top: bool,
 }
 
 /// `plugin.set` 请求：只处理传入的可选字段，未传字段保持不变。

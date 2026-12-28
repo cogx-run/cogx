@@ -25,7 +25,7 @@
 
 - [ ] **系统 locale 与 `settings.json` 启动初始化**
   - 验证方案：先移走或删除 `~/.cogx_global/settings.json`，在中文系统与英文系统（或切换系统语言后重启）各启动一次应用；检查生成的 `settings.json` 内容；再把 `language` 改为 `null`（或删除该字段）重启；最后手动把 `language` 改成 `"en"` 后重启，确认不会被系统语言覆盖。
-  - 通过标准：缺失字段自动补齐并写回（`language` 为 `zh-cn` 或 `en`、`ui` 为 `built-in.origin`、`startup_mode`、`batch_startup_enabled`、`exit_mode`、`network_proxy`、`theme`、`theme_schedule`、`developer_mode` 均齐全）；清空语言后重启按系统 locale 写回；已保存语言保持不变。
+  - 通过标准：缺失字段自动补齐并写回（`language` 为 `zh-cn` 或 `en`、`ui` 为 `built-in.origin`、`startup_mode`、`exit_mode`、`network_proxy`、`theme`、`theme_schedule`、`developer_mode` 均齐全）；清空语言后重启按系统 locale 写回；已保存语言保持不变。
   - 附带检查：英文系统下控制中心、托盘菜单、窗口标题与系统原生提示均为英文；中文系统下为中文。
   - 边界测试：`settings.json` 损坏或非 JSON；`language` 为非法值；`settings.json` 只读或写入失败；两个实例并发启动；旧版本缺少新增字段。
 

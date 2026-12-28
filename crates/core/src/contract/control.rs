@@ -60,8 +60,6 @@ impl UiLanguage {
 pub struct GlobalSettings {
     /// 启动模式：恢复上次工作区或直接打开控制中心。
     pub startup_mode: StartupMode,
-    /// 随系统启动时按顺序批量拉起勾选了“随 CogX 启动”的工作区。
-    pub batch_startup_enabled: bool,
     /// 界面语言；启动初始化时若为空则按系统 locale 写入具体语言代码，写回后始终非空。
     pub language: Option<UiLanguage>,
     /// 退出偏好：常驻托盘或关掉最后一个主窗后彻底退出。
@@ -86,7 +84,6 @@ impl Default for GlobalSettings {
     fn default() -> Self {
         Self {
             startup_mode: StartupMode::RestoreLastWorkspace,
-            batch_startup_enabled: true,
             language: None,
             exit_mode: ExitMode::KeepInTray,
             network_proxy: None,
@@ -174,6 +171,12 @@ pub struct RunningPluginView {
     pub devtools_open: bool,
     /// 按进程增量粗估的内存字节数；平台拿不到或尚未采样为空。
     pub memory_bytes: Option<u64>,
+    /// 令牌是否就绪：运行中实例恒为 true。
+    pub token_ready: bool,
+    /// 插件 API 是否就绪：完成 ready 握手后为 true。
+    pub api_ready: bool,
+    /// 页面是否就绪：首次 page_ready 上报后为 true。
+    pub page_ready: bool,
 }
 
 /// 残留数据扫描到的一条待清理插件记录。
@@ -322,6 +325,8 @@ pub struct LogEntryView {
     pub workspace_id: Option<String>,
     /// 关联的插件标识；无插件归属为空。
     pub plugin_id: Option<String>,
+    /// 日志分区：core / window / web / plugin，由事件名推导。
+    pub partition: String,
     /// 系统日志事件名或启动阶段名。
     pub event: Option<String>,
     /// 执行结果或错误码。

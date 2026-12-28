@@ -349,11 +349,7 @@ impl CoreRuntime {
             return;
         }
         let notification_id = self.next_notification_id();
-        let source_label = format!(
-            "{} · {}",
-            self.workspace_display_name(workspace_id),
-            plugin_id.as_str()
-        );
+        let source_label = self.plugin_source_label(workspace_id, plugin_id);
         self.request_window(WindowRequest::OpenNotification {
             notification_id,
             workspace_id: workspace_id.clone(),

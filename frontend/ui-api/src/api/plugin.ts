@@ -5,6 +5,7 @@ import type { PluginCloneParams } from "@cogx/shared/types/PluginCloneParams";
 import type { PluginConfigResult } from "@cogx/shared/types/PluginConfigResult";
 import type { PluginConfigSetParams } from "@cogx/shared/types/PluginConfigSetParams";
 import type { PluginDetailView } from "@cogx/shared/types/PluginDetailView";
+import type { PluginImportClipboardResult } from "@cogx/shared/types/PluginImportClipboardResult";
 import type { PluginImportCommitParams } from "@cogx/shared/types/PluginImportCommitParams";
 import type { PluginImportCommitResult } from "@cogx/shared/types/PluginImportCommitResult";
 import type { PluginImportFromPathsParams } from "@cogx/shared/types/PluginImportFromPathsParams";
@@ -21,6 +22,7 @@ import type { PluginRuntimeResult } from "@cogx/shared/types/PluginRuntimeResult
 import type { PluginRuntimeWindowDevtoolsParams } from "@cogx/shared/types/PluginRuntimeWindowDevtoolsParams";
 import type { PluginRuntimeWindowModeParams } from "@cogx/shared/types/PluginRuntimeWindowModeParams";
 import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
+import type { PluginSoloAppearanceResult } from "@cogx/shared/types/PluginSoloAppearanceResult";
 import type { PluginUpdateParams } from "@cogx/shared/types/PluginUpdateParams";
 import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
@@ -37,6 +39,7 @@ export interface PluginImportApi {
   prepare(params: PluginImportPrepareParams): Promise<PluginImportPrepareResult>;
   commit(params: PluginImportCommitParams): Promise<PluginImportCommitResult>;
   from_paths(params: PluginImportFromPathsParams): Promise<PluginImportFromPathsResult>;
+  clipboard(): Promise<PluginImportClipboardResult>;
 }
 
 /// 插件运行窗口子域 API。
@@ -53,6 +56,12 @@ export interface PluginRuntimeApi {
   window: PluginRuntimeWindowApi;
 }
 
+/// 插件 Solo 窗口外观子域 API：运行与否均可读写。
+export interface PluginAppearanceApi {
+  get(params: PluginScopedParams): Promise<PluginSoloAppearanceResult>;
+  set(params: PluginWindowUpdateParams): Promise<PluginSoloAppearanceResult>;
+}
+
 /// 插件域 API：方法名与 wire 的 plugin.* 一一对应。
 export interface PluginApi {
   list(params: PluginListParams): Promise<PluginListResult>;
@@ -61,11 +70,13 @@ export interface PluginApi {
   config: PluginConfigApi;
   open(params: PluginOpenParams): Promise<OkResult>;
   close(params: PluginScopedParams): Promise<OkResult>;
+  restart(params: PluginScopedParams): Promise<PluginResult>;
   delete(params: PluginScopedParams): Promise<RemovedResult>;
   clone(params: PluginCloneParams): Promise<PluginResult>;
   open_source_dir(params: PluginScopedParams): Promise<OkResult>;
   import: PluginImportApi;
   runtime: PluginRuntimeApi;
+  appearance: PluginAppearanceApi;
 }
 
 // 创建插件域客户端：含 config / import / runtime 子命名空间。
@@ -83,6 +94,8 @@ export function createPluginApi(transport: HostTransport): PluginApi {
     },
     open: (params: PluginOpenParams) => transport.request<OkResult>("plugin.open", params),
     close: (params: PluginScopedParams) => transport.request<OkResult>("plugin.close", params),
+    restart: (params: PluginScopedParams) =>
+      transport.request<PluginResult>("plugin.restart", params),
     delete: (params: PluginScopedParams) =>
       transport.request<RemovedResult>("plugin.delete", params),
     clone: (params: PluginCloneParams) => transport.request<PluginResult>("plugin.clone", params),
@@ -95,6 +108,8 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         transport.request<PluginImportCommitResult>("plugin.import.commit", params),
       from_paths: (params: PluginImportFromPathsParams) =>
         transport.request<PluginImportFromPathsResult>("plugin.import.from_paths", params),
+      clipboard: () =>
+        transport.request<PluginImportClipboardResult>("plugin.import.clipboard", {}),
     },
     runtime: {
       list: (params: PluginRuntimeListParams) =>
@@ -109,6 +124,12 @@ export function createPluginApi(transport: HostTransport): PluginApi {
         devtools: (params: PluginRuntimeWindowDevtoolsParams) =>
           transport.request<PluginRuntimeResult>("plugin.runtime.window.devtools", params),
       },
+    },
+    appearance: {
+      get: (params: PluginScopedParams) =>
+        transport.request<PluginSoloAppearanceResult>("plugin.appearance.get", params),
+      set: (params: PluginWindowUpdateParams) =>
+        transport.request<PluginSoloAppearanceResult>("plugin.appearance.set", params),
     },
   };
 }

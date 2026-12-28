@@ -57,7 +57,8 @@ const emit = defineEmits<{
         <div class="flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-titlebar`"
-            :model-value="soloWindow.titlebar"
+            :model-value="isWeblet ? true : soloWindow.titlebar"
+            :disabled="isWeblet"
             @update:model-value="emit('titlebar', $event === true)"
           />
           <Label
@@ -67,10 +68,11 @@ const emit = defineEmits<{
             {{ t("workspaceRunning.titlebar") }}
           </Label>
         </div>
-        <div v-if="transparentAllowed" class="flex items-center gap-2">
+        <div class="flex items-center gap-2">
           <Checkbox
             :id="`${idPrefix}-transparent`"
             :model-value="soloWindow.transparent"
+            :disabled="!transparentAllowed"
             @update:model-value="emit('transparent', $event === true)"
           />
           <Label

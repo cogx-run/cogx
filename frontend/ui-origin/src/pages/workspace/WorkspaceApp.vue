@@ -10,6 +10,7 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 import { errorMessage } from "@cogx/ui-api";
 import {
   PhArrowClockwise,
+  PhArrowSquareOut,
   PhFolderOpen,
   PhGear,
   PhMagnifyingGlass,
@@ -21,8 +22,6 @@ import { t } from "@src/i18n";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
 import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
-  closeWorkspacePlugin,
-  closeWorkspacePreset,
   openPluginSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
@@ -59,7 +58,6 @@ const sidebar = useSidebarPreference(props.client, "workspace", (message: string
 const sidebarCollapsed = sidebar.collapsed;
 const sidebarWidth = sidebar.width;
 const opening = ref(false);
-const closingAll = ref(false);
 const searchOpen = ref(false);
 const dockCollapsed = ref(false);
 const filesCollapsed = ref(false);
@@ -184,6 +182,23 @@ async function closeTab(id: string): Promise<void> {
   }
 }
 
+// 拖动标签调整顺序：仅内存排序，由 Rust 推送最新快照。
+async function handleTabReorder(fromId: string, toId: string): Promise<void> {
+  const ids = tabs.value.map((tab) => tab.tab_id);
+  const fromIndex = ids.indexOf(fromId);
+  const toIndex = ids.indexOf(toId);
+  if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) {
+    return;
+  }
+  ids.splice(toIndex, 0, ...ids.splice(fromIndex, 1));
+  notice.value = null;
+  try {
+    await tabsController.reorder(ids);
+  } catch (error) {
+    reportError(error);
+  }
+}
+
 // 互斥执行一次操作后刷新指定数据；失败原因已由宿主通知窗反馈。
 function runAndRefresh(
   action: () => Promise<unknown>,
@@ -252,33 +267,28 @@ function handleOpenWorkspaceDir(): void {
   void props.client.api.workspace.open_dir({ workspace_id: props.workspaceId }).catch(reportError);
 }
 
-// 关闭当前工作区的全部运行中预设与插件实例。
-async function handleCloseAllPlugins(): Promise<void> {
-  if (closingAll.value) {
-    return;
-  }
-  closingAll.value = true;
+// 底部关闭按钮：关闭全部标签（包括文件预览），插件与预设由 Rust 同步收尾。
+async function handleCloseAllTabs(): Promise<void> {
   notice.value = null;
   try {
-    const runningPresets = presets.value.filter((preset) => preset.running);
-    for (const preset of runningPresets) {
-      await closeWorkspacePreset(props.client.api, props.workspaceId, preset.preset_id);
-    }
-    const runningPlugins = plugins.value.filter(
-      (plugin) => plugin.running && plugin.running_preset_id === null,
-    );
-    for (const plugin of runningPlugins) {
-      try {
-        await closeWorkspacePlugin(props.client.api, props.workspaceId, plugin.plugin_id);
-      } catch {
-        // 单个插件关闭失败不阻断其余插件关闭，最终刷新后以宿主状态为准。
-      }
-    }
+    await tabsController.closeAll();
     await Promise.all([store.refreshPlugins(), store.refreshPresets()]);
   } catch (error) {
     reportError(error);
-  } finally {
-    closingAll.value = false;
+  }
+}
+
+// 把插件坞拆成独立 Dock 窗口；配置落盘后由 Rust 创建独立窗口。
+async function detachDock(): Promise<void> {
+  notice.value = null;
+  try {
+    const result = await props.client.api.dock.set({
+      workspace_id: props.workspaceId,
+      dock: { ...dockConfig.value, detached: true },
+    });
+    dockConfig.value = result.dock;
+  } catch (error) {
+    reportError(error);
   }
 }
 
@@ -360,8 +370,10 @@ onBeforeUnmount(() => {
       <ShellTabs
         :tabs="shellTabs"
         :active-id="activeTabId"
+        reorderable
         @select="activateTab"
         @close="closeTab"
+        @reorder="handleTabReorder"
       />
     </template>
     <template #sidebar="{ rail, closeOverlay }">
@@ -391,6 +403,17 @@ onBeforeUnmount(() => {
             :collapsed="dockCollapsed"
             @toggle="dockCollapsed = !dockCollapsed"
           >
+            <template #actions>
+              <button
+                type="button"
+                class="cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
+                :title="t('workspaceDock.detach')"
+                :aria-label="t('workspaceDock.detach')"
+                @click.stop="detachDock"
+              >
+                <PhArrowSquareOut class="size-3.5" aria-hidden="true" />
+              </button>
+            </template>
             <DockBar
               :plugins="plugins"
               :presets="presets"
@@ -456,11 +479,10 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
-                :class="quickActionClass(true)"
-                :title="t('workspacePage.closeAllPlugins')"
-                :aria-label="t('workspacePage.closeAllPlugins')"
-                :disabled="closingAll"
-                @click="handleCloseAllPlugins"
+                :class="quickActionClass()"
+                :title="t('workspacePage.closeAllTabs')"
+                :aria-label="t('workspacePage.closeAllTabs')"
+                @click="handleCloseAllTabs"
               >
                 <PhXCircle class="size-4 shrink-0" aria-hidden="true" />
               </button>

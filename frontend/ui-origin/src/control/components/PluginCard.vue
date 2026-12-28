@@ -1,15 +1,12 @@
 <script setup lang="ts">
-// 单张插件卡片：图标/占用/权限标签、展开后的配置表单、外观开关与授权区。
-// 所有操作通过 emit 交给页面执行，卡片自身不直接调用宿主 API。
+// 单张插件卡片：图标、标题与状态标签、简介、操作按钮与展开后的偏好/权限区。
 
 import { useI18n } from "vue-i18n";
-import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import PluginCardDetails from "@src/control/components/PluginCardDetails.vue";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
 import { formatBytes } from "@src/ui/format";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
+import PluginCardDetails from "@src/control/components/PluginCardDetails.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
@@ -18,9 +15,6 @@ const props = defineProps<{
   plugin: PluginViewModel;
   expanded: boolean;
   highlighted: boolean;
-  cloneWithData: boolean;
-  config: PluginConfig | undefined;
-  schema: JsonValue | undefined;
   workspaceId: string;
   busy?: boolean;
 }>();
@@ -31,16 +25,16 @@ const emit = defineEmits<{
   "set-enabled": [enabled: boolean];
   open: [];
   close: [];
+  restart: [];
   readme: [];
+  "open-config": [];
   "auto-reload": [enabled: boolean];
   navbar: [value: boolean];
   "open-with-workspace": [value: boolean];
   "default-mode": [mode: string];
-  "clone-with-data": [checked: boolean];
-  clone: [];
+  "ask-clone": [];
   "source-dir": [];
   delete: [];
-  "save-config": [payload: { key: string; value: JsonValue }];
   "dismiss-highlight": [];
 }>();
 
@@ -62,15 +56,19 @@ function onMouseEnter(): void {
 <template>
   <Card
     :data-plugin-id="plugin.plugin_id"
-    class="gap-0 py-4 transition-colors"
+    class="gap-0 border-border/70 bg-card/85 py-0 shadow-sm transition-colors hover:border-primary/30"
     :class="[highlighted ? 'cogx-highlight' : '', plugin.installed ? '' : 'opacity-70']"
     @mouseenter="onMouseEnter"
   >
-    <CardContent class="flex flex-col gap-3 px-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
+    <div
+      class="h-1 w-full rounded-t-xl"
+      :class="plugin.running ? 'bg-primary' : 'bg-transparent'"
+    ></div>
+    <CardContent class="flex flex-col gap-3 px-4 pb-4 pt-3">
+      <div class="flex items-start gap-3">
         <button
           type="button"
-          class="cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-md p-2 text-left"
+          class="cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-lg p-1 text-left"
           @click="emit('toggle')"
         >
           <PluginAvatar
@@ -79,14 +77,39 @@ function onMouseEnter(): void {
             :seed="plugin.plugin_id"
             size="lg"
           />
-          <span class="min-w-0">
-            <span class="block truncate text-sm font-medium text-foreground">
-              {{ plugin.title }}
+          <span class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="flex flex-wrap items-center gap-1.5">
+              <span class="truncate text-sm font-semibold text-foreground">
+                {{ plugin.title }}
+              </span>
+              <Badge v-if="plugin.running" variant="default">
+                {{ t("workspacePlugins.tagRunning") }}
+              </Badge>
+              <Badge v-if="!plugin.installed" variant="secondary">
+                {{ t("workspacePlugins.tagNoCode") }}
+              </Badge>
+              <Badge v-if="isBuiltIn(plugin)" variant="outline">
+                {{ t("workspacePlugins.tagBuiltIn") }}
+              </Badge>
+              <Badge v-else-if="!plugin.favorited" variant="secondary">
+                {{ t("workspacePlugins.tagUnfavorited") }}
+              </Badge>
+              <Badge :variant="plugin.enabled ? 'outline' : 'secondary'">
+                {{
+                  plugin.enabled ? t("workspacePlugins.enabled") : t("workspacePlugins.disabled")
+                }}
+              </Badge>
+              <Badge v-if="plugin.authorized_network" variant="outline">
+                {{ t("workspacePlugins.tagNetwork") }}
+              </Badge>
+              <Badge v-if="plugin.authorized_workspace" variant="outline">
+                {{ t("workspacePlugins.tagWorkspace") }}
+              </Badge>
             </span>
-            <span class="block truncate text-xs text-muted-foreground">
-              {{ plugin.plugin_id }} · v{{ plugin.version }} · {{ plugin.source }}
+            <span class="truncate text-xs text-muted-foreground">
+              {{ plugin.plugin_id }} · v{{ plugin.version }} · {{ plugin.author || plugin.source }}
             </span>
-            <span class="block truncate text-xs text-muted-foreground">
+            <span class="truncate text-xs text-muted-foreground">
               {{
                 t("workspacePlugins.diskUsage", {
                   code: formatBytes(plugin.code_bytes),
@@ -96,38 +119,38 @@ function onMouseEnter(): void {
             </span>
           </span>
         </button>
-        <div class="flex shrink-0 flex-wrap items-center gap-1.5">
-          <Badge v-if="!plugin.installed" variant="secondary">
-            {{ t("workspacePlugins.tagNoCode") }}
-          </Badge>
-          <Badge v-if="isBuiltIn(plugin)" variant="outline">
-            {{ t("workspacePlugins.tagBuiltIn") }}
-          </Badge>
-          <Badge v-if="plugin.authorized_network" variant="destructive">
-            {{ t("workspacePlugins.tagNetwork") }}
-          </Badge>
-          <Badge v-if="plugin.authorized_workspace" variant="outline">
-            {{ t("workspacePlugins.tagWorkspace") }}
-          </Badge>
-          <Badge :variant="plugin.favorited ? 'default' : 'secondary'">
-            {{
-              plugin.favorited
-                ? t("workspacePlugins.tagFavorited")
-                : t("workspacePlugins.tagUnfavorited")
-            }}
-          </Badge>
-          <Badge :variant="plugin.enabled ? 'outline' : 'secondary'">
-            {{ plugin.enabled ? t("workspacePlugins.enabled") : t("workspacePlugins.disabled") }}
-          </Badge>
-          <Badge v-if="plugin.running" variant="default">
-            {{ t("workspacePlugins.tagRunning") }}
-          </Badge>
+        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          <Button v-if="plugin.installed && !plugin.running" size="sm" @click="emit('open')">
+            {{ plugin.enabled ? t("workspacePlugins.open") : t("workspacePlugins.enableAndOpen") }}
+          </Button>
+          <Button
+            v-else-if="plugin.installed"
+            variant="destructive"
+            size="sm"
+            @click="emit('close')"
+          >
+            {{ t("workspacePlugins.close") }}
+          </Button>
+          <Button
+            v-if="plugin.installed && plugin.running"
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="emit('restart')"
+          >
+            {{ t("workspacePlugins.restart") }}
+          </Button>
+          <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('readme')">
+            {{ t("workspacePlugins.infoAction") }}
+          </Button>
         </div>
       </div>
-      <p v-if="plugin.description" class="text-sm text-muted-foreground">
+
+      <p v-if="plugin.description" class="text-xs leading-relaxed text-muted-foreground">
         {{ plugin.description }}
       </p>
-      <div class="flex flex-wrap items-center gap-2">
+
+      <div class="flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-3">
         <Button
           v-if="plugin.installed || plugin.favorited"
           variant="outline"
@@ -144,34 +167,29 @@ function onMouseEnter(): void {
         >
           {{ plugin.enabled ? t("workspacePlugins.disable") : t("workspacePlugins.enable") }}
         </Button>
-        <Button v-if="plugin.installed && !plugin.running" size="sm" @click="emit('open')">
-          {{ plugin.enabled ? t("workspacePlugins.open") : t("workspacePlugins.enableAndOpen") }}
-        </Button>
-        <Button v-else-if="plugin.installed" variant="destructive" size="sm" @click="emit('close')">
-          {{ t("workspacePlugins.close") }}
-        </Button>
-        <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('readme')">
-          {{ t("workspacePlugins.infoAction") }}
+        <Button
+          v-if="plugin.installed && plugin.configurable"
+          variant="outline"
+          size="sm"
+          @click="emit('open-config')"
+        >
+          {{ t("workspacePlugins.configTitle") }}
         </Button>
         <Button v-if="plugin.installed" variant="outline" size="sm" @click="emit('toggle')">
           {{ expanded ? t("workspacePlugins.collapseAction") : t("workspacePlugins.expandAction") }}
         </Button>
       </div>
+
       <template v-if="plugin.installed && expanded">
         <PluginCardDetails
           :plugin="plugin"
-          :config="config"
-          :schema="schema"
-          :clone-with-data="cloneWithData"
           :workspace-id="workspaceId"
           :busy="busy"
-          @save-config="emit('save-config', $event)"
           @auto-reload="emit('auto-reload', $event)"
           @navbar="emit('navbar', $event)"
           @open-with-workspace="emit('open-with-workspace', $event)"
           @default-mode="emit('default-mode', $event)"
-          @clone-with-data="emit('clone-with-data', $event)"
-          @clone="emit('clone')"
+          @ask-clone="emit('ask-clone')"
           @source-dir="emit('source-dir')"
           @delete="emit('delete')"
         />

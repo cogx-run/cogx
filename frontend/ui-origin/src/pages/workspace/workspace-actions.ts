@@ -73,26 +73,17 @@ export async function openWorkspaceSettings(api: HostApi, workspaceId: string): 
   await api.window.open_control_settings({ workspace_id: workspaceId, panel: "prefs" });
 }
 
-// 以指定形态启动或重启插件：运行中切换形态，未运行按目标形态启动。
+// 以指定形态启动或重启插件：运行中先关闭旧实例与窗口，再按目标形态重新启动。
 export async function restartPluginInMode(
   api: HostApi,
   workspaceId: string,
   plugin: PluginViewModel,
   mode: "solo" | "dock",
 ): Promise<void> {
-  if (!plugin.running) {
-    await api.plugin.open({
-      workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      mode,
-    });
-    return;
+  if (plugin.running) {
+    await api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
   }
-  if (plugin.running_mode === mode) {
-    await api.plugin.open({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
-    return;
-  }
-  await api.plugin.runtime.window.switch_mode({
+  await api.plugin.open({
     workspace_id: workspaceId,
     plugin_id: plugin.plugin_id,
     mode,

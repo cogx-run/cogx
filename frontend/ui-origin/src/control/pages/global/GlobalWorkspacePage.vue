@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 全局管理 → 工作区管理：登记、打开/关闭、随启动、重命名、注销、移动、重定位、排序与目录入口。
+// 全局管理 → 工作区管理：顶部登记新工作区，下方列表提供打开/关闭、随启动、重命名、注销、移动、重定位与排序。
 
-import { nextTick, ref, watch } from "vue";
+import { nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { useControlStore } from "@src/control/context";
@@ -31,17 +31,61 @@ const { workspaces, client } = store;
 const { api } = client;
 
 const pathValue = useDraft("workspaces.pathValue", "");
-const nameValue = useDraft("workspaces.nameValue", "");
-const openOnStartup = ref(false);
+const checking = ref(false);
+const pathValid = ref(false);
+const invalidReason = ref<string | null>(null);
 const picking = ref(false);
 const busy = ref(false);
 const registering = ref(false);
 const registerForm = ref<InstanceType<typeof WorkspaceRegisterForm> | null>(null);
-const dragIndex = ref<number | null>(null);
 const pendingUnregister = ref<WorkspaceView | null>(null);
 const renameTarget = ref<WorkspaceView | null>(null);
 const renameValue = ref("");
 const { setNotice } = usePageNotice();
+let checkTimer: ReturnType<typeof setTimeout> | null = null;
+let checkSeq = 0;
+
+// 校验当前输入的目录是否可用于登记；输入为空时直接复位状态。
+async function checkPath(): Promise<void> {
+  const trimmed = pathValue.value.trim();
+  const seq = ++checkSeq;
+  if (trimmed.length === 0) {
+    pathValid.value = false;
+    invalidReason.value = null;
+    checking.value = false;
+    return;
+  }
+  checking.value = true;
+  try {
+    const result = await api.workspace.check_path({ path: trimmed });
+    if (seq !== checkSeq) {
+      return;
+    }
+    pathValid.value = result.valid;
+    invalidReason.value = result.reason;
+  } catch {
+    if (seq !== checkSeq) {
+      return;
+    }
+    pathValid.value = false;
+    invalidReason.value = "not_found";
+  } finally {
+    if (seq === checkSeq) {
+      checking.value = false;
+    }
+  }
+}
+
+// 输入变化后延迟校验，避免每次按键都请求宿主。
+watch(pathValue, () => {
+  if (checkTimer !== null) {
+    clearTimeout(checkTimer);
+  }
+  checkTimer = setTimeout(() => {
+    checkTimer = null;
+    void checkPath();
+  }, 250);
+});
 
 async function pickDirectory(title: string): Promise<string | null> {
   if (picking.value) {
@@ -72,30 +116,18 @@ async function chooseDirectory(): Promise<void> {
 }
 
 async function register(): Promise<void> {
-  if (busy.value || registering.value) {
-    return;
-  }
-  if (pathValue.value.trim().length === 0) {
-    setNotice(t("globalWorkspaces.noticeNoPath"));
+  if (busy.value || registering.value || !pathValid.value) {
     return;
   }
   busy.value = true;
   registering.value = true;
   try {
-    const name = nameValue.value.trim();
-    const params: { path: string; name?: string; open_on_startup: boolean } = {
-      path: pathValue.value.trim(),
-      open_on_startup: openOnStartup.value,
-    };
-    if (name.length > 0) {
-      params.name = name;
-    }
-    const created = await api.workspace.create(params);
+    const created = await api.workspace.create({ path: pathValue.value.trim() });
     const workspace = created.workspace;
     await api.workspace.open({ workspace_id: workspace.workspace_id });
     pathValue.value = "";
-    nameValue.value = "";
-    openOnStartup.value = false;
+    pathValid.value = false;
+    invalidReason.value = null;
     await store.refreshWorkspaces(workspace.workspace_id);
   } catch (error) {
     setNotice(errorMessage(error));
@@ -106,7 +138,7 @@ async function register(): Promise<void> {
 }
 
 async function toggleOpen(workspace: WorkspaceView): Promise<void> {
-  if (busy.value) {
+  if (busy.value || workspace.missing) {
     return;
   }
   busy.value = true;
@@ -140,6 +172,9 @@ async function toggleStartup(workspaceId: string, next: boolean): Promise<void> 
 }
 
 function renameWorkspace(workspace: WorkspaceView): void {
+  if (workspace.missing) {
+    return;
+  }
   renameTarget.value = workspace;
   renameValue.value = workspace.name;
 }
@@ -189,7 +224,7 @@ async function confirmUnregister(): Promise<void> {
 }
 
 async function moveWorkspace(workspace: WorkspaceView): Promise<void> {
-  if (busy.value) {
+  if (busy.value || workspace.missing) {
     return;
   }
   const target = await pickDirectory(t("globalWorkspaces.movePickTitle"));
@@ -227,7 +262,7 @@ async function relocateWorkspace(workspace: WorkspaceView): Promise<void> {
 }
 
 async function openWorkspaceDir(workspace: WorkspaceView): Promise<void> {
-  if (busy.value) {
+  if (busy.value || workspace.missing) {
     return;
   }
   busy.value = true;
@@ -240,27 +275,11 @@ async function openWorkspaceDir(workspace: WorkspaceView): Promise<void> {
   }
 }
 
-function onDragStart(index: number): void {
+// 保存新的工作区顺序并刷新列表；控制中心标题栏标签同步跟随。
+async function saveOrder(ids: Array<WorkspaceView["workspace_id"]>): Promise<void> {
   if (busy.value) {
     return;
   }
-  dragIndex.value = index;
-}
-
-// 拖拽卡片调整顺序：列表顺序即启动顺序，第一项为默认工作区。
-async function onDrop(targetIndex: number): Promise<void> {
-  const sourceIndex = dragIndex.value;
-  dragIndex.value = null;
-  if (sourceIndex === null || sourceIndex === targetIndex || busy.value) {
-    return;
-  }
-  const ids = workspaces.value.map((item) => item.workspace_id);
-  const moved = ids[sourceIndex];
-  if (moved === undefined) {
-    return;
-  }
-  ids.splice(sourceIndex, 1);
-  ids.splice(targetIndex, 0, moved);
   busy.value = true;
   try {
     await api.workspace.reorder({ workspace_ids: ids });
@@ -270,6 +289,25 @@ async function onDrop(targetIndex: number): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+function sortWorkspace(index: number, direction: "up" | "down" | "top"): void {
+  const ids: Array<WorkspaceView["workspace_id"]> = workspaces.value.map(
+    (item) => item.workspace_id,
+  );
+  const moved = ids[index];
+  if (moved === undefined) {
+    return;
+  }
+  ids.splice(index, 1);
+  if (direction === "top") {
+    ids.unshift(moved);
+  } else if (direction === "up") {
+    ids.splice(Math.max(0, index - 1), 0, moved);
+  } else {
+    ids.splice(Math.min(ids.length, index + 1), 0, moved);
+  }
+  void saveOrder(ids);
 }
 
 function enterWorkspace(workspaceId: string): void {
@@ -283,17 +321,39 @@ watch(
     registerForm.value?.focusChoose();
   },
 );
+
+onMounted(() => {
+  if (pathValue.value.trim().length > 0) {
+    void checkPath();
+  }
+});
 </script>
 
 <template>
   <PageShell :title="t('globalWorkspaces.title')" :description="t('globalWorkspaces.desc')">
-    <SectionCard>
+    <SectionCard :title="t('globalWorkspaces.registerTitle')">
+      <WorkspaceRegisterForm
+        ref="registerForm"
+        :path-value="pathValue"
+        :picking="picking"
+        :checking="checking"
+        :valid="pathValid"
+        :invalid-reason="invalidReason"
+        :busy="registering"
+        @update-path="pathValue = $event"
+        @choose-dir="chooseDirectory"
+        @register="register"
+      />
+    </SectionCard>
+    <SectionCard :title="t('globalWorkspaces.listTitle')">
       <EmptyState v-if="workspaces.length === 0" :title="t('globalWorkspaces.empty')" />
       <div v-else class="flex flex-col gap-2">
         <WorkspaceListItem
           v-for="(workspace, index) in workspaces"
           :key="workspace.workspace_id"
           :workspace="workspace"
+          :is-first="index === 0"
+          :is-last="index === workspaces.length - 1"
           @enter="enterWorkspace(workspace.workspace_id)"
           @toggle-open="toggleOpen(workspace)"
           @open-dir="openWorkspaceDir(workspace)"
@@ -302,23 +362,12 @@ watch(
           @relocate="relocateWorkspace(workspace)"
           @unregister="askUnregister(workspace)"
           @toggle-startup="toggleStartup(workspace.workspace_id, $event)"
-          @drag-start="onDragStart(index)"
-          @drop="onDrop(index)"
+          @sort-up="sortWorkspace(index, 'up')"
+          @sort-down="sortWorkspace(index, 'down')"
+          @sort-top="sortWorkspace(index, 'top')"
         />
       </div>
       <p class="text-xs text-muted-foreground">{{ t("globalWorkspaces.reorderHint") }}</p>
-      <WorkspaceRegisterForm
-        ref="registerForm"
-        :path-value="pathValue"
-        :name-value="nameValue"
-        :open-on-startup="openOnStartup"
-        :picking="picking"
-        :busy="registering"
-        @update-name="nameValue = $event"
-        @update-open-on-startup="openOnStartup = $event"
-        @choose-dir="chooseDirectory"
-        @register="register"
-      />
     </SectionCard>
     <Dialog
       :open="renameTarget !== null"

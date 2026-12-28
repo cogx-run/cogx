@@ -2,6 +2,7 @@
 
 import type { MountSourceListResult } from "@cogx/shared/types/MountSourceListResult";
 import type { MountSourceResult } from "@cogx/shared/types/MountSourceResult";
+import type { OkResult } from "@cogx/shared/types/OkResult";
 import type { RemovedResult } from "@cogx/shared/types/RemovedResult";
 import type { SourceMountIdParams } from "@cogx/shared/types/SourceMountIdParams";
 import type { SourceMountListParams } from "@cogx/shared/types/SourceMountListParams";
@@ -13,6 +14,7 @@ export interface SourceMountApi {
   list(params?: SourceMountListParams): Promise<MountSourceListResult>;
   register(params: SourceMountRegisterParams): Promise<MountSourceResult>;
   rescan(params: SourceMountIdParams): Promise<MountSourceResult>;
+  open_dir(params: SourceMountIdParams): Promise<OkResult>;
   remove(params: SourceMountIdParams): Promise<RemovedResult>;
 }
 
@@ -31,6 +33,8 @@ export function createSourceApi(transport: HostTransport): SourceApi {
         transport.request<MountSourceResult>("source.mount.register", params),
       rescan: (params: SourceMountIdParams) =>
         transport.request<MountSourceResult>("source.mount.rescan", params),
+      open_dir: (params: SourceMountIdParams) =>
+        transport.request<OkResult>("source.mount.open_dir", params),
       remove: (params: SourceMountIdParams) =>
         transport.request<RemovedResult>("source.mount.remove", params),
     },

@@ -34,8 +34,7 @@ import {
 import { applyThemeLinksEvent } from "@src/theme-links";
 import ToastHost from "@src/components/common/ToastHost.vue";
 import { CONTROL_STORE_KEY } from "@src/control/context";
-import { CONTROL_NAV, navLabelKey } from "@src/control/navigation";
-import { workshopTitleKey } from "@src/control/store";
+import { CONTROL_NAV, buildWorkshopNav } from "@src/control/navigation";
 import type { ControlStore } from "@src/control/store";
 
 // 控制中心各功能页按需异步加载；同一域内已打开标签用 v-show 保活。
@@ -51,6 +50,23 @@ const WorkshopMountPage = defineAsyncComponent(
 const WorkshopPlaceholderPage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopPlaceholderPage.vue"),
 );
+const WorkshopHomePage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopHomePage.vue"),
+);
+const WorkshopMountSourcePage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopMountSourcePage.vue"),
+);
+const WorkshopWorkspaceSourcePage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopWorkspaceSourcePage.vue"),
+);
+
+// 工坊分类设置页标题键：分类名称可点击进入添加与设置页面。
+const WORKSHOP_SETTINGS_TITLES: Record<string, string> = {
+  "local-settings": "workshopNav.localSettingsTitle",
+  "github-settings": "workshopNav.githubSettingsTitle",
+  "steam-settings": "workshopNav.steamSettingsTitle",
+  "custom-settings": "workshopNav.customSettingsTitle",
+};
 
 const GLOBAL_PAGES: Record<string, Component> = {
   workspaces: GlobalWorkspacePage,
@@ -140,8 +156,28 @@ function disableRateLimitedPlugin(): void {
     });
 }
 
-const navGroups = computed(() => CONTROL_NAV[domain.value]);
+const navGroups = computed(() => {
+  if (domain.value === "workshop") {
+    return buildWorkshopNav(store.mountSources.value, workspaces.value);
+  }
+  return CONTROL_NAV[domain.value];
+});
 const contextKey = computed(() => `${domain.value}:${selectedWorkspaceId.value ?? ""}`);
+
+// 解析菜单展示文案：优先动态 label，其次翻译键与分类设置标题。
+function menuLabel(menu: string): string {
+  for (const group of navGroups.value) {
+    for (const item of group.items) {
+      if (item.id === menu) {
+        return item.label ?? t(item.labelKey);
+      }
+    }
+  }
+  if (WORKSHOP_SETTINGS_TITLES[menu] !== undefined) {
+    return t(WORKSHOP_SETTINGS_TITLES[menu]);
+  }
+  return t("shell.placeholderTitle");
+}
 
 // 标题栏全域标签：CogX 设置、插件工坊与每个工作区设置。
 const domainTabs = computed<ShellTab[]>(() => {
@@ -172,8 +208,11 @@ const activeDomainTabId = computed<string | null>(() => {
   return `workspace:${selectedWorkspaceId.value}`;
 });
 
-// 点击标题栏标签切换全域：CogX 设置、插件工坊或对应工作区设置页。
+// 点击标题栏标签切换全域：CogX 设置、插件工坊或对应工作区设置页；已是当前标签时不跳转不刷新。
 function selectDomainTab(id: string): void {
+  if (activeDomainTabId.value === id) {
+    return;
+  }
   if (id === "global") {
     store.switchDomain("global", null, "workspaces");
     return;
@@ -215,7 +254,7 @@ const breadcrumbPage = computed(() => {
   if (activeMenu.value === "") {
     return "";
   }
-  return t(navLabelKey(domain.value, activeMenu.value));
+  return menuLabel(activeMenu.value);
 });
 
 // 当前域菜单对应的页面组件；工作区未选择时返回 null。
@@ -227,12 +266,27 @@ function resolvePage(
     return { component, props: {} };
   }
   if (domain.value === "workshop") {
-    if (menu === "mount") {
+    if (menu === "home") {
+      return { component: WorkshopHomePage, props: {} };
+    }
+    if (menu === "mount" || menu === "local-settings") {
       return { component: WorkshopMountPage, props: {} };
+    }
+    if (menu.startsWith("mount:")) {
+      return {
+        component: WorkshopMountSourcePage,
+        props: { sourceId: menu.slice("mount:".length) },
+      };
+    }
+    if (menu.startsWith("workspace-source:")) {
+      return {
+        component: WorkshopWorkspaceSourcePage,
+        props: { workspaceId: menu.slice("workspace-source:".length) },
+      };
     }
     return {
       component: WorkshopPlaceholderPage,
-      props: { title: t(workshopTitleKey(menu)) },
+      props: { title: menuLabel(menu) },
     };
   }
   if (selectedWorkspaceId.value === null) {
@@ -336,35 +390,49 @@ onBeforeUnmount(() => {
           class="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto py-1"
           :class="rail ? 'px-0' : 'px-1.5'"
         >
-          <nav
-            v-for="group in navGroups"
-            :key="group.id"
-            class="flex flex-col gap-1"
-            :class="rail ? 'items-center' : ''"
-          >
-            <p v-if="!rail" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
-              {{ t(group.labelKey) }}
-            </p>
-            <Button
-              v-for="item in group.items"
-              :key="item.id"
-              variant="ghost"
-              :size="rail ? 'icon-lg' : 'default'"
-              class="cogx-hover cogx-hover--subtle text-sidebar-foreground"
-              :class="[
-                activeMenu === item.id
-                  ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-                  : '',
-                rail ? 'justify-center rounded-lg' : 'w-full justify-start gap-2 rounded-lg px-2.5',
-              ]"
-              :title="rail ? t(item.labelKey) : undefined"
-              :aria-label="t(item.labelKey)"
-              @click="chooseMenu(item.id, closeOverlay)"
-            >
-              <component :is="item.icon" class="size-4 shrink-0" />
-              <span v-if="!rail" class="truncate">{{ t(item.labelKey) }}</span>
-            </Button>
-          </nav>
+          <template v-for="(group, groupIndex) in navGroups" :key="group.id">
+            <div
+              v-if="rail && groupIndex > 0"
+              class="my-1 h-px w-6 shrink-0 bg-sidebar-border"
+              aria-hidden="true"
+            ></div>
+            <nav class="flex flex-col gap-1" :class="rail ? 'items-center' : ''">
+              <button
+                v-if="!rail && group.settingsMenu !== undefined"
+                type="button"
+                class="cogx-hover cogx-hover--subtle flex items-center justify-between rounded-md px-2 pb-1 pt-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                :title="t('workshopNav.openSettings')"
+                @click="chooseMenu(group.settingsMenu, closeOverlay)"
+              >
+                <span class="truncate">{{ t(group.labelKey) }}</span>
+                <PhGear class="size-3.5 shrink-0" aria-hidden="true" />
+              </button>
+              <p v-else-if="!rail" class="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                {{ t(group.labelKey) }}
+              </p>
+              <Button
+                v-for="item in group.items"
+                :key="item.id"
+                variant="ghost"
+                :size="rail ? 'icon-lg' : 'default'"
+                class="cogx-hover cogx-hover--subtle text-sidebar-foreground"
+                :class="[
+                  activeMenu === item.id
+                    ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                    : '',
+                  rail
+                    ? 'justify-center rounded-lg'
+                    : 'w-full justify-start gap-2 rounded-lg px-2.5',
+                ]"
+                :title="rail ? menuLabel(item.id) : undefined"
+                :aria-label="menuLabel(item.id)"
+                @click="chooseMenu(item.id, closeOverlay)"
+              >
+                <component :is="item.icon" class="size-4 shrink-0" />
+                <span v-if="!rail" class="truncate">{{ menuLabel(item.id) }}</span>
+              </Button>
+            </nav>
+          </template>
         </div>
       </div>
     </template>

@@ -27,8 +27,6 @@ use crate::lock_recover;
 pub struct SettingsUpdate {
     /// 启动模式。
     pub startup_mode: Option<StartupMode>,
-    /// 随启动批量拉起开关。
-    pub batch_startup_enabled: Option<bool>,
     /// 退出偏好。
     pub exit_mode: Option<ExitMode>,
     /// 网络代理地址；`Some(None)` 表示清除代理。
@@ -133,9 +131,6 @@ impl GlobalSettingsStore {
         let mut next = guard.clone();
         if let Some(mode) = patch.startup_mode {
             next.startup_mode = mode;
-        }
-        if let Some(enabled) = patch.batch_startup_enabled {
-            next.batch_startup_enabled = enabled;
         }
         if let Some(mode) = patch.exit_mode {
             next.exit_mode = mode;

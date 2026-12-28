@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 启动偏好。
+// 全局管理 → 启动偏好：选择启动时恢复上次工作区还是直接打开控制中心。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -10,9 +10,7 @@ import { errorMessage } from "@cogx/ui-api";
 import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
-import { Switch } from "@src/components/ui/switch";
 import PageShell from "@src/components/common/PageShell.vue";
-import SettingRow from "@src/components/common/SettingRow.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -21,74 +19,53 @@ const { api } = store.client;
 const startupMode = computed<StartupMode>(
   () => store.settings.value?.startup_mode ?? "restore_last_workspace",
 );
-const batchEnabled = computed(() => store.settings.value?.batch_startup_enabled ?? true);
 const loading = computed(() => store.settings.value === null);
 const notice = useToastNotice();
-const pending = ref<"mode" | "batch" | null>(null);
+const pending = ref(false);
 
-// 保存启动偏好：按操作来源记录 pending，只禁用被操作的那一项，避免其他控件闪动。
-async function save(
-  key: "mode" | "batch",
-  patch: { startup_mode?: StartupMode; batch_startup_enabled?: boolean },
-): Promise<void> {
-  if (pending.value !== null) {
+// 保存启动偏好；同一时间只允许一个请求。
+async function save(next: StartupMode): Promise<void> {
+  if (pending.value) {
     return;
   }
-  pending.value = key;
+  pending.value = true;
   try {
-    const result = await api.settings.set({
-      startup_mode: patch.startup_mode ?? startupMode.value,
-      batch_startup_enabled: patch.batch_startup_enabled ?? batchEnabled.value,
-    });
+    const result = await api.settings.set({ startup_mode: next });
     store.settings.value = result.settings;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    pending.value = null;
+    pending.value = false;
   }
 }
 </script>
 
 <template>
   <PageShell :title="t('globalStartup.title')" :description="t('globalStartup.desc')">
-    <div class="flex flex-col gap-3" :class="loading ? 'opacity-60' : ''">
-      <RadioGroup
-        :model-value="startupMode"
-        class="flex flex-col gap-2"
-        :disabled="loading || pending === 'mode'"
-        @update:model-value="(value) => save('mode', { startup_mode: value as StartupMode })"
-      >
-        <Item variant="outline" class="items-start bg-card">
-          <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
-          <div class="flex flex-col gap-1">
-            <Label for="cogx-startup-restore" class="cursor-pointer text-sm font-medium">
-              {{ t("globalStartup.restoreTitle") }}
-            </Label>
-            <p class="text-xs text-muted-foreground">{{ t("globalStartup.restoreDesc") }}</p>
-          </div>
-        </Item>
-        <Item variant="outline" class="items-start bg-card">
-          <RadioGroupItem id="cogx-startup-control" value="open_control_center" class="mt-0.5" />
-          <div class="flex flex-col gap-1">
-            <Label for="cogx-startup-control" class="cursor-pointer text-sm font-medium">
-              {{ t("globalStartup.controlTitle") }}
-            </Label>
-            <p class="text-xs text-muted-foreground">{{ t("globalStartup.controlDesc") }}</p>
-          </div>
-        </Item>
-      </RadioGroup>
-      <SettingRow
-        :title="t('globalStartup.batchTitle')"
-        :description="t('globalStartup.batchDesc')"
-      >
-        <Switch
-          :model-value="batchEnabled"
-          :disabled="loading || pending === 'batch'"
-          @update:model-value="
-            (checked) => save('batch', { batch_startup_enabled: checked === true })
-          "
-        />
-      </SettingRow>
-    </div>
+    <RadioGroup
+      :model-value="startupMode"
+      class="flex flex-col gap-2"
+      :disabled="loading || pending"
+      @update:model-value="(value) => save(value as StartupMode)"
+    >
+      <Item variant="outline" class="items-start bg-card">
+        <RadioGroupItem id="cogx-startup-restore" value="restore_last_workspace" class="mt-0.5" />
+        <div class="flex flex-col gap-1">
+          <Label for="cogx-startup-restore" class="cursor-pointer text-sm font-medium">
+            {{ t("globalStartup.restoreTitle") }}
+          </Label>
+          <p class="text-xs text-muted-foreground">{{ t("globalStartup.restoreDesc") }}</p>
+        </div>
+      </Item>
+      <Item variant="outline" class="items-start bg-card">
+        <RadioGroupItem id="cogx-startup-control" value="open_control_center" class="mt-0.5" />
+        <div class="flex flex-col gap-1">
+          <Label for="cogx-startup-control" class="cursor-pointer text-sm font-medium">
+            {{ t("globalStartup.controlTitle") }}
+          </Label>
+          <p class="text-xs text-muted-foreground">{{ t("globalStartup.controlDesc") }}</p>
+        </div>
+      </Item>
+    </RadioGroup>
   </PageShell>
 </template>

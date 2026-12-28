@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::CogxError;
-use crate::contract::ExternalEditor;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
@@ -14,6 +13,27 @@ use serde_json::json;
 
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::workspace::WorkspaceRuntime;
+
+// 校验并规范化“打开工作区”的程序标识列表：只接受已知标识、去重且至少保留一项。
+fn normalize_open_with(values: &[String]) -> anyhow::Result<Vec<String>> {
+    const ALLOWED: [&str; 5] = ["explorer", "vscode", "cursor", "obsidian", "terminal"];
+    let mut result: Vec<String> = Vec::new();
+    for raw in values {
+        let value = raw.trim().to_lowercase();
+        if !ALLOWED.contains(&value.as_str()) {
+            return Err(
+                CogxError::invalid_argument(format!("unsupported open_with app: {raw}")).into(),
+            );
+        }
+        if !result.contains(&value) {
+            result.push(value);
+        }
+    }
+    if result.is_empty() {
+        return Err(CogxError::invalid_argument("open_with requires at least one app").into());
+    }
+    Ok(result)
+}
 
 // 把运行时里扫描到的插件与收藏条目收集进去重列表。
 fn collect_runtime_plugin_ids(runtime: &WorkspaceRuntime, plugin_ids: &mut Vec<PluginId>) {
@@ -39,7 +59,8 @@ impl CoreRuntime {
         if params.name.is_none()
             && params.open_on_startup.is_none()
             && params.clear_auth_on_update.is_none()
-            && params.external_editor.is_none()
+            && params.open_with.is_none()
+            && params.keep_tabs_on_close.is_none()
         {
             return Err(CogxError::invalid_argument(
                 "workspace.set requires at least one field to update",
@@ -54,11 +75,15 @@ impl CoreRuntime {
             current =
                 Some(self.set_workspace_open_on_startup(&params.workspace_id, open_on_startup)?);
         }
-        if params.clear_auth_on_update.is_some() || params.external_editor.is_some() {
+        if params.clear_auth_on_update.is_some()
+            || params.open_with.is_some()
+            || params.keep_tabs_on_close.is_some()
+        {
             current = Some(self.update_workspace_preferences(
                 &params.workspace_id,
                 params.clear_auth_on_update,
-                params.external_editor,
+                params.open_with.as_deref(),
+                params.keep_tabs_on_close,
             )?);
         }
         match current {
@@ -67,12 +92,13 @@ impl CoreRuntime {
         }
     }
 
-    /// 更新工作区偏好（清空授权开关、外部编辑器）并写回 `workspace.json`。
+    /// 更新工作区偏好（清空授权开关、打开方式、保留标签）并写回 `workspace.json`。
     pub fn update_workspace_preferences(
         &self,
         workspace_id: &WorkspaceId,
         clear_auth_on_update: Option<bool>,
-        external_editor: Option<ExternalEditor>,
+        open_with: Option<&[String]>,
+        keep_tabs_on_close: Option<bool>,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
             let registry = self.workspace.registry();
@@ -83,16 +109,25 @@ impl CoreRuntime {
         if let Some(value) = clear_auth_on_update {
             meta.preferences.clear_auth_on_update = value;
         }
-        if let Some(value) = external_editor {
-            meta.preferences.external_editor = value;
+        if let Some(values) = open_with {
+            meta.preferences.open_with = normalize_open_with(values)?;
+        }
+        if let Some(value) = keep_tabs_on_close {
+            meta.preferences.keep_tabs_on_close = value;
         }
         crate::write_workspace_meta(&root, &meta)?;
         let mut details: Vec<String> = Vec::new();
         if let Some(value) = clear_auth_on_update {
             details.push(format!("clear_auth_on_update={value}"));
         }
-        if let Some(value) = external_editor {
-            details.push(format!("external_editor={}", value.command()));
+        if open_with.is_some() {
+            details.push(format!(
+                "open_with={}",
+                meta.preferences.open_with.join(",")
+            ));
+        }
+        if let Some(value) = keep_tabs_on_close {
+            details.push(format!("keep_tabs_on_close={value}"));
         }
         let detail = details.join(" ");
         let message = if detail.is_empty() {

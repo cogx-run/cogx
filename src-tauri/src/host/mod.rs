@@ -88,6 +88,7 @@ host_methods! {
     (state, identity, method, params) => {
     "workspace.list" => workspace::handle_workspace_list(state, params),
     "workspace.detail" => workspace::handle_workspace_detail(state, params),
+    "workspace.check_path" => workspace::handle_workspace_check_path(state, params),
     "workspace.create" => workspace::handle_workspace_create(state, params),
     "workspace.set" => workspace::handle_workspace_set(state, params),
     "workspace.delete" => workspace::handle_workspace_delete(state, params),
@@ -97,7 +98,6 @@ host_methods! {
     "workspace.relocate" => workspace::handle_workspace_relocate(state, params),
     "workspace.reorder" => workspace::handle_workspace_reorder(state, params),
     "workspace.open_dir" => workspace::handle_workspace_open_dir(state, params),
-    "workspace.open_editor" => workspace::handle_workspace_open_editor(state, params),
     "workspace.files.list" => workspace_files::handle_workspace_files_list(state, identity, params),
     "workspace.files.read" => workspace_files::handle_workspace_files_read(state, identity, params),
     "workspace.files.search" => {
@@ -107,6 +107,10 @@ host_methods! {
     "workspace.tabs.list" => workspace_files::handle_workspace_tabs_list(state, params),
     "workspace.tabs.activate" => workspace_files::handle_workspace_tabs_activate(state, params),
     "workspace.tabs.close" => workspace_files::handle_workspace_tabs_close(state, params),
+    "workspace.tabs.close_all" => {
+        workspace_files::handle_workspace_tabs_close_all(state, params)
+    },
+    "workspace.tabs.reorder" => workspace_files::handle_workspace_tabs_reorder(state, params),
     "data.report" => data::handle_data_report(state, params),
     "data.residuals" => data::handle_data_residuals(state, params),
     "data.cleanup" => data::handle_data_cleanup(state, params),
@@ -114,7 +118,9 @@ host_methods! {
     "system.autostart.get" => system::handle_system_autostart_get(state),
     "system.autostart.set" => system::handle_system_autostart_set(state, params),
     "log.list" => logs::handle_log_list(state, params),
+    "log.filters" => logs::handle_log_filters(state),
     "log.export" => logs::handle_log_export(state, params),
+    "log.open_dir" => logs::handle_log_open_dir(state),
     "log.open_export_dir" => logs::handle_log_open_export_dir(state),
     "log.cleanup" => logs::handle_log_cleanup(state, params),
     "cache.list" => cache::handle_cache_list(state, params),
@@ -128,6 +134,9 @@ host_methods! {
     "window.toggle_maximize" => window::handle_window_toggle_maximize(state, identity, params),
     "window.close" => window::handle_window_close(state, identity, params),
     "window.start_dragging" => window::handle_window_start_dragging(state, identity, params),
+    "window.set_always_on_top" => {
+        window::handle_window_set_always_on_top(state, identity, params)
+    },
     "window.state" => window::handle_window_state(state, identity, params),
     "window.open_control_settings" => window::handle_window_open_control_settings(state, params),
     "theme.list" => theme::handle_theme_list(state, params),
@@ -143,6 +152,7 @@ host_methods! {
     "source.mount.list" => source::handle_source_mount_list(state, params),
     "source.mount.register" => source::handle_source_mount_register(state, params),
     "source.mount.rescan" => source::handle_source_mount_rescan(state, params),
+    "source.mount.open_dir" => source::handle_source_mount_open_dir(state, params),
     "source.mount.remove" => source::handle_source_mount_remove(state, params),
     "dialog.notify_ack" => dialog::handle_dialog_notify_ack(state, params),
     "dialog.confirm_respond" => dialog::handle_dialog_confirm_respond(state, params),
@@ -161,9 +171,12 @@ host_methods! {
     "plugin.config.set" => plugin::handle_plugin_set_config(state, params),
     "plugin.open" => plugin::handle_plugin_open(state, params),
     "plugin.close" => plugin::handle_plugin_close(state, params),
+    "plugin.restart" => plugin::handle_plugin_restart(state, params),
     "plugin.delete" => plugin::handle_plugin_delete(state, params),
     "plugin.clone" => plugin::handle_plugin_clone(state, params),
     "plugin.open_source_dir" => plugin::handle_plugin_open_source_dir(state, params),
+    "plugin.appearance.get" => plugin::runtime::handle_plugin_appearance_get(state, params),
+    "plugin.appearance.set" => plugin::runtime::handle_plugin_appearance_set(state, params),
     "plugin.runtime.list" => plugin::runtime::handle_plugin_runtime_list(state, params),
     "plugin.runtime.window.set" => {
         plugin::runtime::handle_plugin_runtime_window_set(state, params)
@@ -184,6 +197,7 @@ host_methods! {
     "plugin.import.from_paths" => {
         plugin::import::handle_plugin_import_from_paths(state, params)
     },
+    "plugin.import.clipboard" => plugin::import::handle_plugin_import_clipboard(state),
     "backup.list" => backup::handle_backup_list(state, params),
     "backup.restore" => backup::handle_backup_restore(state, params),
     "backup.cleanup" => backup::handle_backup_cleanup(state, params),
@@ -199,6 +213,8 @@ host_methods! {
     "permission.list" => permission::handle_permission_list(state, params),
     "permission.detail" => permission::handle_permission_detail(state, params),
     "permission.list_dirs" => permission::handle_permission_list_dirs(state, params),
+    "permission.list_entries" => permission::handle_permission_list_entries(state, params),
+    "permission.open_dialog" => permission::handle_permission_open_dialog(state, params),
     "permission.set" => permission::handle_permission_set(state, params),
     "trash.list" => trash::handle_trash_list(state, params),
     "trash.soft_delete" => trash::handle_trash_soft_delete(state, params),

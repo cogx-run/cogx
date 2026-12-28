@@ -18,14 +18,12 @@ fn loads_defaults_and_persists_updates() -> anyhow::Result<()> {
 
     let updated = store.update(super::SettingsUpdate {
         startup_mode: Some(StartupMode::OpenControlCenter),
-        batch_startup_enabled: Some(false),
         developer_mode: Some(true),
         control_sidebar_width: Some(260),
         workspace_sidebar_width: Some(999),
         ..Default::default()
     })?;
     assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
-    assert!(!updated.batch_startup_enabled);
     assert!(updated.developer_mode);
     assert_eq!(updated.control_sidebar_width, 260);
     assert_eq!(updated.workspace_sidebar_width, 420);
@@ -135,7 +133,6 @@ fn load_or_init_writes_complete_defaults_with_system_language() -> anyhow::Resul
         raw,
         serde_json::json!({
             "startup_mode": "restore_last_workspace",
-            "batch_startup_enabled": true,
             "language": "en",
             "exit_mode": "keep_in_tray",
             "network_proxy": null,

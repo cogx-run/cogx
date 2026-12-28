@@ -1,6 +1,7 @@
 //! 弹窗服务：内存中挂起的通知记录、确认请求、故障记录与弹窗编号生成。
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
@@ -22,6 +23,8 @@ pub struct DialogService {
     pending_confirms: Mutex<HashMap<String, PendingConfirm>>,
     /// 等待用户处理的插件故障记录；键为故障编号。
     pending_faults: Mutex<HashMap<String, PluginFault>>,
+    /// 已提示过配额将满的键（工作区 + 插件 + 配额），避免每次写入重复弹窗。
+    quota_warned: Mutex<HashSet<String>>,
     /// 通知与确认窗口编号自增计数器。
     next_id: AtomicU64,
 }
@@ -125,5 +128,11 @@ impl DialogService {
             }
         }
         false
+    }
+
+    /// 标记并判断配额将满提示是否首次触发；同一工作区、插件与配额只提示一次。
+    pub fn should_warn_quota(&self, key: &str) -> bool {
+        let mut warned = lock_recover(&self.quota_warned);
+        warned.insert(key.to_string())
     }
 }

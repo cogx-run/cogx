@@ -261,6 +261,28 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         WindowRequest::CloseAuthDialog { window_label } => {
             close_auth_window(app, &window_label);
         }
+        WindowRequest::OpenQuotaWarning {
+            workspace_id,
+            plugin_id,
+            used_bytes,
+            quota_bytes,
+        } => {
+            let port = current_port(app);
+            if let Err(error) = super::dialog::ensure_quota_window(
+                app,
+                port,
+                &workspace_id,
+                &plugin_id,
+                used_bytes,
+                quota_bytes,
+            ) {
+                log_failure(
+                    app,
+                    "window.open_quota_warning",
+                    format!("failed to open quota warning dialog: {error}").as_str(),
+                );
+            }
+        }
         WindowRequest::OpenDevTools { window_label } => {
             if let Some(window) = app.get_webview_window(&window_label) {
                 window.open_devtools();

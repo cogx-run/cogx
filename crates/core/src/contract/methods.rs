@@ -105,6 +105,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     // workspace：工作区登记、详情、打开与外部目录
     MethodSpec::host("workspace.list", "列出全部已登记工作区"),
     MethodSpec::host("workspace.detail", "读取单个工作区"),
+    MethodSpec::host("workspace.check_path", "检查目录是否可用于登记工作区"),
     MethodSpec::host("workspace.create", "登记或创建新工作区"),
     MethodSpec::host("workspace.set", "更新工作区名称与偏好"),
     MethodSpec::host("workspace.delete", "注销工作区登记并回收短 ID"),
@@ -113,8 +114,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("workspace.move", "移动工作区目录"),
     MethodSpec::host("workspace.relocate", "重新定位工作区目录"),
     MethodSpec::host("workspace.reorder", "调整工作区列表顺序"),
-    MethodSpec::host("workspace.open_dir", "在系统文件管理器中打开工作区"),
-    MethodSpec::host("workspace.open_editor", "用外部编辑器打开工作区"),
+    MethodSpec::host("workspace.open_dir", "用已选程序打开工作区目录"),
     MethodSpec::host("workspace.files.list", "列出工作区目录内容（文件列表）"),
     MethodSpec::host("workspace.files.read", "读取工作区文件只读预览"),
     MethodSpec::host("workspace.files.search", "搜索工作区文件名与文本内容"),
@@ -125,6 +125,8 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("workspace.tabs.list", "读取工作区标签页列表与激活项"),
     MethodSpec::host("workspace.tabs.activate", "激活工作区指定标签页"),
     MethodSpec::host("workspace.tabs.close", "关闭工作区指定标签页"),
+    MethodSpec::host("workspace.tabs.reorder", "调整工作区标签页顺序"),
+    MethodSpec::host("workspace.tabs.close_all", "关闭工作区全部标签页"),
     // data：工作区数据管理
     MethodSpec::host("data.report", "统计工作区数据占用"),
     MethodSpec::host("data.residuals", "扫描残留数据与残留备份"),
@@ -138,6 +140,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("plugin.config.set", "保存插件配置"),
     MethodSpec::host("plugin.open", "启动插件实例"),
     MethodSpec::host("plugin.close", "关闭插件实例"),
+    MethodSpec::host("plugin.restart", "按当前形态重启插件实例"),
     MethodSpec::host("plugin.delete", "删除私有插件源码"),
     MethodSpec::host("plugin.clone", "克隆插件为新的私有插件"),
     MethodSpec::host(
@@ -148,9 +151,12 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("plugin.import.prepare", "展开暂存源码并扫描候选插件"),
     MethodSpec::host("plugin.import.commit", "把候选插件导入工作区"),
     MethodSpec::host("plugin.import.from_paths", "从本地路径创建导入暂存会话"),
+    MethodSpec::host("plugin.import.clipboard", "读取系统剪贴板内容供源码导入"),
     // plugin.runtime：运行实例与窗口控制
     MethodSpec::host("plugin.runtime.list", "列出运行中插件实例快照"),
-    MethodSpec::host("plugin.runtime.window.set", "更新插件窗口外观"),
+    MethodSpec::host("plugin.appearance.get", "读取插件 Solo 窗口外观设置"),
+    MethodSpec::host("plugin.appearance.set", "更新插件 Solo 窗口外观设置"),
+    MethodSpec::host("plugin.runtime.window.set", "更新运行中插件窗口外观"),
     MethodSpec::host("plugin.runtime.window.switch_mode", "切换插件运行形态"),
     MethodSpec::host("plugin.runtime.window.center", "把插件窗口居中"),
     MethodSpec::host("plugin.runtime.window.devtools", "开关插件窗口开发者工具"),
@@ -171,6 +177,8 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("permission.list", "列出工作区全部授权记录"),
     MethodSpec::host("permission.detail", "读取单个插件授权记录"),
     MethodSpec::host("permission.list_dirs", "列出工作区可授权目录"),
+    MethodSpec::host("permission.list_entries", "列出授权文件树的目录与文件"),
+    MethodSpec::host("permission.open_dialog", "打开独立授权弹窗"),
     MethodSpec::host("permission.set", "更新网络、静态资源、目录与配额授权"),
     MethodSpec::host("trash.list", "列出回收站条目"),
     MethodSpec::host("trash.soft_delete", "把工作区文件移入回收站"),
@@ -179,7 +187,9 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("trash.empty", "清空回收站"),
     // log / cache / settings / system / source
     MethodSpec::host("log.list", "分页查询日志"),
+    MethodSpec::host("log.filters", "读取日志筛选选项"),
     MethodSpec::host("log.export", "导出筛选后的日志"),
+    MethodSpec::host("log.open_dir", "打开日志存储目录"),
     MethodSpec::host("log.open_export_dir", "打开日志导出目录"),
     MethodSpec::host("log.cleanup", "清理过期日志"),
     MethodSpec::host("cache.list", "扫描全局缓存"),
@@ -191,6 +201,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("source.mount.list", "列出挂载源"),
     MethodSpec::host("source.mount.register", "登记本地挂载源"),
     MethodSpec::host("source.mount.rescan", "重新扫描挂载源"),
+    MethodSpec::host("source.mount.open_dir", "在系统文件管理器中打开挂载源目录"),
     MethodSpec::host("source.mount.remove", "移除挂载源"),
     // theme / ui：主题与 UI 管理
     MethodSpec::host("theme.list", "列出可用主题"),
@@ -212,6 +223,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("window.toggle_maximize", "切换当前宿主窗口最大化状态"),
     MethodSpec::host("window.close", "关闭当前宿主窗口"),
     MethodSpec::host("window.start_dragging", "开始拖动当前宿主窗口"),
+    MethodSpec::host("window.set_always_on_top", "设置当前宿主窗口置顶状态"),
     MethodSpec::host("window.state", "读取当前宿主窗口状态与平台"),
     MethodSpec::host(
         "window.open_control_settings",

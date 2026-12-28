@@ -1,6 +1,8 @@
 // 控制中心侧栏导航模型：按域分组并把 Phosphor 图标绑定到菜单项。
 
 import type { Component } from "vue";
+import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
+import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import {
   PhAppWindow,
   PhArchive,
@@ -26,18 +28,85 @@ import {
 } from "@phosphor-icons/vue";
 import type { DomainKey } from "@src/control/store";
 
-/// 侧栏菜单项：菜单标识、文案键与图标组件。
+/// 侧栏菜单项：菜单标识、文案键或动态文案与图标组件。
 export interface NavItem {
   id: string;
   labelKey: string;
+  label?: string;
   icon: Component;
 }
 
-/// 侧栏分组：分组标识、分组标题键与组内菜单。
+/// 侧栏分组：分组标识、分组标题键、可点击设置页菜单与组内菜单。
 export interface NavGroup {
   id: string;
   labelKey: string;
+  settingsMenu?: string;
   items: NavItem[];
+}
+
+/// 插件工坊动态侧栏：首页 + 本地源 / Github 源 / Steam 源 / 自定义源。
+export function buildWorkshopNav(
+  mountSources: MountSourceView[],
+  workspaces: WorkspaceView[],
+): NavGroup[] {
+  const localItems: NavItem[] = [{ id: "mount", labelKey: "menu.mount", icon: PhHardDrives }];
+  for (const source of mountSources) {
+    const segments = source.path.split(/[\\/]/).filter((part) => part.length > 0);
+    const name = segments[segments.length - 1] ?? source.source_id;
+    localItems.push({
+      id: `mount:${source.source_id}`,
+      labelKey: "menu.mount",
+      label: name,
+      icon: PhHardDrives,
+    });
+  }
+  for (const workspace of workspaces) {
+    if (!workspace.has_private_plugins) {
+      continue;
+    }
+    localItems.push({
+      id: `workspace-source:${workspace.workspace_id}`,
+      labelKey: "menu.prefs",
+      label: workspace.name,
+      icon: PhFolders,
+    });
+  }
+  return [
+    {
+      id: "home",
+      labelKey: "workshopNav.homeGroup",
+      items: [{ id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour }],
+    },
+    {
+      id: "local",
+      labelKey: "workshopNav.local",
+      settingsMenu: "local-settings",
+      items: localItems,
+    },
+    {
+      id: "github",
+      labelKey: "workshopNav.github",
+      settingsMenu: "github-settings",
+      items: [
+        { id: "github:cogx-run", labelKey: "workshopNav.github", label: "cogx-run", icon: PhGlobe },
+      ],
+    },
+    {
+      id: "steam",
+      labelKey: "workshopNav.steam",
+      settingsMenu: "steam-settings",
+      items: [
+        { id: "steam:dlc", labelKey: "workshopNav.steamDlc", icon: PhPackage },
+        { id: "steam:workshop", labelKey: "workshopNav.steamWorkshop", icon: PhPackage },
+      ],
+    },
+    {
+      id: "custom",
+      labelKey: "workshopNav.custom",
+      settingsMenu: "custom-settings",
+      items: [],
+    },
+  ];
 }
 
 // 取指定域菜单的翻译键；未登记返回占位页标题键。
@@ -61,22 +130,28 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
       items: [{ id: "workspaces", labelKey: "menu.workspaces", icon: PhFolders }],
     },
     {
-      id: "system",
-      labelKey: "menuGroup.system",
+      id: "interface",
+      labelKey: "menuGroup.interface",
       items: [
         { id: "appearance", labelKey: "menu.appearance", icon: PhPalette },
-        { id: "system", labelKey: "menu.system", icon: PhWrench },
         { id: "language", labelKey: "menu.language", icon: PhTranslate },
+      ],
+    },
+    {
+      id: "runtime",
+      labelKey: "menuGroup.runtime",
+      items: [
+        { id: "startup", labelKey: "menu.startup", icon: PhPower },
         { id: "logs", labelKey: "menu.logs", icon: PhScroll },
         { id: "backups", labelKey: "menu.backups", icon: PhArchive },
         { id: "cache", labelKey: "menu.cache", icon: PhDatabase },
       ],
     },
     {
-      id: "preferences",
-      labelKey: "menuGroup.preferences",
+      id: "system",
+      labelKey: "menuGroup.system",
       items: [
-        { id: "startup", labelKey: "menu.startup", icon: PhPower },
+        { id: "system", labelKey: "menu.system", icon: PhWrench },
         { id: "exit", labelKey: "menu.exit", icon: PhSignOut },
       ],
     },
@@ -115,25 +190,17 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
         { id: "running", labelKey: "menu.running", icon: PhAppWindow },
         { id: "presets", labelKey: "menu.presets", icon: PhColumns },
         { id: "dock", labelKey: "menu.dock", icon: PhSquaresFour },
+        { id: "plugins", labelKey: "menu.plugins", icon: PhPuzzlePiece },
       ],
     },
     {
-      id: "plugins",
-      labelKey: "menuGroup.plugins",
-      items: [{ id: "plugins", labelKey: "menu.plugins", icon: PhPuzzlePiece }],
-    },
-    {
-      id: "data",
-      labelKey: "menuGroup.data",
+      id: "content",
+      labelKey: "menuGroup.content",
       items: [
+        { id: "import", labelKey: "menu.import", icon: PhArrowSquareIn },
         { id: "data", labelKey: "menu.data", icon: PhDatabase },
         { id: "trash", labelKey: "menu.trash", icon: PhTrash },
       ],
-    },
-    {
-      id: "import",
-      labelKey: "menuGroup.import",
-      items: [{ id: "import", labelKey: "menu.import", icon: PhArrowSquareIn }],
     },
   ],
 };

@@ -11,6 +11,7 @@ use cogx_core::contract::PluginRuntimeResult;
 use cogx_core::contract::PluginRuntimeWindowDevtoolsParams;
 use cogx_core::contract::PluginRuntimeWindowModeParams;
 use cogx_core::contract::PluginScopedParams;
+use cogx_core::contract::PluginSoloAppearanceResult;
 use cogx_core::contract::PluginWindowUpdateParams;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::contains_search;
@@ -88,6 +89,40 @@ pub(crate) async fn handle_plugin_runtime_list(
         total,
         has_more,
     })
+}
+
+/// 读取插件 Solo 窗口外观设置（运行与否均可）。
+pub(crate) async fn handle_plugin_appearance_get(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginScopedParams = parse_params(params, "plugin.appearance.get")?;
+    let solo_state = state
+        .core
+        .call(move |core| core.plugin_solo_appearance(&parsed.workspace_id, &parsed.plugin_id))
+        .await??;
+    result_value(PluginSoloAppearanceResult { state: solo_state })
+}
+
+/// 更新插件 Solo 窗口外观设置；运行中时同步实时应用到窗口。
+pub(crate) async fn handle_plugin_appearance_set(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: PluginWindowUpdateParams = parse_params(params, "plugin.appearance.set")?;
+    let patch = SoloAppearancePatch {
+        always_on_top: parsed.always_on_top,
+        click_through: parsed.click_through,
+        titlebar: parsed.titlebar,
+        transparent: parsed.transparent,
+    };
+    let solo_state = state
+        .core
+        .call(move |core| {
+            core.set_plugin_solo_appearance(&parsed.workspace_id, &parsed.plugin_id, patch)
+        })
+        .await??;
+    result_value(PluginSoloAppearanceResult { state: solo_state })
 }
 
 /// 局部更新 Solo/Weblet 窗口外观并实时生效。

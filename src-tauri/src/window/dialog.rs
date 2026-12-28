@@ -22,6 +22,7 @@ enum DialogCleanup {
     Confirm(String),
     Fault(String),
     Auth,
+    Quota,
 }
 
 impl DialogCleanup {
@@ -32,8 +33,33 @@ impl DialogCleanup {
             Self::Confirm(_) => "dialog.confirm.close",
             Self::Fault(_) => "dialog.fault.close",
             Self::Auth => "dialog.auth.close",
+            Self::Quota => "dialog.quota.close",
         }
     }
+}
+
+// 读取弹窗标题使用的工作区名与插件标题；上下文缺失时退回标识文本。
+fn dialog_subject_labels(
+    app: &AppHandle,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> (String, String) {
+    if let Some(context) = app.try_state::<WindowContext>() {
+        let workspace_owned = workspace_id.clone();
+        let plugin_owned = plugin_id.clone();
+        if let Ok((workspace_name, plugin_title)) = context.server.core.call_blocking(move |core| {
+            (
+                core.workspace_display_name(&workspace_owned),
+                core.plugin_display_title(&workspace_owned, &plugin_owned),
+            )
+        }) {
+            return (workspace_name, plugin_title);
+        }
+    }
+    (
+        workspace_id.as_str().to_string(),
+        plugin_id.as_str().to_string(),
+    )
 }
 
 /// 弹窗窗口构建参数：统一弹窗外观，按窗口类型指定尺寸、定位、焦点与销毁清理。
@@ -148,7 +174,7 @@ fn open_dialog_window(app: &AppHandle, options: DialogWindowOptions) -> anyhow::
                 DialogCleanup::Notify(id) => core.forget_notification(id),
                 DialogCleanup::Confirm(id) => core.cancel_pending_confirm(id),
                 DialogCleanup::Fault(id) => core.forget_fault(id),
-                DialogCleanup::Auth => {}
+                DialogCleanup::Auth | DialogCleanup::Quota => {}
             }
             core.revoke_host_window(&label_inner);
         });
@@ -299,7 +325,7 @@ pub(super) fn ensure_fault_window(
     )
 }
 
-/// 创建授权提示窗：文案由前端按当前语言字典渲染，窗口令牌绑定所属工作区与插件标识。
+/// 创建授权弹窗：独立窗口内展示并编辑插件授权，窗口令牌绑定所属工作区与插件标识。
 pub(super) fn ensure_auth_window(
     app: &AppHandle,
     port: u16,
@@ -309,6 +335,7 @@ pub(super) fn ensure_auth_window(
     let source = plugin_id.source()?;
     let plugin_name = plugin_id.plugin_name()?;
     let label = cogx_core::address::auth_window_label(workspace_id, &source, &plugin_name);
+    let (workspace_name, plugin_title) = dialog_subject_labels(app, workspace_id, plugin_id);
     let url = build_page_url(
         port,
         &[
@@ -316,6 +343,8 @@ pub(super) fn ensure_auth_window(
             ("window_label", label.as_str()),
             ("workspace_id", workspace_id.as_str()),
             ("plugin_id", plugin_id.as_str()),
+            ("workspace_name", workspace_name.as_str()),
+            ("plugin_title", plugin_title.as_str()),
         ],
     )?;
     open_dialog_window(
@@ -327,12 +356,57 @@ pub(super) fn ensure_auth_window(
             subject: plugin_id.as_str().to_string(),
             title: super::label(app, "labels.auth_window_title"),
             url,
+            width: 720.0,
+            height: 640.0,
+            position: None,
+            focus: true,
+            skip_taskbar: false,
+            cleanup: DialogCleanup::Auth,
+        },
+    )
+}
+
+/// 创建存储配额将满提示窗：提供“我知道了”与“修改配额”两个操作。
+pub(super) fn ensure_quota_window(
+    app: &AppHandle,
+    port: u16,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+    used_bytes: u64,
+    quota_bytes: u64,
+) -> anyhow::Result<()> {
+    let label = "quota-warning".to_string();
+    let (workspace_name, plugin_title) = dialog_subject_labels(app, workspace_id, plugin_id);
+    let used_mb = format!("{:.1}", used_bytes as f64 / (1024.0 * 1024.0));
+    let quota_mb = format!("{:.0}", quota_bytes as f64 / (1024.0 * 1024.0));
+    let url = build_page_url(
+        port,
+        &[
+            ("type", "quota"),
+            ("window_label", label.as_str()),
+            ("workspace_id", workspace_id.as_str()),
+            ("plugin_id", plugin_id.as_str()),
+            ("workspace_name", workspace_name.as_str()),
+            ("plugin_title", plugin_title.as_str()),
+            ("used_mb", used_mb.as_str()),
+            ("quota_mb", quota_mb.as_str()),
+        ],
+    )?;
+    open_dialog_window(
+        app,
+        DialogWindowOptions {
+            label,
+            kind: WindowKind::DialogAuth,
+            workspace_id: Some(workspace_id.clone()),
+            subject: plugin_id.as_str().to_string(),
+            title: super::label(app, "labels.quota_window_title"),
+            url,
             width: 420.0,
             height: 220.0 + DIALOG_TITLEBAR_HEIGHT,
             position: None,
             focus: true,
             skip_taskbar: false,
-            cleanup: DialogCleanup::Auth,
+            cleanup: DialogCleanup::Quota,
         },
     )
 }

@@ -175,6 +175,17 @@ pub enum WindowRequest {
         /// 授权窗标签。
         window_label: String,
     },
+    /// 打开存储配额将满提示窗。
+    OpenQuotaWarning {
+        /// 目标工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 触发配额提示的插件标识。
+        plugin_id: PluginId,
+        /// 当前已用字节数。
+        used_bytes: u64,
+        /// 当前配额字节数。
+        quota_bytes: u64,
+    },
     /// 打开指定窗口当前 Webview 的开发人员工具。
     OpenDevTools {
         /// 目标窗口标签。

@@ -107,9 +107,9 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
     Ok(())
 }
 
-// 覆盖：未声明透明背景的一般插件 Solo 窗口强制不透明，外观开关也不能开启透明。
+// 覆盖：任意 Solo 插件（含未声明透明背景的一般插件）都可以由用户开启透明背景。
 #[tokio::test]
-async fn undeclared_plugin_solo_window_stays_opaque() -> anyhow::Result<()> {
+async fn undeclared_plugin_solo_window_can_enable_transparency() -> anyhow::Result<()> {
     let env = TempEnv::create("solo-opaque-policy")?;
     env.set_open_on_startup(false)?;
     env.add_plugin("plain", common::OPAQUE_SOLO_PLUGIN_HTML)?;
@@ -152,10 +152,10 @@ async fn undeclared_plugin_solo_window_stays_opaque() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(updated["ok"], true);
-    assert_eq!(updated["result"]["instance"]["transparent_allowed"], false);
+    assert_eq!(updated["result"]["instance"]["transparent_allowed"], true);
     assert_eq!(
         updated["result"]["instance"]["solo_window"]["transparent"],
-        false
+        true
     );
     Ok(())
 }

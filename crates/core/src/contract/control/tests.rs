@@ -7,19 +7,17 @@ use crate::contract::identifiers::PluginMode;
 use crate::contract::instance::InstanceState;
 use crate::contract::state::SoloWindowState;
 
-// 覆盖：默认设置恢复上次工作区并开启批量拉起，JSON 往返一致。
+// 覆盖：默认设置恢复上次工作区，JSON 往返一致。
 #[test]
 fn global_settings_defaults_and_round_trips() -> anyhow::Result<()> {
     let settings = GlobalSettings::default();
     assert_eq!(settings.startup_mode, StartupMode::RestoreLastWorkspace);
-    assert!(settings.batch_startup_enabled);
 
     let value = serde_json::to_value(&settings)?;
     assert_eq!(
         value,
         serde_json::json!({
             "startup_mode": "restore_last_workspace",
-            "batch_startup_enabled": true,
             "language": null,
             "exit_mode": "keep_in_tray",
             "network_proxy": null,
@@ -90,6 +88,9 @@ fn running_plugin_view_serializes_window_state() -> anyhow::Result<()> {
         transparent_allowed: true,
         devtools_open: true,
         memory_bytes: Some(4096),
+        token_ready: true,
+        api_ready: true,
+        page_ready: true,
     };
     let value = serde_json::to_value(&view)?;
     assert_eq!(value["mode"], "solo");

@@ -1,74 +1,82 @@
 <script setup lang="ts">
-// 全局管理 → 工作区登记表单：选择目录、填写名称与随启动选项，提交交给页面执行。
+// 全局管理 → 工作区登记表单：选择或手动输入目录，校验通过后才允许登记并打开。
 
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@src/components/ui/button";
-import { Checkbox } from "@src/components/ui/checkbox";
 import { Input } from "@src/components/ui/input";
-import { Label } from "@src/components/ui/label";
 
-defineProps<{
+const props = defineProps<{
   pathValue: string;
-  nameValue: string;
-  openOnStartup: boolean;
   picking: boolean;
+  checking: boolean;
+  valid: boolean;
+  invalidReason: string | null;
   busy?: boolean;
 }>();
 
 const emit = defineEmits<{
-  "update-name": [value: string];
-  "update-open-on-startup": [value: boolean];
+  "update-path": [value: string];
   "choose-dir": [];
   register: [];
 }>();
 
 const { t } = useI18n();
-const chooseButton = ref<HTMLInputElement | null>(null);
+const pathInput = ref<HTMLInputElement | null>(null);
+
+const hintText = computed(() => {
+  if (props.checking) {
+    return t("globalWorkspaces.checking");
+  }
+  if (props.pathValue.trim().length === 0) {
+    return t("globalWorkspaces.pathPlaceholder");
+  }
+  if (props.valid) {
+    return t("globalWorkspaces.pathValid");
+  }
+  if (props.invalidReason === "duplicate") {
+    return t("globalWorkspaces.pathDuplicate");
+  }
+  if (props.invalidReason === "not_directory") {
+    return t("globalWorkspaces.pathNotDirectory");
+  }
+  if (props.invalidReason === "dot_directory") {
+    return t("globalWorkspaces.pathDotDir");
+  }
+  if (props.invalidReason === "not_found") {
+    return t("globalWorkspaces.pathNotFound");
+  }
+  return "";
+});
 
 // 供父页面定位到目录输入框，便于从快捷入口跳到登记表单。
 function focusChoose(): void {
-  chooseButton.value?.focus();
+  pathInput.value?.focus();
 }
 
 defineExpose({ focusChoose });
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-    <Input
-      ref="chooseButton"
-      class="h-9 min-w-64 flex-1"
-      readonly
-      :placeholder="t('globalWorkspaces.pathPlaceholder')"
-      :value="pathValue"
-    />
-    <Button variant="outline" :loading="picking" @click="emit('choose-dir')">
-      {{ picking ? t("globalWorkspaces.choosing") : t("globalWorkspaces.chooseDir") }}
-    </Button>
-    <Input
-      class="w-44"
-      :placeholder="t('globalWorkspaces.namePlaceholder')"
-      :model-value="nameValue"
-      :disabled="busy"
-      @update:model-value="emit('update-name', String($event))"
-    />
-    <div class="flex items-center gap-2">
-      <Checkbox
-        id="cogx-register-startup"
-        :model-value="openOnStartup"
+  <div class="flex flex-col gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <Input
+        ref="pathInput"
+        class="h-9 min-w-64 flex-1"
+        :placeholder="t('globalWorkspaces.pathPlaceholder')"
+        :model-value="pathValue"
         :disabled="busy"
-        @update:model-value="emit('update-open-on-startup', $event === true)"
+        @update:model-value="emit('update-path', String($event))"
       />
-      <Label
-        for="cogx-register-startup"
-        class="cursor-pointer text-sm font-normal text-muted-foreground"
-      >
-        {{ t("globalWorkspaces.openOnStartup") }}
-      </Label>
+      <Button variant="outline" :loading="picking" :disabled="busy" @click="emit('choose-dir')">
+        {{ picking ? t("globalWorkspaces.choosing") : t("globalWorkspaces.chooseDir") }}
+      </Button>
+      <Button :loading="busy" :disabled="!valid || checking" @click="emit('register')">
+        {{ t("globalWorkspaces.registerAction") }}
+      </Button>
     </div>
-    <Button :loading="busy" @click="emit('register')">
-      {{ t("globalWorkspaces.registerAction") }}
-    </Button>
+    <p class="text-xs" :class="valid && !checking ? 'text-muted-foreground' : 'text-destructive'">
+      {{ hintText }}
+    </p>
   </div>
 </template>

@@ -77,18 +77,24 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
         <Switch v-model="enabled" :disabled="busy" />
       </div>
     </div>
-    <Item v-for="(rule, index) in rules" :key="index" variant="outline" size="sm" class="gap-2">
+    <Item
+      v-for="(rule, index) in rules"
+      :key="index"
+      variant="outline"
+      size="sm"
+      class="flex-wrap gap-2"
+    >
       <Input
         v-model="rule.start"
         type="time"
-        class="h-8 w-32"
+        class="h-7 w-28 shrink-0 px-2 text-xs"
         :aria-label="t('appearance.scheduleStart')"
       />
       <span class="text-xs text-muted-foreground">-</span>
       <Input
         v-model="rule.end"
         type="time"
-        class="h-8 w-32"
+        class="h-7 w-28 shrink-0 px-2 text-xs"
         :aria-label="t('appearance.scheduleEnd')"
       />
       <Select
@@ -99,7 +105,7 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
           }
         "
       >
-        <SelectTrigger class="h-8 min-w-0 flex-1">
+        <SelectTrigger class="h-7 max-w-48 min-w-28 flex-1 text-xs">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -109,7 +115,7 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
           </SelectItem>
         </SelectContent>
       </Select>
-      <Button variant="destructive" size="sm" :disabled="busy" @click="removeRule(index)">
+      <Button variant="destructive" size="xs" :disabled="busy" @click="removeRule(index)">
         {{ t("appearance.scheduleRemove") }}
       </Button>
     </Item>

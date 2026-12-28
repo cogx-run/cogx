@@ -30,6 +30,69 @@ struct LogFile {
     kind: LogKind,
 }
 
+/// 日志筛选下拉选项：类型、级别、工作区、插件来源与分区。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LogFilterOptions {
+    /// 可用日志类型。
+    pub log_types: Vec<String>,
+    /// 可用日志级别。
+    pub levels: Vec<String>,
+    /// 出现过日志的工作区短 ID。
+    pub workspace_ids: Vec<String>,
+    /// 出现过日志的插件来源标识。
+    pub sources: Vec<String>,
+    /// 可用日志分区。
+    pub partitions: Vec<String>,
+}
+
+/// 收集日志筛选项：扫描全部日志文件汇总出现过的取值。
+pub fn collect_filter_options(root: &Path) -> anyhow::Result<LogFilterOptions> {
+    let mut options = LogFilterOptions::default();
+    let files = collect_log_files(root, None)?;
+    for file in &files {
+        let text = match fs::read_to_string(&file.path) {
+            Ok(value) => value,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(_) => continue,
+        };
+        for line in text.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let Ok(record) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            let Some(entry) = record_to_entry(&record, file.kind) else {
+                continue;
+            };
+            push_unique(&mut options.log_types, entry.log_type);
+            push_unique(&mut options.levels, entry.level.to_ascii_lowercase());
+            if let Some(workspace_id) = entry.workspace_id {
+                push_unique(&mut options.workspace_ids, workspace_id);
+            }
+            if let Some(plugin_id) = entry.plugin_id
+                && let Some(source) = plugin_id.split('.').next()
+            {
+                push_unique(&mut options.sources, source.to_string());
+            }
+            push_unique(&mut options.partitions, entry.partition);
+        }
+    }
+    options.log_types.sort();
+    options.levels.sort();
+    options.workspace_ids.sort();
+    options.sources.sort();
+    options.partitions.sort();
+    Ok(options)
+}
+
+// 向列表追加未出现过的字符串。
+fn push_unique(items: &mut Vec<String>, value: String) {
+    if !value.is_empty() && !items.contains(&value) {
+        items.push(value);
+    }
+}
+
 /// 按时间倒序分页读取匹配日志；`page` 从 1 开始，`page_size` 为每页条数。
 pub fn read_entries(
     root: &Path,
@@ -340,18 +403,35 @@ fn record_to_entry(record: &Value, fallback_kind: LogKind) -> Option<LogEntryVie
         event = json_string(&raw, "phase");
     }
     let message = json_string(&raw, "message");
+    let partition = derive_partition(event.as_deref());
     Some(LogEntryView {
         time: json_string(&raw, "time").unwrap_or_default(),
         level: json_string(&raw, "level").unwrap_or_else(|| "info".to_string()),
         log_type,
         workspace_id: json_string(&raw, "workspace_id"),
         plugin_id: json_string(&raw, "plugin_id"),
+        partition,
         event,
         result: json_string(&raw, "result"),
         message,
         elapsed_ms: raw.get("elapsed_ms").and_then(Value::as_u64),
         raw,
     })
+}
+
+// 按事件名前缀推导日志分区：窗口、Web 服务、插件与 Core。
+fn derive_partition(event: Option<&str>) -> String {
+    let Some(event) = event else {
+        return "core".to_string();
+    };
+    let prefix = event.split('.').next().unwrap_or("");
+    match prefix {
+        "window" | "dialog" | "renderer" | "solo" | "dock" => "window",
+        "connection" | "server" | "http" | "ws" | "fetch" | "route" | "router" | "web" => "web",
+        "plugin" | "weblet" => "plugin",
+        _ => "core",
+    }
+    .to_string()
 }
 
 // 判断一条日志是否满足筛选条件。
@@ -382,6 +462,51 @@ fn matches_filter(entry: &LogEntryView, filter: &LogFilter) -> bool {
         && entry.plugin_id.as_deref() != Some(plugin_id.as_str())
     {
         return false;
+    }
+    if let Some(partition) = &filter.partition
+        && entry.partition != partition.as_str()
+    {
+        return false;
+    }
+    if let Some(source) = &filter.source {
+        let matched = entry
+            .plugin_id
+            .as_deref()
+            .and_then(|value| value.split('.').next())
+            .map(|prefix| prefix == source.as_str())
+            .unwrap_or(false);
+        if !matched {
+            return false;
+        }
+    }
+    if let Some(needle) = &filter.plugin_search {
+        let needle = needle.to_lowercase();
+        let plugin_hit = entry
+            .plugin_id
+            .as_deref()
+            .map(|value| value.to_lowercase().contains(&needle))
+            .unwrap_or(false);
+        let message_hit = entry
+            .message
+            .as_deref()
+            .map(|value| value.to_lowercase().contains(&needle))
+            .unwrap_or(false);
+        if !plugin_hit && !message_hit {
+            return false;
+        }
+    }
+    if filter.from_date.is_some() || filter.to_date.is_some() {
+        let date = entry.time.get(0..10).unwrap_or("");
+        if let Some(from) = &filter.from_date
+            && date < from.as_str()
+        {
+            return false;
+        }
+        if let Some(to) = &filter.to_date
+            && date > to.as_str()
+        {
+            return false;
+        }
     }
     true
 }

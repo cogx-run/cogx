@@ -78,9 +78,6 @@ pub struct SettingsSetParams {
     /// 启动模式；不传表示不改。
     #[serde(default)]
     pub startup_mode: Option<StartupMode>,
-    /// 随启动批量拉起开关；不传表示不改。
-    #[serde(default)]
-    pub batch_startup_enabled: Option<bool>,
     /// 退出偏好；不传表示不改。
     #[serde(default)]
     pub exit_mode: Option<ExitMode>,
@@ -308,6 +305,26 @@ pub struct LogListParams {
     #[serde(default)]
     #[ts(optional)]
     pub plugin_id: Option<String>,
+    /// 日志分区：core / window / web / plugin；缺省表示全部。
+    #[serde(default)]
+    #[ts(optional)]
+    pub partition: Option<String>,
+    /// 插件来源标识；缺省表示全部。
+    #[serde(default)]
+    #[ts(optional)]
+    pub source: Option<String>,
+    /// 插件名字模糊搜索（匹配 plugin_id 与消息文本）。
+    #[serde(default)]
+    #[ts(optional)]
+    pub plugin_search: Option<String>,
+    /// 起始日期（YYYY-MM-DD）；缺省不限制。
+    #[serde(default)]
+    #[ts(optional)]
+    pub from_date: Option<String>,
+    /// 结束日期（YYYY-MM-DD）；缺省不限制。
+    #[serde(default)]
+    #[ts(optional)]
+    pub to_date: Option<String>,
     /// 页码，从 1 开始。
     #[serde(default)]
     #[ts(optional)]
@@ -337,6 +354,26 @@ pub struct LogExportParams {
     #[serde(default)]
     #[ts(optional)]
     pub plugin_id: Option<String>,
+    /// 日志分区；缺省表示全部。
+    #[serde(default)]
+    #[ts(optional)]
+    pub partition: Option<String>,
+    /// 插件来源标识；缺省表示全部。
+    #[serde(default)]
+    #[ts(optional)]
+    pub source: Option<String>,
+    /// 插件名字模糊搜索。
+    #[serde(default)]
+    #[ts(optional)]
+    pub plugin_search: Option<String>,
+    /// 起始日期（YYYY-MM-DD）。
+    #[serde(default)]
+    #[ts(optional)]
+    pub from_date: Option<String>,
+    /// 结束日期（YYYY-MM-DD）。
+    #[serde(default)]
+    #[ts(optional)]
+    pub to_date: Option<String>,
 }
 
 /// `log.cleanup` 请求：日志类型与日期范围。

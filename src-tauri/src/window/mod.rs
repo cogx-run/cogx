@@ -111,6 +111,8 @@ pub(super) struct HostWindowOptions {
     pub height: f64,
     pub min_size: Option<(f64, f64)>,
     pub placement: Option<MainWindowState>,
+    /// 是否使用独立 Dock 窗口的半透明毛玻璃外观。
+    pub translucent: bool,
 }
 
 // 统一创建宿主窗口：有恢复状态时按逻辑坐标还原尺寸位置并最大化，最后应用圆角与焦点。
@@ -122,7 +124,11 @@ pub(super) fn build_host_window(
         .url
         .parse::<tauri::Url>()
         .map_err(|error| anyhow::anyhow!("invalid window url {}: {error}", options.url))?;
-    let chrome = crate::platform::window::host_window_chrome();
+    let chrome = if options.translucent {
+        crate::platform::window::dock_window_chrome()
+    } else {
+        crate::platform::window::host_window_chrome()
+    };
     let mut builder = tauri::WebviewWindowBuilder::new(
         app,
         options.label.as_str(),
@@ -135,6 +141,9 @@ pub(super) fn build_host_window(
     .browser_accelerator_keys(false)
     .zoom_hotkeys_enabled(false)
     .disable_drag_drop_handler();
+    if options.translucent {
+        builder = builder.no_redirection_bitmap(true);
+    }
     if let Some((width, height)) = options.min_size {
         builder = builder.min_inner_size(width, height);
     }
@@ -160,7 +169,9 @@ pub(super) fn build_host_window(
         }
     }
     let window = builder.build()?;
-    crate::platform::window::apply_host_window_corners(&window);
+    if !options.translucent {
+        crate::platform::window::apply_host_window_corners(&window);
+    }
     if let Some(state) = options.placement
         && state.maximized
     {
@@ -329,11 +340,8 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
                     return None;
                 }
                 let fault_id = core.next_notification_id();
-                let source_label = format!(
-                    "{} · {}",
-                    core.workspace_display_name(&prepare_fault.workspace_id),
-                    prepare_fault.plugin_id.as_str()
-                );
+                let source_label =
+                    core.plugin_source_label(&prepare_fault.workspace_id, &prepare_fault.plugin_id);
                 core.remember_fault(fault_id.clone(), prepare_fault);
                 Some((fault_id, source_label))
             })

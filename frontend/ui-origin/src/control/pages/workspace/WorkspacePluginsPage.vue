@@ -15,9 +15,20 @@ import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
+import { Checkbox } from "@src/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@src/components/ui/dialog";
+import { Label } from "@src/components/ui/label";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import PluginCard from "@src/control/components/PluginCard.vue";
+import PluginConfigForm from "@src/control/components/PluginConfigForm.vue";
 import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
 import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";
@@ -40,8 +51,8 @@ const sources = ref<string[]>([]);
 const page = ref(1);
 const total = ref(0);
 const hasMore = ref(false);
-// 每张插件卡片的「连同数据一起克隆」选项，默认不勾选。
-const cloneDataFlags = ref<{ [key: string]: boolean }>({});
+// 克隆弹窗内的“连同数据一起克隆”选项，默认不勾选。
+const cloneWithData = ref(false);
 // 被 settings/open 定位高亮的插件卡片。
 const highlightPluginId = ref<string | null>(null);
 // 原地展开的插件卡片；同一时间只展开一张。
@@ -52,6 +63,8 @@ const pluginSchemas = ref<{ [key: string]: JsonValue }>({});
 // 说明书单屏视图当前展示的插件。
 const readmePlugin = ref<PluginViewModel | null>(null);
 const pendingDelete = ref<PluginViewModel | null>(null);
+const pendingClone = ref<PluginViewModel | null>(null);
+const configPlugin = ref<PluginViewModel | null>(null);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const hasActiveFilter = computed(
@@ -220,24 +233,49 @@ function setDefaultMode(plugin: PluginViewModel, next: string): void {
   );
 }
 
-function setCloneWithData(pluginId: string, checked: boolean): void {
-  cloneDataFlags.value = { ...cloneDataFlags.value, [pluginId]: checked };
+// 打开克隆确认弹窗。
+function askClone(plugin: PluginViewModel): void {
+  cloneWithData.value = false;
+  pendingClone.value = plugin;
 }
 
-function clone(plugin: PluginViewModel): void {
+// 确认克隆：按弹窗中是否勾选连同数据一起复制。
+function confirmClone(): void {
+  const plugin = pendingClone.value;
   const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
+  pendingClone.value = null;
+  if (plugin === null || workspaceId === null) {
     return;
   }
-  const withData = cloneDataFlags.value[plugin.plugin_id] === true;
+  const withData = cloneWithData.value;
   void run(async () => {
     await api.plugin.clone({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       copy_data: withData,
     });
-    cloneDataFlags.value = { ...cloneDataFlags.value, [plugin.plugin_id]: false };
   });
+}
+
+// 打开插件设置项弹窗并加载配置。
+async function openConfig(plugin: PluginViewModel): Promise<void> {
+  configPlugin.value = plugin;
+  if (plugin.configurable) {
+    await loadConfig(plugin);
+  }
+}
+
+function closeConfig(): void {
+  configPlugin.value = null;
+}
+
+// 重启运行中的插件实例。
+function restart(plugin: PluginViewModel): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void run(() => api.plugin.restart({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }));
 }
 
 function askDeletePlugin(plugin: PluginViewModel): void {
@@ -352,6 +390,15 @@ function onSaveConfig(plugin: PluginViewModel, payload: { key: string; value: Js
   void saveConfigValue(plugin, payload.key, payload.value);
 }
 
+// 插件设置项弹窗内保存：把表单字段写回当前弹窗插件。
+function onSaveConfigFromModal(key: string, value: JsonValue): void {
+  const plugin = configPlugin.value;
+  if (plugin === null) {
+    return;
+  }
+  onSaveConfig(plugin, { key, value });
+}
+
 function toggleExpand(plugin: PluginViewModel): void {
   if (expandedPluginId.value === plugin.plugin_id) {
     expandedPluginId.value = null;
@@ -463,26 +510,26 @@ watch(
         :plugin="plugin"
         :expanded="expandedPluginId === plugin.plugin_id"
         :highlighted="highlightPluginId === plugin.plugin_id"
-        :clone-with-data="cloneDataFlags[plugin.plugin_id] === true"
-        :config="pluginConfigs[plugin.plugin_id]"
-        :schema="pluginSchemas[plugin.plugin_id]"
         :workspace-id="selectedWorkspaceId ?? ''"
-        :busy="savingConfig && expandedPluginId === plugin.plugin_id"
+        :busy="
+          savingConfig &&
+          (expandedPluginId === plugin.plugin_id || configPlugin?.plugin_id === plugin.plugin_id)
+        "
         @toggle="toggleExpand(plugin)"
         @favorite="setFavorite(plugin)"
         @set-enabled="setEnabled(plugin, $event)"
         @open="open(plugin)"
         @close="close(plugin)"
+        @restart="restart(plugin)"
         @readme="openReadme(plugin)"
+        @open-config="openConfig(plugin)"
         @auto-reload="setAutoReload(plugin, $event)"
         @navbar="setNavbar(plugin, $event)"
         @open-with-workspace="setOpenWithWorkspace(plugin, $event)"
         @default-mode="setDefaultMode(plugin, $event)"
-        @clone-with-data="setCloneWithData(plugin.plugin_id, $event)"
-        @clone="clone(plugin)"
+        @ask-clone="askClone(plugin)"
         @source-dir="openSourceDir(plugin)"
         @delete="askDeletePlugin(plugin)"
-        @save-config="onSaveConfig(plugin, $event)"
         @dismiss-highlight="dismissHighlight"
       />
     </div>
@@ -519,5 +566,82 @@ watch(
       "
       @confirm="confirmDeletePlugin"
     />
+    <!-- 克隆确认弹窗：确认来源与目标目录，并可选择连同数据一起复制。 -->
+    <Dialog
+      :open="pendingClone !== null"
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingClone = null;
+          }
+        }
+      "
+    >
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t("workspacePlugins.confirmCloneTitle") }}</DialogTitle>
+          <DialogDescription class="cogx-selectable break-all">
+            {{
+              pendingClone !== null
+                ? t("workspacePlugins.confirmCloneMessage", {
+                    title: pendingClone.title,
+                    source: pendingClone.plugin_id,
+                    target: ".cogx/plugins",
+                  })
+                : ""
+            }}
+          </DialogDescription>
+        </DialogHeader>
+        <div class="flex items-center gap-2">
+          <Checkbox
+            id="cogx-clone-with-data-dialog"
+            :model-value="cloneWithData"
+            @update:model-value="cloneWithData = $event === true"
+          />
+          <Label for="cogx-clone-with-data-dialog" class="cursor-pointer text-sm font-normal">
+            {{ t("workspacePlugins.cloneWithData") }}
+          </Label>
+        </div>
+        <DialogFooter class="gap-2">
+          <Button variant="outline" @click="pendingClone = null">{{ t("common.cancel") }}</Button>
+          <Button @click="confirmClone">{{ t("workspacePlugins.clone") }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <!-- 插件设置项弹窗：嵌在控制中心内的遮罩小窗，展示 meta.config 配置表单。 -->
+    <Dialog
+      :open="configPlugin !== null"
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            closeConfig();
+          }
+        }
+      "
+    >
+      <DialogContent class="max-h-[80vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            {{
+              configPlugin !== null
+                ? t("workspacePlugins.configModalTitle", { title: configPlugin.title })
+                : ""
+            }}
+          </DialogTitle>
+          <DialogDescription>{{ t("workspacePlugins.configModalDesc") }}</DialogDescription>
+        </DialogHeader>
+        <PluginConfigForm
+          v-if="configPlugin !== null"
+          :config="pluginConfigs[configPlugin.plugin_id]"
+          :schema="(configPlugin.meta?.config ?? {}) as JsonValue"
+          :configurable="configPlugin.configurable"
+          :busy="savingConfig"
+          @save="onSaveConfigFromModal"
+        />
+        <DialogFooter>
+          <Button variant="outline" @click="closeConfig">{{ t("common.close") }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </PageShell>
 </template>

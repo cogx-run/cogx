@@ -10,6 +10,8 @@ use cogx_core::contract::host_api::WorkspaceFileReadParams;
 use cogx_core::contract::host_api::WorkspaceFileSearchParams;
 use cogx_core::contract::host_api::WorkspaceIdParams;
 use cogx_core::contract::host_api::WorkspaceTabTargetParams;
+use cogx_core::contract::host_api::WorkspaceTabsCloseAllParams;
+use cogx_core::contract::host_api::WorkspaceTabsReorderParams;
 use cogx_core::identity::TokenIdentity;
 use serde_json::Value;
 
@@ -134,6 +136,35 @@ pub(super) async fn handle_workspace_tabs_close(
     let result = state
         .core
         .call(move |core| core.workspace_tab_close(&workspace_id, &tab_id))
+        .await??;
+    result_value(result)
+}
+
+/// `workspace.tabs.reorder`：调整标签页顺序（仅内存）并推送变化。
+pub(super) async fn handle_workspace_tabs_reorder(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceTabsReorderParams = parse_params(params, "workspace.tabs.reorder")?;
+    let workspace_id = parsed.workspace_id;
+    let tab_ids = parsed.tab_ids;
+    let result = state
+        .core
+        .call(move |core| core.workspace_tabs_reorder(&workspace_id, &tab_ids))
+        .await??;
+    result_value(result)
+}
+
+/// `workspace.tabs.close_all`：关闭工作区全部标签页（含文件预览）并推送变化。
+pub(super) async fn handle_workspace_tabs_close_all(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceTabsCloseAllParams = parse_params(params, "workspace.tabs.close_all")?;
+    let workspace_id = parsed.workspace_id;
+    let result = state
+        .core
+        .call(move |core| core.workspace_tabs_close_all(&workspace_id))
         .await??;
     result_value(result)
 }

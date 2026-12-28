@@ -18,14 +18,13 @@ pub(super) async fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Res
     result_value(SettingsResult { settings })
 }
 
-/// 更新启动模式、批量拉起开关、退出偏好、网络代理或开发者模式；写盘成功后返回最新设置。
+/// 更新启动模式、退出偏好、网络代理或开发者模式；写盘成功后返回最新设置。
 pub(super) async fn handle_settings_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SettingsSetParams = parse_params(params, "settings.set")?;
     let startup_mode = parsed.startup_mode;
-    let batch_startup_enabled = parsed.batch_startup_enabled;
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;
     let developer_mode = parsed.developer_mode;
@@ -36,7 +35,6 @@ pub(super) async fn handle_settings_set(
         .call(move |core| {
             core.settings().update(cogx_core::settings::SettingsUpdate {
                 startup_mode,
-                batch_startup_enabled,
                 exit_mode,
                 network_proxy,
                 developer_mode,
@@ -67,9 +65,8 @@ pub(super) async fn handle_settings_set(
         "UPDATED",
         Some(
             format!(
-                "startup_mode={} batch_startup={} exit_mode={} proxy={} developer_mode={}",
+                "startup_mode={} exit_mode={} proxy={} developer_mode={}",
                 startup_mode_text(updated.startup_mode),
-                updated.batch_startup_enabled,
                 exit_mode_text(updated.exit_mode),
                 if updated.network_proxy.is_some() {
                     "set"

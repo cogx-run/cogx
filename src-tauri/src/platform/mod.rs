@@ -3,6 +3,7 @@
 //! 包含连续时钟、进程指标、开机自启、外部编辑器、目录与外链打开、原生提示、目录选择、路径解析与托盘点击策略。
 
 pub mod autostart;
+pub mod clipboard;
 pub mod clock;
 pub mod editor;
 pub mod locale;

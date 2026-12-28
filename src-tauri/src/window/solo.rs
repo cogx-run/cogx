@@ -92,12 +92,10 @@ pub(super) fn ensure_solo_window(
         None => SoloWindowState::initial(&request.solo, &monitors),
     };
     state.sanitize();
-    // 透明窗口能力仅允许显式声明需要透明背景的一般插件使用；Weblet 与未声明的普通插件强制不透明。
-    let transparent_capable = !is_weblet && request.solo.transparent;
-    if !transparent_capable {
-        state.transparent = false;
-    }
+    // 任意 Solo 插件（含 Weblet）都可启用透明背景；Weblet 必须保留系统标题栏且不参与鼠标穿透。
+    let transparent_capable = true;
     if is_weblet {
+        state.titlebar = true;
         state.click_through = false;
     }
     let fitted = state.fit_to_monitors(&constraints, &monitors);

@@ -64,14 +64,18 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填。
   - 返回：`{ workspace: WorkspaceView }`。
   - 行为：读取单个工作区登记记录、打开状态与偏好；不存在返回 `NOT_FOUND`。独立于列表用于大列表场景按标识取单条。
+- `workspace.check_path({ path })`
+  - 入参：`path` 为待检查的目录路径，支持用户手动粘贴。
+  - 返回：`{ valid: boolean, reason: string | null }`；`reason` 取 `empty` / `not_found` / `not_directory` / `duplicate` / `dot_directory`。
+  - 行为：只校验不落盘；目录必须存在、是真实目录、不在点开头目录内且未被登记。
 - `workspace.create({ path, name?, open_on_startup? })`
   - 入参：`path` 为已选目录绝对路径；`name` 省略时由 Rust 取目录名；`open_on_startup` 默认 `false`。
   - 返回：`{ workspace: WorkspaceView }`。
   - 行为：校验目录可用性并初始化 `.cogx/`，登记到全局索引；路径不可用等错误返回 `NOT_FOUND` / `INVALID_ARGUMENT`，失败不落盘。
-- `workspace.set({ workspace_id, name?, open_on_startup?, clear_auth_on_update?, external_editor? })`
-  - 入参：除 `workspace_id` 外至少传一个可选字段；`external_editor` 取 `vscode` / `cursor` 等契约枚举。
+- `workspace.set({ workspace_id, name?, open_on_startup?, clear_auth_on_update?, open_with?, keep_tabs_on_close? })`
+  - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选程序标识列表（`explorer` / `vscode` / `cursor` / `obsidian` / `terminal`，至少一项）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照。
   - 返回：`{ workspace: WorkspaceView }`。
-  - 行为：只更新传入字段，未传字段保持不变；返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
+  - 行为：只更新传入字段，未传字段保持不变；关闭工作区主窗或调用 `workspace.close` 时会一并关闭该工作区全部插件与 Solo / 预设 / 独立 Dock 窗口，并按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，否则标签栏为空。返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
 - `workspace.delete({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
@@ -91,11 +95,15 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.open_dir({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
-  - 行为：在系统文件管理器中打开工作区目录；目录不可用返回 `NOT_FOUND`。
-- `workspace.open_editor({ workspace_id })`
+  - 行为：用工作区设置里的全部“打开工作区”程序（`preferences.open_with`，可同时多个）打开工作区目录；目录不可用返回 `NOT_FOUND`，任一程序缺失或启动失败返回带程序标识的错误。
+- `workspace.tabs.reorder({ workspace_id, tab_ids })`
+  - 入参：`workspace_id` 与新的标签页标识顺序。
+  - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
+  - 行为：仅调整内存中的标签顺序并推送 `workspace-tabs`，不落盘。
+- `workspace.tabs.close_all({ workspace_id })`
   - 入参：`workspace_id` 必填。
-  - 返回：`{ ok: true }`。
-  - 行为：用工作区设置里的外部编辑器（VS Code / Cursor）打开目录；目录不可用返回 `NOT_FOUND`，启动失败返回系统错误。
+  - 返回：空标签列表与 `active_tab_id: null`。
+  - 行为：关闭全部标签（含文件预览）；插件标签结束对应实例并推送 `plugins-changed`，预设标签关闭对应预设，随后推送 `workspace-tabs`。
 - `workspace.files.list({ path })`
   - 入参：`path` 必填，为相对工作区根的目录路径，空字符串表示根目录；仅工作区窗口令牌可用。
   - 返回：`{ entries: WorkspaceFileEntry[], truncated: boolean }`；条目含 `path`、`name`、`is_directory`、`size`、`modified`。
@@ -115,7 +123,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.tabs.list({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`；标签字段含 `tab_id`、`kind`（`file` / `plugin` / `preset`）、`title`、`path`、`plugin_id`、`preset_id`、`renderer`、`editable`。
-  - 行为：读取 Rust 内存里的工作区标签页；首次读取时把运行中的嵌入式预设与 Dock 插件补成初始标签（预设在前、插件在后）；标签不落盘、不支持排序。
+  - 行为：读取 Rust 内存里的工作区标签页；首次读取时把运行中的嵌入式预设与 Dock 插件补成初始标签（预设在前、插件在后）；标签顺序可调整但仅保存在内存中，关闭工作区主窗时按 `keep_tabs_on_close` 写入或清空 `workspace.json` 的 `tabs` 快照。
 - `workspace.tabs.activate({ workspace_id, tab_id })`
   - 入参：`workspace_id`、`tab_id` 必填。
   - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
@@ -166,6 +174,14 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`config` 为完整配置对象。
   - 返回：`{ config: PluginConfig }`。
   - 行为：Rust 按 schema 校验并归一化后落盘；推送 `config-change` 给宿主、推送 `_cogx_config` 与 `config-change` 给运行中插件；返回归一化后的生效配置。
+- `plugin.restart({ workspace_id, plugin_id })`
+  - 入参：`workspace_id`、`plugin_id` 必填。
+  - 返回：`{ plugin: PluginView }`。
+  - 行为：按当前运行形态保留令牌重启插件并重新加载页面；未运行时按默认形态启动。
+- `plugin.appearance.get({ workspace_id, plugin_id })` / `plugin.appearance.set({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent? })`
+  - 入参：`workspace_id`、`plugin_id` 必填；`set` 只更新传入字段。
+  - 返回：`{ state: SoloWindowState }`（位置尺寸与 Solo 外观）。
+  - 行为：运行与否均可读写 Solo 窗口外观并落盘 `.cogx/state/<plugin_id>.json`；运行中 Solo 实例会实时应用；任意 Solo 插件（含 Weblet）都可开启透明背景；Weblet 必须保留系统标题栏（`titlebar` 恒为 `true`）且不支持鼠标穿透。
 - `plugin.open({ workspace_id, plugin_id, mode? })` / `plugin.close({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填；`open` 可选 `mode` 为 `dock` 或 `solo`，缺省按插件默认形态；Weblet 传 `dock` 返回 `INVALID_ARGUMENT`。
   - 返回：`{ ok: true }`。
@@ -188,7 +204,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.runtime.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页；工作区运行时未加载时返回空列表，仅打开 Solo 窗口时运行时已按需加载，仍会列出运行实例。
   - 返回：`{ instances: RunningPluginView[], page, page_size, total, has_more }`。
-  - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、承载预设、Solo/Weblet 窗口状态、`transparent_allowed`、开发者工具开关与内存估算）；`transparent_allowed` 仅在显式声明 `meta.solo.transparent: true` 的一般插件 Solo 窗口为 `true`，Weblet 恒为 `false`；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
+  - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、承载预设、Solo/Weblet 窗口状态、`transparent_allowed`、开发者工具开关、内存估算，以及 `token_ready` / `api_ready` / `page_ready` 三项就绪状态）；任意 Solo 插件（含 Weblet）的 `transparent_allowed` 均为 `true`；Weblet 的 `solo_window.titlebar` 恒为 `true`；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
 - `plugin.runtime.window.set({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent? })`
   - 入参：`workspace_id`、`plugin_id` 必填；`titlebar` 控制是否显示系统原生标题栏与边框；`transparent` 控制 Webview 背景是否透明；显式 `null` 与省略同义，表示不修改。
   - 返回：`{ instance: RunningPluginView }`。
@@ -235,6 +251,14 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`network` 为 `{ host, allowed }`；`workspace` 为 `{ access, path, allowed }`（`access` 为 `read`/`write`，`path` 为空或 `.` 表示工作区根）；`csp` 为 `{ static? }`；`quota_mb` 为配额 MB。
   - 返回：`{ record: AuthRecord }`。
   - 行为：按传入补丁依次更新并落盘授权文件，推送 `permissions-changed`，同时向运行中插件推送 `instance-change` 的 `auth` 变更；可一次更新多项；未传任何变更字段时返回当前记录；非法主机、路径、配额等返回 `INVALID_ARGUMENT`。
+- `permission.list_entries({ workspace_id, path? })`
+  - 入参：`workspace_id` 必填，`path` 为空表示工作区根。
+  - 返回：`{ entries: WorkspaceFileEntry[] }`（目录在前按名称升序，字段 `path` / `name` / `is_directory`）。
+  - 行为：列出授权文件树的直接子项，跳过点开头项与符号链接，供独立授权弹窗勾选目录或单文件。
+- `permission.open_dialog({ workspace_id, plugin_id })`
+  - 入参：`workspace_id`、`plugin_id` 必填。
+  - 返回：`{ ok: true }`。
+  - 行为：打开该插件的独立授权弹窗（修改配额、网络域名、工作区读写授权并保存），权限变更继续推送 `permissions-changed` 与运行实例的 `instance-change`。
 - `permission.list_dirs({ workspace_id, path? })`
   - 入参：`workspace_id` 必填；`path` 为工作区内相对目录，省略表示根目录。
   - 返回：`{ dirs: string[] }`。
@@ -320,6 +344,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：无。
   - 返回：`{ ok: true }`。
   - 行为：开始拖动当前宿主窗口，由标题栏按下事件触发。
+- `window.set_always_on_top({ always_on_top })`
+  - 入参：`always_on_top` 布尔值。
+  - 返回：`{ ok: true }`。
+  - 行为：设置当前宿主窗口置顶状态，供独立 Dock 窗口标题栏置顶按钮使用。
 - `window.state()`
   - 入参：无。
   - 返回：`{ maximized: boolean, platform: string }`。
@@ -402,18 +430,26 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填。
   - 返回：`{ removed: number }`。
   - 行为：清空回收站并返回删除条目数。
-- `log.list({ log_type?, levels?, workspace_id?, plugin_id?, page?, page_size? })`
-  - 入参：全部可选；`levels` 为级别列表；`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–1000。
-  - 返回：`{ entries: LogEntryView[], page, page_size, total, has_more }`。
-  - 行为：由 Rust 做筛选、按时间倒序排序与分页；每条含解析字段与原始 `raw` JSON；非法筛选参数返回 `INVALID_ARGUMENT`。
-- `log.export({ log_type?, levels?, workspace_id?, plugin_id? })`
+- `log.list({ log_type?, levels?, workspace_id?, plugin_id?, partition?, source?, plugin_search?, from_date?, to_date?, page?, page_size? })`
+  - 入参：全部可选；`levels` 为级别列表；`partition` 为日志分区（`core` / `window` / `web` / `plugin`，由事件名前缀推导）；`source` 为插件来源标识；`plugin_search` 匹配插件标识或消息文本；`from_date` / `to_date` 为 `YYYY-MM-DD` 日期范围；`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–1000。
+  - 返回：`{ entries: LogEntryView[], page, page_size, total, has_more }`；每条含 `partition` 与原始 `raw` JSON。
+  - 行为：由 Rust 做筛选、按时间倒序排序与分页；非法筛选参数返回 `INVALID_ARGUMENT`。
+- `log.filters()`
+  - 入参：无。
+  - 返回：`{ log_types, levels, workspace_ids, sources, partitions }`，全部由 Rust 扫描日志汇总。
+  - 行为：提供全局日志筛选下拉框全部选项。
+- `log.export({ log_type?, levels?, workspace_id?, plugin_id?, partition?, source?, plugin_search?, from_date?, to_date? })`
   - 入参：同 `log.list` 的筛选字段，不分页。
   - 返回：`{ path, count, bytes }`。
-  - 行为：把当前筛选结果导出为 `~/.cogx_global/logs/exports/` 下的 JSONL 文件，返回导出路径、条数与字节数，并写系统日志。
+  - 行为：把当前筛选结果（全部分页）导出为 `~/.cogx_global/logs/exports/` 下的 JSONL 文件，返回导出路径、条数与字节数，并写系统日志。
+- `log.open_dir()`
+  - 入参：无。
+  - 返回：`{ ok: true }`。
+  - 行为：确保 `~/.cogx_global/logs/` 存在并在系统文件管理器中打开。
 - `log.open_export_dir()`
   - 入参：无。
   - 返回：`{ ok: true }`。
-  - 行为：确保 `~/.cogx_global/logs/exports/` 存在并在系统文件管理器中打开，供导出后的「打开文件夹」按钮使用。
+  - 行为：确保 `~/.cogx_global/logs/exports/` 存在并在系统文件管理器中打开，供导出后的「打开日志导出目录」按钮使用。
 - `log.cleanup({ log_type?, before_date?, from_date?, to_date? })`
   - 入参：按日志类型与日期范围筛选。
   - 返回：`{ deleted_files, freed_bytes }`。
@@ -430,10 +466,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
   - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理、开发者模式与侧栏展开宽度 `control_sidebar_width`、`workspace_sidebar_width`（默认 220 / 240，范围 180–420）；侧栏与分区展开/收起状态只保存在当前窗口，不落盘。
-- `settings.set({ startup_mode?, batch_startup_enabled?, exit_mode?, network_proxy?, developer_mode?, control_sidebar_width?, workspace_sidebar_width? })`
+- `settings.set({ startup_mode?, exit_mode?, network_proxy?, developer_mode?, control_sidebar_width?, workspace_sidebar_width? })`
   - 入参：全部可选；`network_proxy` 传 `null` 清空代理；侧栏宽度超出 180–420 时由 Rust 夹取到范围内。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：字段缺省保持不变；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_width`、`workspace_sidebar_width` 用于控制中心与工作区主窗侧栏宽度持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
+  - 行为：字段缺省保持不变；勾选了“随 CogX 启动”的工作区在每次启动时始终一并启动（已移除批量拉起开关）；写盘成功后写系统日志并返回最新设置；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_width`、`workspace_sidebar_width` 用于控制中心与工作区主窗侧栏宽度持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
 - `system.autostart.get()` / `system.autostart.set({ enabled })`
   - 入参：`set` 需要 `enabled` 布尔值。
   - 返回：`{ enabled: boolean }`。
@@ -450,10 +486,14 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`source_id` 必填。
   - 返回：`{ source: MountSourceView }`。
   - 行为：重新扫描指定挂载源并刷新已打开工作区；来源不存在返回 `NOT_FOUND`。
+- `source.mount.open_dir({ source_id })`
+  - 入参：`source_id` 必填。
+  - 返回：`{ ok: true }`。
+  - 行为：在系统文件管理器中打开挂载源登记目录。
 - `source.mount.remove({ source_id })`
   - 入参：`source_id` 必填。
   - 返回：`{ removed: boolean }`。
-  - 行为：只删除登记并结束该来源的运行实例，保留挂载目录与工作区数据；随后重扫已打开工作区。
+  - 行为：前端在确认取消登记前要求先手动终止该源全部运行插件；Rust 侧删除登记并结束该来源残留运行实例，保留挂载目录与工作区数据；随后重扫已打开工作区。
 
 ### dialog
 
@@ -484,7 +524,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `dialog.auth_dismiss()`
   - 入参：无。
   - 返回：`{ ok: true }`。
-  - 行为：仅当调用方是授权提示窗自身时关闭该提示窗；其它窗口调用无副作用。
+  - 行为：仅当调用方是独立授权弹窗自身时关闭该弹窗；其它窗口调用无副作用。独立授权弹窗支持编辑配额、网络出口域名、工作区文件列表（不含点开头项，含“全部”与可滚动目录树），右上角“授权 read / 授权 write”把勾选项加入授权列表，底部“取消 / 保存授权”提交差异并关闭。
 - `dialog.permission_open_center({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ ok: true }`。
@@ -513,8 +553,9 @@ TS 客户端统一封装为：
 
 单文件与剪贴板导入统一由 Rust 主导解析与落盘，前端只负责把原始内容送入缓存并在 prepare 后让用户敲定名字：
 
-1. 点击选择文件或文件夹走系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`），再把路径交给 `plugin.import.from_paths`，由 Rust 直接读盘建立暂存会话；只有拖拽上传与剪贴板才走 HTTP 上传端点。
-2. 单 HTML 文件与剪贴板导入最终都落到 `kind = html` 暂存会话：单文件走原路径或拖拽上传；剪贴板由 UI 读取系统剪贴板文本（`navigator.clipboard.readText()`）后直接作为原始 HTML 上传，不提供 textarea，也不在 JS 解析 HTML 或 JSONC。
+1. 点击“选择导入”走系统原生选择器（`dialog.pick_files` / `dialog.pick_directory`），再把路径交给 `plugin.import.from_paths`，由 Rust 直接读盘建立暂存会话；拖拽上传走 HTTP 上传端点。
+2. 剪贴板由 Rust `plugin.import.clipboard` 直接读取系统剪贴板（Windows 经 PowerShell 读取文件列表与文本，macOS 读取文本），返回 `{ paths, text }`：有文件或目录路径时批量走 `plugin.import.from_paths`，只有文本时作为原始 HTML 上传，不提供 textarea，也不在 JS 解析 HTML 或 JSONC。
+   2.1 导入面板精简为拖入区域（`.zip` / `.html` / 文件夹）与“选择导入 / 读取剪切板”两个按钮；prepare 后展示候选插件卡片，点击卡片上的“复制到工作区 .cogx/plugins”无弹窗直接 `plugin.import.commit` 写入 `.cogx/plugins`。
 3. `plugin.import.prepare` 由 Rust 解析单 HTML 的默认标题与预清洗插件名并返回候选；UI 只展示候选，并允许用户编辑最终标题与插件目录名。
 4. 用户点击导入后，UI 调用 `plugin.import.commit` 并带上单 HTML 的 `overrides`；Rust 负责校验标题与目录名、按规则清洗去重、把最终标题写回 HTML 的 `#cogx-meta.title` 与 `<title>`，再原子移动到 `.cogx/plugins/<pluginName>/index.html`。
 5. zip 与目录导入不提供二次改名，沿用原候选名清洗与重名追号逻辑；其中插件落盘 `.cogx/plugins/<plugin-name>/`，主题落盘 `.cogx/themes/<theme-name>/`；源码导入暂不支持 UI、CogX 合集与工作区模板。

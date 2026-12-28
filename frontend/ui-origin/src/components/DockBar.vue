@@ -35,7 +35,7 @@ const props = withDefaults(
     dock: DockConfig;
     activePluginId: string | null;
     activePresetId: string | null;
-    layout?: "column" | "grid";
+    layout?: "column" | "grid" | "cards";
     overflowMore?: boolean;
   }>(),
   { layout: "column", overflowMore: false },
@@ -55,8 +55,12 @@ const moreOpen = ref(false);
 const draggedKey = ref<string | null>(null);
 
 const isColumn = computed(() => props.layout === "column");
+const isCards = computed(() => props.layout === "cards");
 
 const containerClass = computed(() => {
+  if (isCards.value) {
+    return ["flex h-full w-full flex-col gap-1.5 overflow-y-auto bg-transparent px-2 py-2"];
+  }
   if (isColumn.value) {
     return [
       "flex h-full w-full flex-col items-center gap-2 overflow-y-auto bg-card px-2 py-2",
@@ -130,7 +134,115 @@ onUpdated(() => {
 
 <template>
   <div ref="container" :class="containerClass">
-    <div :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'">
+    <!-- 独立 Dock 窗口：长方形卡片展示完整名称，保留拖拽与右键菜单。 -->
+    <template v-if="isCards">
+      <template v-for="entry in entries" :key="entry.key">
+        <ContextMenu v-if="entry.kind === 'plugin'">
+          <ContextMenuTrigger as-child>
+            <button
+              type="button"
+              draggable="true"
+              class="cogx-hover cogx-hover--subtle flex w-full shrink-0 items-center gap-2 rounded-lg border px-2 py-2 text-left transition-colors"
+              :class="[
+                isActive(entry) ? 'border-primary/50 bg-primary/10' : 'border-border/60 bg-card/70',
+                entryIsRunning(entry) ? 'border-primary/70' : '',
+              ]"
+              :title="entry.title"
+              :data-dock-key="entry.key"
+              @click="selectEntry(entry)"
+              @dragstart="onDragStart(entry, $event)"
+              @dragover.prevent
+              @drop="onDrop(entry, $event)"
+            >
+              <PluginAvatar
+                :icon-url="dockEntryIconUrl(entry)"
+                :title="entry.title"
+                :seed="entry.id"
+                size="sm"
+              />
+              <span
+                class="min-w-0 flex-1 whitespace-normal break-words text-xs font-medium leading-snug text-foreground"
+              >
+                {{ entry.title }}
+              </span>
+              <span
+                v-if="entryIsRunning(entry)"
+                class="size-1.5 shrink-0 rounded-full bg-primary"
+              ></span>
+            </button>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem @select="emit('open-settings', entry.plugin)">
+              <PhGear class="size-4" />
+              <span>{{ t("dockMenu.openSettings") }}</span>
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <template v-if="entry.plugin.running">
+              <ContextMenuItem
+                v-if="entry.plugin.running_mode !== 'solo'"
+                @select="emit('restart-plugin', entry.plugin, 'solo')"
+              >
+                <PhArrowsClockwise class="size-4" />
+                <span>{{ t("dockMenu.restartSolo") }}</span>
+              </ContextMenuItem>
+              <ContextMenuItem
+                v-if="!entry.plugin.is_weblet && entry.plugin.running_mode !== 'dock'"
+                @select="emit('restart-plugin', entry.plugin, 'dock')"
+              >
+                <PhArrowsClockwise class="size-4" />
+                <span>{{ t("dockMenu.restartDock") }}</span>
+              </ContextMenuItem>
+            </template>
+            <template v-else>
+              <ContextMenuItem @select="emit('restart-plugin', entry.plugin, 'solo')">
+                <PhPlay class="size-4" />
+                <span>{{ t("dockMenu.startSolo") }}</span>
+              </ContextMenuItem>
+              <ContextMenuItem
+                v-if="!entry.plugin.is_weblet"
+                @select="emit('restart-plugin', entry.plugin, 'dock')"
+              >
+                <PhPlay class="size-4" />
+                <span>{{ t("dockMenu.startDock") }}</span>
+              </ContextMenuItem>
+            </template>
+          </ContextMenuContent>
+        </ContextMenu>
+        <button
+          v-else
+          type="button"
+          draggable="true"
+          class="cogx-hover cogx-hover--subtle flex w-full shrink-0 items-center gap-2 rounded-lg border border-border/60 bg-card/70 px-2 py-2 text-left"
+          :class="isActive(entry) ? 'border-primary/50 bg-primary/10' : ''"
+          :title="entry.title"
+          :data-dock-key="entry.key"
+          @click="selectEntry(entry)"
+          @dragstart="onDragStart(entry, $event)"
+          @dragover.prevent
+          @drop="onDrop(entry, $event)"
+        >
+          <PluginAvatar
+            :icon-url="dockEntryIconUrl(entry)"
+            :title="entry.title"
+            :seed="entry.id"
+            size="sm"
+          />
+          <span
+            class="min-w-0 flex-1 whitespace-normal break-words text-xs font-medium leading-snug text-foreground"
+          >
+            {{ entry.title }}
+          </span>
+          <span
+            v-if="entryIsRunning(entry)"
+            class="size-1.5 shrink-0 rounded-full bg-primary"
+          ></span>
+        </button>
+      </template>
+      <p v-if="entries.length === 0" class="px-2 py-2 text-center text-xs text-muted-foreground">
+        {{ t("dockUi.empty") }}
+      </p>
+    </template>
+    <div v-else :class="isColumn ? 'flex flex-1 flex-col items-center gap-2' : 'contents'">
       <template v-for="entry in entries" :key="entry.key">
         <ContextMenu v-if="entry.kind === 'plugin'">
           <ContextMenuTrigger as-child>

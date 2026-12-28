@@ -26,6 +26,7 @@ mod tokens;
 mod workspace_explorer;
 mod workspace_service;
 mod workspace_tabs;
+mod workspace_tabs_restore;
 
 pub use admission::RequestAdmission;
 pub use batch::BatchItem;

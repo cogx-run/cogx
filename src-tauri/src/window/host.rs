@@ -52,6 +52,7 @@ pub fn ensure_control_window(app: &AppHandle, port: u16) -> anyhow::Result<()> {
             height: 700.0,
             min_size: Some((HOST_WINDOW_MIN_WIDTH, HOST_WINDOW_MIN_HEIGHT)),
             placement: None,
+            translucent: false,
         },
     ) {
         Ok(value) => value,
@@ -159,6 +160,7 @@ pub fn ensure_workspace_window(
             height: 760.0,
             min_size: Some((HOST_WINDOW_MIN_WIDTH, HOST_WINDOW_MIN_HEIGHT)),
             placement: restored,
+            translucent: false,
         },
     ) {
         Ok(value) => value,
@@ -185,8 +187,8 @@ pub fn ensure_workspace_window(
     Ok(())
 }
 
-// 读取当前所有显示器的逻辑可用区域，供主窗恢复前校验越界。
-fn available_monitor_rects(app: &AppHandle) -> Vec<MonitorRect> {
+// 读取当前所有显示器的逻辑可用区域，供窗口恢复前校验越界。
+pub(super) fn available_monitor_rects(app: &AppHandle) -> Vec<MonitorRect> {
     let mut rects: Vec<MonitorRect> = Vec::new();
     let Ok(monitors) = app.available_monitors() else {
         return rects;
@@ -413,12 +415,9 @@ fn handle_workspace_window_destroyed(
                         Some(error.to_string().as_str()),
                     );
                 }
-                let terminated = core.terminate_instances_in_window(&workspace_owned, &label_owned);
-                if terminated > 0 {
-                    core.notify_plugins_changed(&workspace_owned);
-                }
+                // 主窗关闭联动关闭该工作区全部插件与附属窗口，并按偏好保存标签快照。
+                core.handle_workspace_main_window_closed(&workspace_owned);
                 core.revoke_host_window(&label_owned);
-                core.unload_workspace_if_idle(&workspace_owned);
                 core.settings().get().exit_mode
             })
             .await;

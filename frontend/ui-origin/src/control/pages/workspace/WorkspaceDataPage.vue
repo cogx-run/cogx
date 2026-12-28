@@ -17,7 +17,7 @@ import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import DataUsageCard from "@src/control/pages/workspace/DataUsageCard.vue";
 import ResidualEntryCard from "@src/control/pages/workspace/ResidualEntryCard.vue";
-import { formatBytes, formatTime } from "@src/ui/format";
+import { formatBytes } from "@src/ui/format";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
@@ -296,17 +296,6 @@ useActivePage({
             }}
           </span>
           <span v-else class="text-muted-foreground">{{ t("workspaceData.noUsage") }}</span>
-          <span v-if="dataReport !== null" class="text-xs text-muted-foreground">
-            {{
-              t("workspaceData.selfMemory", {
-                memory:
-                  dataReport.cogx_memory_bytes === null
-                    ? "—"
-                    : formatBytes(dataReport.cogx_memory_bytes),
-                time: formatTime(dataReport.collected_at),
-              })
-            }}
-          </span>
         </div>
       </CardContent>
     </Card>

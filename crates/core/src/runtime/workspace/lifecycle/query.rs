@@ -106,6 +106,90 @@ impl CoreRuntime {
         workspace_id.as_str().to_string()
     }
 
+    /// 检查目录是否可用于登记工作区：必须存在、是目录、不在点目录内且未被登记。
+    pub fn check_workspace_directory(
+        &self,
+        directory: &str,
+    ) -> crate::contract::WorkspacePathCheckResult {
+        use crate::contract::WorkspacePathCheckResult;
+        let invalid = |reason: &str| WorkspacePathCheckResult {
+            valid: false,
+            reason: Some(reason.to_string()),
+        };
+        let trimmed = directory.trim();
+        if trimmed.is_empty() {
+            return invalid("empty");
+        }
+        let path = std::path::Path::new(trimmed);
+        let canonical = match cogx_fs::canonicalize(path) {
+            Ok(value) => value,
+            Err(_) => return invalid("not_found"),
+        };
+        let metadata = match cogx_fs::metadata(&canonical) {
+            Ok(value) => value,
+            Err(_) => return invalid("not_found"),
+        };
+        if !metadata.is_dir() {
+            return invalid("not_directory");
+        }
+        if canonical.components().any(|component| {
+            component
+                .as_os_str()
+                .to_str()
+                .map(|name| name.starts_with('.') && name != "." && name != "..")
+                .unwrap_or(false)
+        }) {
+            return invalid("dot_directory");
+        }
+        let key = canonical
+            .to_string_lossy()
+            .to_lowercase()
+            .replace('\\', "/");
+        let registry = self.workspace.registry();
+        for record in registry.records() {
+            if let Ok(existing) = cogx_fs::canonicalize(&record.path) {
+                let existing_key = existing.to_string_lossy().to_lowercase().replace('\\', "/");
+                if existing_key == key {
+                    return invalid("duplicate");
+                }
+            }
+        }
+        WorkspacePathCheckResult {
+            valid: true,
+            reason: None,
+        }
+    }
+
+    /// 读取插件展示标题；未安装或扫描失败时退回插件标识。
+    pub fn plugin_display_title(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &crate::contract::PluginId,
+    ) -> String {
+        if let Ok(runtime) = self.workspace_data_runtime(workspace_id)
+            && runtime.rescan().is_ok()
+            && let Some(scanned) = runtime.scanned_plugin(plugin_id)
+        {
+            return scanned.meta.title;
+        }
+        plugin_id.as_str().to_string()
+    }
+
+    /// 弹窗来源标注：工作区名（ID）· 插件标题（ID），便于辨认且保留标识。
+    pub fn plugin_source_label(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &crate::contract::PluginId,
+    ) -> String {
+        format!(
+            "{}（{}） · {}（{}）",
+            self.workspace_display_name(workspace_id),
+            workspace_id.as_str(),
+            self.plugin_display_title(workspace_id, plugin_id),
+            plugin_id.as_str()
+        )
+    }
+
     /// 判断工作区是否已空闲：运行时存在，且没有运行中的插件实例与存活的归属窗口。
     pub fn workspace_is_idle(&self, workspace_id: &WorkspaceId) -> bool {
         let has_runtime = {
@@ -120,21 +204,21 @@ impl CoreRuntime {
 
     /// 按启动偏好计算本次启动要打开的工作区与是否显示控制中心。
     ///
-    /// 思路：恢复模式先放最后打开的工作区；开启批量拉起时再按登记顺序追加勾选项。
+    /// 思路：恢复模式先放最后打开的工作区；勾选“随 CogX 启动”的工作区始终按登记顺序一并打开。
     pub fn startup_plan(&self) -> StartupPlan {
         let settings = self.settings.get();
-        let (last_id, batch_ids) = {
+        let (last_id, auto_ids) = {
             let registry = self.workspace.registry();
             let last_id = registry
                 .last_opened_record()
                 .map(|record| record.workspace_id);
-            let mut batch_ids: Vec<WorkspaceId> = Vec::new();
+            let mut auto_ids: Vec<WorkspaceId> = Vec::new();
             for record in registry.records() {
                 if record.open_on_startup {
-                    batch_ids.push(record.workspace_id.clone());
+                    auto_ids.push(record.workspace_id.clone());
                 }
             }
-            (last_id, batch_ids)
+            (last_id, auto_ids)
         };
         let mut workspace_ids: Vec<WorkspaceId> = Vec::new();
         if settings.startup_mode == StartupMode::RestoreLastWorkspace
@@ -142,11 +226,9 @@ impl CoreRuntime {
         {
             workspace_ids.push(last.clone());
         }
-        if settings.batch_startup_enabled {
-            for id in batch_ids {
-                if !workspace_ids.contains(&id) {
-                    workspace_ids.push(id);
-                }
+        for id in auto_ids {
+            if !workspace_ids.contains(&id) {
+                workspace_ids.push(id);
             }
         }
         let show_control_window = match settings.startup_mode {

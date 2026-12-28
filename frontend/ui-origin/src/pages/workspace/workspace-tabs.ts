@@ -21,6 +21,10 @@ export interface WorkspaceTabsController {
   activate(tabId: string): Promise<void>;
   /// 关闭指定标签页。
   close(tabId: string): Promise<void>;
+  /// 按给定标识顺序重排标签页（仅内存）。
+  reorder(tabIds: string[]): Promise<void>;
+  /// 关闭全部标签页（含文件预览）。
+  closeAll(): Promise<void>;
   /// 请求 Rust 解析文件处理器并打开文件标签页。
   openFile(path: string): Promise<void>;
 }
@@ -149,10 +153,23 @@ export function createWorkspaceTabs(
     apply(parseWorkspaceTabsResult(result));
   }
 
+  async function reorder(tabIds: string[]): Promise<void> {
+    const result = await client.api.workspace.tabs.reorder({
+      workspace_id: workspaceId,
+      tab_ids: tabIds,
+    });
+    apply(parseWorkspaceTabsResult(result));
+  }
+
+  async function closeAll(): Promise<void> {
+    const result = await client.api.workspace.tabs.close_all({ workspace_id: workspaceId });
+    apply(parseWorkspaceTabsResult(result));
+  }
+
   async function openFile(path: string): Promise<void> {
     const result = await client.api.workspace.files.open({ path });
     apply(parseWorkspaceTabsResult(result));
   }
 
-  return { tabs, activeTabId, load, activate, close, openFile };
+  return { tabs, activeTabId, load, activate, close, reorder, closeAll, openFile };
 }

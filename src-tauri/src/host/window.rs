@@ -6,6 +6,7 @@ use cogx_core::CogxError;
 use cogx_core::contract::ControlSettingsOpenParams;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::WindowAlwaysOnTopParams;
 use cogx_core::contract::WindowStateResult;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::runtime::WindowRequest;
@@ -98,6 +99,20 @@ pub(super) async fn handle_window_start_dragging(
     window
         .start_dragging()
         .map_err(|error| anyhow::anyhow!("failed to start dragging window: {error}"))?;
+    result_value(OkResult { ok: true })
+}
+
+/// 设置当前宿主窗口置顶状态（独立 Dock 窗口标题栏置顶按钮使用）。
+pub(super) async fn handle_window_set_always_on_top(
+    state: &Arc<ServerState>,
+    identity: &TokenIdentity,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WindowAlwaysOnTopParams = parse_params(params, "window.set_always_on_top")?;
+    let window = current_window(state, identity)?;
+    window
+        .set_always_on_top(parsed.always_on_top)
+        .map_err(|error| anyhow::anyhow!("failed to set always on top: {error}"))?;
     result_value(OkResult { ok: true })
 }
 

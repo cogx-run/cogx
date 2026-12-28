@@ -118,6 +118,7 @@ fn reads_entries_with_filters_order_and_paging() -> anyhow::Result<()> {
         levels: vec!["ERROR".to_string()],
         workspace_id: Some("w-00".to_string()),
         plugin_id: Some("local.alpha".to_string()),
+        ..LogFilter::default()
     };
     let filtered = read_entries(&root, &errors, 1, 10)?;
     assert_eq!(filtered.entries.len(), 1);
@@ -132,6 +133,7 @@ fn reads_entries_with_filters_order_and_paging() -> anyhow::Result<()> {
         levels: Vec::new(),
         workspace_id: None,
         plugin_id: None,
+        ..LogFilter::default()
     };
     let startup_entries = read_entries(&root, &startup_only, 1, 10)?;
     assert_eq!(startup_entries.entries.len(), 1);
@@ -173,6 +175,7 @@ fn exports_filtered_records_and_ignores_export_dir() -> anyhow::Result<()> {
         levels: vec!["error".to_string()],
         workspace_id: None,
         plugin_id: None,
+        ..LogFilter::default()
     };
     let exported = export_entries(&root, &filter, SystemTime::now())?;
     assert_eq!(exported.count, 1);
