@@ -161,7 +161,7 @@ export async function loadPluginModelsBundle(
       ? api.permission.list({ workspace_id: workspaceId, page_size: 200 })
       : Promise.resolve({ records: [] }),
     includeRuntime
-      ? api.plugin.runtime.list({ workspace_id: workspaceId, page_size: 200 })
+      ? api.plugin.instances.list({ workspace_id: workspaceId, page_size: 200 })
       : Promise.resolve({ instances: [] }),
     includeUsage
       ? api.data.report({ workspace_id: workspaceId })

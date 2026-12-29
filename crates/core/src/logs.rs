@@ -19,6 +19,7 @@ pub use writer::flush_root;
 
 use crate::contract::LogCleanupParams;
 use crate::contract::LogExportParams;
+use crate::contract::LogFilter as ContractLogFilter;
 use crate::contract::LogListParams;
 use crate::error::CogxError;
 
@@ -143,38 +144,24 @@ pub struct LogFilterInput {
 
 impl From<&LogListParams> for LogFilterInput {
     fn from(value: &LogListParams) -> Self {
-        Self {
-            log_type: value.log_type.clone(),
-            levels: value.levels.clone(),
-            workspace_id: value.workspace_id.clone(),
-            plugin_id: value.plugin_id.clone(),
-            partition: value.partition.clone(),
-            source: value.source.clone(),
-            plugin_search: value.plugin_search.clone(),
-            from_date: value.from_date.clone(),
-            to_date: value.to_date.clone(),
-        }
+        Self::from(&value.filter)
     }
 }
 
 impl From<&LogExportParams> for LogFilterInput {
     fn from(value: &LogExportParams) -> Self {
-        Self {
-            log_type: value.log_type.clone(),
-            levels: value.levels.clone(),
-            workspace_id: value.workspace_id.clone(),
-            plugin_id: value.plugin_id.clone(),
-            partition: value.partition.clone(),
-            source: value.source.clone(),
-            plugin_search: value.plugin_search.clone(),
-            from_date: value.from_date.clone(),
-            to_date: value.to_date.clone(),
-        }
+        Self::from(&value.filter)
     }
 }
 
 impl From<&LogCleanupParams> for LogFilterInput {
     fn from(value: &LogCleanupParams) -> Self {
+        Self::from(&value.filter)
+    }
+}
+
+impl From<&ContractLogFilter> for LogFilterInput {
+    fn from(value: &ContractLogFilter) -> Self {
         Self {
             log_type: value.log_type.clone(),
             levels: value.levels.clone(),

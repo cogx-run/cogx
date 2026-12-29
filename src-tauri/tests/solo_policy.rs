@@ -34,7 +34,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
         &mut host,
         5,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
     )
     .await?;
@@ -69,7 +69,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
         &mut host,
         7,
         &host_token,
-        "plugin.runtime.list",
+        "plugin.instances.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -88,7 +88,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
         &mut host,
         8,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;
@@ -124,7 +124,7 @@ async fn undeclared_plugin_solo_window_can_enable_transparency() -> anyhow::Resu
         &mut host,
         3,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.plain" }),
     )
     .await?;
@@ -143,7 +143,7 @@ async fn undeclared_plugin_solo_window_can_enable_transparency() -> anyhow::Resu
         &mut host,
         4,
         &host_token,
-        "plugin.runtime.window.set",
+        "plugin.window.update",
         json!({
             "workspace_id": "w-00",
             "plugin_id": "local.plain",

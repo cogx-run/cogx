@@ -7,7 +7,7 @@ import type { UploadItem } from "@src/control/import-panel/types";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { errorMessage } from "@cogx/ui-api";
 import { t } from "@src/i18n";
-import { uploadDirectory, uploadSingleFile } from "@src/upload";
+import { uploadMessages } from "@src/upload";
 import { basename } from "@src/ui/format";
 import { collectDroppedEntries } from "@src/ui/drop-entries";
 import { useControlStore } from "@src/control/context";
@@ -138,7 +138,7 @@ async function prepareItem(item: UploadItem, stagingId: string): Promise<void> {
   item.stage = "extracting";
   item.progress = null;
   try {
-    const prepared = await store.client.api.plugin.import.prepare({ staging_id: stagingId });
+    const prepared = await store.client.api.import.prepare({ staging_id: stagingId });
     item.candidates = prepared.candidates;
     if (item.kind === "html" && prepared.candidates.length === 1) {
       const candidate = prepared.candidates[0];
@@ -175,14 +175,22 @@ function enqueueSingleFile(file: File, kind: ImportUploadKind | null): void {
     return;
   }
   enqueueUpload(file.name, kind, (onProgress) =>
-    uploadSingleFile(store.client.api.file, file, kind, { onProgress }),
+    store.client.api.import.upload_file({
+      file,
+      kind,
+      options: { onProgress, messages: uploadMessages() },
+    }),
   );
 }
 
 function enqueueDirectory(folderName: string, files: DirectoryUploadFile[]): void {
   const name = folderName.length > 0 ? folderName : t("importPanel.folderFallback");
   enqueueUpload(name, "directory", (onProgress) =>
-    uploadDirectory(store.client.api.file, folderName, files, { onProgress }),
+    store.client.api.import.upload_directory({
+      name: folderName,
+      files,
+      options: { onProgress, messages: uploadMessages() },
+    }),
   );
 }
 
@@ -192,7 +200,7 @@ async function importPaths(paths: string[]): Promise<void> {
     return;
   }
   try {
-    const result = await store.client.api.plugin.import.from_paths({ paths });
+    const result = await store.client.api.import.from_paths({ paths });
     for (const outcome of result.outcomes) {
       const path = typeof outcome.path === "string" ? outcome.path : "";
       if (!outcome.ok || outcome.staging_id === null || outcome.staging_id === undefined) {
@@ -293,7 +301,7 @@ async function runClipboardImport(): Promise<void> {
   picking.value = true;
   let content: { paths: string[]; text: string };
   try {
-    content = await store.client.api.plugin.import.clipboard();
+    content = await store.client.api.import.clipboard();
   } catch (error) {
     notice.value = t("importPanel.clipboardReadFailed", { message: errorMessage(error) });
     return;
@@ -310,7 +318,11 @@ async function runClipboardImport(): Promise<void> {
   }
   const file = new File([content.text], "clipboard.html", { type: "text/html" });
   enqueueUpload(t("importPanel.clipboardName"), "html", (onProgress) =>
-    uploadSingleFile(store.client.api.file, file, "html", { onProgress }),
+    store.client.api.import.upload_file({
+      file,
+      kind: "html",
+      options: { onProgress, messages: uploadMessages() },
+    }),
   );
 }
 
@@ -367,7 +379,7 @@ async function commitItems(targets: UploadItem[]): Promise<void> {
     if (overrides.length > 0) {
       params.overrides = overrides;
     }
-    const result = await store.client.api.plugin.import.commit(params);
+    const result = await store.client.api.import.commit(params);
     applyImportOutcomes(readyItems, result.outcomes);
   } catch (error) {
     for (const item of readyItems) {
@@ -392,7 +404,7 @@ async function runBatchImport(): Promise<void> {
   await commitItems(items.value);
 }
 
-const disposeProgress = store.events.subscribe("import-progress", (_event, data) => {
+const disposeProgress = store.client.onPush("import-progress", (data) => {
   applyImportProgress(items.value, data);
 });
 

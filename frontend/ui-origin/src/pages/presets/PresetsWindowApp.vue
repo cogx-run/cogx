@@ -63,10 +63,10 @@ async function reopenSlot(pluginId: string): Promise<void> {
 }
 
 const eventDisposers = [
-  store.events.subscribe("language-changed", () => {
+  props.client.onPush("language-changed", () => {
     notice.value = null;
   }),
-  store.events.subscribe("theme-links", (_event, data) => {
+  props.client.onPush("theme-links", (data) => {
     applyThemeLinksEvent(data);
   }),
 ];

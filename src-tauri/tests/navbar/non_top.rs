@@ -37,7 +37,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.nav" }),
     )
     .await?;
@@ -102,7 +102,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
     )
     .await?;

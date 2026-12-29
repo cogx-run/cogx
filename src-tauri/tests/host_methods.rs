@@ -21,7 +21,9 @@ async fn every_host_method_is_dispatched() -> anyhow::Result<()> {
         let method = spec.name;
         // 日志类方法给一个非法类型，让处理器在产生副作用前返回参数错误。
         let params = match method {
-            "log.export" | "log.cleanup" | "log.list" => json!({ "log_type": "not-a-log-type" }),
+            "log.export" | "log.cleanup" | "log.list" => {
+                json!({ "filter": { "log_type": "not-a-log-type" } })
+            }
             _ => json!({}),
         };
         let response = request(&mut ws, (index + 1) as u64, &token, method, params).await?;

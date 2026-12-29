@@ -202,6 +202,21 @@ impl PermissionService {
         })
     }
 
+    /// 保存完整授权记录：逐项校验网络主机、工作区目录与配额，归一化后一次性原子写盘。
+    pub fn save_record(
+        &self,
+        plugin_id: &PluginId,
+        record: AuthRecord,
+    ) -> anyhow::Result<AuthRecord> {
+        let normalized = validate_record(record)?;
+        let _guard = lock_recover(&self.mutation_lock);
+        fs::create_dir_all(&self.auth_root).map_err(|error| {
+            CogxError::internal(format!("failed to create auth directory: {error}"))
+        })?;
+        write_json_atomic(&self.record_path(plugin_id), &normalized)?;
+        Ok(normalized)
+    }
+
     /// 清除插件的授权记录：删除 `auth/<plugin_id>.json`，返回释放字节数；文件不存在返回 0。
     pub fn clear_record(&self, plugin_id: &PluginId) -> anyhow::Result<u64> {
         crate::residual::clear_auth(&self.workspace_root, plugin_id)
@@ -257,6 +272,40 @@ impl PermissionService {
     fn record_path(&self, plugin_id: &PluginId) -> PathBuf {
         self.auth_root.join(format!("{}.json", plugin_id.as_str()))
     }
+}
+
+// 校验待保存的完整授权记录：非法主机、目录或配额直接报错，重复项去重。
+fn validate_record(record: AuthRecord) -> anyhow::Result<AuthRecord> {
+    if record.quota_mb == 0 {
+        return Err(CogxError::invalid_argument("quota_mb must be greater than 0").into());
+    }
+    let mut network: Vec<String> = Vec::new();
+    for host in &record.network {
+        let normalized = normalize_network_host(host)?;
+        if !network.contains(&normalized) {
+            network.push(normalized);
+        }
+    }
+    let mut read: Vec<String> = Vec::new();
+    for directory in &record.workspace.read {
+        let normalized = normalize_grant_dir(directory)?;
+        if !read.contains(&normalized) {
+            read.push(normalized);
+        }
+    }
+    let mut write: Vec<String> = Vec::new();
+    for directory in &record.workspace.write {
+        let normalized = normalize_grant_dir(directory)?;
+        if !write.contains(&normalized) {
+            write.push(normalized);
+        }
+    }
+    Ok(AuthRecord {
+        network,
+        workspace: WorkspaceGrants { read, write },
+        csp: record.csp,
+        quota_mb: record.quota_mb,
+    })
 }
 
 // 规整加载或设置时的授权记录：过滤非法主机/目录与重复项，非法配额回落默认值。

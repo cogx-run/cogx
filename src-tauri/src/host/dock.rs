@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cogx_core::contract::DockResult;
-use cogx_core::contract::DockSetParams;
+use cogx_core::contract::DockSaveParams;
 use cogx_core::contract::WorkspaceIdParams;
 use serde_json::Value;
 
@@ -26,11 +26,11 @@ pub(super) async fn handle_dock_get(
 }
 
 /// 保存工作区程序坞配置并按形态切换独立 Dock 窗口。
-pub(super) async fn handle_dock_set(
+pub(super) async fn handle_dock_save(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: DockSetParams = parse_params(params, "dock.set")?;
+    let parsed: DockSaveParams = parse_params(params, "dock.save")?;
     let workspace_id = parsed.workspace_id;
     let dock = parsed.dock;
     let saved = state

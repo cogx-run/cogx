@@ -11,7 +11,6 @@ use crate::contract::config::PluginConfig;
 use crate::contract::control::GlobalSettings;
 use crate::contract::control::ResidualReportView;
 use crate::contract::control::RunningPluginView;
-use crate::contract::control::UiLanguage;
 use crate::contract::control::WorkspaceDataView;
 use crate::contract::dock::DockConfig;
 use crate::contract::host::BackupView;
@@ -64,15 +63,7 @@ pub struct ResolvedResult {
     pub resolved: bool,
 }
 
-/// `ui.language.get` / `ui.language.set` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct LanguageResult {
-    /// 当前界面语言。
-    pub language: UiLanguage,
-}
-
-/// `settings.get` / `settings.set` 响应。
+/// `settings.get` / `settings.update` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SettingsResult {
@@ -114,7 +105,15 @@ pub struct WorkspacePathCheckResult {
     pub reason: Option<String>,
 }
 
-/// `workspace.detail` / `create` / `set` / `open` / `close` / `move` / `relocate` 响应。
+/// `workspace.reorder` 响应：返回重排后的全部工作区资源（不分页）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceCollectionResult {
+    /// 重排后的全部工作区。
+    pub workspaces: Vec<WorkspaceView>,
+}
+
+/// `workspace.detail` / `create` / `update` / `open` / `close` / `move` / `relocate` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceResult {
@@ -198,7 +197,7 @@ pub struct PluginCategoryCounts {
     pub not_added: u64,
 }
 
-/// `plugin.set` / `plugin.clone` 响应。
+/// `plugin.update` / `plugin.clone` 响应。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginResult {
@@ -206,7 +205,7 @@ pub struct PluginResult {
     pub plugin: PluginView,
 }
 
-/// `plugin.config.get` / `plugin.config.set` 响应。
+/// `plugin.config.get` / `plugin.config.save` 响应。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginConfigResult {
@@ -214,10 +213,10 @@ pub struct PluginConfigResult {
     pub config: PluginConfig,
 }
 
-/// `plugin.import.prepare` 响应。
+/// `import.prepare` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginImportPrepareResult {
+pub struct ImportPrepareResult {
     /// 暂存会话编号。
     pub staging_id: String,
     /// 上传来源名称。
@@ -226,36 +225,36 @@ pub struct PluginImportPrepareResult {
     pub candidates: Vec<ImportCandidateView>,
 }
 
-/// `plugin.import.commit` 响应。
+/// `import.commit` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginImportCommitResult {
+pub struct ImportCommitResult {
     /// 每个暂存会话的导入结果。
     pub outcomes: Vec<ImportOutcomeView>,
 }
 
-/// `plugin.import.clipboard` 响应：剪贴板文件路径与文本内容。
+/// `import.clipboard` 响应：剪贴板文件路径与文本内容。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginImportClipboardResult {
+pub struct ImportClipboardResult {
     /// 剪贴板中复制的文件或目录路径列表。
     pub paths: Vec<String>,
     /// 剪贴板文本（HTML 或源码片段）。
     pub text: String,
 }
 
-/// `plugin.import.from_paths` 响应。
+/// `import.from_paths` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginImportFromPathsResult {
+pub struct ImportFromPathsResult {
     /// 每个本地路径的暂存创建结果。
     pub outcomes: Vec<ImportPathOutcomeView>,
 }
 
-/// `plugin.runtime.list` 响应。
+/// `plugin.instances.list` 响应。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginRuntimeListResult {
+pub struct PluginInstanceListResult {
     /// 运行中插件实例列表（当前页）。
     pub instances: Vec<RunningPluginView>,
     /// 当前页码，从 1 开始。
@@ -268,20 +267,22 @@ pub struct PluginRuntimeListResult {
     pub has_more: bool,
 }
 
-/// `plugin.runtime.window.set` / `center` / `devtools` 响应。
+/// `plugin.window.center` / `devtools` 响应。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginRuntimeResult {
+pub struct PluginInstanceResult {
     /// 更新后的运行中插件快照。
     pub instance: RunningPluginView,
 }
 
-/// `plugin.appearance.get` / `plugin.appearance.set` 响应。
+/// `plugin.window.get` / `plugin.window.update` 响应：Solo 外观状态与可选的运行中快照。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct PluginSoloAppearanceResult {
+pub struct PluginWindowResult {
     /// 插件 Solo 窗口外观与几何状态。
     pub state: SoloWindowState,
+    /// 插件当前以 Solo/Weblet 运行时返回最新实例快照；未运行或非 Solo 形态为空。
+    pub instance: Option<RunningPluginView>,
 }
 
 /// `permission.list_entries` 响应：授权文件树中的目录与文件（不含点开头项）。
@@ -364,7 +365,7 @@ pub struct PermissionListResult {
     pub has_more: bool,
 }
 
-/// `permission.detail` / `permission.set` 响应。
+/// `permission.detail` / `permission.save` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PermissionRecordResult {
@@ -386,14 +387,6 @@ pub struct LogFilterOptionsResult {
     pub sources: Vec<String>,
     /// 可用的日志分区。
     pub partitions: Vec<String>,
-}
-
-/// `permission.list_dirs` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PermissionDirsResult {
-    /// 直接子目录列表。
-    pub dirs: Vec<String>,
 }
 
 /// `trash.soft_delete` / `trash.restore` 响应。
@@ -422,7 +415,7 @@ pub struct CacheCleanResult {
     pub freed_bytes: u64,
 }
 
-/// `source.mount.list` 响应。
+/// `source.list` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct MountSourceListResult {
@@ -438,7 +431,7 @@ pub struct MountSourceListResult {
     pub has_more: bool,
 }
 
-/// `source.mount.register` / `source.mount.rescan` 响应。
+/// `source.register` / `source.rescan` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct MountSourceResult {

@@ -123,7 +123,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         &mut workspace_ws,
         6,
         token.as_str(),
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "added": true }),
     )
     .await?;
@@ -143,7 +143,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         &mut workspace_ws,
         7,
         token.as_str(),
-        "ui.devtools.open",
+        "window.devtools.open",
         json!({ "window_label": "control" }),
     )
     .await?;
@@ -161,7 +161,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         &mut workspace_ws,
         8,
         token.as_str(),
-        "ui.devtools.open",
+        "window.devtools.open",
         json!({}),
     )
     .await?;
@@ -215,8 +215,8 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
         &mut notify_ws,
         1,
         notify_token.as_str(),
-        "dialog.notify_ack",
-        json!({ "notification_id": "n-8", "action": "dismiss" }),
+        "dialog.resolve",
+        json!({ "kind": "notify", "notification_id": "n-8", "action": "dismiss" }),
     )
     .await?;
     assert_eq!(wrong["ok"], true);
@@ -233,7 +233,7 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
         &mut notify_ws,
         3,
         notify_token.as_str(),
-        "ui.devtools.open",
+        "window.devtools.open",
         json!({ "window_label": "control" }),
     )
     .await?;
@@ -252,8 +252,8 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
         &mut confirm_ws,
         1,
         confirm_token.as_str(),
-        "dialog.confirm_respond",
-        json!({ "request_id": "n-4", "confirmed": true }),
+        "dialog.resolve",
+        json!({ "kind": "confirm", "request_id": "n-4", "confirmed": true }),
     )
     .await?;
     assert_eq!(wrong["ok"], true);
@@ -262,8 +262,8 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
         &mut confirm_ws,
         2,
         confirm_token.as_str(),
-        "dialog.confirm_respond",
-        json!({ "request_id": "n-3", "confirmed": false }),
+        "dialog.resolve",
+        json!({ "kind": "confirm", "request_id": "n-3", "confirmed": false }),
     )
     .await?;
     assert_eq!(right["ok"], true);
@@ -282,8 +282,8 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
         &mut fault_ws,
         1,
         fault_token.as_str(),
-        "dialog.fault_resolve",
-        json!({ "fault_id": "n-5", "action": "dismiss" }),
+        "dialog.resolve",
+        json!({ "kind": "fault", "fault_id": "n-5", "action": "dismiss" }),
     )
     .await?;
     assert_eq!(missing["ok"], true);

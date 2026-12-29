@@ -8,10 +8,10 @@ use cogx_core::contract::MountSourceListResult;
 use cogx_core::contract::MountSourceResult;
 use cogx_core::contract::RemovedResult;
 use cogx_core::contract::SortOrder;
-use cogx_core::contract::SourceMountIdParams;
-use cogx_core::contract::SourceMountListParams;
-use cogx_core::contract::SourceMountRegisterParams;
-use cogx_core::contract::SourceMountRenameParams;
+use cogx_core::contract::SourceIdParams;
+use cogx_core::contract::SourceListParams;
+use cogx_core::contract::SourceRegisterParams;
+use cogx_core::contract::SourceRenameParams;
 use cogx_core::contract::contains_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
@@ -24,11 +24,11 @@ use super::result_value;
 use crate::state::ServerState;
 
 /// 列出挂载源及其扫描到的插件：支持搜索、排序与分页。
-pub(super) async fn handle_source_mount_list(
+pub(super) async fn handle_source_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceMountListParams = parse_params(params, "source.mount.list")?;
+    let parsed: SourceListParams = parse_params(params, "source.list")?;
     let mut sources = state.mount_sources().list();
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         sources.retain(|source| {
@@ -94,11 +94,11 @@ pub(super) async fn handle_source_mount_list(
 }
 
 /// 登记本地目录为挂载源：原路径扫描，不写入挂载目录。
-pub(super) async fn handle_source_mount_register(
+pub(super) async fn handle_source_register(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceMountRegisterParams = parse_params(params, "source.mount.register")?;
+    let parsed: SourceRegisterParams = parse_params(params, "source.register")?;
     let trimmed = parsed.path.trim().to_string();
     if trimmed.is_empty() {
         return Err(cogx_core::CogxError::invalid_argument("mount path must not be empty").into());
@@ -133,11 +133,11 @@ pub(super) async fn handle_source_mount_register(
 }
 
 /// 重新扫描指定挂载源并刷新工作区插件列表。
-pub(super) async fn handle_source_mount_rescan(
+pub(super) async fn handle_source_rescan(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceMountIdParams = parse_params(params, "source.mount.rescan")?;
+    let parsed: SourceIdParams = parse_params(params, "source.rescan")?;
     let source_id = parsed.source_id;
     let source = state
         .core
@@ -166,11 +166,11 @@ pub(super) async fn handle_source_mount_rescan(
 }
 
 /// 修改挂载源名称：只更新登记文件中的 title 字段，不重新扫描目录。
-pub(super) async fn handle_source_mount_rename(
+pub(super) async fn handle_source_rename(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceMountRenameParams = parse_params(params, "source.mount.rename")?;
+    let parsed: SourceRenameParams = parse_params(params, "source.rename")?;
     let source_id = parsed.source_id;
     let title = parsed.title;
     let source = state
@@ -196,11 +196,11 @@ pub(super) async fn handle_source_mount_rename(
 }
 
 /// 在系统文件管理器中打开挂载源目录。
-pub(super) async fn handle_source_mount_open_dir(
+pub(super) async fn handle_source_open_dir(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceMountIdParams = parse_params(params, "source.mount.open_dir")?;
+    let parsed: SourceIdParams = parse_params(params, "source.open_dir")?;
     let source_id = parsed.source_id;
     let sources = state.mount_sources().list();
     let source = sources
@@ -212,11 +212,11 @@ pub(super) async fn handle_source_mount_open_dir(
 }
 
 /// 移除挂载源登记：只删登记并结束该来源的运行实例，不动挂载目录与工作区数据。
-pub(super) async fn handle_source_mount_remove(
+pub(super) async fn handle_source_remove(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceMountIdParams = parse_params(params, "source.mount.remove")?;
+    let parsed: SourceIdParams = parse_params(params, "source.remove")?;
     let source_id_text = parsed.source_id.as_str().to_string();
     let source_id = parsed.source_id;
     let removed = state

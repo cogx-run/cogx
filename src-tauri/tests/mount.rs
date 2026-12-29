@@ -106,7 +106,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     let host_token = env.host_token(port).await?;
     let mut host = connect_ws(port, &host_host).await?;
 
-    let empty = request(&mut host, 1, &host_token, "source.mount.list", json!({})).await?;
+    let empty = request(&mut host, 1, &host_token, "source.list", json!({})).await?;
     assert_eq!(empty["ok"], true);
     assert_eq!(empty["result"]["sources"], json!([]));
 
@@ -114,7 +114,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         2,
         &host_token,
-        "source.mount.register",
+        "source.register",
         json!({ "path": canonical_mount.to_string_lossy() }),
     )
     .await?;
@@ -166,7 +166,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         4,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
@@ -176,7 +176,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         5,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;
@@ -185,18 +185,18 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         6,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id }),
     )
     .await?;
     assert_eq!(opened["ok"], true);
-    assert_eq!(opened["result"]["ok"], true);
+    assert!(opened["result"]["plugin"].is_object());
 
     let auto_reload = request(
         &mut host,
         7,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "auto_reload": true }),
     )
     .await?;
@@ -225,7 +225,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         8,
         &host_token,
-        "source.mount.rescan",
+        "source.rescan",
         json!({ "source_id": source_id }),
     )
     .await?;
@@ -261,7 +261,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         30,
         &host_token,
-        "source.mount.rename",
+        "source.rename",
         json!({ "source_id": source_id, "title": "我的挂载源" }),
     )
     .await?;
@@ -271,7 +271,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         31,
         &host_token,
-        "source.mount.list",
+        "source.list",
         json!({ "search": "我的挂载源" }),
     )
     .await?;
@@ -285,13 +285,13 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         10,
         &host_token,
-        "source.mount.remove",
+        "source.remove",
         json!({ "source_id": source_id }),
     )
     .await?;
     assert_eq!(removed["ok"], true);
     assert_eq!(removed["result"]["removed"], true);
-    let list_removed = request(&mut host, 11, &host_token, "source.mount.list", json!({})).await?;
+    let list_removed = request(&mut host, 11, &host_token, "source.list", json!({})).await?;
     assert_eq!(list_removed["result"]["sources"], json!([]));
     let list_after_remove = request(
         &mut host,
@@ -331,7 +331,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         1,
         &host_token,
-        "source.mount.register",
+        "source.register",
         json!({ "path": canonical_mount.to_string_lossy() }),
     )
     .await?;
@@ -344,7 +344,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         2,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
@@ -352,7 +352,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         3,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;
@@ -360,7 +360,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         4,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id }),
     )
     .await?;
@@ -384,7 +384,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         5,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "auto_reload": true }),
     )
     .await?;
@@ -427,7 +427,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         &mut host,
         6,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "auto_reload": false }),
     )
     .await?;

@@ -9,6 +9,8 @@ use crate::contract::PresetId;
 use crate::contract::PresetInput;
 use crate::contract::PresetPlace;
 use crate::contract::PresetView;
+use crate::contract::WallpaperMonitor;
+use crate::contract::WallpaperTargetKind;
 use crate::contract::WorkspaceId;
 use crate::identity::HostCapability;
 use tokio::sync::oneshot;
@@ -230,6 +232,26 @@ impl CoreRuntime {
         preset_id: &PresetId,
     ) -> anyhow::Result<PresetView> {
         self.open_preset_with_mode(workspace_id, preset_id, None)
+    }
+
+    /// 按目标模式运行场景预设：缺省沿用保存模式，wallpaper 走全局槽位轮转。
+    pub fn run_preset_mode(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+        mode: Option<PluginMode>,
+        monitors: &[WallpaperMonitor],
+    ) -> anyhow::Result<PresetView> {
+        if mode == Some(PluginMode::Wallpaper) {
+            self.start_wallpaper_target(
+                workspace_id,
+                WallpaperTargetKind::Preset,
+                preset_id.as_str(),
+                monitors,
+            )?;
+            return self.preset_view_from_list(workspace_id, preset_id);
+        }
+        self.open_preset_with_mode(workspace_id, preset_id, mode)
     }
 
     /// 以指定临时的 dock / solo 模式打开场景预设（不修改预设保存的默认打开方式）。

@@ -71,7 +71,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
             &mut host,
             10 + index as u64,
             &host_token,
-            "plugin.open",
+            "plugin.run",
             json!({ "workspace_id": "w-00", "plugin_id": plugin_id }),
         )
         .await?;
@@ -123,7 +123,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         3,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
     )
     .await?;
@@ -137,7 +137,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         4,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": true }),
     )
     .await?;
@@ -157,7 +157,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         5,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.plain", "navbar": true }),
     )
     .await?;
@@ -170,7 +170,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         6,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.site" }),
     )
     .await?;
@@ -186,7 +186,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         7,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.site", "navbar": false }),
     )
     .await?;
@@ -199,7 +199,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         &mut host,
         8,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "navbar": true }),
     )
     .await?;
@@ -254,7 +254,7 @@ async fn weblet_skips_async_navbar_theme_injection() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "theme.set",
+        "theme.select",
         json!({ "workspace_id": "w-00", "theme": "local.demo" }),
     )
     .await?;
@@ -264,7 +264,7 @@ async fn weblet_skips_async_navbar_theme_injection() -> anyhow::Result<()> {
             &mut host,
             10 + index as u64,
             &host_token,
-            "plugin.open",
+            "plugin.run",
             json!({ "workspace_id": "w-00", "plugin_id": plugin_id }),
         )
         .await?;
@@ -287,7 +287,7 @@ async fn weblet_skips_async_navbar_theme_injection() -> anyhow::Result<()> {
         &mut host,
         20,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.site", "navbar": false }),
     )
     .await?;

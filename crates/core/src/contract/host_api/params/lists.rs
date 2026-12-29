@@ -81,10 +81,10 @@ pub struct PresetListParams {
     pub page_size: Option<u64>,
 }
 
-/// `plugin.runtime.list` 请求：工作区、搜索、排序与分页。
+/// `plugin.instances.list` 请求：工作区、搜索、排序与分页。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct PluginRuntimeListParams {
+pub struct PluginInstanceListParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 搜索关键字：匹配插件标识、名称与来源。
@@ -167,11 +167,11 @@ pub struct DataResidualsParams {
     pub page_size: Option<u64>,
 }
 
-/// `source.mount.list` 请求：搜索、排序与分页。
+/// `source.list` 请求：搜索、排序与分页。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[serde(default)]
 #[ts(export, optional_fields)]
-pub struct SourceMountListParams {
+pub struct SourceListParams {
     /// 搜索关键字：匹配挂载源标识、路径与插件名。
     pub search: Option<String>,
     /// 排序字段：`default`（来源标识升序）/ `updated` / `name`。

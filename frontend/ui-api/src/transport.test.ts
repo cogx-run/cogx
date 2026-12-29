@@ -105,7 +105,7 @@ describe("createHostTransport", () => {
     transport.start();
     const socket = FakeWebSocket.latest();
     socket.emitOpen();
-    const pending = transport.request<{ value: number }>("settings.get", {});
+    const pending = transport.request("settings.get");
     const sent = socket.sent[0];
     const decoded = decodeBinaryFrame(sent);
     expect(decoded).not.toBeNull();
@@ -125,9 +125,10 @@ describe("createHostTransport", () => {
         JSON.stringify({ id: 1, ok: true, result: { value: 7 } }),
       ),
     );
-    expect(await pending).toEqual({ value: 7 });
+    const result = (await pending) as unknown as { value: number };
+    expect(result).toEqual({ value: 7 });
 
-    const rejected = transport.request("workspace.list", {});
+    const rejected = transport.request("workspace.list");
     const errorFrame = decodeBinaryFrame(socket.sent[1]);
     if (errorFrame !== null) {
       const errorHeader = JSON.parse(errorFrame.headerText) as Record<string, unknown>;
@@ -168,7 +169,7 @@ describe("createHostTransport", () => {
     expect(pushes).toHaveLength(1);
     expect(pushes[0].event).toBe("settings-open");
 
-    const pending = transport.request("workspace.list", {});
+    const pending = transport.request("workspace.list");
     transport.dispose();
     await expectHostError(pending, "DISCONNECTED");
   });

@@ -110,10 +110,12 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         &host_token,
         "log.list",
         json!({
-            "log_type": "system",
-            "levels": ["error"],
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha",
+            "filter": {
+                "log_type": "system",
+                "levels": ["error"],
+                "workspace_id": "w-00",
+                "plugin_id": "local.alpha"
+            },
             "page": 1,
             "page_size": 100
         }),
@@ -139,7 +141,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         3,
         &host_token,
         "log.list",
-        json!({ "log_type": "usage", "plugin_id": "local.alpha" }),
+        json!({ "filter": { "log_type": "usage", "plugin_id": "local.alpha" } }),
     )
     .await?;
     let usage_entries = usage_query["result"]["entries"]
@@ -155,10 +157,12 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         &host_token,
         "log.export",
         json!({
-            "log_type": "system",
-            "levels": ["error"],
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha"
+            "filter": {
+                "log_type": "system",
+                "levels": ["error"],
+                "workspace_id": "w-00",
+                "plugin_id": "local.alpha"
+            }
         }),
     )
     .await?;
@@ -181,10 +185,12 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         &host_token,
         "log.cleanup",
         json!({
-            "log_type": "system",
-            "levels": ["error"],
-            "workspace_id": "w-00",
-            "plugin_id": "local.alpha"
+            "filter": {
+                "log_type": "system",
+                "levels": ["error"],
+                "workspace_id": "w-00",
+                "plugin_id": "local.alpha"
+            }
         }),
     )
     .await?;
@@ -204,7 +210,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         6,
         &host_token,
         "log.cleanup",
-        json!({ "log_type": "system", "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+        json!({ "filter": { "log_type": "system", "workspace_id": "w-00", "plugin_id": "local.alpha" } }),
     )
     .await?;
     assert_eq!(cleanup_rest["ok"], true);
@@ -219,7 +225,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         7,
         &host_token,
         "log.cleanup",
-        json!({ "from_date": "2026-13-01" }),
+        json!({ "filter": { "from_date": "2026-13-01" } }),
     )
     .await?;
     assert_eq!(invalid_cleanup["ok"], false);
@@ -231,7 +237,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         8,
         &host_token,
         "log.list",
-        json!({ "log_type": "unknown" }),
+        json!({ "filter": { "log_type": "unknown" } }),
     )
     .await?;
     assert_eq!(invalid_query["ok"], false);

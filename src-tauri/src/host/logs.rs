@@ -7,9 +7,11 @@ use cogx_core::LOG_DIR_EXPORTS;
 use cogx_core::LogFilter;
 use cogx_core::LogFilterInput;
 use cogx_core::contract::LogCleanupParams;
+use cogx_core::contract::LogDirTarget;
 use cogx_core::contract::LogExportParams;
 use cogx_core::contract::LogFilterOptionsResult;
 use cogx_core::contract::LogListParams;
+use cogx_core::contract::LogOpenDirParams;
 use cogx_core::contract::OkResult;
 use serde_json::Value;
 
@@ -87,17 +89,16 @@ pub(super) async fn handle_log_filters(state: &Arc<ServerState>) -> anyhow::Resu
     })
 }
 
-/// 在系统文件管理器中打开日志存储目录 `logs/`。
-pub(super) async fn handle_log_open_dir(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let directory = state.logger().root().to_path_buf();
-    cogx_fs::create_dir_all(&directory)?;
-    crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
-    result_value(OkResult { ok: true })
-}
-
-/// 在系统文件管理器中打开日志导出目录。
-pub(super) async fn handle_log_open_export_dir(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let directory = state.logger().root().join(LOG_DIR_EXPORTS);
+/// 在系统文件管理器中打开日志存储目录或导出目录。
+pub(super) async fn handle_log_open_dir(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: LogOpenDirParams = parse_params(params, "log.open_dir")?;
+    let directory = match parsed.target.unwrap_or_default() {
+        LogDirTarget::Root => state.logger().root().to_path_buf(),
+        LogDirTarget::Exports => state.logger().root().join(LOG_DIR_EXPORTS),
+    };
     cogx_fs::create_dir_all(&directory)?;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
     result_value(OkResult { ok: true })

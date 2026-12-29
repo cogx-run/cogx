@@ -43,7 +43,7 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
         &mut host,
         99,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.site" }),
     )
     .await?;

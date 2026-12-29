@@ -81,7 +81,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.import.prepare",
+        "import.prepare",
         json!({ "staging_id": dir_staging }),
     )
     .await?;
@@ -91,7 +91,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.import.commit",
+        "import.commit",
         json!({ "workspace_id": "w-00", "staging_ids": [dir_staging] }),
     )
     .await?;
@@ -130,7 +130,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.import.prepare",
+        "import.prepare",
         json!({ "staging_id": plain_staging }),
     )
     .await?;
@@ -140,7 +140,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.import.commit",
+        "import.commit",
         json!({ "workspace_id": "w-00", "staging_ids": [plain_staging] }),
     )
     .await?;
@@ -185,7 +185,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.import.prepare",
+        "import.prepare",
         json!({ "staging_id": html_staging }),
     )
     .await?;
@@ -198,7 +198,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "plugin.import.commit",
+        "import.commit",
         json!({
             "workspace_id": "w-00",
             "staging_ids": [html_staging],

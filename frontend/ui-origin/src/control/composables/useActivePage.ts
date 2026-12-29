@@ -1,8 +1,8 @@
-// 控制中心页面通用接线：标签激活时刷新，并通过全局事件中心订阅推送。
+// 控制中心页面通用接线：标签激活时刷新，并订阅指定的宿主推送事件。
 
 import { onBeforeUnmount, onMounted, watch } from "vue";
+import type { HostPushEvent } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import type { HostEventHandler } from "@src/data/events";
 import type { DomainKey } from "@src/control/store";
 
 /// 页面接线参数：所属域、菜单标识、刷新函数与触发刷新的推送事件。
@@ -10,7 +10,7 @@ export interface ActivePageOptions {
   domain: DomainKey;
   menu: string;
   refresh: () => Promise<void> | void;
-  pushEvents?: string[];
+  pushEvents?: HostPushEvent[];
   onPush?: () => void;
   onActivate?: () => void;
 }
@@ -35,8 +35,8 @@ export function useActivePage(options: ActivePageOptions): void {
     void options.refresh();
   }
 
-  const listener: HostEventHandler = (event) => {
-    if (!pushEvents.includes(event) || !isActive()) {
+  function handlePush(): void {
+    if (!isActive()) {
       return;
     }
     if (options.onPush !== undefined) {
@@ -44,7 +44,7 @@ export function useActivePage(options: ActivePageOptions): void {
       return;
     }
     void options.refresh();
-  };
+  }
 
   watch(
     () => [store.domain.value, store.activeMenu.value, store.selectedWorkspaceId.value],
@@ -54,7 +54,7 @@ export function useActivePage(options: ActivePageOptions): void {
 
   onMounted(() => {
     for (const event of pushEvents) {
-      unsubscribers.push(store.events.subscribe(event, listener));
+      unsubscribers.push(store.client.onPush(event, handlePush));
     }
   });
 

@@ -63,7 +63,7 @@ async function loadAppearance(): Promise<void> {
   appearanceLoading.value = true;
   appearanceError.value = null;
   try {
-    const result = await api.plugin.appearance.get({
+    const result = await api.plugin.window.get({
       workspace_id: props.workspaceId,
       plugin_id: props.plugin.plugin_id,
     });
@@ -89,7 +89,7 @@ async function updateAppearance(
   appearanceBusy.value = true;
   appearanceError.value = null;
   try {
-    const result = await api.plugin.appearance.set({
+    const result = await api.plugin.window.update({
       workspace_id: props.workspaceId,
       plugin_id: props.plugin.plugin_id,
       [field]: value,

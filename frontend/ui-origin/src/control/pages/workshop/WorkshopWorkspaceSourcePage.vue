@@ -63,7 +63,7 @@ async function launch(plugin: PluginViewModel): Promise<void> {
   }
   busyId.value = plugin.plugin_id;
   try {
-    await api.plugin.open({
+    await api.plugin.run({
       workspace_id: props.workspaceId,
       plugin_id: plugin.plugin_id,
       mode: plugin.is_weblet ? "solo" : "dock",
@@ -103,7 +103,7 @@ async function openMainWindow(): Promise<void> {
 async function openDockWindow(): Promise<void> {
   try {
     const result = await api.dock.get({ workspace_id: props.workspaceId });
-    await api.dock.set({
+    await api.dock.save({
       workspace_id: props.workspaceId,
       dock: { ...result.dock, detached: true },
     });

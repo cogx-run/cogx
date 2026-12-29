@@ -10,19 +10,19 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::ThemeCloneParams;
-use cogx_core::contract::ThemeContextSetParams;
+use cogx_core::contract::ThemeContextUpdateParams;
 use cogx_core::contract::ThemeDeleteParams;
 use cogx_core::contract::ThemeDetailParams;
 use cogx_core::contract::ThemeListParams;
 use cogx_core::contract::ThemeListResult;
 use cogx_core::contract::ThemeResult;
 use cogx_core::contract::ThemeScheduleResult;
-use cogx_core::contract::ThemeScheduleSetParams;
-use cogx_core::contract::ThemeSetParams;
+use cogx_core::contract::ThemeScheduleSaveParams;
+use cogx_core::contract::ThemeSelectParams;
 use cogx_core::contract::UiDetailParams;
 use cogx_core::contract::UiListParams;
 use cogx_core::contract::UiListResult;
-use cogx_core::contract::UiSetParams;
+use cogx_core::contract::UiSelectParams;
 use cogx_core::contract::contains_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
@@ -106,12 +106,12 @@ pub(super) async fn handle_theme_detail(
     result_value(detail)
 }
 
-/// `theme.set`：设置控制中心或工作区主题；空字符串表示清空。
-pub(super) async fn handle_theme_set(
+/// `theme.select`：设置控制中心或工作区主题；空字符串表示清空。
+pub(super) async fn handle_theme_select(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeSetParams = parse_params(params, "theme.set")?;
+    let parsed: ThemeSelectParams = parse_params(params, "theme.select")?;
     state
         .core
         .call(move |core| core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme))
@@ -119,8 +119,8 @@ pub(super) async fn handle_theme_set(
     result_value(OkResult { ok: true })
 }
 
-/// `theme.context.set`：控制中心上报当前全域切换器所在域与工作区；上下文变化时由 Rust 主动推送主题链接。
-pub(super) async fn handle_theme_context_set(
+/// `theme.context.update`：控制中心上报当前全域切换器所在域与工作区；上下文变化时由 Rust 主动推送主题链接。
+pub(super) async fn handle_theme_context_update(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
     params: Value,
@@ -128,11 +128,11 @@ pub(super) async fn handle_theme_context_set(
     if identity.window_kind() != WindowKind::Control {
         return Err(CogxError::new(
             ErrorCode::PermissionDenied,
-            "theme.context.set is only available for the control center window",
+            "theme.context.update is only available for the control center window",
         )
         .into());
     }
-    let parsed: ThemeContextSetParams = parse_params(params, "theme.context.set")?;
+    let parsed: ThemeContextUpdateParams = parse_params(params, "theme.context.update")?;
     if !matches!(parsed.domain.as_str(), "global" | "workshop" | "workspace") {
         return Err(CogxError::invalid_argument(format!(
             "unsupported control domain: {}",
@@ -161,7 +161,7 @@ pub(super) async fn handle_theme_context_set(
             "info",
             effective.as_ref(),
             None,
-            "theme.context.set",
+            "theme.context.update",
             "OK",
             Some(detail.as_str()),
         );
@@ -182,12 +182,12 @@ pub(super) async fn handle_theme_context_set(
     result_value(OkResult { ok: true })
 }
 
-/// `theme.schedule.set`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。
-pub(super) async fn handle_theme_schedule_set(
+/// `theme.schedule.save`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。
+pub(super) async fn handle_theme_schedule_save(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeScheduleSetParams = parse_params(params, "theme.schedule.set")?;
+    let parsed: ThemeScheduleSaveParams = parse_params(params, "theme.schedule.save")?;
     let schedule = state
         .core
         .call(move |core| core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule))
@@ -283,12 +283,12 @@ pub(super) async fn handle_ui_detail(
     result_value(detail)
 }
 
-/// `ui.set`：切换 UI；成功后切换 host_root 并重载所有窗口，失败时弹系统提示并回落内置 UI。
-pub(super) async fn handle_ui_set(
+/// `ui.select`：切换 UI；成功后切换 host_root 并重载所有窗口，失败时弹系统提示并回落内置 UI。
+pub(super) async fn handle_ui_select(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: UiSetParams = parse_params(params, "ui.set")?;
+    let parsed: UiSelectParams = parse_params(params, "ui.select")?;
     let ui_id = parsed.ui_id;
     let select_id = ui_id.clone();
     match state

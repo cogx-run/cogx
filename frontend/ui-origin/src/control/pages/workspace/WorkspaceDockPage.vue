@@ -71,7 +71,7 @@ async function saveDock(next: DockConfig): Promise<void> {
     return;
   }
   await run(async () => {
-    const result = await api.dock.set({ workspace_id: workspaceId, dock: next });
+    const result = await api.dock.save({ workspace_id: workspaceId, dock: next });
     dock.value = result.dock;
   });
 }

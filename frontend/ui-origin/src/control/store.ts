@@ -12,12 +12,9 @@ import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
-import type { HostClient } from "@cogx/ui-api";
+import type { HostClient, HostEventMap } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { errorMessage } from "@cogx/ui-api";
-import { createHostEventCenter } from "@src/data/events";
-import type { HostEventCenter } from "@src/data/events";
 import { createSliceRunner } from "@src/data/slice-runner";
 import { showToast } from "@src/control/toast";
 import { loadPluginModelsBundle } from "@src/ui/plugin-model";
@@ -93,7 +90,6 @@ export interface ControlStore {
   settings: Ref<GlobalSettings | null>;
   uis: Ref<UiView[]>;
   mountSources: Ref<MountSourceView[]>;
-  events: HostEventCenter;
   getDraft(key: string): string | undefined;
   setDraft(key: string, value: string): void;
   initialize(preferredId?: string | null): Promise<void>;
@@ -147,7 +143,7 @@ export function createControlStore(client: HostClient): ControlStore {
   const drafts = new Map<string, string>();
   // 每个域/工作区记住上次查看的菜单，切换回来时直接回到该页面。
   const menuByContext = new Map<string, string>();
-  const events = createHostEventCenter(client);
+  const eventDisposers: Array<() => void> = [];
   const pendingRefreshes = new Set<SliceKey>();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let workspacePreferredId: string | null | undefined;
@@ -236,7 +232,7 @@ export function createControlStore(client: HostClient): ControlStore {
       return;
     }
     try {
-      const result = await api.plugin.runtime.list({ workspace_id: workspaceId, page_size: 200 });
+      const result = await api.plugin.instances.list({ workspace_id: workspaceId, page_size: 200 });
       if (selectedWorkspaceId.value === workspaceId) {
         running.value = result.instances;
       }
@@ -325,7 +321,7 @@ export function createControlStore(client: HostClient): ControlStore {
 
   async function fetchMountSources(): Promise<void> {
     try {
-      const result = await api.source.mount.list({ page_size: 200 });
+      const result = await api.source.list({ page_size: 200 });
       mountSources.value = result.sources;
     } catch (error) {
       setNotice(errorMessage(error));
@@ -410,36 +406,22 @@ export function createControlStore(client: HostClient): ControlStore {
     }
   }
 
-  // 从推送载荷读取工作区短 ID；无该字段返回 null。
-  function payloadWorkspaceId(data: JsonValue): string | null {
-    if (typeof data !== "object" || data === null || Array.isArray(data)) {
-      return null;
-    }
-    const value = (data as Record<string, unknown>)["workspace_id"];
-    return typeof value === "string" ? value : null;
-  }
-
   // 推送是否属于当前选中的工作区；没有 workspace_id 字段时按全局事件处理。
-  function matchesSelectedWorkspace(data: JsonValue): boolean {
-    const id = payloadWorkspaceId(data);
-    return id === null || id === selectedWorkspaceId.value;
+  function matchesSelectedWorkspace(id: string | undefined): boolean {
+    return id === undefined || id === selectedWorkspaceId.value;
   }
 
   // 处理 settings-open 定位推送：切到对应工作区页面，有插件标识时高亮目标插件。
-  function applySettingsOpen(data: JsonValue): void {
-    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+  function applySettingsOpen(data: HostEventMap["settings-open"]): void {
+    const workspaceId = data.workspace_id;
+    if (workspaceId.length === 0) {
       return;
     }
-    const workspaceId = data["workspace_id"];
-    const pluginId = data["plugin_id"];
-    const presetId = data["preset_id"];
-    const panel = data["panel"];
-    if (typeof workspaceId !== "string" || workspaceId.length === 0) {
-      return;
-    }
-    const hasPlugin = typeof pluginId === "string" && pluginId.length > 0;
-    const hasPreset = typeof presetId === "string" && presetId.length > 0;
-    const requested = typeof panel === "string" ? panel : "";
+    const pluginId = data.plugin_id ?? "";
+    const presetId = data.preset_id ?? "";
+    const requested = data.panel;
+    const hasPlugin = pluginId.length > 0;
+    const hasPreset = presetId.length > 0;
     let menu = "prefs";
     if (WORKSPACE_MENUS.has(requested)) {
       menu = requested;
@@ -468,41 +450,43 @@ export function createControlStore(client: HostClient): ControlStore {
   }
 
   // 统一订阅宿主推送：数据刷新全部收口到仓库，按 ui-api 区域只刷相关分片。
-  events.subscribe("settings-open", (_event, data) => {
-    applySettingsOpen(data);
-  });
-  events.subscribe("workspaces-changed", () => {
-    scheduleRefresh("workspaces");
-  });
-  events.subscribe("plugins-changed", (_event, data) => {
-    if (matchesSelectedWorkspace(data)) {
-      scheduleRefresh("plugins");
-    }
-  });
-  events.subscribe("presets-changed", (_event, data) => {
-    if (matchesSelectedWorkspace(data)) {
-      scheduleRefresh("presets", "plugins");
-    }
-  });
-  events.subscribe("dock-changed", (_event, data) => {
-    if (matchesSelectedWorkspace(data)) {
-      scheduleRefresh("dock");
-    }
-  });
-  events.subscribe("permissions-changed", (_event, data) => {
-    if (matchesSelectedWorkspace(data)) {
-      scheduleRefresh("plugins");
-    }
-  });
-  events.subscribe("theme-changed", () => {
-    scheduleRefresh("themes", "globalThemes", "settings");
-  });
-  events.subscribe("language-changed", () => {
-    scheduleRefresh("settings");
-  });
-  events.subscribe("developer-mode-changed", () => {
-    scheduleRefresh("settings");
-  });
+  eventDisposers.push(
+    client.onPush("settings-open", (data) => {
+      applySettingsOpen(data);
+    }),
+    client.onPush("workspaces-changed", () => {
+      scheduleRefresh("workspaces");
+    }),
+    client.onPush("plugins-changed", (data) => {
+      if (matchesSelectedWorkspace(data.workspace_id)) {
+        scheduleRefresh("plugins");
+      }
+    }),
+    client.onPush("presets-changed", (data) => {
+      if (matchesSelectedWorkspace(data.workspace_id)) {
+        scheduleRefresh("presets", "plugins");
+      }
+    }),
+    client.onPush("dock-changed", (data) => {
+      if (matchesSelectedWorkspace(data.workspace_id)) {
+        scheduleRefresh("dock");
+      }
+    }),
+    client.onPush("permissions-changed", (data) => {
+      if (matchesSelectedWorkspace(data.workspace_id)) {
+        scheduleRefresh("plugins");
+      }
+    }),
+    client.onPush("theme-changed", () => {
+      scheduleRefresh("themes", "globalThemes", "settings");
+    }),
+    client.onPush("language-changed", () => {
+      scheduleRefresh("settings");
+    }),
+    client.onPush("developer-mode-changed", () => {
+      scheduleRefresh("settings");
+    }),
+  );
 
   // 当前域与工作区组合键，用于记住每个上下文上次查看的菜单。
   function contextKey(): string {
@@ -597,7 +581,10 @@ export function createControlStore(client: HostClient): ControlStore {
       refreshTimer = null;
     }
     pendingRefreshes.clear();
-    events.dispose();
+    for (const disposeEvent of eventDisposers) {
+      disposeEvent();
+    }
+    eventDisposers.length = 0;
   }
 
   syncContext();
@@ -622,7 +609,6 @@ export function createControlStore(client: HostClient): ControlStore {
     settings,
     uis,
     mountSources,
-    events,
     getDraft,
     setDraft,
     initialize,

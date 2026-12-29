@@ -7,8 +7,8 @@ use cogx_core::contract::OkResult;
 use cogx_core::contract::PresetListParams;
 use cogx_core::contract::PresetListResult;
 use cogx_core::contract::PresetResult;
-use cogx_core::contract::PresetRunModeParams;
-use cogx_core::contract::PresetSetParams;
+use cogx_core::contract::PresetRunParams;
+use cogx_core::contract::PresetSaveParams;
 use cogx_core::contract::PresetSlotParams;
 use cogx_core::contract::PresetTargetParams;
 use cogx_core::contract::RemovedResult;
@@ -96,11 +96,11 @@ pub(super) async fn handle_preset_detail(
 }
 
 /// 新建或更新场景预设。
-pub(super) async fn handle_preset_set(
+pub(super) async fn handle_preset_save(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetSetParams = parse_params(params, "preset.set")?;
+    let parsed: PresetSaveParams = parse_params(params, "preset.save")?;
     let preset = state
         .core
         .call(move |core| core.save_preset(&parsed.workspace_id, parsed.preset))
@@ -121,51 +121,25 @@ pub(super) async fn handle_preset_delete(
     result_value(RemovedResult { removed })
 }
 
-/// 打开或聚焦场景预设。
-pub(super) async fn handle_preset_open(
+/// 按目标模式运行场景预设：缺省沿用保存模式，wallpaper 走全局槽位轮转。
+pub(super) async fn handle_preset_run(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetTargetParams = parse_params(params, "preset.open")?;
-    let preset = state
-        .core
-        .call(move |core| core.open_preset(&parsed.workspace_id, &parsed.preset_id))
-        .await??;
-    result_value(PresetResult { preset })
-}
-
-/// 以指定临时模式运行场景预设：wallpaper 走全局槽位轮转，dock/solo 走临时承载模式。
-pub(super) async fn handle_preset_run_mode(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PresetRunModeParams = parse_params(params, "preset.run_mode")?;
-    let mode = parsed.mode;
+    let parsed: PresetRunParams = parse_params(params, "preset.run")?;
+    let monitors = if parsed.mode == Some(cogx_core::contract::PluginMode::Wallpaper) {
+        crate::platform::display::list_monitors(state.app_handle.as_ref())
+    } else {
+        Vec::new()
+    };
     let workspace_id = parsed.workspace_id;
     let preset_id = parsed.preset_id;
-    if mode == cogx_core::contract::PluginMode::Wallpaper {
-        let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
-        let monitors_for_core = monitors.clone();
-        let workspace_for_core = workspace_id.clone();
-        let preset_for_core = preset_id.clone();
-        state
-            .core
-            .call(move |core| {
-                core.start_wallpaper_target(
-                    &workspace_for_core,
-                    cogx_core::contract::WallpaperTargetKind::Preset,
-                    preset_for_core.as_str(),
-                    &monitors_for_core,
-                )
-            })
-            .await??;
-        return result_value(OkResult { ok: true });
-    }
-    state
+    let mode = parsed.mode;
+    let preset = state
         .core
-        .call(move |core| core.open_preset_with_mode(&workspace_id, &preset_id, Some(mode)))
+        .call(move |core| core.run_preset_mode(&workspace_id, &preset_id, mode, &monitors))
         .await??;
-    result_value(OkResult { ok: true })
+    result_value(PresetResult { preset })
 }
 
 /// 关闭场景预设：撤销预设能力、终止槽位插件并返回最新预设视图。

@@ -1,7 +1,7 @@
 // 侧栏偏好：展开宽度写入 settings.json 持久化，展开/收起状态只保留在当前窗口内，不落盘。
 
 import { ref } from "vue";
-import type { SettingsSetParams } from "@cogx/shared/types/SettingsSetParams";
+import type { SettingsUpdateParams } from "@cogx/shared/types/SettingsUpdateParams";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 
@@ -48,7 +48,7 @@ export function useSidebarPreference(
   let persisting = false;
   let dirty = false;
 
-  function buildPatch(): SettingsSetParams {
+  function buildPatch(): SettingsUpdateParams {
     if (kind === "control") {
       return { control_sidebar_width: width.value };
     }
@@ -65,7 +65,7 @@ export function useSidebarPreference(
       do {
         dirty = false;
         try {
-          await client.api.settings.set(buildPatch());
+          await client.api.settings.update(buildPatch());
         } catch (error) {
           onError(errorMessage(error));
         }

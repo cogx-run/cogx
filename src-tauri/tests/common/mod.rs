@@ -63,7 +63,7 @@ pub async fn enable_plugin(
         host,
         request_id,
         token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
@@ -72,7 +72,7 @@ pub async fn enable_plugin(
         host,
         request_id + 1,
         token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;

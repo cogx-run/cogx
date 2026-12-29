@@ -6,6 +6,7 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::WorkspaceCollectionResult;
 use cogx_core::contract::WorkspaceCreateParams;
 use cogx_core::contract::WorkspaceIdParams;
 use cogx_core::contract::WorkspaceListParams;
@@ -148,7 +149,7 @@ pub(super) async fn handle_workspace_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceUpdateParams = parse_params(params, "workspace.set")?;
+    let parsed: WorkspaceUpdateParams = parse_params(params, "workspace.update")?;
     let workspace = state
         .core
         .call(move |core| core.update_workspace(&parsed))
@@ -220,14 +221,7 @@ pub(super) async fn handle_workspace_reorder(
         .core
         .call(move |core| core.reorder_workspaces(&parsed.workspace_ids))
         .await??;
-    let total = workspaces.len() as u64;
-    result_value(WorkspaceListResult {
-        workspaces,
-        page: 1,
-        page_size: total.max(1),
-        total,
-        has_more: false,
-    })
+    result_value(WorkspaceCollectionResult { workspaces })
 }
 
 /// 用工作区设置的程序（可多选）打开工作区目录。

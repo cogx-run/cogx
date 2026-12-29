@@ -1,10 +1,11 @@
 // 宿主前端 WS 传输适配器：连接与帧处理复用 shared/protocol 的共享 WS 客户端。
 
-import type { HostMethod } from "@cogx/shared/types/methods";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createWsClient } from "@cogx/shared/protocol/ws-client";
 import { createHostError } from "./error";
+import type { HostMethodMap } from "./host-method-map";
+import type { MethodArgs } from "./routes";
 
 /// 宿主 WS 传输配置：令牌、WS 地址与默认请求超时。
 export interface HostTransportOptions {
@@ -24,8 +25,11 @@ export interface HostTransport {
   start(): void;
   /// 停止重连、关闭连接并拒绝在途请求。
   dispose(): void;
-  /// 发送一次请求并解包 JSON 结果；方法名受 Rust 方法注册表生成的清单约束。
-  request<T = unknown>(method: HostMethod, params: object): Promise<T>;
+  /// 发送一次请求并按方法映射推导入参与返回类型。
+  request<Method extends keyof HostMethodMap>(
+    method: Method,
+    ...args: MethodArgs<HostMethodMap[Method]["params"]>
+  ): Promise<HostMethodMap[Method]["result"]>;
   /// 注册连接建立后的回调。
   addOnOpen(callback: () => void): void;
   /// 注册宿主推送帧处理函数。
@@ -40,14 +44,21 @@ export function createHostTransport(options: HostTransportOptions): HostTranspor
     request_timeout_ms: options.request_timeout_ms,
     createError: (code, message) => createHostError(code, message),
   });
+
+  async function request<Method extends keyof HostMethodMap>(
+    method: Method,
+    ...args: MethodArgs<HostMethodMap[Method]["params"]>
+  ): Promise<HostMethodMap[Method]["result"]> {
+    const params = (args[0] as object | undefined) ?? {};
+    const outcome = await client.request(method, params as JsonValue);
+    return outcome.result as HostMethodMap[Method]["result"];
+  }
+
   return {
     token: options.token,
     start: () => client.start(),
     dispose: () => client.dispose(),
-    async request<T = unknown>(method: HostMethod, params: object): Promise<T> {
-      const outcome = await client.request(method, params as JsonValue);
-      return outcome.result as T;
-    },
+    request,
     addOnOpen: (callback) => client.addOnOpen(callback),
     setPushHandler: (handler) => client.setPushHandler((frame) => handler(frame)),
   };

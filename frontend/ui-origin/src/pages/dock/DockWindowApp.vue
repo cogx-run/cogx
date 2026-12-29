@@ -205,7 +205,7 @@ async function saveOrder(items: DockItem[]): Promise<void> {
   }
   reordering.value = true;
   try {
-    const result = await props.client.api.dock.set({
+    const result = await props.client.api.dock.save({
       workspace_id: props.workspaceId,
       dock: { ...dock.value, items },
     });
@@ -218,10 +218,10 @@ async function saveOrder(items: DockItem[]): Promise<void> {
 }
 
 const eventDisposers = [
-  store.events.subscribe("language-changed", () => {
+  props.client.onPush("language-changed", () => {
     notice.value = null;
   }),
-  store.events.subscribe("theme-links", (_event, data) => {
+  props.client.onPush("theme-links", (data) => {
     applyThemeLinksEvent(data);
   }),
 ];

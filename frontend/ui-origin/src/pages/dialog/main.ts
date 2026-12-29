@@ -9,7 +9,6 @@ import type { HostClient } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
-import { createHostEventCenter } from "@src/data/events";
 import { applyThemeLinksEvent } from "@src/theme-links";
 import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import AuthPromptWindow from "@src/pages/dialog/AuthPromptWindow.vue";
@@ -48,8 +47,7 @@ async function boot(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
-  const events = createHostEventCenter(client);
-  events.subscribe("theme-links", (_event, data) => {
+  client.onPush("theme-links", (data) => {
     applyThemeLinksEvent(data);
   });
   void setupDeveloperToolbar(client);

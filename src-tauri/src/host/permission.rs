@@ -1,18 +1,16 @@
-// 宿主权限与配额 API：列出授权记录、读取单条、按目录与文件树浏览、打开授权弹窗与合并更新授权。
+// 宿主权限与配额 API：列出授权记录、读取单条、浏览文件树、打开授权弹窗与保存完整授权记录。
 //
 // 业务编排（落盘、快照同步、广播、审计）统一在 CoreRuntime 完成，这里只做参数解析与结果包装。
 
 use std::sync::Arc;
 
-use cogx_core::contract::AuthRecord;
 use cogx_core::contract::OkResult;
-use cogx_core::contract::PermissionDirsResult;
 use cogx_core::contract::PermissionEntriesResult;
-use cogx_core::contract::PermissionListDirsParams;
 use cogx_core::contract::PermissionListParams;
 use cogx_core::contract::PermissionListResult;
+use cogx_core::contract::PermissionPathParams;
 use cogx_core::contract::PermissionRecordResult;
-use cogx_core::contract::PermissionUpdateParams;
+use cogx_core::contract::PermissionSaveParams;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::contains_search;
@@ -68,28 +66,12 @@ pub(super) async fn handle_permission_detail(
     result_value(PermissionRecordResult { record })
 }
 
-/// 列出工作区内指定目录的直接子目录，供授权面板按目录勾选。
-pub(super) async fn handle_permission_list_dirs(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: PermissionListDirsParams = parse_params(params, "permission.list_dirs")?;
-    let dirs = state
-        .core
-        .call(move |core| {
-            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
-            runtime.files().list_directories(&parsed.path)
-        })
-        .await??;
-    result_value(PermissionDirsResult { dirs })
-}
-
 /// 列出授权文件树的直接子项（不含点开头项）。
 pub(super) async fn handle_permission_list_entries(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionListDirsParams = parse_params(params, "permission.list_entries")?;
+    let parsed: PermissionPathParams = parse_params(params, "permission.list_entries")?;
     let entries = state
         .core
         .call(move |core| {
@@ -121,59 +103,18 @@ pub(super) async fn handle_permission_open_dialog(
     result_value(OkResult { ok: true })
 }
 
-/// 合并更新授权：按补丁依次处理网络、目录与配额，返回最新授权记录。
-pub(super) async fn handle_permission_set(
+/// 保存完整授权记录：一次性校验落盘并返回归一化后的最新记录。
+pub(super) async fn handle_permission_save(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionUpdateParams = parse_params(params, "permission.set")?;
-    let PermissionUpdateParams {
-        workspace_id,
-        plugin_id,
-        network,
-        workspace,
-        csp,
-        quota_mb,
-    } = parsed;
+    let parsed: PermissionSaveParams = parse_params(params, "permission.save")?;
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    let record = parsed.record;
     let record = state
         .core
-        .call(move |core| {
-            let mut record: Option<AuthRecord> = None;
-            if let Some(network) = network {
-                record = Some(core.set_permission_network(
-                    &workspace_id,
-                    &plugin_id,
-                    &network.host,
-                    network.allowed,
-                )?);
-            }
-            if let Some(workspace) = workspace {
-                record = Some(core.set_permission_workspace(
-                    &workspace_id,
-                    &plugin_id,
-                    &workspace.access,
-                    &workspace.path,
-                    workspace.allowed,
-                )?);
-            }
-            if let Some(csp) = csp
-                && let Some(static_allowed) = csp.static_assets
-            {
-                record = Some(core.set_permission_csp_static(
-                    &workspace_id,
-                    &plugin_id,
-                    static_allowed,
-                )?);
-            }
-            if let Some(quota_mb) = quota_mb {
-                let quota_mb = cogx_core::runtime::state::CoreRuntime::parse_quota_mb(quota_mb)?;
-                record = Some(core.set_permission_quota(&workspace_id, &plugin_id, quota_mb)?);
-            }
-            match record {
-                Some(value) => Ok(value),
-                None => core.read_permission_record(&workspace_id, &plugin_id),
-            }
-        })
+        .call(move |core| core.save_permission_record(&workspace_id, &plugin_id, record))
         .await??;
     result_value(PermissionRecordResult { record })
 }

@@ -99,7 +99,7 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "settings.set",
+        "settings.update",
         json!({ "startup_mode": "open_control_center" }),
     )
     .await?;
@@ -117,7 +117,7 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "settings.set",
+        "settings.update",
         json!({ "developer_mode": true }),
     )
     .await?;
@@ -132,11 +132,31 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("developer-mode-changed push missing"))?;
     assert_eq!(push["data"]["enabled"], true);
 
+    // 语言收口到全局设置：settings.update 写入 language 并广播 language-changed
+    send_request(
+        &mut host,
+        7,
+        &host_token,
+        "settings.update",
+        json!({ "language": "en" }),
+    )
+    .await?;
+    let (language, language_pushes) = recv_response(&mut host, 7).await?;
+    assert_eq!(language["ok"], true);
+    assert_eq!(language["result"]["settings"]["language"], "en");
+    let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
+    assert_eq!(saved["language"], "en");
+    let language_push = language_pushes
+        .iter()
+        .find(|item| item["event"] == "language-changed")
+        .ok_or_else(|| anyhow::anyhow!("language-changed push missing"))?;
+    assert_eq!(language_push["data"]["language"], "en");
+
     let bad_mode = request(
         &mut host,
         3,
         &host_token,
-        "settings.set",
+        "settings.update",
         json!({ "startup_mode": "unknown" }),
     )
     .await?;
@@ -147,7 +167,7 @@ async fn settings_and_workspace_startup_toggle_api() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "workspace.set",
+        "workspace.update",
         json!({ "workspace_id": "w-00", "open_on_startup": true }),
     )
     .await?;

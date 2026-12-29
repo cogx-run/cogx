@@ -42,7 +42,7 @@ function isCompatible(theme: ThemeView): boolean {
 }
 
 async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
-  await api.theme.schedule.set({ schedule: next });
+  await api.theme.schedule.save({ schedule: next });
   await store.refreshSettings();
 }
 
@@ -53,7 +53,7 @@ async function chooseUi(uiId: string): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.ui.set({ ui_id: uiId });
+    await api.ui.select({ ui_id: uiId });
     await store.refreshSettings();
   } catch (error) {
     notice.value = errorMessage(error);
@@ -69,7 +69,7 @@ async function chooseTheme(themeId: string): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.theme.set({ theme: themeId });
+    await api.theme.select({ theme: themeId });
     await Promise.all([
       store.refreshSettings(),
       store.refreshGlobalThemes(),

@@ -1,17 +1,17 @@
-// 文件传输域：导入文件的原始字节通过宿主域 HTTP 端点上传，不走 WS 请求信封。
+// 源码导入上传 API：原始字节经宿主域 HTTP 端点写入全局缓存区，返回值直接是 staging_id。
 
-import { createHostError } from "../error";
-import type { HostApiError } from "../error";
-import type { HostTransport } from "../transport";
+import { createHostError } from "./error";
+import type { HostApiError } from "./error";
+import type { HostTransport } from "./transport";
 
-/// 文件上传进度：已上传字节与总字节。
-export interface FileUploadProgress {
+/// 上传进度：已上传字节与总字节。
+export interface ImportUploadProgress {
   loaded: number;
   total: number;
 }
 
-/// 文件上传错误文案：由调用方传入本地化文本，缺省使用英文兜底。
-export interface FileUploadMessages {
+/// 上传错误文案：由调用方传入本地化文本，缺省使用英文兜底。
+export interface ImportUploadMessages {
   cancelled: string;
   requestFailed: string;
   badResponse: string;
@@ -20,42 +20,40 @@ export interface FileUploadMessages {
   failedStatus: (status: number) => string;
 }
 
-/// 文件上传选项：进度回调、中止信号与可选错误文案。
-export interface FileUploadOptions {
-  onProgress?: (progress: FileUploadProgress) => void;
+/// 上传选项：进度回调、中止信号与可选错误文案。
+export interface ImportUploadOptions {
+  onProgress?: (progress: ImportUploadProgress) => void;
   signal?: AbortSignal;
-  messages?: Partial<FileUploadMessages>;
+  messages?: Partial<ImportUploadMessages>;
 }
 
-/// `file.upload_single` 入参。
-export interface FileUploadSingleParams {
+/// `import.upload_file` 入参：单个 zip 或 HTML 文件。
+export interface ImportUploadFileParams {
   file: File;
   kind: "zip" | "html";
-  options?: FileUploadOptions;
+  options?: ImportUploadOptions;
 }
 
-/// `file.begin_directory` 入参。
-export interface FileBeginDirectoryParams {
-  name: string;
-  options?: FileUploadOptions;
-}
-
-/// `file.put_directory_file` 入参。
-export interface FilePutDirectoryFileParams {
-  staging_id: string;
+/// 文件夹上传里的单个文件：相对路径与内容。
+export interface ImportUploadDirectoryFile {
   path: string;
   file: File;
-  options?: FileUploadOptions;
 }
 
-/// 文件传输域 API：宿主域 HTTP 上传端点，不走 WS 请求信封。
-export interface FileApi {
-  upload_single(params: FileUploadSingleParams): Promise<string>;
-  begin_directory(params: FileBeginDirectoryParams): Promise<string>;
-  put_directory_file(params: FilePutDirectoryFileParams): Promise<void>;
+/// `import.upload_directory` 入参：文件夹名与文件列表。
+export interface ImportUploadDirectoryParams {
+  name: string;
+  files: ImportUploadDirectoryFile[];
+  options?: ImportUploadOptions;
 }
 
-const DEFAULT_MESSAGES: FileUploadMessages = {
+/// 导入上传 API：通过宿主域 HTTP 端点上传原始字节，不走 WS 请求信封。
+export interface ImportUploadApi {
+  upload_file(params: ImportUploadFileParams): Promise<string>;
+  upload_directory(params: ImportUploadDirectoryParams): Promise<string>;
+}
+
+const DEFAULT_MESSAGES: ImportUploadMessages = {
   cancelled: "upload cancelled",
   requestFailed: "upload request failed",
   badResponse: "upload response is not valid JSON",
@@ -65,7 +63,7 @@ const DEFAULT_MESSAGES: FileUploadMessages = {
 };
 
 // 合并调用方文案与默认文案。
-function resolveMessages(messages?: Partial<FileUploadMessages>): FileUploadMessages {
+function resolveMessages(messages?: Partial<ImportUploadMessages>): ImportUploadMessages {
   if (messages === undefined) {
     return DEFAULT_MESSAGES;
   }
@@ -79,7 +77,7 @@ function resolveMessages(messages?: Partial<FileUploadMessages>): FileUploadMess
   };
 }
 
-// 解析服务端 JSON 响应；非 JSON 返回 null。
+// 解析服务端 JSON 响应；非 JSON 对象返回 null。
 function parseJsonObject(text: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(text);
@@ -93,7 +91,7 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
 }
 
 // 从失败响应提取宿主错误结构，缺失字段时回退通用文案。
-function errorFromXhr(xhr: XMLHttpRequest, messages: FileUploadMessages): HostApiError {
+function errorFromXhr(xhr: XMLHttpRequest, messages: ImportUploadMessages): HostApiError {
   const parsed = parseJsonObject(xhr.responseText);
   if (parsed !== null) {
     const code = typeof parsed["code"] === "string" ? parsed["code"] : "INTERNAL";
@@ -111,7 +109,7 @@ function sendUploadRequest<T>(
   url: string,
   body: File | null,
   contentType: string | null,
-  options: FileUploadOptions,
+  options: ImportUploadOptions,
 ): Promise<T> {
   const messages = resolveMessages(options.messages);
   return new Promise<T>((resolve, reject) => {
@@ -164,10 +162,18 @@ function sendUploadRequest<T>(
   });
 }
 
-// 创建文件传输域客户端：使用宿主窗口令牌向本机 HTTP 端点上传原始字节。
-export function createFileApi(transport: HostTransport): FileApi {
+// 从响应对象里提取 staging_id；缺失时抛出对应文案错误。
+function extractStagingId(result: { staging_id?: unknown }, missingMessage: string): string {
+  if (typeof result.staging_id !== "string") {
+    throw createHostError("INTERNAL", missingMessage);
+  }
+  return result.staging_id;
+}
+
+// 创建导入上传 API：使用宿主窗口令牌向本机 HTTP 端点上传原始字节。
+export function createImportUploadApi(transport: HostTransport): ImportUploadApi {
   return {
-    async upload_single(params: FileUploadSingleParams): Promise<string> {
+    async upload_file(params: ImportUploadFileParams): Promise<string> {
       const options = params.options ?? {};
       const query = `kind=${encodeURIComponent(params.kind)}&name=${encodeURIComponent(params.file.name)}`;
       const result = await sendUploadRequest<{ staging_id?: unknown }>(
@@ -178,40 +184,54 @@ export function createFileApi(transport: HostTransport): FileApi {
         "application/octet-stream",
         options,
       );
-      if (typeof result.staging_id !== "string") {
-        const messages = resolveMessages(options.messages);
-        throw createHostError("INTERNAL", messages.missingStaging);
-      }
-      return result.staging_id;
+      const messages = resolveMessages(options.messages);
+      return extractStagingId(result, messages.missingStaging);
     },
 
-    async begin_directory(params: FileBeginDirectoryParams): Promise<string> {
+    async upload_directory(params: ImportUploadDirectoryParams): Promise<string> {
       const options = params.options ?? {};
-      const result = await sendUploadRequest<{ staging_id?: unknown }>(
+      const messages = resolveMessages(options.messages);
+      const beginResult = await sendUploadRequest<{ staging_id?: unknown }>(
         transport.token,
         "POST",
         `/__plugin_api/import/begin?name=${encodeURIComponent(params.name)}`,
         null,
         null,
-        options,
+        { signal: options.signal, messages: options.messages },
       );
-      if (typeof result.staging_id !== "string") {
-        const messages = resolveMessages(options.messages);
-        throw createHostError("INTERNAL", messages.beginFailed);
+      const stagingId = extractStagingId(beginResult, messages.beginFailed);
+      let totalBytes = 0;
+      for (const entry of params.files) {
+        totalBytes += entry.file.size;
       }
-      return result.staging_id;
-    },
-
-    async put_directory_file(params: FilePutDirectoryFileParams): Promise<void> {
-      const url = `/__plugin_api/import/file?staging_id=${encodeURIComponent(params.staging_id)}&path=${encodeURIComponent(params.path)}`;
-      await sendUploadRequest<Record<string, unknown>>(
-        transport.token,
-        "PUT",
-        url,
-        params.file,
-        "application/octet-stream",
-        params.options ?? {},
-      );
+      let uploadedBefore = 0;
+      options.onProgress?.({ loaded: 0, total: totalBytes });
+      for (const entry of params.files) {
+        const url = `/__plugin_api/import/file?staging_id=${encodeURIComponent(stagingId)}&path=${encodeURIComponent(entry.path)}`;
+        await sendUploadRequest<Record<string, unknown>>(
+          transport.token,
+          "PUT",
+          url,
+          entry.file,
+          "application/octet-stream",
+          {
+            signal: options.signal,
+            messages: options.messages,
+            onProgress: (progress) => {
+              options.onProgress?.({
+                loaded: uploadedBefore + progress.loaded,
+                total: totalBytes > 0 ? totalBytes : progress.loaded,
+              });
+            },
+          },
+        );
+        uploadedBefore += entry.file.size;
+        options.onProgress?.({
+          loaded: uploadedBefore,
+          total: totalBytes > 0 ? totalBytes : uploadedBefore,
+        });
+      }
+      return stagingId;
     },
   };
 }

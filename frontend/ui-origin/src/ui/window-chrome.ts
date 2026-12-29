@@ -8,7 +8,7 @@ export interface WindowStateSnapshot {
   maximized: boolean;
 }
 
-// 初始平台提示：在 window.state() 返回前先按 UA 粗判，避免 macOS 标题栏短暂盖到红绿灯下方。
+// 初始平台提示：在 window.get_state() 返回前先按 UA 粗判，避免 macOS 标题栏短暂盖到红绿灯下方。
 export function detectInitialPlatform(): string {
   if (typeof navigator === "undefined") {
     return "";
@@ -36,7 +36,7 @@ export function applyPlatformAttribute(platform: string): void {
 // 读取窗口状态；失败返回 null，不阻塞页面。
 export async function fetchWindowState(client: HostClient): Promise<WindowStateSnapshot | null> {
   try {
-    const state = await client.api.window.state();
+    const state = await client.api.window.get_state();
     return { platform: state.platform, maximized: state.maximized };
   } catch {
     return null;

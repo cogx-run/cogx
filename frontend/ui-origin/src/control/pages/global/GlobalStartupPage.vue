@@ -30,7 +30,7 @@ async function save(next: StartupMode): Promise<void> {
   }
   pending.value = true;
   try {
-    const result = await api.settings.set({ startup_mode: next });
+    const result = await api.settings.update({ startup_mode: next });
     store.settings.value = result.settings;
   } catch (error) {
     notice.value = errorMessage(error);

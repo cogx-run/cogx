@@ -51,7 +51,7 @@ async function respond(confirmed: boolean): Promise<void> {
   resolved.value = true;
   errorText.value = null;
   try {
-    await props.client.api.dialog.confirm_respond({ request_id: requestId, confirmed });
+    await props.client.api.dialog.resolve({ kind: "confirm", request_id: requestId, confirmed });
   } catch (error) {
     errorText.value = errorMessage(error);
     resolved.value = false;

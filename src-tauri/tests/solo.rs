@@ -42,7 +42,7 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
         &mut host,
         99,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
     )
     .await?;
@@ -170,7 +170,7 @@ async fn dock_plugin_ignores_solo_window_and_drag_request() -> anyhow::Result<()
         &mut host,
         99,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;
@@ -236,7 +236,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         99,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
     )
     .await?;
@@ -250,7 +250,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.runtime.list",
+        "plugin.instances.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -272,7 +272,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.runtime.window.set",
+        "plugin.window.update",
         json!({
             "workspace_id": "w-00",
             "plugin_id": "local.pet",
@@ -303,7 +303,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.runtime.window.set",
+        "plugin.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "titlebar": null }),
     )
     .await?;
@@ -317,7 +317,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.runtime.window.set",
+        "plugin.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "titlebar": "yes" }),
     )
     .await?;
@@ -327,7 +327,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.runtime.window.set",
+        "plugin.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "transparent": 1 }),
     )
     .await?;
@@ -338,7 +338,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "plugin.runtime.window.center",
+        "plugin.window.center",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet" }),
     )
     .await?;
@@ -348,7 +348,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         8,
         &host_token,
-        "plugin.runtime.window.devtools",
+        "plugin.window.devtools",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "open": true }),
     )
     .await?;
@@ -359,12 +359,12 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         9,
         &host_token,
-        "plugin.runtime.window.switch_mode",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "mode": "dock" }),
     )
     .await?;
     assert_eq!(switched["ok"], true);
-    assert_eq!(switched["result"]["ok"], true);
+    assert!(switched["result"]["plugin"].is_object());
     let closed = wait_for_request(&mut windows, |request| {
         matches!(request, WindowRequest::CloseSolo { .. })
     })
@@ -380,11 +380,12 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
         &mut host,
         10,
         &host_token,
-        "plugin.runtime.window.set",
+        "plugin.window.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.pet", "always_on_top": true }),
     )
     .await?;
-    assert_eq!(dock_appearance["ok"], false);
-    assert_eq!(dock_appearance["error"]["code"], "NOT_SUPPORTED");
+    assert_eq!(dock_appearance["ok"], true);
+    assert_eq!(dock_appearance["result"]["state"]["always_on_top"], true);
+    assert!(dock_appearance["result"]["instance"].is_null());
     Ok(())
 }

@@ -25,10 +25,10 @@ pub struct ThemeListParams {
     pub page_size: Option<u64>,
 }
 
-/// `theme.set` 请求：不带 workspace_id 表示设置控制中心主题。
+/// `theme.select` 请求：不带 workspace_id 表示设置控制中心主题。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct ThemeSetParams {
+pub struct ThemeSelectParams {
     /// 目标工作区；控制中心主题为空。
     #[serde(default)]
     pub workspace_id: Option<WorkspaceId>,
@@ -36,11 +36,11 @@ pub struct ThemeSetParams {
     pub theme: String,
 }
 
-/// `theme.schedule.set` 请求：不带 workspace_id 表示控制中心。
+/// `theme.schedule.save` 请求：不带 workspace_id 表示控制中心。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[serde(default)]
 #[ts(export, optional_fields)]
-pub struct ThemeScheduleSetParams {
+pub struct ThemeScheduleSaveParams {
     /// 目标工作区；控制中心时间表为空。
     pub workspace_id: Option<WorkspaceId>,
     /// 目标时间表配置。
@@ -79,10 +79,10 @@ pub struct ThemeDeleteParams {
     pub theme_id: String,
 }
 
-/// `theme.context.set` 请求：控制中心当前全域切换器所在域与工作区。
+/// `theme.context.update` 请求：控制中心当前全域切换器所在域与工作区。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct ThemeContextSetParams {
+pub struct ThemeContextUpdateParams {
     /// 当前域：`global` / `workshop` / `workspace`。
     pub domain: String,
     /// 当前选中的工作区短 ID；非工作区域或未选中时为空。
@@ -90,10 +90,10 @@ pub struct ThemeContextSetParams {
     pub workspace_id: Option<WorkspaceId>,
 }
 
-/// `ui.set` 请求：切换全局 UI。
+/// `ui.select` 请求：切换全局 UI。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct UiSetParams {
+pub struct UiSelectParams {
     /// 目标 UI 标识。
     pub ui_id: String,
 }
@@ -106,18 +106,10 @@ pub struct UiDetailParams {
     pub ui_id: String,
 }
 
-/// `ui.language.set` 请求。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct UiLanguageSetParams {
-    /// 目标界面语言。
-    pub language: crate::contract::UiLanguage,
-}
-
-/// `ui.devtools.open` 请求：打开指定窗口或当前窗口的开发者工具。
+/// `window.devtools.open` 请求：打开指定窗口或当前窗口的开发者工具。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct UiDevtoolsOpenParams {
+pub struct WindowDevtoolsOpenParams {
     /// 目标窗口标签；省略或为空时打开调用方当前窗口。
     #[serde(default)]
     pub window_label: Option<String>,

@@ -133,8 +133,8 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
         &mut host,
         2,
         &host_token,
-        "permission.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.net", "network": { "host": "localhost", "allowed": true } }),
+        "permission.save",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.net", "record": { "network": ["localhost"] } }),
     )
     .await?;
     assert_eq!(localhost_granted["ok"], true);
@@ -153,8 +153,8 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
         &mut host,
         3,
         &host_token,
-        "permission.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.net", "network": { "host": "127.0.0.1", "allowed": true } }),
+        "permission.save",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.net", "record": { "network": ["127.0.0.1"] } }),
     )
     .await?;
     assert_eq!(granted["ok"], true);
@@ -340,8 +340,8 @@ async fn fetch_respects_port_in_network_permission() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "permission.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.netport", "network": { "host": "127.0.0.1", "allowed": true } }),
+        "permission.save",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.netport", "record": { "network": ["127.0.0.1"] } }),
     )
     .await?;
     assert_eq!(bare_granted["ok"], true);
@@ -360,8 +360,8 @@ async fn fetch_respects_port_in_network_permission() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "permission.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.netport", "network": { "host": format!("127.0.0.1:{mock_port}"), "allowed": true } }),
+        "permission.save",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.netport", "record": { "network": [format!("127.0.0.1:{mock_port}")] } }),
     )
     .await?;
     assert_eq!(exact_granted["ok"], true);

@@ -127,6 +127,21 @@ impl CoreRuntime {
         ))
     }
 
+    /// 保存完整授权记录：一次性校验落盘、同步存储配额、运行期快照、广播与审计日志。
+    pub fn save_permission_record(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        record: AuthRecord,
+    ) -> anyhow::Result<AuthRecord> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        let saved = runtime.permissions().save_record(plugin_id, record)?;
+        runtime
+            .storage()
+            .set_quota(plugin_id, quota_mb_to_bytes(saved.quota_mb));
+        Ok(self.finish_permission_change(workspace_id, plugin_id, saved, "SAVED", "record saved"))
+    }
+
     // 授权落盘后的统一收尾：同步运行期快照、广播变更并写审计日志。
     fn finish_permission_change(
         &self,

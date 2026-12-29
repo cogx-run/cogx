@@ -162,7 +162,7 @@ async function toggleStartup(workspaceId: string, next: boolean): Promise<void> 
   }
   busy.value = true;
   try {
-    await api.workspace.set({ workspace_id: workspaceId, open_on_startup: next });
+    await api.workspace.update({ workspace_id: workspaceId, open_on_startup: next });
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
     setNotice(errorMessage(error));
@@ -187,7 +187,7 @@ async function confirmRename(): Promise<void> {
   }
   busy.value = true;
   try {
-    await api.workspace.set({
+    await api.workspace.update({
       workspace_id: workspace.workspace_id,
       name: renameValue.value,
     });

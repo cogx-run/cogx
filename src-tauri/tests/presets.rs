@@ -35,7 +35,7 @@ async fn favorite_and_enable(
         host,
         base_id,
         host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "added": true }),
     )
     .await?;
@@ -44,7 +44,7 @@ async fn favorite_and_enable(
         host,
         base_id + 1,
         host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;
@@ -73,7 +73,7 @@ async fn running_instances(
         host,
         request_id,
         host_token,
-        "plugin.runtime.list",
+        "plugin.instances.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -112,7 +112,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "preset.set",
+        "preset.save",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -134,7 +134,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "preset.set",
+        "preset.save",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -156,7 +156,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         8,
         &host_token,
-        "preset.set",
+        "preset.save",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -178,7 +178,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         9,
         &host_token,
-        "preset.set",
+        "preset.save",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -215,7 +215,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         11,
         &host_token,
-        "preset.open",
+        "preset.run",
         json!({ "workspace_id": "w-00", "preset_id": "p-00" }),
     )
     .await?;
@@ -248,7 +248,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         14,
         &host_token,
-        "preset.set",
+        "preset.save",
         json!({
             "workspace_id": "w-00",
             "preset": {
@@ -267,7 +267,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         15,
         &host_token,
-        "preset.open",
+        "preset.run",
         json!({ "workspace_id": "w-00", "preset_id": "p-01" }),
     )
     .await?;
@@ -354,7 +354,7 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "dock.set",
+        "dock.save",
         json!({
             "workspace_id": "w-00",
             "dock": {
@@ -388,7 +388,7 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "dock.set",
+        "dock.save",
         json!({
             "workspace_id": "w-00",
             "dock": {
@@ -409,7 +409,7 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "dock.set",
+        "dock.save",
         json!({
             "workspace_id": "w-00",
             "dock": {
@@ -447,7 +447,7 @@ async fn dock_attach_closes_dock_window_and_opens_workspace() -> anyhow::Result<
         &mut host,
         1,
         &host_token,
-        "dock.set",
+        "dock.save",
         json!({ "workspace_id": "w-00", "dock": { "detached": true, "edge": "left", "items": [] } }),
     )
     .await?;
@@ -462,7 +462,7 @@ async fn dock_attach_closes_dock_window_and_opens_workspace() -> anyhow::Result<
         &mut host,
         2,
         &host_token,
-        "dock.set",
+        "dock.save",
         json!({ "workspace_id": "w-00", "dock": { "detached": false, "edge": "left", "items": [] } }),
     )
     .await?;

@@ -35,7 +35,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "plugin.import.from_paths",
+        "import.from_paths",
         json!({
             "paths": [
                 source.to_string_lossy().to_string(),
@@ -64,7 +64,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "plugin.import.prepare",
+        "import.prepare",
         json!({ "staging_id": staging_id }),
     )
     .await?;
@@ -78,7 +78,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "plugin.import.commit",
+        "import.commit",
         json!({ "workspace_id": "w-00", "staging_ids": [staging_id] }),
     )
     .await?;
@@ -94,7 +94,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.import.from_paths",
+        "import.from_paths",
         json!({ "paths": [] }),
     )
     .await?;
@@ -107,7 +107,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.import.from_paths",
+        "import.from_paths",
         json!({ "paths": too_many }),
     )
     .await?;

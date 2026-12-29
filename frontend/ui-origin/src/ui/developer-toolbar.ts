@@ -3,7 +3,6 @@
 
 import type { HostClient } from "@cogx/ui-api";
 import { createDeveloperToolbar } from "@cogx/shared/developer-toolbar";
-import { createHostEventCenter } from "@src/data/events";
 import { t } from "@src/i18n";
 
 // 挂载宿主页开发者工具栏：仅开发者模式开启时显示，默认收起。
@@ -14,18 +13,13 @@ export async function setupDeveloperToolbar(client: HostClient): Promise<void> {
       devtools: t("developerToolbar.devtools"),
     },
     onOpenDevtools: () => {
-      void client.api.ui.devtools.open({}).catch((error: unknown) => {
+      void client.api.window.devtools.open({}).catch((error: unknown) => {
         console.warn("[cogx] open devtools failed", error);
       });
     },
   });
-  createHostEventCenter(client).subscribe("developer-mode-changed", (_event, data) => {
-    if (typeof data === "object" && data !== null) {
-      const enabled = (data as Record<string, unknown>)["enabled"];
-      if (typeof enabled === "boolean") {
-        toolbar.setEnabled(enabled);
-      }
-    }
+  client.onPush("developer-mode-changed", (data) => {
+    toolbar.setEnabled(data.enabled);
   });
   try {
     const result = await client.api.settings.get();

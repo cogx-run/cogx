@@ -60,7 +60,7 @@ async function savePreset(input: PresetInput): Promise<void> {
   savingPreset.value = true;
   try {
     await run(async () => {
-      await api.preset.set({ workspace_id: workspaceId, preset: input });
+      await api.preset.save({ workspace_id: workspaceId, preset: input });
       formOpen.value = false;
     });
   } finally {
@@ -88,7 +88,7 @@ function openPreset(preset: PresetView): void {
     return;
   }
   void run(async () => {
-    const result = await api.preset.open({
+    const result = await api.preset.run({
       workspace_id: workspaceId,
       preset_id: preset.preset_id,
     });

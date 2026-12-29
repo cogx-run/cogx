@@ -1,19 +1,16 @@
-//! 宿主对话框与弹窗回调 API：目录选择、原生提示、通知/确认/故障/授权提示窗回调。
+//! 宿主对话框与弹窗回调 API：目录选择、原生提示与统一弹窗回执入口。
 
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::contract::DialogConfirmRespondParams;
-use cogx_core::contract::DialogFaultResolveParams;
 use cogx_core::contract::DialogNativeAlertParams;
-use cogx_core::contract::DialogPermissionOpenCenterParams;
 use cogx_core::contract::DialogPickDirectoryParams;
 use cogx_core::contract::DialogPickDirectoryResult;
 use cogx_core::contract::DialogPickFilesParams;
 use cogx_core::contract::DialogPickFilesResult;
+use cogx_core::contract::DialogResolveParams;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::NotifyAckAction;
-use cogx_core::contract::NotifyAckParams;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::ResolvedResult;
 use cogx_core::identity::TokenIdentity;
@@ -97,17 +94,72 @@ pub(super) async fn handle_dialog_pick_files(
     result_value(DialogPickFilesResult { paths })
 }
 
-/// 合并通知回调：按 action 分发点击或关闭。
-pub(super) async fn handle_dialog_notify_ack(
+/// 统一处理通知、确认、故障、授权弹窗回执。
+pub(super) async fn handle_dialog_resolve(
     state: &Arc<ServerState>,
+    identity: &TokenIdentity,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: NotifyAckParams = parse_params(params, "dialog.notify_ack")?;
-    match parsed.action {
-        NotifyAckAction::Click => ack_notify_click(state, &parsed.notification_id).await?,
-        NotifyAckAction::Dismiss => ack_notify_dismiss(state, &parsed.notification_id).await?,
+    let parsed: DialogResolveParams = parse_params(params, "dialog.resolve")?;
+    match parsed {
+        DialogResolveParams::Notify {
+            notification_id,
+            action,
+        } => {
+            match action {
+                NotifyAckAction::Click => ack_notify_click(state, &notification_id).await?,
+                NotifyAckAction::Dismiss => ack_notify_dismiss(state, &notification_id).await?,
+            }
+            result_value(ResolvedResult { resolved: true })
+        }
+        DialogResolveParams::Confirm {
+            request_id,
+            confirmed,
+        } => {
+            let resolved = state
+                .core
+                .call(move |core| {
+                    let resolved = core.resolve_pending_confirm(&request_id, confirmed);
+                    if resolved {
+                        core.request_window(WindowRequest::CloseConfirm {
+                            request_id: request_id.clone(),
+                        });
+                    }
+                    resolved
+                })
+                .await?;
+            result_value(ResolvedResult { resolved })
+        }
+        DialogResolveParams::Fault { fault_id, action } => {
+            let resolved = state
+                .core
+                .call(move |core| core.resolve_plugin_fault(&fault_id, action))
+                .await??;
+            result_value(ResolvedResult { resolved })
+        }
+        DialogResolveParams::AuthDismiss => {
+            if identity.window_kind() == WindowKind::DialogAuth
+                && let Some(label) = identity.window_label().map(str::to_string)
+            {
+                state
+                    .core
+                    .call(move |core| {
+                        core.request_window(WindowRequest::CloseAuthDialog {
+                            window_label: label,
+                        });
+                    })
+                    .await?;
+            }
+            result_value(ResolvedResult { resolved: true })
+        }
+        DialogResolveParams::AuthOpenCenter {
+            workspace_id,
+            plugin_id,
+        } => {
+            open_permission_center(state, identity, workspace_id, plugin_id).await?;
+            result_value(ResolvedResult { resolved: true })
+        }
     }
-    result_value(OkResult { ok: true })
 }
 
 // 用户点击通知卡：关闭窗口；插件仍在运行时聚焦插件并推送 `notify-click`，否则不做任何事。
@@ -157,54 +209,13 @@ async fn ack_notify_dismiss(state: &ServerState, notification_id: &str) -> anyho
     Ok(())
 }
 
-/// 确认窗口回传用户选择：解析挂起请求并关闭窗口。
-pub(super) async fn handle_dialog_confirm_respond(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: DialogConfirmRespondParams = parse_params(params, "dialog.confirm_respond")?;
-    let request_id = parsed.request_id;
-    let confirmed = parsed.confirmed;
-    let resolved = state
-        .core
-        .call(move |core| {
-            let resolved = core.resolve_pending_confirm(&request_id, confirmed);
-            if resolved {
-                core.request_window(WindowRequest::CloseConfirm {
-                    request_id: request_id.clone(),
-                });
-            }
-            resolved
-        })
-        .await?;
-    result_value(ResolvedResult { resolved })
-}
-
-/// 故障弹窗回传用户选择：仅处理仍挂起的故障编号。
-pub(super) async fn handle_dialog_fault_resolve(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: DialogFaultResolveParams = parse_params(params, "dialog.fault_resolve")?;
-    let fault_id = parsed.fault_id;
-    let action = parsed.action;
-    let resolved = state
-        .core
-        .call(move |core| core.resolve_plugin_fault(&fault_id, action))
-        .await??;
-    result_value(ResolvedResult { resolved })
-}
-
-/// 从授权提示窗定位控制中心对应插件的授权面板，并关闭当前提示窗。
-pub(super) async fn handle_dialog_permission_open_center(
+// 从授权提示窗定位控制中心对应插件的授权面板，并关闭当前提示窗。
+async fn open_permission_center(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: DialogPermissionOpenCenterParams =
-        parse_params(params, "dialog.permission_open_center")?;
-    let workspace_id = parsed.workspace_id;
-    let plugin_id = parsed.plugin_id;
+    workspace_id: cogx_core::contract::WorkspaceId,
+    plugin_id: cogx_core::contract::PluginId,
+) -> anyhow::Result<()> {
     let panel_data = json!({
         "workspace_id": workspace_id.as_str(),
         "plugin_id": plugin_id.as_str(),
@@ -254,26 +265,5 @@ pub(super) async fn handle_dialog_permission_open_center(
             }
         })
         .await?;
-    result_value(OkResult { ok: true })
-}
-
-/// 关闭当前授权提示窗；只有授权提示窗自身调用时才关闭窗口。
-pub(super) async fn handle_dialog_auth_dismiss(
-    state: &Arc<ServerState>,
-    identity: &TokenIdentity,
-    _params: Value,
-) -> anyhow::Result<Value> {
-    if identity.window_kind() == WindowKind::DialogAuth
-        && let Some(label) = identity.window_label().map(str::to_string)
-    {
-        state
-            .core
-            .call(move |core| {
-                core.request_window(WindowRequest::CloseAuthDialog {
-                    window_label: label,
-                });
-            })
-            .await?;
-    }
-    result_value(OkResult { ok: true })
+    Ok(())
 }

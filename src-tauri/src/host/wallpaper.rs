@@ -6,8 +6,7 @@ use cogx_core::CogxError;
 use cogx_core::contract::WallpaperDisplayParams;
 use cogx_core::contract::WallpaperListParams;
 use cogx_core::contract::WallpaperListResult;
-use cogx_core::contract::WallpaperSetParams;
-use cogx_core::contract::WallpaperStartTargetParams;
+use cogx_core::contract::WallpaperUpdateParams;
 use serde_json::Value;
 
 use super::parse_params;
@@ -25,11 +24,11 @@ pub(super) async fn handle_wallpaper_list(
 }
 
 /// 保存指定显示器槽位目标；更换或清空时停止当前壁纸；返回最新槽位列表。
-pub(super) async fn handle_wallpaper_set(
+pub(super) async fn handle_wallpaper_update(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WallpaperSetParams = parse_params(params, "wallpaper.set")?;
+    let parsed: WallpaperUpdateParams = parse_params(params, "wallpaper.update")?;
     let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
     if !monitors
         .iter()
@@ -81,27 +80,6 @@ pub(super) async fn handle_wallpaper_stop(
         .call(move |core| core.stop_wallpaper_slot(&display_id))
         .await??;
     let result = list_result(state).await?;
-    result_value(result)
-}
-
-/// 快捷入口：按显示器槽位序号轮转，以壁纸模式启动插件或场景预设。
-pub(super) async fn handle_wallpaper_start_target(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: WallpaperStartTargetParams = parse_params(params, "wallpaper.start_target")?;
-    let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
-    let workspace_id = parsed.workspace_id;
-    let kind = parsed.kind;
-    let target_id = parsed.target_id;
-    let monitors_for_core = monitors.clone();
-    state
-        .core
-        .call(move |core| {
-            core.start_wallpaper_target(&workspace_id, kind, &target_id, &monitors_for_core)
-        })
-        .await??;
-    let result = list_result_with(state, monitors).await?;
     result_value(result)
 }
 

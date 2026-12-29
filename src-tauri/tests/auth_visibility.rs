@@ -172,8 +172,8 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         &mut auth_ws,
         1,
         auth_token.as_str(),
-        "dialog.permission_open_center",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+        "dialog.resolve",
+        json!({ "kind": "auth_open_center", "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;
     assert_eq!(allowed_target["ok"], true);
@@ -198,8 +198,8 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         &mut auth_ws,
         3,
         auth_token.as_str(),
-        "dialog.permission_open_center",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+        "dialog.resolve",
+        json!({ "kind": "auth_open_center", "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;
     assert_eq!(opened["ok"], true);
@@ -232,8 +232,8 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         &mut auth_ws,
         4,
         auth_token.as_str(),
-        "dialog.auth_dismiss",
-        json!({}),
+        "dialog.resolve",
+        json!({ "kind": "auth_dismiss" }),
     )
     .await?;
     assert_eq!(dismissed["ok"], true);
@@ -255,8 +255,8 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         &mut host,
         1,
         &host_token,
-        "permission.set",
-        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "network": { "host": "api.example.com:443", "allowed": true } }),
+        "permission.save",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "record": { "network": ["api.example.com:443"] } }),
     )
     .await?;
     assert_eq!(granted["ok"], true);

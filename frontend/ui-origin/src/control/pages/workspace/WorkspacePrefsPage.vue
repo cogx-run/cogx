@@ -116,7 +116,7 @@ function toggleStartup(next: boolean): void {
     return;
   }
   void runAction("startup", async () => {
-    await api.workspace.set({ workspace_id: workspace.workspace_id, open_on_startup: next });
+    await api.workspace.update({ workspace_id: workspace.workspace_id, open_on_startup: next });
     await store.refreshWorkspaces(workspace.workspace_id);
   });
 }
@@ -149,7 +149,7 @@ function updatePreferences(patch: WorkspaceUpdatePatch): void {
     return;
   }
   void runAction("prefs", async () => {
-    await api.workspace.set({ workspace_id: workspace.workspace_id, ...patch });
+    await api.workspace.update({ workspace_id: workspace.workspace_id, ...patch });
     await store.refreshWorkspaces(workspace.workspace_id);
   });
 }

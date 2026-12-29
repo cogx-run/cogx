@@ -95,17 +95,19 @@ async function pushAppearance(
     while (pending !== undefined) {
       pendingPatches.delete(plugin.plugin_id);
       try {
-        const result = await api.plugin.runtime.window.set({
+        const result = await api.plugin.window.update({
           workspace_id: workspaceId,
           plugin_id: plugin.plugin_id,
           ...pending,
         });
         const updated = result.instance;
-        const latest = pendingPatches.get(plugin.plugin_id);
-        if (latest === undefined) {
-          replaceItem(updated);
-        } else {
-          replaceItem(withWindowPatch(updated, latest));
+        if (updated !== null) {
+          const latest = pendingPatches.get(plugin.plugin_id);
+          if (latest === undefined) {
+            replaceItem(updated);
+          } else {
+            replaceItem(withWindowPatch(updated, latest));
+          }
         }
       } catch (error) {
         notice.value = errorMessage(error);
@@ -165,7 +167,7 @@ async function centerWindow(plugin: RunningPluginView): Promise<void> {
     return;
   }
   await runPluginAction(plugin, async () => {
-    const result = await api.plugin.runtime.window.center({
+    const result = await api.plugin.window.center({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
     });
@@ -179,7 +181,7 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
     return;
   }
   await runPluginAction(plugin, async () => {
-    const result = await api.plugin.runtime.window.devtools({
+    const result = await api.plugin.window.devtools({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       open,
@@ -195,7 +197,7 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
   }
   const target = plugin.mode === "solo" ? "dock" : "solo";
   await runPluginAction(plugin, async () => {
-    await api.plugin.runtime.window.switch_mode({
+    await api.plugin.run({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       mode: target,
@@ -221,7 +223,7 @@ async function disablePlugin(plugin: RunningPluginView): Promise<void> {
     return;
   }
   await runPluginAction(plugin, async () => {
-    await api.plugin.set({
+    await api.plugin.update({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       enabled: false,

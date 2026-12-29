@@ -66,7 +66,7 @@ async function saveName(): Promise<void> {
   }
   savingName.value = true;
   try {
-    await store.client.api.source.mount.rename({
+    await store.client.api.source.rename({
       source_id: source.value.source_id,
       title: trimmedDraft.value,
     });

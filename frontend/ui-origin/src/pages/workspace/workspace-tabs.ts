@@ -7,7 +7,6 @@ import type { WorkspaceTabKind } from "@cogx/shared/types/WorkspaceTabKind";
 import type { WorkspaceTabView } from "@cogx/shared/types/WorkspaceTabView";
 import type { WorkspaceTabsResult } from "@cogx/shared/types/WorkspaceTabsResult";
 import type { HostClient } from "@cogx/ui-api";
-import { createHostEventCenter } from "@src/data/events";
 
 /// 工作区标签页控制器：读取 Rust 标签状态、订阅推送并转发激活/关闭/打开文件动作。
 export interface WorkspaceTabsController {
@@ -111,14 +110,13 @@ export function createWorkspaceTabs(
 ): WorkspaceTabsController {
   const tabs = ref<WorkspaceTabView[]>([]);
   const activeTabId = ref<string | null>(null);
-  const events = createHostEventCenter(client);
 
   function apply(result: WorkspaceTabsResult): void {
     tabs.value = result.tabs;
     activeTabId.value = result.active_tab_id;
   }
 
-  events.subscribe("workspace-tabs", (_event, data) => {
+  client.onPush("workspace-tabs", (data) => {
     const parsed = parseWorkspaceTabsPush(data, workspaceId);
     if (parsed !== null) {
       apply(parsed);

@@ -63,7 +63,7 @@ async function runAction(
 
 function selectTarget(slot: WallpaperSlotView, target: WallpaperSlotTarget | null): void {
   void runAction(`set:${slot.display_id}`, () =>
-    api.wallpaper.set(
+    api.wallpaper.update(
       target === null ? { display_id: slot.display_id } : { display_id: slot.display_id, target },
     ),
   );
@@ -94,7 +94,7 @@ function slotTargetLabel(slot: WallpaperSlotView): string {
 }
 
 const disposers = [
-  store.events.subscribe("workspaces-changed", () => {
+  store.client.onPush("workspaces-changed", () => {
     void loadSlots();
   }),
 ];

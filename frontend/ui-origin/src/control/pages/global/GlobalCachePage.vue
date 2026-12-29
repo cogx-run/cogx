@@ -136,8 +136,8 @@ async function reimport(session: ImportSessionView): Promise<void> {
   }
   reimportingId.value = session.staging_id;
   try {
-    await api.plugin.import.prepare({ staging_id: session.staging_id });
-    const result = await api.plugin.import.commit({
+    await api.import.prepare({ staging_id: session.staging_id });
+    const result = await api.import.commit({
       workspace_id: targetWorkspaceId.value,
       staging_ids: [session.staging_id],
     });

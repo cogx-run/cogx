@@ -8,11 +8,12 @@ use cogx_core::contract::OkResult;
 use cogx_core::contract::PluginCategoryCounts;
 use cogx_core::contract::PluginCloneParams;
 use cogx_core::contract::PluginConfigResult;
-use cogx_core::contract::PluginConfigSetParams;
+use cogx_core::contract::PluginConfigSaveParams;
 use cogx_core::contract::PluginListParams;
 use cogx_core::contract::PluginListResult;
-use cogx_core::contract::PluginOpenParams;
+use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginResult;
+use cogx_core::contract::PluginRunParams;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginUpdateParams;
 use cogx_core::contract::RemovedResult;
@@ -190,7 +191,7 @@ pub(super) async fn handle_plugin_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginUpdateParams = parse_params(params, "plugin.set")?;
+    let parsed: PluginUpdateParams = parse_params(params, "plugin.update")?;
     let plugin = state
         .core
         .call(move |core| core.update_plugin(&parsed.workspace_id, &parsed.plugin_id, &parsed))
@@ -198,19 +199,25 @@ pub(super) async fn handle_plugin_set(
     result_value(PluginResult { plugin })
 }
 
-/// 打开插件实例；要求已添加到工作区且启用，可按需指定运行形态。
-pub(super) async fn handle_plugin_open(
+/// 按目标模式运行插件：Rust 统一处理首次启动、聚焦、形态切换与壁纸槽位轮转。
+pub(super) async fn handle_plugin_run(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginOpenParams = parse_params(params, "plugin.open")?;
-    state
+    let parsed: PluginRunParams = parse_params(params, "plugin.run")?;
+    let monitors = if parsed.mode == Some(PluginMode::Wallpaper) {
+        crate::platform::display::list_monitors(state.app_handle.as_ref())
+    } else {
+        Vec::new()
+    };
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    let mode = parsed.mode;
+    let plugin = state
         .core
-        .call(move |core| {
-            core.open_plugin_with_mode(&parsed.workspace_id, &parsed.plugin_id, parsed.mode)
-        })
+        .call(move |core| core.run_plugin_mode(&workspace_id, &plugin_id, mode, &monitors))
         .await??;
-    result_value(OkResult { ok: true })
+    result_value(PluginResult { plugin })
 }
 
 /// 按当前形态重启插件实例。
@@ -272,7 +279,7 @@ pub(super) async fn handle_plugin_set_config(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginConfigSetParams = parse_params(params, "plugin.config.set")?;
+    let parsed: PluginConfigSaveParams = parse_params(params, "plugin.config.save")?;
     let config = state
         .core
         .call(move |core| {

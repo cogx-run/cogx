@@ -40,7 +40,7 @@ async function respond(action: PluginFaultAction): Promise<void> {
   pending.value = true;
   errorText.value = null;
   try {
-    await props.client.api.dialog.fault_resolve({ fault_id: faultId, action });
+    await props.client.api.dialog.resolve({ kind: "fault", fault_id: faultId, action });
   } catch (error) {
     errorText.value = errorMessage(error);
     pending.value = false;

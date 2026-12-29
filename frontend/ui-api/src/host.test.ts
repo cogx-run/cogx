@@ -1,72 +1,49 @@
-// 宿主 API 根对象单元测试：校验推送事件过滤、取消订阅与异常隔离。
+// 宿主 API 根对象单元测试：校验声明式路由生成的命名空间方法与入参转发。
 
 import { describe, expect, test } from "bun:test";
-import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import { createHostApi } from "./host";
 import { createFakeTransport } from "./test-support";
 
-// 构造一条宿主推送帧。
-function pushFrame(event: string, data: unknown): PushFrame {
-  return { event, sender: "CogX", data, binary: false } as unknown as PushFrame;
-}
-
 describe("createHostApi", () => {
-  // 覆盖：已知推送事件映射为事件名与数据回调。
-  test("推送事件映射", () => {
-    const { transport, emitPush } = createFakeTransport(() => ({}));
+  // 覆盖：路由树方法被装配成命名空间函数，并按 wire 方法名与入参转发。
+  test("装配命名空间方法并转发请求", async () => {
+    const { transport, calls } = createFakeTransport(() => ({ ok: true }));
     const api = createHostApi(transport);
-    const received: Array<{ event: string; workspace: unknown }> = [];
-    api.onPush((event, data) => {
-      const record = typeof data === "object" && data !== null && !Array.isArray(data) ? data : {};
-      received.push({ event, workspace: record["workspace_id"] });
+
+    await api.workspace.list();
+    await api.plugin.run({ workspace_id: "w-00", plugin_id: "local.demo" });
+    await api.plugin.window.update({
+      workspace_id: "w-00",
+      plugin_id: "local.demo",
+      titlebar: false,
     });
-    emitPush(pushFrame("plugins-changed", { workspace_id: "w-00" }));
-    expect(received).toEqual([{ event: "plugins-changed", workspace: "w-00" }]);
+    await api.import.clipboard();
+    await api.log.open_dir();
+
+    expect(calls).toEqual([
+      { method: "workspace.list", params: {} },
+      {
+        method: "plugin.run",
+        params: { workspace_id: "w-00", plugin_id: "local.demo" },
+      },
+      {
+        method: "plugin.window.update",
+        params: { workspace_id: "w-00", plugin_id: "local.demo", titlebar: false },
+      },
+      { method: "import.clipboard", params: {} },
+      { method: "log.open_dir", params: {} },
+    ]);
   });
 
-  // 覆盖：未知事件被忽略，多个处理器共存且取消订阅只移除目标处理器。
-  test("事件白名单与取消订阅", () => {
-    const { transport, emitPush } = createFakeTransport(() => ({}));
+  // 覆盖：导入域同时挂载 WS 方法与 HTTP 上传方法。
+  test("导入域包含 WS 方法与上传方法", () => {
+    const { transport } = createFakeTransport(() => ({}));
     const api = createHostApi(transport);
-    const first: string[] = [];
-    const second: string[] = [];
-    const unsubscribe = api.onPush((event) => {
-      first.push(event);
-    });
-    api.onPush((event) => {
-      second.push(event);
-    });
-    emitPush(pushFrame("unknown-event", {}));
-    expect(first).toEqual([]);
-    expect(second).toEqual([]);
-    emitPush(pushFrame("language-changed", { language: "en" }));
-    expect(first).toEqual(["language-changed"]);
-    expect(second).toEqual(["language-changed"]);
-    unsubscribe();
-    unsubscribe();
-    emitPush(pushFrame("language-changed", { language: "zh-cn" }));
-    expect(first).toEqual(["language-changed"]);
-    expect(second).toEqual(["language-changed", "language-changed"]);
-  });
-
-  // 覆盖：某个处理器抛错不影响后续处理器接收同一事件。
-  test("处理器异常隔离", () => {
-    const { transport, emitPush } = createFakeTransport(() => ({}));
-    const api = createHostApi(transport);
-    const received: string[] = [];
-    const originalError = console.error;
-    console.error = () => {};
-    try {
-      api.onPush(() => {
-        throw new Error("boom");
-      });
-      api.onPush((event) => {
-        received.push(event);
-      });
-      emitPush(pushFrame("language-changed", { language: "en" }));
-    } finally {
-      console.error = originalError;
-    }
-    expect(received).toEqual(["language-changed"]);
+    expect(typeof api.import.prepare).toBe("function");
+    expect(typeof api.import.commit).toBe("function");
+    expect(typeof api.import.from_paths).toBe("function");
+    expect(typeof api.import.clipboard).toBe("function");
+    expect(typeof api.import.upload_file).toBe("function");
+    expect(typeof api.import.upload_directory).toBe("function");
   });
 });

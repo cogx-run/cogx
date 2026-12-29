@@ -5,19 +5,14 @@ import { ref } from "vue";
 import type { Ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { PresetView } from "@cogx/shared/types/PresetView";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
-import { createHostEventCenter } from "@src/data/events";
-import type { HostEventCenter } from "@src/data/events";
 import { createSliceRunner } from "@src/data/slice-runner";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 /// 工作区数据仓库：主窗、独立插件坞与独立预设窗共用同一套拉取与刷新逻辑。
 export interface WorkspaceStore {
-  /// 本窗口的推送事件中心。
-  events: HostEventCenter;
   /// 插件展示模型列表（含运行状态）。
   plugins: Ref<PluginViewModel[]>;
   /// 当前工作区场景预设。
@@ -54,7 +49,6 @@ export function createWorkspaceStore(
   detached = false,
 ): WorkspaceStore {
   const { api } = client;
-  const events = createHostEventCenter(client);
   const plugins = ref<PluginViewModel[]>([]);
   const presets = ref<PresetView[]>([]);
   const dock = ref<DockConfig>(emptyDockConfig(detached));
@@ -125,29 +119,27 @@ export function createWorkspaceStore(
   }
 
   // 推送是否属于当前工作区；没有 workspace_id 字段时按本窗口事件处理。
-  function matchesWorkspace(data: JsonValue): boolean {
-    if (typeof data !== "object" || data === null || Array.isArray(data)) {
-      return true;
-    }
-    const value = (data as Record<string, unknown>)["workspace_id"];
-    return typeof value !== "string" || value === workspaceId;
+  function matchesWorkspace(id: string | undefined): boolean {
+    return id === undefined || id === workspaceId;
   }
 
-  events.subscribe("plugins-changed", (_event, data) => {
-    if (matchesWorkspace(data)) {
-      scheduleRefresh("plugins");
-    }
-  });
-  events.subscribe("presets-changed", (_event, data) => {
-    if (matchesWorkspace(data)) {
-      scheduleRefresh("presets", "plugins");
-    }
-  });
-  events.subscribe("dock-changed", (_event, data) => {
-    if (matchesWorkspace(data)) {
-      scheduleRefresh("dock");
-    }
-  });
+  const disposers: Array<() => void> = [
+    client.onPush("plugins-changed", (data) => {
+      if (matchesWorkspace(data.workspace_id)) {
+        scheduleRefresh("plugins");
+      }
+    }),
+    client.onPush("presets-changed", (data) => {
+      if (matchesWorkspace(data.workspace_id)) {
+        scheduleRefresh("presets", "plugins");
+      }
+    }),
+    client.onPush("dock-changed", (data) => {
+      if (matchesWorkspace(data.workspace_id)) {
+        scheduleRefresh("dock");
+      }
+    }),
+  ];
   client.onOpen(() => {
     void refresh();
   });
@@ -163,11 +155,13 @@ export function createWorkspaceStore(
       refreshTimer = null;
     }
     pendingSlices.clear();
-    events.dispose();
+    for (const disposeEvent of disposers) {
+      disposeEvent();
+    }
+    disposers.length = 0;
   }
 
   return {
-    events,
     plugins,
     presets,
     dock,

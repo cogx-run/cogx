@@ -44,7 +44,7 @@ async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result
         &mut host,
         2,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.ghost", "added": false }),
     )
     .await?;

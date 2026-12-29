@@ -1,4 +1,4 @@
-// 对话框与弹窗回调的宿主 API 请求参数：字段与 wire 方法一一对应。
+// 对话框与弹窗回调的宿主 API 请求参数：原生对话框与统一回执入口。
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -42,7 +42,7 @@ pub struct DialogNativeAlertParams {
     pub level: Option<String>,
 }
 
-/// `dialog.notify_ack` 的动作。
+/// `dialog.resolve` 通知回执的动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -53,42 +53,39 @@ pub enum NotifyAckAction {
     Dismiss,
 }
 
-/// `dialog.notify_ack` 请求。
+/// `dialog.resolve` 请求：各类宿主弹窗回调统一入口。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export)]
-pub struct NotifyAckParams {
-    /// 通知编号。
-    pub notification_id: String,
-    /// 点击或关闭。
-    pub action: NotifyAckAction,
-}
-
-/// `dialog.confirm_respond` 请求：请求编号与用户选择。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct DialogConfirmRespondParams {
-    /// 确认窗请求编号。
-    pub request_id: String,
-    /// 用户是否确认。
-    pub confirmed: bool,
-}
-
-/// `dialog.fault_resolve` 请求：故障编号与处理动作。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct DialogFaultResolveParams {
-    /// 故障弹窗编号。
-    pub fault_id: String,
-    /// 处理动作：重启、终止或按误报忽略。
-    pub action: PluginFaultAction,
-}
-
-/// `dialog.permission_open_center` 请求：目标工作区与插件。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct DialogPermissionOpenCenterParams {
-    /// 目标工作区短 ID。
-    pub workspace_id: WorkspaceId,
-    /// 目标插件标识。
-    pub plugin_id: PluginId,
+pub enum DialogResolveParams {
+    /// 通知卡点击或关闭。
+    Notify {
+        /// 通知编号。
+        notification_id: String,
+        /// 点击或关闭。
+        action: NotifyAckAction,
+    },
+    /// 确认窗确认或取消。
+    Confirm {
+        /// 确认窗请求编号。
+        request_id: String,
+        /// 用户是否确认。
+        confirmed: bool,
+    },
+    /// 故障窗处理动作。
+    Fault {
+        /// 故障弹窗编号。
+        fault_id: String,
+        /// 处理动作：重启、终止或按误报忽略。
+        action: PluginFaultAction,
+    },
+    /// 关闭独立授权弹窗。
+    AuthDismiss,
+    /// 从独立授权弹窗定位控制中心授权页。
+    AuthOpenCenter {
+        /// 目标工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 目标插件标识。
+        plugin_id: PluginId,
+    },
 }

@@ -117,11 +117,11 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "permission.set",
+        "permission.save",
         serde_json::json!({
             "workspace_id": "w-00",
             "plugin_id": "local.pet",
-            "csp": { "static": true }
+            "record": { "csp": { "static": true } }
         }),
     )
     .await?;

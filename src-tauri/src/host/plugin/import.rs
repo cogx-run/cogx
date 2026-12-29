@@ -8,14 +8,15 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::ImportCandidateView;
+use cogx_core::contract::ImportClipboardResult;
+use cogx_core::contract::ImportCommitParams;
+use cogx_core::contract::ImportCommitResult;
+use cogx_core::contract::ImportFromPathsParams;
+use cogx_core::contract::ImportFromPathsResult;
 use cogx_core::contract::ImportPathOutcomeView;
+use cogx_core::contract::ImportPrepareParams;
+use cogx_core::contract::ImportPrepareResult;
 use cogx_core::contract::MAX_LOCAL_IMPORT_PATHS;
-use cogx_core::contract::PluginImportCommitParams;
-use cogx_core::contract::PluginImportCommitResult;
-use cogx_core::contract::PluginImportFromPathsParams;
-use cogx_core::contract::PluginImportFromPathsResult;
-use cogx_core::contract::PluginImportPrepareParams;
-use cogx_core::contract::PluginImportPrepareResult;
 use cogx_core::import::ImportKind;
 use cogx_core::import::ImportProgress;
 use cogx_core::import::ImportRename;
@@ -33,11 +34,11 @@ use crate::host::result_value;
 use crate::state::ServerState;
 
 /// 准备暂存会话：zip 解压到 `content/` 并返回候选预览，进度通过宿主推送更新。
-pub(crate) async fn handle_plugin_prepare_staging(
+pub(crate) async fn handle_import_prepare_staging(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginImportPrepareParams = parse_params(params, "plugin.import.prepare")?;
+    let parsed: ImportPrepareParams = parse_params(params, "import.prepare")?;
     validate_staging_id(&parsed.staging_id)?;
     let staging_id = parsed.staging_id;
     let before = load_session_meta(&state.import_root, &staging_id)?;
@@ -86,7 +87,7 @@ pub(crate) async fn handle_plugin_prepare_staging(
                 .iter()
                 .map(|candidate| candidate.to_view())
                 .collect();
-            result_value(PluginImportPrepareResult {
+            result_value(ImportPrepareResult {
                 staging_id,
                 source_name: value.meta.source_name,
                 candidates,
@@ -118,17 +119,17 @@ pub(crate) async fn handle_plugin_prepare_staging(
 }
 
 /// 批量导入暂存会话到指定工作区：串行执行，逐项返回成功/失败结果并推送进度。
-pub(crate) async fn handle_plugin_import_staging(
+pub(crate) async fn handle_import_commit(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginImportCommitParams = parse_params(params, "plugin.import.commit")?;
+    let parsed: ImportCommitParams = parse_params(params, "import.commit")?;
     let workspace_id = parsed.workspace_id;
     for staging_id in &parsed.staging_ids {
         validate_staging_id(staging_id)?;
     }
     if parsed.staging_ids.is_empty() {
-        return result_value(PluginImportCommitResult {
+        return result_value(ImportCommitResult {
             outcomes: Vec::new(),
         });
     }
@@ -162,13 +163,11 @@ pub(crate) async fn handle_plugin_import_staging(
             core.run_import_batch(&workspace_id, &staging_ids, &import_root, &renames)
         })
         .await??;
-    result_value(PluginImportCommitResult { outcomes })
+    result_value(ImportCommitResult { outcomes })
 }
 
-/// `plugin.import.clipboard`：由 Rust 读取系统剪贴板的文件列表与文本。
-pub(crate) async fn handle_plugin_import_clipboard(
-    state: &Arc<ServerState>,
-) -> anyhow::Result<Value> {
+/// `import.clipboard`：由 Rust 读取系统剪贴板的文件列表与文本。
+pub(crate) async fn handle_import_clipboard(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let content = tokio::task::spawn_blocking(crate::platform::clipboard::read_clipboard)
         .await
         .map_err(|error| CogxError::internal(format!("clipboard task failed: {error}")))??;
@@ -187,22 +186,22 @@ pub(crate) async fn handle_plugin_import_clipboard(
             .as_str(),
         ),
     );
-    result_value(cogx_core::contract::PluginImportClipboardResult {
+    result_value(ImportClipboardResult {
         paths: content.paths,
         text: content.text,
     })
 }
 
-/// `plugin.import.from_paths`：从原生选择器返回的本地路径直接创建导入暂存会话。
+/// `import.from_paths`：从原生选择器返回的本地路径直接创建导入暂存会话。
 ///
 /// 点击选择文件/文件夹走这里，Rust 直接读盘，不走 HTTP 上传；拖入场景仍走上传。
-/// 多个路径逐个建会话并逐项返回结果，失败项不影响其他项；成功的 `staging_id` 交给现有
-/// `plugin.import.prepare` 与 `commit`。
-pub(crate) async fn handle_plugin_import_from_paths(
+/// 多个路径逐个建会话并逐项返回结果，失败项不影响其他项；成功的 `staging_id` 交给
+/// `import.prepare` 与 `import.commit`。
+pub(crate) async fn handle_import_from_paths(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginImportFromPathsParams = parse_params(params, "plugin.import.from_paths")?;
+    let parsed: ImportFromPathsParams = parse_params(params, "import.from_paths")?;
     if parsed.paths.is_empty() {
         return Err(CogxError::invalid_argument("paths must not be empty").into());
     }
@@ -285,7 +284,7 @@ pub(crate) async fn handle_plugin_import_from_paths(
         .map_err(|error| {
             CogxError::internal(format!("import from paths task failed: {error}"))
         })??;
-    result_value(PluginImportFromPathsResult { outcomes })
+    result_value(ImportFromPathsResult { outcomes })
 }
 
 // 把任意错误映射成稳定错误码与诊断说明，供逐路径结果使用。

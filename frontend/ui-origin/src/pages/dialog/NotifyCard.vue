@@ -44,14 +44,19 @@ async function finish(action: () => Promise<void>): Promise<void> {
 
 function onClick(): void {
   void finish(async () => {
-    await props.client.api.dialog.notify_ack({ notification_id: notificationId, action: "click" });
+    await props.client.api.dialog.resolve({
+      kind: "notify",
+      notification_id: notificationId,
+      action: "click",
+    });
   });
 }
 
 // 标题栏关闭按钮按取消处理：通知卡直接忽略。
 function onDismiss(): void {
   void finish(async () => {
-    await props.client.api.dialog.notify_ack({
+    await props.client.api.dialog.resolve({
+      kind: "notify",
       notification_id: notificationId,
       action: "dismiss",
     });
@@ -64,7 +69,8 @@ onMounted(() => {
   }
   timer = setTimeout(() => {
     void finish(async () => {
-      await props.client.api.dialog.notify_ack({
+      await props.client.api.dialog.resolve({
+        kind: "notify",
         notification_id: notificationId,
         action: "dismiss",
       });

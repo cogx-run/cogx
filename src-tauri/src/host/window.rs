@@ -176,7 +176,7 @@ pub(super) async fn handle_window_open_control_settings(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ControlSettingsOpenParams = parse_params(params, "window.open_control_settings")?;
+    let parsed: ControlSettingsOpenParams = parse_params(params, "ui.open_control_settings")?;
     let panel = parsed.panel.unwrap_or_else(|| "prefs".to_string());
     let workspace_id = parsed.workspace_id.clone();
     {

@@ -1,11 +1,11 @@
-// 宿主全局设置 API：读取与更新启动偏好、退出偏好与网络代理。
+// 宿主全局设置 API：读取与更新启动偏好、退出偏好、网络代理、界面语言与侧栏宽度。
 
 use std::sync::Arc;
 
 use cogx_core::contract::ExitMode;
 use cogx_core::contract::SettingsResult;
+use cogx_core::contract::SettingsUpdateParams;
 use cogx_core::contract::StartupMode;
-use cogx_core::contract::host_api::SettingsSetParams;
 use serde_json::Value;
 
 use super::parse_params;
@@ -18,31 +18,44 @@ pub(super) async fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Res
     result_value(SettingsResult { settings })
 }
 
-/// 更新启动模式、退出偏好、网络代理或开发者模式；写盘成功后返回最新设置。
-pub(super) async fn handle_settings_set(
+/// 更新全局设置字段；写盘成功后返回最新设置，语言变化时同步刷新托盘与窗口。
+pub(super) async fn handle_settings_update(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SettingsSetParams = parse_params(params, "settings.set")?;
+    let parsed: SettingsUpdateParams = parse_params(params, "settings.update")?;
     let startup_mode = parsed.startup_mode;
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;
     let developer_mode = parsed.developer_mode;
+    let language = parsed.language;
+    let language_changed = language.is_some();
     let control_sidebar_width = parsed.control_sidebar_width;
     let workspace_sidebar_width = parsed.workspace_sidebar_width;
     let updated = state
         .core
-        .call(move |core| {
-            core.settings().update(cogx_core::settings::SettingsUpdate {
-                startup_mode,
-                exit_mode,
-                network_proxy,
-                developer_mode,
-                control_sidebar_width,
-                workspace_sidebar_width,
-            })
+        .call(move |core| -> anyhow::Result<cogx_core::GlobalSettings> {
+            let updated = core
+                .settings()
+                .update(cogx_core::settings::SettingsUpdate {
+                    startup_mode,
+                    exit_mode,
+                    network_proxy,
+                    developer_mode,
+                    control_sidebar_width,
+                    workspace_sidebar_width,
+                })?;
+            if let Some(language) = language {
+                core.set_language(language)?;
+                return Ok(core.settings().get());
+            }
+            Ok(updated)
         })
         .await??;
+    if language_changed && let Some(app) = &state.app_handle {
+        crate::tray::refresh_menu(app);
+        crate::window::apply_language(app);
+    }
     // 开发者模式变化即时通知已打开的宿主窗口与运行中的插件页面。
     if let Some(enabled) = developer_mode {
         state

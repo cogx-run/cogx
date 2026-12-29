@@ -64,7 +64,7 @@ async function saveProxy(): Promise<void> {
   notice.value = null;
   try {
     const trimmed = proxy.value.trim();
-    const result = await api.settings.set({
+    const result = await api.settings.update({
       network_proxy: trimmed.length > 0 ? trimmed : null,
     });
     const saved = result.settings;
@@ -85,7 +85,7 @@ async function clearProxy(): Promise<void> {
   savingProxy.value = true;
   notice.value = null;
   try {
-    const result = await api.settings.set({ network_proxy: null });
+    const result = await api.settings.update({ network_proxy: null });
     store.settings.value = result.settings;
     proxy.value = "";
     syncedProxy.value = "";
@@ -119,7 +119,7 @@ async function toggleDeveloperMode(next: boolean): Promise<void> {
   togglingDeveloper.value = true;
   notice.value = null;
   try {
-    const result = await api.settings.set({ developer_mode: next });
+    const result = await api.settings.update({ developer_mode: next });
     store.settings.value = result.settings;
   } catch (error) {
     notice.value = errorMessage(error);

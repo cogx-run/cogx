@@ -142,7 +142,7 @@ function disableRateLimitedPlugin(): void {
   }
   rateLimitBusy.value = true;
   void store.client.api.plugin
-    .set({ workspace_id: alert.workspace_id, plugin_id: alert.plugin_id, enabled: false })
+    .update({ workspace_id: alert.workspace_id, plugin_id: alert.plugin_id, enabled: false })
     .catch((error: unknown) => {
       store.setNotice(errorMessage(error));
     })
@@ -331,7 +331,7 @@ function syncThemeContext(): void {
     workspaceId === null
       ? { domain: domain.value }
       : { domain: domain.value, workspace_id: workspaceId };
-  void props.client.api.theme.context.set(params).catch((error: unknown) => {
+  void props.client.api.theme.context.update(params).catch((error: unknown) => {
     lastThemeContextKey = null;
     console.warn("[cogx] sync theme context failed", error);
   });
@@ -341,10 +341,10 @@ watch([domain, selectedWorkspaceId], () => {
   syncThemeContext();
 });
 
-store.events.subscribe("plugin-rate-limit", (_event, data) => {
+store.client.onPush("plugin-rate-limit", (data) => {
   handleRateLimitAlert(data);
 });
-store.events.subscribe("theme-links", (_event, data) => {
+store.client.onPush("theme-links", (data) => {
   applyThemeLinksEvent(data);
 });
 

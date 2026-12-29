@@ -179,7 +179,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo-2", "enabled": true }),
     )
     .await?;
@@ -189,12 +189,12 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo-2" }),
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert_eq!(opened_plugin["result"]["ok"], true);
+    assert!(opened_plugin["result"]["plugin"].is_object());
     let page = http_request(
         port,
         "GET",

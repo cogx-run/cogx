@@ -254,7 +254,7 @@ async function load(): Promise<void> {
   }
 }
 
-// 保存授权：按草稿与原始记录的差异逐项提交，成功后关闭弹窗。
+// 保存授权：把草稿组装成完整记录一次性提交，成功后关闭弹窗。
 async function save(): Promise<void> {
   const current = record.value;
   if (busy.value || current === null) {
@@ -269,50 +269,22 @@ async function save(): Promise<void> {
   errorText.value = null;
   try {
     const api = props.client.api;
-    for (const host of networkHosts.value) {
-      const allowed = draftNetwork.value.has(host);
-      if (allowed !== current.network.includes(host)) {
-        await api.permission.set({
-          workspace_id: workspaceId,
-          plugin_id: pluginId,
-          network: { host, allowed },
-        });
-      }
-    }
-    const paths = new Set<string>([
-      ...current.workspace.read,
-      ...current.workspace.write,
-      ...draftRead.value,
-      ...draftWrite.value,
-    ]);
-    for (const path of paths) {
-      const readNow = current.workspace.read.includes(path);
-      const readNext = draftRead.value.has(path);
-      if (readNow !== readNext) {
-        await api.permission.set({
-          workspace_id: workspaceId,
-          plugin_id: pluginId,
-          workspace: { access: "read", path, allowed: readNext },
-        });
-      }
-      const writeNow = current.workspace.write.includes(path);
-      const writeNext = draftWrite.value.has(path);
-      if (writeNow !== writeNext) {
-        await api.permission.set({
-          workspace_id: workspaceId,
-          plugin_id: pluginId,
-          workspace: { access: "write", path, allowed: writeNext },
-        });
-      }
-    }
-    if (quota !== current.quota_mb) {
-      await api.permission.set({
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-        quota_mb: quota,
-      });
-    }
-    await api.dialog.auth_dismiss();
+    const nextRecord: AuthRecord = {
+      network: networkHosts.value.filter((host) => draftNetwork.value.has(host)),
+      workspace: {
+        read: Array.from(draftRead.value),
+        write: Array.from(draftWrite.value),
+      },
+      csp: current.csp,
+      quota_mb: quota,
+    };
+    const saved = await api.permission.save({
+      workspace_id: workspaceId,
+      plugin_id: pluginId,
+      record: nextRecord,
+    });
+    record.value = saved.record;
+    await api.dialog.resolve({ kind: "auth_dismiss" });
   } catch (error) {
     errorText.value = errorMessage(error);
     busy.value = false;
@@ -326,7 +298,7 @@ async function cancel(): Promise<void> {
   }
   busy.value = true;
   try {
-    await props.client.api.dialog.auth_dismiss();
+    await props.client.api.dialog.resolve({ kind: "auth_dismiss" });
   } catch (error) {
     errorText.value = errorMessage(error);
     busy.value = false;

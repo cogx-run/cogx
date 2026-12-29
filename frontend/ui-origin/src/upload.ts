@@ -1,6 +1,6 @@
-// 宿主前端的源码上传封装：纯路径规整与上传编排，HTTP 传输统一交给 `api.file`。
+// 宿主前端的源码上传辅助：负责拖入路径规整与上传错误文案组装，HTTP 传输统一交给 `api.import`。
 
-import type { FileApi, FileUploadMessages } from "@cogx/ui-api";
+import type { ImportUploadMessages } from "@cogx/ui-api";
 import { t } from "@src/i18n";
 
 export type ImportUploadKind = "zip" | "html";
@@ -116,8 +116,8 @@ export function describeImportFailure(code: string | null, message: string | nul
   return t("upload.failureDefault");
 }
 
-// 组装当前语言的上传错误文案，交给 `api.file` 在传输失败时使用。
-function uploadMessages(): FileUploadMessages {
+// 组装当前语言的上传错误文案，交给 `api.import` 在传输失败时使用。
+export function uploadMessages(): ImportUploadMessages {
   return {
     cancelled: t("upload.uploadCancelled"),
     requestFailed: t("upload.uploadRequestFailed"),
@@ -126,67 +126,4 @@ function uploadMessages(): FileUploadMessages {
     beginFailed: t("upload.uploadBeginFailed"),
     failedStatus: (status) => t("upload.uploadFailedStatus", { status }),
   };
-}
-
-// 上传单个 zip 或 HTML 文件到缓存区，返回 staging_id。
-export async function uploadSingleFile(
-  fileApi: FileApi,
-  file: File,
-  kind: ImportUploadKind,
-  options: UploadOptions,
-): Promise<string> {
-  return fileApi.upload_single({
-    file,
-    kind,
-    options: {
-      onProgress: options.onProgress,
-      signal: options.signal,
-      messages: uploadMessages(),
-    },
-  });
-}
-
-// 上传整个文件夹到缓存区：先建立会话，再按顺序逐文件上传并汇报聚合进度。
-export async function uploadDirectory(
-  fileApi: FileApi,
-  folderName: string,
-  files: DirectoryUploadFile[],
-  options: UploadOptions,
-): Promise<string> {
-  const stagingId = await fileApi.begin_directory({
-    name: folderName,
-    options: {
-      signal: options.signal,
-      messages: uploadMessages(),
-    },
-  });
-  let totalBytes = 0;
-  for (const entry of files) {
-    totalBytes += entry.file.size;
-  }
-  let uploadedBefore = 0;
-  options.onProgress?.({ loaded: 0, total: totalBytes });
-  for (const entry of files) {
-    await fileApi.put_directory_file({
-      staging_id: stagingId,
-      path: entry.path,
-      file: entry.file,
-      options: {
-        signal: options.signal,
-        messages: uploadMessages(),
-        onProgress: (progress) => {
-          options.onProgress?.({
-            loaded: uploadedBefore + progress.loaded,
-            total: totalBytes > 0 ? totalBytes : progress.loaded,
-          });
-        },
-      },
-    });
-    uploadedBefore += entry.file.size;
-    options.onProgress?.({
-      loaded: uploadedBefore,
-      total: totalBytes > 0 ? totalBytes : uploadedBefore,
-    });
-  }
-  return stagingId;
 }

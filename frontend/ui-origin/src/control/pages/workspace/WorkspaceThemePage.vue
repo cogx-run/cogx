@@ -66,7 +66,7 @@ async function chooseTheme(themeId: string): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.theme.set({ workspace_id: workspaceId, theme: themeId });
+    await api.theme.select({ workspace_id: workspaceId, theme: themeId });
     await store.refreshWorkspaces(workspaceId);
   } catch (error) {
     notice.value = errorMessage(error);
@@ -141,7 +141,7 @@ async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
   if (workspaceId === null) {
     return;
   }
-  await api.theme.schedule.set({ workspace_id: workspaceId, schedule: next });
+  await api.theme.schedule.save({ workspace_id: workspaceId, schedule: next });
   await store.refreshWorkspaces(workspaceId);
 }
 

@@ -169,7 +169,7 @@ function setAdded(plugin: PluginViewModel): void {
     return;
   }
   void run(() =>
-    api.plugin.set({
+    api.plugin.update({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       added: !plugin.added,
@@ -183,7 +183,7 @@ function setEnabled(plugin: PluginViewModel, enabled: boolean): void {
     return;
   }
   void run(() =>
-    api.plugin.set({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, enabled }),
+    api.plugin.update({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, enabled }),
   );
 }
 
@@ -193,7 +193,7 @@ function setAutoReload(plugin: PluginViewModel, enabled: boolean): void {
     return;
   }
   void run(() =>
-    api.plugin.set({
+    api.plugin.update({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       auto_reload: enabled,
@@ -207,7 +207,7 @@ function setNavbar(plugin: PluginViewModel, navbar: boolean): void {
     return;
   }
   void run(() =>
-    api.plugin.set({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, navbar }),
+    api.plugin.update({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, navbar }),
   );
 }
 
@@ -217,10 +217,10 @@ function runInWallpaper(plugin: PluginViewModel): void {
     return;
   }
   void run(async () => {
-    await api.wallpaper.start_target({
+    await api.plugin.run({
       workspace_id: workspaceId,
-      kind: "plugin",
-      target_id: plugin.plugin_id,
+      plugin_id: plugin.plugin_id,
+      mode: "wallpaper",
     });
     await store.refreshPlugins();
   });
@@ -232,7 +232,7 @@ function setDefaultMode(plugin: PluginViewModel, next: string): void {
     return;
   }
   void run(() =>
-    api.plugin.set({
+    api.plugin.update({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       default_mode: next as PluginMode,
@@ -318,21 +318,21 @@ function open(plugin: PluginViewModel): void {
   }
   void run(async () => {
     if (!plugin.added) {
-      await api.plugin.set({
+      await api.plugin.update({
         workspace_id: workspaceId,
         plugin_id: plugin.plugin_id,
         added: true,
       });
     }
     if (!plugin.enabled) {
-      await api.plugin.set({
+      await api.plugin.update({
         workspace_id: workspaceId,
         plugin_id: plugin.plugin_id,
         enabled: true,
       });
     }
     // 运行形态决定是否唤醒工作区主窗：Dock 由宿主打开主窗，Solo 只打开独立窗口。
-    await api.plugin.open({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
+    await api.plugin.run({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
   });
 }
 
@@ -379,7 +379,7 @@ async function saveConfigValue(
   const next: PluginConfig = { ...current, [key]: value };
   try {
     notice.value = null;
-    const result = await api.plugin.config.set({
+    const result = await api.plugin.config.save({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       config: next,

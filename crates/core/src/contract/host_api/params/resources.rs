@@ -4,11 +4,14 @@ use serde::Deserialize;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::contract::auth::AuthRecord;
 use crate::contract::control::ExitMode;
 use crate::contract::control::StartupMode;
+use crate::contract::control::UiLanguage;
 use crate::contract::dock::DockConfig;
 use crate::contract::host::BackupKind;
 use crate::contract::identifiers::PluginId;
+use crate::contract::identifiers::PluginMode;
 use crate::contract::identifiers::SourceId;
 use crate::contract::identifiers::WorkspaceId;
 use crate::contract::preset::PresetId;
@@ -17,64 +20,22 @@ use crate::contract::preset::PresetInput;
 use super::deserialize_nullable_string;
 use super::is_false;
 
-/// `permission.set` 的网络权限补丁。
+/// `permission.save` 请求：提交完整授权记录，由 Rust 校验、归一化并一次性落盘。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct PermissionNetworkPatch {
-    /// 主机名。
-    pub host: String,
-    /// 是否放行。
-    pub allowed: bool,
-}
-
-/// `permission.set` 的工作区权限补丁。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct PermissionWorkspacePatch {
-    /// 读或写。
-    pub access: String,
-    /// 目录相对路径。
-    pub path: String,
-    /// 是否放行。
-    pub allowed: bool,
-}
-
-/// `permission.set` 的 CSP 放宽项补丁。
-#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
-#[ts(export, optional_fields)]
-pub struct PermissionCspPatch {
-    /// 外部静态资源是否放行；不传表示不改。
-    #[serde(default, rename = "static")]
-    #[ts(rename = "static")]
-    pub static_assets: Option<bool>,
-}
-
-/// `permission.set` 请求。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export, optional_fields)]
-pub struct PermissionUpdateParams {
+pub struct PermissionSaveParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 目标插件标识。
     pub plugin_id: PluginId,
-    /// 网络权限变更；不传表示不改。
-    #[serde(default)]
-    pub network: Option<PermissionNetworkPatch>,
-    /// 工作区目录权限变更；不传表示不改。
-    #[serde(default)]
-    pub workspace: Option<PermissionWorkspacePatch>,
-    /// CSP 放宽项变更；不传表示不改。
-    #[serde(default)]
-    pub csp: Option<PermissionCspPatch>,
-    /// 存储配额 MB；不传表示不改。
-    #[serde(default)]
-    pub quota_mb: Option<u64>,
+    /// 用户编辑后的完整授权记录。
+    pub record: AuthRecord,
 }
 
-/// `settings.set` 请求：未提供的字段保持不变；`network_proxy` 传 `null` 清除代理。
+/// `settings.update` 请求：未提供的字段保持不变；`network_proxy` 传 `null` 清除代理。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct SettingsSetParams {
+pub struct SettingsUpdateParams {
     /// 启动模式；不传表示不改。
     #[serde(default)]
     pub startup_mode: Option<StartupMode>,
@@ -87,6 +48,9 @@ pub struct SettingsSetParams {
     /// 开发者模式开关；不传表示不改。
     #[serde(default)]
     pub developer_mode: Option<bool>,
+    /// 界面语言；不传表示不改。
+    #[serde(default)]
+    pub language: Option<UiLanguage>,
     /// 控制中心侧栏宽度（像素）；不传表示不改。
     #[serde(default)]
     pub control_sidebar_width: Option<u32>,
@@ -103,26 +67,26 @@ pub struct SystemAutostartSetParams {
     pub enabled: bool,
 }
 
-/// `source.mount.register` 请求。
+/// `source.register` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct SourceMountRegisterParams {
+pub struct SourceRegisterParams {
     /// 本地目录路径。
     pub path: String,
 }
 
-/// `source.mount.rescan` / `source.mount.remove` 请求。
+/// `source.rescan` / `source.remove` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct SourceMountIdParams {
+pub struct SourceIdParams {
     /// 挂载源标识。
     pub source_id: SourceId,
 }
 
-/// `source.mount.rename` 请求。
+/// `source.rename` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct SourceMountRenameParams {
+pub struct SourceRenameParams {
     /// 挂载源标识。
     pub source_id: SourceId,
     /// 新的挂载源名称。
@@ -223,17 +187,17 @@ pub struct BackupCleanupParams {
     pub older_than_days: Option<u32>,
 }
 
-/// `preset.set` 请求。
+/// `preset.save` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct PresetSetParams {
+pub struct PresetSaveParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 完整预设输入；`preset_id` 为空表示新建。
     pub preset: PresetInput,
 }
 
-/// `preset.detail` / `preset.delete` / `preset.open` 请求。
+/// `preset.detail` / `preset.delete` / `preset.close` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct PresetTargetParams {
@@ -243,16 +207,17 @@ pub struct PresetTargetParams {
     pub preset_id: PresetId,
 }
 
-/// `preset.run_mode` 请求：按临时 dock / solo 模式运行场景预设。
+/// `preset.run` 请求：按目标模式运行场景预设；缺省使用保存的模式。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct PresetRunModeParams {
+#[ts(export, optional_fields)]
+pub struct PresetRunParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 目标预设短 ID。
     pub preset_id: PresetId,
-    /// 目标运行模式；wallpaper 走全局槽位轮转。
-    pub mode: crate::contract::identifiers::PluginMode,
+    /// 目标运行模式；缺省使用保存的模式，wallpaper 走全局槽位轮转。
+    #[serde(default)]
+    pub mode: Option<PluginMode>,
 }
 
 /// `preset.reopen_slot` 请求。
@@ -267,20 +232,20 @@ pub struct PresetSlotParams {
     pub plugin_id: PluginId,
 }
 
-/// `dock.set` 请求。
+/// `dock.save` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct DockSetParams {
+pub struct DockSaveParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 程序坞配置。
     pub dock: DockConfig,
 }
 
-/// `permission.list_dirs` 请求。
+/// `permission.list_entries` 请求：按工作区相对路径浏览授权文件树。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct PermissionListDirsParams {
+pub struct PermissionPathParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 相对工作区根的目录路径；缺省或空串表示根目录。
@@ -308,10 +273,11 @@ pub struct TrashEntryParams {
     pub trash_name: String,
 }
 
-/// `log.list` 请求：筛选条件加页码与每页条数。
+/// 日志筛选条件：查询、导出与清理共用同一套筛选字段。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
+#[serde(default)]
 #[ts(export)]
-pub struct LogListParams {
+pub struct LogFilter {
     /// 日志类型：system / startup / usage；缺省表示全部。
     #[serde(default)]
     #[ts(optional)]
@@ -347,96 +313,63 @@ pub struct LogListParams {
     #[serde(default)]
     #[ts(optional)]
     pub to_date: Option<String>,
+}
+
+/// `log.list` 请求：筛选条件加页码与每页条数。
+#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct LogListParams {
+    /// 日志筛选条件；全部字段为空表示不过滤。
+    #[serde(default)]
+    pub filter: LogFilter,
     /// 页码，从 1 开始。
     #[serde(default)]
     #[ts(optional)]
     pub page: Option<u64>,
-    /// 每页条数，默认 200，最大 1000。
+    /// 每页条数，默认 30，最大 1000。
     #[serde(default)]
     #[ts(optional)]
     pub page_size: Option<u64>,
+}
+
+/// `log.open_dir` 的目标目录。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LogDirTarget {
+    /// 日志存储根目录 `~/.cogx_global/logs/`。
+    #[default]
+    Root,
+    /// 日志导出目录 `~/.cogx_global/logs/exports/`。
+    Exports,
+}
+
+/// `log.open_dir` 请求：打开日志根目录或导出目录。
+#[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
+#[serde(default)]
+#[ts(export, optional_fields)]
+pub struct LogOpenDirParams {
+    /// 目标目录；缺省打开日志根目录。
+    #[serde(default)]
+    pub target: Option<LogDirTarget>,
 }
 
 /// `log.export` 请求：筛选条件。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct LogExportParams {
-    /// 日志类型；缺省表示全部。
+    /// 日志筛选条件；全部字段为空表示导出全部日志。
     #[serde(default)]
-    #[ts(optional)]
-    pub log_type: Option<String>,
-    /// 日志级别过滤；空表示不过滤。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub levels: Vec<String>,
-    /// 关联工作区短 ID；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub workspace_id: Option<String>,
-    /// 关联插件标识；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub plugin_id: Option<String>,
-    /// 日志分区；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub partition: Option<String>,
-    /// 插件来源标识；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub source: Option<String>,
-    /// 插件名字模糊搜索。
-    #[serde(default)]
-    #[ts(optional)]
-    pub plugin_search: Option<String>,
-    /// 起始日期（YYYY-MM-DD）。
-    #[serde(default)]
-    #[ts(optional)]
-    pub from_date: Option<String>,
-    /// 结束日期（YYYY-MM-DD）。
-    #[serde(default)]
-    #[ts(optional)]
-    pub to_date: Option<String>,
+    pub filter: LogFilter,
 }
 
-/// `log.cleanup` 请求：与查询/导出相同的完整筛选条件，按匹配结果逐条清理。
+/// `log.cleanup` 请求：与查询、导出共用同一套筛选条件，按匹配结果逐条清理。
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct LogCleanupParams {
-    /// 日志类型；缺省表示全部。
+    /// 日志筛选条件；全部字段为空表示清理全部日志。
     #[serde(default)]
-    #[ts(optional)]
-    pub log_type: Option<String>,
-    /// 日志级别过滤；空表示不过滤。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub levels: Vec<String>,
-    /// 关联工作区短 ID；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub workspace_id: Option<String>,
-    /// 关联插件标识；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub plugin_id: Option<String>,
-    /// 日志分区；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub partition: Option<String>,
-    /// 插件来源标识；缺省表示全部。
-    #[serde(default)]
-    #[ts(optional)]
-    pub source: Option<String>,
-    /// 插件名字模糊搜索。
-    #[serde(default)]
-    #[ts(optional)]
-    pub plugin_search: Option<String>,
-    /// 起始日期（YYYY-MM-DD）；缺省不限制。
-    #[serde(default)]
-    #[ts(optional)]
-    pub from_date: Option<String>,
-    /// 结束日期（YYYY-MM-DD）；缺省不限制。
-    #[serde(default)]
-    #[ts(optional)]
-    pub to_date: Option<String>,
+    pub filter: LogFilter,
 }
 
 /// `cache.clean` 请求。

@@ -1,4 +1,4 @@
-// 宿主 API 请求参数：工作区、数据与插件相关参数集中在这里，其余资源参数在子模块。
+// 宿主 API 请求参数：工作区、数据、插件与窗口相关参数集中在这里，其余资源参数在子模块。
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -17,31 +17,27 @@ mod wallpaper;
 
 pub use crate::contract::paging::SortOrder;
 pub use dialog::{
-    DialogConfirmRespondParams, DialogFaultResolveParams, DialogNativeAlertParams,
-    DialogPermissionOpenCenterParams, DialogPickDirectoryParams, DialogPickFilesParams,
-    NotifyAckAction, NotifyAckParams,
+    DialogNativeAlertParams, DialogPickDirectoryParams, DialogPickFilesParams, DialogResolveParams,
+    NotifyAckAction,
 };
 pub use lists::{
-    DataResidualsParams, PermissionListParams, PluginListParams, PluginRuntimeListParams,
-    PresetListParams, SourceMountListParams, UiListParams, WorkspaceListParams,
+    DataResidualsParams, PermissionListParams, PluginInstanceListParams, PluginListParams,
+    PresetListParams, SourceListParams, UiListParams, WorkspaceListParams,
 };
 pub use resources::{
     BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, CacheListParams,
-    DockSetParams, LogCleanupParams, LogExportParams, LogListParams, PermissionCspPatch,
-    PermissionListDirsParams, PermissionNetworkPatch, PermissionUpdateParams,
-    PermissionWorkspacePatch, PresetRunModeParams, PresetSetParams, PresetSlotParams,
-    PresetTargetParams, SettingsSetParams, SourceMountIdParams, SourceMountRegisterParams,
-    SourceMountRenameParams, SystemAutostartSetParams, TrashEntryParams, TrashListParams,
-    TrashSoftDeleteParams,
+    DockSaveParams, LogCleanupParams, LogDirTarget, LogExportParams, LogFilter, LogListParams,
+    LogOpenDirParams, PermissionPathParams, PermissionSaveParams, PresetRunParams,
+    PresetSaveParams, PresetSlotParams, PresetTargetParams, SettingsUpdateParams, SourceIdParams,
+    SourceRegisterParams, SourceRenameParams, SystemAutostartSetParams, TrashEntryParams,
+    TrashListParams, TrashSoftDeleteParams,
 };
 pub use theme::{
-    ThemeCloneParams, ThemeContextSetParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
-    ThemeScheduleSetParams, ThemeSetParams, UiDetailParams, UiDevtoolsOpenParams,
-    UiLanguageSetParams, UiSetParams,
+    ThemeCloneParams, ThemeContextUpdateParams, ThemeDeleteParams, ThemeDetailParams,
+    ThemeListParams, ThemeScheduleSaveParams, ThemeSelectParams, UiDetailParams, UiSelectParams,
+    WindowDevtoolsOpenParams,
 };
-pub use wallpaper::{
-    WallpaperDisplayParams, WallpaperListParams, WallpaperSetParams, WallpaperStartTargetParams,
-};
+pub use wallpaper::{WallpaperDisplayParams, WallpaperListParams, WallpaperUpdateParams};
 
 // serde 跳过默认 false 字段的判定函数，供各参数模块复用。
 pub(super) fn is_false(value: &bool) -> bool {
@@ -160,7 +156,7 @@ pub struct WorkspaceReorderParams {
     pub workspace_ids: Vec<WorkspaceId>,
 }
 
-/// `workspace.set` 请求：只更新传入的字段。
+/// `workspace.update` 请求：只更新传入的字段。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct WorkspaceUpdateParams {
@@ -261,7 +257,7 @@ pub struct WindowStartResizeDraggingParams {
     pub direction: WindowResizeDirection,
 }
 
-/// `plugin.set` 请求：只处理传入的可选字段，未传字段保持不变。
+/// `plugin.update` 请求：只处理传入的可选字段，未传字段保持不变。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct PluginUpdateParams {
@@ -299,15 +295,15 @@ pub struct PluginScopedParams {
     pub plugin_id: PluginId,
 }
 
-/// `plugin.open` 请求：可选指定运行形态。
+/// `plugin.run` 请求：按目标形态启动、聚焦或切换插件实例；缺省按默认形态。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct PluginOpenParams {
+pub struct PluginRunParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 目标插件标识。
     pub plugin_id: PluginId,
-    /// 目标运行形态；缺省按插件默认形态。
+    /// 目标运行形态；缺省沿用当前形态或插件默认形态。
     #[serde(default)]
     pub mode: Option<PluginMode>,
 }
@@ -342,22 +338,10 @@ pub struct PluginCloneParams {
     pub copy_data: bool,
 }
 
-/// `plugin.runtime.window.switch_mode` 请求。
+/// `plugin.window.devtools` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct PluginRuntimeWindowModeParams {
-    /// 目标工作区短 ID。
-    pub workspace_id: WorkspaceId,
-    /// 目标插件标识。
-    pub plugin_id: PluginId,
-    /// 目标运行形态。
-    pub mode: PluginMode,
-}
-
-/// `plugin.runtime.window.devtools` 请求。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct PluginRuntimeWindowDevtoolsParams {
+pub struct PluginWindowDevtoolsParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 目标插件标识。
@@ -366,18 +350,18 @@ pub struct PluginRuntimeWindowDevtoolsParams {
     pub open: bool,
 }
 
-/// `plugin.import.prepare` 请求。
+/// `import.prepare` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct PluginImportPrepareParams {
+pub struct ImportPrepareParams {
     /// 上传暂存会话编号。
     pub staging_id: String,
 }
 
-/// `plugin.import.commit` 请求。
+/// `import.commit` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct PluginImportCommitParams {
+pub struct ImportCommitParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 要导入的暂存会话编号列表。
@@ -401,18 +385,18 @@ pub struct ImportStagingOverride {
     pub title: Option<String>,
 }
 
-/// `plugin.import.from_paths` 请求：原生选择器返回的本地文件或目录路径列表。
+/// `import.from_paths` 请求：原生选择器返回的本地文件或目录路径列表。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct PluginImportFromPathsParams {
+pub struct ImportFromPathsParams {
     /// 本地路径列表；每个路径可以是目录、`.zip` 文件或 `.html`/`.htm` 文件。
     pub paths: Vec<String>,
 }
 
-/// `plugin.config.set` 请求。
+/// `plugin.config.save` 请求：覆盖保存插件用户配置。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
-pub struct PluginConfigSetParams {
+pub struct PluginConfigSaveParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 目标插件标识。
@@ -431,7 +415,7 @@ where
     Option::<String>::deserialize(deserializer).map(Some)
 }
 
-/// `plugin.runtime.window.set` 请求。
+/// `plugin.window.update` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct PluginWindowUpdateParams {

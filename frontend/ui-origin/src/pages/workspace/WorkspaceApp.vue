@@ -119,7 +119,7 @@ function reportError(error: unknown): void {
 
 async function saveDockItems(items: DockItem[]): Promise<void> {
   try {
-    const result = await props.client.api.dock.set({
+    const result = await props.client.api.dock.save({
       workspace_id: props.workspaceId,
       dock: { ...dockConfig.value, items },
     });
@@ -345,7 +345,7 @@ async function handleCloseAllTabs(): Promise<void> {
 async function detachDock(): Promise<void> {
   notice.value = null;
   try {
-    const result = await props.client.api.dock.set({
+    const result = await props.client.api.dock.save({
       workspace_id: props.workspaceId,
       dock: { ...dockConfig.value, detached: true },
     });
@@ -396,13 +396,13 @@ async function focusPresetTab(_presetId: string): Promise<void> {
   await store.refreshPresets();
 }
 
-store.events.subscribe("language-changed", () => {
+props.client.onPush("language-changed", () => {
   notice.value = null;
 });
-store.events.subscribe("theme-links", (_event, data) => {
+props.client.onPush("theme-links", (data) => {
   applyThemeLinksEvent(data);
 });
-store.events.subscribe("preset-focus", (_event, data) => {
+props.client.onPush("preset-focus", (data) => {
   const presetId = pushPresetFocusId(data, props.workspaceId);
   if (presetId !== null) {
     void focusPresetTab(presetId);

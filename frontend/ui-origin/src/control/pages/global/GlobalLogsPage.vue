@@ -4,7 +4,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LogEntryView } from "@cogx/shared/types/LogEntryView";
-import type { LogCleanupParams } from "@cogx/shared/types/LogCleanupParams";
+import type { LogFilter } from "@cogx/shared/types/LogFilter";
 import type { LogFilterOptionsResult } from "@cogx/shared/types/LogFilterOptionsResult";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
@@ -123,8 +123,8 @@ function workspaceLabel(id: string): string {
 }
 
 // 组装完整筛选条件：列表、导出与清理共用，空值与非全部选项不传。
-function buildFilter(): LogCleanupParams {
-  const filter: LogCleanupParams = {};
+function buildFilter(): LogFilter {
+  const filter: LogFilter = {};
   if (logType.value !== ALL) {
     filter.log_type = logType.value;
   }
@@ -159,7 +159,7 @@ async function loadLogs(targetPage = page.value): Promise<void> {
   loading.value = true;
   try {
     const result = await api.log.list({
-      ...buildFilter(),
+      filter: buildFilter(),
       page: targetPage,
       page_size: PAGE_SIZE,
     });
@@ -196,7 +196,7 @@ function goToPage(target: number): void {
 
 async function openLogDir(): Promise<void> {
   try {
-    await api.log.open_dir();
+    await api.log.open_dir({ target: "root" });
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -204,7 +204,7 @@ async function openLogDir(): Promise<void> {
 
 async function openExportDir(): Promise<void> {
   try {
-    await api.log.open_export_dir();
+    await api.log.open_dir({ target: "exports" });
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -216,7 +216,7 @@ async function exportLogs(): Promise<void> {
   }
   exporting.value = true;
   try {
-    const result = await api.log.export(buildFilter());
+    const result = await api.log.export({ filter: buildFilter() });
     exportedOnce.value = true;
     const displayPath = showFullPath.value ? result.path : basename(result.path);
     showToast(
@@ -252,7 +252,7 @@ async function cleanupLogs(): Promise<void> {
   cleaning.value = true;
   notice.value = null;
   try {
-    const result = await api.log.cleanup(buildFilter());
+    const result = await api.log.cleanup({ filter: buildFilter() });
     showToast(
       t("globalLogs.cleaned", {
         entries: result.deleted_entries,
@@ -306,7 +306,7 @@ async function disablePlugin(targetWorkspaceId: string, targetPluginId: string):
   }
   disabling.value = true;
   try {
-    await api.plugin.set({
+    await api.plugin.update({
       workspace_id: targetWorkspaceId,
       plugin_id: targetPluginId,
       enabled: false,

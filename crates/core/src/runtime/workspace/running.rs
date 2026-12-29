@@ -12,6 +12,8 @@ use crate::contract::PluginView;
 use crate::contract::RunningPluginView;
 use crate::contract::SoloMeta;
 use crate::contract::SoloWindowState;
+use crate::contract::WallpaperMonitor;
+use crate::contract::WallpaperTargetKind;
 use crate::contract::WorkspaceId;
 use crate::window_state::SoloAppearancePatch;
 use crate::window_state::load_solo_state;
@@ -67,24 +69,81 @@ impl CoreRuntime {
         self.build_running_view(&runtime, &entry)
     }
 
-    /// 局部更新运行中 Solo/Weblet 窗口外观：统一委托外观服务并返回最新实例视图。
-    pub fn set_plugin_window_appearance(
+    /// 读取插件 Solo 窗口外观与运行状态：状态始终可用，仅在以 Solo/Weblet 运行时返回实例快照。
+    pub fn plugin_window_state(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<(SoloWindowState, Option<RunningPluginView>)> {
+        let state = self.plugin_solo_appearance(workspace_id, plugin_id)?;
+        let instance = self.running_solo_instance(workspace_id, plugin_id)?;
+        Ok((state, instance))
+    }
+
+    /// 更新插件 Solo 窗口外观：写盘并实时应用，返回最新状态与可选的 Solo 运行实例快照。
+    pub fn update_plugin_window(
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         patch: SoloAppearancePatch,
-    ) -> anyhow::Result<RunningPluginView> {
-        let entry = self.running_identity(workspace_id, plugin_id)?;
-        if entry.plugin_mode() != Some(PluginMode::Solo) {
-            return Err(CogxError::new(
-                ErrorCode::NotSupported,
-                "window appearance only applies to solo windows",
-            )
-            .into());
+    ) -> anyhow::Result<(SoloWindowState, Option<RunningPluginView>)> {
+        let state = self.set_plugin_solo_appearance(workspace_id, plugin_id, patch)?;
+        let instance = self.running_solo_instance(workspace_id, plugin_id)?;
+        Ok((state, instance))
+    }
+
+    /// 按目标模式运行插件：未运行直接启动，已运行同形态聚焦、异形态原子切换，壁纸模式走槽位轮转。
+    pub fn run_plugin_mode(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        mode: Option<PluginMode>,
+        monitors: &[WallpaperMonitor],
+    ) -> anyhow::Result<PluginView> {
+        if mode == Some(PluginMode::Wallpaper) {
+            self.start_wallpaper_target(
+                workspace_id,
+                WallpaperTargetKind::Plugin,
+                plugin_id.as_str(),
+                monitors,
+            )?;
+            return self.plugin_view(workspace_id, plugin_id);
         }
+        let current_mode = {
+            let tokens = lock_recover(&self.tokens);
+            tokens
+                .find_plugin(workspace_id, plugin_id)
+                .and_then(|(_, entry)| entry.plugin_mode())
+        };
+        if let Some(current) = current_mode {
+            if let Some(target) = mode
+                && current != target
+            {
+                return self.switch_plugin_mode(workspace_id, plugin_id, target);
+            }
+            return self.open_plugin_with_mode(workspace_id, plugin_id, None);
+        }
+        self.open_plugin_with_mode(workspace_id, plugin_id, mode)
+    }
+
+    // 读取当前以 Solo/Weblet 运行的实例快照；未运行或非 Solo 形态返回空。
+    fn running_solo_instance(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<Option<RunningPluginView>> {
+        let entry = {
+            let tokens = lock_recover(&self.tokens);
+            tokens
+                .find_plugin(workspace_id, plugin_id)
+                .filter(|(_, entry)| entry.plugin_mode() == Some(PluginMode::Solo))
+                .map(|(_, entry)| entry)
+        };
+        let Some(entry) = entry else {
+            return Ok(None);
+        };
         let runtime = self.workspace_runtime(workspace_id)?;
-        self.set_plugin_solo_appearance(workspace_id, plugin_id, patch)?;
-        self.build_running_view(&runtime, &entry)
+        Ok(Some(self.build_running_view(&runtime, &entry)?))
     }
 
     /// 读取插件 Solo 窗口外观与几何状态；未安装报错，未保存时按 meta 预设兜底。

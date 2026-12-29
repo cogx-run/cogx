@@ -78,12 +78,12 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         3,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock" }),
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert_eq!(opened_plugin["result"]["ok"], true);
+    assert!(opened_plugin["result"]["plugin"].is_object());
     let page = http_request(
         port,
         "GET",
@@ -109,7 +109,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         5,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": false }),
     )
     .await?;
@@ -126,7 +126,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         6,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock" }),
     )
     .await?;
@@ -138,7 +138,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         7,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "added": true }),
     )
     .await?;
@@ -149,7 +149,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         8,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": true }),
     )
     .await?;
@@ -159,7 +159,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         &mut host,
         9,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "added": false }),
     )
     .await?;

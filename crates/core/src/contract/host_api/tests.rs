@@ -4,10 +4,10 @@ use super::DataCleanupResult;
 use super::DialogPickDirectoryParams;
 use super::LogListParams;
 use super::OkResult;
-use super::PermissionListDirsParams;
+use super::PermissionPathParams;
 use super::PluginUpdateParams;
 use super::PluginWindowUpdateParams;
-use super::SettingsSetParams;
+use super::SettingsUpdateParams;
 use super::ThemeListParams;
 use super::WorkspaceCreateParams;
 
@@ -47,8 +47,8 @@ fn params_accept_minimal_objects_with_defaults() -> anyhow::Result<()> {
     assert!(plugin.default_mode.is_none());
 
     let log: LogListParams = serde_json::from_value(serde_json::json!({}))?;
-    assert!(log.log_type.is_none());
-    assert!(log.levels.is_empty());
+    assert!(log.filter.log_type.is_none());
+    assert!(log.filter.levels.is_empty());
 
     let theme: ThemeListParams = serde_json::from_value(serde_json::json!({}))?;
     assert!(theme.workspace_id.is_none());
@@ -56,12 +56,13 @@ fn params_accept_minimal_objects_with_defaults() -> anyhow::Result<()> {
     let pick: DialogPickDirectoryParams = serde_json::from_value(serde_json::json!({}))?;
     assert!(pick.title.is_none());
 
-    let dirs: PermissionListDirsParams =
+    let dirs: PermissionPathParams =
         serde_json::from_value(serde_json::json!({ "workspace_id": "w-00" }))?;
     assert!(dirs.path.is_empty());
 
-    let settings: SettingsSetParams = serde_json::from_value(serde_json::json!({}))?;
+    let settings: SettingsUpdateParams = serde_json::from_value(serde_json::json!({}))?;
     assert!(settings.network_proxy.is_none());
+    assert!(settings.language.is_none());
     Ok(())
 }
 

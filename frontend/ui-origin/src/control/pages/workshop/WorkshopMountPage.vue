@@ -63,7 +63,7 @@ async function register(): Promise<void> {
   }
   registering.value = true;
   try {
-    await api.source.mount.register({ path: pathValue.value.trim() });
+    await api.source.register({ path: pathValue.value.trim() });
     pathValue.value = "";
     await store.refreshMountSources();
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);

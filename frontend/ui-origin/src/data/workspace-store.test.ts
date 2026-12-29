@@ -7,17 +7,11 @@ import { createWorkspaceStore } from "@src/data/workspace-store";
 
 // 构造可手动触发推送、并统计拉取次数的宿主客户端替身。
 function createClient() {
-  const handlers = new Set<(event: string, data: JsonValue) => void>();
+  const handlers = new Map<string, Set<(data: JsonValue) => void>>();
   const counts = { plugins: 0, presets: 0, dock: 0 };
   let openHandler: (() => void) | null = null;
   const client = {
     api: {
-      onPush: (handler: (event: string, data: JsonValue) => void) => {
-        handlers.add(handler);
-        return () => {
-          handlers.delete(handler);
-        };
-      },
       plugin: {
         list: async () => {
           counts.plugins += 1;
@@ -64,7 +58,7 @@ function createClient() {
             ],
           };
         },
-        runtime: {
+        instances: {
           list: async () => ({ instances: [] }),
         },
       },
@@ -102,18 +96,35 @@ function createClient() {
         openHandler = null;
       };
     },
+    onPush: (event: string, handler: (data: JsonValue) => void) => {
+      let set = handlers.get(event);
+      if (set === undefined) {
+        set = new Set();
+        handlers.set(event, set);
+      }
+      set.add(handler);
+      return () => {
+        set?.delete(handler);
+      };
+    },
     dispose: () => {},
   };
   return {
     client: client as unknown as HostClient,
     counts,
-    emit: (event: string, data: JsonValue = null) => {
-      for (const handler of handlers) {
-        handler(event, data);
+    emit: (event: string, data: JsonValue = {}) => {
+      for (const handler of handlers.get(event) ?? []) {
+        handler(data);
       }
     },
     triggerOpen: () => openHandler?.(),
-    handlerCount: () => handlers.size,
+    handlerCount: () => {
+      let total = 0;
+      for (const set of handlers.values()) {
+        total += set.size;
+      }
+      return total;
+    },
   };
 }
 
@@ -151,7 +162,7 @@ describe("createWorkspaceStore", () => {
     expect(fake.counts.plugins).toBe(before.plugins + 1);
     expect(fake.counts.dock).toBe(before.dock + 1);
     expect(fake.counts.presets).toBe(before.presets);
-    expect(fake.handlerCount()).toBe(1);
+    expect(fake.handlerCount()).toBe(3);
 
     fake.emit("presets-changed");
     await waitForRefresh();

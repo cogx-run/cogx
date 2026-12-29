@@ -78,7 +78,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         4,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
     )
     .await?;
@@ -106,7 +106,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         5,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "added": true }),
     )
     .await?;
@@ -130,7 +130,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         6,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "enabled": true }),
     )
     .await?;
@@ -141,12 +141,12 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         7,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert_eq!(opened_plugin["result"]["ok"], true);
+    assert!(opened_plugin["result"]["plugin"].is_object());
 
     let plugin_token = fetch_plugin_token(port, "demo").await?;
     let mut plugin_ws = connect_ws(port, &host_host).await?;
@@ -196,11 +196,11 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         9,
         &host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
     )
     .await?;
-    assert_eq!(reopened["result"]["ok"], true);
+    assert!(reopened["result"]["plugin"].is_object());
     let second_token = fetch_plugin_token(port, "demo").await?;
     assert_ne!(second_token, plugin_token);
     let mut second_ws = connect_ws(port, &host_host).await?;
@@ -228,7 +228,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         &mut host,
         10,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "enabled": false }),
     )
     .await?;
@@ -353,7 +353,7 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut first_host,
         2,
         &first_host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "added": true }),
     )
     .await?;
@@ -362,7 +362,7 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut first_host,
         3,
         &first_host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.persist", "enabled": true }),
     )
     .await?;
@@ -371,7 +371,7 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut first_host,
         4,
         &first_host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.persist" }),
     )
     .await?;
@@ -431,7 +431,7 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         &mut second_host,
         3,
         &second_host_token,
-        "plugin.open",
+        "plugin.run",
         json!({ "workspace_id": "w-00", "plugin_id": "local.persist" }),
     )
     .await?;

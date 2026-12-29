@@ -10,7 +10,7 @@ export async function openWorkspacePlugin(
   workspaceId: string,
   pluginId: string,
 ): Promise<void> {
-  await api.plugin.open({ workspace_id: workspaceId, plugin_id: pluginId });
+  await api.plugin.run({ workspace_id: workspaceId, plugin_id: pluginId });
 }
 
 // 打开场景预设并返回更新后的预设视图。
@@ -19,7 +19,7 @@ export async function openWorkspacePreset(
   workspaceId: string,
   presetId: string,
 ): Promise<PresetView> {
-  const result = await api.preset.open({ workspace_id: workspaceId, preset_id: presetId });
+  const result = await api.preset.run({ workspace_id: workspaceId, preset_id: presetId });
   return result.preset;
 }
 
@@ -61,7 +61,7 @@ export async function openPluginSettings(
   workspaceId: string,
   pluginId: string,
 ): Promise<void> {
-  await api.window.open_control_settings({
+  await api.ui.open_control_settings({
     workspace_id: workspaceId,
     plugin_id: pluginId,
     panel: "plugins",
@@ -74,7 +74,7 @@ export async function openPresetSettings(
   workspaceId: string,
   presetId: string,
 ): Promise<void> {
-  await api.window.open_control_settings({
+  await api.ui.open_control_settings({
     workspace_id: workspaceId,
     preset_id: presetId,
     panel: "presets",
@@ -83,47 +83,31 @@ export async function openPresetSettings(
 
 // 打开控制中心并定位到该工作区设置页。
 export async function openWorkspaceSettings(api: HostApi, workspaceId: string): Promise<void> {
-  await api.window.open_control_settings({ workspace_id: workspaceId, panel: "prefs" });
+  await api.ui.open_control_settings({ workspace_id: workspaceId, panel: "prefs" });
 }
 
-// 以指定形态运行插件：dock/solo 走原子切换接口，wallpaper 走全局槽位轮转启动。
+// 以指定形态运行插件：启动、聚焦、模式切换与壁纸轮转统一由 Rust 处理。
 export async function runWorkspacePluginMode(
   api: HostApi,
   workspaceId: string,
   plugin: PluginViewModel,
   mode: "dock" | "solo" | "wallpaper",
 ): Promise<void> {
-  if (mode === "wallpaper") {
-    await api.wallpaper.start_target({
-      workspace_id: workspaceId,
-      kind: "plugin",
-      target_id: plugin.plugin_id,
-    });
-    return;
-  }
-  if (plugin.running) {
-    await api.plugin.runtime.window.switch_mode({
-      workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      mode,
-    });
-    return;
-  }
-  await api.plugin.open({
+  await api.plugin.run({
     workspace_id: workspaceId,
     plugin_id: plugin.plugin_id,
     mode,
   });
 }
 
-// 以指定临时模式运行场景预设：dock/solo 走预设承载模式，wallpaper 走全局槽位轮转。
+// 以指定临时模式运行场景预设：wallpaper 走全局槽位轮转，其余走临时承载模式。
 export async function runWorkspacePresetMode(
   api: HostApi,
   workspaceId: string,
   preset: PresetView,
   mode: "dock" | "solo" | "wallpaper",
 ): Promise<void> {
-  await api.preset.run_mode({
+  await api.preset.run({
     workspace_id: workspaceId,
     preset_id: preset.preset_id,
     mode,

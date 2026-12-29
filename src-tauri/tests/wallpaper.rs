@@ -464,7 +464,7 @@ async fn wallpaper_host_list_without_windows_and_plugin_cleanup() -> anyhow::Res
         &mut host,
         2,
         &host_token,
-        "plugin.set",
+        "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "enabled": false }),
     )
     .await?;

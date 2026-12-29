@@ -28,7 +28,7 @@ async function save(next: ExitMode): Promise<void> {
   }
   busy.value = true;
   try {
-    const result = await api.settings.set({ exit_mode: next });
+    const result = await api.settings.update({ exit_mode: next });
     store.settings.value = result.settings;
   } catch (error) {
     notice.value = errorMessage(error);

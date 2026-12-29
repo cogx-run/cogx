@@ -99,8 +99,8 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "dialog.notify_ack",
-        json!({ "notification_id": notification_id, "action": "click" }),
+        "dialog.resolve",
+        json!({ "kind": "notify", "notification_id": notification_id, "action": "click" }),
     )
     .await?;
     assert_eq!(clicked["ok"], true);
@@ -208,8 +208,8 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "dialog.confirm_respond",
-        json!({ "request_id": confirm_request_id, "confirmed": true }),
+        "dialog.resolve",
+        json!({ "kind": "confirm", "request_id": confirm_request_id, "confirmed": true }),
     )
     .await?;
     assert_eq!(responded["result"]["resolved"], true);
@@ -238,8 +238,8 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "dialog.confirm_respond",
-        json!({ "request_id": second_confirm_id, "confirmed": false }),
+        "dialog.resolve",
+        json!({ "kind": "confirm", "request_id": second_confirm_id, "confirmed": false }),
     )
     .await?;
     assert_eq!(responded_false["result"]["resolved"], true);

@@ -63,7 +63,7 @@ impl CoreRuntime {
             && params.keep_tabs_on_close.is_none()
         {
             return Err(CogxError::invalid_argument(
-                "workspace.set requires at least one field to update",
+                "workspace.update requires at least one field to update",
             )
             .into());
         }
