@@ -139,7 +139,7 @@ export function buildThemeEntries() {
   return entries;
 }
 
-// 生成主题 meta.json 文本。
+// 生成主题 meta.json 文本：压缩为单行 JSON。
 function buildThemeMeta(entry) {
   const meta = {
     title: entry.title,
@@ -150,7 +150,7 @@ function buildThemeMeta(entry) {
     ui: ["built-in.origin"],
     style: { common: ["./common.css"] },
   };
-  return `${JSON.stringify(meta, null, 2)}\n`;
+  return `${JSON.stringify(meta)}\n`;
 }
 
 // 写入或校验一个目标文件；--check 模式下发现不一致直接抛错。

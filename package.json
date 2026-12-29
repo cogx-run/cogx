@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "bun ./script/dev.js",
     "build": "bun ./script/build.js",
+    "precompile": "bun ./script/precompile.js",
     "tauri": "tauri",
     "check": "bun ./script/check.js",
     "check:rust": "bun ./script/check.js --rust",

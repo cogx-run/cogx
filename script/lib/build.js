@@ -1,7 +1,7 @@
 /**
  * 预编译步骤：生成全部随包资源、契约类型与注入脚本。
  * 顺序：i18n 共享字典 → 契约类型 typegen → 内置主题 → plugin-api → ui-origin。
- * 由 dev / build / check / f-update 共用，避免多处维护同一份步骤。
+ * 由 precompile 入口（dev / check / f-update / Tauri 构建钩子）共用，避免多处维护同一份步骤。
  */
 
 import {
