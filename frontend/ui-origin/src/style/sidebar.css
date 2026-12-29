@@ -1,0 +1,139 @@
+/* 侧栏分区、窄栏浮层、独立插件坞图标、侧栏拖拽把手与分屏预设网格样式。 */
+@layer base {
+  /* 侧栏分区展开/收起过渡：内容按自然高度排布，由 grid 行高动画折叠，不单独滚动。 */
+  .cogx-sidebar-section__content {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 200ms ease-out,
+      opacity 180ms ease-out;
+  }
+
+  .cogx-sidebar-section__content--collapsed {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  /* 工作区主窗窄侧栏 hover 浮层：竖向长条，最大高度受窗口高度约束，内容独立滚动。 */
+  .cogx-rail-popover {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    width: 240px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+  }
+
+  .cogx-rail-popover__header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--muted-foreground);
+  }
+
+  .cogx-rail-popover__body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* 工作区主窗左栏 Dock：图标固定 44px，按可用宽度网格排布。 */
+  .cogx-workspace-dock {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 44px);
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 8px;
+  }
+
+  .cogx-workspace-dock__item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--muted);
+    cursor: pointer;
+  }
+
+  .cogx-workspace-dock__item--active {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px var(--ring);
+  }
+
+  .cogx-workspace-dock__dot {
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--primary);
+    transform: translateX(-50%);
+  }
+
+  /* 侧栏右缘拖拽把手：透明热区覆盖边框，悬停或拖动时显示高亮线。 */
+  .cogx-sidebar-resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 50;
+    width: 8px;
+    transform: translateX(-50%);
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .cogx-sidebar-resizer::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: transparent;
+    transition: background-color 140ms ease;
+  }
+
+  .cogx-sidebar-resizer:hover::after,
+  .cogx-sidebar-resizer--dragging::after {
+    background: var(--cogx-window-border);
+  }
+
+  .cogx-preset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .cogx-preset-grid--two {
+    grid-template-rows: 1fr;
+  }
+
+  .cogx-preset-grid--three,
+  .cogx-preset-grid--four {
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .cogx-preset-cell--lead {
+    grid-row: span 2;
+  }
+}

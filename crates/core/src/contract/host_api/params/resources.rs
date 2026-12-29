@@ -110,7 +110,7 @@ pub struct BackupListParams {
     #[serde(default)]
     #[ts(optional)]
     pub page: Option<u64>,
-    /// 每页条数，默认 50，最大 200。
+    /// 每页条数，缺省 30，最大 200。
     #[serde(default)]
     #[ts(optional)]
     pub page_size: Option<u64>,
@@ -124,7 +124,7 @@ pub struct CacheListParams {
     #[serde(default)]
     #[ts(optional)]
     pub page: Option<u64>,
-    /// 每页条数，默认 50，最大 200。
+    /// 每页条数，缺省 30，最大 200。
     #[serde(default)]
     #[ts(optional)]
     pub page_size: Option<u64>,

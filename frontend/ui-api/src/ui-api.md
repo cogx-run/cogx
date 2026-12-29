@@ -199,7 +199,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 返回：`{ ok: true }`。
   - 行为：在系统文件管理器中打开该私有插件的源码目录；非私有或不存在返回 `NOT_FOUND` / `NOT_SUPPORTED`。
 - `plugin.instances.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
-  - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序（`default` / `name` / `id` / `started`）与分页；工作区运行时未加载时返回空列表，仅打开 Solo 窗口时运行时已按需加载，仍会列出运行实例。
+  - 入参：`workspace_id` 必填；其余可选字段控制搜索（插件标识、名称与运行形态）、排序（`default` / `name` / `id` / `started`）与分页；工作区运行时未加载时返回空列表，仅打开 Solo 窗口时运行时已按需加载，仍会列出运行实例。
   - 返回：`{ instances: RunningPluginView[], page, page_size, total, has_more }`。
   - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、启动代次 `launch_id`、承载预设、Solo/Weblet 窗口状态、`transparent_allowed`、开发者工具开关、内存估算，以及 `token_ready` / `api_ready` / `page_ready` 三项就绪状态；前端以 `launch_id` 变化判断承载 iframe 需要重建）；一般 Solo 插件的 `transparent_allowed` 为 `true`，Weblet 的 `transparent_allowed` 为 `false`；Weblet 的 `solo_window.titlebar` 恒为 `true`；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
 - `plugin.window.get({ workspace_id, plugin_id })`
@@ -241,7 +241,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 ### permission
 
 - `permission.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
-  - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页。
+  - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序（`default` / `id`，均按插件标识升序）与分页。
   - 返回：`{ records: PermissionRecordView[], page, page_size, total, has_more }`，每条为 `{ plugin_id, record: AuthRecord }`。
   - 行为：返回工作区已落盘授权记录（当前页）；未落盘插件不出现在列表里；搜索、排序与分页由 Rust 完成。
 - `permission.detail({ workspace_id, plugin_id })`
@@ -505,9 +505,9 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 返回：`{ enabled: boolean }`。
   - 行为：读写操作系统开机自启状态；`set` 立即生效并写系统日志。
 - `source.list({ search?, sort?, order?, page?, page_size? })`
-  - 入参：可选的搜索、排序与分页字段。
+  - 入参：可选的搜索、排序（`default` / `id` / `name` / `updated`）与分页字段。
   - 返回：`{ sources: MountSourceView[], page, page_size, total, has_more }`。
-  - 行为：列出挂载源及当前扫描到的插件、主题与 UI 包摘要（当前页）；`MountSourceView` 含 `source_id`、`title`、`path`、`available`、`plugins`、`themes`、`uis`、`created_at` 与 `updated_at`。搜索匹配源名称、来源标识、目录路径及插件/主题/UI 名称，排序与分页由 Rust 完成（默认按 `source_id` 升序）；目录不可用时保留上次结果；含 5 个页面入口的目录按 UI 包识别，不重复计入插件。
+  - 行为：列出挂载源及当前扫描到的插件、主题与 UI 包摘要（当前页）；`MountSourceView` 含 `source_id`、`title`、`path`、`available`、`plugins`、`themes`、`uis`、`created_at` 与 `updated_at`。搜索匹配源名称、来源标识、目录路径及插件/主题/UI 名称，排序与分页由 Rust 完成（默认按 `source_id` 升序，`order` 可反转任意排序键）；目录不可用时保留上次结果；含 5 个页面入口的目录按 UI 包识别，不重复计入插件。
 - `source.register({ path })`
   - 入参：`path` 为本地目录路径，空白或非法目录被拒绝。
   - 返回：`{ source: MountSourceView }`。

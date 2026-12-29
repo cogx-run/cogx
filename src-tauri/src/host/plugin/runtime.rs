@@ -14,7 +14,7 @@ use cogx_core::contract::RunningPluginView;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::SortRule;
 use cogx_core::contract::apply_sort;
-use cogx_core::contract::contains_search;
+use cogx_core::contract::matches_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
@@ -42,13 +42,14 @@ pub(crate) async fn handle_plugin_instances_list(
                 PluginMode::Solo => "solo",
                 PluginMode::Wallpaper => "wallpaper",
             };
-            let haystack = format!(
-                "{} {} {}",
-                instance.plugin_id.as_str(),
-                instance.title,
-                mode_text
-            );
-            contains_search(&haystack, &needle)
+            matches_search(
+                &[
+                    instance.plugin_id.as_str(),
+                    instance.title.as_str(),
+                    mode_text,
+                ],
+                &needle,
+            )
         });
     }
     let rules: [SortRule<RunningPluginView>; 4] = [

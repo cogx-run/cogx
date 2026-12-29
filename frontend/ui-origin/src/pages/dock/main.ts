@@ -1,6 +1,8 @@
 // CogX 独立 Dock 窗口入口：校验参数并挂载 Vue 插件坞浮窗组件。
 
 import "../../style/globals.css";
+import "../../style/shell.css";
+import "../../style/sidebar.css";
 import "../../style/components.css";
 import { createApp } from "vue";
 import { createHostClient, errorMessage } from "@cogx/ui-api";

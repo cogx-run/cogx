@@ -87,7 +87,7 @@ pub struct PresetListParams {
 pub struct PluginInstanceListParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
-    /// 搜索关键字：匹配插件标识、名称与来源。
+    /// 搜索关键字：匹配插件标识、名称与运行形态。
     #[serde(default)]
     pub search: Option<String>,
     /// 排序字段：`default` / `title` / `id` / `started`。
@@ -174,7 +174,7 @@ pub struct DataResidualsParams {
 pub struct SourceListParams {
     /// 搜索关键字：匹配挂载源标识、路径与插件名。
     pub search: Option<String>,
-    /// 排序字段：`default`（来源标识升序）/ `updated` / `name`。
+    /// 排序字段：`default`（来源标识升序）/ `id` / `updated` / `name`。
     pub sort: Option<String>,
     /// 排序方向，缺省为升序。
     pub order: Option<SortOrder>,

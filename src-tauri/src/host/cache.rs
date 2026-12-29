@@ -9,6 +9,7 @@ use cogx_core::clear_cache;
 use cogx_core::contract::CacheCleanParams;
 use cogx_core::contract::CacheCleanResult;
 use cogx_core::contract::CacheListParams;
+use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
 use super::parse_params;
@@ -21,12 +22,11 @@ pub(super) async fn handle_cache_list(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: CacheListParams = parse_params(params, "cache.list")?;
-    let page = parsed.page.unwrap_or(1).max(1);
-    let page_size = parsed.page_size.unwrap_or(30).clamp(1, 200);
+    let window = resolve_page(parsed.page, parsed.page_size);
     let cache_root = state.cache_root.clone();
     let import_root = state.import_root.clone();
     let report = tokio::task::spawn_blocking(move || {
-        cache_report(&cache_root, &import_root, page, page_size)
+        cache_report(&cache_root, &import_root, window.page, window.page_size)
     })
     .await
     .map_err(|error| CogxError::internal(format!("cache list task failed: {error}")))??;

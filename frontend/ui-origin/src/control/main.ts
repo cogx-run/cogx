@@ -1,6 +1,8 @@
 // CogX 控制中心入口：Vue 3.5 管理台，统一通过 @cogx/ui-api 与 Rust 宿主通信。
 
 import "../style/globals.css";
+import "../style/shell.css";
+import "../style/sidebar.css";
 import "../style/components.css";
 import { createApp } from "vue";
 import { createHostClient, errorMessage } from "@cogx/ui-api";

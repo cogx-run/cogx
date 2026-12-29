@@ -34,7 +34,7 @@ pub(crate) mod import;
 pub(crate) mod runtime;
 
 // 计算插件在当前工作区的有效启用状态：内置插件默认启用，其余需已添加到工作区且启用。
-fn effective_enabled(plugin: &cogx_core::contract::PluginView) -> bool {
+fn effective_enabled(plugin: &PluginView) -> bool {
     if plugin.source.as_str() == "built-in" {
         return plugin
             .record
@@ -58,7 +58,7 @@ fn plugin_sort_title(plugin: &PluginView) -> &str {
 }
 
 // 插件分类：工作区私有 / 已添加到工作区 / 未添加到工作区。
-fn plugin_category(plugin: &cogx_core::contract::PluginView) -> &'static str {
+fn plugin_category(plugin: &PluginView) -> &'static str {
     if plugin.source.is_local() {
         return "private";
     }

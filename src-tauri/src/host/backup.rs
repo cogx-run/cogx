@@ -8,6 +8,8 @@ use cogx_core::contract::BackupListParams;
 use cogx_core::contract::BackupListResult;
 use cogx_core::contract::BackupRestoreParams;
 use cogx_core::contract::BackupRestoreResult;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
 use super::parse_params;
@@ -56,20 +58,12 @@ pub(super) async fn handle_backup_list(
         }
         right.name.cmp(&left.name)
     });
-    let page = parsed.page.unwrap_or(1).max(1) as usize;
-    let page_size = parsed.page_size.unwrap_or(30).clamp(1, 200) as usize;
-    let total = backups.len() as u64;
-    let offset = page.saturating_sub(1).saturating_mul(page_size);
-    let has_more = offset.saturating_add(page_size) < backups.len();
-    let page_backups: Vec<cogx_core::contract::BackupView> = if offset >= backups.len() {
-        Vec::new()
-    } else {
-        backups.into_iter().skip(offset).take(page_size).collect()
-    };
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_backups, total, has_more) = paginate(backups, window);
     result_value(BackupListResult {
         backups: page_backups,
-        page: page as u64,
-        page_size: page_size as u64,
+        page: window.page,
+        page_size: window.page_size,
         total,
         has_more,
     })

@@ -1,0 +1,342 @@
+/* 宿主窗口外壳、自绘标题栏与标签栏样式：挂在 base 层，与 globals.css 保持同一层叠顺序。 */
+@layer base {
+  /* 宿主窗口外壳：透明窗口内由主题令牌画背景与圆角边框；macOS 宿主窗口保留原生圆角与红绿灯，弹窗全平台保留自绘圆角边框。 */
+  .cogx-window-shell {
+    background-color: var(--cogx-window-background);
+    background-image: var(--cogx-surface-texture), var(--cogx-window-gradient);
+    background-size:
+      18px 18px,
+      auto;
+    border: 1px solid var(--cogx-window-border);
+    color: var(--foreground);
+  }
+
+  html[data-platform="windows"] .cogx-window-shell,
+  .cogx-window-shell--dialog {
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  html[data-platform="macos"] .cogx-window-shell--host {
+    border: 0;
+  }
+
+  /* 自绘标题栏：高度与颜色走主题令牌，按钮布局由平台决定。 */
+  .cogx-titlebar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    height: var(--cogx-titlebar-height);
+    background-color: var(--cogx-titlebar-background);
+    background-image: var(--cogx-titlebar-gradient);
+    color: var(--cogx-titlebar-foreground);
+    border-bottom: 1px solid var(--cogx-titlebar-border);
+    user-select: none;
+    -webkit-user-select: none;
+    position: relative;
+    z-index: 100;
+  }
+
+  .cogx-titlebar--mac.cogx-titlebar--host,
+  .cogx-titlebar--mac.cogx-titlebar--compact {
+    padding-left: 78px;
+  }
+
+  .cogx-titlebar--compact {
+    height: 28px;
+  }
+
+  .cogx-titlebar__drag {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 0;
+    height: 100%;
+    padding: 0 12px;
+  }
+
+  .cogx-titlebar--compact .cogx-titlebar__drag {
+    padding: 0;
+  }
+
+  .cogx-titlebar__title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* 两栏外壳：顶部固定行由侧栏头部与标签栏拼接，背景一致视觉上像一条横条。 */
+  .cogx-shell-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    height: var(--cogx-titlebar-height);
+    background-color: var(--cogx-titlebar-background);
+    background-image: var(--cogx-titlebar-gradient);
+    color: var(--cogx-titlebar-foreground);
+    /* 用内阴影画底部分隔线，激活标签延伸到最底部时可以直接盖住并连到内容区。 */
+    box-shadow: inset 0 -1px 0 var(--cogx-titlebar-border);
+    user-select: none;
+    -webkit-user-select: none;
+    position: relative;
+    z-index: 100;
+  }
+
+  .cogx-shell-sidebar-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 0 6px;
+    transition: width 200ms ease-out;
+  }
+
+  /* 拖动侧栏宽度时标题栏左段与侧栏同步变化，不再延迟过渡。 */
+  .cogx-shell-header--resizing .cogx-shell-sidebar-header {
+    transition: none;
+  }
+
+  .cogx-shell-header--mac .cogx-shell-sidebar-header {
+    padding-left: 78px;
+  }
+
+  .cogx-shell-sidebar-title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--cogx-titlebar-foreground);
+    opacity: 0.72;
+  }
+
+  .cogx-titlebar__btn.cogx-shell-toggle {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+  }
+
+  .cogx-titlebar__btn.cogx-shell-toggle svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .cogx-shell-tabbar {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    min-width: 0;
+    height: 100%;
+    /* 标签栏叠一层主色轻底并与侧栏头部留分隔线，避免和标题栏融成一片。 */
+    background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+    box-shadow: inset 1px 0 0 var(--cogx-titlebar-border);
+    position: relative;
+    z-index: 2;
+    overflow: visible;
+  }
+
+  .cogx-shell-tabs {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .cogx-shell-tabs__row {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 0;
+    height: 100%;
+    padding: 3px 6px 0;
+    overflow: visible;
+  }
+
+  .cogx-shell-tab {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin-bottom: 3px;
+    padding: 0 6px 0 10px;
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--foreground) 12%, var(--background));
+    color: var(--cogx-titlebar-foreground);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 72%, transparent);
+    cursor: pointer;
+  }
+
+  /* 无关闭按钮的标签左右内边距对称，例如控制中心的全域标签。 */
+  .cogx-shell-tab--no-close {
+    padding: 0 10px;
+  }
+
+  /* 激活标签贴到底部并与内容区同底色，视觉上连成一体。 */
+  .cogx-shell-tab--active {
+    margin-bottom: 0;
+    border-radius: 7px 7px 0 0;
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow:
+      inset 0 1px 0 var(--cogx-titlebar-border),
+      inset 1px 0 0 var(--cogx-titlebar-border),
+      inset -1px 0 0 var(--cogx-titlebar-border);
+  }
+
+  /* Windows 风格：方角标签与硬朗窗口按钮。 */
+  html[data-platform="windows"] .cogx-shell-tab {
+    border-radius: 4px;
+  }
+
+  html[data-platform="windows"] .cogx-shell-tab--active {
+    border-radius: 4px 4px 0 0;
+  }
+
+  .cogx-shell-tab__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .cogx-shell-tab__close {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  /* 标签栏溢出入口：末尾图标按钮与 hover 展开的全部标签下拉框。 */
+  .cogx-tab-overflow {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    margin-bottom: 3px;
+  }
+
+  .cogx-tab-overflow > .cogx-shell-tab--overflow {
+    justify-content: center;
+    margin-bottom: 0;
+    padding: 0;
+  }
+
+  .cogx-tab-overflow__menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 220px;
+    max-height: min(70vh, 360px);
+    padding: 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+  }
+
+  .cogx-tab-overflow__menu--start {
+    right: auto;
+    left: 0;
+  }
+
+  .cogx-tab-overflow__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+  }
+
+  .cogx-tab-overflow__item--active {
+    background: color-mix(in srgb, var(--foreground) 10%, var(--background));
+    font-weight: var(--font-weight-medium);
+  }
+
+  .cogx-tab-overflow__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .cogx-titlebar__controls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    height: 100%;
+    margin-left: auto;
+  }
+
+  .cogx-titlebar__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .cogx-titlebar__btn svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Windows 保持右上角硬朗方块按钮：方角、满高；hover 统一走玻璃缩放/透明度。 */
+  html[data-platform="windows"] .cogx-titlebar__btn {
+    width: 44px;
+    border-radius: 0;
+  }
+
+  .cogx-titlebar--compact .cogx-titlebar__btn {
+    width: 28px;
+  }
+
+  html[data-platform="windows"] .cogx-titlebar__btn svg,
+  .cogx-titlebar--compact .cogx-titlebar__btn svg {
+    width: 12px;
+    height: 12px;
+  }
+}

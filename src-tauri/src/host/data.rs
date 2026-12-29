@@ -20,6 +20,10 @@ use cogx_core::contract::WorkspaceCleanupParams;
 use cogx_core::contract::WorkspaceCleanupTarget;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::apply_sort;
+use cogx_core::contract::matches_search;
+use cogx_core::contract::normalize_search;
+use cogx_core::contract::paginate;
+use cogx_core::contract::resolve_page;
 use cogx_core::runtime::workspace::build_data_report;
 use cogx_core::runtime::workspace::build_residual_report;
 use serde_json::Value;
@@ -130,9 +134,9 @@ pub(super) async fn handle_data_residuals(
         &snapshot.installed,
         &workspace_id,
     )?;
-    if let Some(needle) = cogx_core::contract::normalize_search(parsed.search.as_deref()) {
+    if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         report.entries.retain(|entry| {
-            cogx_core::contract::matches_search(
+            matches_search(
                 &[entry.plugin_id.as_str(), entry.plugin_name.as_str()],
                 &needle,
             )
@@ -161,8 +165,8 @@ pub(super) async fn handle_data_residuals(
         &rules,
         "residual",
     )?;
-    let window = cogx_core::contract::resolve_page(parsed.page, parsed.page_size);
-    let (page_entries, total, has_more) = cogx_core::contract::paginate(report.entries, window);
+    let window = resolve_page(parsed.page, parsed.page_size);
+    let (page_entries, total, has_more) = paginate(report.entries, window);
     report.entries = page_entries;
     result_value(DataResidualsResult {
         report,
