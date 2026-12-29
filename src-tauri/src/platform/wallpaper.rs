@@ -27,15 +27,15 @@ pub fn attach_desktop_window(
     }
 }
 
-// macOS：把窗口降到桌面图标之下、系统壁纸之上的层级，并忽略鼠标事件。
+// macOS：把窗口降到桌面图标之下、系统壁纸之上的层级，跨所有桌面空间常驻并忽略鼠标事件。
 #[cfg(target_os = "macos")]
 mod macos_desktop {
+    use objc2_app_kit::NSWindow;
+    use objc2_app_kit::NSWindowCollectionBehavior;
     use tauri::WebviewWindow;
 
-    // 设置桌面层级并禁用鼠标事件。
+    // 设置桌面层级、跨空间行为并禁用鼠标事件。
     pub(super) fn attach(window: &WebviewWindow) -> anyhow::Result<()> {
-        use objc2_app_kit::NSWindow;
-
         let _ = window.set_always_on_bottom(true);
         let pointer = window.ns_window()? as *mut NSWindow;
         if pointer.is_null() {
@@ -45,6 +45,12 @@ mod macos_desktop {
         // kCGDesktopIconWindowLevel (-2147483603) 下一级：位于桌面图标下方、系统壁纸上方。
         ns_window.setLevel(-2_147_483_604);
         ns_window.setIgnoresMouseEvents(true);
+        // 跟随切到任意桌面空间并保持固定，同时不进入窗口切换循环。
+        ns_window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle,
+        );
         Ok(())
     }
 }
