@@ -3,7 +3,6 @@
 // 写操作由各页面调用宿主 API 后按需刷新对应分片。
 
 import { computed, ref, watch } from "vue";
-import type { ComputedRef, Ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { GlobalSettings } from "@cogx/shared/types/GlobalSettings";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
@@ -14,13 +13,14 @@ import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
 import type { HostClient, HostEventMap } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
-import { errorMessage } from "@cogx/ui-api";
-import { createSliceRunner } from "@src/data/slice-runner";
+import { createStoreSlices } from "@src/control/store-slices";
+import { EMPTY_DOCK } from "@src/control/store-types";
+import type { ControlStore, DomainKey, PluginSettingsFocus } from "@src/control/store-types";
 import { showToast } from "@src/control/toast";
-import { loadPluginModelsBundle } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
-export type DomainKey = "global" | "workshop" | "workspace";
+export type { ControlStore, DomainKey, PluginSettingsFocus } from "@src/control/store-types";
+export { workshopTitleKey } from "@src/control/store-types";
 
 /// 控制中心工作区域支持的菜单标识，用于校验 settings-open 的 panel 参数。
 const WORKSPACE_MENUS = new Set([
@@ -35,94 +35,8 @@ const WORKSPACE_MENUS = new Set([
   "trash",
 ]);
 
-/// 工坊占位页标题对应的翻译键。
-const WORKSHOP_TITLE_KEYS: Record<string, string> = {
-  online: "workshopPlaceholder.onlineTitle",
-  collections: "workshopPlaceholder.collectionsTitle",
-  templates: "workshopPlaceholder.templatesTitle",
-};
-
-/// 取工坊占位页标题的翻译键；未登记返回空实现标记。
-export function workshopTitleKey(menuId: string): string {
-  return WORKSHOP_TITLE_KEYS[menuId] ?? "shell.placeholderTitle";
-}
-
-/// 控制中心插件/预设面板定位请求：来自 settings-open 推送。
-export interface PluginSettingsFocus {
-  workspace_id: string;
-  plugin_id: string;
-  preset_id: string;
-  panel: string;
-  nonce: number;
-}
-
-/// 控制中心可独立刷新的数据分片，与 ui-api 区域一一对应。
-type SliceKey =
-  | "workspaces"
-  | "plugins"
-  | "running"
-  | "presets"
-  | "dock"
-  | "themes"
-  | "globalThemes"
-  | "settings"
-  | "uis"
-  | "mountSources";
-
-/// 控制中心路由与数据状态：当前全域菜单、工作区选择与共享数据切片。
-export interface ControlStore {
-  client: HostClient;
-  workspaces: Ref<WorkspaceView[]>;
-  selectedWorkspaceId: Ref<string | null>;
-  domain: Ref<DomainKey>;
-  activeMenu: Ref<string>;
-  focusWorkspaceAdd: Ref<number>;
-  settingsFocus: Ref<PluginSettingsFocus | null>;
-  selectedWorkspace: ComputedRef<WorkspaceView | null>;
-  plugins: Ref<PluginViewModel[]>;
-  running: Ref<RunningPluginView[]>;
-  presets: Ref<PresetView[]>;
-  dock: Ref<DockConfig>;
-  themes: Ref<ThemeView[]>;
-  themeBasePreview: Ref<ThemePreviewView | null>;
-  globalThemes: Ref<ThemeView[]>;
-  globalThemeBasePreview: Ref<ThemePreviewView | null>;
-  settings: Ref<GlobalSettings | null>;
-  uis: Ref<UiView[]>;
-  mountSources: Ref<MountSourceView[]>;
-  getDraft(key: string): string | undefined;
-  setDraft(key: string, value: string): void;
-  initialize(preferredId?: string | null): Promise<void>;
-  refreshWorkspaces(preferredId?: string | null): Promise<void>;
-  refreshPlugins(): Promise<void>;
-  refreshRunning(): Promise<void>;
-  refreshPresets(): Promise<void>;
-  refreshDock(): Promise<void>;
-  refreshThemes(): Promise<void>;
-  refreshGlobalThemes(): Promise<void>;
-  refreshSettings(): Promise<void>;
-  refreshUis(): Promise<void>;
-  refreshMountSources(): Promise<void>;
-  setNotice(message: string | null): void;
-  selectMenu(menu: string): void;
-  switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;
-  openWorkspaceDomain(workspaceId: string, menu?: string): void;
-  addWorkspace(): void;
-  dispose(): void;
-}
-
-const EMPTY_DOCK: DockConfig = {
-  detached: false,
-  edge: "left",
-  items: [],
-  hidden: [],
-  transparent: true,
-  titlebar: false,
-};
-
 // 创建控制中心共享状态。
 export function createControlStore(client: HostClient): ControlStore {
-  const { api } = client;
   const workspaces = ref<WorkspaceView[]>([]);
   const selectedWorkspaceId = ref<string | null>(null);
   const domain = ref<DomainKey>("global");
@@ -144,7 +58,6 @@ export function createControlStore(client: HostClient): ControlStore {
   // 每个域/工作区记住上次查看的菜单，切换回来时直接回到该页面。
   const menuByContext = new Map<string, string>();
   const eventDisposers: Array<() => void> = [];
-  let workspacePreferredId: string | null | undefined;
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
     const id = selectedWorkspaceId.value;
@@ -177,220 +90,33 @@ export function createControlStore(client: HostClient): ControlStore {
     drafts.set(key, value);
   }
 
-  async function fetchWorkspaces(): Promise<void> {
-    try {
-      const result = await api.workspace.list({ page_size: 200 });
-      workspaces.value = result.workspaces;
-    } catch (error) {
-      setNotice(errorMessage(error));
-      return;
-    }
-    const wanted =
-      workspacePreferredId === undefined ? selectedWorkspaceId.value : workspacePreferredId;
-    workspacePreferredId = undefined;
-    const exists = wanted !== null && workspaces.value.some((item) => item.workspace_id === wanted);
-    if (exists) {
-      selectedWorkspaceId.value = wanted;
-    } else if (workspaces.value.length > 0) {
-      selectedWorkspaceId.value = workspaces.value[0]?.workspace_id ?? null;
-    } else {
-      selectedWorkspaceId.value = null;
-    }
-    if (domain.value === "workspace") {
-      syncContext();
-    }
-  }
-
-  async function fetchPlugins(): Promise<void> {
-    const workspaceId = selectedWorkspaceId.value;
-    if (workspaceId === null) {
-      plugins.value = [];
-      running.value = [];
-      return;
-    }
-    try {
-      const bundle = await loadPluginModelsBundle(api, workspaceId, {
-        includeRuntime: true,
-        includePermissions: true,
-      });
-      if (selectedWorkspaceId.value === workspaceId) {
-        plugins.value = bundle.models;
-        running.value = bundle.instances;
-      }
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchRunning(): Promise<void> {
-    const workspaceId = selectedWorkspaceId.value;
-    if (workspaceId === null) {
-      running.value = [];
-      return;
-    }
-    try {
-      const result = await api.plugin.instances.list({ workspace_id: workspaceId, page_size: 200 });
-      if (selectedWorkspaceId.value === workspaceId) {
-        running.value = result.instances;
-      }
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchPresets(): Promise<void> {
-    const workspaceId = selectedWorkspaceId.value;
-    if (workspaceId === null) {
-      presets.value = [];
-      return;
-    }
-    try {
-      const result = await api.preset.list({ workspace_id: workspaceId, page_size: 200 });
-      if (selectedWorkspaceId.value === workspaceId) {
-        presets.value = result.presets;
-      }
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchDock(): Promise<void> {
-    const workspaceId = selectedWorkspaceId.value;
-    if (workspaceId === null) {
-      dock.value = EMPTY_DOCK;
-      return;
-    }
-    try {
-      const result = await api.dock.get({ workspace_id: workspaceId });
-      if (selectedWorkspaceId.value === workspaceId) {
-        dock.value = result.dock;
-      }
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchThemes(): Promise<void> {
-    const workspaceId = selectedWorkspaceId.value;
-    if (workspaceId === null) {
-      themes.value = [];
-      themeBasePreview.value = null;
-      return;
-    }
-    try {
-      const result = await api.theme.list({ workspace_id: workspaceId, page_size: 200 });
-      if (selectedWorkspaceId.value === workspaceId) {
-        themes.value = result.themes;
-        themeBasePreview.value = result.base_preview;
-      }
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchGlobalThemes(): Promise<void> {
-    try {
-      const result = await api.theme.list({ page_size: 200 });
-      globalThemes.value = result.themes;
-      globalThemeBasePreview.value = result.base_preview;
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchSettings(): Promise<void> {
-    try {
-      const result = await api.settings.get();
-      settings.value = result.settings;
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchUis(): Promise<void> {
-    try {
-      const result = await api.ui.list({ page_size: 200 });
-      uis.value = result.uis;
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchMountSources(): Promise<void> {
-    try {
-      const result = await api.source.list({ page_size: 200 });
-      mountSources.value = result.sources;
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  const sliceRunners: Record<SliceKey, () => Promise<void>> = {
-    workspaces: createSliceRunner(fetchWorkspaces),
-    plugins: createSliceRunner(fetchPlugins),
-    running: createSliceRunner(fetchRunning),
-    presets: createSliceRunner(fetchPresets),
-    dock: createSliceRunner(fetchDock),
-    themes: createSliceRunner(fetchThemes),
-    globalThemes: createSliceRunner(fetchGlobalThemes),
-    settings: createSliceRunner(fetchSettings),
-    uis: createSliceRunner(fetchUis),
-    mountSources: createSliceRunner(fetchMountSources),
-  };
-
-  function requestSlice(key: SliceKey): Promise<void> {
-    return sliceRunners[key]();
-  }
-
-  // 推送到达后立即刷新对应分片；并发安全由分片执行器负责，不做时间防抖。
-  function refreshSlices(...keys: SliceKey[]): void {
-    void flushRefreshes(keys);
-  }
-
-  async function flushRefreshes(keys: SliceKey[]): Promise<void> {
-    if (keys.includes("workspaces")) {
-      await requestSlice("workspaces");
-    }
-    const tasks: Array<Promise<void>> = [];
-    for (const key of keys) {
-      if (key !== "workspaces") {
-        tasks.push(requestSlice(key));
-      }
-    }
-    await Promise.all(tasks);
-  }
-
-  async function refreshWorkspaceData(): Promise<void> {
-    if (selectedWorkspaceId.value === null) {
-      plugins.value = [];
-      running.value = [];
-      presets.value = [];
-      dock.value = EMPTY_DOCK;
-      themes.value = [];
-      themeBasePreview.value = null;
-      return;
-    }
-    await Promise.all([
-      requestSlice("plugins"),
-      requestSlice("presets"),
-      requestSlice("dock"),
-      requestSlice("themes"),
-    ]);
-  }
-
-  async function initialize(preferredId?: string | null): Promise<void> {
-    workspacePreferredId = preferredId === undefined ? selectedWorkspaceId.value : preferredId;
-    await Promise.all([
-      requestSlice("workspaces"),
-      requestSlice("settings"),
-      requestSlice("uis"),
-      requestSlice("globalThemes"),
-      requestSlice("mountSources"),
-    ]);
-    if (domain.value === "workspace" && selectedWorkspaceId.value !== null) {
-      await refreshWorkspaceData();
-    }
-  }
+  const slices = createStoreSlices(
+    client,
+    {
+      workspaces,
+      selectedWorkspaceId,
+      plugins,
+      running,
+      presets,
+      dock,
+      themes,
+      themeBasePreview,
+      globalThemes,
+      globalThemeBasePreview,
+      settings,
+      uis,
+      mountSources,
+    },
+    {
+      setNotice,
+      onWorkspacesRefreshed: () => {
+        if (domain.value === "workspace") {
+          syncContext();
+        }
+      },
+      isWorkspaceDomain: () => domain.value === "workspace",
+    },
+  );
 
   // 推送是否属于当前选中的工作区；没有 workspace_id 字段时按全局事件处理。
   function matchesSelectedWorkspace(id: string | undefined): boolean {
@@ -417,7 +143,7 @@ export function createControlStore(client: HostClient): ControlStore {
       menu = "presets";
     }
     // 正在刷新工作区列表时，以本次定位目标为准，避免随后返回的列表把选中项改回默认工作区。
-    workspacePreferredId = workspaceId;
+    slices.setPreferredWorkspace(workspaceId);
     openWorkspaceDomain(workspaceId, menu);
     if (hasPlugin || hasPreset) {
       const previousNonce = settingsFocus.value?.nonce ?? 0;
@@ -441,36 +167,36 @@ export function createControlStore(client: HostClient): ControlStore {
       applySettingsOpen(data);
     }),
     client.onPush("workspaces-changed", () => {
-      refreshSlices("workspaces");
+      slices.refreshSlices("workspaces");
     }),
     client.onPush("plugins-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        refreshSlices("plugins");
+        slices.refreshSlices("plugins");
       }
     }),
     client.onPush("presets-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        refreshSlices("presets", "plugins");
+        slices.refreshSlices("presets", "plugins");
       }
     }),
     client.onPush("dock-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        refreshSlices("dock");
+        slices.refreshSlices("dock");
       }
     }),
     client.onPush("permissions-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        refreshSlices("plugins");
+        slices.refreshSlices("plugins");
       }
     }),
     client.onPush("theme-changed", () => {
-      refreshSlices("themes", "globalThemes", "settings");
+      slices.refreshSlices("themes", "globalThemes", "settings");
     }),
     client.onPush("language-changed", () => {
-      refreshSlices("settings");
+      slices.refreshSlices("settings");
     }),
     client.onPush("developer-mode-changed", () => {
-      refreshSlices("settings");
+      slices.refreshSlices("settings");
     }),
   );
 
@@ -545,17 +271,12 @@ export function createControlStore(client: HostClient): ControlStore {
     focusWorkspaceAdd.value += 1;
   }
 
-  function refreshWorkspaces(preferredId?: string | null): Promise<void> {
-    workspacePreferredId = preferredId === undefined ? selectedWorkspaceId.value : preferredId;
-    return requestSlice("workspaces");
-  }
-
   // 进入工作区域、切换工作区或工作区开关状态变化时统一刷新该工作区的数据切片。
   watch(
     [domain, selectedWorkspaceId, () => selectedWorkspace.value?.open ?? false],
     ([nextDomain, nextWorkspaceId]) => {
       if (nextDomain === "workspace" && nextWorkspaceId !== null) {
-        void refreshWorkspaceData();
+        void slices.refreshWorkspaceData();
       }
     },
     { immediate: true },
@@ -592,17 +313,17 @@ export function createControlStore(client: HostClient): ControlStore {
     mountSources,
     getDraft,
     setDraft,
-    initialize,
-    refreshWorkspaces,
-    refreshPlugins: sliceRunners.plugins,
-    refreshRunning: sliceRunners.running,
-    refreshPresets: sliceRunners.presets,
-    refreshDock: sliceRunners.dock,
-    refreshThemes: sliceRunners.themes,
-    refreshGlobalThemes: sliceRunners.globalThemes,
-    refreshSettings: sliceRunners.settings,
-    refreshUis: sliceRunners.uis,
-    refreshMountSources: sliceRunners.mountSources,
+    initialize: slices.initialize,
+    refreshWorkspaces: slices.refreshWorkspaces,
+    refreshPlugins: slices.runners.plugins,
+    refreshRunning: slices.runners.running,
+    refreshPresets: slices.runners.presets,
+    refreshDock: slices.runners.dock,
+    refreshThemes: slices.runners.themes,
+    refreshGlobalThemes: slices.runners.globalThemes,
+    refreshSettings: slices.runners.settings,
+    refreshUis: slices.runners.uis,
+    refreshMountSources: slices.runners.mountSources,
     setNotice,
     selectMenu,
     switchDomain,

@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::PluginCategoryCounts;
 use cogx_core::contract::PluginCloneParams;
@@ -16,9 +15,12 @@ use cogx_core::contract::PluginResult;
 use cogx_core::contract::PluginRunParams;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginUpdateParams;
+use cogx_core::contract::PluginView;
 use cogx_core::contract::RemovedResult;
 use cogx_core::contract::SortOrder;
-use cogx_core::contract::contains_search;
+use cogx_core::contract::SortRule;
+use cogx_core::contract::apply_sort;
+use cogx_core::contract::matches_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
@@ -44,6 +46,15 @@ fn effective_enabled(plugin: &cogx_core::contract::PluginView) -> bool {
         Some(entry) => entry.added && entry.enabled,
         None => false,
     }
+}
+
+// 插件列表排序使用的展示标题：优先元数据标题，缺失时回退插件名。
+fn plugin_sort_title(plugin: &PluginView) -> &str {
+    plugin
+        .meta
+        .as_ref()
+        .map(|meta| meta.title.as_str())
+        .unwrap_or(plugin.plugin_name.as_str())
 }
 
 // 插件分类：工作区私有 / 已添加到工作区 / 未添加到工作区。
@@ -88,25 +99,20 @@ pub(super) async fn handle_plugin_list(
     }
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         plugins.retain(|plugin| {
-            let mut haystack = format!(
-                "{} {} {}",
+            let mut fields: Vec<&str> = vec![
                 plugin.plugin_id.as_str(),
                 plugin.source.as_str(),
-                plugin.plugin_name.as_str()
-            );
+                plugin.plugin_name.as_str(),
+            ];
             if let Some(meta) = &plugin.meta {
-                haystack.push(' ');
-                haystack.push_str(&meta.title);
-                haystack.push(' ');
-                haystack.push_str(&meta.description);
-                haystack.push(' ');
-                haystack.push_str(&meta.author);
+                fields.push(&meta.title);
+                fields.push(&meta.description);
+                fields.push(&meta.author);
                 for keyword in &meta.keywords {
-                    haystack.push(' ');
-                    haystack.push_str(keyword);
+                    fields.push(keyword);
                 }
             }
-            contains_search(&haystack, &needle)
+            matches_search(&fields, &needle)
         });
     }
     let mut category_counts = PluginCategoryCounts::default();
@@ -123,43 +129,45 @@ pub(super) async fn handle_plugin_list(
             plugins.retain(|plugin| plugin_category(plugin) == trimmed);
         }
     }
-    let order = parsed.order.unwrap_or(SortOrder::Asc);
-    let sort_key = parsed.sort.as_deref().unwrap_or("default");
-    let title_of = |plugin: &cogx_core::contract::PluginView| {
-        plugin
-            .meta
-            .as_ref()
-            .map(|meta| meta.title.clone())
-            .unwrap_or_else(|| plugin.plugin_name.as_str().to_string())
-    };
-    match sort_key {
-        "default" => {
-            if order == SortOrder::Desc {
-                plugins.reverse();
-            }
-        }
-        "name" | "title" => plugins.sort_by(|left, right| {
-            title_of(left)
-                .to_lowercase()
-                .cmp(&title_of(right).to_lowercase())
-                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
-        }),
-        "id" => plugins.sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id)),
-        "source" => plugins.sort_by(|left, right| {
-            left.source
-                .as_str()
-                .cmp(right.source.as_str())
-                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
-        }),
-        other => {
-            return Err(
-                CogxError::invalid_argument(format!("unsupported plugin sort: {other}")).into(),
-            );
-        }
-    }
-    if order == SortOrder::Desc && sort_key != "default" {
-        plugins.reverse();
-    }
+    let rules: [SortRule<PluginView>; 4] = [
+        SortRule {
+            keys: &["default"],
+            default_order: SortOrder::Asc,
+            compare: None,
+        },
+        SortRule {
+            keys: &["name", "title"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                plugin_sort_title(left)
+                    .to_lowercase()
+                    .cmp(&plugin_sort_title(right).to_lowercase())
+                    .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+            }),
+        },
+        SortRule {
+            keys: &["id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.plugin_id.cmp(&right.plugin_id)),
+        },
+        SortRule {
+            keys: &["source"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.source
+                    .as_str()
+                    .cmp(right.source.as_str())
+                    .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+            }),
+        },
+    ];
+    apply_sort(
+        &mut plugins,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "plugin",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_plugins, total, has_more) = paginate(plugins, window);
     result_value(PluginListResult {

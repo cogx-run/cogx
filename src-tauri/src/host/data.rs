@@ -13,9 +13,13 @@ use cogx_core::contract::DataReportResult;
 use cogx_core::contract::DataResidualsResult;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
+use cogx_core::contract::ResidualEntryView;
+use cogx_core::contract::SortOrder;
+use cogx_core::contract::SortRule;
 use cogx_core::contract::WorkspaceCleanupParams;
 use cogx_core::contract::WorkspaceCleanupTarget;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::apply_sort;
 use cogx_core::runtime::workspace::build_data_report;
 use cogx_core::runtime::workspace::build_residual_report;
 use serde_json::Value;
@@ -128,34 +132,35 @@ pub(super) async fn handle_data_residuals(
     )?;
     if let Some(needle) = cogx_core::contract::normalize_search(parsed.search.as_deref()) {
         report.entries.retain(|entry| {
-            let haystack = format!(
-                "{} {}",
-                entry.plugin_id.as_str(),
-                entry.plugin_name.as_str()
-            );
-            cogx_core::contract::contains_search(&haystack, &needle)
+            cogx_core::contract::matches_search(
+                &[entry.plugin_id.as_str(), entry.plugin_name.as_str()],
+                &needle,
+            )
         });
     }
-    let order = parsed.order.unwrap_or(cogx_core::contract::SortOrder::Asc);
-    match parsed.sort.as_deref().unwrap_or("default") {
-        "default" | "id" => report
-            .entries
-            .sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id)),
-        "size" => report.entries.sort_by(|left, right| {
-            left.size_bytes
-                .cmp(&right.size_bytes)
-                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
-        }),
-        other => {
-            return Err(cogx_core::CogxError::invalid_argument(format!(
-                "unsupported residual sort: {other}"
-            ))
-            .into());
-        }
-    }
-    if order == cogx_core::contract::SortOrder::Desc {
-        report.entries.reverse();
-    }
+    let rules: [SortRule<ResidualEntryView>; 2] = [
+        SortRule {
+            keys: &["default", "id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.plugin_id.cmp(&right.plugin_id)),
+        },
+        SortRule {
+            keys: &["size"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.size_bytes
+                    .cmp(&right.size_bytes)
+                    .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+            }),
+        },
+    ];
+    apply_sort(
+        &mut report.entries,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "residual",
+    )?;
     let window = cogx_core::contract::resolve_page(parsed.page, parsed.page_size);
     let (page_entries, total, has_more) = cogx_core::contract::paginate(report.entries, window);
     report.entries = page_entries;

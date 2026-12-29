@@ -10,9 +10,12 @@ use cogx_core::contract::PermissionListParams;
 use cogx_core::contract::PermissionListResult;
 use cogx_core::contract::PermissionPathParams;
 use cogx_core::contract::PermissionRecordResult;
+use cogx_core::contract::PermissionRecordView;
 use cogx_core::contract::PermissionSaveParams;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::SortRule;
+use cogx_core::contract::apply_sort;
 use cogx_core::contract::contains_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
@@ -38,10 +41,18 @@ pub(super) async fn handle_permission_list(
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         records.retain(|item| contains_search(item.plugin_id.as_str(), &needle));
     }
-    records.sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id));
-    if parsed.order == Some(SortOrder::Desc) {
-        records.reverse();
-    }
+    let rules: [SortRule<PermissionRecordView>; 1] = [SortRule {
+        keys: &["default", "id"],
+        default_order: SortOrder::Asc,
+        compare: Some(|left, right| left.plugin_id.cmp(&right.plugin_id)),
+    }];
+    apply_sort(
+        &mut records,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "permission",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_records, total, has_more) = paginate(records, window);
     result_value(PermissionListResult {

@@ -49,18 +49,14 @@ impl CoreRuntime {
                     Err(error) => {
                         // 重启失败保留弹窗，让用户改选终止或忽略。
                         self.restore_fault(fault_id.to_string(), fault.clone());
-                        self.logger.log_system(
-                            "error",
-                            Some(&fault.workspace_id),
-                            Some(&fault.plugin_id),
-                            "plugin.fault",
-                            "RESTART_FAILED",
-                            Some(format!("{fault_id}: {error}").as_str()),
-                        );
-                        self.notify_plugin_wake_failed(
+                        self.report_plugin_failure(
                             &fault.workspace_id,
                             &fault.plugin_id,
+                            "plugin.fault",
+                            "RESTART_FAILED",
+                            Some(fault_id),
                             &error,
+                            true,
                         );
                         Err(error)
                     }

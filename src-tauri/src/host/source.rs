@@ -6,13 +6,16 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::MountSourceListResult;
 use cogx_core::contract::MountSourceResult;
+use cogx_core::contract::MountSourceView;
 use cogx_core::contract::RemovedResult;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::SortRule;
 use cogx_core::contract::SourceIdParams;
 use cogx_core::contract::SourceListParams;
 use cogx_core::contract::SourceRegisterParams;
 use cogx_core::contract::SourceRenameParams;
-use cogx_core::contract::contains_search;
+use cogx_core::contract::apply_sort;
+use cogx_core::contract::matches_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
@@ -32,56 +35,55 @@ pub(super) async fn handle_source_list(
     let mut sources = state.mount_sources().list();
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         sources.retain(|source| {
-            let mut haystack = format!(
-                "{} {} {}",
+            let mut fields: Vec<&str> = vec![
                 source.source_id.as_str(),
-                source.title,
-                source.path
-            );
+                source.title.as_str(),
+                source.path.as_str(),
+            ];
             for plugin in &source.plugins {
-                haystack.push(' ');
-                haystack.push_str(plugin.plugin_name.as_str());
-                haystack.push(' ');
-                haystack.push_str(&plugin.title);
+                fields.push(plugin.plugin_name.as_str());
+                fields.push(plugin.title.as_str());
             }
             for theme in &source.themes {
-                haystack.push(' ');
-                haystack.push_str(theme.theme_name.as_str());
-                haystack.push(' ');
-                haystack.push_str(&theme.title);
+                fields.push(theme.theme_name.as_str());
+                fields.push(theme.title.as_str());
             }
             for ui in &source.uis {
-                haystack.push(' ');
-                haystack.push_str(ui.ui_name.as_str());
-                haystack.push(' ');
-                haystack.push_str(&ui.title);
+                fields.push(ui.ui_name.as_str());
+                fields.push(ui.title.as_str());
             }
-            contains_search(&haystack, &needle)
+            matches_search(&fields, &needle)
         });
     }
-    let order = parsed.order.unwrap_or(SortOrder::Asc);
-    let sort_key = parsed.sort.as_deref().unwrap_or("default");
-    match sort_key {
-        "default" | "id" => {
-            sources.sort_by(|left, right| left.source_id.cmp(&right.source_id));
-        }
-        "name" => sources.sort_by(|left, right| {
-            left.plugins
-                .len()
-                .cmp(&right.plugins.len())
-                .then_with(|| left.source_id.as_str().cmp(right.source_id.as_str()))
-        }),
-        "updated" => sources.sort_by_key(|source| source.updated_at),
-        other => {
-            return Err(CogxError::invalid_argument(format!(
-                "unsupported mount source sort: {other}"
-            ))
-            .into());
-        }
-    }
-    if order == SortOrder::Desc && sort_key != "default" {
-        sources.reverse();
-    }
+    let rules: [SortRule<MountSourceView>; 3] = [
+        SortRule {
+            keys: &["default", "id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.source_id.cmp(&right.source_id)),
+        },
+        SortRule {
+            keys: &["name"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.plugins
+                    .len()
+                    .cmp(&right.plugins.len())
+                    .then_with(|| left.source_id.as_str().cmp(right.source_id.as_str()))
+            }),
+        },
+        SortRule {
+            keys: &["updated"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.updated_at.cmp(&right.updated_at)),
+        },
+    ];
+    apply_sort(
+        &mut sources,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "mount source",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_sources, total, has_more) = paginate(sources, window);
     result_value(MountSourceListResult {

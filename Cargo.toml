@@ -59,6 +59,9 @@ tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-dialog = "2.9.0"
 # Windows 宿主窗口圆角：Win11 使用 DWM 系统圆角，Win10 回退窗口区域裁剪；均不依赖透明窗口。
+# macOS 桌面层窗口层级调整（平台能力层专用）。
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",

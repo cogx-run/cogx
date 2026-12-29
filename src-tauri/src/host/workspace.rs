@@ -6,6 +6,7 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::SortRule;
 use cogx_core::contract::WorkspaceCloseParams;
 use cogx_core::contract::WorkspaceCollectionResult;
 use cogx_core::contract::WorkspaceCreateParams;
@@ -18,7 +19,9 @@ use cogx_core::contract::WorkspacePathParams;
 use cogx_core::contract::WorkspaceReorderParams;
 use cogx_core::contract::WorkspaceResult;
 use cogx_core::contract::WorkspaceUpdateParams;
-use cogx_core::contract::contains_search;
+use cogx_core::contract::WorkspaceView;
+use cogx_core::contract::apply_sort;
+use cogx_core::contract::matches_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
@@ -37,39 +40,49 @@ pub(super) async fn handle_workspace_list(
     let mut workspaces = state.core.call(|core| core.list_workspaces()).await??;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         workspaces.retain(|workspace| {
-            let haystack = format!(
-                "{} {} {}",
-                workspace.workspace_id.as_str(),
-                workspace.name,
-                workspace.path
-            );
-            contains_search(&haystack, &needle)
+            matches_search(
+                &[
+                    workspace.workspace_id.as_str(),
+                    &workspace.name,
+                    &workspace.path,
+                ],
+                &needle,
+            )
         });
     }
-    let order = parsed.order.unwrap_or(SortOrder::Asc);
-    match parsed.sort.as_deref().unwrap_or("default") {
-        "default" => {
-            if order == SortOrder::Desc {
-                workspaces.reverse();
-            }
-        }
-        "name" => workspaces.sort_by(|left, right| left.name.cmp(&right.name)),
-        "id" => workspaces.sort_by(|left, right| left.workspace_id.cmp(&right.workspace_id)),
-        "last_opened" => workspaces.sort_by(|left, right| {
-            left.last_opened_at
-                .unwrap_or(i64::MIN)
-                .cmp(&right.last_opened_at.unwrap_or(i64::MIN))
-        }),
-        other => {
-            return Err(CogxError::invalid_argument(format!(
-                "unsupported workspace sort: {other}"
-            ))
-            .into());
-        }
-    }
-    if order == SortOrder::Desc && parsed.sort.as_deref().unwrap_or("default") != "default" {
-        workspaces.reverse();
-    }
+    let rules: [SortRule<WorkspaceView>; 4] = [
+        SortRule {
+            keys: &["default"],
+            default_order: SortOrder::Asc,
+            compare: None,
+        },
+        SortRule {
+            keys: &["name"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.name.cmp(&right.name)),
+        },
+        SortRule {
+            keys: &["id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.workspace_id.cmp(&right.workspace_id)),
+        },
+        SortRule {
+            keys: &["last_opened"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.last_opened_at
+                    .unwrap_or(i64::MIN)
+                    .cmp(&right.last_opened_at.unwrap_or(i64::MIN))
+            }),
+        },
+    ];
+    apply_sort(
+        &mut workspaces,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "workspace",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_workspaces, total, has_more) = paginate(workspaces, window);
     result_value(WorkspaceListResult {

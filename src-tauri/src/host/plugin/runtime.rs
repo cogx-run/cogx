@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use cogx_core::CogxError;
 use cogx_core::contract::PluginInstanceListParams;
 use cogx_core::contract::PluginInstanceListResult;
 use cogx_core::contract::PluginInstanceResult;
@@ -11,7 +10,10 @@ use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginWindowDevtoolsParams;
 use cogx_core::contract::PluginWindowResult;
 use cogx_core::contract::PluginWindowUpdateParams;
+use cogx_core::contract::RunningPluginView;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::SortRule;
+use cogx_core::contract::apply_sort;
 use cogx_core::contract::contains_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
@@ -49,36 +51,44 @@ pub(crate) async fn handle_plugin_instances_list(
             contains_search(&haystack, &needle)
         });
     }
-    let order = parsed.order.unwrap_or(SortOrder::Asc);
-    let sort_key = parsed.sort.as_deref().unwrap_or("default");
-    match sort_key {
-        "default" => {
-            if order == SortOrder::Desc {
-                instances.reverse();
-            }
-        }
-        "title" | "name" => instances.sort_by(|left, right| {
-            left.title
-                .to_lowercase()
-                .cmp(&right.title.to_lowercase())
-                .then_with(|| left.plugin_id.cmp(&right.plugin_id))
-        }),
-        "id" => instances.sort_by(|left, right| left.plugin_id.cmp(&right.plugin_id)),
-        "started" => instances.sort_by(|left, right| {
-            left.started_at
-                .unwrap_or(i64::MIN)
-                .cmp(&right.started_at.unwrap_or(i64::MIN))
-        }),
-        other => {
-            return Err(CogxError::invalid_argument(format!(
-                "unsupported running plugin sort: {other}"
-            ))
-            .into());
-        }
-    }
-    if order == SortOrder::Desc && sort_key != "default" {
-        instances.reverse();
-    }
+    let rules: [SortRule<RunningPluginView>; 4] = [
+        SortRule {
+            keys: &["default"],
+            default_order: SortOrder::Asc,
+            compare: None,
+        },
+        SortRule {
+            keys: &["title", "name"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.title
+                    .to_lowercase()
+                    .cmp(&right.title.to_lowercase())
+                    .then_with(|| left.plugin_id.cmp(&right.plugin_id))
+            }),
+        },
+        SortRule {
+            keys: &["id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.plugin_id.cmp(&right.plugin_id)),
+        },
+        SortRule {
+            keys: &["started"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.started_at
+                    .unwrap_or(i64::MIN)
+                    .cmp(&right.started_at.unwrap_or(i64::MIN))
+            }),
+        },
+    ];
+    apply_sort(
+        &mut instances,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "running plugin",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_instances, total, has_more) = paginate(instances, window);
     result_value(PluginInstanceListResult {

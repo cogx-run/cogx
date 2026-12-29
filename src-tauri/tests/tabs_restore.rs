@@ -276,3 +276,80 @@ async fn close_with_plugins_stops_workspace_instances_and_preset() -> anyhow::Re
     assert!(closed_solo.is_some());
     Ok(())
 }
+
+// 覆盖：默认关闭工作区主窗（不传 stop_plugins）只结束主窗内 Dock 插件，Solo 插件继续运行。
+#[tokio::test]
+async fn default_close_keeps_solo_plugin_running() -> anyhow::Result<()> {
+    let env = TempEnv::create("close-default")?;
+    env.set_open_on_startup(false)?;
+    env.write_plugin_source("beta", ALPHA_HTML)?;
+    let (server, mut windows) = env.start_with_windows(5).await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let mut host = connect_ws(port, &host_host).await?;
+
+    request(
+        &mut host,
+        1,
+        &host_token,
+        "workspace.open",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    let added = request(
+        &mut host,
+        2,
+        &host_token,
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.beta", "added": true }),
+    )
+    .await?;
+    assert_eq!(added["ok"], true);
+    let enabled = request(
+        &mut host,
+        3,
+        &host_token,
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.beta", "enabled": true }),
+    )
+    .await?;
+    assert_eq!(enabled["ok"], true);
+    let solo = request(
+        &mut host,
+        4,
+        &host_token,
+        "plugin.run",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.beta", "mode": "solo" }),
+    )
+    .await?;
+    assert_eq!(solo["ok"], true);
+    let closed = request(
+        &mut host,
+        5,
+        &host_token,
+        "workspace.close",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(closed["ok"], true);
+    let instances = request(
+        &mut host,
+        6,
+        &host_token,
+        "plugin.instances.list",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(instances["ok"], true);
+    assert_eq!(
+        instances["result"]["instances"].as_array().map(Vec::len),
+        Some(1)
+    );
+    let closed_solo = wait_for_window_request(&mut windows, |request| {
+        matches!(request, WindowRequest::CloseSolo { .. })
+    })
+    .await?;
+    assert!(closed_solo.is_none());
+    Ok(())
+}

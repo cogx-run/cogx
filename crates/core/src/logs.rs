@@ -2,19 +2,21 @@
 //!
 //! 写入由独立写线程完成（`writer` 子模块），读、导出与清理按日分卷、时间倒序处理。
 
+mod cleanup;
 mod reader;
 mod redact;
+mod startup;
 mod writer;
 
+pub use cleanup::cleanup_logs;
 pub use reader::LogFilterOptions;
-pub use reader::cleanup_logs;
 pub use reader::collect_filter_options;
 pub use reader::export_entries;
-pub use reader::latest_startup_phases;
-pub use reader::latest_startup_phases_by_plugin;
 pub use reader::read_entries;
 pub(crate) use redact::sanitize_json_strings;
 pub use redact::sanitize_log_text;
+pub use startup::latest_startup_phases;
+pub use startup::latest_startup_phases_by_plugin;
 pub use writer::JsonlLogger;
 pub use writer::flush_root;
 

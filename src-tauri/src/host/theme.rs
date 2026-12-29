@@ -8,6 +8,7 @@ use cogx_core::CogxError;
 use cogx_core::contract::DEFAULT_UI_ID;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::SortRule;
 use cogx_core::contract::ThemeCloneParams;
 use cogx_core::contract::ThemeContextUpdateParams;
 use cogx_core::contract::ThemeDeleteParams;
@@ -18,11 +19,14 @@ use cogx_core::contract::ThemeResult;
 use cogx_core::contract::ThemeScheduleResult;
 use cogx_core::contract::ThemeScheduleSaveParams;
 use cogx_core::contract::ThemeSelectParams;
+use cogx_core::contract::ThemeView;
 use cogx_core::contract::UiDetailParams;
 use cogx_core::contract::UiListParams;
 use cogx_core::contract::UiListResult;
 use cogx_core::contract::UiSelectParams;
-use cogx_core::contract::contains_search;
+use cogx_core::contract::UiView;
+use cogx_core::contract::apply_sort;
+use cogx_core::contract::matches_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
@@ -48,36 +52,42 @@ pub(super) async fn handle_theme_list(
         .await??;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         themes.retain(|theme| {
-            let mut haystack = format!(
-                "{} {} {} {}",
-                theme.theme_id, theme.title, theme.author, theme.description
-            );
+            let mut fields: Vec<&str> = vec![
+                theme.theme_id.as_str(),
+                theme.title.as_str(),
+                theme.author.as_str(),
+                theme.description.as_str(),
+            ];
             for keyword in &theme.keywords {
-                haystack.push(' ');
-                haystack.push_str(keyword);
+                fields.push(keyword);
             }
-            contains_search(&haystack, &needle)
+            matches_search(&fields, &needle)
         });
     }
-    let order = parsed.order.unwrap_or(SortOrder::Asc);
-    let sort_key = parsed.sort.as_deref().unwrap_or("default");
-    match sort_key {
-        "default" | "id" => themes.sort_by(|left, right| left.theme_id.cmp(&right.theme_id)),
-        "title" | "name" => themes.sort_by(|left, right| {
-            left.title
-                .to_lowercase()
-                .cmp(&right.title.to_lowercase())
-                .then_with(|| left.theme_id.cmp(&right.theme_id))
-        }),
-        other => {
-            return Err(
-                CogxError::invalid_argument(format!("unsupported theme sort: {other}")).into(),
-            );
-        }
-    }
-    if order == SortOrder::Desc {
-        themes.reverse();
-    }
+    let rules: [SortRule<ThemeView>; 2] = [
+        SortRule {
+            keys: &["default", "id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.theme_id.cmp(&right.theme_id)),
+        },
+        SortRule {
+            keys: &["title", "name"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.title
+                    .to_lowercase()
+                    .cmp(&right.title.to_lowercase())
+                    .then_with(|| left.theme_id.cmp(&right.theme_id))
+            }),
+        },
+    ];
+    apply_sort(
+        &mut themes,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "theme",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_themes, total, has_more) = paginate(themes, window);
     result_value(ThemeListResult {
@@ -219,35 +229,36 @@ pub(super) async fn handle_ui_list(
     let mut uis = state.core.call(|core| core.list_uis()).await?;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         uis.retain(|ui| {
-            let mut haystack =
-                format!("{} {} {} {}", ui.ui_id, ui.title, ui.author, ui.description);
+            let mut fields: Vec<&str> = vec![
+                ui.ui_id.as_str(),
+                ui.title.as_str(),
+                ui.author.as_str(),
+                ui.description.as_str(),
+            ];
             for keyword in &ui.keywords {
-                haystack.push(' ');
-                haystack.push_str(keyword);
+                fields.push(keyword);
             }
-            contains_search(&haystack, &needle)
+            matches_search(&fields, &needle)
         });
     }
-    let order = parsed.order.unwrap_or(SortOrder::Asc);
-    let sort_key = parsed.sort.as_deref().unwrap_or("default");
-    match sort_key {
-        "default" | "id" => uis.sort_by(|left, right| left.ui_id.cmp(&right.ui_id)),
-        "title" | "name" => uis.sort_by(|left, right| {
-            left.title
-                .to_lowercase()
-                .cmp(&right.title.to_lowercase())
-                .then_with(|| left.ui_id.cmp(&right.ui_id))
-        }),
-        other => {
-            return Err(cogx_core::CogxError::invalid_argument(format!(
-                "unsupported ui sort: {other}"
-            ))
-            .into());
-        }
-    }
-    if order == SortOrder::Desc {
-        uis.reverse();
-    }
+    let rules: [SortRule<UiView>; 2] = [
+        SortRule {
+            keys: &["default", "id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.ui_id.cmp(&right.ui_id)),
+        },
+        SortRule {
+            keys: &["title", "name"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.title
+                    .to_lowercase()
+                    .cmp(&right.title.to_lowercase())
+                    .then_with(|| left.ui_id.cmp(&right.ui_id))
+            }),
+        },
+    ];
+    apply_sort(&mut uis, parsed.sort.as_deref(), parsed.order, &rules, "ui")?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_uis, total, has_more) = paginate(uis, window);
     result_value(UiListResult {

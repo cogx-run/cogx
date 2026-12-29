@@ -114,8 +114,8 @@ pub use methods::{
     plugin_method,
 };
 pub use paging::{
-    DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageWindow, SortOrder, contains_search, matches_search,
-    normalize_search, paginate, resolve_page,
+    DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageWindow, SortOrder, SortRule, apply_sort, contains_search,
+    matches_search, normalize_search, paginate, resolve_page,
 };
 pub use plugin::{
     CspPermission, CspPermissions, NetworkPermission, PluginEntry, PluginFault, PluginFaultAction,

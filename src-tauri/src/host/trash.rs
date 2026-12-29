@@ -5,14 +5,17 @@ use std::sync::Arc;
 use cogx_core::TRASH_WARN_BYTES;
 use cogx_core::contract::RemovedResult;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::SortRule;
 use cogx_core::contract::TrashEmptyResult;
 use cogx_core::contract::TrashEntryParams;
 use cogx_core::contract::TrashEntryResult;
+use cogx_core::contract::TrashEntryView;
 use cogx_core::contract::TrashListParams;
 use cogx_core::contract::TrashListView;
 use cogx_core::contract::TrashSoftDeleteParams;
 use cogx_core::contract::WorkspaceIdParams;
-use cogx_core::contract::contains_search;
+use cogx_core::contract::apply_sort;
+use cogx_core::contract::matches_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
@@ -39,45 +42,36 @@ pub(super) async fn handle_trash_list(
         .await??;
     let mut entries = snapshot.entries;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
-        entries.retain(|entry| {
-            let haystack = format!("{} {}", entry.trash_name, entry.original_path);
-            contains_search(&haystack, &needle)
-        });
+        entries.retain(|entry| matches_search(&[&entry.trash_name, &entry.original_path], &needle));
     }
-    let sort_key = parsed.sort.as_deref().unwrap_or("default");
-    let order = parsed.order;
-    match sort_key {
-        "default" | "deleted" => {
-            let descending = order.unwrap_or(SortOrder::Desc) == SortOrder::Desc;
-            entries.sort_by(|left, right| {
-                let base = left
-                    .deleted_at
+    let rules: [SortRule<TrashEntryView>; 3] = [
+        SortRule {
+            keys: &["default", "deleted"],
+            default_order: SortOrder::Desc,
+            compare: Some(|left, right| {
+                left.deleted_at
                     .cmp(&right.deleted_at)
-                    .then_with(|| left.trash_name.cmp(&right.trash_name));
-                if descending { base.reverse() } else { base }
-            });
-        }
-        "name" => {
-            let descending = order.unwrap_or(SortOrder::Asc) == SortOrder::Desc;
-            entries.sort_by(|left, right| {
-                let base = left.trash_name.cmp(&right.trash_name);
-                if descending { base.reverse() } else { base }
-            });
-        }
-        "size" => {
-            let descending = order.unwrap_or(SortOrder::Desc) == SortOrder::Desc;
-            entries.sort_by(|left, right| {
-                let base = left.size_bytes.cmp(&right.size_bytes);
-                if descending { base.reverse() } else { base }
-            });
-        }
-        other => {
-            return Err(cogx_core::CogxError::invalid_argument(format!(
-                "unsupported trash sort: {other}"
-            ))
-            .into());
-        }
-    }
+                    .then_with(|| left.trash_name.cmp(&right.trash_name))
+            }),
+        },
+        SortRule {
+            keys: &["name"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.trash_name.cmp(&right.trash_name)),
+        },
+        SortRule {
+            keys: &["size"],
+            default_order: SortOrder::Desc,
+            compare: Some(|left, right| left.size_bytes.cmp(&right.size_bytes)),
+        },
+    ];
+    apply_sort(
+        &mut entries,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "trash",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_entries, total, has_more) = paginate(entries, window);
     let view = TrashListView {

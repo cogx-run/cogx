@@ -11,9 +11,12 @@ use cogx_core::contract::PresetRunParams;
 use cogx_core::contract::PresetSaveParams;
 use cogx_core::contract::PresetSlotParams;
 use cogx_core::contract::PresetTargetParams;
+use cogx_core::contract::PresetView;
 use cogx_core::contract::RemovedResult;
 use cogx_core::contract::SortOrder;
-use cogx_core::contract::contains_search;
+use cogx_core::contract::SortRule;
+use cogx_core::contract::apply_sort;
+use cogx_core::contract::matches_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
@@ -35,35 +38,38 @@ pub(super) async fn handle_preset_list(
         .call(move |core| core.list_presets(&parsed.workspace_id))
         .await??;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
-        presets.retain(|preset| {
-            let haystack = format!("{} {}", preset.preset_id.as_str(), preset.name);
-            contains_search(&haystack, &needle)
-        });
+        presets
+            .retain(|preset| matches_search(&[preset.preset_id.as_str(), &preset.name], &needle));
     }
-    let order = parsed.order.unwrap_or(SortOrder::Asc);
-    let sort_key = parsed.sort.as_deref().unwrap_or("default");
-    match sort_key {
-        "default" => {
-            if order == SortOrder::Desc {
-                presets.reverse();
-            }
-        }
-        "name" | "title" => presets.sort_by(|left, right| {
-            left.name
-                .to_lowercase()
-                .cmp(&right.name.to_lowercase())
-                .then_with(|| left.preset_id.cmp(&right.preset_id))
-        }),
-        "id" => presets.sort_by(|left, right| left.preset_id.cmp(&right.preset_id)),
-        other => {
-            return Err(
-                CogxError::invalid_argument(format!("unsupported preset sort: {other}")).into(),
-            );
-        }
-    }
-    if order == SortOrder::Desc && sort_key != "default" {
-        presets.reverse();
-    }
+    let rules: [SortRule<PresetView>; 3] = [
+        SortRule {
+            keys: &["default"],
+            default_order: SortOrder::Asc,
+            compare: None,
+        },
+        SortRule {
+            keys: &["name", "title"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| {
+                left.name
+                    .to_lowercase()
+                    .cmp(&right.name.to_lowercase())
+                    .then_with(|| left.preset_id.cmp(&right.preset_id))
+            }),
+        },
+        SortRule {
+            keys: &["id"],
+            default_order: SortOrder::Asc,
+            compare: Some(|left, right| left.preset_id.cmp(&right.preset_id)),
+        },
+    ];
+    apply_sort(
+        &mut presets,
+        parsed.sort.as_deref(),
+        parsed.order,
+        &rules,
+        "preset",
+    )?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_presets, total, has_more) = paginate(presets, window);
     result_value(PresetListResult {

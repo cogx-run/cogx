@@ -268,6 +268,35 @@ impl CoreRuntime {
         }
     }
 
+    /// 统一上报插件操作失败：写系统错误日志，并按需弹宿主通知窗；不改变调用方控制流。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn report_plugin_failure(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        event: &str,
+        result: &str,
+        detail_prefix: Option<&str>,
+        error: &anyhow::Error,
+        notify: bool,
+    ) {
+        let detail = match detail_prefix {
+            Some(prefix) => format!("{prefix}: {error}"),
+            None => error.to_string(),
+        };
+        self.logger.log_system(
+            "error",
+            Some(workspace_id),
+            Some(plugin_id),
+            event,
+            result,
+            Some(detail.as_str()),
+        );
+        if notify {
+            self.notify_plugin_wake_failed(workspace_id, plugin_id, error);
+        }
+    }
+
     /// 插件唤醒失败时弹宿主通知窗说明原因；无窗口层时静默。
     pub fn notify_plugin_wake_failed(
         &self,
