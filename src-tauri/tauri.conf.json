@@ -18,8 +18,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "publisher": "CogX",
-    "copyright": "Copyright 2026 cogx.run and contributors",
+    "publisher": "cogx.run",
+    "copyright": "Copyright © 2026 cogx.run and contributors",
     "category": "Productivity",
     "shortDescription": "万物皆插件、数据皆本地的桌面扩展坞。",
     "longDescription": "CogX 是本地互动内容载体与桌面扩展坞，支持把标准 HTML/JS 作品以插件、分屏预设与壁纸形态运行，数据全部保存在本地。",
