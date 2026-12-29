@@ -34,7 +34,8 @@ pub fn launch_workspace_app(
     }
 }
 
-// 判断命令行程序是否存在于当前系统 PATH。
+// 判断命令行程序是否存在于当前系统 PATH；macOS 走 `open -a` 按应用名启动，不使用该探测。
+#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
 fn command_exists(command: &str) -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -60,6 +61,7 @@ fn command_exists(command: &str) -> bool {
 fn launch_editor(command: &str, app_name: &str, path: &Path) -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     {
+        let _ = command;
         let status = Command::new("open")
             .args(["-a", app_name])
             .arg(path)
