@@ -226,18 +226,11 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         "embedded"
     );
 
+    // 批量启动不等待 ready：普通槽 alpha 与 Solo 槽 beta 依次创建令牌并立即唤醒。
     let instances = running_instances(&mut host, &host_token, 12).await?;
     let alpha = find_instance(&instances, "local.alpha")?;
     assert_eq!(alpha["mode"], "dock");
     assert_eq!(alpha["preset_id"], "p-00");
-    assert!(find_instance(&instances, "local.beta").is_err());
-
-    // alpha 完成 window.cogx ready 后才启动 Solo 槽 beta
-    let alpha_token = fetch_plugin_token(port, "alpha").await?;
-    let mut alpha_ws = connect_ws(port, &host_host).await?;
-    let alpha_ready = request(&mut alpha_ws, 1, &alpha_token, "internal.ready", json!({})).await?;
-    assert_eq!(alpha_ready["ok"], true);
-    let instances = running_instances(&mut host, &host_token, 13).await?;
     let beta = find_instance(&instances, "local.beta")?;
     assert_eq!(beta["mode"], "solo");
     assert_eq!(beta["preset_id"], "p-00");

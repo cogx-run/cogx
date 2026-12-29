@@ -25,7 +25,7 @@ pub use params::{
     TrashSoftDeleteParams, UiDetailParams, UiListParams, UiSelectParams, WallpaperDisplayParams,
     WallpaperListParams, WallpaperUpdateParams, WindowAlwaysOnTopParams, WindowDevtoolsOpenParams,
     WindowResizeDirection, WindowStartResizeDraggingParams, WorkspaceCleanupParams,
-    WorkspaceCleanupTarget, WorkspaceCreateParams, WorkspaceFileListParams,
+    WorkspaceCleanupTarget, WorkspaceCloseParams, WorkspaceCreateParams, WorkspaceFileListParams,
     WorkspaceFileOpenParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
     WorkspaceListParams, WorkspacePathCheckParams, WorkspacePathParams, WorkspaceReorderParams,
     WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams,

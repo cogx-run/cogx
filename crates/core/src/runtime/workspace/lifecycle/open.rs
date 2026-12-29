@@ -46,6 +46,7 @@ impl CoreRuntime {
             );
             if !main_window_open {
                 self.ensure_workspace_window_services(workspace_id, &runtime);
+                self.restore_workspace_tabs(workspace_id, &runtime);
                 self.broadcast_host_event(
                     crate::contract::HOST_EVENT_PLUGINS_CHANGED,
                     json!({ "workspace_id": workspace_id.as_str() }),
@@ -126,8 +127,10 @@ impl CoreRuntime {
             let mut workspaces = self.workspace.runtimes_mut();
             workspaces.insert(workspace_id.clone(), Arc::clone(&runtime));
         }
-        self.restore_workspace_tabs(workspace_id, &runtime);
+        // 先请求主窗并补齐服务，再恢复标签并唤醒插件，避免恢复过程重复触发打开工作区。
         self.request_workspace_window_open(workspace_id, record.name.clone());
+        self.ensure_workspace_window_services(workspace_id, &runtime);
+        self.restore_workspace_tabs(workspace_id, &runtime);
         self.broadcast_host_event(
             crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -144,8 +147,6 @@ impl CoreRuntime {
             "OPENED",
             Some(format!("name={}", record.name).as_str()),
         );
-
-        self.ensure_workspace_window_services(workspace_id, &runtime);
         Ok(self.workspace_view(&record, true))
     }
 
@@ -355,10 +356,6 @@ impl CoreRuntime {
             });
         }
         self.revoke_workspace_capabilities(workspace_id);
-        {
-            let mut queues = self.workspace.batch_queues();
-            queues.remove(workspace_id);
-        }
     }
 
     /// 设置工作区是否随 CogX 启动自动打开，并广播工作区列表变化。
@@ -434,27 +431,11 @@ impl CoreRuntime {
         workspace_id: &WorkspaceId,
         window_label: &str,
     ) -> usize {
-        let mut domains: Vec<String> = Vec::new();
-        {
-            let tokens = lock_recover(&self.tokens);
-            for entry in tokens.plugin_instances() {
-                if entry.workspace_id() == Some(workspace_id)
-                    && entry.window_label() == Some(window_label)
-                    && let Some(domain) = entry.domain()
-                {
-                    domains.push(domain);
-                }
-            }
-        }
-        let mut terminated = 0usize;
-        for domain in domains {
-            if self
-                .terminate_instance(&domain, None, false, |_| {})
-                .is_some()
-            {
-                terminated += 1;
-            }
-        }
-        terminated
+        self.stop_plugins(
+            workspace_id,
+            &crate::runtime::state::PluginStopScope::Window {
+                window_label: window_label.to_string(),
+            },
+        )
     }
 }

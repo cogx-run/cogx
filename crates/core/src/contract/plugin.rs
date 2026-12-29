@@ -170,7 +170,6 @@ pub enum PluginReadme {
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum PluginFaultKind {
-    ReadyTimeout,
     PageStateTimeout,
     /// 插件页面整页加载失败（HTML 响应失败或页面加载超时）。
     PageLoadFailed,

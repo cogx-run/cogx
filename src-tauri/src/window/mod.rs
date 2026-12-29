@@ -417,7 +417,6 @@ pub fn open_fault_dialog(app: &AppHandle, fault: PluginFault) {
         return;
     };
     let kind_text = match fault.kind {
-        PluginFaultKind::ReadyTimeout => "ready_timeout",
         PluginFaultKind::PageStateTimeout => "page_state_timeout",
         PluginFaultKind::PageLoadFailed => "page_load_failed",
     };

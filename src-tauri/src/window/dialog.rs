@@ -457,7 +457,7 @@ mod tests {
             &[
                 ("type", "fault"),
                 ("fault_id", "n-3"),
-                ("kind", "ready_timeout"),
+                ("kind", "page_load_failed"),
                 ("plugin_id", "local.pet"),
                 ("message", "ready handshake timed out"),
                 ("source", "Demo · local.pet"),
@@ -468,7 +468,7 @@ mod tests {
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect();
         assert!(pairs.contains(&("type".to_string(), "fault".to_string())));
-        assert!(pairs.contains(&("kind".to_string(), "ready_timeout".to_string())));
+        assert!(pairs.contains(&("kind".to_string(), "page_load_failed".to_string())));
         assert!(pairs.contains(&("plugin_id".to_string(), "local.pet".to_string())));
         assert!(pairs.contains(&(
             "message".to_string(),

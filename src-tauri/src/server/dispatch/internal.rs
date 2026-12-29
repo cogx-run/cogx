@@ -169,7 +169,6 @@ pub(super) async fn handle_ready(
                     None,
                     outcome.started_at,
                 );
-                core.notify_plugin_ready_for_batch(&workspace_id, &plugin_id);
                 core.spawn_memory_estimate(&domain);
             }
             core.connections()

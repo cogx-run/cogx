@@ -30,7 +30,7 @@ mod workspace_tabs_restore;
 
 pub use admission::RequestAdmission;
 pub use batch::BatchItem;
-pub use batch::BatchQueue;
+pub use batch::PluginStopScope;
 pub use batch::WakePlacement;
 pub use dialogs::DialogService;
 pub use fetch_limits::FetchGate;
@@ -101,8 +101,6 @@ pub struct CoreRuntimeConfig {
     pub workspace: WorkspaceService,
     /// 插件运行资源服务。
     pub plugin_resources: PluginResourceService,
-    /// 新实例 ready 握手超时秒数。
-    pub ready_timeout_secs: u64,
     /// 内置插件源码根目录。
     pub built_in_root: PathBuf,
     /// JSONL 日志写入器。
@@ -142,7 +140,6 @@ pub struct CoreRuntime {
     pub(crate) fault_sender: Mutex<Option<UnboundedSender<PluginFault>>>,
     pub(crate) workspace: WorkspaceService,
     pub(crate) plugin_resources: PluginResourceService,
-    pub(crate) ready_timeout_secs: u64,
     pub(crate) built_in_root: PathBuf,
     pub(crate) logger: Arc<JsonlLogger>,
     pub(crate) timers: Option<Arc<crate::runtime::timer::TimerService>>,
@@ -182,7 +179,6 @@ impl CoreRuntime {
             fault_sender: Mutex::new(config.fault_sender),
             workspace: config.workspace,
             plugin_resources: config.plugin_resources,
-            ready_timeout_secs: config.ready_timeout_secs,
             built_in_root: config.built_in_root,
             logger: Arc::new(config.logger),
             timers: config.timers,
@@ -357,7 +353,6 @@ impl CoreRuntime {
         message: &str,
     ) {
         let kind_text = match kind {
-            PluginFaultKind::ReadyTimeout => "READY_TIMEOUT",
             PluginFaultKind::PageStateTimeout => "PAGE_STATE_TIMEOUT",
             PluginFaultKind::PageLoadFailed => "PAGE_LOAD_FAILED",
         };

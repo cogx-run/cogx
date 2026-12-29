@@ -124,6 +124,7 @@ import type { WorkspaceFilePreviewResult } from "@cogx/shared/types/WorkspaceFil
 import type { WorkspaceFileReadParams } from "@cogx/shared/types/WorkspaceFileReadParams";
 import type { WorkspaceFileSearchParams } from "@cogx/shared/types/WorkspaceFileSearchParams";
 import type { WorkspaceFileSearchResult } from "@cogx/shared/types/WorkspaceFileSearchResult";
+import type { WorkspaceCloseParams } from "@cogx/shared/types/WorkspaceCloseParams";
 import type { WorkspaceIdParams } from "@cogx/shared/types/WorkspaceIdParams";
 import type { WorkspaceListParams } from "@cogx/shared/types/WorkspaceListParams";
 import type { WorkspaceListResult } from "@cogx/shared/types/WorkspaceListResult";
@@ -153,7 +154,7 @@ export interface HostMethodMap {
   "workspace.update": HostMethodContract<WorkspaceUpdateParams, WorkspaceResult>;
   "workspace.delete": HostMethodContract<WorkspaceIdParams, OkResult>;
   "workspace.open": HostMethodContract<WorkspaceIdParams, WorkspaceResult>;
-  "workspace.close": HostMethodContract<WorkspaceIdParams, WorkspaceResult>;
+  "workspace.close": HostMethodContract<WorkspaceCloseParams, WorkspaceResult>;
   "workspace.move": HostMethodContract<WorkspacePathParams, WorkspaceResult>;
   "workspace.relocate": HostMethodContract<WorkspacePathParams, WorkspaceResult>;
   "workspace.reorder": HostMethodContract<WorkspaceReorderParams, WorkspaceCollectionResult>;

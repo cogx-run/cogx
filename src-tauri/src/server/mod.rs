@@ -39,9 +39,6 @@ use crate::window::WindowRequest;
 use cogx_core::logs::JsonlLogger;
 use cogx_core::runtime::timer::TimerService;
 
-/// 本地插件 ready 握手超时时间（秒），数值来自契约限额。
-pub const READY_TIMEOUT_SECS: u64 = cogx_core::contract::READY_HANDSHAKE_TIMEOUT_SECS;
-
 /// 启动资源服务所需的配置。
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -71,8 +68,6 @@ pub struct ServerConfig {
     pub sources_root: PathBuf,
     /// 内置 AI 助手文档目录（随包资源 `assets/doc`）。
     pub docs_root: PathBuf,
-    /// ready 握手超时秒数；为 0 时不启动超时看护。
-    pub ready_timeout_secs: u64,
     /// 页面状态同步间隔毫秒；随 ready 响应下发给插件页面，为 0 表示不要求周期同步。
     pub state_sync_interval_ms: u64,
     /// 页面状态同步超时毫秒；必须大于 0 才会启用超时监测。
@@ -168,7 +163,6 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         fault_sender: Some(fault_sender),
         workspace: WorkspaceService::new(registry),
         plugin_resources: Default::default(),
-        ready_timeout_secs: config.ready_timeout_secs,
         built_in_root: config.built_in_root.clone(),
         logger: JsonlLogger::new(config.log_root.clone()),
         timers: Some(Arc::new(timer_service)),
@@ -360,7 +354,6 @@ mod tests {
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
             docs_root: root.join("assets").join("doc"),
-            ready_timeout_secs: 5,
             state_sync_interval_ms: 0,
             state_sync_timeout_ms: 0,
             window_requests: None,
@@ -417,7 +410,6 @@ mod tests {
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
             docs_root: root.join("assets").join("doc"),
-            ready_timeout_secs: 5,
             state_sync_interval_ms: 0,
             state_sync_timeout_ms: 0,
             window_requests: None,

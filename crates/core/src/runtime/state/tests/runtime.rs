@@ -109,7 +109,7 @@ fn manages_pending_faults() -> anyhow::Result<()> {
     let root = crate::test_support::create_temp_root("state-faults")?;
     let state = create_state(root.join("logs"))?;
     let fault = crate::contract::PluginFault {
-        kind: crate::contract::PluginFaultKind::ReadyTimeout,
+        kind: crate::contract::PluginFaultKind::PageStateTimeout,
         workspace_id: WorkspaceId::parse("w-00")?,
         plugin_id: crate::contract::PluginId::parse("local.pet")?,
         domain: "pet.local.w-00.localhost".to_string(),

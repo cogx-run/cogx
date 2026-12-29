@@ -20,8 +20,6 @@ use crate::runtime::window_request::WallpaperWindowTarget;
 use crate::runtime::window_request::WindowRequest;
 use crate::runtime::workspace::WorkspaceRuntime;
 
-use super::super::lifecycle::spawn_ready_timeout;
-
 /// 可启动插件：预检后的扫描结果、登记项与派生身份。
 pub(crate) struct RunnablePlugin {
     pub scanned: ScannedPlugin,
@@ -135,16 +133,13 @@ impl CoreRuntime {
         }
     }
 
-    /// 写入运行期插件资源快照，并统一挂接 `token_ready` 日志、启动超时看护与内存基线。
-    #[allow(clippy::too_many_arguments)]
+    /// 写入运行期插件资源快照，并统一挂接 `token_ready` 日志与内存基线。
     pub(crate) fn finish_instance_launch(
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
         domain: &str,
         scanned: &ScannedPlugin,
-        token: &Token,
-        launch_id: u64,
         started_at: i64,
     ) {
         {
@@ -166,15 +161,6 @@ impl CoreRuntime {
             None,
             started_at,
         );
-        if self.ready_timeout_secs > 0 {
-            spawn_ready_timeout(
-                self,
-                domain.to_string(),
-                token.clone(),
-                launch_id,
-                self.ready_timeout_secs,
-            );
-        }
         self.spawn_memory_baseline(domain);
     }
 

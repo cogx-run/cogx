@@ -14,9 +14,6 @@ pub const FETCH_PLUGIN_CONCURRENCY: usize = 8;
 pub const FETCH_PLUGIN_QUEUE: usize = 32;
 pub const FETCH_GLOBAL_CONCURRENCY: usize = 64;
 
-/// 插件 `plugin_api_ready` 握手超时（秒）。
-pub const READY_HANDSHAKE_TIMEOUT_SECS: u64 = 5;
-
 /// 一般插件页面加载 Started 后等待 Finished 的超时（秒）。
 pub const PAGE_LOAD_TIMEOUT_SOLO_SECS: u64 = 10;
 /// Weblet 页面加载 Started 后等待 Finished 的超时（秒）。

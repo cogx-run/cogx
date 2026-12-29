@@ -690,8 +690,7 @@ impl CoreRuntime {
             },
         });
         let items = crate::runtime::workspace::preset_batch_items(&preset, false);
-        self.cancel_preset_batch(workspace_id, preset_id);
-        self.enqueue_batch(workspace_id, items);
+        self.start_plugins_batch(workspace_id, items);
         self.notify_presets_changed(workspace_id);
         Ok(())
     }

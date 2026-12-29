@@ -87,12 +87,12 @@ pub use host_api::{
     UiListParams, UiListResult, UiSelectParams, WallpaperDisplayParams, WallpaperListParams,
     WallpaperUpdateParams, WindowAlwaysOnTopParams, WindowDevtoolsOpenParams,
     WindowResizeDirection, WindowStartResizeDraggingParams, WindowStateResult,
-    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCollectionResult,
-    WorkspaceCreateParams, WorkspaceFileListParams, WorkspaceFileOpenParams,
-    WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams,
-    WorkspaceListResult, WorkspacePathCheckParams, WorkspacePathCheckResult, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams,
-    WorkspaceTabsReorderParams, WorkspaceUpdateParams,
+    WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCloseParams,
+    WorkspaceCollectionResult, WorkspaceCreateParams, WorkspaceFileListParams,
+    WorkspaceFileOpenParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
+    WorkspaceListParams, WorkspaceListResult, WorkspacePathCheckParams, WorkspacePathCheckResult,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams,
+    WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -104,8 +104,7 @@ pub use limits::{
     DEFAULT_FETCH_TIMEOUT_MS, FETCH_GLOBAL_CONCURRENCY, FETCH_PLUGIN_CONCURRENCY,
     FETCH_PLUGIN_QUEUE, FORBIDDEN_FETCH_REQUEST_HEADERS, MAX_FETCH_REDIRECTS,
     MAX_FETCH_RESPONSE_BYTES, MAX_LOCAL_IMPORT_PATHS, PAGE_LOAD_TIMEOUT_SOLO_SECS,
-    PAGE_LOAD_TIMEOUT_WEBLET_SECS, READY_HANDSHAKE_TIMEOUT_SECS, SLOW_START_SOLO_SECS,
-    SLOW_START_WEBLET_SECS,
+    PAGE_LOAD_TIMEOUT_WEBLET_SECS, SLOW_START_SOLO_SECS, SLOW_START_WEBLET_SECS,
 };
 pub use message::{
     HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,

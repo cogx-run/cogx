@@ -7,7 +7,6 @@ use crate::contract::PluginMode;
 use crate::contract::PluginView;
 use crate::contract::WorkspaceId;
 use crate::lock_recover;
-use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::state::WakePlacement;
 use crate::runtime::window_request::WindowRequest;
@@ -158,8 +157,6 @@ impl CoreRuntime {
             plugin_id,
             &domain,
             &scanned,
-            &registered.token,
-            registered.launch_id,
             registered.started_at,
         );
         self.present_plugin_instance(
@@ -268,45 +265,6 @@ impl CoreRuntime {
                 wallpaper_display_id: None,
                 preserve_presentation: false,
             }),
-        }
-    }
-
-    /// 批量启动队列执行单项唤醒：新登记返回 true（等待 ready），已运行或失败返回 false。
-    pub fn start_batch_wake(&self, workspace_id: &WorkspaceId, item: &BatchItem) -> bool {
-        let already_running = {
-            let tokens = lock_recover(&self.tokens);
-            tokens.find_plugin(workspace_id, &item.plugin_id).is_some()
-        };
-        if already_running {
-            return false;
-        }
-        let options = match self.wake_options_for_placement(workspace_id, &item.placement, false) {
-            Ok(value) => value,
-            Err(error) => {
-                self.logger.log_system(
-                    "warn",
-                    Some(workspace_id),
-                    Some(&item.plugin_id),
-                    "plugin.batch",
-                    "SKIPPED",
-                    Some(error.to_string().as_str()),
-                );
-                return false;
-            }
-        };
-        match self.open_plugin_internal(workspace_id, &item.plugin_id, options) {
-            Ok(_) => true,
-            Err(error) => {
-                self.logger.log_system(
-                    "warn",
-                    Some(workspace_id),
-                    Some(&item.plugin_id),
-                    "plugin.batch",
-                    "FAILED",
-                    Some(error.to_string().as_str()),
-                );
-                false
-            }
         }
     }
 

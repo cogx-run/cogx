@@ -52,7 +52,6 @@ fn create_core(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
         fault_sender: None,
         workspace: WorkspaceService::new(WorkspaceRegistry::load(registry_path)),
         plugin_resources: Default::default(),
-        ready_timeout_secs: 0,
         built_in_root: PathBuf::new(),
         logger: JsonlLogger::new(log_root),
         timers: None,

@@ -75,6 +75,17 @@ pub struct WorkspaceIdParams {
     pub workspace_id: WorkspaceId,
 }
 
+/// `workspace.close` 请求：关闭工作区主窗，可选联动关闭工作区内全部插件。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct WorkspaceCloseParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 为 true 时同时关闭承载窗口并终止工作区内全部插件运行；不传等同 false。
+    #[serde(default)]
+    pub stop_plugins: Option<bool>,
+}
+
 /// `workspace.move` / `workspace.relocate` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]

@@ -80,10 +80,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
   - 行为：只注销索引并回收工作区短 ID，磁盘目录保留；推送 `workspaces-changed`。
-- `workspace.open({ workspace_id })` / `workspace.close({ workspace_id })`
-  - 入参：`workspace_id` 必填。
+- `workspace.open({ workspace_id })` / `workspace.close({ workspace_id, stop_plugins? })`
+  - 入参：`workspace_id` 必填；`stop_plugins` 可选，默认 `false`。
   - 返回：`{ workspace: WorkspaceView }`。
-  - 行为：`open` 确保工作区主窗打开并恢复运行环境：未加载运行时先加载并扫描，运行时已由 Solo 窗口或独立 Dock 窗口按需加载但主窗尚未打开时补齐程序坞能力并请求打开主窗，已经打开时聚焦现有主窗；`close` 只关闭工作区主窗并结束主窗内的 Dock 标签实例，不关闭 Solo、独立分屏预设与独立插件坞等独立窗口，无存活窗口与运行实例时自动卸载运行时；均校验工作区存在，失败返回 `NOT_FOUND`。
+  - 行为：`open` 确保工作区主窗打开并恢复运行环境：未加载运行时先加载并扫描，运行时已由 Solo 窗口或独立 Dock 窗口按需加载但主窗尚未打开时补齐程序坞能力、请求打开主窗并按 `keep_tabs_on_close` 恢复标签；已经打开时聚焦现有主窗；`close` 只关闭工作区主窗并结束主窗内的 Dock 标签实例，不关闭 Solo、独立分屏预设与独立插件坞等独立窗口，无存活窗口与运行实例时自动卸载运行时；`stop_plugins` 为 `true` 时联动关闭所有插件：关闭分屏预设承载窗口、终止工作区内全部插件实例并清理壁纸槽位；均校验工作区存在，失败返回 `NOT_FOUND`。
 - `workspace.move({ workspace_id, path })` / `workspace.relocate({ workspace_id, path })`
   - 入参：`workspace_id` 必填，`path` 为目标目录绝对路径。
   - 返回：`{ workspace: WorkspaceView }`。

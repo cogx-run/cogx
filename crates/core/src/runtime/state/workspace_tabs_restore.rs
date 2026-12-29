@@ -67,10 +67,12 @@ impl CoreRuntime {
                     );
                 }
             }
+            self.reset_workspace_tabs(workspace_id, runtime);
             return;
         }
         let saved = meta.tabs.clone();
         if saved.is_empty() {
+            self.reset_workspace_tabs(workspace_id, runtime);
             return;
         }
         {
@@ -153,6 +155,16 @@ impl CoreRuntime {
             "RESTORED",
             Some(format!("count={}", view.tabs.len()).as_str()),
         );
+    }
+
+    // 清空内存标签并推送，避免重开主窗时沿用上一次的陈旧标签。
+    fn reset_workspace_tabs(&self, workspace_id: &WorkspaceId, runtime: &Arc<WorkspaceRuntime>) {
+        let view = {
+            let mut guard = lock_recover(&runtime.tabs);
+            guard.restore(Vec::new(), None);
+            guard.view()
+        };
+        self.broadcast_workspace_tabs(workspace_id, &view);
     }
 
     /// 调整工作区标签页顺序：仅更新内存状态并推送，不落盘。

@@ -101,15 +101,7 @@ impl CoreRuntime {
                 }
             });
         }
-        self.finish_instance_launch(
-            workspace_id,
-            plugin_id,
-            &domain,
-            &scanned,
-            &token,
-            launch_id,
-            started_at,
-        );
+        self.finish_instance_launch(workspace_id, plugin_id, &domain, &scanned, started_at);
         self.dismiss_plugin_presentation(
             workspace_id,
             plugin_id,

@@ -393,7 +393,7 @@
   },
   "workspacePrefs": {
     "title": "Workspace Settings",
-    "confirmClose": "Closing the workspace main window ends Dock-tab plugins hosted in it; Solo, standalone presets, and standalone plugin dock windows keep running. Continue?",
+    "closeWithPluginsAction": "Close All Plugins",
     "closedNotice": "Workspace main window closed",
     "openedNotice": "Workspace opened",
     "startupOn": "Open on CogX startup enabled",
@@ -410,7 +410,7 @@
     "clearAuthHint": "When enabled, upgrading or re-importing a plugin stops running instances and clears its authorization in this workspace; disable to keep existing grants.",
     "prefsSaved": "Workspace settings saved",
     "missingTag": "Location lost",
-    "hint": "Opening the workspace main window loads the workspace runtime; closing it only ends Dock-tab plugins hosted in the window, while Solo and standalone dock windows keep running.",
+    "hint": "Opening the workspace main window loads the workspace runtime; closing it only ends Dock-tab plugins hosted in the window, while Solo and standalone dock windows keep running; Close All Plugins also closes hosting windows and stops every plugin in the workspace.",
     "pickWorkspace": "Select a workspace from the title bar tabs first.",
     "desc": "Manage launching and closing this workspace, locating the main window, open-with apps, tab retention, and authorization clearing.",
     "launchAction": "Launch Workspace Main Window",
@@ -938,10 +938,6 @@
     "feedbackTitle": "Diagnostic bundles will be available later",
     "pageLoadTimeout": "Page load did not finish within {seconds} seconds",
     "kinds": {
-      "ready_timeout": {
-        "title": "Plugin Startup Timed Out",
-        "description": "Plugin {plugin} did not finish the API handshake during startup. The page may have failed to load or a script may be stuck.\nDetails: {detail}"
-      },
       "page_state_timeout": {
         "title": "Plugin Page Unresponsive",
         "description": "Plugin {plugin} has not synced its page state for a long time. It may be stuck or suspended by the system.\nDetails: {detail}"

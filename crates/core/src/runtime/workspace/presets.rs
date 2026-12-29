@@ -18,6 +18,7 @@ use tokio::sync::oneshot;
 use crate::lock_recover;
 use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
+use crate::runtime::state::PluginStopScope;
 use crate::runtime::state::WakePlacement;
 use crate::runtime::state::notify::PendingConfirm;
 use crate::runtime::window_request::WindowRequest;
@@ -119,7 +120,6 @@ impl CoreRuntime {
         if !removed {
             return Ok(false);
         }
-        self.cancel_preset_batch(workspace_id, preset_id);
         self.close_preset_views(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
         self.clear_wallpaper_slots_for_preset(workspace_id, preset_id);
@@ -154,6 +154,28 @@ impl CoreRuntime {
         Ok(true)
     }
 
+    /// 关闭工作区内全部已打开的分屏预设：逐个关闭承载窗口、撤销能力并终止归属插件。
+    pub fn close_all_presets(&self, workspace_id: &WorkspaceId) -> usize {
+        let preset_ids: Vec<PresetId> = {
+            let tokens = lock_recover(&self.tokens);
+            tokens
+                .capability_entries(workspace_id)
+                .into_iter()
+                .filter_map(|(_, entry)| match entry.capability() {
+                    Some(HostCapability::Preset(preset_id)) => Some(preset_id.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut count = 0usize;
+        for preset_id in preset_ids {
+            if self.close_preset(workspace_id, &preset_id).is_ok() {
+                count += 1;
+            }
+        }
+        count
+    }
+
     /// 关闭分屏预设：撤销预设能力、终止归属该预设的插件实例并广播刷新。
     pub fn close_preset(
         &self,
@@ -161,13 +183,14 @@ impl CoreRuntime {
         preset_id: &PresetId,
     ) -> anyhow::Result<PresetView> {
         self.workspace_runtime(workspace_id)?;
-        self.cancel_preset_batch(workspace_id, preset_id);
         self.close_preset_views(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
-        let affected = self.preset_plugin_ids(workspace_id, preset_id);
-        for plugin_id in affected {
-            self.terminate_plugin_instance(workspace_id, &plugin_id);
-        }
+        self.stop_plugins(
+            workspace_id,
+            &PluginStopScope::Preset {
+                preset_id: preset_id.clone(),
+            },
+        );
         self.remove_preset_tab(workspace_id, preset_id);
         self.notify_presets_changed(workspace_id);
         self.notify_plugins_changed(workspace_id);
@@ -354,9 +377,8 @@ impl CoreRuntime {
         }
         // 槽位启动顺序：普通槽从左到右从上到下，再 Solo 槽按数组顺序。
         let items = preset_batch_items(&preset, true);
-        self.cancel_preset_batch(workspace_id, preset_id);
         self.notify_presets_changed(workspace_id);
-        self.enqueue_batch(workspace_id, items);
+        self.start_plugins_batch(workspace_id, items);
         self.logger.log_system(
             "info",
             Some(workspace_id),

@@ -1,4 +1,4 @@
-// 生命周期集成测试：覆盖 ready 超时与页面状态同步超时只通知、不自动关闭插件。
+// 生命周期集成测试：覆盖页面加载失败与页面状态同步超时只通知、不自动关闭插件。
 
 mod common;
 use anyhow::Context;
@@ -7,9 +7,7 @@ use common::TempEnv;
 use common::connect_ws;
 use common::extract_bootstrap;
 use common::fetch_plugin_token;
-use common::has_error_log;
 use common::http_request;
-use common::read_startup_logs;
 use common::read_system_logs;
 use common::request;
 use serde_json::json;
@@ -50,67 +48,6 @@ async fn plugin_page_load_failure_reports_fault() -> anyhow::Result<()> {
     assert_eq!(raw.status, 404);
     let unexpected = tokio::time::timeout(Duration::from_millis(300), faults.recv()).await;
     assert!(unexpected.is_err());
-    Ok(())
-}
-
-// 覆盖：ready 握手超时后发出故障通知并记日志，但实例与令牌保持有效。
-#[tokio::test]
-async fn ready_timeout_reports_fault_and_keeps_instance() -> anyhow::Result<()> {
-    let env = TempEnv::create("timeout")?;
-    env.add_plugin("slow", PLUGIN_INDEX)?;
-    let mut server = env.start_with_timeout(1).await?;
-    let mut faults = server.take_faults().context("fault receiver")?;
-    let port = server.port;
-    let plugin_host = format!("slow.local.w-00.localhost:{port}");
-    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
-    assert_eq!(page.status, 200);
-    let bootstrap = extract_bootstrap(&page.body_text()?)?;
-    let token = bootstrap["token"].as_str().context("token")?.to_string();
-
-    // 等待超过 1 秒超时窗口，只收到故障通知，不自动结束实例
-    let fault = tokio::time::timeout(Duration::from_secs(2), faults.recv())
-        .await?
-        .context("fault notice")?;
-    assert_eq!(
-        fault.kind,
-        cogx_core::contract::PluginFaultKind::ReadyTimeout
-    );
-    assert_eq!(fault.plugin_id.as_str(), "local.slow");
-    assert_eq!(fault.domain, "slow.local.w-00.localhost");
-
-    let page = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
-    assert_eq!(page.status, 200);
-    let inject = http_request(
-        port,
-        "GET",
-        Some(&plugin_host),
-        "/__plugin_api/inject.js",
-        &[],
-    )
-    .await?;
-    assert_eq!(inject.status, 200);
-
-    // 令牌仍然有效，用户未选择关闭前实例不结束
-    let host_host = format!("cogx.localhost:{port}");
-    let mut ws = connect_ws(port, &host_host).await?;
-    let response = request(&mut ws, 1, &token, "internal.ready", json!({})).await?;
-    assert_eq!(response["ok"], true);
-
-    let records = read_startup_logs(&env.logs)?;
-    assert!(has_error_log(
-        &records,
-        "local.slow",
-        "plugin_api_ready",
-        "timed out"
-    ));
-    let system_records = read_system_logs(&env.logs)?;
-    let mut has_fault_log = false;
-    for record in &system_records {
-        if record["event"] == "plugin.fault" && record["result"] == "READY_TIMEOUT" {
-            has_fault_log = true;
-        }
-    }
-    assert!(has_fault_log);
     Ok(())
 }
 

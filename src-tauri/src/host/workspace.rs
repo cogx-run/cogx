@@ -6,6 +6,7 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
+use cogx_core::contract::WorkspaceCloseParams;
 use cogx_core::contract::WorkspaceCollectionResult;
 use cogx_core::contract::WorkspaceCreateParams;
 use cogx_core::contract::WorkspaceIdParams;
@@ -162,11 +163,12 @@ pub(super) async fn handle_workspace_close(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.close")?;
+    let parsed: WorkspaceCloseParams = parse_params(params, "workspace.close")?;
     let workspace_id = parsed.workspace_id;
+    let stop_plugins = parsed.stop_plugins.unwrap_or(false);
     let workspace = state
         .core
-        .call(move |core| core.close_workspace_main_window(&workspace_id))
+        .call(move |core| core.close_workspace_main_window(&workspace_id, stop_plugins))
         .await??;
     result_value(WorkspaceResult { workspace })
 }

@@ -221,7 +221,7 @@ impl TempEnv {
         self.root.join("global").join("cache")
     }
 
-    pub fn build_config(&self, timeout_secs: u64) -> ServerConfig {
+    pub fn build_config(&self) -> ServerConfig {
         ServerConfig {
             host_root: self.host.clone(),
             base_style_path: self.built_in.join("system").join("cogx-base.css"),
@@ -236,7 +236,6 @@ impl TempEnv {
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: self.root.join("global").join("sources"),
             docs_root: self.built_in.join("doc"),
-            ready_timeout_secs: timeout_secs,
             state_sync_interval_ms: self.state_sync_interval_ms,
             state_sync_timeout_ms: self.state_sync_timeout_ms,
             window_requests: None,
@@ -245,11 +244,11 @@ impl TempEnv {
     }
 
     pub async fn start(&self) -> anyhow::Result<ServerHandle> {
-        self.start_with_timeout(server::READY_TIMEOUT_SECS).await
+        self.start_with_timeout(0).await
     }
 
-    pub async fn start_with_timeout(&self, timeout_secs: u64) -> anyhow::Result<ServerHandle> {
-        let config = self.build_config(timeout_secs);
+    pub async fn start_with_timeout(&self, _timeout_secs: u64) -> anyhow::Result<ServerHandle> {
+        let config = self.build_config();
         let handle = server::start(config).await?;
         // 测试环境替代已删除的“随工作区自启”：工作区随启动打开时自动打开全部已登记插件。
         if self.startup_open.load(Ordering::SeqCst) {
@@ -305,10 +304,10 @@ impl TempEnv {
     /// 带窗口请求通道启动，返回服务句柄与窗口请求接收端。
     pub async fn start_with_windows(
         &self,
-        timeout_secs: u64,
+        _timeout_secs: u64,
     ) -> anyhow::Result<(ServerHandle, UnboundedReceiver<WindowRequest>)> {
         let (sender, receiver) = unbounded_channel();
-        let mut config = self.build_config(timeout_secs);
+        let mut config = self.build_config();
         config.window_requests = Some(sender);
         let handle = server::start(config).await?;
         if self.startup_open.load(Ordering::SeqCst) {

@@ -17,7 +17,6 @@ import {
   DropdownMenuTrigger,
 } from "@src/components/ui/dropdown-menu";
 import { Label } from "@src/components/ui/label";
-import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -39,7 +38,6 @@ const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspace, selectedWorkspaceId } = store;
 const notice = useToastNotice();
-const pendingClose = ref(false);
 const pendingAction = ref<string | null>(null);
 
 const selectedOpenWith = computed<string[]>(
@@ -90,7 +88,7 @@ function toggleOpen(): void {
     return;
   }
   if (workspace.open) {
-    pendingClose.value = true;
+    closeWorkspace();
     return;
   }
   void runAction("toggle", async () => {
@@ -176,9 +174,16 @@ function toggleOpenWith(value: string): void {
   updatePreferences({ open_with: [...current, value] });
 }
 
-function confirmClose(): void {
-  pendingClose.value = false;
-  closeWorkspace();
+// 联动关闭所有插件：关闭工作区主窗并终止工作区内全部插件运行。
+function closeWithPlugins(): void {
+  const workspace = selectedWorkspace.value;
+  if (workspace === null) {
+    return;
+  }
+  void runAction("close-all", async () => {
+    await api.workspace.close({ workspace_id: workspace.workspace_id, stop_plugins: true });
+    await store.refreshWorkspaces(workspace.workspace_id);
+  });
 }
 </script>
 
@@ -222,6 +227,16 @@ function confirmClose(): void {
                 ? t("workspacePrefs.closeAction")
                 : t("workspacePrefs.launchAction")
             }}
+          </Button>
+          <Button
+            v-if="selectedWorkspace.open"
+            variant="outline"
+            bem="cogx-page-workspace-prefs__close-all-button"
+            :loading="pendingAction === 'close-all'"
+            :disabled="selectedWorkspace.missing"
+            @click="closeWithPlugins"
+          >
+            {{ t("workspacePrefs.closeWithPluginsAction") }}
           </Button>
           <div class="cogx-page-workspace-prefs__keep-tabs-field flex items-center gap-1.5">
             <Checkbox
@@ -312,19 +327,5 @@ function confirmClose(): void {
     <SectionCard v-else block="cogx-page-workspace-prefs__empty-card">
       <EmptyState :title="t('workspacePrefs.pickWorkspace')" />
     </SectionCard>
-    <ConfirmDialog
-      :open="pendingClose"
-      :title="t('workspacePrefs.closeAction')"
-      :description="t('workspacePrefs.confirmClose')"
-      :confirm-text="t('workspacePrefs.closeAction')"
-      :cancel-text="t('common.cancel')"
-      destructive
-      @update:open="
-        (open: boolean) => {
-          pendingClose = open;
-        }
-      "
-      @confirm="confirmClose"
-    />
   </PageShell>
 </template>

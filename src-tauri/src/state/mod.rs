@@ -18,9 +18,9 @@ use cogx_core::read_recover;
 pub use cogx_core::runtime::CoreHandle;
 use cogx_core::runtime::ports::MetricsPort;
 pub use cogx_core::runtime::state::{
-    BatchItem, BatchQueue, ConnectionHandle, ConnectionService, CoreRuntime, CoreRuntimeConfig,
-    DialogService, FetchGate, FetchPermit, HostConnection, LimitService, PluginAsset,
-    PluginResourceService, RegisteredInstance, WakePlacement, WorkspaceService,
+    BatchItem, ConnectionHandle, ConnectionService, CoreRuntime, CoreRuntimeConfig, DialogService,
+    FetchGate, FetchPermit, HostConnection, LimitService, PluginAsset, PluginResourceService,
+    RegisteredInstance, WakePlacement, WorkspaceService,
 };
 use cogx_core::runtime::timer::TimerService;
 pub use cogx_core::runtime::workspace::WakeOptions;

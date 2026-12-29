@@ -393,7 +393,7 @@
   },
   "workspacePrefs": {
     "title": "工作区设置",
-    "confirmClose": "关闭工作区主窗后，主窗内运行的 Dock 标签插件会结束；Solo、独立分屏预设与独立插件坞窗口会继续运行，确定继续吗？",
+    "closeWithPluginsAction": "联动关闭所有插件",
     "closedNotice": "已关闭工作区主窗",
     "openedNotice": "已打开工作区",
     "startupOn": "随 CogX 启动已开启",
@@ -410,7 +410,7 @@
     "clearAuthHint": "开启后，插件升级或被重新导入时会停掉运行中的实例并清空它在当前工作区的授权；关掉则沿用原授权。",
     "prefsSaved": "工作区设置已保存",
     "missingTag": "位置已丢失",
-    "hint": "启动工作区主窗会加载工作区运行时；关闭主窗只结束主窗内的 Dock 标签插件，Solo 与独立插件坞窗口继续运行。",
+    "hint": "启动工作区主窗会加载工作区运行时；关闭主窗只结束主窗内的 Dock 标签插件，Solo 与独立插件坞窗口继续运行；联动关闭所有插件会一并关闭承载窗口并终止工作区内全部插件运行。",
     "pickWorkspace": "请先通过标题栏标签选择工作区。",
     "desc": "管理当前工作区的启动与关闭、定位主窗、打开方式、保留标签与授权清理策略。",
     "launchAction": "启动工作区主窗",
@@ -938,10 +938,6 @@
     "feedbackTitle": "诊断包功能后续提供",
     "pageLoadTimeout": "页面加载超过 {seconds} 秒仍未完成",
     "kinds": {
-      "ready_timeout": {
-        "title": "插件启动超时",
-        "description": "插件 {plugin} 在启动阶段未完成 API 握手，可能页面加载失败或脚本卡住。\n详情：{detail}"
-      },
       "page_state_timeout": {
         "title": "插件页面无响应",
         "description": "插件 {plugin} 长时间未同步页面状态，可能已卡住或被系统挂起。\n详情：{detail}"

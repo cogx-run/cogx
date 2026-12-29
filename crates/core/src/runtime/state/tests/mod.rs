@@ -46,7 +46,6 @@ pub(crate) fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
             registry_path,
         )),
         plugin_resources: Default::default(),
-        ready_timeout_secs: 0,
         built_in_root: PathBuf::new(),
         logger: JsonlLogger::new(log_root),
         timers: None,

@@ -1,4 +1,4 @@
-//! 工作区状态服务：统一持有工作区登记表、已打开运行时、数据统计缓存与批量启动队列。
+//! 工作区状态服务：统一持有工作区登记表、已打开运行时与数据统计缓存。
 //!
 //! 锁的创建、获取与中毒恢复都收口在这里；业务层通过方法或访问器取得的守卫读写，不直接接触 Mutex / RwLock。
 
@@ -14,7 +14,6 @@ use crate::WorkspaceRegistry;
 use crate::contract::WorkspaceDataView;
 use crate::contract::WorkspaceId;
 
-use super::BatchQueue;
 use crate::lock_recover;
 use crate::read_recover;
 use crate::runtime::workspace::WorkspaceRuntime;
@@ -37,8 +36,6 @@ pub struct WorkspaceService {
     runtimes: RwLock<HashMap<WorkspaceId, Arc<WorkspaceRuntime>>>,
     /// 数据管理磁盘统计缓存；按工作区保存最近一次异步统计结果。
     data_cache: RwLock<HashMap<WorkspaceId, WorkspaceDataView>>,
-    /// 工作区级批量启动队列。
-    batch_queues: Mutex<HashMap<WorkspaceId, BatchQueue>>,
     /// 主窗未就绪阶段：Deferred 仅加载运行时，Opening 正在等待窗口层创建或聚焦主窗。
     window_phases: Mutex<HashMap<WorkspaceId, WorkspaceWindowPhase>>,
 }
@@ -50,7 +47,6 @@ impl WorkspaceService {
             registry: Mutex::new(registry),
             runtimes: RwLock::new(HashMap::new()),
             data_cache: RwLock::new(HashMap::new()),
-            batch_queues: Mutex::new(HashMap::new()),
             window_phases: Mutex::new(HashMap::new()),
         }
     }
@@ -76,11 +72,6 @@ impl WorkspaceService {
     pub fn cache_data_report(&self, workspace_id: &WorkspaceId, report: WorkspaceDataView) {
         let mut cache = write_recover(&self.data_cache);
         cache.insert(workspace_id.clone(), report);
-    }
-
-    /// 获取工作区批量启动队列的锁守卫。
-    pub fn batch_queues(&self) -> MutexGuard<'_, HashMap<WorkspaceId, BatchQueue>> {
-        lock_recover(&self.batch_queues)
     }
 
     /// 标记工作区仅加载了运行时、主窗尚未打开；已处于 Opening 时不降级。

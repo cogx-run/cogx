@@ -1,13 +1,13 @@
-//! 批量启动队列：按工作区串行，等待上一个插件 `window.cogx` ready 后再启动下一个。
-
-use std::collections::VecDeque;
-use std::time::Duration;
+//! 插件批量操作：批量启动、批量关闭与批量重启都按令牌表逐项调用统一生命周期函数。
+//!
+//! 批量启动不做 ready 等待与超时队列：按顺序为每一项创建令牌、登记静态资源并触发承载页面或窗口，
+//! 页面加载与握手交给 WebView 与插件注入脚本处理。
 
 use crate::contract::PluginId;
 use crate::contract::PresetId;
 use crate::contract::WorkspaceId;
-
-use super::CoreRuntime;
+use crate::lock_recover;
+use crate::runtime::state::CoreRuntime;
 
 /// 插件启动位置：默认按配置，或分屏预设的普通槽 / Solo 槽。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub enum WakePlacement {
     PresetSolo { preset_id: PresetId },
 }
 
-/// 批量队列里的一项。
+/// 批量操作里的一项。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatchItem {
     /// 待启动插件。
@@ -29,176 +29,106 @@ pub struct BatchItem {
     pub placement: WakePlacement,
 }
 
-/// 工作区级批量启动队列。
-#[derive(Debug, Default)]
-pub struct BatchQueue {
-    /// 尚未开始的队列项。
-    pub items: VecDeque<BatchItem>,
-    /// 正在等待 ready 的当前项。
-    pub current: Option<BatchItem>,
-    /// 队列代际：每次推进自增，用于让旧的超时任务失效。
-    pub generation: u64,
+/// 批量关闭范围：工作区全部、指定窗口或指定分屏预设。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginStopScope {
+    /// 工作区内全部插件实例（所有形态）。
+    Workspace,
+    /// 只终止指定窗口标签承载的插件实例（工作区主窗关闭时使用）。
+    Window { window_label: String },
+    /// 只终止归属指定分屏预设的插件实例。
+    Preset { preset_id: PresetId },
 }
 
 impl CoreRuntime {
-    /// 把一批插件追加到工作区批量队列，并在空闲时启动第一项。
-    pub fn enqueue_batch(&self, workspace_id: &WorkspaceId, items: Vec<BatchItem>) {
-        if items.is_empty() {
-            return;
-        }
-        let mut next: Option<BatchItem> = None;
-        {
-            let mut queues = self.workspace.batch_queues();
-            let queue = queues.entry(workspace_id.clone()).or_default();
-            for item in items {
-                let duplicate =
-                    queue.current.as_ref() == Some(&item) || queue.items.contains(&item);
-                if duplicate {
-                    continue;
-                }
-                queue.items.push_back(item);
-            }
-            if queue.current.is_none() {
-                queue.generation += 1;
-                next = queue.items.pop_front();
-                queue.current = next.clone();
-            }
-        }
-        if let Some(item) = next {
-            self.run_batch_item(workspace_id, item);
-        }
-    }
-
-    /// 取消指定分屏预设尚未启动的批量项，并中止它正在等待的当前项。
-    ///
-    /// 用于关闭预设或切换预设形态，避免旧队列在切换后继续启动插件。
-    pub fn cancel_preset_batch(&self, workspace_id: &WorkspaceId, preset_id: &PresetId) {
-        let next = {
-            let mut queues = self.workspace.batch_queues();
-            let Some(queue) = queues.get_mut(workspace_id) else {
-                return;
+    /// 批量启动：按顺序为每一项创建令牌并唤醒；已运行或无法启动的项跳过并记日志。
+    pub fn start_plugins_batch(&self, workspace_id: &WorkspaceId, items: Vec<BatchItem>) {
+        for item in items {
+            let already_running = {
+                let tokens = lock_recover(&self.tokens);
+                tokens.find_plugin(workspace_id, &item.plugin_id).is_some()
             };
-            let belongs = |item: &BatchItem| match &item.placement {
-                WakePlacement::PresetPanel { preset_id: owner }
-                | WakePlacement::PresetSolo { preset_id: owner } => owner == preset_id,
-                WakePlacement::Default => false,
-            };
-            queue.items.retain(|item| !belongs(item));
-            let current_cancelled = queue.current.as_ref().map(belongs).unwrap_or(false);
-            if !current_cancelled {
-                return;
+            if already_running {
+                continue;
             }
-            queue.current = None;
-            queue.generation += 1;
-            let next = queue.items.pop_front();
-            queue.current = next.clone();
-            next
-        };
-        if let Some(item) = next {
-            self.run_batch_item(workspace_id, item);
-        }
-    }
-
-    /// 插件 ready 后推进批量队列；只有匹配当前项才推进。
-    pub fn notify_plugin_ready_for_batch(&self, workspace_id: &WorkspaceId, plugin_id: &PluginId) {
-        let next = {
-            let mut queues = self.workspace.batch_queues();
-            let Some(queue) = queues.get_mut(workspace_id) else {
-                return;
-            };
-            let matched = queue
-                .current
-                .as_ref()
-                .map(|item| &item.plugin_id == plugin_id)
-                .unwrap_or(false);
-            if !matched {
-                return;
-            }
-            queue.generation += 1;
-            let next = queue.items.pop_front();
-            queue.current = next.clone();
-            next
-        };
-        if let Some(item) = next {
-            self.run_batch_item(workspace_id, item);
-        }
-    }
-
-    // 启动当前队列项；已运行或无法启动时立即推进下一项，新启动的等待 ready 或超时。
-    fn run_batch_item(&self, workspace_id: &WorkspaceId, item: BatchItem) {
-        let started = self.start_batch_wake(workspace_id, &item);
-        if started {
-            self.arm_batch_timeout(workspace_id, item);
-            return;
-        }
-        self.advance_batch(workspace_id, &item);
-    }
-
-    // 等待 ready 超时后推进下一项；用代际编号防止旧定时器干扰新队列。
-    fn arm_batch_timeout(&self, workspace_id: &WorkspaceId, item: BatchItem) {
-        let timeout_secs = self.ready_timeout_secs.max(1);
-        let generation = {
-            let queues = self.workspace.batch_queues();
-            queues
-                .get(workspace_id)
-                .map(|queue| queue.generation)
-                .unwrap_or(0)
-        };
-        let workspace = workspace_id.clone();
-        self.schedule_after(Duration::from_secs(timeout_secs), move |core| {
-            let matched = {
-                let mut queues = core.workspace.batch_queues();
-                let matched = match queues.get(&workspace) {
-                    Some(queue) => {
-                        queue.generation == generation && queue.current.as_ref() == Some(&item)
+            let options =
+                match self.wake_options_for_placement(workspace_id, &item.placement, false) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        self.log_batch_skip(
+                            workspace_id,
+                            &item.plugin_id,
+                            "SKIPPED",
+                            &error.to_string(),
+                        );
+                        continue;
                     }
-                    None => false,
                 };
-                if matched && let Some(queue) = queues.get_mut(&workspace) {
-                    queue.current = None;
-                }
-                matched
-            };
-            if matched {
-                core.advance_batch_after_reset(&workspace);
+            if let Err(error) = self.open_plugin_internal(workspace_id, &item.plugin_id, options) {
+                self.log_batch_skip(workspace_id, &item.plugin_id, "FAILED", &error.to_string());
             }
-        });
-    }
-
-    // 超时清空当前项后启动队列里的下一项。
-    fn advance_batch_after_reset(&self, workspace_id: &WorkspaceId) {
-        let next = {
-            let mut queues = self.workspace.batch_queues();
-            let Some(queue) = queues.get_mut(workspace_id) else {
-                return;
-            };
-            queue.generation += 1;
-            let next = queue.items.pop_front();
-            queue.current = next.clone();
-            next
-        };
-        if let Some(item) = next {
-            self.run_batch_item(workspace_id, item);
         }
     }
 
-    // 当前项未进入等待（已运行/失败）时立即推进下一项。
-    fn advance_batch(&self, workspace_id: &WorkspaceId, finished: &BatchItem) {
-        let next = {
-            let mut queues = self.workspace.batch_queues();
-            let Some(queue) = queues.get_mut(workspace_id) else {
-                return;
-            };
-            if queue.current.as_ref() != Some(finished) {
-                return;
-            }
-            queue.generation += 1;
-            let next = queue.items.pop_front();
-            queue.current = next.clone();
-            next
+    /// 批量关闭：按范围终止插件实例，关闭其独立窗口并移除工作区标签；返回终止数量。
+    pub fn stop_plugins(&self, workspace_id: &WorkspaceId, scope: &PluginStopScope) -> usize {
+        let targets: Vec<PluginId> = {
+            let tokens = lock_recover(&self.tokens);
+            tokens
+                .plugin_instances()
+                .into_iter()
+                .filter(|entry| entry.workspace_id() == Some(workspace_id))
+                .filter(|entry| match scope {
+                    PluginStopScope::Workspace => true,
+                    PluginStopScope::Window { window_label } => {
+                        entry.window_label() == Some(window_label.as_str())
+                    }
+                    PluginStopScope::Preset { preset_id } => entry.preset_id() == Some(preset_id),
+                })
+                .filter_map(|entry| entry.plugin_id())
+                .collect()
         };
-        if let Some(item) = next {
-            self.run_batch_item(workspace_id, item);
+        let mut count = 0usize;
+        for plugin_id in targets {
+            if self
+                .terminate_plugin_instance(workspace_id, &plugin_id)
+                .is_some()
+            {
+                count += 1;
+            }
         }
+        if count > 0 {
+            self.notify_plugins_changed(workspace_id);
+        }
+        count
+    }
+
+    /// 批量重启：先按范围关闭插件，再按新位置批量启动（分屏预设切换承载形态使用）。
+    pub fn restart_plugins_batch(
+        &self,
+        workspace_id: &WorkspaceId,
+        scope: &PluginStopScope,
+        items: Vec<BatchItem>,
+    ) {
+        self.stop_plugins(workspace_id, scope);
+        self.start_plugins_batch(workspace_id, items);
+    }
+
+    // 记录批量启动里被跳过或失败的项。
+    fn log_batch_skip(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        result: &str,
+        detail: &str,
+    ) {
+        self.logger.log_system(
+            "warn",
+            Some(workspace_id),
+            Some(plugin_id),
+            "plugin.batch",
+            result,
+            Some(detail),
+        );
     }
 }
