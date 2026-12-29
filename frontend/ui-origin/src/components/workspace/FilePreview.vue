@@ -11,6 +11,7 @@ import { Spinner } from "@src/components/ui/spinner";
 
 const props = defineProps<{
   client: HostClient;
+  workspaceId: string;
   path: string;
   title: string;
 }>();
@@ -28,7 +29,10 @@ async function load(): Promise<void> {
   error.value = null;
   preview.value = null;
   try {
-    preview.value = await props.client.api.workspace.files.read({ path: props.path });
+    preview.value = await props.client.api.workspace.files.read({
+      workspace_id: props.workspaceId,
+      path: props.path,
+    });
   } catch (cause) {
     error.value = errorMessage(cause);
   } finally {

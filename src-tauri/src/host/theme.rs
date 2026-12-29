@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::DEFAULT_UI_ID;
-use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::ThemeCloneParams;
@@ -27,8 +26,6 @@ use cogx_core::contract::contains_search;
 use cogx_core::contract::normalize_search;
 use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
-use cogx_core::identity::TokenIdentity;
-use cogx_core::identity::WindowKind;
 use serde_json::Value;
 
 use super::parse_params;
@@ -119,19 +116,11 @@ pub(super) async fn handle_theme_select(
     result_value(OkResult { ok: true })
 }
 
-/// `theme.context.update`：控制中心上报当前全域切换器所在域与工作区；上下文变化时由 Rust 主动推送主题链接。
+/// `theme.context.update`：宿主窗口上报当前全域切换器所在域与工作区；上下文变化时由 Rust 主动推送主题链接。
 pub(super) async fn handle_theme_context_update(
     state: &Arc<ServerState>,
-    identity: &TokenIdentity,
     params: Value,
 ) -> anyhow::Result<Value> {
-    if identity.window_kind() != WindowKind::Control {
-        return Err(CogxError::new(
-            ErrorCode::PermissionDenied,
-            "theme.context.update is only available for the control center window",
-        )
-        .into());
-    }
     let parsed: ThemeContextUpdateParams = parse_params(params, "theme.context.update")?;
     if !matches!(parsed.domain.as_str(), "global" | "workshop" | "workspace") {
         return Err(CogxError::invalid_argument(format!(

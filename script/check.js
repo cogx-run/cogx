@@ -1,25 +1,33 @@
 /**
- * 前端统一检查入口：按顺序调用各检查步骤函数。
- * 顺序：契约类型 typegen → 内置主题校验 → 单元测试 → 类型检查 → 自动修复。
- * 自动修复（bun run fix）放在最后执行；Rust 侧检查用 bun run check:rust。
+ * 全量检查入口：只读校验，不修改源码；自动修复用 bun run fix。
+ * 顺序：内置主题校验 → 预编译 → 前端 lint/格式检查 → 前端单测 → 前端类型检查 → Rust fmt/test/clippy。
+ * 传 --rust 只跑 Rust 部分（供 bun run check:rust 使用）。
  *
- * 运行：bun run check
+ * 运行：bun run check / bun run check:rust
  */
 
-import { checkThemes, fixFrontend, runTests, typecheck } from "./lib/checks.js";
-import { generateTypes } from "./lib/typegen.js";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { buildAll, checkThemes } from "./lib/build.js";
+import { BUN, ROOT } from "./lib/env.js";
+import { run } from "./lib/run.js";
 
-const steps = [
-  { label: "契约类型 typegen", action: generateTypes },
-  { label: "内置主题校验", action: checkThemes },
-  { label: "单元测试", action: runTests },
-  { label: "类型检查", action: typecheck },
-  { label: "自动修复", action: fixFrontend },
-];
+const rustOnly = process.argv.includes("--rust");
 
-for (const step of steps) {
-  console.info(`\n── ${step.label} ──`);
-  step.action();
+if (!rustOnly) {
+  checkThemes();
+  buildAll();
+  run("bunx", ["oxlint"]);
+  run("bunx", ["oxfmt", "--check", "."]);
+  run(BUN, ["test"]);
+  run("bunx", ["tsc", "-p", "frontend/plugin-api/tsconfig.json", "--noEmit"]);
+  run("bunx", ["tsc", "-p", "frontend/ui-api/tsconfig.json", "--noEmit"]);
+  run("bunx", ["vue-tsc", "-b", "frontend/ui-origin/tsconfig.json"]);
+} else if (!existsSync(join(ROOT, "assets", "i18n", "zh-cn.json"))) {
+  // 干净检出时 Rust 内嵌资源尚未生成，先补一次预编译。
+  buildAll();
 }
 
-console.info("\n前端检查完成。");
+run("cargo", ["fmt", "--all", "--", "--check"]);
+run("cargo", ["test", "--workspace"]);
+run("cargo", ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]);

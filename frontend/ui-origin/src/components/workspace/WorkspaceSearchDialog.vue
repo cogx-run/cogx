@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { PhFile, PhMagnifyingGlass, PhTextAa } from "@phosphor-icons/vue";
 import { errorMessage } from "@cogx/ui-api";
-import { pluginIconUrl } from "@src/ui/plugin-model";
+import { buildPluginModel, pluginIconUrl } from "@src/ui/plugin-model";
 import { Button } from "@src/components/ui/button";
 import {
   Dialog,
@@ -24,6 +24,7 @@ import PluginAvatar from "@src/components/PluginAvatar.vue";
 const props = defineProps<{
   open: boolean;
   client: HostClient;
+  workspaceId: string;
   plugins: PluginViewModel[];
 }>();
 
@@ -36,41 +37,23 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const query = ref("");
 const fileHits = ref<WorkspaceFileSearchHit[]>([]);
+const pluginHits = ref<PluginViewModel[]>([]);
 const truncated = ref(false);
 const searching = ref(false);
-const fileError = ref<string | null>(null);
+const searchError = ref<string | null>(null);
 const inputRef = ref<InstanceType<typeof Input> | null>(null);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let requestToken = 0;
 
 const hasQuery = computed(() => query.value.trim().length > 0);
 
-// 插件按标题、标识、描述、作者与关键字过滤；空关键字时展示前 12 个便于快速打开。
-const pluginHits = computed<PluginViewModel[]>(() => {
-  const needle = query.value.trim().toLowerCase();
-  if (needle.length === 0) {
-    return props.plugins.slice(0, 12);
-  }
-  const matched: PluginViewModel[] = [];
-  for (const plugin of props.plugins) {
-    const haystack = [
-      plugin.title,
-      plugin.plugin_id,
-      plugin.description,
-      plugin.author,
-      plugin.keywords.join(" "),
-    ]
-      .join(" ")
-      .toLowerCase();
-    if (haystack.includes(needle)) {
-      matched.push(plugin);
-    }
-  }
-  return matched.slice(0, 20);
-});
+// 空关键字时展示已加载的前 12 个插件，便于快速打开；有关键字后由宿主搜索。
+function initialPluginHits(): PluginViewModel[] {
+  return props.plugins.slice(0, 12);
+}
 
 const showEmpty = computed(() => {
-  if (!hasQuery.value || searching.value || fileError.value !== null) {
+  if (!hasQuery.value || searching.value || searchError.value !== null) {
     return false;
   }
   return pluginHits.value.length === 0 && fileHits.value.length === 0;
@@ -83,25 +66,39 @@ function clearSearchTimer(): void {
   }
 }
 
-async function runFileSearch(trimmed: string): Promise<void> {
+// 并行请求宿主搜索插件与工作区文件；过期请求返回时丢弃结果。
+async function runSearch(trimmed: string): Promise<void> {
   const token = requestToken + 1;
   requestToken = token;
   searching.value = true;
-  fileError.value = null;
+  searchError.value = null;
   try {
-    const result = await props.client.api.workspace.files.search({ query: trimmed, limit: 50 });
+    const [fileResult, pluginResult] = await Promise.all([
+      props.client.api.workspace.files.search({
+        workspace_id: props.workspaceId,
+        query: trimmed,
+        limit: 50,
+      }),
+      props.client.api.plugin.list({
+        workspace_id: props.workspaceId,
+        search: trimmed,
+        page_size: 20,
+      }),
+    ]);
     if (token !== requestToken) {
       return;
     }
-    fileHits.value = result.hits;
-    truncated.value = result.truncated;
+    fileHits.value = fileResult.hits;
+    truncated.value = fileResult.truncated;
+    pluginHits.value = pluginResult.plugins.map((plugin) => buildPluginModel(plugin));
   } catch (error) {
     if (token !== requestToken) {
       return;
     }
     fileHits.value = [];
+    pluginHits.value = [];
     truncated.value = false;
-    fileError.value = errorMessage(error);
+    searchError.value = errorMessage(error);
   } finally {
     if (token === requestToken) {
       searching.value = false;
@@ -115,16 +112,26 @@ watch(query, (value) => {
   if (trimmed.length === 0) {
     requestToken += 1;
     fileHits.value = [];
+    pluginHits.value = initialPluginHits();
     truncated.value = false;
     searching.value = false;
-    fileError.value = null;
+    searchError.value = null;
     return;
   }
   searchTimer = setTimeout(() => {
     searchTimer = null;
-    void runFileSearch(trimmed);
+    void runSearch(trimmed);
   }, 180);
 });
+
+watch(
+  () => props.plugins,
+  (list) => {
+    if (query.value.trim().length === 0) {
+      pluginHits.value = list.slice(0, 12);
+    }
+  },
+);
 
 watch(
   () => props.open,
@@ -136,8 +143,9 @@ watch(
     }
     query.value = "";
     fileHits.value = [];
+    pluginHits.value = initialPluginHits();
     truncated.value = false;
-    fileError.value = null;
+    searchError.value = null;
     searching.value = false;
     await nextTick();
     inputRef.value?.focus();
@@ -300,10 +308,10 @@ onBeforeUnmount(() => {
           {{ t("workspaceSearch.truncated") }}
         </p>
         <p
-          v-if="fileError !== null"
+          v-if="searchError !== null"
           class="cogx-workspace-search-dialog__error cogx-selectable px-1 text-xs text-destructive"
         >
-          {{ fileError }}
+          {{ searchError }}
         </p>
         <p
           v-if="showEmpty"

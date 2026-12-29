@@ -14,6 +14,7 @@ import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
 
 const props = defineProps<{
   client: HostClient;
+  workspaceId: string;
   plugins: PluginViewModel[];
   presets: PresetView[];
   dock: DockConfig;
@@ -201,6 +202,7 @@ onBeforeUnmount(() => {
         <WorkspaceExplorer
           ref="explorerRef"
           :client="props.client"
+          :workspace-id="props.workspaceId"
           @open-file="(path: string, name: string) => emit('open-file', path, name)"
         />
       </div>

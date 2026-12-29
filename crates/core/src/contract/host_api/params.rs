@@ -89,6 +89,8 @@ pub struct WorkspacePathParams {
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct WorkspaceFileListParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
     /// 相对工作区根的目录路径；空字符串表示根目录。
     pub path: String,
 }
@@ -97,6 +99,8 @@ pub struct WorkspaceFileListParams {
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct WorkspaceFileReadParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
     /// 相对工作区根的文件路径。
     pub path: String,
 }
@@ -105,6 +109,8 @@ pub struct WorkspaceFileReadParams {
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct WorkspaceFileOpenParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
     /// 相对工作区根的文件路径。
     pub path: String,
 }
@@ -141,6 +147,8 @@ pub struct WorkspaceTabsCloseAllParams {
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct WorkspaceFileSearchParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
     /// 搜索关键字；空串返回空结果。
     pub query: String,
     /// 最大返回条数；不传时使用默认值 50。

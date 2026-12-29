@@ -11,7 +11,7 @@ import { Spinner } from "@src/components/ui/spinner";
 import { flattenExplorerRows } from "@src/components/workspace/explorer-rows";
 import type { ExplorerRow } from "@src/components/workspace/explorer-rows";
 
-const props = defineProps<{ client: HostClient }>();
+const props = defineProps<{ client: HostClient; workspaceId: string }>();
 const emit = defineEmits<{ "open-file": [path: string, name: string] }>();
 const { t } = useI18n();
 
@@ -31,7 +31,10 @@ async function fetchDir(path: string): Promise<boolean> {
   const requestGeneration = generation;
   loadingDirs.value = { ...loadingDirs.value, [path]: true };
   try {
-    const result = await props.client.api.workspace.files.list({ path });
+    const result = await props.client.api.workspace.files.list({
+      workspace_id: props.workspaceId,
+      path,
+    });
     if (requestGeneration !== generation) {
       return false;
     }
@@ -72,7 +75,10 @@ async function refresh(): Promise<void> {
     const results = await Promise.all(
       paths.map(async (path) => {
         try {
-          const result = await props.client.api.workspace.files.list({ path });
+          const result = await props.client.api.workspace.files.list({
+            workspace_id: props.workspaceId,
+            path,
+          });
           return { path, result, error: null as unknown };
         } catch (cause) {
           return { path, result: null, error: cause };

@@ -7,8 +7,5 @@
   "exports": {
     ".": "./index.ts",
     "./locales/*": "./locales/*"
-  },
-  "scripts": {
-    "build": "bun ./script/build.js"
   }
 }

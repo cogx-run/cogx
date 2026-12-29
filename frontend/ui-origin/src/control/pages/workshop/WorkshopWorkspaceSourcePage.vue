@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // CogX 工坊 → 工作区私有源：只读插件卡片列表，提供启动、终止、打开工作区主窗与独立打开 Dock 栏。
 
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { loadPluginModelsBundle } from "@src/ui/plugin-model";
@@ -30,30 +30,53 @@ const workspace = computed(
   () => store.workspaces.value.find((item) => item.workspace_id === props.workspaceId) ?? null,
 );
 const sourcePlugins = computed(() => plugins.value.filter((plugin) => plugin.source === "local"));
-const filtered = computed(() => {
-  const needle = search.value.trim().toLowerCase();
-  if (needle.length === 0) {
-    return sourcePlugins.value;
-  }
-  return sourcePlugins.value.filter((plugin) =>
-    `${plugin.title} ${plugin.plugin_id} ${plugin.description}`.toLowerCase().includes(needle),
-  );
-});
+const searchResults = ref<PluginViewModel[] | null>(null);
+const displayed = computed(() => searchResults.value ?? sourcePlugins.value);
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
+// 刷新本地插件清单：始终拉取全量本地插件用于计数，搜索关键字由宿主过滤。
 async function refresh(): Promise<void> {
   loading.value = true;
   try {
     const bundle = await loadPluginModelsBundle(api, props.workspaceId, {
       includeRuntime: true,
       includePermissions: false,
+      listParams: { source: "local" },
     });
     plugins.value = bundle.models;
+    await runSearch(search.value.trim());
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
     loading.value = false;
   }
 }
+
+// 按关键字请求宿主搜索本地插件；空关键字回落到全量列表。
+async function runSearch(trimmed: string): Promise<void> {
+  if (trimmed.length === 0) {
+    searchResults.value = null;
+    return;
+  }
+  const bundle = await loadPluginModelsBundle(api, props.workspaceId, {
+    includeRuntime: true,
+    includePermissions: false,
+    listParams: { source: "local", search: trimmed, page_size: 200 },
+  });
+  searchResults.value = bundle.models;
+}
+
+watch(search, (value) => {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer);
+  }
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
+    void runSearch(value.trim()).catch((error: unknown) => {
+      notice.value = errorMessage(error);
+    });
+  }, 180);
+});
 
 // 启动插件：普通插件用 Dock 形态（附带启动工作区主窗），Weblet 用 Solo 形态。
 async function launch(plugin: PluginViewModel): Promise<void> {
@@ -114,6 +137,13 @@ async function openDockWindow(): Promise<void> {
 onMounted(() => {
   void refresh();
 });
+
+onBeforeUnmount(() => {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+});
 </script>
 
 <template>
@@ -171,7 +201,7 @@ onMounted(() => {
     </SectionCard>
     <SectionCard block="cogx-page-workshop-workspace-source__plugins-card">
       <EmptyState
-        v-if="!loading && filtered.length === 0"
+        v-if="!loading && displayed.length === 0"
         :title="t('workshopWorkspaceSource.empty')"
       />
       <div
@@ -179,7 +209,7 @@ onMounted(() => {
         class="cogx-page-workshop-workspace-source__plugin-list grid gap-2 sm:grid-cols-2"
       >
         <Card
-          v-for="plugin in filtered"
+          v-for="plugin in displayed"
           :key="plugin.plugin_id"
           bem="cogx-page-workshop-workspace-source__plugin-card"
           class="gap-0 border-border/70 bg-card/80 py-4"

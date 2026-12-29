@@ -15,6 +15,7 @@ import FilePreview from "@src/components/workspace/FilePreview.vue";
 
 const props = defineProps<{
   client: HostClient;
+  workspaceId: string;
   tabs: WorkspaceTabView[];
   activeTabId: string | null;
   plugins: PluginViewModel[];
@@ -155,6 +156,7 @@ onBeforeUnmount(() => {
         v-show="activeTabId === tab.id"
         class="absolute inset-0"
         :client="client"
+        :workspace-id="workspaceId"
         :path="tab.path"
         :title="tab.title"
       />

@@ -8,10 +8,10 @@
 
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { BUN, ROOT } from "./lib/env.js";
-import { runPrecompile } from "./lib/pipeline.js";
+import { BUN, ROOT, UI_ORIGIN_DIR } from "./lib/env.js";
+import { buildAll } from "./lib/build.js";
 
-runPrecompile();
+buildAll();
 
 let stopping = false;
 let tauri = null;
@@ -47,7 +47,7 @@ function startTauri() {
 
 // 监听模式不清空输出目录，避免与 Rust 构建脚本内嵌资源并发冲突。
 watcher = spawn(BUN, [join(ROOT, "node_modules", "vite", "bin", "vite.js"), "build", "--watch"], {
-  cwd: join(ROOT, "frontend", "ui-origin"),
+  cwd: UI_ORIGIN_DIR,
   stdio: ["inherit", "pipe", "inherit"],
   env: { ...process.env, COGX_UI_WATCH: "1" },
 });

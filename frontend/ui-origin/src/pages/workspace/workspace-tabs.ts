@@ -165,7 +165,7 @@ export function createWorkspaceTabs(
   }
 
   async function openFile(path: string): Promise<void> {
-    const result = await client.api.workspace.files.open({ path });
+    const result = await client.api.workspace.files.open({ workspace_id: workspaceId, path });
     apply(parseWorkspaceTabsResult(result));
   }
 

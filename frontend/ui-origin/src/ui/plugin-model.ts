@@ -13,6 +13,9 @@ import type { PresetId } from "@cogx/shared/types/PresetId";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { HostApi } from "@cogx/ui-api";
 
+/// 插件列表的启用状态筛选值：全部、仅启用或仅禁用。
+export type EnabledFilter = "all" | "enabled" | "disabled";
+
 /// 前端组合后的插件展示模型。
 export interface PluginViewModel {
   plugin_id: string;

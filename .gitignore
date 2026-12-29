@@ -8,11 +8,14 @@ node_modules
 .cache/
 .env.local
 
-# 随包资源构建产物：源码与内置资源在 assets/ 下纳入版本管理，只忽略构建产物
-/assets/ui/
+# 生成物：由预编译与构建重新生成，不纳入版本管理（清单与 script/lib/generated.js 一致）
+/assets/i18n/
 /assets/plugin-api/
-# ts-rs 生成的共享类型：由 bun run typegen 在 dev/build 前重新生成
-frontend/shared/types/
+/assets/themes/
+/assets/system/cogx-base.css
+/assets/ui/
+/frontend/plugin-api/cogx.d.ts
+/frontend/shared/types/
 
 # Tauri
 target

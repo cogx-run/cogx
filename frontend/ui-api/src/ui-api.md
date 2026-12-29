@@ -104,20 +104,20 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填。
   - 返回：空标签列表与 `active_tab_id: null`。
   - 行为：关闭全部标签（含文件预览）；插件标签结束对应实例并推送 `plugins-changed`，预设标签关闭对应预设，随后推送 `workspace-tabs`。
-- `workspace.files.list({ path })`
-  - 入参：`path` 必填，为相对工作区根的目录路径，空字符串表示根目录；仅工作区窗口令牌可用。
+- `workspace.files.list({ workspace_id, path })`
+  - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的目录路径，空字符串表示根目录。
   - 返回：`{ entries: WorkspaceFileEntry[], truncated: boolean }`；条目含 `path`、`name`、`is_directory`、`size`、`modified`。
   - 行为：列出单层目录供文件列表使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
-- `workspace.files.read({ path })`
-  - 入参：`path` 为相对工作区根的文件路径；仅工作区窗口令牌可用。
+- `workspace.files.read({ workspace_id, path })`
+  - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
   - 返回：`{ kind: "text" | "image" | "unsupported", content, size }`。
   - 行为：只读预览；文本按 UTF-8 返回原文，图片转 data URL，二进制或超过 2 MB 的文件返回 `unsupported` 占位；目录、越界路径与不存在返回对应错误。
-- `workspace.files.search({ query, limit? })`
-  - 入参：`query` 为搜索关键字（忽略大小写，空串返回空结果）；`limit` 可选，默认 50、范围 1–200；仅工作区窗口令牌可用。
+- `workspace.files.search({ workspace_id, query, limit? })`
+  - 入参：`workspace_id` 与 `query` 必填；`query` 为搜索关键字（忽略大小写，空串返回空结果）；`limit` 可选，默认 50、范围 1–200。
   - 返回：`{ hits: WorkspaceFileSearchHit[], truncated: boolean }`；命中含 `path`、`name`、`kind`（`name` / `content`）、`line` 与 `snippet`。
   - 行为：递归搜索工作区文件名与文本内容，跳过符号链接、`.cogx` 与 `.git` 目录；文件名命中排在内容命中之前，再按路径与行号排序；单次最多扫描 4000 个文件、深度 12 层，超过 2 MB 或非 UTF-8 的文件只匹配文件名。
-- `workspace.files.open({ path })`
-  - 入参：`path` 为相对工作区根的文件路径；仅工作区窗口令牌可用。
+- `workspace.files.open({ workspace_id, path })`
+  - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
   - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
   - 行为：由 Rust 校验文件存在并解析渲染处理器（当前内置只读预览为 `renderer = "builtin.preview"`、`editable = false`），打开或激活 `file:<path>` 标签页并推送 `workspace-tabs`；目录、越界路径与不存在返回对应错误。未来点击文件可由 Rust 改派给插件处理器，前端只按标签的 `renderer` 渲染。
 - `workspace.tabs.list({ workspace_id })`
@@ -290,7 +290,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `theme.context.update({ domain, workspace_id? })`
   - 入参：`domain` 取 `global` / `workshop` / `workspace`；`workspace_id` 为当前选中的工作区短 ID，非工作区域或未选中时省略。
   - 返回：`{ ok: true }`。
-  - 行为：仅控制中心窗口令牌可调用，其它宿主窗口调用返回 `PERMISSION_DENIED`；控制中心上报全域标签（CogX 设置、插件工坊与各工作区设置）当前所在域与工作区；Rust 记录控制中心主题上下文，上下文变化时立即向控制中心窗口推送 `theme-links`，未变化时不重复推送。`domain=workspace` 且提供 `workspace_id` 时控制中心使用该工作区主题，否则使用控制中心主题；主题注入始终由 Rust 主动推送，前端不再主动请求主题链接。
+  - 行为：宿主窗口上报全域标签（CogX 设置、插件工坊与各工作区设置）当前所在域与工作区；Rust 记录控制中心主题上下文，上下文变化时立即向控制中心窗口推送 `theme-links`，未变化时也会补推一次。`domain=workspace` 且提供 `workspace_id` 时控制中心使用该工作区主题，否则使用控制中心主题；主题注入始终由 Rust 主动推送，前端不再主动请求主题链接。
 
 ### ui
 
@@ -622,7 +622,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 
 ## 契约类型
 
-新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。Host API 请求参数集中在 `crates/core/src/contract/host_api/params/`（workspace/data/plugin 在 `params.rs`，权限/备份/日志/缓存/设置/系统/源/回收站/预设/插件坞在 `params/resources.rs`，主题与 UI 在 `params/theme.rs`，对话框与弹窗回调在 `params/dialog.rs`）；响应契约集中在 `host_api/results.rs`，已有视图与结果类型直接复用。`events.ts` 与 `limits.ts` 由 Rust 常量生成，ui-api 与 plugin-api 直接引用。ui-api 不手写 wire 响应形状，也没有参数转换层：`host-method-map.ts` 汇总全部 wire 方法的入参与返回类型，`routes.ts` 声明命名空间路由树并推导 `HostApi`，`host.ts` 递归装配方法，`client.ts` 提供类型化 `onPush`，`import-upload.ts` 封装导入 HTTP 上传；不再有 `api/*.ts` 包装层与 `host-types.ts`。
+新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。Host API 请求参数集中在 `crates/core/src/contract/host_api/params/`（workspace/data/plugin 在 `params.rs`，集合查询在 `params/lists.rs`，权限/备份/日志/缓存/设置/系统/源/回收站/预设/插件坞在 `params/resources.rs`，主题与 UI 在 `params/theme.rs`，壁纸在 `params/wallpaper.rs`，对话框与弹窗回调在 `params/dialog.rs`）；响应契约集中在 `host_api/results.rs`，已有视图与结果类型直接复用。`events.ts` 与 `limits.ts` 由 Rust 常量生成，ui-api 与 plugin-api 直接引用。ui-api 不手写 wire 响应形状，也没有参数转换层：`host-method-map.ts` 汇总全部 wire 方法的入参与返回类型，`routes.ts` 声明命名空间路由树并推导 `HostApi`，`host.ts` 递归装配方法，`client.ts` 提供类型化 `onPush`，`import-upload.ts` 封装导入 HTTP 上传；不再有 `api/*.ts` 包装层与 `host-types.ts`。
 
 - 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`SettingsResult`、`AutostartResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult`、`WorkspaceCollectionResult`、`PluginWindowResult`、`PluginInstanceListResult`、`PluginInstanceResult` 等。
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`ImportPrepareResult`、`ImportCommitResult`、`ImportFromPathsResult`、`ImportClipboardResult`、`LogFilterOptionsResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`WallpaperListResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionEntriesResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`、`HelperDocsResult`、`HelperCopyResult`、`HelperDocView`。

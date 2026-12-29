@@ -10,13 +10,12 @@
   "type": "module",
   "scripts": {
     "dev": "bun ./script/dev.js",
-    "build": "tauri build",
+    "build": "bun ./script/build.js",
     "tauri": "tauri",
-    "precompile": "bun ./script/precompile.js",
     "check": "bun ./script/check.js",
-    "check:rust": "cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings",
-    "fix": "oxlint --fix && oxfmt --write . && cargo fmt --all",
-    "f-update": "bun ./script/force-update-deps.js"
+    "check:rust": "bun ./script/check.js --rust",
+    "fix": "bun ./script/fix.js",
+    "f-update": "bun ./script/f-update.js"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -449,6 +449,7 @@ onBeforeUnmount(() => {
         <WorkspaceRail
           v-if="rail"
           :client="client"
+          :workspace-id="workspaceId"
           :plugins="plugins"
           :presets="presets"
           :dock="dockConfig"
@@ -533,6 +534,7 @@ onBeforeUnmount(() => {
             <WorkspaceExplorer
               ref="explorerRef"
               :client="client"
+              :workspace-id="workspaceId"
               @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
             />
           </SidebarSection>
@@ -601,6 +603,7 @@ onBeforeUnmount(() => {
       </Alert>
       <WorkspaceTabsContent
         :client="client"
+        :workspace-id="workspaceId"
         :ready="ready"
         :tabs="tabs"
         :active-tab-id="activeTabId"
@@ -614,6 +617,7 @@ onBeforeUnmount(() => {
   <WorkspaceSearchDialog
     :open="searchOpen"
     :client="client"
+    :workspace-id="workspaceId"
     :plugins="plugins"
     @update:open="(value: boolean) => (searchOpen = value)"
     @select-plugin="handleSearchSelectPlugin"

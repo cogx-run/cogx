@@ -8,7 +8,7 @@ import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCoun
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
-import type { PluginViewModel } from "@src/ui/plugin-model";
+import type { EnabledFilter, PluginViewModel } from "@src/ui/plugin-model";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { useControlStore } from "@src/control/context";
@@ -34,7 +34,6 @@ import PluginCard from "@src/control/components/PluginCard.vue";
 import PluginConfigForm from "@src/control/components/PluginConfigForm.vue";
 import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
-import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";
 import { loadPluginModelsBundle, loadPluginUsageMap, mergePluginUsage } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
