@@ -15,7 +15,6 @@ use crate::contract::WorkspaceId;
 use crate::identity::HostCapability;
 use tokio::sync::oneshot;
 
-use super::plugins::WakeOptions;
 use crate::lock_recover;
 use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
@@ -351,26 +350,7 @@ impl CoreRuntime {
             }
         }
         // 槽位启动顺序：普通槽从左到右从上到下，再 Solo 槽按数组顺序。
-        let mut items: Vec<BatchItem> = Vec::new();
-        for slot in &preset.panel_slots {
-            let Some(plugin_id) = slot else {
-                continue;
-            };
-            items.push(BatchItem {
-                plugin_id: plugin_id.clone(),
-                placement: WakePlacement::PresetPanel {
-                    preset_id: preset_id.clone(),
-                },
-            });
-        }
-        for plugin_id in &preset.solo_slots {
-            items.push(BatchItem {
-                plugin_id: plugin_id.clone(),
-                placement: WakePlacement::PresetSolo {
-                    preset_id: preset_id.clone(),
-                },
-            });
-        }
+        let items = preset_batch_items(&preset, true);
         self.notify_presets_changed(workspace_id);
         self.enqueue_batch(workspace_id, items);
         self.logger.log_system(
@@ -393,7 +373,7 @@ impl CoreRuntime {
     ) -> anyhow::Result<PresetReopenStep> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let placement = self.resolve_preset_slot_placement(&runtime, preset_id, plugin_id)?;
-        let options = self.reopen_wake_options(workspace_id, preset_id, &placement)?;
+        let options = self.wake_options_for_placement(workspace_id, &placement, true)?;
         let existing = {
             let tokens = lock_recover(&self.tokens);
             tokens.find_plugin(workspace_id, plugin_id)
@@ -449,7 +429,7 @@ impl CoreRuntime {
         }
         // 确认期间状态可能变化，重新计算槽位与承载窗口，避免使用过期参数。
         let placement = self.resolve_preset_slot_placement(&runtime, preset_id, plugin_id)?;
-        let options = self.reopen_wake_options(workspace_id, preset_id, &placement)?;
+        let options = self.wake_options_for_placement(workspace_id, &placement, true)?;
         self.restart_plugin_with_options(workspace_id, plugin_id, options)
     }
 
@@ -484,50 +464,6 @@ impl CoreRuntime {
         Err(CogxError::invalid_argument("plugin is not in this preset").into())
     }
 
-    // 按预设能力令牌的寄生/独立形态换算唤醒选项。
-    fn reopen_wake_options(
-        &self,
-        workspace_id: &WorkspaceId,
-        preset_id: &PresetId,
-        placement: &WakePlacement,
-    ) -> anyhow::Result<WakeOptions> {
-        let capability = {
-            let tokens = lock_recover(&self.tokens);
-            tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
-        };
-        let Some((_, cap_entry)) = capability else {
-            return Err(CogxError::not_found("preset is not open").into());
-        };
-        match placement {
-            WakePlacement::PresetPanel { .. } => {
-                let label = if cap_entry.embedded() {
-                    crate::address::workspace_label(workspace_id)
-                } else if let Some(display_id) = cap_entry.display_id() {
-                    crate::address::wallpaper_window_label(display_id)
-                } else {
-                    crate::address::preset_window_label(workspace_id, preset_id)
-                };
-                Ok(WakeOptions {
-                    force_mode: Some(PluginMode::Dock),
-                    window_label_override: Some(label),
-                    preset_id: Some(preset_id.clone()),
-                    notify_failure: true,
-                    focus_when_running: false,
-                    wallpaper_display_id: None,
-                })
-            }
-            WakePlacement::PresetSolo { .. } => Ok(WakeOptions {
-                force_mode: Some(PluginMode::Solo),
-                window_label_override: None,
-                preset_id: Some(preset_id.clone()),
-                notify_failure: true,
-                focus_when_running: false,
-                wallpaper_display_id: None,
-            }),
-            WakePlacement::Default => Ok(WakeOptions::default()),
-        }
-    }
-
     // 从列表视图中取单个预设视图。
     fn preset_view_from_list(
         &self,
@@ -542,6 +478,33 @@ impl CoreRuntime {
         }
         Err(CogxError::not_found("preset not found").into())
     }
+}
+
+/// 按预设槽位构造批量启动项：普通槽在前、可选追加 Solo 槽。
+pub(crate) fn preset_batch_items(preset: &Preset, include_solo: bool) -> Vec<BatchItem> {
+    let mut items: Vec<BatchItem> = Vec::new();
+    for slot in &preset.panel_slots {
+        let Some(plugin_id) = slot else {
+            continue;
+        };
+        items.push(BatchItem {
+            plugin_id: plugin_id.clone(),
+            placement: WakePlacement::PresetPanel {
+                preset_id: preset.preset_id.clone(),
+            },
+        });
+    }
+    if include_solo {
+        for plugin_id in &preset.solo_slots {
+            items.push(BatchItem {
+                plugin_id: plugin_id.clone(),
+                placement: WakePlacement::PresetSolo {
+                    preset_id: preset.preset_id.clone(),
+                },
+            });
+        }
+    }
+    items
 }
 
 // 按预设配置与运行状态拼装视图。

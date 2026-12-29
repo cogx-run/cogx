@@ -20,5 +20,6 @@ pub use data::build_data_report;
 pub use data::build_residual_report;
 pub use plugins::WakeOptions;
 pub use presets::PresetReopenStep;
+pub(crate) use presets::preset_batch_items;
 pub use runtime::PluginTarget;
 pub use runtime::WorkspaceRuntime;

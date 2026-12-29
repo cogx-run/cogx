@@ -19,6 +19,7 @@ defineProps<{
   sources: string[];
   shown: number;
   total: number;
+  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -40,6 +41,7 @@ const { t } = useI18n();
     />
     <Select
       :model-value="sourceFilter"
+      :disabled="disabled === true"
       @update:model-value="(value) => emit('source', String(value))"
     >
       <SelectTrigger class="w-40">
@@ -54,6 +56,7 @@ const { t } = useI18n();
     </Select>
     <Select
       :model-value="enabledFilter"
+      :disabled="disabled === true"
       @update:model-value="(value) => emit('enabled', String(value) as EnabledFilter)"
     >
       <SelectTrigger class="w-36">

@@ -43,6 +43,15 @@ pub enum WindowKind {
 }
 
 impl WindowKind {
+    /// 把插件运行形态映射为承载窗口类型。
+    pub fn for_plugin_mode(mode: PluginMode) -> Self {
+        match mode {
+            PluginMode::Dock => Self::DockPlugin,
+            PluginMode::Solo => Self::Solo,
+            PluginMode::Wallpaper => Self::Wallpaper,
+        }
+    }
+
     /// 稳定文本标识，用于调试输出与日志。
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -141,11 +150,7 @@ impl TokenIdentity {
         started_at: i64,
         auth: AuthRecord,
     ) -> Self {
-        let window_kind = match mode {
-            PluginMode::Dock => WindowKind::DockPlugin,
-            PluginMode::Solo => WindowKind::Solo,
-            PluginMode::Wallpaper => WindowKind::Wallpaper,
-        };
+        let window_kind = WindowKind::for_plugin_mode(mode);
         Self::Plugin(Box::new(PluginInstanceEntry {
             window_label,
             window_kind,

@@ -17,7 +17,7 @@ use crate::contract::ResidualEntryView;
 use crate::contract::ResidualReportView;
 use crate::contract::WorkspaceDataView;
 use crate::contract::WorkspaceId;
-use crate::latest_startup_phases;
+use crate::logs::latest_startup_phases_by_plugin;
 use crate::plugin_domain;
 use crate::scan_plugin_disk_stats;
 use crate::scan_residuals;
@@ -38,11 +38,15 @@ pub fn build_data_report(
     cogx_memory_bytes: Option<u64>,
 ) -> anyhow::Result<WorkspaceDataView> {
     let mut plugins: Vec<PluginUsageView> = Vec::new();
+    let startup_by_plugin = latest_startup_phases_by_plugin(log_root, workspace_id)?;
     for target in targets {
         let plugin_id = target.plugin_id.clone();
         let code_dir = target.scanned.as_ref().map(|item| item.directory.clone());
         let stats = scan_plugin_disk_stats(root, &plugin_id, code_dir.as_deref())?;
-        let startup_phases = latest_startup_phases(log_root, workspace_id, &plugin_id)?;
+        let startup_phases = startup_by_plugin
+            .get(&plugin_id)
+            .cloned()
+            .unwrap_or_default();
         let source = plugin_id.source()?;
         let plugin_name = plugin_id.plugin_name()?;
         let domain = plugin_domain(&plugin_name, &source, workspace_id);

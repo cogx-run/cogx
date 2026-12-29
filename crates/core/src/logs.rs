@@ -11,6 +11,7 @@ pub use reader::cleanup_logs;
 pub use reader::collect_filter_options;
 pub use reader::export_entries;
 pub use reader::latest_startup_phases;
+pub use reader::latest_startup_phases_by_plugin;
 pub use reader::read_entries;
 pub(crate) use redact::sanitize_json_strings;
 pub use redact::sanitize_log_text;

@@ -23,7 +23,7 @@ export interface WorkspaceStore {
   notice: Ref<string | null>;
   /// 首次拉取是否已完成，用于避免窗口打开瞬间闪现空态。
   ready: Ref<boolean>;
-  /// 按需刷新插件、预设与插件坞；多次触发合并为同一轮请求。
+  /// 按需刷新插件、预设与插件坞；并发触发由分片执行器合并。
   refresh(): Promise<void>;
   /// 只刷新插件模型分片。
   refreshPlugins(): Promise<void>;
@@ -54,8 +54,6 @@ export function createWorkspaceStore(
   const dock = ref<DockConfig>(emptyDockConfig(detached));
   const notice = ref<string | null>(null);
   const ready = ref(false);
-  const pendingSlices = new Set<SliceKey>();
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
   async function fetchPlugins(): Promise<void> {
@@ -99,23 +97,12 @@ export function createWorkspaceStore(
     ready.value = true;
   }
 
-  // 合并短时间内的多次推送，按分片合并成一次刷新。
-  function scheduleRefresh(...keys: SliceKey[]): void {
+  // 推送到达后立即刷新对应分片；并发安全由分片执行器负责，不做时间防抖。
+  function refreshSlices(...keys: SliceKey[]): void {
     if (disposed) {
       return;
     }
-    for (const key of keys) {
-      pendingSlices.add(key);
-    }
-    if (refreshTimer !== null) {
-      return;
-    }
-    refreshTimer = globalThis.setTimeout(() => {
-      refreshTimer = null;
-      const keysNow = Array.from(pendingSlices);
-      pendingSlices.clear();
-      void Promise.all(keysNow.map(requestSlice));
-    }, 50);
+    void Promise.all(keys.map(requestSlice));
   }
 
   // 推送是否属于当前工作区；没有 workspace_id 字段时按本窗口事件处理。
@@ -126,17 +113,17 @@ export function createWorkspaceStore(
   const disposers: Array<() => void> = [
     client.onPush("plugins-changed", (data) => {
       if (matchesWorkspace(data.workspace_id)) {
-        scheduleRefresh("plugins");
+        refreshSlices("plugins");
       }
     }),
     client.onPush("presets-changed", (data) => {
       if (matchesWorkspace(data.workspace_id)) {
-        scheduleRefresh("presets", "plugins");
+        refreshSlices("presets", "plugins");
       }
     }),
     client.onPush("dock-changed", (data) => {
       if (matchesWorkspace(data.workspace_id)) {
-        scheduleRefresh("dock");
+        refreshSlices("dock");
       }
     }),
   ];
@@ -150,11 +137,6 @@ export function createWorkspaceStore(
       return;
     }
     disposed = true;
-    if (refreshTimer !== null) {
-      globalThis.clearTimeout(refreshTimer);
-      refreshTimer = null;
-    }
-    pendingSlices.clear();
     for (const disposeEvent of disposers) {
       disposeEvent();
     }

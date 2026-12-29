@@ -14,8 +14,8 @@
     "tauri": "tauri",
     "precompile": "bun ./script/precompile.js",
     "check": "bun ./script/check.js",
-    "check:rust": "cargo fmt --all && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings",
-    "fix": "oxlint --fix && oxfmt --write .",
+    "check:rust": "cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings",
+    "fix": "oxlint --fix && oxfmt --write . && cargo fmt --all",
     "f-update": "bun ./script/force-update-deps.js"
   },
   "devDependencies": {

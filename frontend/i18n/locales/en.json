@@ -1112,6 +1112,7 @@
     "slotIndex": "Display {index}",
     "pickWorkspace": "Workspace",
     "pickTarget": "Choose a plugin or scene preset",
+    "loadingTargets": "Loading targets…",
     "clearTarget": "None",
     "kindPlugin": "Plugin",
     "kindPreset": "Scene preset",

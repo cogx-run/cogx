@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCounts";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
+import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
@@ -17,6 +18,7 @@ import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
+import { Spinner } from "@src/components/ui/spinner";
 import {
   Dialog,
   DialogContent,
@@ -33,7 +35,7 @@ import PluginConfigForm from "@src/control/components/PluginConfigForm.vue";
 import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
 import type { EnabledFilter } from "@src/control/pages/workspace/plugin-filter";
-import { loadPluginModelsBundle } from "@src/ui/plugin-model";
+import { loadPluginModelsBundle, loadPluginUsageMap, mergePluginUsage } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -55,6 +57,13 @@ const sources = ref<string[]>([]);
 const page = ref(1);
 const total = ref(0);
 const hasMore = ref(false);
+// 插件占用统计独立于列表加载，避免每次分类切换都全盘扫描磁盘与启动日志。
+const usageByPlugin = ref<Map<string, PluginUsageView>>(new Map());
+let usageWorkspaceId: string | null = null;
+let usageToken = 0;
+let refreshToken = 0;
+// 当前正在执行的插件动作，用于对应按钮显示 loading 并防止重复发送。
+const pendingAction = ref<{ pluginId: string; action: string } | null>(null);
 // 克隆弹窗内的“连同数据一起克隆”选项，默认不勾选。
 const cloneWithData = ref(false);
 // 被 settings/open 定位高亮的插件卡片。
@@ -78,30 +87,70 @@ const hasActiveFilter = computed(
     enabledFilter.value !== "all",
 );
 
-async function refresh(reset = true): Promise<void> {
+function mergeUsageIntoCachedModels(): void {
+  plugins.value = plugins.value.map((model) =>
+    mergePluginUsage(model, usageByPlugin.value.get(model.plugin_id)),
+  );
+}
+
+// 加载工作区插件占用统计；与列表加载解耦，完成后合并到当前模型。
+async function loadUsage(workspaceId: string, force = false): Promise<void> {
+  if (!force && usageWorkspaceId === workspaceId) {
+    return;
+  }
+  usageToken += 1;
+  const current = usageToken;
+  try {
+    const usageMap = await loadPluginUsageMap(api, workspaceId);
+    if (current !== usageToken || selectedWorkspaceId.value !== workspaceId) {
+      return;
+    }
+    usageByPlugin.value = usageMap;
+    usageWorkspaceId = workspaceId;
+    mergeUsageIntoCachedModels();
+  } catch (error) {
+    if (current === usageToken && selectedWorkspaceId.value === workspaceId) {
+      notice.value = errorMessage(error);
+    }
+  }
+}
+
+async function refresh(reset = true, clearList = false): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
+    refreshToken += 1;
     plugins.value = [];
     sources.value = [];
     total.value = 0;
     hasMore.value = false;
     page.value = 1;
+    loading.value = false;
+    loadingMore.value = false;
     return;
   }
   if (!reset && (loading.value || loadingMore.value)) {
     return;
   }
   if (reset) {
+    refreshToken += 1;
     loading.value = true;
+    loadingMore.value = false;
+    if (clearList) {
+      plugins.value = [];
+      total.value = 0;
+      hasMore.value = false;
+      page.value = 1;
+    }
+    void loadUsage(workspaceId);
   } else {
     loadingMore.value = true;
   }
+  const current = refreshToken;
   try {
     const targetPage = reset ? 1 : page.value + 1;
     const bundle = await loadPluginModelsBundle(api, workspaceId, {
       includeRuntime: true,
       includePermissions: true,
-      includeUsage: true,
       listParams: {
         search: searchText.value.trim().length > 0 ? searchText.value.trim() : undefined,
         source: sourceFilter.value === "all" ? undefined : sourceFilter.value,
@@ -111,49 +160,74 @@ async function refresh(reset = true): Promise<void> {
         page_size: DEFAULT_PAGE_SIZE,
       },
     });
-    if (selectedWorkspaceId.value !== workspaceId) {
+    if (current !== refreshToken || selectedWorkspaceId.value !== workspaceId) {
       return;
     }
-    plugins.value = reset ? bundle.models : [...plugins.value, ...bundle.models];
+    const models = bundle.models.map((model) =>
+      mergePluginUsage(model, usageByPlugin.value.get(model.plugin_id)),
+    );
+    plugins.value = reset ? models : [...plugins.value, ...models];
     sources.value = bundle.sources;
     categoryCounts.value = bundle.category_counts;
     page.value = bundle.page;
     total.value = bundle.total;
     hasMore.value = bundle.has_more;
   } catch (error) {
-    notice.value = errorMessage(error);
+    if (current === refreshToken) {
+      notice.value = errorMessage(error);
+    }
   } finally {
-    loading.value = false;
-    loadingMore.value = false;
+    if (current === refreshToken) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
-const { notice, run } = usePageNotice(async () => {
-  await refresh(true);
-  await store.refreshPlugins();
+// 手动刷新：列表与占用统计并行重新拉取，列表返回即可交互。
+function refreshWithUsage(): void {
+  const workspaceId = selectedWorkspaceId.value;
+  void refresh(true, false);
+  if (workspaceId !== null) {
+    void loadUsage(workspaceId, true);
+  }
+}
+
+const { notice, busy, run } = usePageNotice(async () => {
+  await refresh(true, false);
 });
 
 useActivePage({
   domain: "workspace",
   menu: "plugins",
-  refresh: () => refresh(true),
+  refresh: () => refresh(true, false),
   pushEvents: ["plugins-changed", "permissions-changed"],
 });
 
-// 筛选条件变化后延迟刷新，避免每次输入都立即请求。
-watch([searchText, sourceFilter, enabledFilter, category], () => {
+// 搜索输入框保留短暂防抖；分类与下拉筛选点击后立即清空列表并加载。
+watch(searchText, () => {
   if (searchTimer !== null) {
     clearTimeout(searchTimer);
   }
   searchTimer = setTimeout(() => {
     searchTimer = null;
-    void refresh(true);
+    void refresh(true, true);
   }, 250);
+});
+
+watch([sourceFilter, enabledFilter, category], () => {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+  void refresh(true, true);
 });
 
 watch(selectedWorkspaceId, () => {
   expandedPluginId.value = null;
-  void refresh(true);
+  usageByPlugin.value = new Map();
+  usageWorkspaceId = null;
+  void refresh(true, true);
 });
 
 onBeforeUnmount(() => {
@@ -163,12 +237,29 @@ onBeforeUnmount(() => {
   }
 });
 
+// 执行插件写操作：忙碌期间拒绝重复触发，并记录当前动作供对应按钮显示 loading。
+async function runPluginAction(
+  plugin: PluginViewModel,
+  action: string,
+  operation: () => Promise<unknown>,
+): Promise<void> {
+  if (busy.value) {
+    return;
+  }
+  pendingAction.value = { pluginId: plugin.plugin_id, action };
+  try {
+    await run(operation);
+  } finally {
+    pendingAction.value = null;
+  }
+}
+
 function setAdded(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
+  void runPluginAction(plugin, "toggle-added", () =>
     api.plugin.update({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
@@ -182,7 +273,7 @@ function setEnabled(plugin: PluginViewModel, enabled: boolean): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
+  void runPluginAction(plugin, "set-enabled", () =>
     api.plugin.update({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, enabled }),
   );
 }
@@ -192,7 +283,7 @@ function setAutoReload(plugin: PluginViewModel, enabled: boolean): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
+  void runPluginAction(plugin, "auto-reload", () =>
     api.plugin.update({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
@@ -206,7 +297,7 @@ function setNavbar(plugin: PluginViewModel, navbar: boolean): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
+  void runPluginAction(plugin, "navbar", () =>
     api.plugin.update({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, navbar }),
   );
 }
@@ -216,14 +307,13 @@ function runInWallpaper(plugin: PluginViewModel): void {
   if (workspaceId === null) {
     return;
   }
-  void run(async () => {
-    await api.plugin.run({
+  void runPluginAction(plugin, "run-wallpaper", () =>
+    api.plugin.run({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       mode: "wallpaper",
-    });
-    await store.refreshPlugins();
-  });
+    }),
+  );
 }
 
 function setDefaultMode(plugin: PluginViewModel, next: string): void {
@@ -231,7 +321,7 @@ function setDefaultMode(plugin: PluginViewModel, next: string): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
+  void runPluginAction(plugin, "default-mode", () =>
     api.plugin.update({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
@@ -255,13 +345,13 @@ function confirmClone(): void {
     return;
   }
   const withData = cloneWithData.value;
-  void run(async () => {
-    await api.plugin.clone({
+  void runPluginAction(plugin, "clone", () =>
+    api.plugin.clone({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       copy_data: withData,
-    });
-  });
+    }),
+  );
 }
 
 // 打开插件设置项弹窗并加载配置。
@@ -282,7 +372,9 @@ function restart(plugin: PluginViewModel): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.plugin.restart({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }));
+  void runPluginAction(plugin, "restart", () =>
+    api.plugin.restart({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }),
+  );
 }
 
 function askDeletePlugin(plugin: PluginViewModel): void {
@@ -296,9 +388,9 @@ function confirmDeletePlugin(): void {
   if (plugin === null || workspaceId === null) {
     return;
   }
-  void run(async () => {
-    await api.plugin.delete({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
-  });
+  void runPluginAction(plugin, "delete", () =>
+    api.plugin.delete({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }),
+  );
 }
 
 function openSourceDir(plugin: PluginViewModel): void {
@@ -306,7 +398,7 @@ function openSourceDir(plugin: PluginViewModel): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() =>
+  void runPluginAction(plugin, "source-dir", () =>
     api.plugin.open_source_dir({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }),
   );
 }
@@ -316,7 +408,7 @@ function open(plugin: PluginViewModel): void {
   if (workspaceId === null) {
     return;
   }
-  void run(async () => {
+  void runPluginAction(plugin, "open", async () => {
     if (!plugin.added) {
       await api.plugin.update({
         workspace_id: workspaceId,
@@ -341,7 +433,9 @@ function close(plugin: PluginViewModel): void {
   if (workspaceId === null) {
     return;
   }
-  void run(() => api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }));
+  void runPluginAction(plugin, "close", () =>
+    api.plugin.close({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }),
+  );
 }
 
 // 展开卡片时读取插件配置与 schema 快照。
@@ -493,7 +587,7 @@ watch(
         variant="outline"
         bem="cogx-page-workspace-plugins__refresh-button"
         :loading="loading"
-        @click="refresh(true)"
+        @click="refreshWithUsage"
       >
         {{ t("workspacePlugins.refresh") }}
       </Button>
@@ -521,6 +615,8 @@ watch(
         :variant="category === item.id ? 'default' : 'outline'"
         size="sm"
         bem="cogx-page-workspace-plugins__category-button"
+        :loading="loading && category === item.id"
+        :disabled="loading"
         @click="category = item.id"
       >
         {{ item.label }}（{{ item.count }}）
@@ -533,6 +629,7 @@ watch(
       :sources="sources"
       :shown="plugins.length"
       :total="total"
+      :disabled="loading"
       @search="searchText = $event"
       @source="sourceFilter = $event"
       @enabled="enabledFilter = $event"
@@ -549,7 +646,14 @@ watch(
     >
       {{ t("workspacePlugins.emptyFilter") }}
     </p>
-    <div class="cogx-page-workspace-plugins__list flex flex-col gap-2">
+    <div
+      v-if="loading && plugins.length === 0"
+      class="cogx-page-workspace-plugins__loading flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground"
+    >
+      <Spinner class="size-4" />
+      <span>{{ t("workspacePlugins.loading") }}</span>
+    </div>
+    <div v-else class="cogx-page-workspace-plugins__list flex flex-col gap-2">
       <PluginCard
         v-for="plugin in plugins"
         :key="plugin.plugin_id"
@@ -557,9 +661,11 @@ watch(
         :expanded="expandedPluginId === plugin.plugin_id"
         :highlighted="highlightPluginId === plugin.plugin_id"
         :workspace-id="selectedWorkspaceId ?? ''"
-        :busy="
-          savingConfig &&
-          (expandedPluginId === plugin.plugin_id || configPlugin?.plugin_id === plugin.plugin_id)
+        :busy="busy || savingConfig"
+        :pending-action="
+          pendingAction !== null && pendingAction.pluginId === plugin.plugin_id
+            ? pendingAction.action
+            : ''
         "
         @toggle="toggleExpand(plugin)"
         @toggle-added="setAdded(plugin)"
@@ -584,7 +690,7 @@ watch(
         variant="outline"
         bem="cogx-page-workspace-plugins__load-more-button"
         :loading="loadingMore"
-        @click="refresh(false)"
+        @click="refresh(false, false)"
       >
         {{ t("workspacePlugins.loadMore") }}
       </Button>
@@ -661,7 +767,11 @@ watch(
           >
             {{ t("common.cancel") }}
           </Button>
-          <Button bem="cogx-page-workspace-plugins__clone-confirm-button" @click="confirmClone">
+          <Button
+            bem="cogx-page-workspace-plugins__clone-confirm-button"
+            :loading="busy"
+            @click="confirmClone"
+          >
             {{ t("workspacePlugins.clone") }}
           </Button>
         </DialogFooter>

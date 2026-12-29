@@ -1,5 +1,6 @@
 use cogx_fs as fs;
 use cogx_fs::OpenOptions;
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::io::Write;
 use std::path::Path;
@@ -289,19 +290,17 @@ pub fn cleanup_logs(root: &Path, filter: &LogFilter) -> anyhow::Result<LogCleanu
     })
 }
 
-/// 读取插件最近一次启动的各阶段耗时（按阶段顺序返回）。
+/// 一次性读取工作区全部插件最近一次启动的各阶段耗时（按阶段顺序返回）。
 ///
-/// 思路：从最新的 startup 日志倒序扫描，先用最新一条匹配记录确定本次启动的 `started_at` 批次，
-/// 再只收集同批次的各阶段；旧日志缺少 `started_at` 时退回按阶段去重。
-pub fn latest_startup_phases(
+/// 思路：从最新的 startup 日志倒序扫描，按插件用最新一条匹配记录确定本次启动的
+/// `started_at` 批次，再只收集同批次的各阶段；旧日志缺少 `started_at` 时退回按阶段去重。
+pub fn latest_startup_phases_by_plugin(
     root: &Path,
     workspace_id: &WorkspaceId,
-    plugin_id: &PluginId,
-) -> anyhow::Result<Vec<StartupPhaseView>> {
+) -> anyhow::Result<HashMap<PluginId, Vec<StartupPhaseView>>> {
     let files = collect_log_files(root, Some(LogKind::Startup))?;
-    let mut phases: Vec<StartupPhaseView> = Vec::new();
-    let mut batch_resolved = false;
-    let mut batch_started_at: Option<i64> = None;
+    let mut phases_by_plugin: HashMap<PluginId, Vec<StartupPhaseView>> = HashMap::new();
+    let mut resolved_batches: HashMap<PluginId, Option<i64>> = HashMap::new();
     for file in &files {
         let text = match fs::read_to_string(&file.path) {
             Ok(value) => value,
@@ -322,25 +321,29 @@ pub fn latest_startup_phases(
                 continue;
             };
             let record_workspace = json_string(&record, "workspace_id");
-            let record_plugin = json_string(&record, "plugin_id");
             if record_workspace.as_deref() != Some(workspace_id.as_str()) {
                 continue;
             }
-            if record_plugin.as_deref() != Some(plugin_id.as_str()) {
+            let Some(record_plugin) = json_string(&record, "plugin_id") else {
                 continue;
-            }
+            };
+            let Ok(plugin_id) = PluginId::parse(&record_plugin) else {
+                continue;
+            };
             let Some(phase) = json_string(&record, "phase") else {
                 continue;
             };
-            if !batch_resolved {
-                batch_resolved = true;
-                batch_started_at = record.get("started_at").and_then(Value::as_i64);
+            if !resolved_batches.contains_key(&plugin_id) {
+                let started_at = record.get("started_at").and_then(Value::as_i64);
+                resolved_batches.insert(plugin_id.clone(), started_at);
             }
+            let batch_started_at = resolved_batches.get(&plugin_id).copied().flatten();
             if let Some(expected) = batch_started_at
                 && record.get("started_at").and_then(Value::as_i64) != Some(expected)
             {
                 continue;
             }
+            let phases = phases_by_plugin.entry(plugin_id).or_default();
             if phases.iter().any(|item| item.phase == phase) {
                 continue;
             }
@@ -356,8 +359,20 @@ pub fn latest_startup_phases(
             });
         }
     }
-    phases.reverse();
-    Ok(phases)
+    for phases in phases_by_plugin.values_mut() {
+        phases.reverse();
+    }
+    Ok(phases_by_plugin)
+}
+
+/// 读取单个插件最近一次启动的各阶段耗时（按阶段顺序返回）。
+pub fn latest_startup_phases(
+    root: &Path,
+    workspace_id: &WorkspaceId,
+    plugin_id: &PluginId,
+) -> anyhow::Result<Vec<StartupPhaseView>> {
+    let mut all = latest_startup_phases_by_plugin(root, workspace_id)?;
+    Ok(all.remove(plugin_id).unwrap_or_default())
 }
 
 // 收集符合条件的日志文件并按日期倒序排列；忽略 exports/ 与非法文件名。

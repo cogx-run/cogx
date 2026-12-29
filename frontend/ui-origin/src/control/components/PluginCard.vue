@@ -17,6 +17,7 @@ const props = defineProps<{
   highlighted: boolean;
   workspaceId: string;
   busy?: boolean;
+  pendingAction?: string;
 }>();
 
 const emit = defineEmits<{
@@ -127,6 +128,8 @@ function onMouseEnter(): void {
             v-if="plugin.installed && !plugin.running"
             size="sm"
             bem="cogx-plugin-card__open-button"
+            :loading="pendingAction === 'open'"
+            :disabled="busy === true"
             @click="emit('open')"
           >
             {{ plugin.enabled ? t("workspacePlugins.open") : t("workspacePlugins.enableAndOpen") }}
@@ -136,6 +139,8 @@ function onMouseEnter(): void {
             variant="destructive"
             size="sm"
             bem="cogx-plugin-card__close-button"
+            :loading="pendingAction === 'close'"
+            :disabled="busy === true"
             @click="emit('close')"
           >
             {{ t("workspacePlugins.close") }}
@@ -145,7 +150,8 @@ function onMouseEnter(): void {
             variant="outline"
             size="sm"
             bem="cogx-plugin-card__restart-button"
-            :disabled="busy"
+            :loading="pendingAction === 'restart'"
+            :disabled="busy === true"
             @click="emit('restart')"
           >
             {{ t("workspacePlugins.restart") }}
@@ -177,6 +183,8 @@ function onMouseEnter(): void {
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__add-button"
+          :loading="pendingAction === 'toggle-added'"
+          :disabled="busy === true"
           @click="emit('toggle-added')"
         >
           {{
@@ -190,6 +198,8 @@ function onMouseEnter(): void {
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__enable-button"
+          :loading="pendingAction === 'set-enabled'"
+          :disabled="busy === true"
           @click="emit('set-enabled', !plugin.enabled)"
         >
           {{ plugin.enabled ? t("workspacePlugins.disable") : t("workspacePlugins.enable") }}
@@ -199,6 +209,7 @@ function onMouseEnter(): void {
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__config-button"
+          :disabled="busy === true"
           @click="emit('open-config')"
         >
           {{ t("workspacePlugins.configTitle") }}
@@ -208,6 +219,7 @@ function onMouseEnter(): void {
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__clone-button"
+          :disabled="busy === true"
           @click="emit('ask-clone')"
         >
           {{ t("workspacePlugins.clone") }}
@@ -217,6 +229,7 @@ function onMouseEnter(): void {
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__expand-button"
+          :disabled="busy === true"
           @click="emit('toggle')"
         >
           {{ expanded ? t("workspacePlugins.collapseAction") : t("workspacePlugins.expandAction") }}
@@ -228,6 +241,7 @@ function onMouseEnter(): void {
           :plugin="plugin"
           :workspace-id="workspaceId"
           :busy="busy"
+          :pending-action="pendingAction"
           @auto-reload="emit('auto-reload', $event)"
           @navbar="emit('navbar', $event)"
           @default-mode="emit('default-mode', $event)"

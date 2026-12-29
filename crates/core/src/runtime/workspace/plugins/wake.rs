@@ -1,18 +1,14 @@
 //! 插件唤醒：预检、令牌登记、承载位置推导、批量启动、超时看护与失败通知。
 
-use super::super::lifecycle::spawn_ready_timeout;
 use super::WakeOptions;
 use crate::CogxError;
-use crate::contract::ErrorCode;
 use crate::contract::PluginId;
 use crate::contract::PluginMode;
 use crate::contract::PluginView;
 use crate::contract::WorkspaceId;
 use crate::lock_recover;
-use crate::plugin_domain;
 use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
-use crate::runtime::state::PluginAsset;
 use crate::runtime::state::WakePlacement;
 use crate::runtime::window_request::WindowRequest;
 
@@ -67,7 +63,7 @@ impl CoreRuntime {
         result
     }
 
-    // 唤醒核心实现：预检、运行中聚焦、按令牌表参数登记实例并唤起展示面。
+    // 唤醒核心实现：预检、运行中聚焦、按统一启动步骤登记实例并唤起展示面。
     fn open_plugin_inner(
         &self,
         workspace_id: &WorkspaceId,
@@ -79,81 +75,35 @@ impl CoreRuntime {
             Ok(runtime) => (runtime, true),
             Err(_) => (self.workspace_data_runtime(workspace_id)?, false),
         };
-        probe_runtime.rescan()?;
-        let scanned = match probe_runtime.scanned_plugin(plugin_id) {
-            Some(value) => value,
-            None => return Err(CogxError::not_found("plugin is not installed").into()),
-        };
+        let runnable = self.inspect_runnable_plugin(&probe_runtime, workspace_id, plugin_id)?;
         let runtime = probe_runtime;
-        let entry = {
-            let store = lock_recover(&runtime.store);
-            store.entry(plugin_id).cloned()
+        let default_mode_override = runnable.entry.as_ref().and_then(|item| item.default_mode);
+        let mode = self.resolve_plugin_mode(
+            options.force_mode,
+            default_mode_override,
+            runnable.scanned.meta.default_mode,
+            None,
+            runnable.is_weblet,
+        )?;
+        let wallpaper_display_id = if mode == PluginMode::Wallpaper {
+            Some(Self::resolve_wallpaper_display(
+                options.wallpaper_display_id.as_deref(),
+                None,
+            )?)
+        } else {
+            None
         };
+        let window_label = self.resolve_plugin_window_label(
+            workspace_id,
+            plugin_id,
+            mode,
+            runnable.is_weblet,
+            options.window_label_override.as_deref(),
+            wallpaper_display_id.as_deref(),
+        )?;
+        let domain = runnable.domain;
+        let scanned = runnable.scanned;
         let source = plugin_id.source()?;
-        let is_built_in = source.is_built_in();
-        let (default_mode_override, enabled) = match &entry {
-            Some(item) => {
-                if !is_built_in && !item.added {
-                    return Err(
-                        CogxError::new(ErrorCode::NotSupported, "plugin is not added").into(),
-                    );
-                }
-                (item.default_mode, item.enabled)
-            }
-            None => {
-                if is_built_in {
-                    (None, true)
-                } else {
-                    return Err(
-                        CogxError::new(ErrorCode::NotSupported, "plugin is not added").into(),
-                    );
-                }
-            }
-        };
-        if !enabled {
-            return Err(CogxError::new(ErrorCode::NotSupported, "plugin is disabled").into());
-        }
-        let domain = plugin_domain(&scanned.plugin_name, &source, workspace_id);
-        let is_weblet = scanned.meta.weblet.is_some();
-        // Weblet 只能是独立窗口形态；显式指定 Dock 时拒绝。
-        let mode = match options.force_mode {
-            Some(PluginMode::Dock) if is_weblet => {
-                return Err(
-                    CogxError::invalid_argument("weblet plugin can only run as solo").into(),
-                );
-            }
-            Some(PluginMode::Wallpaper) if is_weblet => {
-                return Err(CogxError::invalid_argument(
-                    "weblet plugin cannot run in wallpaper mode",
-                )
-                .into());
-            }
-            Some(force) => force,
-            None if is_weblet => PluginMode::Solo,
-            None => default_mode_override.unwrap_or(scanned.meta.default_mode),
-        };
-        let window_label = match mode {
-            PluginMode::Solo => {
-                if is_weblet {
-                    crate::address::weblet_window_label(workspace_id, plugin_id)
-                } else {
-                    crate::address::solo_window_label(workspace_id, plugin_id)
-                }
-            }
-            PluginMode::Dock => match &options.window_label_override {
-                Some(label) => label.clone(),
-                None => crate::address::workspace_label(workspace_id),
-            },
-            PluginMode::Wallpaper => {
-                let Some(display_id) = options.wallpaper_display_id.as_deref() else {
-                    return Err(CogxError::invalid_argument(
-                        "wallpaper display is required for wallpaper mode",
-                    )
-                    .into());
-                };
-                crate::address::wallpaper_window_label(display_id)
-            }
-        };
         // 运行时加载策略：Dock 插件在主窗未打开时必须唤醒主窗（含运行时已由 Solo 预加载的情况）；
         // 主窗已打开时直接复用；Solo 与 Wallpaper 只加载运行时、不唤醒主窗。
         let needs_workspace_window =
@@ -206,53 +156,23 @@ impl CoreRuntime {
                 auth,
             )?;
             self.update_plugin_config(workspace_id, plugin_id, config);
-            if options.preset_id.is_some() || options.wallpaper_display_id.is_some() {
-                let mut tokens = lock_recover(&self.tokens);
-                tokens.update_entry(&registered.token, |entry| {
-                    if let Some(plugin) = entry.as_plugin_mut() {
-                        if let Some(preset_id) = &options.preset_id {
-                            plugin.preset_id = Some(preset_id.clone());
-                        }
-                        if let Some(display_id) = &options.wallpaper_display_id {
-                            plugin.display_id = Some(display_id.clone());
-                        }
-                    }
-                });
-            }
-            self.logger.log_startup(
-                "info",
+            self.apply_instance_scope(
+                &registered.token,
+                options.preset_id.as_ref(),
+                wallpaper_display_id.as_deref(),
+            );
+            self.finish_instance_launch(
                 workspace_id,
                 plugin_id,
-                "token_ready",
-                crate::time::elapsed_ms_since(registered.started_at),
-                None,
+                &domain,
+                &scanned,
+                &registered.token,
+                registered.launch_id,
                 registered.started_at,
             );
-            {
-                let mut assets = self.plugin_resources.assets_mut();
-                assets.insert(
-                    domain.clone(),
-                    PluginAsset {
-                        directory: scanned.directory.clone(),
-                        meta: scanned.meta.clone(),
-                    },
-                );
-            }
-            if self.ready_timeout_secs > 0 {
-                spawn_ready_timeout(
-                    self,
-                    domain.clone(),
-                    registered.token.clone(),
-                    registered.launch_id,
-                    self.ready_timeout_secs,
-                );
-            }
         }
-        if !already_running {
-            self.spawn_memory_baseline(&domain);
-        }
-        // Solo 形态交给窗口层创建独立窗口；Dock 形态由前端 iframe 懒创建。
-        if mode == PluginMode::Solo && !focus_preset {
+        // Solo 与壁纸形态交给窗口层创建/复用展示窗口；Dock 形态由前端 iframe 懒创建。
+        if !focus_preset && matches!(mode, PluginMode::Solo | PluginMode::Wallpaper) {
             let launch_id = self
                 .with_tokens(|tokens| {
                     tokens
@@ -260,38 +180,16 @@ impl CoreRuntime {
                         .and_then(|(_, entry)| entry.launch_id())
                 })
                 .unwrap_or(0);
-            self.request_window(WindowRequest::OpenSolo {
-                workspace_id: workspace_id.clone(),
-                plugin_id: plugin_id.clone(),
-                plugin_name: scanned.plugin_name.clone(),
-                domain: domain.clone(),
-                title: scanned.meta.title.clone(),
-                workspace_root: runtime.root.clone(),
-                solo: scanned.meta.solo.clone(),
-                weblet: scanned.meta.weblet.clone(),
+            self.request_plugin_presentation(
+                workspace_id,
+                plugin_id,
+                &runtime,
+                &scanned,
+                mode,
+                &domain,
+                wallpaper_display_id.as_deref(),
                 launch_id,
-            });
-        }
-        // 壁纸形态交给窗口层创建/复用桌面层窗口。
-        if mode == PluginMode::Wallpaper {
-            let launch_id = self
-                .with_tokens(|tokens| {
-                    tokens
-                        .find_by_domain(&domain)
-                        .and_then(|(_, entry)| entry.launch_id())
-                })
-                .unwrap_or(0);
-            let display_id = options.wallpaper_display_id.clone().unwrap_or_default();
-            self.request_window(WindowRequest::OpenWallpaper {
-                workspace_id: workspace_id.clone(),
-                display_id,
-                title: scanned.meta.title.clone(),
-                target: crate::runtime::window_request::WallpaperWindowTarget::Plugin {
-                    plugin_id: plugin_id.clone(),
-                    domain: domain.clone(),
-                    launch_id,
-                },
-            });
+            );
         }
         let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         // Dock 形态且不属于预设的插件由 Rust 打开或激活对应标签页。
@@ -307,11 +205,12 @@ impl CoreRuntime {
         Ok(view)
     }
 
-    /// 把启动位置换算成唤醒参数：普通槽取承载窗口并强制 Dock，Solo 槽强制 Solo。
-    pub fn placement_wake_options(
+    /// 把启动位置换算成插件启动参数：普通槽取承载窗口并强制 Dock，Solo 槽强制 Solo。
+    pub(crate) fn wake_options_for_placement(
         &self,
         workspace_id: &WorkspaceId,
         placement: &WakePlacement,
+        notify_failure: bool,
     ) -> anyhow::Result<WakeOptions> {
         match placement {
             WakePlacement::Default => Ok(WakeOptions::default()),
@@ -337,7 +236,7 @@ impl CoreRuntime {
                     force_mode: Some(PluginMode::Dock),
                     window_label_override: Some(window_label),
                     preset_id: Some(preset_id.clone()),
-                    notify_failure: false,
+                    notify_failure,
                     focus_when_running: false,
                     wallpaper_display_id: None,
                 })
@@ -346,7 +245,7 @@ impl CoreRuntime {
                 force_mode: Some(PluginMode::Solo),
                 window_label_override: None,
                 preset_id: Some(preset_id.clone()),
-                notify_failure: false,
+                notify_failure,
                 focus_when_running: false,
                 wallpaper_display_id: None,
             }),
@@ -362,7 +261,7 @@ impl CoreRuntime {
         if already_running {
             return false;
         }
-        let options = match self.placement_wake_options(workspace_id, &item.placement) {
+        let options = match self.wake_options_for_placement(workspace_id, &item.placement, false) {
             Ok(value) => value,
             Err(error) => {
                 self.logger.log_system(

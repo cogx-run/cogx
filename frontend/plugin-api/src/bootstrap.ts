@@ -4,6 +4,7 @@
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
 import type { PluginMeta } from "@cogx/shared/types/PluginMeta";
 import { parseUiLanguage } from "@cogx/shared/language";
+import { isPluginMode } from "@cogx/shared/plugin-mode";
 import { isAuthRecord } from "@src/auth";
 import type { CogxAuth } from "@src/auth";
 import { isRecord } from "@src/guards";
@@ -71,7 +72,7 @@ export function parsePluginBootstrap(raw: string): PluginBootstrap | null {
   ) {
     return null;
   }
-  if (mode !== "dock" && mode !== "solo") {
+  if (!isPluginMode(mode)) {
     return null;
   }
   const meta = parsed["meta"];

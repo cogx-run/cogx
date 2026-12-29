@@ -122,6 +122,31 @@ describe("parsePluginBootstrap", () => {
     expect(bootstrap.auth.quota_mb).toBe(1024);
   });
 
+  // 覆盖：壁纸模式复用统一插件页，引导数据中的 wallpaper 形态必须被接受
+  test("接受壁纸模式的引导数据", () => {
+    const raw = JSON.stringify({
+      role: "plugin",
+      transport: "ws",
+      token: "0123456789abcdef0123456789abcdef",
+      ws_url: "ws://cogx.localhost:51234/__plugin_api/ws",
+      instance: { ...validInstance, mode: "wallpaper" },
+      meta: validMeta,
+      language: "en",
+      auth: {
+        network: [],
+        workspace: { read: [], write: [] },
+        csp: { static: false },
+        quota_mb: 1024,
+      },
+      config: {},
+      navbar_enabled: false,
+      developer_mode: false,
+    });
+    const bootstrap = parsePluginBootstrap(raw);
+    expect(bootstrap).not.toBeNull();
+    expect(bootstrap?.instance.mode).toBe("wallpaper");
+  });
+
   // 覆盖：缺失或非法语言、授权、配置与导航栏字段时拒绝引导数据，不在插件侧补默认值
   test("缺失或非法契约字段拒绝引导数据", () => {
     const base = {

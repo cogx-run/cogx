@@ -23,6 +23,7 @@ const props = defineProps<{
   plugin: PluginViewModel;
   workspaceId: string;
   busy?: boolean;
+  pendingAction?: string;
 }>();
 
 const emit = defineEmits<{
@@ -157,7 +158,8 @@ watch(
         variant="outline"
         size="sm"
         bem="cogx-plugin-card-details__wallpaper-button"
-        :disabled="busy || plugin.running_mode === 'wallpaper'"
+        :loading="pendingAction === 'run-wallpaper'"
+        :disabled="busy === true || plugin.running_mode === 'wallpaper'"
         @click="emit('run-wallpaper')"
       >
         {{ t("workspacePlugins.runWallpaper") }}
@@ -221,6 +223,8 @@ watch(
       variant="outline"
       size="sm"
       bem="cogx-plugin-card-details__source-button"
+      :loading="pendingAction === 'source-dir'"
+      :disabled="busy === true"
       @click="emit('source-dir')"
     >
       {{ t("workspacePlugins.viewSource") }}
@@ -230,6 +234,8 @@ watch(
       variant="destructive"
       size="sm"
       bem="cogx-plugin-card-details__delete-button"
+      :loading="pendingAction === 'delete'"
+      :disabled="busy === true"
       @click="emit('delete')"
     >
       {{ t("workspacePlugins.delete") }}

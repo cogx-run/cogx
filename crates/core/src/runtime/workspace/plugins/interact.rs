@@ -31,46 +31,18 @@ impl CoreRuntime {
         }
         let target_id = resolve_run_target(sender_plugin_id, target_text)?;
         let runtime = self.workspace_runtime(workspace_id)?;
-        runtime.rescan()?;
-        let scanned = match runtime.scanned_plugin(&target_id) {
-            Some(value) => value,
-            None => {
-                return Err(
-                    CogxError::not_found("plugin is not installed in this workspace").into(),
-                );
-            }
-        };
-        let entry = runtime.entry(&target_id);
-        let source = target_id.source()?;
-        let is_built_in = source.is_built_in();
-        let (added, enabled) = match &entry {
-            Some(item) => (item.added, item.enabled),
-            None => (is_built_in, is_built_in),
-        };
-        if !is_built_in && !added {
-            return Err(
-                CogxError::new(ErrorCode::NotFound, "plugin is not in this workspace").into(),
-            );
-        }
-        if !enabled {
-            return Err(CogxError::new(
-                ErrorCode::NotSupported,
-                "plugin is disabled; enable it in Control Center first",
-            )
-            .into());
-        }
+        let runnable = self.inspect_runnable_plugin(&runtime, workspace_id, &target_id)?;
         let already_running =
             self.with_tokens(|tokens| tokens.find_plugin(workspace_id, &target_id).is_some());
         if !already_running {
-            let is_weblet = scanned.meta.weblet.is_some();
-            let mode = if is_weblet {
-                PluginMode::Solo
-            } else {
-                entry
-                    .as_ref()
-                    .and_then(|item| item.default_mode)
-                    .unwrap_or(scanned.meta.default_mode)
-            };
+            let entry_default_mode = runnable.entry.as_ref().and_then(|item| item.default_mode);
+            let mode = self.resolve_plugin_mode(
+                None,
+                entry_default_mode,
+                runnable.scanned.meta.default_mode,
+                None,
+                runnable.is_weblet,
+            )?;
             if mode == PluginMode::Dock {
                 let label = crate::address::workspace_label(workspace_id);
                 let main_open = self.with_tokens(|tokens| tokens.lookup_by_label(&label).is_some());

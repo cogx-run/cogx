@@ -46,7 +46,6 @@ async function refresh(): Promise<void> {
     const bundle = await loadPluginModelsBundle(api, props.workspaceId, {
       includeRuntime: true,
       includePermissions: false,
-      includeUsage: false,
     });
     plugins.value = bundle.models;
   } catch (error) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 总设置 → 壁纸模式：按显示器序号卡片罗列槽位，级联选择工作区与目标并独立启停。
+// 总设置 → 壁纸模式：按显示器序号卡片罗列槽位，两个并列下拉框选择工作区与目标并独立启停。
 
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -81,18 +81,6 @@ function stopSlot(slot: WallpaperSlotView): void {
   );
 }
 
-// 组装下拉触发器展示的目标文案：工作区名 / 类型 · 目标标题。
-function slotTargetLabel(slot: WallpaperSlotView): string {
-  if (slot.target === null) {
-    return "";
-  }
-  const workspace = slot.workspace_name ?? slot.target.workspace_id;
-  const kind =
-    slot.target.kind === "preset" ? t("wallpaperMode.kindPreset") : t("wallpaperMode.kindPlugin");
-  const title = slot.target_title ?? slot.target.target_id;
-  return `${workspace} / ${kind} · ${title}`;
-}
-
 const disposers = [
   store.client.onPush("workspaces-changed", () => {
     void loadSlots();
@@ -158,7 +146,6 @@ onBeforeUnmount(() => {
           <WallpaperTargetPicker
             :model-value="slot.target"
             :workspaces="workspaces"
-            :label="slotTargetLabel(slot)"
             :disabled="busyKey !== null"
             @select="(target) => selectTarget(slot, target)"
           />

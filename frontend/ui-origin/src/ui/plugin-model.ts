@@ -129,7 +129,6 @@ export function buildPluginModel(
 export interface LoadPluginOptions {
   includeRuntime?: boolean;
   includePermissions?: boolean;
-  includeUsage?: boolean;
   /// 转交给 `plugin.list` 的查询参数（搜索、筛选、排序与分页）；缺省按 200 条拉取。
   listParams?: Omit<PluginListParams, "workspace_id">;
 }
@@ -154,8 +153,7 @@ export async function loadPluginModelsBundle(
 ): Promise<PluginModelBundle> {
   const includeRuntime = options.includeRuntime ?? true;
   const includePermissions = options.includePermissions ?? false;
-  const includeUsage = options.includeUsage ?? false;
-  const [plugins, permissions, instances, report] = await Promise.all([
+  const [plugins, permissions, instances] = await Promise.all([
     api.plugin.list({ page_size: 200, ...options.listParams, workspace_id: workspaceId }),
     includePermissions
       ? api.permission.list({ workspace_id: workspaceId, page_size: 200 })
@@ -163,9 +161,6 @@ export async function loadPluginModelsBundle(
     includeRuntime
       ? api.plugin.instances.list({ workspace_id: workspaceId, page_size: 200 })
       : Promise.resolve({ instances: [] }),
-    includeUsage
-      ? api.data.report({ workspace_id: workspaceId })
-      : Promise.resolve({ report: null }),
   ]);
   const permissionMap = new Map<string, AuthRecord>();
   for (const item of permissions.records) {
@@ -175,20 +170,12 @@ export async function loadPluginModelsBundle(
   for (const item of instances.instances) {
     instanceMap.set(item.plugin_id, item);
   }
-  const usageMap = new Map<string, PluginUsageView>();
-  const usageReport = report.report;
-  if (usageReport !== null) {
-    for (const item of usageReport.plugins) {
-      usageMap.set(item.plugin_id, item);
-    }
-  }
   const models: PluginViewModel[] = [];
   for (const plugin of plugins.plugins) {
     models.push(
       buildPluginModel(plugin, {
         permission: permissionMap.get(plugin.plugin_id) ?? null,
         runtime: instanceMap.get(plugin.plugin_id) ?? null,
-        usage: usageMap.get(plugin.plugin_id) ?? null,
       }),
     );
   }
@@ -201,6 +188,34 @@ export async function loadPluginModelsBundle(
     page_size: plugins.page_size,
     total: plugins.total,
     has_more: plugins.has_more,
+  };
+}
+
+/// 拉取工作区插件占用统计索引，供页面按需合并到插件模型；与列表筛选分页解耦。
+export async function loadPluginUsageMap(
+  api: HostApi,
+  workspaceId: string,
+): Promise<Map<string, PluginUsageView>> {
+  const result = await api.data.report({ workspace_id: workspaceId });
+  const usageMap = new Map<string, PluginUsageView>();
+  for (const item of result.report.plugins) {
+    usageMap.set(item.plugin_id, item);
+  }
+  return usageMap;
+}
+
+/// 把占用统计合并到插件展示模型；没有统计时保留原值。
+export function mergePluginUsage(
+  model: PluginViewModel,
+  usage: PluginUsageView | undefined,
+): PluginViewModel {
+  if (usage === undefined) {
+    return model;
+  }
+  return {
+    ...model,
+    code_bytes: usage.code_bytes,
+    data_bytes: usage.data_bytes,
   };
 }
 

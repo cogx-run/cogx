@@ -16,9 +16,7 @@ use crate::contract::WallpaperSlotView;
 use crate::contract::WallpaperTargetKind;
 use crate::contract::WorkspaceId;
 use crate::lock_recover;
-use crate::runtime::state::BatchItem;
 use crate::runtime::state::CoreRuntime;
-use crate::runtime::state::WakePlacement;
 use crate::runtime::window_request::WallpaperWindowTarget;
 use crate::runtime::window_request::WindowRequest;
 use crate::runtime::workspace::WakeOptions;
@@ -30,7 +28,6 @@ enum ResolvedTarget {
     Plugin {
         workspace_id: WorkspaceId,
         plugin_id: PluginId,
-        title: String,
     },
     /// 场景预设目标。
     Preset {
@@ -528,48 +525,19 @@ impl CoreRuntime {
                     CogxError::invalid_argument(format!("invalid plugin id: {error}"))
                 })?;
                 let runtime = self.workspace_data_runtime(&target.workspace_id)?;
-                runtime.rescan()?;
-                let Some(scanned) = runtime.scanned_plugin(&plugin_id) else {
-                    return Err(CogxError::not_found("plugin is not installed").into());
-                };
-                if scanned.meta.weblet.is_some() {
+                let runnable =
+                    self.inspect_runnable_plugin(&runtime, &target.workspace_id, &plugin_id)?;
+                if runnable.is_weblet {
                     return Err(CogxError::new(
                         crate::contract::ErrorCode::NotSupported,
                         "weblet plugin cannot run as wallpaper",
                     )
                     .into());
                 }
-                let source = plugin_id.source()?;
-                let is_built_in = source.is_built_in();
-                let entry = runtime.entry(&plugin_id);
-                let (added, enabled) = match &entry {
-                    Some(item) => (item.added, item.enabled),
-                    None => (is_built_in, is_built_in),
-                };
-                if !is_built_in && !added {
-                    return Err(CogxError::new(
-                        crate::contract::ErrorCode::NotSupported,
-                        "plugin is not added to workspace",
-                    )
-                    .into());
-                }
-                if !enabled {
-                    return Err(CogxError::new(
-                        crate::contract::ErrorCode::NotSupported,
-                        "plugin is disabled",
-                    )
-                    .into());
-                }
-                let title = if scanned.meta.title.is_empty() {
-                    plugin_id.plugin_name()?.as_str().to_string()
-                } else {
-                    scanned.meta.title.clone()
-                };
                 let _ = record;
                 Ok(ResolvedTarget::Plugin {
                     workspace_id: target.workspace_id.clone(),
                     plugin_id,
-                    title,
                 })
             }
             WallpaperTargetKind::Preset => {
@@ -624,9 +592,8 @@ impl CoreRuntime {
             ResolvedTarget::Plugin {
                 workspace_id,
                 plugin_id,
-                title,
             } => {
-                self.start_plugin_wallpaper(workspace_id, plugin_id, title.as_str(), display_id)?;
+                self.start_plugin_wallpaper(workspace_id, plugin_id, display_id)?;
             }
             ResolvedTarget::Preset {
                 workspace_id,
@@ -652,7 +619,6 @@ impl CoreRuntime {
         &self,
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
-        title: &str,
         display_id: &str,
     ) -> anyhow::Result<()> {
         let existing_mode = {
@@ -682,9 +648,7 @@ impl CoreRuntime {
             focus_when_running: false,
             wallpaper_display_id: Some(display_id.to_string()),
         };
-        let view = self.open_plugin_internal(workspace_id, plugin_id, options)?;
-        let _ = title;
-        let _ = view;
+        let _ = self.open_plugin_internal(workspace_id, plugin_id, options)?;
         Ok(())
     }
 
@@ -724,18 +688,7 @@ impl CoreRuntime {
                 preset_id: preset_id.clone(),
             },
         });
-        let mut items: Vec<BatchItem> = Vec::new();
-        for slot in &preset.panel_slots {
-            let Some(plugin_id) = slot else {
-                continue;
-            };
-            items.push(BatchItem {
-                plugin_id: plugin_id.clone(),
-                placement: WakePlacement::PresetPanel {
-                    preset_id: preset_id.clone(),
-                },
-            });
-        }
+        let items = crate::runtime::workspace::preset_batch_items(&preset, false);
         self.enqueue_batch(workspace_id, items);
         self.notify_presets_changed(workspace_id);
         Ok(())

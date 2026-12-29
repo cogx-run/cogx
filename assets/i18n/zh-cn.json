@@ -1112,6 +1112,7 @@
     "slotIndex": "显示器 {index}",
     "pickWorkspace": "工作区",
     "pickTarget": "选择插件或场景预设",
+    "loadingTargets": "正在加载目标…",
     "clearTarget": "不选择",
     "kindPlugin": "插件",
     "kindPreset": "场景预设",

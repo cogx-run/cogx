@@ -128,9 +128,9 @@ function createClient() {
   };
 }
 
-// 等待一个宏任务队列，让 50ms 合并定时器与后续拉取执行完成。
+// 等待一轮宏任务，让立即触发的拉取承诺链执行完成。
 async function waitForRefresh(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 90));
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 describe("createWorkspaceStore", () => {
@@ -149,7 +149,7 @@ describe("createWorkspaceStore", () => {
     store.dispose();
   });
 
-  // 覆盖：推送按分片合并刷新（不误刷无关分片），销毁后不再响应推送。
+  // 覆盖：推送按分片立即刷新（不误刷无关分片），销毁后不再响应推送。
   test("推送按分片刷新并在销毁后停止", async () => {
     const fake = createClient();
     const store = createWorkspaceStore(fake.client, "w-00");
@@ -159,7 +159,7 @@ describe("createWorkspaceStore", () => {
     fake.emit("plugins-changed");
     fake.emit("dock-changed");
     await waitForRefresh();
-    expect(fake.counts.plugins).toBe(before.plugins + 1);
+    expect(fake.counts.plugins).toBe(before.plugins + 2);
     expect(fake.counts.dock).toBe(before.dock + 1);
     expect(fake.counts.presets).toBe(before.presets);
     expect(fake.handlerCount()).toBe(3);
@@ -167,7 +167,7 @@ describe("createWorkspaceStore", () => {
     fake.emit("presets-changed");
     await waitForRefresh();
     expect(fake.counts.presets).toBe(before.presets + 1);
-    expect(fake.counts.plugins).toBe(before.plugins + 2);
+    expect(fake.counts.plugins).toBe(before.plugins + 3);
 
     store.dispose();
     const pluginsAfterDispose = fake.counts.plugins;

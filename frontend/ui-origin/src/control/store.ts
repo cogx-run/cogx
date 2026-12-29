@@ -144,8 +144,6 @@ export function createControlStore(client: HostClient): ControlStore {
   // 每个域/工作区记住上次查看的菜单，切换回来时直接回到该页面。
   const menuByContext = new Map<string, string>();
   const eventDisposers: Array<() => void> = [];
-  const pendingRefreshes = new Set<SliceKey>();
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let workspacePreferredId: string | null | undefined;
 
   const selectedWorkspace = computed<WorkspaceView | null>(() => {
@@ -214,7 +212,6 @@ export function createControlStore(client: HostClient): ControlStore {
       const bundle = await loadPluginModelsBundle(api, workspaceId, {
         includeRuntime: true,
         includePermissions: true,
-        includeUsage: true,
       });
       if (selectedWorkspaceId.value === workspaceId) {
         plugins.value = bundle.models;
@@ -345,20 +342,9 @@ export function createControlStore(client: HostClient): ControlStore {
     return sliceRunners[key]();
   }
 
-  // 把同一批推送里需要刷新的分片合并成一次批量请求；先刷工作区列表再刷工作区数据。
-  function scheduleRefresh(...keys: SliceKey[]): void {
-    for (const key of keys) {
-      pendingRefreshes.add(key);
-    }
-    if (refreshTimer !== null) {
-      return;
-    }
-    refreshTimer = globalThis.setTimeout(() => {
-      refreshTimer = null;
-      const keysNow = Array.from(pendingRefreshes);
-      pendingRefreshes.clear();
-      void flushRefreshes(keysNow);
-    }, 50);
+  // 推送到达后立即刷新对应分片；并发安全由分片执行器负责，不做时间防抖。
+  function refreshSlices(...keys: SliceKey[]): void {
+    void flushRefreshes(keys);
   }
 
   async function flushRefreshes(keys: SliceKey[]): Promise<void> {
@@ -455,36 +441,36 @@ export function createControlStore(client: HostClient): ControlStore {
       applySettingsOpen(data);
     }),
     client.onPush("workspaces-changed", () => {
-      scheduleRefresh("workspaces");
+      refreshSlices("workspaces");
     }),
     client.onPush("plugins-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        scheduleRefresh("plugins");
+        refreshSlices("plugins");
       }
     }),
     client.onPush("presets-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        scheduleRefresh("presets", "plugins");
+        refreshSlices("presets", "plugins");
       }
     }),
     client.onPush("dock-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        scheduleRefresh("dock");
+        refreshSlices("dock");
       }
     }),
     client.onPush("permissions-changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
-        scheduleRefresh("plugins");
+        refreshSlices("plugins");
       }
     }),
     client.onPush("theme-changed", () => {
-      scheduleRefresh("themes", "globalThemes", "settings");
+      refreshSlices("themes", "globalThemes", "settings");
     }),
     client.onPush("language-changed", () => {
-      scheduleRefresh("settings");
+      refreshSlices("settings");
     }),
     client.onPush("developer-mode-changed", () => {
-      scheduleRefresh("settings");
+      refreshSlices("settings");
     }),
   );
 
@@ -576,11 +562,6 @@ export function createControlStore(client: HostClient): ControlStore {
   );
 
   function dispose(): void {
-    if (refreshTimer !== null) {
-      globalThis.clearTimeout(refreshTimer);
-      refreshTimer = null;
-    }
-    pendingRefreshes.clear();
     for (const disposeEvent of eventDisposers) {
       disposeEvent();
     }
