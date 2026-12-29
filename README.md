@@ -64,7 +64,13 @@ bun install && cargo build
 
 # 3. 启动
 bun run dev
+
+# 4. 打包
+bun run package
 ```
+
+macOS 下启动拦截：
+打开“系统设置 → 隐私与安全性”，点“仍要打开”，或在终端执行一次：`xattr -dr com.apple.quarantine /Applications/CogX.app` 之后即可正常启动。
 
 ---
 
