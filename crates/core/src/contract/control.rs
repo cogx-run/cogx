@@ -161,6 +161,8 @@ pub struct RunningPluginView {
     pub state: InstanceState,
     /// 实例启动时间（Unix 毫秒）。
     pub started_at: Option<i64>,
+    /// 启动代次：每次启动或重启自增，前端据此判断承载页面是否需要重新加载。
+    pub launch_id: u64,
     /// 由哪个场景预设启动；不是预设启动为空。
     pub preset_id: Option<PresetId>,
     /// Solo/Weblet 窗口状态；Dock 形态为空。

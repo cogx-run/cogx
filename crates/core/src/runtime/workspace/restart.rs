@@ -1,4 +1,4 @@
-//! 保留令牌的插件重启：关闭旧展示面、从磁盘重载数据、原地更新令牌表参数后重新唤起。
+//! 保留令牌的插件重启：关闭旧展示面、从磁盘重载数据、原地更新令牌表参数后按目标位置重新展示。
 
 use crate::contract::InstanceState;
 use crate::contract::PluginId;
@@ -8,13 +8,16 @@ use crate::contract::WorkspaceId;
 use crate::identity::WindowKind;
 use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
-use crate::runtime::window_request::WindowRequest;
 use crate::time::now_unix_ms;
 
 use super::plugins::WakeOptions;
 
 impl CoreRuntime {
-    /// 在指定位置重启插件：保留原令牌，从磁盘重新加载数据并更新令牌表后重新启动。
+    /// 重启插件：保留原令牌，更新令牌表参数并切换展示面；令牌不存在时按参数新建实例。
+    ///
+    /// 固定步骤：解析目标位置 → 重置旧运行态（保留令牌）→ 更新令牌表 → 启动看护 →
+    /// 关闭旧展示面 → 打开展示面 → 广播刷新。所有入口（模式切换、故障重启、预设槽位重开、
+    /// 插件 API 重启）都走这一条流程。
     pub fn restart_plugin_with_options(
         &self,
         workspace_id: &WorkspaceId,
@@ -37,6 +40,11 @@ impl CoreRuntime {
             old_entry.plugin_mode(),
             runnable.is_weblet,
         )?;
+        let target_preset = if options.preserve_presentation {
+            old_entry.preset_id().cloned()
+        } else {
+            options.preset_id.clone()
+        };
         let wallpaper_display_id = if mode == PluginMode::Wallpaper {
             Some(Self::resolve_wallpaper_display(
                 options.wallpaper_display_id.as_deref(),
@@ -45,14 +53,20 @@ impl CoreRuntime {
         } else {
             None
         };
-        let window_label = self.resolve_plugin_window_label(
-            workspace_id,
-            plugin_id,
-            mode,
-            runnable.is_weblet,
-            options.window_label_override.as_deref(),
-            wallpaper_display_id.as_deref(),
-        )?;
+        let window_label = if options.preserve_presentation
+            && let Some(label) = old_entry.window_label()
+        {
+            label.to_string()
+        } else {
+            self.resolve_plugin_window_label(
+                workspace_id,
+                plugin_id,
+                mode,
+                runnable.is_weblet,
+                options.window_label_override.as_deref(),
+                wallpaper_display_id.as_deref(),
+            )?
+        };
         let domain = runnable.domain;
         let scanned = runnable.scanned;
         // 从磁盘重新加载授权、配额与占用统计，再更新令牌表参数。
@@ -75,7 +89,7 @@ impl CoreRuntime {
                     plugin.plugin_mode = mode;
                     plugin.window_kind = WindowKind::for_plugin_mode(mode);
                     plugin.window_label = window_label.clone();
-                    plugin.preset_id = options.preset_id.clone();
+                    plugin.preset_id = target_preset.clone();
                     plugin.state = InstanceState::Loading;
                     plugin.started_at = started_at;
                     plugin.page_connections.clear();
@@ -96,34 +110,28 @@ impl CoreRuntime {
             launch_id,
             started_at,
         );
-        // 关闭旧 Solo 窗口（目标窗口标签变化时）；Dock 旧展示面由前端刷新移除。
-        if old_mode == Some(PluginMode::Solo)
-            && old_label.as_deref() != Some(window_label.as_str())
-            && let Some(old_window_label) = old_solo_label.or(old_label.clone())
-        {
-            self.request_window(WindowRequest::CloseSolo {
-                domain: domain.clone(),
-                window_label: old_window_label,
-            });
-        }
-        // 离开壁纸模式或更换显示器时关闭旧壁纸窗口。
-        if old_mode == Some(PluginMode::Wallpaper)
-            && old_label.as_deref() != Some(window_label.as_str())
-            && let Some(old_window_label) = old_label
-        {
-            self.request_window(WindowRequest::CloseWallpaper {
-                window_label: old_window_label,
-            });
-        }
-        self.request_plugin_presentation(
+        self.dismiss_plugin_presentation(
+            workspace_id,
+            plugin_id,
+            &domain,
+            old_mode,
+            old_label.as_deref(),
+            old_solo_label.as_deref(),
+            mode,
+            &window_label,
+            target_preset.as_ref(),
+        );
+        self.present_plugin_instance(
             workspace_id,
             plugin_id,
             &runtime,
             &scanned,
             mode,
+            target_preset.as_ref(),
             &domain,
             wallpaper_display_id.as_deref(),
             launch_id,
+            true,
         );
         let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
         self.notify_plugins_changed(workspace_id);

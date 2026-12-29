@@ -373,6 +373,13 @@ impl CoreRuntime {
     ) -> anyhow::Result<PresetReopenStep> {
         let runtime = self.workspace_runtime(workspace_id)?;
         let placement = self.resolve_preset_slot_placement(&runtime, preset_id, plugin_id)?;
+        let target_mode = match &placement {
+            WakePlacement::PresetPanel { .. } => PluginMode::Dock,
+            WakePlacement::PresetSolo { .. } => PluginMode::Solo,
+            WakePlacement::Default => {
+                return Err(CogxError::invalid_argument("preset placement is required").into());
+            }
+        };
         let options = self.wake_options_for_placement(workspace_id, &placement, true)?;
         let existing = {
             let tokens = lock_recover(&self.tokens);
@@ -382,7 +389,8 @@ impl CoreRuntime {
             let view = self.open_plugin_internal(workspace_id, plugin_id, options)?;
             return Ok(PresetReopenStep::Finished(Box::new(view)));
         };
-        if entry.preset_id() == Some(preset_id) {
+        // 已在目标预设与目标形态运行：无需重启；同一预设但形态不同仍按目标槽位重启。
+        if entry.preset_id() == Some(preset_id) && entry.plugin_mode() == Some(target_mode) {
             let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
             return Ok(PresetReopenStep::Finished(Box::new(view)));
         }

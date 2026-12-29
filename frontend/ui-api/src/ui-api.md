@@ -201,7 +201,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.instances.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序（`default` / `name` / `id` / `started`）与分页；工作区运行时未加载时返回空列表，仅打开 Solo 窗口时运行时已按需加载，仍会列出运行实例。
   - 返回：`{ instances: RunningPluginView[], page, page_size, total, has_more }`。
-  - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、承载预设、Solo/Weblet 窗口状态、`transparent_allowed`、开发者工具开关、内存估算，以及 `token_ready` / `api_ready` / `page_ready` 三项就绪状态）；一般 Solo 插件的 `transparent_allowed` 为 `true`，Weblet 的 `transparent_allowed` 为 `false`；Weblet 的 `solo_window.titlebar` 恒为 `true`；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
+  - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、启动代次 `launch_id`、承载预设、Solo/Weblet 窗口状态、`transparent_allowed`、开发者工具开关、内存估算，以及 `token_ready` / `api_ready` / `page_ready` 三项就绪状态；前端以 `launch_id` 变化判断承载 iframe 需要重建）；一般 Solo 插件的 `transparent_allowed` 为 `true`，Weblet 的 `transparent_allowed` 为 `false`；Weblet 的 `solo_window.titlebar` 恒为 `true`；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
 - `plugin.window.get({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ state: SoloWindowState, instance: RunningPluginView | null }`；`state` 为 Solo 窗口外观与几何状态，`instance` 仅在插件以 Solo/Weblet 运行时返回最新实例快照，未运行或非 Solo 形态为 `null`。

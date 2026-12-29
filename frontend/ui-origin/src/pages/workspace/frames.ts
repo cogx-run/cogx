@@ -30,13 +30,17 @@ export class WorkspaceFrames {
     this.keepalive.remove(pluginId);
   }
 
-  /// 懒创建或复用普通插件视图 iframe；超出保活上限回收最久未用的非当前页。
+  /// 懒创建或复用普通插件视图 iframe；启动代次变化时重建页面，超出保活上限回收最久未用的非当前页。
   mountPluginFrame(plugin: PluginViewModel, activePluginId: string | null): void {
     const existing = this.frames.get(plugin.plugin_id);
     if (existing !== undefined) {
-      existing.title = plugin.title;
-      this.keepalive.touch(plugin.plugin_id);
-      return;
+      if (existing.dataset["launchId"] === String(plugin.launch_id)) {
+        existing.title = plugin.title;
+        this.keepalive.touch(plugin.plugin_id);
+        return;
+      }
+      // 重启或形态切换后令牌保留、代次变化：重建 iframe 让新页面重新完成 ready 握手。
+      this.removeFrame(plugin.plugin_id);
     }
     this.createFrame(plugin);
     this.keepalive.touch(plugin.plugin_id);
@@ -52,6 +56,7 @@ export class WorkspaceFrames {
     frame.className = "absolute inset-0 h-full w-full border-0 bg-card";
     frame.title = plugin.title;
     frame.dataset["pluginId"] = plugin.plugin_id;
+    frame.dataset["launchId"] = String(plugin.launch_id);
     frame.src = `http://${plugin.domain}:${window.location.port}/`;
     frame.style.display = "none";
     this.viewport.appendChild(frame);

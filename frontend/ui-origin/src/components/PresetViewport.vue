@@ -164,7 +164,7 @@ function soloStatus(pluginId: string): "invalid" | "running" | "elsewhere" | "wa
             panelPlugin(index) !== undefined &&
             isRunningHere(panelPlugin(index))
           "
-          :key="`frame-${panelPluginId(index)}`"
+          :key="`frame-${panelPluginId(index)}-${panelPlugin(index)?.launch_id ?? 0}`"
           :src="pluginFrameSrc(panelPlugin(index) as PluginViewModel)"
           :title="panelPlugin(index)?.title ?? ''"
           class="cogx-preset-viewport__frame h-full w-full border-0 bg-card"

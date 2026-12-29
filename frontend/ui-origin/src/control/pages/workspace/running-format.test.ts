@@ -18,6 +18,7 @@ function buildRunning(): RunningPluginView {
     is_weblet: false,
     state: "ready",
     started_at: 1000,
+    launch_id: 1,
     preset_id: null,
     solo_window: {
       x: 0,

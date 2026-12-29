@@ -31,6 +31,7 @@ export function makePlugin(id: string, overrides: Partial<PluginViewModel> = {})
     running: false,
     running_mode: null,
     running_preset_id: null,
+    launch_id: 0,
     state: null,
     domain: `${id}.localhost`,
     meta: null,

@@ -39,6 +39,7 @@ function buildPlugin(pluginId: string, title: string): PluginViewModel {
     running: false,
     running_mode: null,
     running_preset_id: null,
+    launch_id: 0,
     state: null,
     domain: `${pluginId}.localhost`,
     meta: null,

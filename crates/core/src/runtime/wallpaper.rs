@@ -647,6 +647,7 @@ impl CoreRuntime {
             notify_failure: true,
             focus_when_running: false,
             wallpaper_display_id: Some(display_id.to_string()),
+            preserve_presentation: false,
         };
         let _ = self.open_plugin_internal(workspace_id, plugin_id, options)?;
         Ok(())

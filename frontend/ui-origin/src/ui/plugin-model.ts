@@ -45,6 +45,8 @@ export interface PluginViewModel {
   running: boolean;
   running_mode: PluginMode | null;
   running_preset_id: PresetId | null;
+  /// 启动代次：每次启动或重启自增，用于判断承载 iframe 是否需要重载。
+  launch_id: number;
   state: InstanceState | null;
   code_bytes: number;
   data_bytes: number;
@@ -122,6 +124,7 @@ export function buildPluginModel(
     running: runtime !== null,
     running_mode: runtime?.mode ?? null,
     running_preset_id: runtime?.preset_id ?? null,
+    launch_id: runtime?.launch_id ?? 0,
     state: runtime?.state ?? null,
     code_bytes: usage?.code_bytes ?? 0,
     data_bytes: usage?.data_bytes ?? 0,

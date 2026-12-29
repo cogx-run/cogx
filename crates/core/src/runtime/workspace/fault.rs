@@ -2,12 +2,8 @@
 
 use crate::contract::PluginFault;
 use crate::contract::PluginFaultAction;
-use crate::contract::PluginId;
-use crate::contract::PresetId;
-use crate::contract::WorkspaceId;
 
 use super::plugins::WakeOptions;
-use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
 
@@ -35,14 +31,10 @@ impl CoreRuntime {
                 Ok(true)
             }
             PluginFaultAction::Restart => {
-                let preset_id = self.plugin_preset_id(&fault.workspace_id, &fault.plugin_id);
                 let options = WakeOptions {
-                    force_mode: None,
-                    window_label_override: None,
-                    preset_id,
                     notify_failure: true,
-                    focus_when_running: false,
-                    wallpaper_display_id: None,
+                    preserve_presentation: true,
+                    ..WakeOptions::default()
                 };
                 match self.restart_plugin_with_options(
                     &fault.workspace_id,
@@ -94,17 +86,5 @@ impl CoreRuntime {
             result,
             Some(fault_id),
         );
-    }
-
-    // 读取实例当前承载的预设标识，重启时保留归属。
-    fn plugin_preset_id(
-        &self,
-        workspace_id: &WorkspaceId,
-        plugin_id: &PluginId,
-    ) -> Option<PresetId> {
-        let tokens = lock_recover(&self.tokens);
-        tokens
-            .find_plugin(workspace_id, plugin_id)
-            .and_then(|(_, entry)| entry.preset_id().cloned())
     }
 }

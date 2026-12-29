@@ -24,4 +24,6 @@ pub struct WakeOptions {
     pub focus_when_running: bool,
     /// 壁纸模式目标显示器标识；仅 force_mode 为 Wallpaper 时填写。
     pub wallpaper_display_id: Option<String>,
+    /// 重启时保持原承载位置（形态、预设归属与承载窗口标签）不变；原地重启使用。
+    pub preserve_presentation: bool,
 }

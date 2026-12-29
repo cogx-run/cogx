@@ -83,6 +83,7 @@ fn running_plugin_view_serializes_window_state() -> anyhow::Result<()> {
         is_weblet: false,
         state: InstanceState::Ready,
         started_at: Some(123),
+        launch_id: 7,
         preset_id: None,
         solo_window: Some(SoloWindowState::default()),
         transparent_allowed: true,

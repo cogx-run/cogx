@@ -482,3 +482,170 @@ async fn dock_attach_closes_dock_window_and_opens_workspace() -> anyhow::Result<
     assert!(matches!(second, Some(WindowRequest::OpenWorkspace { .. })));
     Ok(())
 }
+
+// 查询工作区当前标签页列表。
+async fn workspace_tabs(
+    host: &mut common::WsStream,
+    host_token: &str,
+    request_id: u64,
+) -> anyhow::Result<Value> {
+    let response = request(
+        host,
+        request_id,
+        host_token,
+        "workspace.tabs.list",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    assert_eq!(response["ok"], true);
+    Ok(response["result"]["tabs"].clone())
+}
+
+// 判断标签列表里是否存在指定插件标签。
+fn has_plugin_tab(tabs: &Value, plugin_id: &str) -> anyhow::Result<bool> {
+    let tab_id = format!("plugin:{plugin_id}");
+    Ok(tabs
+        .as_array()
+        .context("tabs array")?
+        .iter()
+        .any(|tab| tab["tab_id"] == tab_id.as_str()))
+}
+
+// 覆盖：形态切换只保留一个展示面，预设重开与原地重启保留令牌并更新启动代次。
+#[tokio::test]
+async fn plugin_mode_switch_and_restart_keep_single_presentation() -> anyhow::Result<()> {
+    let env = TempEnv::create("plugin-mode-switch")?;
+    env.set_open_on_startup(false)?;
+    env.write_plugin_source("alpha", ALPHA_HTML)?;
+    let server = env.start().await?;
+    let port = server.port;
+    let host_host = format!("cogx.localhost:{port}");
+    let host_token = env.host_token(port).await?;
+    let mut host = connect_ws(port, &host_host).await?;
+
+    request(
+        &mut host,
+        1,
+        &host_token,
+        "workspace.open",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    favorite_and_enable(&mut host, &host_token, 2, "local.alpha").await?;
+
+    // Dock 启动：生成工作区插件标签。
+    let dock = request(
+        &mut host,
+        4,
+        &host_token,
+        "plugin.run",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "mode": "dock" }),
+    )
+    .await?;
+    assert_eq!(dock["ok"], true);
+    let tabs = workspace_tabs(&mut host, &host_token, 5).await?;
+    assert!(has_plugin_tab(&tabs, "local.alpha")?);
+
+    // 切到 Solo：保留令牌、更新启动代次，旧 Dock 标签移除。
+    let token_before = fetch_plugin_token(port, "alpha").await?;
+    let solo = request(
+        &mut host,
+        6,
+        &host_token,
+        "plugin.run",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "mode": "solo" }),
+    )
+    .await?;
+    assert_eq!(solo["ok"], true);
+    let instances = running_instances(&mut host, &host_token, 7).await?;
+    let alpha = find_instance(&instances, "local.alpha")?;
+    assert_eq!(alpha["mode"], "solo");
+    let launch_after_solo = alpha["launch_id"].as_u64().context("launch_id")?;
+    let tabs = workspace_tabs(&mut host, &host_token, 8).await?;
+    assert!(!has_plugin_tab(&tabs, "local.alpha")?);
+    assert_eq!(fetch_plugin_token(port, "alpha").await?, token_before);
+
+    // 切回 Dock：重新出现插件标签，启动代次继续递增。
+    let dock_again = request(
+        &mut host,
+        9,
+        &host_token,
+        "plugin.run",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha", "mode": "dock" }),
+    )
+    .await?;
+    assert_eq!(dock_again["ok"], true);
+    let instances = running_instances(&mut host, &host_token, 10).await?;
+    let alpha = find_instance(&instances, "local.alpha")?;
+    assert_eq!(alpha["mode"], "dock");
+    assert!(alpha["launch_id"].as_u64().context("launch_id")? > launch_after_solo);
+    let tabs = workspace_tabs(&mut host, &host_token, 11).await?;
+    assert!(has_plugin_tab(&tabs, "local.alpha")?);
+
+    // 保存并运行预设，把正在 Dock 标签运行的插件重开到预设普通槽。
+    let saved = request(
+        &mut host,
+        12,
+        &host_token,
+        "preset.save",
+        json!({
+            "workspace_id": "w-00",
+            "preset": {
+                "preset_id": null,
+                "name": "办公",
+                "mode": "dock",
+                "layout": "two",
+                "panel_slots": ["local.alpha", null],
+                "solo_slots": []
+            }
+        }),
+    )
+    .await?;
+    assert_eq!(saved["ok"], true);
+    let preset_id = saved["result"]["preset"]["preset_id"]
+        .as_str()
+        .context("preset id")?
+        .to_string();
+    let opened = request(
+        &mut host,
+        13,
+        &host_token,
+        "preset.run",
+        json!({ "workspace_id": "w-00", "preset_id": preset_id }),
+    )
+    .await?;
+    assert_eq!(opened["ok"], true);
+    let reopened = request(
+        &mut host,
+        14,
+        &host_token,
+        "preset.reopen_slot",
+        json!({ "workspace_id": "w-00", "preset_id": preset_id, "plugin_id": "local.alpha" }),
+    )
+    .await?;
+    assert_eq!(reopened["ok"], true);
+    let instances = running_instances(&mut host, &host_token, 15).await?;
+    let alpha = find_instance(&instances, "local.alpha")?;
+    assert_eq!(alpha["mode"], "dock");
+    assert_eq!(alpha["preset_id"], preset_id.as_str());
+    let tabs = workspace_tabs(&mut host, &host_token, 16).await?;
+    assert!(!has_plugin_tab(&tabs, "local.alpha")?);
+
+    // 原地重启保留预设归属与形态，启动代次继续递增。
+    let launch_before_restart = alpha["launch_id"].as_u64().context("launch_id")?;
+    let restarted = request(
+        &mut host,
+        17,
+        &host_token,
+        "plugin.restart",
+        json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
+    )
+    .await?;
+    assert_eq!(restarted["ok"], true);
+    let instances = running_instances(&mut host, &host_token, 18).await?;
+    let alpha = find_instance(&instances, "local.alpha")?;
+    assert_eq!(alpha["preset_id"], preset_id.as_str());
+    assert_eq!(alpha["mode"], "dock");
+    assert!(alpha["launch_id"].as_u64().context("launch_id")? > launch_before_restart);
+    Ok(())
+}

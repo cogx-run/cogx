@@ -224,7 +224,7 @@ impl CoreRuntime {
         }
     }
 
-    /// 按当前形态重启插件：保留令牌并重新加载页面。
+    /// 按当前形态重启插件：保留令牌并重新加载页面；原地重启保留原预设归属与承载窗口。
     pub fn restart_plugin(
         &self,
         workspace_id: &WorkspaceId,
@@ -233,6 +233,7 @@ impl CoreRuntime {
         let options = WakeOptions {
             notify_failure: true,
             focus_when_running: true,
+            preserve_presentation: true,
             ..WakeOptions::default()
         };
         self.restart_plugin_with_options(workspace_id, plugin_id, options)
@@ -292,6 +293,7 @@ impl CoreRuntime {
             notify_failure: true,
             focus_when_running: false,
             wallpaper_display_id: None,
+            preserve_presentation: false,
         };
         let result = self.restart_plugin_with_options(workspace_id, plugin_id, options);
         match result {
@@ -444,6 +446,7 @@ impl CoreRuntime {
             is_weblet: meta.is_weblet,
             state,
             started_at: entry.started_at(),
+            launch_id: entry.launch_id().unwrap_or(0),
             preset_id: entry.preset_id().cloned(),
             solo_window,
             transparent_allowed: !meta.is_weblet,

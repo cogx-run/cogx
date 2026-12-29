@@ -221,6 +221,78 @@ impl CoreRuntime {
         }
     }
 
+    /// 按目标位置打开展示面：Dock 普通插件补工作区标签，预设槽位交给前端视口，Solo 与壁纸请求独立窗口。
+    ///
+    /// 每次启动或重启都会分配新的 `launch_id`，前端据此重建 iframe，确保新页面重新完成 ready 握手。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn present_plugin_instance(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        runtime: &WorkspaceRuntime,
+        scanned: &ScannedPlugin,
+        mode: PluginMode,
+        preset_id: Option<&PresetId>,
+        domain: &str,
+        display_id: Option<&str>,
+        launch_id: u64,
+        activate_tab: bool,
+    ) {
+        if mode == PluginMode::Dock {
+            if preset_id.is_none() {
+                self.ensure_plugin_tab(workspace_id, plugin_id, &scanned.meta.title, activate_tab);
+            }
+            return;
+        }
+        self.request_plugin_presentation(
+            workspace_id,
+            plugin_id,
+            runtime,
+            scanned,
+            mode,
+            domain,
+            display_id,
+            launch_id,
+        );
+    }
+
+    /// 关闭旧展示面：独立窗口按形态或标签变化关闭，非普通 Dock 标签的目标位置移除旧插件标签页。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn dismiss_plugin_presentation(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        domain: &str,
+        old_mode: Option<PluginMode>,
+        old_label: Option<&str>,
+        old_solo_label: Option<&str>,
+        target_mode: PluginMode,
+        target_label: &str,
+        target_preset: Option<&PresetId>,
+    ) {
+        if old_mode == Some(PluginMode::Solo)
+            && (target_mode != PluginMode::Solo || old_label != Some(target_label))
+            && let Some(label) = old_solo_label.or(old_label)
+        {
+            self.request_window(WindowRequest::CloseSolo {
+                domain: domain.to_string(),
+                window_label: label.to_string(),
+            });
+        }
+        if old_mode == Some(PluginMode::Wallpaper)
+            && (target_mode != PluginMode::Wallpaper || old_label != Some(target_label))
+            && let Some(label) = old_label
+        {
+            self.request_window(WindowRequest::CloseWallpaper {
+                window_label: label.to_string(),
+            });
+        }
+        // 目标不是普通 Dock 标签（Solo、壁纸或预设槽位）时移除旧的工作区插件标签，避免同一插件多处同时展示。
+        if target_mode != PluginMode::Dock || target_preset.is_some() {
+            self.remove_plugin_tab(workspace_id, plugin_id);
+        }
+    }
+
     /// 写入新登记实例的预设归属与壁纸显示器标识。
     pub(crate) fn apply_instance_scope(
         &self,

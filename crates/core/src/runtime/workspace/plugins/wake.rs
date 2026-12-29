@@ -76,12 +76,30 @@ impl CoreRuntime {
             Err(_) => (self.workspace_data_runtime(workspace_id)?, false),
         };
         let runnable = self.inspect_runnable_plugin(&probe_runtime, workspace_id, plugin_id)?;
-        let runtime = probe_runtime;
+        let domain = runnable.domain;
+        let scanned = runnable.scanned;
+        // 运行状态以内存令牌表为准：已运行只聚焦实际承载位置，不重新登记实例。
+        let existing = {
+            let tokens = lock_recover(&self.tokens);
+            tokens.find_by_domain(&domain).map(|(_, item)| item)
+        };
+        if let Some(entry) = existing {
+            if options.focus_when_running {
+                self.focus_running_plugin(
+                    workspace_id,
+                    plugin_id,
+                    &probe_runtime,
+                    &scanned,
+                    &entry,
+                );
+            }
+            return self.build_plugin_view_for(&probe_runtime, workspace_id, plugin_id);
+        }
         let default_mode_override = runnable.entry.as_ref().and_then(|item| item.default_mode);
         let mode = self.resolve_plugin_mode(
             options.force_mode,
             default_mode_override,
-            runnable.scanned.meta.default_mode,
+            scanned.meta.default_mode,
             None,
             runnable.is_weblet,
         )?;
@@ -101,8 +119,6 @@ impl CoreRuntime {
             options.window_label_override.as_deref(),
             wallpaper_display_id.as_deref(),
         )?;
-        let domain = runnable.domain;
-        let scanned = runnable.scanned;
         let source = plugin_id.source()?;
         // 运行时加载策略：Dock 插件在主窗未打开时必须唤醒主窗（含运行时已由 Solo 预加载的情况）；
         // 主窗已打开时直接复用；Solo 与 Wallpaper 只加载运行时、不唤醒主窗。
@@ -112,97 +128,98 @@ impl CoreRuntime {
             self.open_workspace(workspace_id)?;
             self.workspace_runtime(workspace_id)?
         } else if runtime_loaded {
-            runtime
+            probe_runtime
         } else {
             self.ensure_workspace_runtime_loaded(workspace_id)?
         };
-        let existing = {
-            let tokens = lock_recover(&self.tokens);
-            tokens.find_by_domain(&domain).map(|(_, item)| item)
-        };
-        let already_running = existing.is_some();
-        let mut focus_preset = false;
-        if already_running && options.focus_when_running {
-            if let Some(preset_id) = existing.as_ref().and_then(|item| item.preset_id().cloned()) {
-                // 独立预设窗由窗口层聚焦；嵌入式预设由窗口层在找不到预设窗时推送 preset-focus。
-                self.request_window(WindowRequest::FocusPreset {
-                    workspace_id: workspace_id.clone(),
-                    preset_id,
-                });
-                focus_preset = true;
-            } else if existing.as_ref().and_then(|item| item.plugin_mode())
-                == Some(PluginMode::Dock)
-            {
+        runtime.storage.initialize_usage(plugin_id)?;
+        // 启动前从磁盘重新读取授权与配额，写入内存令牌项。
+        let auth = runtime.permissions.read_record(plugin_id);
+        runtime
+            .storage
+            .set_quota(plugin_id, crate::quota_mb_to_bytes(auth.quota_mb));
+        let config = crate::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
+        let registered = self.register_instance(
+            workspace_id,
+            &source,
+            &scanned.plugin_name,
+            mode,
+            window_label,
+            auth,
+        )?;
+        self.update_plugin_config(workspace_id, plugin_id, config);
+        self.apply_instance_scope(
+            &registered.token,
+            options.preset_id.as_ref(),
+            wallpaper_display_id.as_deref(),
+        );
+        self.finish_instance_launch(
+            workspace_id,
+            plugin_id,
+            &domain,
+            &scanned,
+            &registered.token,
+            registered.launch_id,
+            registered.started_at,
+        );
+        self.present_plugin_instance(
+            workspace_id,
+            plugin_id,
+            &runtime,
+            &scanned,
+            mode,
+            options.preset_id.as_ref(),
+            &domain,
+            wallpaper_display_id.as_deref(),
+            registered.launch_id,
+            true,
+        );
+        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
+        self.notify_plugins_changed(workspace_id);
+        Ok(view)
+    }
+
+    // 已运行实例聚焦：按令牌表记录的实际形态与归属派发聚焦动作，不重新创建实例。
+    fn focus_running_plugin(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        runtime: &crate::runtime::workspace::WorkspaceRuntime,
+        scanned: &crate::plugin::ScannedPlugin,
+        entry: &crate::identity::TokenIdentity,
+    ) {
+        if let Some(preset_id) = entry.preset_id().cloned() {
+            // 独立预设窗由窗口层聚焦；嵌入式预设由窗口层在找不到预设窗时推送 preset-focus。
+            self.request_window(WindowRequest::FocusPreset {
+                workspace_id: workspace_id.clone(),
+                preset_id,
+            });
+            return;
+        }
+        match entry.plugin_mode() {
+            Some(PluginMode::Solo) => {
+                if let (Some(domain), Some(launch_id)) = (entry.domain(), entry.launch_id()) {
+                    self.request_plugin_presentation(
+                        workspace_id,
+                        plugin_id,
+                        runtime,
+                        scanned,
+                        PluginMode::Solo,
+                        domain.as_str(),
+                        None,
+                        launch_id,
+                    );
+                }
+            }
+            Some(PluginMode::Dock) => {
                 self.request_window(WindowRequest::OpenWorkspace {
                     workspace_id: workspace_id.clone(),
                     name: self.workspace_display_name(workspace_id),
                 });
+                self.ensure_plugin_tab(workspace_id, plugin_id, &scanned.meta.title, true);
             }
+            _ => {}
         }
-        if !already_running {
-            runtime.storage.initialize_usage(plugin_id)?;
-            // 启动前从磁盘重新读取授权与配额，写入内存令牌项。
-            let auth = runtime.permissions.read_record(plugin_id);
-            runtime
-                .storage
-                .set_quota(plugin_id, crate::quota_mb_to_bytes(auth.quota_mb));
-            let config = crate::effective_config(&runtime.root, plugin_id, &scanned.meta.config);
-            let registered = self.register_instance(
-                workspace_id,
-                &source,
-                &scanned.plugin_name,
-                mode,
-                window_label,
-                auth,
-            )?;
-            self.update_plugin_config(workspace_id, plugin_id, config);
-            self.apply_instance_scope(
-                &registered.token,
-                options.preset_id.as_ref(),
-                wallpaper_display_id.as_deref(),
-            );
-            self.finish_instance_launch(
-                workspace_id,
-                plugin_id,
-                &domain,
-                &scanned,
-                &registered.token,
-                registered.launch_id,
-                registered.started_at,
-            );
-        }
-        // Solo 与壁纸形态交给窗口层创建/复用展示窗口；Dock 形态由前端 iframe 懒创建。
-        if !focus_preset && matches!(mode, PluginMode::Solo | PluginMode::Wallpaper) {
-            let launch_id = self
-                .with_tokens(|tokens| {
-                    tokens
-                        .find_by_domain(&domain)
-                        .and_then(|(_, entry)| entry.launch_id())
-                })
-                .unwrap_or(0);
-            self.request_plugin_presentation(
-                workspace_id,
-                plugin_id,
-                &runtime,
-                &scanned,
-                mode,
-                &domain,
-                wallpaper_display_id.as_deref(),
-                launch_id,
-            );
-        }
-        let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
-        // Dock 形态且不属于预设的插件由 Rust 打开或激活对应标签页。
-        if mode == PluginMode::Dock && options.preset_id.is_none() {
-            self.ensure_plugin_tab(
-                workspace_id,
-                plugin_id,
-                &scanned.meta.title,
-                !already_running || options.focus_when_running,
-            );
-        }
-        self.notify_plugins_changed(workspace_id);
-        Ok(view)
     }
 
     /// 把启动位置换算成插件启动参数：普通槽取承载窗口并强制 Dock，Solo 槽强制 Solo。
@@ -239,6 +256,7 @@ impl CoreRuntime {
                     notify_failure,
                     focus_when_running: false,
                     wallpaper_display_id: None,
+                    preserve_presentation: false,
                 })
             }
             WakePlacement::PresetSolo { preset_id } => Ok(WakeOptions {
@@ -248,6 +266,7 @@ impl CoreRuntime {
                 notify_failure,
                 focus_when_running: false,
                 wallpaper_display_id: None,
+                preserve_presentation: false,
             }),
         }
     }
