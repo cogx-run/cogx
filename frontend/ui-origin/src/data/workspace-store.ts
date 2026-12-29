@@ -15,7 +15,7 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 export interface WorkspaceStore {
   /// 插件展示模型列表（含运行状态）。
   plugins: Ref<PluginViewModel[]>;
-  /// 当前工作区场景预设。
+  /// 当前工作区分屏预设。
   presets: Ref<PresetView[]>;
   /// 当前工作区插件坞配置。
   dock: Ref<DockConfig>;
@@ -27,7 +27,7 @@ export interface WorkspaceStore {
   refresh(): Promise<void>;
   /// 只刷新插件模型分片。
   refreshPlugins(): Promise<void>;
-  /// 只刷新场景预设分片。
+  /// 只刷新分屏预设分片。
   refreshPresets(): Promise<void>;
   /// 只刷新插件坞配置分片。
   refreshDock(): Promise<void>;

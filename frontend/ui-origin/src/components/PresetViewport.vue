@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 场景预设视口：主窗内嵌与独立 presets 窗口共用；2/3/4 槽固定均分，iframe 原地保留。
+// 分屏预设视口：主窗内嵌与独立 presets 窗口共用；2/3/4 槽固定均分，iframe 原地保留。
 
 import { computed } from "vue";
 import type { PluginViewModel } from "@src/ui/plugin-model";

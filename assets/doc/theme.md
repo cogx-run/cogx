@@ -11,7 +11,7 @@
 ├── control.css        # 可选：控制中心
 ├── workspace.css      # 可选：工作区主窗
 ├── dock.css           # 可选：独立插件坞窗口
-├── presets.css        # 可选：独立场景预设窗口
+├── presets.css        # 可选：独立分屏预设窗口
 ├── dialog.css         # 可选：弹窗
 ├── plugin.css         # 可选：一般插件页面
 ├── navbar.css         # 可选：导航栏（单文件，不是数组）
@@ -49,7 +49,7 @@
 - `style` 数组按声明顺序加载；所有路径必须是主题包内相对路径且以 `.css` 结尾。
 - `common` 加载到宿主页面与一般插件页面；`plugin` 只加载到一般插件页面；Weblet 不加载页面主题样式，只接收 `common` 变量用于导航栏、滚动条与基础样式。
 - `navbar.css` 只作用于导航栏 Shadow DOM；它不加载 `common` 样式规则，但能直接使用 `common` 变量，`url()` 资源会被内联。
-- 工作区主题影响该工作区的主窗、独立插件坞、场景预设窗与插件弹窗；控制中心只能选内置或全局主题；空主题使用默认基调。
+- 工作区主题影响该工作区的主窗、独立插件坞、分屏预设窗与插件弹窗；控制中心只能选内置或全局主题；空主题使用默认基调。
 - 切换 UI 会清空所有已选主题与主题时间表；删除主题会清空引用它的选择与时间表规则。
 
 ## CSS 规则
@@ -184,7 +184,7 @@
 
 宿主窗口与主要区域提供稳定的 `data-cogx-*` 属性钩子，主题可直接用属性选择器定制外观：
 
-- 窗口根节点：`[data-cogx-workspace-window]`（工作区主窗）、`[data-cogx-control-window]`（控制中心）、`[data-cogx-dock-window]`（独立插件坞）、`[data-cogx-presets-window]`（场景预设窗）、`[data-cogx-dialog-window][data-cogx-window-kind="auth" | "confirm" | "fault" | "notify" | "quota"]`（弹窗）。
+- 窗口根节点：`[data-cogx-workspace-window]`（工作区主窗）、`[data-cogx-control-window]`（控制中心）、`[data-cogx-dock-window]`（独立插件坞）、`[data-cogx-presets-window]`（分屏预设窗）、`[data-cogx-dialog-window][data-cogx-window-kind="auth" | "confirm" | "fault" | "notify" | "quota"]`（弹窗）。
 - 共享外壳与区域：`[data-cogx-shell]`（`data-cogx-shell-block` 为 `cogx-workspace-app` 或 `cogx-control-app`）、`[data-cogx-titlebar]`、`[data-cogx-shell-header]`、`[data-cogx-shell-sidebar-header]`、`[data-cogx-shell-tabbar]`、`[data-cogx-sidebar]` / `[data-cogx-shell-sidebar]`、`[data-cogx-sidebar-resizer]`、`[data-cogx-shell-main]`、`[data-cogx-shell-content]`、`[data-cogx-workspace-sidebar]`、`[data-cogx-workspace-content]`、`[data-cogx-control-sidebar]`、`[data-cogx-control-main]`、`[data-cogx-control-page]`、`[data-cogx-control-page-inner]`、`[data-cogx-presets-content]`。
 - 标题栏与窗口按钮：`[data-cogx-titlebar-drag]`、`[data-cogx-titlebar-title]`、`[data-cogx-window-controls]`、`[data-cogx-window-control="minimize" | "maximize" | "close"]`、`[data-cogx-resize-handles]`。
 - 标签栏：`[data-cogx-tabs]`、`[data-cogx-tabs-row]`、`[data-cogx-tab]`；激活标签带 `[data-cogx-active="true"]`。

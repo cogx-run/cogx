@@ -15,12 +15,12 @@ use crate::contract::WorkspaceId;
 
 use super::WindowKind;
 
-/// 宿主能力身份：程序坞与场景预设共用令牌表管理状态与形态。
+/// 宿主能力身份：程序坞与分屏预设共用令牌表管理状态与形态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostCapability {
     /// 工作区程序坞。
     Dock,
-    /// 场景预设。
+    /// 分屏预设。
     Preset(PresetId),
 }
 
@@ -57,7 +57,7 @@ pub struct SoloWindowRuntime {
     pub launch_id: u64,
 }
 
-/// 宿主窗口条目：控制中心、工作区主窗、独立程序坞/场景预设窗与各类弹窗。
+/// 宿主窗口条目：控制中心、工作区主窗、独立程序坞/分屏预设窗与各类弹窗。
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostWindowEntry {
     /// 窗口标签。
@@ -70,7 +70,7 @@ pub struct HostWindowEntry {
     pub subject_id: Option<String>,
 }
 
-/// 宿主能力条目：程序坞或场景预设；寄生形态不注入令牌，独立形态注入页面。
+/// 宿主能力条目：程序坞或分屏预设；寄生形态不注入令牌，独立形态注入页面。
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostCapabilityEntry {
     /// 宿主能力身份。
@@ -102,7 +102,7 @@ pub struct PluginInstanceEntry {
     pub plugin_name: PluginName,
     /// 插件当前运行形态。
     pub plugin_mode: PluginMode,
-    /// 插件实例由哪个场景预设启动；非预设启动为空。
+    /// 插件实例由哪个分屏预设启动；非预设启动为空。
     pub preset_id: Option<PresetId>,
     /// 插件实例生命周期状态。
     pub state: InstanceState,

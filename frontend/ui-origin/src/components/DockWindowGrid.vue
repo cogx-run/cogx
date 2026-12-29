@@ -42,7 +42,7 @@ const entries = computed(() =>
   buildDockEntries(props.plugins, props.presets, props.dock.items, props.dock.hidden),
 );
 
-// 取插件当前承载的场景预设名称，用于卡片状态标签。
+// 取插件当前承载的分屏预设名称，用于卡片状态标签。
 function presetNameFor(entry: DockEntry): string | null {
   if (entry.kind !== "plugin") {
     return null;

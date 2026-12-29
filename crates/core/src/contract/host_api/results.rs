@@ -321,7 +321,7 @@ pub struct BackupRestoreResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetListResult {
-    /// 场景预设列表（当前页）。
+    /// 分屏预设列表（当前页）。
     pub presets: Vec<PresetView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
@@ -337,7 +337,7 @@ pub struct PresetListResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PresetResult {
-    /// 场景预设资源。
+    /// 分屏预设资源。
     pub preset: PresetView,
 }
 

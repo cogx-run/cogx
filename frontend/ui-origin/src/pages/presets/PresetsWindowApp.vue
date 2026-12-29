@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 独立场景预设窗口 Vue 组件：按槽位渲染插件 iframe 与 Solo 槽状态栏。
+// 独立分屏预设窗口 Vue 组件：按槽位渲染插件 iframe 与 Solo 槽状态栏。
 
 import { computed, onBeforeUnmount, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";

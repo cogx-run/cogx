@@ -1,4 +1,4 @@
-// 宿主场景预设 API：列表、详情、保存、删除、打开与槽位占位确认重启。
+// 宿主分屏预设 API：列表、详情、保存、删除、打开与槽位占位确认重启。
 
 use std::sync::Arc;
 
@@ -24,7 +24,7 @@ use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-/// 列出工作区场景预设：支持搜索、排序与分页。
+/// 列出工作区分屏预设：支持搜索、排序与分页。
 pub(super) async fn handle_preset_list(
     state: &Arc<ServerState>,
     params: Value,
@@ -75,7 +75,7 @@ pub(super) async fn handle_preset_list(
     })
 }
 
-/// 读取单个场景预设。
+/// 读取单个分屏预设。
 pub(super) async fn handle_preset_detail(
     state: &Arc<ServerState>,
     params: Value,
@@ -95,7 +95,7 @@ pub(super) async fn handle_preset_detail(
     Err(CogxError::not_found("preset not found").into())
 }
 
-/// 新建或更新场景预设。
+/// 新建或更新分屏预设。
 pub(super) async fn handle_preset_save(
     state: &Arc<ServerState>,
     params: Value,
@@ -108,7 +108,7 @@ pub(super) async fn handle_preset_save(
     result_value(PresetResult { preset })
 }
 
-/// 删除场景预设。
+/// 删除分屏预设。
 pub(super) async fn handle_preset_delete(
     state: &Arc<ServerState>,
     params: Value,
@@ -121,7 +121,7 @@ pub(super) async fn handle_preset_delete(
     result_value(RemovedResult { removed })
 }
 
-/// 按目标模式运行场景预设：缺省沿用保存模式，wallpaper 走全局槽位轮转。
+/// 按目标模式运行分屏预设：缺省沿用保存模式，wallpaper 走全局槽位轮转。
 pub(super) async fn handle_preset_run(
     state: &Arc<ServerState>,
     params: Value,
@@ -142,7 +142,7 @@ pub(super) async fn handle_preset_run(
     result_value(PresetResult { preset })
 }
 
-/// 关闭场景预设：撤销预设能力、终止槽位插件并返回最新预设视图。
+/// 关闭分屏预设：撤销预设能力、终止槽位插件并返回最新预设视图。
 pub(super) async fn handle_preset_close(
     state: &Arc<ServerState>,
     params: Value,

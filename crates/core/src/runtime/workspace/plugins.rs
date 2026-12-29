@@ -16,7 +16,7 @@ pub struct WakeOptions {
     pub force_mode: Option<PluginMode>,
     /// 承载窗口标签覆盖；普通槽 Dock 传给主窗或独立预设窗标签。
     pub window_label_override: Option<String>,
-    /// 由哪个场景预设启动。
+    /// 由哪个分屏预设启动。
     pub preset_id: Option<PresetId>,
     /// 失败时是否弹宿主通知窗。
     pub notify_failure: bool,

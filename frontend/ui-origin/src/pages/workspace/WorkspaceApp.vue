@@ -284,12 +284,12 @@ function handleStopPlugin(plugin: PluginViewModel): Promise<void> {
   });
 }
 
-// 场景预设右键菜单：打开控制中心该工作区场景预设页并定位预设。
+// 分屏预设右键菜单：打开控制中心该工作区分屏预设页并定位预设。
 function handleOpenPresetSettings(preset: PresetView): void {
   void openPresetSettings(props.client.api, props.workspaceId, preset.preset_id).catch(reportError);
 }
 
-// 场景预设右键菜单：以指定模式运行场景预设。
+// 分屏预设右键菜单：以指定模式运行分屏预设。
 function handleRunPresetMode(
   preset: PresetView,
   mode: "dock" | "solo" | "wallpaper",
@@ -306,7 +306,7 @@ function handleRunPresetMode(
   });
 }
 
-// 场景预设右键菜单：停止场景预设及其槽位实例。
+// 分屏预设右键菜单：停止分屏预设及其槽位实例。
 function handleStopPreset(preset: PresetView): Promise<void> {
   return runExclusive(async () => {
     notice.value = null;

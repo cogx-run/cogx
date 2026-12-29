@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 壁纸目标选择：两个并列选择框，先选工作区（默认排序第一个），再选该工作区可用的插件或场景预设。
+// 壁纸目标选择：两个并列选择框，先选工作区（默认排序第一个），再选该工作区可用的插件或分屏预设。
 
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -67,7 +67,7 @@ const targetPlaceholder = computed<string>(() =>
   loading.value ? t("wallpaperMode.loadingTargets") : t("wallpaperMode.pickTarget"),
 );
 
-// 加载指定工作区可用的插件与场景预设。
+// 加载指定工作区可用的插件与分屏预设。
 async function loadWorkspaceTargets(workspaceId: string): Promise<void> {
   loadToken += 1;
   const current = loadToken;

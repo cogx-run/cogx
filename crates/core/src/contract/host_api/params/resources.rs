@@ -207,7 +207,7 @@ pub struct PresetTargetParams {
     pub preset_id: PresetId,
 }
 
-/// `preset.run` 请求：按目标模式运行场景预设；缺省使用保存的模式。
+/// `preset.run` 请求：按目标模式运行分屏预设；缺省使用保存的模式。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct PresetRunParams {

@@ -63,7 +63,7 @@ impl TokenTable {
         None
     }
 
-    /// 查找占用指定显示器的场景预设壁纸能力条目。
+    /// 查找占用指定显示器的分屏预设壁纸能力条目。
     pub fn find_preset_wallpaper_by_display(
         &self,
         display_id: &str,

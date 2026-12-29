@@ -1,4 +1,4 @@
-//! 壁纸窗口：按显示器创建/复用无边框全屏桌面层窗口，承载插件页或场景预设壁纸页并监听销毁收尾。
+//! 壁纸窗口：按显示器创建/复用无边框全屏桌面层窗口，承载插件页或分屏预设壁纸页并监听销毁收尾。
 
 use cogx_core::address::preset_wallpaper_url;
 use cogx_core::address::solo_url;
@@ -160,7 +160,7 @@ pub(super) struct WallpaperOpenRequest {
     pub(super) display_id: String,
     /// 窗口标题。
     pub(super) title: String,
-    /// 窗口目标：插件页或场景预设页。
+    /// 窗口目标：插件页或分屏预设页。
     pub(super) target: WallpaperWindowTarget,
 }
 

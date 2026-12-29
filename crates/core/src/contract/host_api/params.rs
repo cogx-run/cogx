@@ -325,7 +325,7 @@ pub struct ControlSettingsOpenParams {
     /// 目标插件标识；缺省只定位页面，不聚焦插件。
     #[serde(default)]
     pub plugin_id: Option<PluginId>,
-    /// 目标场景预设短 ID；缺省只定位页面，不聚焦预设。
+    /// 目标分屏预设短 ID；缺省只定位页面，不聚焦预设。
     #[serde(default)]
     pub preset_id: Option<crate::contract::PresetId>,
     /// 目标页面标识；缺省定位工作区偏好页。

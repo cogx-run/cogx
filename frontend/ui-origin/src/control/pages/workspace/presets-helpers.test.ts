@@ -1,4 +1,4 @@
-// 场景预设辅助单元测试：槽位数、布局文案、摘要、占用判断与保存入参。
+// 分屏预设辅助单元测试：槽位数、布局文案、摘要、占用判断与保存入参。
 
 import { describe, expect, test } from "bun:test";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -49,7 +49,7 @@ function buildPlugin(pluginId: string, title: string): PluginViewModel {
   };
 }
 
-// 构造场景预设测试数据。
+// 构造分屏预设测试数据。
 function buildPreset(): PresetView {
   return {
     preset_id: "p-00",

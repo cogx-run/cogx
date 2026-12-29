@@ -82,7 +82,7 @@ impl CoreRuntime {
         );
     }
 
-    /// 通知宿主前端当前工作区的场景预设状态有变化。
+    /// 通知宿主前端当前工作区的分屏预设状态有变化。
     pub fn notify_presets_changed(&self, workspace_id: &crate::contract::WorkspaceId) {
         self.broadcast_host_event(
             crate::contract::HOST_EVENT_PRESETS_CHANGED,
@@ -98,7 +98,7 @@ impl CoreRuntime {
         );
     }
 
-    /// 通知工作区窗口聚焦指定场景预设页面；聚焦前确保预设标签页已打开。
+    /// 通知工作区窗口聚焦指定分屏预设页面；聚焦前确保预设标签页已打开。
     pub fn notify_preset_focus(
         &self,
         workspace_id: &crate::contract::WorkspaceId,

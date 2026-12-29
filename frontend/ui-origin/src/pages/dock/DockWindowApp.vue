@@ -153,7 +153,7 @@ async function handleStopPlugin(plugin: PluginViewModel): Promise<void> {
   }
 }
 
-// Dock 右键菜单：打开控制中心该工作区场景预设页并定位预设。
+// Dock 右键菜单：打开控制中心该工作区分屏预设页并定位预设。
 function handleOpenPresetSettings(preset: PresetView): void {
   void openPresetSettings(props.client.api, props.workspaceId, preset.preset_id).catch(
     (error: unknown) => {
@@ -162,7 +162,7 @@ function handleOpenPresetSettings(preset: PresetView): void {
   );
 }
 
-// Dock 右键菜单：以指定模式运行场景预设。
+// Dock 右键菜单：以指定模式运行分屏预设。
 async function handleRunPresetMode(
   preset: PresetView,
   mode: "dock" | "solo" | "wallpaper",
@@ -182,7 +182,7 @@ async function handleRunPresetMode(
   }
 }
 
-// Dock 右键菜单：停止场景预设及其槽位实例。
+// Dock 右键菜单：停止分屏预设及其槽位实例。
 async function handleStopPreset(preset: PresetView): Promise<void> {
   if (opening.value) {
     return;

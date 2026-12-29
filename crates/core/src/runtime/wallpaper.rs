@@ -1,4 +1,4 @@
-//! 壁纸模式：全局显示器槽位、按序号轮转启动、启动恢复与插件/场景预设的壁纸生命周期。
+//! 壁纸模式：全局显示器槽位、按序号轮转启动、启动恢复与插件/分屏预设的壁纸生命周期。
 //!
 //! 槽位状态持久化在 `~/.cogx_global/wallpaper.json`；同一显示器同一时刻只运行一个壁纸窗口，
 //! 同一插件/预设也只能占据一个显示器槽位（后运行者保留，先运行者停止）。
@@ -29,7 +29,7 @@ enum ResolvedTarget {
         workspace_id: WorkspaceId,
         plugin_id: PluginId,
     },
-    /// 场景预设目标。
+    /// 分屏预设目标。
     Preset {
         workspace_id: WorkspaceId,
         preset_id: PresetId,
@@ -165,7 +165,7 @@ impl CoreRuntime {
         Ok(())
     }
 
-    /// 按槽位序号轮转，以壁纸模式启动插件或场景预设（快捷入口）。
+    /// 按槽位序号轮转，以壁纸模式启动插件或分屏预设（快捷入口）。
     pub fn start_wallpaper_target(
         &self,
         workspace_id: &WorkspaceId,
@@ -347,7 +347,7 @@ impl CoreRuntime {
         }
     }
 
-    /// 删除场景预设时停止其壁纸并清空槽位选择。
+    /// 删除分屏预设时停止其壁纸并清空槽位选择。
     pub fn clear_wallpaper_slots_for_preset(
         &self,
         workspace_id: &WorkspaceId,
@@ -653,7 +653,7 @@ impl CoreRuntime {
         Ok(())
     }
 
-    // 启动场景预设壁纸：关闭旧预设视口，建立壁纸能力令牌并启动面板槽位插件。
+    // 启动分屏预设壁纸：关闭旧预设视口，建立壁纸能力令牌并启动面板槽位插件。
     fn start_preset_wallpaper(
         &self,
         workspace_id: &WorkspaceId,
@@ -690,6 +690,7 @@ impl CoreRuntime {
             },
         });
         let items = crate::runtime::workspace::preset_batch_items(&preset, false);
+        self.cancel_preset_batch(workspace_id, preset_id);
         self.enqueue_batch(workspace_id, items);
         self.notify_presets_changed(workspace_id);
         Ok(())

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 场景预设列表项：展示运行状态与槽位摘要，编辑/打开/删除通过 emit 交给页面执行。
+// 分屏预设列表项：展示运行状态与槽位摘要，编辑/打开/删除通过 emit 交给页面执行。
 
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";

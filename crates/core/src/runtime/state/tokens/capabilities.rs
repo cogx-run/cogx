@@ -36,7 +36,7 @@ impl CoreRuntime {
         )
     }
 
-    /// 确保场景预设能力令牌进入寄生主窗形态（不注入）。
+    /// 确保分屏预设能力令牌进入寄生主窗形态（不注入）。
     pub fn ensure_preset_embedded_capability(
         &self,
         workspace_id: &WorkspaceId,
@@ -52,7 +52,7 @@ impl CoreRuntime {
         )
     }
 
-    /// 确保场景预设能力令牌进入独立预设窗形态并返回注入令牌。
+    /// 确保分屏预设能力令牌进入独立预设窗形态并返回注入令牌。
     pub fn ensure_preset_window_token(
         &self,
         workspace_id: &WorkspaceId,
@@ -68,7 +68,7 @@ impl CoreRuntime {
         )
     }
 
-    /// 确保场景预设能力令牌进入壁纸窗口形态并返回注入令牌。
+    /// 确保分屏预设能力令牌进入壁纸窗口形态并返回注入令牌。
     pub fn ensure_preset_wallpaper_capability(
         &self,
         workspace_id: &WorkspaceId,
@@ -154,7 +154,7 @@ impl CoreRuntime {
         Ok(token)
     }
 
-    /// 撤销场景预设能力令牌并清理其独立窗口连接；返回是否存在。
+    /// 撤销分屏预设能力令牌并清理其独立窗口连接；返回是否存在。
     pub fn revoke_preset_capability(
         &self,
         workspace_id: &WorkspaceId,
@@ -198,7 +198,7 @@ impl CoreRuntime {
         }
     }
 
-    /// 指定工作区是否仍有存活的宿主窗口令牌（工作区主窗或场景预设窗）。
+    /// 指定工作区是否仍有存活的宿主窗口令牌（工作区主窗或分屏预设窗）。
     pub fn has_live_workspace_windows(&self, workspace_id: &WorkspaceId) -> bool {
         let table = lock_recover(&self.tokens);
         for entry in table.all_entries() {

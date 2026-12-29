@@ -183,7 +183,7 @@ pub enum WorkspaceTabKind {
     File,
     /// 插件标签：对应运行中的 Dock 形态插件。
     Plugin,
-    /// 场景预设标签：对应嵌入式运行预设。
+    /// 分屏预设标签：对应嵌入式运行预设。
     Preset,
 }
 

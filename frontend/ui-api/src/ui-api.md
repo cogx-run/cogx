@@ -43,7 +43,7 @@
 
 ## 宿主 UI 权限
 
-宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、场景预设窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_METHODS` 里的全部方法，不按窗口类型再做区分。
+宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、分屏预设窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_METHODS` 里的全部方法，不按窗口类型再做区分。
 
 - 方法名总表 `HOST_METHODS` 是唯一清单；未登记方法返回 `NOT_SUPPORTED`，插件令牌调用宿主方法返回 `PERMISSION_DENIED`。
 - `workspace_id` 等参数由方法自身校验工作区是否存在，不再按调用窗口限制可访问的工作区。
@@ -75,7 +75,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.update({ workspace_id, name?, open_on_startup?, clear_auth_on_update?, open_with?, keep_tabs_on_close? })`
   - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选程序标识列表（`explorer` / `vscode` / `cursor` / `obsidian` / `terminal`，至少一项）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照。
   - 返回：`{ workspace: WorkspaceView }`。
-  - 行为：只更新传入字段，未传字段保持不变；关闭工作区主窗或调用 `workspace.close` 时只结束主窗内嵌的 Dock 标签实例，Solo、独立场景预设与独立 Dock 窗口继续运行；主窗关闭时按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，否则标签栏为空。返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
+  - 行为：只更新传入字段，未传字段保持不变；关闭工作区主窗或调用 `workspace.close` 时只结束主窗内嵌的 Dock 标签实例，Solo、独立分屏预设与独立 Dock 窗口继续运行；主窗关闭时按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，否则标签栏为空。返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
 - `workspace.delete({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
@@ -83,7 +83,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.open({ workspace_id })` / `workspace.close({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ workspace: WorkspaceView }`。
-  - 行为：`open` 确保工作区主窗打开并恢复运行环境：未加载运行时先加载并扫描，运行时已由 Solo 窗口或独立 Dock 窗口按需加载但主窗尚未打开时补齐程序坞能力并请求打开主窗，已经打开时聚焦现有主窗；`close` 只关闭工作区主窗并结束主窗内的 Dock 标签实例，不关闭 Solo、独立场景预设与独立插件坞等独立窗口，无存活窗口与运行实例时自动卸载运行时；均校验工作区存在，失败返回 `NOT_FOUND`。
+  - 行为：`open` 确保工作区主窗打开并恢复运行环境：未加载运行时先加载并扫描，运行时已由 Solo 窗口或独立 Dock 窗口按需加载但主窗尚未打开时补齐程序坞能力并请求打开主窗，已经打开时聚焦现有主窗；`close` 只关闭工作区主窗并结束主窗内的 Dock 标签实例，不关闭 Solo、独立分屏预设与独立插件坞等独立窗口，无存活窗口与运行实例时自动卸载运行时；均校验工作区存在，失败返回 `NOT_FOUND`。
 - `workspace.move({ workspace_id, path })` / `workspace.relocate({ workspace_id, path })`
   - 入参：`workspace_id` 必填，`path` 为目标目录绝对路径。
   - 返回：`{ workspace: WorkspaceView }`。
@@ -307,7 +307,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 返回：`{ ok: true }`。
   - 行为：校验 UI 包入口文件；切换 `host_root`、清空控制中心与全部工作区的主题选择及时间表、重载所有窗口；失败时回写内置默认 UI、弹系统提示并返回错误。
 - `ui.open_control_settings({ workspace_id, plugin_id?, preset_id?, panel? })`
-  - 入参：`workspace_id` 必填；`plugin_id` 可选，用于定位并高亮插件；`preset_id` 可选，用于定位场景预设；`panel` 可选，取工作区菜单标识（`prefs`、`theme`、`running`、`plugins`、`presets`、`dock`、`import`、`data`、`trash`），缺省 `prefs`；定位插件配置或授权时传 `panel = "config"` / `"permissions"` 并带 `plugin_id`。
+  - 入参：`workspace_id` 必填；`plugin_id` 可选，用于定位并高亮插件；`preset_id` 可选，用于定位分屏预设；`panel` 可选，取工作区菜单标识（`prefs`、`theme`、`running`、`plugins`、`presets`、`dock`、`import`、`data`、`trash`），缺省 `prefs`；定位插件配置或授权时传 `panel = "config"` / `"permissions"` 并带 `plugin_id`。
   - 返回：`{ ok: true }`。
   - 行为：Rust 先把控制中心主题上下文切到目标工作区（首次 HTML 直接注入该工作区主题；控制中心已打开时同步推送 `theme-links`），再向控制中心推送 `settings-open` 定位数据并请求打开控制中心窗口；控制中心未打开时先暂存，待控制中心连接后补发。前端跳转表按 `panel` 切到对应工作区页面，带 `plugin_id` 时进一步打开插件管理、展开插件卡片、滚动到目标区块并挂 `.cogx-highlight` 高亮圈，鼠标移入卡片后高亮消失。
 
@@ -368,7 +368,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - `preset.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页。
   - 返回：`{ presets: PresetView[], page, page_size, total, has_more }`。
-  - 行为：按持久化清单顺序返回场景预设资源（当前页）；搜索、排序与分页由 Rust 完成。
+  - 行为：按持久化清单顺序返回分屏预设资源（当前页）；搜索、排序与分页由 Rust 完成。
 - `preset.detail({ workspace_id, preset_id })`
   - 入参：`workspace_id`、`preset_id` 必填。
   - 返回：`{ preset: PresetView }`。
@@ -380,7 +380,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - `preset.delete({ workspace_id, preset_id })`
   - 入参：`workspace_id`、`preset_id` 必填。
   - 返回：`{ removed: boolean }`。
-  - 行为：删除预设记录并推送 `presets-changed`；不存在时对应运行窗口处理由 Rust 规则决定。
+  - 行为：删除预设记录，关闭其承载窗口、清理运行实例的预设归属与壁纸槽位并移除预设标签；插件实例本身继续运行；推送 `presets-changed` 与 `plugins-changed`。
 - `preset.run({ workspace_id, preset_id, mode? })`
   - 入参：`workspace_id`、`preset_id` 必填；`mode` 可选，取 `dock` / `solo` / `wallpaper`，缺省沿用预设保存的打开方式。
   - 返回：`{ preset: PresetView }`。
@@ -388,7 +388,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - `preset.close({ workspace_id, preset_id })`
   - 入参：`workspace_id`、`preset_id` 必填。
   - 返回：`{ preset: PresetView }`。
-  - 行为：关闭场景预设：撤销预设能力令牌、终止归属该预设的插件实例、独立预设窗请求关闭并广播 `presets-changed` / `plugins-changed`。
+  - 行为：关闭分屏预设：撤销预设能力令牌、终止归属该预设的插件实例、独立预设窗请求关闭并广播 `presets-changed` / `plugins-changed`。
 - `preset.reopen_slot({ workspace_id, preset_id, plugin_id })`
   - 入参：三个字段均必填。
   - 返回：`{ ok: true }`。
@@ -422,7 +422,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 
 ### wallpaper
 
-全局显示器壁纸槽位：状态持久化在 `~/.cogx_global/wallpaper.json`，不随工作区走。每个显示器全局只运行一个壁纸窗口，每个插件/场景预设同时只保留最后启动的显示器；同一插件只有单一运行实例，壁纸模式与 Dock / Solo 互斥。所有方法返回最新 `{ slots: WallpaperSlotView[] }`，按显示器序号（主显示器为 1，其余按坐标排序）排列，字段含显示器信息、当前目标 `target`（`{ workspace_id, kind: "plugin" | "preset", target_id }`）、所属工作区名称、目标标题与 `running` 状态。不再提供缩放比例，页面自行按 `100vw` / `100vh` 适配。插件管理、右键菜单等「以wallpaper模式运行」快捷入口不再单设方法，统一由 `plugin.run({ mode: "wallpaper" })` 与 `preset.run({ mode: "wallpaper" })` 触发全局槽位轮转。
+全局显示器壁纸槽位：状态持久化在 `~/.cogx_global/wallpaper.json`，不随工作区走。每个显示器全局只运行一个壁纸窗口，每个插件/分屏预设同时只保留最后启动的显示器；同一插件只有单一运行实例，壁纸模式与 Dock / Solo 互斥。所有方法返回最新 `{ slots: WallpaperSlotView[] }`，按显示器序号（主显示器为 1，其余按坐标排序）排列，字段含显示器信息、当前目标 `target`（`{ workspace_id, kind: "plugin" | "preset", target_id }`）、所属工作区名称、目标标题与 `running` 状态。不再提供缩放比例，页面自行按 `100vw` / `100vh` 适配。插件管理、右键菜单等「以wallpaper模式运行」快捷入口不再单设方法，统一由 `plugin.run({ mode: "wallpaper" })` 与 `preset.run({ mode: "wallpaper" })` 触发全局槽位轮转。
 
 - `wallpaper.list()`
   - 入参：无。
@@ -435,7 +435,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - `wallpaper.start({ display_id })`
   - 入参：显示器稳定标识必填；显示器不存在返回 `NOT_FOUND`。
   - 返回：`{ slots }`。
-  - 行为：不要求插件已启动或工作区主窗已打开；按需加载工作区运行时并以正常插件实例运行在壁纸模式（场景预设则以预设壁纸窗口渲染面板槽位），在显示器桌面层打开全屏无边框窗口；同一目标在其他显示器运行或插件处于 Dock/Solo 时先停止旧实例，最后启动的保留；启动后落盘 `running=true`。
+  - 行为：不要求插件已启动或工作区主窗已打开；按需加载工作区运行时并以正常插件实例运行在壁纸模式（分屏预设则以预设壁纸窗口渲染面板槽位），在显示器桌面层打开全屏无边框窗口；同一目标在其他显示器运行或插件处于 Dock/Solo 时先停止旧实例，最后启动的保留；启动后落盘 `running=true`。
 - `wallpaper.stop({ display_id })`
   - 入参：显示器稳定标识必填。
   - 返回：`{ slots }`。
@@ -591,7 +591,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - `workspaces-changed`：工作区登记或打开状态变化，`data` 为 `{ workspace_id? }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
 - `plugins-changed`：插件清单、偏好或运行状态变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递给控制中心与对应工作区窗口。
 - `permissions-changed`：插件授权变化，`data` 为 `{ workspace_id, plugin_id }`；按 `workspace_id` 投递。
-- `presets-changed`：场景预设变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
+- `presets-changed`：分屏预设变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `dock-changed`：插件坞配置变化，`data` 为 `{ workspace_id }`；按 `workspace_id` 投递。
 - `preset-focus`：聚焦某个嵌入主窗的预设视图，`data` 为 `{ workspace_id, preset_id }`；按 `workspace_id` 投递，仅嵌入式预设会触发。
 - `workspace-tabs`：工作区标签页快照变化，`data` 为 `{ workspace_id, tabs: WorkspaceTabView[], active_tab_id }`；由 Rust 在工作区标签打开/关闭/激活时推送，工作区标签页模块按 `workspace_id` 过滤后直接替换本地标签状态，不再由前端自行维护标签列表。
@@ -599,7 +599,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - `theme-links`：Rust 主动推送的宿主窗口主题样式链接，`data` 为 `{ links: string[] }`；按窗口类型与所属工作区分别投递：控制中心使用 Rust 维护的主题上下文（`ui.open_control_settings` 会先把上下文切到目标工作区，控制中心初始 HTML 与推送都按该上下文取主题，`theme.context.update` 即使上下文未变也会补推一次），其它窗口使用自身工作区；前端只替换 `link[name="cogx-theme"]`，不刷新页面。
 - `developer-mode-changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。
 - `import-progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按候选资源数）；由导入相关页面监听处理。
-- `settings-open`：控制中心设置面板定位请求，`data` 为 `{ workspace_id, plugin_id, preset_id, panel }`；由控制中心 `store` 在启动时直接订阅处理：按跳转表切到目标工作区并打开对应设置页，带 `plugin_id` 时打开插件管理、展开卡片并高亮，带 `preset_id` 时打开场景预设页并高亮定位，避免页面尚未挂载时丢失早期推送。
+- `settings-open`：控制中心设置面板定位请求，`data` 为 `{ workspace_id, plugin_id, preset_id, panel }`；由控制中心 `store` 在启动时直接订阅处理：按跳转表切到目标工作区并打开对应设置页，带 `plugin_id` 时打开插件管理、展开卡片并高亮，带 `preset_id` 时打开分屏预设页并高亮定位，避免页面尚未挂载时丢失早期推送。
 - `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。
 - 广播按 `data.workspace_id` 过滤：控制中心与弹窗接收全部事件，工作区类窗口只接收本工作区事件；弹窗只处理 `language-changed`，其余事件忽略。
 - TS 侧统一用 `client.onPush(event, handler)` 按事件名订阅推送并返回取消订阅函数；同一事件可注册多个处理器，载荷类型由 `HostEventMap` 收窄。数据仓库、语言模块、开发者工具栏与页面各自订阅所需事件，不再设共享事件中心。运行期按生成的 `HOST_PUSH_EVENTS` 白名单过滤未知事件；某个处理器抛错只记录日志，不影响同事件的其他处理器。

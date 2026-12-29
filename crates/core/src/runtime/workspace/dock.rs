@@ -3,6 +3,7 @@
 use crate::contract::DockConfig;
 use crate::contract::PresetId;
 use crate::contract::WorkspaceId;
+use crate::identity::HostCapability;
 
 use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
@@ -124,13 +125,30 @@ impl CoreRuntime {
         self.unload_workspace_if_idle(workspace_id);
     }
 
-    /// 独立场景预设窗销毁后的收尾：终止窗内插件并清理归属，最后撤销预设能力令牌。
+    /// 独立分屏预设窗销毁后的收尾：仅当当前预设能力仍由该窗口承载时清理窗内实例与归属。
+    ///
+    /// 返回 true 表示本次销毁确实属于当前承载窗口；切换形态或重新打开后旧窗销毁返回 false，
+    /// 避免误撤销新能力、误清插件归属或误终止新实例。
     pub fn handle_preset_window_destroyed(
         &self,
         workspace_id: &WorkspaceId,
         preset_id: &PresetId,
         window_label: &str,
-    ) {
+    ) -> bool {
+        let owned = {
+            let tokens = lock_recover(&self.tokens);
+            match tokens.find_capability(workspace_id, &HostCapability::Preset(preset_id.clone())) {
+                Some((_, entry)) => {
+                    !entry.embedded()
+                        && entry.display_id().is_none()
+                        && entry.window_label() == Some(window_label)
+                }
+                None => false,
+            }
+        };
+        if !owned {
+            return false;
+        }
         let terminated = self.terminate_instances_in_window(workspace_id, window_label);
         // 仍在运行的 Solo 槽插件（以及未随窗结束的实例）清除预设归属，避免聚焦已关闭预设。
         let affected = self.preset_plugin_ids(workspace_id, preset_id);
@@ -156,5 +174,6 @@ impl CoreRuntime {
         self.notify_presets_changed(workspace_id);
         self.revoke_preset_capability(workspace_id, preset_id);
         self.unload_workspace_if_idle(workspace_id);
+        true
     }
 }

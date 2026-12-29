@@ -317,7 +317,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
     }
 }
 
-// 聚焦场景预设：独立预设窗聚焦自身，寄生在主窗的预设聚焦主窗并推送切视图事件。
+// 聚焦分屏预设：独立预设窗聚焦自身，寄生在主窗的预设聚焦主窗并推送切视图事件。
 fn focus_preset_window(app: &AppHandle, workspace_id: &WorkspaceId, preset_id: &PresetId) {
     let preset_label = preset_window_label(workspace_id, preset_id);
     if let Some(window) = app.get_webview_window(&preset_label) {

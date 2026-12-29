@@ -1,4 +1,4 @@
-// 场景预设页的纯辅助逻辑：布局槽位数、展示文案、占用判断与表单入参拼装。
+// 分屏预设页的纯辅助逻辑：布局槽位数、展示文案、占用判断与表单入参拼装。
 
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import type { PresetInput } from "@cogx/shared/types/PresetInput";

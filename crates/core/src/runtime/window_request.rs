@@ -58,7 +58,7 @@ pub enum WindowRequest {
         /// 目标窗口运行态快照。
         window: SoloWindowRuntime,
     },
-    /// 打开（或聚焦）独立场景预设窗口。
+    /// 打开（或聚焦）独立分屏预设窗口。
     OpenPresets {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
@@ -67,7 +67,7 @@ pub enum WindowRequest {
         /// 窗口标题使用的预设名称。
         title: String,
     },
-    /// 关闭指定独立场景预设窗口。
+    /// 关闭指定独立分屏预设窗口。
     ClosePresets {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
@@ -93,7 +93,7 @@ pub enum WindowRequest {
         /// 是否启用透明背景。
         transparent: bool,
     },
-    /// 聚焦场景预设：独立窗聚焦窗口，寄生窗聚焦主窗并推送切视图事件。
+    /// 聚焦分屏预设：独立窗聚焦窗口，寄生窗聚焦主窗并推送切视图事件。
     FocusPreset {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
@@ -210,7 +210,7 @@ pub enum WindowRequest {
         display_id: String,
         /// 窗口标题（无边框窗口不可见，仅作系统标识）。
         title: String,
-        /// 壁纸窗口目标：插件页面或场景预设页面。
+        /// 壁纸窗口目标：插件页面或分屏预设页面。
         target: WallpaperWindowTarget,
     },
     /// 关闭指定显示器上的壁纸窗口。
@@ -220,7 +220,7 @@ pub enum WindowRequest {
     },
 }
 
-/// 壁纸窗口目标：普通插件页或场景预设宿主页。
+/// 壁纸窗口目标：普通插件页或分屏预设宿主页。
 #[derive(Debug, Clone, PartialEq)]
 pub enum WallpaperWindowTarget {
     /// 插件壁纸：直接加载插件域页面。
@@ -232,7 +232,7 @@ pub enum WallpaperWindowTarget {
         /// 实例启动代际，供页面加载故障看护校验。
         launch_id: u64,
     },
-    /// 场景预设壁纸：加载宿主 presets.html 的壁纸模式页面。
+    /// 分屏预设壁纸：加载宿主 presets.html 的壁纸模式页面。
     Preset {
         /// 预设短 ID。
         preset_id: PresetId,

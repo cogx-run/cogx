@@ -73,6 +73,10 @@ pub struct WindowContext {
     wallpaper_generations: std::sync::Mutex<std::collections::HashMap<String, u64>>,
     /// 壁纸窗口代际自增计数器。
     wallpaper_generation_counter: AtomicU64,
+    /// 独立分屏预设窗口标签对应的当前代际，用于忽略旧窗口销毁事件。
+    preset_generations: std::sync::Mutex<std::collections::HashMap<String, u64>>,
+    /// 独立分屏预设窗口代际自增计数器。
+    preset_generation_counter: AtomicU64,
     /// 关闭中旧 Solo 窗口销毁后需要补建的窗口请求：标签 -> (端口, 请求)。
     pending_solo_opens:
         std::sync::Mutex<std::collections::HashMap<String, (u16, solo::SoloOpenRequest)>>,
@@ -87,6 +91,8 @@ impl WindowContext {
             solo_windows: SoloWindowCache::default(),
             wallpaper_generations: std::sync::Mutex::new(std::collections::HashMap::new()),
             wallpaper_generation_counter: AtomicU64::new(0),
+            preset_generations: std::sync::Mutex::new(std::collections::HashMap::new()),
+            preset_generation_counter: AtomicU64::new(0),
             pending_solo_opens: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
     }
@@ -112,6 +118,29 @@ impl WindowContext {
     /// 判断壁纸窗口标签的销毁事件是否仍属于当前代际；匹配时清理记录。
     pub(crate) fn consume_wallpaper_generation(&self, label: &str, generation: u64) -> bool {
         let mut guard = cogx_core::lock_recover(&self.wallpaper_generations);
+        if guard.get(label).copied() == Some(generation) {
+            guard.remove(label);
+            return true;
+        }
+        false
+    }
+
+    /// 为独立分屏预设窗口标签分配新代际并记录。
+    pub(crate) fn next_preset_generation(&self, label: &str) -> u64 {
+        let generation = self
+            .preset_generation_counter
+            .fetch_add(1, Ordering::SeqCst)
+            + 1;
+        {
+            let mut guard = cogx_core::lock_recover(&self.preset_generations);
+            guard.insert(label.to_string(), generation);
+        }
+        generation
+    }
+
+    /// 判断独立分屏预设窗口标签的销毁事件是否仍属于当前代际；匹配时清理记录。
+    pub(crate) fn consume_preset_generation(&self, label: &str, generation: u64) -> bool {
+        let mut guard = cogx_core::lock_recover(&self.preset_generations);
         if guard.get(label).copied() == Some(generation) {
             guard.remove(label);
             return true;

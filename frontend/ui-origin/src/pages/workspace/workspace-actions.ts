@@ -13,7 +13,7 @@ export async function openWorkspacePlugin(
   await api.plugin.run({ workspace_id: workspaceId, plugin_id: pluginId });
 }
 
-// 打开场景预设并返回更新后的预设视图。
+// 打开分屏预设并返回更新后的预设视图。
 export async function openWorkspacePreset(
   api: HostApi,
   workspaceId: string,
@@ -23,7 +23,7 @@ export async function openWorkspacePreset(
   return result.preset;
 }
 
-// 关闭场景预设及其槽位实例。
+// 关闭分屏预设及其槽位实例。
 export async function closeWorkspacePreset(
   api: HostApi,
   workspaceId: string,
@@ -68,7 +68,7 @@ export async function openPluginSettings(
   });
 }
 
-// 打开控制中心并定位到该工作区的场景预设页。
+// 打开控制中心并定位到该工作区的分屏预设页。
 export async function openPresetSettings(
   api: HostApi,
   workspaceId: string,
@@ -100,7 +100,7 @@ export async function runWorkspacePluginMode(
   });
 }
 
-// 以指定临时模式运行场景预设：wallpaper 走全局槽位轮转，其余走临时承载模式。
+// 以指定临时模式运行分屏预设：wallpaper 走全局槽位轮转，其余走临时承载模式。
 export async function runWorkspacePresetMode(
   api: HostApi,
   workspaceId: string,

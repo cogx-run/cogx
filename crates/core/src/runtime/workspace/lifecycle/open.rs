@@ -322,7 +322,7 @@ impl CoreRuntime {
                 });
             }
         }
-        // 关闭该工作区的独立场景预设窗与独立 Dock 窗，清理宿主能力令牌与批量队列。
+        // 关闭该工作区的独立分屏预设窗与独立 Dock 窗，清理宿主能力令牌与批量队列。
         let (open_presets, dock_window_open) = {
             let mut open_presets = Vec::new();
             let mut dock_window_open = false;

@@ -24,7 +24,7 @@ pub enum WindowKind {
     Workspace,
     /// 独立 Dock 窗口。
     Dock,
-    /// 场景预设窗口。
+    /// 分屏预设窗口。
     Presets,
     /// Solo 独立插件窗口。
     Solo,
@@ -90,7 +90,7 @@ impl WindowKind {
 pub enum TokenIdentity {
     /// 宿主窗口。
     HostWindow(HostWindowEntry),
-    /// 宿主能力（程序坞 / 场景预设）。
+    /// 宿主能力（程序坞 / 分屏预设）。
     HostCapability(HostCapabilityEntry),
     /// 插件实例（装箱以缩小枚举体积）。
     Plugin(Box<PluginInstanceEntry>),
@@ -122,7 +122,7 @@ impl TokenIdentity {
         })
     }
 
-    /// 宿主能力条目：程序坞或场景预设；寄生形态不注入令牌，独立形态注入页面。
+    /// 宿主能力条目：程序坞或分屏预设；寄生形态不注入令牌，独立形态注入页面。
     pub fn host_capability(
         capability: HostCapability,
         window_kind: WindowKind,
@@ -196,7 +196,7 @@ impl TokenIdentity {
         }
     }
 
-    /// 是否为程序坞或场景预设的宿主能力令牌。
+    /// 是否为程序坞或分屏预设的宿主能力令牌。
     pub fn is_capability(&self) -> bool {
         matches!(self, Self::HostCapability(_))
     }
@@ -290,7 +290,7 @@ impl TokenIdentity {
         }
     }
 
-    /// 插件实例由哪个场景预设启动；非预设启动为空。
+    /// 插件实例由哪个分屏预设启动；非预设启动为空。
     pub fn preset_id(&self) -> Option<&PresetId> {
         match self {
             Self::Plugin(entry) => entry.preset_id.as_ref(),

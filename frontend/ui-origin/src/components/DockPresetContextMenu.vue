@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 插件坞场景预设右键菜单：跳转设置、以 dock / solo / wallpaper 模式运行与停止运行。
+// 插件坞分屏预设右键菜单：跳转设置、以 dock / solo / wallpaper 模式运行与停止运行。
 
 import { PhGear, PhMonitor, PhPower, PhSquaresFour, PhAppWindow } from "@phosphor-icons/vue";
 import type { PresetView } from "@cogx/shared/types/PresetView";

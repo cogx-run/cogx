@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 场景预设：预设列表、新建/编辑、删除与打开。
+// 工作区 → 分屏预设：预设列表、新建/编辑、删除与打开。
 
 import { nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -98,7 +98,7 @@ function openPreset(preset: PresetView): void {
   });
 }
 
-// 处理 settings-open 定位：高亮并滚动到目标场景预设。
+// 处理 settings-open 定位：高亮并滚动到目标分屏预设。
 watch(
   settingsFocus,
   (focus) => {

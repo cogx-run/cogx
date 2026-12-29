@@ -5,14 +5,14 @@ use ts_rs::TS;
 
 use super::identifiers::WorkspaceId;
 
-/// 壁纸槽位目标类型：普通插件或场景预设。
+/// 壁纸槽位目标类型：普通插件或分屏预设。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum WallpaperTargetKind {
     /// 普通插件（非 Weblet）。
     Plugin,
-    /// 场景预设。
+    /// 分屏预设。
     Preset,
 }
 
@@ -22,9 +22,9 @@ pub enum WallpaperTargetKind {
 pub struct WallpaperSlotTarget {
     /// 目标所属工作区短 ID。
     pub workspace_id: WorkspaceId,
-    /// 目标类型：插件或场景预设。
+    /// 目标类型：插件或分屏预设。
     pub kind: WallpaperTargetKind,
-    /// 插件标识或多场景预设短 ID。
+    /// 插件标识或多分屏预设短 ID。
     pub target_id: String,
 }
 
@@ -76,7 +76,7 @@ pub struct WallpaperSlotView {
     pub target: Option<WallpaperSlotTarget>,
     /// 选中目标所属工作区的显示名称。
     pub workspace_name: Option<String>,
-    /// 选中目标的显示名称（插件标题或场景预设名）。
+    /// 选中目标的显示名称（插件标题或分屏预设名）。
     pub target_title: Option<String>,
     /// 该显示器当前是否有壁纸正在运行。
     pub running: bool,

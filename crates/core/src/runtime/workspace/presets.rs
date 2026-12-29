@@ -1,4 +1,4 @@
-//! 场景预设管理：列表、保存、删除、打开、占位槽位确认重启与批量启动。
+//! 分屏预设管理：列表、保存、删除、打开、占位槽位确认重启与批量启动。
 
 use crate::CogxError;
 use crate::contract::PluginId;
@@ -31,7 +31,7 @@ pub enum PresetReopenStep {
 }
 
 impl CoreRuntime {
-    /// 列出工作区场景预设及其运行状态。
+    /// 列出工作区分屏预设及其运行状态。
     pub fn list_presets(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PresetView>> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         let presets: Vec<Preset> = {
@@ -67,7 +67,7 @@ impl CoreRuntime {
         Ok(views)
     }
 
-    /// 保存场景预设：校验 Weblet 只能进 Solo 槽；写盘成功后返回最新视图。
+    /// 保存分屏预设：校验 Weblet 只能进 Solo 槽；写盘成功后返回最新视图。
     pub fn save_preset(
         &self,
         workspace_id: &WorkspaceId,
@@ -105,7 +105,7 @@ impl CoreRuntime {
         Ok(view)
     }
 
-    /// 删除场景预设：关闭独立预设窗、撤销预设能力令牌并清理插件归属。
+    /// 删除分屏预设：关闭独立预设窗、撤销预设能力令牌并清理插件归属。
     pub fn delete_preset(
         &self,
         workspace_id: &WorkspaceId,
@@ -119,6 +119,7 @@ impl CoreRuntime {
         if !removed {
             return Ok(false);
         }
+        self.cancel_preset_batch(workspace_id, preset_id);
         self.close_preset_views(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
         self.clear_wallpaper_slots_for_preset(workspace_id, preset_id);
@@ -153,19 +154,21 @@ impl CoreRuntime {
         Ok(true)
     }
 
-    /// 关闭场景预设：撤销预设能力、终止归属该预设的插件实例并广播刷新。
+    /// 关闭分屏预设：撤销预设能力、终止归属该预设的插件实例并广播刷新。
     pub fn close_preset(
         &self,
         workspace_id: &WorkspaceId,
         preset_id: &PresetId,
     ) -> anyhow::Result<PresetView> {
         self.workspace_runtime(workspace_id)?;
+        self.cancel_preset_batch(workspace_id, preset_id);
         self.close_preset_views(workspace_id, preset_id);
         self.revoke_preset_capability(workspace_id, preset_id);
         let affected = self.preset_plugin_ids(workspace_id, preset_id);
         for plugin_id in affected {
             self.terminate_plugin_instance(workspace_id, &plugin_id);
         }
+        self.remove_preset_tab(workspace_id, preset_id);
         self.notify_presets_changed(workspace_id);
         self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
@@ -224,7 +227,7 @@ impl CoreRuntime {
         items
     }
 
-    /// 打开场景预设：未打开时建立承载位置并批量启动槽位，已打开时聚焦现有视口。
+    /// 打开分屏预设：未打开时建立承载位置并批量启动槽位，已打开时聚焦现有视口。
     pub fn open_preset(
         &self,
         workspace_id: &WorkspaceId,
@@ -233,7 +236,7 @@ impl CoreRuntime {
         self.open_preset_with_mode(workspace_id, preset_id, None)
     }
 
-    /// 按目标模式运行场景预设：缺省沿用保存模式，wallpaper 走全局槽位轮转。
+    /// 按目标模式运行分屏预设：缺省沿用保存模式，wallpaper 走全局槽位轮转。
     pub fn run_preset_mode(
         &self,
         workspace_id: &WorkspaceId,
@@ -253,7 +256,7 @@ impl CoreRuntime {
         self.open_preset_with_mode(workspace_id, preset_id, mode)
     }
 
-    /// 以指定临时的 dock / solo 模式打开场景预设（不修改预设保存的默认打开方式）。
+    /// 以指定临时的 dock / solo 模式打开分屏预设（不修改预设保存的默认打开方式）。
     pub fn open_preset_with_mode(
         &self,
         workspace_id: &WorkspaceId,
@@ -351,6 +354,7 @@ impl CoreRuntime {
         }
         // 槽位启动顺序：普通槽从左到右从上到下，再 Solo 槽按数组顺序。
         let items = preset_batch_items(&preset, true);
+        self.cancel_preset_batch(workspace_id, preset_id);
         self.notify_presets_changed(workspace_id);
         self.enqueue_batch(workspace_id, items);
         self.logger.log_system(
@@ -364,7 +368,7 @@ impl CoreRuntime {
         self.preset_view_from_list(workspace_id, preset_id)
     }
 
-    /// 场景预设槽位占位页【在此处重新打开】第一步：直接完成，或弹确认窗并返回等待中的接收端。
+    /// 分屏预设槽位占位页【在此处重新打开】第一步：直接完成，或弹确认窗并返回等待中的接收端。
     pub fn begin_preset_reopen(
         &self,
         workspace_id: &WorkspaceId,
@@ -389,9 +393,9 @@ impl CoreRuntime {
             let view = self.open_plugin_internal(workspace_id, plugin_id, options)?;
             return Ok(PresetReopenStep::Finished(Box::new(view)));
         };
-        // 已在目标预设与目标形态运行：无需重启；同一预设但形态不同仍按目标槽位重启。
+        // 已在目标预设与目标形态运行：直接原地重启刷新承载页面，保证重新完成 ready 握手。
         if entry.preset_id() == Some(preset_id) && entry.plugin_mode() == Some(target_mode) {
-            let view = self.build_plugin_view_for(&runtime, workspace_id, plugin_id)?;
+            let view = self.restart_plugin_with_options(workspace_id, plugin_id, options)?;
             return Ok(PresetReopenStep::Finished(Box::new(view)));
         }
         if !self.has_window_layer() {
@@ -423,7 +427,7 @@ impl CoreRuntime {
         Ok(PresetReopenStep::AwaitConfirm { receiver })
     }
 
-    /// 场景预设槽位重新打开第二步：按确认结果重启到槽位，或返回当前插件视图。
+    /// 分屏预设槽位重新打开第二步：按确认结果重启到槽位，或返回当前插件视图。
     pub fn finish_preset_reopen(
         &self,
         workspace_id: &WorkspaceId,

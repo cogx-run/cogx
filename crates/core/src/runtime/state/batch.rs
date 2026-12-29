@@ -9,14 +9,14 @@ use crate::contract::WorkspaceId;
 
 use super::CoreRuntime;
 
-/// 插件启动位置：默认按配置，或场景预设的普通槽 / Solo 槽。
+/// 插件启动位置：默认按配置，或分屏预设的普通槽 / Solo 槽。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WakePlacement {
     /// 按插件配置与令牌表决定的默认位置。
     Default,
-    /// 场景预设的普通槽（Dock 形态，承载预设当前窗口）。
+    /// 分屏预设的普通槽（Dock 形态，承载预设当前窗口）。
     PresetPanel { preset_id: PresetId },
-    /// 场景预设的 Solo 槽（独立窗口）。
+    /// 分屏预设的 Solo 槽（独立窗口）。
     PresetSolo { preset_id: PresetId },
 }
 
@@ -64,6 +64,36 @@ impl CoreRuntime {
                 queue.current = next.clone();
             }
         }
+        if let Some(item) = next {
+            self.run_batch_item(workspace_id, item);
+        }
+    }
+
+    /// 取消指定分屏预设尚未启动的批量项，并中止它正在等待的当前项。
+    ///
+    /// 用于关闭预设或切换预设形态，避免旧队列在切换后继续启动插件。
+    pub fn cancel_preset_batch(&self, workspace_id: &WorkspaceId, preset_id: &PresetId) {
+        let next = {
+            let mut queues = self.workspace.batch_queues();
+            let Some(queue) = queues.get_mut(workspace_id) else {
+                return;
+            };
+            let belongs = |item: &BatchItem| match &item.placement {
+                WakePlacement::PresetPanel { preset_id: owner }
+                | WakePlacement::PresetSolo { preset_id: owner } => owner == preset_id,
+                WakePlacement::Default => false,
+            };
+            queue.items.retain(|item| !belongs(item));
+            let current_cancelled = queue.current.as_ref().map(belongs).unwrap_or(false);
+            if !current_cancelled {
+                return;
+            }
+            queue.current = None;
+            queue.generation += 1;
+            let next = queue.items.pop_front();
+            queue.current = next.clone();
+            next
+        };
         if let Some(item) = next {
             self.run_batch_item(workspace_id, item);
         }

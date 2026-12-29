@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 场景预设表单：新建或编辑预设的名称、形态、布局与槽位，提交交给页面保存。
+// 分屏预设表单：新建或编辑预设的名称、形态、布局与槽位，提交交给页面保存。
 
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
