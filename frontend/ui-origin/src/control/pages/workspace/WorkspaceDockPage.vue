@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 插件坞：形态设置、分类设置（默认分类固定 + 自定义分类增删与拖拽排序）与条目筛选/标签设置。
+// 工作区 → 插件坞：形态设置、分类标签（默认分类固定 + 自定义分类增删与拖拽排序）与条目卡片筛选/拖拽排序/标签设置。
 
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -23,8 +23,8 @@ import {
   dockEntryIconUrl,
   filterDockEntriesByCategory,
   isDockEntryHidden,
-  moveDockEntry,
   reorderCategoryOrder,
+  reorderDockEntries,
   withDockCategoryAdded,
   withDockCategoryRemoved,
   withDockEntryTag,
@@ -44,7 +44,6 @@ import {
   DialogTitle,
 } from "@src/components/ui/dialog";
 import { Input } from "@src/components/ui/input";
-import { Item } from "@src/components/ui/item";
 import {
   Select,
   SelectContent,
@@ -73,6 +72,7 @@ const newCategoryName = ref("");
 const addCategoryError = ref<string | null>(null);
 const pendingDeleteCategory = ref<DockCategory | null>(null);
 const draggedCategoryId = ref<string | null>(null);
+const draggedEntryKey = ref<string | null>(null);
 const toast = useToastNotice();
 
 const { busy, run } = usePageNotice();
@@ -161,13 +161,32 @@ function toggleHidden(entry: DockEntry): void {
   void saveDock(withDockEntryTag(dock.value, entry, tag));
 }
 
-// 条目能否在完整排序里向上或向下移动。
-function canMove(entry: DockEntry, delta: number): boolean {
-  const index = entries.value.findIndex((item) => item.key === entry.key);
-  if (index < 0) {
-    return false;
+// 条目拖拽排序：按下时记录拖拽源，放到目标卡片上后把源移动到目标位置并保存。
+function onEntryDragStart(entry: DockEntry, event: DragEvent): void {
+  if (busy.value) {
+    event.preventDefault();
+    return;
   }
-  return entries.value[index + delta] !== undefined;
+  draggedEntryKey.value = entry.key;
+  event.dataTransfer?.setData("text/plain", entry.key);
+  if (event.dataTransfer !== null) {
+    event.dataTransfer.effectAllowed = "move";
+  }
+}
+
+function onEntryDrop(target: DockEntry, event: DragEvent): void {
+  event.preventDefault();
+  const sourceKey = draggedEntryKey.value ?? event.dataTransfer?.getData("text/plain") ?? null;
+  draggedEntryKey.value = null;
+  if (sourceKey === null || busy.value) {
+    return;
+  }
+  const reordered = reorderDockEntries(entries.value, sourceKey, target.key);
+  if (reordered === null) {
+    return;
+  }
+  const items = buildDockItemsAfterReorder(reordered, dock.value.items);
+  void saveDock({ ...dock.value, items });
 }
 
 async function refresh(): Promise<void> {
@@ -228,18 +247,6 @@ function updateAppearance(patch: Partial<Pick<DockConfig, "transparent" | "title
     return;
   }
   void saveDock({ ...dock.value, ...patch });
-}
-
-function move(entry: DockEntry, delta: number): void {
-  if (busy.value) {
-    return;
-  }
-  const reordered = moveDockEntry(entries.value, entry.key, delta);
-  if (reordered === entries.value) {
-    return;
-  }
-  const items = buildDockItemsAfterReorder(reordered, dock.value.items);
-  void saveDock({ ...dock.value, items });
 }
 
 // 生成自定义分类标识：custom.<时间戳><随机串>，冲突时重新生成。
@@ -470,17 +477,27 @@ useActivePage({
         v-else-if="filteredEntries.length === 0"
         :title="t('workspaceDock.categoryEmpty')"
       />
-      <div v-else class="cogx-page-workspace-dock__entry-list mt-3 flex flex-col gap-2">
-        <Item
+      <div
+        v-else
+        class="cogx-page-workspace-dock__entry-list mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4"
+      >
+        <article
           v-for="entry in filteredEntries"
           :key="entry.key"
-          variant="muted"
-          size="sm"
+          draggable="true"
           bem="cogx-page-workspace-dock__entry"
-          class="justify-between gap-2"
-          :class="isDockEntryHidden(dock, entry) ? 'opacity-60' : ''"
+          class="cogx-page-workspace-dock__entry-card flex min-w-0 cursor-grab flex-col gap-2 rounded-lg border border-border/70 bg-card/60 p-2.5 active:cursor-grabbing"
+          :class="[
+            isDockEntryHidden(dock, entry) ? 'opacity-60' : '',
+            draggedEntryKey === entry.key ? 'opacity-40' : '',
+          ]"
+          :data-dock-entry="entry.key"
+          @dragstart="onEntryDragStart(entry, $event)"
+          @dragover.prevent
+          @drop="onEntryDrop(entry, $event)"
+          @dragend="draggedEntryKey = null"
         >
-          <div class="cogx-page-workspace-dock__entry-main flex min-w-0 flex-1 items-center gap-3">
+          <div class="cogx-page-workspace-dock__entry-main flex min-w-0 items-center gap-2">
             <PluginAvatar
               :icon-url="dockEntryIconUrl(entry)"
               :title="entry.title"
@@ -489,48 +506,32 @@ useActivePage({
             />
             <div class="cogx-page-workspace-dock__entry-body min-w-0 flex-1">
               <p
-                class="cogx-page-workspace-dock__entry-title-row flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground"
+                class="cogx-page-workspace-dock__entry-title truncate text-xs font-medium text-foreground"
+                :title="entry.title"
               >
-                <span
-                  class="cogx-page-workspace-dock__entry-title min-w-0 flex-1 truncate"
-                  :title="entry.title"
-                >
-                  {{ entry.title }}
-                </span>
-                <Badge
-                  variant="outline"
-                  class="cogx-page-workspace-dock__entry-default-tag shrink-0"
-                >
-                  {{ defaultCategoryLabel(entry) }}
-                </Badge>
+                {{ entry.title }}
               </p>
               <p
-                class="cogx-page-workspace-dock__entry-meta truncate text-xs text-muted-foreground"
+                class="cogx-page-workspace-dock__entry-meta truncate text-[11px] text-muted-foreground"
                 :title="entryMeta(entry)"
               >
                 {{ entryMeta(entry) }}
               </p>
             </div>
           </div>
-          <div class="cogx-page-workspace-dock__entry-actions flex shrink-0 items-center gap-1.5">
-            <Button
+          <div
+            class="cogx-page-workspace-dock__entry-tags flex min-w-0 flex-wrap items-center gap-1"
+          >
+            <Badge
               variant="outline"
-              size="xs"
-              bem="cogx-page-workspace-dock__move-up-button"
-              :disabled="busy || !canMove(entry, -1)"
-              @click="move(entry, -1)"
+              class="cogx-page-workspace-dock__entry-default-tag max-w-full truncate"
             >
-              {{ t("workspaceDock.moveUp") }}
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              bem="cogx-page-workspace-dock__move-down-button"
-              :disabled="busy || !canMove(entry, 1)"
-              @click="move(entry, 1)"
-            >
-              {{ t("workspaceDock.moveDown") }}
-            </Button>
+              {{ defaultCategoryLabel(entry) }}
+            </Badge>
+          </div>
+          <div
+            class="cogx-page-workspace-dock__entry-actions flex items-center justify-between gap-1.5"
+          >
             <Button
               variant="outline"
               size="xs"
@@ -549,7 +550,7 @@ useActivePage({
               :disabled="busy"
               @update:model-value="(value) => setCustomTag(entry, String(value))"
             >
-              <SelectTrigger size="sm" class="cogx-page-workspace-dock__entry-tag-select w-32">
+              <SelectTrigger size="sm" class="cogx-page-workspace-dock__entry-tag-select w-24">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -564,7 +565,7 @@ useActivePage({
               </SelectContent>
             </Select>
           </div>
-        </Item>
+        </article>
       </div>
     </SectionCard>
     <Dialog

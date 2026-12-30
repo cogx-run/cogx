@@ -654,8 +654,8 @@
       "launcher": "Program Launchers",
       "hidden": "Hidden"
     },
-    "categorySettingsTitle": "Category Settings",
-    "categorySettingsDesc": "Default categories (Plugins, Weblet, Split Presets, Program Launchers, Hidden) are fixed and cannot be deleted; add custom categories and drag tags to reorder.",
+    "categorySettingsTitle": "Category Tags",
+    "categorySettingsDesc": "Default category tags (Plugins, Weblet, Split Presets, Program Launchers, Hidden) are fixed and cannot be deleted; add custom categories and drag tags to reorder.",
     "categoryAdd": "Add Category",
     "categoryAddTitle": "Add Category",
     "categoryAddDesc": "Enter a category name and confirm to append it to the category tags.",
@@ -666,13 +666,11 @@
     "categoryDeleteTitle": "Delete Category",
     "categoryDeleteDesc": "Delete category \"{name}\"? Entries assigned to this category will lose the tag.",
     "categoryDeleteConfirm": "Delete Category",
-    "categoryDragHint": "Drag category tags to reorder; the dropdown on each entry card only picks a custom category, while hiding and showing use a separate button.",
+    "categoryDragHint": "Drag category tags to reorder, and drag entry cards to reorder entries; the dropdown on each entry card only picks a custom category, while hiding and showing use a separate button.",
     "entryTagNone": "None",
     "entryTagHidden": "Hidden",
     "hideAction": "Hide",
     "showAction": "Show",
-    "moveUp": "Move Up",
-    "moveDown": "Move Down",
     "detach": "Detach into Standalone Window"
   },
   "workspaceImport": {

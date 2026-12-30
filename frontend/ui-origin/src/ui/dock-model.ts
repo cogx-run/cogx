@@ -423,19 +423,6 @@ export function reorderDockEntries(
   return next;
 }
 
-/// 在列表里把指定条目移动 delta 位（控制中心上下移按钮复用）。
-export function moveDockEntry(entries: DockEntry[], key: string, delta: number): DockEntry[] {
-  const index = entries.findIndex((entry) => entry.key === key);
-  if (index < 0) {
-    return entries;
-  }
-  const target = entries[index + delta];
-  if (target === undefined) {
-    return entries;
-  }
-  return reorderDockEntries(entries, key, target.key) ?? entries;
-}
-
 /// 插件坞卡片状态标签：不含文案，由视图层按当前语言映射。
 export interface DockEntryTag {
   kind: "running" | "mode" | "weblet" | "preset";

@@ -654,8 +654,8 @@
       "launcher": "程序启动器",
       "hidden": "隐藏"
     },
-    "categorySettingsTitle": "分类设置",
-    "categorySettingsDesc": "默认分类（插件、Weblet、分屏预设、程序启动器、隐藏）固定存在且不可删除；可新增自定义分类并拖动标签调整顺序。",
+    "categorySettingsTitle": "分类标签",
+    "categorySettingsDesc": "默认分类标签（插件、Weblet、分屏预设、程序启动器、隐藏）固定存在且不可删除；可新增自定义分类并拖动标签调整顺序。",
     "categoryAdd": "新增分类",
     "categoryAddTitle": "新增分类",
     "categoryAddDesc": "输入分类名称，确定后新增到分类标签末尾。",
@@ -666,13 +666,11 @@
     "categoryDeleteTitle": "删除分类",
     "categoryDeleteDesc": "确定删除分类「{name}」吗？该分类下的条目归属会被清除。",
     "categoryDeleteConfirm": "删除分类",
-    "categoryDragHint": "拖动分类标签可调整顺序；条目卡片右侧下拉框只选择自定义分类，隐藏与显示使用独立按钮。",
+    "categoryDragHint": "拖动分类标签可调整顺序，拖动条目卡片可调整排序；条目卡片下拉框只选择自定义分类，隐藏与显示使用独立按钮。",
     "entryTagNone": "无",
     "entryTagHidden": "隐藏",
     "hideAction": "隐藏",
     "showAction": "显示",
-    "moveUp": "上移",
-    "moveDown": "下移",
     "detach": "拆成独立窗口"
   },
   "workspaceImport": {

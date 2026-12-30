@@ -11,8 +11,8 @@ import {
   dockEntryTags,
   filterDockEntriesByCategory,
   groupDockEntries,
-  moveDockEntry,
   reorderCategoryOrder,
+  reorderDockEntries,
   withDockCategoryAdded,
   withDockCategoryCollapsed,
   withDockCategoryRemoved,
@@ -92,16 +92,40 @@ describe("dock-model", () => {
     ]);
   });
 
-  // 覆盖：上下移动不越界，未知键保持原顺序。
-  test("moveDockEntry moves within bounds", () => {
-    const plugins = [makePlugin("local.a", { title: "A" }), makePlugin("local.b", { title: "B" })];
+  // 覆盖：拖拽排序把源条目移动到目标位置，相同键或未知键返回 null。
+  test("reorderDockEntries moves source onto target", () => {
+    const plugins = [
+      makePlugin("local.a", { title: "A" }),
+      makePlugin("local.b", { title: "B" }),
+      makePlugin("local.c", { title: "C" }),
+    ];
     const entries = buildDockEntries(plugins, [], [], []);
-    expect(moveDockEntry(entries, "plugin:local.b", -1).map((entry) => entry.key)).toEqual([
-      "plugin:local.b",
-      "plugin:local.a",
-    ]);
-    expect(moveDockEntry(entries, "plugin:local.a", -1)).toEqual(entries);
-    expect(moveDockEntry(entries, "missing", 1)).toEqual(entries);
+    expect(
+      reorderDockEntries(entries, "plugin:local.c", "plugin:local.a")?.map((e) => e.key),
+    ).toEqual(["plugin:local.c", "plugin:local.a", "plugin:local.b"]);
+    expect(
+      reorderDockEntries(entries, "plugin:local.a", "plugin:local.c")?.map((e) => e.key),
+    ).toEqual(["plugin:local.b", "plugin:local.c", "plugin:local.a"]);
+    expect(reorderDockEntries(entries, "plugin:local.a", "plugin:local.a")).toBeNull();
+    expect(reorderDockEntries(entries, "missing", "plugin:local.a")).toBeNull();
+    expect(reorderDockEntries(entries, "plugin:local.a", "missing")).toBeNull();
+  });
+
+  // 覆盖：Weblet 插件默认归 Weblet 分类，不会落入程序启动器分类。
+  test("weblet plugin stays in weblet category, never launcher", () => {
+    const plugins = [
+      makePlugin("local.web", { title: "W", is_weblet: true }),
+      makePlugin("local.a", { title: "A" }),
+    ];
+    const launchers = [makeLauncher("scan.app", { name: "App", sources: ["start_menu"] })];
+    const entries = buildAllDockEntries(plugins, [], launchers, []);
+    const config = makeDock();
+    expect(
+      filterDockEntriesByCategory(entries, "weblet", config).map((entry) => entry.key),
+    ).toEqual(["plugin:local.web"]);
+    expect(
+      filterDockEntriesByCategory(entries, "launcher", config).map((entry) => entry.key),
+    ).toEqual(["launcher:scan.app"]);
   });
 
   // 覆盖：隐藏集合里的条目从可见插件坞中剔除，但全部入口列表仍保留。
