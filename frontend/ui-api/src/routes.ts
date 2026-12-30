@@ -167,7 +167,6 @@ export const routes = {
     add: "launcher.add",
     update: "launcher.update",
     delete: "launcher.delete",
-    open: "launcher.open",
   },
   source: {
     list: "source.list",

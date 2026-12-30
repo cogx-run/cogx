@@ -27,6 +27,9 @@ pub struct WorkspaceRecord {
 pub struct FileOpenRule {
     /// 文件后缀（小写、带点，例如 `.html`）。
     pub extension: String,
+    /// 是否为固定内置预览后缀；固定规则始终存在且不可关闭预览。
+    #[serde(default)]
+    pub fixed: bool,
     /// 是否使用 CogX 内置预览。
     #[serde(default)]
     pub preview: bool,
@@ -50,11 +53,13 @@ impl Default for FileOpenPreferences {
             rules: vec![
                 FileOpenRule {
                     extension: ".html".to_string(),
+                    fixed: true,
                     preview: true,
                     launchers: Vec::new(),
                 },
                 FileOpenRule {
                     extension: ".htm".to_string(),
+                    fixed: true,
                     preview: true,
                     launchers: Vec::new(),
                 },

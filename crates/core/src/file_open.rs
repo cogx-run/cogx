@@ -41,6 +41,7 @@ pub fn normalize_file_open_preferences(preferences: &FileOpenPreferences) -> Fil
     for fixed in FIXED_PREVIEW_EXTENSIONS {
         let mut rule = FileOpenRule {
             extension: fixed.to_string(),
+            fixed: true,
             preview: true,
             launchers: Vec::new(),
         };
@@ -64,6 +65,7 @@ pub fn normalize_file_open_preferences(preferences: &FileOpenPreferences) -> Fil
         }
         rules.push(FileOpenRule {
             extension,
+            fixed: false,
             preview: item.preview,
             launchers: normalize_launchers(&item.launchers),
         });
@@ -137,21 +139,25 @@ mod tests {
             rules: vec![
                 FileOpenRule {
                     extension: "PDF".to_string(),
+                    fixed: false,
                     preview: false,
                     launchers: vec!["a".to_string(), " a ".to_string(), "".to_string()],
                 },
                 FileOpenRule {
                     extension: ".html".to_string(),
+                    fixed: false,
                     preview: false,
                     launchers: vec!["browser".to_string()],
                 },
                 FileOpenRule {
                     extension: ".pdf".to_string(),
+                    fixed: false,
                     preview: true,
                     launchers: vec!["other".to_string()],
                 },
                 FileOpenRule {
                     extension: "../bad".to_string(),
+                    fixed: false,
                     preview: false,
                     launchers: Vec::new(),
                 },
@@ -160,11 +166,14 @@ mod tests {
         let normalized = normalize_file_open_preferences(&input);
         assert_eq!(normalized.rules.len(), 3);
         assert_eq!(normalized.rules[0].extension, ".html");
+        assert!(normalized.rules[0].fixed);
         assert!(normalized.rules[0].preview);
         assert_eq!(normalized.rules[0].launchers, vec!["browser".to_string()]);
         assert_eq!(normalized.rules[1].extension, ".htm");
+        assert!(normalized.rules[1].fixed);
         assert!(normalized.rules[1].preview);
         assert_eq!(normalized.rules[2].extension, ".pdf");
+        assert!(!normalized.rules[2].fixed);
         assert!(!normalized.rules[2].preview);
         assert_eq!(normalized.rules[2].launchers, vec!["a".to_string()]);
         assert!(is_fixed_preview_extension(".html"));

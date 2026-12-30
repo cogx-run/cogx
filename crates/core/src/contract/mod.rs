@@ -2,6 +2,7 @@ pub mod auth;
 pub mod bootstrap;
 pub mod config;
 pub mod control;
+pub mod detail;
 pub mod dock;
 pub mod error;
 pub mod events;
@@ -40,6 +41,7 @@ pub use control::{
     StartupEntry, StartupPhaseView, StartupPreferences, StartupTarget, StartupTargetKind,
     ThemeBackupResidualView, UiLanguage, WorkspaceDataView,
 };
+pub use detail::DetailKind;
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError};
 pub use events::{
@@ -72,24 +74,23 @@ pub use host_api::{
     DialogPickFilesParams, DialogPickFilesResult, DialogResolveParams, DockResult, DockSaveParams,
     ImportClipboardResult, ImportCommitParams, ImportCommitResult, ImportFromPathsParams,
     ImportFromPathsResult, ImportPrepareParams, ImportPrepareResult, ImportStagingOverride,
-    LauncherAddParams, LauncherIdParams, LauncherListResult, LauncherOpenParams, LauncherResult,
-    LauncherUpdateParams, LogCleanupParams, LogDirTarget, LogExportParams, LogFilter,
-    LogFilterOptionsResult, LogListParams, LogOpenDirParams, MountSourceListResult,
-    MountSourceResult, NotifyAckAction, OkResult, PermissionEntriesResult, PermissionListParams,
-    PermissionListResult, PermissionPathParams, PermissionRecordResult, PermissionSaveParams,
-    PluginCloneParams, PluginConfigResult, PluginConfigSaveParams, PluginInstanceListParams,
-    PluginInstanceListResult, PluginInstanceResult, PluginListParams, PluginListResult,
-    PluginResult, PluginRunParams, PluginScopedParams, PluginUpdateParams,
-    PluginWindowDevtoolsParams, PluginWindowResult, PluginWindowUpdateParams, PresetListParams,
-    PresetListResult, PresetResult, PresetRunParams, PresetSaveParams, PresetSlotParams,
-    PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult, SettingsUpdateParams,
-    SourceIdParams, SourceListParams, SourceRegisterParams, SourceRenameParams,
-    SystemAutostartSetParams, SystemProxyResult, ThemeCloneParams, ThemeContextUpdateParams,
-    ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult,
-    ThemeScheduleResult, ThemeScheduleSaveParams, ThemeSelectParams, TrashEmptyResult,
-    TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams, UiDetailParams,
-    UiListParams, UiListResult, UiSelectParams, WallpaperDisplayParams, WallpaperListParams,
-    WallpaperUpdateParams, WindowAlwaysOnTopParams, WindowDevtoolsOpenParams,
+    LauncherAddParams, LauncherIdParams, LauncherListResult, LauncherResult, LauncherUpdateParams,
+    LogCleanupParams, LogDirTarget, LogExportParams, LogFilter, LogFilterOptionsResult,
+    LogListParams, LogOpenDirParams, MountSourceListResult, MountSourceResult, NotifyAckAction,
+    OkResult, PermissionEntriesResult, PermissionListParams, PermissionListResult,
+    PermissionPathParams, PermissionRecordResult, PermissionSaveParams, PluginCloneParams,
+    PluginConfigResult, PluginConfigSaveParams, PluginInstanceListParams, PluginInstanceListResult,
+    PluginInstanceResult, PluginListParams, PluginListResult, PluginResult, PluginRunParams,
+    PluginScopedParams, PluginUpdateParams, PluginWindowDevtoolsParams, PluginWindowResult,
+    PluginWindowUpdateParams, PresetListParams, PresetListResult, PresetResult, PresetRunParams,
+    PresetSaveParams, PresetSlotParams, PresetTargetParams, RemovedResult, ResolvedResult,
+    SettingsResult, SettingsUpdateParams, SourceIdParams, SourceListParams, SourceRegisterParams,
+    SourceRenameParams, SystemAutostartSetParams, SystemProxyResult, ThemeCloneParams,
+    ThemeContextUpdateParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
+    ThemeListResult, ThemeResult, ThemeScheduleResult, ThemeScheduleSaveParams, ThemeSelectParams,
+    TrashEmptyResult, TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams,
+    UiDetailParams, UiListParams, UiListResult, UiSelectParams, WallpaperDisplayParams,
+    WallpaperListParams, WallpaperUpdateParams, WindowAlwaysOnTopParams, WindowDevtoolsOpenParams,
     WindowResizeDirection, WindowStartResizeDraggingParams, WindowStateResult,
     WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCloseParams,
     WorkspaceCollectionResult, WorkspaceCreateParams, WorkspaceFileListParams,

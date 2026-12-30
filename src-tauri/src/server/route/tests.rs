@@ -14,14 +14,16 @@ use cogx_core::identity::HostCapability;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
 
-// 覆盖：宿主 HTML 只放行 5 个入口，非 HTML 资源全部放行，未知页面拒绝。
+// 覆盖：宿主 HTML 只放行 7 个入口，非 HTML 资源全部放行，未知页面拒绝。
 #[test]
-fn host_page_whitelist_allows_five_entries_and_assets() {
+fn host_page_whitelist_allows_seven_entries_and_assets() {
     for page in [
         "index.html",
         "workspace.html",
         "dock.html",
         "presets.html",
+        "file.html",
+        "detail.html",
         "dialog.html",
         "assets/app.js",
         "nested/style.css",
@@ -62,6 +64,30 @@ fn resolves_host_page_targets() -> anyhow::Result<()> {
         resolve_host_page_target("dialog.html", Some("window_label=notify-n-1"))
             .map(|target| target.window_label),
         Some("notify-n-1".to_string())
+    );
+    let file = resolve_host_page_target(
+        "file.html",
+        Some("workspace=w-00&path=page.html&window_label=file-w-00-abc"),
+    )
+    .ok_or_else(|| anyhow::anyhow!("missing file target"))?;
+    assert_eq!(file.page, HostPage::File);
+    assert_eq!(file.window_label, "file-w-00-abc");
+    assert_eq!(file.workspace_id, Some(workspace_id.clone()));
+    let detail = resolve_host_page_target(
+        "detail.html",
+        Some("workspace=w-00&kind=plugin&target=local.demo&window_label=detail-w-00-plugin-abc"),
+    )
+    .ok_or_else(|| anyhow::anyhow!("missing detail target"))?;
+    assert_eq!(detail.page, HostPage::Detail);
+    assert_eq!(detail.window_label, "detail-w-00-plugin-abc");
+    assert_eq!(detail.workspace_id, Some(workspace_id));
+    assert_eq!(
+        resolve_host_page_target("file.html", Some("workspace=w-00")),
+        None
+    );
+    assert_eq!(
+        resolve_host_page_target("detail.html", Some("workspace=w-00")),
+        None
     );
     Ok(())
 }
@@ -136,6 +162,33 @@ fn checks_window_tokens_against_host_pages() -> anyhow::Result<()> {
     )
     .ok_or_else(|| anyhow::anyhow!("missing auth target"))?;
     assert!(host_window_matches_page(&auth_target, &auth));
+
+    let file_target = resolve_host_page_target(
+        "file.html",
+        Some("workspace=w-00&window_label=file-w-00-abc"),
+    )
+    .ok_or_else(|| anyhow::anyhow!("missing file target"))?;
+    let file_token = TokenIdentity::host_window(
+        "file-w-00-abc".to_string(),
+        WindowKind::FilePreview,
+        Some(WorkspaceId::parse("w-00")?),
+        None,
+    );
+    assert!(host_window_matches_page(&file_target, &file_token));
+    assert!(!host_window_matches_page(&file_target, &workspace));
+    let detail_target = resolve_host_page_target(
+        "detail.html",
+        Some("workspace=w-00&window_label=detail-w-00-plugin-abc"),
+    )
+    .ok_or_else(|| anyhow::anyhow!("missing detail target"))?;
+    let detail_token = TokenIdentity::host_window(
+        "detail-w-00-plugin-abc".to_string(),
+        WindowKind::Detail,
+        Some(WorkspaceId::parse("w-00")?),
+        None,
+    );
+    assert!(host_window_matches_page(&detail_target, &detail_token));
+    assert!(!host_window_matches_page(&detail_target, &file_token));
     Ok(())
 }
 

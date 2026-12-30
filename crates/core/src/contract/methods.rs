@@ -215,7 +215,6 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("launcher.add", "手动添加启动器"),
     MethodSpec::host("launcher.update", "更新启动器名称、图标、参数与能力"),
     MethodSpec::host("launcher.delete", "删除手动或扫描到的启动器"),
-    MethodSpec::host("launcher.open", "用指定启动器打开目录或文件"),
     MethodSpec::host("source.list", "列出挂载源"),
     MethodSpec::host("source.register", "登记本地挂载源"),
     MethodSpec::host("source.rescan", "重新扫描挂载源"),

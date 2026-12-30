@@ -170,6 +170,8 @@ fn scans_mount_themes_and_uis_without_double_counting_plugins() -> anyhow::Resul
         ),
         ("dock.html", "<!DOCTYPE html><html><body></body></html>"),
         ("presets.html", "<!DOCTYPE html><html><body></body></html>"),
+        ("file.html", "<!DOCTYPE html><html><body></body></html>"),
+        ("detail.html", "<!DOCTYPE html><html><body></body></html>"),
         ("dialog.html", "<!DOCTYPE html><html><body></body></html>"),
     ];
     for (name, content) in ui_pages {

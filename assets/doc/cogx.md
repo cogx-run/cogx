@@ -21,7 +21,7 @@
   - Dock：嵌在工作区主窗标签页里的 iframe。
   - Solo：独立悬浮小窗（一般插件）。
   - Weblet：把远程网站包成作品，只支持 Solo；强制系统标题栏、不透明、不参与鼠标穿透；可用本地脚本/样式注入远程页面。
-  - Wallpaper 壁纸：一般插件（非 Weblet）可在总设置「壁纸模式」中配置到显示器槽位，以壁纸窗口铺满显示器桌面层运行；与 Dock / Solo 互斥，不修改插件默认形态；插件页面自行按 `100vw` / `100vh` 自适应并禁止滚动。
+  - Wallpaper 壁纸：一般插件（非 Weblet）可在全局管理「壁纸模式」中配置到显示器槽位，以壁纸窗口铺满显示器桌面层运行；与 Dock / Solo 互斥，不修改插件默认形态；插件页面自行按 `100vw` / `100vh` 自适应并禁止滚动。
   - 分屏预设同样支持以 dock / solo / wallpaper 模式运行。
 - 主题：纯 CSS 与静态资源组成的外观包，标识 `<source>.<theme-name>`；UI 是宿主界面结构，标识 `<source>.<ui-name>`。
 - 分屏预设（Split Preset）：一键按槽位编排并启动一组插件，可嵌主窗或独立窗口。
@@ -36,7 +36,7 @@
 - 工作区根目录结构：`.cogx/plugins/<插件名>/index.html`、`.cogx/themes/<主题名>/meta.json`、`.cogx/storage/<插件标识>/`、`.cogx/config/<插件标识>.json`、`.cogx/auth/<插件标识>.json`、`.cogx/state/<插件标识>.json`、`.cogx/trash/`、`.cogx/backups/`、`workspace.json`、`plugins.json`、`presets.json`、`dock.json`。
 - 工作区私有插件安装路径：`<工作区路径>/.cogx/plugins/<插件名>/`
 - 工作区私有主题安装路径：`<工作区路径>/.cogx/themes/<主题名>/`
-- 全局目录：`~/.cogx_global/`，含 `plugins/`、`themes/`、`ui/`、`sources/`、`library/`、`cache/`、`backups/`、`logs/`、`settings.json`、`workspaces.json`、`wallpaper.json`（全局显示器壁纸槽位、运行状态与轮转游标）、`launchers.json`（启动器手动项、覆盖配置与隐藏项）。
+- 全局目录：`~/.cogx_global/`，含 `plugins/`、`themes/`、`ui/`、`sources/`、`cache/`、`backups/`、`logs/`、`settings.json`、`workspaces.json`、`wallpaper.json`（全局显示器壁纸槽位、运行状态与轮转游标）、`launchers.json`（启动器手动项、覆盖配置与隐藏项）。
 
 ## 控制中心
 

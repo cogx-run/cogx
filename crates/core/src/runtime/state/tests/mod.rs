@@ -37,6 +37,7 @@ pub(crate) fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
     let registry_path = log_root.join("workspaces.json");
     let settings_path = registry_path_parent(&log_root);
     let mount_sources = Arc::new(MountSourceRegistry::load(log_root.join("sources")));
+    let (launchers, _) = crate::launcher::LauncherStore::load(log_root.join("launchers.json"));
     Ok(CoreRuntime::new(CoreRuntimeConfig {
         tokens: token_table,
         connections: Default::default(),
@@ -55,6 +56,7 @@ pub(crate) fn create_state(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
         limits: Default::default(),
         dialogs: Default::default(),
         mount_sources,
+        launchers,
         pending_settings_open: None,
         window_port: Arc::new(NoopWindowPort),
         metrics_port: Arc::new(NoopMetricsPort),

@@ -1,46 +1,59 @@
-// 启动器管理 API：列出、扫描、手动添加、更新、删除与用启动器打开路径。
+// 启动器管理 API：列出、扫描、手动添加、更新、删除；存储写入统一走 Core 单写者。
 
-use std::path::Path;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::contract::LauncherView;
 use cogx_core::contract::host_api::{
-    LauncherAddParams, LauncherIdParams, LauncherListResult, LauncherOpenParams, LauncherResult,
-    LauncherUpdateParams, OkResult, RemovedResult,
+    LauncherAddParams, LauncherIdParams, LauncherListResult, LauncherResult, LauncherUpdateParams,
+    RemovedResult,
 };
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
-use crate::launcher::LauncherService;
 use crate::state::ServerState;
 
-// 在阻塞线程池执行启动器服务操作，避免系统扫描阻塞异步运行时。
-async fn run_blocking<T, F>(service: Arc<LauncherService>, task: F) -> anyhow::Result<T>
-where
-    T: Send + 'static,
-    F: FnOnce(&LauncherService) -> anyhow::Result<T> + Send + 'static,
-{
-    let joined = tokio::task::spawn_blocking(move || task(&service)).await;
-    match joined {
-        Ok(value) => value,
-        Err(error) => Err(CogxError::internal(format!("launcher task failed: {error}")).into()),
+/// 解析指定启动器标识：内置与手动项直接命中；扫描项在缓存缺失时才触发一次系统扫描。
+pub(super) async fn resolve_launchers(
+    state: &Arc<ServerState>,
+    ids: &[String],
+) -> anyhow::Result<Vec<LauncherView>> {
+    let mut launchers = state.core.call(|core| core.launcher_list()).await?;
+    let missing_scan = ids
+        .iter()
+        .any(|id| id.starts_with("scan.") && !launchers.iter().any(|item| &item.launcher_id == id));
+    if missing_scan && state.app_handle.is_some() {
+        let scanned = tokio::task::spawn_blocking(crate::platform::launcher::scan_system)
+            .await
+            .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))?;
+        launchers = state
+            .core
+            .call(move |core| core.launcher_sync_scanned(scanned))
+            .await?;
     }
+    Ok(launchers)
 }
 
-/// `launcher.list`：返回内置、系统扫描与手动添加合并后的启动器列表。
+/// `launcher.list`：返回内置、已缓存扫描与手动添加合并后的启动器列表，不触发扫描。
 pub(super) async fn handle_launcher_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let scan_enabled = state.app_handle.is_some();
-    let service = Arc::clone(&state.launchers);
-    let launchers = run_blocking(service, move |service| Ok(service.list(scan_enabled))).await?;
+    let launchers = state.core.call(|core| core.launcher_list()).await?;
     result_value(LauncherListResult { launchers })
 }
 
-/// `launcher.scan`：强制重新扫描系统已安装应用并返回最新列表。
+/// `launcher.scan`：强制重新扫描系统已安装应用并写入 Core 缓存后返回最新列表。
 pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let scan_enabled = state.app_handle.is_some();
-    let service = Arc::clone(&state.launchers);
-    let launchers = run_blocking(service, move |service| Ok(service.rescan(scan_enabled))).await?;
+    let scanned = if state.app_handle.is_some() {
+        tokio::task::spawn_blocking(crate::platform::launcher::scan_system)
+            .await
+            .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))?
+    } else {
+        Vec::new()
+    };
+    let launchers = state
+        .core
+        .call(move |core| core.launcher_sync_scanned(scanned))
+        .await?;
     state.logger().log_system(
         "info",
         None,
@@ -52,15 +65,23 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
     result_value(LauncherListResult { launchers })
 }
 
-/// `launcher.add`：手动添加启动器并返回解析后的记录。
+/// `launcher.add`：解析手动路径后交给 Core 落盘并返回解析后的记录。
 pub(super) async fn handle_launcher_add(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: LauncherAddParams = parse_params(params, "launcher.add")?;
-    let scan_enabled = state.app_handle.is_some();
-    let service = Arc::clone(&state.launchers);
-    let launcher = run_blocking(service, move |service| service.add(&parsed, scan_enabled)).await?;
+    let path = parsed.path.clone();
+    let name = parsed.name.clone();
+    let record = tokio::task::spawn_blocking(move || {
+        crate::platform::launcher::resolve_manual(&path, name.as_deref())
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("launcher resolve failed: {error}")))??;
+    let launcher = state
+        .core
+        .call(move |core| core.launcher_add(record))
+        .await??;
     state.logger().log_system(
         "info",
         None,
@@ -78,12 +99,10 @@ pub(super) async fn handle_launcher_update(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: LauncherUpdateParams = parse_params(params, "launcher.update")?;
-    let scan_enabled = state.app_handle.is_some();
-    let service = Arc::clone(&state.launchers);
-    let launcher = run_blocking(service, move |service| {
-        service.update(&parsed, scan_enabled)
-    })
-    .await?;
+    let launcher = state
+        .core
+        .call(move |core| core.launcher_update(&parsed))
+        .await??;
     state.logger().log_system(
         "info",
         None,
@@ -101,13 +120,11 @@ pub(super) async fn handle_launcher_delete(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: LauncherIdParams = parse_params(params, "launcher.delete")?;
-    let scan_enabled = state.app_handle.is_some();
     let launcher_id = parsed.launcher_id.clone();
-    let service = Arc::clone(&state.launchers);
-    let removed = run_blocking(service, move |service| {
-        service.delete(&launcher_id, scan_enabled)
-    })
-    .await?;
+    let removed = state
+        .core
+        .call(move |core| core.launcher_delete(&launcher_id))
+        .await??;
     state.logger().log_system(
         "info",
         None,
@@ -117,30 +134,4 @@ pub(super) async fn handle_launcher_delete(
         Some(format!("id={} removed={removed}", parsed.launcher_id).as_str()),
     );
     result_value(RemovedResult { removed })
-}
-
-/// `launcher.open`：用指定启动器打开目录或文件。
-pub(super) async fn handle_launcher_open(
-    state: &Arc<ServerState>,
-    params: Value,
-) -> anyhow::Result<Value> {
-    let parsed: LauncherOpenParams = parse_params(params, "launcher.open")?;
-    let scan_enabled = state.app_handle.is_some();
-    let launcher_id = parsed.launcher_id.clone();
-    let service = Arc::clone(&state.launchers);
-    let launcher = run_blocking(service, move |service| {
-        Ok(service.find(&launcher_id, scan_enabled))
-    })
-    .await?;
-    let Some(launcher) = launcher else {
-        return Err(
-            CogxError::not_found(format!("launcher not found: {}", parsed.launcher_id)).into(),
-        );
-    };
-    crate::platform::launcher::launch(
-        &launcher,
-        Path::new(&parsed.path),
-        state.app_handle.as_ref(),
-    )?;
-    result_value(OkResult { ok: true })
 }

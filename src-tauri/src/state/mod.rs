@@ -97,8 +97,6 @@ pub struct ServerState {
     pub(crate) invalid_frame_logs: Mutex<InvalidFrameLimiter>,
     /// 控制中心主题上下文：控制中心切域时由前端上报，主题推送按它选择主题来源。
     pub(crate) control_theme_context: Arc<Mutex<ControlThemeContext>>,
-    /// 全局启动器服务：内置项、系统扫描项与用户覆盖配置。
-    pub(crate) launchers: Arc<crate::launcher::LauncherService>,
 }
 
 impl ServerState {

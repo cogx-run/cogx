@@ -422,6 +422,13 @@ impl CoreRuntime {
                 workspace_id: workspace_id.clone(),
             });
         }
+        // 关闭该工作区的文件预览与详情窗口，并回收对应宿主窗口令牌。
+        for label in self.workspace_auxiliary_window_labels(workspace_id) {
+            self.request_window(WindowRequest::CloseHostWindow {
+                window_label: label.clone(),
+            });
+            self.revoke_host_window(&label);
+        }
         self.revoke_workspace_capabilities(workspace_id);
     }
 

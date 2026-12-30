@@ -178,7 +178,10 @@ pub fn read_workspace_meta(workspace_root: &Path) -> WorkspaceMeta {
     let Ok(raw) = fs::read(path) else {
         return WorkspaceMeta::default();
     };
-    serde_json::from_slice::<WorkspaceMeta>(&raw).unwrap_or_default()
+    let mut meta = serde_json::from_slice::<WorkspaceMeta>(&raw).unwrap_or_default();
+    meta.preferences.file_open =
+        crate::file_open::normalize_file_open_preferences(&meta.preferences.file_open);
+    meta
 }
 
 /// 原子写回工作区元数据，保留调用方给出的全部字段。

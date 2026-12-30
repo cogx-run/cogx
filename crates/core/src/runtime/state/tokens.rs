@@ -368,21 +368,38 @@ impl CoreRuntime {
     }
 
     /// 吊销宿主窗口令牌并清理该窗口名下的宿主连接记录；窗口销毁时调用。
+    ///
+    /// 文件预览与详情窗口关闭后若工作区主窗也已关闭，顺带检查工作区是否已空闲可卸载。
     pub fn revoke_host_window(&self, window_label: &str) -> Option<Token> {
-        let (token, opening_workspace) = {
+        let (token, opening_workspace, auxiliary_workspace) = {
             let mut tokens = lock_recover(&self.tokens);
             let token = tokens.token_for_label(window_label)?;
-            let opening_workspace = tokens
-                .lookup(&token)
+            let entry = tokens.lookup(&token);
+            let opening_workspace = entry
+                .as_ref()
                 .filter(|entry| entry.window_kind() == WindowKind::Workspace)
                 .and_then(|entry| entry.workspace_id().cloned());
+            let auxiliary_workspace = entry
+                .as_ref()
+                .filter(|entry| {
+                    matches!(
+                        entry.window_kind(),
+                        WindowKind::FilePreview | WindowKind::Detail
+                    )
+                })
+                .and_then(|entry| entry.workspace_id().cloned());
             tokens.revoke(&token);
-            (token, opening_workspace)
+            (token, opening_workspace, auxiliary_workspace)
         };
         if let Some(workspace_id) = opening_workspace {
             self.workspace.clear_window_phase(&workspace_id);
         }
         self.cleanup_host_window_connections(window_label);
+        if let Some(workspace_id) = auxiliary_workspace
+            && !self.has_live_workspace_main_window(&workspace_id)
+        {
+            self.unload_workspace_if_idle(&workspace_id);
+        }
         Some(token)
     }
 

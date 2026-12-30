@@ -245,7 +245,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：5 个宿主页面统一落在宿主域，按路径与窗口令牌/定位参数校验归属；旧子域一律拒绝。
+// 覆盖：宿主页面统一落在宿主域，按路径与窗口令牌/定位参数校验归属；旧子域一律拒绝。
 #[tokio::test]
 async fn host_pages_share_host_domain_and_validate_window_tokens() -> anyhow::Result<()> {
     let env = TempEnv::create("host-domains")?;

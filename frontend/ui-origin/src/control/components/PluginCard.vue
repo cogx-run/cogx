@@ -10,9 +10,8 @@ import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 
-const props = defineProps<{
+defineProps<{
   plugin: PluginViewModel;
-  workspaceId: string;
   busy?: boolean;
   pendingAction?: string;
 }>();

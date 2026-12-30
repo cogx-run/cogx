@@ -2,7 +2,6 @@ mod assets;
 pub mod host;
 mod i18n;
 pub mod ipc;
-pub mod launcher;
 pub mod platform;
 pub mod reload;
 pub mod server;

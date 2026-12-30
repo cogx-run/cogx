@@ -2,6 +2,7 @@
 //!
 //! 所有标签只用小写字母、数字和连字符，直接可作域名标签与窗口标识。
 
+use crate::contract::DetailKind;
 use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::PresetId;
@@ -131,12 +132,17 @@ pub fn file_preview_url(
 }
 
 /// 独立详情窗口标签：`detail-<工作区短ID>-<类型>-<目标哈希>`，同一目标只保留一个窗口。
-pub fn detail_window_label(workspace_id: &WorkspaceId, kind: &str, target_id: &str) -> String {
+pub fn detail_window_label(
+    workspace_id: &WorkspaceId,
+    kind: DetailKind,
+    target_id: &str,
+) -> String {
+    let kind_text = kind.as_str();
     format!(
         "{DETAIL_LABEL_PREFIX}{}-{}-{}",
         workspace_id.as_str(),
-        kind,
-        stable_hash_hex(&format!("{kind}:{target_id}"))
+        kind_text,
+        stable_hash_hex(&format!("{kind_text}:{target_id}"))
     )
 }
 
@@ -144,17 +150,16 @@ pub fn detail_window_label(workspace_id: &WorkspaceId, kind: &str, target_id: &s
 pub fn detail_window_url(
     port: u16,
     workspace_id: &WorkspaceId,
-    kind: &str,
+    kind: DetailKind,
     target_id: &str,
     window_label: &str,
 ) -> String {
     let encoded_target =
         percent_encoding::utf8_percent_encode(target_id, percent_encoding::NON_ALPHANUMERIC);
-    let encoded_kind =
-        percent_encoding::utf8_percent_encode(kind, percent_encoding::NON_ALPHANUMERIC);
     format!(
-        "http://{HOST_DOMAIN}:{port}/detail.html?workspace={id}&kind={encoded_kind}&target={encoded_target}&window_label={label}",
+        "http://{HOST_DOMAIN}:{port}/detail.html?workspace={id}&kind={kind_text}&target={encoded_target}&window_label={label}",
         id = workspace_id.as_str(),
+        kind_text = kind.as_str(),
         label = window_label,
     )
 }

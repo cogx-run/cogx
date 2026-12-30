@@ -236,6 +236,27 @@ impl CoreRuntime {
         false
     }
 
+    /// 指定工作区内文件预览与详情窗口的标签列表（工作区关闭时关闭并回收）。
+    pub fn workspace_auxiliary_window_labels(&self, workspace_id: &WorkspaceId) -> Vec<String> {
+        let table = lock_recover(&self.tokens);
+        let mut labels = Vec::new();
+        for entry in table.all_entries() {
+            if !entry.is_host_window() || entry.workspace_id() != Some(workspace_id) {
+                continue;
+            }
+            if !matches!(
+                entry.window_kind(),
+                WindowKind::FilePreview | WindowKind::Detail
+            ) {
+                continue;
+            }
+            if let Some(label) = entry.window_label() {
+                labels.push(label.to_string());
+            }
+        }
+        labels
+    }
+
     /// 指定工作区是否还有运行中的插件实例（含 Dock 与 Solo）。
     pub fn has_running_instances(&self, workspace_id: &WorkspaceId) -> bool {
         let table = lock_recover(&self.tokens);

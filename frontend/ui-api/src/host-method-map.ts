@@ -41,7 +41,6 @@ import type { ImportPrepareResult } from "@cogx/shared/types/ImportPrepareResult
 import type { LauncherAddParams } from "@cogx/shared/types/LauncherAddParams";
 import type { LauncherIdParams } from "@cogx/shared/types/LauncherIdParams";
 import type { LauncherListResult } from "@cogx/shared/types/LauncherListResult";
-import type { LauncherOpenParams } from "@cogx/shared/types/LauncherOpenParams";
 import type { LauncherResult } from "@cogx/shared/types/LauncherResult";
 import type { LauncherUpdateParams } from "@cogx/shared/types/LauncherUpdateParams";
 import type { LogCleanupParams } from "@cogx/shared/types/LogCleanupParams";
@@ -268,7 +267,6 @@ export interface HostMethodMap {
   "launcher.add": HostMethodContract<LauncherAddParams, LauncherResult>;
   "launcher.update": HostMethodContract<LauncherUpdateParams, LauncherResult>;
   "launcher.delete": HostMethodContract<LauncherIdParams, RemovedResult>;
-  "launcher.open": HostMethodContract<LauncherOpenParams, OkResult>;
 
   "source.list": HostMethodContract<SourceListParams, MountSourceListResult>;
   "source.register": HostMethodContract<SourceRegisterParams, MountSourceResult>;

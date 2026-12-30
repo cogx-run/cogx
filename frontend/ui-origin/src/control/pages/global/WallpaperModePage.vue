@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 总设置 → 壁纸模式：按显示器序号卡片罗列槽位，两个并列下拉框选择工作区与目标并独立启停。
+// 全局管理 → 壁纸模式：按显示器序号卡片罗列槽位，两个并列下拉框选择工作区与目标并独立启停。
 
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";

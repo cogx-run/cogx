@@ -3,6 +3,7 @@
 
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import type { DetailOpenParams } from "@cogx/shared/types/DetailOpenParams";
 import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCounts";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import type { EnabledFilter, PluginViewModel } from "@src/ui/plugin-model";
@@ -378,7 +379,7 @@ watch(
     }
     void refresh(true).then(async () => {
       const plugin = pluginById(focus.plugin_id);
-      const params: { workspace_id: string; kind: string; target_id: string; title?: string } = {
+      const params: DetailOpenParams = {
         workspace_id: focus.workspace_id,
         kind: "plugin",
         target_id: focus.plugin_id,
@@ -483,7 +484,6 @@ watch(
         v-for="plugin in plugins"
         :key="plugin.plugin_id"
         :plugin="plugin"
-        :workspace-id="selectedWorkspaceId ?? ''"
         :busy="busy"
         :pending-action="
           pendingAction !== null && pendingAction.pluginId === plugin.plugin_id

@@ -105,19 +105,10 @@ async fn launcher_management_api() -> anyhow::Result<()> {
         .unwrap_or_default();
     assert!(names.iter().any(|name| name == "My Demo"));
 
-    // 内置启动器允许打开目录，但拒绝删除
-    let opened = request(
-        &mut host,
-        6,
-        &host_token,
-        "launcher.open",
-        json!({ "launcher_id": "explorer", "path": env.workspace.to_string_lossy() }),
-    )
-    .await?;
-    assert_eq!(opened["ok"], true);
+    // 内置启动器拒绝删除
     let delete_builtin = request(
         &mut host,
-        7,
+        6,
         &host_token,
         "launcher.delete",
         json!({ "launcher_id": "explorer" }),
@@ -129,7 +120,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     // 删除手动添加项并从列表移除
     let deleted = request(
         &mut host,
-        8,
+        7,
         &host_token,
         "launcher.delete",
         json!({ "launcher_id": launcher_id }),
@@ -137,7 +128,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     .await?;
     assert_eq!(deleted["ok"], true);
     assert_eq!(deleted["result"]["removed"], true);
-    let after = request(&mut host, 9, &host_token, "launcher.list", json!({})).await?;
+    let after = request(&mut host, 8, &host_token, "launcher.list", json!({})).await?;
     assert_eq!(
         after["result"]["launchers"]
             .as_array()
@@ -145,22 +136,10 @@ async fn launcher_management_api() -> anyhow::Result<()> {
         Some(5)
     );
 
-    // 打开不存在的启动器返回 NOT_FOUND
-    let missing = request(
-        &mut host,
-        10,
-        &host_token,
-        "launcher.open",
-        json!({ "launcher_id": "manual.missing", "path": env.workspace.to_string_lossy() }),
-    )
-    .await?;
-    assert_eq!(missing["ok"], false);
-    assert_eq!(missing["error"]["code"], "NOT_FOUND");
-
     // 工作区打开方式接受任意非空启动器标识，空列表被拒绝
     let open_with = request(
         &mut host,
-        11,
+        9,
         &host_token,
         "workspace.update",
         json!({ "workspace_id": "w-00", "open_with": ["explorer", "manual.custom"] }),
@@ -173,7 +152,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     );
     let empty_open_with = request(
         &mut host,
-        12,
+        10,
         &host_token,
         "workspace.update",
         json!({ "workspace_id": "w-00", "open_with": ["  "] }),
@@ -254,9 +233,11 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("file_open rules missing"))?;
     assert_eq!(rules.len(), 4);
     assert_eq!(rules[0]["extension"], ".html");
+    assert_eq!(rules[0]["fixed"], true);
     assert_eq!(rules[0]["preview"], true);
     assert_eq!(rules[1]["extension"], ".htm");
     assert_eq!(rules[2]["extension"], ".pdf");
+    assert_eq!(rules[2]["fixed"], false);
     assert_eq!(rules[2]["launchers"], json!(["explorer"]));
 
     // 已配置打开方式与关闭预览的文本文件返回占位并携带启动器标识

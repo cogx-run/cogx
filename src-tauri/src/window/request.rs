@@ -132,7 +132,7 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
                 app,
                 port,
                 &workspace_id,
-                &kind,
+                kind,
                 &target_id,
                 &title,
             ) {
@@ -357,6 +357,9 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         }
         WindowRequest::CloseWallpaper { window_label } => {
             super::wallpaper::close_wallpaper_window(app, &window_label);
+        }
+        WindowRequest::CloseHostWindow { window_label } => {
+            close_window_by_label(app, &window_label);
         }
     }
 }

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::contract::DetailKind;
 use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::PresetId;
@@ -78,8 +79,8 @@ pub enum WindowRequest {
     OpenDetail {
         /// 工作区短 ID。
         workspace_id: WorkspaceId,
-        /// 详情类型：plugin / preset / theme / ui。
-        kind: String,
+        /// 详情类型。
+        kind: DetailKind,
         /// 目标标识：插件标识、预设短 ID、主题或 UI 标识；新建预设为空。
         target_id: String,
         /// 窗口标题（已包含工作区名）。
@@ -219,6 +220,11 @@ pub enum WindowRequest {
     },
     /// 打开指定窗口当前 Webview 的开发人员工具。
     OpenDevTools {
+        /// 目标窗口标签。
+        window_label: String,
+    },
+    /// 关闭指定宿主窗口（文件预览、详情等按标签定位的单例窗口）。
+    CloseHostWindow {
         /// 目标窗口标签。
         window_label: String,
     },

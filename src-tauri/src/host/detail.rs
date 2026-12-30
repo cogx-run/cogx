@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
+use cogx_core::contract::DetailKind;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::host_api::DetailOpenParams;
 use cogx_core::runtime::WindowRequest;
@@ -18,16 +19,9 @@ pub(super) async fn handle_detail_open(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: DetailOpenParams = parse_params(params, "detail.open")?;
-    let kind = parsed.kind.trim().to_lowercase();
-    if !matches!(kind.as_str(), "plugin" | "preset" | "theme" | "ui") {
-        return Err(CogxError::invalid_argument(format!(
-            "unsupported detail kind: {}",
-            parsed.kind
-        ))
-        .into());
-    }
+    let kind = parsed.kind;
     let target_id = parsed.target_id.trim().to_string();
-    if kind != "preset" && target_id.is_empty() {
+    if kind != DetailKind::Preset && target_id.is_empty() {
         return Err(CogxError::invalid_argument("detail target_id is required").into());
     }
     let workspace_id = parsed.workspace_id.clone();
@@ -48,13 +42,14 @@ pub(super) async fn handle_detail_open(
         Some(value) => value.to_string(),
         None => {
             if target_id.is_empty() {
-                kind.clone()
+                kind.as_str().to_string()
             } else {
                 target_id.clone()
             }
         }
     };
     let title = format!("{} · {}", record.name, target_title);
+    let detail = format!("kind={} target={target_id}", kind.as_str());
     let ws = workspace_id.clone();
     state
         .core
@@ -67,5 +62,13 @@ pub(super) async fn handle_detail_open(
             });
         })
         .await?;
+    state.logger().log_system(
+        "info",
+        Some(&workspace_id),
+        None,
+        "detail.open",
+        "OPENED",
+        Some(detail.as_str()),
+    );
     result_value(OkResult { ok: true })
 }

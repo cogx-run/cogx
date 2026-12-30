@@ -263,11 +263,7 @@ pub(super) async fn handle_workspace_open_dir(
     } else {
         meta.preferences.open_with
     };
-    let scan_enabled = state.app_handle.is_some();
-    let service = std::sync::Arc::clone(&state.launchers);
-    let launchers = tokio::task::spawn_blocking(move || service.list(scan_enabled))
-        .await
-        .map_err(|error| CogxError::internal(format!("failed to resolve launchers: {error}")))?;
+    let launchers = super::launcher::resolve_launchers(state, &apps).await?;
     let mut failures: Vec<String> = Vec::new();
     for app_id in &apps {
         let launcher = launchers.iter().find(|item| &item.launcher_id == app_id);

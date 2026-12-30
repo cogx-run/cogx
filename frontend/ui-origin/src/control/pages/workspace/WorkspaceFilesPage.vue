@@ -10,11 +10,7 @@ import { PhPlus, PhTrash } from "@phosphor-icons/vue";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
-import {
-  FIXED_PREVIEW_EXTENSIONS,
-  isFixedPreviewExtension,
-  normalizeExtensionInput,
-} from "@src/ui/file-open";
+import { normalizeExtensionInput } from "@src/ui/file-open";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
@@ -34,31 +30,12 @@ const launchers = ref<LauncherView[]>([]);
 const pendingAction = ref<string | null>(null);
 const newExtension = ref("");
 
-// 合并固定 HTML 规则与已保存规则，保证旧配置里缺少固定规则时也能完整展示。
-const allRules = computed<FileOpenRule[]>(() => {
-  const stored = selectedWorkspace.value?.preferences.file_open.rules ?? [];
-  const result: FileOpenRule[] = [];
-  for (const extension of FIXED_PREVIEW_EXTENSIONS) {
-    const found = stored.find((rule) => rule.extension === extension);
-    if (found !== undefined) {
-      result.push(found);
-    } else {
-      result.push({ extension, preview: true, launchers: [] });
-    }
-  }
-  for (const rule of stored) {
-    if (!isFixedPreviewExtension(rule.extension)) {
-      result.push(rule);
-    }
-  }
-  return result;
-});
-const fixedRules = computed(() =>
-  allRules.value.filter((rule) => isFixedPreviewExtension(rule.extension)),
+// 规则列表由后端规范化提供，固定预览后缀带 fixed 标记并始终排在最前。
+const allRules = computed<FileOpenRule[]>(
+  () => selectedWorkspace.value?.preferences.file_open.rules ?? [],
 );
-const customRules = computed(() =>
-  allRules.value.filter((rule) => !isFixedPreviewExtension(rule.extension)),
-);
+const fixedRules = computed(() => allRules.value.filter((rule) => rule.fixed));
+const customRules = computed(() => allRules.value.filter((rule) => !rule.fixed));
 
 async function loadLaunchers(): Promise<void> {
   try {
@@ -114,14 +91,14 @@ function setLaunchers(rule: FileOpenRule, launcherIds: string[]): void {
 }
 
 function togglePreview(rule: FileOpenRule, next: boolean): void {
-  if (isFixedPreviewExtension(rule.extension)) {
+  if (rule.fixed) {
     return;
   }
   patchRule(rule.extension, { preview: next });
 }
 
 function removeRule(rule: FileOpenRule): void {
-  if (isFixedPreviewExtension(rule.extension)) {
+  if (rule.fixed) {
     return;
   }
   const next = allRules.value.filter((item) => item.extension !== rule.extension);
@@ -139,7 +116,10 @@ async function addRule(): Promise<void> {
     notice.value = t("workspaceFiles.duplicateExtension");
     return;
   }
-  const saved = await saveRules([...allRules.value, { extension, preview: false, launchers: [] }]);
+  const saved = await saveRules([
+    ...allRules.value,
+    { extension, fixed: false, preview: false, launchers: [] },
+  ]);
   if (saved) {
     newExtension.value = "";
   }

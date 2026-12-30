@@ -5,6 +5,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::contract::config::PluginConfig;
+use crate::contract::detail::DetailKind;
 use crate::contract::identifiers::PluginId;
 use crate::contract::identifiers::PluginMode;
 use crate::contract::identifiers::WorkspaceId;
@@ -21,7 +22,7 @@ pub use dialog::{
     DialogNativeAlertParams, DialogPickDirectoryParams, DialogPickFilesParams, DialogResolveParams,
     NotifyAckAction,
 };
-pub use launcher::{LauncherAddParams, LauncherIdParams, LauncherOpenParams, LauncherUpdateParams};
+pub use launcher::{LauncherAddParams, LauncherIdParams, LauncherUpdateParams};
 pub use lists::{
     DataResidualsParams, PermissionListParams, PluginInstanceListParams, PluginListParams,
     PresetListParams, SourceListParams, UiListParams, WorkspaceListParams,
@@ -349,8 +350,8 @@ pub struct PluginRunParams {
 pub struct DetailOpenParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
-    /// 详情类型：plugin / preset / theme / ui。
-    pub kind: String,
+    /// 详情类型：插件详情、分屏预设编辑或说明书。
+    pub kind: DetailKind,
     /// 目标标识：插件标识、预设短 ID、主题或 UI 标识；新建预设为空字符串。
     #[serde(default)]
     pub target_id: String,

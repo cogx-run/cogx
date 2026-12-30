@@ -4,14 +4,6 @@ import type { FileOpenPreferences } from "@cogx/shared/types/FileOpenPreferences
 import type { FileOpenRule } from "@cogx/shared/types/FileOpenRule";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
 
-/// 固定预览后缀：与后端保持一致，始终存在且不可删除。
-export const FIXED_PREVIEW_EXTENSIONS = [".html", ".htm"];
-
-/// 判断后缀是否为固定预览后缀。
-export function isFixedPreviewExtension(extension: string): boolean {
-  return FIXED_PREVIEW_EXTENSIONS.includes(extension);
-}
-
 /// 从文件路径提取小写后缀（带前导点）；无后缀返回 null。
 export function fileExtensionOf(path: string): string | null {
   const name = path.split("/").pop() ?? path;

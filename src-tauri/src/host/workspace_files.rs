@@ -136,13 +136,12 @@ pub(super) async fn handle_workspace_files_open_with(
         resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
     let detail;
     if let Some(launcher_id) = parsed.launcher_id.clone() {
-        let scan_enabled = state.app_handle.is_some();
-        let service = Arc::clone(&state.launchers);
-        let lookup = launcher_id.clone();
-        let launcher = tokio::task::spawn_blocking(move || service.find(&lookup, scan_enabled))
-            .await
-            .map_err(|error| CogxError::internal(format!("failed to resolve launcher: {error}")))?;
-        let Some(launcher) = launcher else {
+        let launchers =
+            super::launcher::resolve_launchers(state, std::slice::from_ref(&launcher_id)).await?;
+        let Some(launcher) = launchers
+            .into_iter()
+            .find(|item| item.launcher_id == launcher_id)
+        else {
             return Err(CogxError::not_found(format!("launcher not found: {launcher_id}")).into());
         };
         crate::platform::launcher::launch(&launcher, &resolved, state.app_handle.as_ref())?;
@@ -183,6 +182,14 @@ pub(super) async fn handle_workspace_files_open_window(
             });
         })
         .await?;
+    state.logger().log_system(
+        "info",
+        Some(&workspace_id),
+        None,
+        "workspace.files",
+        "OPEN_WINDOW",
+        Some(format!("path={}", parsed.path).as_str()),
+    );
     result_value(OkResult { ok: true })
 }
 

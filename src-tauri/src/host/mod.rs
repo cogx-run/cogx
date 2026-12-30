@@ -132,7 +132,6 @@ host_methods! {
     "launcher.add" => launcher::handle_launcher_add(state, params),
     "launcher.update" => launcher::handle_launcher_update(state, params),
     "launcher.delete" => launcher::handle_launcher_delete(state, params),
-    "launcher.open" => launcher::handle_launcher_open(state, params),
     "log.list" => logs::handle_log_list(state, params),
     "log.filters" => logs::handle_log_filters(state),
     "log.export" => logs::handle_log_export(state, params),

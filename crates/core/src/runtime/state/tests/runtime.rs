@@ -101,6 +101,56 @@ fn collects_site_profile_plugin_ids_without_open_runtime() -> anyhow::Result<()>
     Ok(())
 }
 
+// 覆盖：工作区关闭时关闭并回收文件预览与详情窗口令牌，运行时一并卸载。
+#[test]
+fn close_workspace_revokes_auxiliary_windows() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-close-aux")?;
+    let log_root = root.join("logs");
+    let workspace_dir = root.join("ws");
+    fs::create_dir_all(workspace_dir.join(".cogx").join("plugins"))?;
+    let workspace_id = WorkspaceId::parse("w-00")?;
+    let records = vec![WorkspaceRecord {
+        workspace_id: workspace_id.clone(),
+        name: "aux".to_string(),
+        path: workspace_dir.to_string_lossy().to_string(),
+        last_opened_at: None,
+    }];
+    fs::create_dir_all(&log_root)?;
+    crate::file::write_json_atomic(&log_root.join("workspaces.json"), &records)?;
+    let state = create_state(log_root)?;
+    state.open_workspace(&workspace_id)?;
+    let file_token = state.ensure_host_window_token(
+        "file-w-00-abc",
+        WindowKind::FilePreview,
+        Some(workspace_id.clone()),
+        None,
+    )?;
+    let detail_token = state.ensure_host_window_token(
+        "detail-w-00-plugin-abc",
+        WindowKind::Detail,
+        Some(workspace_id.clone()),
+        None,
+    )?;
+    let labels = state.workspace_auxiliary_window_labels(&workspace_id);
+    assert_eq!(labels.len(), 2);
+    assert!(labels.contains(&"file-w-00-abc".to_string()));
+    assert!(labels.contains(&"detail-w-00-plugin-abc".to_string()));
+    assert!(!state.workspace_is_idle(&workspace_id));
+    state.close_workspace(&workspace_id)?;
+    assert!(state.host_window_token("file-w-00-abc").is_none());
+    assert!(state.host_window_token("detail-w-00-plugin-abc").is_none());
+    assert!(state.authenticate(file_token.as_str()).is_none());
+    assert!(state.authenticate(detail_token.as_str()).is_none());
+    assert!(
+        state
+            .workspace_auxiliary_window_labels(&workspace_id)
+            .is_empty()
+    );
+    assert!(!state.has_workspace_runtime(&workspace_id));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：故障挂起记录支持去重判断、取出、放回与清理。
 #[test]
 fn manages_pending_faults() -> anyhow::Result<()> {

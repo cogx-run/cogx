@@ -15,6 +15,7 @@ pub mod html_inject;
 pub mod identity;
 pub mod import;
 pub mod injection;
+pub mod launcher;
 pub mod liveness;
 pub mod lock;
 pub mod logs;

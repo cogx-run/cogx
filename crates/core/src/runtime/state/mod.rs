@@ -14,6 +14,7 @@ mod fault;
 mod fetch_limits;
 mod host_events;
 mod language;
+mod launcher;
 mod limits;
 mod memory;
 pub mod notify;
@@ -119,6 +120,8 @@ pub struct CoreRuntimeConfig {
     pub dialogs: DialogService,
     /// 全局挂载源登记表。
     pub mount_sources: Arc<MountSourceRegistry>,
+    /// 全局启动器存储。
+    pub launchers: crate::launcher::LauncherStore,
     /// 控制中心尚未连接时暂存的插件面板定位请求。
     pub pending_settings_open: Option<serde_json::Value>,
     /// 窗口与平台副作用端口。
@@ -149,6 +152,8 @@ pub struct CoreRuntime {
     pub(crate) limits: LimitService,
     pub(crate) dialogs: DialogService,
     pub(crate) mount_sources: Arc<MountSourceRegistry>,
+    /// 全局启动器存储：由 Core 线程单写者维护。
+    pub(crate) launchers: Mutex<crate::launcher::LauncherStore>,
     pub(crate) pending_settings_open: Mutex<Option<serde_json::Value>>,
     pub(crate) window_port: Arc<dyn WindowPort>,
     pub(crate) metrics_port: Arc<dyn MetricsPort>,
@@ -188,6 +193,7 @@ impl CoreRuntime {
             limits: config.limits,
             dialogs: config.dialogs,
             mount_sources: config.mount_sources,
+            launchers: Mutex::new(config.launchers),
             pending_settings_open: Mutex::new(config.pending_settings_open),
             window_port: config.window_port,
             metrics_port: config.metrics_port,

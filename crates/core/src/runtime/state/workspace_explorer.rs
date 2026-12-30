@@ -45,19 +45,17 @@ impl CoreRuntime {
             Some(rule) => rule.launchers.clone(),
             None => Vec::new(),
         };
-        let mut preview = workspace_explorer::read_workspace_preview(&root, path)?;
-        preview.openers = openers;
         let fixed = extension
             .as_deref()
             .map(crate::file_open::is_fixed_preview_extension)
             .unwrap_or(false);
-        if let Some(rule) = rule
-            && !rule.preview
-            && !fixed
-        {
-            preview.kind = crate::contract::WorkspaceFilePreviewKind::Unsupported;
-            preview.content.clear();
-        }
+        let preview_enabled = fixed || rule.as_ref().map(|rule| rule.preview).unwrap_or(true);
+        let mut preview = if preview_enabled {
+            workspace_explorer::read_workspace_preview(&root, path)?
+        } else {
+            workspace_explorer::unsupported_workspace_preview(&root, path)?
+        };
+        preview.openers = openers;
         Ok(preview)
     }
 

@@ -73,8 +73,8 @@ export function makeWorkspace(id: string): WorkspaceView {
       auto_start: [],
       file_open: {
         rules: [
-          { extension: ".html", preview: true, launchers: [] },
-          { extension: ".htm", preview: true, launchers: [] },
+          { extension: ".html", fixed: true, preview: true, launchers: [] },
+          { extension: ".htm", fixed: true, preview: true, launchers: [] },
         ],
       },
       theme: "",

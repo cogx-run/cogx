@@ -1,4 +1,4 @@
-// 启动器管理宿主 API 请求参数：列出、扫描、手动添加、更新、删除与打开。
+// 启动器管理宿主 API 请求参数：列出、扫描、手动添加、更新与删除。
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -50,14 +50,4 @@ pub struct LauncherUpdateParams {
 pub struct LauncherIdParams {
     /// 目标启动器标识。
     pub launcher_id: String,
-}
-
-/// `launcher.open` 请求：用指定启动器打开目录或文件。
-#[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
-pub struct LauncherOpenParams {
-    /// 目标启动器标识。
-    pub launcher_id: String,
-    /// 待打开的目录或文件绝对路径。
-    pub path: String,
 }

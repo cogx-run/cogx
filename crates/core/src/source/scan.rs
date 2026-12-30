@@ -43,7 +43,7 @@ pub(super) fn mount_title_or_default(title: &str, path_text: &str, source_id: &S
 
 /// 扫描挂载源目录：插件、主题与 UI 均读取元数据并转为摘要；不合规目录由各扫描器忽略。
 ///
-/// 含 5 个页面入口的目录按 UI 包识别，不再重复计入插件列表。
+/// 含 7 个页面入口的目录按 UI 包识别，不再重复计入插件列表。
 pub(super) fn scan_mount_directory(
     directory: &Path,
     source_id: &SourceId,

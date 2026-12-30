@@ -19,12 +19,14 @@ use crate::file::is_hidden_name;
 use crate::plugin::meta::parse_index_meta;
 use crate::plugin::meta::parse_index_readme;
 
-/// UI 包必需的 5 个页面入口文件。
-pub const UI_REQUIRED_PAGES: [&str; 5] = [
+/// UI 包必需的 7 个页面入口文件。
+pub const UI_REQUIRED_PAGES: [&str; 7] = [
     "index.html",
     "workspace.html",
     "dock.html",
     "presets.html",
+    "file.html",
+    "detail.html",
     "dialog.html",
 ];
 
@@ -77,7 +79,7 @@ pub fn scan_uis(built_in_root: &Path, global_root: &Path) -> Vec<ScannedUi> {
     result
 }
 
-/// 扫描挂载源目录下的 UI 包：目录名即 UI 名，必须含 5 个页面入口；不合规目录忽略。
+/// 扫描挂载源目录下的 UI 包：目录名即 UI 名，必须含 7 个页面入口；不合规目录忽略。
 pub fn scan_mount_uis(root: &Path, source: SourceId) -> Vec<ScannedUi> {
     let mut result: Vec<ScannedUi> = Vec::new();
     let metadata = match fs::symlink_metadata(root) {
@@ -165,7 +167,7 @@ pub fn validate_required_files(
     Ok(())
 }
 
-/// 校验 UI 目录具备 5 个页面入口；缺失任意一个返回错误。
+/// 校验 UI 目录具备 7 个页面入口；缺失任意一个返回错误。
 pub fn validate_ui_directory(directory: &Path) -> anyhow::Result<()> {
     validate_required_files(directory, &UI_REQUIRED_PAGES, "ui page")
 }
