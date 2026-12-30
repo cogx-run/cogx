@@ -40,6 +40,7 @@ import type { ImportPrepareParams } from "@cogx/shared/types/ImportPrepareParams
 import type { ImportPrepareResult } from "@cogx/shared/types/ImportPrepareResult";
 import type { LauncherAddParams } from "@cogx/shared/types/LauncherAddParams";
 import type { LauncherIdParams } from "@cogx/shared/types/LauncherIdParams";
+import type { LauncherLaunchParams } from "@cogx/shared/types/LauncherLaunchParams";
 import type { LauncherListResult } from "@cogx/shared/types/LauncherListResult";
 import type { LauncherResult } from "@cogx/shared/types/LauncherResult";
 import type { LauncherUpdateParams } from "@cogx/shared/types/LauncherUpdateParams";
@@ -266,6 +267,7 @@ export interface HostMethodMap {
 
   "launcher.list": HostMethodContract<void, LauncherListResult>;
   "launcher.scan": HostMethodContract<void, LauncherListResult>;
+  "launcher.launch": HostMethodContract<LauncherLaunchParams, OkResult>;
   "launcher.add": HostMethodContract<LauncherAddParams, LauncherResult>;
   "launcher.update": HostMethodContract<LauncherUpdateParams, LauncherResult>;
   "launcher.delete": HostMethodContract<LauncherIdParams, RemovedResult>;

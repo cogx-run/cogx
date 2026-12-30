@@ -414,10 +414,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 
 - `dock.get({ workspace_id })`
   - 入参：`workspace_id` 必填。
-  - 返回：`{ dock: DockConfig }`（含 `detached`、`edge`、`items`、`hidden`、`transparent`、`titlebar`）。
-  - 行为：读取工作区 `dock.json`；缺失时返回默认配置（`transparent` 为 `true`、`titlebar` 为 `false`）。
+  - 返回：`{ dock: DockConfig }`（含 `detached`、`edge`、`items`、`hidden`、`transparent`、`titlebar`、`categories` 自定义分类、`category_order` 分类标签顺序、`assignments` 条目自定义分类归属与 `collapsed` 已折叠分类标签）。
+  - 行为：读取工作区 `dock.json`；缺失时返回默认配置（`transparent` 为 `true`、`titlebar` 为 `false`、`category_order` 为默认 5 个分类：`plugin` / `weblet` / `preset` / `launcher` / `hidden`）；加载时清洗非法排序项、分类与归属，补齐缺失的默认分类顺序。
 - `dock.save({ workspace_id, dock })`
-  - 入参：`dock` 为 `DockConfig`。
+  - 入参：`dock` 为 `DockConfig`；`items` 与 `hidden` 支持 `plugin` / `preset` / `launcher` 三类条目；`categories` 为自定义分类（名称 1–32 字符、标识不可占用默认分类标识）；`category_order` 为默认分类与自定义分类标识的混排顺序；`assignments` 为条目到自定义分类的单选归属；`collapsed` 为插件坞中折叠的分类标签。
   - 返回：`{ dock: DockConfig }`。
   - 行为：校验并落盘插件坞配置并推送 `dock-changed`；`detached` 由 `false` 变 `true`（拆成独立窗口）时只按需加载工作区运行时（延迟主窗，不唤醒主窗）、签发独立窗令牌并打开 `dock.html`；由 `true` 变 `false`（停靠到工作区侧边栏）时关闭独立窗并唤醒或聚焦工作区主窗；已拆出时修改 `transparent` / `titlebar` 会实时应用到现有独立窗（系统标题栏与边框、透明背景与 CSS 自绘毛玻璃/不透明背景），`transparent` 默认 `true`、`titlebar` 默认 `false`；独立窗口可在主窗关闭后继续运行。
 
@@ -506,12 +506,12 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：严格按筛选条件逐条清理全部匹配日志（影响所有分页）：匹配行删除、未匹配行与损坏行原样保留并按原顺序写回，整文件均匹配时删除文件；由日志写线程先刷盘并释放文件句柄再执行清理，避免 Windows 占用与并发写入冲突；日期格式非法或起止倒置返回 `INVALID_ARGUMENT`；空筛选等价于清理全部日志。
 - `cache.list({ status?, search?, page?, page_size? })`
   - 入参：`status` 可选（按会话状态筛选）、`search` 可选（匹配会话编号或来源名称）、`page` 从 1 开始默认 1、`page_size` 默认 30 范围 1–200。
-  - 返回：`{ cache_root, sessions: ImportSessionView[], total_bytes, page, page_size, total, has_more }`。
-  - 行为：扫描全局缓存根目录与导入会话，损坏会话也保留一条记录；由 Rust 完成状态/关键字筛选、按最近更新时间倒序、会话编号升序排序并分页，同时统计全量占用 `total_bytes`；页面上保留的“再次导入”复用 `import.prepare` / `import.commit`。
-- `cache.clean({ staging_ids?, clear_all? })`
-  - 入参：`staging_ids` 与 `clear_all` 至少给一项；`clear_all: true` 清空缓存目录。
+  - 返回：`{ cache_root, sessions: ImportSessionView[], total_bytes, launcher_cache: LauncherCacheView, page, page_size, total, has_more }`；`launcher_cache` 含 `count`（扫描应用数）、`size_bytes`（缓存目录占用）与 `updated_at`（最近扫描时间，Unix 毫秒，未扫描为 0）。
+  - 行为：扫描全局缓存根目录与导入会话，损坏会话也保留一条记录；由 Rust 完成状态/关键字筛选、按最近更新时间倒序、会话编号升序排序并分页；`total_bytes` 为全量导入会话占用加程序启动器扫描缓存（`cache/launchers/`）占用；页面上保留的“再次导入”复用 `import.prepare` / `import.commit`。
+- `cache.clean({ staging_ids?, clear_all?, clear_launchers? })`
+  - 入参：`staging_ids`、`clear_launchers` 与 `clear_all` 至少给一项；`clear_all: true` 清空缓存目录（含程序启动器扫描缓存）；`clear_launchers: true` 只清理 `cache/launchers/` 与内存中的扫描结果。
   - 返回：`{ removed_sessions, freed_bytes }`。
-  - 行为：两种方式互斥优先按 `clear_all`；会话编号非法直接拒绝且不删除任何目录。
+  - 行为：`clear_all` 优先并清空整个缓存目录，随后清空内存扫描结果；否则可同时清理指定导入会话与程序启动器扫描缓存（扫描缓存清理成功计 1 条并累加释放字节）；会话编号非法直接拒绝且不删除任何目录。
 - `settings.get()`
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
@@ -534,12 +534,16 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：校验工作区与目标后向窗口层发送 `OpenDetail` 请求并记录 `detail.open` 系统日志，按工作区、类型与目标哈希创建或聚焦单例 `detail.html` 独立窗口（插件详情、分屏预设编辑/详情、主题/UI 说明书共用）；详情窗口跟随工作区主题、始终显示在任务栏。
 - `launcher.list()` / `launcher.scan()`
   - 入参：无。
-  - 返回：`{ launchers: LauncherView[], scanned: boolean }`；`scanned` 表示是否已完成过至少一次系统扫描。
-  - 行为：`list` 直接读取 Core 缓存（内置启动器仅文件管理器与终端、已缓存扫描项与手动添加项并叠加用户覆盖/隐藏），不触发系统扫描；`scan` 显式重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口）并写入 Core 缓存后返回最新列表；无窗口层的测试环境只返回内置与手动项。前端首次进入启动器页且 `scanned = false` 时自动触发一次扫描；工作区打开目录与文件打开方式在命中 `scan.` 标识且缓存缺失时才触发一次按需扫描。
+  - 返回：`{ launchers: LauncherView[], scanned: boolean, scanned_at: number | null }`；`scanned` 表示是否已完成过至少一次系统扫描（可从磁盘缓存恢复），`scanned_at` 为最近扫描时间（Unix 毫秒）。
+  - 行为：`list` 直接读取 Core 缓存（内置启动器仅文件管理器与终端、已缓存扫描项与手动添加项并叠加用户覆盖/隐藏），不触发系统扫描；`scan` 显式重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口），同时把应用图标提取为 PNG 缓存到 `~/.cogx_global/cache/launchers/icons/` 并把扫描结果落盘到 `~/.cogx_global/cache/launchers/launchers.json`（重启后直接复用），成功提取图标的扫描项 `icon` 为 `/__cogx_launcher_icon/<launcher_id>.png`（宿主域只读图标路由，读取缓存目录中的 PNG）；无窗口层的测试环境只返回内置与手动项。前端首次进入程序启动器页且 `scanned = false` 时自动触发一次扫描；工作区打开目录与文件打开方式在命中 `scan.` 标识且缓存缺失时才触发一次按需扫描。
+- `launcher.launch({ launcher_id })`
+  - 入参：`launcher_id` 必填。
+  - 返回：`{ ok: true }`。
+  - 行为：按标识解析启动器（扫描项缓存缺失时按需扫描），直接启动对应软件（不附带文件或目录路径）：UWP 走 `shell:AppsFolder`，目录项交给系统文件管理器打开，`.app` / 可执行文件 / 快捷方式直接启动；内置启动器需要目标路径，返回 `INVALID_ARGUMENT`；启动器不存在返回 `NOT_FOUND`；供插件坞的程序启动器条目点击使用。
 - `launcher.add({ path, name? })`
   - 入参：`path` 为 `.lnk` / `.exe` / `.app` / `.desktop` 或目录；`name` 可选自定义名称。
   - 返回：`{ launcher: LauncherView }`。
-  - 行为：解析路径得到名称、图标、参数与能力推断；同目标已存在返回 `INVALID_ARGUMENT`；落盘 `~/.cogx_global/launchers.json` 的 `custom`。
+  - 行为：解析路径得到名称、图标、参数与能力推断，并尝试把应用图标缓存为 PNG（成功时 `icon` 为宿主图标路由）；同目标已存在返回 `INVALID_ARGUMENT`；落盘 `~/.cogx_global/launchers.json` 的 `custom`。
 - `launcher.update({ launcher_id, name?, icon?, args?, open_directory?, open_files? })`
   - 入参：`launcher_id` 必填，其余为可选补丁；`open_files` 为后缀数组（`*` 表示任意文件，空数组表示不能打开文件）。
   - 返回：`{ launcher: LauncherView }`。
@@ -673,7 +677,8 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
 - 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`FileOpenPreferences`（`default_launchers` 通用打开方式与 `rules`）、`FileOpenRule`（`extension`、`fixed`、`preview`、`launchers`；固定预览后缀由后端规范化并带 `fixed` 标记）、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceIdParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`（`text` / `image` / `html` / `audio` / `video` / `unsupported`）、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceFileOpenWithParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`、`WorkspaceTabsReorderParams`、`WorkspaceTabsCloseAllParams`。
 - 启动与详情：`StartupPreferences`、`StartupEntry`、`StartupTarget`、`StartupTargetKind`、`DetailKind`、`DetailOpenParams`。
-- 启动器：`LauncherView`、`LauncherSource`、`LauncherKind`、`LauncherAddParams`、`LauncherUpdateParams`、`LauncherIdParams`、`LauncherListResult`、`LauncherResult`。
+- 启动器：`LauncherView`、`LauncherSource`、`LauncherKind`、`LauncherAddParams`、`LauncherUpdateParams`、`LauncherIdParams`、`LauncherLaunchParams`、`LauncherListResult`、`LauncherResult`、`LauncherCacheView`。
+- 插件坞：`DockConfig`（含 `detached`、`edge`、`items`、`hidden`、`transparent`、`titlebar`、`categories`、`category_order`、`assignments`、`collapsed`）、`DockItem`、`DockItemKind`（`plugin` / `preset` / `launcher`）、`DockCategory`、`DockItemCategory`、`DockResult`、`DockSaveParams`。
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginRunParams`、`PluginRestartParams`、`PluginScopedParams`、`PluginConfigResult`、`PluginConfigSaveParams`、`PluginCloneParams`、`PluginInstanceListParams`、`PluginInstanceListResult`、`PluginInstanceResult`、`PluginWindowResult`、`PluginWindowUpdateParams`、`PluginWindowDevtoolsParams`、`ImportPrepareParams`、`ImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`ImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionSaveParams`、`PermissionPathParams`、`PermissionEntriesResult`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSelectParams`、`ThemeDetailParams`、`ThemeContextUpdateParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSaveParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSelectParams`、`ControlSettingsOpenParams`。

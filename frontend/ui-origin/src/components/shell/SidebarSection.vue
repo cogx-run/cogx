@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 侧栏分区：可点击的标题栏、可选标题图标与展开/收起过渡动画；内容高度自然展开，不单独滚动。
+// 侧栏分区：可点击的标题栏、可选标题图标与展开/收起过渡动画；标题栏固定，内容在分区内独立滚动。
 
 import type { Component } from "vue";
 import { useI18n } from "vue-i18n";
@@ -20,9 +20,9 @@ function toggle(): void {
 </script>
 
 <template>
-  <section class="flex flex-col">
+  <section class="flex min-h-0 flex-col">
     <div
-      class="sticky top-0 z-10 flex h-7 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border bg-sidebar"
+      class="flex h-7 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border bg-sidebar"
     >
       <button
         type="button"
@@ -60,7 +60,7 @@ function toggle(): void {
       class="cogx-sidebar-section__content"
       :class="{ 'cogx-sidebar-section__content--collapsed': props.collapsed }"
     >
-      <div class="min-h-0 overflow-hidden">
+      <div class="h-full min-h-0 overflow-hidden">
         <slot />
       </div>
     </div>

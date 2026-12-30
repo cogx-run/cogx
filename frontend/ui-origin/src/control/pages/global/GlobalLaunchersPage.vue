@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 启动器管理：扫描系统应用、手动添加、编辑名称/图标/参数/能力与删除。
+// 全局管理 → 程序启动器：扫描系统应用（结果与图标缓存在缓存目录）、手动添加、搜索筛选、编辑能力与删除。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -16,6 +16,8 @@ import {
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
+import { launcherIconUrl } from "@src/ui/launcher-icon";
+import { formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import {
@@ -24,10 +26,29 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@src/components/ui/dropdown-menu";
+import { Input } from "@src/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@src/components/ui/select";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import LauncherEditDialog from "@src/control/pages/global/LauncherEditDialog.vue";
+
+const SOURCE_OPTIONS = [
+  "all",
+  "builtin",
+  "start_menu",
+  "registry",
+  "steam",
+  "applications",
+  "manual",
+];
+const CAPABILITY_OPTIONS = ["all", "directory", "files"];
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -35,6 +56,7 @@ const { api } = store.client;
 const notice = useToastNotice();
 
 const launchers = ref<LauncherView[]>([]);
+const scannedAt = ref<number | null>(null);
 const loading = ref(false);
 const scanning = ref(false);
 const adding = ref(false);
@@ -42,9 +64,44 @@ const deletingId = ref<string | null>(null);
 const editing = ref<LauncherView | null>(null);
 const savingEdit = ref(false);
 const autoScanned = ref(false);
+const searchText = ref("");
+const sourceFilter = ref("all");
+const capabilityFilter = ref("all");
+const failedIcons = ref<{ [launcherId: string]: boolean }>({});
+
+const scannedCount = computed(
+  () =>
+    launchers.value.filter(
+      (launcher) => launcher.source !== "builtin" && launcher.source !== "manual",
+    ).length,
+);
 
 const sortedLaunchers = computed(() => {
-  const items = [...launchers.value];
+  const keyword = searchText.value.trim().toLowerCase();
+  const items = launchers.value.filter((launcher) => {
+    if (sourceFilter.value !== "all" && launcher.source !== sourceFilter.value) {
+      return false;
+    }
+    if (capabilityFilter.value === "directory" && !launcher.open_directory) {
+      return false;
+    }
+    if (capabilityFilter.value === "files" && launcher.open_files.length === 0) {
+      return false;
+    }
+    if (keyword.length === 0) {
+      return true;
+    }
+    const haystack = [
+      launcher.name,
+      launcher.launcher_id,
+      launcher.target,
+      launcher.install_dir ?? "",
+      launcher.publisher ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(keyword);
+  });
   items.sort((left, right) => {
     const leftBuiltin = left.source === "builtin" ? 0 : 1;
     const rightBuiltin = right.source === "builtin" ? 0 : 1;
@@ -61,6 +118,7 @@ async function load(): Promise<void> {
   try {
     const result = await api.launcher.list();
     launchers.value = result.launchers;
+    scannedAt.value = result.scanned_at;
     if (!result.scanned && !autoScanned.value) {
       autoScanned.value = true;
       void rescan(true);
@@ -83,6 +141,7 @@ async function rescan(silent = false): Promise<void> {
   try {
     const result = await api.launcher.scan();
     launchers.value = result.launchers;
+    scannedAt.value = result.scanned_at;
     if (!silent) {
       notice.value = t("globalLaunchers.scanned", { count: result.launchers.length });
     }
@@ -95,7 +154,7 @@ async function rescan(silent = false): Promise<void> {
   }
 }
 
-// 调用后端解析并保存手动添加的启动器路径。
+// 调用后端解析并保存手动添加的程序启动器路径。
 async function addLauncher(path: string): Promise<void> {
   if (adding.value) {
     return;
@@ -187,14 +246,25 @@ function sourceLabel(source: LauncherView["source"]): string {
   return t(`globalLaunchers.source.${source}`);
 }
 
-function renderableIcon(icon: string | null): string | null {
-  if (icon === null) {
+function capabilityLabel(capability: string): string {
+  if (capability === "all") {
+    return t("globalLaunchers.filterCapabilityAll");
+  }
+  if (capability === "directory") {
+    return t("globalLaunchers.filterCapabilityDirectory");
+  }
+  return t("globalLaunchers.filterCapabilityFiles");
+}
+
+function iconUrlFor(launcher: LauncherView): string | null {
+  if (failedIcons.value[launcher.launcher_id] === true) {
     return null;
   }
-  if (icon.startsWith("http://") || icon.startsWith("https://") || icon.startsWith("data:")) {
-    return icon;
-  }
-  return null;
+  return launcherIconUrl(launcher.icon);
+}
+
+function markIconFailed(launcher: LauncherView): void {
+  failedIcons.value = { ...failedIcons.value, [launcher.launcher_id]: true };
 }
 
 function fileCapabilityLabel(launcher: LauncherView): string {
@@ -206,6 +276,16 @@ function fileCapabilityLabel(launcher: LauncherView): string {
   }
   return launcher.open_files.join(" ");
 }
+
+const scanStatusText = computed(() => {
+  if (scannedAt.value === null) {
+    return t("globalLaunchers.neverScanned");
+  }
+  return t("globalLaunchers.lastScan", {
+    time: formatTime(scannedAt.value),
+    count: scannedCount.value,
+  });
+});
 
 useActivePage({
   domain: "global",
@@ -252,111 +332,147 @@ useActivePage({
         </DropdownMenuContent>
       </DropdownMenu>
     </template>
-    <SectionCard block="cogx-page-global-launchers__table-card">
+    <SectionCard block="cogx-page-global-launchers__filter-card">
+      <div class="cogx-page-global-launchers__filters flex flex-wrap items-center gap-2">
+        <Input
+          v-model="searchText"
+          class="cogx-page-global-launchers__search max-w-xs flex-1"
+          :placeholder="t('globalLaunchers.searchPlaceholder')"
+        />
+        <Select v-model="sourceFilter">
+          <SelectTrigger size="sm" class="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="source in SOURCE_OPTIONS" :key="source" :value="source">
+              {{
+                source === "all"
+                  ? t("globalLaunchers.filterSourceAll")
+                  : t(`globalLaunchers.source.${source}`)
+              }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Select v-model="capabilityFilter">
+          <SelectTrigger size="sm" class="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="capability in CAPABILITY_OPTIONS"
+              :key="capability"
+              :value="capability"
+            >
+              {{ capabilityLabel(capability) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <span class="cogx-page-global-launchers__scan-status ml-auto text-xs text-muted-foreground">
+          {{ scanStatusText }}
+        </span>
+      </div>
+    </SectionCard>
+    <SectionCard block="cogx-page-global-launchers__list-card">
       <div v-if="!loading && launchers.length === 0" class="cogx-page-global-launchers__empty">
         <EmptyState :title="t('globalLaunchers.empty')" />
       </div>
-      <div v-else class="cogx-page-global-launchers__table-wrap overflow-x-auto">
-        <table
-          class="cogx-page-global-launchers__table w-full min-w-[760px] border-collapse text-xs"
+      <div v-else-if="sortedLaunchers.length === 0" class="cogx-page-global-launchers__empty">
+        <EmptyState :title="t('globalLaunchers.emptyFiltered')" />
+      </div>
+      <div v-else class="cogx-page-global-launchers__cards grid grid-cols-1 gap-2 lg:grid-cols-2">
+        <article
+          v-for="launcher in sortedLaunchers"
+          :key="launcher.launcher_id"
+          class="cogx-page-global-launchers__card flex min-w-0 gap-3 rounded-lg border border-border/70 bg-card/60 p-3"
         >
-          <thead class="cogx-page-global-launchers__table-head">
-            <tr class="border-b border-border text-left text-muted-foreground">
-              <th class="px-2 py-2 font-medium">{{ t("globalLaunchers.colLauncher") }}</th>
-              <th class="px-2 py-2 font-medium">{{ t("globalLaunchers.colCapabilities") }}</th>
-              <th class="px-2 py-2 font-medium">{{ t("globalLaunchers.colTarget") }}</th>
-              <th class="px-2 py-2 text-right font-medium">
-                {{ t("globalLaunchers.colActions") }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="cogx-page-global-launchers__table-body">
-            <tr
-              v-for="launcher in sortedLaunchers"
-              :key="launcher.launcher_id"
-              class="border-b border-border/50 last:border-b-0"
+          <span
+            class="cogx-page-global-launchers__icon flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-muted/40"
+          >
+            <img
+              v-if="iconUrlFor(launcher) !== null"
+              :src="iconUrlFor(launcher) ?? ''"
+              alt=""
+              class="size-8 object-contain"
+              @error="markIconFailed(launcher)"
+            />
+            <PhRocketLaunch v-else class="size-5 text-muted-foreground" />
+          </span>
+          <div class="cogx-page-global-launchers__card-body flex min-w-0 flex-1 flex-col gap-1.5">
+            <div
+              class="cogx-page-global-launchers__card-head flex items-start justify-between gap-2"
             >
-              <td class="px-2 py-2 align-top">
-                <div class="cogx-page-global-launchers__identity flex items-center gap-2">
-                  <span
-                    class="cogx-page-global-launchers__icon flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-muted/40"
-                  >
-                    <img
-                      v-if="renderableIcon(launcher.icon) !== null"
-                      :src="renderableIcon(launcher.icon) ?? ''"
-                      alt=""
-                      class="size-6 object-contain"
-                    />
-                    <PhRocketLaunch v-else class="size-4 text-muted-foreground" />
-                  </span>
-                  <div
-                    class="cogx-page-global-launchers__identity-body flex min-w-0 flex-col gap-0.5"
-                  >
-                    <span class="truncate font-medium text-foreground">{{ launcher.name }}</span>
-                    <span class="flex flex-wrap items-center gap-1 text-muted-foreground">
-                      <Badge variant="outline">{{ sourceLabel(launcher.source) }}</Badge>
-                      <span class="cogx-selectable truncate">{{ launcher.launcher_id }}</span>
-                    </span>
-                  </div>
-                </div>
-              </td>
-              <td class="px-2 py-2 align-top">
-                <div class="cogx-page-global-launchers__capabilities flex flex-wrap gap-1">
-                  <Badge v-if="launcher.open_directory" variant="secondary">
-                    {{ t("globalLaunchers.capDirectory") }}
-                  </Badge>
-                  <Badge
-                    v-if="launcher.open_files.length > 0"
-                    variant="secondary"
-                    class="cogx-page-global-launchers__files-badge"
-                  >
-                    {{ fileCapabilityLabel(launcher) }}
-                  </Badge>
-                  <span
-                    v-if="!launcher.open_directory && launcher.open_files.length === 0"
-                    class="text-muted-foreground"
-                  >
-                    {{ t("globalLaunchers.capNone") }}
-                  </span>
-                </div>
-              </td>
-              <td class="px-2 py-2 align-top">
+              <div class="cogx-page-global-launchers__identity flex min-w-0 flex-col gap-0.5">
                 <span
-                  class="cogx-page-global-launchers__target cogx-selectable block max-w-[320px] truncate text-muted-foreground"
-                  :title="launcher.target"
+                  class="cogx-page-global-launchers__name truncate text-sm font-medium text-foreground"
+                  :title="launcher.name"
+                  >{{ launcher.name }}</span
                 >
-                  {{ launcher.target }}
+                <span
+                  class="cogx-page-global-launchers__meta flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
+                >
+                  <Badge variant="outline">{{ sourceLabel(launcher.source) }}</Badge>
+                  <span class="cogx-selectable truncate">{{ launcher.launcher_id }}</span>
                 </span>
-              </td>
-              <td class="px-2 py-2 align-top">
-                <div class="cogx-page-global-launchers__actions flex justify-end gap-1.5">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    bem="cogx-page-global-launchers__edit-button"
-                    :disabled="deletingId !== null"
-                    @click="openEdit(launcher)"
-                  >
-                    <PhPencilSimple class="cogx-page-global-launchers__edit-icon size-3.5" />
-                    {{ t("globalLaunchers.edit") }}
-                  </Button>
-                  <Button
-                    v-if="launcher.source !== 'builtin'"
-                    variant="destructive"
-                    size="sm"
-                    bem="cogx-page-global-launchers__delete-button"
-                    :loading="deletingId === launcher.launcher_id"
-                    :disabled="deletingId !== null && deletingId !== launcher.launcher_id"
-                    @click="removeLauncher(launcher)"
-                  >
-                    <PhTrash class="cogx-page-global-launchers__delete-icon size-3.5" />
-                    {{ t("globalLaunchers.delete") }}
-                  </Button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+              <div class="cogx-page-global-launchers__actions flex shrink-0 items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  bem="cogx-page-global-launchers__edit-button"
+                  :disabled="deletingId !== null"
+                  @click="openEdit(launcher)"
+                >
+                  <PhPencilSimple class="cogx-page-global-launchers__edit-icon size-3.5" />
+                  {{ t("globalLaunchers.edit") }}
+                </Button>
+                <Button
+                  v-if="launcher.source !== 'builtin'"
+                  variant="destructive"
+                  size="xs"
+                  bem="cogx-page-global-launchers__delete-button"
+                  :loading="deletingId === launcher.launcher_id"
+                  :disabled="deletingId !== null && deletingId !== launcher.launcher_id"
+                  @click="removeLauncher(launcher)"
+                >
+                  <PhTrash class="cogx-page-global-launchers__delete-icon size-3.5" />
+                  {{ t("globalLaunchers.delete") }}
+                </Button>
+              </div>
+            </div>
+            <div class="cogx-page-global-launchers__capabilities flex flex-wrap gap-1">
+              <Badge v-if="launcher.open_directory" variant="secondary">
+                {{ t("globalLaunchers.capDirectory") }}
+              </Badge>
+              <Badge
+                v-if="launcher.open_files.length > 0"
+                variant="secondary"
+                class="cogx-page-global-launchers__files-badge"
+              >
+                {{ fileCapabilityLabel(launcher) }}
+              </Badge>
+              <span
+                v-if="!launcher.open_directory && launcher.open_files.length === 0"
+                class="text-xs text-muted-foreground"
+              >
+                {{ t("globalLaunchers.capNone") }}
+              </span>
+            </div>
+            <div
+              class="cogx-page-global-launchers__location flex flex-col gap-0.5 text-xs text-muted-foreground"
+            >
+              <span class="cogx-selectable break-all" :title="launcher.target">
+                {{ t("globalLaunchers.locationTarget") }}{{ launcher.target }}
+              </span>
+              <span
+                v-if="launcher.install_dir !== null && launcher.install_dir.length > 0"
+                class="cogx-selectable break-all"
+                :title="launcher.install_dir"
+              >
+                {{ t("globalLaunchers.locationInstallDir") }}{{ launcher.install_dir }}
+              </span>
+            </div>
+          </div>
+        </article>
       </div>
     </SectionCard>
     <LauncherEditDialog

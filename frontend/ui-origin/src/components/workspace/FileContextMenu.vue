@@ -46,7 +46,7 @@ const { t } = useI18n();
         {{ t("fileMenu.openWith", { name: launcher.name }) }}
       </span>
     </ContextMenuItem>
-    <ContextMenuSeparator />
+    <ContextMenuSeparator v-if="showPreview || openers.length > 0" />
     <ContextMenuItem @select="emit('open-system')">
       <PhMonitor class="cogx-file-context-menu__item-icon size-4" />
       <span class="cogx-file-context-menu__item-label">{{ t("fileMenu.openSystem") }}</span>

@@ -1,9 +1,11 @@
 /* 侧栏分区、窄栏浮层、独立插件坞图标、侧栏拖拽把手与分屏预设网格样式。 */
 @layer base {
-  /* 侧栏分区展开/收起过渡：内容按自然高度排布，由 grid 行高动画折叠，不单独滚动。 */
+  /* 侧栏分区展开/收起过渡：内容在分区内独立滚动，由 grid 行高动画折叠。 */
   .cogx-sidebar-section__content {
     display: grid;
+    flex: 1 1 auto;
     grid-template-rows: 1fr;
+    min-height: 0;
     opacity: 1;
     transition:
       grid-template-rows 200ms ease-out,
@@ -51,13 +53,56 @@
     overflow-y: auto;
   }
 
+  /* 工作区主窗左栏 Dock 分组容器：按分类分组纵向排列，整体在分区高度内滚动。 */
+  .cogx-dock-bar--grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px 10px;
+  }
+
+  .cogx-dock-bar__group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cogx-dock-bar__group-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .cogx-dock-bar__group-title {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .cogx-dock-bar__group-count {
+    flex: 0 0 auto;
+    font-size: 10px;
+    opacity: 0.7;
+  }
+
   /* 工作区主窗左栏 Dock：图标固定 44px，按可用宽度网格排布。 */
   .cogx-workspace-dock {
     display: grid;
     grid-template-columns: repeat(auto-fill, 44px);
     justify-content: space-between;
+    align-content: start;
     gap: 8px;
-    padding: 10px 8px;
   }
 
   .cogx-workspace-dock__item {

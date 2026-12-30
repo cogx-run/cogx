@@ -405,4 +405,7 @@ pub struct CacheCleanParams {
     /// 为 `true` 时清空整个缓存目录。
     #[serde(default, skip_serializing_if = "is_false")]
     pub clear_all: bool,
+    /// 为 `true` 时清理程序启动器扫描缓存（含图标与内存扫描结果）。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub clear_launchers: bool,
 }

@@ -9,6 +9,7 @@ use cogx_core::contract::{LauncherKind, LauncherSource, LauncherView};
 
 use super::ResolvedShortcut;
 use super::infer_capabilities;
+use super::launcher_icon_route;
 use super::normalize_target_key;
 use super::parse_desktop_entry;
 use super::stable_hash;
@@ -97,4 +98,72 @@ pub(super) fn launch_uwp(_app_id: &str) -> anyhow::Result<()> {
         "UWP apps are only supported on Windows",
     )
     .into())
+}
+
+/// 直接启动可执行文件（不附带文件路径参数）。
+pub(super) fn launch_plain(target: &str, _kind: LauncherKind) -> anyhow::Result<()> {
+    Command::new(target)
+        .spawn()
+        .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
+    Ok(())
+}
+
+/// 按桌面入口的图标名在常见图标目录查找 PNG 并缓存，成功时写入宿主图标路由。
+pub(super) fn extract_icons(launchers: &mut [LauncherView], icons_dir: &Path) {
+    if cogx_fs::create_dir_all(icons_dir).is_err() {
+        return;
+    }
+    for launcher in launchers.iter_mut() {
+        let Some(icon) = launcher.icon.clone() else {
+            continue;
+        };
+        let Some(source) = resolve_icon_png(&icon) else {
+            continue;
+        };
+        let out = icons_dir.join(format!("{}.png", launcher.launcher_id));
+        if cogx_fs::copy(&source, &out).is_ok()
+            && cogx_fs::metadata(&out)
+                .map(|meta| meta.len() > 0)
+                .unwrap_or(false)
+        {
+            launcher.icon = Some(launcher_icon_route(&launcher.launcher_id));
+        }
+    }
+}
+
+// 定位图标名对应的 PNG 文件：绝对路径直接判断，图标名在主题目录与 pixmaps 中查找。
+fn resolve_icon_png(icon: &str) -> Option<PathBuf> {
+    let trimmed = icon.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let direct = Path::new(trimmed);
+    if direct.is_file() {
+        return (direct.extension().and_then(|value| value.to_str()) == Some("png"))
+            .then(|| direct.to_path_buf());
+    }
+    let name = trimmed.strip_suffix(".png").unwrap_or(trimmed);
+    let mut dirs: Vec<PathBuf> = vec![
+        PathBuf::from("/usr/share/icons/hicolor/48x48/apps"),
+        PathBuf::from("/usr/share/icons/hicolor/64x64/apps"),
+        PathBuf::from("/usr/share/icons/hicolor/256x256/apps"),
+        PathBuf::from("/usr/share/pixmaps"),
+        PathBuf::from("/usr/share/icons"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        dirs.push(PathBuf::from(home).join(".local/share/icons/hicolor/48x48/apps"));
+    }
+    for dir in dirs {
+        let candidate = dir.join(format!("{name}.png"));
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        let direct_name = dir.join(trimmed);
+        if direct_name.is_file()
+            && direct_name.extension().and_then(|value| value.to_str()) == Some("png")
+        {
+            return Some(direct_name);
+        }
+    }
+    None
 }

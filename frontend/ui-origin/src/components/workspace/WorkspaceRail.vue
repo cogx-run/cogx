@@ -18,6 +18,7 @@ const props = defineProps<{
   workspaceId: string;
   plugins: PluginViewModel[];
   presets: PresetView[];
+  launchers: LauncherView[];
   dock: DockConfig;
   activePluginId: string | null;
   activePresetId: string | null;
@@ -29,6 +30,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   "select-plugin": [plugin: PluginViewModel];
   "select-preset": [preset: PresetView];
+  "select-launcher": [launcher: LauncherView];
+  "toggle-category": [categoryId: string, collapsed: boolean];
   reorder: [items: DockItem[]];
   "open-plugin-detail": [plugin: PluginViewModel];
   "run-plugin-mode": [plugin: PluginViewModel, mode: "dock" | "solo" | "wallpaper"];
@@ -155,6 +158,7 @@ onBeforeUnmount(() => {
         <DockBar
           :plugins="props.plugins"
           :presets="props.presets"
+          :launchers="props.launchers"
           :dock="props.dock"
           :active-plugin-id="props.activePluginId"
           :active-preset-id="props.activePresetId"
@@ -162,6 +166,11 @@ onBeforeUnmount(() => {
           layout="grid"
           @select-plugin="(plugin: PluginViewModel) => emit('select-plugin', plugin)"
           @select-preset="(preset: PresetView) => emit('select-preset', preset)"
+          @select-launcher="(launcher: LauncherView) => emit('select-launcher', launcher)"
+          @toggle-category="
+            (categoryId: string, collapsed: boolean) =>
+              emit('toggle-category', categoryId, collapsed)
+          "
           @reorder="(items: DockItem[]) => emit('reorder', items)"
           @open-plugin-detail="(plugin: PluginViewModel) => emit('open-plugin-detail', plugin)"
           @run-plugin-mode="

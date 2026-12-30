@@ -92,8 +92,46 @@
     color: var(--primary);
   }
 
-  /* 独立插件坞玻璃卡片网格。 */
+  /* 独立插件坞玻璃卡片网格：按分类分组纵向排列，组内自动填充卡片。 */
   .cogx-dock-window-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .cogx-dock-window-grid__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .cogx-dock-window-grid__group-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .cogx-dock-window-grid__group-title {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .cogx-dock-window-grid__group-count {
+    flex: 0 0 auto;
+    font-size: 10px;
+    opacity: 0.7;
+  }
+
+  .cogx-dock-window-grid__group-entries {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
     gap: 0.625rem;

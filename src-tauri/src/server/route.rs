@@ -92,6 +92,10 @@ async fn handle_host_page(state: &Arc<ServerState>, request: Request<Body>) -> R
     if path == "/__plugin_api" || path.starts_with("/__plugin_api/") {
         return with_policy(assets::status_response(StatusCode::NOT_FOUND), &policy);
     }
+    // 程序启动器缓存图标：只读返回缓存目录中的 PNG，缺失返回 404。
+    if let Some(launcher_id) = cogx_core::launcher::parse_launcher_icon_path(&path) {
+        return serve_launcher_icon(state, &launcher_id, request.method(), &policy);
+    }
     let host_root = state.host_root();
     let relative = match cogx_core::file::decode_static_path(&path) {
         Some(value) => value,
@@ -244,6 +248,41 @@ fn apply_static_cache_headers(response: &mut Response, path: &str, no_store: boo
             axum::http::HeaderValue::from_static(value),
         );
     }
+}
+
+// 程序启动器缓存图标：从 `cache/launchers/icons/<id>.png` 读取并返回，缺失返回 404。
+fn serve_launcher_icon(
+    state: &ServerState,
+    launcher_id: &str,
+    method: &axum::http::Method,
+    policy: &str,
+) -> Response {
+    let icon_path = state
+        .cache_root
+        .join("launchers")
+        .join("icons")
+        .join(format!("{launcher_id}.png"));
+    let bytes = match cogx_fs::read(&icon_path) {
+        Ok(value) => value,
+        Err(_) => return with_policy(assets::status_response(StatusCode::NOT_FOUND), policy),
+    };
+    let body = if method == axum::http::Method::HEAD {
+        Body::empty()
+    } else {
+        Body::from(bytes)
+    };
+    let mut response = Response::new(body);
+    *response.status_mut() = StatusCode::OK;
+    let headers = response.headers_mut();
+    headers.insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("image/png"),
+    );
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+    with_policy(response, policy)
 }
 
 // 给响应补上对应域的内容安全策略头。

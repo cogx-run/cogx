@@ -1,7 +1,19 @@
-// 程序坞契约：Dock 停靠边缘、排序项与 `dock.json` 配置。
+// 程序坞契约：Dock 停靠边缘、排序项、分类标签与 `dock.json` 配置。
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+/// 默认分类标签标识：插件、Weblet、分屏预设、程序启动器、隐藏，固定存在且不可删除。
+pub const DOCK_DEFAULT_CATEGORY_IDS: [&str; 5] =
+    ["plugin", "weblet", "preset", "launcher", "hidden"];
+
+/// 默认分类标签顺序。
+pub fn default_dock_category_order() -> Vec<String> {
+    DOCK_DEFAULT_CATEGORY_IDS
+        .iter()
+        .map(|id| (*id).to_string())
+        .collect()
+}
 
 /// Dock 栏停靠边缘；当前只使用左侧。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
@@ -19,26 +31,47 @@ pub enum DockEdge {
     Bottom,
 }
 
-/// 程序坞排序项类型：插件或分屏预设。
+/// 程序坞排序项类型：插件、分屏预设或程序启动器。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum DockItemKind {
     Plugin,
     Preset,
+    Launcher,
 }
 
 /// 程序坞中的一个排序项。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DockItem {
-    /// 条目类型：插件或分屏预设。
+    /// 条目类型：插件、分屏预设或程序启动器。
     pub kind: DockItemKind,
-    /// 插件标识或预设短 ID。
+    /// 插件标识、预设短 ID 或程序启动器标识。
     pub id: String,
 }
 
-/// 工作区 `.cogx/dock.json` 配置：形态、独立排序、隐藏集合与独立窗口外观。
+/// 程序坞自定义分类：用户新增的分类标签，按创建顺序保存。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DockCategory {
+    /// 分类标识：`custom.<哈希>`。
+    pub category_id: String,
+    /// 分类名称（用户输入）。
+    pub name: String,
+}
+
+/// 条目自定义分类归属：每个条目最多归属一个自定义分类。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DockItemCategory {
+    /// 条目。
+    pub item: DockItem,
+    /// 自定义分类标识。
+    pub category_id: String,
+}
+
+/// 工作区 `.cogx/dock.json` 配置：形态、独立排序、隐藏集合、分类标签与独立窗口外观。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
@@ -47,14 +80,22 @@ pub struct DockConfig {
     pub detached: bool,
     /// 停靠边缘，当前仅左侧形态。
     pub edge: DockEdge,
-    /// 插件与预设图标的独立排序。
+    /// 插件、预设与程序启动器的独立排序。
     pub items: Vec<DockItem>,
-    /// 被用户隐藏的图标集合；隐藏项不出现在程序坞上。
+    /// 被用户隐藏的条目集合；隐藏项不出现在插件坞上，只在插件坞设置的隐藏分类中列出。
     pub hidden: Vec<DockItem>,
     /// 独立 Dock 窗口是否启用透明背景与毛玻璃；默认开启。
     pub transparent: bool,
     /// 独立 Dock 窗口是否显示系统标题栏与边框；默认关闭，由页面自绘标题栏。
     pub titlebar: bool,
+    /// 用户新增的自定义分类标签。
+    pub categories: Vec<DockCategory>,
+    /// 分类标签顺序：默认分类标识与自定义分类标识混排。
+    pub category_order: Vec<String>,
+    /// 条目的自定义分类归属。
+    pub assignments: Vec<DockItemCategory>,
+    /// 插件坞中已折叠的分类标签标识。
+    pub collapsed: Vec<String>,
 }
 
 impl Default for DockConfig {
@@ -66,6 +107,10 @@ impl Default for DockConfig {
             hidden: Vec::new(),
             transparent: true,
             titlebar: false,
+            categories: Vec::new(),
+            category_order: default_dock_category_order(),
+            assignments: Vec::new(),
+            collapsed: Vec::new(),
         }
     }
 }

@@ -1,5 +1,6 @@
-// 前端单元测试共享夹具：插件、预设与工作区视图的默认构造。
+// 前端单元测试共享夹具：插件、预设、程序启动器与工作区视图的默认构造。
 
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -53,6 +54,25 @@ export function makePreset(id: string, overrides: Partial<PresetView> = {}): Pre
     solo_slots: [],
     running: false,
     running_place: null,
+    ...overrides,
+  };
+}
+
+/// 构造测试程序启动器视图；未指定字段使用默认值。
+export function makeLauncher(id: string, overrides: Partial<LauncherView> = {}): LauncherView {
+  return {
+    launcher_id: id,
+    name: id,
+    icon: null,
+    target: `/tmp/${id}`,
+    args: "",
+    source: "manual",
+    kind: "exe",
+    open_directory: false,
+    open_files: [],
+    publisher: null,
+    version: null,
+    install_dir: null,
     ...overrides,
   };
 }

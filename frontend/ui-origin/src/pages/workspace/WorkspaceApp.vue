@@ -3,6 +3,7 @@
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { WorkspaceTabView } from "@cogx/shared/types/WorkspaceTabView";
 import type { HostClient } from "@cogx/ui-api";
@@ -19,6 +20,7 @@ import {
 } from "@phosphor-icons/vue";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
+import { withDockCategoryCollapsed } from "@src/ui/dock-model";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
 import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
@@ -55,7 +57,7 @@ const props = defineProps<{
 }>();
 
 const store = createWorkspaceStore(props.client, props.workspaceId);
-const { plugins, presets, dock: dockConfig, notice, ready } = store;
+const { plugins, presets, launchers, dock: dockConfig, notice, ready } = store;
 const tabsController = createWorkspaceTabs(props.client, props.workspaceId);
 const { tabs, activeTabId } = tabsController;
 const fileOpen = useWorkspaceFileOpen(props.client, props.workspaceId);
@@ -107,6 +109,18 @@ const activePluginId = computed(() =>
 const activePresetId = computed(() =>
   activeTab.value?.kind === "preset" ? activeTab.value.preset_id : null,
 );
+
+// 侧栏分区布局：标题栏固定，内容各自滚动；文件列表收起时插件坞占满剩余高度。
+const dockSectionClass = computed(() => {
+  if (dockCollapsed.value) {
+    return "shrink-0";
+  }
+  if (filesCollapsed.value) {
+    return "min-h-0 flex-1";
+  }
+  return "min-h-0 max-h-[45%] shrink-0";
+});
+const filesSectionClass = computed(() => (filesCollapsed.value ? "shrink-0" : "min-h-0 flex-1"));
 
 // 激活标签页：把请求交给 Rust，由 Rust 推送最新标签快照。
 function activateTab(id: string): void {
@@ -168,6 +182,30 @@ function selectPlugin(plugin: PluginViewModel): Promise<void> {
     }
     await store.refreshPlugins();
   });
+}
+
+// 点击插件坞程序启动器：直接启动对应软件。
+async function handleSelectLauncher(launcher: LauncherView): Promise<void> {
+  notice.value = null;
+  try {
+    await props.client.api.launcher.launch({ launcher_id: launcher.launcher_id });
+  } catch (error) {
+    reportError(error);
+  }
+}
+
+// 切换插件坞分类折叠状态并落盘，折叠状态在窗口间同步。
+async function handleToggleCategory(categoryId: string, collapsed: boolean): Promise<void> {
+  const next = withDockCategoryCollapsed(dockConfig.value, categoryId, collapsed);
+  try {
+    const result = await props.client.api.dock.save({
+      workspace_id: props.workspaceId,
+      dock: next,
+    });
+    dockConfig.value = result.dock;
+  } catch (error) {
+    reportError(error);
+  }
 }
 
 // 点击插件坞预设：以壁纸模式运行时不做任何事，其余交给 Rust 打开或聚焦。
@@ -561,6 +599,7 @@ onBeforeUnmount(() => {
           :workspace-id="workspaceId"
           :plugins="plugins"
           :presets="presets"
+          :launchers="launchers"
           :dock="dockConfig"
           :active-plugin-id="activePluginId"
           :active-preset-id="activePresetId"
@@ -569,6 +608,8 @@ onBeforeUnmount(() => {
           :openers-for="fileOpen.openersFor"
           @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
           @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
+          @select-launcher="handleSelectLauncher"
+          @toggle-category="handleToggleCategory"
           @reorder="saveDockItems"
           @open-plugin-detail="handleOpenPluginDetail"
           @run-plugin-mode="handleRunPluginMode"
@@ -583,16 +624,17 @@ onBeforeUnmount(() => {
           @open-window="openFileInWindow"
           @discover="handleOpenWorkshop"
         />
-        <!-- 展开态：插件坞与文件列表按自身高度纵向展开，整个侧栏共用一个滚动条。 -->
+        <!-- 展开态：插件坞与文件列表分区纵向排列，标题栏固定，各自内容区独立滚动。 -->
         <div
           v-else
-          class="cogx-workspace-app__sidebar-body min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+          class="cogx-workspace-app__sidebar-body flex min-h-0 flex-1 flex-col overflow-hidden"
         >
           <SidebarSection
             v-if="!dockConfig.detached"
             :title="t('workspaceDock.title')"
             :icon="PhSquaresFour"
             :collapsed="dockCollapsed"
+            :class="dockSectionClass"
             @toggle="dockCollapsed = !dockCollapsed"
           >
             <template #actions>
@@ -609,6 +651,7 @@ onBeforeUnmount(() => {
             <DockBar
               :plugins="plugins"
               :presets="presets"
+              :launchers="launchers"
               :dock="dockConfig"
               :active-plugin-id="activePluginId"
               :active-preset-id="activePresetId"
@@ -616,6 +659,8 @@ onBeforeUnmount(() => {
               layout="grid"
               @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
               @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
+              @select-launcher="handleSelectLauncher"
+              @toggle-category="handleToggleCategory"
               @reorder="saveDockItems"
               @open-plugin-detail="handleOpenPluginDetail"
               @run-plugin-mode="handleRunPluginMode"
@@ -630,6 +675,7 @@ onBeforeUnmount(() => {
             :title="t('workspaceExplorer.title')"
             :icon="PhFolderOpen"
             :collapsed="filesCollapsed"
+            :class="filesSectionClass"
             @toggle="filesCollapsed = !filesCollapsed"
           >
             <template #actions>

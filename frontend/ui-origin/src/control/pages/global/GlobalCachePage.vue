@@ -64,10 +64,38 @@ const total = ref(0);
 const hasMore = ref(false);
 const reimportTarget = ref<ImportSessionView | null>(null);
 const reimportWorkspaceId = ref("");
+const cleaningLaunchers = ref(false);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const totalBytes = computed(() => report.value?.total_bytes ?? 0);
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
+const launcherCache = computed(
+  () => report.value?.launcher_cache ?? { count: 0, size_bytes: 0, updated_at: 0 },
+);
+const launcherCacheUpdatedText = computed(() =>
+  launcherCache.value.updated_at > 0
+    ? t("globalCache.launcherCacheUpdated", { time: formatTime(launcherCache.value.updated_at) })
+    : t("globalCache.launcherCacheNever"),
+);
+
+// 清理程序启动器扫描缓存（含图标），清理后下次进入程序启动器页会重新扫描。
+async function cleanLauncherCache(): Promise<void> {
+  if (cleaningLaunchers.value) {
+    return;
+  }
+  cleaningLaunchers.value = true;
+  try {
+    const result = await api.cache.clean({ clear_launchers: true });
+    notice.value = t("globalCache.launcherCacheCleaned", {
+      size: formatBytes(result.freed_bytes),
+    });
+    await loadCache(page.value);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    cleaningLaunchers.value = false;
+  }
+}
 
 function sessionStatusText(status: string): string {
   switch (status) {
@@ -267,6 +295,40 @@ useActivePage({ domain: "global", menu: "cache", refresh });
             {{ report.cache_root }}
           </span>
         </div>
+      </div>
+    </SectionCard>
+    <SectionCard
+      block="cogx-page-global-cache__launcher-card"
+      :title="t('globalCache.launcherCacheTitle')"
+    >
+      <div
+        class="cogx-page-global-cache__launcher flex flex-wrap items-center justify-between gap-3"
+      >
+        <div class="cogx-page-global-cache__launcher-info flex min-w-0 flex-col gap-0.5">
+          <span
+            class="cogx-page-global-cache__launcher-summary text-sm font-medium text-foreground"
+          >
+            {{
+              t("globalCache.launcherCacheSummary", {
+                count: launcherCache.count,
+                size: formatBytes(launcherCache.size_bytes),
+              })
+            }}
+          </span>
+          <span class="cogx-page-global-cache__launcher-updated text-xs text-muted-foreground">
+            {{ launcherCacheUpdatedText }}
+          </span>
+        </div>
+        <Button
+          variant="destructive"
+          size="sm"
+          bem="cogx-page-global-cache__launcher-clean-button"
+          :loading="cleaningLaunchers"
+          :disabled="launcherCache.size_bytes === 0"
+          @click="cleanLauncherCache"
+        >
+          {{ t("globalCache.launcherCacheClean") }}
+        </Button>
       </div>
     </SectionCard>
     <SectionCard block="cogx-page-global-cache__filter-card">

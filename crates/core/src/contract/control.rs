@@ -336,7 +336,19 @@ pub struct ImportSessionView {
     pub imports: Vec<ImportHistoryView>,
 }
 
-/// 全局缓存管理列表：缓存根目录、分页导入会话与全量占用统计。
+/// 程序启动器扫描缓存视图：扫描应用数量、占用体积与最近扫描时间。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LauncherCacheView {
+    /// 缓存中的扫描应用数量。
+    pub count: u64,
+    /// 缓存目录占用字节数。
+    pub size_bytes: u64,
+    /// 最近一次扫描时间（Unix 毫秒）；无缓存为 0。
+    pub updated_at: i64,
+}
+
+/// 全局缓存管理列表：缓存根目录、分页导入会话、程序启动器扫描缓存与全量占用统计。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CacheListView {
@@ -344,8 +356,10 @@ pub struct CacheListView {
     pub cache_root: String,
     /// 当前页的导入会话列表（按最近更新时间倒序）。
     pub sessions: Vec<ImportSessionView>,
-    /// 全部导入会话目录占用字节数合计。
+    /// 全部缓存条目占用字节数合计（导入会话 + 程序启动器扫描缓存）。
     pub total_bytes: u64,
+    /// 程序启动器扫描缓存摘要。
+    pub launcher_cache: LauncherCacheView,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。

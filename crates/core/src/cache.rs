@@ -1,4 +1,4 @@
-//! 全局缓存管理：列出导入会话、统计缓存体积、按会话删除与清空缓存。
+//! 全局缓存管理：列出导入会话与程序启动器扫描缓存、统计缓存体积、按会话删除与清空缓存。
 //!
 //! 缓存目录不主动清除，所有删除都由控制中心手动触发；删除不影响已导入的工作区插件。
 
@@ -57,6 +57,8 @@ pub fn cache_report_filtered(
     for session in &sessions {
         total_bytes = total_bytes.saturating_add(session.dir_bytes);
     }
+    let launcher_cache = crate::launcher::launcher_cache_summary(&cache_root.join("launchers"));
+    total_bytes = total_bytes.saturating_add(launcher_cache.size_bytes);
     let status_filter = status
         .map(str::trim)
         .filter(|value| !value.is_empty() && *value != "all");
@@ -105,6 +107,7 @@ pub fn cache_report_filtered(
         cache_root: cache_root_text,
         sessions: page_sessions,
         total_bytes,
+        launcher_cache,
         page,
         page_size,
         total,

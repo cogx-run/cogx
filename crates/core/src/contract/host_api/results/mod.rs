@@ -238,6 +238,8 @@ pub struct LauncherListResult {
     pub launchers: Vec<LauncherView>,
     /// 是否已经执行过系统扫描；为 false 时界面可自动触发一次扫描。
     pub scanned: bool,
+    /// 最近一次系统扫描时间（Unix 毫秒）；从未扫描为空。
+    pub scanned_at: Option<i64>,
 }
 
 /// `launcher.add` / `launcher.update` 响应：单个启动器最新视图。

@@ -1,17 +1,43 @@
-// 插件坞数据模型单元测试：可见项过滤、独立排序与重排回写。
+// 插件坞数据模型单元测试：可见项过滤、独立排序、分类分组、标签归属与重排回写。
 
 import { describe, expect, test } from "bun:test";
-import { makePlugin, makePreset } from "@src/test-support/fixtures";
+import type { DockConfig } from "@cogx/shared/types/DockConfig";
+import { makeLauncher, makePlugin, makePreset } from "@src/test-support/fixtures";
 import {
   buildAllDockEntries,
   buildDockEntries,
   buildDockItemsAfterReorder,
+  dockCategoryOrder,
   dockEntryTags,
+  filterDockEntriesByCategory,
+  groupDockEntries,
   moveDockEntry,
+  reorderCategoryOrder,
+  withDockCategoryAdded,
+  withDockCategoryCollapsed,
+  withDockCategoryRemoved,
+  withDockEntryTag,
 } from "@src/ui/dock-model";
 
+// 构造默认插件坞配置，按需覆盖字段。
+function makeDock(overrides: Partial<DockConfig> = {}): DockConfig {
+  return {
+    detached: false,
+    edge: "left",
+    items: [],
+    hidden: [],
+    transparent: true,
+    titlebar: false,
+    categories: [],
+    category_order: ["plugin", "weblet", "preset", "launcher", "hidden"],
+    assignments: [],
+    collapsed: [],
+    ...overrides,
+  };
+}
+
 describe("dock-model", () => {
-  // 覆盖：仅添加到工作区且启用的已安装插件可见（无论形态）；预设全部可见；dock.items 优先，其余按清单追加。
+  // 覆盖：仅添加到工作区且启用的已安装插件可见（无论形态）；预设与扫描/手动程序启动器可见（内置不列）；dock.items 优先，其余按清单追加。
   test("buildDockEntries orders by items and appends remaining", () => {
     const plugins = [
       makePlugin("local.dock", { title: "Dock" }),
@@ -26,15 +52,26 @@ describe("dock-model", () => {
       makePlugin("local.unfav", { title: "Unfav", added: false }),
     ];
     const presets = [makePreset("p-00", { name: "办公" }), makePreset("p-01", { name: "三分" })];
-    const entries = buildDockEntries(plugins, presets, [
-      { kind: "preset", id: "p-01" },
-      { kind: "plugin", id: "local.dock" },
-    ]);
+    const launchers = [
+      makeLauncher("scan.aaa", { name: "编辑器", source: "start_menu" }),
+      makeLauncher("explorer", { name: "文件管理器", source: "builtin", kind: "builtin" }),
+    ];
+    const entries = buildDockEntries(
+      plugins,
+      presets,
+      launchers,
+      [
+        { kind: "preset", id: "p-01" },
+        { kind: "plugin", id: "local.dock" },
+      ],
+      [],
+    );
     expect(entries.map((entry) => entry.key)).toEqual([
       "preset:p-01",
       "plugin:local.dock",
       "plugin:local.solo",
       "preset:p-00",
+      "launcher:scan.aaa",
     ]);
   });
 
@@ -42,7 +79,7 @@ describe("dock-model", () => {
   test("buildDockItemsAfterReorder keeps hidden items tail", () => {
     const plugins = [makePlugin("local.a", { title: "A" }), makePlugin("local.b", { title: "B" })];
     const presets = [makePreset("p-00", { name: "P" })];
-    const entries = buildDockEntries(plugins, presets, []);
+    const entries = buildDockEntries(plugins, presets, [], []);
     const reordered = [entries[2], entries[0], entries[1]];
     const items = buildDockItemsAfterReorder(reordered ?? [], [
       { kind: "plugin", id: "local.hidden" },
@@ -58,7 +95,7 @@ describe("dock-model", () => {
   // 覆盖：上下移动不越界，未知键保持原顺序。
   test("moveDockEntry moves within bounds", () => {
     const plugins = [makePlugin("local.a", { title: "A" }), makePlugin("local.b", { title: "B" })];
-    const entries = buildDockEntries(plugins, [], []);
+    const entries = buildDockEntries(plugins, [], [], []);
     expect(moveDockEntry(entries, "plugin:local.b", -1).map((entry) => entry.key)).toEqual([
       "plugin:local.b",
       "plugin:local.a",
@@ -71,13 +108,109 @@ describe("dock-model", () => {
   test("buildDockEntries filters hidden items", () => {
     const plugins = [makePlugin("local.a", { title: "A" }), makePlugin("local.b", { title: "B" })];
     const hidden = [{ kind: "plugin" as const, id: "local.a" }];
-    const visible = buildDockEntries(plugins, [], [], hidden);
+    const visible = buildDockEntries(plugins, [], [], [], hidden);
     expect(visible.map((entry) => entry.key)).toEqual(["plugin:local.b"]);
-    const all = buildAllDockEntries(plugins, [], []);
+    const all = buildAllDockEntries(plugins, [], [], []);
     expect(all.map((entry) => entry.key)).toEqual(["plugin:local.a", "plugin:local.b"]);
   });
 
-  // 覆盖：卡片仅显示运行中标签，形态固定显示当前/默认模式，预设与 Weblet 标签保留。
+  // 覆盖：按分类标签顺序分组，Weblet 与普通插件分开，隐藏条目不出现在插件坞，自定义分类同步成组。
+  test("groupDockEntries follows category order and excludes hidden", () => {
+    const plugins = [
+      makePlugin("local.a", { title: "A" }),
+      makePlugin("local.web", { title: "W", is_weblet: true }),
+      makePlugin("local.hide", { title: "H" }),
+    ];
+    const presets = [makePreset("p-00", { name: "P" })];
+    const launchers = [makeLauncher("scan.app", { name: "App", source: "start_menu" })];
+    const config = makeDock({
+      categories: [{ category_id: "custom.work", name: "工作" }],
+      category_order: ["custom.work", "launcher", "plugin", "weblet", "preset", "hidden"],
+      assignments: [
+        { item: { kind: "plugin", id: "local.a" }, category_id: "custom.work" },
+        { item: { kind: "launcher", id: "scan.app" }, category_id: "custom.work" },
+      ],
+      hidden: [{ kind: "plugin", id: "local.hide" }],
+    });
+    const entries = buildDockEntries(plugins, presets, launchers, [], config.hidden);
+    const groups = groupDockEntries(entries, config);
+    expect(groups.map((group) => group.categoryId)).toEqual([
+      "custom.work",
+      "launcher",
+      "plugin",
+      "weblet",
+      "preset",
+    ]);
+    expect(groups[0]?.entries.map((entry) => entry.key)).toEqual([
+      "plugin:local.a",
+      "launcher:scan.app",
+    ]);
+    expect(groups[1]?.entries.map((entry) => entry.key)).toEqual(["launcher:scan.app"]);
+    expect(groups[2]?.entries.map((entry) => entry.key)).toEqual(["plugin:local.a"]);
+    expect(groups[3]?.entries.map((entry) => entry.key)).toEqual(["plugin:local.web"]);
+  });
+
+  // 覆盖：分类筛选时隐藏条目只出现在隐藏分类，自定义分类与默认分类各自生效。
+  test("filterDockEntriesByCategory separates hidden and custom tags", () => {
+    const plugins = [makePlugin("local.a", { title: "A" }), makePlugin("local.b", { title: "B" })];
+    const config = makeDock({
+      categories: [{ category_id: "custom.work", name: "工作" }],
+      assignments: [{ item: { kind: "plugin", id: "local.a" }, category_id: "custom.work" }],
+      hidden: [{ kind: "plugin", id: "local.b" }],
+    });
+    const entries = buildAllDockEntries(plugins, [], [], []);
+    expect(
+      filterDockEntriesByCategory(entries, "plugin", config).map((entry) => entry.key),
+    ).toEqual(["plugin:local.a"]);
+    expect(
+      filterDockEntriesByCategory(entries, "custom.work", config).map((entry) => entry.key),
+    ).toEqual(["plugin:local.a"]);
+    expect(
+      filterDockEntriesByCategory(entries, "hidden", config).map((entry) => entry.key),
+    ).toEqual(["plugin:local.b"]);
+  });
+
+  // 覆盖：条目标签在隐藏与自定义分类间互斥切换，默认分类不受影响；折叠状态写入配置。
+  test("withDockEntryTag and withDockCategoryCollapsed update config", () => {
+    const entries = buildAllDockEntries([makePlugin("local.a", { title: "A" })], [], [], []);
+    const entry = entries[0]!;
+    let config = withDockCategoryAdded(makeDock(), {
+      category_id: "custom.work",
+      name: "工作",
+    });
+    expect(config.category_order).toEqual([
+      "plugin",
+      "weblet",
+      "preset",
+      "launcher",
+      "hidden",
+      "custom.work",
+    ]);
+    config = withDockEntryTag(config, entry, "custom.work");
+    expect(config.assignments).toHaveLength(1);
+    expect(config.hidden).toHaveLength(0);
+    config = withDockEntryTag(config, entry, "hidden");
+    expect(config.assignments).toHaveLength(0);
+    expect(config.hidden).toEqual([{ kind: "plugin", id: "local.a" }]);
+    config = withDockEntryTag(config, entry, null);
+    expect(config.hidden).toHaveLength(0);
+    config = withDockCategoryCollapsed(config, "plugin", true);
+    expect(config.collapsed).toEqual(["plugin"]);
+    config = withDockCategoryCollapsed(config, "plugin", false);
+    expect(config.collapsed).toEqual([]);
+    config = withDockCategoryRemoved(config, "custom.work");
+    expect(config.categories).toHaveLength(0);
+    expect(dockCategoryOrder(config)).toEqual(["plugin", "weblet", "preset", "launcher", "hidden"]);
+  });
+
+  // 覆盖：分类标签拖拽排序与非法输入处理。
+  test("reorderCategoryOrder moves tags", () => {
+    expect(reorderCategoryOrder(["a", "b", "c"], "c", "a")).toEqual(["c", "a", "b"]);
+    expect(reorderCategoryOrder(["a", "b", "c"], "a", "a")).toBeNull();
+    expect(reorderCategoryOrder(["a", "b", "c"], "x", "a")).toBeNull();
+  });
+
+  // 覆盖：卡片仅显示运行中标签，形态固定显示当前/默认模式，预设与 Weblet 标签保留；程序启动器无标签。
   test("dockEntryTags summarizes plugin and preset state", () => {
     const running = makePlugin("local.run", {
       running: true,
@@ -93,7 +226,7 @@ describe("dock-model", () => {
       running_mode: "solo",
     });
     const idle = makePlugin("local.idle", { default_mode: "solo" });
-    const entries = buildDockEntries([running, loading, idle], [], []);
+    const entries = buildDockEntries([running, loading, idle], [], [], []);
     expect(dockEntryTags(entries[0]!, "办公")).toEqual([
       { kind: "running" },
       { kind: "mode", mode: "dock" },
@@ -113,6 +246,7 @@ describe("dock-model", () => {
         makePreset("p-02", { running: false, mode: "solo" }),
       ],
       [],
+      [],
     );
     expect(dockEntryTags(presetEntries[0]!)).toEqual([
       { kind: "preset" },
@@ -128,5 +262,7 @@ describe("dock-model", () => {
       { kind: "preset" },
       { kind: "mode", mode: "solo" },
     ]);
+    const launcherEntries = buildDockEntries([], [], [makeLauncher("scan.app")], []);
+    expect(dockEntryTags(launcherEntries[0]!)).toEqual([]);
   });
 });

@@ -99,4 +99,8 @@ export const EMPTY_DOCK: DockConfig = {
   hidden: [],
   transparent: true,
   titlebar: false,
+  categories: [],
+  category_order: ["plugin", "weblet", "preset", "launcher", "hidden"],
+  assignments: [],
+  collapsed: [],
 };

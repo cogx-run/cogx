@@ -165,6 +165,7 @@ export const routes = {
   launcher: {
     list: "launcher.list",
     scan: "launcher.scan",
+    launch: "launcher.launch",
     add: "launcher.add",
     update: "launcher.update",
     delete: "launcher.delete",

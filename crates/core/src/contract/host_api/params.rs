@@ -22,7 +22,9 @@ pub use dialog::{
     DialogNativeAlertParams, DialogPickDirectoryParams, DialogPickFilesParams, DialogResolveParams,
     NotifyAckAction,
 };
-pub use launcher::{LauncherAddParams, LauncherIdParams, LauncherUpdateParams};
+pub use launcher::{
+    LauncherAddParams, LauncherIdParams, LauncherLaunchParams, LauncherUpdateParams,
+};
 pub use lists::{
     DataResidualsParams, PermissionListParams, PluginInstanceListParams, PluginListParams,
     PresetListParams, SourceListParams, UiListParams, WorkspaceListParams,

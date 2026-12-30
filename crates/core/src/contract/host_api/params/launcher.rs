@@ -51,3 +51,11 @@ pub struct LauncherIdParams {
     /// 目标启动器标识。
     pub launcher_id: String,
 }
+
+/// `launcher.launch` 请求：直接启动指定程序启动器（不附带文件或目录路径）。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct LauncherLaunchParams {
+    /// 目标启动器标识。
+    pub launcher_id: String,
+}

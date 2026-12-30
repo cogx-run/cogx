@@ -22,6 +22,21 @@ impl CoreRuntime {
         lock_recover(&self.launchers).has_scanned()
     }
 
+    /// 最近一次系统扫描时间（Unix 毫秒）；从未扫描为空。
+    pub fn launcher_scanned_at(&self) -> Option<i64> {
+        lock_recover(&self.launchers).scanned_at()
+    }
+
+    /// 清理扫描缓存目录与内存扫描结果，返回释放字节数。
+    pub fn launcher_clear_cache(&self) -> u64 {
+        lock_recover(&self.launchers).clear_scanned_cache()
+    }
+
+    /// 仅清空内存扫描结果（缓存目录已被整体清空时使用）。
+    pub fn launcher_reset_scanned(&self) {
+        lock_recover(&self.launchers).reset_scanned();
+    }
+
     /// 按标识查找单个启动器；只查内置、手动与已缓存扫描项。
     pub fn launcher_find(&self, launcher_id: &str) -> Option<LauncherView> {
         lock_recover(&self.launchers).find(launcher_id)

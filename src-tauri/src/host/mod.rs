@@ -130,6 +130,7 @@ host_methods! {
     "detail.open" => detail::handle_detail_open(state, params),
     "launcher.list" => launcher::handle_launcher_list(state),
     "launcher.scan" => launcher::handle_launcher_scan(state),
+    "launcher.launch" => launcher::handle_launcher_launch(state, params),
     "launcher.add" => launcher::handle_launcher_add(state, params),
     "launcher.update" => launcher::handle_launcher_update(state, params),
     "launcher.delete" => launcher::handle_launcher_delete(state, params),

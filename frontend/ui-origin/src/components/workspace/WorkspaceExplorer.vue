@@ -231,7 +231,7 @@ defineExpose({ refresh, rootLoading });
 </script>
 
 <template>
-  <div class="cogx-workspace-explorer flex min-h-0 flex-col" data-cogx-explorer>
+  <div class="cogx-workspace-explorer flex h-full min-h-0 flex-col" data-cogx-explorer>
     <p
       v-if="error !== null"
       class="cogx-workspace-explorer__error cogx-selectable px-2 py-1 text-xs text-destructive"
@@ -244,7 +244,7 @@ defineExpose({ refresh, rootLoading });
     >
       {{ t("workspaceExplorer.empty") }}
     </p>
-    <div class="cogx-workspace-explorer__tree flex flex-col py-1">
+    <div class="cogx-workspace-explorer__tree flex min-h-0 flex-1 flex-col overflow-y-auto py-1">
       <ContextMenu v-for="row in visibleRows" :key="row.entry.path">
         <ContextMenuTrigger as-child>
           <button

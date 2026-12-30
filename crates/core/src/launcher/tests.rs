@@ -73,7 +73,8 @@ fn infers_capabilities_and_normalizes_keys() {
 fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     let root = create_temp_root("launcher-store")?;
     let path = root.join("launchers.json");
-    let (mut store, warning) = LauncherStore::load(path.clone());
+    let cache_dir = root.join("cache").join("launchers");
+    let (mut store, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
     assert!(warning.is_none());
     assert_eq!(store.list().len(), 2);
 
@@ -97,7 +98,7 @@ fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     assert_eq!(updated.open_files, vec![".html".to_string()]);
 
     // 重新加载后覆盖仍生效
-    let (reloaded, warning) = LauncherStore::load(path.clone());
+    let (reloaded, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
     assert!(warning.is_none());
     let found = reloaded
         .find("manual.demo")
@@ -112,15 +113,17 @@ fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：扫描结果只经显式同步进入缓存，列表与查找叠加覆盖，隐藏后不再出现。
+// 覆盖：扫描结果写入磁盘缓存并可在重启后恢复，清理缓存后回到未扫描状态。
 #[test]
-fn launcher_store_merges_scanned_cache_and_hides_deleted() -> anyhow::Result<()> {
+fn launcher_store_persists_scan_cache_and_clears() -> anyhow::Result<()> {
     let root = create_temp_root("launcher-scan")?;
     let path = root.join("launchers.json");
-    let (mut store, warning) = LauncherStore::load(path);
+    let cache_dir = root.join("cache").join("launchers");
+    let (mut store, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
     assert!(warning.is_none());
     assert_eq!(store.list().len(), 2);
     assert!(!store.has_scanned());
+    assert!(store.scanned_at().is_none());
     let scanned = LauncherView {
         launcher_id: "scan.demo".to_string(),
         name: "扫描应用".to_string(),
@@ -138,12 +141,53 @@ fn launcher_store_merges_scanned_cache_and_hides_deleted() -> anyhow::Result<()>
     let merged = store.sync_scanned(vec![scanned]);
     assert_eq!(merged.len(), 3);
     assert!(store.has_scanned());
-    assert!(store.find("scan.demo").is_some());
+    assert!(store.scanned_at().is_some());
+    assert!(cache_dir.join("launchers.json").exists());
+    let summary = crate::launcher::launcher_cache_summary(&cache_dir);
+    assert_eq!(summary.count, 1);
+    assert!(summary.size_bytes > 0);
+    assert!(summary.updated_at > 0);
+
+    // 重启后直接从磁盘缓存恢复扫描结果
+    let (reloaded, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
+    assert!(warning.is_none());
+    assert!(reloaded.has_scanned());
+    assert!(reloaded.find("scan.demo").is_some());
+    assert_eq!(reloaded.list().len(), 3);
+
+    // 隐藏扫描项后列表与查找都不再返回
     assert!(store.delete("scan.demo")?);
     assert!(store.find("scan.demo").is_none());
     assert_eq!(store.list().len(), 2);
+
+    // 清理缓存：目录删除、内存清空、释放字节大于 0
+    let freed = store.clear_scanned_cache();
+    assert!(freed > 0);
+    assert!(!store.has_scanned());
+    assert!(!cache_dir.exists());
     let _ = cogx_fs::remove_dir_all(&root);
     Ok(())
+}
+
+// 覆盖：图标路由解析只接受合法标识的 PNG 路径。
+#[test]
+fn parses_launcher_icon_route() {
+    assert_eq!(
+        crate::launcher::launcher_icon_route("scan.0123456789abcdef"),
+        "/__cogx_launcher_icon/scan.0123456789abcdef.png"
+    );
+    assert_eq!(
+        crate::launcher::parse_launcher_icon_path("/__cogx_launcher_icon/scan.abc.png"),
+        Some("scan.abc".to_string())
+    );
+    assert_eq!(
+        crate::launcher::parse_launcher_icon_path("/__cogx_launcher_icon/../x.png"),
+        None
+    );
+    assert_eq!(
+        crate::launcher::parse_launcher_icon_path("/assets/app.js"),
+        None
+    );
 }
 
 // 测试用私有启动器记录。

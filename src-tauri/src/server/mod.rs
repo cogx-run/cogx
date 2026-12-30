@@ -153,8 +153,10 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let settings_warning = settings.load_warning().map(|value| value.to_string());
     let mount_sources = Arc::new(MountSourceRegistry::load(config.sources_root.clone()));
     let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
-    let (launcher_store, launcher_warning) =
-        cogx_core::launcher::LauncherStore::load(config.launchers_path.clone());
+    let (launcher_store, launcher_warning) = cogx_core::launcher::LauncherStore::load(
+        config.launchers_path.clone(),
+        config.cache_root.join("launchers"),
+    );
     let window_port = Arc::new(crate::window::TauriWindowPort::new(
         config.app_handle.clone(),
         config.window_requests,

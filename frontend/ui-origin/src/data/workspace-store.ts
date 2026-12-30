@@ -4,6 +4,7 @@
 import { ref } from "vue";
 import type { Ref } from "vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
@@ -17,18 +18,22 @@ export interface WorkspaceStore {
   plugins: Ref<PluginViewModel[]>;
   /// 当前工作区分屏预设。
   presets: Ref<PresetView[]>;
+  /// 全局程序启动器列表（扫描缓存与手动添加）。
+  launchers: Ref<LauncherView[]>;
   /// 当前工作区插件坞配置。
   dock: Ref<DockConfig>;
   /// 最近一次拉取失败的提示文本。
   notice: Ref<string | null>;
   /// 首次拉取是否已完成，用于避免窗口打开瞬间闪现空态。
   ready: Ref<boolean>;
-  /// 按需刷新插件、预设与插件坞；并发触发由分片执行器合并。
+  /// 按需刷新插件、预设、程序启动器与插件坞；并发触发由分片执行器合并。
   refresh(): Promise<void>;
   /// 只刷新插件模型分片。
   refreshPlugins(): Promise<void>;
   /// 只刷新分屏预设分片。
   refreshPresets(): Promise<void>;
+  /// 只刷新程序启动器分片。
+  refreshLaunchers(): Promise<void>;
   /// 只刷新插件坞配置分片。
   refreshDock(): Promise<void>;
   /// 解除推送订阅与定时器。
@@ -37,10 +42,21 @@ export interface WorkspaceStore {
 
 /// 默认插件坞配置：未从宿主拿到前用于占位。
 export function emptyDockConfig(detached = false): DockConfig {
-  return { detached, edge: "left", items: [], hidden: [], transparent: true, titlebar: false };
+  return {
+    detached,
+    edge: "left",
+    items: [],
+    hidden: [],
+    transparent: true,
+    titlebar: false,
+    categories: [],
+    category_order: ["plugin", "weblet", "preset", "launcher", "hidden"],
+    assignments: [],
+    collapsed: [],
+  };
 }
 
-type SliceKey = "plugins" | "presets" | "dock";
+type SliceKey = "plugins" | "presets" | "launchers" | "dock";
 
 // 创建指定工作区的数据仓库；workspaceId 在窗口生命周期内固定。
 export function createWorkspaceStore(
@@ -51,6 +67,7 @@ export function createWorkspaceStore(
   const { api } = client;
   const plugins = ref<PluginViewModel[]>([]);
   const presets = ref<PresetView[]>([]);
+  const launchers = ref<LauncherView[]>([]);
   const dock = ref<DockConfig>(emptyDockConfig(detached));
   const notice = ref<string | null>(null);
   const ready = ref(false);
@@ -73,6 +90,21 @@ export function createWorkspaceStore(
     }
   }
 
+  async function fetchLaunchers(): Promise<void> {
+    try {
+      const result = await api.launcher.list();
+      if (!result.scanned) {
+        // 尚未扫描过系统应用时自动扫描一次，保证插件坞的程序启动器分类可用。
+        const scanned = await api.launcher.scan();
+        launchers.value = scanned.launchers;
+        return;
+      }
+      launchers.value = result.launchers;
+    } catch (error) {
+      notice.value = errorMessage(error);
+    }
+  }
+
   async function fetchDock(): Promise<void> {
     try {
       const result = await api.dock.get({ workspace_id: workspaceId });
@@ -85,6 +117,7 @@ export function createWorkspaceStore(
   const sliceRunners: Record<SliceKey, () => Promise<void>> = {
     plugins: createSliceRunner(fetchPlugins),
     presets: createSliceRunner(fetchPresets),
+    launchers: createSliceRunner(fetchLaunchers),
     dock: createSliceRunner(fetchDock),
   };
 
@@ -93,7 +126,12 @@ export function createWorkspaceStore(
   }
 
   async function refresh(): Promise<void> {
-    await Promise.all([requestSlice("plugins"), requestSlice("presets"), requestSlice("dock")]);
+    await Promise.all([
+      requestSlice("plugins"),
+      requestSlice("presets"),
+      requestSlice("launchers"),
+      requestSlice("dock"),
+    ]);
     ready.value = true;
   }
 
@@ -146,12 +184,14 @@ export function createWorkspaceStore(
   return {
     plugins,
     presets,
+    launchers,
     dock,
     notice,
     ready,
     refresh,
     refreshPlugins: () => requestSlice("plugins"),
     refreshPresets: () => requestSlice("presets"),
+    refreshLaunchers: () => requestSlice("launchers"),
     refreshDock: () => requestSlice("dock"),
     dispose,
   };

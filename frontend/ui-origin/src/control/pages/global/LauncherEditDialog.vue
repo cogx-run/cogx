@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// 启动器编辑弹窗：展示扫描得到的原始信息，编辑名称、图标、参数与可打开能力。
+// 程序启动器编辑弹窗：展示扫描得到的原始信息，编辑名称、图标、参数与可打开能力。
 
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { PhRocketLaunch } from "@phosphor-icons/vue";
 import type { LauncherUpdateParams } from "@cogx/shared/types/LauncherUpdateParams";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
+import { launcherIconUrl } from "@src/ui/launcher-icon";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
 import {
@@ -35,6 +37,7 @@ const icon = ref("");
 const args = ref("");
 const openDirectory = ref(false);
 const openFilesText = ref("");
+const iconPreview = computed(() => launcherIconUrl(icon.value));
 
 watch(
   () => props.launcher,
@@ -174,13 +177,26 @@ function submit(): void {
         </div>
         <div class="cogx-launcher-edit-dialog__field flex flex-col gap-1">
           <Label for="cogx-launcher-edit-icon">{{ t("globalLaunchers.fieldIcon") }}</Label>
-          <Input
-            id="cogx-launcher-edit-icon"
-            v-model="icon"
-            class="cogx-launcher-edit-dialog__input"
-            :placeholder="t('globalLaunchers.fieldIconPlaceholder')"
-            :disabled="saving === true"
-          />
+          <div class="cogx-launcher-edit-dialog__icon-row flex items-center gap-2">
+            <span
+              class="cogx-launcher-edit-dialog__icon-preview flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/70 bg-muted/40"
+            >
+              <img
+                v-if="iconPreview !== null"
+                :src="iconPreview"
+                alt=""
+                class="size-7 object-contain"
+              />
+              <PhRocketLaunch v-else class="size-4 text-muted-foreground" />
+            </span>
+            <Input
+              id="cogx-launcher-edit-icon"
+              v-model="icon"
+              class="cogx-launcher-edit-dialog__input flex-1"
+              :placeholder="t('globalLaunchers.fieldIconPlaceholder')"
+              :disabled="saving === true"
+            />
+          </div>
         </div>
         <div class="cogx-launcher-edit-dialog__field flex flex-col gap-1">
           <Label for="cogx-launcher-edit-args">{{ t("globalLaunchers.fieldArgs") }}</Label>

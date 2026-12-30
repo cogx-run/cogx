@@ -3,11 +3,13 @@
 
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { DockItem } from "@cogx/shared/types/DockItem";
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
+import { withDockCategoryCollapsed } from "@src/ui/dock-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import {
   closeWorkspacePlugin,
@@ -30,7 +32,7 @@ const props = defineProps<{
 }>();
 
 const store = createWorkspaceStore(props.client, props.workspaceId, true);
-const { plugins, presets, dock, notice, ready } = store;
+const { plugins, presets, launchers, dock, notice, ready } = store;
 const opening = ref(false);
 const reordering = ref(false);
 const pinned = ref(false);
@@ -218,6 +220,30 @@ async function handleDiscover(): Promise<void> {
   }
 }
 
+// 点击程序启动器：直接启动对应软件。
+async function selectLauncher(launcher: LauncherView): Promise<void> {
+  notice.value = null;
+  try {
+    await props.client.api.launcher.launch({ launcher_id: launcher.launcher_id });
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
+// 切换分类折叠状态并落盘，与主窗插件坞保持同步。
+async function toggleCategory(categoryId: string, collapsed: boolean): Promise<void> {
+  const next = withDockCategoryCollapsed(dock.value, categoryId, collapsed);
+  try {
+    const result = await props.client.api.dock.save({
+      workspace_id: props.workspaceId,
+      dock: next,
+    });
+    dock.value = result.dock;
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
 async function saveOrder(items: DockItem[]): Promise<void> {
   if (reordering.value) {
     return;
@@ -325,10 +351,13 @@ onBeforeUnmount(() => {
         <DockWindowGrid
           :plugins="plugins"
           :presets="presets"
+          :launchers="launchers"
           :dock="dock"
           :ready="ready"
           @select-plugin="selectPlugin"
           @select-preset="selectPreset"
+          @select-launcher="selectLauncher"
+          @toggle-category="toggleCategory"
           @reorder="saveOrder"
           @open-plugin-detail="handleOpenPluginDetail"
           @run-plugin-mode="handleRunPluginMode"

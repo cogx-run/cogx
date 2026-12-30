@@ -45,7 +45,10 @@ fn create_core(log_root: PathBuf) -> anyhow::Result<CoreRuntime> {
     let registry_path = log_root.join("workspaces.json");
     let settings_path = log_root.join("settings.json");
     let mount_sources = Arc::new(MountSourceRegistry::load(log_root.join("sources")));
-    let (launchers, _) = cogx_core::launcher::LauncherStore::load(log_root.join("launchers.json"));
+    let (launchers, _) = cogx_core::launcher::LauncherStore::load(
+        log_root.join("launchers.json"),
+        log_root.join("cache").join("launchers"),
+    );
     Ok(CoreRuntime::new(CoreRuntimeConfig {
         tokens,
         connections: Default::default(),

@@ -1,13 +1,15 @@
 //! 平台能力：启动器扫描、内置启动器、手动解析与外部启动。
 //!
 //! 系统差异（Windows 开始菜单/注册表/Steam、macOS 应用目录/Steam、Linux 桌面入口）收在子模块，
-//! 业务层只使用统一的 `LauncherView` 与 `launch` 入口。
+//! 业务层只使用统一的 `LauncherView` 与 `launch` 入口；扫描与手动添加会把应用图标缓存到 `cache/launchers/icons`。
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use cogx_core::CogxError;
 use cogx_core::contract::{LauncherKind, LauncherSource, LauncherView};
 pub(super) use cogx_core::launcher::infer_capabilities;
+pub(super) use cogx_core::launcher::launcher_icon_route;
 pub(super) use cogx_core::launcher::normalize_target_key;
 use tauri::AppHandle;
 
@@ -50,13 +52,24 @@ pub(super) struct ResolvedShortcut {
     pub icon: Option<String>,
 }
 
-/// 扫描当前系统可用的外部应用，返回未叠加用户覆盖的原始启动器列表。
-pub fn scan_system() -> Vec<LauncherView> {
-    imp::scan_system()
+/// 扫描缓存下的图标目录：`cache/launchers/icons`。
+pub(super) fn icons_dir(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("icons")
 }
 
-/// 解析手动添加的启动器路径：`.lnk`、`.exe`、`.app`、`.desktop` 或目录。
-pub fn resolve_manual(path: &str, name: Option<&str>) -> anyhow::Result<LauncherView> {
+/// 扫描当前系统可用的外部应用并缓存图标，返回未叠加用户覆盖的原始启动器列表。
+pub fn scan_system(cache_dir: &Path) -> Vec<LauncherView> {
+    let mut launchers = imp::scan_system();
+    imp::extract_icons(&mut launchers, &icons_dir(cache_dir));
+    launchers
+}
+
+/// 解析手动添加的启动器路径：`.lnk`、`.exe`、`.app`、`.desktop` 或目录，并尝试缓存图标。
+pub fn resolve_manual(
+    path: &str,
+    name: Option<&str>,
+    cache_dir: &Path,
+) -> anyhow::Result<LauncherView> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err(CogxError::invalid_argument("launcher path must not be empty").into());
@@ -126,7 +139,7 @@ pub fn resolve_manual(path: &str, name: Option<&str>) -> anyhow::Result<Launcher
     };
     let (open_directory, open_files) = infer_capabilities(&display_name, &target);
     let launcher_id = format!("manual.{}", stable_hash(&normalize_target_key(&target)));
-    Ok(LauncherView {
+    let mut list = vec![LauncherView {
         launcher_id,
         name: display_name,
         icon,
@@ -139,7 +152,10 @@ pub fn resolve_manual(path: &str, name: Option<&str>) -> anyhow::Result<Launcher
         publisher: None,
         version: None,
         install_dir,
-    })
+    }];
+    imp::extract_icons(&mut list, &icons_dir(cache_dir));
+    let view = list.remove(0);
+    Ok(view)
 }
 
 // 判断 Unix 文件是否带可执行位；非 Unix 平台只看扩展名。
@@ -174,6 +190,20 @@ pub fn launch(launcher: &LauncherView, path: &Path, app: Option<&AppHandle>) -> 
         return imp::launch_uwp(&launcher.target);
     }
     imp::launch_target(&launcher.target, launcher.kind, &launcher.args, path)
+}
+
+/// 直接启动程序启动器（不附带文件或目录路径），供插件坞程序启动器入口使用。
+pub fn launch_plain(launcher: &LauncherView, app: Option<&AppHandle>) -> anyhow::Result<()> {
+    if launcher.kind == LauncherKind::Builtin {
+        return Err(CogxError::invalid_argument("builtin launcher requires a target path").into());
+    }
+    if launcher.kind == LauncherKind::Directory {
+        return crate::platform::opener::open_directory(app, Path::new(&launcher.target));
+    }
+    if launcher.kind == LauncherKind::Uwp {
+        return imp::launch_uwp(&launcher.target);
+    }
+    imp::launch_plain(&launcher.target, launcher.kind)
 }
 
 // 取路径的文件名或末级目录名，作为缺省显示名称。

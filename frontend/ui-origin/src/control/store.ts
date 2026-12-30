@@ -30,6 +30,7 @@ const WORKSPACE_MENUS = new Set([
   "plugins",
   "presets",
   "dock",
+  "files",
   "import",
   "data",
   "trash",

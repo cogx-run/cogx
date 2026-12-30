@@ -1,18 +1,25 @@
-// 启动器管理 API：列出、扫描、手动添加、更新、删除；存储写入统一走 Core 单写者。
+// 启动器管理 API：列出、扫描、直接启动、手动添加、更新、删除；存储写入统一走 Core 单写者。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::LauncherView;
+use cogx_core::contract::OkResult;
 use cogx_core::contract::host_api::{
-    LauncherAddParams, LauncherIdParams, LauncherListResult, LauncherResult, LauncherUpdateParams,
-    RemovedResult,
+    LauncherAddParams, LauncherIdParams, LauncherLaunchParams, LauncherListResult, LauncherResult,
+    LauncherUpdateParams, RemovedResult,
 };
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
+
+/// 扫描缓存目录：`~/.cogx_global/cache/launchers`。
+fn launcher_cache_dir(state: &Arc<ServerState>) -> PathBuf {
+    state.cache_root.join("launchers")
+}
 
 /// 解析指定启动器标识：内置与手动项直接命中；扫描项在缓存缺失时才触发一次系统扫描。
 pub(super) async fn resolve_launchers(
@@ -24,9 +31,11 @@ pub(super) async fn resolve_launchers(
         .iter()
         .any(|id| id.starts_with("scan.") && !launchers.iter().any(|item| &item.launcher_id == id));
     if missing_scan && state.app_handle.is_some() {
-        let scanned = tokio::task::spawn_blocking(crate::platform::launcher::scan_system)
-            .await
-            .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))?;
+        let cache_dir = launcher_cache_dir(state);
+        let scanned =
+            tokio::task::spawn_blocking(move || crate::platform::launcher::scan_system(&cache_dir))
+                .await
+                .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))?;
         launchers = state
             .core
             .call(move |core| core.launcher_sync_scanned(scanned))
@@ -37,25 +46,39 @@ pub(super) async fn resolve_launchers(
 
 /// `launcher.list`：返回内置、已缓存扫描与手动添加合并后的启动器列表，不触发扫描。
 pub(super) async fn handle_launcher_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let (launchers, scanned) = state
+    let (launchers, scanned, scanned_at) = state
         .core
-        .call(|core| (core.launcher_list(), core.launcher_has_scanned()))
+        .call(|core| {
+            (
+                core.launcher_list(),
+                core.launcher_has_scanned(),
+                core.launcher_scanned_at(),
+            )
+        })
         .await?;
-    result_value(LauncherListResult { launchers, scanned })
+    result_value(LauncherListResult {
+        launchers,
+        scanned,
+        scanned_at,
+    })
 }
 
-/// `launcher.scan`：强制重新扫描系统已安装应用并写入 Core 缓存后返回最新列表。
+/// `launcher.scan`：强制重新扫描系统已安装应用并写入缓存后返回最新列表。
 pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let scanned = if state.app_handle.is_some() {
-        tokio::task::spawn_blocking(crate::platform::launcher::scan_system)
+        let cache_dir = launcher_cache_dir(state);
+        tokio::task::spawn_blocking(move || crate::platform::launcher::scan_system(&cache_dir))
             .await
             .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))?
     } else {
         Vec::new()
     };
-    let launchers = state
+    let (launchers, scanned_at) = state
         .core
-        .call(move |core| core.launcher_sync_scanned(scanned))
+        .call(|core| {
+            let launchers = core.launcher_sync_scanned(scanned);
+            (launchers, core.launcher_scanned_at())
+        })
         .await?;
     state.logger().log_system(
         "info",
@@ -68,7 +91,34 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
     result_value(LauncherListResult {
         launchers,
         scanned: true,
+        scanned_at,
     })
+}
+
+/// `launcher.launch`：直接启动指定程序启动器（不附带文件或目录路径）。
+pub(super) async fn handle_launcher_launch(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: LauncherLaunchParams = parse_params(params, "launcher.launch")?;
+    let launcher_id = parsed.launcher_id.clone();
+    let launchers = resolve_launchers(state, std::slice::from_ref(&launcher_id)).await?;
+    let Some(launcher) = launchers
+        .into_iter()
+        .find(|item| item.launcher_id == launcher_id)
+    else {
+        return Err(CogxError::not_found(format!("launcher not found: {launcher_id}")).into());
+    };
+    crate::platform::launcher::launch_plain(&launcher, state.app_handle.as_ref())?;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "launcher.manage",
+        "LAUNCHED",
+        Some(format!("id={launcher_id}").as_str()),
+    );
+    result_value(OkResult { ok: true })
 }
 
 /// `launcher.add`：解析手动路径后交给 Core 落盘并返回解析后的记录。
@@ -79,8 +129,9 @@ pub(super) async fn handle_launcher_add(
     let parsed: LauncherAddParams = parse_params(params, "launcher.add")?;
     let path = parsed.path.clone();
     let name = parsed.name.clone();
+    let cache_dir = launcher_cache_dir(state);
     let record = tokio::task::spawn_blocking(move || {
-        crate::platform::launcher::resolve_manual(&path, name.as_deref())
+        crate::platform::launcher::resolve_manual(&path, name.as_deref(), &cache_dir)
     })
     .await
     .map_err(|error| CogxError::internal(format!("launcher resolve failed: {error}")))??;

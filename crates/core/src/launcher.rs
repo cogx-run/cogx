@@ -1,14 +1,77 @@
 //! 启动器规则与存储：内置启动器、能力推断、用户覆盖与 `launchers.json` 单写者；平台扫描与启动在 `src-tauri/src/platform/launcher`。
+//!
+//! 扫描结果缓存在全局缓存目录 `cache/launchers/`，供启动时直接复用与缓存管理清理。
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::CogxError;
+use crate::contract::LauncherCacheView;
 use crate::contract::host_api::LauncherUpdateParams;
 use crate::contract::{LauncherKind, LauncherSource, LauncherView};
-use crate::file::{load_json_or_default, write_json_atomic};
+use crate::file::{directory_stats, load_json_or_default, write_json_atomic};
+use crate::time::now_unix_ms;
+
+/// 程序启动器图标路由前缀：宿主域只读路由，指向缓存目录中的 PNG 图标。
+pub const LAUNCHER_ICON_ROUTE_PREFIX: &str = "/__cogx_launcher_icon/";
+
+/// 拼出程序启动器缓存图标的访问路径。
+pub fn launcher_icon_route(launcher_id: &str) -> String {
+    format!("{LAUNCHER_ICON_ROUTE_PREFIX}{launcher_id}.png")
+}
+
+/// 从请求路径解析启动器图标标识；非图标路由或非法标识返回 None。
+pub fn parse_launcher_icon_path(path: &str) -> Option<String> {
+    let rest = path.strip_prefix(LAUNCHER_ICON_ROUTE_PREFIX)?;
+    let launcher_id = rest.strip_suffix(".png")?;
+    if !is_valid_launcher_icon_id(launcher_id) {
+        return None;
+    }
+    Some(launcher_id.to_string())
+}
+
+/// 启动器标识是否可作缓存图标文件名：只允许字母数字与 `.` `-` `_`。
+pub fn is_valid_launcher_icon_id(value: &str) -> bool {
+    if value.is_empty() || value.len() > 128 {
+        return false;
+    }
+    value
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+}
+
+/// 扫描缓存落盘结构：扫描时间与扫描到的原始启动器列表。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct LauncherScanCache {
+    #[serde(default)]
+    scanned_at: i64,
+    #[serde(default)]
+    items: Vec<LauncherView>,
+}
+
+/// 汇总程序启动器扫描缓存：目录占用、扫描应用数量与最近扫描时间。
+pub fn launcher_cache_summary(cache_dir: &Path) -> LauncherCacheView {
+    let mut size_bytes: u64 = 0;
+    if let Ok(metadata) = cogx_fs::symlink_metadata(cache_dir)
+        && metadata.is_dir()
+        && let Ok((bytes, _)) = directory_stats(cache_dir)
+    {
+        size_bytes = bytes;
+    }
+    let cache = load_json_or_default::<LauncherScanCache>(
+        &cache_dir.join("launchers.json"),
+        "launcher cache",
+    )
+    .0;
+    LauncherCacheView {
+        count: cache.items.len() as u64,
+        size_bytes,
+        updated_at: cache.scanned_at,
+    }
+}
 
 /// 单个启动器的用户覆盖字段：未设置表示沿用扫描或内置默认值。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -47,24 +110,44 @@ struct LauncherStoreData {
     hidden: Vec<String>,
 }
 
-/// 启动器存储：只由 CoreRuntime 单线程写入；平台扫描结果作为观察缓存保存在内存。
+/// 启动器存储：只由 CoreRuntime 单线程写入；平台扫描结果缓存在内存并落盘到 `cache/launchers/launchers.json`。
 pub struct LauncherStore {
     path: PathBuf,
+    /// 扫描缓存目录：`cache/launchers`，图标在其下 `icons/`。
+    cache_dir: PathBuf,
     data: LauncherStoreData,
     scanned: Option<Vec<LauncherView>>,
+    /// 最近一次扫描时间（Unix 毫秒）；从未扫描为空。
+    scanned_at: Option<i64>,
 }
 
 impl LauncherStore {
-    /// 从磁盘加载启动器配置；文件缺失按空配置处理，损坏时回退默认并返回警告。
-    pub fn load(path: PathBuf) -> (Self, Option<String>) {
+    /// 从磁盘加载启动器配置与扫描缓存；文件缺失按空配置处理，损坏时回退默认并返回警告。
+    pub fn load(path: PathBuf, cache_dir: PathBuf) -> (Self, Option<String>) {
         let (data, warning) = load_json_or_default::<LauncherStoreData>(&path, "launcher store");
+        let mut scanned: Option<Vec<LauncherView>> = None;
+        let mut scanned_at: Option<i64> = None;
+        let mut cache_warning: Option<String> = None;
+        let cache_path = cache_dir.join("launchers.json");
+        if cogx_fs::metadata(&cache_path).is_ok() {
+            let (cache, parsed_warning) =
+                load_json_or_default::<LauncherScanCache>(&cache_path, "launcher cache");
+            if let Some(text) = parsed_warning {
+                cache_warning = Some(text);
+            } else {
+                scanned = Some(cache.items);
+                scanned_at = Some(cache.scanned_at);
+            }
+        }
         (
             Self {
                 path,
+                cache_dir,
                 data,
-                scanned: None,
+                scanned,
+                scanned_at,
             },
-            warning,
+            warning.or(cache_warning),
         )
     }
 
@@ -90,14 +173,60 @@ impl LauncherStore {
     }
 
     /// 写入一次平台扫描结果并返回合并后的完整列表；仅由显式扫描或按需解析触发。
+    ///
+    /// 扫描结果同步落盘到 `cache/launchers/launchers.json`，写缓存失败不影响本次返回。
     pub fn sync_scanned(&mut self, scanned: Vec<LauncherView>) -> Vec<LauncherView> {
+        let scanned_at = now_unix_ms();
         self.scanned = Some(scanned);
+        self.scanned_at = Some(scanned_at);
+        let _ = self.persist_scan_cache();
         self.list()
+    }
+
+    /// 最近一次系统扫描时间（Unix 毫秒）；从未扫描返回 None。
+    pub fn scanned_at(&self) -> Option<i64> {
+        self.scanned_at
     }
 
     /// 是否已经完成过至少一次系统扫描；供前端首次进入页面时决定是否自动扫描。
     pub fn has_scanned(&self) -> bool {
         self.scanned.is_some()
+    }
+
+    /// 清理扫描缓存目录与内存扫描结果，返回释放的字节数；无缓存返回 0。
+    pub fn clear_scanned_cache(&mut self) -> u64 {
+        let freed = match cogx_fs::symlink_metadata(&self.cache_dir) {
+            Ok(metadata) if metadata.is_dir() => {
+                let bytes = directory_stats(&self.cache_dir)
+                    .map(|(bytes, _)| bytes)
+                    .unwrap_or(0);
+                let _ = cogx_fs::remove_dir_all(&self.cache_dir);
+                bytes
+            }
+            _ => 0,
+        };
+        self.reset_scanned();
+        freed
+    }
+
+    /// 仅清空内存中的扫描结果（缓存目录已被整体清空时使用）。
+    pub fn reset_scanned(&mut self) {
+        self.scanned = None;
+        self.scanned_at = None;
+    }
+
+    // 把当前扫描结果写入缓存文件；目录不存在时先创建。
+    fn persist_scan_cache(&self) -> anyhow::Result<()> {
+        let Some(scanned) = &self.scanned else {
+            return Ok(());
+        };
+        cogx_fs::create_dir_all(&self.cache_dir)?;
+        let cache = LauncherScanCache {
+            scanned_at: self.scanned_at.unwrap_or_default(),
+            items: scanned.clone(),
+        };
+        write_json_atomic(&self.cache_dir.join("launchers.json"), &cache)?;
+        Ok(())
     }
 
     /// 按标识查找单个启动器；只查内置、手动与已缓存扫描项，不触发系统扫描。
