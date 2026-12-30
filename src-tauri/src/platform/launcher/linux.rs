@@ -54,7 +54,7 @@ pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
                 icon: entry.icon,
                 target: entry.exec,
                 args: entry.args,
-                source: LauncherSource::Applications,
+                sources: vec![LauncherSource::Applications],
                 kind: LauncherKind::Desktop,
                 open_directory,
                 open_files,

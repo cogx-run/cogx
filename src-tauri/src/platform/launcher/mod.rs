@@ -57,13 +57,12 @@ pub(super) fn icons_dir(cache_dir: &Path) -> PathBuf {
     cache_dir.join("icons")
 }
 
-/// 扫描当前系统可用的外部应用：先清掉旧缓存快照与图标，再重新扫描、按标识去重并提取图标。
+/// 扫描当前系统可用的外部应用：先清掉旧缓存快照与图标，再重新扫描、合并同程序来源并提取图标。
 pub fn scan_system(cache_dir: &Path) -> anyhow::Result<Vec<LauncherView>> {
     let _ = cogx_fs::remove_dir_all(cache_dir);
-    let mut launchers = imp::scan_system()?;
-    // 不同来源可能命中同一个程序（如 Steam 库与注册表），按标识去重保留首条。
-    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    launchers.retain(|item| seen.insert(item.launcher_id.clone()));
+    let launchers = imp::scan_system()?;
+    // 不同来源命中同一个程序（如 Steam 库与注册表）时合并为一条并追加来源。
+    let mut launchers = cogx_core::launcher::merge_scanned(launchers);
     imp::extract_icons(&mut launchers, &icons_dir(cache_dir));
     Ok(launchers)
 }
@@ -149,7 +148,7 @@ pub fn resolve_manual(
         icon,
         target,
         args,
-        source: LauncherSource::Manual,
+        sources: vec![LauncherSource::Manual],
         kind,
         open_directory,
         open_files,

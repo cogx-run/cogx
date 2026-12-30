@@ -74,7 +74,7 @@ pub(super) fn scan_steam(steam_path: &str) -> Vec<LauncherView> {
                 icon: None,
                 target,
                 args: String::new(),
-                source: LauncherSource::Steam,
+                sources: vec![LauncherSource::Steam],
                 kind: LauncherKind::Exe,
                 open_directory,
                 open_files,

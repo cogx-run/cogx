@@ -3,6 +3,7 @@
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { LauncherSource } from "@cogx/shared/types/LauncherSource";
 import type { LauncherUpdateParams } from "@cogx/shared/types/LauncherUpdateParams";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import { errorMessage } from "@cogx/ui-api";
@@ -11,14 +12,13 @@ import {
   PhEyeSlash,
   PhPencilSimple,
   PhPlus,
-  PhRocketLaunch,
   PhTrash,
 } from "@phosphor-icons/vue";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
-import { launcherIconUrl } from "@src/ui/launcher-icon";
 import { formatTime } from "@src/ui/format";
+import LauncherIcon from "@src/components/LauncherIcon.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import {
@@ -46,7 +46,6 @@ import {
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
-import PluginAvatar from "@src/components/PluginAvatar.vue";
 import LauncherEditDialog from "@src/control/pages/global/LauncherEditDialog.vue";
 
 const SOURCE_OPTIONS = ["all", "start_menu", "registry", "steam", "applications", "manual"];
@@ -73,23 +72,25 @@ const searchText = ref("");
 const sourceFilter = ref("all");
 const capabilityFilter = ref("all");
 const hiddenDialogOpen = ref(false);
-const failedIcons = ref<{ [launcherId: string]: boolean }>({});
 // 列表请求代际编号：只采纳最新一次响应，避免快速操作时旧响应覆盖新状态。
 let loadGeneration = 0;
 
 // 内置资源管理器与终端永远存在且不落盘，管理页不罗列，仅保留在打开方式下拉中可选。
 const visibleLaunchers = computed(() =>
-  launchers.value.filter((launcher) => launcher.source !== "builtin"),
+  launchers.value.filter((launcher) => !launcher.sources.includes("builtin")),
 );
 
 const scannedCount = computed(
-  () => visibleLaunchers.value.filter((launcher) => launcher.source !== "manual").length,
+  () => visibleLaunchers.value.filter((launcher) => !launcher.sources.includes("manual")).length,
 );
 
 const sortedLaunchers = computed(() => {
   const keyword = searchText.value.trim().toLowerCase();
   const items = visibleLaunchers.value.filter((launcher) => {
-    if (sourceFilter.value !== "all" && launcher.source !== sourceFilter.value) {
+    if (
+      sourceFilter.value !== "all" &&
+      !launcher.sources.includes(sourceFilter.value as LauncherSource)
+    ) {
       return false;
     }
     if (capabilityFilter.value === "directory" && !launcher.open_directory) {
@@ -226,7 +227,7 @@ async function pickLauncherDirectory(): Promise<void> {
 // 扫描项点「隐藏」：写入 launchers.json 的隐藏标记并从列表移除；手动添加项点「删除」：真正删除记录。
 // 成功后直接更新本地列表并作废旧的在途请求，不再二次拉取，避免竞态。
 async function removeLauncher(launcher: LauncherView): Promise<void> {
-  if (actionBusy.value || launcher.source === "builtin") {
+  if (actionBusy.value || launcher.sources.includes("builtin")) {
     return;
   }
   actionBusy.value = true;
@@ -236,7 +237,7 @@ async function removeLauncher(launcher: LauncherView): Promise<void> {
     await api.launcher.delete({ launcher_id: launcher.launcher_id });
     loadGeneration += 1;
     launchers.value = launchers.value.filter((item) => item.launcher_id !== launcher.launcher_id);
-    if (launcher.source === "manual") {
+    if (launcher.sources.includes("manual")) {
       notice.value = t("globalLaunchers.deleted");
     } else if (!hiddenLaunchers.value.some((item) => item.launcher_id === launcher.launcher_id)) {
       hiddenLaunchers.value = [...hiddenLaunchers.value, launcher];
@@ -296,7 +297,7 @@ async function saveEdit(params: LauncherUpdateParams): Promise<void> {
   }
 }
 
-function sourceLabel(source: LauncherView["source"]): string {
+function sourceLabel(source: LauncherSource): string {
   return t(`globalLaunchers.source.${source}`);
 }
 
@@ -308,17 +309,6 @@ function capabilityLabel(capability: string): string {
     return t("globalLaunchers.filterCapabilityDirectory");
   }
   return t("globalLaunchers.filterCapabilityFiles");
-}
-
-function iconUrlFor(launcher: LauncherView): string | null {
-  if (failedIcons.value[launcher.launcher_id] === true) {
-    return null;
-  }
-  return launcherIconUrl(launcher.icon);
-}
-
-function markIconFailed(launcher: LauncherView): void {
-  failedIcons.value = { ...failedIcons.value, [launcher.launcher_id]: true };
 }
 
 function fileCapabilityLabel(launcher: LauncherView): string {
@@ -454,14 +444,7 @@ useActivePage({
           <span
             class="cogx-page-global-launchers__icon flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-muted/40"
           >
-            <img
-              v-if="iconUrlFor(launcher) !== null"
-              :src="iconUrlFor(launcher) ?? ''"
-              alt=""
-              class="size-8 object-contain"
-              @error="markIconFailed(launcher)"
-            />
-            <PhRocketLaunch v-else class="size-5 text-muted-foreground" />
+            <LauncherIcon :icon="launcher.icon" :name="launcher.name" size-class="size-8" />
           </span>
           <div class="cogx-page-global-launchers__card-body flex min-w-0 flex-1 flex-col gap-1.5">
             <div
@@ -476,7 +459,9 @@ useActivePage({
                 <span
                   class="cogx-page-global-launchers__meta flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
                 >
-                  <Badge variant="outline">{{ sourceLabel(launcher.source) }}</Badge>
+                  <Badge v-for="source in launcher.sources" :key="source" variant="outline">
+                    {{ sourceLabel(source) }}
+                  </Badge>
                   <span class="cogx-selectable truncate">{{ launcher.launcher_id }}</span>
                 </span>
               </div>
@@ -492,7 +477,7 @@ useActivePage({
                   {{ t("globalLaunchers.edit") }}
                 </Button>
                 <Button
-                  v-if="launcher.source === 'manual'"
+                  v-if="launcher.sources.includes('manual')"
                   variant="destructive"
                   size="xs"
                   bem="cogx-page-global-launchers__delete-button"
@@ -567,12 +552,7 @@ useActivePage({
             :key="`hidden-${launcher.launcher_id}`"
             class="cogx-page-global-launchers__hidden-card flex min-w-0 items-center gap-3 rounded-lg border border-border/70 bg-card/60 p-2.5"
           >
-            <PluginAvatar
-              :icon-url="iconUrlFor(launcher)"
-              :title="launcher.name"
-              :seed="launcher.launcher_id"
-              size="sm"
-            />
+            <LauncherIcon :icon="launcher.icon" :name="launcher.name" size-class="size-8" />
             <div class="cogx-page-global-launchers__hidden-body min-w-0 flex-1">
               <p
                 class="cogx-page-global-launchers__hidden-name truncate text-sm font-medium text-foreground"
@@ -583,7 +563,9 @@ useActivePage({
               <p
                 class="cogx-page-global-launchers__hidden-meta flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
               >
-                <Badge variant="outline">{{ sourceLabel(launcher.source) }}</Badge>
+                <Badge v-for="source in launcher.sources" :key="source" variant="outline">
+                  {{ sourceLabel(source) }}
+                </Badge>
                 <span class="cogx-selectable truncate">{{ launcher.launcher_id }}</span>
               </p>
             </div>

@@ -483,7 +483,6 @@
     "locateAction": "Locate Workspace",
     "openWorkspaceAction": "Open Workspace",
     "openWithLabel": "Open workspace with (all at once)",
-    "openWithNone": "No opener selected",
     "openWithAtLeastOne": "Keep at least one opener",
     "keepTabsLabel": "Keep tabs from last close",
     "keepTabsHint": "When enabled, closing the workspace main window closes its plugins and saves the tab bar; launching it again restores those tabs in order. Turning this off clears the saved tabs.",

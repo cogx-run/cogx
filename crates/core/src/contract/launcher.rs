@@ -1,4 +1,6 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Deserializer;
+use serde::Serialize;
 use ts_rs::TS;
 
 /// 启动器来源：内置、系统扫描或手动添加。
@@ -55,8 +57,9 @@ pub struct LauncherView {
     pub target: String,
     /// 附加参数模板；`{path}` 会替换为待打开路径，未写占位符时把路径追加到末尾。
     pub args: String,
-    /// 来源。
-    pub source: LauncherSource,
+    /// 来源列表：同一程序可被多个来源命中，扫描时追加来源而不是整条重复。
+    #[serde(deserialize_with = "deserialize_launcher_sources", alias = "source")]
+    pub sources: Vec<LauncherSource>,
     /// 目标类型。
     pub kind: LauncherKind,
     /// 是否可用于打开目录或工作区。
@@ -69,4 +72,23 @@ pub struct LauncherView {
     pub version: Option<String>,
     /// 安装目录（来自注册表或应用信息）。
     pub install_dir: Option<String>,
+}
+
+// 兼容旧数据里的单来源字段 `source`，统一读成来源数组。
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SourcesInput {
+    One(LauncherSource),
+    Many(Vec<LauncherSource>),
+}
+
+fn deserialize_launcher_sources<'de, D>(deserializer: D) -> Result<Vec<LauncherSource>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let input = SourcesInput::deserialize(deserializer)?;
+    Ok(match input {
+        SourcesInput::One(value) => vec![value],
+        SourcesInput::Many(values) => values,
+    })
 }

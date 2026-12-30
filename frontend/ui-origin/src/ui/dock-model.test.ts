@@ -53,8 +53,8 @@ describe("dock-model", () => {
     ];
     const presets = [makePreset("p-00", { name: "办公" }), makePreset("p-01", { name: "三分" })];
     const launchers = [
-      makeLauncher("scan.aaa", { name: "编辑器", source: "start_menu" }),
-      makeLauncher("explorer", { name: "文件管理器", source: "builtin", kind: "builtin" }),
+      makeLauncher("scan.aaa", { name: "编辑器", sources: ["start_menu"] }),
+      makeLauncher("explorer", { name: "文件管理器", sources: ["builtin"], kind: "builtin" }),
     ];
     const entries = buildDockEntries(
       plugins,
@@ -122,7 +122,7 @@ describe("dock-model", () => {
       makePlugin("local.hide", { title: "H" }),
     ];
     const presets = [makePreset("p-00", { name: "P" })];
-    const launchers = [makeLauncher("scan.app", { name: "App", source: "start_menu" })];
+    const launchers = [makeLauncher("scan.app", { name: "App", sources: ["start_menu"] })];
     const config = makeDock({
       categories: [{ category_id: "custom.work", name: "工作" }],
       category_order: ["custom.work", "launcher", "plugin", "weblet", "preset", "hidden"],

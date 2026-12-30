@@ -1,6 +1,5 @@
 //! Windows 启动器扫描：开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库。
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
@@ -108,60 +107,32 @@ struct RegistryRow {
     publisher: String,
 }
 
-/// 扫描 Windows 开始菜单、UWP 应用、注册表卸载项与 Steam 库。
+/// 扫描 Windows 开始菜单、注册表卸载项、UWP 应用与 Steam 库；同目标程序由上层合并来源。
 pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
-    let mut launchers: Vec<LauncherView> = Vec::new();
     let Some(text) = run_powershell(SCAN_SCRIPT) else {
         return Err(CogxError::internal("failed to run system app scan script").into());
     };
     let output: ScanOutput = serde_json::from_str(&text)
         .map_err(|error| CogxError::internal(format!("invalid system app scan output: {error}")))?;
-    let mut merged: BTreeMap<String, LauncherView> = BTreeMap::new();
+    let mut launchers: Vec<LauncherView> = Vec::new();
     for row in &output.shortcuts {
         if let Some(view) = shortcut_launcher(row) {
-            merged
-                .entry(normalize_target_key(&view.target))
-                .or_insert(view);
+            launchers.push(view);
         }
     }
     for row in &output.registry {
-        let Some(view) = registry_launcher(row) else {
-            continue;
-        };
-        let key = normalize_target_key(&view.target);
-        match merged.get_mut(&key) {
-            Some(existing) => {
-                if existing.publisher.is_none() {
-                    existing.publisher = view.publisher;
-                }
-                if existing.version.is_none() {
-                    existing.version = view.version;
-                }
-                if existing.install_dir.is_none() {
-                    existing.install_dir = view.install_dir;
-                }
-                if existing.icon.is_none() {
-                    existing.icon = view.icon;
-                }
-            }
-            None => {
-                merged.insert(key, view);
-            }
+        if let Some(view) = registry_launcher(row) {
+            launchers.push(view);
         }
     }
     for row in &output.apps {
         if let Some(view) = uwp_launcher(row) {
-            merged.insert(format!("uwp:{}", normalize_target_key(&view.target)), view);
+            launchers.push(view);
         }
     }
+    launchers.extend(scan_steam(&output.steam_path));
     // 开始菜单与注册表里的 explorer.exe 快捷方式与内置资源管理器重复，直接过滤。
-    merged.retain(|_, view| !is_builtin_duplicate(&view.target));
-    // Steam 游戏可能已由注册表卸载项收录，按目标路径去重后再合并。
-    for view in scan_steam(&output.steam_path) {
-        let key = normalize_target_key(&view.target);
-        merged.entry(key).or_insert(view);
-    }
-    launchers.extend(merged.into_values());
+    launchers.retain(|view| !is_builtin_duplicate(&view.target));
     Ok(launchers)
 }
 
@@ -229,7 +200,7 @@ fn shortcut_launcher(row: &ShortcutRow) -> Option<LauncherView> {
             .map(|parent| parent.to_string_lossy().to_string()),
         target,
         args: row.args.trim().to_string(),
-        source: LauncherSource::StartMenu,
+        sources: vec![LauncherSource::StartMenu],
         kind,
         open_directory,
         open_files,
@@ -254,7 +225,7 @@ fn uwp_launcher(row: &AppRow) -> Option<LauncherView> {
         icon: None,
         target: app_id.to_string(),
         args: String::new(),
-        source: LauncherSource::StartMenu,
+        sources: vec![LauncherSource::StartMenu],
         kind: LauncherKind::Uwp,
         open_directory: false,
         open_files: Vec::new(),
@@ -279,7 +250,7 @@ fn registry_launcher(row: &RegistryRow) -> Option<LauncherView> {
         icon: clean_icon(&row.icon),
         target,
         args: String::new(),
-        source: LauncherSource::Registry,
+        sources: vec![LauncherSource::Registry],
         kind: LauncherKind::Exe,
         open_directory,
         open_files,

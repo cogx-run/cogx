@@ -1,6 +1,7 @@
 use super::LauncherStore;
 use super::builtin_launchers;
 use super::infer_capabilities;
+use super::merge_scanned;
 use super::normalize_extensions;
 use super::normalize_target_key;
 use crate::contract::host_api::LauncherUpdateParams;
@@ -109,15 +110,21 @@ fn launcher_store_scan_diff_keeps_edits_and_hides() -> anyhow::Result<()> {
     assert!(!store.has_scanned());
     assert!(store.scanned_at().is_none());
 
+    // 手动添加项同目标时不参与扫描对比，也不会重复出现。
+    let mut manual = demo_launcher();
+    manual.target = "/tmp/manual.exe".to_string();
+    store.add(manual)?;
+
     let first = scanned_launcher("scan.a", "应用 A", "/tmp/a");
     let second = scanned_launcher("scan.b", "应用 B", "/tmp/b");
-    let merged = store.sync_scanned(vec![first, second]);
-    assert_eq!(merged.len(), 4);
+    let manual_same = scanned_launcher("scan.manual", "重复手动项", "/tmp/manual.exe");
+    let merged = store.sync_scanned(vec![first, second, manual_same]);
+    assert_eq!(merged.len(), 5);
     assert!(store.has_scanned());
     assert!(store.scanned_at().is_some());
     assert!(cache_dir.join("launchers.json").exists());
     let summary = crate::launcher::launcher_cache_summary(&cache_dir);
-    assert_eq!(summary.count, 2);
+    assert_eq!(summary.count, 3);
     assert!(summary.size_bytes > 0);
     assert!(summary.updated_at > 0);
 
@@ -155,7 +162,10 @@ fn launcher_store_scan_diff_keeps_edits_and_hides() -> anyhow::Result<()> {
         .iter()
         .map(|item| item.launcher_id.as_str())
         .collect();
-    assert_eq!(ids, vec!["explorer", "terminal", "scan.a", "scan.c"]);
+    assert_eq!(
+        ids,
+        vec!["explorer", "terminal", "scan.a", "scan.c", "manual.demo"]
+    );
     let kept = store
         .find("scan.a")
         .ok_or_else(|| anyhow::anyhow!("scan.a missing"))?;
@@ -169,7 +179,7 @@ fn launcher_store_scan_diff_keeps_edits_and_hides() -> anyhow::Result<()> {
     let (reloaded, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
     assert!(warning.is_none());
     assert!(reloaded.has_scanned());
-    assert_eq!(reloaded.list().len(), 4);
+    assert_eq!(reloaded.list().len(), 5);
     assert!(reloaded.find("scan.a").is_some());
 
     // 清理缓存只删快照与图标，程序列表保持不变，仅回到未扫描状态。
@@ -177,131 +187,39 @@ fn launcher_store_scan_diff_keeps_edits_and_hides() -> anyhow::Result<()> {
     assert!(freed > 0);
     assert!(!store.has_scanned());
     assert!(!cache_dir.exists());
-    assert_eq!(store.list().len(), 4);
+    assert_eq!(store.list().len(), 5);
     assert!(store.find("scan.a").is_some());
     let _ = cogx_fs::remove_dir_all(&root);
     Ok(())
 }
 
-// 覆盖：旧版 launchers.json（custom + overrides + hidden）加载时迁移为落盘扫描记录并应用旧覆盖与隐藏。
+// 覆盖：同一次扫描里同目标的多个来源合并为一条并追加来源，同时补齐缺失元信息与能力。
 #[test]
-fn launcher_store_migrates_legacy_format() -> anyhow::Result<()> {
-    let root = create_temp_root("launcher-migrate")?;
-    let path = root.join("launchers.json");
-    let cache_dir = root.join("cache").join("launchers");
-    cogx_fs::create_dir_all(&cache_dir)?;
-    cogx_fs::write(
-        &path,
-        r#"{
-            "custom": [{
-                "launcher_id": "manual.demo",
-                "name": "手动旧名",
-                "icon": null,
-                "target": "/tmp/demo",
-                "args": "",
-                "source": "manual",
-                "kind": "exe",
-                "open_directory": false,
-                "open_files": [],
-                "publisher": null,
-                "version": null,
-                "install_dir": null
-            }],
-            "overrides": {
-                "manual.demo": { "name": "手动新名" },
-                "scan.a": { "name": "扫描新名", "open_files": ["md"] }
-            },
-            "hidden": ["scan.b"]
-        }"#,
-    )?;
-    let cache = serde_json::json!({
-        "scanned_at": 1234,
-        "items": [
-            {
-                "launcher_id": "scan.a",
-                "name": "扫描旧名",
-                "icon": null,
-                "target": "/tmp/a",
-                "args": "",
-                "source": "start_menu",
-                "kind": "exe",
-                "open_directory": false,
-                "open_files": [],
-                "publisher": null,
-                "version": null,
-                "install_dir": null
-            },
-            {
-                "launcher_id": "scan.b",
-                "name": "扫描 B",
-                "icon": null,
-                "target": "/tmp/b",
-                "args": "",
-                "source": "start_menu",
-                "kind": "exe",
-                "open_directory": false,
-                "open_files": [],
-                "publisher": null,
-                "version": null,
-                "install_dir": null
-            }
-        ]
-    });
-    cogx_fs::write(
-        cache_dir.join("launchers.json"),
-        serde_json::to_string(&cache)?.as_bytes(),
-    )?;
+fn merges_scanned_sources_by_target() {
+    let mut registry = scanned_launcher("scan.same", "注册表名称", "D:\\Game\\Steam\\AfterUs.exe");
+    registry.sources = vec![LauncherSource::Registry];
+    registry.publisher = Some("发布者".to_string());
+    registry.open_files = vec![".md".to_string()];
 
-    let (store, warning) = LauncherStore::load(path.clone(), cache_dir);
-    assert!(warning.is_none());
-    assert!(store.has_scanned());
-    assert_eq!(store.scanned_at(), Some(1234));
-    let manual = store
-        .find("manual.demo")
-        .ok_or_else(|| anyhow::anyhow!("manual missing"))?;
-    assert_eq!(manual.name, "手动新名");
-    let scanned = store
-        .find("scan.a")
-        .ok_or_else(|| anyhow::anyhow!("scan.a missing"))?;
-    assert_eq!(scanned.name, "扫描新名");
-    assert_eq!(scanned.open_files, vec![".md".to_string()]);
-    assert!(store.find("scan.b").is_none());
-    let hidden = store.hidden_list();
-    assert_eq!(hidden.len(), 1);
-    assert_eq!(hidden[0].launcher_id, "scan.b");
+    let mut steam = scanned_launcher("scan.same", "Steam 名称", "d:/game\\steam/AfterUs.exe");
+    steam.sources = vec![LauncherSource::Steam];
+    steam.version = Some("1.0".to_string());
+    steam.open_files = vec![".txt".to_string()];
 
-    // 迁移结果已写回落盘文件，旧字段不再存在。
-    let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
-    assert!(raw.get("overrides").is_none());
-    assert!(raw.get("hidden").is_none());
-    assert_eq!(raw["scanned"].as_array().map(|items| items.len()), Some(2));
-    let _ = cogx_fs::remove_dir_all(&root);
-    Ok(())
+    let merged = merge_scanned(vec![registry, steam]);
+    assert_eq!(merged.len(), 1);
+    let item = &merged[0];
+    assert_eq!(item.name, "注册表名称");
+    assert_eq!(
+        item.sources,
+        vec![LauncherSource::Registry, LauncherSource::Steam]
+    );
+    assert_eq!(item.publisher.as_deref(), Some("发布者"));
+    assert_eq!(item.version.as_deref(), Some("1.0"));
+    assert_eq!(item.open_files, vec![".md".to_string(), ".txt".to_string()]);
 }
 
-// 覆盖：同一次扫描出现重复标识时只保留首条，不会写入重复记录。
-#[test]
-fn launcher_store_dedupes_same_scan_duplicates() -> anyhow::Result<()> {
-    let root = create_temp_root("launcher-dedupe-scan")?;
-    let path = root.join("launchers.json");
-    let cache_dir = root.join("cache").join("launchers");
-    let (mut store, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
-    assert!(warning.is_none());
-    let registry = scanned_launcher("scan.dup", "注册表名称", "/tmp/game.exe");
-    let steam = scanned_launcher("scan.dup", "Steam 名称", "d:/tmp/game.exe");
-    let merged = store.sync_scanned(vec![registry, steam]);
-    assert_eq!(merged.len(), 3);
-    let found = store
-        .find("scan.dup")
-        .ok_or_else(|| anyhow::anyhow!("scan.dup missing"))?;
-    assert_eq!(found.name, "注册表名称");
-    let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
-    assert_eq!(raw["scanned"].as_array().map(|items| items.len()), Some(1));
-    let _ = cogx_fs::remove_dir_all(&root);
-    Ok(())
-}
-
-// 覆盖：加载含重复标识的旧数据时自动去重，任意副本带隐藏标记则合并为隐藏。
+// 覆盖：加载含重复标识与旧单来源字段的数据时自动合并来源、合并隐藏状态并写回新格式。
 #[test]
 fn launcher_store_self_heals_duplicate_records() -> anyhow::Result<()> {
     let root = create_temp_root("launcher-dedupe-load")?;
@@ -321,7 +239,7 @@ fn launcher_store_self_heals_duplicate_records() -> anyhow::Result<()> {
                     "kind": "exe",
                     "open_directory": false,
                     "open_files": [],
-                    "publisher": null,
+                    "publisher": "发布者",
                     "version": null,
                     "install_dir": null,
                     "hidden": true
@@ -335,9 +253,9 @@ fn launcher_store_self_heals_duplicate_records() -> anyhow::Result<()> {
                     "source": "steam",
                     "kind": "exe",
                     "open_directory": false,
-                    "open_files": [],
+                    "open_files": [".md"],
                     "publisher": null,
-                    "version": null,
+                    "version": "2.0",
                     "install_dir": null,
                     "hidden": false
                 },
@@ -362,14 +280,25 @@ fn launcher_store_self_heals_duplicate_records() -> anyhow::Result<()> {
     )?;
     let (store, warning) = LauncherStore::load(path.clone(), cache_dir);
     assert!(warning.is_none());
+    // 重复记录合并为一条并保留隐藏状态，来源合并为两条。
     assert!(store.find("scan.dup").is_none());
     let hidden = store.hidden_list();
     assert_eq!(hidden.len(), 1);
     assert_eq!(hidden[0].launcher_id, "scan.dup");
     assert_eq!(hidden[0].name, "第一条");
+    assert_eq!(
+        hidden[0].sources,
+        vec![LauncherSource::Registry, LauncherSource::Steam]
+    );
+    assert_eq!(hidden[0].version.as_deref(), Some("2.0"));
+    assert_eq!(hidden[0].open_files, vec![".md".to_string()]);
     assert!(store.find("scan.keep").is_some());
+
+    // 写回后是新格式：scanned 只剩 2 条，字段为 sources 数组。
     let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
     assert_eq!(raw["scanned"].as_array().map(|items| items.len()), Some(2));
+    assert!(raw["scanned"][0].get("source").is_none());
+    assert_eq!(raw["scanned"][0]["sources"][0], "registry");
     let _ = cogx_fs::remove_dir_all(&root);
     Ok(())
 }
@@ -403,7 +332,7 @@ fn demo_launcher() -> LauncherView {
         icon: Some("/tmp/icon.png".to_string()),
         target: "/tmp/demo".to_string(),
         args: String::new(),
-        source: LauncherSource::Manual,
+        sources: vec![LauncherSource::Manual],
         kind: LauncherKind::Exe,
         open_directory: false,
         open_files: Vec::new(),
@@ -421,7 +350,7 @@ fn scanned_launcher(id: &str, name: &str, target: &str) -> LauncherView {
         icon: None,
         target: target.to_string(),
         args: String::new(),
-        source: LauncherSource::StartMenu,
+        sources: vec![LauncherSource::StartMenu],
         kind: LauncherKind::Exe,
         open_directory: false,
         open_files: Vec::new(),

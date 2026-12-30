@@ -483,7 +483,6 @@
     "locateAction": "定位工作区",
     "openWorkspaceAction": "打开工作区",
     "openWithLabel": "打开工作区时同时使用",
-    "openWithNone": "未选择打开方式",
     "openWithAtLeastOne": "至少保留一种打开方式",
     "keepTabsLabel": "保留上次关闭时的标签",
     "keepTabsHint": "开启后，关闭工作区主窗会一并关闭插件并保存标签栏；下次启动工作区主窗时按原顺序恢复这些标签。关闭开关会清空已保存的标签。",

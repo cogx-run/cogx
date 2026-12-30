@@ -87,35 +87,6 @@ pub fn effective_openers(
     result
 }
 
-/// 计算目录实际生效的打开方式：通用打开方式中可同时打开目录与文件的程序在前，目录打开方式在后，去重保序。
-pub fn effective_directory_openers(
-    preferences: &FileOpenPreferences,
-    launchers: &[LauncherView],
-) -> Vec<String> {
-    let mut result: Vec<String> = Vec::new();
-    let mut push_directory = |launcher_id: &String, require_files: bool| {
-        let Some(launcher) = find_launcher(launchers, launcher_id) else {
-            return;
-        };
-        if !launcher.open_directory {
-            return;
-        }
-        if require_files && launcher.open_files.is_empty() {
-            return;
-        }
-        if !result.iter().any(|item| item == launcher_id) {
-            result.push(launcher_id.clone());
-        }
-    };
-    for id in &preferences.default_launchers {
-        push_directory(id, true);
-    }
-    for id in &preferences.directory_launchers {
-        push_directory(id, false);
-    }
-    result
-}
-
 /// 规范化文件打开规则：固定预览后缀强制存在并排在最前，自定义后缀去重规范化。
 pub fn normalize_file_open_preferences(preferences: &FileOpenPreferences) -> FileOpenPreferences {
     let mut rules: Vec<FileOpenRule> = Vec::new();
@@ -199,7 +170,6 @@ fn normalize_launchers(values: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::effective_directory_openers;
     use super::effective_openers;
     use super::extension_of_path;
     use super::is_fixed_preview_extension;
@@ -219,7 +189,7 @@ mod tests {
             icon: None,
             target: format!("/tmp/{id}"),
             args: String::new(),
-            source: LauncherSource::Manual,
+            sources: vec![LauncherSource::Manual],
             kind: LauncherKind::Exe,
             open_directory,
             open_files: open_files.iter().map(|item| (*item).to_string()).collect(),
@@ -348,31 +318,6 @@ mod tests {
         assert_eq!(
             effective_openers(&preferences, None, &launchers),
             vec!["explorer".to_string(), "code".to_string()]
-        );
-    }
-
-    // 覆盖：目录生效打开方式 = 通用里可同时打开目录与文件的程序 + 目录打开方式，去重保序。
-    #[test]
-    fn merges_general_and_directory_openers() {
-        let launchers = vec![
-            make_launcher("explorer", true, &["*"]),
-            make_launcher("code", true, &["*"]),
-            make_launcher("dironly", true, &[]),
-            make_launcher("fileonly", false, &["*"]),
-            make_launcher("nautilus", true, &[]),
-        ];
-        let preferences = FileOpenPreferences {
-            default_launchers: vec![
-                "explorer".to_string(),
-                "dironly".to_string(),
-                "fileonly".to_string(),
-            ],
-            directory_launchers: vec!["explorer".to_string(), "nautilus".to_string()],
-            rules: Vec::new(),
-        };
-        assert_eq!(
-            effective_directory_openers(&preferences, &launchers),
-            vec!["explorer".to_string(), "nautilus".to_string()]
         );
     }
 }

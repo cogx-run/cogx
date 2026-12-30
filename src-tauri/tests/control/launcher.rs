@@ -48,7 +48,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("launcher id missing"))?
         .to_string();
     assert!(launcher_id.starts_with("manual."));
-    assert_eq!(added["result"]["launcher"]["source"], "manual");
+    assert_eq!(added["result"]["launcher"]["sources"], json!(["manual"]));
     assert_eq!(added["result"]["launcher"]["kind"], "exe");
     assert_eq!(added["result"]["launcher"]["name"], "demo");
     assert_eq!(added["result"]["launcher"]["open_directory"], false);

@@ -66,7 +66,7 @@ export function makeLauncher(id: string, overrides: Partial<LauncherView> = {}):
     icon: null,
     target: `/tmp/${id}`,
     args: "",
-    source: "manual",
+    sources: ["manual"],
     kind: "exe",
     open_directory: false,
     open_files: [],

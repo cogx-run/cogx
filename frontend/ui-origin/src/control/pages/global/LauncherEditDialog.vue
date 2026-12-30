@@ -54,8 +54,13 @@ watch(
   { immediate: true },
 );
 
-function sourceLabel(source: LauncherView["source"]): string {
+function sourceLabel(source: LauncherView["sources"][number]): string {
   return t(`globalLaunchers.source.${source}`);
+}
+
+// 来源列表拼成一行展示（一个程序可被多个来源命中）。
+function sourcesLabel(sources: LauncherView["sources"]): string {
+  return sources.map(sourceLabel).join(" · ");
 }
 
 function kindLabel(kind: LauncherView["kind"]): string {
@@ -127,7 +132,7 @@ function submit(): void {
               t("globalLaunchers.infoSource")
             }}</span>
             <span class="text-foreground">
-              {{ sourceLabel(launcher.source) }} · {{ kindLabel(launcher.kind) }}
+              {{ sourcesLabel(launcher.sources) }} · {{ kindLabel(launcher.kind) }}
             </span>
           </div>
           <div class="cogx-launcher-edit-dialog__info-row flex gap-2">

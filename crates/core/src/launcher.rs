@@ -75,21 +75,6 @@ pub fn launcher_cache_summary(cache_dir: &Path) -> LauncherCacheView {
     }
 }
 
-/// 旧版覆盖字段：仅用于从旧版 `launchers.json` 迁移，不再写回。
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct LegacyLauncherOverride {
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    icon: Option<String>,
-    #[serde(default)]
-    args: Option<String>,
-    #[serde(default)]
-    open_directory: Option<bool>,
-    #[serde(default)]
-    open_files: Option<Vec<String>>,
-}
-
 /// 落盘的扫描程序记录：完整保存用户可编辑字段与隐藏状态。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredLauncher {
@@ -106,12 +91,6 @@ struct LauncherStoreData {
     scanned: Vec<StoredLauncher>,
     #[serde(default)]
     custom: Vec<LauncherView>,
-    /// 旧版覆盖配置：仅用于迁移。
-    #[serde(default, skip_serializing)]
-    overrides: BTreeMap<String, LegacyLauncherOverride>,
-    /// 旧版隐藏标识列表：仅用于迁移。
-    #[serde(default, skip_serializing)]
-    hidden: Vec<String>,
 }
 
 /// 启动器存储：只由 CoreRuntime 单线程写入；程序列表以 `launchers.json` 为准，缓存目录只存扫描快照与图标。
@@ -125,7 +104,7 @@ pub struct LauncherStore {
 }
 
 impl LauncherStore {
-    /// 从磁盘加载程序列表与扫描缓存；旧版格式会迁移为完整落盘的扫描记录。
+    /// 从磁盘加载程序列表与扫描缓存；旧数据中的重复扫描记录会合并为一条并追加来源。
     pub fn load(path: PathBuf, cache_dir: PathBuf) -> (Self, Option<String>) {
         let (mut data, warning) =
             load_json_or_default::<LauncherStoreData>(&path, "launcher store");
@@ -141,48 +120,15 @@ impl LauncherStore {
                 cache = Some(parsed);
             }
         }
-        let mut migrated = false;
-        // 旧版只把扫描项放在缓存里：首次加载时复制成落盘记录并应用旧覆盖与隐藏标识。
-        if let Some(snapshot) = &cache
-            && data.scanned.is_empty()
-        {
-            for item in &snapshot.items {
-                data.scanned.push(StoredLauncher {
-                    view: item.clone(),
-                    hidden: data.hidden.contains(&item.launcher_id),
-                });
-            }
-            migrated = true;
-        }
-        let has_legacy = !data.overrides.is_empty() || !data.hidden.is_empty();
-        if has_legacy {
-            for entry in data.scanned.iter_mut() {
-                if let Some(patch) = data.overrides.get(&entry.view.launcher_id) {
-                    apply_legacy_override(&mut entry.view, patch);
-                }
-            }
-            for item in data.custom.iter_mut() {
-                if let Some(patch) = data.overrides.get(&item.launcher_id) {
-                    apply_legacy_override(item, patch);
-                }
-            }
-            data.overrides.clear();
-            data.hidden.clear();
-            migrated = true;
-        }
-        // 自愈：旧版本扫描可能写入同标识的重复记录，加载时按标识去重并合并隐藏状态。
-        let (deduped, dedupe_changed) = dedupe_scanned(data.scanned);
-        data.scanned = deduped;
-        if dedupe_changed {
-            migrated = true;
-        }
+        let (healed, changed) = heal_scanned(data.scanned);
+        data.scanned = healed;
         let store = Self {
             path,
             cache_dir,
             data,
             cache_scanned_at: cache.map(|item| item.scanned_at),
         };
-        if migrated {
+        if changed {
             let _ = store.persist(&store.data);
         }
         (store, warning.or(cache_warning))
@@ -211,10 +157,11 @@ impl LauncherStore {
         result
     }
 
-    /// 写入一次系统扫描结果：与落盘扫描记录对比，新增的加入、消失的移除、已有保留用户编辑与隐藏状态；
-    /// 同时把原始扫描结果写入缓存快照。手动添加项不参与对比。
+    /// 写入一次系统扫描结果：同目标程序先合并来源，再与落盘扫描记录对比——
+    /// 新增的加入、消失的移除、已有保留用户编辑与隐藏状态；手动添加项不参与对比。
     pub fn sync_scanned(&mut self, fresh: Vec<LauncherView>) -> Vec<LauncherView> {
         let scanned_at = now_unix_ms();
+        let fresh = merge_scanned(fresh);
         let existing: BTreeMap<String, StoredLauncher> = self
             .data
             .scanned
@@ -222,11 +169,16 @@ impl LauncherStore {
             .cloned()
             .map(|entry| (entry.view.launcher_id.clone(), entry))
             .collect();
+        // 手动添加项优先，扫描结果里同目标的程序不再重复出现。
+        let manual_keys: BTreeSet<String> = self
+            .data
+            .custom
+            .iter()
+            .map(|item| normalize_target_key(&item.target))
+            .collect();
         let mut next_scanned: Vec<StoredLauncher> = Vec::new();
-        let mut seen_ids: BTreeSet<String> = BTreeSet::new();
         for item in &fresh {
-            // 同一次扫描可能从多个来源得到同一个程序（如 Steam 与注册表），按标识去重保留首条。
-            if !seen_ids.insert(item.launcher_id.clone()) {
+            if manual_keys.contains(&normalize_target_key(&item.target)) {
                 continue;
             }
             if let Some(old) = existing.get(&item.launcher_id) {
@@ -474,8 +426,64 @@ impl LauncherStore {
     }
 }
 
-// 按标识去重扫描记录：保留首条；任意副本带隐藏标记时合并为隐藏。返回去重结果与是否发生变化。
-fn dedupe_scanned(entries: Vec<StoredLauncher>) -> (Vec<StoredLauncher>, bool) {
+/// 合并同一次扫描里的重复程序：按目标路径归一化键合并为一条，来源追加去重，后续条目补齐缺失的元信息与能力。
+pub fn merge_scanned(launchers: Vec<LauncherView>) -> Vec<LauncherView> {
+    let mut index: BTreeMap<String, usize> = BTreeMap::new();
+    let mut result: Vec<LauncherView> = Vec::with_capacity(launchers.len());
+    for item in launchers {
+        let key = normalize_target_key(&item.target);
+        if let Some(&position) = index.get(&key) {
+            let existing = &mut result[position];
+            append_sources(existing, &item.sources);
+            if existing.publisher.is_none() {
+                existing.publisher = item.publisher;
+            }
+            if existing.version.is_none() {
+                existing.version = item.version;
+            }
+            if existing.install_dir.is_none() {
+                existing.install_dir = item.install_dir;
+            }
+            if existing.icon.is_none() {
+                existing.icon = item.icon;
+            }
+            existing.open_directory = existing.open_directory || item.open_directory;
+            merge_open_files(existing, &item.open_files);
+            continue;
+        }
+        index.insert(key, result.len());
+        result.push(item);
+    }
+    result
+}
+
+// 追加来源并去重。
+fn append_sources(existing: &mut LauncherView, sources: &[LauncherSource]) {
+    for source in sources {
+        if !existing.sources.contains(source) {
+            existing.sources.push(*source);
+        }
+    }
+}
+
+// 合并可打开文件后缀：任一方为通配则归为通配，否则取并集。
+fn merge_open_files(existing: &mut LauncherView, incoming: &[String]) {
+    if existing.open_files.iter().any(|value| value == "*") {
+        return;
+    }
+    if incoming.iter().any(|value| value == "*") {
+        existing.open_files = vec!["*".to_string()];
+        return;
+    }
+    for extension in incoming {
+        if !existing.open_files.contains(extension) {
+            existing.open_files.push(extension.clone());
+        }
+    }
+}
+
+// 加载自愈：把落盘数据里同标识的重复扫描记录合并为一条（来源追加、隐藏状态合并），返回结果与是否变化。
+fn heal_scanned(entries: Vec<StoredLauncher>) -> (Vec<StoredLauncher>, bool) {
     let mut index: BTreeMap<String, usize> = BTreeMap::new();
     let mut result: Vec<StoredLauncher> = Vec::with_capacity(entries.len());
     let mut changed = false;
@@ -483,9 +491,24 @@ fn dedupe_scanned(entries: Vec<StoredLauncher>) -> (Vec<StoredLauncher>, bool) {
         let launcher_id = entry.view.launcher_id.clone();
         if let Some(&position) = index.get(&launcher_id) {
             changed = true;
-            if entry.hidden {
-                result[position].hidden = true;
+            let existing = &mut result[position];
+            append_sources(&mut existing.view, &entry.view.sources);
+            if existing.view.publisher.is_none() {
+                existing.view.publisher = entry.view.publisher;
             }
+            if existing.view.version.is_none() {
+                existing.view.version = entry.view.version;
+            }
+            if existing.view.install_dir.is_none() {
+                existing.view.install_dir = entry.view.install_dir;
+            }
+            if existing.view.icon.is_none() {
+                existing.view.icon = entry.view.icon;
+            }
+            existing.view.open_directory =
+                existing.view.open_directory || entry.view.open_directory;
+            merge_open_files(&mut existing.view, &entry.view.open_files);
+            existing.hidden = existing.hidden || entry.hidden;
             continue;
         }
         index.insert(launcher_id, result.len());
@@ -540,7 +563,7 @@ fn builtin(
         icon: None,
         target: target.to_string(),
         args: String::new(),
-        source: LauncherSource::Builtin,
+        sources: vec![LauncherSource::Builtin],
         kind: LauncherKind::Builtin,
         open_directory,
         open_files,
@@ -705,30 +728,6 @@ pub fn normalize_target_key(text: &str) -> String {
         value.pop();
     }
     value
-}
-
-// 把旧版覆盖字段应用到启动器视图（仅用于迁移）。
-fn apply_legacy_override(view: &mut LauncherView, patch: &LegacyLauncherOverride) {
-    if let Some(name) = &patch.name {
-        view.name = name.clone();
-    }
-    if let Some(icon) = &patch.icon {
-        let trimmed = icon.trim();
-        view.icon = if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed.to_string())
-        };
-    }
-    if let Some(args) = &patch.args {
-        view.args = args.clone();
-    }
-    if let Some(value) = patch.open_directory {
-        view.open_directory = value;
-    }
-    if let Some(values) = &patch.open_files {
-        view.open_files = normalize_extensions(values);
-    }
 }
 
 // 规范化可打开文件后缀：小写、补前导点、去重；出现 `*` 时只保留通配。

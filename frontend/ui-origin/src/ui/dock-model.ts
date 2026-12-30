@@ -105,7 +105,7 @@ export function buildAllDockEntries(
     byKey.set(entry.key, entry);
   }
   for (const launcher of launchers) {
-    if (launcher.source === "builtin") {
+    if (launcher.sources.includes("builtin")) {
       continue;
     }
     const entry: DockEntry = {
