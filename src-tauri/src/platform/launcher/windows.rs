@@ -109,12 +109,13 @@ struct RegistryRow {
 }
 
 /// 扫描 Windows 开始菜单、UWP 应用、注册表卸载项与 Steam 库。
-pub(super) fn scan_system() -> Vec<LauncherView> {
+pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
     let mut launchers: Vec<LauncherView> = Vec::new();
-    let output = match run_powershell(SCAN_SCRIPT) {
-        Some(text) => serde_json::from_str::<ScanOutput>(&text).unwrap_or_default(),
-        None => ScanOutput::default(),
+    let Some(text) = run_powershell(SCAN_SCRIPT) else {
+        return Err(CogxError::internal("failed to run system app scan script").into());
     };
+    let output: ScanOutput = serde_json::from_str(&text)
+        .map_err(|error| CogxError::internal(format!("invalid system app scan output: {error}")))?;
     let mut merged: BTreeMap<String, LauncherView> = BTreeMap::new();
     for row in &output.shortcuts {
         if let Some(view) = shortcut_launcher(row) {
@@ -157,7 +158,7 @@ pub(super) fn scan_system() -> Vec<LauncherView> {
     merged.retain(|_, view| !is_builtin_duplicate(&view.target));
     launchers.extend(merged.into_values());
     launchers.extend(scan_steam(&output.steam_path));
-    launchers
+    Ok(launchers)
 }
 
 // 判断目标是否为系统自带的资源管理器，避免与内置启动器重复。

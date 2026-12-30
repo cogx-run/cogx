@@ -1,9 +1,6 @@
-use super::LauncherOverride;
 use super::LauncherStore;
-use super::apply_override;
 use super::builtin_launchers;
 use super::infer_capabilities;
-use super::merge_override;
 use super::normalize_extensions;
 use super::normalize_target_key;
 use crate::contract::host_api::LauncherUpdateParams;
@@ -24,34 +21,6 @@ fn normalizes_open_file_extensions() {
     assert!(normalize_extensions(&[" ".to_string()]).is_empty());
 }
 
-// 覆盖：覆盖字段按传入项合并并应用到视图，空图标清空原有图标。
-#[test]
-fn merges_and_applies_launcher_override() {
-    let mut target = LauncherOverride::default();
-    merge_override(
-        &mut target,
-        LauncherOverride {
-            name: Some("新名字".to_string()),
-            open_files: Some(vec!["HTML".to_string()]),
-            ..Default::default()
-        },
-    );
-    merge_override(
-        &mut target,
-        LauncherOverride {
-            icon: Some("  ".to_string()),
-            ..Default::default()
-        },
-    );
-    assert_eq!(target.name.as_deref(), Some("新名字"));
-    assert_eq!(target.open_files, Some(vec![".html".to_string()]));
-    let mut view = demo_launcher();
-    apply_override(&mut view, &target);
-    assert_eq!(view.name, "新名字");
-    assert_eq!(view.open_files, vec![".html".to_string()]);
-    assert!(view.icon.is_none());
-}
-
 // 覆盖：内置能力推断与路径比较键归一化。
 #[test]
 fn infers_capabilities_and_normalizes_keys() {
@@ -68,7 +37,7 @@ fn infers_capabilities_and_normalizes_keys() {
     );
 }
 
-// 覆盖：存储先写盘再改内存，添加/更新/删除与覆盖叠加生效。
+// 覆盖：手动添加项与更新直接写入 launchers.json，删除移除记录，内置项拒绝修改与删除。
 #[test]
 fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     let root = create_temp_root("launcher-store")?;
@@ -83,6 +52,7 @@ fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     assert_eq!(store.list().len(), 3);
     let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
     assert_eq!(raw["custom"][0]["launcher_id"], "manual.demo");
+    assert!(raw.get("overrides").is_none());
 
     let updated = store.update(&LauncherUpdateParams {
         launcher_id: "manual.demo".to_string(),
@@ -96,8 +66,11 @@ fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     assert!(updated.icon.is_none());
     assert!(updated.open_directory);
     assert_eq!(updated.open_files, vec![".html".to_string()]);
+    let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
+    assert_eq!(raw["custom"][0]["name"], "新名字");
+    assert_eq!(raw["custom"][0]["args"], "--flag {path}");
 
-    // 重新加载后覆盖仍生效
+    // 重新加载后修改仍生效
     let (reloaded, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
     assert!(warning.is_none());
     let found = reloaded
@@ -109,120 +82,199 @@ fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     assert!(store.delete("manual.demo")?);
     assert!(store.find("manual.demo").is_none());
     assert!(store.delete("explorer").is_err());
+    assert!(
+        store
+            .update(&LauncherUpdateParams {
+                launcher_id: "explorer".to_string(),
+                name: Some("改名".to_string()),
+                icon: None,
+                args: None,
+                open_directory: None,
+                open_files: None,
+            })
+            .is_err()
+    );
     let _ = cogx_fs::remove_dir_all(&root);
     Ok(())
 }
 
-// 覆盖：扫描结果写入磁盘缓存并可在重启后恢复，清理缓存后回到未扫描状态。
+// 覆盖：扫描结果落盘为完整记录（含用户修改与隐藏状态），重新扫描只做增删对比，清理缓存不影响程序列表。
 #[test]
-fn launcher_store_persists_scan_cache_and_clears() -> anyhow::Result<()> {
+fn launcher_store_scan_diff_keeps_edits_and_hides() -> anyhow::Result<()> {
     let root = create_temp_root("launcher-scan")?;
     let path = root.join("launchers.json");
     let cache_dir = root.join("cache").join("launchers");
     let (mut store, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
     assert!(warning.is_none());
-    assert_eq!(store.list().len(), 2);
     assert!(!store.has_scanned());
     assert!(store.scanned_at().is_none());
-    let scanned = LauncherView {
-        launcher_id: "scan.demo".to_string(),
-        name: "扫描应用".to_string(),
-        icon: None,
-        target: "/tmp/scan-demo".to_string(),
-        args: String::new(),
-        source: LauncherSource::StartMenu,
-        kind: LauncherKind::Exe,
-        open_directory: false,
-        open_files: Vec::new(),
-        publisher: None,
-        version: None,
-        install_dir: None,
-    };
-    let merged = store.sync_scanned(vec![scanned]);
-    assert_eq!(merged.len(), 3);
+
+    let first = scanned_launcher("scan.a", "应用 A", "/tmp/a");
+    let second = scanned_launcher("scan.b", "应用 B", "/tmp/b");
+    let merged = store.sync_scanned(vec![first, second]);
+    assert_eq!(merged.len(), 4);
     assert!(store.has_scanned());
     assert!(store.scanned_at().is_some());
     assert!(cache_dir.join("launchers.json").exists());
     let summary = crate::launcher::launcher_cache_summary(&cache_dir);
-    assert_eq!(summary.count, 1);
+    assert_eq!(summary.count, 2);
     assert!(summary.size_bytes > 0);
     assert!(summary.updated_at > 0);
 
-    // 重启后直接从磁盘缓存恢复扫描结果
-    let (reloaded, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
-    assert!(warning.is_none());
-    assert!(reloaded.has_scanned());
-    assert!(reloaded.find("scan.demo").is_some());
-    assert_eq!(reloaded.list().len(), 3);
-
-    // 隐藏扫描项后列表与查找都不再返回
-    assert!(store.delete("scan.demo")?);
-    assert!(store.find("scan.demo").is_none());
-    assert_eq!(store.list().len(), 2);
-
-    // 清理缓存：目录删除、内存清空、释放字节大于 0
-    let freed = store.clear_scanned_cache();
-    assert!(freed > 0);
-    assert!(!store.has_scanned());
-    assert!(!cache_dir.exists());
-    let _ = cogx_fs::remove_dir_all(&root);
-    Ok(())
-}
-
-// 覆盖：扫描项删除即隐藏并进入隐藏列表，取消隐藏后重新出现在列表与查找结果中。
-#[test]
-fn hides_and_unhides_scanned_launcher() -> anyhow::Result<()> {
-    let root = create_temp_root("launcher-hide")?;
-    let path = root.join("launchers.json");
-    let cache_dir = root.join("cache").join("launchers");
-    let (mut store, warning) = LauncherStore::load(path.clone(), cache_dir);
-    assert!(warning.is_none());
-    let scanned = LauncherView {
-        launcher_id: "scan.demo".to_string(),
-        name: "扫描应用".to_string(),
-        icon: None,
-        target: "/tmp/scan-demo".to_string(),
-        args: String::new(),
-        source: LauncherSource::StartMenu,
-        kind: LauncherKind::Exe,
-        open_directory: false,
-        open_files: Vec::new(),
-        publisher: None,
-        version: None,
-        install_dir: None,
-    };
-    store.sync_scanned(vec![scanned]);
+    // 扫描记录已复制进 launchers.json，修改直接写这份文件。
     store.update(&LauncherUpdateParams {
-        launcher_id: "scan.demo".to_string(),
+        launcher_id: "scan.a".to_string(),
         name: Some("改过的名字".to_string()),
         icon: None,
         args: Some("--flag".to_string()),
         open_directory: Some(true),
         open_files: Some(vec![".md".to_string()]),
     })?;
-    assert!(store.delete("scan.demo")?);
-    assert!(store.find("scan.demo").is_none());
-    assert!(
-        store
-            .list()
-            .iter()
-            .all(|item| item.launcher_id != "scan.demo")
-    );
+    let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
+    assert_eq!(raw["scanned"][0]["name"], "改过的名字");
+    assert!(raw.get("overrides").is_none());
+
+    // 隐藏后进入隐藏列表，取消隐藏后恢复。
+    assert!(store.delete("scan.b")?);
+    assert!(store.find("scan.b").is_none());
     let hidden = store.hidden_list();
     assert_eq!(hidden.len(), 1);
-    assert_eq!(hidden[0].launcher_id, "scan.demo");
-    assert_eq!(hidden[0].name, "改过的名字");
-    assert!(store.unhide("scan.demo")?);
+    assert_eq!(hidden[0].launcher_id, "scan.b");
+    assert!(store.unhide("scan.b")?);
     assert!(store.hidden_list().is_empty());
-    let restored = store
-        .find("scan.demo")
-        .ok_or_else(|| anyhow::anyhow!("scan launcher missing after unhide"))?;
-    // 隐藏与取消隐藏不丢失用户覆盖。
-    assert_eq!(restored.name, "改过的名字");
-    assert_eq!(restored.args, "--flag");
-    assert!(restored.open_directory);
-    assert_eq!(restored.open_files, vec![".md".to_string()]);
-    assert!(!store.unhide("scan.demo")?);
+    assert!(!store.unhide("scan.b")?);
+
+    // 重新扫描：scan.a 保留用户编辑，scan.b 从扫描中消失被移除，scan.c 新增。
+    store.delete("scan.b")?;
+    let fresh = vec![
+        scanned_launcher("scan.a", "应用 A 原始", "/tmp/a"),
+        scanned_launcher("scan.c", "应用 C", "/tmp/c"),
+    ];
+    let merged = store.sync_scanned(fresh);
+    let ids: Vec<&str> = merged
+        .iter()
+        .map(|item| item.launcher_id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["explorer", "terminal", "scan.a", "scan.c"]);
+    let kept = store
+        .find("scan.a")
+        .ok_or_else(|| anyhow::anyhow!("scan.a missing"))?;
+    assert_eq!(kept.name, "改过的名字");
+    assert_eq!(kept.args, "--flag");
+    assert!(kept.open_directory);
+    assert_eq!(kept.open_files, vec![".md".to_string()]);
+    assert!(store.find("scan.b").is_none());
+
+    // 重启后直接从 launchers.json 恢复完整列表
+    let (reloaded, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
+    assert!(warning.is_none());
+    assert!(reloaded.has_scanned());
+    assert_eq!(reloaded.list().len(), 4);
+    assert!(reloaded.find("scan.a").is_some());
+
+    // 清理缓存只删快照与图标，程序列表保持不变，仅回到未扫描状态。
+    let freed = store.clear_scanned_cache();
+    assert!(freed > 0);
+    assert!(!store.has_scanned());
+    assert!(!cache_dir.exists());
+    assert_eq!(store.list().len(), 4);
+    assert!(store.find("scan.a").is_some());
+    let _ = cogx_fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：旧版 launchers.json（custom + overrides + hidden）加载时迁移为落盘扫描记录并应用旧覆盖与隐藏。
+#[test]
+fn launcher_store_migrates_legacy_format() -> anyhow::Result<()> {
+    let root = create_temp_root("launcher-migrate")?;
+    let path = root.join("launchers.json");
+    let cache_dir = root.join("cache").join("launchers");
+    cogx_fs::create_dir_all(&cache_dir)?;
+    cogx_fs::write(
+        &path,
+        r#"{
+            "custom": [{
+                "launcher_id": "manual.demo",
+                "name": "手动旧名",
+                "icon": null,
+                "target": "/tmp/demo",
+                "args": "",
+                "source": "manual",
+                "kind": "exe",
+                "open_directory": false,
+                "open_files": [],
+                "publisher": null,
+                "version": null,
+                "install_dir": null
+            }],
+            "overrides": {
+                "manual.demo": { "name": "手动新名" },
+                "scan.a": { "name": "扫描新名", "open_files": ["md"] }
+            },
+            "hidden": ["scan.b"]
+        }"#,
+    )?;
+    let cache = serde_json::json!({
+        "scanned_at": 1234,
+        "items": [
+            {
+                "launcher_id": "scan.a",
+                "name": "扫描旧名",
+                "icon": null,
+                "target": "/tmp/a",
+                "args": "",
+                "source": "start_menu",
+                "kind": "exe",
+                "open_directory": false,
+                "open_files": [],
+                "publisher": null,
+                "version": null,
+                "install_dir": null
+            },
+            {
+                "launcher_id": "scan.b",
+                "name": "扫描 B",
+                "icon": null,
+                "target": "/tmp/b",
+                "args": "",
+                "source": "start_menu",
+                "kind": "exe",
+                "open_directory": false,
+                "open_files": [],
+                "publisher": null,
+                "version": null,
+                "install_dir": null
+            }
+        ]
+    });
+    cogx_fs::write(
+        cache_dir.join("launchers.json"),
+        serde_json::to_string(&cache)?.as_bytes(),
+    )?;
+
+    let (store, warning) = LauncherStore::load(path.clone(), cache_dir);
+    assert!(warning.is_none());
+    assert!(store.has_scanned());
+    assert_eq!(store.scanned_at(), Some(1234));
+    let manual = store
+        .find("manual.demo")
+        .ok_or_else(|| anyhow::anyhow!("manual missing"))?;
+    assert_eq!(manual.name, "手动新名");
+    let scanned = store
+        .find("scan.a")
+        .ok_or_else(|| anyhow::anyhow!("scan.a missing"))?;
+    assert_eq!(scanned.name, "扫描新名");
+    assert_eq!(scanned.open_files, vec![".md".to_string()]);
+    assert!(store.find("scan.b").is_none());
+    let hidden = store.hidden_list();
+    assert_eq!(hidden.len(), 1);
+    assert_eq!(hidden[0].launcher_id, "scan.b");
+
+    // 迁移结果已写回落盘文件，旧字段不再存在。
+    let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
+    assert!(raw.get("overrides").is_none());
+    assert!(raw.get("hidden").is_none());
+    assert_eq!(raw["scanned"].as_array().map(|items| items.len()), Some(2));
     let _ = cogx_fs::remove_dir_all(&root);
     Ok(())
 }
@@ -257,6 +309,24 @@ fn demo_launcher() -> LauncherView {
         target: "/tmp/demo".to_string(),
         args: String::new(),
         source: LauncherSource::Manual,
+        kind: LauncherKind::Exe,
+        open_directory: false,
+        open_files: Vec::new(),
+        publisher: None,
+        version: None,
+        install_dir: None,
+    }
+}
+
+// 测试用扫描启动器记录。
+fn scanned_launcher(id: &str, name: &str, target: &str) -> LauncherView {
+    LauncherView {
+        launcher_id: id.to_string(),
+        name: name.to_string(),
+        icon: None,
+        target: target.to_string(),
+        args: String::new(),
+        source: LauncherSource::StartMenu,
         kind: LauncherKind::Exe,
         open_directory: false,
         open_files: Vec::new(),

@@ -35,7 +35,7 @@ pub(super) async fn resolve_launchers(
         let scanned =
             tokio::task::spawn_blocking(move || crate::platform::launcher::scan_system(&cache_dir))
                 .await
-                .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))?;
+                .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))??;
         launchers = state
             .core
             .call(move |core| core.launcher_sync_scanned(scanned))
@@ -71,7 +71,7 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
         let cache_dir = launcher_cache_dir(state);
         tokio::task::spawn_blocking(move || crate::platform::launcher::scan_system(&cache_dir))
             .await
-            .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))?
+            .map_err(|error| CogxError::internal(format!("launcher scan failed: {error}")))??
     } else {
         Vec::new()
     };

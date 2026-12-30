@@ -90,7 +90,8 @@ async fn launcher_management_api() -> anyhow::Result<()> {
         env.root.join("global").join("launchers.json"),
     )?)?;
     assert_eq!(saved["custom"][0]["launcher_id"], launcher_id);
-    assert_eq!(saved["overrides"][&launcher_id]["name"], "My Demo");
+    assert_eq!(saved["custom"][0]["name"], "My Demo");
+    assert!(saved.get("overrides").is_none());
 
     // 列表反映覆盖后的名称
     let listed = request(&mut host, 5, &host_token, "launcher.list", json!({})).await?;

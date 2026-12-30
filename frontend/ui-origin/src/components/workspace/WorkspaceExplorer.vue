@@ -283,6 +283,7 @@ defineExpose({ refresh, rootLoading });
           v-else
           :openers="props.directoryOpeners ?? []"
           directory
+          @open-with="(launcherId: string) => emit('open-with', row.entry.path, launcherId)"
           @open-system="emit('open-system', row.entry.path)"
           @reveal="emit('reveal', row.entry.path)"
         />

@@ -1,6 +1,7 @@
-//! 启动器规则与存储：内置启动器、能力推断、用户覆盖与 `launchers.json` 单写者；平台扫描与启动在 `src-tauri/src/platform/launcher`。
+//! 程序启动器规则与存储：内置启动器、能力推断与 `launchers.json` 单写者；平台扫描与启动在 `src-tauri/src/platform/launcher`。
 //!
-//! 扫描结果缓存在全局缓存目录 `cache/launchers/`，供启动时直接复用与缓存管理清理。
+//! `~/.cogx_global/launchers.json` 保存完整程序列表（扫描程序副本与手动添加项，含名称、图标、参数、能力与隐藏状态），
+//! 修改与隐藏都直接写这份文件；`cache/launchers/` 只保存系统扫描快照与图标缓存。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -43,7 +44,7 @@ pub fn is_valid_launcher_icon_id(value: &str) -> bool {
         .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
 }
 
-/// 扫描缓存落盘结构：扫描时间与扫描到的原始启动器列表。
+/// 扫描缓存落盘结构：扫描时间与扫描到的原始启动器列表（只作副本，不承载用户修改）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct LauncherScanCache {
     #[serde(default)]
@@ -73,160 +74,203 @@ pub fn launcher_cache_summary(cache_dir: &Path) -> LauncherCacheView {
     }
 }
 
-/// 单个启动器的用户覆盖字段：未设置表示沿用扫描或内置默认值。
+/// 旧版覆盖字段：仅用于从旧版 `launchers.json` 迁移，不再写回。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct LauncherOverride {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+struct LegacyLauncherOverride {
+    #[serde(default)]
     name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     icon: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     args: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     open_directory: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     open_files: Option<Vec<String>>,
 }
 
-impl LauncherOverride {
-    // 判断本次更新是否至少带一个字段。
-    fn is_empty(&self) -> bool {
-        self.name.is_none()
-            && self.icon.is_none()
-            && self.args.is_none()
-            && self.open_directory.is_none()
-            && self.open_files.is_none()
-    }
+/// 落盘的扫描程序记录：完整保存用户可编辑字段与隐藏状态。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredLauncher {
+    #[serde(flatten)]
+    view: LauncherView,
+    #[serde(default)]
+    hidden: bool,
 }
 
-/// 启动器落盘数据：手动添加项、覆盖配置与隐藏的扫描项。
+/// 启动器落盘数据：扫描程序副本与手动添加项。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct LauncherStoreData {
     #[serde(default)]
+    scanned: Vec<StoredLauncher>,
+    #[serde(default)]
     custom: Vec<LauncherView>,
-    #[serde(default)]
-    overrides: BTreeMap<String, LauncherOverride>,
-    #[serde(default)]
+    /// 旧版覆盖配置：仅用于迁移。
+    #[serde(default, skip_serializing)]
+    overrides: BTreeMap<String, LegacyLauncherOverride>,
+    /// 旧版隐藏标识列表：仅用于迁移。
+    #[serde(default, skip_serializing)]
     hidden: Vec<String>,
 }
 
-/// 启动器存储：只由 CoreRuntime 单线程写入；平台扫描结果缓存在内存并落盘到 `cache/launchers/launchers.json`。
+/// 启动器存储：只由 CoreRuntime 单线程写入；程序列表以 `launchers.json` 为准，缓存目录只存扫描快照与图标。
 pub struct LauncherStore {
     path: PathBuf,
     /// 扫描缓存目录：`cache/launchers`，图标在其下 `icons/`。
     cache_dir: PathBuf,
     data: LauncherStoreData,
-    scanned: Option<Vec<LauncherView>>,
-    /// 最近一次扫描时间（Unix 毫秒）；从未扫描为空。
-    scanned_at: Option<i64>,
+    /// 扫描快照时间（Unix 毫秒）；缓存被清理后为空。
+    cache_scanned_at: Option<i64>,
 }
 
 impl LauncherStore {
-    /// 从磁盘加载启动器配置与扫描缓存；文件缺失按空配置处理，损坏时回退默认并返回警告。
+    /// 从磁盘加载程序列表与扫描缓存；旧版格式会迁移为完整落盘的扫描记录。
     pub fn load(path: PathBuf, cache_dir: PathBuf) -> (Self, Option<String>) {
-        let (data, warning) = load_json_or_default::<LauncherStoreData>(&path, "launcher store");
-        let mut scanned: Option<Vec<LauncherView>> = None;
-        let mut scanned_at: Option<i64> = None;
-        let mut cache_warning: Option<String> = None;
+        let (mut data, warning) =
+            load_json_or_default::<LauncherStoreData>(&path, "launcher store");
         let cache_path = cache_dir.join("launchers.json");
+        let mut cache: Option<LauncherScanCache> = None;
+        let mut cache_warning: Option<String> = None;
         if cogx_fs::metadata(&cache_path).is_ok() {
-            let (cache, parsed_warning) =
+            let (parsed, parsed_warning) =
                 load_json_or_default::<LauncherScanCache>(&cache_path, "launcher cache");
             if let Some(text) = parsed_warning {
                 cache_warning = Some(text);
             } else {
-                scanned = Some(cache.items);
-                scanned_at = Some(cache.scanned_at);
+                cache = Some(parsed);
             }
         }
-        (
-            Self {
-                path,
-                cache_dir,
-                data,
-                scanned,
-                scanned_at,
-            },
-            warning.or(cache_warning),
-        )
+        let mut migrated = false;
+        // 旧版只把扫描项放在缓存里：首次加载时复制成落盘记录并应用旧覆盖与隐藏标识。
+        if let Some(snapshot) = &cache
+            && data.scanned.is_empty()
+        {
+            for item in &snapshot.items {
+                data.scanned.push(StoredLauncher {
+                    view: item.clone(),
+                    hidden: data.hidden.contains(&item.launcher_id),
+                });
+            }
+            migrated = true;
+        }
+        let has_legacy = !data.overrides.is_empty() || !data.hidden.is_empty();
+        if has_legacy {
+            for entry in data.scanned.iter_mut() {
+                if let Some(patch) = data.overrides.get(&entry.view.launcher_id) {
+                    apply_legacy_override(&mut entry.view, patch);
+                }
+            }
+            for item in data.custom.iter_mut() {
+                if let Some(patch) = data.overrides.get(&item.launcher_id) {
+                    apply_legacy_override(item, patch);
+                }
+            }
+            data.overrides.clear();
+            data.hidden.clear();
+            migrated = true;
+        }
+        let store = Self {
+            path,
+            cache_dir,
+            data,
+            cache_scanned_at: cache.map(|item| item.scanned_at),
+        };
+        if migrated {
+            let _ = store.persist(&store.data);
+        }
+        (store, warning.or(cache_warning))
     }
 
-    /// 列出全部启动器：内置项、已缓存扫描项与手动项，叠加用户覆盖并过滤隐藏项。
+    /// 列出全部可用启动器：内置项、未隐藏的扫描项与手动添加项。
     pub fn list(&self) -> Vec<LauncherView> {
+        let mut result = builtin_launchers();
+        for entry in &self.data.scanned {
+            if !entry.hidden {
+                result.push(entry.view.clone());
+            }
+        }
+        result.extend(self.data.custom.iter().cloned());
+        result
+    }
+
+    /// 列出被隐藏的扫描程序。
+    pub fn hidden_list(&self) -> Vec<LauncherView> {
         let mut result: Vec<LauncherView> = Vec::new();
-        let scanned = self.scanned.as_deref().unwrap_or(&[]);
-        let bases = builtin_launchers()
-            .into_iter()
-            .chain(scanned.iter().cloned())
-            .chain(self.data.custom.iter().cloned());
-        for base in bases {
-            if self.data.hidden.contains(&base.launcher_id) {
-                continue;
+        for entry in &self.data.scanned {
+            if entry.hidden {
+                result.push(entry.view.clone());
             }
-            let mut view = base;
-            if let Some(patch) = self.data.overrides.get(&view.launcher_id) {
-                apply_override(&mut view, patch);
-            }
-            result.push(view);
         }
         result
     }
 
-    /// 写入一次平台扫描结果并返回合并后的完整列表；仅由显式扫描或按需解析触发。
-    ///
-    /// 扫描结果同步落盘到 `cache/launchers/launchers.json`，写缓存失败不影响本次返回。
-    pub fn sync_scanned(&mut self, scanned: Vec<LauncherView>) -> Vec<LauncherView> {
+    /// 写入一次系统扫描结果：与落盘扫描记录对比，新增的加入、消失的移除、已有保留用户编辑与隐藏状态；
+    /// 同时把原始扫描结果写入缓存快照。手动添加项不参与对比。
+    pub fn sync_scanned(&mut self, fresh: Vec<LauncherView>) -> Vec<LauncherView> {
         let scanned_at = now_unix_ms();
-        self.scanned = Some(scanned);
-        self.scanned_at = Some(scanned_at);
-        let _ = self.persist_scan_cache();
+        let existing: BTreeMap<String, StoredLauncher> = self
+            .data
+            .scanned
+            .iter()
+            .cloned()
+            .map(|entry| (entry.view.launcher_id.clone(), entry))
+            .collect();
+        let mut next_scanned: Vec<StoredLauncher> = Vec::new();
+        for item in &fresh {
+            if let Some(old) = existing.get(&item.launcher_id) {
+                let mut kept = old.clone();
+                // 旧记录缺少图标时用本次扫描提取到的图标补上。
+                if kept.view.icon.is_none() {
+                    kept.view.icon = item.icon.clone();
+                }
+                next_scanned.push(kept);
+            } else {
+                next_scanned.push(StoredLauncher {
+                    view: item.clone(),
+                    hidden: false,
+                });
+            }
+        }
+        let mut next = self.data.clone();
+        next.scanned = next_scanned;
+        let _ = self.persist(&next);
+        self.data = next;
+        self.cache_scanned_at = Some(scanned_at);
+        let _ = self.persist_scan_cache(scanned_at, &fresh);
         self.list()
     }
 
-    /// 列出被用户隐藏的启动器：只包含仍存在于内置、扫描或手动记录中的条目，并叠加覆盖配置。
-    pub fn hidden_list(&self) -> Vec<LauncherView> {
-        let scanned = self.scanned.as_deref().unwrap_or(&[]);
-        let bases = builtin_launchers()
-            .into_iter()
-            .chain(scanned.iter().cloned())
-            .chain(self.data.custom.iter().cloned());
-        let mut result: Vec<LauncherView> = Vec::new();
-        for base in bases {
-            if !self.data.hidden.contains(&base.launcher_id) {
-                continue;
-            }
-            let mut view = base;
-            if let Some(patch) = self.data.overrides.get(&view.launcher_id) {
-                apply_override(&mut view, patch);
-            }
-            result.push(view);
-        }
-        result
-    }
-
-    /// 取消隐藏启动器：从隐藏列表移除并落盘；原本不在隐藏列表时返回 false。
+    /// 取消隐藏扫描程序：把落盘记录的隐藏标记改回未隐藏；原本未隐藏返回 false。
     pub fn unhide(&mut self, launcher_id: &str) -> anyhow::Result<bool> {
-        if !self.data.hidden.iter().any(|item| item == launcher_id) {
+        let index = self
+            .data
+            .scanned
+            .iter()
+            .position(|entry| entry.view.launcher_id == launcher_id);
+        let Some(index) = index else {
+            return Ok(false);
+        };
+        if !self.data.scanned[index].hidden {
             return Ok(false);
         }
         let mut next = self.data.clone();
-        next.hidden.retain(|item| item != launcher_id);
+        next.scanned[index].hidden = false;
         self.persist(&next)?;
         self.data = next;
         Ok(true)
     }
 
-    /// 最近一次系统扫描时间（Unix 毫秒）；从未扫描返回 None。
+    /// 最近一次系统扫描时间（Unix 毫秒）；缓存被清理后返回 None。
     pub fn scanned_at(&self) -> Option<i64> {
-        self.scanned_at
+        self.cache_scanned_at
     }
 
-    /// 是否已经完成过至少一次系统扫描；供前端首次进入页面时决定是否自动扫描。
+    /// 是否已有可用的扫描快照；缓存被清理后返回 false，前端会重新触发扫描。
     pub fn has_scanned(&self) -> bool {
-        self.scanned.is_some()
+        self.cache_scanned_at.is_some()
     }
 
-    /// 清理扫描缓存目录与内存扫描结果，返回释放的字节数；无缓存返回 0。
+    /// 清理扫描缓存目录（快照与图标），返回释放字节数；`launchers.json` 中的程序列表保持不变。
     pub fn clear_scanned_cache(&mut self) -> u64 {
         let freed = match cogx_fs::symlink_metadata(&self.cache_dir) {
             Ok(metadata) if metadata.is_dir() => {
@@ -242,45 +286,38 @@ impl LauncherStore {
         freed
     }
 
-    /// 仅清空内存中的扫描结果（缓存目录已被整体清空时使用）。
+    /// 仅清空内存中的扫描快照时间（缓存目录已被整体清空时使用）。
     pub fn reset_scanned(&mut self) {
-        self.scanned = None;
-        self.scanned_at = None;
+        self.cache_scanned_at = None;
     }
 
-    // 把当前扫描结果写入缓存文件；目录不存在时先创建。
-    fn persist_scan_cache(&self) -> anyhow::Result<()> {
-        let Some(scanned) = &self.scanned else {
-            return Ok(());
-        };
+    // 把原始扫描结果写入缓存快照；目录不存在时先创建。
+    fn persist_scan_cache(&self, scanned_at: i64, items: &[LauncherView]) -> anyhow::Result<()> {
         cogx_fs::create_dir_all(&self.cache_dir)?;
         let cache = LauncherScanCache {
-            scanned_at: self.scanned_at.unwrap_or_default(),
-            items: scanned.clone(),
+            scanned_at,
+            items: items.to_vec(),
         };
         write_json_atomic(&self.cache_dir.join("launchers.json"), &cache)?;
         Ok(())
     }
 
-    /// 按标识查找单个启动器；只查内置、手动与已缓存扫描项，不触发系统扫描。
+    /// 按标识查找单个可见启动器（内置、未隐藏扫描项或手动项）。
     pub fn find(&self, launcher_id: &str) -> Option<LauncherView> {
-        let scanned = self.scanned.as_deref().unwrap_or(&[]);
-        let bases = builtin_launchers()
-            .into_iter()
-            .chain(self.data.custom.iter().cloned())
-            .chain(scanned.iter().cloned());
-        for base in bases {
-            if base.launcher_id != launcher_id {
-                continue;
+        for base in builtin_launchers() {
+            if base.launcher_id == launcher_id {
+                return Some(base);
             }
-            if self.data.hidden.contains(&base.launcher_id) {
-                return None;
+        }
+        for entry in &self.data.scanned {
+            if !entry.hidden && entry.view.launcher_id == launcher_id {
+                return Some(entry.view.clone());
             }
-            let mut view = base;
-            if let Some(patch) = self.data.overrides.get(&view.launcher_id) {
-                apply_override(&mut view, patch);
+        }
+        for item in &self.data.custom {
+            if item.launcher_id == launcher_id {
+                return Some(item.clone());
             }
-            return Some(view);
         }
         None
     }
@@ -288,7 +325,10 @@ impl LauncherStore {
     /// 手动添加启动器记录：同目标已存在时拒绝；先写盘再更新内存。
     pub fn add(&mut self, record: LauncherView) -> anyhow::Result<LauncherView> {
         let key = normalize_target_key(&record.target);
-        for existing in self.list() {
+        let mut known: Vec<LauncherView> = builtin_launchers();
+        known.extend(self.data.scanned.iter().map(|entry| entry.view.clone()));
+        known.extend(self.data.custom.iter().cloned());
+        for existing in known {
             if normalize_target_key(&existing.target) == key {
                 return Err(CogxError::invalid_argument(format!(
                     "launcher already exists: {}",
@@ -304,73 +344,107 @@ impl LauncherStore {
         Ok(record)
     }
 
-    /// 合并更新启动器名称、图标、参数与能力；只写入用户覆盖配置并先落盘。
+    /// 更新启动器名称、图标、参数与能力：直接修改落盘记录并保存。
     pub fn update(&mut self, params: &LauncherUpdateParams) -> anyhow::Result<LauncherView> {
-        let Some(mut view) = self.find(&params.launcher_id) else {
-            return Err(CogxError::not_found(format!(
-                "launcher not found: {}",
-                params.launcher_id
-            ))
-            .into());
-        };
-        let mut patch = LauncherOverride::default();
-        if let Some(name) = &params.name {
-            let trimmed = name.trim();
-            if trimmed.is_empty() {
-                return Err(CogxError::invalid_argument("launcher name must not be empty").into());
-            }
-            patch.name = Some(trimmed.to_string());
-        }
-        if let Some(icon) = &params.icon {
-            patch.icon = Some(icon.trim().to_string());
-        }
-        if let Some(args) = &params.args {
-            patch.args = Some(args.trim().to_string());
-        }
-        if let Some(value) = params.open_directory {
-            patch.open_directory = Some(value);
-        }
-        if let Some(values) = &params.open_files {
-            patch.open_files = Some(normalize_extensions(values));
-        }
-        if patch.is_empty() {
+        let has_field = params.name.is_some()
+            || params.icon.is_some()
+            || params.args.is_some()
+            || params.open_directory.is_some()
+            || params.open_files.is_some();
+        if !has_field {
             return Err(CogxError::invalid_argument(
                 "launcher.update requires at least one field to update",
             )
             .into());
         }
         let mut next = self.data.clone();
+        let target: &mut LauncherView = if let Some(item) = next
+            .custom
+            .iter_mut()
+            .find(|item| item.launcher_id == params.launcher_id)
         {
-            let entry = next
-                .overrides
-                .entry(params.launcher_id.clone())
-                .or_default();
-            merge_override(entry, patch);
+            item
+        } else if let Some(entry) = next
+            .scanned
+            .iter_mut()
+            .find(|entry| entry.view.launcher_id == params.launcher_id)
+        {
+            &mut entry.view
+        } else {
+            if builtin_launchers()
+                .iter()
+                .any(|item| item.launcher_id == params.launcher_id)
+            {
+                return Err(
+                    CogxError::invalid_argument("builtin launcher cannot be modified").into(),
+                );
+            }
+            return Err(CogxError::not_found(format!(
+                "launcher not found: {}",
+                params.launcher_id
+            ))
+            .into());
+        };
+        if let Some(name) = &params.name {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return Err(CogxError::invalid_argument("launcher name must not be empty").into());
+            }
+            target.name = trimmed.to_string();
         }
+        if let Some(icon) = &params.icon {
+            let trimmed = icon.trim();
+            target.icon = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            };
+        }
+        if let Some(args) = &params.args {
+            target.args = args.trim().to_string();
+        }
+        if let Some(value) = params.open_directory {
+            target.open_directory = value;
+        }
+        if let Some(values) = &params.open_files {
+            target.open_files = normalize_extensions(values);
+        }
+        let updated = target.clone();
         self.persist(&next)?;
         self.data = next;
-        if let Some(merged_patch) = self.data.overrides.get(&params.launcher_id) {
-            apply_override(&mut view, merged_patch);
-        }
-        Ok(view)
+        Ok(updated)
     }
 
-    /// 删除启动器：手动项从自定义列表移除，扫描项加入隐藏列表，内置项拒绝删除。
+    /// 隐藏或删除启动器：扫描项把隐藏标记置为 true，手动项从落盘记录移除，内置项拒绝。
     pub fn delete(&mut self, launcher_id: &str) -> anyhow::Result<bool> {
-        let Some(view) = self.find(launcher_id) else {
-            return Ok(false);
-        };
-        if view.source == LauncherSource::Builtin {
+        if builtin_launchers()
+            .iter()
+            .any(|item| item.launcher_id == launcher_id)
+        {
             return Err(CogxError::invalid_argument("builtin launcher cannot be deleted").into());
         }
         let mut next = self.data.clone();
-        if view.source == LauncherSource::Manual {
-            next.custom.retain(|item| item.launcher_id != launcher_id);
-            next.overrides.remove(launcher_id);
-        } else if !next.hidden.iter().any(|item| item == launcher_id) {
-            // 扫描项只是隐藏，保留用户编辑过的名称、参数与能力覆盖。
-            next.hidden.push(launcher_id.to_string());
+        if let Some(index) = next
+            .custom
+            .iter()
+            .position(|item| item.launcher_id == launcher_id)
+        {
+            next.custom.remove(index);
+            self.persist(&next)?;
+            self.data = next;
+            return Ok(true);
         }
+        let Some(index) = next
+            .scanned
+            .iter()
+            .position(|entry| entry.view.launcher_id == launcher_id)
+        else {
+            return Ok(false);
+        };
+        if next.scanned[index].hidden {
+            return Ok(false);
+        }
+        next.scanned[index].hidden = true;
         self.persist(&next)?;
         self.data = next;
         Ok(true)
@@ -601,27 +675,8 @@ pub fn normalize_target_key(text: &str) -> String {
     value
 }
 
-// 把新补丁合并进已有覆盖：只有本次传入的字段才更新。
-fn merge_override(target: &mut LauncherOverride, patch: LauncherOverride) {
-    if patch.name.is_some() {
-        target.name = patch.name;
-    }
-    if patch.icon.is_some() {
-        target.icon = patch.icon;
-    }
-    if patch.args.is_some() {
-        target.args = patch.args;
-    }
-    if patch.open_directory.is_some() {
-        target.open_directory = patch.open_directory;
-    }
-    if let Some(values) = patch.open_files {
-        target.open_files = Some(normalize_extensions(&values));
-    }
-}
-
-// 把覆盖字段应用到启动器视图。
-fn apply_override(view: &mut LauncherView, patch: &LauncherOverride) {
+// 把旧版覆盖字段应用到启动器视图（仅用于迁移）。
+fn apply_legacy_override(view: &mut LauncherView, patch: &LegacyLauncherOverride) {
     if let Some(name) = &patch.name {
         view.name = name.clone();
     }

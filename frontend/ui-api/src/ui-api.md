@@ -509,9 +509,9 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 返回：`{ cache_root, sessions: ImportSessionView[], total_bytes, launcher_cache: LauncherCacheView, page, page_size, total, has_more }`；`launcher_cache` 含 `count`（扫描应用数）、`size_bytes`（缓存目录占用）与 `updated_at`（最近扫描时间，Unix 毫秒，未扫描为 0）。
   - 行为：扫描全局缓存根目录与导入会话，损坏会话也保留一条记录；由 Rust 完成状态/关键字筛选、按最近更新时间倒序、会话编号升序排序并分页；`total_bytes` 为全量导入会话占用加程序启动器扫描缓存（`cache/launchers/`）占用；页面上保留的“再次导入”复用 `import.prepare` / `import.commit`。
 - `cache.clean({ staging_ids?, clear_all?, clear_launchers? })`
-  - 入参：`staging_ids`、`clear_launchers` 与 `clear_all` 至少给一项；`clear_all: true` 清空缓存目录（含程序启动器扫描缓存）；`clear_launchers: true` 只清理 `cache/launchers/` 与内存中的扫描结果。
+  - 入参：`staging_ids`、`clear_launchers` 与 `clear_all` 至少给一项；`clear_all: true` 清空缓存目录（含程序启动器扫描快照与图标）；`clear_launchers: true` 只清理 `cache/launchers/` 缓存快照与图标。
   - 返回：`{ removed_sessions, freed_bytes }`。
-  - 行为：`clear_all` 优先并清空整个缓存目录，随后清空内存扫描结果；否则可同时清理指定导入会话与程序启动器扫描缓存（扫描缓存清理成功计 1 条并累加释放字节）；会话编号非法直接拒绝且不删除任何目录。
+  - 行为：`clear_all` 优先并清空整个缓存目录，随后清空内存中的扫描快照状态；否则可同时清理指定导入会话与程序启动器扫描缓存（扫描缓存清理成功计 1 条并累加释放字节）；清理扫描缓存不会改动 `launchers.json` 中的程序列表与编辑/隐藏状态，仅让 `scanned` 回到 false 以便下次进入页面重新扫描；会话编号非法直接拒绝且不删除任何目录。
 - `settings.get()`
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
@@ -534,28 +534,28 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：校验工作区与目标后向窗口层发送 `OpenDetail` 请求并记录 `detail.open` 系统日志，按工作区、类型与目标哈希创建或聚焦单例 `detail.html` 独立窗口（插件详情、分屏预设编辑/详情、主题/UI 说明书共用）；详情窗口跟随工作区主题、始终显示在任务栏。
 - `launcher.list()` / `launcher.scan()`
   - 入参：无。
-  - 返回：`{ launchers: LauncherView[], hidden: LauncherView[], scanned: boolean, scanned_at: number | null }`；`launchers` 不含隐藏项，`hidden` 为被隐藏的扫描项（叠加覆盖后），`scanned` 表示是否已完成过至少一次系统扫描（可从磁盘缓存恢复），`scanned_at` 为最近扫描时间（Unix 毫秒）。
-  - 行为：`list` 直接读取 Core 缓存（内置启动器按平台命名为资源管理器/访达与终端、已缓存扫描项与手动添加项并叠加用户覆盖，过滤隐藏项），不触发系统扫描；`scan` 显式重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库，过滤与内置资源管理器重复的 `explorer.exe`；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口），同时把应用图标提取为 PNG 缓存到 `~/.cogx_global/cache/launchers/icons/` 并把扫描结果落盘到 `~/.cogx_global/cache/launchers/launchers.json`（重启后直接复用），成功提取图标的扫描项 `icon` 为 `/__cogx_launcher_icon/<launcher_id>.png`（宿主域只读图标路由，读取缓存目录中的 PNG）；无窗口层的测试环境只返回内置与手动项。前端首次进入程序启动器页且 `scanned = false` 时自动触发一次扫描；工作区插件坞在 `scanned = false` 时也会自动扫描一次；工作区打开目录与文件打开方式在命中 `scan.` 标识且缓存缺失时才触发一次按需扫描。
+  - 返回：`{ launchers: LauncherView[], hidden: LauncherView[], scanned: boolean, scanned_at: number | null }`；`launchers` 不含隐藏项，`hidden` 为隐藏的扫描程序，`scanned` 表示扫描缓存快照是否存在，`scanned_at` 为最近扫描时间（Unix 毫秒）。
+  - 行为：`list` 直接读取 `~/.cogx_global/launchers.json`（内置启动器按平台命名为资源管理器/访达与终端、落盘的扫描程序副本与手动添加项，过滤隐藏标记为 true 的项），不触发系统扫描；`scan` 先清掉 `~/.cogx_global/cache/launchers/` 旧缓存快照与图标，重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库，过滤与内置资源管理器重复的 `explorer.exe`；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口），把应用图标提取为 PNG 缓存到 `cache/launchers/icons/`、原始扫描结果写入 `cache/launchers/launchers.json`，再与 `launchers.json` 的扫描记录做增删对比：扫描中消失的移除、新增的加入、已有记录保留用户修改（名称、图标、参数、能力）与隐藏状态，手动添加项不参与对比；成功提取图标的扫描项 `icon` 为 `/__cogx_launcher_icon/<launcher_id>.png`（宿主域只读图标路由，读取缓存目录中的 PNG）；无窗口层的测试环境只返回内置与手动项。前端首次进入程序启动器页且 `scanned = false` 时自动触发一次扫描；工作区插件坞在 `scanned = false` 时也会自动扫描一次；工作区打开目录与文件打开方式在命中 `scan.` 标识且列表中缺失时才触发一次按需扫描。
 - `launcher.launch({ launcher_id })`
   - 入参：`launcher_id` 必填。
   - 返回：`{ ok: true }`。
-  - 行为：按标识解析启动器（扫描项缓存缺失时按需扫描），直接启动对应软件（不附带文件或目录路径）：UWP 走 `shell:AppsFolder`，目录项交给系统文件管理器打开，`.app` / 可执行文件 / 快捷方式直接启动；内置启动器需要目标路径，返回 `INVALID_ARGUMENT`；启动器不存在或已隐藏返回 `NOT_FOUND`；供插件坞的程序启动器条目点击使用。
+  - 行为：按标识解析启动器（扫描项在列表中缺失时按需扫描），直接启动对应软件（不附带文件或目录路径）：UWP 走 `shell:AppsFolder`，目录项交给系统文件管理器打开，`.app` / 可执行文件 / 快捷方式直接启动；内置启动器需要目标路径，返回 `INVALID_ARGUMENT`；启动器不存在或已隐藏返回 `NOT_FOUND`；供插件坞的程序启动器条目点击使用。
 - `launcher.add({ path, name? })`
   - 入参：`path` 为 `.lnk` / `.exe` / `.app` / `.desktop` 或目录；`name` 可选自定义名称。
   - 返回：`{ launcher: LauncherView }`。
-  - 行为：解析路径得到名称、图标、参数与能力推断，并尝试把应用图标缓存为 PNG（成功时 `icon` 为宿主图标路由）；同目标已存在返回 `INVALID_ARGUMENT`；落盘 `~/.cogx_global/launchers.json` 的 `custom`。
+  - 行为：解析路径得到名称、图标、参数与能力推断，并尝试把应用图标缓存为 PNG（成功时 `icon` 为宿主图标路由）；同目标已存在返回 `INVALID_ARGUMENT`；写入 `~/.cogx_global/launchers.json` 的 `custom`。
 - `launcher.update({ launcher_id, name?, icon?, args?, open_directory?, open_files? })`
   - 入参：`launcher_id` 必填，其余为可选补丁；`open_files` 为后缀数组（`*` 表示任意文件，空数组表示不能打开文件）。
   - 返回：`{ launcher: LauncherView }`。
-  - 行为：只更新传入字段并合并进覆盖配置；`args` 支持 `{path}` 占位符；写盘并返回最新视图。
+  - 行为：直接修改 `launchers.json` 中对应的手动项或扫描程序记录并落盘，返回最新视图；`args` 支持 `{path}` 占位符；内置项不可修改返回 `INVALID_ARGUMENT`，不存在返回 `NOT_FOUND`。
 - `launcher.delete({ launcher_id })`
   - 入参：`launcher_id` 必填。
   - 返回：`{ removed: boolean }`。
-  - 行为：手动项从 `custom` 移除（真正删除），扫描项写入 `hidden`（界面称「隐藏」，之后不出现在列表与任何打开方式下拉框中）；内置项拒绝删除并返回 `INVALID_ARGUMENT`。
+  - 行为：手动项从 `custom` 移除（真正删除），扫描程序把落盘记录的 `hidden` 标记置为 true（界面称「隐藏」，之后不出现在列表与任何打开方式下拉框中，用户修改保留）；内置项拒绝删除并返回 `INVALID_ARGUMENT`。
 - `launcher.unhide({ launcher_id })`
   - 入参：`launcher_id` 必填。
-  - 返回：`{ removed: boolean }`；原本不在隐藏列表返回 `removed: false`。
-  - 行为：从 `hidden` 移除并落盘，恢复出现在程序启动器列表与打开方式下拉框中（若扫描缓存仍在则立即可见，否则下次扫描出现）。
+  - 返回：`{ removed: boolean }`；原本未隐藏返回 `removed: false`。
+  - 行为：把扫描程序记录的 `hidden` 标记改回 false 并落盘，恢复出现在程序启动器列表与打开方式下拉框中。
 - `source.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的搜索、排序（`default` / `id` / `name` / `updated`）与分页字段。
   - 返回：`{ sources: MountSourceView[], page, page_size, total, has_more }`。

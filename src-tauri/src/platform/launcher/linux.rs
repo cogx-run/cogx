@@ -15,7 +15,7 @@ use super::parse_desktop_entry;
 use super::stable_hash;
 
 /// 扫描系统与应用目录下的 .desktop 桌面入口。
-pub(super) fn scan_system() -> Vec<LauncherView> {
+pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
     let mut dirs: Vec<PathBuf> = vec![
         PathBuf::from("/usr/share/applications"),
         PathBuf::from("/usr/local/share/applications"),
@@ -64,7 +64,7 @@ pub(super) fn scan_system() -> Vec<LauncherView> {
             });
         }
     }
-    launchers
+    Ok(launchers)
 }
 
 // Linux 不支持 .lnk，手动解析时退回原路径。

@@ -57,11 +57,12 @@ pub(super) fn icons_dir(cache_dir: &Path) -> PathBuf {
     cache_dir.join("icons")
 }
 
-/// 扫描当前系统可用的外部应用并缓存图标，返回未叠加用户覆盖的原始启动器列表。
-pub fn scan_system(cache_dir: &Path) -> Vec<LauncherView> {
-    let mut launchers = imp::scan_system();
+/// 扫描当前系统可用的外部应用：先清掉旧缓存快照与图标，再重新扫描并提取图标。
+pub fn scan_system(cache_dir: &Path) -> anyhow::Result<Vec<LauncherView>> {
+    let _ = cogx_fs::remove_dir_all(cache_dir);
+    let mut launchers = imp::scan_system()?;
     imp::extract_icons(&mut launchers, &icons_dir(cache_dir));
-    launchers
+    Ok(launchers)
 }
 
 /// 解析手动添加的启动器路径：`.lnk`、`.exe`、`.app`、`.desktop` 或目录，并尝试缓存图标。

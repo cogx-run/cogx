@@ -16,7 +16,7 @@ use super::parse_vdf_paths;
 use super::stable_hash;
 
 /// 扫描应用程序目录与 Steam 游戏库。
-pub(super) fn scan_system() -> Vec<LauncherView> {
+pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
     let mut launchers: Vec<LauncherView> = Vec::new();
     scan_apps_dir(
         Path::new("/Applications"),
@@ -38,7 +38,7 @@ pub(super) fn scan_system() -> Vec<LauncherView> {
             .join("Steam");
         scan_steam(&steam_root, &mut launchers);
     }
-    launchers
+    Ok(launchers)
 }
 
 // 递归扫描目录下的 .app 应用包，深度由 depth 限制。

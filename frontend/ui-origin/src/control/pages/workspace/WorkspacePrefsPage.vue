@@ -13,18 +13,12 @@ import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@src/components/ui/dropdown-menu";
 import { Label } from "@src/components/ui/label";
-import LauncherIcon from "@src/components/LauncherIcon.vue";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import SettingRow from "@src/components/common/SettingRow.vue";
+import FileOpenLauncherPicker from "@src/control/pages/workspace/FileOpenLauncherPicker.vue";
 import WorkspaceAutoStartPicker from "@src/control/pages/workspace/WorkspaceAutoStartPicker.vue";
 
 type WorkspaceUpdatePatch = Omit<WorkspaceUpdateParams, "workspace_id">;
@@ -41,18 +35,6 @@ const directoryLaunchers = computed(() => launchers.value.filter((item) => item.
 const selectedOpenWith = computed<string[]>(
   () => selectedWorkspace.value?.preferences.open_with ?? [],
 );
-const openWithSummary = computed(() => {
-  const values = selectedOpenWith.value;
-  if (values.length === 0) {
-    return t("workspacePrefs.openWithNone");
-  }
-  const names: string[] = [];
-  for (const value of values) {
-    const found = launchers.value.find((item) => item.launcher_id === value);
-    names.push(found !== undefined ? found.name : value);
-  }
-  return names.join("、");
-});
 const autoStartTargets = computed<StartupTarget[]>(
   () => selectedWorkspace.value?.preferences.auto_start ?? [],
 );
@@ -170,18 +152,13 @@ useActivePage({
   refresh: loadLaunchers,
 });
 
-// 勾选或取消一种打开方式；至少保留一项，避免“打开工作区”无动作。
-function toggleOpenWith(value: string): void {
-  const current = selectedOpenWith.value;
-  if (current.includes(value)) {
-    if (current.length <= 1) {
-      notice.value = t("workspacePrefs.openWithAtLeastOne");
-      return;
-    }
-    updatePreferences({ open_with: current.filter((item) => item !== value) });
+// 打开工作区时同时使用的程序：至少保留一项，避免“打开工作区”无动作。
+function setOpenWith(launcherIds: string[]): void {
+  if (launcherIds.length === 0) {
+    notice.value = t("workspacePrefs.openWithAtLeastOne");
     return;
   }
-  updatePreferences({ open_with: [...current, value] });
+  updatePreferences({ open_with: launcherIds });
 }
 
 // 联动关闭所有插件：关闭工作区主窗并终止工作区内全部插件运行。
@@ -292,38 +269,13 @@ function closeWithPlugins(): void {
           :title="t('workspacePrefs.openWithLabel')"
           :description="t('workspacePrefs.openWithHint')"
         >
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <button
-                type="button"
-                class="cogx-page-workspace-prefs__open-with-button cogx-hover cogx-hover--subtle flex min-h-6 w-64 cursor-pointer flex-wrap items-center text-left text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
-              >
-                <span
-                  class="cogx-page-workspace-prefs__open-with-text whitespace-normal break-words"
-                  >{{ openWithSummary }}</span
-                >
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="min-w-44">
-              <DropdownMenuItem
-                v-for="option in directoryLaunchers"
-                :key="option.launcher_id"
-                @select.prevent="toggleOpenWith(option.launcher_id)"
-              >
-                <span class="w-4 text-center text-xs">
-                  {{ selectedOpenWith.includes(option.launcher_id) ? "✓" : "" }}
-                </span>
-                <LauncherIcon
-                  :icon="option.icon"
-                  :name="option.name"
-                  class="cogx-page-workspace-prefs__open-with-icon"
-                  size-class="size-4"
-                />
-                <span class="truncate">{{ option.name }}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <FileOpenLauncherPicker
+            :launchers="launchers"
+            :candidates="directoryLaunchers"
+            :model-value="selectedOpenWith"
+            :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
+            @update:model-value="setOpenWith"
+          />
         </SettingRow>
         <SettingRow
           :title="t('workspacePrefs.clearAuthLabel')"
